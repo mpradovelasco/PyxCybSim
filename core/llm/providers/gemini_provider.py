@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from .base import LLMResponse, ProviderDiagnostic, capabilities, usage_metadata, validate_parameters, validate_vectors
+from .base import model_list
 
 
 class GeminiProvider:
@@ -34,12 +35,19 @@ class GeminiProvider:
     def default_embedding_model(self):
         return "gemini-embedding-001"
 
+    def list_models(self, *, timeout_s, runtime=None):
+        page = self._client.models.list(config={"page_size": 500, "http_options": self._http(timeout_s)})
+        # Iterating the Pager would silently request further pages.
+        return model_list([item.name for item in page.page], more_available=bool(page.config.get("page_token")))
+
     @staticmethod
     def _http(timeout_s):
         return {"timeout": max(1, int(timeout_s * 1000)), "retry_options": {"attempts": 1}}
 
     def generate(self, *, model, system, user, max_output_tokens, temperature,
-                 top_p, stop_sequences, timeout_s):
+                 top_p, stop_sequences, timeout_s, reasoning_effort=None):
+        if reasoning_effort is not None:
+            raise ValueError("reasoning_effort_unsupported_by_adapter")
         validate_parameters(max_output_tokens=max_output_tokens, temperature=temperature,
                             top_p=top_p, stop_sequences=stop_sequences, timeout_s=timeout_s)
         config = {"system_instruction": system, "max_output_tokens": max_output_tokens,

@@ -205,38 +205,43 @@ def test_active_dock_transitions_and_late_results(qt, tmp_path, monkeypatch, end
             window.close()
 
 
-@pytest.mark.parametrize("control_name", ["profile", "output"])
-def test_form_wheel_and_deliberate_interaction(qt, tmp_path, control_name):  # noqa: F811
+@pytest.mark.parametrize("control_name", ["profile", "persona", "output"])
+def test_form_wheel_and_deliberate_interaction(qt, tmp_path, control_name, request):  # noqa: F811
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
     adapter, calls = setup(tmp_path)
     panel = widget(adapter)
+    request.addfinalizer(panel.close)
     panel.resize(550, 650)
     panel.show()
     ui = panel.execution
     ui.tabs.setCurrentIndex(1)
     scroll = ui.tabs.widget(1)
     control = getattr(ui, control_name)
-    if control_name == "profile":
+    is_combo = control_name != "output"
+    if is_combo:
         control.addItems(["deliberate-a", "deliberate-b"])
-    scroll.ensureWidgetVisible(control)
+    if control_name != "profile":  # UX2 profile is in the compact, non-scrolling header.
+        scroll.ensureWidgetVisible(control)
     qt.processEvents()
     control.setFocus()
-    before = control.currentIndex() if control_name == "profile" else control.value()
+    before = control.currentIndex() if is_combo else control.value()
     position = scroll.verticalScrollBar().value()
     QTest.wheelEvent(panel.windowHandle(), control.mapTo(panel, control.rect().center()), QPoint(0, -120))
     qt.processEvents()
-    after = control.currentIndex() if control_name == "profile" else control.value()
+    after = control.currentIndex() if is_combo else control.value()
     assert before == after
-    assert scroll.verticalScrollBar().value() > position
-    scroll.ensureWidgetVisible(control)
+    if control_name != "profile":
+        assert scroll.verticalScrollBar().value() > position
+        scroll.ensureWidgetVisible(control)
     control.setFocus()
     QTest.keyClick(control, Qt.Key.Key_Down)
-    assert (control.currentIndex() if control_name == "profile" else control.value()) != before
-    if control_name == "profile":
+    assert (control.currentIndex() if is_combo else control.value()) != before
+    if is_combo:
         control.showPopup()
-        qt.processEvents()
+        # Native combo animation completes asynchronously after showPopup returns.
+        until(qt, control.view().isVisible)
         assert control.view().isVisible()
         # A real mouse selection in the open popup remains available.
         index = control.model().index(2, 0)
@@ -245,7 +250,7 @@ def test_form_wheel_and_deliberate_interaction(qt, tmp_path, control_name):  # n
         assert control.currentIndex() == 2
         control.addItems([f"Popup option {i}" for i in range(200)])
         control.showPopup()
-        qt.processEvents()
+        until(qt, control.view().isVisible)
         # Qt offscreen may replace the popup's native QWindow on reopen.
         # Deliver the wheel to its actual view, never a stale native handle.
         from PySide6.QtCore import QPointF
@@ -290,6 +295,9 @@ def test_idle_selection_invalidation_and_lazy_sections(qt, tmp_path, monkeypatch
     assert ui.prepared is None and not ui.send_button.isEnabled()
     ui.add_card("Lazy", (("First", "shown"), ("Second", "<script>plain text</script>")))
     card = ui._session_cards[-1]
+    assert len(card.findChildren(QPlainTextEdit)) == 0
+    ui.show_audit_records()
+    card.findChildren(QToolButton)[0].click()
     assert len(card.findChildren(QPlainTextEdit)) == 1
     toggle = card.findChildren(QToolButton)[1]
     toggle.click()
@@ -345,7 +353,7 @@ def test_retained_source_freshness_across_presentations(qt, tmp_path, monkeypatc
     assert card.freshness is SourceFreshness.STALE_SOURCE_CHANGED
     dock.setFloating(False)
     window._toggle_assistant(False)
-    inputs.target_path.write_text(original.original_source, encoding="utf-8")
+    inputs.target_path.write_bytes(original.original_source.encode("utf-8"))
     window._toggle_assistant(True)
     assert card.freshness is SourceFreshness.CURRENT and card.workflow is original
     assert len(calls) == 1

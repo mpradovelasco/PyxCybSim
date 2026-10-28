@@ -1,11 +1,224 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
+from importlib.metadata import PackageNotFoundError, version
+from functools import lru_cache
 from typing import Any, Protocol, Sequence
 import math
 import json
 
 from ..contracts import ProviderCapabilities, Support
+from .. import contracts as c
+
+LUNA_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
+CAPABILITY_CONTRACT = "rdx2-r2-capabilities-v2"
+EVIDENCE_REVIEW_UNTIL = "2026-11-17"
+
+
+@lru_cache(maxsize=1)
+def installed_transport_versions():
+    """Immutable local package metadata, without constructing providers."""
+    values = []
+    for name in ("openai", "groq", "google-genai", "httpx"):
+        try:
+            value = version(name)
+        except PackageNotFoundError:
+            value = None
+        values.append((name, value))
+    return tuple(values)
+
+
+@dataclass(frozen=True)
+class ModelList:
+    """One bounded listing page; identifiers are not qualified capabilities."""
+    models: tuple[str, ...]
+    more_available: bool = False
+
+
+def model_list(values, *, more_available=False):
+    from ..profiles import model_identifier
+
+    if not isinstance(values, (list, tuple)) or len(values) > 1000:
+        raise ProviderDiagnostic("provider_invalid_response")
+    try:
+        names = tuple(dict.fromkeys(model_identifier(value) for value in values))
+    except ValueError:
+        raise ProviderDiagnostic("provider_invalid_response") from None
+    return ModelList(names[:500], bool(more_available or len(names) > 500))
+
+
+def listing_endpoint(route):
+    """Actual listing transport; runtime type is explicit, never guessed by port."""
+    base = route.runtime.endpoint.rstrip("/")
+    adapter = route.provider.adapter
+    if adapter in {"openai", "groq"}:
+        return base + "/models"
+    if adapter == "gemini":
+        return base + "/v1beta/models"
+    if adapter == "local":
+        if route.runtime.runtime.lower() == "ollama":
+            return (base[:-3] if base.endswith("/v1") else base) + "/api/tags"
+        return base + ("/models" if base.endswith("/v1") else "/v1/models")
+    raise ValueError("model_listing_unsupported")
+
+
+def normalize_effort(value):
+    """None is omission; an explicit 'none' is a transmitted choice."""
+    if value is None:
+        return None
+    if not isinstance(value, str) or value.strip().lower() not in LUNA_EFFORTS:
+        raise ValueError("invalid_reasoning_effort")
+    return value.strip().lower()
+
+
+def installed_openai_version():
+    try:
+        return version("openai")
+    except PackageNotFoundError:
+        return None
+
+
+@lru_cache(maxsize=4)
+def openai_serialization_compatible(sdk_version):
+    """Exercise the installed SDK offline; no version-range or enum inference.
+
+    The synthetic client cannot reach a socket and carries no user credential.
+    This proves serialization only, separately from documented model support.
+    """
+    try:
+        if sdk_version is None or sdk_version != version("openai"):
+            return False
+        import httpx
+        from openai import OpenAI
+
+        seen = []
+        def respond(request):
+            seen.append((str(request.url), json.loads(request.content)))
+            return httpx.Response(200, json={"id": "offline", "object": "response",
+                "created_at": 0, "status": "completed", "model": "gpt-6-luna", "output": []})
+        with OpenAI(api_key="offline-serialization-fixture", base_url="https://api.openai.com/v1",
+                max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(respond),
+                trust_env=False, follow_redirects=False)) as client:
+            for effort in (None, *LUNA_EFFORTS):
+                options = {} if effort is None else {"reasoning": {"effort": effort}}
+                client.responses.create(model="gpt-6-luna", input="offline", store=False,
+                                        max_output_tokens=800, **options)
+                endpoint, payload = seen[-1]
+                if (endpoint != "https://api.openai.com/v1/responses" or payload.get("store") is not False
+                        or payload.get("max_output_tokens") != 800
+                        or ("reasoning" in payload if effort is None else payload.get("reasoning") != options["reasoning"])):
+                    return False
+        return len(seen) == 7
+    except (ImportError, AttributeError, TypeError, ValueError, RuntimeError):
+        return False
+
+
+def transport_projections(route, cfg=None):
+    """Enumerate actual configured transports, including LocalHTTP fallbacks."""
+    if route.provider.adapter != "local":
+        path = {"openai": "/responses", "groq": "/chat/completions",
+                "gemini": "/v1beta/models"}.get(route.provider.adapter, "")
+        if route.operation is c.Operation.EMBEDDING and route.provider.adapter == "openai":
+            path = "/embeddings"
+        flavor = "responses" if route.provider.adapter == "openai" and route.operation is c.Operation.GENERATION else route.provider.api_flavor
+        return ((route.runtime.endpoint.rstrip("/") + path, flavor),)
+    if cfg is None:
+        return ((route.runtime.endpoint, route.provider.api_flavor),)
+    if route.operation is c.Operation.EMBEDDING:
+        choices = ((cfg.local_embeddings_path, "embeddings"),)
+    else:
+        flavors = ("responses" if cfg.local_use_responses else "chat", *cfg.local_endpoint_fallbacks)
+        paths = {"responses": cfg.local_responses_path, "chat": cfg.local_chat_completions_path,
+                 "completions": cfg.local_completions_path}
+        if any(flavor not in paths for flavor in flavors):
+            raise ValueError("unsupported_endpoint_flavor")
+        choices = tuple((paths[flavor], flavor) for flavor in flavors)
+    base = route.runtime.endpoint.rstrip("/")
+    return tuple((base + (path[3:] if base.endswith("/v1") and path.startswith("/v1/") else path),
+                  flavor) for path, flavor in choices)
+
+
+def effective_capabilities(route, cfg=None):
+    """Offline facts, distinct from real-provider/account qualification.
+
+    Installed SDK serialization is checked offline. Unreviewed adapter/runtime/
+    model revisions fail closed; stored declarations cannot establish support.
+    """
+    result = []
+    for endpoint, flavor in transport_projections(route, cfg):
+        adapter = route.provider.adapter
+        known = adapter in {"openai", "local", "groq", "gemini"}
+        adapter_support = (Support.SUPPORTED if adapter == "openai" else
+                           Support.UNSUPPORTED if known else Support.UNKNOWN)
+        reason = "adapter_effort_not_implemented" if adapter_support is Support.UNSUPPORTED else "model_route_not_verified"
+        evidence = None
+        documented = route_support = Support.UNKNOWN
+        checks = ((route.operation is c.Operation.GENERATION, "generation_operation_required"),
+            (adapter == "openai", "official_openai_adapter_required"),
+            (route.provider.version in (None, "1", "l1-1"), "adapter_contract_version_not_verified"),
+            (route.provider.api_flavor.lower() == "responses", "profile_api_flavor_must_be_responses"),
+            (endpoint == "https://api.openai.com/v1/responses", "official_openai_endpoint_required"),
+            (route.runtime.runtime.lower() == "openai", "runtime_identity_must_be_openai"),
+            (route.runtime.version in (None, "1"), "runtime_version_not_verified"),
+            (route.model.requested == "gpt-6-luna", "model_effort_not_documented"),
+            (route.model.resolved in (None, "gpt-6-luna") and route.model.revision is None,
+             "model_revision_not_verified"))
+        exact = all(valid for valid, _ in checks)
+        if adapter_support is Support.SUPPORTED and not exact:
+            reason = next(message for valid, message in checks if not valid)
+        if exact:
+            sdk = installed_openai_version()
+            if not openai_serialization_compatible(sdk):
+                reason = "sdk_serialization_not_verified"
+            elif date.today().isoformat() > EVIDENCE_REVIEW_UNTIL:
+                reason = "capability_evidence_review_expired"
+            else:
+                evidence = c.CapabilityEvidence(route, endpoint, flavor, CAPABILITY_CONTRACT, sdk,
+                    ("https://developers.openai.com/api/docs/models/gpt-6-luna",
+                     "https://developers.openai.com/api/docs/guides/deployment-checklist"),
+                    "2026-10-18", EVIDENCE_REVIEW_UNTIL, "documented-and-offline-tested",
+                    LUNA_EFFORTS, "medium", 1_050_000, 128_000)
+                documented = Support.SUPPORTED
+                route_support = route.capabilities.generation
+                reason = ("offline_tested_not_provider_qualified" if route_support is Support.SUPPORTED
+                          else "stored_route_restricts_support")
+        if adapter_support is Support.UNSUPPORTED:
+            route_support = Support.UNSUPPORTED
+        result.append(c.EffectiveCapabilities(route, endpoint, flavor, adapter_support,
+            documented, route_support, Support.UNKNOWN, evidence, reason))
+    return tuple(result)
+
+
+class GenerationParameterError(ValueError):
+    """Expected capability rejection, distinct from malformed caller arguments."""
+
+    def __init__(self, code, capability):
+        self.code = code
+        self.capability_identity = capability.identity
+        super().__init__(code)
+
+
+def assess_generation_parameters(routes, cfg, *, reasoning_effort, temperature, top_p,
+                                 stop_sequences):
+    effort = normalize_effort(reasoning_effort)
+    assessments = tuple(item for route in routes for item in effective_capabilities(route, cfg))
+    for item in assessments:
+        if effort is not None and (item.route_effort is not Support.SUPPORTED
+                or item.evidence is None or effort not in item.evidence.effort_values):
+            raise GenerationParameterError("reasoning_effort_unavailable", item)
+        effective_effort = effort if effort is not None else (
+            None if item.evidence is None else item.evidence.default_effort)
+        if effective_effort not in (None, "none") and (temperature is not None or top_p is not None):
+            raise GenerationParameterError("reasoning_effort_sampling_conflict", item)
+        if stop_sequences is not None and (item.route.provider.adapter == "openai"
+                or item.api_flavor == "responses"):
+            raise GenerationParameterError("Responses stop_sequences unsupported", item)
+        for name, value in (("reasoning_effort", effort), ("temperature", temperature),
+                            ("top_p", top_p), ("stop_sequences", stop_sequences)):
+            if value is not None and f"{name}:unsupported" in item.route.capabilities.parameter_constraints:
+                raise GenerationParameterError("unsupported_model_parameter:" + name, item)
+    return effort, assessments
 
 
 class ProviderDiagnostic(RuntimeError):
@@ -18,6 +231,23 @@ class ProviderDiagnostic(RuntimeError):
             raise ValueError("unknown provider diagnostic")
         self.code = code
         super().__init__(code)
+
+
+class IncompleteGeneration(ValueError):
+    """Bounded visible output and usage; never raw bodies or hidden reasoning."""
+
+    def __init__(self, *, reason, usage, visible_text):
+        from ..profiles import reject_secrets
+
+        reason = reason if reason in {"max_output_tokens", "content_filter"} else "unspecified"
+        text = visible_text[:4096] if isinstance(visible_text, str) else ""
+        text = "".join(ch for ch in text if ch in "\n\t" or ord(ch) >= 32)
+        try:
+            reject_secrets(text)
+        except ValueError:
+            text = ""
+        self.diagnostic = c.IncompleteDiagnostic(reason, usage, text)
+        super().__init__("incomplete_generation_response")
 
 
 def structured_error_code(exc):
@@ -57,7 +287,7 @@ def capabilities(name: str) -> ProviderCapabilities:
     return ProviderCapabilities(
         generation=Support.SUPPORTED,
         embeddings=Support.UNSUPPORTED if name == "groq" else Support.SUPPORTED,
-        streaming=Support.UNSUPPORTED, model_listing=Support.UNSUPPORTED,
+        streaming=Support.UNSUPPORTED, model_listing=Support.SUPPORTED,
         usage_metadata=Support.UNKNOWN if name == "local" else Support.SUPPORTED,
         evidence="adapter protocol / offline fixtures; model qualification separate",
         parameter_constraints=("no tools or streaming", "model-specific sampling support requires evidence")
@@ -131,6 +361,9 @@ class LLMResponse:
 class Provider(Protocol):
     name: str
 
+    def list_models(self, *, timeout_s: float, runtime=None) -> ModelList:
+        ...
+
     def default_embedding_model(self) -> str:
         ...
 
@@ -145,6 +378,7 @@ class Provider(Protocol):
         top_p: float | None,
         stop_sequences: Sequence[str] | None,
         timeout_s: float,
+        reasoning_effort: str | None = None,
     ) -> LLMResponse:
         ...
 

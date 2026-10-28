@@ -1,9 +1,11 @@
 """Offline planning and a thin Workbench consumer of shared LLM assistance."""
 from __future__ import annotations
 
+import hashlib
 import json
 import stat
-from dataclasses import asdict, dataclass
+from collections import Counter
+from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from uuid import uuid4
@@ -15,7 +17,14 @@ from core.llm.assistance import (
     AssistanceService,
     PreparedQuestion,
 )
-from core.llm.context import ModelBudget
+from core.llm.context import (
+    BudgetError,
+    ConversationInput,
+    ConversationPosition,
+    rag_budget_policy,
+    selection_budget,
+)
+from core.llm.profiles import reject_secrets
 from core.llm.prompts import (
     PRODUCT_POLICY,
     ContextBudget,
@@ -26,11 +35,16 @@ from core.llm.prompts import (
     text_hash,
     validate_prompt_compatibility,
 )
-from core.llm.rag import PreparedEmbedding, SourceSelection, collect, retrieve
-from core.llm.state import StateLocations, StateStore
+from core.llm.providers.base import effective_capabilities
+from core.llm.rag import EvidenceError, PreparedEmbedding, SourceSelection, collect, retrieve
+from core.llm.state import StateLocations, StateStore, eligible_completed_pairs
 from core.llm.workflows import PreparedWorkflow, WorkflowOutcome, WorkflowService, check_workflow
 
 from ..viewmodels.llm_assist import (
+    AttachmentBatch,
+    AttachmentRejection,
+    AttachmentSelection,
+    AttachmentSnapshot,
     LlmAssistMode,
     LlmAssistRequest,
     LlmContextSnippet,
@@ -213,6 +227,170 @@ class WorkbenchPreparation:
         return self.shared.preview
 
 
+def _prepared_file_sources(prepared):
+    """Project file selections, joined by the existing captured manifest identity.
+
+    A source is a selected file/range, not a distinct physical path. Identical
+    selections already collapse during preparation; disjoint ranges remain
+    distinct. Text, History, memory and retrieved evidence keep their own counts.
+    This reads frozen facts only; live currentness and consent remain external.
+    """
+    def category(item):
+        if item.handle in {"selected_artifact", "workflow_source"} and item.role == "source":
+            return "workflow/target"
+        if item.role == "explicit_attachment":
+            return "attachments"
+        return None
+
+    def entry_identity(item):
+        return item.handle, item.locator, item.role, item.truncated
+
+    requested = {entry_identity(item): item for item in prepared.source_context if category(item)}
+    admitted = {}
+    if prepared.preview.action is c.Action.SEND:
+        composition = prepared.shared.composition
+        entries = {entry_identity(item) for item in composition.entries if category(item)}
+        captured = set(composition.context.items)
+        admitted = {item.handle: item for item in prepared.preview.context.items
+            if item in captured and entry_identity(item) in entries and category(item)}
+    counts = Counter(category(item) for item in admitted.values())
+    summary = (f"{len(admitted)} file sources admitted "
+        f"({counts['workflow/target']} workflow/target, {counts['attachments']} attachments; "
+        f"{len(requested)} requested)")
+    details = ["File sources count distinct prepared selections/ranges, not unique physical files. "
+        "Text, previous messages, explicit History, memory and retrieved evidence are separate context categories.",
+        "Requested file sources: " + ("; ".join(f"{category(item)}: {item.handle} [{item.locator}]"
+            for item in requested.values()) or "none"),
+        "Admitted file sources: " + ("; ".join(
+            f"{category(item)}: {item.handle} [{item.locator}]; content={item.content_hash}"
+            for item in admitted.values()) or "none"),
+        "Transmission authorization: none granted by preparation or inspection. "
+        "Authorization and any actual dispatch/cache outcome are recorded separately for that request."]
+    return summary, tuple(details)
+
+
+def effective_context_view(request, prepared=None, *, state="Not prepared", diagnostic="", assess=False):
+    """Project captured values only. No prepare, selection, I/O or authorization.
+
+    Expensive eligibility inspection is explicit and runs in the existing bounded
+    worker. Prepared outcomes come exclusively from the composition/manifest.
+    """
+    from core.llm import scientific_memory as m
+
+    from ..viewmodels.llm_assist import ContextItemView, EffectiveContextView
+
+    if prepared is not None:
+        request = prepared.inputs.memory
+    required = set(() if request is None else request.required)
+    excluded = set(() if request is None else request.excluded)
+    envelopes, omissions = {}, {}
+    available, positions = {}, {}
+    embedding = prepared is not None and prepared.preview.action is not c.Action.SEND
+    if prepared is not None and not embedding:
+        available = {entry.handle: entry for entry in prepared.shared.composition.entries}
+        conversation = prepared.shared.conversation
+        for position in (() if conversation is None else conversation.positions):
+            positions.setdefault((position.turn_id, position.ordinal), []).append(position)
+        for entry in prepared.shared.composition.entries:
+            if entry.role == "scientific_working_memory":
+                value = json.loads(entry.text)
+                envelopes[(value["content"]["record_id"], value["revision"])] = value["coverage"]
+        for omission in prepared.preview.context.omissions:
+            if omission.startswith("memory:"):
+                # The manifest suffix is a diagnostic code; IDs may contain ':'.
+                key, _, reason = omission[len('memory:'):].rpartition(':')
+                if request is not None and key in request.session._head_rows:
+                    omissions.setdefault(key, []).append(reason)
+    rows, proofs = [], {}
+    for key, revision in (() if request is None else request.session.heads):
+        row = request.session.head(key)
+        mode = ("Required" if key in required else "Excluded" if key in excluded
+                or not request.include_optional else "Optional")
+        reasons = tuple(omissions.get(key, ()))
+        if assess and prepared is None and mode != "Excluded":
+            reasons = m.reasons(request.session, row, request.origins, proofs)
+        coverage = envelopes.get((key, revision), "Unknown until preparation")
+        if prepared is not None and not embedding and (key, revision) not in envelopes:
+            refs = (*row.content.origins, *(ref for q in row.content.qualifiers for ref in q.origins))
+            exact = []
+            for ref in refs:
+                if type(ref) is m.SourceSpanRef:
+                    source = next((s for s in request.origins.sources if s.handle == ref.handle), None)
+                    item = available.get(ref.handle)
+                    exact.append(source is not None and item is not None and source.revision == ref.source_revision
+                        and item.text == source.text)
+                else:
+                    original = request.origins.conversation
+                    turn = original.turns[ref.ordinal] if ref.ordinal < len(original.turns) else None
+                    exact.append(turn is not None and original.conversation_id == ref.snapshot.conversation_id
+                        and turn.turn_id == ref.turn_id and turn.role == ref.role
+                        and m.text_hash(turn.text[ref.start:ref.end]) == ref.range_hash
+                        and any(p.start <= ref.start < ref.end <= p.end and p.handle in available
+                            and available[p.handle].text == turn.text[p.start:p.end]
+                            for p in positions.get((ref.turn_id, ref.ordinal), ())))
+            coverage = ('Exact original spans present independently through messages/History/sources'
+                if exact and all(exact) else 'Partial or unknown original overlap; no complete coverage proved')
+        outcome = "Not prepared"
+        if mode == "Excluded":
+            outcome = "Excluded by request"
+        elif embedding:
+            outcome = "Held for later SEND; absent from embedding"
+        elif (key, revision) in envelopes:
+            outcome = ("Included—exact original covers text (metadata only)"
+                if coverage == "covered_exact_origin" else "Included—full record")
+        elif prepared is not None:
+            outcome = ("Omitted—residual budget" if "memory_does_not_fit_residual" in reasons
+                       else "Omitted—not eligible" if reasons else "Not prepared—no matching revision")
+        elif reasons and mode == "Required":
+            outcome = "Blocked—required invalid; Review / Make optional / Exclude"
+        elif diagnostic and mode == "Required":
+            outcome = "Blocked—prepare failed; Review / Make optional / Exclude"
+        origins = tuple((f"{ref.role} message {ref.ordinal + 1}, characters {ref.start}:{ref.end}"
+            if type(ref) is m.TurnSpanRef else f"Source {ref.handle}, characters {ref.start}:{ref.end}")
+            for ref in row.content.origins)
+        rows.append(ContextItemView(key, revision, row.content.kind.value, row.content.statement[:140],
+            row.content.disposition, row.state, mode, outcome, reasons, coverage, origins))
+    counts = Counter(row.requested for row in rows)
+    summary = (f"Memory requested: {counts['Required']} required, {counts['Optional']} optional, "
+               f"{counts['Excluded']} excluded · {state.lower()}")
+    details = ["Approval permits conversational reuse. Scientific validation: Unverified.",
+        "Excluded as memory. Its original text can still be included through previous messages or explicit History selections.",
+        "Required pins remain until changed. One-request exclusions reset at terminal/reset boundaries; no durable preferences."]
+    if diagnostic:
+        summary = state + ": " + diagnostic + " · " + summary
+    if prepared is not None:
+        p = prepared.preview
+        preview_hash = p.preview_hash
+        source_summary, source_details = _prepared_file_sources(prepared)
+        if embedding:
+            summary = "Prepared embedding stage · memory and previous messages held for later SEND"
+        else:
+            included = [row for row in rows if (row.record_id, row.revision) in envelopes]
+            covered = sum(row.coverage == "covered_exact_origin" for row in included)
+            r = sum(row.requested == "Required" for row in included)
+            assessment = p.budget_assessment
+            summary = (f"Prepared: {r} required + {len(included) - r} optional memory; "
+                f"{covered} covered by originals (subset); "
+                f"{sum(row.outcome.startswith('Omitted') for row in rows)} omitted · "
+                f"{0 if assessment is None else assessment.dialogue_count} previous messages · "
+                f"{source_summary} · output up to "
+                f"{p.request.max_output_tokens if assessment is None else assessment.effective_output_tokens}")
+        details.extend(("Included in prepared context; preparation alone does not send.",
+            source_summary, *source_details,
+            "Request: " + p.request.request_id, "Preview: " + preview_hash,
+            WorkbenchAssistance.conversation_summary(prepared), WorkbenchAssistance.budget_summary(prepared),
+            "Omissions: " + "; ".join(x for x in p.context.omissions if not x.startswith("memory_selection:"))))
+        if p.diagnostics:
+            summary = "Blocked: " + "; ".join(p.diagnostics) + " · " + summary
+        state = "Prepared for this request"
+    return EffectiveContextView(state, summary, tuple(rows),
+        "" if prepared is None else prepared.preview.request.request_id,
+        "" if prepared is None else preview_hash,
+        "" if request is None else request.session.owner_epoch,
+        "" if request is None else request.session.revision,
+        "" if request is None else request.origins.revision, tuple(details))
+
+
 def create_assistance_service(project_root=None):
     """Explicit scope only; reads never create user/project state."""
     return AssistanceService(state=StateStore(StateLocations.resolve(project_root=project_root)))
@@ -223,14 +401,183 @@ class WorkbenchAssistance:
 
     def __init__(self, service: AssistanceService):
         self.service = service
+        self.memory_owner = None
+
+    effective_context_view = staticmethod(effective_context_view)
+
+    @staticmethod
+    def memory_sources(attachments):
+        from core.llm.scientific_memory import SourceSnapshot
+        return tuple(SourceSnapshot("attachment:" + text_hash(s.resolved_path) + f":{s.start}:{s.end}",
+            s.selected_path, s.resolved_path, s.raw_hash, s.text_hash, s.byte_count, s.text,
+            s.start, s.end, s.total_chars, s.scope, s.losses) for s in attachments)
+
+    def ensure_memory_current(self, inputs):
+        if inputs.memory is None:
+            return
+        from core.llm.scientific_memory import OriginView
+        if self.memory_owner is None:
+            raise AssistanceError("memory_live_owner_required")
+        if inputs.conversation is None or inputs.memory.origins != OriginView(
+                inputs.conversation, self.memory_sources(inputs.attachments)):
+            raise AssistanceError("memory_original_input_mismatch")
+        try:
+            self.memory_owner.check(inputs.memory)
+        except ValueError as exc:
+            if str(exc).startswith("required_memory_invalid:"):
+                from core.llm.scientific_memory import reasons
+                proofs = {}
+                for key, _ in inputs.memory.session.heads:
+                    if key not in inputs.memory.required:
+                        continue
+                    row = inputs.memory.session.head(key)
+                    if reasons(inputs.memory.session, row, inputs.memory.origins, proofs):
+                        raise AssistanceError(str(exc) + ";memory_id=" + json.dumps(key)) from None
+            raise AssistanceError("memory_live_state_changed") from None
 
     @property
     def project(self):
         location = self.service.state.locations.project
         return None if location is None else location.parent.parent
 
+    def attachment(self, path, *, start=0, end=None, approved_resolved=None, budget_policy=None):
+        """Snapshot one explicitly selected inert file; ranges are character offsets."""
+        path = Path(path)
+        whole_file = start == 0 and end is None
+        try:
+            if not path.is_absolute():
+                raise AssistanceError("absolute_attachment_required")
+            resolved = path.resolve(strict=True)
+            if resolved != path.absolute() and str(resolved) != approved_resolved:
+                raise AssistanceError("select_resolved_attachment_explicitly: " + str(resolved))
+            if not resolved.is_file() or resolved.suffix.lower() not in {
+                    ".md", ".tex", ".py", ".modelspec", ".experimentspec", ".txt", ".json", ".csv", ".tsv"}:
+                raise AssistanceError("unsupported_attachment_use_inert_utf8_text")
+            with resolved.open("rb") as stream:
+                raw = stream.read(512001)
+            if len(raw) > 512000:
+                raise AssistanceError("attachment_file_size_limit")
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeError:
+                raise AssistanceError("attachment_invalid_utf8") from None
+            if any(ord(ch) < 32 and ch not in "\r\n\t" for ch in text):
+                raise AssistanceError("binary_attachment_rejected")
+            losses = ()  # Exact decoded text; no BOM/newline rewriting or source execution.
+            end = len(text) if end is None else end
+            if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
+                raise AssistanceError("invalid_explicit_attachment_range")
+            budget = selection_budget(budget_policy or c.BudgetPolicy(), self.service.budget)
+            if end - start > budget.max_item_chars:
+                raise AssistanceError(f"attachment_selection_limit;unit=characters;actual={end-start};limit={budget.max_item_chars}")
+            try:
+                reject_secrets((text[start:end], str(path), str(resolved)))
+            except ValueError:
+                raise AssistanceError("attachment_sensitive_content") from None
+            scope = "repository-associated (no ownership grant)" if self.project and resolved.is_relative_to(self.project) else "external / explicitly selected"
+            return AttachmentSnapshot(str(path), str(resolved), hashlib.sha256(raw).hexdigest(), text_hash(text),
+                len(raw), text[start:end], start, end, len(text), scope, losses, whole_file)
+        except AssistanceError:
+            raise
+        except (OSError, UnicodeError, ValueError, RuntimeError):
+            raise AssistanceError("attachment_missing_unreadable_or_sensitive") from None
+
+    def attachments(self, paths, *, start=0, end=None, budget_policy=None):
+        """Validate each explicit selection, retaining failures by source/range."""
+        accepted, rejected = [], []
+        for path in dict.fromkeys(paths):
+            selection = AttachmentSelection(str(Path(path)), start, end)
+            try:
+                accepted.append(self.attachment(selection.selected_path, start=start, end=end,
+                                                budget_policy=budget_policy))
+            except AssistanceError as exc:
+                # These are the existing bounded diagnostic codes, never provider bodies.
+                rejected.append(AttachmentRejection(selection, str(exc)))
+        return AttachmentBatch(tuple(accepted), tuple(rejected))
+
+    @staticmethod
+    def attachment_collection_diagnostic(attachments):
+        """Current accepted source-set guard; no reads or independent GUI policy."""
+        if sum(s.byte_count for s in {s.resolved_path: s for s in attachments}.values()) > 2000000:
+            return "attachment_collection_size_limit"
+        return None
+
+    def explicit_context(self, inputs):
+        """Target/text, history by conversation/turn/range, then path/range attachments.
+
+        Identical selections collapse; overlapping ranges or duplicate text from
+        different selections are rejected. RAG evidence keeps its own deduplication.
+        """
+        result, spans = [], {}
+        histories = sorted(set(inputs.history), key=lambda s: (
+            s.conversation.conversation_id, next((i for i, t in enumerate(s.conversation.turns) if t.turn_id == s.turn_id), -1), s.start, s.end))
+        for selection in histories:
+            record = selection.conversation
+            if record.project != (None if self.project is None else str(self.project)):
+                raise AssistanceError("history_scope_mismatch")
+            if selection.persisted:
+                current = self.service.state.read_conversation(record.project, record.conversation_id)
+                if current.revision != record.revision:
+                    raise AssistanceError("selected_history_changed_or_deleted")
+            turn = next((t for t in record.turns if t.turn_id == selection.turn_id), None)
+            if turn is None or not 0 <= selection.start < selection.end <= len(turn.text):
+                raise AssistanceError("invalid_history_selection")
+            key = "history:" + record.conversation_id + ":" + turn.turn_id
+            self._context_range(spans, key, selection.start, selection.end)
+            locator = f"{key}; role={turn.role}; revision={record.revision}; chars={selection.start}:{selection.end}/{len(turn.text)}"
+            result.append(SuppliedContext(key + f":{selection.start}:{selection.end}",
+                turn.text[selection.start:selection.end], locator, "untrusted_history",
+                selection.start != 0 or selection.end != len(turn.text)))
+        attachments = sorted(set(inputs.attachments), key=lambda s: (s.resolved_path, s.start, s.end))
+        collection_diagnostic = self.attachment_collection_diagnostic(attachments)
+        if collection_diagnostic:
+            raise AssistanceError(collection_diagnostic)
+        for item in attachments:
+            try:
+                current = self.attachment(item.selected_path, start=item.start,
+                    end=None if item.whole_file else item.end,
+                    approved_resolved=item.resolved_path, budget_policy=inputs.budget_policy)
+                if current != item:
+                    raise AssistanceError("attachment_changed_select_again")
+            except AssistanceError as exc:
+                raise AssistanceError(f"{exc};selection={item.selection.identity}") from None
+            if inputs.target_path and str(inputs.target_path.resolve()) == item.resolved_path:
+                raise AssistanceError("attachment_duplicates_workflow_target")
+            self._context_range(spans, item.resolved_path, item.start, item.end)
+            key = "attachment:" + text_hash(item.resolved_path) + f":{item.start}:{item.end}"
+            locator = (f"{item.resolved_path}; {item.scope}; raw={item.raw_hash}; utf8_text={item.text_hash}; "
+                       f"chars={item.start}:{item.end}/{item.total_chars}; losses={','.join(item.losses) or 'none'}")
+            result.append(SuppliedContext(key, item.text, locator, "explicit_attachment",
+                item.start != 0 or item.end != item.total_chars))
+        return tuple(result)
+
+    @staticmethod
+    def _context_range(spans, key, start, end):
+        if any(start < b and a < end for a, b in spans.get(key, ())):
+            raise AssistanceError("overlapping_context_ranges_choose_one")
+        spans.setdefault(key, []).append((start, end))
+
+    def model_choices(self, profile_id=None):
+        """Only compatible existing profiles; no model discovery or transport."""
+        from dataclasses import replace
+        selected, _ = self.service.state.selected_profile(profile_id)
+        def identity(profile):
+            return (None if profile.generation is None else replace(profile.generation, model=c.ModelIdentity("comparison")),
+                    profile.embedding, profile.fallback_routes, profile.allow_remote_egress,
+                    profile.persistent_payloads, profile.kind, profile.retention_policy_hash, profile.policy_version)
+        choices = []
+        for name in self.service.selections()["profiles"]:
+            try:
+                candidate, _ = self.service.state.selected_profile(name)
+                if candidate.generation and identity(candidate) == identity(selected):
+                    choices.append((name, candidate.generation.model.requested))
+            except ValueError:
+                continue
+        return selected, tuple(choices)
+
     def _source(self, inputs):
         context, target = [], None
+        budget = selection_budget(inputs.budget_policy, self.service.budget)
         path = inputs.target_path
         if path is not None:
             if not path.is_absolute():
@@ -259,15 +606,15 @@ class WorkbenchAssistance:
                     raise AssistanceError("create_destination_unreadable") from None
                 raise AssistanceError("create_requires_new_destination")
             try:
-                with path.open(encoding="utf-8") as stream:
-                    text = stream.read(self.service.budget.max_item_chars + 1)
+                with path.open(encoding="utf-8", newline="") as stream:
+                    text = stream.read(budget.max_item_chars + 1)
                 if "\x00" in text:
                     raise ValueError("binary")
                 status = classify_source_status(path, project_root=self.project)
             except (OSError, UnicodeError, ValueError):
                 raise AssistanceError("selected_artifact_unavailable_or_unreadable") from None
-            if len(text) > self.service.budget.max_item_chars:
-                raise AssistanceError("selected_artifact_exceeds_context_budget")
+            if len(text) > budget.max_item_chars:
+                raise AssistanceError(f"selected_artifact_exceeds_context_budget;unit=characters;actual_at_least={len(text)};limit={budget.max_item_chars}")
             owner = (c.ArtifactOwnership.GENERATED if status.status in {
                 SourceStatus.GENERATED, SourceStatus.STALE_GENERATED} else
                 c.ArtifactOwnership.DECLARATIVE if kind in {
@@ -283,38 +630,95 @@ class WorkbenchAssistance:
 
     def _request(self, inputs, request_id):
         target, context = self._source(inputs)
+        context += self.explicit_context(inputs)
+        if len({x.text for x in context}) != len(context):
+            raise AssistanceError("duplicate_explicit_context_choose_one")
+        budget = selection_budget(inputs.budget_policy, self.service.budget)
+        if (len(context) > budget.max_items or any(len(item.text) > budget.max_item_chars for item in context)
+                or sum(len(item.text) for item in context) > budget.max_total_chars):
+            raise AssistanceError(f"explicit_context_budget_exceeded;items={len(context)}/{budget.max_items};"
+                f"characters={sum(len(item.text) for item in context)}/{budget.max_total_chars};per_item={budget.max_item_chars}")
         if not inputs.rag_requested and inputs.evidence_paths:
             raise AssistanceError("evidence_requires_explicit_rag")
         request = self.service.request(inputs.question, request_id=request_id,
             profile_id=inputs.profile_id, persona_id=inputs.persona_id, mode=inputs.mode, intent=inputs.intent,
             custom_system=inputs.custom_system, target=target,
             context_handles=tuple(x.handle for x in context),
-            max_output_tokens=inputs.max_output_tokens, rag_requested=inputs.rag_requested)
+            max_output_tokens=inputs.max_output_tokens, rag_requested=inputs.rag_requested,
+            reasoning_effort=inputs.reasoning_effort, budget_policy=inputs.budget_policy, model_id=inputs.model_id)
+        if inputs.rag_requested:
+            routes = tuple(r for r in (request.profile.generation, *request.profile.fallback_routes)
+                           if r is not None and r.operation is c.Operation.GENERATION)
+            capabilities = tuple(item for route in routes
+                for item in effective_capabilities(route, self.service.config))
+            try:
+                request = replace(request, budget_policy=rag_budget_policy(request, capabilities,
+                    model_budget=inputs.model_budget, model_windows=inputs.model_windows))
+            except (EvidenceError, BudgetError) as exc:
+                raise AssistanceError(str(exc)) from None
         return request, target, context
 
     def _prepare_generation(self, request, context, inputs, *, evidence=None):
-        budget = inputs.model_budget
-        if inputs.rag_requested and budget is None:
-            windows = dict(inputs.model_windows)
-            models = tuple(dict.fromkeys(r.model for r in (
-                request.profile.generation, *request.profile.fallback_routes)
-                if r is not None and r.operation is c.Operation.GENERATION))
-            if not models or any(m.requested not in windows for m in models):
-                raise AssistanceError("explicit_generation_model_windows_required")
-            budgets = tuple(ModelBudget(m, windows[m.requested]) for m in models)
-            budget = ModelBudget(budgets[0].model, budgets[0].context_window,
-                                 fallback_budgets=budgets[1:])
+        # RAG declarations are already frozen in the request for every stage.
+        # Preserve the existing direct-call rejection of a legacy ModelBudget.
+        budget = None if inputs.rag_requested else inputs.model_budget
+        conversation = self.conversation_input(inputs)
         if inputs.intent is c.Intent.QUESTION:
             return self.service.prepare(request, family=inputs.family, context=context,
-                evidence=evidence, model_budget=budget), None
+                evidence=evidence, model_budget=budget, conversation=conversation,
+                **({} if inputs.memory is None else {"memory": inputs.memory})), None
         source = next((item.text for item in context if item.handle == "selected_artifact"), None)
         explicit = tuple(item for item in context if item.handle != "selected_artifact")
         workflow = WorkflowService(self.service).prepare(request, source=source, context=explicit,
-            family=inputs.family, evidence=evidence, model_budget=budget)
+            family=inputs.family, evidence=evidence, model_budget=budget, conversation=conversation,
+            **({} if inputs.memory is None else {"memory": inputs.memory}))
         return workflow.shared, workflow
+
+    def conversation_input(self, inputs):
+        """Project the active committed record; never read a persisted history store."""
+        record = inputs.conversation
+        if record is None:
+            return None
+        if record.project != (None if self.project is None else str(self.project)):
+            raise AssistanceError("conversation_scope_mismatch")
+        ids = Counter(turn.turn_id for turn in record.turns)
+        eligible = tuple(eligible_completed_pairs(record.turns))
+        eligible_ids = {turn.turn_id for _, user, answer in eligible for turn in (user, answer)}
+        positions = []
+        for selection in set(inputs.history):
+            snapshot = selection.conversation
+            if snapshot.conversation_id != record.conversation_id:
+                continue
+            if (snapshot.project != record.project or ids[selection.turn_id] != 1
+                    or snapshot.turns != record.turns[:len(snapshot.turns)]
+                    or sum(turn.turn_id == selection.turn_id for turn in snapshot.turns) != 1):
+                raise AssistanceError("selected_history_changed_or_ambiguous")
+            ordinal = next(i for i, turn in enumerate(record.turns) if turn.turn_id == selection.turn_id)
+            turn = record.turns[ordinal]
+            positions.append(ConversationPosition(
+                f"history:{record.conversation_id}:{turn.turn_id}:{selection.start}:{selection.end}",
+                turn.turn_id, ordinal, selection.start, selection.end, turn.role,
+                turn.turn_id in eligible_ids))
+        explicit = {p.turn_id for p in positions}
+        pairs, overlaps = [], 0
+        for ordinal, user, answer in eligible:
+            if {user.turn_id, answer.turn_id} & explicit:
+                overlaps += 1
+                continue
+            pairs.append(tuple(SuppliedContext(
+                f"conversation:{record.conversation_id}:{turn.turn_id}", turn.text,
+                f"conversation={record.conversation_id}; turn={turn.turn_id}; request={turn.request_id}; status=completed",
+                turn.role) for turn in (user, answer)))
+            positions.extend(ConversationPosition(item.handle, turn.turn_id, ordinal + offset,
+                0, len(turn.text), turn.role, True)
+                for offset, (item, turn) in enumerate(zip(pairs[-1], (user, answer), strict=True)))
+        return ConversationInput(record.conversation_id, tuple(pairs), inputs.include_previous,
+            len(record.turns) - 2 * (len(pairs) + overlaps), overlaps,
+            tuple(sorted(positions, key=lambda p: (p.ordinal, p.start, p.end))), legacy_positions=bool(explicit))
 
     def prepare(self, inputs: LlmQuestionInput, *, previous=None, outcome=None):
         """No provider calls. Invoke off-thread for selected evidence extraction."""
+        self.ensure_memory_current(inputs)
         request_id = uuid4().hex if previous is None else previous.preview.request.request_id
         request, target, context = self._request(inputs, request_id)
         workflow = None
@@ -339,6 +743,10 @@ class WorkbenchAssistance:
                 raise AssistanceError("explicit_evidence_and_recipe_required")
             if any(not p.is_absolute() for p in inputs.evidence_paths):
                 raise AssistanceError("absolute_evidence_paths_required")
+            # Complete mandatory selected text is available here: check before
+            # extraction or embeddings. The later stage still assesses evidence.
+            direct = replace(request, rag_requested=False)
+            self._prepare_generation(direct, context, replace(inputs, rag_requested=False, model_budget=None))
             selections = tuple(SourceSelection(str(self.project), "workbench-selection",
                 str(p.parent), p.name, approved_document=True) for p in inputs.evidence_paths)
             corpus = collect(selections)
@@ -367,7 +775,9 @@ class WorkbenchAssistance:
 
     def ensure_source_current(self, prepared):
         """Read only the reviewed source snapshot; no prompt/provider/cache work."""
+        self.ensure_memory_current(prepared.inputs)
         target, context = self._source(prepared.inputs)
+        context += self.explicit_context(prepared.inputs)
         if target != prepared.target or context != prepared.source_context:
             raise AssistanceError("selected_source_changed_prepare_again")
 
@@ -395,11 +805,18 @@ class WorkbenchAssistance:
             executor = self.service if prepared.workflow is None else WorkflowService(self.service)
             outcome = executor.execute(prepared.shared if prepared.workflow is None else prepared.workflow,
                 authorization, cancellation=cancellation,
-                consistency_check=(None if prepared.inputs.target_path is None else
+                consistency_check=(None if not (prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
+                                               or prepared.inputs.memory is not None) else
                                    lambda: self.ensure_source_current(prepared)))
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
                 # Preserve L1's sanitized terminal failure instead of masking it
                 # with a post-execution source/preparation diagnostic.
+                if isinstance(outcome, WorkflowOutcome) and outcome.assistance.incomplete is not None:
+                    assessment = prepared.preview.budget_assessment
+                    allowance = (prepared.preview.request.max_output_tokens if assessment is None
+                                 else assessment.effective_output_tokens)
+                    outcome = replace(outcome, diagnostics=(*outcome.diagnostics,
+                        f"Total output allowance: {allowance} tokens (including reasoning)."))
                 return outcome
         else:
             outcome = self.service.execute_evidence(prepared.shared, authorization, cancellation=cancellation)
@@ -416,25 +833,105 @@ class WorkbenchAssistance:
             f"Mode: {request.mode.value}",
             *[f"Route: {r.provider.adapter} / {r.model.requested} / {r.runtime.locality.value} / {r.runtime.endpoint}"
               for r in p.routes],
+            *[f"Transport: {'native conversation messages' if item.mode == 'native_messages' else 'compatible text'}"
+              f" / {item.endpoint} / {item.reason}"
+              + (f" / configured projection: {item.declared_endpoint}" if item.endpoint != item.declared_endpoint else "")
+              for item in p.message_projections],
             "Remote egress: " + ("YES — confirmation required" if any(
                 r.runtime.locality is c.Locality.REMOTE for r in p.routes) else "no"),
             "Context: " + (", ".join(x.locator for x in p.context.items) or "none"),
+            f"Explicit input budget: {len(prepared.source_context)} items / "
+                f"{sum(len(x.text) for x in prepared.source_context)} characters; "
+                f"output ceiling {request.max_output_tokens} total tokens (including reasoning); "
+                f"model input estimate {p.token_estimate if p.token_estimate is not None else 'unknown'}",
             "RAG: " + ("explicit staged evidence" if request.rag_requested else "disabled"),
+            "History selection: " + str(len(prepared.inputs.history)) +
+                (" frozen for later generation; not sent in this embedding stage" if p.action is not c.Action.SEND
+                 else " explicit selections included in this generation payload"),
             "Cache: " + ("opt-in plaintext with shared TTL/quota" if json.loads(p.serialized_messages)["cache"] else "disabled"),
-            "Session: memory only; prior turns are not sent. Provider retention is external policy.",
+            self.conversation_summary(prepared),
+            "History persistence: " + json.dumps(self.service.state.history_policy(self.project), ensure_ascii=False)
+                + "; independent of active conversation context. Provider retention is external policy.",
             "Omissions: " + ("; ".join(p.context.omissions) or "none reported"),
             "Diagnostics: " + ("; ".join(p.diagnostics) or "none"),
             "Candidate is not applied. Static checks do not establish scientific validity.",
             "Preview identity: " + p.preview_hash]
         if request.target and request.target.source_handle:
             lines.append("Authoritative source: " + request.target.source_handle)
+        lines.append(self.budget_summary(prepared))
+        presentation = effective_context_view(prepared.inputs.memory, prepared)
+        lines.extend((presentation.summary, *presentation.details))
+        if prepared.inputs.memory is not None:
+            included = [item for item in p.context.items if item.role == "scientific_working_memory"]
+            lines.append(f"Scientific memory: {len(included)} reviewed revisions included; "
+                f"{len(prepared.inputs.memory.required)} explicitly required. Derived/unverified; "
+                "request metadata and memory count toward all budgets. Existing answer persistence remains independent.")
+            if isinstance(prepared.shared, PreparedQuestion):
+                for item in prepared.shared.composition.entries:
+                    if item.role == "scientific_working_memory":
+                        data = json.loads(item.text)
+                        lines.append(f"Memory {data['content']['record_id']}: {data['coverage']} · revision {data['revision']}")
         return "\n".join(lines)
+
+    @staticmethod
+    def conversation_summary(prepared):
+        if not isinstance(prepared.shared, PreparedQuestion):
+            return "Previous messages are held for generation; none are sent in this embedding stage."
+        selected = prepared.shared.conversation_selection
+        if selected is None:
+            return "No automatic conversation context supplied."
+        if not selected.enabled:
+            return "Previous messages excluded for this request. Explicit context and active files remain included."
+        summary = f"Previous messages: {len(selected.included_turns)} included from this conversation."
+        if selected.omitted_pairs:
+            summary += (f" {selected.omitted_pairs} older exchanges omitted to fit limits. "
+                "Start a new conversation or provide the needed context explicitly.")
+        if selected.explicit_pairs:
+            summary += f" {selected.explicit_pairs} exchanges use your explicit selections instead of automatic replay."
+        if selected.ineligible_turns:
+            summary += " Failed, incomplete, cancelled or unpaired messages are excluded."
+        return summary
+
+    @staticmethod
+    def budget_summary(prepared):
+        assessment = prepared.preview.budget_assessment
+        if assessment is None:
+            return "Model window unverified; input fit is not established."
+        maximum = max((r.estimated_input_units for r in assessment.routes), default=0)
+        limiting = next((r for r in assessment.routes
+                         if r.capability.identity == assessment.limiting_route_identity), None)
+        capacity = ("unverified; input fit is not established" if not assessment.capacity_complete else
+            "; ".join(dict.fromkeys(r.capacity_provenance for r in assessment.routes)))
+        route = "unknown" if limiting is None else (
+            limiting.capability.route.model.requested + " / " + limiting.capability.endpoint)
+        evidence = prepared.shared.bounded_evidence if isinstance(prepared.shared, PreparedQuestion) else None
+        selection = None if evidence is None else evidence.selection
+        evidence_summary = "" if selection is None else (
+            f"Mandatory context: {selection.mandatory_count} items, {selection.mandatory_characters:,} characters; "
+            f"admitted retrieved evidence: {selection.admitted_groups} groups, {selection.admitted_locators} locators, "
+            f"{selection.admitted_characters:,} text characters; omitted retrieved groups: {selection.omitted_groups}. ")
+        dialogue_summary = (f"Previous dialogue: {assessment.dialogue_count} messages, "
+            f"{assessment.dialogue_characters:,} characters (separate from source/pin slots). "
+            if assessment.dialogue_count else "")
+        return (f"Input: approximately {maximum:,} budget units; model window {capacity}. "
+            f"Effective output: {assessment.effective_output_tokens:,} / selected ceiling {assessment.output_ceiling:,} total tokens. "
+            f"Selection: {assessment.selected_count} items, {assessment.selected_characters:,} characters; "
+            f"omission records: {len(assessment.omissions)}. " + dialogue_summary + evidence_summary + f"Limiting route: {route}. "
+            + ("Auto reduced output within your ceiling. " if assessment.effective_output_tokens < assessment.output_ceiling else "")
+            + "Approximation, not a token-fit guarantee.")
 
     def preview_text(self, prepared):
         p, cfg = prepared.preview, self.service.config
         owner = c.StateOwner.PROJECT if self.project is not None else c.StateOwner.USER
         # All values below are shared inputs; null explicitly means unknown.
         details = dict(preview_hash=p.preview_hash, action=p.action, request=asdict(p.request),
+            authorization_state="prepared; no authorization is granted by viewing this preview",
+            prompt_family=prepared.shared.family if isinstance(prepared.shared, PreparedQuestion) else "generation stage pending",
+            explicit_input_totals=dict(items=len(prepared.source_context),
+                characters=sum(len(x.text) for x in prepared.source_context),
+                raw_attachment_file_bytes=sum(item.byte_count for item in
+                    {item.resolved_path: item for item in prepared.inputs.attachments}.values()),
+                utf8_bytes=sum(len(x.text.encode('utf-8')) for x in prepared.source_context)),
             effective_selection_scopes=dict(prepared.selection_scopes),
             destinations=[asdict(r) for r in p.routes], context=asdict(p.context),
             context_hash=p.context_hash, prompt_hashes=p.prompt_hashes,
@@ -444,16 +941,38 @@ class WorkbenchAssistance:
             retention=dict(cache_enabled=json.loads(p.serialized_messages)["cache"],
                 plaintext=True, owner=owner, root=str(self.service.state.cache_root(owner)),
                 ttl_seconds=cfg.cache_ttl_s, quota_bytes=cfg.cache_quota_bytes,
-                plan_hash=p.cache_plan_hash, history_persisted=False,
+                plan_hash=p.cache_plan_hash,
+                history_policy=self.service.state.history_policy(self.project),
+                history_persisted=(self.service.state.history_policy(self.project)["enabled"]
+                                   and p.request.profile.persistent_payloads),
                 provider_retention="external policy; no product guarantee"),
-            context_budget=asdict(self.service.budget), estimated_input_tokens=p.token_estimate,
-            output_allowance=p.request.max_output_tokens,
+            context_budget=asdict(selection_budget(p.request.budget_policy, self.service.budget)),
+            estimated_input_budget_units=p.token_estimate,
+            conversation_selection=(asdict(prepared.shared.conversation_selection)
+                if isinstance(prepared.shared, PreparedQuestion) and prepared.shared.conversation_selection else None),
+            capability_evidence=[asdict(item) for item in p.effective_capabilities],
+            message_plan_hash=p.message_plan_hash,
+            message_transports=[asdict(item) for item in p.message_projections],
+            budget_assessment=None if p.budget_assessment is None else asdict(p.budget_assessment),
+            rag_selection=(asdict(prepared.shared.bounded_evidence.selection)
+                if isinstance(prepared.shared, PreparedQuestion) and prepared.shared.bounded_evidence
+                and prepared.shared.bounded_evidence.selection is not None else None),
+            output_allowance=(p.request.max_output_tokens if p.budget_assessment is None
+                              else p.budget_assessment.effective_output_tokens),
             bounded_evidence=(asdict(prepared.shared.bounded_evidence)
                 if isinstance(prepared.shared, PreparedQuestion) and prepared.shared.bounded_evidence else None))
+        native_payload = ""
+        if isinstance(prepared.shared, PreparedQuestion) and prepared.shared.message_plan is not None:
+            from core.llm.messages import body
+            for projection, rule in zip(p.message_projections, prepared.shared.message_rules, strict=True):
+                if projection.mode == "native_messages":
+                    native_payload = ("\n\nEXACT NATIVE PROVIDER BODY — " + projection.endpoint + "\n"
+                        + body(prepared.shared.message_plan, projection, rule).decode("utf-8"))
+                    break
         return ("Review this exact stage. Null usage/budget values mean unknown.\n"
                 "LLM output and retrieval scores are not scientific validation.\n"
                 + json.dumps(details, ensure_ascii=False, indent=2)
-                + "\n\nEXACT SERIALIZED PAYLOAD\n" + p.serialized_messages)
+                + "\n\nEXACT SERIALIZED PAYLOAD\n" + p.serialized_messages + native_payload)
 
 
 def format_assistance_outcome(outcome):
@@ -480,7 +999,7 @@ class SourceFreshness(StrEnum):
 def workflow_source_freshness(outcome: WorkflowOutcome) -> SourceFreshness:
     """Observe one retained snapshot, without changing its historical evidence.
 
-    Match the preparation's UTF-8/universal-newline text identity. Read at most
+    Match the preparation's exact UTF-8 text identity. Read at most
     snapshot length + 1 characters; CREATE only inspects destination existence.
     This is presentation freshness, never execution authorization or validation.
     """
@@ -500,7 +1019,7 @@ def workflow_source_freshness(outcome: WorkflowOutcome) -> SourceFreshness:
     try:
         if not stat.S_ISREG(path.stat().st_mode) or outcome.original_source is None:
             return SourceFreshness.STALE_SOURCE_UNREADABLE
-        with path.open(encoding="utf-8") as stream:
+        with path.open(encoding="utf-8", newline="") as stream:
             current = stream.read(len(outcome.original_source) + 1)
     except FileNotFoundError:
         return SourceFreshness.STALE_SOURCE_MISSING
@@ -545,6 +1064,8 @@ def workflow_sections(outcome):
         source_hash=outcome.source_hash, candidate_hash=outcome.candidate_hash,
         preview_hash=result.preview_hash, status=result.status, citations=[asdict(x) for x in result.citations],
         provenance=asdict(result.provenance), usage=asdict(result.usage),
+        incomplete=None if outcome.assistance.incomplete is None else asdict(outcome.assistance.incomplete),
+        usage_semantics="Reported output_tokens includes reasoning_tokens; do not add them. Null usage is unknown.",
         cached=outcome.assistance.cached, diagnostics=(*outcome.assistance.diagnostics, *outcome.diagnostics)),
         ensure_ascii=False, indent=2)))
     return tuple(sections)

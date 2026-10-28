@@ -1,0 +1,551 @@
+"""Bounded Qt transcript projection. Original turns never live in row widgets.
+
+No Qt import until construction. This module owns presentation only; it never
+reads files, persists history, prepares requests or authorizes provider work.
+"""
+from __future__ import annotations
+
+import bisect
+import re
+from collections import OrderedDict
+from dataclasses import dataclass
+from queue import Queue
+from threading import Thread
+
+from .assistant_rendering import (
+    MAX_TEXT,
+    RenderedAnswer,
+    _math_spans,
+    create_answer_browser,
+    render_answer,
+)
+
+MAX_ROWS = 24
+MAX_CACHE = 24
+PAGE_CHARS = 4000
+PAGE_LINES = 50
+
+
+@dataclass(frozen=True)
+class TranscriptTurn:
+    identity: str
+    role: str
+    markdown: str
+
+
+def text_page(text, start=0):
+    """Explicit visual pages only. Copy and request context retain the original."""
+    end = min(len(text), start + PAGE_CHARS)
+    pos = start - 1
+    for _ in range(PAGE_LINES):
+        pos = text.find("\n", pos + 1, end)
+        if pos < 0:
+            break
+    else:
+        end = pos + 1
+    return text[start:end], end
+
+
+def code_blocks(text):
+    return tuple(value for kind, value in _copy_blocks(text) if kind == 'code')
+
+
+def response_text(text):
+    """Readable copy, preserving literal code and mathematical source exactly.
+
+    No Qt document, fetching or typesetting. Parsing is capped at the existing
+    renderer text limit; oversized/unsupported constructs retain their original
+    notation rather than truncating or guessing. Line-level prose work is capped
+    at PAGE_CHARS. Fences and literal spans are never sent through prose rules.
+    """
+    if len(text) > MAX_TEXT:
+        return text
+    return "".join(_copy_inline(value) if kind == 'prose' else value for kind, value in _copy_blocks(text))
+
+
+def _copy_blocks(text):
+    """Shared fence boundaries for plain response and exact code-block copy."""
+    prose, literal = [], []
+    fence = None
+    for line in text.splitlines(keepends=True):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})([^\r\n]*)[\r\n]*$", line)
+        if fence is not None:
+            if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
+                yield 'code', "".join(literal)
+                fence, literal = None, []
+            else:
+                literal.append(line)
+        elif marker and (marker[1][0] != '`' or '`' not in marker[2]):
+            yield 'prose', "".join(prose)
+            prose = []
+            fence, opening = marker[1], line
+        elif line.startswith(('    ', '\t')):
+            yield 'prose', "".join(prose)
+            prose = []
+            yield 'literal', line
+        else:
+            prose.append(line)
+    # An incomplete fence is an inert literal, including its opening marker.
+    yield ('literal', opening + "".join(literal)) if fence else ('prose', "".join(prose))
+
+
+def _copy_inline(text):
+    # Index delimiter runs once: unmatched backticks do not cause repeated
+    # suffix searches. Escapes remain literal, including their backslashes.
+    runs = list(re.finditer(r"\\[^\n]|`+", text))
+    following, last = {}, {}
+    for run in reversed(runs):
+        if run[0].startswith('`'):
+            following[run.start()] = last.get(run[0])
+            last[run[0]] = run
+    output, cursor = [], 0
+    for run in runs:
+        if run.start() < cursor:
+            continue
+        end = following.get(run.start())
+        if run[0].startswith('`') and end is not None:
+            output.extend((_copy_math(text[cursor:run.start()]), text[run.end():end.start()]))
+            cursor = end.end()
+    output.append(_copy_math(text[cursor:]))
+    return "".join(output)
+
+
+def _copy_math(text):
+    output, cursor = [], 0
+    for start, end, _, _ in _math_spans(text):
+        output.extend((_copy_prose(text[cursor:start]), text[start:end]))
+        cursor = end
+    output.append(_copy_prose(text[cursor:]))
+    return "".join(output)
+
+
+def _copy_prose(text):
+    output = []
+    for line in text.splitlines(keepends=True):
+        # Preserve indented code, escaped syntax and long/adversarial lines.
+        if len(line) > PAGE_CHARS or line.startswith(('    ', '\t')) or '\\' in line or '$' in line:
+            output.append(line)
+            continue
+        line = re.sub(r"^ {0,3}#{1,6}[ \t]+", "", line)
+        line = re.sub(r"^([ \t]*)>[ \t]?", r"\1", line)
+        line = re.sub(r"\[([^\]\n]+)\]\([^\s)]+\)", r"\1", line)
+        # Keep list bullets/numbers and table separators as readable structure.
+        # Only paired emphasis with non-whitespace contents is presentation.
+        for marker in ('**', '__', '~~', '*', '_'):
+            escaped = re.escape(marker)
+            line = re.sub(r"(?<!\w)" + escaped + r"(\S(?:.*?\S)?)" + escaped + r"(?!\w)", r"\1", line)
+        output.append(line)
+    return "".join(output)
+
+
+def create_transcript(parent=None):
+    from PySide6.QtCore import QAbstractListModel, QEvent, QModelIndex, Qt, QTimer, Signal
+    from PySide6.QtGui import QPalette
+    from PySide6.QtWidgets import (
+        QAbstractScrollArea,
+        QApplication,
+        QHBoxLayout,
+        QInputDialog,
+        QLabel,
+        QMenu,
+        QPushButton,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    from core.llm.client import CancellationToken
+
+    class TurnModel(QAbstractListModel):
+        def __init__(self, owner):
+            super().__init__(owner)
+            self.turns = []
+
+        def rowCount(self, parent=None):  # noqa: N802
+            return 0 if parent is not None and parent.isValid() else len(self.turns)
+
+        def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+            if index.isValid() and role == Qt.ItemDataRole.DisplayRole:
+                return self.turns[index.row()].markdown
+            return None
+
+    class Row(QWidget):
+        def __init__(self, view):
+            super().__init__(view.viewport())
+            self.view, self.index, self.stamp = view, -1, None
+            box = QVBoxLayout(self)
+            box.setContentsMargins(14, 12, 14, 12)
+            header = QHBoxLayout()
+            self.role = QLabel()
+            self.role.setTextFormat(Qt.TextFormat.PlainText)
+            self.role.setStyleSheet("font-weight: 600;")
+            header.addWidget(self.role, 1)
+            self.copy = QPushButton("Copy")
+            self.copy.setAccessibleName("Copy response, original Markdown or code")
+            self.copy.clicked.connect(self.copy_menu)
+            header.addWidget(self.copy)
+            box.addLayout(header)
+            self.browser = create_answer_browser(RenderedAnswer(""), self)
+            self.browser.setMinimumHeight(1)
+            self.browser.setMaximumHeight(16777215)
+            self.browser.setFrameShape(self.browser.Shape.NoFrame)
+            self.browser.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.browser.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.browser.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            self.browser.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
+                Qt.TextInteractionFlag.TextSelectableByKeyboard | Qt.TextInteractionFlag.LinksAccessibleByMouse)
+            self.browser.installEventFilter(view)
+            self.browser.viewport().installEventFilter(view)
+            box.addWidget(self.browser)
+            self.more = QPushButton()
+            self.more.clicked.connect(self.next_page)
+            box.addWidget(self.more)
+
+        def copy_menu(self):
+            # Freeze originals before the menu's nested event loop: resize,
+            # clear or row eviction must never retarget an already-open action.
+            original = self.view.model.turns[self.index].markdown
+            blocks = code_blocks(original)
+            menu = QMenu(self)
+            menu.addAction("Copy response", lambda: QApplication.clipboard().setText(response_text(original)))
+            menu.addAction("Copy original Markdown", lambda: QApplication.clipboard().setText(original))
+            for i, block in enumerate(blocks[:32]):
+                menu.addAction(f"Copy code block {i + 1}", lambda checked=False, block=block: QApplication.clipboard().setText(block))
+            if len(blocks) > 32:
+                def choose_block():
+                    index, ok = QInputDialog.getInt(self, "Copy code block", f"Block number (1–{len(blocks)})", 33, 1, len(blocks))
+                    if ok:
+                        QApplication.clipboard().setText(blocks[index - 1])
+                menu.addAction("Choose another code block…", choose_block)
+            menu.exec(self.copy.mapToGlobal(self.copy.rect().bottomLeft()))
+            menu.deleteLater()
+
+        def next_page(self):
+            text = self.view.model.turns[self.index].markdown
+            start = self.view.pages.get(self.index, 0)
+            _, end = text_page(text, start)
+            self.view.pages[self.index] = 0 if end == len(text) else end
+            self.stamp = None
+            self.view.schedule()
+
+        def bind(self, index, width):
+            self.index = index
+            turn = self.view.model.turns[index]
+            start = self.view.pages.get(index, 0)
+            text, end = text_page(turn.markdown, start)
+            key = (turn.identity, start, self.view.style_key())
+            rendered = self.view.cache.get(key)
+            stamp = (key, rendered is not None)
+            selecting = self.stamp is not None and self.stamp[0] == key and self.browser.textCursor().hasSelection()
+            if self.stamp != stamp and not selecting:
+                self.role.setText("You" if turn.role == "user" else "Assistant")
+                self.role.setStyleSheet(f"font-weight: 600; color: {key[2][0]};")
+                self.browser.setAccessibleName(f"{self.role.text()} message {index + 1}")
+                self.browser.document().clear()
+                if rendered is None:
+                    self.browser.setPlainText(text)
+                else:
+                    # Reuse the closed document and release its old images.
+                    from .assistant_rendering import populate_answer_browser
+                    populate_answer_browser(self.browser, rendered)
+                    self.view.cache.move_to_end(key)
+                self.more.setVisible(start != 0 or end < len(turn.markdown))
+                self.more.setText(f"Text {start + 1}–{end} of {len(turn.markdown)} · " +
+                                  ("Next part" if end < len(turn.markdown) else "Back to beginning"))
+                self.stamp = stamp
+            # A previous row may have occupied the single renderer when this
+            # row was first bound. Retry scheduling even if its stamp is stable.
+            if rendered is None:
+                self.view.request_render(key, text)
+            self.browser.document().setTextWidth(max(160, width - 32))
+            height = int(self.browser.document().size().height()) + 8
+            self.browser.setFixedHeight(height)
+            return max(self.view.minimum_row(), height + 64 + (32 if self.more.isVisible() else 0))
+
+    class Transcript(QAbstractScrollArea):
+        activityChanged = Signal(bool)
+
+        def __init__(self):
+            super().__init__(parent)
+            self.setObjectName("assistant_transcript")
+            self.setAccessibleName("Conversation. Page Up and Page Down scroll; Tab selects message controls.")
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            self.setFrameShape(self.Shape.NoFrame)
+            self.model = TurnModel(self)
+            self.identities = {}
+            self.rows, self.pool, self.pages = {}, [], {}
+            self.heights, self.offsets = [], [0]
+            self.cache = OrderedDict()
+            self.revision = 0
+            self.job = None
+            self._paused_style = None
+            self._lifetime = {"token": None}
+            lifetime = self._lifetime
+            self.destroyed.connect(lambda *_: lifetime["token"].cancel() if lifetime["token"] else None)
+            self.timer = QTimer(self)
+            self.timer.setInterval(20)
+            self.timer.timeout.connect(self.collect_render)
+            self.layout_timer = QTimer(self)
+            self.layout_timer.setSingleShot(True)
+            self.layout_timer.timeout.connect(self.relayout)
+            self.verticalScrollBar().valueChanged.connect(self.scroll_changed)
+            self.empty = QLabel("What would you like to explore?\n\nAsk a question, or attach a text file to discuss.", self.viewport())
+            self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.empty.setWordWrap(True)
+            self.new_message = QPushButton("New response ↓", self.viewport())
+            self.new_message.clicked.connect(self.scroll_to_end)
+            self.new_message.hide()
+            self._follow = True
+            self._layout = False
+            self._width = 0
+
+        def minimum_row(self):
+            return max(100, (self.viewport().height() + MAX_ROWS - 5) // (MAX_ROWS - 4))
+
+        def style_key(self):
+            # Workbench QSS styles QTextEdit, not QAbstractScrollArea. Use the
+            # actual polished text surface, including while the dock is floating.
+            if self.pool:
+                self.pool[0].browser.ensurePolished()
+            palette = self.pool[0].browser.palette() if self.pool else self.palette()
+            font = self.pool[0].browser.font() if self.pool else self.font()
+            points = font.pointSizeF()
+            if points <= 0:
+                points = font.pixelSize() * 72 / self.logicalDpiY()
+            return (palette.color(QPalette.ColorRole.Text).name(),
+                    palette.color(QPalette.ColorRole.Base).name(),
+                    round(self.logicalDpiY()), font.toString(),
+                    min(36, max(6, points)), self.devicePixelRatioF())
+
+        def append_turn(self, identity, role, markdown):
+            if identity in self.identities:
+                existing = self.model.turns[self.identities[identity]]
+                if existing.role != role or existing.markdown != markdown:
+                    raise ValueError("transcript_identity_conflict")
+                return
+            self._paused_style = None  # New content is a legitimate render trigger.
+            at = len(self.model.turns)
+            self.model.beginInsertRows(QModelIndex(), at, at)
+            self.model.turns.append(TranscriptTurn(identity, role, markdown))
+            self.identities[identity] = at
+            self.model.endInsertRows()
+            self.heights.append(180)
+            self.new_message.setVisible(not self._follow)
+            self.schedule()
+
+        def clear(self):
+            self.cancel_render()
+            self._paused_style = None
+            self._follow = True
+            self.model.beginResetModel()
+            self.model.turns.clear()
+            self.identities.clear()
+            self.model.endResetModel()
+            self.pages.clear()
+            self.cache.clear()
+            self.heights.clear()
+            self.offsets = [0]
+            for row in self.rows.values():
+                row.browser.clear()
+                row.hide()
+            self.rows.clear()
+            self.new_message.hide()
+            self.schedule()
+
+        def copy_turn(self, index, kind="markdown"):
+            original = self.model.turns[index].markdown
+            value = (code_blocks(original)[kind] if isinstance(kind, int) else
+                     response_text(original) if kind == "response" else original)
+            QApplication.clipboard().setText(value)
+            return value
+
+        def request_render(self, key, text):
+            if self.job is not None or not self.isVisible() or self._paused_style == key[2]:
+                return
+            self._paused_style = None  # Changed DPI/style also ends a pause.
+            token, queue = CancellationToken(), Queue(maxsize=1)
+            self._lifetime["token"] = token
+            revision = self.revision
+            style = key[2]
+            def work():
+                try:
+                    value = render_answer(text, token, foreground=style[0],
+                        dpi=min(384, max(48, style[2] * style[5])), font_size=style[4], device_scale=style[5])
+                except Exception:
+                    import html
+                    value = RenderedAnswer(html.escape(text), diagnostics=("render_failed",))
+                queue.put((revision, key, value))
+            self.job = token, queue
+            Thread(target=work, name="assistant-render", daemon=True).start()
+            self.timer.start()
+            self.activityChanged.emit(True)
+
+        def collect_render(self):
+            if self.job is None or self.job[1].empty():
+                return
+            token, queue = self.job
+            revision, key, value = queue.get_nowait()
+            self.job = None
+            self._lifetime["token"] = None
+            self.timer.stop()
+            if not token.cancelled:
+                self.activityChanged.emit(False)
+            if not token.cancelled and revision == self.revision and key[2] == self.style_key():
+                self.cache[key] = value
+                while len(self.cache) > MAX_CACHE:
+                    self.cache.popitem(last=False)
+            self.schedule()
+
+        def cancel_render(self, *, pause=True):
+            # A pause is one bounded presentation-identity value, not a growing
+            # set of cancelled rows. Layout, scrolling and eviction cannot undo
+            # it. Keep the worker slot until acknowledgement: no overlap.
+            if pause:
+                self._paused_style = self.style_key()
+            self.revision += 1
+            if self.job and not self.job[0].cancelled:
+                self.job[0].cancel()
+                self.activityChanged.emit(False)
+
+        def retry_render(self):
+            """Explicit presentation retry; never executes a provider request."""
+            self._paused_style = None
+            self.schedule()
+
+        def scroll_changed(self, value):
+            # Range/height/anchor corrections are programmatic and guarded by
+            # _layout. User scrollbar, wheel and keyboard navigation is not.
+            if not self._layout:
+                self._follow = value >= self.verticalScrollBar().maximum() - 4
+                if self._follow:
+                    self.new_message.hide()
+            self.schedule()
+
+        def schedule(self, *_):
+            if not self._layout:
+                self.layout_timer.start(0)
+
+        def rebuild_offsets(self):
+            self.offsets = [0]
+            for height in self.heights:
+                self.offsets.append(self.offsets[-1] + max(self.minimum_row(), height))
+
+        def visible_indices(self, top, height):
+            """Viewport intersections plus one neighbour, independent of row height."""
+            first = max(0, bisect.bisect_right(self.offsets, top) - 1)
+            last = bisect.bisect_left(self.offsets, top + height)
+            start = max(0, first - 1)
+            return range(start, min(len(self.heights), last + 1, start + MAX_ROWS))
+
+        def relayout(self):
+            if not self.isVisible():
+                return
+            self._layout = True
+            try:
+                width, height = self.viewport().width(), self.viewport().height()
+                previous_top = self.verticalScrollBar().value()
+                previous_anchor = max(0, min(len(self.heights) - 1, bisect.bisect_right(self.offsets, previous_top) - 1))
+                previous_delta = previous_top - self.offsets[previous_anchor] if self.heights else 0
+                self.empty.setGeometry(24, 24, max(100, width - 48), max(100, height - 48))
+                self.empty.setVisible(not self.model.turns)
+                self.new_message.move(max(0, width - self.new_message.sizeHint().width() - 16), max(0, height - 40))
+                resized = width != self._width
+                if resized:
+                    self._width = width
+                    # Unmeasured rows keep lightweight estimates, never QTextDocuments.
+                    self.heights = [180] * len(self.heights)
+                self.rebuild_offsets()
+                bar = self.verticalScrollBar()
+                top = bar.value()
+                anchor = max(0, min(len(self.heights) - 1, bisect.bisect_right(self.offsets, top) - 1))
+                delta = top - self.offsets[anchor] if self.heights else 0
+                if resized:
+                    anchor, delta = previous_anchor, previous_delta
+                top = (max(0, self.offsets[-1] - height) if self._follow else
+                       min(max(0, self.offsets[-1] - height),
+                           self.offsets[anchor] + delta if self.heights else 0))
+                indices = self.visible_indices(top, height)
+                for index in tuple(self.rows):
+                    if index not in indices:
+                        row = self.rows.pop(index)
+                        row.browser.clear()
+                        row.stamp = None
+                        row.hide()
+                for index in indices:
+                    if index not in self.rows:
+                        free = next((row for row in self.pool if row not in self.rows.values()), None)
+                        if free is None:
+                            free = Row(self)
+                            self.pool.append(free)
+                        self.rows[index] = free
+                    self.heights[index] = self.rows[index].bind(index, width)
+                self.rebuild_offsets()
+                bar.setPageStep(height)
+                bar.setRange(0, max(0, self.offsets[-1] - height))
+                bar.setValue(bar.maximum() if self._follow else (self.offsets[anchor] + delta if self.heights else 0))
+                for index, row in self.rows.items():
+                    row.setGeometry(0, self.offsets[index] - bar.value(), width, self.heights[index])
+                    row.show()
+                # Measuring estimated rows can move another row into view. Settle
+                # that changed range; a stable layout schedules no idle polling.
+                if self.visible_indices(bar.value(), height) != indices:
+                    self.layout_timer.start(0)
+                self.new_message.raise_()
+            finally:
+                self._layout = False
+
+        def scroll_to_end(self):
+            self._follow = True
+            self.new_message.hide()
+            self.schedule()
+
+        def scrollContentsBy(self, dx, dy):  # noqa: N802
+            self.schedule()
+
+        def resizeEvent(self, event):  # noqa: N802
+            super().resizeEvent(event)
+            self.schedule()
+
+        def showEvent(self, event):  # noqa: N802
+            super().showEvent(event)
+            self.schedule()
+
+        def hideEvent(self, event):  # noqa: N802
+            self.cancel_render(pause=False)
+            super().hideEvent(event)
+
+        def changeEvent(self, event):  # noqa: N802
+            super().changeEvent(event)
+            if hasattr(self, "cache") and event.type() in (QEvent.Type.PaletteChange, QEvent.Type.FontChange, QEvent.Type.StyleChange):
+                self.cancel_render(pause=False)
+                self._paused_style = None
+                self.cache.clear()
+                for row in self.pool:
+                    row.stamp = None
+                self.schedule()
+
+        def keyPressEvent(self, event):  # noqa: N802
+            bar = self.verticalScrollBar()
+            if event.key() in (Qt.Key.Key_PageDown, Qt.Key.Key_PageUp, Qt.Key.Key_Home, Qt.Key.Key_End):
+                values = {Qt.Key.Key_PageDown: bar.value() + bar.pageStep(),
+                          Qt.Key.Key_PageUp: bar.value() - bar.pageStep(),
+                          Qt.Key.Key_Home: 0, Qt.Key.Key_End: bar.maximum()}
+                bar.setValue(values[event.key()])
+                if event.key() == Qt.Key.Key_End:
+                    self.scroll_to_end()
+                event.accept()
+            else:
+                super().keyPressEvent(event)
+
+        def eventFilter(self, watched, event):  # noqa: N802
+            if event.type() == QEvent.Type.FocusOut:
+                self.schedule()
+            if event.type() == QEvent.Type.Wheel:
+                bar = self.verticalScrollBar()
+                bar.setValue(bar.value() - event.angleDelta().y())
+                return True
+            if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_PageDown, Qt.Key.Key_PageUp):
+                self.keyPressEvent(event)
+                return True
+            return super().eventFilter(watched, event)
+
+    return Transcript()

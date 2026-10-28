@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError, fields, replace
+import gc
+import weakref
+from dataclasses import FrozenInstanceError, dataclass, fields, make_dataclass, replace
 
 import pytest
 
@@ -159,6 +161,70 @@ def test_explicit_action_required_and_all_nested_values_are_immutable():
         replace(value.request, max_output_tokens=True)
     with pytest.raises(ValueError):
         replace(value.request, max_output_tokens=0)
+
+
+def test_reused_schema_still_validates_every_snapshot_and_preserves_identity(monkeypatch):
+    c._validation_fields.cache_clear()
+    resolved = []
+    original = c.get_type_hints
+
+    def resolve(value):
+        resolved.append(value)
+        return original(value)
+
+    monkeypatch.setattr(c, "get_type_hints", resolve)
+    try:
+        original_request = request()
+        original_hash = c.contract_hash(original_request)
+        for _ in range(3):
+            assert request() == original_request
+            assert c.contract_hash(request()) == original_hash
+            for name, value in (
+                ("max_output_tokens", True),
+                ("intent", "question"),
+                ("profile", {}),
+            ):
+                with pytest.raises(TypeError, match=f"AssistanceRequest.{name}: invalid contract type"):
+                    replace(original_request, **{name: value})
+            with pytest.raises(TypeError, match="ContextManifest.items: invalid contract type"):
+                c.ContextManifest(items=[])
+        assert resolved.count(c.AssistanceRequest) == 1
+        assert resolved.count(c.ResolvedProfile) == 1
+        changed = replace(original_request, question="Different authorized content")
+        assert c.contract_hash(changed) != original_hash
+    finally:
+        c._validation_fields.cache_clear()
+
+
+def test_schema_reuse_retains_no_snapshot_and_is_bounded():
+    @dataclass(frozen=True)
+    class SyntheticValue(c._Value):
+        text: str
+
+    c._validation_fields.cache_clear()
+    try:
+        value = SyntheticValue("Synthetic private payload")
+        reference = weakref.ref(value)
+        assert c._validation_fields(SyntheticValue) == (("text", str),)
+        del value
+        gc.collect()
+        assert reference() is None
+        for index in range(140):
+            variant = make_dataclass(
+                f"SyntheticContract{index}", [("number", int)],
+                bases=(c._Value,), frozen=True,
+            )
+            assert variant(index).number == index
+            with pytest.raises(TypeError):
+                variant(True)
+        info = c._validation_fields.cache_info()
+        assert info.currsize <= info.maxsize == 128
+        # Eviction changes neither validation nor the accepted schema.
+        assert SyntheticValue("new snapshot").text == "new snapshot"
+        with pytest.raises(TypeError, match="SyntheticValue.text: invalid contract type"):
+            SyntheticValue(42)
+    finally:
+        c._validation_fields.cache_clear()
 
 
 @pytest.mark.parametrize("change", [

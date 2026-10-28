@@ -86,7 +86,8 @@ def check_workflow(request, source: str | None, *, family=None):
         if target.ownership is not c.ArtifactOwnership.DECLARATIVE:
             raise AssistanceError("declarative_authority_required")
     elif target.kind in {c.ArtifactKind.PYTHON, c.ArtifactKind.NOTEBOOK}:
-        if request.mode is not c.Mode.ADVANCED or target.ownership is not c.ArtifactOwnership.USER:
+        if (request.intent in {c.Intent.CREATE, c.Intent.REFINE}
+                and (request.mode is not c.Mode.ADVANCED or target.ownership is not c.ArtifactOwnership.USER)):
             raise AssistanceError("advanced_user_owned_target_required")
     else:
         raise AssistanceError("unsupported_workflow_artifact")
@@ -110,7 +111,7 @@ class WorkflowService:
         self.assistance = assistance
 
     def prepare(self, request, *, source=None, context=(), family=None,
-                evidence=None, model_budget=None) -> PreparedWorkflow:
+                evidence=None, model_budget=None, conversation=None, memory=None) -> PreparedWorkflow:
         family = check_workflow(request, source, family=family)
         # The source used for comparison must be the source actually sent.
         context = tuple(context)
@@ -120,7 +121,8 @@ class WorkflowService:
             context = (SuppliedContext("workflow_source", source, request.target.handle), *context)
         request = replace(request, context_handles=tuple(item.handle for item in context))
         shared = self.assistance.prepare(request, family=family, context=context,
-            evidence=evidence, model_budget=model_budget, response_contract=RESPONSE_CONTRACT)
+            evidence=evidence, model_budget=model_budget, response_contract=RESPONSE_CONTRACT,
+            conversation=conversation, **({} if memory is None else {"memory": memory}))
         return PreparedWorkflow(shared, source)
 
     def execute(self, prepared, authorization, *, cancellation=None, consistency_check=None):

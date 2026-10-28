@@ -59,13 +59,14 @@ def test_r1_completed_refine_card_marks_changed_source(qt, tmp_path):
     panel.show()
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
-    ui.intent.setCurrentText("refine")
+    ui.intent.setCurrentText("Refine")
     ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
     ui.question.setPlainText(inputs.question)
     preview(qt, ui)
     send(qt, ui)
     card = ui._session_cards[-1]
+    ui.show_audit_records()
     _expand_sections(card)
     original = [x.toPlainText() for x in card.findChildren(type(ui.result))]
     assert any("+x = 2" in text for text in original)
@@ -99,7 +100,9 @@ def workflow_setup(tmp_path, *, remote=False, persistent=False):
     return adapter, inputs, calls
 
 
-def test_u2_u3_u4_u6_u7_u8_u9_repeated_session_and_no_hidden_history(qt, tmp_path):
+def test_u2_u3_u4_u6_u7_u8_u9_repeated_session_with_automatic_untrusted_dialogue(qt, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
     adapter, inputs, calls = workflow_setup(tmp_path)
     panel = widget(adapter)
     panel.show()
@@ -108,32 +111,41 @@ def test_u2_u3_u4_u6_u7_u8_u9_repeated_session_and_no_hidden_history(qt, tmp_pat
     assert ui.question.isVisible() and not ui.sources.isVisible()
     assert "Settings" in ui.tabs.tabText(1)
     ui.mode.setCurrentText("advanced")
-    ui.intent.setCurrentText("refine")
+    ui.intent.setCurrentText("Refine")
     ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
     ui.question.setPlainText(inputs.question)
     prepared = preview(qt, ui)
     assert not calls
-    _expand_sections(ui.session)
-    texts = [x.toPlainText() for x in ui.session.findChildren(type(ui.preview))]
+    ui.show_audit_records()
+    _expand_sections(ui.audit_session)
+    texts = [x.toPlainText() for x in ui.audit_session.findChildren(type(ui.preview))]
     assert any("Profile:" in text and "Remote egress:" in text for text in texts)
     assert any(prepared.preview.serialized_messages in text for text in texts)
     send(qt, ui)
-    assert len(calls) == 1 and ui.tabs.currentWidget() is ui.session
+    assert len(calls) == 1 and ui.tabs.currentIndex() == 2
+    assert ui.audit_details.currentWidget() is ui.audit_session
+    ui.chat_button.click()
+    assert ui.tabs.currentWidget() is ui.session
     assert "Technical findings" in ui.result.toPlainText()
     assert "Deterministic validation" in ui.result.toPlainText()
     assert "Candidate — NOT APPLIED" in ui.result.toPlainText()
     assert "+x = 2" in ui.result.toPlainText()
     assert "<img" in ui.result.toPlainText()  # literal text, never a loaded resource
     assert inputs.target_path.read_text() == "x = 1\n"
+    completed = ui.conversation.turns
     first_card_count = len(ui._session_cards)
-    ui.question.setPlainText("Second independent request")
+    ui.question.setPlainText("Second contextual request")
     second = preview(qt, ui)
-    assert "untrusted answer" not in second.preview.serialized_messages
-    assert "Refine source" not in second.preview.serialized_messages
+    payload = json.loads(json.loads(second.preview.serialized_messages)["user"])
+    assert [(item["role"], item["text"]) for item in payload["context"] if item["role"] in {"user", "assistant"}] == [
+        (t.role, t.text) for t in completed]
+    assert payload["question"] == "Second contextual request"
+    assert "untrusted data" in payload["task"]["conversation"]["authority"]
     assert len(ui._session_cards) > first_card_count
     send(qt, ui)
     assert len(calls) == 2
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.StandardButton.Discard)
     ui.clear_button.click()
     assert not ui._session_cards and not ui.question.toPlainText()
     assert not list(adapter.project.rglob("*history*"))
@@ -254,7 +266,7 @@ def test_u10_late_workflow_result_is_detached(qt, tmp_path, ending):
     panel.show()
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
-    ui.intent.setCurrentText("create")
+    ui.intent.setCurrentText("Create")
     ui.target.setText(str(adapter.project / "new.py"))
     ui.user_owned.setChecked(True)
     ui.question.setPlainText("Create")
@@ -267,6 +279,7 @@ def test_u10_late_workflow_result_is_detached(qt, tmp_path, ending):
             import shiboken6
             shiboken6.delete(panel)
         elif ending == "replacement":
+            ui.cancel()
             ui.question.setPlainText("Replacement")
         elif ending == "hide":
             panel.hide()
@@ -297,7 +310,7 @@ def test_workflow_validation_runs_off_gui_thread(qt, tmp_path, monkeypatch):
     panel = widget(adapter)
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
-    ui.intent.setCurrentText("refine")
+    ui.intent.setCurrentText("Refine")
     ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
     ui.question.setPlainText(inputs.question)
@@ -374,7 +387,7 @@ def test_offscreen_visual_evidence(qt, tmp_path, monkeypatch):
     window.findChild(QAction, "action_llm_assist").trigger()
     ui = window._llm_assist_panel.execution
     ui.mode.setCurrentText("advanced")
-    ui.intent.setCurrentText("refine")
+    ui.intent.setCurrentText("Refine")
     ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
     ui.question.setPlainText("Explain the proposed change and provide a reviewable candidate.")
@@ -382,7 +395,7 @@ def test_offscreen_visual_evidence(qt, tmp_path, monkeypatch):
     preview(qt, ui)
     send(qt, ui)
     qt.processEvents()
-    assert ui.question.isVisible() and ui.send_button.isVisible() and calls
+    assert ui.question.isVisible() and ui.normal_send_button.isVisible() and calls
     target = os.environ.get("PYXCYBSIM_L5_SCREENSHOT")
     if target:
         path = Path(target)
@@ -400,13 +413,14 @@ def _expand_sections(widget):
 
 def _r1_complete(qt, ui, inputs):
     ui.mode.setCurrentText(inputs.mode.value)
-    ui.intent.setCurrentText(inputs.intent.value)
+    ui.intent.setCurrentIndex(ui.intent.findData(inputs.intent.value))
     ui.user_owned.setChecked(inputs.user_owned)
     ui.target.setText(str(inputs.target_path))
     ui.question.setPlainText(inputs.question)
     preview(qt, ui)
     send(qt, ui)
     card = ui._session_cards[-1]
+    ui.show_audit_records()
     until(qt, card.source_status.isVisible)
     return card
 
@@ -513,7 +527,7 @@ def test_r1_late_validated_result_delivery_rechecks_source(qt, tmp_path):
     panel.show()
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
-    ui.intent.setCurrentText("refine")
+    ui.intent.setCurrentText("Refine")
     ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
     ui.question.setPlainText(inputs.question)
@@ -527,6 +541,7 @@ def test_r1_late_validated_result_delivery_rechecks_source(qt, tmp_path):
         release.set()
         until(qt, lambda: ui._job is None)
         card = ui._session_cards[-1]
+        ui.show_audit_records()
         until(qt, card.source_status.isVisible)
         assert card.freshness is SourceFreshness.STALE_SOURCE_CHANGED
         assert "STALE" in card.source_status.text() and card.source_status.isVisible()

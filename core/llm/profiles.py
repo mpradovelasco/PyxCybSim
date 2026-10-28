@@ -18,6 +18,26 @@ API_ENDPOINTS = {"openai": "https://api.openai.com/v1", "groq": "https://api.gro
 SDK_PACKAGES = {"local": "httpx", "openai": "openai", "groq": "groq", "gemini": "google-genai"}
 
 
+def model_identifier(value):
+    """Bounded provider identifier, never a URL, secret, label or capability claim."""
+    if (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,255}", value)
+            or "://" in value or any(part in {".", ".."} for part in value.split("/"))):
+        raise ValueError("invalid_model_identifier")
+    reject_secrets(value)
+    return value
+
+
+def with_session_model(profile, model_id=None):
+    if model_id is None:
+        return profile
+    if profile.generation is None:
+        raise ValueError("generation_route_required")
+    model_id = model_identifier(model_id)
+    if model_id == profile.generation.model.requested:
+        return profile
+    return replace(profile, generation=replace(profile.generation, model=c.ModelIdentity(model_id)))
+
+
 def digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
                                      ensure_ascii=False, allow_nan=False).encode()).hexdigest()
@@ -28,7 +48,8 @@ def execution_settings(cfg) -> dict:
         "timeout_s", "deadline_s", "max_retries", "backoff_base_s", "max_output_tokens", "use_cache", "use_embed_cache",
         "temperature", "top_p", "stop_sequences", "local_use_responses",
         "local_endpoint_fallbacks", "local_chat_completions_path", "local_responses_path",
-        "local_completions_path", "local_embeddings_path")}
+        "local_completions_path", "local_embeddings_path", "reasoning_effort",
+        "generation_plan_hash")}
 
 
 def bind_settings(profile: c.ResolvedProfile, cfg) -> c.ResolvedProfile:

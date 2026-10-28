@@ -9,12 +9,33 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime
 
+from . import context as context_budget
 from . import contracts as c
+from . import messages
 from .client import CancellationToken, LLMClient, LLMExecutionError, serialized_payload
 from .config import LLMConfig
-from .context import BoundedEvidence, ModelBudget, bound_evidence, check_citations
-from .profiles import bind_settings, decode_contract, digest, reject_secrets
+from .context import (
+    BoundedEvidence,
+    BudgetError,
+    ConversationCostIndex,
+    ConversationInput,
+    ConversationSelection,
+    InputCost,
+    MemoryComponents,
+    ModelBudget,
+    assess_budget,
+    bound_conversation,
+    bound_evidence,
+    budget_route_facts,
+    check_citations,
+    evidence_metadata,
+    rag_budget_policy,
+    selection_budget,
+    serialized_size_assessment,
+)
+from .profiles import bind_settings, decode_contract, digest, reject_secrets, with_session_model
 from .prompts import (
     Composition,
     ContextBudget,
@@ -24,9 +45,17 @@ from .prompts import (
     compose,
     text_hash,
     validate_prompt_compatibility,
+    with_memory,
 )
-from .providers.base import endpoint_history, validate_parameters
+from .providers.base import (
+    GenerationParameterError,
+    assess_generation_parameters,
+    endpoint_history,
+    installed_transport_versions,
+    validate_parameters,
+)
 from .rag import EvidenceError, RetrievalResult, ensure_fresh, execute_embedding, prepare_embedding
+from .scientific_memory import MemoryError, MemoryRequest
 from .state import StateError, StateLocations, StateStore
 
 _DEFAULT_PERSONA_TEXT = "Explain clearly; distinguish technical findings, assumptions and scientific questions."
@@ -54,6 +83,11 @@ class PreparedQuestion:
     model_budget: ModelBudget | None = None
     bounded_evidence: BoundedEvidence | None = None
     response_contract: str = ""
+    conversation: ConversationInput | None = None
+    conversation_selection: ConversationSelection | None = None
+    message_plan: messages.MessagePlan | None = None
+    message_rules: tuple[messages.MessageRule, ...] = ()
+    memory: MemoryRequest | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +97,23 @@ class AssistanceOutcome:
     resolved_model: str | None = None
     diagnostics: tuple[str, ...] = ()
     endpoint_attempts: tuple[str, ...] = ()
+    incomplete: c.IncompleteDiagnostic | None = None
+
+
+@dataclass(frozen=True)
+class PreparedModelListing:
+    preview: c.PreparedAssistance
+    profile_id: str | None
+
+
+@dataclass(frozen=True)
+class ModelListingOutcome:
+    models: tuple[str, ...]
+    endpoint: str
+    provider: str
+    fetched_at: str
+    more_available: bool
+    preview_hash: str
 
 
 class AssistanceService:
@@ -92,10 +143,14 @@ class AssistanceService:
     def request(self, question: str, *, request_id: str, profile_id=None, persona_id=None,
                 intent=c.Intent.QUESTION, mode=c.Mode.STANDARD, target=None,
                 custom_system="", context_handles=(), max_output_tokens=800,
-                rag_requested=False) -> c.AssistanceRequest:
+                rag_requested=False, reasoning_effort=None, budget_policy=None, model_id=None) -> c.AssistanceRequest:
         """Resolve request > project > user > shipped through the existing L1 store."""
         try:
             profile, _ = self.state.selected_profile(profile_id)
+            try:
+                profile = with_session_model(profile, model_id)
+            except ValueError:
+                raise AssistanceError("invalid_model_identifier") from None
             user, project = self._state_snapshot()
             selected = c.resolve_selection(request=persona_id,
                 project=None if project is None else project["selection"].get("persona"),
@@ -110,21 +165,34 @@ class AssistanceService:
             project_root = self.state.locations.project
             return c.AssistanceRequest(request_id, intent, question, persona, profile, mode, target,
                 None if project_root is None else str(project_root.parent.parent), custom_system,
-                tuple(context_handles), rag_requested, max_output_tokens)
+                tuple(context_handles), rag_requested, max_output_tokens, reasoning_effort,
+                c.BudgetPolicy() if budget_policy is None else budget_policy)
         except (StateError, ValueError, TypeError) as exc:
             if isinstance(exc, AssistanceError):
                 raise
             raise AssistanceError("request_state_or_selection_invalid") from None
 
-    def _config(self, request):
+    def _config(self, request, budget_assessment=None):
         # Even explicit immutable request profiles are subject to current privacy.
         profile, _ = self.state.resolve(shipped=request.profile, request=request.profile)
-        cfg = replace(self.config, profile=None, max_output_tokens=request.max_output_tokens)
+        cfg = replace(self.config, profile=None, max_output_tokens=(request.max_output_tokens
+                      if budget_assessment is None else budget_assessment.effective_output_tokens),
+                      reasoning_effort=(self.config.reasoning_effort if request.reasoning_effort is None
+                                        else request.reasoning_effort), generation_plan_hash="")
+        routes = tuple(r for r in (profile.generation, *profile.fallback_routes)
+                       if r is not None and r.operation is c.Operation.GENERATION)
+        effort, assessments = assess_generation_parameters(routes, cfg,
+            reasoning_effort=cfg.reasoning_effort, temperature=cfg.temperature,
+            top_p=cfg.top_p, stop_sequences=cfg.stop_sequences)
+        cfg = replace(cfg, reasoning_effort=effort, generation_plan_hash=digest(
+            {"capabilities": [a.identity for a in assessments], "reasoning_effort": effort,
+             "budget_policy": c.contract_hash(request.budget_policy),
+             "budget_assessment": None if budget_assessment is None else budget_assessment.identity}))
         profile = bind_settings(profile, cfg)
-        return replace(cfg, profile=profile), replace(request, profile=profile)
+        return replace(cfg, profile=profile), replace(request, profile=profile, reasoning_effort=effort)
 
     def prepare(self, request: c.AssistanceRequest, *, family=None, context=(),
-                evidence=None, model_budget=None, response_contract="") -> PreparedQuestion:
+                evidence=None, model_budget=None, response_contract="", conversation=None, memory=None) -> PreparedQuestion:
         try:
             context = tuple(context)
             if request.rag_requested != (evidence is not None):
@@ -149,36 +217,264 @@ class AssistanceService:
                         source=request.target.source_handle))
             if response_contract:
                 task_metadata["response_contract"] = response_contract
-            bounded = None
-            if request.rag_requested:
-                composition, bounded = bound_evidence(effective, evidence, model_budget=model_budget,
-                    prompts=selected, context=context, budget=self.budget, task_metadata=task_metadata)
-            else:
-                composition = compose(question=request.question, persona=request.persona,
-                    custom_system=request.custom_system, prompts=selected, context=context, budget=self.budget,
-                    task_metadata=task_metadata)
+            routes = (effective.profile.generation, *(r for r in effective.profile.fallback_routes
+                                                     if r.operation is c.Operation.GENERATION))
+            _, assessments = assess_generation_parameters(routes, cfg,
+                reasoning_effort=cfg.reasoning_effort, temperature=cfg.temperature,
+                top_p=cfg.top_p, stop_sequences=cfg.stop_sequences)
+            budget = selection_budget(effective.budget_policy, self.budget)
             params = dict(max_output_tokens=cfg.max_output_tokens, temperature=cfg.temperature,
                           top_p=cfg.top_p, stop_sequences=cfg.stop_sequences)
             validate_parameters(**params, timeout_s=cfg.timeout_s)
+            if cfg.reasoning_effort is not None:
+                params["reasoning_effort"] = cfg.reasoning_effort
             caching = bool(cfg.use_cache and effective.profile.persistent_payloads)
-            payload = dict(system=composition.system, user=composition.user,
-                           model=effective.profile.generation.model.requested, parameters=params, cache=caching)
-            reject_secrets(payload)
+            supports = messages.resolve_transports(assessments,
+                sdk_versions=dict(installed_transport_versions()), review_date=date.today().isoformat(),
+                adapter_protocols=messages.factory_protocols(assessments, self._route_factory))
+            rules = messages.prepare_rules(supports, parameters=params, ceiling=effective.max_output_tokens)
+            memory_parts = (None if memory is None else MemoryComponents(memory, conversation, context,
+                require_ascii=messages.rules_require_ascii(rules)))
+            # Every digest has fixed width, so suffix admission never hashes or
+            # duplicates source text just to measure application metadata.
+            placeholder_binding = {"plan_hash": "0" * 64, "projection_hashes": ["0" * 64 for _ in rules]}
+            def serialize(composition, output, transport=None):
+                return serialized_payload(c.Operation.GENERATION, dict(system=composition.system,
+                    user=composition.user, model=effective.profile.generation.model.requested,
+                    parameters={**params, "max_output_tokens": output}, cache=caching,
+                    transport=placeholder_binding if transport is None else transport))
+            planning_policy = (rag_budget_policy(effective, assessments, model_budget=model_budget)
+                               if request.rag_requested else effective.budget_policy)
+            route_output_limits = tuple(rule.output_limit for rule in rules)
+            def assess_input(value, *, fixed_output=None, context=(), dialogue=(), route_facts=None, plan=None):
+                measured = isinstance(value, InputCost)
+                if measured:
+                    costs = messages.numeric_costs(rules, input_cost=value)
+                else:
+                    if plan is None:
+                        plan = messages.build_plan(value, conversation=conversation, project_id=request.project)
+                    costs = messages.measure_plan(plan, rules)
+                for cost in costs:
+                    if cost.input_characters > budget.max_input_chars:
+                        raise PromptError("complete_prompt_exceeds_input_budget")
+                assessment = assess_budget("" if measured else value.system, "" if measured else value.user,
+                    assessments, policy=planning_policy, ceiling=effective.max_output_tokens,
+                    intent=effective.intent, context=context, dialogue=dialogue, fixed_output=fixed_output,
+                    input_cost=value if measured else None,
+                    _route_facts=route_facts,
+                    route_input_bytes=tuple(cost.input_utf8_bytes for cost in costs),
+                    route_output_limits=route_output_limits)
+                output = assessment.effective_output_tokens
+                size = (value.serialized_bytes(output) if measured
+                        else len(serialize(value, output).encode("utf-8")))
+                assessment = serialized_size_assessment(assessment, size)
+                for rule, cost in zip(rules, costs, strict=True):
+                    # The same cap applies to every authorized fallback body.
+                    # Preserve the admission code used by the exhaustive oracle.
+                    wire_size = cost.serialized_bytes(output)
+                    if wire_size > context_budget.SERIALIZED_REQUEST_LIMIT:
+                        raise BudgetError("canonical_serialized_request_limit", unit="bytes",
+                            actual=wire_size, limit=context_budget.SERIALIZED_REQUEST_LIMIT,
+                            route=c.contract_hash(rule.support.route))
+                return assessment
+            def evaluate(selected_context, conversation_metadata, dialogue, ordered_handles):
+                metadata = dict(task_metadata)
+                if conversation_metadata is not None:
+                    metadata["conversation"] = conversation_metadata
+                bounded = None
+                components = (() if memory_parts is None else
+                    memory_parts.components(memory_parts.required, dialogue))
+                def memory_assessor(value, **kwargs):
+                    return assess_input(with_memory(value, components, budget), **kwargs)
+                if request.rag_requested:
+                    composition, bounded = bound_evidence(effective, evidence, model_budget=model_budget,
+                        prompts=selected, context=selected_context, budget=budget, task_metadata=metadata,
+                        capabilities=assessments, serialize=serialize,
+                        dialogue=dialogue, ordered_handles=ordered_handles, assessor=memory_assessor)
+                    assessment = bounded.assessment
+                    composition = with_memory(composition, components, budget)
+                    plan = messages.build_plan(composition, conversation=conversation, project_id=request.project)
+                else:
+                    composition = compose(question=request.question, persona=request.persona,
+                        custom_system=request.custom_system, prompts=selected, context=selected_context, budget=budget,
+                        task_metadata=metadata, dialogue=dialogue, ordered_handles=ordered_handles)
+                    composition = with_memory(composition, components, budget)
+                    plan = messages.build_plan(composition, conversation=conversation, project_id=request.project)
+                    assessment = assess_input(composition, context=selected_context, dialogue=dialogue, plan=plan)
+                # Memory admission may still change the final body. Its exact
+                # assessment above is sufficient for suffix selection; project
+                # the final selected body once below, after optional admission.
+                projections = (() if memory_parts is not None else
+                    messages.project_plan(plan, rules, effective_output=assessment.effective_output_tokens))
+                return composition, assessment, bounded, plan, projections
+            def measure_factory(facts, mandatory_result):
+                metadata = {**task_metadata, "conversation": facts.metadata()}
+                policy = effective.budget_policy
+                if request.rag_requested:
+                    metadata = evidence_metadata(metadata, evidence)
+                    policy = rag_budget_policy(effective, assessments, model_budget=model_budget)
+                base = None if mandatory_result is None else mandatory_result[0]
+                if request.rag_requested or memory_parts is not None:
+                    base = compose(question=request.question, persona=request.persona,
+                        custom_system=request.custom_system, prompts=selected, context=context,
+                        budget=budget, task_metadata=metadata)
+                index = ConversationCostIndex(conversation, context, base,
+                    serialize(base, effective.max_output_tokens), effective.max_output_tokens,
+                    require_ascii=messages.rules_require_ascii(rules))
+                route_facts = budget_route_facts(assessments, policy)
+                def measure(count):
+                    cost = index.cost(count)
+                    if memory_parts is not None:
+                        cost = memory_parts.cost(cost, memory_parts.suffix_components(memory_parts.required, count))
+                    if cost.input_characters > budget.max_input_chars:
+                        raise PromptError("complete_prompt_exceeds_input_budget")
+                    value = assess_input(cost, context=context, route_facts=route_facts)
+                    bounded = None
+                    if request.rag_requested:
+                        _, bounded = bound_evidence(effective, evidence, model_budget=model_budget,
+                            prompts=selected, context=context, budget=budget,
+                            task_metadata=metadata, capabilities=assessments, serialize=serialize,
+                            measure=lambda groups: index.with_evidence(cost, groups),
+                            assessor=lambda value, **kwargs: assess_input(value, route_facts=route_facts, **kwargs))
+                        value = bounded.assessment
+                    return replace(value, dialogue_count=count * 2,
+                        dialogue_characters=index.text_characters[count]), bounded
+                return measure
+            (composition, assessment, bounded, plan, projections), conversation_selection = bound_conversation(
+                conversation, context, budget, evaluate, measure_factory=measure_factory,
+                **({} if memory_parts is None else {"coverage_dependent": True}))
+            if memory_parts is not None:
+                dialogue = tuple(item for item in composition.entries if item.role in {"user", "assistant"})
+                omissions = list(memory_parts.omissions)
+                from .scientific_memory import POLICY
+                from .scientific_memory import identity as memory_identity
+                omissions.append("memory_selection:" + memory_identity((POLICY, memory.session.owner_epoch,
+                    memory.required, memory.excluded, memory.include_optional)))
+                output = assessment.effective_output_tokens
+                optional_components = []
+                optional_cost = None if not memory_parts.optional else memory_parts.materialized_cost(composition,
+                    serialize(composition, effective.max_output_tokens), effective.max_output_tokens, plan,
+                    require_ascii=messages.rules_require_ascii(rules))
+                assessed_context = (*context, *(group.supplied() for group in bounded.groups)) if bounded else context
+                # These fields describe the unchanged selected sources/dialogue;
+                # they do not participate in numeric admission. Restore once,
+                # before comparing with the complete final materialization.
+                descriptive = {name: getattr(assessment, name) for name in (
+                    "selected_characters", "selected_count", "selected_handles",
+                    "dialogue_count", "dialogue_characters", "dialogue_handles")}
+                optional_assessments = {}
+                optional_route_facts = (budget_route_facts(assessments, planning_policy)
+                                        if memory_parts.optional else None)
+                # Coverage options were already proved by MemoryComponents. The
+                # selected handles are fixed throughout optional admission.
+                included_handles = frozenset(item.handle for item in (*context, *dialogue))
+                minimum_component = memory_parts.minimum_component
+                def assess_optional(cost):
+                    # Full immutable InputCost is the key. Routes, policy, output,
+                    # serialization rules and fixed suffix are closure constants.
+                    # This cache lives in this preparation only, after eligibility;
+                    # it never caches an origin, owner or live-currentness check.
+                    if cost not in optional_assessments:
+                        try:
+                            optional_assessments[cost] = assess_input(cost, fixed_output=output,
+                                route_facts=optional_route_facts)
+                        except (PromptError, BudgetError):
+                            optional_assessments[cost] = None
+                    return optional_assessments[cost]
+                residual_possible = bool(memory_parts.optional) and assess_optional(
+                    memory_parts.cost(optional_cost, (minimum_component,))) is not None
+                if residual_possible:
+                    from .prompts import context_value
+                    from .scientific_memory import _plain
+                    first = memory_parts.optional[0].content
+                    # Every transmitted variant contains these exact common
+                    # fields. Statement is the sole field coverage can suppress.
+                    # Omitting all noncommon fields gives a strict lower bound,
+                    # without constructing every rejected record's full payload.
+                    common = {name: getattr(first, name) for name in first.__dataclass_fields__
+                              if name != "statement"}
+                    for row in memory_parts.optional[1:]:
+                        common = {name: value for name, value in common.items()
+                                  if getattr(row.content, name) == value}
+                    payload = json.loads(minimum_component.text)
+                    payload["content"] = {name: _plain(value) for name, value in common.items()}
+                    minimum_component = replace(minimum_component,
+                        text=json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+                    memory_parts.sizes[id(minimum_component)] = context_budget.JsonSize.value(
+                        context_value(minimum_component), require_ascii=messages.rules_require_ascii(rules))
+                for row in memory_parts.optional:
+                    if residual_possible:
+                        residual_possible = assess_optional(memory_parts.cost(
+                            optional_cost, (minimum_component,))) is not None
+                    if not residual_possible:
+                        omissions.append(f"memory:{row.content.record_id}:memory_does_not_fit_residual")
+                        continue
+                    options, threshold = memory_parts.coverage[row.content.record_id]
+                    covered = threshold is not None and all(
+                        any(handle in included_handles for handle in group) for group in options)
+                    components = (memory_parts.variant(row, covered),)
+                    candidate_cost = memory_parts.cost(optional_cost, components)
+                    candidate_assessment = assess_optional(candidate_cost)
+                    if candidate_assessment is None:
+                        omissions.append(f"memory:{row.content.record_id}:memory_does_not_fit_residual")
+                    else:
+                        optional_cost, assessment = candidate_cost, candidate_assessment
+                        optional_components.extend(components)
+                if optional_components:
+                    assessment = replace(assessment, **descriptive)
+                    composition = with_memory(composition, tuple(optional_components), budget)
+                    plan = messages.build_plan(composition, conversation=conversation, project_id=request.project)
+                    exact = assess_input(composition, context=assessed_context, dialogue=dialogue,
+                        fixed_output=output, plan=plan)
+                    if exact != assessment:
+                        raise BudgetError("conversation_accounting_mismatch")
+                    assessment = exact
+                composition = replace(composition, context=replace(composition.context,
+                    omissions=(*composition.context.omissions, *omissions)))
+                assessment = replace(assessment, omissions=(*assessment.omissions, *omissions))
+                if bounded is not None:
+                    bounded = replace(bounded, assessment=assessment)
+                    composition = replace(composition, context=replace(composition.context, retrieval_manifest_hash=bounded.identity))
+                projections = messages.project_plan(plan, rules, effective_output=output)
+            if conversation_selection is not None and conversation_selection.omitted_pairs:
+                reason = "conversation_budget" if conversation_selection.enabled else "conversation_excluded_for_request"
+                omissions = (f"{reason}:pairs={conversation_selection.omitted_pairs}",
+                    f"conversation_constraint:{conversation_selection.binding_constraint}")
+                composition = replace(composition, context=replace(composition.context,
+                    omissions=(*composition.context.omissions, *omissions)))
+                assessment = replace(assessment, omissions=(*assessment.omissions, *omissions))
+                if bounded is not None:
+                    bounded = replace(bounded, assessment=assessment)
+                    composition = replace(composition, context=replace(composition.context,
+                        retrieval_manifest_hash=bounded.identity))
+            cfg, effective = self._config(effective, assessment)
+            serialized = serialize(composition, assessment.effective_output_tokens,
+                                   messages.transport_binding(plan, projections))
+            if len(serialized.encode("utf-8")) != assessment.serialized_request_bytes:
+                raise BudgetError("conversation_accounting_mismatch")
+            reject_secrets(json.loads(serialized))
             client = LLMClient(cfg, state_locations=self.state.locations)
-            routes = (effective.profile.generation, *(r for r in effective.profile.fallback_routes
-                                                     if r.operation is c.Operation.GENERATION))
-            preview = c.PreparedAssistance(effective, serialized_payload(c.Operation.GENERATION, payload),
+            preview = c.PreparedAssistance(effective, serialized,
                 composition.context, composition.prompt_hashes, routes, c.Action.SEND,
                 digest(self._state_snapshot()), client.cache_plan(c.Operation.GENERATION, caching),
-                token_estimate=None if bounded is None else bounded.estimated_input_tokens,
-                diagnostics=tuple(diagnostics))
+                token_estimate=max(r.estimated_input_units for r in assessment.routes),
+                diagnostics=tuple(diagnostics), effective_capabilities=assessments, budget_assessment=assessment,
+                message_plan_hash=plan.identity, message_projections=projections)
             return PreparedQuestion(preview, composition, context, family, evidence, model_budget,
-                                    bounded, response_contract)
+                                    bounded, response_contract, conversation, conversation_selection, plan, rules, memory)
         except AssistanceError:
             raise
         except PromptError as exc:
             raise AssistanceError(str(exc)) from None
         except EvidenceError as exc:
+            raise AssistanceError(str(exc)) from None
+        except BudgetError as exc:
+            raise AssistanceError(str(exc)) from None
+        except GenerationParameterError as exc:
+            raise AssistanceError(exc.code) from None
+        except messages.MessagePlanError as exc:
+            raise AssistanceError(str(exc)) from None
+        except MemoryError as exc:
             raise AssistanceError(str(exc)) from None
         except (StateError, ValueError, TypeError):
             raise AssistanceError("preparation_state_policy_or_input_invalid") from None
@@ -194,6 +490,50 @@ class AssistanceService:
 
     def execute_evidence(self, prepared, authorization, *, cancellation=None):
         return execute_embedding(self, prepared, authorization, cancellation=cancellation)
+
+    def prepare_model_listing(self, profile_id=None, *, request_id="model-listing"):
+        """Content-free preparation; profile/privacy resolution is shared."""
+        from .providers.base import listing_endpoint
+
+        request = self.request("List available models", request_id=request_id, profile_id=profile_id)
+        if request.profile.generation is None:
+            raise AssistanceError("generation_route_required")
+        profile = bind_settings(request.profile, self.config)
+        cfg = replace(self.config, profile=profile)
+        request = replace(request, profile=profile)
+        route = profile.generation
+        try:
+            endpoint = listing_endpoint(route)
+        except ValueError:
+            raise AssistanceError("model_listing_unsupported") from None
+        payload = serialized_payload(c.Operation.GENERATION,
+            dict(purpose="list_models", method="GET", endpoint=endpoint, cache=False))
+        client = LLMClient(cfg, state_locations=self.state.locations)
+        preview = c.PreparedAssistance(request, payload, c.ContextManifest(), (), (route,),
+            c.Action.LIST_MODELS, digest(self._state_snapshot()), client.cache_plan(c.Operation.GENERATION, False))
+        return PreparedModelListing(preview, profile_id)
+
+    def execute_model_listing(self, prepared, authorization, *, cancellation=None):
+        """No listing side effect before the same preview-bound authorization."""
+        p = prepared.preview
+        if not c.authorization_policy(p, authorization).allowed:
+            raise AssistanceError("authorization_rejected")
+        def current():
+            if self.prepare_model_listing(prepared.profile_id, request_id=p.request.request_id) != prepared:
+                raise AssistanceError("stale_preparation")
+        current()
+        client = LLMClient(replace(self.config, profile=p.request.profile), state_locations=self.state.locations,
+            route_factory=self._route_factory, credential_resolver=self._credential_resolver)
+        try:
+            page = client.list_models(preview=p, authorization=authorization, cancellation=cancellation,
+                                       consistency_check=current)
+            return ModelListingOutcome(page.models, json.loads(p.serialized_messages)["endpoint"],
+                p.routes[0].provider.adapter, datetime.now(UTC).isoformat(), page.more_available, p.preview_hash)
+        except LLMExecutionError as exc:
+            raise AssistanceError("model_listing_" + exc.code) from None
+        finally:
+            if not client._closed:
+                client.close()
 
     @staticmethod
     def authorize(prepared: PreparedQuestion, *, explicit_action: bool,
@@ -221,12 +561,17 @@ class AssistanceService:
         try:
             if not c.authorization_policy(p, authorization).allowed:
                 raise AssistanceError("authorization_rejected")
+            if prepared.memory is not None:
+                if consistency_check is None:
+                    raise AssistanceError("memory_live_check_required")
+                consistency_check()
             current = self.prepare(p.request, family=prepared.family, context=prepared.supplied_context,
                                    evidence=prepared.evidence, model_budget=prepared.model_budget,
-                                   response_contract=prepared.response_contract)
+                                   response_contract=prepared.response_contract, conversation=prepared.conversation,
+                                   **({} if prepared.memory is None else {"memory": prepared.memory}))
             if current != prepared:
                 raise AssistanceError("stale_preparation")
-            cfg, _ = self._config(p.request)
+            cfg, _ = self._config(p.request, p.budget_assessment)
             payload = json.loads(p.serialized_messages)
             # A fresh L1 client per execution avoids reuse after cancellation.
             client = LLMClient(cfg, state_locations=self.state.locations,
@@ -241,7 +586,7 @@ class AssistanceService:
                 answer = client.ask(payload["user"], system=payload["system"], model=payload["model"],
                     cache=payload["cache"], **payload["parameters"], preview=p,
                     authorization=authorization, cancellation=cancellation,
-                    consistency_check=execution_check)
+                    consistency_check=execution_check, message_plan=prepared.message_plan)
             finally:
                 # In-flight cancellation is closed asynchronously by L1; do not
                 # block waiting for a provider whose transport ignores cancellation.
@@ -257,9 +602,14 @@ class AssistanceService:
         except LLMExecutionError as exc:
             status = c.CompletionStatus.CANCELLED if exc.code == "cancelled" else c.CompletionStatus.FAILED
             usage = c.Usage(**{k: exc.meta.get(k) for k in ("wall_seconds", "attempt_seconds", "lookup_seconds")})
+            incomplete = getattr(exc, "incomplete", None)
+            if incomplete is not None:
+                status = c.CompletionStatus.INCOMPLETE
+                usage = replace(usage, input_tokens=incomplete.usage.input_tokens,
+                    output_tokens=incomplete.usage.output_tokens, reasoning_tokens=incomplete.usage.reasoning_tokens)
             return AssistanceOutcome(c.AssistanceResult(p.request.request_id, p.preview_hash, status,
                 provenance=exc.provenance, usage=usage), diagnostics=(exc.code,),
-                endpoint_attempts=endpoint_history(exc.meta.get("endpoint_attempts")))
+                endpoint_attempts=endpoint_history(exc.meta.get("endpoint_attempts")), incomplete=incomplete)
         except AssistanceError as exc:
             return AssistanceOutcome(c.AssistanceResult(p.request.request_id, p.preview_hash,
                 c.CompletionStatus.FAILED), diagnostics=(exc.code,))

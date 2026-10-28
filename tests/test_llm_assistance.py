@@ -69,6 +69,12 @@ def test_prepare_exact_payload_then_execute_no_hidden_embeddings(tmp_path):
     call = calls[0]
     payload = dict(system=call["system"], user=call["user"], model=call["model"], cache=False,
         parameters={k: call[k] for k in ("max_output_tokens", "temperature", "top_p", "stop_sequences")})
+    from core.llm.messages import body, transport_binding
+    projection = prepared.preview.message_projections[0]
+    assert projection.mode == "legacy_text" and projection.wire_scope == "adapter_input"
+    assert json.loads(body(prepared.message_plan, projection, prepared.message_rules[0])) == {
+        key: value for key, value in payload.items() if key != "cache"}
+    payload["transport"] = transport_binding(prepared.message_plan, prepared.preview.message_projections)
     assert prepared.preview.serialized_messages == serialized_payload(c.Operation.GENERATION, payload)
     assert outcome.result.provenance.attempted == (request.profile.generation,)
     assert outcome.result.provenance.actual == request.profile.generation
@@ -460,6 +466,12 @@ def test_new_destination_core_preview_equals_executed_payload(tmp_path, kind, fa
     assert len(constructed) == len(calls) == 1
     sent = dict(system=calls[0]["system"], user=calls[0]["user"], model=calls[0]["model"], cache=False,
         parameters={k: calls[0][k] for k in ("max_output_tokens", "temperature", "top_p", "stop_sequences")})
+    from core.llm.messages import body, transport_binding
+    projection = prepared.preview.message_projections[0]
+    assert projection.mode == "legacy_text" and projection.wire_scope == "adapter_input"
+    assert json.loads(body(prepared.message_plan, projection, prepared.message_rules[0])) == {
+        key: value for key, value in sent.items() if key != "cache"}
+    sent["transport"] = transport_binding(prepared.message_plan, prepared.preview.message_projections)
     assert serialized_payload(c.Operation.GENERATION, sent) == prepared.preview.serialized_messages
     assert not path.exists()
 

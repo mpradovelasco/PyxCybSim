@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import time
 from urllib.parse import urlsplit, unquote
 from .base import LLMResponse, ProviderDiagnostic, capabilities, indexed_vectors, usage_metadata, validate_parameters
+from .base import model_list
 from ..profiles import reject_secrets
 
 
@@ -62,6 +63,29 @@ class LocalHTTPProvider:
     def default_embedding_model(self):
         raise ValueError("explicit local embedding model required; discovery is not implicit")
 
+    def list_models(self, *, timeout_s, runtime=None):
+        base = self._cfg.base_url.rstrip("/")
+        ollama = runtime is not None and runtime.runtime.lower() == "ollama"
+        url = ((base[:-3] if base.endswith("/v1") else base) + "/api/tags"
+               if ollama else self._url("/v1/models"))
+        # Stream a bounded page; never follow redirects or retry another endpoint.
+        with self._client.stream("GET", url, timeout=timeout_s) as response:
+            response.raise_for_status()
+            raw = bytearray()
+            for chunk in response.iter_bytes():
+                if len(raw) + len(chunk) > 1_048_576:
+                    raise ProviderDiagnostic("provider_invalid_response")
+                raw.extend(chunk)
+        import json
+        try:
+            data = json.loads(raw)
+            entries = data["models" if ollama else "data"]
+            if not isinstance(entries, list) or len(entries) > 1000:
+                raise ValueError("invalid listing")
+            return model_list([item["name" if ollama else "id"] for item in entries])
+        except (KeyError, TypeError, ValueError):
+            raise ProviderDiagnostic("provider_invalid_response") from None
+
     def _url(self, path):
         base = self._cfg.base_url.rstrip("/")
         # Accept configured API roots both with and without /v1.
@@ -107,7 +131,9 @@ class LocalHTTPProvider:
         return text, "refusal" if refusals else "text" if text else "empty"
 
     def generate(self, *, model, system, user, max_output_tokens, temperature,
-                 top_p, stop_sequences, timeout_s):
+                 top_p, stop_sequences, timeout_s, reasoning_effort=None):
+        if reasoning_effort is not None:
+            raise ValueError("reasoning_effort_unsupported_by_adapter")
         validate_parameters(max_output_tokens=max_output_tokens, temperature=temperature,
                             top_p=top_p, stop_sequences=stop_sequences, timeout_s=timeout_s)
         flavors = ("responses" if self._cfg.use_responses else "chat",) + self._cfg.endpoint_fallbacks

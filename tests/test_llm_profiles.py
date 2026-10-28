@@ -189,3 +189,165 @@ def test_storage_readonly_and_installation_refused(tmp_path, monkeypatch):
     with pytest.raises(StateError, match="storage_unavailable"):
         store.put(profile())
     assert not loc.user.exists()
+
+
+def storage_fixture(tmp_path, *, project=True):
+    store = StateStore(locations(tmp_path, project))
+    store.put(profile())
+    store.put(profile(profile_id="other", persistent_payloads=True))
+    store.put(c.CredentialReference(c.CredentialStore.ENVIRONMENT, "SYNTHETIC_API_KEY"))
+    data = store.read(c.StateOwner.USER)
+    data["defaults"]["profile"] = "fixture"
+    store.save(c.StateOwner.USER, data)
+    return store
+
+
+@pytest.mark.parametrize("project", [True, False])
+@pytest.mark.parametrize("user_flag,profile_flag", [(None, True), (True, None), (True, True), (False, False)])
+def test_storage_review_exact_fields_and_revocation(tmp_path, project, user_flag, profile_flag):
+    store = storage_fixture(tmp_path, project=project)
+    before = store.read(c.StateOwner.USER)
+    disk = store._path(c.StateOwner.USER).read_bytes()
+    review = store.review_storage_permissions()
+    assert not review.effective_permitted and not review.history_enabled
+    assert store._path(c.StateOwner.USER).read_bytes() == disk
+    result = store.update_storage_permissions(review, user_permitted=user_flag, profile_permitted=profile_flag)
+    if user_flag is not None:
+        before["privacy"]["persistent_payloads"] = user_flag
+    if profile_flag is not None:
+        before["profiles"]["fixture"]["persistent_payloads"] = profile_flag
+    assert store.read(c.StateOwner.USER) == before
+    assert result == store.review_storage_permissions()
+    assert result.effective_permitted == bool(user_flag and profile_flag)
+    assert not store.history_policy()["enabled"]
+    store.update_storage_permissions(result, user_permitted=False, profile_permitted=False)
+    assert not store.selected_profile()[0].persistent_payloads
+    assert not store.read(c.StateOwner.USER)["privacy"]["allow_remote"]
+
+
+@pytest.mark.parametrize("change", ["user", "profile", "project", "association", "selection"])
+def test_storage_review_conflicts_preserve_intervening_changes(tmp_path, change):
+    store = storage_fixture(tmp_path)
+    review = store.review_storage_permissions()
+    if change == "association":
+        store = StateStore(StateLocations.resolve(user_root=store.locations.user,
+            installation_root=store.locations.installation))
+    elif change == "profile":
+        store.put(profile(version="2"))
+    else:
+        owner = c.StateOwner.PROJECT if change == "project" else c.StateOwner.USER
+        data = store.read(owner)
+        if change == "project":
+            data["context_policy"]["persistent_payloads"] = False
+        elif change == "selection":
+            data["defaults"]["profile"] = "other"
+        else:
+            data["privacy"]["allow_remote"] = True
+        store.save(owner, data)
+    current = store._path(c.StateOwner.USER).read_bytes()
+    with pytest.raises(StateError, match="storage_review_changed"):
+        store.update_storage_permissions(review, user_permitted=True, profile_permitted=True)
+    assert store._path(c.StateOwner.USER).read_bytes() == current
+
+
+def test_storage_review_project_denial_and_history_preserved(tmp_path):
+    store = storage_fixture(tmp_path)
+    data = store.read(c.StateOwner.PROJECT)
+    data["context_policy"]["persistent_payloads"] = False
+    store.save(c.StateOwner.PROJECT, data)
+    project_bytes = store._path(c.StateOwner.PROJECT).read_bytes()
+    store.migrate(c.StateOwner.USER, target_version=3)
+    store.configure_history(store.locations.project.parent.parent, enabled=True)
+    history = store.read(c.StateOwner.USER)["history_policy"]
+    result = store.update_storage_permissions(store.review_storage_permissions(), user_permitted=True, profile_permitted=True)
+    assert result.user_permitted and result.profile_permitted and not result.effective_permitted
+    assert store._path(c.StateOwner.PROJECT).read_bytes() == project_bytes
+    assert store.read(c.StateOwner.USER)["history_policy"] == history
+    assert result.history_enabled
+
+
+@pytest.mark.parametrize("failure", ["write", "user_lock", "project_lock", "corrupt", "newer", "missing", "invalid"])
+def test_storage_review_fail_closed_and_atomic(tmp_path, monkeypatch, failure):
+    import core.llm.state as state_module
+    store = storage_fixture(tmp_path)
+    review = store.review_storage_permissions()
+    path = store._path(c.StateOwner.USER)
+    if failure == "corrupt":
+        path.write_text("{invalid")
+    elif failure == "newer":
+        data = store.read(c.StateOwner.USER)
+        data["schema_version"] = 999
+        path.write_text(json.dumps(data))
+    elif failure in {"missing", "invalid"}:
+        data = store.read(c.StateOwner.USER)
+        if failure == "missing":
+            del data["profiles"]["fixture"]
+        else:
+            data["profiles"]["fixture"]["generation"] = None
+        path.write_text(json.dumps(data))
+    elif failure.endswith("lock"):
+        owner = c.StateOwner.USER if failure == "user_lock" else c.StateOwner.PROJECT
+        lock = store._path(owner).with_suffix(".lock")
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_text("")
+    else:
+        def denied(*args):
+            raise PermissionError("synthetic-private-message")
+        monkeypatch.setattr(state_module.os, "replace", denied)
+    before = path.read_bytes()
+    with pytest.raises((StateError, ValueError)) as caught:
+        store.update_storage_permissions(review, user_permitted=True, profile_permitted=True)
+    assert "synthetic-private-message" not in str(caught.value)
+    assert path.read_bytes() == before
+
+
+def test_storage_review_concurrent_writer_and_project_lock(tmp_path, monkeypatch):
+    store = storage_fixture(tmp_path)
+    first = store.review_storage_permissions()
+    second = store.review_storage_permissions()
+    original = store._write
+    attempted = []
+    def write(path, data):
+        other = StateStore(store.locations)
+        with pytest.raises(StateError, match="locked"):
+            other.save(c.StateOwner.PROJECT, other.read(c.StateOwner.PROJECT))
+        attempted.append(True)
+        original(path, data)
+    monkeypatch.setattr(store, "_write", write)
+    store.update_storage_permissions(first, user_permitted=True)
+    with pytest.raises(StateError, match="storage_review_changed"):
+        store.update_storage_permissions(second, profile_permitted=True)
+    assert attempted == [True]
+    assert store.read(c.StateOwner.USER)["privacy"]["persistent_payloads"]
+    assert not store.read(c.StateOwner.USER)["profiles"]["fixture"]["persistent_payloads"]
+
+
+def test_storage_review_parallel_writers_and_retained_caches(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from core.llm.cache import CacheRecord, DiskCache
+
+    store = storage_fixture(tmp_path)
+    review = store.review_storage_permissions()
+    barrier = Barrier(2)
+    def writer(flag):
+        other = StateStore(store.locations)
+        barrier.wait(timeout=3)
+        try:
+            other.update_storage_permissions(review, **{flag: True})
+            return True
+        except StateError:
+            return False
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(writer, ("user_permitted", "profile_permitted")))
+    assert sum(results) == 1
+    current = store.review_storage_permissions()
+    assert current.user_permitted != current.profile_permitted
+    enabled = store.update_storage_permissions(current, user_permitted=True, profile_permitted=True)
+    caches = [DiskCache(store.cache_root(), scope=scope) for scope in ("generation", "embedding", "index")]
+    for cache in caches:
+        cache.set("fixture", CacheRecord("local", "fixture", "synthetic retained payload", {}))
+    store.update_storage_permissions(enabled, user_permitted=False, profile_permitted=False)
+    assert all(cache.get("fixture").text == "synthetic retained payload" for cache in caches)
+    assert not store.selected_profile()[0].persistent_payloads

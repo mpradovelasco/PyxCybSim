@@ -70,6 +70,8 @@ class LLMConfig:
     cache_ttl_s: float = 86400.0
     cache_quota_bytes: int = 32 * 1024 * 1024
     local_endpoint_fallbacks: tuple[str, ...] = ()
+    reasoning_effort: str | None = None
+    generation_plan_hash: str = ""
 
     def __post_init__(self):
         for value in (self.timeout_s, self.deadline_s, self.cache_ttl_s):

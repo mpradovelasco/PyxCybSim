@@ -2,15 +2,205 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from hashlib import sha256
+from os.path import normcase
 from pathlib import Path
+from threading import Lock
 from types import MappingProxyType
 from typing import Any
 
+from core.llm import scientific_memory as memory
 from core.llm.context import ModelBudget
-from core.llm.contracts import ArtifactOwnership, Intent, Mode
+from core.llm.contracts import ArtifactOwnership, BudgetPolicy, Intent, Mode
 from core.llm.rag import EmbeddingRecipe
+from core.llm.state import Conversation, StateError
+
+
+@dataclass(frozen=True, slots=True)
+class ContextItemView:
+    """Presentation of one captured revision; never an admission decision."""
+
+    record_id: str
+    revision: str
+    kind: str
+    statement: str
+    disposition: str
+    approval: str
+    requested: str
+    outcome: str = "Not prepared"
+    reasons: tuple[str, ...] = ()
+    coverage: str = "Unknown until preparation"
+    origins: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class EffectiveContextView:
+    """Frozen request/preview association, with no bodies or execution authority."""
+
+    state: str
+    summary: str
+    items: tuple[ContextItemView, ...] = ()
+    request_id: str = ""
+    preview_hash: str = ""
+    owner_epoch: str = ""
+    session_revision: str = ""
+    origin_revision: str = ""
+    details: tuple[str, ...] = ()
+
+
+class ScientificMemoryOwner:
+    """One thread-safe live pointer; no Qt, persistence or execution authority."""
+
+    def __init__(self, session: memory.MemorySession, origins: memory.OriginView):
+        self._lock = Lock()
+        self._session, self._origins = session, origins
+
+    def snapshot(self):
+        with self._lock:
+            return self._session, self._origins
+
+    def update_origins(self, origins):
+        with self._lock:
+            memory._scope(self._session, origins)
+            self._origins = origins
+
+    def publish(self, session, *, expected_revision, expected_origins):
+        with self._lock:
+            if self._session.revision != expected_revision or self._origins.revision != expected_origins:
+                raise memory.MemoryError("memory_owner_cas_failed")
+            if (session.owner_epoch, session.conversation_id, session.project) != (
+                    self._session.owner_epoch, self._session.conversation_id, self._session.project):
+                raise memory.MemoryError("memory_owner_changed")
+            self._session = session
+
+    def reset(self, origins, *, owner_epoch):
+        with self._lock:
+            self._session = memory.MemorySession(owner_epoch, origins.conversation.conversation_id,
+                origins.conversation.project)
+            self._origins = origins
+
+    def check(self, request):
+        with self._lock:
+            if (request.session.revision != self._session.revision
+                    or request.origins.revision != self._origins.revision):
+                raise memory.MemoryError("memory_live_state_changed")
+            # Freshly assess the LIVE owner values, including new conflicts and descendants.
+            current = replace(request, session=self._session, origins=self._origins)
+            current.eligible()
+
+
+class ConversationWrites:
+    """Receipts for this conversation's own commits, independent of Qt delivery.
+
+    Only worker threads take the lock. The immutable committed record is published
+    after StateStore returns successfully, even if presentation was cancelled.
+    External updates are never adopted implicitly: StateStore still checks CAS.
+    """
+
+    def __init__(self, committed: Conversation | None = None):
+        self.committed = committed
+        self._lock = Lock()
+
+    @property
+    def revision(self):
+        record = self.committed
+        return None if record is None else record.revision
+
+    def save(self, state, record, *, profile_id=None, cancellation=None):
+        with self._lock:
+            committed = self.committed
+            if committed is not None:
+                if (record.project, record.conversation_id) != (committed.project, committed.conversation_id):
+                    raise StateError("history_commit_identity_mismatch")
+                known = {turn.turn_id: turn for turn in committed.turns}
+                if any(turn.turn_id in known and known[turn.turn_id] != turn for turn in record.turns):
+                    raise StateError("history_committed_turn_changed")
+                # Preserve own commits whose UI delivery was cancelled. Never replay
+                # them as context or inject them into the visible conversation.
+                record = replace(record, turns=committed.turns + tuple(
+                    turn for turn in record.turns if turn.turn_id not in known),
+                    updated=max(record.updated, committed.updated))
+            revision = state.save_conversation(record, profile_id=profile_id,
+                expected_revision=None if committed is None else committed.revision,
+                cancellation=cancellation)
+            self.committed = record
+            return revision
+
+
+@dataclass(frozen=True)
+class AttachmentSelection:
+    """Logical user selection, independent of the file's current content/length."""
+
+    selected_path: str
+    start: int = 0
+    end: int | None = None
+
+    @property
+    def source(self):
+        return Path(self.selected_path).absolute()
+
+    @property
+    def identity(self):
+        value = f"{normcase(str(self.source))}\0{self.start}\0{self.end}"
+        return sha256(value.encode("utf-8")).hexdigest()
+
+    def incorporates(self, other):
+        """Explicit whole-source or replacement-excerpt recovery, never another file."""
+        return self.source == other.source and (
+            self.identity == other.identity or (self.start == 0 and self.end is None)
+            or (other.start == 0 and other.end is None))
+
+
+@dataclass(frozen=True)
+class AttachmentSnapshot:
+    selected_path: str
+    resolved_path: str
+    raw_hash: str
+    text_hash: str
+    byte_count: int
+    text: str
+    start: int
+    end: int
+    total_chars: int
+    scope: str
+    losses: tuple[str, ...] = ()
+    whole_file: bool = False
+
+    @property
+    def selection(self):
+        return AttachmentSelection(self.selected_path, self.start, None if self.whole_file else self.end)
+
+
+@dataclass(frozen=True)
+class AttachmentRejection:
+    selection: AttachmentSelection
+    diagnostic: str
+
+
+@dataclass(frozen=True)
+class AttachmentBatch:
+    accepted: tuple[AttachmentSnapshot, ...]
+    rejected: tuple[AttachmentRejection, ...]
+
+
+def replace_attachment_snapshots(existing, accepted):
+    """Replace the same source/range; preserve independent selections and ordering."""
+    values = {item.selection.identity: item for item in existing}
+    for item in accepted:
+        values[item.selection.identity] = item
+    return tuple(sorted(values.values(), key=lambda item: (
+        item.resolved_path, item.start, item.end, item.whole_file)))
+
+
+@dataclass(frozen=True)
+class HistorySelection:
+    conversation: Conversation
+    turn_id: str
+    start: int
+    end: int
+    persisted: bool = False
 
 
 class LlmAssistMode(StrEnum):
@@ -43,6 +233,14 @@ class LlmQuestionInput:
     intent: Intent = Intent.QUESTION
     user_owned: bool = False
     model_windows: tuple[tuple[str, int], ...] = ()
+    attachments: tuple[AttachmentSnapshot, ...] = ()
+    history: tuple[HistorySelection, ...] = ()
+    reasoning_effort: str | None = None
+    budget_policy: BudgetPolicy = field(default_factory=BudgetPolicy)
+    model_id: str | None = None
+    conversation: Conversation | None = None
+    include_previous: bool = True
+    memory: memory.MemoryRequest | None = None
 
 
 class LlmProviderPlanStatus(StrEnum):

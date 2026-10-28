@@ -11,6 +11,7 @@ import hashlib
 import json
 from dataclasses import dataclass, fields
 from enum import StrEnum
+from functools import lru_cache
 from types import UnionType
 from typing import get_args, get_origin, get_type_hints
 from urllib.parse import urlsplit
@@ -28,15 +29,21 @@ def _matches(value: object, annotation: object) -> bool:
     return isinstance(value, annotation)
 
 
+@lru_cache(maxsize=128)
+def _validation_fields(contract_type: type) -> tuple[tuple[str, object], ...]:
+    """Reuse static schema metadata, never values or validation decisions."""
+    hints = get_type_hints(contract_type)
+    return tuple((item.name, hints[item.name]) for item in fields(contract_type))
+
+
 @dataclass(frozen=True, slots=True)
 class _Value:
     """Reject mutable containers and mistyped policy values at construction."""
 
     def __post_init__(self) -> None:
-        hints = get_type_hints(type(self))
-        for item in fields(self):
-            if not _matches(getattr(self, item.name), hints[item.name]):
-                raise TypeError(f"{type(self).__name__}.{item.name}: invalid contract type")
+        for name, annotation in _validation_fields(type(self)):
+            if not _matches(getattr(self, name), annotation):
+                raise TypeError(f"{type(self).__name__}.{name}: invalid contract type")
 
 
 def _plain(value: object) -> object:
@@ -87,6 +94,7 @@ class ArtifactOwnership(StrEnum):
 
 class Action(StrEnum):
     SEND = "send"
+    LIST_MODELS = "list_models"
     BUILD_INDEX = "build_index"
     QUERY_EMBEDDING = "query_embedding"
     EXECUTE_CODE = "execute_code"
@@ -246,6 +254,118 @@ class RouteIdentity(_Value):
 
 
 @dataclass(frozen=True, slots=True)
+class CapabilityEvidence(_Value):
+    """Reviewed, ephemeral evidence; never a persisted profile assertion."""
+
+    route: RouteIdentity
+    endpoint: str
+    api_flavor: str
+    adapter_contract: str
+    sdk_version: str | None
+    source_urls: tuple[str, ...]
+    checked_date: str
+    review_until: str
+    kind: str
+    effort_values: tuple[str, ...] = ()
+    default_effort: str | None = None
+    context_window: int | None = None
+    output_limit: int | None = None
+
+    @property
+    def identity(self) -> str:
+        return contract_hash(self)
+
+
+@dataclass(frozen=True, slots=True)
+class EffectiveCapabilities(_Value):
+    route: RouteIdentity
+    endpoint: str
+    api_flavor: str
+    adapter_effort: Support = Support.UNKNOWN
+    documented_effort: Support = Support.UNKNOWN
+    route_effort: Support = Support.UNKNOWN
+    qualification: Support = Support.UNKNOWN
+    evidence: CapabilityEvidence | None = None
+    reason: str = "capability_not_verified"
+
+    @property
+    def identity(self) -> str:
+        return contract_hash(self)
+
+
+@dataclass(frozen=True, slots=True)
+class CapacityDeclaration(_Value):
+    """Session assertion for one exact transport; never runtime qualification."""
+
+    route_hash: str
+    endpoint: str
+    api_flavor: str
+    context_window: int
+    framing_allowance: int = 256
+
+    def __post_init__(self):
+        super(CapacityDeclaration, self).__post_init__()
+        if self.context_window <= 0 or self.framing_allowance < 256:
+            raise ValueError("invalid_declared_capacity")
+
+
+@dataclass(frozen=True, slots=True)
+class BudgetPolicy(_Value):
+    expanded_selection: bool = False
+    output_mode: str = "manual"
+    declarations: tuple[CapacityDeclaration, ...] = ()
+    version: str = "rdx2-budget-v1"
+    allow_unverified_capacity: bool = False
+
+    def __post_init__(self):
+        super(BudgetPolicy, self).__post_init__()
+        if self.output_mode not in {"manual", "auto"} or self.version != "rdx2-budget-v1":
+            raise ValueError("invalid_budget_policy")
+
+
+@dataclass(frozen=True, slots=True)
+class RouteBudgetAssessment(_Value):
+    capability: EffectiveCapabilities
+    context_window: int | None
+    capacity_provenance: str
+    output_limit: int | None
+    framing_units: int
+    margin_units: int
+    estimated_input_units: int
+
+
+@dataclass(frozen=True, slots=True)
+class BudgetAssessment(_Value):
+    policy: BudgetPolicy
+    routes: tuple[RouteBudgetAssessment, ...]
+    input_characters: int
+    input_utf8_bytes: int
+    serialized_request_bytes: int
+    selected_characters: int
+    selected_count: int
+    selected_handles: tuple[str, ...]
+    output_ceiling: int
+    effective_output_tokens: int
+    capacity_complete: bool
+    limiting_route_identity: str | None
+    omissions: tuple[str, ...] = ()
+    notices: tuple[str, ...] = ()
+    estimator: str = "utf8-byte-upper-estimate-v1"
+    margin_policy: str = "max-256-ceil-5-percent-v1"
+    operation: Operation = Operation.GENERATION
+    dialogue_count: int = 0
+    dialogue_characters: int = 0
+    dialogue_handles: tuple[str, ...] = ()
+
+    @property
+    def identity(self) -> str:
+        return contract_hash(self)
+
+
+_DEFAULT_BUDGET_POLICY = BudgetPolicy()
+
+
+@dataclass(frozen=True, slots=True)
 class ResolvedProfile(_Value):
     profile_id: str
     version: str
@@ -274,6 +394,8 @@ class AssistanceRequest(_Value):
     context_handles: tuple[str, ...] = ()
     rag_requested: bool = False
     max_output_tokens: int = 800
+    reasoning_effort: str | None = None
+    budget_policy: BudgetPolicy = _DEFAULT_BUDGET_POLICY
 
     def __post_init__(self) -> None:
         super(AssistanceRequest, self).__post_init__()
@@ -350,6 +472,47 @@ def profile_policy(profile: ResolvedProfile) -> PolicyDecision:
 
 
 @dataclass(frozen=True, slots=True)
+class RouteMessageProjection(_Value):
+    """Frozen transport facts; source bodies stay in the shared semantic plan."""
+
+    route_hash: str
+    declared_endpoint: str
+    endpoint: str
+    api_flavor: str
+    mode: str
+    support: Support
+    reason: str
+    adapter_contract: str
+    sdk_version: str | None
+    serializer_version: str
+    evidence_id: str | None
+    review_until: str | None
+    plan_hash: str
+    max_output_tokens: int
+    input_characters: int
+    input_utf8_bytes: int
+    wire_bytes: int
+    wire_sha256: str
+    wire_scope: str = "http_body"
+    adapter_support: Support = Support.UNKNOWN
+    documented_support: Support = Support.UNKNOWN
+    route_support: Support = Support.UNKNOWN
+    real_provider_qualification: Support = Support.UNKNOWN
+    documented_output_limit: int | None = None
+
+    def __post_init__(self):
+        super(RouteMessageProjection, self).__post_init__()
+        if (self.mode not in {"native_messages", "legacy_text"}
+                or self.wire_scope not in {"http_body", "adapter_input"}
+                or self.max_output_tokens <= 0
+                or min(self.input_characters, self.input_utf8_bytes, self.wire_bytes) < 0
+                or any(len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value)
+                       for value in (self.route_hash, self.plan_hash, self.wire_sha256))
+                or (self.documented_output_limit is not None and self.documented_output_limit <= 0)):
+            raise ValueError("invalid_message_projection")
+
+
+@dataclass(frozen=True, slots=True)
 class PreparedAssistance(_Value):
     """Exact serialized message bytes and selected destinations for one stage.
 
@@ -368,6 +531,10 @@ class PreparedAssistance(_Value):
     cache_plan_hash: str = ""
     token_estimate: int | None = None
     diagnostics: tuple[str, ...] = ()
+    effective_capabilities: tuple[EffectiveCapabilities, ...] = ()
+    budget_assessment: BudgetAssessment | None = None
+    message_plan_hash: str = ""
+    message_projections: tuple[RouteMessageProjection, ...] = ()
 
     @property
     def preview_hash(self) -> str:
@@ -403,9 +570,9 @@ def authorization_policy(
     reasons.extend(profile_policy(preview.request.profile).diagnostics)
     if preview.diagnostics:
         reasons.append("preview_has_blocking_diagnostics")
-    if preview.action not in {Action.SEND, Action.BUILD_INDEX, Action.QUERY_EMBEDDING}:
+    if preview.action not in {Action.SEND, Action.LIST_MODELS, Action.BUILD_INDEX, Action.QUERY_EMBEDDING}:
         reasons.append("product_action_forbidden")
-    operation = Operation.GENERATION if preview.action is Action.SEND else Operation.EMBEDDING
+    operation = Operation.GENERATION if preview.action in {Action.SEND, Action.LIST_MODELS} else Operation.EMBEDDING
     profile = preview.request.profile
     primary = profile.generation if operation is Operation.GENERATION else profile.embedding
     configured = (primary,) + profile.fallback_routes
@@ -413,6 +580,8 @@ def authorization_policy(
         reasons.append("primary_route_required")
     if any(r not in configured or r.operation is not operation for r in preview.routes):
         reasons.append("unconfigured_destination_or_capability")
+    if preview.action is Action.LIST_MODELS and (preview.routes != (primary,) or preview.context.items):
+        reasons.append("listing_primary_only_without_context")
     if authorization is None:
         reasons.append("explicit_authorization_required")
     else:
@@ -435,6 +604,7 @@ class CompletionStatus(StrEnum):
     CANCELLED = "cancelled"
     FAILED = "failed"
     PARTIAL = "partial"
+    INCOMPLETE = "incomplete"
 
 
 class ValidationStatus(StrEnum):
@@ -508,6 +678,14 @@ class Usage(_Value):
     cost: float | None = None
     currency: str | None = None
     pricing_source_and_date: str | None = None
+    reasoning_tokens: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IncompleteDiagnostic(_Value):
+    reason: str
+    usage: Usage
+    visible_text: str = ""
 
 
 @dataclass(frozen=True, slots=True)

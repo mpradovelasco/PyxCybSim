@@ -8200,78 +8200,7074 @@ AUTHORIZED / NOT STARTED**; the saved continuation prompt is not authorization.
 STOP after recording this acceptance; any next phase requires explicit author
 authorization.
 
-## 35. Proposed UX2 continuation prompt — NOT AUTHORIZED
+## 35. L6-UX2 — IMPLEMENTED AND VALIDATED / INDEPENDENT TECHNICAL REVIEW PENDING
 
-This is saved continuation material, not permission to execute it. UX1 requires
-independent review; the campaign requires author review. Separate explicit author
-authorization is required before UX2, regardless of the technical test results.
+**Current author decision — 2026-10-13:** architectural review ACCEPTED BY
+AUTHOR; UX2 IMPLEMENTATION AUTHORIZED, `stop_after_each_phase`, maximum one
+increment. The author supplies the independent verdict **PASS WITH FINDINGS —
+READY FOR UX2 IMPLEMENTATION AUTHORIZATION** (three MINOR findings and one
+OBSERVATION, no BLOCKER/MAJOR). The reviewed local roadmap bytes were verified
+as SHA-256 `BD6334E9A10644515545D55DA0F44958754B273E4945A99B6EE69F23E0827EEB`.
+The complete review report is author-supplied evidence, not asserted to be a
+verified repository file. This authorization supersedes only the historical
+NOT AUTHORIZED conditions below, including §35.7; other restrictions remain.
+Implementation and automated validation are recorded in §35.10. Independent
+post-implementation review and author acceptance have not been granted.
+
+Implementation obligations: **F1 MINOR** isolate mathtext from notebook rendering
+and bound dimensions/allocation/parser and image caches, with cancellation and
+adversarial concurrency tests; **F2 MINOR** freeze deterministic explicit-context
+ordering and diagnose duplicates/overlaps without changing RAG deduplication;
+**F3 MINOR** keep captured history through document/query embedding until terminal
+generation, invalidation or cancellation. **F4 OBSERVATION:** embeddings have no
+generation consistency callback; retain explicit stage freshness checks and do
+not claim protection at embedding retry/cache checkpoints. No speculative shared
+embedding API extension. UX3, L7, Book Phase 10, publication/commit/push and
+unrelated maintenance remain excluded. §§1–34 and the following preparation
+records are historical and preserved. Independent post-implementation technical
+review, native Windows author smoke and final author acceptance remain pending.
+
+Initial implementation reconciliation: `main`, HEAD/local and live `origin/main`
+are `2a9eba3748280926c54817bddb0ff557828a28ec`; empty staging index; modified local
+roadmap and protected untracked `artifacts/Doc1.txt`, `artifacts/Doc2.txt` only.
+Complete pre-edit manifest: `notes/agent-runs/2026-10-13/ux2-implementation/before.json`
+(841 entries, SHA-256 `F0DDA689BB1AF8C44E7ED4C7A1FEA69DECF9450DC9311577384911D83290FA52`).
+The reviewed roadmap is retained alongside it as `roadmap-reviewed.md`.
+Canonical environment/import-origin checks passed; isolated UX1 baseline passed,
+child exit 0, `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_174834.log`.
+
+The remaining NOT AUTHORIZED/preparation-only statements in §35.1–35.9 record
+the earlier preparation and are superseded solely for this authorized increment.
+
+**L6-UX2 — PROPOSED / NOT AUTHORIZED. Implementation: NOT STARTED.**
+**Architectural preparation — AUTHOR DECISIONS A–D INCORPORATED / INDEPENDENT
+FOCAL REVIEW PENDING.** Step A closeout: 2026-10-13. Architecture approval is not
+implementation authorization. The next action is independent architectural
+review, then a separate author decision on implementing the reviewed contract.
+Prepared 2026-10-13, after publication of accepted UX1. This section replaces the
+previous proposed UX2 handoff only; §34's accepted decisions, failed submissions,
+corrective reviews, measurements and author acceptance remain unchanged. It is
+a consolidated candidate implementation contract, not authority to execute it.
+§35.5 records the author's A–D decisions; §35.9 defines the independent review
+checkpoint. Implementation, technical acceptance and native author usability
+acceptance retain their separate gates.
+
+### 35.1 Published baseline and reconciled findings
+
+Classification: planning / design and documentation maintenance. Primary layer:
+Workbench Assistant presentation and its non-Qt adapter; bounded shared-state
+extension proposed below. Scientific/model/scenario/execution/dataset/metrics
+layers and external-runtime boundaries remain read-only. This roadmap is the
+sole editable source of truth for this preparation. No scientific `flow-*`
+dominates; use `action-plan-roadmap` and `module-review-python` for inspection,
+and the existing roadmap executor/module prompts only for the proposed handoff.
+
+Initial preparation baseline (historical): verified against saved source and live Git remote, repository
+`mpradovelasco/PyxCybSim`, branch `main`, HEAD/main/local `origin/main` and
+`git ls-remote origin refs/heads/main` all equal
+`b3ef8ea00d07bd05d5e5934c6edc96045284d6d0`. Commit subject:
+`Workbench: complete L6-UX1 Assistant UX and Windows docking`. The initial
+tracked tree and index are clean; the existing untracked `artifacts/Doc1.txt`
+and `artifacts/Doc2.txt` are preserved. Remote comparison performs no push.
+
+**Step A current baseline:** root
+`C:/DesarrolloyDatos/Areas/ProyectosNoFinanciados/SciSimulationIDE/PyxCybSim`,
+branch `main`; HEAD/main/local `origin/main` and live remote main are
+`2a9eba3748280926c54817bddb0ff557828a28ec`. Initial status is the local modified
+roadmap plus the same two untracked artifacts, with an empty index. The local
+§35 preparation is authoritative and is retained, not replaced from HEAD.
+Published changes since the UX1 commit touch only `tools/agent/run_tests.py`,
+its README and `tests/test_agent_run_tests.py`; Assistant/shared LLM code is
+unchanged. Repository/branch/worktree/pytest cleanup is outside UX2 and is not
+rerun. Earlier UX1 acceptance, validation records and evidence classifications
+remain intact. Current Step A evidence is recorded in §35.9.
+
+The final independent conclusion, **PASS WITH FINDINGS — READY FOR
+AUTHOR-CONTROLLED COMMIT/PUSH**, and its missing-manifest observation are supplied
+by the author in the preparation task. They are not a new review by this executor.
+The full final review narrative was not found in the searched local `doc/`,
+`notes/` or `artifacts/` text records. §34 preserves the original FAIL, UX1-R1,
+native follow-up failure/correction and accepted closeout. Retained independent
+logs corroborate 40 UX1 tests passing, a negative control detecting the old
+ordering, scoped offscreen lifecycle probes and lifecycle/Ruff checks; publication
+logs corroborate the commit and remote identity. These logs do not replace the
+missing historical manifest or a complete review narrative. No evidence is
+reconstructed, and current integrity is not claimed as a replay of that history.
+
+Inspected retained evidence (historical, not rerun): under
+`notes/agent-runs/2026-10-13/`,
+`pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_113025.log` (40 passed / 0),
+`pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_113137.log` (negative control,
+1 failed / 1), `ux1_closeout_independent_verified_probe_113509.log` (PASS / 0),
+`ux1_closeout_independent_{ruff,lifecycle}_113432.log` (PASS / 0), and
+`ux1_publish_{commit_120057,remote_verify_120146}.log` (0, published SHA above).
+The earlier `ux1_closeout_independent_probe_113405.log` contains a dirty-document
+fixture assertion failure / 1; its verified follow-up passes and the failure is
+retained, not represented as production success. The retained
+`ux1_zorder_final_state.json` contains 14 hashes, not the complete 839-file
+historical manifest.
+
+| Register item / classification | Evidence and accepted disposition | Ownership / next action / effect on UX2 |
+|---|---|---|
+| **WB-QT-TEARDOWN-01 — OPEN / DEFERRED**; pre-existing Qt lifecycle defect | Destroyed-editor callback in `gui/pyxcybsim_workbench/widgets/source_editor.py`; §34 records reviewer/author reproduction and retained smoke diagnostics. No demonstrated causal relationship with UX1; non-blocking for its acceptance. | Workbench editor/Qt lifecycle maintainer; separately authorize reproduction, signal/callback lifetime investigation and a focal regression before repair. `source_editor.py` is read-only; correction excluded from UX2 and UX3 absent separate authorization. |
+| **CLOSEOUT-EVIDENCE-01 — OBSERVATION**; historical evidence reproducibility limitation | Reviewer reports the complete historical 839-file SHA-256 manifest unavailable. Current integrity independently checked, but original comparison cannot be fully replayed. Not a demonstrated implementation defect; non-blocking for publication/preparation. | Closeout/evidence owner; retain the limitation in this register and complete before/after manifests at UX2 review/closeout/publication gates. Follow the prospective bounded policy below; never fabricate missing entries or label a new manifest historical. |
+| **UX1-PERF-01 — ACCEPTED LIMITATION / NON-BLOCKING** | Inactive execution polling eliminated; retained editors/widgets and card construction reduced. Resize p95 improvement was not statistically demonstrated. Native Windows responsiveness accepted by the author. §34 retains exact workload/results and timing variability. | UX2 executor preserves the accepted lifecycle and compares against published UX1 under equivalent conditions. Investigate a reproducible new regression; do not reopen accepted UX1 because its older resize benchmark was inconclusive. |
+| **PLATFORM-DIST-01 — OPEN QUALIFICATION GATES** | Native Windows author acceptance, native programmatic activation, offscreen Qt, fake-provider and the original mixed real-kernel run are separate evidence classes. Checkout acceptance does not establish installed/portable or other-platform usability. | UX2: offscreen/fake regression plus separate native author review. UX3: parser/real-provider reconciliation. L7: packaged Help and **D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED**, exact payload/runtime qualification. Other platforms remain unqualified; a diagnostic portability guard is not GUI acceptance. |
+
+Recommended future integrity-manifest policy (proposed, no tooling change here):
+save a complete, sorted manifest at the start and close of each bounded campaign,
+covering all tracked working files plus explicitly protected untracked files.
+Record relative path, byte count, SHA-256 of actual saved bytes, path inventory,
+deletions/additions, exact Git refs/status/index, timestamp, generator/command and
+exclusions. Distinguish working-byte hashes from Git blob hashes and document
+line-ending normalization; exclude credentials, caches, unrelated home trees and
+generated run directories explicitly. Keep the complete manifests and their
+comparison report under the dated `notes/agent-runs/` directory; record their
+paths and manifest-file hashes in closeout documentation. Retain through review,
+publication and the corresponding release being superseded, then at least 90
+days; retain longer while an open finding depends on them. Review/delete by
+explicit lifecycle decision, with no transcript/payload content in manifests.
+This is a prospective retention recommendation, not recovery of the 839 entries.
+
+### 35.2 Reconstructed implementation and propagation paths
+
+The following are existing interfaces verified on disk, not proposed exports:
+
+| Source | Existing interface / boundary |
+|---|---|
+| `gui/pyxcybsim_workbench/main_window.py`, `widgets/assistant_dock.py` | `_connect_llm_assistance()` lazily creates one panel in the existing dock; one `toggleViewAction`, shortcut and Assistant-only `QSettings` namespace. Pre-show floating-window ownership correction, geometry recovery and close/dirty-close ordering remain UX1 authority. |
+| `widgets/llm_assist.py`, `widgets/llm_execution_worker.py` | `create_llm_assist_widget()` builds a panel with inner `ExecutionWidget`; `inputs`, `prepare_request`, `send`, `poll`, `invalidate`, `clear_session`, `add_card`. Worker uses a cancellation token and queue, no Qt objects. Active-only 20 ms result timer, visible-only five-second retained-source checks, 60-card cap and lazy plain-text sections. Current conversation is memory-only; new session clears cards, never submits prior turns. |
+| `services/llm_assist_service.py` | `WorkbenchAssistance.prepare/ensure_source_current/ensure_current/execute`, `WorkbenchPreparation`, `preview_summary/preview_text`, `workflow_sections/workflow_source_freshness`. Explicit selected source is bounded; `context_text` becomes `SuppliedContext("explicit_context", ...)`. `evidence_paths` requires explicit RAG. BUILD_INDEX → QUERY_EMBEDDING → SEND each has its own snapshot. |
+| `viewmodels/llm_assist.py` | Frozen `LlmQuestionInput` carries profile/persona/family, explicit target/context/evidence, mode/intent, output budget, recipe/windows and user ownership. No attachment collection, history selection, model override or effort field currently exists. |
+| `core/llm/assistance.py`, `workflows.py`, `contracts.py` | `AssistanceService.selections/request/prepare/authorize/execute`; `PreparedQuestion`, `PreparedAssistance`, `ExecutionAuthorization`; `WorkflowService.prepare/execute`, `PreparedWorkflow/WorkflowOutcome`. All UI operations continue through these shared contracts. `authorize()` binds action, preview/context/config hashes, state epoch and destinations. Workflow response interpretation/static validation is separate from scientific validity. |
+| `core/llm/state.py`, `profiles.py` | One `StateStore`, `StateLocations.resolve`, `selected_profile`, `resolve`, `save/put/migrate/export/import_state/delete`; schema 2, strict keys, explicit recoverable migration, scoped deletion. `StateCategory.HISTORY_DRAFTS` exists in contracts but has no persistence/deletion implementation; current state explicitly excludes history/drafts. `resolve_profile` preserves request > explicit project > user > shipped, intersecting privacy. |
+| `core/llm/prompts.py`, `context.py`, `rag.py` | `validate_prompt_compatibility`, `PromptCatalog`, `SuppliedContext`, `compose`, `ContextBudget`, `ModelBudget`, `estimate`, `bound_evidence`, `SourceSelection`, `collect`, staged embedding/execution/freshness. Modelspec family is an explicit linear/nonlinear choice; no content guessing. RAG extraction supports bounded approved UTF-8 formats, not PDF/OCR or notebook execution. |
+| `core/llm/config.py`, `client.py`, `providers/base.py` and existing adapters | `LLMConfig`, `LLMClient`, `serialized_payload`, `ProviderCapabilities`, `capabilities/validate_parameters`. Requested/resolved models and independent generation/embedding routes already exist. Adapter model listing is UNSUPPORTED; reasoning effort has no DTO/config/transport support. No UI may represent either as a delivered capability. |
+
+Existing test anchors include `tests/gui/test_workbench_llm_{ux1,
+ux1_performance,execution,workflows,prompt_assembly}.py` and
+`tests/test_llm_{assistance,profiles,contracts,client,cache,prompts,context,rag,
+workflows,providers}.py`. Notable contracts: no-hidden-history workflow test,
+remote-preview/cache authorization, three individually authorized RAG sends,
+in-flight source changes, candidate/source freshness independence, off-thread
+validation and corruption/migration/privacy tests. Test existence is static
+evidence here; none of these suites is executed during preparation.
+
+Target propagation: composer/settings/explicit selections → frozen Workbench
+DTO → WorkbenchAssistance → existing AssistanceService/WorkflowService → exact
+preview → existing authorize → existing worker/LLMClient → conversation display
+and reviewable result. Optional local transcript persistence branches from the
+display model to the **same** StateStore. A retrieved transcript is never an
+execution snapshot, consent token or source-validation authority.
+
+The Workbench adapter owns attachment/history snapshots and their thread-safe
+read-only freshness callback, extending the current target-only consistency
+condition even for direct questions with no target. `AssistanceService.execute`
+and LLMClient retain authorization/cache/retry checkpoints unchanged. Extend
+`preview_summary/preview_text` to report actual transcript policy separately from
+cache policy, replacing the current fixed `history_persisted=False` projection;
+raw provider payload and ContextManifest still come from shared preparation.
+Rendering owns no state/authorization, and StateStore owns no transport.
+
+### 35.3 Capability design and ownership matrix (PROPOSED)
+
+All changes in this matrix are future work. Existing names refer to §35.2;
+new DTO fields/helpers must be designed and named before editing, with no claim
+that the published repository already exports them.
+
+| Capability | Reuse and GUI change | Adapter/viewmodel and data owner | Privacy/authorization, focal tests and risk |
+|---|---|---|---|
+| 1. Chat-first conversation | Reuse session/cards/composer; show chronological user/assistant turns, composer, Send/Cancel, attachment/context chips and compact status as the normal surface. Put full payload/provenance behind Audit. | Add a presentation model for turn identity/status/raw text; never derive payload from rendered text. Transient owner: panel; saved owner: StateStore under §35.4. | Opening/switching/repainting never executes. Test turn ordering, errors, cancelled/late jobs and card bounds. Large transcripts must page without constructing every editor. |
+| 2. Separate configuration | Move profile administration, persona/custom instructions, RAG recipe, budgets and shared-state management to Settings; retain concise current selectors in conversation. Existing tabs can be reused. | Existing `LlmQuestionInput`, backend and state operations; no separate resolver/settings authority. Configuration edits invalidate preparation. | Test keyboard navigation, safe wheel intent, default conversation focus, no provider on settings/restoration. Risk: hidden effective project/profile state; expose it in status/Audit. |
+| 3. Profile/model/supported effort | Reuse `selections()`, `StateStore.selected_profile()` and route identities. Profile choice displays generation/embedding identities; model selector offers only models from compatible existing configured profiles, selecting the corresponding profile atomically. | Read profile inventory through existing store/decoder; no model discovery or arbitrary model override. No effort contract today: show `Unavailable — adapter does not support effort`; see decision B for UNKNOWN versus UNSUPPORTED. Persist profiles only through existing explicit state writes. | Test profile precedence/privacy and model-to-profile mapping, unknown/unsupported controls, changed-selection invalidation. Do not send an unsupported parameter or market an unavailable selector as working non-default effort. |
+| 4. Explicit persistent history | Add local history list, New conversation, reopen and Save/retention controls. Existing in-memory cards remain the default. | Versioned turn/conversation DTO plus bounded HISTORY_DRAFTS implementation in existing StateStore; §35.4 defines identity/storage. | Test opt-in, isolation, restart, corrupt/newer versions, read-only storage and late jobs. Reopening never resends or grants consent. Scope confusion is a privacy risk. |
+| 5. Retention/deletion/privacy | Settings show plaintext location, scope, limits, disable-saving and exact deletion actions. New conversation and Delete conversation are distinct. | Existing state write/deletion policies, with bounded history support and migration; no new store, cloud sync or automatic export. | Test TTL/quota, deletion confirmation hash, backups/temp cleanup, disable versus erase, failed writes and no secret logging. Local deletion cannot erase provider/cache copies or OS backups. |
+| 6. Explicit attachments/external files | Add file picker, remove/view chips, role and scope disclosures. Reuse explicit source selection and RAG picker; direct attachments are distinct from workflow target and evidence. | Extend frozen inputs/preparation with explicit attachment identity and selected text snapshots; adapt to existing `SuppliedContext` and approved extraction. §35.4 defines rechecks. No second ingestion/backend. | Test repo/external files, selection versus egress, symlink substitution, unsupported/binary/oversize formats, deletion/modification during request and secret rejection. No folder discovery; no location-based ownership/egress grant. |
+| 7. Automatic family preparation/override | Default automatic family through current compatibility resolver; show the resulting family and manual override in Audit/settings. Modelspec asks the existing explicit family question before preparation. | Existing intent/target/family DTO and `PromptCatalog`; no changes to authoring prompts or generated projection. | Test Python/notebook/spec/dataset matrix, invalid overrides/generated sources and missing family. Automatic preparation is deterministic selection, not scientific inference or permission to execute. |
+| 8. Safe Markdown/math | Render answer prose only using a restricted Qt text surface and bounded Matplotlib mathtext; keep raw text/candidate/diff/payload inspectable. §35.4 sets the resource boundary. | Narrow GUI renderer with no service/state changes; rendering is derived from raw immutable text. | Adversarial HTML/URLs/images/code/math tests, zero external/local resource loading, size/time bounds and plain-text fallback. Existing notebook rendering is a pattern, not a security-approved Assistant renderer. |
+| 9. Compact status | Reuse worker activity, request intent, route identities, result/provenance/usage. Show Preparing, Awaiting consent, Sending, Evidence stage, Completed/Failed/Cancelled/Stale. | Presentation-only status projection; requested vs resolved model, local/remote/unknown and fallback stay explicit. Metadata is user-owned when saved. | Test transitions, cancellation and unknown usage/cost; no fabricated streaming/progress/qualification. Hide long JSON in Audit without hiding egress or failures. |
+| 10. Normal one-action Send | One click captures inputs and initiates preparation; exact preview disclosure/required confirmations are integrated, not three manual Prepare/Review/Send operations. | Reuse prepare/authorize/execute and one-shot worker; add only a UI continuation state bound to this deliberate action. §35.4 defines the state machine. | Test one local no-RAG click, remote confirmation decline/accept, stale changes during preparation/confirmation, duplicate click and cancel. No generic autorun or authorization of later RAG stages. |
+| 11. Advanced Review/Audit | Keep deliberate Prepare/Review and exact-payload inspection; retain candidate, diff, hash-bound static checks, citations, source freshness and diagnostics. | Reuse workflow contracts and existing preview/result sections. UI Audit mode is distinct from scientific Standard/Advanced mode and never promotes it. | Test Standard/Advanced ownership, generated-source redirect, historical source comparison, malformed reports and no Apply/Run path. Presentation must not convert LLM findings into validation. |
+| 12. Budget/structured-output diagnostics | Show input character/item totals, output allowance, known model window and labeled estimate/unknown; explain omissions and malformed-workflow status with raw bounded response in Audit. | Reuse ContextBudget, ModelBudget/bound_evidence, RESPONSE_CONTRACT and result diagnostics. Non-RAG model estimate is optional display based on exact composition and explicit window, not a new backend guarantee. | Test aggregate history+attachments+evidence+mandatory prompts/output, all fallback models, overflow, unknown windows and malformed JSON. No silent truncation, evidence drop, automatic repair/retry or claimed phi4-mini qualification. |
+
+### 35.4 Detailed implementation contracts (PROPOSED)
+
+#### Conversation persistence and explicit history context
+
+Recommended scope: **user-owned local transcripts**, partitioned into either an
+explicit project's canonical absolute identity or `no-project`. Physical owner
+is USER for both; project association does not make transcripts repository-owned.
+This is the concrete user-scope realization of approved decision A: the UI names
+both the USER owner and optional explicit project association. UX2 does not offer
+a separate PROJECT-owned transcript store or infer project ownership from CWD.
+Use the existing `StateLocations.user` root (on Windows normally
+`%LOCALAPPDATA%/PyxCybSim/llm`) and proposed relative layout
+`history/v1/<scope-digest>/<conversation-uuid>.json`. These files do not exist as
+a delivered feature. Never infer a project from CWD, write beside a source,
+inside the replaceable installation/portable payload, or silently relocate data
+when a project moves. Display the associated project; a moved project needs an
+explicit reassociation decision with no data merging or egress permission.
+
+Conversation ID is a random UUID, not a filename supplied by the user; scope
+digest binds the canonical project identity or explicit no-project marker.
+Turn IDs are stable within that conversation, linked to request IDs. Save a
+versioned bounded record containing title (user text, not a provider call),
+scope, created/updated UTC timestamps, ordered user/assistant text, intent,
+completion/error status, requested/resolved route/model identity, preview hash,
+selected-context hashes/locators and historical validation labels where present.
+Do not save credentials, live authorization tokens, provider objects, raw error
+bodies, exact serialized payload, embedding vectors, source/attachment copies,
+candidate source or large diffs by default. A raw answer may itself quote sensitive
+context: disclose this before opting in; secret screening is not de-identification.
+Restored validation/freshness labels are historical and cannot authorize reuse.
+
+Persistence OFF by default and per-scope opt-in. Candidate implementation defaults when enabled:
+30 days since last update, 100 conversations and 32 MiB total history, 1 MiB per
+record. Count/quota are USER-owner aggregate ceilings across all associated scopes,
+not an unlimited allowance for each project; scope-specific limits may be stricter.
+Cap UI cards at 60 and load bounded pages. Limits are **design choices**,
+not measured product settings. Enforce finite positive configured bounds. Saving
+requires separate history opt-in plus the existing effective user/project/profile
+payload-persistence permission; it never flips `persistent_payloads` or enables
+generation/embedding caches implicitly. Reads/reopen do not create directories.
+Expired records are excluded on read; remove them only under the user's selected
+retention policy using scoped StateStore operations. At quota, diagnose and offer
+reviewed deletion instead of silently evicting non-expired conversations.
+
+Add bounded history serialization/list/read/write/delete responsibility to the
+existing StateStore, using its path containment, locking, atomic-write and policy
+mechanisms. Proposed schema-2 → schema-3 migration adds an explicit history policy
+with saving disabled; preserve prior profiles/personas/references/defaults/privacy
+and project context restrictions. Migration remains explicit and recoverable;
+Unsupported/newer/corrupt schemas fail closed. Profile/state export remains reference-only
+and excludes transcript payloads. No independent GUI database or StateStore.
+History operations must not invalidate an active request merely by appending its
+result; enabling/changing privacy does invalidate current consent through the
+existing state epoch. Serialize at GUI-independent boundaries, not in resize/poll.
+
+Bounded future L1 change (not implemented by Step A): extend `StateStore.empty`,
+`_validate`, `read/save`, `migrate`, `export/import_state` and `delete`, plus owned
+history I/O using `_check_path`, `_locked` and `_write`. USER settings v3 add only
+`history_policy`, with exactly two maps: `limits` (owner count/quota/record ceilings
+and default retention) and `scopes` (scope digest → project association, enabled flag
+and any stricter scope limits). Values are typed finite positive integer limits;
+scope limits cannot widen owner ceilings. An absent scope entry means saving
+disabled. PROJECT settings stay schema 2 with
+their existing keys; USER schema 2 remains readable and writable for existing
+profile operations until explicit USER migration. USER 2→3 initializes an empty
+scopes map and default owner limits, and keeps an exact recoverable v2 settings
+backup. Preserve the existing
+explicit v1 migration path; never trigger migration on read/open/Send. Category
+records have their own `schema_version=1`; newer/corrupt records are isolated and
+diagnosed, never overwritten or treated as valid context. Schema names/versions
+here are proposed implementation contracts, not existing APIs.
+
+Default shared-state export/import remains reference/settings-only. Export no
+transcript files or enabled history grants; v3 export carries default owner limits
+and an empty disabled scopes map, and reviewed import cannot enable saving implicitly. Importing
+v3 into a v2 owner requires its explicit recoverable migration first. No standalone
+conversation export is offered in initial UX2; payload export would need a separate
+reviewed contract, not a weakening of `export_policy`. Extend only the existing
+HISTORY_DRAFTS deletion dispatch, accepting exact
+`conversation:<scope>:<uuid>:<reviewed-inventory-hash>` or
+`scope:<scope>:<reviewed-inventory-hash>` selection identities; reject arbitrary
+paths/other categories.
+The existing confirmation hash must name the explicit owner/association/selection.
+Bind the reviewed inventory (IDs/revisions/count/bytes) to that selection identity;
+recheck it under the same owner lock before deletion and require a new review if
+it changed. TTL cleanup uses the opted-in retention policy, not a general delete
+grant. Do not migrate, scan, import or delete legacy notebook conversations.
+
+Absent storage remains a normal memory-only session; create history directories
+only on an explicit permitted save. Corrupt/newer settings block shared preparation
+as today, even if the composer remains usable; corrupt history blocks only that
+history selection. Read-only/locked history diagnoses an unsaved memory-only turn
+without relocating it. Storage failures grant neither permission nor transport.
+LOCAL, HYBRID and CLOUD apply the same local retention ceilings and per-scope opt-in;
+remote stages still need separate egress authorization. Retention-policy changes
+participate in the existing settings snapshot/epoch, while selected record revisions
+are checked by the adapter at shared consistency checkpoints. This distinction
+keeps ordinary transcript append out of the global authorization epoch.
+
+Retrieve by exact scope and UUID, with bounded sorting/paging by updated time;
+never search all projects or restore as a ready-to-send request. New conversation
+creates a fresh transient identity; it neither deletes saved conversations nor
+automatically loads context. Disable saving affects future writes; deletion is
+separate. Delete one conversation or the explicitly reviewed scope through
+`DeletionScope(StateContract(USER, HISTORY_DRAFTS), ...)` and the existing
+hash-bound deletion policy. Review includes project association, count and bytes;
+cancel/detach a job tied to deleted history so a late result cannot recreate it.
+Delete matching owned history/temp/recovery files only, not sources/profiles/
+credentials/cache. Disclose failures, remaining copies and provider/OS backup
+limits; do not claim secure erasure. No backup should retain deleted transcripts
+silently. Unwritable storage leaves the session visibly memory-only, with no
+alternate persistence destination.
+
+**Saved or visible history is never implicit request context.** User selects
+specific turns/ranges for **this request**, sees exact original text, role,
+conversation/turn IDs, hashes, byte/character counts and destination. Selection
+is reset after sending, new/reopened conversation, scope switch or cancellation.
+Adapter materializes only those selections as untrusted `SuppliedContext` items;
+no conversational-role promotion of assistant text, hidden summarization or
+automatic replay. Extend the frozen DTO/preparation with selection identities;
+budget with all other context and recheck their saved revision before authorizing
+and at existing consistency checkpoints. Edit/delete/reassociation invalidates
+the pending preview. Exact preview includes precisely the selected text before
+remote confirmation. Local retention permission is never egress consent.
+
+#### One-action Send and Advanced Review/Audit
+
+Normal no-RAG flow: a deliberate Send captures immutable current inputs and a
+single-use UI intent → worker preparation (no provider) → display the compact
+scope/destination/retention summary with exact preview available → reject
+diagnostics/stale inputs → existing authorize → worker execute. For a permitted
+local request, that same deliberate click may complete the preparation/authorization
+chain without extra Prepare/Review clicks. The UI must disclose its scope and
+make exact details inspectable; Advanced Audit allows pausing at that snapshot.
+For any remote route, pause **after** preparation for explicit confirmation of
+the actual preview/hash and all authorized destinations, with exact context and
+payload accessible. Decline/cancel causes zero transport calls. Never reuse a
+previous checkbox, profile permission or conversation-save choice as consent.
+
+Use existing `AssistanceService.authorize(prepared.shared, explicit_action=True,
+remote_egress_confirmed=...)` only for this captured user action. Compare the
+current inputs, artifact selection, attachments/history revisions and preview
+identity before authorization and retain `WorkbenchAssistance.ensure_current`
+plus shared execution/cache/retry consistency checks. Any intervening edit,
+state/privacy change, scope switch, invalidation, hide/new conversation or late
+preparation delivery cancels the UI continuation. No Send continuation survives
+restart. Duplicate Send is disabled while pending; no implicit retry/resend.
+
+RAG remains exceptional staged interaction, with explicit action/confirmation for
+**document embedding**, **query embedding**, then **generation**. The UI can
+prepare the next stage without transport after success, but must not execute it
+from the original Send intent. Fresh authorization and exact disclosure remain
+required for each stage, including local stages and cache hits. Tests that
+require three authorized actions remain semantically valid. Ordinary Send
+simplicity does not collapse RAG boundaries or silently drop failed evidence.
+
+Audit toggling is presentation-only; entering it does not set `Mode.ADVANCED`,
+grant user ownership or execute. Keep exact payload, identities, context/omissions,
+prompt/persona hashes, configuration epoch, provider attempts, usage and errors
+inspectable. Candidates remain NOT APPLIED; no file write, code evaluation, model
+import, kernel/shell/simulation invocation or deterministic-validation claim
+from rendered prose. UX1 worker cancellation, lazy cards, freshness and dock
+transitions retain their existing meaning.
+
+#### Attachments and rendering boundary
+
+Keep three distinct roles: workflow target (source/new destination), direct
+explicit context attachments, and optional RAG evidence. Each attachment records
+selected and resolved absolute path, scope (repository/external), supported
+format, extraction policy, selected span, size, raw/normalized content identity
+and per-request role. Repository membership is descriptive only: it grants no
+ownership or egress. External selection authorizes bounded local inspection of
+that file, not adjacent files or remote transmission. RAG already permits explicit
+external roots through `SourceSelection`; preserve an explicit project/collection.
+
+For direct text attachments reuse approved bounded extraction and SuppliedContext;
+offer whole supported text or explicit spans with visible omissions, not automatic
+chunk selection/summarization. Preserve the current 16-item/12,000-character item/
+32,000-character total/160,000-character complete-input budgets unless separately
+justified. RAG retains its distinct source/collection limits. Notebook selection
+as a workflow source uses the existing path; arbitrary notebook/PDF/image/archive
+attachment extraction is unsupported and diagnosed, not invented or executed.
+Resolve and display symlink targets; prevent resolution escaping the explicitly
+approved file scope or changing without a new selection. Recheck all selected
+attachment snapshots and history revisions through the adapter's consistency
+callback even when there is no workflow target, and before accepting late/cache
+results. Consent names the transmitted excerpts/omissions and destinations, not
+just a path. No fetch, folder scan, implicit current-artifact attach or source copy
+into history. Detached chips never remain in the payload.
+
+Initial direct-attachment formats: `.md`, `.tex`, `.py`, `.modelspec`,
+`.experimentspec`, `.txt`, `.json`, `.csv`, `.tsv`, all treated as inert text.
+Use strict UTF-8/UTF-8-with-BOM decoding; reject decode errors, NUL and disallowed
+control bytes. Read at most 512,000 bytes/file plus one overflow byte; bound the
+selected collection to 2,000,000 bytes, then apply the existing aggregate context
+budgets. Hash original bytes and normalized text separately; disclose BOM/line-
+ending normalization. Over-budget whole text blocks unless the user explicitly
+selects a bounded excerpt: record exact ranges and omissions, never truncate
+silently. Approving an external symlink requires displaying and explicitly selecting
+its resolved file; subsequent path/target/content changes invalidate the snapshot.
+Missing/unreadable/replaced input blocks authorization and late/cache result reuse.
+Workflow ownership still comes from `classify_source_status`/declared source policy;
+attachment location alone grants neither USER ownership nor write permissions.
+
+Direct no-RAG attachments also work in explicit `no-project` conversations:
+reuse the adapter's bounded UTF-8 snapshot-reading pattern for the approved text
+subset, with each file explicitly selected. Do not manufacture a project merely
+to satisfy RAG's `SourceSelection` requirement. RAG still requires its existing
+explicit project/collection and approved extractor; no changes to `core/llm/rag.py`
+are needed for this distinction.
+
+`pyproject.toml` already declares optional PySide6 and base Matplotlib. Existing
+`source_editor.py` helpers `_render_latex_math_source`, `_latex_math_image_html`
+and `_render_markdown_latex_html` show local mathtext/Qt patterns; they do not
+establish a safe boundary for arbitrary Assistant text. Keep that file read-only
+and do not couple Assistant lifetime to notebook/editor internals. Implement a
+narrow Assistant renderer using escaped text and an explicit formatting allowlist
+(headings, emphasis, lists, tables, fenced code and safe links), without passing raw provider
+HTML to `setHtml` or assuming unrestricted `setMarkdown` is safe. Candidate,
+diff, structured raw response and exact preview remain plain text.
+
+Disable automatic link opening/navigation and resource fetching; reject provider
+images, CSS, scripts, executable/custom schemes, `file:`/UNC/relative paths,
+remote resource loads and provider-supplied `data:` resources. A Qt resource-loading boundary
+must deny all resources except images created in memory by the local math
+renderer, registered by opaque IDs and verified as owned by this render.
+No WebEngine/JavaScript/MathJax/CDN/embedded browser renderer, external TeX process, `usetex`,
+SymPy parsing/evaluation or provider-supplied HTML execution. Suggested render
+bounds: 200,000 input characters, 64 expressions, 2,000 characters/expression,
+16 MiB rendered-image cache, bounded dimensions; over-limit/invalid expressions
+show original escaped notation. Preserve code fences without math evaluation,
+raw copy and accessible textual alternatives. These limits need implementation
+tests and native review, not claims of full LaTeX support. Perform expensive
+bounded rendering outside GUI layout callbacks with cancellation/late-result
+protection; discard oversized products and never render on every resize. No
+new dependency is approved by this plan.
+
+Keep Qt document/widget creation on the GUI thread. Serialize local mathtext
+work in a bounded worker using a noninteractive rendering path and no global
+`usetex`/pyplot state changes; thread safety and cancellation limits need focal
+validation. Return inert text/image bytes to the GUI, never worker-owned Qt objects.
+
+Safe links display escaped labels and an inspectable destination. Set
+`QTextBrowser.setOpenLinks(False)` and `setOpenExternalLinks(False)`; handle
+`anchorClicked` by showing/copying the sanitized URL. A separate deliberate Open
+action may hand an approved HTTP/HTTPS URL to the system browser after destination
+confirmation; rendering/click inspection performs no fetch. Reject credentialed
+URLs and all other schemes; links never become attachments or execution consent.
+Resource denial must cover document/browser `loadResource`, not just link flags.
+
+Math acceptance requires actual locally typeset inline and display expressions,
+not merely visible LaTeX strings: e.g. fractions, Greek symbols and superscripts
+must produce math glyph/layout images registered through `QTextDocument.addResource`.
+Static inspection found `MathTextParser.parse` / `math_to_image` in the installed
+Matplotlib source, and Qt `setMarkdown`, `addResource`, `loadResource` and link
+controls in PySide6 bindings. Use bounded local mathtext raster output (with
+explicit inline baseline/display placement), no external TeX/JavaScript. Keep
+original notation inspectable; a parse/budget failure displays a labeled fallback,
+not a claimed typeset result. Test inline/display layout and fallback separately.
+No new dependency is necessary for this subset. Full TeX/MathJax alternatives
+would add an external renderer or WebEngine/JS/resource and distribution closure;
+they remain unselected, uninstalled and outside UX2. Existing dependencies still
+require exact D1/D2 qualification at L7; their presence in `om_env` proves none.
+
+### 35.5 Implementation boundary and author decisions A–D — INCORPORATED
+
+Smallest coherent future editable set:
+
+- `gui/pyxcybsim_workbench/widgets/llm_assist.py`,
+  `services/llm_assist_service.py`, `viewmodels/llm_assist.py`, and this roadmap.
+- Narrow new GUI presentation/renderer units only if needed; proposed paths
+  `widgets/assistant_conversation.py` and `widgets/assistant_rendering.py` are
+  **not existing files/APIs**. Keep optional Qt imports lazy; no public facade.
+- **Required bounded shared extension for persistence:** `core/llm/state.py`,
+  scoped history DTO/policy support in `core/llm/contracts.py` only if necessary,
+  and focal `tests/test_llm_profiles.py` / proposed history tests. Decision A
+  approves this architectural requirement; edits await reviewed-contract UX2
+  implementation authorization. Keeping all shared files read-only cannot deliver
+  persistent history. No second StateStore is an alternative.
+- Relevant existing focal GUI tests plus proposed `tests/gui/test_workbench_llm_ux2.py`
+  and `tests/test_llm_history.py` (new names proposed, to verify before creation).
+  Worker changes only for demonstrated bounded preparation/rendering needs;
+  docking/main-window/safe-wheel code stays read-only by default.
+
+Profiles/model choice reuse existing configured profile snapshots. Compatibility
+for the model selector means identical generation adapter,
+endpoint/trust/credential reference, embedding route, fallback destinations and
+privacy/retention restrictions; list duplicate model choices by profile identity.
+Selecting one selects its whole versioned profile and re-resolves privacy, never
+silently edits the current profile. Shared
+client/config/adapters, prompts/projection/cache/RAG/workflows remain read-only
+for the recommended baseline. A new supported effort or arbitrary model-override
+feature would cross that boundary and needs an explicit contract amendment:
+typed request/config input → model-specific evidenced capability allowlist →
+execution-settings/serialized-preview/cache identity → same client/adapters and
+exact provider parameter mapping → unsupported-value rejection and offline
+fixtures. Every permitted fallback must support the selected parameter or be
+excluded/diagnosed before preview; no silent dropping. Do not add an unused GUI
+field or claim that current SDK availability proves model/runtime support.
+
+| Author decision (2026-10-13; architecture only) | Binding consequence, interfaces/tests and compatibility risk |
+|---|---|
+| **A (formerly D1) — persistent history: APPROVED** | §35.4 defines USER-owned project-associated/no-project identities, default-off configurable retention, reviewed deletion and no implicit context submission. Extend existing StateStore/schema/deletion dispatch only as specified; frozen GUI DTO and WorkbenchPreparation identify selected turns and revisions, adapter supplies untrusted SuppliedContext through the same service. History/state and GUI tests cover compatibility, opt-in, storage failure, isolation, late work and exact context. Risks: explicit migration/older-client compatibility, plaintext sensitivity and deletion races; no legacy notebook migration or conversation export. |
+| **B (formerly D2) — capability-bound profile/model/effort: APPROVED** | Reuse StateStore.selected_profile, resolve_profile and independent route identities; policy-valid model choice selects an existing compatible whole profile. No current adapter effort parameter: show unavailable with UNSUPPORTED when the adapter lacks it, UNKNOWN when verified model/runtime evidence is missing. No emitted parameter or GUI-only simulation. Configured supported values require a separately reviewed typed request/config→capability→preview/cache→existing adapter extension as described above; none selected here. Profile/GUI/provider fixtures must distinguish all three support states and reject stale/unsupported input. No new SDK/catalog/discovery. |
+| **C (formerly D3) — safe rendering/attachments: APPROVED** | Restricted headings/lists/tables/emphasis/code/safe links and actual inline/display mathtext typesetting with labeled fallback; approved inert UTF-8 formats and limits in §35.4. GUI owns derived rendering; adapter owns explicit file snapshots/freshness/provenance; existing SuppliedContext/RAG boundaries remain authoritative. Adversarial tests cover schemes/resources/HTML/malformed math, file scope/content drift and exact transmitted excerpts. Risks: Qt resource handling, math-render bounds/threading and slow storage; no new renderer dependency/binary extraction. |
+| **D (formerly D4) — chat-first Send/Audit and acceptance: APPROVED** | One deliberate normal Send composes existing prepare/authorize/execute; required remote confirmation precedes transmission and RAG retains independent actions. Audit exposes the same immutable preview, prompt/persona/profile/route/context/budget/privacy/authorization/result/validation provenance; it never changes scientific mode. Acceptance requires focal GUI/shared/adversarial tests, UX1 lifecycle/performance comparison, independent technical review, native Windows author smoke and explicit final author acceptance. Offscreen is a distinct evidence class. |
+
+A–D are incorporated, not pending author choices. Their implementation details
+form the candidate contract for §35.9 independent focal review; no new author
+decision is required for the defined baseline subset. Non-default effort support,
+new dependencies or expanded binary/render/export features require an explicit
+contract amendment, not guessed support. UX2 remains one implementation increment:
+internal sequencing may establish state/DTOs and freshness first, then conversation/
+Send/settings, then rendering/Audit and regressions. These are internal tasks, not
+new product phases or continuation authorization. Separately authorize the reviewed
+contract before using §35.7. UX2 and
+UX3 remain separate: actual `%%pyxllm` parser repair, real-provider/phi4-mini
+qualification and Jupyter AI beta/dependency audit belong to UX3. Editor teardown,
+global Workbench redesign, packaging/Help distribution, L7 and Book Phase 10
+are excluded. Units, time, solver, ZOH/state jumps, observables, dataset/export,
+metrics and external-runtime semantics are preserved without new assumptions.
+
+### 35.6 Functional/non-functional acceptance and future validation
+
+**Functional acceptance (author decisions A–D; all required):**
+
+1. Conversation is the normal surface; settings/Audit are accessible without
+   losing the draft, request state or retained evidence. Keyboard/multiline entry,
+   Send/Cancel, profile/model identity and explicit context are understandable.
+2. Configured model/profile mapping remains coherent and policy-bound. Supported
+   effort shows only evidenced adapter/runtime/model values and is transmitted
+   exactly with identity-bound fixture coverage if such a contract is selected.
+   UNSUPPORTED and UNKNOWN show distinct unavailable diagnostics, expose no effort
+   levels and emit no parameter; neither is accepted as working support. For today's
+   adapters the unavailable behavior is the UX2 acceptance baseline. Model/route/
+   effective effort changes invalidate consent; opening controls makes no calls.
+3. History OFF performs no payload writes; opt-in save/reopen/isolation/TTL/quota/
+   deletion behave as §35.4. Restored history contains no live consent/validation.
+   Prior turns enter provider payload **only** through inspected per-request choice.
+4. Direct and RAG attachments inside/outside a repository have explicit selection,
+   provenance/size/role, removability, freshness and independent egress approval.
+   Unsupported/missing/oversize/sensitive input blocks visibly with zero transport.
+5. One Send completes permitted local no-RAG preparation/authorization/execution;
+   remote confirmation binds the actual preview before any call. RAG retains three
+   separately authorized stages. Edits, scope/selection/state changes and declined
+   confirmation reject stale execution/cache reuse. No auto-retry or source action.
+6. Family selection reuses shared rules with manual override; ambiguous modelspec
+   requires explicit family. Standard/Advanced ownership rules remain enforced.
+7. Restricted Markdown, safe inspectable links and genuinely typeset inline/display
+   math are readable in both themes. Raw notation and labeled unsupported fallback
+   remain accessible; code/candidates/payload remain inert. Resource/link handling
+   causes no automatic I/O/execution, and explicit URL opening grants no LLM consent.
+8. Compact status and Audit show exact context/omissions/identities, bounded budget
+   estimates versus unknowns, structured-response errors, unvalidated interpretation,
+   candidate hash evidence and historical source freshness without false acceptance.
+
+**Non-functional acceptance:** no second backend/client/store/profile resolver or
+consent mechanism; no dependency or generated-resource change; optional-GUI import
+contract retained. Preserve UX1 single panel/action/dock/backend, pre-show native
+ownership correction, Assistant-only geometry migration, safe-wheel controls,
+active-only polling, bounded visible-source checks, cancellation/late results,
+dirty-close behavior and lazy capped evidence. History/rendering add no idle poll
+or unbounded UI construction/file read; slow storage/rendering must not block the
+event loop. Corrupt/read-only/locked/newer state fails closed with explicit memory-
+only status, no alternate writes or secrets in logs/exports.
+
+Retain `test_workbench_llm_ux1_performance.py` workload and record an isolated
+published-UX1 baseline immediately before implementation, then comparable final
+runs with platform/Python/Qt/plugin, workload, median/p95, card time and editor/
+widget counts. Hidden/idle execution ticks must remain zero; collapsed evidence
+must not eagerly construct all editors. Use repeated comparable timing samples
+and spread, not a single sample or an arbitrary speedup threshold. A sustained
+regression needs diagnosis/mitigation or an explicit author disposition; do not
+declare a resize improvement from inconclusive measurements. Native author smoke
+must separately check dock/float, typing, resize, themes, Send/consent/Audit,
+attachments and history after restart. Offscreen/fake PASS cannot grant it.
+After automated technical closure, require independent technical review, then
+author-led native Windows smoke and explicit final author acceptance. UX2 cannot
+close COMPLETE from automated checks alone. Retain complete before/after integrity
+manifests at implementation submission and review/closeout gates under §35.1;
+maintain published UX1 metrics and timing limitations unchanged.
+
+Future commands from repository root (DO NOT RUN IN THIS PREPARATION):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_settings.py tests/gui/test_workbench_theme_service.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/test_llm_profiles.py tests/test_llm_assistance.py tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_cache.py tests/test_llm_prompts.py tests/test_llm_context.py tests/test_llm_rag.py tests/test_llm_workflows.py tests/test_llm_providers.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --timeout 180 -- -- -k 'main_window_uses_stable_splitter_layout_and_floating_tools or main_window_startup_runs_no_external_runtime_probe or notebook_session_survives_document_presentation_mode_switch'
+```
+
+The two proposed UX2/history test paths are created only after author approval;
+verify their existence before passing them to `--paths`. Retain the core/GUI
+import-origin check required by canonical instructions before imported-code
+validation. Existing GUI fixtures use offscreen Qt and fake providers. The selected
+import-smoke command intentionally excludes the real-kernel run-cell test and
+must report deselections; it does not grant a clean-log claim for known editor
+callbacks. Extend optional-import coverage narrowly for any new GUI modules.
+Use `run_monitored.py` for Ruff on the actual changed Python files, lifecycle and
+`git diff --check`; record exact commands, child exits, logs and failures. Real
+provider calls, native diagnostic reruns, notebooks, full suites and installed
+artifacts are not automatic UX2 validation; separately authorize any needed
+interactive native diagnostic. No paid API/model download/install or L7 evidence
+is inferred. Technical closure is IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW
+PENDING only after all required evidence passes; author usability approval remains
+separate. Unresolved mandatory work is PARTIAL/FAIL, never COMPLETE.
+
+### 35.7 Proposed executable UX2 handoff — NOT AUTHORIZED
+
+**L6-UX2 — PROPOSED / NOT AUTHORIZED.** Execute only after independent focal
+architectural review and separate author implementation authorization of the
+consolidated A–D contract. This prompt points to the design/acceptance
+above instead of duplicating the campaign or shared service rules.
 
 ```text
-# PyxCybSim — L6-UX2 only, after separate author authorization
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1
+# PyxCybSim — L6-UX2 — PROPOSED / NOT AUTHORIZED
 
 Do not execute this saved prompt without explicit author authorization of UX2.
 Read AGENTS.md, .github/copilot-instructions.md,
 doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
 doc/pyxcybsim_licensing_and_distribution.md, and the current
 doc/pyxcybsim_llm_v1_roadmap.md, including accepted L0–L6 corrective histories,
-§34 campaign/UX1 evidence and all subsequent independent review/author decisions.
+§34 complete campaign/accepted UX1 evidence and §35 preparation, reconciled
+register, design, incorporated A–D decisions, §35.9 architectural review checkpoint
+and acceptance. Current expected published baseline:
+2a9eba3748280926c54817bddb0ff557828a28ec on main. UX1's published commit is
+b3ef8ea00d07bd05d5e5934c6edc96045284d6d0. Preserve the prepared local section 35;
+do not replace it with an older published roadmap. UX1 is COMPLETE / AUTHOR
+APPROVED, final independent conclusion PASS WITH FINDINGS; it is not review-pending.
 Read .github/prompts/action-execute-roadmap-phases.prompt.md,
 .github/prompts/module-create-python.prompt.md and
 .github/prompts/module-extend-python.prompt.md. Classify as GUI implementation;
 verify fetch, branch/HEAD/origin/main, working tree/index and om_env import origin.
 Preserve local work. Do not reset/clean/stash/rebase/merge, commit or push.
 Report divergence from the recorded baseline; use current authoritative sources.
+Before editing, verify accepted independent focal architectural review of this
+candidate and explicit author authorization of UX2 implementation. A–D are already
+incorporated; Step A authorized documentation only. Stop if either implementation
+gate is absent or the authorized contract differs; do not invent permissions or
+provider/model capabilities. This saved prompt alone grants no authorization.
 
 First inspect actual current main_window.py, widgets/llm_assist.py,
 widgets/assistant_dock.py, widgets/safe_wheel.py, widgets/llm_execution_worker.py,
 services/llm_assist_service.py and viewmodels/llm_assist.py under
 gui/pyxcybsim_workbench, plus their focal GUI tests. Read shared
 core/llm/{assistance,workflows,contracts,state,profiles,prompts,context,rag,client}.py
-and existing shared tests as authority. Keep shared contracts read-only unless
-a demonstrated UX2 requirement needs an explicitly bounded compatible extension.
-Editable scope: those verified presentation/adapter files, narrow new GUI units,
-relevant tests and this roadmap. No generated projections, scientific code,
+and config.py, providers/base.py/adapters and existing shared tests as authority.
+Implement the author-approved §35.3–35.4 contract in the smallest §35.5 file set:
+widget/service/viewmodel, narrow GUI units, focal tests and this roadmap; bounded
+StateStore/history contract extension as bounded by approved A and §35.4. Dock/main-window,
+worker/safe-wheel remain read-only unless a demonstrated compatible UX2 need is
+recorded. Shared transport/profiles/prompts/cache/RAG/workflows stay read-only
+for the consolidated baseline. Non-default effort/model override needs an
+explicit revised end-to-end contract and exact approved adapter/model mapping;
+never guess it. No generated projections, scientific code,
 notebooks, dependency/environment/packaging files or global Workbench redesign.
 
-Implement §34 UX2 only: chat-first normal conversation separated from settings;
-policy-bound profile/model/effort choices; explicitly scoped persistent history
-with understandable retention/deletion and no implicit history submission;
-explicit attachments/external files; reliable family preparation with accessible
-manual/advanced fallback; compact provider/activity/status; safe Markdown and
-math rendering; normal one-action Send while retaining immutable exact-preview,
-stale-input rejection and authorization contracts; Advanced Review/Audit;
-understandable budget and structured-output diagnostics. Design scope/storage,
-rendering and consent behavior before editing. No new dependency without a
-separate bounded dependency decision; use existing safe infrastructure first.
+Implement UX2 only using §35.3's twelve-capability matrix and §35.4's persistence,
+Send, rendering and attachment contracts. State the DTO/storage/render design
+and exact test paths before code edits; distinguish existing APIs from new ones.
+Preserve schema compatibility/recoverable migration, default-off persistence,
+scoped deletion and inspected per-request history selection. Render from inert
+raw text with safe links and actual inline/display math typesetting; distinguish
+raw-notation fallback from typeset output. Deny external/local/provider-data
+resource loads. Use only existing Qt/Matplotlib facilities; unsupported effort
+remains unavailable, with no fabricated parameter. Do not modify or import
+source_editor.py internals as an Assistant lifecycle/rendering dependency.
+No dependency/environment/packaging changes are authorized by this UX2 contract.
 
 Automatic UI preparation is not automatic provider execution. Opening, editing,
 selection and restoration grant no consent and contact no provider. A deliberate
-Send may prepare the exact current request but must visibly disclose scope and
-destinations and obtain required consent before provider execution. Remote RAG
-document embedding, query embedding and generation keep independent boundaries.
+Send may prepare the exact current request and continue a permitted local no-RAG
+request from that single deliberate action; it must visibly disclose scope and
+destinations and pause for required exact-preview remote consent. Recheck stale
+inputs/selections/sources/history/attachments; expired/cancelled/late preparations
+never continue. RAG document embedding, query embedding and generation require
+separate explicit stage actions/authorization; preparing the next stage is not
+permission to execute it. Audit view never widens Standard/Advanced mode.
 No silent cloud egress, repository harvesting, automatic tool/simulation/source
 mutation, second backend/client/cache/profile resolver/state store, hidden
 history context or credential persistence. Preserve UX1 docking/geometry,
 single-instance lifecycle, safe wheels, cancellation, lazy retained evidence,
 freshness, Standard/Advanced and declared-source ownership policies.
 
-Use fake providers only. Run canonical tools/agent/run_tests.py in om_env,
-starting with tests/gui/test_workbench_llm_ux1.py and the verified new UX2 paths,
-then test_workbench_llm_workflows.py, test_workbench_llm_execution.py,
-test_workbench_llm_prompt_assembly.py, source/ownership/import/layout paths,
-and affected shared tests/test_llm_*.py paths explicitly enumerated after inspection.
-Retain UX1 performance workload and compare on equivalent conditions. Use
-run_monitored.py for Ruff, check_notes_lifecycle.py and git diff --check.
+Use fake providers only. Follow §35.6 exact canonical focal commands in om_env,
+retain complete source-integrity manifests before edits and after implementation
+at the review/closeout gates, without reconstructing missing historical evidence;
+verify proposed test paths after creation and run the published UX1 isolated
+performance baseline before code edits, then equivalent final/repeated samples.
+Run UX1/new UX2, workflow/execution/prompt/ownership/layout/theme regressions,
+affected shared and history/state tests, selected no-live-kernel import smoke,
+Ruff on actual changed paths, lifecycle and git diff --check. Do not weaken tests
+for authorization, idle timers or no-hidden-history; adapt interaction fixtures
+only when the new approved UI changes them. Add adversarial privacy/rendering/
+attachment/history/late-job tests required by §35.3–35.6. Preserve historical
+resize limits; document new regressions honestly and require author disposition.
 Record commands, child exits, logs, skipped checks and failure classifications.
 Offscreen tests never establish author manual GUI acceptance.
+Implement UX2 as one increment with internal sequencing only. Require independent
+technical review after automated validation, then author-led native Windows smoke
+and explicit final author acceptance before COMPLETE. Stop without executing a
+subsequent increment; technical review-pending is not author acceptance.
 
 Do not implement UX3: real %%pyxllm parser repair, provider qualification,
 phi4-mini real diagnostics and the Jupyter AI dependency audit belong there.
 Do not implement L7, packaged Help, D1/D2 acceptance or Book Phase 10.
 Close UX2 as IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING only if all
 required evidence passes; otherwise PARTIAL/FAIL with exact corrective work.
-Update this canonical roadmap and save a proposed UX3 prompt marked NOT
-AUTHORIZED. Leave changes unstaged, without commit/push, and STOP after UX2.
+Retain WB-QT-TEARDOWN-01 OPEN / DEFERRED and CLOSEOUT-EVIDENCE-01's historical
+limitation; no repair/manufactured manifest. Retain separate Windows/offscreen/
+fake/installed/other-platform evidence, L7 Help/D1/D2 gates, overall acceptance
+and code-readiness NOT SATISFIED, Book Phase 10 BLOCKED. Update this canonical
+roadmap with technical evidence and save a proposed UX3 prompt marked NOT
+AUTHORIZED. Never self-grant author acceptance. Leave changes unstaged, without
+commit/push, and STOP after UX2; MAX_PHASES_PER_RUN=1 forbids UX3 continuation.
 ```
+
+### 35.8 Initial preparation validation and stop record — 2026-10-13 (historical)
+
+This records the earlier preparation run at the UX1 published baseline. Its
+commands/status/evidence are historical, not Step A validation. §35.9 supersedes
+its continuation status without changing the recorded check outcomes.
+
+Static source/interface checks use current saved code/tests listed in §35.2 and
+the test anchors in §35.6. Instructions, lifecycle, planning/execution/module
+prompts, full §34 campaign and previous §35 handoff were read. Additional read-only
+context: `pyproject.toml`, licensing/distribution authority, renderer helpers in
+`source_editor.py`, UX1 performance fixture and retained independent/publication
+logs. No saved review narrative or complete historical 839-file manifest was
+located; their absence remains explicitly classified above.
+
+Initial Git commands (all exit 0; console evidence, no dedicated log):
+
+```powershell
+git status --short --branch
+git branch --show-current
+git rev-parse HEAD
+git remote -v
+git ls-remote origin refs/heads/main
+git rev-parse HEAD main origin/main
+git diff --cached --exit-code
+git status --porcelain=v1 --untracked-files=all
+```
+
+Initial status:
+
+```text
+?? artifacts/Doc1.txt
+?? artifacts/Doc2.txt
+```
+
+Preservation hashes from `Get-FileHash -Algorithm SHA256 artifacts/Doc1.txt,artifacts/Doc2.txt`
+(exit 0): Doc1 `D2C7A436B9575772EC3511482B284FF19A4BB10446CD7604C1EEB2EC808BBD70`;
+Doc2 `1416E8E55C4AC7E19EBA6B375999273DAF6761B06D9168493F975B2BAC846E50`.
+These are this preparation's observed bytes, not reconstructed historical evidence.
+
+Pre-edit lifecycle command (child/wrapper exit 0 / PASS):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_preparation_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+```
+
+Log: `notes/agent-runs/2026-10-13/ux2_preparation_lifecycle_123427.log`.
+Saved-file interface and documentation commands (child/wrapper exit 0 each):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_preparation_interface_refs --hard-timeout 120 -- rg -n '^    def (authorize|execute|prepare|ensure_current|ensure_source_current|preview_text|preview_summary|delete|migrate|selected_profile)|^def (validate_prompt_compatibility|collect|bound_evidence|estimate|capabilities)' core/llm/assistance.py core/llm/state.py core/llm/prompts.py core/llm/context.py core/llm/rag.py core/llm/providers/base.py gui/pyxcybsim_workbench/services/llm_assist_service.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_preparation_lifecycle_final --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_preparation_diff_check --hard-timeout 120 -- git diff --check
+git diff --check
+git diff --name-only
+git diff --cached --exit-code
+git status --porcelain=v1 --untracked-files=all
+git rev-parse HEAD main origin/main
+git ls-remote origin refs/heads/main
+Get-FileHash -Algorithm SHA256 artifacts/Doc1.txt,artifacts/Doc2.txt
+```
+
+| Saved-file check | Result / exit | Log under `notes/agent-runs/2026-10-13/` |
+|---|---|---|
+| Shared/adapter interface anchors | PASS / 0 | `ux2_preparation_interface_refs_124238.log` |
+| Documentation lifecycle | PASS / 0 | `ux2_preparation_lifecycle_final_124244.log` |
+| Whitespace | PASS / 0 | `ux2_preparation_diff_check_124249.log` |
+| Existing/proposed path inventory, source comparison and gate consistency | Static PASS / 0 | Console evidence; 47 existing paths checked, 4 proposed paths absent; sections 1–34 compared to HEAD unchanged |
+| Index/refs/status/protected hashes | PASS / 0 | Console evidence; unchanged baseline, empty index, protected hashes match |
+
+The path inventory used `Test-Path -LiteralPath <each instruction/source/test
+path> -PathType Leaf` against the 47 paths inventoried above, with four proposed
+paths checked separately. Exact unchanged-history comparison (exit 0):
+
+```powershell
+$ux2Before = (git show HEAD:doc/pyxcybsim_llm_v1_roadmap.md) -join "`n"
+$ux2After = (Get-Content -LiteralPath doc/pyxcybsim_llm_v1_roadmap.md) -join "`n"
+if ($ux2Before.Substring(0,$ux2Before.IndexOf('## 35.')) -cne $ux2After.Substring(0,$ux2After.IndexOf('## 35.'))) { exit 1 }
+```
+
+Git's existing CRLF-to-LF advisory is informational, not a whitespace failure.
+One source search used a Windows-incompatible `core/llm/providers/*.py` argument;
+`rg` reported invalid filename (123). Repeating against the directory
+`core/llm/providers` succeeded; classification: invocation/glob portability, no
+project change. Documentation patch attempts rejected unmatched context without
+editing files; corrected bounded patches were applied. No required check is
+blocked and no implementation/runtime validation is claimed.
+
+Final tracked diff is only §35 in `doc/pyxcybsim_llm_v1_roadmap.md`; index empty,
+HEAD/main/origin/main and live remote unchanged. Final status:
+
+```text
+ M doc/pyxcybsim_llm_v1_roadmap.md
+?? artifacts/Doc1.txt
+?? artifacts/Doc2.txt
+```
+
+No GUI/shared tests, benchmark, provider preflight/runtime, notebook, scientific
+runtime, native diagnostic or packaged-product validation is run for this
+documentation-only task. Validation scope is static/document lifecycle; no claim
+of implemented or runtime-validated UX2. Canonical decisions remain here; raw
+wrapper logs remain operational evidence, without new handoff/note duplication.
+BOOK_CANDIDATE remains the future accepted Assistant workflow under separately
+authorized Book Phase 10; no book/source/packaging work is performed.
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — IN PROGRESS
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED
+WB-QT-TEARDOWN-01 — OPEN / DEFERRED
+L6-UX2 — NOT AUTHORIZED / NOT STARTED
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+STOP after preparation. Author review of this proposed contract and separate UX2
+authorization are required; no implementation or subsequent increment is begun.
+
+### 35.9 Step A architectural decision closeout and independent-review checkpoint
+
+**L6-UX2 ARCHITECTURAL PREPARATION — AUTHOR DECISIONS INCORPORATED.**
+Step A, 2026-10-13: planning / architecture / documentation only. A–D are the
+author's approved architectural requirements, consolidated into the existing
+preparation rather than rebuilt. Only §35 is edited. No UX2 implementation is
+authorized, started or validated by this record.
+
+**Independent focal architectural review — REQUIRED / PENDING.** Candidate scope:
+local §35 at published baseline `2a9eba3748280926c54817bddb0ff557828a28ec`.
+Review source-backed interfaces, USER/project association and v2/v3 compatibility,
+exact export/deletion/migration changes, payload ceilings and no implicit history,
+attachment freshness callbacks, genuine math typesetting/resource denial, supported/
+unsupported/unknown effort behavior and Send's existing authorization/RAG stages.
+Review also UX1 lifecycle/performance preservation and the §35.7 execution prompt.
+The independent reviewer must return an explicit PASS/PASS WITH FINDINGS/FAIL with
+scoped findings; this executor does not self-grant that verdict. After acceptable
+review, the author separately decides whether to authorize the single UX2 increment.
+A review PASS itself grants no implementation or publication permission.
+
+No baseline-scope architectural choice remains unanswered. Remaining limits are
+documented: unsupported effort in current adapters, local mathtext rather than
+full TeX, bounded UTF-8 rather than binary/PDF extraction, plaintext history and
+provider-side deletion limits, shared-state migration compatibility, renderer/
+storage responsiveness, historical manifest OBSERVATION and deferred editor
+teardown. Full provider-specific effort/SDK/rendering/export extensions are outside
+the contract; only a later scope amendment could select them. Independent review,
+runtime validation, native Windows smoke and final author acceptance remain future
+gates. Installed D1/D2 and other-platform qualification are not inferred.
+
+Inspected from disk: mandatory instructions/operational/lifecycle/licensing sources;
+canonical planning/executor/module prompts; current local §35 and retained UX1
+acceptance/evidence; `core/llm/{state,contracts,assistance,profiles,context,rag}.py`,
+provider capability/configuration and Workbench service/viewmodel/widget boundaries;
+focused migration/privacy/authorization/RAG/UX1 tests. Read-only rendering evidence:
+`pyproject.toml`, `source_editor.py` patterns, installed `matplotlib/mathtext.py`
+and PySide6 QtGui/QtWidgets binding declarations under `om_env`. No GUI/library
+render was executed; these are static capability/interface observations.
+Only the roadmap is changed. New state/DTO/renderer/test filenames remain proposed,
+not delivered APIs or files. Earlier §35.8 execution logs remain historical evidence.
+
+Initial and final status inventory for Step A:
+
+```text
+ M doc/pyxcybsim_llm_v1_roadmap.md
+?? artifacts/Doc1.txt
+?? artifacts/Doc2.txt
+```
+
+Index is empty; branch/main refs and live remote remain at the current baseline.
+The incoming roadmap saved-byte SHA-256 is
+`04A7FE962630450C57A66720CC0531A70CA7C074BB85AF0E46102564AC77AF71`;
+the normalized-LF prefix covering sections 1–34 has SHA-256
+`64C5F9A231971DD298827F883A6D2BC03BEB88713BD01D426A294F84D8ED0AE1`.
+The latter is compared after editing to preserve UX1 history. Protected hashes,
+initially observed and rechecked at closure:
+
+- `artifacts/Doc1.txt`: `D2C7A436B9575772EC3511482B284FF19A4BB10446CD7604C1EEB2EC808BBD70`.
+- `artifacts/Doc2.txt`: `1416E8E55C4AC7E19EBA6B375999273DAF6761B06D9168493F975B2BAC846E50`.
+
+Verification commands (Git/PowerShell console evidence; exits recorded at closure):
+
+```powershell
+Get-Location
+git branch --show-current
+git rev-parse HEAD main origin/main
+git ls-remote origin refs/heads/main
+git status --porcelain=v1 --untracked-files=all
+git diff --cached --exit-code
+git diff --name-only b3ef8ea00d07bd05d5e5934c6edc96045284d6d0 HEAD
+git diff --name-only
+git diff --check
+Get-FileHash -Algorithm SHA256 artifacts/Doc1.txt,artifacts/Doc2.txt
+```
+
+Documentation lifecycle, source/interface and Markdown/gate checks use saved files,
+with durable logs under `notes/agent-runs/2026-10-13/`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_step_a_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_step_a_diff_check --hard-timeout 120 -- git diff --check
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_step_a_interfaces --hard-timeout 120 -- rg -n '^    def (authorize|execute|prepare|ensure_current|ensure_source_current|preview_text|preview_summary|delete|migrate|selected_profile)|^def (validate_prompt_compatibility|collect|bound_evidence|estimate|capabilities)' core/llm/assistance.py core/llm/state.py core/llm/prompts.py core/llm/context.py core/llm/rag.py core/llm/providers/base.py gui/pyxcybsim_workbench/services/llm_assist_service.py
+```
+
+| Check | Result / authoritative child exit | Log in the dated directory |
+|---|---|---|
+| Canonical lifecycle | PASS / 0 | `ux2_step_a_lifecycle_145737.log` |
+| `git diff --check` | PASS / 0 | `ux2_step_a_diff_check_145737.log` |
+| Existing source/interface anchors | PASS / 0 | `ux2_step_a_interfaces_145737.log` |
+| Markdown/gates, 39 paths, unchanged sections 1–34, protected hashes, empty index and sole roadmap diff | PASS / 0 | `ux2_step_a_structure_integrity_net_145822.log` |
+| Initial/final root, branch/refs/live remote/status/hash commands above | PASS / 0 | Console evidence |
+
+The structure/integrity check uses the canonical runner with label
+`ux2_step_a_structure_integrity_net`, timeout 120 and
+`powershell -NoProfile -Command` plus a one-off assertion script. Its complete
+exact argument/script is retained in that log's `COMMAND=` field; no helper file
+or validator API was introduced. The script reads saved UTF-8, checks headings
+35.1–35.9/fence pairing/decision and gate literals, verifies the normalized prefix
+and protected-file SHA-256 using .NET, verifies 39 instruction/source/test paths,
+and rejects a nonempty index or any tracked diff outside the roadmap.
+
+An earlier invocation with label `ux2_step_a_structure_integrity` failed child
+exit 1 (`ux2_step_a_structure_integrity_145737.log`): the child PowerShell could
+not resolve `Get-FileHash`. Classification: validation shell/environment, not
+project code. Retried with explicit .NET byte hashing; same assertions passed.
+Outer Conda/PowerShell returned 0 on the failed child, so the log's child exit
+remains authoritative. Source-search output was narrowed after an overbroad
+binding-file query; documentation patch context rejections made no edits before
+corrected patches. No required validation remains blocked. Git's CRLF-to-LF
+advisory is informational. Final saved-file rechecks use the same structure
+assertions, canonical lifecycle and whitespace checks after recording evidence.
+
+**Review readiness: READY FOR INDEPENDENT FOCAL ARCHITECTURAL REVIEW.** This
+describes a complete source-backed candidate and passed documentation checks,
+not an independent review PASS or UX2 implementation readiness authorization.
+No GUI/shared tests, provider calls, scientific runtimes, packaging builds or
+maintenance cleanup run. No reset/clean/stash/overwrite/merge/rebase/staging/commit/
+push. Durable decisions remain in this roadmap; new raw validation logs are
+operational evidence, not a second handoff or architectural authority.
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — IN PROGRESS
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED / PUBLISHED
+WB-QT-TEARDOWN-01 — OPEN / DEFERRED
+CLOSEOUT-EVIDENCE-01 — OBSERVATION
+L6-UX2 ARCHITECTURAL PREPARATION — AUTHOR DECISIONS INCORPORATED
+L6-UX2 IMPLEMENTATION — NOT AUTHORIZED / NOT STARTED
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+STOP after Step A. Next action: independent focal architectural review, followed
+by a separate author decision on UX2 implementation. No subsequent increment begins.
+
+### 35.10 Authorized UX2 implementation and automated validation — 2026-10-13
+
+**Subsequent independent review: FAIL — UX2 IMPLEMENTATION REQUIRES CORRECTION.**
+The author authorized the bounded L6-UX2-R1 corrective increment for R1–R4;
+the earlier implementation submission below is retained as historical evidence,
+not the current independent verdict. R1 (MAJOR): cancelled result delivery loses
+committed revision knowledge; R2 (MAJOR): workflow prose replaced by a marker;
+R3 (MAJOR): expiry/quota omit owned temporary transcript copies; R4 (MINOR):
+missing generation route mislabeled UNSUPPORTED; R5 remains a performance
+OBSERVATION. F1–F3 accepted behavior and F4's interface limitation remain binding.
+Corrective execution and final rereview status are recorded in §35.12. This
+authorization does not grant UX2 acceptance, publication or any subsequent phase.
+
+**Technical status: IMPLEMENTED AND VALIDATED / INDEPENDENT TECHNICAL REVIEW
+PENDING.** This is the main implementation agent's submission, not an independent
+review verdict or human UX acceptance. §35's opening authorization supersedes
+the historical preparation-only conditions in §§35.1–35.9. Author decisions A–D
+and findings F1–F4 were implemented within one increment; no subsequent phase
+or publication action was executed. The local reviewed preparation was retained.
+
+**Delivered interfaces and ownership.** The flow remains user action → Workbench
+widget / immutable input DTO → `WorkbenchAssistance` → `AssistanceService`
+preparation/exact preview → shared authorization → `LLMClient` / selected provider
+→ result/provenance → inert presentation / optional local StateStore retention.
+There is one execution worker and one shared authorization route. No provider,
+profile resolver, prompt composer, consent mechanism or persistence authority was
+duplicated. Standard/Advanced, declarative-source ownership, staged RAG and the
+accepted UX1 dock/worker lifecycle remain authoritative.
+
+| Changed source | Delivered responsibility / interface |
+|---|---|
+| `core/llm/state.py` | Frozen `Conversation` / `HistoryTurn`, explicit `history_scope`, USER schema-v3 migration/policy, bounded read/list/save, reviewed history deletion and explicit expired-record cleanup through existing locks/atomic writes. PROJECT schema remains v2. |
+| `gui/pyxcybsim_workbench/viewmodels/llm_assist.py` | Frozen `AttachmentSnapshot` and `HistorySelection`; default-empty attachment/history tuples on `LlmQuestionInput`. Existing positional inputs remain compatible. |
+| `gui/pyxcybsim_workbench/services/llm_assist_service.py` | `attachment`, `explicit_context`, compatible-profile `model_choices`, preview budget/privacy diagnostics and explicit-context freshness integrated into existing preparation/execution. |
+| `gui/pyxcybsim_workbench/widgets/llm_assist.py` | Chat/composer, compact profile/model/runtime, one-action Send, Review/Audit, explicit context selection/removal/inspection, history controls and background persistence/rendering using `LlmExecutionWorker`. |
+| `gui/pyxcybsim_workbench/widgets/assistant_rendering.py` (new) | Frozen `RenderedAnswer`, inert Markdown, isolated bounded mathtext child, closed Qt resource resolver and inspect/copy-only links. Optional Qt/Matplotlib imports remain lazy. |
+| `tests/test_llm_history.py` (new), `tests/gui/test_workbench_llm_ux2.py` (new) | History/schema/privacy/CAS/deletion and GUI/attachment/ordering/RAG/renderer adversarial tests. |
+| `tests/gui/test_workbench_import_smoke.py`, `tests/gui/test_workbench_llm_ux1.py`, `tests/gui/test_workbench_llm_workflows.py` | New optional-import coverage and fixture adaptation to the compact profile and normal Send. Safe-wheel behavior remains tested in the header and scrolling settings; no authorization/security assertion was removed. |
+| `doc/pyxcybsim_llm_v1_roadmap.md` | Authorization, finding dispositions, implemented contracts, evidence and next review checkpoint. Includes the author's pre-existing unpublished preparation. |
+
+These are the complete eleven changed/new source paths. Shared client, transport,
+profiles, prompts, cache, RAG and workflow implementations remain unchanged, as do
+`main_window.py`, `assistant_dock.py`, `safe_wheel.py`, `llm_execution_worker.py`
+and `source_editor.py`. No dependencies, packaging, scientific modules, specs,
+notebooks or generated product artifacts changed. Unit/time/solver/ZOH/state-jump,
+observable, dataset/export, metrics and external-runtime semantics are unaffected.
+
+**A — local history.** Persistence remains OFF by default and also requires the
+effective profile/privacy intersection to permit `persistent_payloads`. Opt-in
+uses an explicit USER v2→v3 migration, preserving exact v2 settings in
+`settings.v2.backup.json`; ordinary saves/imports cannot silently migrate schemas.
+V1→v2 behavior remains compatible. Export/import strips history grants and exports
+no conversation payload; there is no conversation-export feature. Older clients
+must reject newer state rather than rewrite it; recovery is an explicit backup
+operation, not automatic downgrade or legacy notebook migration.
+
+The existing `StateLocations.user` owns `history/v1/<scope digest>/<UUID>.json`,
+outside installation payloads. Scope derives from an explicit absolute resolved
+project or explicit no-project identity, never the working directory. Conversation
+UUIDs, UTC timestamps, title, schema and stable turn/request identities accompany
+role/text/status/intent, requested versus resolved model, actual provider/endpoint,
+cache origin, preview hash and context hashes/locators. Unknown actual identities
+stay empty rather than being invented. Exact provider request payloads, attachment
+bodies, credentials, live consent and structured workflow candidate source are
+not copied into transcript storage. Retained question/answer text can itself quote
+sensitive context; the UI discloses plaintext retention. Structured workflow
+results remain in session Audit and use a non-source retention marker.
+
+Default and maximum ceilings are 30 days, 100 conversations, 32 MiB aggregate USER
+payload and 1 MiB per record; per-scope limits can be lowered explicitly. Lists
+page at 60 and inventory reads are bounded. Expired records are excluded from
+reopening and removed only through the explicitly enabled scope's retention
+action; there is no idle cleanup timer. Quota pressure blocks saves visibly and
+requires reviewed deletion, without silent eviction. Corrupt/newer records are
+isolated with diagnostics; missing storage is memory-only until explicit opt-in.
+Read-only/locked/changed storage leaves an unsaved memory-only result, not an
+alternate state location. LOCAL/HYBRID/CLOUD share the same storage rules and
+continue using their existing privacy intersection.
+
+Deletion uses the existing hash-confirmed `DeletionScope` contract extended for
+USER `HISTORY_DRAFTS`, with exact filename/byte/hash inventory and a locked recheck.
+Only the selected conversation/scope and its UUID-attributable atomic-write
+residues are removed. Provider-side records, settings backups, sources, caches,
+other scopes and RAG indices are excluded. Append uses a captured record revision;
+a missing/deleted/changed record fails compare-and-swap and is never recreated by
+late append. GUI deletion cancels pending work; state tests also prove rejection
+of late writes after deletion/retention cleanup, independently of UI delivery.
+
+Restoring a transcript makes no provider call and restores neither consent nor
+selected context. Previous turns enter a request only through explicit per-request
+message/range selection, with revision, exact text and locator in the immutable
+context manifest/payload. Changed selections or persisted revisions invalidate
+preparation. Persistence and context transmission remain separate permissions.
+
+**B — model/profile/effort.** The compact model selector switches only among
+already configured profiles with compatible generation routing (apart from the
+model), embedding route, fallback, privacy and retention policy. It selects the
+whole existing profile and never creates a second catalog or model override.
+Requested model and effective generation provider/runtime are visible; actual
+route/resolved model/cache provenance remain in results/Audit. Current adapters
+report effort UNAVAILABLE / UNSUPPORTED; missing/unverified routes report UNKNOWN.
+No non-default effort value, SDK, discovery, download or control-triggered provider
+call was added. Model/profile changes invalidate existing authorization.
+
+**C — attachments and safe rendering.** The inert attachment subset is `.txt`,
+`.md`, `.tex`, `.py`, `.modelspec`, `.experimentspec`, `.json`, `.csv`, `.tsv`, with
+512,000-byte bounded reads and strict UTF-8 (optional BOM). Binary controls,
+unreadable/missing, sensitive, unsupported or oversized input blocks visibly.
+BOM/line-ending normalization is recorded; explicit character ranges are shown
+with omissions. There is no silent truncation or directory/repository expansion.
+Original/resolved path, raw and normalized hashes, bytes/range, scope and losses
+are frozen. A symlink requires explicit selection/approval of its resolved target;
+retargeting or content change invalidates the request. Repository association is
+displayed without granting source ownership. The GUI diagnoses a symlink and asks
+for explicit resolved-file selection. Selection/removal/inspection grants no egress
+or source-execution permission. Existing `SuppliedContext`/budget/provenance and
+generation consistency checks consume these snapshots; no attachment/RAG subsystem
+was introduced. Explicit context exceeding 16 items, 12,000 characters/item or
+32,000 total characters is rejected before preparation rather than silently lost.
+
+The renderer escapes provider HTML, supports bounded headings/lists/tables/emphasis/
+code/links and genuinely typesets supported inline/display math with existing
+Matplotlib vector glyph outlines rasterized into a caller-sized canvas. Links
+offer inspection/copy only. Qt documents deny automatic local/external resources;
+only locally registered opaque math-image identities resolve. No JavaScript,
+WebEngine, TeX executable, notebook/source execution or remote image fetch exists.
+Malformed/unsupported/excessive mathematics and unavailable child processes retain
+labeled notation fallback; raw answer remains accessible in lazy Audit sections.
+Full TeX, arbitrary HTML and binary extraction remain excluded.
+
+**D — Send and Audit.** Normal Send deliberately initiates preparation and, for
+permitted local direct requests, calls existing authorization/execution from that
+same action. Remote stages pause with default-No exact-payload/destination consent.
+Opening, restoring, choosing or editing grants no execution. Settings and Review/
+Audit retain manual preparation/authorization without a second backend. Audit
+shows actual serialized preview, prompt family/instructions, persona/profile,
+generation/embedding routes, context/attachment/RAG evidence, estimates/unknowns,
+privacy/retention, authorization state, attempts/cache/actual-route provenance,
+structured diagnostics and candidate-hash validation. Interpretation remains
+unvalidated. Worker cancellation, late delivery rejection, active-only polling,
+60-card lazy evidence cap and source/candidate validation separation are retained.
+
+**Architectural finding dispositions (implementation claims pending review):**
+
+- **F1 — addressed.** Mathtext runs in a separate process, isolating global parser/
+  font state from both Assistant and notebook rendering. Before importing Matplotlib,
+  Windows Job Object / supported POSIX address-space limits cap the child at 512 MiB;
+  inability to establish limits fails closed. Input: 200,000 characters, 64 formulas,
+  2,000 characters/formula, nesting 8 and a command allowlist. Vector dimensions/
+  complexity are checked before raster allocation; measured glyph-outline bounds
+  then determine a fixed `RendererAgg` canvas, at most 2,048 per dimension, 1,048,576
+  pixels and 256 KiB aggregate decoded images per answer. No auto-sized mathtext
+  raster allocation is used. Path vertices/glyphs are bounded, parser caches clear
+  per expression and process exit reclaims fonts/caches. The 60-card image budget
+  is below 16 MiB. A 15-second deadline, cancellation and late-result rejection
+  bound process lifetime. Tests exercise actual nonempty math pixels, extreme
+  dimensions before allocation, hostile markup, concurrent parent notebook parsing,
+  cancellation and unavailable-child fallback. Other-platform execution is unqualified.
+- **F2 — addressed.** Frozen order: existing target/typed context, then selected
+  history sorted by conversation UUID/original turn position/range, then attachments
+  by resolved path/range. Identical repeated selections collapse; overlapping ranges
+  for the same source/turn, duplicate full text across explicit selections and target/
+  attachment duplication are rejected. Disjoint ranges remain separate. Context
+  inspection, manifest and serialized request use the same order. No semantic
+  similarity deduplication is claimed; existing RAG evidence deduplication is unchanged.
+- **F3 — addressed.** Captured history survives successful document and query
+  embedding stages. Each next stage requires a new deliberate action and separate
+  shared authorization. Selection clears on terminal generation/failure, explicit
+  removal, new conversation/scope or cancellation, not intermediate embedding
+  success. Input invalidation discards the prepared stage chain; any still-visible
+  selections require a fresh exact preparation and authorization. A focused
+  three-stage fake-provider test covers this lifecycle.
+- **F4 — documented limitation retained.** Embedding interfaces are unchanged.
+  Explicit stage input/source checks remain; generation additionally uses shared
+  consistency callbacks (including attachment-only/no-target requests). This does
+  not claim callback protection inside embedding retries or cache operations.
+
+**Saved-file validation evidence.** All raw logs below are operational evidence
+under `notes/agent-runs/2026-10-13/`, retained with failed attempts. Wrapper log
+`EXIT_CODE` is authoritative, not an outer PowerShell/Conda zero. Exact expanded
+child commands, cwd, Python, pytest marker/basetemp, durations and timeout status
+are in each log's `COMMAND=`/footer. No timeouts or skipped tests occurred in the
+passing focal/shared groups. Selected import smoke deliberately deselected 27 tests,
+including live-kernel execution.
+
+| Validation | Child result | Log basename |
+|---|---|---|
+| Shared history/profile/assistance/contracts/client/cache/prompts/context/RAG/workflows/providers | 579 passed / 0 | `pytest_sandbox_tests_test_llm_history.py_tests_test_llm_profiles.py_tests_test_llm_assistance.py_tests_test_ll_182502.log` |
+| UX1/UX2/workflows/execution/prompts/source ownership/detach/settings/themes | 233 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workbench_llm_ux2.py_tests_gui_test_workbenc_183713.log` |
+| Final UX2 focal after unavailable-renderer fallback test | 26 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux2.py_183903.log` |
+| Optional imports/layout/startup/session presentation | 5 passed, 27 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_181829.log` |
+| Offscreen visual capture, final layout | 1 passed, 29 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_workflows.py_184048.log` |
+| Ruff, all ten changed Python paths | PASS / 0 | `ux2_ruff_final_183903.log` |
+| Canonical environment and core/renderer import origin | PASS / 0 each | `ux2_closeout_environment_184556.log`, `ux2_closeout_import_origin_184556.log` |
+| Canonical documentation lifecycle and whitespace | PASS / 0 each | `ux2_closeout_lifecycle_184556.log`, `ux2_closeout_diff_184556.log`; final saved-file rechecks catalogued below |
+| Isolated pre-edit UX1 workload | 1 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_174834.log` |
+| Three isolated final UX2 workloads | 1 passed each / 0 each | `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_183821.log`, `_183925.log`, `_184008.log` (same full prefix) |
+
+Canonical commands (repository root, `om_env`; prior §35.6 remains the validation
+matrix, with actual files now delivered):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/test_llm_profiles.py tests/test_llm_assistance.py tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_cache.py tests/test_llm_prompts.py tests/test_llm_context.py tests/test_llm_rag.py tests/test_llm_workflows.py tests/test_llm_providers.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_settings.py tests/gui/test_workbench_theme_service.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux2.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --timeout 180 -- -- -k 'main_window_uses_stable_splitter_layout_and_floating_tools or main_window_startup_runs_no_external_runtime_probe or notebook_session_survives_document_presentation_mode_switch or gui_shell_modules_import_without_constructing_qapplication or non_qt_services_import_without_gui_launch'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 180
+$env:PYXCYBSIM_L5_SCREENSHOT = Join-Path (Get-Location) 'notes/agent-runs/2026-10-13/ux2-implementation/offscreen-workflow.png'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_workflows.py --timeout 180 -- -- -k test_offscreen_visual_evidence
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_ruff_final --hard-timeout 120 -- python -m ruff check core/llm/state.py gui/pyxcybsim_workbench/services/llm_assist_service.py gui/pyxcybsim_workbench/viewmodels/llm_assist.py gui/pyxcybsim_workbench/widgets/llm_assist.py gui/pyxcybsim_workbench/widgets/assistant_rendering.py tests/test_llm_history.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_import_smoke.py
+```
+
+The capture was inspected as offscreen visual evidence only: Chat/Settings/Review/
+State/History remain reachable, composer/Send visible, and adversarial provider
+HTML is literal text. It is not native Windows author acceptance. Automated tests
+use fake providers; no real provider, model installation, scientific runtime,
+notebook run, packaging build or D1/D2 qualification was performed.
+
+**Failures and corrective work retained.** Early history hashing failed because a
+new dataclass was passed directly to the shared hash helper; explicit `asdict`
+fixed it (history/profile logs `_175741` child 1 → `_175800` child 0). A new oversize
+attachment fixture initially exceeded Windows environment-variable limits through
+pytest's generated test ID (`ux2_180400`, child 1); bounded explicit IDs fixed this
+test-environment issue. GUI iterations exposed tuple delivery compatibility,
+minimum-height geometry drift, a moved-profile wheel fixture, old Send visibility,
+an ambiguous retention button label and overbroad post-render source checking.
+They were corrected without weakening authorization/lifecycle assertions; completed
+workflow source freshness remains separate from immutable candidate evidence.
+Related failed GUI logs end `_180157`, `_180552`, `_180740`, `_180939`, `_181106`,
+`_181254`, `_181638`, `_181818`; subsequent recorded groups pass. Ruff initially
+reported import order/UTC/unused-name/fixture issues; final changed-file check passes.
+Read-only search/PowerShell quoting/glob errors were corrected, with no project-code
+change inferred from them. All raw attempts remain local operational evidence.
+
+The import-smoke log has the historical destroyed-`QPlainTextEdit` callback through
+`source_editor.py:1120/1252/877` after five passing tests. **WB-QT-TEARDOWN-01 stays
+OPEN / DEFERRED**, with no demonstrated UX1 causal relationship and no correction
+in UX2. The exit-0 log is not claimed to be warning/traceback-free.
+
+**Equivalent performance observations, milliseconds (offscreen only).** Same
+Windows 11 build 26300, Python 3.12.13, Qt 6.11.2, pytest/plugin environment and
+unchanged workload: 1-second idle, 80 move/resize event drains, 60 cards × 8 sections
+× 8,050 characters. Final ranges below cover all three final runs, not selected
+best cases; intermediate diagnostic runs remain retained separately.
+
+| State | UX1 median / p95 | Final UX2 median range / p95 range |
+|---|---|---|
+| Hidden | 5.57 / 6.32 | 5.35–5.37 / 5.96–6.16 |
+| Idle | 7.24 / 7.80 | 7.38–7.44 / 7.95–8.01 |
+| Cards | 8.55 / 9.05 | 8.70–9.05 / 9.19–9.83 |
+| Active | 8.65 / 9.44 | 8.56–8.81 / 9.42–10.68 |
+| Floating cards | 13.27 / 14.08 | 13.09–13.39 / 13.87–13.96 |
+| Floating active | 13.38 / 14.16 | 13.29–13.56 / 14.47–15.27 |
+
+Inactive execution ticks remain zero in every case; active jobs alone produce
+50–51 ticks/second. Editors remain 9 idle / 69 with 60 cards. Widgets increase
+from 194/1,634 to 237/1,677: fixed UX2 controls, not multiplied retained editors.
+Card construction is 180.58–184.44 versus 184.83 baseline. The fixed controls and
+visible header introduce modest measured resize overhead in some states; scrollable
+settings/history, bounded cards and layout sizing mitigated the observed geometry
+regression. Dock/float geometry regression assertions now pass unchanged. No
+statistical resize improvement or equivalence is claimed from one baseline and
+three final samples. The higher docked-card/floating-active timings are an explicit
+review/native-smoke watchpoint, not concealed by the pass of a timing-observation
+test. A sustained responsiveness regression found in review/native smoke still
+requires mitigation or explicit author disposition before final acceptance. The
+accepted UX1 improvements and historical inconclusive resize-p95 finding stay intact.
+
+**Integrity and evidence retention.** Initial branch, HEAD, tracking ref and live
+remote were verified; all remain at `2a9eba3748280926c54817bddb0ff557828a28ec` on main.
+The initial status is the opening §35 inventory. Final source inventory is the
+eleven paths above plus unchanged untracked `artifacts/Doc1.txt` and `Doc2.txt`;
+the index remains empty. Complete pre-edit and final manifests, exact comparison,
+protected-file hashes and final status are retained under
+`notes/agent-runs/2026-10-13/ux2-implementation/` as `before.json`, `after.json`,
+`comparison.json`, `after.sha256` and `validation-catalog.json`. Final manifest
+captures saved working bytes of every tracked and nonignored untracked file,
+including the three new source/test files and both protected artifacts; ignored
+logs/caches/generated material are not source entries. Before/after counts are
+841/844; eight existing entries change, three are added, none removed. The normalized
+sections 1–34 prefix matches the saved reviewed roadmap exactly. Protected hashes
+remain the values recorded in §35.9. No reset/clean/stash/merge/rebase/stage/commit/
+push occurred. `CLOSEOUT-EVIDENCE-01` remains OBSERVATION: these complete current
+manifests do not manufacture or recover the missing historical 839-file manifest.
+
+Canonical lifecycle, final whitespace, structure/source references and integrity
+checks are logged with `ux2_closeout_*` labels; the exact command, exit and log-path
+catalog is retained alongside the manifests. Raw logs and screenshot are explicitly
+retained as operational evidence; durable decisions live here. No independent
+architectural or product authority is delegated to a note. Complete manifests
+should also be retained at the next independent review and author closeout gates.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_closeout_environment --hard-timeout 120 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_closeout_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_closeout_diff --hard-timeout 120 -- git diff --check
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_closeout_import_origin --hard-timeout 120 -- python -c 'import pathlib, core; import gui.pyxcybsim_workbench.widgets.assistant_rendering as r; root=pathlib.Path.cwd().resolve(); print(core.__file__); print(r.__file__); assert pathlib.Path(core.__file__).resolve().is_relative_to(root); assert pathlib.Path(r.__file__).resolve().is_relative_to(root)'
+```
+
+The integrity runner uses label `ux2_closeout_integrity`, timeout 120 and the retained
+operational script `notes/agent-runs/2026-10-13/ux2-implementation/verify_integrity.py`.
+It verifies all refs
+(including live remote), index, complete saved-file inventory, protected hashes,
+unchanged §§1–34, Markdown structure and actual AST interface names, then writes
+the final manifest/comparison. It does not execute application/provider code.
+The exact command is:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_closeout_integrity --hard-timeout 120 -- python notes/agent-runs/2026-10-13/ux2-implementation/verify_integrity.py
+```
+
+Two inline-script attempts failed before integrity assertions: Conda rejected
+multiline arguments (no child was launched), then shell quoting altered the
+single-line Python argument (`ux2_closeout_integrity_184842.log`, child 1). These
+are validation-invocation failures, not source defects. Running the retained
+script through the same canonical wrapper passed (`_184859.log`, child 0);
+the final saved-roadmap rerun is recorded in the catalog. No permissions,
+environment or production-code workaround was made.
+
+### 35.11 Independent technical-review handoff and mandatory stop
+
+**READY FOR INDEPENDENT POST-IMPLEMENTATION TECHNICAL REVIEW.** Review this local,
+unpublished candidate against §§35.3–35.6, the author authorization and §35.10;
+do not substitute the published roadmap for the prepared local contract. Verify
+baseline/index/protected files and complete manifests, inspect the actual eleven
+changed/new paths, and independently assess F1 isolation/allocation/cache bounds,
+F2 context identity/order, F3 staged-history lifetime, F4's precise freshness limits,
+history schema/privacy/deletion races, remote exact consent, rendering/resource
+denial, source ownership and preserved UX1 behavior. Reuse canonical focused
+wrappers; distinguish static, fake-provider and offscreen evidence. Examine the
+measured resize overhead and known teardown observation explicitly. Do not grant
+native, packaged-product or real-provider acceptance from these tests. No UX3/L7/
+Book10 execution or publication is authorized by this handoff.
+
+After independent technical review, the next gates are author-led native Windows
+smoke (dock/float/resize/typing, both themes, local/remote Send/consent/Audit,
+attachments, persistence/restart/deletion/cancellation) and explicit final author
+acceptance. Non-default effort, full TeX, binary attachments, real-provider/model
+qualification, real `%%pyxllm` corrections, Jupyter AI changes and D1/D2 remain
+outside this increment. Existing licensing/distribution and other-platform gates
+remain unsatisfied. No scientific/runtime semantics or unrelated maintenance work
+is authorized by this record.
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — IN PROGRESS
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED / PUBLISHED
+L6-UX2 ARCHITECTURAL REVIEW — ACCEPTED BY AUTHOR
+L6-UX2 — IMPLEMENTED AND VALIDATED / INDEPENDENT TECHNICAL REVIEW PENDING
+L6-UX2 NATIVE WINDOWS AUTHOR SMOKE — PENDING
+L6-UX2 FINAL AUTHOR ACCEPTANCE — PENDING
+WB-QT-TEARDOWN-01 — OPEN / DEFERRED
+CLOSEOUT-EVIDENCE-01 — OBSERVATION
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+**STOP after this single authorized implementation increment.** This submission
+does not self-grant independent technical PASS, UX2 COMPLETE / AUTHOR APPROVED,
+publication or permission to begin any subsequent increment.
+
+### 35.12 L6-UX2-R1 corrective closeout — 2026-10-14
+
+**L6-UX2-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL REREVIEW PENDING.**
+The author-supplied independent post-implementation verdict was **FAIL — UX2
+IMPLEMENTATION REQUIRES CORRECTION**. That verdict supersedes the review-pending
+submission status in §§35.10–35.11; the earlier implementation evidence and
+approved architecture remain historical records, not independent acceptance.
+The current corrective submission resolves R1–R4 in one author-authorized increment
+(`stop_after_each_phase`, maximum one). This is implementation-agent evidence;
+the independent rereview, native Windows author smoke, final acceptance and
+separately authorized publication have not run.
+
+**Reconciliation and scope.** Initial main/HEAD/tracking/live `origin/main` were
+`2a9eba3748280926c54817bddb0ff557828a28ec`, index empty. The complete incoming
+844-file saved-byte inventory exactly matched the prior UX2 final manifest:
+eight modified tracked paths, three added source/test paths and the two protected
+untracked artifacts. No unrelated drift was found. Pre-edit inventory is retained
+as `notes/agent-runs/2026-10-13/ux2-r1/before.json`, SHA-256
+`1FE9AAFA74F6F0B71582ED7AB932572B527CF69A38EB013BD5A2B3CF3749E066`.
+That evidence directory name is retained across the local midnight boundary;
+R1 validation logs use `notes/agent-runs/2026-10-14/`. Initial changed-file snapshots
+and full tracked diff are retained alongside the manifest.
+
+Read from saved sources: mandatory project/operational/lifecycle instructions,
+executor/extend/review prompts, local §35 closeout and review handoff, shared
+state/profiles/contracts/workflows, Workbench widget/viewmodel/adapter/worker and
+their focused tests. The failure paths below were confirmed against those sources;
+no separate full reviewer report is claimed to have been verified on disk.
+
+The corrective delta touches exactly six existing local files:
+
+| File | Corrective responsibility |
+|---|---|
+| `core/llm/state.py` | R3 bounded owned-copy inventory, quota accounting, common deletion helper and detailed retention result. |
+| `gui/pyxcybsim_workbench/viewmodels/llm_assist.py` | R1 `ConversationWrites`: synchronized receipts for this conversation's own successful StateStore commits, with immutable committed snapshots. |
+| `gui/pyxcybsim_workbench/widgets/llm_assist.py` | R1 commit receipts independent of cancellable delivery; R2 valid parsed prose; R3 cleanup reporting; R4 capability terminology. |
+| `tests/test_llm_history.py` | Ten new R3 cases covering expiry, multiple residues, owner/scope quota, failures, orphan policy, locks/CAS and unsafe/bounded inventories. |
+| `tests/gui/test_workbench_llm_ux2.py` | Eighteen new R1/R2/R4 cases covering real saved records/revisions, cancellation/concurrency/deletion, fidelity/restoration/context and capability absence. |
+| `doc/pyxcybsim_llm_v1_roadmap.md` | Review FAIL, correction, validation, limitations and independent focal rereview contract in the implementation closeout. |
+
+No R1 production/test file was added or deleted. Incoming UX2 edits in the service,
+renderer and prior UX1/workflow/import tests remain byte-for-byte unchanged. Shared
+provider/client/authorization/RAG/workflow code, dock/worker/safe-wheel, dependencies,
+scientific code, declarations and notebooks were not modified. State schema v3,
+USER ownership, explicit project/no-project partitioning and default-off persistence
+are unchanged. No second state, routing, consent or execution authority was added.
+
+**R1 — MAJOR, corrected; independent focal confirmation pending.** The worker
+previously held a committed revision only in its return tuple. Cancellation
+suppressed that tuple, leaving the panel's next write at creation or an obsolete
+CAS revision. `ConversationWrites.save` now serializes this conversation's local
+worker writes and records the exact immutable committed record immediately after
+a successful `StateStore.save_conversation`. The GUI reads `_saved_revision` from
+that receipt; result delivery does not own or overwrite it. Receipt publication
+is retained even when presentation is cancelled. The lock is taken only in worker
+operations; the GUI never waits on it and no polling is added.
+
+Subsequent writes preserve previously committed turns by stable turn ID and reject
+conflicting changes to a committed turn. This prevents dropping or duplicating an
+append whose presentation was cancelled. Such retained turns are not injected into
+the visible conversation or provider context. Explicit selection of a visible saved
+turn uses the corresponding committed snapshot and still binds the exact shared
+context identity. New scope/conversation/restoration receives its own write-session
+object. Abandoned workers retain only their original object, never a replacement
+panel's revision state.
+
+These receipts are knowledge of this session's own commits, not an alternative
+storage authority: every append still uses StateStore's existing CAS under its
+owner lock. External legitimate updates are not silently adopted or overwritten;
+the conflicting save is diagnosed as unsaved and requires explicit restoration/
+review. No creation-conflict suppression or blind retry was introduced. Deletion
+continues using the shared reviewed inventory; cancelled/late appends retain their
+committed CAS identity, so a missing record cannot be recreated. Tests pause after
+actual creation/append but before return/delivery, cancel, then Send again both
+after and before receipt publication; verify project/no-project records and exact
+revisions; perform explicit deletion while receipt publication is paused; and
+assert no stale visible result, duplicate turn or deleted-record recreation.
+Existing default-off tests still prove no history directory/payload write.
+
+**R2 — MAJOR, corrected; independent focal confirmation pending.** The blanket
+workflow placeholder is removed for successful parsed `WorkflowOutcome` results.
+`result.answer` already contains the parsed prose after shared interpretation and
+is now the retained assistant text. Candidate source, diffs, findings, validation
+and raw structured provider payload stay in their existing separate Audit fields.
+Failed/rejected workflow output gets an explicit rejection marker in history;
+malformed raw text remains inspectable only in session Audit. No provider parser
+or source-execution behavior changed.
+
+Tests cover EXPLAIN, technical review, scientific review and REFINE from in-memory
+conversation through optional save, a fresh panel/session, explicit turn selection
+and exact serialized context. Restored prose equals the original parsed answer;
+candidate/diff/source/findings are not copied into history. Malformed JSON is
+excluded. A bounded-history test retains valid prose in memory while rejecting an
+oversized persistent append with an unsaved diagnostic; the plaintext/sensitive-
+quotation disclosure and approved ceilings remain in force.
+
+**R3 — MAJOR, corrected; independent focal confirmation pending.** Expiry formerly
+unlinked JSON only, and quotas scanned JSON only. StateStore now shares a bounded
+nonrecursive inventory for attributable UUID JSON and `.llm-<canonical UUID>-<suffix>`
+regular files. The suffix is bounded to 1–64 ASCII letters/digits/underscore/hyphen,
+covering the atomic writer's generated names; unknown filenames are not inferred
+to be application-owned. Scope traversal checks canonical scope digests, containment
+and symlinks before reading; each directory scan examines at most 400 entries,
+and aggregate scope traversal at most 100. Linked/nonregular owned entries or
+excessive inventories fail closed. Unrelated files/directories are preserved.
+
+Owner and scope byte quotas include all retained attributable copies, including
+orphans. Conversation counts use unique scope/UUID identities rather than counting
+copies as new conversations. Under the existing USER lock, expired valid records
+are deleted together with their attributable temporary copies. The common deletion
+helper removes residues before the JSON owner; a failed unlink raises
+`history_cleanup_incomplete_remaining` with the remaining selected filenames and
+does not claim complete deletion. This preserves an owner for a reviewed retry
+when residue cleanup fails. Explicit deletion uses the same helper and exact
+inventory recheck. No permission or lock is bypassed.
+
+An orphan's retention age cannot safely be inferred from filename or mtime.
+Orphan copies therefore remain counted and are reported for explicit reviewed
+conversation/scope deletion, which now works without a surviving JSON file.
+`purge_expired_history(details=True)` returns immutable `HistoryRetentionResult`
+counts for removed records/copies, remaining copies/bytes, orphans and skipped
+unreadable/corrupt/newer records; the GUI displays these fields. The default count
+return remains compatible for clean legacy calls and fails visibly if orphan or
+skipped records require review. Corrupt/newer data is not automatically removed.
+Provider records, OS backups, caches, RAG indices and non-history state remain
+outside the application-owned cleanup contract. In-flight write versus expiry/
+deletion tests verify owner-lock exclusion and rejection of late CAS after removal.
+
+**R4 — MINOR, corrected; independent focal confirmation pending.** Missing
+generation route, unknown adapter protocol or unknown route-generation capability
+now reports UNKNOWN. Known active generation adapters covered by existing static
+`providers.base.capabilities` report effort UNSUPPORTED by the current adapter
+contract. No model-name inference, effort parameter, SDK, discovery or provider
+call was added. Tests cover all three unknown cases and retain the supported-route/
+unsupported-effort tests. No working effort support is asserted.
+
+**Validation (authoritative child exits).** Exact commands are below; expanded
+pytest marker/temp-directory commands and durations are in each saved log. All
+passing focal/shared groups have no skips or deselections; the selected import
+run deliberately excludes 27 tests, including live-kernel execution.
+
+| Evidence | Result / child exit | Log under `notes/agent-runs/2026-10-14/` |
+|---|---|---|
+| First R1 commit-boundary cases | 7 passed, 26 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux2.py_000358.log` |
+| Final R1–R4 + existing history/UX2, including immediate next Send races | 62 passed / 0 | `pytest_sandbox_tests_test_llm_history.py_tests_gui_test_workbench_llm_ux2.py_000809.log` |
+| Shared state/profiles/assistance/contracts/client/cache/prompts/context/RAG/workflows/providers | 589 passed / 0 | `pytest_sandbox_tests_test_llm_history.py_tests_test_llm_profiles.py_tests_test_llm_assistance.py_tests_test_ll_000645.log` |
+| UX1/UX2/workflows/execution/prompts/ownership/detach/settings/themes | 250 passed / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workbench_llm_ux2.py_tests_gui_test_workbenc_000645.log` |
+| Selected imports/layout/startup/session presentation | 5 passed, 27 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_000849.log` |
+| Ruff, five R1-changed Python files | PASS / 0 | `ux2_r1_ruff_final_000820.log` |
+| Core/Workbench import origin | PASS / 0 | `ux2_r1_import_origin_000309.log` |
+| Two isolated unchanged performance workloads | 1 passed each / 0 each | `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_000940.log`, `_001108.log` (same prefix) |
+
+The GUI group preceded addition of the two tighter overlapping-worker cases; both
+then passed in the final 62-test focal group. No production code changed after
+the broad passing groups. Environment check reported zero required failures in
+`om_env`, repository imports, Python 3.12.13 and Qt 6.11.2. No real provider,
+scientific runtime, notebook execution or installed-product validation occurred.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux2.py --timeout 180 -- -- -k 'test_r1_'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/gui/test_workbench_llm_ux2.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/test_llm_profiles.py tests/test_llm_assistance.py tests/test_llm_contracts.py tests/test_llm_client.py tests/test_llm_cache.py tests/test_llm_prompts.py tests/test_llm_context.py tests/test_llm_rag.py tests/test_llm_workflows.py tests/test_llm_providers.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_source_status.py tests/gui/test_workbench_detach_mode_policy.py tests/gui/test_workbench_settings.py tests/gui/test_workbench_theme_service.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --timeout 180 -- -- -k 'main_window_uses_stable_splitter_layout_and_floating_tools or main_window_startup_runs_no_external_runtime_probe or notebook_session_survives_document_presentation_mode_switch or gui_shell_modules_import_without_constructing_qapplication or non_qt_services_import_without_gui_launch'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_r1_ruff_final --hard-timeout 120 -- python -m ruff check core/llm/state.py gui/pyxcybsim_workbench/viewmodels/llm_assist.py gui/pyxcybsim_workbench/widgets/llm_assist.py tests/test_llm_history.py tests/gui/test_workbench_llm_ux2.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_r1_import_origin --hard-timeout 120 -- python -c 'import pathlib, core; import gui.pyxcybsim_workbench.widgets.llm_assist as w; print(core.__file__); print(w.__file__); assert pathlib.Path(core.__file__).resolve().is_relative_to(pathlib.Path.cwd()); assert pathlib.Path(w.__file__).resolve().is_relative_to(pathlib.Path.cwd())'
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_r1_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_r1_diff --hard-timeout 120 -- git diff --check
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2_r1_integrity --hard-timeout 120 -- powershell -NoProfile -File notes/agent-runs/2026-10-13/ux2-r1/verify-integrity.ps1
+```
+
+The first combined focal run (`_000514.log`, child 1, 15 passed) exposed a new
+test-fixture error: its already-expired record was correctly rejected before the
+intended write barrier. The fixture now starts current, then commits an expired
+timestamp to exercise cleanup contention; production expiry protections were not
+weakened. The corrected intermediate run (`_000539.log`) passed 58 tests; subsequent
+capability and overlap cases passed as recorded above. Ruff's initial
+`ux2_r1_ruff_000550.log` reported one unused loop variable (child 1); renaming it
+resolved the diagnostic. No required validation remains blocked. No assertion,
+security negative control or test marker was weakened to conceal a failure.
+
+**R5 — OBSERVATION retained.** Same offscreen workload/platform/Python/Qt as §35.10;
+no other validation workload ran concurrently. Both R1 samples preserve zero
+inactive polling, 50 active ticks/second, 9/69 editors and 237/1,677 widgets. Timing
+observations are slower and variable compared with earlier UX2 samples:
+
+| Case | R1 median / p95 ms, run 1 | R1 median / p95 ms, run 2 |
+|---|---|---|
+| Hidden | 8.26 / 11.36 | 5.75 / 6.73 |
+| Idle | 11.15 / 14.60 | 8.06 / 10.89 |
+| Cards | 11.81 / 17.12 | 9.92 / 11.88 |
+| Active | 12.46 / 18.11 | 10.32 / 12.22 |
+| Floating cards | 14.72 / 17.69 | 14.86 / 17.71 |
+| Floating active | 15.20 / 20.36 | 15.72 / 19.71 |
+
+Card construction was 273.11 / 191.31 ms, versus §35.10's 180.58–184.44 ms. These
+observations are not hidden by an exit-0 timing test. They establish neither a
+statistically significant improvement nor the cause of the slower measurements.
+R1 adds no widget, idle timer or card-layout change; persistence changes run in
+workers. R5 remains a review/native Windows resize-responsiveness watchpoint,
+not authority for a performance redesign or human UX acceptance. The historical
+UX1 resize-p95 limitation and accepted polling/editor improvements are preserved.
+
+**Retained boundaries and debt.** F1 isolated mathematical rendering/resource
+limits, F2 context ordering/deduplication, F3 history lifetime across separately
+authorized RAG stages, explicit attachments, exact remote consent, immutable
+preview, normal Send, Audit and UX1 dock/float/lifecycle remain covered by the
+passing regressions. F4 remains the explicit embedding freshness limitation;
+generation callbacks are not claimed for embedding retry/cache internals.
+`WB-QT-TEARDOWN-01 — OPEN / DEFERRED`: the selected import run again emits the known
+destroyed-QPlainTextEdit callback through `source_editor.py:1120/1252/877` after
+five passing tests. It is not a clean-log claim; the protected file was not changed.
+`CLOSEOUT-EVIDENCE-01 — OBSERVATION` remains; complete current manifests do not
+manufacture the missing historical integrity evidence. Native Windows, offscreen,
+fake-provider and D1/D2 installed-product evidence remain distinct.
+
+**Integrity and documentation closure.** Complete initial/final source manifests
+each contain 844 entries. Six entries change for R1; none are added/deleted. Final
+branch/HEAD/tracking/live remote remain at the initial baseline, with an empty
+index. Protected artifacts, renderer, worker, performance fixture and all other
+incoming paths are unchanged. The normalized roadmap prefix through §35.9 is
+identical, preserving §§1–34 and all approved architectural preparation. Full
+hashes, inventory/status and exact comparison are retained in the R1 evidence
+directory as `after.json`, `after.sha256`, `comparison.json`; the retained
+`verify-integrity.ps1` asserts these boundaries under the canonical monitored
+wrapper. Raw logs, initial snapshots and `validation-catalog.json` remain explicitly
+retained operational evidence. Durable decisions reside in this closeout. Lifecycle,
+whitespace, Markdown/gate and integrity checks use the commands above; exact child
+exits and log paths are indexed in that catalog.
+
+**Next ready-to-use focal rereview contract (not executed here):**
+
+```text
+PyxCybSim — independent L6-UX2-R1 focal technical rereview
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+Read AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+.github/prompts/module-review-python.prompt.md, and the local authoritative
+doc/pyxcybsim_llm_v1_roadmap.md §§35.10–35.12 and referenced A–D/F1–F4 contracts.
+Review only R1–R4 and affected regression boundaries. Verify main, HEAD, tracking
+and live origin/main against 2a9eba3748280926c54817bddb0ff557828a28ec, empty index,
+protected artifacts and complete R1 manifests before inspecting the six-file
+corrective delta against retained incoming snapshots. Do not substitute the
+published roadmap/code for the unpublished local candidate. Assess cancellation
+commit receipts independently of UI delivery, CAS/external-update/deletion races,
+workflow prose fidelity versus raw/candidate exclusions, temporary-copy ownership,
+expiry/quota/failure/orphan reporting and UNKNOWN/UNSUPPORTED classification.
+Use the canonical focal/shared/GUI commands and logs in §35.12 with fake providers.
+Preserve F1–F4, consent, RAG staging, default-off privacy and UX1 lifecycle tests.
+Retain R5 performance observations and the known deferred source_editor callback.
+Report findings and an independent focal verdict with exact evidence. No edits,
+native author acceptance, publication or subsequent phase is authorized by this
+saved review prompt alone. Preserve all local work; no reset/clean/stash/merge/
+rebase/stage/commit/push. STOP after the separately requested independent review.
+```
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — IN PROGRESS
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED / PUBLISHED
+L6-UX2 ARCHITECTURAL REVIEW — ACCEPTED BY AUTHOR
+L6-UX2 INITIAL POST-IMPLEMENTATION REVIEW — FAIL / CORRECTION REQUIRED
+L6-UX2-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL REREVIEW PENDING
+L6-UX2 NATIVE WINDOWS AUTHOR SMOKE — PENDING
+L6-UX2 FINAL AUTHOR ACCEPTANCE — PENDING
+L6-UX2 PUBLICATION — NOT AUTHORIZED
+WB-QT-TEARDOWN-01 — OPEN / DEFERRED
+CLOSEOUT-EVIDENCE-01 — OBSERVATION
+F4 — DOCUMENTED EMBEDDING FRESHNESS LIMITATION
+R5 — PERFORMANCE OBSERVATION / NATIVE AUTHOR SMOKE PENDING
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+**STOP.** The single UX2-R1 corrective increment is submitted for independent focal
+rereview. No UX2 COMPLETE / AUTHOR APPROVED status is granted. Further review,
+native author smoke, acceptance and publication remain separate author-controlled
+gates; no subsequent implementation increment begins automatically.
+
+## 36. RDX redesign campaign — PROPOSED / IMPLEMENTATION NOT AUTHORIZED
+
+### 36.1 Authority, current acceptance and evidence — 2026-10-14
+
+This section consolidates the author-supplied `doc/LLM_reDesign.md` and the
+author's subsequent phase refinements. It is the current redesign planning
+contract. Sections 1–35 remain intact as architectural and execution history;
+their earlier pending-smoke/status statements describe their respective dates.
+No UX2 implementation or acceptance decision is retroactively rewritten.
+
+**Current author decision:** native Windows UX2 smoke has been completed and
+usability acceptance withheld. UX2/R1 remains technically validated, but UX2 is
+**NOT AUTHOR APPROVED**. RDX is a new explicitly gated campaign, not an automatic
+continuation of UX2 or an authorization inherited from its corrective increment.
+Only roadmap consolidation is authorized here. All six implementation phases are
+**NOT AUTHORIZED / NOT STARTED**. RDX-1 is the first implementation candidate.
+
+Source/evidence reconciliation:
+
+| Authority/evidence | Verified location and bounded interpretation |
+|---|---|
+| Local implementation | Repository root `C:/DesarrolloyDatos/Areas/ProyectosNoFinanciados/SciSimulationIDE/PyxCybSim`; branch `main`; HEAD, tracking `origin/main` and live `refs/heads/main` are `2a9eba3748280926c54817bddb0ff557828a28ec`. Unpublished UX2/R1 changes are authoritative; the published roadmap is not substituted. |
+| Expert assessment | Actual local file `doc/LLM_reDesign.md`, SHA-256 `D9D017DEC4635BA4E7F8674C42DD3EC673BBE184201E1DFE279AEA9C7528B2AE`. Its proposed interfaces and external model-capability claims are proposals/evidence leads, not implemented APIs or newly verified provider qualification. The author refinements incorporated here govern phase boundaries. |
+| UX2/R1 implementation and review history | §§35.10–35.12 preserve implementation evidence, initial independent FAIL, R1–R4 correction and rereview handoff. The saved independent focal log `notes/agent-runs/2026-10-14/pytest_sandbox_tests_test_llm_history.py_tests_gui_test_workbench_llm_ux2.py_tests_gui_test_workbench_llm_exec_002425.log` records 40 passed / 73 deselected / child 0. `ux2_r1_independent_integrity_002650.log` in that directory verifies all 844 then-existing entries / child 0. These are historical observations, not tests rerun by consolidation. |
+| Latest independent verdict provenance | The saved native pre-smoke report records an author-supplied **PASS WITH FINDINGS / READY FOR NATIVE WINDOWS AUTHOR SMOKE** and explicitly says a separate latest reviewer report was not found on disk. This consolidation retains that provenance; it does not manufacture a signed reviewer report or self-grant independent PASS. |
+| Codex native pre-smoke | `notes/agent-runs/2026-10-14/codex-native-presmoke/REPORT.txt`, `commands.json`, `performance.json` and original captures. Actual QPA was `windows` for the documented native runs despite inherited fixture labels. Fake providers, injected dialog selections, physical foreground limitations and Dark contrast findings remain explicit. Historical empty profile state is not asserted as current author configuration; the expert report describes later configured profiles. No private state is opened by this consolidation. |
+| Author smoke | Completion and withheld usability acceptance are the author's current instruction. No detailed human-smoke log or real-provider trace is invented. Pre-smoke success cannot override this decision. |
+
+Initial inventory contains 845 tracked/non-ignored untracked files: eight tracked
+modifications, three new UX2 implementation/test files, `artifacts/Doc1.txt`,
+`artifacts/Doc2.txt`, and the new expert report. The staging index is empty.
+Comparison to the complete R1 closeout manifest shows **only the expert report
+added**, with all 844 prior entries byte-identical, including the roadmap.
+
+### 36.2 Shared architecture and campaign-wide boundaries
+
+Primary layer: optional LLM assistance and its Workbench presentation/services.
+RDX-1 is narrower: presentation only. Scientific model/specification, execution,
+dataset and metrics layers are read-only authorities. No scientific `flow-*`
+dominates this task; `action-plan-roadmap.prompt.md` supplies the planning action.
+
+Existing flow, verified in the local implementation:
+
+```text
+Explicit UI action / captured LlmQuestionInput
+  -> WorkbenchAssistance.prepare -> WorkbenchPreparation / immutable preview
+  -> AssistanceService / WorkflowService authorization of that exact stage
+  -> WorkbenchAssistance.execute -> LLMClient -> selected adapter
+  -> structured result / WorkflowOutcome -> safe presentation
+  -> optional local StateStore history through ConversationWrites receipts
+```
+
+Relevant existing interfaces are `WorkbenchAssistance.attachment/explicit_context/
+prepare/ensure_current/ensure_source_current/execute/preview_summary/preview_text`
+in `gui/pyxcybsim_workbench/services/llm_assist_service.py`; `LlmQuestionInput`,
+`AttachmentSnapshot`, `HistorySelection`, `ConversationWrites` in
+`gui/pyxcybsim_workbench/viewmodels/llm_assist.py`; and `chat_send`,
+`confirm_and_send`, `poll`, `invalidate`, `refresh_models`, `add_card` in the
+widget built by `create_llm_assist_widget()` in
+`gui/pyxcybsim_workbench/widgets/llm_assist.py`.
+
+Rendering currently uses `RenderedAnswer`, `render_answer`, `typeset`,
+`_math_allowed`, `create_answer_browser` in `widgets/assistant_rendering.py`.
+RDX-1 may extend presentation parameters there; it must preserve child-process
+isolation, pre-allocation limits, cache bounds, cancellation and late-result
+rejection. A transcript component is a projection of original text and existing
+turn/result identities, never a new history, authorization or execution authority.
+
+Later proposed `ProjectScope`, `ContextPlan`, model-capability records and
+compaction records are **design names, not existing exports**. They must compose
+with `core/llm/{contracts,config,profiles,context,prompts,rag,assistance,client,
+workflows,state}.py`, not replace these authorities. Shared `StateLocations` and
+`StateStore` retain state ownership outside replaceable installation payloads,
+explicit project/no-project partitioning, migration and reviewed deletion.
+
+Binding boundaries for every proposed phase:
+
+- One profile resolver, prompt composition path, backend/client, StateStore and
+  consent mechanism. Generation and embedding remain independent routes;
+  LOCAL/HYBRID/CLOUD restrictions and Standard/Advanced ownership remain intact.
+- Opening, restoring, selecting, rendering or changing settings grants no
+  provider permission. History saving defaults off. Only explicitly selected
+  history enters a fresh, exact, reviewable request. No automatic remote indexing.
+- Remote disclosure includes actual content and all permitted destinations,
+  including fallback. Exact-preview identity, source freshness, authorization
+  even on cache hits, and explicit per-stage RAG authorization remain mandatory.
+  Selected history survives intermediate embedding stages until terminal
+  generation, explicit invalidation or cancellation. F4's embedding freshness
+  limitations cannot be described as generation consistency callbacks.
+- Retain F2 deterministic ordering/deduplication and R1 commit receipts/CAS,
+  faithful workflow answer prose, candidate/diff separation, deleted-record
+  protection and owned temporary-copy quota/cleanup guarantees. View eviction must
+  neither discard a committed revision nor recreate a deleted record.
+- Treat retrieved/provider text as untrusted data. No active HTML, scripts,
+  automatic URL/local-resource loading, source execution, shell, notebooks,
+  simulation or automatic modification of scientific declarations/artifacts.
+- Preserve units, time/solver/event/ZOH semantics, state/input order,
+  `K[dest, origin]`, observables, datasets and metrics. Generated Python does not
+  supersede its `.modelspec`; no repairs to generated scientific output here.
+- Preserve UX1 single ownership, lazy opening, dock/float/geometry, safe-wheel
+  behavior, cancellation and zero inactive execution polling. Do not put broader
+  discovery in GUI freshness callbacks. No dependency expansion is implicit.
+
+Each phase requires separate implementation authorization, automated evidence,
+independent technical review of its changed boundaries, native Windows author
+smoke and explicit author acceptance. Publication remains separately authorized.
+Offscreen/fake, native Qt, human usability, real-provider qualification and D1/D2
+installed-product qualification are separate evidence classes.
+
+### 36.3 Requirement-to-phase traceability
+
+Report references below identify sections B–K and acceptance cases I.1–I.24 of
+`doc/LLM_reDesign.md`. Shared constraints in §36.2 apply to all owners.
+
+| Finding / requirement | Primary owner and bounded delivery | Acceptance evidence |
+|---|---|---|
+| Rigid panels, nested scrolling, visually crowded empty state | RDX-1: natural transcript, clean empty state, one principal vertical scrollbar, content height and explicit folding | I.1, I.16, I.20; keyboard and long-text native smoke |
+| Internal prepare/authorization/result cards dominate chat; permanent unvalidated label | RDX-1: ordinary user/assistant prose; activity, actionable errors and technical evidence in separate surfaces; contextual scientific warning where relevant | I.2, I.16–17; workflow prose/candidate separation |
+| Copy is awkward or loses formulas/hidden text | RDX-1: full response text, exact original Markdown and per-code-block copy, independent of view eviction | I.18; Unicode, folded and paged content |
+| Technical remote consent | RDX-1: compact destination/content/scope/fallback disclosure plus exact payload on demand; same default-decline authorization | I.10, I.17, I.21; byte-identical transport/preview and decline controls |
+| Character-range attachment dialog and bulky context presentation | RDX-1: compact explicit chips, removal/inspection, small-file one-action selection; advanced range control with the same snapshots/limits/order. RDX-2 owns budget recovery; RDX-3 owns structural suggestions | I.3–6, I.10, I.21; no silent truncation or selection/egress grant |
+| RAG exposes internal terminology instead of source coverage | RDX-1: concise existing stage/context summary, advanced controls retained. RDX-2/3: budgeted full-file/selected-section/retrieved-fragment coverage; no merged RAG authorizations | I.10, I.17, I.21 |
+| Sparse progress or fabricated progress risk | RDX-1: truthful existing preparation/wait/cancel/result/render states, elapsed time only while active. RDX-3 may add discovery evidence; RDX-6 alone owns real streaming events | I.12, I.22; no token percentages or hidden reasoning claims |
+| `\qquad` rejected before mathtext; Dark formula/link contrast | RDX-1: bounded grammar correction, theme/DPI/font-sensitive rendering, original notation and differentiated fallback | I.11; actual decoded/typeset output and Light/Dark native inspection |
+| 60-card bound is not virtualized conversation | RDX-1: early transcript feasibility/performance gate with bounded visible documents/caches and 1,000 synthetic turns. RDX-5 owns semantic persisted-history navigation | I.15, I.18, I.20; resident-object and latency measurements |
+| Original context-budget rejection is not attributable from file size alone | RDX-2: reproduce/diagnose actual failing route and five distinct budgets; do not assume `two_comp_depot.py` alone exceeds a limit | I.3–6; exact diagnostic, selected sources and serialized-size evidence |
+| Fixed character limits, direct/RAG budget mismatch, large AST unit omission | RDX-2: uniform budget/omission contract; RDX-3: coherent structural selection without silently dropping large `build_matrices` | I.3–6, I.9–10; complete scientific declaration coverage |
+| Model effort and capacity not verified end-to-end; incomplete output | RDX-2: evidence-bound model/adapter capabilities, normalized exact request, fallback/cache consistency and honest incomplete-response status | I.13–14; supported/unsupported/unknown transport fixtures |
+| Cannot locate a named repository source; `.modelspec` authority not followed | RDX-3: explicit-root deterministic discovery, ambiguity handling, provenance/freshness and contextual selection | I.7–9, I.21, I.23; `two_comp_depot` pair read without import/execution |
+| Local inspection confused with permission to send | RDX-3: local search/read manifest is distinct from chosen provider context; even filenames/search results need disclosure before egress | I.10, I.21, I.23; injection and path-boundary negative tests |
+| Profiles require infrastructure knowledge | RDX-4: ordinary-user editor and credential references; separately supported developer-management workflow/docs over the same services | I.19; no Conda/JSON/scripts for ordinary users |
+| Technical history list and difficult continuity | RDX-5: title/date/project/search/rename/retention/delete with explicit reuse; no restore-to-send shortcut | I.15, I.24; R1 races/quotas retained |
+| Long-history summaries can lose meaning or silently leak context | RDX-5: manual, traceable derived compaction; originals retained; inspect/select before each submission | I.15, I.21, I.24; provenance and omission/fidelity checks |
+| Iterative retrieval/streaming/indexing may help later | RDX-6: conditional, separately authorized after measured RDX-3 limitations; no speculative agent tools | I.12, I.22–23 plus new per-call adversarial tests |
+| Physical foreground, themes, resize, source/cancel drift, scientific trust | RDX-1 native gate and all affected later phases; real-provider usefulness separately qualified; checkout tests do not discharge L7 | I.9–10, I.20–22; preserve pre-smoke limitations and R5 |
+
+### 36.4 RDX-1 — Modern native conversation surface (PROPOSED / NOT AUTHORIZED)
+
+**Objective/product acceptance.** A new conversation presents a compact
+project/profile/model identity, composer, explicit-context affordances and brief
+empty-state guidance; no empty result panels. Normal local direct Send yields
+one user message and one answer, without requiring Audit. Technical stages are
+not fabricated conversational turns. Failed actions remain visible and recoverable
+near the action. Workflow prose stays faithful; candidates/diffs/findings remain
+accessible separately with their actual validation status.
+
+One primary conversation scrollbar; content-dependent row heights, bounded
+layout and explicit folding of exceptional messages. Horizontal code scrolling
+is allowed. Autoscroll follows the end only while the reader is already there;
+otherwise show a new-response affordance. Selection, keyboard navigation, focus,
+multiline input and return to composer work in docked and floating windows.
+Copy plain response, original Markdown and individual code blocks completely,
+including folded/offscreen text and mathematical notation. Rendered view storage
+must not be the only source of originals or history identities.
+
+**Architecture/interfaces/data flow.** Replace card presentation with a bounded
+projection of existing conversation turns/results. Reuse the exact prepare,
+consent, Send and worker flow in §36.2. Proposed
+`widgets/assistant_transcript.py` owns row layout, viewport/cached render state,
+copy actions and visual selection only. It is not a new service or persistent
+model. Immutable render input may carry explicit palette/font/DPI identity;
+discard late renders after cancellation, revision or theme change. Existing
+`RenderedAnswer`/renderer functions may be extended compatibly inside this layer.
+
+Compact remote confirmation must still disclose operation, provider/destinations,
+fallback, selected source/history counts/scope and applicable privacy/retention.
+Exact serialized content remains inspectable before consent through the same
+immutable preview, without requiring ordinary users to read transport JSON.
+Default decline, changed-input invalidation and each RAG stage remain unchanged.
+No sticky consent or new generic permission dialog replaces the shared contract.
+
+Compact attachments display filename, selected scope/excerpt and omissions with
+remove/inspect controls. A small eligible file can use the existing whole-file
+snapshot without a mandatory range dialog; advanced ranges remain available.
+Over-limit input retains an honest bounded diagnostic and explicit selection
+option. No raised limits, automatic clipping, directory inclusion, structural
+selection or user-reordering promise conflicts with F2's frozen ordering.
+
+Activity comes only from existing worker kind, preparation/authorization state,
+terminal result and renderer activity actually observable at this layer. If
+provider wait cannot be separated from rendering by existing evidence, use an
+honest combined active label. No new transport event API, token streaming,
+percentage completion or model-thought display. Active-only elapsed indicators
+must stop on terminal state; no inactive execution polling is introduced.
+
+Correct the explicit example
+`C_p=\frac{A_c}{V_c}, \qquad A_{\mathrm{total}}=A_c+A_p+A_{\mathrm{dep}}`
+with a narrowly tested safe spacing grammar. Preserve mathematical typesetting,
+raw fallback, resource isolation and no automatic resource loading. Include
+palette, DPI and font in derived render/cache identity; inspect formula/link/code
+contrast in Light/Dark. Distinguish unsupported syntax, parse failure, timeout,
+resource exhaustion and unavailable renderer. Matrices/aligned environments and
+full LaTeX are not promised by this bounded correction.
+
+**Early feasibility/performance gate (internal step, not a new product phase).**
+Before converting the entire panel, compare the current native transcript with
+a minimal Qt model/view candidate using saved synthetic text/math/code fixtures.
+`QListView` alone is not proof of virtualization: demonstrate viewport-plus-margin
+document residency, bounded row-height measurement, render queues/images/caches,
+eviction/recreation, selection, exact copy, keyboard accessibility and stable
+scroll position. No persistent `setIndexWidget` per historical turn or eager
+render/layout of all turns. Record numerical caps and overflow behavior before
+full integration. Keep 1,000-turn synthetic paging distinct from persistence
+quotas; raising StateStore limits is not part of this gate.
+
+Measure cold/warm startup, incremental append, resize/scroll, theme/DPI changes,
+keyboard/cancel dispatch, resident editors/widgets/documents and memory at fixed
+viewport sizes. Retain the original 60-card workload for comparable baseline
+measurements and add the transcript workload without replacing the old evidence.
+Use the same machine, Qt, DPI, theme, sizes, data and actual QPA for each paired
+comparison. Report raw samples and variability; no cross-QPA or two-sample claim
+of statistical improvement. Zero inactive execution ticks is binding. Proposed
+product targets are keyboard/cancel visual p95 <100 ms and native resize p95
+<50 ms, subject to author confirmation of the machine/workload; the old event-
+drain metric is not physical input latency. A demonstrated sustained regression,
+unbounded resident growth, loss of selection/copy or unusable native interaction
+fails the feasibility gate. Stop with evidence if no safe Qt solution fits this
+scope; do not silently adopt WebEngine, enlarge dependencies or weaken contracts.
+
+**Future editable scope (only after RDX-1 authorization):**
+
+- `gui/pyxcybsim_workbench/widgets/llm_assist.py`;
+  `gui/pyxcybsim_workbench/widgets/assistant_rendering.py`;
+  proposed new `gui/pyxcybsim_workbench/widgets/assistant_transcript.py`.
+- Proposed new `tests/gui/test_workbench_llm_chat.py`; presentation adaptations in
+  `tests/gui/test_workbench_llm_ux1.py`, `tests/gui/test_workbench_llm_ux2.py`,
+  `tests/gui/test_workbench_llm_workflows.py`,
+  `tests/gui/test_workbench_import_smoke.py`; additions to
+  `tests/gui/test_workbench_llm_ux1_performance.py` retaining historical scenario.
+- This roadmap's RDX closeout, plus operational evidence under `notes/agent-runs/`.
+
+Read-only: `core/llm/`, Workbench LLM services/viewmodels,
+`widgets/llm_execution_worker.py`, `widgets/assistant_dock.py`, `main_window.py`,
+`services/source_status.py`, `services/theme_service.py`, `widgets/safe_wheel.py`,
+`widgets/source_editor.py`, scientific sources, prompts, configuration/dependencies,
+shared tests and all user data. Paths abbreviated here are under
+`gui/pyxcybsim_workbench/`. Any essential change beyond this list requires an
+explained dependency/blocker and separate author disposition before editing.
+
+**Dependencies/security/exclusions.** Current UX2/R1 is the baseline; no new
+provider capability is required. Preserve §36.2 and F1–F4/R1–R4. Exclude repository
+discovery, adaptive budgets, effort transport, semantic history/compaction,
+profile administration, streaming, source/editor repair and distribution changes.
+
+**Focal/native gate and approval.** Run the RDX-1 commands in §36.10 with fake
+providers; add adversarial Markdown/math, denied resource loading, bounded-cache,
+copy, consent decline/stale preview, attachment equivalence, staged RAG/history,
+cancel/late delivery and deletion-receipt regressions. Native Windows evidence must
+cover actual QPA, Light/Dark, narrow/wide and DPI, dock/float/hide/reopen/foreground,
+long conversation, scrolling, selection/copy, input and cancellation. Automation
+and independent review precede author-led physical usability acceptance. A passing
+RDX-1 approves only this surface, not repository awareness, budgets, capabilities,
+profiles, semantic history or overall redesign. Implementation remains unauthorized.
+
+### 36.5 RDX-2 — Verified capabilities and explicit budgets (PROPOSED / NOT AUTHORIZED)
+
+**Objective/product acceptance.** Diagnose the original reported context failure
+before changing limits. Obtain a sanitized reproduction or record its absence;
+identify source-selection route, actual error, encoding/size, selected ranges,
+mandatory prompts, historical/RAG input, output settings and exact serialized
+request. Do not infer the failure from the approximate 7.6 KB Python / 1.2 KB spec
+sizes or attribute it to the AST chunk omission without reproducing that path.
+
+Present five separate quantities: (1) product read/memory/time limits;
+(2) per-item/aggregate selection limits; (3) verified model context capacity;
+(4) output allowance, including reasoning when the provider counts it there;
+(5) actual serialized input budget including framing, instructions and selected
+history/sources. Label estimates/version/margin/unknown values. Do not double-count
+reasoning tokens. Apply one policy to direct and RAG requests and every authorized
+fallback route. Actionable errors identify the binding limit, actual measured or
+estimated requirement, omissions and safe remedies, never generic overflow alone.
+
+**Architecture/interfaces.** Existing `LLMConfig`, request/preview contracts,
+`ModelBudget`, `estimate`, `bound_evidence`, `compose`, profile execution settings,
+`core/llm/client.py::serialized_payload`, `LLMClient` and adapters remain
+authorities. Proposed immutable
+capability evidence is keyed by actual provider/runtime/model/adapter identity,
+with version/source/date and supported/unsupported/unknown classification.
+Normalize settings before immutable preview; bind effective effort/output and
+estimator/policy identity into configuration, authorization and cache identities.
+Validate fallback compatibility; never silently ignore requested effort. Only
+evidenced end-to-end supported effort becomes selectable. Unknown/missing routes
+stay UNKNOWN; a known adapter without support stays UNSUPPORTED. Do not copy the
+expert report's Luna values as verified runtime facts; recheck official provider
+and installed adapter contracts when this phase is authorized. Capture incomplete
+output/reason/available usage honestly; do not cache it as complete success.
+
+**Proposed future edit scope.** Bounded changes in `core/llm/contracts.py`,
+`config.py`, `profiles.py`, `context.py`, `prompts.py`, `assistance.py`, `client.py`,
+`cache.py`, `providers/base.py`, `providers/openai_provider.py`; a new capability
+module only if needed, explicitly inventoried before edits. Workbench LLM
+service/viewmodel/widget integration and corresponding LLM tests. Other adapters
+remain read-only unless an explicitly approved compatibility update is needed;
+scientific sources/parsers, notebooks, dependency/packaging files and prompt
+sources/projection remain read-only. No parallel model catalog or resolver.
+
+**Dependencies/risks/security.** RDX-1 provides presentation; shared contracts are
+the technical base. Budget change must not remove resource limits, secret guards,
+freshness or consent/cache checks. Risks are incompatible fallbacks, estimates,
+cache aliases and parameter normalization after review. Changes to state schema
+or SDK dependencies require a bounded reviewed contract, not incidental expansion.
+
+**Focal validation/native/performance.** Use §36.10 RDX-2 suites and new
+exact-payload tests for supported/unsupported/unknown capability, invalid parameter
+combinations, direct/RAG/fallback overflow, partial output and stale/cache-negative
+controls. Include 8/80/400 KiB text and over-read-limit fixtures with explained
+outcomes. Bound estimator work off GUI callbacks. Native smoke must make the
+original error/recovery understandable and show genuinely applied or unavailable
+effort. Real-model usefulness/qualification is separate, not proved by fakes.
+
+**Exclusions/approval.** No wholesale limit increase, discovery, new provider SDK,
+paid call, model download, streaming or persistent consent. Author must approve
+capability evidence policy, resource/output defaults and implementation separately;
+independent review plus native author acceptance are required.
+
+### 36.6 RDX-3 — Deterministic repository context (PROPOSED / NOT AUTHORIZED)
+
+**Objective/product acceptance.** A question naming `two_comp_depot.py` can resolve
+the file within an explicitly chosen project, locate its authoritative
+`models/models_py/two_comp_depot.modelspec`, show selected context/coverage and
+explain with traceable source references without asking the user to paste it.
+Ambiguous, missing, out-of-scope or changed sources produce explicit recovery.
+Local inspection is not permission to transmit content, paths or search results.
+
+**Architecture/data flow.** Proposed `ProjectScope` -> bounded local discovery ->
+source/provenance identities -> structural selection / `ContextPlan` -> existing
+Workbench context snapshots -> shared preparation/preview -> authorization.
+Candidate modules `core/llm/repository.py` and `core/llm/context_selection.py` are
+new proposed files. Reuse `rag.SourceSelection/extract/collect/ensure_fresh`,
+`core/models_py/specs/provenance.py` and source classification/parsers as static
+readers. Any public extraction adaptation belongs in LLM services, not scientific
+parser rewrites. No import of user modules to learn symbols.
+
+Resolve containment after symlink/junction canonicalization at each read; handle
+Windows case/aliases and races, devices/UNC/outside roots explicitly. No project
+ownership inferred from cwd. Exclude credentials/private state/.git/caches and
+bound examined entries, depth, bytes, results and time; search exclusions alone
+are not access control. Cancelable discovery stays off GUI callbacks. Treat
+embedded instructions as data. Record lines/symbols, content hashes/extractor
+version, duplicate/overlap policy, omissions and freshness; provider citations
+must resolve through application-issued locators, not arbitrary model URLs.
+
+Small relevant files fit whole when safe; larger ones use complete coherent
+symbols/declarations and dependencies. Oversize symbols such as `build_matrices`
+must not vanish silently at a chunk boundary. Preserve F2 explicit-context order
+and separate RAG evidence deduplication. Distinguish saved bytes, explicit unsaved
+editor selection and stale generated output; no unsaved buffer is silently sent.
+
+**Future scope/dependencies.** Requires RDX-2 budget policy and RDX-1 context UI.
+Proposed new modules above, bounded `core/llm/{context,rag,assistance}.py` changes,
+Workbench LLM service/viewmodel/widget integration; proposed
+`tests/test_llm_repository.py`, `tests/test_llm_context_selection.py` and focal
+existing tests. Scientific `.modelspec`/generated `.py`, provenance/parser/codegen,
+`services/source_status.py`, notebooks, dependencies and runtimes are read-only.
+
+**Acceptance/scientific tests.** Static fixtures for the actual `two_comp_depot`
+pair must retain extended `(Ac, Ap, Adep)`, inputs `(u_c, u_dep)`, mg/h/L units,
+declared `K[dest, origin]`, `Cp` and `A_total`, with CORE distinction. Explain the
+declared equations without inventing dosing, initial conditions, nonlinear
+elimination or bioavailability. Provenance alone does not prove generated
+freshness. Fake tests establish selected declarations/citations and exact egress;
+they do not qualify a real model's scientific competence.
+
+**Focal/native/performance/approval.** §36.10 suites plus ambiguity, escape,
+junction/symlink, injection, private-file, deleted/changed file, structural coverage
+and zero-network tests. Native author smoke: name file, inspect chosen authority,
+resolve ambiguity, see omissions, cancel discovery and decline remote consent.
+Measure bounded discovery latency and GUI responsiveness on a declared repository
+fixture; never scan whole repository on every keystroke/freshness tick. Author
+approves root/read policy and implementation; independent review and native
+acceptance follow. Exclude autonomous tools, shell, vector server/remote index,
+automatic scientific execution/editing and unreviewed second provider calls.
+
+### 36.7 RDX-4 — Product profile configuration (PROPOSED / NOT AUTHORIZED)
+
+**Objective/product acceptance.** Ordinary users create, edit, select and remove
+LOCAL/CLOUD/HYBRID profiles within Workbench, with separate generation/embedding
+routes, verified capability status, effective privacy/fallback and actionable
+errors. No Conda, JSON editing or developer script is required. Opening/editing
+never contacts a provider; a connection test is a separate deliberate action
+with visible payload/destinations and shared authorization. No model downloads.
+
+**Architecture/interfaces/data flow.** Proposed form/editor -> existing validated
+profile contracts/resolution -> `StateStore` atomic operations. Credentials use
+`CredentialReference` and `LLMClient`'s existing credential resolver boundary;
+JSON/export/logs contain references, not secrets. The currently built-in
+environment resolver is not an ordinary-user credential setup solution. Select
+an OS-store integration only after explicit author disposition of portability,
+dependencies, licensing and secret lifetime. Preserve precedence, permissions,
+recoverable migration and USER/project ownership outside installation payloads.
+
+**Future scope/dependencies.** RDX-2 capabilities; RDX-1 entry point. Proposed
+`gui/pyxcybsim_workbench/widgets/llm_profile_editor.py`, narrow LLM service/widget
+integration and, if needed, `core/llm/{state,profiles,client}.py` at the existing
+credential boundary; focal GUI/profile/state tests. A separately supported
+developer-management entry point (proposed `tools/agent/manage_llm_profiles.py`)
+may list/validate/export references/migrate/diagnose through the same services;
+it is not an existing tool or a prerequisite for ordinary users. Documentation
+scope: `README.md`, `doc/pyxcybsim_workbench_operational_layer.md`, relevant
+`gui/pyxcybsim_workbench/resources/help/` pages/index and roadmap. Exact new help
+page/test inventory must be fixed at authorization. Packaging, dependencies,
+scientific sources and private state remain read-only unless separately approved.
+
+**Focal/native/performance.** §36.10 profile/contract/history/client tests plus
+editor/developer entry tests in temporary stores: secret redaction, canceled
+edits/tests, no calls on opening, precedence, incompatible routes, explicit
+migration/deletion and export scope. No real author credentials in fixtures.
+Native author smoke must complete configuration and recovery without developer
+tools and inspect help without a checkout; this is a product workflow requirement,
+not a claim that D1/D2 installation qualification has occurred. Async deliberate
+tests remain cancelable; no model discovery or network validation while typing.
+
+**Risks/exclusions/approval.** Secret persistence and migration are principal
+risks. No second store, plaintext secrets, runtime/model installation, SDK growth
+or packaged-product acceptance. Author approves credential strategy and supported
+developer/documentation contract before implementation; independent security/
+technical review and native user acceptance follow. L7 retains exact D1/D2 help,
+payload, install/upgrade/uninstall and state-retention qualification.
+
+### 36.8 RDX-5 — Semantic history and manual compaction (PROPOSED / NOT AUTHORIZED)
+
+**Objective/product acceptance.** Browse by title/date/project, search/rename,
+reopen, inspect retention/location and delete understandably. Reuse chosen turns
+or a reviewed compaction through explicit visible selection. Opening a conversation
+does not submit it or restore consent. Stored history and provider context remain
+different concepts even when the UI makes selection easier.
+
+**Architecture/interfaces/data flow.** Existing StateStore records/ConversationWrites
+-> paged semantic list -> explicit HistorySelection -> RDX-2 budget and existing
+immutable request. Manual compaction creates a separate derived record with
+source turn IDs/revisions/hashes, method/model where used, schema/version,
+omissions and user review state. Originals remain intact and retrievable; a
+summary is neither code evidence nor a replacement scientific declaration.
+Changing selected turns/summary invalidates preview. No summary is silently sent.
+If generation of a summary uses a provider, the user must deliberately request
+that distinct prepared/authorized call; compaction must not become a hidden cost.
+
+**Future scope/dependencies.** RDX-1 presentation and RDX-2 budgeting; reuse RDX-3
+locators if source-linked summaries are offered, without making discovery a
+condition for local history. Workbench LLM widgets/viewmodels/service; bounded
+`core/llm/state.py` schema/API extension and proposed `core/llm/compaction.py`,
+`tests/test_llm_compaction.py` plus history/context/GUI tests. Provider adapters,
+scientific sources, notebook conversations and packaging are read-only. Schema
+extension needs explicit versioned migration/export/delete contract; no automatic
+legacy notebook migration or new independent history database.
+
+**Focal/native/performance.** §36.10 suites plus save/restore/search/rename,
+default-off, explicit selection/preview, summary fidelity/source drift,
+quota/retention/temp residues, cancellation/CAS/external update/delete/late-write
+tests. Derived records and owned copies participate in declared quota/deletion
+inventory. Native author smoke must distinguish New, Open, Reuse, Compact and
+Delete, inspect originals and confirm selected remote content. Page reads and
+search/compaction are bounded/cancelable; visual document residency stays within
+RDX-1 limits. Large history must not imply unbounded context or widgets.
+
+**Risks/exclusions/approval.** Semantic drift, misleading citations and accidental
+resubmission are acceptance failures. Exclude automatic/cross-conversation memory,
+silent local/remote compaction, cloud sync and new persistent-consent policy.
+Author separately approves compaction method/schema and implementation; independent
+review and native acceptance follow. Per-conversation automatic context inclusion
+is not part of this proposal's explicit-selection contract.
+
+### 36.9 RDX-6 — Conditional advanced capabilities (PROPOSED / NOT AUTHORIZED)
+
+**Objective/product acceptance.** Only demonstrated shortcomings of accepted
+deterministic retrieval/progress justify real streaming, model-directed read-only
+tools or incremental local indexing. A measured benefit and separate author
+decision are entry requirements, not a commitment to deliver these features.
+
+**Architecture/data flow.** Proposed typed deltas/stage results through existing
+client/adapter/coordinator -> bounded presentation; or existing authorized request
+-> proposed bounded read-only tool result -> new context/preview -> separately
+authorized next call. No initial blanket consent covers new remote payloads.
+Preserve final/partial-result identities, deadlines, cache correctness, request
+counts and late delivery rejection. Streaming UI must reflect real deltas only;
+do not expose purported internal model reasoning.
+
+**Future scope/dependencies.** Acceptance of RDX-1–3 and a specific multi-call
+contract. Candidate families: `core/llm/{contracts,client,assistance,cache}.py`,
+selected existing `core/llm/providers/` adapters, future repository/context modules,
+Workbench worker/viewmodel/presentation and focal tests. Exact editable files,
+new events/tool interfaces and index ownership must be inventoried and separately
+approved at phase definition. Until then they remain read-only; RDX-6 is not
+executable from this high-level candidate scope. Science, shell, dependencies,
+remote indexing and packaging remain excluded.
+
+**Security/focal/native/performance/approval.** Tests must cover per-call egress,
+path/injection/credential exclusions, tool/read/time/token/call caps, canceled
+streams, partial outputs, retries/cache and deletion/freshness races. Compare
+latency/usefulness/cost to deterministic RDX-3, with bounded buffers and update
+batching. Native author smoke must see honest partial/terminal status, cancel,
+new-context confirmation and no frozen typing/scrolling. Real-provider validation
+requires separate authorization; fakes establish protocols only. No write tools,
+shell, scientific execution, autonomous edits or compulsory vector service.
+Author must first approve the demonstrated need and exact contract, then
+implementation, independent review and native acceptance. RDX-6 is optional and
+cannot silently block or satisfy essential RDX-1–5 acceptance.
+
+### 36.10 Validation matrix, dependencies and author decisions
+
+The commands below are **future implementation validation**, not executed in this
+consolidation. Use `om_env` and canonical wrappers; add new focal files only once
+they exist. For each authorized phase also run Ruff on actual changed Python,
+documentation lifecycle, `git diff --check`, complete before/after source manifests,
+protected-file verification and index/status checks. Record exact child commands,
+exits/logs, actual QPA, skips, failures and environmental limits. Preserve existing
+security assertions; fixture presentation changes may not conceal a contract defect.
+
+```powershell
+# RDX-1
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_theme_service.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/test_llm_assistance.py tests/test_llm_contracts.py tests/test_llm_context.py tests/test_llm_rag.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py::test_gui_shell_modules_import_without_constructing_qapplication --timeout 120
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 180
+# RDX-2 existing shared regression base; add phase focal budget/capability tests
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_contracts.py tests/test_llm_profiles.py tests/test_llm_prompts.py tests/test_llm_context.py tests/test_llm_assistance.py tests/test_llm_client.py tests/test_llm_providers.py tests/test_llm_cache.py --timeout 300
+# RDX-3, including proposed new focal files
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_repository.py tests/test_llm_context_selection.py tests/test_llm_context.py tests/test_llm_rag.py tests/test_llm_assistance.py tests/gui/test_workbench_llm_workflows.py --timeout 300
+# RDX-4 base; add approved profile-editor/developer-entry focal files
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_profiles.py tests/test_llm_contracts.py tests/test_llm_history.py tests/test_llm_client.py tests/gui/test_workbench_llm_ux2.py --timeout 300
+# RDX-5, including proposed new compaction tests
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/test_llm_compaction.py tests/test_llm_context.py tests/gui/test_workbench_llm_ux2.py --timeout 300
+# RDX-6 base only; exact streaming/tool adversarial tests require phase definition
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_client.py tests/test_llm_providers.py tests/test_llm_cache.py tests/test_llm_assistance.py tests/gui/test_workbench_llm_execution.py --timeout 300
+```
+
+For native performance, reuse the documented pre-smoke approach and isolated
+temporary settings/StateLocations through the monitored wrapper; record actual
+`QApplication.platformName()==windows`. Merely setting an environment variable
+does not override an already-created QApplication. No historical script result is
+promoted into a new native run. The comparable baseline in saved pre-smoke evidence
+is docked-card p95 17.82/18.31 ms, floating-card 30.17/28.17 ms, floating-active
+29.78/26.18 ms, card creation 214.60/205.07 ms and 69 retained editors/1,661 widgets.
+These two observations are not confidence intervals or acceptance thresholds.
+R5 remains OBSERVATION; UX1's resize-p95 improvement was never demonstrated.
+
+Implementation dependency order is RDX-1 -> RDX-2 -> RDX-3; RDX-4 and RDX-5
+depend on RDX-1/2 and may be scheduled after RDX-3 by separate author decision.
+RDX-6 depends on accepted RDX-1–3 plus measured need. Internal feasibility,
+integration and validation steps do not create extra product phases. Every
+implementation run stops after its one authorized phase.
+
+Remaining author decisions (none are silently resolved by this consolidation):
+
+| Decision / gate | When required and proposed disposition |
+|---|---|
+| RDX-1 execution and native acceptance workload | Explicitly authorize §36.11; confirm benchmark machine/DPI/workloads and proposed p95 targets. Qt model/view is the preferred candidate, contingent on the early measured feasibility gate, not a predetermined success. |
+| Any scope/dependency expansion after feasibility | Stop with evidence if existing Qt/Matplotlib cannot meet bounded rendering/accessibility/performance; no WebEngine/dependency or shared-contract change by implication. |
+| RDX-2 policy and capability evidence | Approve resource/selection/output defaults and verified provider/model/adapter evidence policy; reproduce original budget failure or retain an explicit unreproduced limitation. Real-provider/model qualification is separate. |
+| RDX-3 local read scope | Approve explicit-root on-demand discovery policy, exclusions and limits; no preemptive indexing or blanket remote consent. |
+| RDX-4 credentials/developer support | Choose OS credential integration, portability/dependency disposition and supported management/docs workflow before implementing secret handling. |
+| RDX-5 compaction contract | Approve traceable manual method, schema/migration/export/deletion and whether a separately authorized summarization call is offered. |
+| Overall essential redesign acceptance | Review essential RDX-1–5 outcomes separately and then explicitly accept or withhold overall redesign. RDX-1 acceptance alone never closes repository awareness, adaptive context, capabilities or the entire campaign. Any deferral of an essential increment requires an explicit product-scope decision. |
+| RDX-6 and downstream/publication gates | Require demonstrated need and separate exact contract/authorization. UX3, L7, Book Phase 10 and publication retain their existing gates. |
+
+### 36.11 Proposed RDX-1 implementation handoff — NOT AUTHORIZED
+
+Recommended executor: `.github/prompts/action-execute-roadmap-phases.prompt.md`.
+This saved prompt is reviewable and bounded; saving or quoting it is not execution
+authorization. The current planning task must not execute it.
+
+```text
+PyxCybSim LLM V1 — RDX-1 modern native conversation surface
+STATUS = PROPOSED / NOT AUTHORIZED
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Execute only after a separate explicit author instruction authorizes RDX-1.
+Without it, stop without implementation. Do not inherit UX2/R1 authorization.
+
+Root: C:/DesarrolloyDatos/Areas/ProyectosNoFinanciados/SciSimulationIDE/PyxCybSim
+Roadmap: doc/pyxcybsim_llm_v1_roadmap.md, sections 36.1-36.4 and 36.10-36.12.
+All following paths are relative to that explicit root.
+Use the current unpublished local tree. Expected main published baseline:
+2a9eba3748280926c54817bddb0ff557828a28ec; investigate drift without overwriting it.
+
+Read AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+doc/pyxcybsim_licensing_and_distribution.md, doc/LLM_reDesign.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+.github/prompts/module-extend-python.prompt.md,
+.github/prompts/module-create-python.prompt.md,
+.github/prompts/module-review-python.prompt.md, and local roadmap UX1/UX2/R1
+history and native pre-smoke references. Section 36 is current RDX scope;
+earlier implementation handoffs are historical and must not be re-executed.
+
+Verify root, branch, HEAD, tracking/live origin/main, complete tracked/untracked
+status and empty index. Preserve existing UX2/R1 work, expert report, artifacts
+and all user data. Retain complete initial hashes and comparable baseline before
+edits. Do not reset, clean, stash, merge, rebase, stage, commit or push.
+
+Only editable production files:
+gui/pyxcybsim_workbench/widgets/llm_assist.py
+gui/pyxcybsim_workbench/widgets/assistant_rendering.py
+gui/pyxcybsim_workbench/widgets/assistant_transcript.py (proposed new)
+Only editable tests:
+tests/gui/test_workbench_llm_chat.py (proposed new)
+tests/gui/test_workbench_llm_ux1.py
+tests/gui/test_workbench_llm_ux2.py
+tests/gui/test_workbench_llm_workflows.py
+tests/gui/test_workbench_import_smoke.py
+tests/gui/test_workbench_llm_ux1_performance.py (retain historical workload)
+Documentation: corresponding RDX closeout in doc/pyxcybsim_llm_v1_roadmap.md.
+Operational evidence: notes/agent-runs/ under canonical convention.
+All other paths are read-only, especially core/llm/, Workbench services/viewmodels,
+llm_execution_worker.py, assistant_dock.py, main_window.py, theme/source services,
+safe_wheel.py, source_editor.py, specs/generated models, prompts and dependencies.
+
+First present the implementation design: turn/result projection, virtual document
+residency/height/cache/queue limits, original-text copy, palette/DPI rendering,
+existing worker/status evidence and unchanged consent/context interfaces.
+Run the early native transcript feasibility gate in section 36.4 before full
+integration: historical comparable workload plus 1,000 synthetic turns, bounded
+viewport residency, accessibility/copy/selection, resize/input/cancel and memory.
+QListView alone does not establish virtualization. No eager permanent widget per
+turn. If the gate cannot be met in scope, stop with the precise blocker; do not
+switch to WebEngine, broaden dependencies or alter shared APIs unilaterally.
+
+Implement one coherent increment:
+1. Clean empty state and natural user/assistant conversation with one main scroll.
+2. Content-dependent bounded heights, explicit folding and user-respecting scroll.
+3. Full response, original Markdown and per-code-block copy independent of viewport.
+4. Technical diagnostics/workflow candidate evidence outside ordinary prose,
+   preserving same execution identity, Audit payload and validation provenance.
+5. Compact exact-preview remote confirmation with destinations/fallback/scope,
+   default decline and same authorization; compact explicit attachment chips,
+   inspection/removal and advanced ranges with unchanged snapshots/limits/order.
+6. Truthful activity using only existing observable states; no fabricated tokens,
+   thought process or percent; no new polling while idle or provider event API.
+7. Safely typeset the recorded fraction/qquad/units formula, preserve originals,
+   theme/DPI/font identity and Light/Dark contrast; explicit bounded fallbacks.
+8. Preserve dock/float/geometry/focus/safe wheel, cancellation and late rejection.
+
+Reuse WorkbenchAssistance and AssistanceService prepare/authorize/execute,
+immutable preview, StateStore and ConversationWrites. Do not let view eviction
+lose committed revisions, workflow prose or explicit context identity. Preserve
+R1-R4 tests, F1 isolated resource bounds, F2 ordering, F3 selected-history lifetime
+through RAG stages and F4's actual embedding freshness limitations. No implicit
+history submission, cache authorization bypass or deleted-record recreation.
+
+Use the exact RDX-1 env/focal/shared/import/performance commands in section 36.10
+through om_env and tools/agent/. Add new focal tests before running their paths.
+Use fake providers, temporary state and saved fixtures; no real provider calls.
+Run Ruff on changed Python through run_monitored.py; check_notes_lifecycle.py;
+git diff --check; complete final hashes/comparison and protected-file/index/status
+verification. Record exact child exits/logs, QPA, skipped cases and failures.
+Measure native and offscreen separately; preserve original workload and R5.
+Do not claim input latency from resize event-drain timing or significance from
+two observations. Do not weaken security assertions to accommodate visual changes.
+
+Close with implementation/validation status and independent technical review
+pending, plus native Windows author-smoke checklist. Require author acceptance
+of readability, themes, copy, foreground/focus, attachment/consent and responsiveness.
+Automation does not self-grant human acceptance. Keep §§1-35 and architectural
+history intact. No UX2 COMPLETE/AUTHOR APPROVED or overall redesign acceptance.
+Exclude RDX-2-6, repository exploration, budgets, reasoning-effort transport,
+profile/credential changes, history schema/compaction, streaming, scientific
+execution, WB-QT-TEARDOWN-01 repair, UX3, L7 and Book Phase 10.
+STOP after this single separately authorized increment and its validation.
+No stage, commit, push or automatic next-phase execution.
+```
+
+**Roadmap execution handoff.** Default remains `stop_after_each_phase`, maximum
+one. The first candidate is §36.4 with the prompt above. Automatic continuation
+would require a new explicit author instruction and the canonical executor's
+`auto_continue_until_blocked` mode; it is not enabled or recommended by this
+consolidation. Approval of the roadmap is not implementation approval.
+
+### 36.12 Consolidation closure, integrity and preserved gates
+
+This run is documentation/planning only. Durable RDX design decisions are promoted
+here, not left only in an operational handoff. The expert report is preserved
+unchanged as supplied evidence; no cleanup/move/archive of user files is performed.
+No new book content is proposed; Book Phase 10 stays blocked. Raw inventory,
+incoming diff, static checks and command logs remain explicitly retained under
+`notes/agent-runs/2026-10-14/rdx-consolidation/` and its dated parent directory.
+
+**Validation result: PASS — documentation/static consolidation only.** The sole
+source edit is this appended section 36. The complete incoming roadmap prefix
+(714,969 bytes, §§1–35) remains byte-identical. All 845 inventory paths remain;
+only the roadmap hash changes, with no added/deleted inventory entries. All
+production code, tests, dependencies, specifications, expert report and protected
+artifacts are unchanged. The inventory covers tracked and non-ignored untracked
+files; ignored operational logs are retained separately, not claimed as source.
+
+| Check | Authoritative child exit and evidence |
+|---|---|
+| Lifecycle | 0 / `notes/agent-runs/2026-10-14/rdx_consolidation_lifecycle_192758.log`: policy satisfied. |
+| Initial static/integrity checker | 1 / `notes/agent-runs/2026-10-14/rdx_consolidation_integrity_192724.log`: operational PowerShell 5 JSON-array enumeration mismatch incorrectly flagged all entries; no production defect or source repair. |
+| Corrected static/integrity checker | 0 / `notes/agent-runs/2026-10-14/rdx_consolidation_integrity_corrected_192758.log`: 845 entries, only roadmap changed, complete historical prefix preserved, 39 existing file references and 10 explicitly proposed absent paths distinguished; interface declarations, 12 sequential subsection headings, fences and phase gates checked. |
+| Whitespace and Git gates | `git diff --check` child 0 inside the integrity log; empty staging index; main/HEAD/tracking/live remote unchanged. Existing CRLF-to-LF advisory is retained, not a whitespace failure. |
+| Final closure recheck | Same static/integrity and lifecycle commands repeated after this closeout text; authoritative exits/log paths are retained in `notes/agent-runs/2026-10-14/rdx-consolidation/validation-catalog.json`. `after.json` and `comparison.json` identify the final bytes, protected hashes and unchanged inventory. |
+
+Exact validation commands (final labels distinguish the closure recheck):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx_consolidation_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx_consolidation_integrity --hard-timeout 120 -- powershell -NoProfile -File notes/agent-runs/2026-10-14/rdx-consolidation/verify.ps1
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx_consolidation_integrity_corrected --hard-timeout 120 -- powershell -NoProfile -File notes/agent-runs/2026-10-14/rdx-consolidation/verify.ps1
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx_consolidation_integrity_final --hard-timeout 120 -- powershell -NoProfile -File notes/agent-runs/2026-10-14/rdx-consolidation/verify.ps1
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx_consolidation_lifecycle_final --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+```
+
+The saved verifier records individual Git argv/output/exits in `git-commands.json`:
+`git rev-parse --show-toplevel`, `git branch --show-current`, `git rev-parse HEAD`,
+`git rev-parse origin/main`, `git ls-remote origin refs/heads/main`,
+`git diff --cached --name-only`, `git status --short`,
+`git status --short --untracked-files=all`,
+`git ls-files --cached --others --exclude-standard`, `git diff --check`.
+All final checks must pass; no source/runtime claims derive from the wrapper
+shell's status when the monitored child reports a different exit.
+
+The complete baseline manifest is `before.json` (SHA-256
+`748E939C1559FF224F4A1DA931BB3DC0A7199BFE7C9F02606E2E314086E3A0D3`);
+the final manifest hash is retained in `comparison.json`, avoiding a self-referential
+roadmap hash. Protected `artifacts/Doc1.txt` remains
+`D2C7A436B9575772EC3511482B284FF19A4BB10446CD7604C1EEB2EC808BBD70`;
+`artifacts/Doc2.txt` remains
+`1416E8E55C4AC7E19EBA6B375999273DAF6761B06D9168493F975B2BAC846E50`.
+The report hash remains as recorded in §36.1. Initial/final status files and the
+incoming tracked diff are retained beside the manifests; final Git status has
+the same eight modified and six untracked file paths as the initial inventory.
+
+No GUI tests, provider calls, scientific runtimes, notebooks, packaging or native
+smoke were executed by this task. Historical evidence was read, not reclassified
+as new execution. Ruff is inapplicable because no Python source was changed.
+All RDX implementation validation in §36.10 remains future work. The proposal is
+ready for author review, with the explicit decisions in §36.10 still outstanding.
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — IN PROGRESS
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED / PUBLISHED
+L6-UX2/R1 — TECHNICALLY VALIDATED / USABILITY ACCEPTANCE WITHHELD
+L6-UX2 NATIVE WINDOWS AUTHOR SMOKE — COMPLETED (AUTHOR-REPORTED)
+L6-UX2 — NOT AUTHOR APPROVED
+RDX ROADMAP — CONSOLIDATED PROPOSAL / IMPLEMENTATION NOT AUTHORIZED
+RDX-1 — PROPOSED / NOT AUTHORIZED / NOT STARTED
+RDX-2 — PROPOSED / NOT AUTHORIZED / NOT STARTED
+RDX-3 — PROPOSED / NOT AUTHORIZED / NOT STARTED
+RDX-4 — PROPOSED / NOT AUTHORIZED / NOT STARTED
+RDX-5 — PROPOSED / NOT AUTHORIZED / NOT STARTED
+RDX-6 — CONDITIONAL PROPOSAL / NOT AUTHORIZED / NOT STARTED
+RDX OVERALL ACCEPTANCE — NOT SATISFIED / SEPARATE AUTHOR REVIEW REQUIRED
+PUBLICATION — NOT AUTHORIZED
+WB-QT-TEARDOWN-01 — OPEN / DEFERRED
+CLOSEOUT-EVIDENCE-01 — OBSERVATION
+F1–F3 — RETAINED UX2 CONTRACTS
+F4 — DOCUMENTED EMBEDDING FRESHNESS LIMITATION
+R5 — PERFORMANCE OBSERVATION / RDX-1 NATIVE QUALIFICATION REQUIRED
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+**STOP after consolidation.** Next action is author review of this proposal and
+a separate decision on RDX-1 implementation. No implementation, downstream phase,
+publication or acceptance gate is executed by this document update.
+
+
+### 36.13 RDX-1 implementation closeout — independent technical review pending
+
+**Authorization and scope (2026-10-14).** The author accepted §36 as the planning
+baseline and separately authorized §36.11 for RDX-1 only, with the mandatory early
+native feasibility gate and provisional response/resize guardrails. This explicit
+instruction supersedes the historical NOT AUTHORIZED condition for RDX-1 in
+§§36.4/36.11/36.12; it grants neither product acceptance nor publication. Those
+sections and all incoming UX1/UX2/R1 history remain preserved verbatim. Execution
+mode remains `stop_after_each_phase`, `MAX_PHASES_PER_RUN = 1`.
+
+**Technical status: RDX-1 — IMPLEMENTED AND VALIDATED / INDEPENDENT TECHNICAL
+REVIEW PENDING.** This is implementation-agent evidence, not independent review
+PASS or author usability acceptance. No subsequent product increment was executed.
+
+#### Implementation and ownership
+
+The production changes are confined to
+`gui/pyxcybsim_workbench/widgets/assistant_transcript.py` (new),
+`gui/pyxcybsim_workbench/widgets/assistant_rendering.py` and
+`gui/pyxcybsim_workbench/widgets/llm_assist.py`.
+
+| Boundary | Implemented behavior and retained contract |
+|---|---|
+| Conversation projection | `TranscriptTurn` is an immutable presentation value; `TurnModel`/`create_transcript` project existing user/assistant text through `QAbstractListModel` and `QAbstractScrollArea`. Empty state, variable-height messages, one primary scrollbar, selection, keyboard paging, original Markdown/response/code copying and a new-response affordance replace technical cards in ordinary Chat. It is not a new persisted conversation or execution model. |
+| Bounded presentation | At most 24 reusable row widgets/documents, 24 rendered-value LRU entries and one active rendering job. Only viewport plus margin is measured; historical rows retain scalar height estimates. Exceptional messages have explicit visual pages of at most 4,000 characters/50 source lines, with complete originals available to copy. Copy menus capture originals before their event loop and contain at most 35 actions; a numbered selector reaches further code blocks. Visual folding does not change context selection, StateStore retention or provider payloads. |
+| Rendering | `RenderedAnswer`, `typeset`, `render_answer` and the closed document/resource policy are reused. Fixed `quad`/`qquad` spacing is allowed; genuine mathematical raster output remains isolated from notebook parser state. Actual text-surface palette, font, logical DPI and device scale enter render identity. Cancellation, clear, hide and theme changes reject late jobs; the owned QTextDocument is reused with previous resources released. Fallbacks distinguish unsupported syntax, parse failure, limits, timeout, unavailable child and child-process failure, retaining notation. |
+| Resource policy | Existing 512 MiB child-process limit, 15-second deadline, expression/complexity/dimension limits and pre-raster allocation checks remain. Each render value has a 256 KiB decoded-image ceiling; resident documents and cached values are separately capped at 24. Encoded child output is also bounded. Original strings and scalar metadata scale with the conversation; heavyweight Qt documents do not. No WebEngine, dependency or renderer authority was introduced. |
+| Audit and workflows | Existing immutable preview, exact serialized payload, provider/result provenance, workflow candidates/diffs/findings/validation and freshness records remain available under Details/settings → Review/Audit. Retained execution cards remain bounded to 60 and create text editors only on explicit expansion. Ordinary Chat shows parsed workflow answer prose, never execution stages or candidate payloads. |
+| Context and remote consent | Normal Attach selects the existing whole-file inert snapshot when eligible; explicit ranges remain in Settings. Compact filename/count, scope/range inspection, removal and actual-text inspection reuse existing context services. Remote confirmation lists actual destinations/fallback, selected context/history and cache/history retention, defaults to No and exposes the same exact reviewed payload in Details. History-saving presentation is captured during background preparation; it is not a new privacy or consent authority. Shared authorization, freshness and stage checks still decide execution. |
+| Activity and lifecycle | Labels use existing prepare/local/authorized-stage and renderer activity; elapsed time updates only during active work. No claimed token progress or model thoughts. Inactive execution polling remains zero. Existing docking, floating, geometry, safe-wheel, single-panel ownership, worker cancellation and ConversationWrites receipts/CAS/deletion protection are unchanged. |
+
+No changes were made to `core/llm/`, Workbench services/viewmodels, execution
+worker, dock/main-window/theme/source services, scientific/declarative sources,
+notebooks, dependencies or configuration. Scientific semantics and Standard/
+Advanced source authority remain unchanged. No source modification or execution
+is granted by displaying or copying model output.
+
+New focal tests are in `tests/gui/test_workbench_llm_chat.py`. Changes to
+`tests/gui/test_workbench_llm_ux1.py` and
+`tests/gui/test_workbench_llm_workflows.py` explicitly open Audit where technical
+evidence used to appear in Chat; existing freshness/security assertions remain.
+`tests/gui/test_workbench_llm_ux2.py` expects the now-specific unavailable-renderer
+diagnostic while retaining its notation/no-image checks.
+`tests/gui/test_workbench_import_smoke.py` includes the new lazy-import module.
+`tests/gui/test_workbench_llm_ux1_performance.py` preserves the historical scenario,
+adds raw/environment fields and a separate visible-transcript scenario.
+
+#### Blocking early gate and native performance evidence
+
+The early gate was completed **before full panel integration**. Its implementation
+design, numeric residency limits and decision are retained in
+`notes/agent-runs/2026-10-14/rdx1/early-gate-report.txt`. Native child runs
+`pytest_sandbox_tests_gui_test_workbench_llm_chat.py_200028.log` and `_200048.log`
+each passed three gate tests with child exit 0 and actual QPA `windows` after
+correcting an owned-document lifetime defect. Earlier attempts are retained below.
+This establishes bounded Qt residency through measurement, not through the choice
+of a model/view class alone.
+
+Final native evidence uses Windows 11 build 26300, Python 3.12.13, PySide6 6.11.2,
+logical DPI 96 and device pixel ratio 1.25. The existing native test plugin creates
+and verifies the Windows QApplication before shared fixtures; QSettings, project
+files and StateLocations are temporary. Real provider and scientific execution
+are absent. Final native log:
+`notes/agent-runs/2026-10-14/pytest_sandbox_tests_gui_test_workbench_llm_chat.py_tests_gui_test_workbench_llm_ux1_performance.py_202119.log`.
+
+| Native workload | Incoming UX2/R1 baseline | RDX-1 observations |
+|---|---|---|
+| Historical 60-card construction | 203.85 / 193.83 / 194.35 ms | 68.64 / 68.99 / 70.55 ms |
+| Docked cards resize p95 | 43.84 / 37.91 / 39.83 ms | 34.56 / 31.85 / 27.33 ms |
+| Floating cards resize p95 | 51.66 / 46.37 / 48.90 ms | 32.85 / 33.16 / 35.85 ms |
+| Floating active resize p95 | 43.86 / 50.29 / 49.18 ms | 32.49 / 35.02 / 30.38 ms |
+| Retained editors/widgets, historical workload | 69 / 1,661 | 9 / 1,316; technical cards are now collapsed in Audit |
+| Inactive execution ticks over one second | 0 | 0 in hidden, idle and retained-card cases |
+| 1,000-turn virtual transcript, final native run | New scenario, not a historical speedup comparison | 7 resident documents, 77 widgets, 11 cached values; append 31.78 ms; resize p95 24.68 ms; keyboard dispatch/event-drain p95 7.75 ms; process working set 142,397,440 → 148,889,600 bytes |
+| Additional visible 60-turn transcript, final native run | Same repeated source text, separately measured projection | Docked/floating resize p95 30.41 / 32.88 ms; keyboard 4.83 / 3.85 ms; cancellation 1.49 / 0.96 ms; 4 resident documents, 47 widgets, 3 cached values |
+
+The historical workload retains its exact loops, data and 80 move/resize samples.
+Its old printed label says “8050-char sections”; the actual unchanged expression
+is 350 repetitions of a 24-character line, i.e. 8,400 characters per section.
+The new transcript scenario joins eight such sections with seven separators
+(67,207 original characters per turn) and explicitly pages their presentation.
+It supplements, rather than substitutes for, the historical card scenario.
+The final visible-transcript process working set was 491,732,992 → 497,115,136
+bytes; that process had already run other GUI tests, so this is not standalone
+transcript memory. Its cold show was 88.94 ms and append/layout 107.52 ms.
+
+Pre-edit native logs are `_195208`, `_195253` and `_200156` under the historical
+performance log prefix; post-edit repeats are `_201411`, `_201538` and the final
+combined log above. The `_200156` baseline adds measurement fields only, before
+integration. Earlier pre-smoke observations in §36.10 remain valid historical
+measurements and are not replaced by today's slower baseline. All raw samples,
+QPA/style/viewport/widget/memory records are retained in the source logs and
+`notes/agent-runs/2026-10-14/rdx1/performance.json`.
+
+Measured native p95 guardrails (<50 ms resize, <100 ms keyboard/cancel) passed.
+No sustained material regression was observed in these comparable samples.
+This does **not** demonstrate statistical significance, physical input latency,
+perceptual responsiveness or final usability acceptance. Offscreen evidence is
+recorded separately; current native evidence covers this machine/DPI only.
+
+Native captures under
+`notes/agent-runs/2026-10-14/pytest-temp/pytest-ssa_mfua/` include empty Chat,
+Light/Dark answer/formula, standalone math and compact remote confirmation.
+Screenshots from prior passing iterations are retained as well. Image inspection
+caught an actual Dark contrast defect; final tests assert foreground/background
+contrast and light formula color in Dark. Foreground interaction, multi-monitor
+DPI transitions and physical responsiveness still require author-led smoke.
+
+#### Validation commands, results and failure classification
+
+Commands ran from the verified repository root through `om_env` and canonical
+wrappers. The authoritative child exit is taken from saved logs, not the outer
+PowerShell/Conda tool result. Exact generated pytest argv, timestamps, exits,
+deselections and summaries are cataloged in
+`notes/agent-runs/2026-10-14/rdx1/validation-catalog.json`.
+
+| Validation | Result and retained evidence (dated parent `notes/agent-runs/2026-10-14/`) |
+|---|---|
+| Environment/import origin | Child 0, `rdx1_environment_202020.log`; om_env and this checkout. |
+| Final focal/UX1/UX2/execution/workflow/theme GUI suite | 186 passed, child 0; `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workben_202957.log`. Offscreen Qt, fake providers; includes R1–R4, F1–F3 and privacy/authorization negative controls. |
+| Shared history/assistance/contracts/context/RAG | 348 passed, child 0; `pytest_sandbox_tests_test_llm_history.py_tests_test_llm_assistance.py_tests_test_llm_contracts.py_tests_test_l_201209.log`. Read-only shared sources/tests. |
+| Lazy import | 1 passed, 31 deselected, child 0; `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_202020.log`. |
+| Native follow-up after copy-menu hardening | 11 passed, child 0, `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_202917.log`. Final isolated copy-menu recheck: 1 passed, 10 deselected, child 0, `_203039.log`. |
+| Final native focal plus both performance workloads | 12 passed, child 0, actual Windows QPA; final native log above. |
+| Canonical offscreen performance | 2 passed, child 0; `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_202214.log`. Both scenarios are separate from native; timings retained in the final catalog/performance JSON. |
+| Ruff | Child 0, `rdx1_ruff_final_203039.log`, all nine changed Python paths. |
+| Documentation lifecycle, Git whitespace and integrity | Canonical lifecycle and `rdx1/verify.py` closure commands below; final logs/catalog and comparison JSON are the authority. |
+
+Exact final command forms:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_environment --hard-timeout 120 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_theme_service.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/test_llm_assistance.py tests/test_llm_contracts.py tests/test_llm_context.py tests/test_llm_rag.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --timeout 120 -- -- -k test_gui_shell_modules_import_without_constructing_qapplication
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux1_performance.py --timeout 180 -- -- -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_ruff_final --hard-timeout 120 -- python -m ruff check gui/pyxcybsim_workbench/widgets/llm_assist.py gui/pyxcybsim_workbench/widgets/assistant_rendering.py gui/pyxcybsim_workbench/widgets/assistant_transcript.py tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_import_smoke.py tests/gui/test_workbench_llm_ux1_performance.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_lifecycle_final --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_integrity_final --hard-timeout 120 -- python notes/agent-runs/2026-10-14/rdx1/verify.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_catalog_final --hard-timeout 120 -- python notes/agent-runs/2026-10-14/rdx1/catalog.py
+git diff --check
+```
+
+The historical §36.10 import node-ID command was rejected before pytest because
+`run_tests.py --paths` requires filesystem paths. The equivalent file plus exact
+`-k` selector above passes; 31 other import-module tests were intentionally
+deselected. One initial native invocation also missed the second `--` separator
+needed through this Conda/PowerShell route. These were command-shape errors, not
+production regressions. Pre-child errors and corrections are retained in
+`notes/agent-runs/2026-10-14/rdx1/pre-wrapper-errors.txt`.
+
+Candidate failures were repaired without weakening existing security assertions:
+`_195638` child 1 exposed duplicate document deletion; `_195655` child 1 exposed
+missing keyboard selection; `_195926` asserted three passes but exited
+3221226356 (Windows heap corruption), so it is **not** a passing run. Reusing the
+owned closed document fixed the lifetime path; repeated subsequent native child
+processes exit 0. `_200805` child 1 exposed a row missing the busy single renderer;
+pending visible rows now retry after completion. Native captures exposed Dark
+palette propagation; colors now derive from the polished Workbench text surface.
+`_201706` child 1 was a new-test timing error comparing consent payload after
+decline had deliberately cleared the preview; comparison now occurs at consent,
+with decline/no-call assertions intact. `_201834` child 1 detected a local QSS
+override preventing palette inheritance; that override was removed. Ruff's
+initial child 1 findings (page cursor initialization, Qt default argument,
+unused loop variable and import ordering) were corrected in authorized files.
+These candidate defects are distinct from the deferred source-editor teardown.
+
+The added copy-menu regression initially hung because a class monkeypatch did
+not intercept the real native QMenu event loop: `_202543` and `_202742` ended
+with watchdog child exit 124 (180/30 seconds). The saved faulthandler trace
+identified the menu wait. The test now drives and closes the actual menu with
+a queued Qt action while recycling its row; original Markdown and block 64
+remain correct. Native/offscreen reruns pass. Ruff subsequently identified
+two test callback loop bindings; explicit captures fixed them, and the final
+isolated regression and Ruff both exit 0. No security assertion was removed.
+
+No real-provider, installed/portable-product, scientific runtime, notebook or
+packaging validation was run or claimed. Automated native tests do not fulfill
+author human acceptance. No new book material is proposed; operational logs,
+captures, manifests and debugging attempts are explicitly retained as evidence.
+
+#### Integrity, remaining gates and review handoff
+
+Initial main, HEAD, tracking and live origin/main all matched
+`2a9eba3748280926c54817bddb0ff557828a28ec`, with an empty index. The complete
+incoming inventory contained 845 tracked/non-ignored untracked files and matched
+the consolidation closeout. Complete `rdx1/before.json` and `rdx1/after.json`,
+`comparison.json`, `incoming.diff`, `git-commands.json` and before/after status
+files are retained. The final inventory contains 847 paths: two added files,
+eight changed incoming files, zero deletions and 837 byte-identical incoming
+files. The full incoming roadmap prefix, including §§1–35 and §36 planning,
+is byte-identical; this closeout is appended. Ignored operational logs are
+retained separately and are not represented as versioned source evidence.
+
+Protected `artifacts/Doc1.txt` remains
+`D2C7A436B9575772EC3511482B284FF19A4BB10446CD7604C1EEB2EC808BBD70`;
+`artifacts/Doc2.txt` remains
+`1416E8E55C4AC7E19EBA6B375999273DAF6761B06D9168493F975B2BAC846E50`;
+`doc/LLM_reDesign.md` remains
+`D9D017DEC4635BA4E7F8674C42DD3EC673BBE184201E1DFE279AEA9C7528B2AE`.
+All incoming UX2/R1 core/service/viewmodel and shared-test changes remain intact.
+Final status has nine modified tracked files and eight untracked paths, including
+the preserved report/artifacts and prior UX2 additions. Nothing is staged,
+committed, pushed, published, reset or cleaned.
+
+Limitations: visual pages may split unsupported/exceptional markup, with raw text
+and complete copy retained; matrices/aligned/full LaTeX remain outside the bounded
+renderer. Native screen-reader behavior and physical multi-DPI/foreground/focus
+perception need author smoke. RDX-1 does not solve repository awareness, budgets,
+provider effort, profile administration, semantic history or streaming.
+WB-QT-TEARDOWN-01 remains OPEN / DEFERRED; CLOSEOUT-EVIDENCE-01 remains OBSERVATION
+(complete current manifests retained, missing historical evidence not invented).
+F1 renderer isolation, F2 context ordering and F3 RAG/history lifetime are retained;
+F4 remains the documented embedding-freshness interface limitation. R5 remains
+an observational performance watchpoint, including native resize perception.
+
+**Next action: independent technical review, then author-led native smoke and
+explicit acceptance; publication requires separate authorization.** The following
+review handoff is saved for the author to submit, not executed by this agent:
+
+```text
+Review RDX-1 independently; do not implement RDX-2 or edit application/tests.
+ROADMAP_EXECUTION_MODE = stop_after_each_phase; MAX_PHASES_PER_RUN = 1.
+Use the current unpublished main checkout and canonical roadmap §36.13, preserving
+all incoming UX2/R1 work. Published baseline remains
+2a9eba3748280926c54817bddb0ff557828a28ec. Read AGENTS.md, copilot-instructions,
+guia_operativa_agentes_pyxcybsim, documentation_lifecycle and
+.github/prompts/module-review-python.prompt.md; read §36.1-36.4/36.10-36.13 and
+doc/LLM_reDesign.md. Verify Git/index and complete rdx1 manifests first.
+Read-only review scope: the three widget modules and six tests listed in §36.13,
+plus shared LLM/Workbench interfaces and UX1/UX2/R1 tests for contract verification.
+Evidence output may use canonical notes; do not stage, commit, push or modify user
+data. Inspect document ownership after the recorded heap-corruption correction,
+bounded viewport/cache/job residency, paging/selection/copy/scroll anchoring,
+late cancellation/theme rejection, mathematical limits and Dark contrast.
+Inspect exact consent/fallback/retention and attachment snapshots, RAG stage
+lifetime, ConversationWrites receipts/CAS/deletion, workflow prose and Audit access.
+Use §36.13's corrected canonical commands for any necessary focal reproduction,
+fake providers and isolated state. Distinguish native/offscreen and old/new
+performance scenarios; assess sustained regressions, not just absolute thresholds.
+Report findings by severity with evidence and precise paths; do not grant author
+acceptance, product/distribution readiness or publication. STOP after review.
+```
+
+Author native smoke should cover empty/local conversation, long folded messages,
+selection and complete copy, Light/Dark formulas/links/code, attachment inspect/
+remove and remote default decline/Details, active cancel, docking/floating/reopen,
+keyboard focus, sustained scrolling/resize and the actual monitor/DPI setup.
+No paid provider call is authorized by that checklist.
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — IN PROGRESS
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED / PUBLISHED
+L6-UX2/R1 — TECHNICALLY VALIDATED / USABILITY ACCEPTANCE WITHHELD
+L6-UX2 — NOT AUTHOR APPROVED
+RDX PLANNING BASELINE §36 — ACCEPTED BY AUTHOR
+RDX-1 — IMPLEMENTED AND VALIDATED / INDEPENDENT TECHNICAL REVIEW PENDING
+RDX-2–6 — NOT AUTHORIZED / NOT STARTED
+RDX OVERALL ACCEPTANCE — NOT SATISFIED
+PUBLICATION — NOT AUTHORIZED
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+**STOP after RDX-1.** Independent review and author smoke/acceptance remain separate
+gates. No automatic continuation or publication is authorized.
+
+
+### 36.14 RDX-1-R1 focal correction — independent focal rereview pending
+
+**Authority (2026-10-14).** The independent RDX-1 verdict was **FAIL — RDX-1
+IMPLEMENTATION REQUIRES CORRECTION**: RDX-REV-01 MAJOR, RDX-REV-02 MINOR and
+RDX-REV-03 MINOR. The author separately authorized this single bounded corrective
+increment. `ROADMAP_EXECUTION_MODE = stop_after_each_phase` and
+`MAX_PHASES_PER_RUN = 1` remain binding. §36.13 records the earlier implementation
+candidate and its evidence; its review-pending status is historical, superseded
+by that FAIL and the present correction. Accepted architectural history is intact.
+
+**RDX-1-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL REREVIEW PENDING.**
+This is an implementation-agent closeout, not an independent PASS or author
+acceptance. Only the three reported findings were corrected. No subsequent
+redesign, UX3, L7, publication or Book Phase 10 work was authorized or performed.
+
+#### Review provenance, initial reconciliation and root causes
+
+Root, `main`, HEAD, tracking `origin/main` and live remote `refs/heads/main` were
+verified against `2a9eba3748280926c54817bddb0ff557828a28ec`; the index was empty.
+The complete incoming 847-file inventory matched the reviewed RDX-1 manifest,
+SHA-256 `AE6A76422EEDDFF48839F9841292336E615FD5042D3D328014E1A761264CE764`.
+Nine tracked modifications and eight untracked paths were preserved, including
+the unpublished UX2/R1 implementation, expert report and two user artifacts.
+
+The complete independent report was retrieved read-only from the existing Codex
+chat **Review L6-UX2 architecture**, thread
+`01a13587-c7e4-7021-9c72-a94bba6fe76a`, latest RDX-1 final review. A provenance-labeled
+copy is retained at `notes/agent-runs/2026-10-14/rdx1-r1/review-report.md`. It was
+not assumed to be an existing repository report. The original independent
+`rdx1-independent/test_review_probes.py` and historical logs remain unmodified.
+
+Before code edits, those probes reproduced the literal Python corruption,
+the exact **354-pixel** bottom gap (`3196 / 3550`), and **two** render calls with
+activity `[true, false, true]`. The complete reproduction is child exit 1,
+`pytest_sandbox_notes_agent-runs_2026-10-14_rdx1-independent_test_review_probes.py_210517.log`.
+An earlier run `_210500` stopped at the first defect under the wrapper's default
+maxfail=1; the second explicitly used maxfail=3 to collect all three. These are
+confirmed production defects, not environment failures.
+
+| Finding / disposition | Cause and smallest corrective behavior |
+|---|---|
+| **RDX-REV-01 — RESOLVED** | `copy_turn` and `Row.copy_menu` call `response_text` on retained originals. Previously it removed fences, then globally stripped headings, emphasis and backticks from their contents. The correction parses fences before prose and indexes matching inline-code delimiters; literal bodies never pass through prose substitutions. Mathematical spans reuse the existing `_math_spans` scanner. `code_blocks` shares the fence boundaries, including CRLF, longer backtick fences, tilde fences and up to three leading spaces. Operators, comments, indentation, Unicode, backslashes and literal backticks remain intact. Original Markdown copy remains exact; code copy returns only the exact body; readable-response copy removes supported presentation markup from prose. |
+| **RDX-REV-02 — RESOLVED** | `relayout` unconditionally cleared `_follow` after every height/range adjustment. It now preserves intent; `scroll_changed` distinguishes navigation from guarded programmatic range/anchor changes. Appending uses that intent rather than inferring it from a transient scroll maximum. Delayed rendering, resize, theme and DPI identity changes preserve following or the earlier reading anchor. New responses show the existing indicator only for a reader away from the end; End/indicator restores following. |
+| **RDX-REV-03 — RESOLVED** | `collect_render` scheduled layout after cancellation; `Row.bind` then treated the same uncached content as an ordinary render miss. Explicit `cancel_render` now pauses scheduling for the current presentation identity and emits inactive once. The single job slot stays owned until the worker acknowledges completion; the timer then stops and cancelled output never enters the cache. Layout, scrolling and eviction cannot undo the pause. New content, clear/replacement, changed theme/DPI or deliberate `retry_render` can resume presentation. Hide invalidates late work without turning a visibility event into a permanent explicit pause. No provider execution/cancellation contract changed. |
+
+Parsing remains bounded: normal plain-response conversion uses the existing
+`MAX_TEXT = 200000` limit, and prose substitutions are limited to lines no longer
+than `PAGE_CHARS = 4000`. Oversized responses/lines, indented code, escaped or
+unmatched mathematical syntax and incomplete fences preserve source notation
+instead of guessing or truncating. List markers and table separators remain
+readable text. This is a conservative supported-subset conversion, not a new
+general Markdown parser. It constructs no Qt document and performs no fetching,
+typesetting, source execution or mutation. Complete originals stay in `TurnModel`;
+no second response authority is introduced.
+
+The render pause stores one style-identity value, not an unbounded set of cancelled
+rows. `cancel_render(*, pause=True)` retains a conservative default for the
+existing panel Cancel call. `retry_render()` is a presentation-only explicit
+method; no new GUI control, provider operation or worker coordinator was added.
+The existing panel integration required no source change.
+
+#### Changed files, tests and retained boundaries
+
+Exactly three incoming files changed:
+
+1. `gui/pyxcybsim_workbench/widgets/assistant_transcript.py` — copy conversion,
+   follow intent and render-pause lifecycle.
+2. `tests/gui/test_workbench_llm_chat.py` — 16 additional parameterized regression
+   cases; existing assertions and workloads retained.
+3. `doc/pyxcybsim_llm_v1_roadmap.md` — this appended correction/handoff only.
+
+Operational snapshots, scripts, report copy, manifests and catalogs live under
+`notes/agent-runs/2026-10-14/rdx1-r1/` and remain operational evidence. Inspected
+read-only context includes `assistant_rendering.py`, `llm_assist.py`, the existing
+execution/workflow/UX1/UX2/performance/import tests, the expert report, canonical
+instructions/prompts and previous closeout/review evidence. No shared service,
+StateStore, viewmodel, transport, profile, RAG, dependency, packaging, scientific
+or declarative source was modified; `source_editor.py` remains untouched.
+
+New regressions assert actual clipboard contents for the exact reported Python,
+adjacent/nested prose and code, inline metacharacters, multiple fences, Unicode,
+math source, CRLF, indentation/comments and malformed/oversized fallback. Full
+copy works with folded pages and evicted rows. Event-controlled rendering tests
+cover following and deliberate PageUp reading, subsequent appends, repeated
+resize/layout, theme and simulated DPI identity changes, actual scrollbar
+positions and indicator transitions. Cancel tests verify one initial call,
+immediate `[true, false]`, no equivalent retry, no remaining job/timer after
+acknowledgement, no stale cache/display, and valid retry/content/theme/DPI/clear
+triggers. A real Assistant-panel Cancel followed by Qt object destruction leaves
+the late worker unable to restart rendering or contact a provider.
+
+The unchanged reviewer probes now pass **4/4** on native Windows, including the
+three original failures and full-range 1,000-turn scrolling/residency probe:
+`pytest_sandbox_notes_agent-runs_2026-10-14_rdx1-independent_test_review_probes.py_210909.log`,
+child 0. This is reproduction by the implementation agent, not independent
+rereview. Bounded model/view residency (24 row documents/widgets, 24 render-cache
+entries, one worker), lazy eviction, process-isolated mathematics, exact originals,
+theme-aware rendering, safe fallback and late-result rejection remain intact.
+
+Shared immutable preview, consent/fallback disclosure, authorization before cache,
+explicit history selection, default-off persistence, ConversationWrites receipts,
+CAS/deletion protection, workflow prose and staged RAG remain unchanged. The
+compatibility suite retains security assertions, source authority, single-panel
+ownership, Audit, docking/floating and cancellation behavior.
+
+#### Validation and failure classification
+
+All commands use `om_env` and canonical wrappers from the repository root. Saved
+child `EXIT_CODE` is authoritative; an outer shell exit alone is not a PASS.
+The complete per-run argv, exits, summaries/deselections and log hashes are in
+`notes/agent-runs/2026-10-14/rdx1-r1/validation-catalog.json`. Log names below are
+relative to `notes/agent-runs/2026-10-14/`.
+
+| Final check | Evidence |
+|---|---|
+| GUI focal/UX1/UX2/execution/workflows/theme compatibility | **202 passed**, child 0; `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_tests_gui_test_workbench_llm_ux1.py_tests_gui_test_workben_211337.log`; offscreen, fake providers, isolated state. Earlier 200-case run `_211030` also passed before the final DPI and malformed-math cases. |
+| Native focal transcript/clipboard/math/cancel/Qt destruction | **27 passed**, child 0; `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_211545.log`; actual QPA `windows`, explicit scale 1.25. Earlier native 26-case `_211157` also child 0. |
+| Shared history, assistance and contracts | **261 passed**, child 0; `pytest_sandbox_tests_test_llm_history.py_tests_test_llm_assistance.py_tests_test_llm_contracts.py_211207.log`. |
+| Original reviewer probes | **4 passed**, child 0; `_210909` under the independent-probe prefix above. |
+| Native equivalent workload commands, before / corrective | **3 passed**, child 0 each; `_210524` / `_211448` under `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_tests_gui_test_workbench_llm_ux1_performance.py_`. 10 / 26 intentionally deselected respectively. Intermediate scale-1.0 run `_211243` passed 3, deselected 25, and is retained separately. |
+| Import origin / lazy imports | Environment child 0, `rdx1_r1_environment_211040.log`; lazy import **1 passed, 31 deselected**, child 0, `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_211347.log`. |
+| Ruff, both changed Python paths | Child 0, `rdx1_r1_ruff_final_211615.log`. |
+| Documentation lifecycle, Markdown/reference checks, whitespace, final Git/index/integrity | Canonical commands below, saved `rdx1_r1_lifecycle_final_*`, `rdx1_r1_integrity_final_*` and final catalog. All must return child 0 for this status. |
+
+The first added-copy run `_210823` exposed CRLF code-fence recognition; shared
+fence parsing corrected it. `_210846` passed 13 new cases but its new Assistant
+test waited without driving Qt layout, before a render had started. The test now
+sizes the panel, selects Chat and drains events until the controlled renderer
+starts, with guaranteed teardown. This was a new-test synchronization failure,
+not evidence of a provider or Qt lifecycle defect. Ruff `_210952` found import
+formatting and a helper parameter shadowing the imported `qt` fixture; both were
+corrected. No security test was weakened. A read-only PowerShell summary query
+also encountered absent `dpr` on a feasibility record; the saved Python catalog
+handles each record schema and preserves raw samples. No application change was
+made for that reporting error.
+
+Historical RDX-1 heap-corruption exit **3221226356**, timeout exits **124** and
+superseded assertion failures remain preserved in §36.13 and their original logs.
+The corrective native child processes exited 0; no new recurring destruction,
+use-after-free, worker-lifetime or watchdog failure was observed. This does not
+close the unrelated historical source-editor teardown debt.
+
+Exact final command forms (PowerShell; `-- --` passes pytest options through Conda):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_r1_before --hard-timeout 120 -- python notes/agent-runs/2026-10-14/rdx1-r1/inventory.py before
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_r1_environment --hard-timeout 120 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_theme_service.py --timeout 300
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/test_llm_assistance.py tests/test_llm_contracts.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths notes/agent-runs/2026-10-14/rdx1-independent/test_review_probes.py --timeout 120 -- -- -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --timeout 120 -- -- -k test_gui_shell_modules_import_without_constructing_qapplication
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_r1_ruff_final --hard-timeout 120 -- python -m ruff check gui/pyxcybsim_workbench/widgets/assistant_transcript.py tests/gui/test_workbench_llm_chat.py
+```
+
+The pre-edit performance command below ran without `QT_SCALE_FACTOR`; recorded
+native DPR was 1.25. Each final native command ran in a separate shell with this
+process-local setting; no environment/configuration file was changed:
+
+```powershell
+$env:QT_SCALE_FACTOR='1.25'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux1_performance.py --timeout 180 -- -- -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin -k 'feasibility or performance'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py --timeout 180 -- -- -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+```
+
+Closure commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_r1_lifecycle_final --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_r1_integrity_final --hard-timeout 120 -- python notes/agent-runs/2026-10-14/rdx1-r1/inventory.py after
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx1_r1_catalog_final --hard-timeout 120 -- python notes/agent-runs/2026-10-14/rdx1-r1/catalog.py
+git diff --check
+git diff --cached --name-only
+git status --short --untracked-files=all
+```
+
+#### Performance and evidence limits
+
+The unchanged workloads ran with fake providers/temporary state on Windows 11
+build 26300, Python 3.12.13, Qt 6.11.2, actual QPA `windows`, logical DPI 96.
+The compared records use Light, Segoe UI (9pt standalone, 10pt integrated), DPR
+1.25. `_211243` instead observed DPR 1.0 and is **not** a matched comparison.
+`_211448` explicitly set scale 1.25; this does not establish identical physical
+monitor/compositor conditions. No statistical improvement or equivalence is claimed.
+
+| Native measurement | Final RDX-1 §36.13 | Immediate incoming `_210524` | Corrective `_211448` |
+|---|---:|---:|---:|
+| 1,000-turn resize median / p95, 80 samples | 22.88 / 24.68 ms | 22.84 / 24.93 ms | 19.52 / 21.98 ms |
+| 1,000-turn keyboard event-drain median / p95, 80 samples | 6.70 / 7.75 ms | 6.81 / 8.26 ms | 6.62 / 7.27 ms |
+| Integrated docked resize median / p95, 80 samples | 27.13 / 30.41 ms | 27.63 / 31.38 ms | 14.70 / 17.26 ms |
+| Integrated floating resize median / p95, 80 samples | 27.94 / 32.88 ms | 28.22 / 36.03 ms | 17.01 / 19.61 ms |
+| Integrated docked/floating cancellation p95, 20 samples each | 1.49 / 0.96 ms | 2.90 / 0.95 ms | 1.52 / 1.03 ms |
+| Historical 60-card construction | 70.55 ms | 68.50 ms | 71.93 ms |
+| Historical docked/floating card resize p95, 80 samples each | 27.33 / 35.85 ms | 31.75 / 33.81 ms | 15.40 / 17.25 ms |
+
+Standalone viewport was 708×810; 7 documents/77 widgets, cache 11 incoming and
+12 corrective, below the unchanged 24-entry bound. Working set was
+141,070,336→150,118,400 bytes incoming and 140,726,272→150,847,488 corrective.
+Integrated residency stayed 4 documents/47 widgets/3 cache entries. Its process
+working set was 452,091,904→458,686,464 incoming and 454,885,376→461,012,992
+corrective; those processes also ran other workloads, so these are not isolated
+transcript memory costs. Cold show/append were 86.14/104.63 ms incoming and
+86.97/107.69 ms corrective. All raw samples, counts, ranges, medians and p95 are
+retained in `rdx1-r1/performance.json` and the original child logs.
+
+The integrated floating viewport matched at 492×422. Docked viewport was 376×432
+incoming and 376×458 corrective; docking/status layout and environmental variation
+limit direct attribution of those timing differences. Historical and integrated
+loops/text remain unchanged, including 60×67,207-character transcript originals.
+No lower timing is claimed as an optimization or as proof of physical input
+latency. No sustained material regression was demonstrated in these samples;
+the provisional <50 ms resize and <100 ms keyboard/cancel guards passed. R5 remains
+an observation and physical resize responsiveness remains for author smoke.
+Inactive execution polling remained **zero**, with 9 retained Audit editors and
+1,316 widgets in the historical card workload. There is no GUI performance redesign.
+
+Offscreen compatibility and automated native Windows evidence are separate from
+human usability acceptance. Simulated DPI-key invalidation tests do not qualify
+physical multi-monitor transitions. No real/paid-provider call, notebook,
+scientific simulation, external runtime, packaged/installed-product or D1/D2
+qualification was run. No full L0–L6 suite or independent review was repeated.
+
+#### Integrity, limitations and next handoff
+
+`rdx1-r1/before.json` and `after.json` retain complete 847-file inventories.
+`comparison-after.json` records three changed incoming files, **844 unchanged**,
+zero additions/deletions, an empty index and final hashes. The entire incoming
+roadmap byte prefix is unchanged, including §§1–34, UX1 acceptance, UX2/R1
+architecture and RDX-1 evidence. `incoming.diff`, initial target snapshots,
+`git-before.json`, `git-after.json` and before/after status retain provenance.
+Final Git inventory remains nine tracked modifications and eight untracked paths;
+the transcript and focal tests were already untracked incoming files. No staging,
+commit, push, publication, reset, cleanup or unrelated user-data change occurred.
+
+Protected hashes remain:
+
+| Path | SHA-256 |
+|---|---|
+| `artifacts/Doc1.txt` | `D2C7A436B9575772EC3511482B284FF19A4BB10446CD7604C1EEB2EC808BBD70` |
+| `artifacts/Doc2.txt` | `1416E8E55C4AC7E19EBA6B375999273DAF6761B06D9168493F975B2BAC846E50` |
+| `doc/LLM_reDesign.md` | `D9D017DEC4635BA4E7F8674C42DD3EC673BBE184201E1DFE279AEA9C7528B2AE` |
+
+Remaining limitations: conservative Markdown-copy fallback may preserve unsupported
+presentation markers; visual pages remain bounded and may split exceptional markup.
+The renderer pause concerns presentation only and promises no server-side transport
+cancellation. Existing rendering grammar/limits and author accessibility/physical
+monitor assessment remain unchanged. WB-QT-TEARDOWN-01 stays OPEN / DEFERRED;
+CLOSEOUT-EVIDENCE-01 stays OBSERVATION; F1–F3 remain preserved; F4 stays the
+documented embedding-freshness limitation; R5 stays the performance watchpoint.
+Raw corrective/historical evidence is explicitly retained under notes; no new
+book material or documentation migration is proposed.
+
+**Next gates:** independent focal rereview of RDX-REV-01–03 and affected regression
+boundaries, author-led native Windows smoke, explicit author acceptance, then
+separately authorized publication. The following handoff is saved, not executed:
+
+```text
+Independently rereview RDX-1-R1 only, read-only source/tests/roadmap.
+ROADMAP_EXECUTION_MODE = stop_after_each_phase; MAX_PHASES_PER_RUN = 1.
+Use the current unpublished main candidate and canonical roadmap §36.14.
+Read AGENTS.md, copilot-instructions, guia_operativa_agentes_pyxcybsim,
+documentation_lifecycle and module-review-python.prompt.md. Verify the 847-file
+rdx1-r1 before/after manifests, empty index and protected artifacts first.
+Review assistant_transcript.py and test_workbench_llm_chat.py against the original
+RDX-1 probes and saved independent report. Verify code/inline/math copy fidelity
+through actual clipboard, folded/evicted data, bottom-follow versus deliberate
+reading across delayed height/layout changes, and render cancellation pause,
+legitimate triggers, single-job ownership, late-result rejection and destruction.
+Inspect unchanged llm_assist/assistant_rendering integration and privacy/Audit/
+history/cancellation regression evidence. Use canonical wrappers, fake providers,
+isolated state and actual QPA records. Distinguish DPR/viewport differences and
+event-drain observations from physical responsiveness. Do not erase prior heap
+corruption/timeouts or close unrelated teardown debt. Report findings and a focal
+verdict; do not implement, grant author acceptance, publish or start another phase.
+STOP after independent focal rereview.
+```
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — IN PROGRESS
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED / PUBLISHED
+L6-UX2/R1 — TECHNICALLY VALIDATED / USABILITY ACCEPTANCE WITHHELD
+L6-UX2 — NOT AUTHOR APPROVED
+RDX-1 INDEPENDENT REVIEW OF PRE-CORRECTION CANDIDATE — FAIL
+RDX-1-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL REREVIEW PENDING
+RDX-1 — NOT AUTHOR APPROVED
+RDX-2–6 — NOT AUTHORIZED / NOT STARTED
+RDX OVERALL ACCEPTANCE — NOT SATISFIED
+PUBLICATION — NOT AUTHORIZED
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+**STOP after RDX-1-R1.** No independent rereview or author smoke was performed by
+this corrective implementation task; no next increment is authorized.
+
+### 36.15 RDX-1-R2 — reliable delivery and recoverable interaction (2026-10-15)
+
+**RDX-1-R2 — PARTIAL VALIDATION / IMPLEMENTATION FINISHED / INDEPENDENT FOCAL REVIEW PENDING.**
+This is the main implementation agent's bounded correction, not independent
+review or author acceptance. The author reported the subsequent R1 rereview as
+PASS WITH FINDINGS — READY FOR AUTHOR NATIVE SMOKE, then withheld usability
+acceptance after intermediate interactive smoke. The investigation and supplied
+rereview evidence are retained under `notes/agent-runs/2026-10-15/rdx1-smoke/`.
+The strict all-checks-green closeout condition is not claimed: all focal/shared
+functional checks and the complete native GUI suite at DPR 1.25 pass, but full
+Ruff still reports 15 inherited findings and the additional DPR 1.5625 geometry
+run has five baseline-reproduced failures. No new R2 functional defect remains
+demonstrated by these tests. Those inherited findings require explicit disposition
+before using the unconditional IMPLEMENTED AND VALIDATED classification; they
+do not authorize broader lint, geometry or teardown maintenance in this increment.
+The exact cause of the author's original missing-answer episode remains unknown;
+the investigation demonstrated an empty-result defect and independently reproduced
+composer/Audit usability failures. Profile switching was not demonstrated to
+discard valid nonempty answers.
+
+The author's explicit R2 authorization supersedes only the authorization condition
+of `rdx1-smoke/rdx1-r2-proposed-prompt.md`. It expressly includes bounded generation
+validation in `core/llm/client.py`. A subsequent explicit author reply permits
+one additional test adaptation: cancel before replacing the draft in
+`test_workbench_llm_workflows.py::test_u10_late_workflow_result_is_detached[replacement]`.
+Its cancellation and late-result assertions remain intact. No other phase,
+publication, dependency or shared architectural expansion is authorized.
+
+Incoming `main`, HEAD, origin/main and live remote were verified at
+`2a9eba3748280926c54817bddb0ff557828a28ec`, with an empty index. The complete
+847-file incoming inventory matches the investigation's final inventory; nine
+tracked modifications and eight untracked paths were preserved. Evidence root
+for this correction is `notes/agent-runs/2026-10-15/rdx1-r2/` (abbreviated R2 below).
+`before.json`, `initial/`, `incoming.diff` and `status-before.json` preserve the
+actual unpublished candidate, not an older published approximation.
+
+#### Causes, implementation and incident disposition
+
+| Incident / boundary | Cause and bounded correction | Disposition |
+|---|---|---|
+| INCIDENT-01, shared generation | The client validated response type but accepted empty/whitespace text. Fresh responses now fail with typed `empty_generation_response` before publication/cache success. Historical empty hits fail with `empty_cached_generation_response` after current authorization and freshness/deadline checkpoints, including hits with invalid metadata. They remain terminal failures: no cache miss, deletion, migration, retry, fallback or provider call. Valid nonempty text is unchanged. Embeddings retain their existing contract. | Demonstrated defect resolved; real-session causality remains inconclusive. |
+| INCIDENT-01, conversational delivery | Worker completion and presentation previously lacked an enforced connection to authoritative history identity. The accepted request now retains its active input snapshot and user turn identity; worker commitment uses that identity. `present_answer()` requires exactly one matching assistant request/turn with identical usable prose. Transcript append is idempotent by retained turn ID and rejects conflicting reuse. Formatting/projection errors leave recoverable Audit text and an explicit normal-view error instead of silent COMPLETED. | Resolved within tested fake-provider delivery paths. |
+| INCIDENT-02, profiles / Audit | Generic invalidation cleared Last result details, making the previous outcome hard to recover. It now invalidates current preparation/consent without deleting the previous result; deliberate conversation clearing still clears it. Existing result formatting retains request, actual route and provenance. Switching profiles grants no consent or history submission. | Audit loss resolved; switching is not established as the original missing-answer cause. |
+| INCIDENT-03, composer | The active request read the live editor, so clearing it invalidated execution. Dispatch now consumes the accepted question with blocked editor signals, freezes the active question across RAG stages and leaves the editor for the next unsent draft. Preparation/consent rejection keeps the draft; cancelled/failed accepted requests expose explicit draft recovery that refuses to overwrite another draft. Concurrent Send remains blocked. | Resolved. |
+| INCIDENT-04, rejected context | Rejection could be lost among technical controls. A persistent normal-view notice distinguishes attachment omission, existing input-budget rejection, missing source, missing workflow target, provider failure and delivery failure. Rejected attachments block Send until resolved or explicitly dismissed. Rejected preparations do not create accepted chat turns. | RDX-1 diagnostics resolved; no adaptive budget or repository discovery implemented. |
+| INCIDENT-05, consent | Normal remote Send previously opened a modal. STRICT inline confirmation now discloses operation, effective routes/endpoints/models and fallback, selected-context count, historical selection, local retention and provider-policy uncertainty, with deliberate exact-payload access. Decline is initially focused; accept is never default. Enter in the composer, Escape, hide/close, stale callbacks and repeated ordinary Send cannot authorize it. Acceptance rechecks the same prepared object and uses the existing authorization chain. Every remote RAG stage still asks separately. | Presentation correction resolved; BALANCED/FLUID grants remain unimplemented and separately gated. |
+| INCIDENT-06, borders | A tentative local style interfered with theme regression tests and was removed. | Optional refinement omitted; no global/theme/renderer change. |
+
+The delivery invariant is: an accepted logical request has a captured question,
+conversation and turn identity, independent of Qt row residency. Terminal generation
+success requires usable authoritative prose, one corresponding assistant turn and
+an idempotent, recoverable transcript projection. A projection failure is visibly
+classified as delivery failure with the answer retained in Last result details.
+RAG evidence-stage completion does not claim conversational answer completion.
+Explicit cancellation/invalidation detaches late work; it cannot present a stale
+answer or recreate deleted history. New draft edits alone are not cancellation.
+
+#### Exact modification boundary
+
+Relative to the incoming unpublished candidate, only these nine files changed:
+
+- `core/llm/client.py`: generation-result and historical empty-hit rejection only.
+- `gui/pyxcybsim_workbench/widgets/llm_assist.py`: active request/draft separation,
+  stable user ID, delivery check/recovery, retained Audit, inline consent and notices.
+- `gui/pyxcybsim_workbench/widgets/assistant_transcript.py`: logical ID lookup,
+  idempotent append/conflict detection and clearing that lookup with the model.
+- `tests/test_llm_client.py`: empty/whitespace fresh/cache/corrupt-metadata cases,
+  authorization-before-lookup, zero unexpected calls and exact valid-text retention.
+- `tests/gui/test_workbench_llm_chat.py`: seven complete delivery scenarios through
+  local/cloud-like fake routes, profile switch, long/math content, delayed render,
+  upward reading and floating; inline-consent adaptation.
+- `tests/gui/test_workbench_llm_ux2.py`: identity, duplicate projection, Audit recovery,
+  next draft, explicit restore, rejected inputs, inline decline/Enter/Escape/close/
+  stale events and separately authorized local/remote RAG stages.
+- `tests/gui/test_workbench_llm_execution.py`: consume-and-retype for a second request;
+  explicit cancellation before replacement in cancellation tests, preserving assertions.
+- `tests/gui/test_workbench_llm_workflows.py`: the separately authorized single
+  `ui.cancel()` insertion before replacement; no other R2 modification.
+- This roadmap: append this correction/validation/handoff; preserve all incoming bytes.
+
+No StateStore schema, ConversationWrites receipt/CAS, provider adapter, profile,
+service/viewmodel, RAG, worker, renderer, dependency, scientific or declarative
+source changed in R2. Default-off persistence, explicit history context, F1 isolated
+math and bounds, F2 order/deduplication, F3 staged selection lifetime, F4 actual
+embedding freshness limits, current authorization before cache, Standard/Advanced
+ownership and UX1 single Assistant lifecycle remain authoritative.
+
+#### Validation and reproducibility
+
+All execution used `om_env` and canonical wrappers. Log filenames below are under
+`notes/agent-runs/2026-10-15/`; R2 `validation-catalog.json` retains every exact child
+command, exit, duration, deselection, log path and SHA-256, including failed attempts.
+Counts below describe separate runs and must not be summed as unique coverage.
+
+| Evidence | Authoritative result / log |
+|---|---|
+| Environment/import origin | Required failures 0, child 0; `rdx_r2_env_final_121215.log`. |
+| Shared client/cache/assistance/providers/contracts/history | 399 passed, child 0; `pytest_sandbox_tests_test_llm_client.py_tests_test_llm_cache.py_tests_test_llm_assistance.py_tests_test_llm_pr_121112.log`. |
+| Full GUI compatibility, offscreen | 217 passed, child 0; `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_tests_gui_test_workbench_llm_ux2.py_tests_gui_test_workben_121013.log`. Subsequent final R2 UX2 focal rerun: 25 passed / 38 deselected, child 0, `pytest_sandbox_tests_gui_test_workbench_llm_ux2.py_121925.log`. |
+| Full GUI compatibility, actual native Windows | 219 passed, no deselections, child 0; `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_tests_gui_test_workbench_llm_ux2.py_tests_gui_test_workben_121620.log`; QT_SCALE_FACTOR=1, effective native DPR 1.25. Includes final Enter/close cases, cancellation, persistence receipts, renderer bounds/copy and workflow fidelity. |
+| Seven full delivery reproductions, native Windows | 7 passed / 27 deselected, child 0; `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_120554.log`. |
+| Full canonical import-smoke file | 32 passed, child 0; `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_121237.log`. Existing destroyed-QObject callback traces remain visible; no claim of clean unrelated teardown. This broad prescribed file also launches its existing temporary synthetic notebook/kernel fixture (`value = 3`, `print(value)`); no user notebook or scientific campaign was run. |
+| Ruff on all eight changed Python files | Full raw diagnostics compared with incoming sources under identical path/config; no new findings, final monitored comparison child 0. Raw Ruff remains nonzero for unchanged incoming client/test-client debt: 9+6 diagnostics, not a claim that all files are lint-clean. `lint-comparison.json` retains unsuppressed diagnostics, commands and exits; no new ignore rules. |
+| Documentation, whitespace, complete integrity and index | Canonical lifecycle, `git diff --check`, empty-index and 847-file comparison recorded by final monitored logs and R2 `integrity-result.json` / `status-after.json`. |
+
+Canonical runtime commands executed from the repository root:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx_r2_env_final --hard-timeout 90 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_client.py tests/test_llm_cache.py tests/test_llm_assistance.py tests/test_llm_providers.py tests/test_llm_contracts.py tests/test_llm_history.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_ux1.py --timeout 300 -- -- --maxfail=5
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --timeout 300
+$env:QT_SCALE_FACTOR='1'
+$env:PYTHONDONTWRITEBYTECODE='1'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_ux1.py --timeout 300 -- -- -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin --maxfail=5
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx_r2_lint_final --hard-timeout 120 -- python notes/agent-runs/2026-10-15/rdx1-r2/lint_baseline.py
+```
+
+Failure history is retained rather than rewritten as PASS. The initial focal run
+had 25 passes/one failure due to a new test omitting isolated StateLocations; the
+fixed isolated run passed 26 cases. The first GUI run had 202 passes/three failures:
+two from the discarded optional border style, one from the old replacement-as-
+cancellation assumption, corrected only after explicit author permission. Initial
+Ruff attempts returned 1 on existing debt; unrelated autoformat fixes were reverted.
+
+The initial integrity harness returned 1 because it incorrectly required empty
+Git stderr: `git diff --check` itself returned 0 with a CRLF-normalization warning.
+The final harness records stderr and checks the authoritative exit/stdout, verifies
+every final file against its fresh manifest and preserves the incoming roadmap
+bytes. This is an operational assertion correction, not a source-integrity failure.
+
+The isolation mistake created two new synthetic cache files in the default user
+cache directory at 11:53:03. Their creation timestamps, single known synthetic key,
+payload and SHA-256 were verified before removing only those test-owned files;
+forensic copies and `owned-fixture-residue/recovery.json` are retained. The first
+recovery command hit Windows file locking (child 1); explicitly closing its own
+SQLite connection allowed verified recovery (child 0). No pre-existing user record,
+profile, credential or conversation was removed. Empty parent directories were
+retained. Final integrity checks verify the test-created cache files remain absent.
+This rollback of test artifacts is not product cache-deletion/migration behavior.
+
+At forced effective DPR 1.5625, the expanded native suite reported five geometry
+failures (208 passed before maxfail). A read-only A/B diagnostic substituted the
+SHA-verified incoming widget factory for the same five existing tests: all five
+failed identically (440 vs 392 dock width; 669 vs 700 height on a 1229×691 logical
+screen). Logs `_121215.log` and `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_121522.log`
+preserve this limitation. No geometry source/test assertion was weakened. The full
+native suite at effective DPR 1.25 passed all 219 tests. This does not qualify all
+physical monitor/DPI combinations or close the pre-existing geometry limitation.
+
+#### Native performance and remaining limits
+
+Unchanged workloads were run sequentially with Qt 6.11.2, Windows QPA, logical
+96 DPI, light theme and retained raw samples in R2 `performance.json` and
+`performance-summary.json`. Each resize/keyboard series has 80 samples; integrated
+cancel has 20. The 1,000-turn transcript retains seven documents/77 widgets; the
+60-turn integrated workload retains 67,207 original characters per turn. Cache,
+text, math/process and residency limits were not relaxed.
+
+At effective DPR 1.5625, original pre-edit versus R2 logs ending `_114500.log` /
+`_121821.log` used the same 708×675 transcript viewport. Resize median/p95 were
+28.30/33.56 → 28.45/33.12 ms; keyboard p95 7.58 → 7.84 ms; cache residency 11→11.
+Integrated docked/floating resize p95 was 16.94/27.75 → 17.34/28.72 ms, with unchanged
+344×458 / 492×422 viewports and 3 documents/37 row widgets/3 cached values.
+
+A second sequential A/B pair at effective DPR 1.25 reloaded only SHA-verified
+incoming UI factories in an isolated test process (no working-tree replacement),
+then ran the current candidate normally. Logs end `_122119.log` / `_122227.log`:
+
+| Same-workload measurement | Incoming R1 | R2 |
+|---|---:|---:|
+| 1,000-turn resize p95, viewport 708×810 | 24.67 ms | 26.84 ms |
+| 1,000-turn keyboard p95 | 8.10 ms | 9.00 ms |
+| Integrated docked resize median / p95, viewport 376×432 | 27.99 / 32.47 ms | 27.66 / 31.35 ms |
+| Integrated floating resize median / p95, viewport 492×422 | 27.70 / 30.12 ms | 27.26 / 32.01 ms |
+| Integrated docked / floating keyboard p95 | 4.82 / 4.02 ms | 4.75 / 4.05 ms |
+| Integrated docked / floating cancel p95 | 1.84 / 1.01 ms | 2.16 / 1.09 ms |
+| Historical cards construction | 69.36 ms | 68.30 ms |
+| Historical floating-active resize median / p95 | 27.85 / 34.80 ms | 27.62 / 35.02 ms |
+
+This pair retained 7 documents/77 widgets/12 cached values for 1,000 turns and
+4 documents/47 widgets/3 cache entries integrated. Integrated cold show/append:
+94.39/102.97 → 93.17/103.47 ms. Process working set for 1,000 turns was
+141,082,624→150,478,848 incoming and 143,626,240→152,981,504 corrective bytes;
+integrated 457,322,496→463,970,304 and 458,002,432→464,379,904 bytes respectively.
+These are process observations, not isolated renderer allocation costs. Inline
+controls add eight fixed widgets to the historical whole-window count
+(1,316→1,324), not one per retained turn; retained Audit editors remain nine.
+Inactive execution polling remains zero in every inactive workload.
+
+The historical R1 closeout at DPR 1.25 recorded integrated resize p95 17.26/19.61 ms
+and 1,000-turn p95 21.98 ms. Today's incoming baseline itself varies substantially
+from those historical timings; the new paired runs do not establish a sustained
+R2-specific material regression. The first R2 floating-active p95 increase at DPR
+1.5625 (19.74→26.65 ms) is retained, not discarded; the additional pair checks that
+watchpoint. Provisional resize <50 ms and keyboard/cancel <100 ms guards pass, but
+do not alone establish usability or statistical improvement. Event dispatch/drain
+is not physical input latency. R5 remains OBSERVATION; native author perception
+and cross-monitor behavior remain separate acceptance evidence.
+
+All four performance runs passed three selected cases (pre-edit 26 deselected,
+later 33); each child exit was 0. Their exact command was the native command below,
+with QT_SCALE_FACTOR=1.25 for the first pair and 1 for the second. Only the second
+incoming run additionally loads `-p notes.agent-runs.2026-10-15.rdx1-r2.incoming_performance_plugin`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux1_performance.py --timeout 180 -- -- -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin -k 'feasibility or performance'
+```
+
+#### Integrity, deferred debt and independent focal handoff
+
+Complete before/after manifests contain the same 847 paths: nine bounded changes,
+838 unchanged, no source additions/deletions. The entire incoming roadmap prefix
+is preserved, including §§1–34, approved architecture and previous failed/successful
+evidence. `status-after.json` records 12 tracked modifications/eight untracked paths,
+an empty index and unchanged published references. Protected hashes are unchanged
+from §36.14 (Doc1, Doc2 and expert report). R2 `integrity-result.json` records the
+hashes, final manifest digest, exact Git commands and scope assertions. Operational
+scripts/logs/snapshots are explicitly retained as evidence under R2; no new book
+material or canonical documentation authority is introduced.
+
+The two independent R1 MINOR residuals remain deferred: mathematical plain-text
+copy edge cases involving backticks inside math, and absent manual GUI render
+resumption after explicit pause. WB-QT-TEARDOWN-01 remains OPEN / DEFERRED;
+CLOSEOUT-EVIDENCE-01 remains OBSERVATION; F4 remains the embedding freshness
+interface limitation; R5 remains the performance watchpoint. No new recurring
+Assistant destruction/worker failure was observed in the successful focal/native
+runs; broad import-smoke logs still expose the unrelated source-editor callback
+debt. Earlier heap-corruption/timeout evidence remains preserved, not invalidated.
+
+No real/paid LLM provider, provider qualification, scientific simulation, external
+scientific runtime, installed D1/D2 qualification or packaging build was run.
+BALANCED/FLUID permission grants, RDX-2 capabilities/budgets, RDX-3 repository
+discovery, RDX-4 profile management and RDX-5 semantic history remain excluded.
+No staging, commit, push or publication occurred.
+
+The following handoff is prepared, not executed:
+
+```text
+Independently review RDX-1-R2 only. Read-only source/tests/roadmap.
+ROADMAP_EXECUTION_MODE = stop_after_each_phase; MAX_PHASES_PER_RUN = 1.
+Use main's unpublished candidate, canonical instructions and roadmap §36.15.
+Verify R2 before/after 847-file manifests, empty index, protected hashes and exact
+scope first. Inspect client fresh-empty and historical-empty-hit rejection:
+authorization before lookup, terminal sanitized failure, zero retry/fallback/cache
+mutation/new remote call, unchanged valid text and cancellation/deadline semantics.
+Trace accepted request/conversation/turn identity through worker commitment,
+idempotent transcript projection, delayed rendering, scrolling and recoverable
+Audit failure. Verify next draft isolation/recovery, staged RAG question/history
+lifetime, profile switching, explicit cancellation and late/deleted-history guards.
+Review STRICT inline consent and current exact-preview authorization for each
+stage, default decline, Enter/Escape/close/hide/stale callbacks and rejected context.
+Use canonical wrappers, isolated fake providers and native/offscreen evidence;
+do not mutate user state or make real provider calls. Inspect all failed logs,
+fixture-isolation recovery, inherited Ruff diagnostics and DPI geometry A/B evidence.
+Preserve security assertions and classify performance variability without claiming
+physical latency or author usability acceptance. The workflow replacement test
+has a separately authorized one-line explicit-cancel adaptation.
+Report focal findings/verdict only; do not implement, stage, publish or start a phase.
+STOP. Author native smoke, explicit acceptance and publication are separate gates.
+```
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+L6-UX CAMPAIGN — IN PROGRESS
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED / PUBLISHED
+L6-UX2/R1 — TECHNICALLY VALIDATED / USABILITY ACCEPTANCE WITHHELD
+L6-UX2 — NOT AUTHOR APPROVED
+RDX-1-R1 REREVIEW — PASS WITH FINDINGS / AUTHOR SMOKE ACCEPTANCE WITHHELD
+RDX-1-R2 — PARTIAL VALIDATION / IMPLEMENTATION FINISHED / INDEPENDENT FOCAL REVIEW PENDING
+RDX-1 — NOT AUTHOR APPROVED
+RDX-2–6 — NOT AUTHORIZED / NOT STARTED
+RDX OVERALL ACCEPTANCE — NOT SATISFIED
+PUBLICATION — NOT AUTHORIZED
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+```
+
+**STOP after RDX-1-R2.** Independent focal review, author-led native usability
+smoke, explicit final acceptance and separately authorized publication remain pending.
+
+### 36.16 RDX-1-R3 — secondary navigation and usable history (2026-10-15)
+
+**RDX-1-R3 — IMPLEMENTATION FINISHED / PARTIAL VALIDATION.**
+The unconditional IMPLEMENTED AND VALIDATED status is withheld pending disposition
+of the native input-test limitation described below. The author subsequently
+authorized the minimal legacy workflow-test adaptation; it now passes together
+with all workflow and secondary-page cases. No author approval or
+independent-review PASS is claimed.
+The author accepted the focal secondary-view analysis and explicitly authorized
+one bounded RDX-1-R3 increment. The author reports the R2 independent rereview as
+PASS WITH FINDINGS — READY FOR AUTHOR NATIVE SMOKE; the earlier R2 agent closeout
+and inherited lint/geometry evidence above remain historical records unchanged.
+
+R3 retains exactly one active conversation. **RDX-5 must explicitly deliver
+multiple simultaneous in-memory conversations**, with bounded session memory,
+per-conversation drafts, switching, cancellation, late-result routing, discard
+and application/dock lifecycle semantics. Unsaved conversation switching is not
+simulated in R3 and persistence remains off by default. This is a requirement
+for future RDX-5 design/authorization, not authorization to implement RDX-5.
+
+The authorized contract is titled secondary History, Settings, Context and Audit
+pages with Back to Conversation, single controller and retained transcript;
+composer visible only in Conversation; no navigation-triggered cancellation or
+consent invalidation; answer notification without forced page switching;
+truthful persistent-history scope/status/pagination; explicit protection before
+discarding unsaved turns/drafts; existing state/offline tools under diagnostics.
+Shared services, DTOs, StateStore, worker, renderer/transcript, dock/main-window,
+scientific sources and dependencies remain read-only. No new provider, storage,
+profile, authorization or execution authority is permitted.
+
+Editable production scope is only `widgets/llm_assist.py` under the Workbench.
+Tests are the new `test_workbench_llm_secondary_views.py`, directly affected
+chat/UX2 expectations, and an additive UX1 performance scenario. This section
+records the implementation evidence; operational complete manifests/logs stay
+under the dated agent-run convention. Preserve §§1–36.15 byte-for-byte.
+
+Execution mode remains stop_after_each_phase, maximum one increment. After R3,
+independent technical review, focal native author smoke and explicit acceptance
+remain required. No stage, commit, push, publication or subsequent increment.
+
+#### Implementation and boundaries
+
+`gui/pyxcybsim_workbench/widgets/llm_assist.py` retains the existing hidden-tab
+page infrastructure, one ExecutionWidget, the same transcript and the same
+ConversationWrites. No shared API or state schema changes. History, Settings,
+Context and Audit have a title, purpose and Back action; Alt+Left returns to
+Conversation. State management and the static offline bundle are under Diagnostic
+tools. Profile/model controls remain available in Conversation and Settings.
+Scientific Standard/Advanced permissions remain distinct from diagnostic presentation.
+
+The composer and attachment bar are hidden on secondary pages without destroying
+their objects or changing the active request. Cancel and pending STRICT consent
+remain accessible globally. `present_answer` still checks request/turn identity,
+appends once to the authoritative projection and exposes a response notification
+instead of forcing a page switch. The transcript itself, its anchor/follow policy,
+render isolation, caches and cancellation are unchanged.
+
+Local operations use the existing worker only when there is no job, prepared
+request, pending consent, active request or intermediate RAG stage. Direct calls
+are guarded as well as UI actions. No delayed automatic retry or second worker
+coordinator is introduced. Inspecting pages does not invalidate authorization;
+intentional edits retain the established invalidation contracts. Exact preview
+access selects its actual Audit subview, while local Context inspection has its
+own read-only document. It shows selected text/ranges, source ownership and
+history/RAG categories; RAG contents/sizes/omissions still belong to explicit
+staged preparation, not hidden embedding work in the Context page.
+
+History refreshes on safe entry, distinguishes unqueried/empty/error states and
+shows the current conversation separately from scoped saved records. Saved rows
+show existing title/date/association rather than UUIDs. Pagination has Previous,
+Next and explicit end/empty-page reporting. No list is presented as an empty
+editor when there are no records. Save/Delete actions explicitly target CURRENT
+conversation, independent of highlighted rows. Privacy settings expose existing
+bounded numeric limits and actual policy status; no raw policy JSON is shown in
+normal History. Storage diagnostics remain accessible through Audit.
+
+New/Open/project association changes ask before abandoning unsaved turns or a
+draft. Cancel is default; Continue without saving is explicit. Save is offered
+only when effective policy permits it, saves turns through existing receipts and
+returns without discarding the draft. The visible project field is an unapplied
+draft; the existing committed field changes only after deliberate confirmation.
+Opening records restores neither selected history nor consent. CAS, deletion,
+default-off persistence, authorization-before-cache and RAG stage boundaries remain
+covered by existing regressions. There is no new in-memory conversation registry.
+
+Changed files relative to the incoming R2 candidate are this roadmap, the single
+production widget, new `tests/gui/test_workbench_llm_secondary_views.py`, and
+additive `tests/gui/test_workbench_llm_ux1_performance.py`. Existing chat/UX2 tests
+required no edits. After the author's supplemental authorization,
+`test_workbench_llm_workflows.py` adds only the single legacy case adaptation
+described below, making five R3 changed files. Its pre-existing modifications are
+preserved. All other incoming source/test/user artifacts remain unchanged.
+
+#### Validation evidence and limitations
+
+Evidence root: `notes/agent-runs/2026-10-15/rdx1-r3/`. Complete `before.json`,
+`initial/`, `incoming.diff`, `after.json`, `status-before.json`, `status-after.json`
+and `integrity-result.json` preserve the actual unpublished candidate and compare
+the permitted delta. `validation-catalog.json` records exact child commands,
+exits, summaries and log hashes; `performance-summary.json` retains measured
+environment, distributions and residency. Runs overlap in coverage and are not
+summed as independent tests. All providers/state are fake/synthetic and isolated.
+
+| Check | Evidence / classification |
+|---|---|
+| Environment | `rdx_r3_env_144553.log`, child 0; om_env and repository import origin. |
+| Incoming comparable native workloads | `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_tests_gui_test_workbench_llm_ux1_performance.py_144617.log`: 3 passed, 33 deselected, child 0. |
+| Shared history/assistance/contracts | `pytest_sandbox_tests_test_llm_history.py_tests_test_llm_assistance.py_tests_test_llm_contracts.py_145506.log`: 261 passed, child 0. |
+| Profile/state regression | `pytest_sandbox_tests_test_llm_profiles.py_150657.log`: child 0. |
+| Import without constructing QApplication | `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_150002.log`: 1 passed, 31 deselected, child 0; no notebook fixture executed. |
+| First broad candidate GUI campaign | Log ending `145443.log`: 234 passed, 3 failed, child 1. Two widget issues (ambiguous Apply label and extra profile margins) corrected; corresponding two cases passed in `145848.log`. Third is the legacy workflow contract mismatch below. |
+| Native regression campaign | Log ending `145935.log`: 207 passed, child 0. Later expanded runs `150821.log` and `150959.log`: 211 passed, 2 native input failures each, child 1. Source/test assertions were not weakened. |
+| High-DPI secondary layout | `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_150900.log`: 2 passed, 22 deselected, child 0; requested QT_SCALE_FACTOR=1.25. This is page visibility/theme evidence, not repaired global geometry or physical multimonitor acceptance. |
+| Expanded offscreen GUI regression | Log ending `151410.log`: 242 passed, 1 deliberately deselected, child 0. The excluded legacy workflow case remains an unresolved validation condition, not a hidden PASS. |
+| Final native focal / performance | Log ending `151555.log`: 28 passed, 33 deselected, child 0. Includes all 24 new secondary cases plus preserved 1,000-turn/60-card/integrated workloads and additive page navigation. |
+| Ruff | New import/zip formatting findings corrected. Final changed-file lint is recorded in the closeout catalog; inherited client/test-client findings remain outside this changed-file scope. |
+
+The initial new delayed-provider fixture omitted route identity: the first focal
+run `145346.log` had 15 passes/one failure. Reusing the existing fake provider fixed
+the fixture; no service or production validation was weakened. A named import
+node supplied as `--paths file::test` was rejected before spawning pytest; the
+canonical wrapper accepts the file with `-- -k` instead. The corrected command
+above completed successfully. All failed evidence remains retained.
+
+The native profile-popup/persona-wheel failures were first suspected to arise
+from overlapping GUI runs. They also recur serially and in isolation. A read-only
+comparison loads the hash-preserved incoming widget under the same tests:
+`pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_151327.log` reproduces the same
+two failures (one passed, 38 deselected, child 1). This demonstrates no R3-specific
+regression from those failures, but does not establish their ultimate OS/focus
+cause or justify claiming every native check passed. The production safe-wheel,
+dock and geometry implementations and the original assertions are unchanged.
+
+The legacy read-only test
+`test_u2_u3_u4_u6_u7_u8_u9_repeated_session_and_no_hidden_history` requires automatic
+navigation from Audit to Conversation after completion and later clicks New
+without confirming discard. Both expectations conflict with explicit R3 product
+requirements. The agent requested authorization to adapt only that case while
+preserving its no-hidden-history, source-integrity and provider-call assertions.
+The author subsequently authorized that minimal adaptation. The case now asserts
+that Audit and its execution-record subview remain selected, explicitly clicks
+Conversation, and supplies Discard to the existing confirmation before New.
+All source, no-hidden-history, provider-call and result-content assertions remain.
+The failing run and explicitly deselected follow-up remain historical evidence.
+Native rerun of the entire workflow file and secondary-page file reports
+**54 passed, zero deselected, child exit 0**, actual Qt platform `windows`, in
+`pytest_sandbox_tests_gui_test_workbench_llm_workflows.py_tests_gui_test_workbench_llm_secondary_views.py_174122.log`.
+`rdx_r3_authorized_test_lint_174133.log` reports changed-test Ruff child exit 0.
+No production change was needed for this validation reconciliation.
+
+Canonical command forms used from the repository root:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_secondary_views.py tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_ux1.py --timeout 300 -- -- -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin --maxfail=3
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/test_llm_assistance.py tests/test_llm_contracts.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_profiles.py --timeout 120
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --timeout 90 -- -- -k gui_shell_modules_import_without_constructing_qapplication
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_ux1_performance.py --timeout 180 -- -- -k 'feasibility or performance' -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx_r3_lint_final --hard-timeout 90 -- python -m ruff check gui/pyxcybsim_workbench/widgets/llm_assist.py tests/gui/test_workbench_llm_secondary_views.py tests/gui/test_workbench_llm_ux1_performance.py
+```
+
+Native commands use QT_SCALE_FACTOR=1 unless explicitly identified otherwise;
+actual platform/DPI evidence is recorded separately from offscreen Qt. Native
+automation is not author usability smoke or D1/D2 installed-product qualification.
+
+Final native performance: Windows QPA, Qt 6.11.2, Python 3.12.13, logical DPI 96,
+DPR 1.25. For 1,000 turns (80 samples, 708×810 viewport), resize p95 is
+25.01 ms incoming / 22.51 ms final; keyboard event-drain p95 7.89 / 7.23 ms,
+with the same seven resident documents, 77 row widgets and 12 cached values.
+The integrated 60-turn transcript retains four documents/47 row widgets/three
+cached values. Dock resize p95 is 29.94 / 14.48 ms and floating 31.43 / 15.73 ms;
+viewport changes from 376×432 to 376×459 docked and 492×422 to 492×423 floating.
+These are equivalent workload definitions but not identical layout areas or a
+statistical/perceptual improvement claim. Retain raw samples and historical runs.
+
+Additive 1,000-turn navigation (80 round trips per dock/floating state) records
+median/p95 12.86/20.89 ms docked and 10.95/19.70 ms floating. After warm-up,
+338 descendant widgets remain constant across the measured repeated switches,
+with six resident documents and six cached values. This whole-panel count is
+not comparable to the standalone transcript's 77 widgets. Memory and window/theme
+metadata are retained in the performance JSON. Execution polling remains stopped
+when idle. R5 remains an observation; no claim about physical keyboard latency.
+
+Remaining debt: WB-QT-TEARDOWN-01 OPEN/DEFERRED; CLOSEOUT-EVIDENCE-01 OBSERVATION;
+F4 embedding-freshness limitation; R5 performance observation; baseline high-DPI
+geometry; matrix rendering and the two prior mathematical-copy/manual-resume
+MINOR findings remain separate. No new dependencies, real provider execution,
+scientific runtime, source modification, notebook execution or packaging.
+
+#### Next checkpoint — gated handoff, not automatic execution
+
+The single legacy test adaptation is authorized, implemented and validated.
+The native input-test limitation still requires disposition; it is not silently
+converted into PASS. This is completion of R3 validation, not a new product
+increment. Preserve the failing incoming/current evidence for independent review.
+
+Subsequent independent technical review must read current instructions, §36.16,
+the complete incoming/final manifests, actual widget/test delta and unsuppressed
+logs. Review page navigation/identity, draft discard, History policy/ownership,
+pending consent/RAG, late results, viewport/focus, and preservation of all shared
+contracts. Reviewers do not implement later phases or grant author acceptance.
+Then the author performs focal native smoke and explicitly accepts or rejects.
+Publication requires separate authorization. **STOP after RDX-1-R3.**
+
+Final closure checks: `rdx_r3_lifecycle_152337.log`,
+`rdx_r3_lint_closeout_152337.log` and `rdx_r3_diff_152337.log` all report
+authoritative child exit 0. Complete integrity comparison reports 847 incoming
+files / 848 final files, initially 844 byte-identical files and four authorized
+R3 changes. After the separately authorized workflow-case adaptation, the final
+inventory has 843 byte-identical files and five authorized changed files.
+The complete incoming roadmap remains a byte-identical
+prefix; previous evidence and protected Doc1/Doc2/expert report are unchanged.
+HEAD, origin/main and live main remain `2a9eba3748280926c54817bddb0ff557828a28ec`;
+the index remains empty. Final manifest/status and operational closeout are
+retained under the evidence root. No staging, commit, push or subsequent phase.
+
+### 36.17 RDX-1-R3-R1 — truthful History saving status (2026-10-16)
+
+**RDX-1-R3-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL REVIEW PENDING.**
+
+The author explicitly authorized the bounded History/Persistence correction and
+the two clarifications concerning saved revisions and temporary availability.
+This supersedes only the NOT AUTHORIZED condition of the investigation's proposed
+prompt. R3's independent review was PASS WITH FINDINGS / ready for native smoke;
+the subsequent author smoke reported H1/H2. Earlier implementation/review evidence
+above remains historical, including the classified native input-harness failures.
+Neither this correction nor automated native validation grants RDX-1/UX2 author
+acceptance, publication or later-phase authorization.
+
+#### Findings and correction
+
+H1 was not evidence of a shared permission-resolution defect. Enabling history
+opts into the scope policy but cannot override USER privacy, PROJECT restrictions
+or the selected profile's retained-payload permission. A full-profile validation
+failure can also prevent resolution before persistence is considered. The GUI
+previously cached eligibility independently of its Settings label, did not refresh
+both at profile/policy boundaries, and treated a local write failure as failed
+answer delivery. The specific restrictor in the author's private session remains
+uninspected; synthetic cases independently exercise every restricting layer.
+
+H2 does not imply missing generation: the author confirmed both answers. History
+lists conversations by title, not individual turns; the initial question can name
+a record containing all four messages. Synthetic disk/GUI roundtrips prove complete
+serialization and restoration, including opt-in after generation. A demonstrated
+GUI defect also left the list unchanged after Save. No StateStore serialization,
+read, revision or profile contract correction was required.
+
+Only `gui/pyxcybsim_workbench/widgets/llm_assist.py` changes production behavior:
+
+- One presentation snapshot feeds History and Settings: opt-in, resolved content
+  permission, known USER/PROJECT/profile blockers, temporary operation restriction
+  and last local-operation result. Full-profile resolution errors are reported as
+  unavailable/invalid configuration, not falsely as a profile persistence denial.
+  Raw policy fields explain blockers only; `StateStore.selected_profile` and the
+  actual locked Save remain authoritative. No permission is widened automatically.
+- Refresh occurs at safe page/profile/project/state-selection boundaries, local
+  operation completion/failure, terminal execution and explicit cancellation.
+  A pending request/consent/RAG stage defers inspection, without replacing its
+  worker or invalidating authorization. There are no periodic state reads or new
+  timers. Existing busy guards remain separate from permission and storage failure.
+- Active counts use `Conversation.turns`; last-committed counts use the existing
+  immutable `ConversationWrites.committed` receipt. A four-turn receipt with six
+  active turns is explicitly unsaved. A non-prefix or mismatched receipt relationship
+  is qualified, never forced into a false saved state. The receipt describes the
+  last confirmed own commit, not continuous verification of externally mutable disk.
+  No new revision tracker or adoption of external revisions is introduced.
+- Saved rows show message count, title/date/association and current marker. Text
+  explains that Open shows all questions/answers in the existing transcript.
+  Successful explicit Save refreshes page 1 through the same local-worker path,
+  preserving a selected record by identity when it remains on that page. The page
+  reset is disclosed. Opening restores neither consent nor selected historical
+  context and does not contact providers.
+- History read/write errors have local diagnostics and retained Audit evidence.
+  They preserve successful answers and unrelated request/context notices. Read
+  recovery clears only its read error; successful Save replaces its storage result.
+  Policy may remain enabled after Save fails. Quota/CAS/storage checks are not
+  represented as permission checks, and no retry, partial save or truncation is added.
+- Local history callbacks are bound to the captured association/profile/conversation;
+  cancellation/worker ownership and commit receipts continue to reject stale delivery.
+
+The only other edited files are `tests/gui/test_workbench_llm_secondary_views.py`
+and this append-only roadmap closeout. Nineteen new parametrized regression cases
+exercise four-turn S1/S2 roundtrips with/without project, enabling after content,
+independent permission blockers, bidirectional profile changes, 4→6 messages before
+and after Save, unknown/invalid profiles, quota/CAS/policy revalidation, storage
+recovery, qualified receipts, active-worker availability and project partitions.
+Existing tests retain their security assertions; two directly affected History
+expectations now check the unified status and read-error recovery.
+
+#### Validation and evidence classes
+
+Evidence root: `notes/agent-runs/2026-10-16/rdx1-r3-r1/`. Its complete manifests,
+incoming diff, byte-preserved editable-file baselines, validation catalog,
+performance comparison and closeout report are retained as operational evidence.
+Exact commands, authoritative child exits, log hashes, failed attempts and
+deselections are recorded in `validation-catalog.json`. Logs below are under
+`notes/agent-runs/2026-10-16/`; all commands use `om_env` and canonical wrappers.
+
+| Check | Result and log |
+|---|---|
+| Initial focal offscreen GUI/UX2 | 100 passed, child 0; log ending `203610.log`. Intermediate candidate, overlapping coverage. |
+| Expanded native focal GUI/UX2 | 106 passed, child 0; log ending `203829.log` (exact filename in catalog). |
+| Final native secondary/UX2/execution/chat | 191 passed, child 0; `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_tests_gui_test_workbench_llm_ux2.py_tests_gui_t_204015.log`. Includes exact consent, current authorization/cache, RAG history lifetime, receipts/CAS, deletion, cancellation/late results, workflow prose, copy/render bounds, dock/float and Light/Dark pages. |
+| Shared History and profiles | 34 passed, child 0; `pytest_sandbox_tests_test_llm_history.py_tests_test_llm_profiles.py_203704.log`. |
+| GUI import without QApplication | 1 passed, 31 deselected, child 0; `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_203846.log`. No notebook execution. |
+| Incoming/final native navigation performance | Each 1 passed, 2 deselected, child 0; performance logs ending `203352.log` / `203932.log`. |
+| Preserved native 60-card/integrated transcript workloads | 2 passed, 1 deselected, child 0; `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_204147.log`. The 1,000-turn feasibility workload also passes in the 191-case run. |
+| Changed-Python Ruff | Final child 0; `history_correction_final_lint_204158.log`. |
+| Environment, lifecycle, diff and integrity | Final monitored logs/catalog retain child exits; all required final checks pass. |
+
+The first expanded native run (`203743.log`) stopped with 14 passes/one new-fixture
+failure: `configure_history` requires a complete limits mapping. Only the synthetic
+fixture was corrected; the real quota check remains exercised. The first Ruff run
+(`203806.log`) found one new import-order issue, corrected in the authorized test.
+Both child-1 logs remain preserved. No production test assertion was weakened.
+Runs overlap and must not be summed as independent test counts.
+
+Canonical commands (native runs additionally use QT_SCALE_FACTOR=1 and the existing
+`notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin`; actual QPA is verified):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_secondary_views.py tests/gui/test_workbench_llm_ux2.py --timeout 240
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_secondary_views.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_chat.py --timeout 300 -- -- -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_history.py tests/test_llm_profiles.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 180 -- -- -k secondary_navigation_performance -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 180 -- -- -k 'not secondary_navigation_performance' -s -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py --timeout 90 -- -- -k gui_shell_modules_import_without_constructing_qapplication
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label history_correction_final_lint --hard-timeout 90 -- python -m ruff check gui/pyxcybsim_workbench/widgets/llm_assist.py tests/gui/test_workbench_llm_secondary_views.py
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+```
+
+Comparable navigation uses Windows QPA, Qt 6.11.2/Python 3.12.13, Light, logical
+DPI 96, actual DPR 1.25, 1,000 turns, 80 round trips in each dock/float mode,
+1320×840 main window, 376×428 / 432×402 transcript viewports. Incoming→final
+median/p95: dock 14.78/23.16→16.19/22.48 ms; float 12.65/21.57→14.84/22.77 ms.
+Medians increased; tails stayed near the incoming values. This bounded run does
+not establish a statistically significant gain or sustained regression. Retain
+R5 as OBSERVATION and require author perceptual evaluation. Descendant widgets
+338→339 correspond to one status label, remain constant during switching;
+resident documents/cache stay 6/6, with zero inactive execution polling.
+Process memory before/after: incoming 411111424/416677888 bytes; final
+409919488/414482432 bytes. Raw samples and resource metadata remain retained.
+The standalone 1,000-turn test retains seven documents, 77 row widgets and 12
+cache entries; its resize p95 23.97 ms and event-drain p95 7.70 ms are additional
+observations, not physical-input latency measurements or an unmatched improvement.
+
+All providers and state were synthetic/isolated. Native automated Qt evidence is
+separate from author usability acceptance and installed D1/D2 qualification.
+No real local/cloud LLM, user conversations/credentials, notebooks, scientific
+runtime or packaging were used. No new recurring lifecycle/destruction failure
+occurred in these checks; this does not close unrelated Qt teardown debt.
+
+#### Integrity, limitations and next review
+
+Complete comparison: 848 incoming/final tracked or nonignored files; exactly the
+three authorized paths changed, 845 byte-identical. The complete incoming roadmap
+is preserved as a byte-identical prefix. Protected Doc1/Doc2/expert report and all
+read-only services, state, profiles, workers, transcript/renderer, scientific and
+dependency files remain unchanged. HEAD/origin/main/live main remain
+`2a9eba3748280926c54817bddb0ff557828a28ec`; index empty, incoming Git path inventory
+preserved (12 tracked modifications, nine untracked candidate files). No staging,
+commit, push or publication. Operational evidence is ignored, not product source.
+
+H1/H2 GUI corrections are implemented and validated; the author's private blocking
+policy remains unknown until inspected by the author through the improved UI.
+One active RAM conversation remains deliberate; multi-conversation RAM/draft
+switching stays RDX-5. Ordinary profile creation remains RDX-4. WB-QT-TEARDOWN-01
+OPEN/DEFERRED, CLOSEOUT-EVIDENCE-01 OBSERVATION, F4 embedding freshness, R5,
+native input-harness/DPR geometry, matrix rendering and mathematical-copy/manual
+render-resume findings retain their prior classifications. No broader correction.
+
+**Next handoff — independent focal review, separately arranged by the author.**
+Read canonical AGENTS/copilot/operational/lifecycle instructions, module-review
+prompt, §36.17, the authorized investigation prompt and retained manifests/logs.
+Compare only the three-file correction against its saved incoming baseline.
+Review effective-policy explanations versus shared authority, safe refresh/busy
+boundaries, local error recovery, four-turn roundtrip, 4→6 committed/active counts,
+external CAS updates and cancelled-receipt qualification, scoped list refresh,
+default-off persistence, no hidden context/egress, worker/cancellation and native
+resource behavior. Reproduce focal tests with fake providers and isolated stores;
+do not change production or grant author acceptance. Report findings and evidence.
+Then author native smoke must verify permitted/blocked saving, late opt-in, clear
+message counts/Open, project/profile changes, narrow Light/Dark dock/float and
+active-generation navigation. Explicit final acceptance and publication remain
+separate gates. **STOP after RDX-1-R3-R1; no RDX-2–6, UX3, L7 or Book Phase 10.**
+
+
+### 36.18 RDX-4-P0 — Local content storage configuration (2026-10-17)
+
+**AUTHOR AUTHORIZED / IMPLEMENTATION IN PROGRESS. PUBLICATION NOT AUTHORIZED.**
+This is the bounded early RDX-4 prerequisite selected after the History-permission
+investigation. It enables ordinary users to review existing USER and selected
+raw-profile `persistent_payloads` flags. PROJECT restrictions remain read-only;
+History opt-in, cache/index configuration and remote-egress authorization remain
+independent. The permission is broader than History; no new permission schema.
+
+The exact editable perimeter is `gui/pyxcybsim_workbench/widgets/llm_assist.py`,
+`tests/gui/test_workbench_llm_secondary_views.py`, this roadmap and, because existing
+`StateStore.save/put` cannot conditionally commit a reviewed combined update,
+the narrow helper in `core/llm/state.py` and its `tests/test_llm_profiles.py` tests.
+All other incoming implementation/test/artifact files remain read-only. No profile
+creation, credentials, remote grants, provider calls or full RDX-4 implementation.
+
+Implementation contract: transient immutable permission review -> independent
+USER/profile choices -> explicit default-Cancel review -> conditional existing
+StateStore USER write under USER/PROJECT locks -> effective status refresh. Detect
+changed owner/selection/settings, preserve unrelated fields/schema, never use
+whole-state import/export to toggle permissions, retain active conversation/draft,
+guard pending execution/consent/RAG and preflight impossible History enable/save.
+Revocation leaves existing History/cache/index/provider records untouched.
+
+Validate P1–P8; exact-fields/atomic/conflicting writes and corrupt/unavailable state;
+GUI opt-in, four/six-turn roundtrip, revocation and retained content; native narrow
+Light/Dark dock/float, bounded residency and no idle polling; affected shared/GUI
+privacy and lifecycle regressions, imports, Ruff, documentation lifecycle and full
+source integrity. Use om_env, canonical wrappers, synthetic state/fake providers.
+Record intermediate failures and inherited DPI/performance limits. Required next
+gate is independent security/technical review, then author native History smoke.
+RDX-1/UX2 remain without final author acceptance; the rest of RDX-4, RDX-2/3/5/6,
+UX3, L7 and Book Phase 10 remain unauthorized. Stop after this single increment;
+no stage, commit, push or publication.
+
+#### 36.18.1 Implemented configuration contract and closeout
+
+**RDX-4-P0 — IMPLEMENTED AND VALIDATED / INDEPENDENT SECURITY AND TECHNICAL REVIEW PENDING.**
+This closeout supersedes the in-progress registration above. It does not grant
+RDX-1/UX2 author acceptance, publication permission or execution of another increment.
+
+History and Settings now expose **Configure local content storage...**. The lazy,
+scrollable Qt review displays the raw USER flag, the raw selected existing-profile
+flag, effective permission, read-only PROJECT restriction, History opt-in and
+current cache settings. Independent choices show current/proposed values; Cancel
+is the default. Opening/cancelling changes nothing. Confirmation changes only the
+reviewed flags, without provider calls, History opt-in, cache enablement, remote
+permission changes or historical-context selection. Revocation retains existing
+conversations/cache/index records. The explanation explicitly covers broader
+`persistent_payloads` semantics, independent retention and provider-side limits.
+
+The conditional StateStore extension was necessary: existing `save`/`put` did not
+provide a reviewed combined conditional update; whole-state import/export would
+replace owner configuration and reset History policy. `StoragePermissionReview`
+is a transient frozen review DTO binding locations, requested/resolved profile
+identity, USER/PROJECT logical hashes and existing flags. It is not a reusable
+grant or stored revision authority. `review_storage_permissions(profile_id=None)`
+uses the existing resolver and verifies the raw stored definition.
+`update_storage_permissions(review, *, user_permitted=None,
+profile_permitted=None)` locks USER then explicit PROJECT, rechecks the review,
+validates and performs one existing atomic USER write. `None` preserves a flag.
+Unrelated profiles/defaults/personas/references/routes/models/remote flags and
+schema are preserved. PROJECT settings are never edited; its cooperative lock
+protects the reviewed restriction. Lock/storage/configuration failure rejects
+the operation; stale review requires rereview. No schema migration is performed
+by this helper. Missing/invalid profiles need the separately scoped profile manager.
+
+The GUI blocks this operation during preparation, execution, pending consent and
+staged RAG; it never starts a competing worker. Successful commit invalidates
+obsolete preparation at an inactive boundary and refreshes policy/status while
+retaining page, conversation, draft and ConversationWrites receipts. The combined
+History Enable/Save action now preflights effective permission and rechecks the
+review before its existing operation: known denial neither enables History nor
+attempts an impossible Save. PROJECT denial remains visible and cannot be bypassed.
+Local Escape handling cancels the modal without invoking the enclosing dock's
+Escape shortcut. Dialog colors derive from the current local palette.
+
+Changed relative to the incoming candidate: `core/llm/state.py`,
+`gui/pyxcybsim_workbench/widgets/llm_assist.py`, `tests/test_llm_profiles.py`,
+`tests/gui/test_workbench_llm_secondary_views.py`, and this roadmap only.
+History schemas/storage, ConversationWrites/CAS/deletion, services/viewmodels,
+providers/cache/RAG, renderer/transcript, dock/main window, themes, scientific
+sources and dependencies remain byte-identical to the incoming candidate.
+
+#### 36.18.2 Validation and limits of the evidence
+
+Operational evidence is retained under `notes/agent-runs/2026-10-17/rdx4-p0/`:
+`closeout.md`, `validation-catalog.json`, `metrics.json`, `lint-comparison.json`,
+`before.json`, `after.json`, `integrity.json`, `incoming.diff`, `increment.diff`,
+initial/final status and exact incoming copies. Raw wrapper logs are in the dated
+parent directory. This is synthetic/fake-provider, native-Windows checkout
+evidence, not real-provider, human acceptance or installed D1/D2 qualification.
+
+| Validation | Authoritative child result and dated log basename |
+|---|---|
+| Profiles/state, History/receipts, assistance, contracts, client/cache authorization, RAG | 429 passed; exit 0; `pytest_sandbox_tests_test_llm_profiles.py_tests_test_llm_history.py_tests_test_llm_assistance.py_tests_test_ll_111009.log` |
+| Secondary pages, chat, UX2, execution, workflows, UX1 | 289 passed; exit 0; `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_tests_gui_test_workbench_llm_chat.py_tests_gui__111555.log` |
+| Final themed native dialog and P1–P8 investigation reproduction | 11 passed, 68 deselected; exit 0; `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_notes_agent-runs_2026-10-17_rdx4-p0_test_permis_111914.log` |
+| Final sanitized storage-failure/conflict feedback | 5 passed, 65 deselected; exit 0; `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_112716.log` |
+| Import without QApplication construction | 1 passed, 31 deselected; exit 0; `pytest_sandbox_tests_gui_test_workbench_import_smoke.py_111833.log` |
+| Equivalent incoming/candidate native performance | 3 passed each; exit 0; `pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_112000.log` / `_112124.log` |
+
+Overlapping focal executions are not additional independent tests. Added cases
+exercise independent USER/profile flags, PROJECT denial, raw versus intersected
+values, changed selection/ownership/configuration, simultaneous writers, atomic
+failure, corrupt/newer/unavailable state, cancellation, no hidden calls and
+revocation with retained History/cache/index data. Four complete turns created
+before History opt-in save and reopen identically in project/no-project scopes.
+The six-active/four-saved case explicitly revokes profile storage for the third
+exchange, then regrants and saves six: accepted enabled-History autosave is
+preserved, not disabled to create an artificial unsaved revision.
+
+Native Windows QPA, Qt 6.11.2/Python 3.12.13, logical DPI 96, actual DPR 1.25
+(`QT_SCALE_FACTOR=0.5` on this host). Unchanged workloads:
+
+| Scenario | Incoming → candidate (ms) | Residency |
+|---|---|---|
+| 60 retained cards, resize median/p95, docked, 80 samples | 15.21/23.67 → 15.30/18.82 | 10 editors; widgets 1359→1361, the two configuration entry buttons |
+| 60 visible long transcript turns, resize p95 docked/floating, 80 each | 18.89/21.97 → 18.97/22.31 | 4 documents, 47 transcript widgets, 3 cache entries both |
+| Same transcript, keyboard/cancel p95 docked | 5.44/13.00 → 5.51/13.77 | 80 keyboard and 20 cancellation samples |
+| 1,000-turn secondary navigation, median/p95 docked, 80 samples | 16.34/22.57 → 16.24/22.38 | 6 documents, 6 cache entries; panel widgets 339→341 |
+| Same navigation floating, median/p95, 80 samples | 13.87/20.32 → 13.91/20.73 | same bounded residency |
+
+No statistically significant improvement is claimed. Single matched runs do not
+prove absence of every material regression. Idle execution polling remains zero.
+Candidate 1,000-turn navigation process memory increased about 4.47 MB versus
+4.42 MB incoming; visible-transcript growth was 6.89 MB versus 6.93 MB.
+The new dialog was exercised for 20 open/cancel cycles per Light/Dark × dock/float
+combination (80 total), without retained-widget growth: 281 panel widgets after
+each cycle, zero new transcript documents/cache entries. Cycle median/p95 was
+51.54–54.25/53.03–60.90 ms; these include a 20 ms test scheduling wait, activation,
+event draining and teardown, not physical input latency. Window 1320×840; narrow
+dock 424×786 / floating 420×720. Raw dimensions/samples/memory are retained.
+
+An incoming native run at DPR 2.5 failed the unchanged visible-transcript resize
+guardrail (p95 68.72 ms > 50 ms; exit 1, `_105913.log`); this is preserved as an
+inherited environment/performance limitation, not reported as a P0 PASS at that
+DPR. The separate existing DPR 1.5625/small-screen geometry limitation remains.
+Intermediate native candidates included focus/shortcut failures, a timeout with
+Windows access violation (`_110815.log`, child 124), and Dark checkbox contrast
+failure (`_111822.log`, child 1). Final bounded native runs passed after local
+Escape/contrast corrections; no claim is made that unrelated Qt teardown debt
+has been repaired. Full failed evidence remains retained for independent review.
+
+Ruff has no new findings on the four changed Python files. The raw profile test
+file retains three incoming findings (I001 at lines 2 and 168, B905 at 54), with
+raw exit 1 both before/after; all other changed Python files return 0. The
+monitored exact-baseline comparison returns 0 (`rdx4_p0_lint_closeout_112716.log`).
+Canonical lifecycle, diff/index and final complete integrity results and exact
+commands are retained in the operational closeout/catalog. No assertions were
+weakened or unrelated lint/geometry files edited.
+
+#### 36.18.3 Integrity, remaining gates and independent-review handoff
+
+Baseline remains `main`, HEAD/local `origin/main`/live remote
+`2a9eba3748280926c54817bddb0ff557828a28ec`; index empty. Complete versionable
+inventory: 848 before/after, five authorized changed files, 843 byte-identical,
+no additions/deletions. Incoming roadmap bytes are an unchanged prefix, preserving
+all prior decisions/evidence. Protected artifacts/expert report hashes remain
+unchanged. Ignored operational evidence is additional and outside that inventory.
+
+Next gate, separately arranged by the author: independently review the raw versus
+resolved profile boundary, conditional lock/compare/write, PROJECT consistency,
+default-Cancel GUI, busy-state guards, History preflight, broader storage disclosure,
+retention/revocation and negative-control evidence. Recheck hashes/index and use
+the current unpublished candidate. Review does not authorize publication or a
+subsequent implementation increment. Then perform author native History smoke:
+review flags, cancel once, explicitly configure permitted values, separately opt
+in, Save/Open all turns, revoke and verify retained data plus blocked future Save.
+
+Full RDX-4 profile creation/editing, credentials and PROJECT policy management
+remain deferred. History-only permission would require a separate shared security
+design; P0 deliberately preserves the broader existing permission. One active RAM
+conversation and the RDX-5 multi-conversation requirement remain unchanged.
+`WB-QT-TEARDOWN-01 — OPEN / DEFERRED`, `CLOSEOUT-EVIDENCE-01 — OBSERVATION`, F4
+embedding freshness, R5 performance, matrix rendering, mathematical-copy and
+manual-resume findings retain their previous classifications. L0–L6/UX1 acceptance
+is preserved; RDX-1/UX2 lack final author acceptance. Overall product acceptance,
+LLM code readiness and L7 readiness remain unsatisfied; UX3/L7 and Book Phase 10
+remain unauthorized/blocked. No staging, commit, push or publication. STOP.
+
+### 36.19 RDX-1 formal author acceptance and documentary closeout — 2026-10-17
+
+**RDX-1 — DONE / AUTHOR APPROVED WITH FINDINGS**
+
+**Acceptance date: 2026-10-17. Authority: explicit author decision in the
+RDX-1-AUTHOR-CLOSEOUT instruction, following the author's native Windows smoke.**
+This is the current RDX-1 acceptance record. Earlier planning labels, withheld
+acceptance, implementation-agent closeouts and review-pending statements in
+§§36.1–36.18 describe their respective historical checkpoints; they remain intact.
+The author accepts the bounded RDX-1 increment, not completion of all Assistant
+UX improvements, UX2 globally, the complete redesign campaign or LLM V1.
+
+#### 36.19.1 Accepted experience and evidence provenance
+
+The author confirms substantial improvement and accepts reliable conversational
+presentation, recoverable responses/errors, the composer, titled secondary
+navigation, History/Settings interaction, STRICT inline remote consent, local
+History saving/restoration and the user-facing storage-permission configuration
+delivered by the bounded RDX-4-P0 prerequisite. Existing authorization, History
+and execution contracts remain preserved. The author successfully configured
+local storage permissions, saved conversations, discovered saved records, and
+selected/opened a previous conversation. These are author-reported manual
+observations; this documentary task did not repeat the smoke, inspect private
+configuration/conversations or certify a provider/model.
+
+Evidence classes must remain distinct:
+
+| Evidence | Provenance and bounded conclusion |
+|---|---|
+| Original RDX-1 review and R1 rereview | Original FAIL and RDX-REV-01–03 are preserved in §36.14 and `notes/agent-runs/2026-10-14/rdx1-r1/review-report.md`. The subsequent independent R1 verdict is PASS WITH FINDINGS — READY FOR AUTHOR NATIVE SMOKE; retained read-only report `notes/agent-runs/2026-10-15/rdx1-smoke/prior-rereview.md`. Mathematical-copy and manual-resume residuals remain open. |
+| RDX-1-R2 independent review | PASS WITH FINDINGS — READY FOR AUTHOR NATIVE SMOKE, retrieved read-only from Codex thread `Review L6-UX2 architecture` (`01a13587-c7e4-7021-9c72-a94bba6fe76a`); retained for this closeout in `notes/agent-runs/2026-10-17/rdx1-author-closeout/r2-independent-review.md`. It confirms the demonstrated empty-result/delivery correction while preserving inherited Ruff and constrained-screen geometry findings. It does not prove the cause of every original real-provider episode. |
+| RDX-1-R3 independent review | PASS WITH FINDINGS — READY FOR AUTHOR NATIVE SMOKE; retained report `notes/agent-runs/2026-10-16/rdx1-r3-r1-history-analysis/prior-independent-review.md`. Native popup/wheel failures were independently classified as inherited test limitations, non-blocking; §36.16's original partial-validation closeout is not rewritten. |
+| RDX-1-R3-R1 independent review | PASS WITH FINDINGS — READY FOR AUTHOR HISTORY SMOKE; retained report `notes/agent-runs/2026-10-17/history-permission-analysis/prior-independent-review.md`. Confirms permission/status separation, complete ordered turn restoration, receipts/CAS and scoped refresh with synthetic state. |
+| RDX-4-P0 independent security/technical review | PASS WITH FINDINGS — READY FOR AUTHOR HISTORY SMOKE, retrieved read-only from the same review thread, turn `01a1493b-c808-7fb3-9fa2-7c0ffe02234c`; provenance-labeled copy `notes/agent-runs/2026-10-17/rdx1-author-closeout/p0-independent-review.md`. Its independent catalogs, integrity and native traces exist under `notes/agent-runs/2026-10-17/rdx4-p0-independent/`. P0-REV-01/02/03 remain unresolved below. This supplements the historical review-pending §36.18 record; it is not a new review performed by the implementation agent. |
+| Automated native GUI and fake-provider evidence | Implementation closeouts §§36.13–36.18 and corresponding independent catalogs establish bounded tested behavior, synthetic persistence/authorization and native Qt resource measurements. Offscreen tests, native Qt events, real-provider qualification and human usability are different evidence classes; overlapping suites are not additional independent cases. No test campaign was rerun for this closeout. |
+| Actual author usability acceptance | The explicit 2026-10-17 decision and successful Configure → History opt-in/Save → discover/select/Open observations above are the basis for RDX-1 AUTHOR APPROVED WITH FINDINGS. The agent records this decision and does not self-grant it. It does not demonstrate all monitor/DPI cases, all provider capabilities or installed/portable product readiness. |
+
+RDX-4-P0 remains a separately scoped, implemented prerequisite of RDX-4. Its
+independent PASS WITH FINDINGS and the author's successful use of its workflow
+are recorded without inventing a separate P0 DONE/AUTHOR APPROVED or publication
+decision. Its broader existing `persistent_payloads` semantics and conditional
+USER/raw-profile update remain as specified in §36.18: PROJECT restriction
+authoritative, History separate opt-in, caches/index settings separate, remote
+egress independent, revocation does not implicitly delete retained content.
+The rest of the RDX-4 profile manager is not implemented or authorized by this
+acceptance. Do not duplicate or redesign P0 contracts without demonstrated need.
+
+#### 36.19.2 Binding UX principle — Task-oriented progressive disclosure
+
+PyxCybSim Assistant must adapt control visibility, organization and explanation
+to the user's current task and expertise. Ordinary conversation and scientific
+assistance must be understandable without knowing internal LLM contracts.
+Advanced configuration, exact execution evidence and developer diagnostics remain
+discoverable without dominating ordinary workflows.
+
+Subsequent authorized work must prioritize clear action semantics, discoverable
+functions, contextual explanations, appropriate control grouping, responsive
+layouts and minimal unnecessary visual complexity. Preserve drafts, conversation
+state and navigation; scientific provenance and explicit source authority;
+privacy and authorization transparency. Native usability validation complements
+automated tests. This is a presentation/interaction principle, not a new permission,
+execution capability, state schema, backend or diagnostic authorization mode.
+Standard/Advanced scientific source ownership remains independent of presentation.
+
+#### 36.19.3 Binding deferred backlog and non-overlapping ownership
+
+All work below requires separate planning/implementation authorization. These
+requirements refine existing phase ownership; they do not reopen accepted RDX-1
+or authorize incidental corrections in another increment.
+
+| Primary owner | Required deferred outcome and boundary |
+|---|---|
+| RDX-2 — model capabilities and budgets (§36.5) | Verified effective model/runtime/adapter capability handling; supported reasoning-effort configuration propagated end to end; adaptive context/output budgets; understandable unsupported/unknown-parameter diagnostics and clearer capability presentation. Separate resource/input-selection limits, model capacity, output/reasoning allowance and actual serialized request budget. Model support alone never establishes adapter support. Own capability/budget explanations in Audit; preserve exact preview, fallback/cache identity and authorization. No repository discovery or full profile editor. |
+| RDX-3 — repository context and source UX (§36.6) | **Author explicitly defers Context UX redesign to RDX-3.** Replace the dominant empty technical inspector with understandable source selection and contextual explanations. Clearly distinguish locally selected sources, prepared context and authorized transmission; improve provenance, coverage and omissions. Add repository-aware discovery within explicit source authority, preserving `.modelspec` and `.experimentspec` authority. Own scientific-source/provenance explanations in Review/Audit; RDX-2 supplies budgets rather than duplicating them. |
+| RDX-4 — product configuration (§36.7) | Improve Settings grouping/discoverability; complete ordinary-user profile creation/configuration; explain privacy, capabilities and configuration restrictions using RDX-2 capability evidence. Preserve implemented P0 as a prerequisite. Own configuration-oriented explanation of State management and Offline prompt plan, including ordinary-user versus expert use. No new permissions by presentation change; scientific Standard/Advanced authority stays separate. |
+| RDX-5 — conversation management (§36.8) | Multiple simultaneous in-memory conversations, including switching unsaved conversations without disk persistence; explicit session/memory limits, per-conversation drafts, switching, cancellation/late-result routing and cleanup. Improve History selection/Open affordances and unambiguous selection indicators; consider double-click Open during design, not as a current capability. Deliver separately planned semantic History/manual traceable compaction. Default-off persistent History and explicit context reuse remain until separately authorized changes. |
+| Separately authorized UX stabilization task — proposed, not authorized | Own remaining general Review/Audit hierarchy and explanation separating scientific provenance from low-level diagnostics, plus common spacing/labels/scrolling/layout refinements not already assigned to a feature owner above. Raw configuration is not ordinary-user guidance. Advanced inspectability remains accessible. Domain-specific controls stay with their phase owner; do not create duplicate Audit/configuration/history systems. Exact scope must be approved before work. |
+| Separately authorized scientific-rendering task — proposed, not authorized | Safe bounded vectors/matrices including `bmatrix`, faithful mathematical-source copying, user-accessible manual render resumption and clear safe fallback for unsupported notation. Retain process isolation, resource/cancellation/theme/DPI constraints. No renderer allowlist/dependency changes are approved here, and this requirement is not silently added to RDX-2. |
+| RDX-6 (§36.9) | Advanced streaming/model-directed read-only tools remain contingent on demonstrated need and separate authorization; none of the preceding UX requirements imply autonomous agents or new tool permissions. |
+
+Task-oriented progressive disclosure applies across these owners. The common
+principle is shared; implementation ownership for each item is singular. Existing
+Context limitations, Settings density and History selection discoverability are
+accepted non-blocking findings for RDX-1, with the above future owners.
+
+#### 36.19.4 Retained findings, limitations and publication boundary
+
+No finding below is resolved by this author acceptance. Historical logs, failed
+probes and classified validation limits remain authoritative evidence.
+
+| Finding | Retained status/provenance and disposition |
+|---|---|
+| P0-REV-01 | **MINOR / OPEN** — independent P0 native reproduction: destroying the panel during `dialog.exec()` raises `RuntimeError: Signal source has been deleted` during signal cleanup (`llm_assist.py`, reviewed line 1929). No permission commit/provider call, surviving dialog or inability to open a new Assistant was observed. Non-blocking for normal smoke; remains a candidate for a separately authorized bounded cleanup correction **before publication**. No code repair or correction authorization is given here. |
+| P0-REV-02 | **MINOR / OPEN, availability limitation** — existing PROJECT lock can prevent a USER permission update in a read-only project directory; reproduced with injected access denial, fails closed. Independent review notes that explicitly no-project USER configuration can work; this is not permission to bypass a PROJECT denial or discard unsaved work. Future configuration/support belongs to RDX-4 and must preserve concurrent PROJECT checks. |
+| P0-REV-03 | **OBSERVATION / Unresolved but bounded** — intermediate native Windows access violation and timeout, `notes/agent-runs/2026-10-17/pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_110815.log`, child 124. No demonstrated native cause; later success does not resolve it or prove equivalence to P0-REV-01 or historical teardown debt. If it recurs, collect bounded native crash evidence under separate authorization. |
+| WB-QT-TEARDOWN-01 | **OPEN / DEFERRED** — pre-existing destroyed-QObject callback in `source_editor.py`; separate investigation/correction, not repaired by this campaign or accepted as solved. |
+| CLOSEOUT-EVIDENCE-01 | **OBSERVATION** — missing complete historical UX1 839-file manifest limits replay; no fabricated reconstruction. Later complete manifests improve subsequent evidence only. |
+| F4 | **Documented embedding freshness limitation** — generation consistency callbacks do not automatically cover embedding retries/cache; existing explicit stage/freshness boundaries remain. No speculative shared API extension. |
+| R5 and historical UX1 resize p95 | **OBSERVATION** — accepted UX1 inactive-polling/editor/card improvements preserved; historical resize improvement was not statistically established. Native samples are bounded, not proof of physical input latency, statistical equivalence or universal responsiveness. |
+| High-DPI/multimonitor geometry | Retain independently reproduced DPR 1.5625/small logical-screen sizing/clipping qualification limits and the incoming DPR 2.5 resize guardrail failure; DPR 1.25 passes do not qualify those conditions or every monitor transition. Future bounded geometry work needs separate scope. |
+| Historical native input harness | Retain R3's independently classified **MINOR/non-blocking test limitations**: premature native popup-visibility assertion, leftover popup intercepting wheel events and fractional-DPR event-targeting weakness. No claim of harness correction in this documentary task. |
+| Mathematical rendering/copy/resume | Preserve existing unsupported-matrix/fallback limits and the R1 MINOR mathematical-copy/manual-resumption findings. Assigned to the separate scientific-rendering requirement above; no claim of complete LaTeX support. |
+| Inherited lint and distribution | Preserve raw nonzero inherited Ruff evidence and prior classifications, including P0 profile-test I001/B905 findings. Native checkout/fake tests and author smoke do not satisfy other-platform, real-provider/model or L7 D1/D2 qualification. |
+
+#### 36.19.5 Documentary integrity, gates and next planning action
+
+This closeout changes only this roadmap relative to the incoming unpublished
+candidate. The incoming roadmap is retained as an exact byte prefix, including
+all earlier implementation/review evidence; acceptance is appended, not rewritten
+into historical records. Complete incoming/final tracked and nonignored inventories,
+protected hashes, Git status/reference/index checks and exact validation commands/
+child exits are retained under `notes/agent-runs/2026-10-17/rdx1-author-closeout/`.
+Baseline is `mpradovelasco/PyxCybSim`, `main`, HEAD/tracking/live remote
+`2a9eba3748280926c54817bddb0ff557828a28ec`, empty index. No production/tests/prompts/
+configuration/user-data changes; no GUI campaign, provider, scientific runtime,
+notebook or packaging execution. Apply the canonical documentation lifecycle and
+`git diff --check`; operational reports are retained as evidence, not a competing
+roadmap. No new book material is produced.
+
+Current gates after this explicit author decision:
+
+```text
+L0–L6 — COMPLETE / AUTHOR APPROVED
+L6-UX1 — PASS WITH FINDINGS / COMPLETE / AUTHOR APPROVED / PUBLISHED
+L6-UX CAMPAIGN — IN PROGRESS
+L6-UX2 — technical evidence retained / global AUTHOR APPROVAL NOT GRANTED
+RDX CAMPAIGN — IN PROGRESS / OVERALL ACCEPTANCE NOT GRANTED
+RDX-1 — DONE / AUTHOR APPROVED WITH FINDINGS (2026-10-17)
+RDX-4-P0 — separately implemented prerequisite; independent PASS WITH FINDINGS recorded
+RDX-2 — NOT AUTHORIZED / NOT STARTED
+RDX-3 — NOT AUTHORIZED / NOT STARTED
+RDX-4 REMAINDER — NOT AUTHORIZED / NOT STARTED
+RDX-5 — NOT AUTHORIZED / NOT STARTED
+RDX-6 — NOT AUTHORIZED / NOT STARTED
+L6-UX3 — NOT AUTHORIZED / NOT STARTED
+LLM V1 OVERALL PRODUCT ACCEPTANCE — NOT SATISFIED
+L7 — NOT READY / NOT AUTHORIZED
+LLM CODE-READINESS — NOT SATISFIED
+BOOK PHASE 10 — BLOCKED
+PUBLICATION — NOT AUTHORIZED
+```
+
+Recommended next action, **only when separately initiated by the author**: focal
+RDX-2 planning against §36.5 and the current adapters. Inventory verified
+model/runtime/adapter capabilities, the five budget categories, normalized exact
+request/fallback/cache identities, bounded edit/test scope and native diagnostic
+acceptance cases. Identify unknown capability evidence without assuming support
+from model names or the historical expert report. Keep Context redesign in RDX-3,
+configuration organization in RDX-4 and conversation management in RDX-5. Planning
+is not implementation authorization. P0-REV-01 is a separate prepublication
+correction candidate, not an incidental RDX-2 change. **STOP after this documentary
+closeout; no staging, commit, push, publication or further increment.**
+
+### 36.20 RDX-2 authorized implementation — PARTIAL / checkpoint A failed (2026-10-18)
+
+The author authorized one bounded RDX-2 increment with decisions D1–D3 and
+internal gates A–D, stop-after-one-phase, no publication or real-provider calls.
+This supersedes the historical NOT AUTHORIZED status for RDX-2 only. The detailed
+planning sources were located at `notes/agent-runs/2026-10-17/rdx2-planning/`:
+`analysis-report.md` A–M, `proposed-handoff.md` and `validation.md`. Their source
+inventory exactly matches the incoming local candidate: 848 files, no drift.
+
+**RDX-2 — PARTIAL / CHECKPOINT A FAILED / IMPLEMENTATION STOPPED.** This is an
+incomplete local candidate with a known API regression; it is not an implemented
+and validated increment or a release/review-ready completion claim. Gates B/C/D
+were not started. No effort controls were exposed in Workbench.
+
+#### Partial interfaces and preserved scope
+
+Changes are limited to `core/llm/{contracts,config,profiles,assistance,client}.py`,
+`core/llm/providers/{base,openai_provider,local_http_provider,groq_provider,
+gemini_provider}.py`, new `tests/test_llm_capabilities.py`, and this appended
+record. GUI, StateStore, cache engine, ConversationWrites, history, workflows,
+scientific sources/specifications/generated artifacts and dependencies were not
+changed by this increment. Earlier unpublished edits remain intact.
+
+The partial implementation adds frozen ephemeral `CapabilityEvidence` and
+`EffectiveCapabilities`; optional `reasoning_effort` on `AssistanceRequest`,
+`LLMConfig`, `LLMClient.ask` and provider generation; `generation_plan_hash` in
+ephemeral execution settings; and `PreparedAssistance.effective_capabilities`.
+The existing provider-base authority now contains `normalize_effort`,
+`transport_projections`, `effective_capabilities` and
+`assess_generation_parameters`. No persistent capability catalog or schema was
+added. The existing resolver, execution coordinator and authorization remain.
+
+The candidate exact evidence entry matches OpenAI adapter `l1-1`, runtime
+`openai` with no declared runtime version, official `/v1/responses`, exact
+`gpt-6-luna` without an unreviewed resolved/revision override, and installed
+OpenAI SDK `2.44.0`. Documentation was checked 2026-10-18; the candidate uses an
+engineering review deadline of 2026-11-17, which still needs technical review.
+Mismatch/expired evidence remains UNKNOWN; LocalHTTP/Groq/Gemini effort remains
+UNSUPPORTED by those adapters. Actual provider/account qualification remains
+UNKNOWN. Profile assertions cannot establish model support.
+
+Offline SDK tests serialize `none`, `low`, `medium`, `high`, `xhigh`, `max` as
+`reasoning={"effort": value}`, with `store=False`; omitted effort has no reasoning
+field. Invalid `minimal`, unknown models, incompatible sampling and unsupported
+adapter effort are rejected before transport. The evidence is documentation plus
+MockTransport, not real-provider qualification. References:
+[Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna),
+[parameter compatibility](https://developers.openai.com/api/docs/guides/deployment-checklist).
+
+Shared preparation normalizes effort and includes capability identities in its
+ephemeral settings hash before preview. This is partial identity work: complete
+budget identity and legacy direct-call evidence/cache coverage are not finished.
+No source-selection/resource/output envelope was enlarged. D2/D3 budgeting,
+capacity declarations, shared direct/workflow/RAG allocation, embedding-stage
+assessment and incomplete-response diagnostics remain unimplemented.
+
+#### Blocking result and evidence
+
+Checkpoint A regression command:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_capabilities.py tests/test_llm_contracts.py tests/test_llm_providers.py tests/test_llm_profiles.py tests/test_llm_assistance.py tests/test_llm_client.py --timeout 300 '--' -p no:cacheprovider
+```
+
+Authoritative child exit **1**: **416 passed, 1 failed**, 439 collected and
+22 unexecuted after maxfail. No skip/deselection was reported. Failure:
+`tests/test_llm_client.py::test_known_unsupported_model_parameter_has_no_call`.
+The new early parameter check raises `ValueError` from `providers/base.py`
+through `LLMClient.ask`, breaking the established sanitized
+`LLMExecutionError` contract. Classification: production-code regression,
+not environment or a stale test. The existing test was not weakened. Per the
+author's mandatory gate instruction, implementation stopped before B/C/D.
+
+Primary log: `notes/agent-runs/2026-10-18/pytest_sandbox_tests_test_llm_capabilities.py_tests_test_llm_contracts.py_tests_test_llm_providers.py_tests_te_005413.log`.
+An earlier run (`_005356.log`) failed in the new LocalHTTP fixture because its
+required `base_url` was missing: 29 passed/1 failed, child 1. That fixture-only
+mistake was corrected before the production regression above was observed.
+
+Incoming environment validation passed, child 0 (`rdx2_environment_004830.log`).
+Incoming contracts/providers/context/prompts baseline: 241 passed, child 0
+(`pytest_sandbox_tests_test_llm_contracts.py_tests_test_llm_providers.py_tests_test_llm_context.py_tests_test_ll_004900.log`).
+Incoming native performance: all three unchanged workloads passed, child 0
+(`pytest_sandbox_tests_gui_test_workbench_llm_ux1_performance.py_004928.log`).
+Actual QPA windows, Qt 6.11.2, Python 3.12.13, DPI 96, DPR **0.5**, with process
+`QT_SCALE_FACTOR=0.5` restored afterward. This is not the historical DPR1.25.
+60-turn resize p95 dock/float 12.34/13.01 ms; keyboard 2.90/2.50 ms;
+cancel 14.39/12.91 ms, four documents/47 transcript widgets/three cache entries.
+1,000-turn navigation p95 24.65/20.18 ms, six documents/six cache entries,
+zero idle execution polling. Raw samples and memory are retained in operational
+evidence. These are incoming-only observations, not final performance or human
+usability acceptance. No matched final candidate/resource-envelope campaign ran.
+
+Exact changed-file Ruff check: child 1, 23 findings
+(`rdx2_partial_ruff_005517.log`). Incoming-source comparison: child 1, 21 findings
+(`rdx2_incoming_ruff_005552.log`). The two additional I001 findings are in new
+`tests/test_llm_capabilities.py` (imports at lines 2 and 160). The remaining
+locations/codes were already reported on incoming source. No lint suppression,
+test weakening or unrelated repair was performed after the gate failure.
+
+#### Integrity, retained decisions and next gate
+
+Complete SHA-256 manifests, the verified non-destructive snapshot of all 22
+incoming modified/nonignored untracked files, original diff, exact commands,
+failed runs, protected hashes, scope comparison and closeout are retained under
+`notes/agent-runs/2026-10-18/rdx2-implementation/` as operational evidence.
+Root/branch/HEAD/tracking/live remote were checked against `main` and
+`2a9eba3748280926c54817bddb0ff557828a28ec`; staging remains prohibited and empty.
+No reset/clean/stash/merge/rebase/stage/commit/push/publication was performed.
+No private profiles, credentials, conversations, provider/model endpoints,
+scientific runtime, notebook, downloads or packaging were used.
+
+RDX-1 remains **DONE / AUTHOR APPROVED WITH FINDINGS**. RDX-4-P0 remains separately
+scoped. P0-REV-01/02/03, WB-QT-TEARDOWN-01, CLOSEOUT-EVIDENCE-01, F4, R5,
+high-DPI/geometry/native-input limitations, mathematical limitations, inherited
+lint and distribution gates retain their prior status. No global UX2/RDX/LLM V1
+acceptance is granted.
+
+Next action requires author disposition of this failed RDX-2 checkpoint, not a
+new roadmap phase. The concrete first correction is to preserve the client
+exception boundary while retaining pre-I/O rejection, then complete all A
+identity/compatibility checks before B, C and D. Remaining work is the approved
+D2/D3 shared budgeting and diagnostics, Workbench projection, full regression,
+matched native/resource validation, lint and integrity. The original approved
+perimeter remains the bound; do not use this partial closeout as authority to
+expand it. Independent technical/security review, author native smoke and
+real-provider qualification remain separate explicit decisions. **STOP.**
+
+
+### 36.21 RDX-2 checkpoint A recovery and conditional continuation — 2026-10-18
+
+**RDX-2 — PARTIAL / STOPPED AT CHECKPOINT D.** The author's bounded recovery
+instruction authorized correction of §36.20 and continuation only after A passed.
+A passed; B and C were implemented and passed their focal selections. D exposed
+an additional mandatory RAG preflight omission, described below. This record
+supersedes §36.20's current stop location without rewriting that failed run.
+No independent review PASS, author acceptance or global LLM V1 acceptance is
+granted. Publication remains unauthorized.
+
+#### Corrected execution boundary and checkpoint A evidence
+
+The introduced capability check in `LLMClient.ask` raised plain `ValueError`
+before the existing execution boundary. The existing
+`test_known_unsupported_model_parameter_has_no_call` expects an execution
+preflight rejection to be `LLMExecutionError`. `GenerationParameterError` now
+identifies expected compatibility rejection separately from malformed caller
+arguments and programming errors. The execution preflight runs after existing
+authorization/cancellation guards and before cache creation/lookup or provider
+construction. Only that typed error becomes `invalid_request_or_response`;
+sanitized parameter code, evidence identity and empty attempted-route provenance
+are retained. Rejection cannot trigger provider I/O, fallback or retry.
+
+The original failing test passed separately (1 passed, 71 deselected), then the
+complete A selection passed **444 tests**, with no deselections. All 22 previously
+unexecuted client cases are individually recorded as passed. A further 31 cache
+and legacy tests passed. Both newly introduced I001 findings were corrected;
+the final 19-file RDX-2 Python lint selection reports **0 new / 21 inherited**
+findings, matching the original source-relative code/occurrence multiset. Ruff
+still exits 1 because the inherited findings remain; no suppression was added.
+
+#### Implemented interfaces and behavioral contracts, pending final validation
+
+Ephemeral frozen `CapabilityEvidence` and `EffectiveCapabilities` bind exact
+route/model/runtime/endpoint/API flavor, adapter contract, SDK version and review
+dates. Adapter implementation, documented support, route compatibility and real
+provider qualification remain distinct. `SUPPORTED`, `UNSUPPORTED` and `UNKNOWN`
+are separate; declarations cannot grant effort support. Only exact
+`gpt-6-luna` on the official OpenAI Responses route, adapter `l1-1` and installed
+SDK `2.44.0`, has the reviewed offline mapping. The evidence review expires after
+2026-11-17; changed versions/routes or expired evidence become unavailable.
+Real-provider qualification remains UNKNOWN. LocalHTTP/Groq/Gemini effort remains
+unsupported by their adapters, without a claim about the underlying models.
+
+Optional `reasoning_effort` flows through request/configuration, preparation,
+client and provider. Omitted None differs from explicit `"none"`; normalization
+precedes preview. The allowed values are none/low/medium/high/xhigh/max. OpenAI
+maps to `reasoning={"effort": value}` and retains `store=False`. Incompatible
+sampling, unsupported effort and incompatible fallback combinations reject
+before transport. Existing omitted-effort provider call shapes are preserved.
+
+`CapacityDeclaration`, `BudgetPolicy`, `RouteBudgetAssessment` and
+`BudgetAssessment` carry session-only declarations, provenance, units and the
+effective plan. `context.assess_budget` is shared by direct, workflow and RAG
+generation; embedding stages measure exact prefixed texts separately. The
+generation estimate is `E=UTF8(system)+UTF8(user)`, per-route framing `F>=256`,
+margin `M=max(256,ceil(.05*(E+F)))`, and `I=E+F+M`. This is an engineering
+approximation, **not a verified tokenizer bound or guarantee of fit**. Every
+configured generation fallback transport participates, including identical model
+names on different runtimes. Declarations remain DECLARED and cannot override
+a smaller documented restriction. Unknown routes retain ordinary manual product
+compatibility with unverified-window notices; Auto/Expanded require complete
+route capacity evidence or declarations.
+
+Default selection remains 16 items / 12,000 characters per item / 32,000 total;
+explicit Expanded uses 96,000 / 128,000 with the same item count. Complete input
+remains capped at 160,000 characters; canonical serialized requests have a
+separate 1,048,576-byte guard. Attachment/RAG read limits remain unchanged.
+Default output is 800 total tokens including reasoning; presets are
+800/2,048/4,096/8,192 and the advanced product cap remains 100,000, further
+restricted by known model limits. Manual overflow rejects. Auto reserves
+min(task target, explicit ceiling, route headroom, known output limits), rejects
+below 256, and cannot enlarge the selected ceiling. RAG reserves output before
+admitting whole optional evidence groups; mandatory supplied sources are retained
+completely or rejected. Raw bytes, selected characters, composed UTF-8 bytes,
+estimated budget units, serialized bytes, capacities and actual usage remain
+separate fields.
+
+Normalized effort, evidence, budget policy and effective assessment bind existing
+prepared/configuration/cache identities without a new cache engine, resolver,
+authorization authority, persistence schema or capability service. Repreparation
+checks freshness; retries use frozen parameters. `IncompleteGeneration` retains
+a bounded sanitized reason, available usage and at most 4,096 visible characters
+in the current outcome. INCOMPLETE is terminal, has no successful answer, cache
+publication, accepted assistant answer or workflow candidate, and does not
+automatically retry. Reasoning usage is a subset of total output usage.
+
+Workbench Settings projects these contracts through effort availability/reasons,
+output presets plus numeric ceiling, Manual/Auto, Standard/Expanded and explicit
+per-route session capacity declarations. Preview/consent and Audit display the
+shared assessment, limiting route, selections and omissions. Controls invalidate
+preparation while preserving drafts. Conversation/History/Context/navigation and
+the separate document/query/generation permissions remain existing authorities.
+
+#### Validation and mandatory stop
+
+All execution used `om_env`, canonical `tools/agent/` wrappers, synthetic state,
+fake providers/SDK mocks/MockTransport. The complete command/child-exit/log/hash
+catalog and both recovery snapshots are retained as ignored operational evidence
+under `notes/agent-runs/2026-10-18/rdx2-recovery/` and the prior implementation
+directory. Failed intermediate fixture runs are retained, not hidden.
+
+| Gate | Saved evidence and practical limit |
+|---|---|
+| B shared tests | 669 passed; later focused RAG/context check 96 passed. A new fixture-only UP012 finding was corrected; inherited lint was untouched. |
+| B native resource envelope | Actual Windows QPA, DPI96, DPR0.625: 15 maximum-size preparations across three ASCII/Unicode/escaping fixtures; median201.67ms, p95220.13ms, maximum233.08ms. 293 Qt event drains: median6.64ms, p9522.08ms. Peak Python allocation3,526,223 bytes; process memory148,054,016→152,047,616 bytes. No provider calls or inactive polling. This ran before C integration. |
+| C focal GUI | 61 passed offscreen and 61 passed on actual Windows QPA, including narrow docked/floating Settings, draft invalidation, consent and exact selected source fidelity. A new `.modelspec` fixture first omitted the required explicit family; fixture corrected without changing expectations. |
+| D shared regression | 687 passed, no deselections, including History, cache, authorization, cancellation, fallback, provider/client and source regressions. |
+| D GUI regression | 299 passed, no deselections. This selection was collected before the two additional failing cases below; it is not a full pass for the final candidate. |
+| D added mandatory negative controls | **2 failed**, 10 unrelated cases deselected in the focused reproduction; both `model_budget` and `model_windows` cases ran. Child1, `pytest_sandbox_tests_gui_test_workbench_llm_budgeting.py_133821.log`. |
+| Performance comparison / remaining D | Incoming three original native workloads passed with Windows QPA/DPR0.625; raw samples retained. Final matched performance, import smoke and any further execution validation were not run after the mandatory stop. No final performance or all-D PASS claim. |
+
+**RDX2-D-PREEMBED-01 (blocking):** Workbench can prepare BUILD_INDEX with an
+explicit legacy generation window of100 while the selected output allowance is
+800. `_prepare_generation` converts `model_windows` only when `rag_requested`
+is true; the new early probe turns that flag off and clears `model_budget`.
+Neither declaration reaches the early shared assessment. The final RAG generation
+check still sees the declaration, but the expensive embedding stage can already
+be offered for separate authorization. Both reproductions stop at preparation;
+no embedding/provider execution or consent bypass was demonstrated. This violates
+the required early rejection when mandatory infeasibility is already known.
+The failing tests remain unchanged and the production omission was not repaired
+after the author's mandatory stop condition was reached.
+
+Next work requires author disposition of this stopped checkpoint: project both
+existing declaration forms into the same complete route-aware early assessment,
+preserve exact identity/stage consent, pass the retained negative controls and
+rerun affected shared/GUI/native gates. Complete final performance and contract
+coverage review before claiming technical completion. Independent technical and
+security review, author native smoke and real-provider qualification remain
+separate decisions; no such acceptance is self-granted here.
+
+The incoming candidate and old snapshots were preserved. Complete before/after
+SHA-256 manifests and scope/protected-file/index checks accompany the closeout.
+StateStore, ConversationWrites, cache storage, workflows implementation, worker,
+transcript, renderer, dock/themes, science, declarations, generated artifacts,
+dependencies and packaging remain unchanged relative to the incoming candidate.
+RDX-1 remains **DONE / AUTHOR APPROVED WITH FINDINGS**. RDX-4-P0 and
+P0-REV-01/02/03, WB-QT-TEARDOWN-01, CLOSEOUT-EVIDENCE-01, F4, R5, geometry,
+mathematical, harness, inherited lint and distribution findings retain their
+existing status. No stage, commit, push or publication. **STOP.**
+
+
+### 36.22 RDX-2 checkpoint D recovery and technical closeout — 2026-10-18
+
+**RDX-2 — IMPLEMENTED AND VALIDATED / INDEPENDENT TECHNICAL AND SECURITY REVIEW PENDING.**
+The author's Checkpoint D Recovery instruction authorized the bounded correction
+of RDX2-D-PREEMBED-01 and conditional completion of D. This record supersedes the
+current stop in §36.21 while preserving both earlier failure records. A remains
+validated; the B/C contracts in §36.21 remain implemented and now have final
+affected regression and native evidence. No independent-review PASS, author
+acceptance, global UX2/RDX/LLM V1 acceptance or publication permission is granted.
+
+#### RAG preflight correction and preserved authority
+
+The actual failure was in Workbench capacity propagation. The early generation
+probe disabled `rag_requested` and cleared `model_budget`, while the old
+`model_windows` conversion existed only in the later RAG generation branch.
+Neither legacy declaration reached the initial request's `BudgetPolicy`.
+UNKNOWN ordinary-request compatibility consequently allowed BUILD_INDEX
+preparation with declared generation window100 and output800. A later generation
+assessment would reject it, after embedding stages could already be authorized.
+This was a generation-preflight omission, not an embedding-provider failure or
+an authorization bypass.
+
+`context.rag_budget_policy(request, capabilities, model_budget=..., model_windows=...)`
+now exposes the existing final-RAG declaration projection/validation.
+`bound_evidence` reuses it. `WorkbenchAssistance._request` applies it once to the
+actual generation routes and effective endpoint/API fallback transports, before
+the existing early `AssistanceService.prepare` probe. The resulting route-bound
+policy stays on the immutable request through BUILD_INDEX, QUERY_EMBEDDING,
+retrieval and SEND. The GUI service no longer converts capacities late.
+`assess_budget` and `route_windows` remain the shared calculation and restriction
+authorities; no independent coordinator, resolver, store or schema was added.
+
+Both `LlmQuestionInput.model_budget` and `model_windows` are explicit session
+declarations, never verified capacity. Complete `BudgetPolicy.declarations` is
+the existing exact-route alternative. Ambiguous model-name declarations across
+different runtimes, revisions or endpoint fallbacks reject and require exact
+route declarations. Missing fallback capacity and conflicting declaration forms
+also reject; no smaller fallback is removed. A smaller documented restriction
+still wins. UNKNOWN ordinary direct requests retain their compatibility policy;
+RAG remains fail-closed when complete generation capacity is unavailable.
+
+The early generation calculation sees complete mandatory selected context and
+output, and rejects with typed sanitized `AssistanceError` carrying
+`mandatory_prompt_and_output_exceed_model_budget`. Window100/output800 therefore
+fails before source collection, authorized cache access or any embedding/provider
+call. Generation output reservation is not imposed on embedding windows.
+Document/query embeddings retain their own assessment, recipe and authorization.
+Final generation still assesses retrieved evidence: the early necessary check
+does not claim that all later optional evidence will fit.
+
+Capacity/route/profile/effort/context identities remain in the existing frozen
+request, preview, authorization and semantic cache identities. Changed capacity,
+context, effort or selected source invalidates preparation without rebudgeting an
+authorized execution. History selection, whole evidence groups, provenance,
+source ordering, cancellation and late-result guards remain existing contracts.
+The UTF-8 estimate/margin remains an engineering approximation, not a tokenizer
+guarantee. No capacity declaration reconfigures a runtime or expands permission.
+
+#### Final validation and native evidence
+
+All commands used `om_env`, canonical wrappers and isolated synthetic fixtures,
+fake providers, SDK mocks or HTTP MockTransport. Exact commands, child exits,
+SHA-256 logs, raw samples and complete integrity evidence are in ignored
+`notes/agent-runs/2026-10-18/rdx2-d-recovery/closeout.md` and its evidence catalog.
+The original A and D failing logs remain intact. No provider qualification is
+inferred from offline tests.
+
+| Gate | Final evidence |
+|---|---|
+| Original D failures | Both unchanged cases pass; focused run2 passed/10 deselected, then included in all complete affected selections. |
+| Correction gate | 313 passed, no deselections; original negatives, exact boundary, compatible stages, fallback/runtime/endpoint restrictions, separate budgets, history/provenance, stale identity and zero unexpected calls. Three recovery Python files Ruff-clean. |
+| Shared final regression | 687 passed, child0, no deselections. |
+| GUI final regression | 315 passed, child0, no deselections; includes both original regressions and14 additional cases. |
+| Native functionality | 77 passed, child0; actual Windows QPA asserted at start/end. |
+| Import smoke | Named shell-import check1 passed,31 unrelated cases explicitly deselected per approved handoff. |
+| Native performance | Four unchanged workloads passed on incoming and final candidates, child0. Qt6.11.2, Windows QPA, DPI96, DPR0.625, light theme/style and matched viewports. |
+| Ruff | Recovery3 files:0 findings/child0. Whole-RDX2 changed19 Python files:0 new /21 inherited, child1; identical original source-relative code/occurrence multiset, no suppression or unrelated cleanup. |
+| Integrity/documentation | Complete850-file SHA-256 comparison, protected artifacts, all3 snapshots, empty index, diff check and documentation lifecycle verified in the closeout. |
+
+Matched D incoming→final median/p95 milliseconds: maximum-size preparation
+(15 samples)201.90/218.89→205.35/218.42; Qt event drains
+(310→312 samples)6.34/23.35→6.85/23.04;60-card resize docked
+(80)10.86/12.93→10.39/13.93 and floating11.55/18.44→11.64/19.59;
+60-turn resize docked(80)11.35/14.33→11.73/13.18 and
+floating13.72/17.21→14.08/16.18;1,000-turn secondary navigation docked
+(80)16.39/22.15→16.55/24.20 and floating14.23/20.34→14.20/20.93.
+Preparation Python peak3,530,652→3,530,457 bytes; final process working set
+147,664,896→150,638,592 bytes during that workload. Transcript residency remains
+4 documents/4 cache/47 widgets; navigation6/6/383;60-card retained UI10 editors/
+1,403 widgets. Inactive execution polling remains zero. Keyboard/cancel and
+memory samples are retained separately; all existing thresholds pass.
+
+These are bounded observations, not a statistical improvement claim or general
+latency guarantee. The earlier pre-B/C three-workload run is also retained: same
+QPA/DPI/DPR/theme, but final secondary floating viewport height387 versus403 and
+42 additional fixed Settings widgets qualify that comparison. The matched D
+pair has identical viewports and resource counts. Other DPI/DPR settings and
+author physical usability acceptance remain outside this evidence.
+
+#### Scope, limitations and independent-review handoff
+
+This recovery changes only `core/llm/context.py`, the existing Workbench
+`llm_assist_service.py`, additive `test_workbench_llm_budgeting.py` cases and this
+roadmap append.850-file reconciliation:4 changed,846 unchanged, none added or
+removed. All20 whole-RDX2 changed/new paths remain in the original perimeter.
+HEAD/origin/main/live main remain `2a9eba3748280926c54817bddb0ff557828a28ec` on
+`main`; staging remains empty. Protected Doc1/Doc2/LLM_reDesign and recovery
+snapshots36/32/22 match their manifests. Existing roadmap bytes are preserved.
+
+Review should independently examine exact capability/evidence expiry binding,
+route declaration projection and ambiguity rejection, early versus final RAG
+feasibility, frozen authorization/cache identity, incomplete-result privacy and
+terminal behavior, and the native evidence limits. GPT-6 Luna/official Responses
+remains the sole evidenced offline effort mapping; real-provider qualification
+is UNKNOWN. LocalHTTP/Groq/Gemini effort remains unavailable. Unknown windows,
+DECLARED ceilings and product envelopes retain the limitations in §36.21.
+
+RDX-1 remains **DONE / AUTHOR APPROVED WITH FINDINGS**. RDX-4-P0, P0-REV-01/02/03,
+WB-QT-TEARDOWN-01, CLOSEOUT-EVIDENCE-01, F4, R5, geometry, mathematical, harness,
+inherited lint and distribution findings retain their separate status. No
+RDX-3/4 remainder/5/6, UX3, L7 or Book Phase10 work; no real-provider execution,
+scientific execution, notebooks, packaging, stage, commit, push or publication.
+Independent technical/security review, author native smoke and acceptance, and
+any real-provider qualification require separate explicit decisions. **STOP.**
+
+
+### 36.23 RDX-2 independent review F1/F2 correction — 2026-10-18
+
+**Independent RDX-2 review verdict: FAIL / CORRECTION REQUIRED — preserved.**
+The independent review found F1 (P2 blocking: incomplete EXPLAIN/REFINE Audit
+omitted its sanitized cause) and F2 (P2 non-blocking: final RAG selection counts
+excluded admitted evidence). The author subsequently authorized exactly these
+two bounded corrections as RDX-2-REVIEW-R1. §36.22 remains historical technical
+implementation evidence; it is not an independent-review PASS or author acceptance.
+
+**RDX-2-REVIEW-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL RE-REVIEW REQUIRED.**
+This is implementation/validation of the authorized findings, not a reclassification
+of the review. No capability, effort, capacity, early-preflight, authorization or
+cache architecture was reopened. Publication remains unauthorized.
+
+F1's cause was the workflow-only formatter: `format_assistance_outcome` delegates
+to `workflow_sections`, whose selected provenance fields omitted
+`outcome.assistance.incomplete`. The direct-question formatter already serialized
+that sanitized shared diagnostic. Workflow provenance now includes the existing
+`IncompleteDiagnostic` (allow-listed cause, available usage, bounded visible text)
+and explicitly states that reasoning tokens are included in total output usage.
+Unknown usage stays null; unknown reasons stay `unspecified`. Workbench execution
+adds the already-prepared effective total output allowance to the existing
+workflow diagnostic strings for incomplete outcomes, including Auto reductions.
+No new diagnostic type, retention mechanism or hidden-reasoning/raw-body access
+was introduced. The direct-question Audit format remains byte-for-byte unchanged.
+INCOMPLETE/FAILED status remains terminal; no accepted answer, valid candidate,
+deterministic/scientific validation, successful cache publication, retry or budget
+increase follows from diagnostic presentation.
+
+F2's cause was `bound_evidence` passing only mandatory context to the shared
+`assess_budget` selection counters while the composed strings already included
+retrieved groups. It now passes the same mandatory context plus admitted group
+representatives. The existing assessment reports total admitted items, text
+characters and representative handles. Identical retrieved text counts once per
+group; the full context manifest and serialized locator metadata retain every
+source locator. No ranking, ordering, citation, omission or admission rule changes.
+
+`BoundedEvidence.selection` supplies frozen typed `EvidenceSelection` presentation
+facts derived from that assessment and the existing groups/hits: mandatory count
+and characters, admitted group/text-character/locator counts, and budget-omitted
+retrieved group count. It is not another estimator or persisted capability record.
+Workbench summary/Audit project those shared facts, distinguish omission records
+from omitted groups, and retain the complete composed-input estimate separately.
+Text characters are not serialized metadata bytes. Mandatory context and retrieved
+evidence retain their distinct provenance roles.
+
+Budget arithmetic, margin, capacities, output reservation, product envelopes and
+canonical serialization limit are unchanged. Tests compare every non-selection
+assessment field against the same complete input with the former mandatory-only
+counters, and exercise exact fit/one-unit rejection and whole-group omissions.
+The corrected three selection fields participate in the existing plan/context/
+preview/cache identities. Deterministic re-preparation reproduces them; prior
+count/plan authorization rejects before cache or provider access. No old preview
+or cache record grants consent, and no hash/version bypass was introduced.
+
+Validation used `om_env`, canonical wrappers, isolated state, synthetic sources
+and fake providers. The unchanged independent reproductions first failed3 cases
+(EXPLAIN, REFINE, evidence-only RAG; child1), then passed3 (child0). Their later
+replay with6 independent identity cases passed9. New focused regressions passed21;
+complete affected shared suites passed692 and GUI suites331, no deselections.
+Native budgeting/workflow suites passed72 with actual Windows QPA asserted at
+start/end, configured QT_SCALE_FACTOR=0.5 restored afterward. This is not author
+physical acceptance or a new performance/DPI qualification. The earlier native
+performance evidence remains historical and unchanged.
+
+Changed-file Ruff passed all4 Python paths (child0), matching their clean incoming
+baseline. One newly authored test-import I001 was corrected; no suppression or
+unrelated inherited-lint cleanup. The existing whole-RDX2 21 inherited findings
+remain outside this correction. An initial new fixture omitted mandatory context
+handles (2 failures/19 passes); only its manifest was corrected. Those logs, the
+review FAIL and all earlier implementation/A/D failure evidence remain preserved.
+The focused run's65 deselections were the unrelated pre-existing cases; they all
+ran in the complete affected campaigns. Exact commands/child exits/log hashes are
+retained under ignored `notes/agent-runs/2026-10-18/rdx2-review-r1/`.
+
+Scope: only `core/llm/context.py`,
+`gui/pyxcybsim_workbench/services/llm_assist_service.py`,
+`tests/test_llm_context.py`, `tests/gui/test_workbench_llm_budgeting.py` and this
+roadmap append. Full850-file manifests show5 changed/845 unchanged, none added or
+removed. All protected files, prior snapshots and independent review artifacts
+are preserved; incoming roadmap bytes remain a prefix. Index empty; branch main,
+HEAD/origin/main/live main remain `2a9eba3748280926c54817bddb0ff557828a28ec`.
+Documentation lifecycle and `git diff --check` pass; the complete integrity report
+and exact modified-file inventory accompany the closeout.
+
+Focal re-review should inspect sanitized workflow Audit and allowance projection,
+group-versus-locator counts, unchanged full-input decisions, deterministic identity
+and stale-consent rejection. RDX-1 remains **DONE / AUTHOR APPROVED WITH FINDINGS**;
+RDX-4-P0 and all F4/R5, P0, Qt, renderer, History, geometry, mathematical, harness,
+lint and distribution findings retain their separate status. Provider qualification
+remains offline/unverified as previously recorded. No new runtime/model features,
+scientific execution, notebooks, packaging or later roadmap phases. No independent
+PASS, author acceptance, stage, commit, push or publication. **STOP.**
+
+
+### 36.24 RDX-2-R2 functional and Conversation recovery — 2026-10-19
+
+The author rejected the RDX-2 native product experience on 2026-10-19. The
+independent RDX-2-REVIEW-R1 **FOCAL PASS / RDX-2 INDEPENDENT REVIEW PASS — READY
+FOR AUTHOR SMOKE** of 2026-10-18 remains historical evidence for its exact
+850-file candidate. It does not establish usability acceptance or qualify this
+subsequent architecture. The earlier independent FAIL, R1 correction and all
+implementation/A/D evidence remain preserved. The current author instruction
+is the usability-finding source; no separate local smoke report was available.
+
+**RDX-2-R2 — IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING.**
+**RDX-2 — AUTHOR USABILITY RE-ACCEPTANCE PENDING.**
+This is one authorized major corrective increment, with shared-service gates
+before GUI integration; it grants neither independent PASS nor author acceptance.
+
+Synthetic native forensics reproduced hidden task/effort/budget controls,
+nonselectable Auto/Expanded options, generic attachment errors and the
+12,000-character selection rejection. Canonical GPT-6 Luna/official Responses
+was SUPPORTED with SDK2.44.0 and the unexpired Oct18–Nov17 evidence. Individually,
+profile adapter version `1`, runtime spelling `OpenAI`, runtime version `1`, or
+API flavor spelling `Responses` yielded UNKNOWN although the installed adapter
+still dispatched official Responses. Expiry was not the cause in those
+reproductions. Private smoke profiles were neither read nor modified: the exact
+field in that private configuration cannot be asserted from this evidence.
+
+The Conversation is the ordinary request surface: active profile and editable
+session model, explicit Refresh, task, applicable effort, response maximum and
+Automatic/Fixed choice, attachment status and excerpt action, composer and
+Send/Cancel. Settings retains provider/profile preferences, source-proposal
+permissions, exact numeric limits and optional session capacity declarations.
+Audit retains the exact plan, capability/evidence identities, budget units,
+routes, context provenance and outcomes. Task display labels use stable intent
+data, not display text as request identity. Conversation, History, Context,
+Settings and Audit navigation and draft/late-result protections remain intact.
+The tab stack no longer inherits a height requirement from hidden pages;
+bounded scrollable consent text preserves disclosure in a small floating panel.
+The original saved-geometry test passes without a dock/renderer change.
+
+`LlmQuestionInput.model_id` flows through `WorkbenchAssistance._request` and
+`AssistanceService.request` into `profiles.with_session_model`. It changes only
+the primary generation model, preserving runtime, endpoint, credentials,
+embedding route, fallbacks and stored settings. Identifiers are bounded and
+reject URLs, secret-like values and traversal components. Session changes
+invalidate preparation/consent and keep the draft; no StateStore schema or
+user-owned migration is introduced.
+
+Model discovery is an explicit `LIST_MODELS` prepared action using the existing
+profile resolver, `PreparedAssistance`, `ExecutionAuthorization`, shared guard,
+`LLMClient` provider construction and cancellation/deadline machinery. It is a
+content-free GET on the authorized primary route, with no generation, cache,
+retry, pagination loop or fallback execution. Remote refresh requires explicit
+destination confirmation; startup/navigation/control changes do not query a
+provider. OpenAI/Groq use their models-list API, Gemini uses one page, explicitly
+identified Ollama uses `/api/tags`, and other compatible local runtimes use the
+configured-origin models endpoint. Failure preserves manual model selection.
+Results show provider, local/remote category, freshness and endpoint detail.
+They remain availability information, not effort or capacity qualification.
+`ModelList` bounds display to500 identifiers (256 characters each); malformed or
+more than1,000 entries reject. Local HTTP listing additionally caps body reads at
+1 MiB. Cloud SDKs parse one provider response before identifier validation; no
+claim of a cloud response byte bound is made. Listing deadline is at most15s.
+
+Capability contract `rdx2-r2-capabilities-v2` distinguishes installed adapter,
+documented API/model support, exact route compatibility and UNKNOWN real-provider
+qualification. Exact Luna/official endpoint/Responses/model-revision restrictions
+remain. Reviewed legacy version/case metadata aliases match the actual fixed
+adapter; other mismatches produce concrete reason codes and remedies. An offline
+MockTransport serialization probe checks the installed SDK's omitted effort and
+all six documented values, `store=False`, output allowance and exact endpoint;
+evidence is bound to that installed version, not a brittle hardcoded SDK equality.
+No live discovery or successful text response establishes capability. Expired or
+failed evidence remains UNKNOWN. LocalHTTP/Groq/Gemini explicit effort remains
+UNSUPPORTED by their adapters; ordinary omitted-effort generation remains usable.
+Default follows configured effort, omitted when unset; explicit `none` stays
+distinct. Existing sampling and all-fallback compatibility restrictions remain.
+
+The revised resource policy supersedes the GUI restriction that UNKNOWN windows
+disable Auto and larger selections. `BudgetPolicy.allow_unverified_capacity`
+defaults false for existing shared callers; the Conversation's disclosed,
+deliberate Send permits a bounded attempt without claiming fit. UNKNOWN stays
+UNKNOWN, and every known primary/fallback restriction still applies. RAG stages
+requiring established capacity remain fail-closed and separately authorized;
+generation reservation never becomes an embedding-model reservation.
+
+The GUI defaults to the existing Full-files envelope:16 items,96,000 selected
+Unicode characters per item and128,000 total. Compact remains12,000/32,000. Raw
+attachment reads remain512,000 bytes/file and2,000,000 bytes/collection; complete
+composed input remains160,000 characters and canonical request allocation1 MiB.
+These are product envelopes, not model capacities. Output starts at800 total
+tokens, with explicit800/2,048/4,096/8,192 presets and the existing Advanced
+numeric/product ceiling100,000 subject to smaller evidenced limits. Auto chooses
+the existing task target within the chosen ceiling and known headroom; manual
+overflow rejects. Shared UTF-8/framing/margin arithmetic is unchanged and remains
+an engineering approximation, not a verified tokenizer bound. Raw bytes,
+selected characters, complete input bytes, estimated units, declared/evidenced
+windows, canonical request bytes and provider usage remain separate.
+
+Attachments preserve decoded UTF-8 exactly, including BOM and CRLF, with raw and
+text hashes, explicit excerpt bounds, type/size/status and actionable rejection
+reasons. Rejected selection blocks Send until explicitly resolved. No execution,
+import, silent truncation or source mutation is introduced. Retained-source
+freshness uses the same exact text identity. `workflows.check_workflow` now
+matches the existing shared request policy for read-only Python/notebook
+EXPLAIN/REVIEW without inventing ownership. CREATE/REFINE retain Advanced+USER,
+generated/declarative authority protections and review-only candidates. This
+does not grant scientific validation or change candidate validators.
+
+Capability, model, policy and exact-source changes bind the existing immutable
+prepared plan and semantic-cache identity; prior consent cannot execute a changed
+plan. No rebudgeting after authorization. R1 incomplete diagnostics/evidence
+group accounting, authorization before cache, terminal empty/incomplete failure,
+reasoning-as-subset usage, cancellation and staged RAG provenance are preserved.
+Execution, profile resolution, authorization and cache remain single authorities.
+
+Official references checked for the adapter mapping and list operations:
+[OpenAI Luna](https://developers.openai.com/api/docs/models/gpt-6-luna),
+[OpenAI models](https://developers.openai.com/api/reference/resources/models/methods/list),
+[Groq API](https://console.groq.com/docs/api-reference),
+[Gemini models](https://ai.google.dev/api/models), and
+[Ollama tags](https://docs.ollama.com/api/tags). SDK/HTTP MockTransport tests are
+offline implementation evidence; no paid/real model calls or qualification.
+
+Final validation:716 affected shared tests and351 Workbench tests pass with no
+deselections in those campaigns; the GUI campaign asserts actual Windows QPA.
+The20 new GUI cases exercise ordinary/follow-up delivery, explicit model refresh
+and selection, actual SDK effort serialization, output controls, exact valid
+synthetic scientific attachments above12,000 characters, unknown-capacity larger
+input, actionable failures, cancellation, privacy and native navigation/layout.
+Existing cache/consent/RAG/History/source regressions remain in the full runs.
+Changed-file Ruff on22 Python paths reports19 inherited findings and zero new;
+the earlier whole-RDX2 inherited count21 remains a different perimeter.
+
+The four original performance tests are byte-for-byte unchanged and pass before
+and after under Windows11, Qt6.11.2, Python3.12.13, light theme, logical DPI96 and
+DPR1.25. Shared bounded preparation (15 samples under tracemalloc) changes from
+154.54/157.11 ms median/p95 to155.29/157.03 ms; final peak traced allocation is
+3,503,497 bytes. Final60-card resize median/p95 is26.52/31.00 ms docked and
+28.18/36.19 ms floating (80 samples each). The60-turn workload retains3 documents
+and3 cache entries;1,000-turn navigation retains5/5 with stable384 widgets and
+zero inactive execution polling. Resizing/navigation commands and content match,
+but transcript viewports are101 logical pixels shorter because controls moved into
+Conversation; no performance-improvement claim is made from that comparison.
+Raw samples, memory before/after, dimensions and percentile conventions are retained.
+
+Separate full-Prepare observations at720x840 are94.78 ms (ASCII),343.68 ms
+(Unicode) and138.31 ms (escaped input); the first two compare with incoming
+96.29/328.97 ms. Each is one observation, not a statistical speedup claim. The
+escaped fixture now writes literal LF bytes and is explicitly noncomparable
+with the previous implicit Windows CRLF fixture. Attachment-read through consent
+for96,000 Unicode source characters plus32,000 context characters at480x840 has
+five samples:146.68 ms median,150.62 ms p95, maximum Qt event gap44.05 ms after
+font warmup. Cold Unicode full preparation has a260.37 ms maximum event gap;
+the three-fixture process memory grows151,097,344→228,638,720 bytes, and the later five attachment
+cycles grow231,145,472→239,730,688 bytes. The historical five-second user delay
+was not reproduced. These synthetic observations do not replace author smoke.
+
+All850 incoming files were copied and SHA-256 verified before production edits.
+The final852-file inventory has21 changed incoming paths,829 unchanged,2 new
+test files and no removals. This roadmap is append-only relative to the incoming
+bytes. Protected artifacts, previous snapshots and historical failed logs remain
+intact; index empty and main/HEAD/origin/main/live main retain
+`2a9eba3748280926c54817bddb0ff557828a28ec`. No configuration/dependency/scientific
+source, StateStore/cache storage, renderer, transcript or dock implementation
+change. Exact commands, authoritative child exits, intermediate failures,
+forensics, diffs and integrity evidence are retained operationally under
+`notes/agent-runs/2026-10-19/rdx2-r2/`. Documentation lifecycle and diff checks pass.
+
+Future scope adjustment: RDX-3 inherits the completed exact attachment/explicit
+excerpt experience but still owns broader source selection/resolution. RDX-4
+inherits transient model selection and explicit listing but still owns the
+general profile editor; no persistent model catalog or user-state migration was
+added. RDX-1 remains **DONE / AUTHOR APPROVED WITH FINDINGS**; RDX-4-P0 and F4/R5,
+P0, Qt, renderer, History, geometry, mathematical, harness, inherited lint and
+distribution findings retain their separate disposition.
+
+The new independent technical/security/product-flow review must cover listing
+egress and endpoint binding, installed-SDK evidence/metadata aliases, uncertain
+capacity attempts and smaller fallback limits, source fidelity/freshness,
+read-only workflow policy, stale consent/cache identity and native product flows.
+Author native usability re-acceptance then remains mandatory. No real-provider
+qualification, global UX2/RDX/LLM V1 acceptance, later roadmap increment, stage,
+commit, push or publication is granted. **STOP after RDX-2-R2 technical closeout.**
+
+
+### 36.25 C2-A1 formal author closeout and C2-A2 design authorization — 2026-10-21
+
+**C2-A1 — DONE / AUTHOR APPROVED WITH FINDINGS.** The author explicitly accepts
+the current unpublished R3 candidate after completing all renewed native
+usability smoke scenarios. This is the current disposition of C2-A1; historical
+FAIL, PARTIAL and PASS WITH FINDINGS evidence remains unchanged.
+
+The implemented C2-A1 contract provides adaptive automatic conversational
+context with maximum feasible recent completed-dialogue selection, independently
+checked against an exhaustive reference selector. Automatic dialogue is separate
+from the 16 mandatory scientific-source/pin slots. Existing exact-source,
+complete-input, output, route/fallback and resource protections remain in force;
+selection does not silently truncate scientific declarations or discard original
+conversation records. The shared eligibility validator distinguishes completed
+dialogue from failed, incomplete, cancelled or late results.
+
+Successive questions and answers are visibly presented after long preceding
+answers. History autosave and explicit Save preserve the committed conversation;
+New/reopen restores exact saved turns and supports automatic conversational
+continuation. Physical History-v2 compact provenance preserves the supported
+logical identities and inspection contract within existing quotas. Sources are
+not silently reopened from History. Source freshness, rejection/replacement,
+consent, privacy, immutable authorization, cache ordering and scientific-source
+authority remain applicable. C2-A1 does not implement L2 scientific memory,
+L3 authoritative retrieval or C2-A2 native multi-message provider transport.
+
+Independent technical validation and author acceptance are distinct:
+
+| Gate | Recorded disposition |
+|---|---|
+| Independent R3 review | **PASS WITH FINDINGS — READY FOR AUTHOR SMOKE RETEST**; exact 858-file unpublished candidate, preserved historical failures and residual findings |
+| Author smoke | **PASSED WITH FINDINGS**, reported by the author using an actual local LLM configuration with Luna |
+| Previous usability blocker | **UX-B1 — technically corrected and accepted in the renewed author smoke** |
+| C2-A1 author status | **DONE / AUTHOR APPROVED WITH FINDINGS** |
+
+The independent review records 902 affected shared and 414 native GUI passes,
+supplemental exact-source/persistence/visible-flow checks, and explicit failed
+residual probes. These are historical results for the reviewed candidate, not
+new tests performed by this documentation closeout. The author's local Luna
+smoke is physical usability evidence for that configuration; it is not universal
+provider/model qualification. The author previously encountered rejected phi4
+responses. Their cause is undiagnosed: no model, transport, normalization or
+application-validation attribution is established.
+
+Accepted residual findings remain open and traceable:
+
+| Identifier | Remaining limitation and disposition |
+|---|---|
+| H-REV-F1 — MINOR | Deeply nested corrupt History JSON can raise outside the normalized read-error boundary and prevent listing valid neighbors. Current UI fails safely and retains the active conversation; corrupt-record isolation needs a separately authorized correction. |
+| R3-REV-P1 — MINOR | Maximum valid 100-record History inventories decode extensively before paging. Independent native refresh measured about 16 seconds, substantial expanded memory, 70–76 ms maximum event gaps and 117.81 ms cancel dispatch, exceeding the 50 ms objective and 100 ms cancel guard. UI events continued; no 16-second total freeze or leak is inferred. Bounded listing/cancellation improvement remains deferred. |
+| History-v2 compatibility | Physical v2 is not readable by older v1-only applications; no downgrade migration or quota increase is implied. |
+| PQ1/native performance | Historical latency tails, DPR-1.25 narrow-layout limitations, bounded resize degradation and distinct Qt native-abort uncertainties remain. A successful smoke does not establish universal native stability. |
+| Resource/provenance observations | Cloud SDK model-list materialization (O1), post-ingestion aggregate attachment enforcement (O2), existing RAG F4 and other separately tracked findings retain their dispositions. |
+
+These residuals do not automatically create another C2-A1 correction phase.
+Any concrete dependency encountered by a future increment must be reported
+explicitly. No finding is reclassified as solved by author acceptance.
+
+The renewed smoke also establishes a deferred usability backlog: simplify
+Conversation controls and the visible Copy affordance while preserving exact
+original-text copying; place compact model/reasoning controls below the composer;
+retain currently supported tasks; remove user-facing length selectors from the
+main Conversation without removing internal ceilings or capacity/consent checks.
+The reported Extended selection still warning about an 800-unit Brief limit
+requires focused diagnosis. Current code uses 800 output tokens as the Question
+Auto target and 8,192 as the Extended ceiling; this does not establish the cause
+of the observed warning. Removing a selector must not conceal an incorrect
+effective budget. No production UX or provider correction is authorized here.
+
+**C2-A2 — DESIGN AUTHORIZED; IMPLEMENTATION NOT AUTHORIZED.** The approved C2-P0
+direction is route-specific native message projection through existing
+client/adapters, preserving scalar compatibility and explicit textual fallback.
+The architectural proposal is **DESIGN PREPARED / AUTHOR REVIEW PENDING**.
+Its route qualification, message/role contract, accounting policy, bounded
+implementation perimeter and validation plan require a subsequent author
+decision. No unapproved design is promoted here into an executable phase.
+
+Formal closeout, residual register, author observations, source-verified C2-A2
+assessment and proposed implementation/review plan are retained operationally in
+`notes/agent-runs/2026-10-21/c2-a1-closeout-c2-a2-design/`.
+Primary independent evidence remains
+`notes/agent-runs/2026-10-21/rdx2-r2-chat-c2-a1-r3-independent/review-report.md`;
+implementation evidence remains
+`notes/agent-runs/2026-10-21/rdx2-r2-chat-c2-a1-r3/closeout.md`.
+The approved C2-P0 design is under
+`notes/agent-runs/2026-10-20/rdx2-r2-chat-c2-p0/`.
+These references preserve provenance; the new proposal does not replace the
+current source contracts or historical evidence.
+
+This closeout is bounded to C2-A1. **RDX-2's remaining global author acceptance
+and publication gates remain pending**; C2-A1 acceptance is not automatic
+approval of every RDX-2/UX2/LLM V1 deliverable. RDX-1 remains DONE / AUTHOR
+APPROVED WITH FINDINGS, and RDX-4-P0 retains its separate status. C2-A2
+implementation, C2-A3, C2-B, C2-C and RDX-3–RDX-6 remain NOT AUTHORIZED.
+No commit, push, publication, provider/runtime modification or later increment
+is authorized. **STOP after the C2-A1 formal closeout and C2-A2 design package.**
+
+
+### 36.26 C2-A2 route-specific message transport — partial implementation, 2026-10-21
+
+The author authorized integrated C2-A2 implementation after the design recorded
+in section 36.25. That authorization supersedes the prior design-only gate for
+C2-A2 specifically; it grants no subsequent increment or publication.
+
+**RDX-2-R2-CHAT-C2-A2 — PARTIAL / BLOCKED at A2.3 native performance
+qualification.** Shared transport and Workbench integration are implemented and
+tested offline, but the final long-conversation measurements prevent a clean
+technical completion. No independent review verdict or author acceptance is
+granted to this candidate.
+
+The implementation uses one immutable semantic message plan and deterministic
+route projections inside the existing context selector, budget assessment,
+preparation, authorization, client and cache authorities. Verified completed
+active-conversation turns and exact same-conversation excerpts preserve their
+roles and order. Scientific sources, foreign history and unverified dialogue
+remain data; they cannot acquire system/developer authority. The current
+question and trusted instruction composition occur once. Native roles change
+model conditioning; exact represented facts do not imply equal generated answers.
+
+The bounded positive native evidence covers stateless text-only official OpenAI
+Responses for exact model `gpt-4.1-2025-04-14`, adapter `l1-1`, OpenAI SDK 2.44.0
+and httpx 0.28.1 under the documented route/version/date constraints. It is
+offline documentation/installed-SDK/HTTP-capture evidence, not deployed-model
+or account qualification. Evidence expires on 2026-11-17; the recorded model
+retirement is 2027-01-14. Other applicable routes retain explicit reviewed legacy
+projections before consent. Native support is not inferred from provider names,
+SDK role enums or the existing `gpt-6-luna` reasoning-effort evidence.
+
+The shared exhaustive maximum-feasible-suffix selection assesses every configured
+route and protocol fallback, including native/legacy message framing, SDK body
+encoding and output restrictions. No monotonicity assumption or post-selection
+clipping is introduced. Existing 16 source/pin slots, source envelopes,
+160,000-character complete-input cap, 1,048,576-byte request guard and Manual/Auto
+ceilings remain. Prepared identity binds roles, content, provenance, projections
+and wire identities without circular hashing. Authorization precedes preflight
+and cache access; no late transport-mode or output renegotiation is permitted.
+
+The OpenAI native path verifies actual installed-SDK request bytes and destination
+against the frozen projection before transport. Native request guards and scoped
+cleanup preserve scalar compatibility. A separately reproduced late-result
+cancellation/deadline cleanup race in the existing client was narrowly corrected
+using its existing asynchronous provider-close mechanism. Exact-field allocation
+optimizations preserve prior serialized metadata and validation semantics. No
+History-v2 schema, worker, renderer, docking, scientific runtime, dependency or
+provider-managed conversation store was changed.
+
+Current implementation evidence includes exhaustive/materialized budget oracles,
+actual SDK HTTP MockTransport capture, complete affected shared/native GUI
+regressions, source/History/consent negatives and 70 opened native screenshots.
+Exact commands, final counts, child exits, inherited lint diagnostics, source
+inventories and the separately preserved intermediate failures are retained in
+`notes/agent-runs/2026-10-21/rdx2-r2-chat-c2-a2/`.
+
+Final matched matrices retain 10/50/100/500 exchanges, sources absent/present,
+maximum/equal admission and all raw samples. At 500 retained exchanges without a
+source, native maximum-admission process p95 is approximately
+162.63/197.48/176.85 ms, with event gaps 82.09/88.81/68.85 ms. Final legacy
+equal-admitted work also regresses: its median-of-process-p95 ratio versus
+incoming is about 1.49, despite admitting the same eight exchanges. The ordinary
+15-Send campaign remains below 98 ms p95 and 17 ms gaps, but does not qualify
+the separate long-context workload. The 150 ms preparation objective, 50 ms event
+gap objective and >20% investigation trigger are unchanged. External load was
+not measured; no universal causal attribution or clean performance PASS follows
+from these results. Audit/working-set growth and historical native uncertainties
+remain explicit limitations. No sample removal, smaller context, GC workaround
+or threshold increase was used to close the gate.
+
+The implementation stops with this partial record and a consolidated independent
+review handoff. Further performance recovery requires an author decision.
+Historical H-REV-F1, R3-REV-P1, History-v2 downgrade limitations, PQ1 tails,
+DPR-1.25/resize limitations, native-abort uncertainty, O1/O2, RAG F4 and the
+deferred author UX/provider observations retain their existing dispositions.
+
+**C2-A1 remains DONE / AUTHOR APPROVED WITH FINDINGS. C2-A2 author acceptance
+and RDX-2 global author acceptance/publication gates remain pending.** C2-A3,
+C2-B, C2-C and RDX-3 through RDX-6 remain NOT AUTHORIZED. No real-provider call,
+stage, commit, push or publication is part of this increment. **STOP after the
+C2-A2 partial implementation closeout.**
+
+
+### 36.27 C2-A2 formal author closeout — 2026-10-21
+
+**C2-A2 — DONE / AUTHOR APPROVED WITH FINDINGS.** The author reports successful
+completion of the physical C2-A2 usability smoke and explicitly accepts its
+functional scope with the documented performance and compatibility limitations.
+This is a subsequent author decision for the current unpublished candidate;
+the historical PARTIAL implementation record in section 36.26 and all prior
+FAIL/PARTIAL/performance evidence remain unchanged.
+
+The accepted implementation provides an immutable semantic message plan,
+route-specific native/legacy projections, verified completed-dialogue roles and
+chronology, exact scientific-source facts and excerpts, complete-route budget
+assessment, frozen consent/cache identities and the existing client/provider/
+Workbench execution path. It preserves scalar compatibility, source freshness,
+History-v2 provenance, authorization before protected cache access and current
+source/input/output ceilings. It does not implement scientific memory,
+summarization, authoritative retrieval or provider-managed conversation state.
+
+| Gate | Recorded outcome and limitation |
+|---|---|
+| Offline native route | Exact official OpenAI Responses endpoint, adapter l1-1, `gpt-4.1-2025-04-14`, OpenAI SDK 2.44.0/httpx 0.28.1, stateless text-only scope and finite evidence dates through 2026-11-17. Other models/routes do not inherit native qualification. |
+| Independent review | **PASS WITH FINDINGS — READY FOR AUTHOR SMOKE**, for the exact 861-file unpublished candidate; independent source, role, budget, wire, authorization, History and native visual checks, with accepted performance findings. |
+| Author physical smoke | **PASSED WITH FINDINGS**, directly confirmed by the author. The current acceptance does not specify the provider/model/endpoint used; no real native-route qualification is inferred from that report. |
+| Performance exception | **Accepted by the author.** Original quantitative objectives remain **NOT FULLY MET**: measured 197.48-ms preparation p95, +49.09% matched legacy regression, other relative signals and documented event-loop gaps remain findings. |
+| Author status | **C2-A2 — DONE / AUTHOR APPROVED WITH FINDINGS**. Functional/usability acceptance does not imply arbitrary-provider compatibility, universal native stability, scientific correctness of LLM answers or distribution readiness. |
+
+The independent review freshly recorded 1,099 affected shared and 414 native GUI
+passes, supplemental adversarial/native workflows and 34 newly opened visual
+captures. These are historical technical results for the unchanged reviewed
+candidate, separate from the author's physical smoke. Offline SDK/HTTP capture
+does not establish actual provider/account/model support. The limited native
+evidence, expiry and recorded model-retirement boundary remain applicable.
+
+Residuals are preserved: A2-REV-P1 performance exception, A2-REV-O1 finite offline
+qualification, A2-REV-O2 Audit/widget/working-set growth and unqualified long-
+duration plateau, A2-REV-O3 inherited Groq destination limitation, H-REV-F1
+corrupt-History isolation, R3-REV-P1 maximum-inventory listing cost/cancellation,
+History-v2 downgrade incompatibility and existing provenance boundary findings,
+PQ1/private-delay latency tails, narrow DPR-1.25/resize limitations, native-abort
+uncertainty, cloud-listing/attachment resource observations, RAG F4 and deferred
+author usability/provider observations. Acceptance neither repairs them nor
+authorizes unrelated correction. Future accounting changes must preserve these
+performance observations rather than assuming tokenization makes execution faster.
+
+Primary independent evidence remains
+`notes/agent-runs/2026-10-21/rdx2-r2-chat-c2-a2-independent/review-report.md`;
+the historical implementation closeout remains
+`notes/agent-runs/2026-10-21/rdx2-r2-chat-c2-a2/closeout.md`.
+The formal author closeout and residual register are retained under
+`notes/agent-runs/2026-10-21/c2-a2-closeout-c2-a3-assessment/`.
+
+**C2-A1 remains DONE / AUTHOR APPROVED WITH FINDINGS. RDX-2 global author
+acceptance and publication gates remain pending.** The separately authorized
+conditional C2-A3 assessment is read-only; C2-A3 production implementation is
+NOT AUTHORIZED. C2-B, C2-C and RDX-3 through RDX-6 remain NOT AUTHORIZED. No
+staging, commit, push or publication is granted. Stop after this formal closeout
+and the separately retained conditional accounting assessment.
+
+
+### 36.28 C2-A3 formal author-approved deferral — 2026-10-21
+
+**C2-A3 — NOT REQUIRED NOW / DEFERRED — AUTHOR APPROVED.** The author
+explicitly accepts the completed necessity assessment's recommendation to defer
+the optional precise local token-accounting enhancement. This is a decision not
+to implement it now, not an implementation PASS, proof that precise accounting
+has no value, or permanent exclusion of the optional checkpoint.
+
+The saved offline assessment contains **200 preparation cases: 160 prepared
+requests and 40 expected pre-execution refusals** (24 Manual budget failures and
+16 Auto-floor failures). It examines 10/50/100/500 retained completed exchanges,
+native/legacy projections, selected scientific sources, Manual/Auto output,
+UNKNOWN/declared windows and complete configured route graphs, including eight
+large-window cases. It measures current admission, omissions, character/byte
+costs, conservative budget units and service-only preparation timings. These
+are inspected historical exploratory results, not tests newly executed by this
+formal closeout, provider responses or scientific validation.
+
+No matching verified local tokenizer vocabulary was found within the bounded
+installed-package and library-defined-cache inspection. Installed tokenizer
+engines and candidate model-prefix mappings do not establish exact model/API/
+runtime/template applicability. Full request framing, precise local counts,
+quantitative additional useful admission, and incremental tokenizer latency and
+memory remain unavailable. Missing evidence is not a zero benefit or zero cost.
+No dependency was selected, asset downloaded, tokenizer initialized, remote
+counter called or production accounting implementation introduced.
+
+In the examined 500-exchange UNKNOWN and large declared-window cases, the
+**160,000-character complete-input ceiling** binds: 150 exchanges without the
+selected source and 124 with it fit. Relaxing token estimation alone cannot
+enlarge that ceiling. Existing independent source/pin restrictions remain:
+16 slots, Compact 12,000/32,000 and Full-files 96,000/128,000 character
+envelopes, bounded attachment reads, and the 1,048,576-byte application/per-route
+request guard. The assessment also retains source/aggregate/wire rejection
+controls. Small-window/source-heavy workflows may still benefit from better
+accounting; no qualified count demonstrates that benefit in the saved evidence.
+The observed large-window result is fixture-specific, not a universal workload
+or tokenizer conclusion.
+
+Reopen A3 only with a concrete scientific workflow losing useful completed
+dialogue or exact evidence because of estimation, applicable approved local
+vocabulary hashes and model/API/template evidence, and matched all-route
+measurements of additional admission versus cold/warm latency, residency and
+native preparation cost. Resolve the A–E dependency/asset/licence/distribution
+gate before any dependency commitment. Request-level exactness must account for
+framing; a plain-text count cannot remove unknown framing or runtime capacity.
+Any new implementation or resource ceiling requires separate author approval.
+
+The current conservative UTF-8/framing/margin accounting, UNKNOWN-capacity
+policy, exact-source safeguards, complete-route assessment, exhaustive maximum
+feasible recent suffix, Manual/Auto output rules and independent safety ceilings
+remain unchanged. No measured implementation gain currently justifies their
+replacement or added tokenizer/distribution obligations.
+
+**C2-A1 — DONE / AUTHOR APPROVED WITH FINDINGS** and **C2-A2 — DONE / AUTHOR
+APPROVED WITH FINDINGS** remain as recorded in sections 36.25 and 36.27. A2's
+accepted performance exception (197.48-ms native preparation p95, +49.09% matched
+legacy signal and retained event-loop gaps), finite offline-only native-route
+qualification and every residual finding remain applicable. Earlier FAIL,
+PARTIAL and PASS WITH FINDINGS records are preserved; deferral repairs none of
+them and grants no further performance exception.
+
+Evidence provenance: the actual saved assessment, source references, 200 case
+records, A–E preflight, conditional handoff and integrity manifests are retained
+under `notes/agent-runs/2026-10-21/c2-a2-closeout-c2-a3-assessment/`. This formal
+closeout reverified the exact 861-file documentary successor of the accepted A2
+candidate and all 14,834 historical identities reported there. Fresh integrity
+and documentation evidence is retained under
+`notes/agent-runs/2026-10-21/c2-a3-closeout-c2-b1-design/`.
+
+Only this A3 decision is promoted. Separately requested C2-B1 architectural
+planning remains an operational proposal for author review; **C2-B1
+implementation, C2-B2, C2-B3, C2-C and RDX-3 through RDX-6 are NOT AUTHORIZED**.
+RDX-2 global acceptance/publication remain PENDING; LLM CODE-READINESS remains
+NOT SATISFIED. No staging, commit, push, publication or automatic next phase.
+
+
+### 36.29 C2-B1 explicit scientific working memory — author authorization, 2026-10-22
+
+**C2-B1 — IMPLEMENTATION AUTHORIZED / IN PROGRESS.** The author approves D1–D5
+as recommended in the source design and authorizes the single bounded B1 phase.
+This additive decision supersedes B1's previous design-only implementation gate;
+it preserves every earlier section and accepted A1/A2 finding and A3 deferral.
+It does not authorize C2-B2/B3/C2-C, RDX-3–6, global acceptance or publication.
+
+The exact reviewed phase source is
+`notes/agent-runs/2026-10-21/c2-a3-closeout-c2-b1-design/`, documents 02–14,
+especially 11 (validation), 12 (perimeter/prompt), 13 (D1–D5), 14 (integrity).
+The independent review in Codex thread `01a16080-7fc6-70f2-9894-5ee465620d8a`,
+title `Independent Reviewer— C2-B1`, concluded **PASS WITH FINDINGS — C2-B1
+READY FOR AUTHOR IMPLEMENTATION AUTHORIZATION**. Its final source and exact
+provenance are retained in the new B1 evidence directory. This was design
+readiness, not implementation qualification or an execution permission itself.
+
+Approved decisions:
+
+| Decision | Approved bounded contract |
+|---|---|
+| D1 | Explicit deterministic session scientific capture/review in pure `scientific_memory.py`. RDX-5 retains general/manual History compaction and simultaneous conversations. No compaction.py, second transcript/store, selector or execution coordinator. |
+| D2 | Protected instructions/question/mandatory scientific sources and pins first; explicit required reviewed memory next; maximum feasible recent suffix under required inputs/output; optional reviewed memory only in residual without reducing suffix/output. Existing RAG eligibility/priority/minimum evidence and stage permissions remain unchanged. Eligible unpinned reviewed records may be reused in-session with visible individual-request exclusion and ordinary SEND consent. Review does not imply required. |
+| D3 | Minimum ten kinds, immutable exact references/revisions, individual content-bound review receipts, user disposition separate from reuse approval/evidence, unsupported-edit handling, limited validated relations, CAS/owner checks, fresh approval after relevant edit/supersession/restore. No semantic entailment, validation, inferred agreement or LLM summaries. |
+| D4 | One active session; New/Open/scope clear it. No persistence/schema/codec/quota/database change. Current source use requires selected verified snapshot. Removal/replacement invalidates authority. Explicit deletion removes affected derived payloads across retained revisions and dependent projections. Existing separately authorized answer persistence is independent; no cross-conversation import or automatic recovery. |
+| D5 | Matched 10/50/100/500 calibration, separate preparation/residency/materialization/Audit/widgets/native interaction. Existing objectives/triggers preserved. No new product cap from 2MiB/8MiB planning guesses. A2 performance exception grants no B1 regression waiver. New limit, material regression exception or dependency requires STOP and author decision. |
+
+Review findings are mandatory implementation gates:
+F1 exact coverage-dependent admission with independent every-suffix/full-body
+oracle and a larger suffix feasible only after valid metadata-only coverage;
+F2 live owner/head/dependency/source checks for memory-only requests before
+protected cache/provider/publication, including withdrawal/supersession/conflict/
+deletion; F3 actual native Qt selection mapped to exact originals across BOM,
+CRLF, astral/combining Unicode and pagination; F4 review hash covers every
+significant qualifier/evidence/fidelity/omission field, challenged by receipt replay.
+
+Production editable perimeter (only these eight paths):
+`core/llm/scientific_memory.py` (new), `core/llm/context.py`,
+`core/llm/prompts.py`, `core/llm/assistance.py`, `core/llm/workflows.py`,
+`gui/pyxcybsim_workbench/viewmodels/llm_assist.py`,
+`gui/pyxcybsim_workbench/services/llm_assist_service.py`,
+`gui/pyxcybsim_workbench/widgets/llm_assist.py`.
+
+Test editable perimeter: new `tests/test_llm_scientific_memory.py` and
+`tests/gui/test_workbench_llm_memory.py`; focused additions in
+`tests/test_llm_context_plan.py`, `tests/test_llm_message_budget.py`,
+`tests/test_llm_assistance.py`, `tests/test_llm_conversation.py`,
+`tests/test_llm_workflows.py`, `tests/gui/test_workbench_llm_continuity.py`,
+`tests/gui/test_workbench_llm_persistence.py`,
+`tests/gui/test_workbench_llm_ux1_performance.py`. Existing substantive assertions
+and independent oracles stay intact. Additional operational evidence stays ignored.
+
+Protected read-only: contracts/messages/state/History/providers/client/cache/
+config/profiles/RAG implementation; renderer/transcript/workers/docking;
+scientific models/specifications/generators/simulations/datasets/metrics;
+dependencies/environments/packaging/books/generated resources. An indispensable
+compatible protected-file amendment must be documented and separately approved
+before editing. No new dependencies or real/paid provider/scientific runtime.
+
+Internal gates: B1.0 source reconciliation/environment/archive and matched
+baseline; B1.1 pure schema/provenance/review/lifecycle; B1.2 shared context/
+coverage/budget/authorization/live invalidation; B1.3 actual Windows Qt workflow,
+opened painted screenshots, session/privacy, full affected regressions/resources.
+Canonical commands and complete B01–B04 matrix are the approved source package's
+11-validation-plan.md. Run using `tools/agent/run_tests.py --scope sandbox`
+in om_env, focused first, then the recorded shared and native suites; keep
+performance sequential, full raw samples, exact child exits/logs and historical
+integrity. Preserve source/input/output/byte ceilings and scientific semantics.
+
+Ready-to-use bounded execution prompt (author approved for this phase only):
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+Execute only C2-B1 under canonical roadmap section 36.29 and the exact approved
+phase/perimeter/validation in notes/agent-runs/2026-10-21/c2-a3-closeout-c2-b1-design/
+documents 02–14. Read AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md and
+.github/prompts/module-review-python.prompt.md before work. Root is
+C:/DesarrolloyDatos/Areas/ProyectosNoFinanciados/SciSimulationIDE/PyxCybSim.
+Use actual unpublished saved code. Verify branch/HEAD/origin/main/status/index,
+candidate and historical hashes; preserve all prior work and failed evidence.
+Implement only the eight production paths and exact test perimeter above.
+Pass B1.0–B1.3 and mandatory F1–F4. Follow approved D1–D5, no-memory compatibility,
+one selector/authorization/client, exact sources and suffix/output guarantees.
+Use canonical om_env wrappers and native Windows Qt; inspect actual painted
+images and selected original spans. No fake result establishes scientific truth
+or real-provider qualification. Record exact commands/exits, failures, source
+and performance comparisons, skipped runtime conditions and integrity.
+Stop for required protected-file change, new limit/dependency or material
+regression exception. Do not relax assertions/limits. No stage/commit/push/
+publication, B2/B3/C2-C or RDX-3–6. A1/A2 approval with findings and A3 approved
+deferral remain. If all gates pass report IMPLEMENTATION COMPLETE / INDEPENDENT
+IMPLEMENTATION REVIEW PENDING, never author-approved. Otherwise preserve exact
+PARTIAL/BLOCKED gate and recovery proposal. Separate independent implementation
+review and author native smoke remain. STOP after B1; no next phase is authorized.
+```
+
+Current implementation evidence is retained under
+`notes/agent-runs/2026-10-22/rdx2-r2-chat-c2-b1/`. RDX-2 global acceptance and
+publication remain PENDING; LLM CODE-READINESS remains NOT SATISFIED. RDX-5's
+status/ownership is unchanged. No automatic follow-on.
+
+
+### 36.30 C2-B1 execution closeout — PARTIAL / B1.3 PERFORMANCE GATE BLOCKED (2026-10-22)
+
+The author-approved bounded implementation phase and D1–D5 in section36.29 were
+executed against the unpublished local candidate. This is an additive execution
+record, not author acceptance of B1. Production edits remain within the eight
+authorized paths; no protected provider/client/contracts/state/History/renderer,
+dependency, scientific declaration/model or external-runtime implementation changed.
+
+B1.0 source reconciliation passed: branch `main`, HEAD/local `origin/main`
+`2a9eba3748280926c54817bddb0ff557828a28ec`, empty index, all861 incoming candidate
+file hashes matched the approved design inventory, and15,393 historical evidence
+identities verified. The incoming candidate/source ZIP, old negative/qualified
+reports and exact documentation prefix are preserved. Current-checkout om_env
+imports and the canonical environment probe passed.
+
+B1.1 pure scientific-memory contracts and B1.2 shared integration passed functional
+qualification: explicit session-scoped capture/review, ten kinds, exact provenance,
+immutable revisions and full content-bound receipts, CAS, conflicts/freshness,
+unsupported-edit handling, withdrawal/restoration/deletion, required/optional
+admission and exact per-suffix coverage. Independent full-materialization oracles
+cover the larger suffix feasible only after valid coverage suppression, every
+fragment's native/legacy costs, all protected source slots and full optional-body
+refusals. Live memory-only mutation checks reject stale use before protected
+cache/transport/terminal publication. No automatic agreement, semantic entailment,
+scientific validation, summary, compaction or provider-owned state is introduced.
+
+B1.3 is **PARTIAL / PERFORMANCE GATE BLOCKED**. Earlier full affected shared and
+native campaigns passed1160 and456 tests respectively; the four original performance
+workloads passed unchanged. Final frozen-candidate functional validation passed1269
+tests, including shared boundaries, native B1 and prompt/IPython compatibility.
+Actual Windows Qt selected original ranges and ten opened painted PNGs qualify
+functional capture/review, BOM/CRLF/Unicode/page fidelity, conflicts/source loss,
+session clearing and visible Q2/Q3 after long A1. They do not establish resource
+acceptance, real-provider qualification or scientific truth.
+
+The new500-exchange/500-record equal-provider-body native Workbench experiment
+remains a material p95 regression. In three final fresh processes, absent→memory
+p95 milliseconds were126.1692→170.2512 (+34.94%),125.9396→170.8864 (+35.69%) and
+111.4766→168.3085 (+50.98%). Each state has one cold plus30 warm samples, alternating
+order and exactly identical provider user bodies; optional memory is omitted
+under the existing residual budget. No provider is executed. This experiment uses
+native Windows Qt with a fake remote-classified legacy transport, not a real
+provider or native-message transport acceptance claim.
+
+The150-ms preparation/50-ms event-gap objectives and >20% investigation trigger
+remain unchanged. Allocation/GC observations and bounded immutable-view, coverage,
+materialization/projection and canonical-encoder optimizations did not remove this
+tail. Canonical hash byte equivalence is tested. GC was not disabled or retuned.
+No new product resource limit, dependency or regression exception is adopted.
+The A2 accepted197.48-ms/+49.09% exception does not waive this B1 finding. Further
+implementation changes stop under D5; clean B1 completion requires resolution
+within the authorized boundary or an explicit author decision on this exact new
+exception. Any indispensable protected-file amendment/new limit/dependency needs
+separate concrete authorization. No such amendment is authorized by this record.
+
+State at stop:
+
+- C2-A1 — DONE / AUTHOR APPROVED WITH FINDINGS.
+- C2-A2 — DONE / AUTHOR APPROVED WITH FINDINGS, retaining its performance exception,
+  offline-only qualified native route and every other residual finding.
+- C2-A3 — NOT REQUIRED NOW / DEFERRED — AUTHOR APPROVED.
+- C2-B1 — PARTIAL / B1.3 PERFORMANCE GATE BLOCKED; NOT IMPLEMENTATION COMPLETE.
+- Independent implementation review and author native smoke remain subsequent
+  requirements; B1 is not author-approved by this execution.
+- C2-B2 / C2-B3 / C2-C and RDX-3–6 — NOT AUTHORIZED. RDX-5's ownership/status is
+  unchanged; no general History compaction, additional store, selector or coordinator.
+- RDX-2 global acceptance/publication — PENDING; LLM CODE-READINESS — NOT SATISFIED
+  by this execution. No staging, commit, push or publication.
+
+Operational source/command/visual/resource/integrity evidence is retained under
+`notes/agent-runs/2026-10-22/rdx2-r2-chat-c2-b1/`. The package records all failures,
+qualifications, skipped real runtimes and a bounded recovery/independent-review
+handoff. No automatic follow-on phase or exception approval is authorized. STOP.
+
+
+### 36.31 C2-B1 author-accepted performance exception and independent-review readiness (2026-10-22)
+
+**C2-B1 — FUNCTIONAL IMPLEMENTATION QUALIFIED / AUTHOR-ACCEPTED PERFORMANCE EXCEPTION / INDEPENDENT IMPLEMENTATION REVIEW PENDING.**
+
+The author explicitly accepts under D5 the remaining measured p95 regression of
++34.94% to +50.98% in the documented 500-exchange / 500-reviewed-optional-record
+workload. This exact exception is non-blocking; no further performance optimization
+is required before independent implementation review. Section36.30 and all original
+FAIL/PARTIAL/qualified records remain historical execution evidence. This additive
+decision supersedes only their unresolved-author-decision and performance-blocking
+classification for the exact exception; it does not convert the measurements into
+a performance PASS or grant final author approval of the implementation.
+
+The accepted candidate is the unchanged unpublished implementation identified by
+the 864-file final inventory in `notes/agent-runs/2026-10-22/rdx2-r2-chat-c2-b1/`,
+inventory SHA256 `e96391441587e31edb621371d31662a97912845edf6d0c3047f5b2144c72990b`.
+Branch remains `main`; HEAD/local `origin/main` remain
+`2a9eba3748280926c54817bddb0ff557828a28ec`; the staging index is empty. The B1
+source delta ZIP SHA256 is
+`fadbcdb87796ab80d370451bee8182ca9b25b91770faf1bfeff78db5ca4464b3`.
+The inventory predates only this additive documentation decision. All production
+and test bytes remain unchanged. Current source/evidence preservation is verified
+against the saved candidate, including15,393 historical identities; no candidate
+reconstruction, source repair or performance rerun is part of this closeout.
+
+The three accepted final fresh-process absent→memory p95 results are
+126.1692→170.2512ms (+34.94%),125.9396→170.8864ms (+35.69%) and
+111.4766→168.3085ms (+50.98%). They use actual Windows Qt, one cold plus30 warm
+samples per state, alternating order, exactly equal provider user bodies and
+zero provider executions. Optional records do not fit the existing residual
+budget. The transport is fake remote-classified legacy; this is neither
+real-provider nor native-message-provider qualification. Functional qualification
+(including the saved final1269-test PASS and native painted evidence) remains
+distinct from the author-accepted performance exception. B1.3's functional work
+is qualified; its exact performance exception is now author-accepted.
+
+The original150-ms preparation objective,50-ms event-gap objective and >20%
+investigation trigger remain unchanged. This is no future-regression waiver,
+general memory-size/latency allowance or new product limit. The historical
+2MiB/8MiB planning estimates remain estimates. GC manipulation, relaxed assertions,
+new dependencies and changes outside the existing B1 perimeter are not authorized.
+C2-A2's separate accepted exception, offline-only qualified native route and all
+other findings remain intact. Earlier probes, failed investigations and resource
+limitations remain available, including the single-final-snapshot stress origins,
+estimated residency and the timing stage of older feature matrices.
+
+Mandatory F1–F4 remain fully applicable to independent implementation review:
+
+- F1: independent every-suffix/full-materialization coverage oracle, including a
+  larger suffix feasible only with valid metadata-only coverage; required priority
+  and optional residual-only budget rules remain binding.
+- F2: live session-owner/head/dependency/source checks for memory-only requests,
+  with mutation after preparation rejected before protected cache, execution and
+  terminal publication as applicable; frozen-snapshot rechecks are insufficient.
+- F3: actual native Qt selections mapped to retained originals, including BOM,
+  CRLF, astral/combining Unicode and pagination; inspect ranges and painted pixels.
+- F4: every review-significant field participates in content/review identity,
+  including qualifiers, evidence, fidelity attestations and omissions; old-receipt
+  replay after any relevant change must fail.
+
+The fresh reviewer remains free to identify functional, architectural,
+scientific-fidelity, security, concurrency or additional performance defects.
+The exception must not suppress unrelated findings. The earlier independent
+design PASS WITH FINDINGS is not an implementation review. Separate independent
+implementation review and the author's native smoke remain pending. Conversational
+memory approval establishes neither scientific truth nor experimental validation.
+
+The operational author decision, exact candidate/evidence anchors, documentary
+validation and ready-to-use fresh-review handoff are retained under
+`notes/agent-runs/2026-10-22/c2-b1-performance-exception-closeout/`.
+No independent review is launched by this record. A subsequent session must verify
+the saved inventory and exact documentation-only delta before reviewing the
+bounded eight production files and four changed tests against section36.29,
+approved design documents02–14 and F1–F4. Preserve all evidence and use canonical
+om_env wrappers; do not repair implementation, stage, commit, push or publish
+under this handoff. Any further implementation phase requires author authorization.
+
+Retained states: C2-A1 and C2-A2 — DONE / AUTHOR APPROVED WITH FINDINGS;
+C2-A3 — NOT REQUIRED NOW / DEFERRED — AUTHOR APPROVED. C2-B2/C2-B3/C2-C and
+RDX-3–6 — NOT AUTHORIZED; RDX-5 ownership/status is unchanged. RDX-2 global
+acceptance/publication and LLM code-readiness remain pending separate decisions;
+code-readiness is not established by this closeout. No stage, commit, push,
+publication or later phase was executed. STOP after this documentation closeout.
+
+
+### 36.32 C2-B1-R1 author-authorized corrective phase (2026-10-22)
+
+C2-B1 independent implementation review: **FAIL**, with blocking IR-01–IR-04.
+The author authorizes **C2-B1-R1 ONLY**, `stop_after_each_phase`, maximum one
+phase, to correct those findings in the current unpublished Windows worktree.
+This additive record preserves sections36.29–36.31 and all historical failures,
+qualified results and author decisions. Author native smoke must not proceed as
+an implementation acceptance gate until correction and fresh focal review.
+
+Phase source: independent report and unchanged adversarial fixtures under
+`notes/agent-runs/2026-10-22/c2-b1-independent-review/`, especially REVIEW.md;
+approved B1 design documents02–14; implementation and exception closeouts.
+The exact incoming864-file candidate and sealed evidence must verify before
+editing. Branch remains main, HEAD/local origin/main
+`2a9eba3748280926c54817bddb0ff557828a28ec`, index empty. Preserve existing dirty
+protected files and every historical FAIL/PARTIAL/PASS WITH FINDINGS record.
+
+Authorized corrections: IR-01 preserve unchanged scientific qualifiers, symbols,
+origin/evidence/source dependencies through native review and approval, with
+source invalidation; IR-02 bind displayed originals to the approved draft and
+reject or expire mismatched mouse/keyboard transitions; IR-03 fail closed on
+nested mutable original provenance without changing History's contract; IR-04
+skip excluded optional origin work and safely reuse exact immutable prefix proofs
+for active records, preserving freshness/CAS/full-materialization/ContextPlan
+optimality and required priority. No arbitrary limits, GC manipulation, timing
+boundary changes or relaxed substantive assertions.
+
+Editable production: core/llm/scientific_memory.py and
+gui/pyxcybsim_workbench/widgets/llm_assist.py. Editable tests:
+tests/test_llm_scientific_memory.py and tests/gui/test_workbench_llm_memory.py.
+Canonical documentation: additive R1 status/evidence here only. Fresh ignored
+probes/logs/reports: `notes/agent-runs/2026-10-22/c2-b1-r1/`. Any indispensable
+perimeter expansion requires separate author authorization before editing.
+
+Validation: reproduce all four unchanged independent findings before correction;
+add focused pure/native regressions; replay original independent probes; recheck
+F1–F4/B01–B04, native/legacy/context/consent/cache; measure100/500 incremental
+snapshots with optional records excluded and active optional/required records;
+run affected canonical shared/native regressions, Ruff, lifecycle and integrity.
+Use om_env, canonical monitored wrappers, actual Windows Qt and opened painted
+evidence. Record exact commands, child exits, raw measurements and source identity.
+The accepted +34.94–50.98% exception applies only to its original500/500 workload;
+it does not cover IR-04 or waive new regressions or existing objectives.
+
+Ready-to-use authorized phase prompt: read AGENTS.md, .github/copilot-instructions.md,
+the operational guide, documentation lifecycle, action-execute-roadmap-phases and
+module-review-python prompts, this phase source and its saved evidence. Execute
+only the four corrections within the five-path perimeter above; verify source
+and evidence before editing, classify failures, preserve all existing assertions
+and scientific/runtime boundaries. Close each IR as CLOSED or OPEN with evidence;
+report functional/native/resource results, integrity and remaining limitations.
+Do not claim independent acceptance or final author approval. Fresh independent
+focal review is a subsequent separate step. Stop after R1 implementation and
+validation. No staging/commit/push/publication or automatic next phase.
+
+A1/A2 accepted-with-findings and A3 approved deferral remain unchanged. B2/B3/C2-C
+and RDX-3–6 are NOT AUTHORIZED. RDX-5 ownership is unchanged. RDX-2 global
+acceptance, publication and LLM code-readiness remain separate pending decisions.
+
+
+### 36.33 C2-B1-R1 partial corrective closeout (2026-10-22)
+
+**C2-B1-R1 — PARTIAL / ACTIVE-OPTIONAL RESOURCE GATE BLOCKED / PERIMETER AMENDMENT PENDING.**
+
+The four independent findings were reproduced before correction against the
+preserved unpublished candidate. IR-01–IR-03 are CLOSED in implementation
+qualification: neutral native review retains qualifiers/symbols/exact supporting
+origins/evidence/source dependencies; displayed-original transitions invalidate
+drafts and mismatched approval rejects; deep mutable original provenance rejects
+before OriginView memoization. This is not independent focal acceptance or final
+author approval. Existing History and execution/cache/publication checkpoints
+remain unchanged.
+
+IR-04 is OPEN overall. Excluded optional records now skip unnecessary origin work,
+and active records share exact immutable prefix hash proofs matching the unchanged
+History logical revision. Required dependencies still validate even when excluded
+as optional. Original500-snapshot excluded preparation p95 falls9435.49→87.51ms,
+with equal provider user bodies and zero provider executions. The new matched
+100/500 incremental active matrix reports optional p95 88.09/361.08ms, excluded
+59.78/80.68ms and required-plus-optional89.38/92.89ms. These are offline service
+preparations in actual Windows Qt, not Send-to-consent or full HTTP-wire claims.
+
+The remaining active optional500 cost exceeds the unchanged150-ms objective.
+Instrumented attribution identifies repeated exact optional-budget assessments
+in protected core/llm/assistance.py. That file has not changed in R1. A concrete
+single-file amendment proposal is retained for separate author authorization;
+the original five-path perimeter remains binding without an explicit approval.
+No record cap, altered timing boundary, GC manipulation, weaker assertion or new
+dependency is adopted. The original50-ms event-gap objective and >20% investigation
+trigger remain. The accepted +34.94–50.98% exception covers only its original
+workload and does not waive IR-04 or this newly measured cost.
+
+Final functional evidence:131 focused tests including all unchanged independent
+adversarial probes,1299 complete affected shared tests,464 affected native tests,
+and the four original performance assertions pass, all exit0. Counts overlap.
+Actual painted Windows Qt originals/qualifiers/transitions/conflicts/lifecycle and
+long-answer Q2/Q3 screenshots were opened. F1–F4/B01–B04, native/legacy/context/
+consent/cache compatibility and scientific-authority negatives remain applicable.
+Nonfatal inherited source-editor Qt teardown diagnostics remain preserved.
+
+Production changes are restricted to scientific_memory.py and Workbench
+widgets/llm_assist.py; regression additions only in test_llm_scientific_memory.py
+and tests/gui/test_workbench_llm_memory.py. The roadmap is additive only. Protected
+source/runtime/provider/History/renderer/dependency bytes and every preexisting
+test definition remain preserved. Branch main, HEAD/local origin/main
+`2a9eba3748280926c54817bddb0ff557828a28ec`, staging empty;864-file candidate,
+859 untouched paths and16,103 prior evidence identities including15,393 historical
+entries. Canonical wrappers, Ruff, lifecycle, links, diff and integrity evidence,
+exact before/final sources and all failed attempts are retained under
+`notes/agent-runs/2026-10-22/c2-b1-r1/`.
+
+Fresh focal evidence is prepared for IR-01–IR-03 and the prefix/exclusion changes;
+R1 cannot receive a clean focal acceptance decision until the active resource
+finding is resolved and revalidated. Author native smoke must not proceed as an
+implementation acceptance gate. No independent acceptance, final author approval,
+RDX-2 global acceptance, publication or code-readiness is granted. A1/A2 approvals
+with findings, A3 approved deferral and the scoped performance exceptions remain.
+B2/B3/C2-C/RDX-3–6 remain NOT AUTHORIZED; RDX-5 ownership is unchanged. No staging,
+commit, push, publication or follow-on phase. STOP after this partial closeout.
+
+
+### 36.34 C2-B1-R1 bounded assessment amendment — AUTHOR APPROVED (2026-10-22)
+
+The author explicitly approves the bounded amendment proposed after §36.33.
+That historical PARTIAL record and its measurements remain preserved. The sole
+additional production path is core/llm/assistance.py, restricted to prepare-local
+assessment and optional-memory admission. The combined R1 perimeter is that file,
+scientific_memory.py, Workbench widgets/llm_assist.py, their two previously
+authorized test files and this additive roadmap. No protected contract, selector,
+transport, History, provider, cache, dependency or scientific runtime change is
+authorized.
+
+Reuse immutable route/budget facts and unchanged minimum-bound results only when
+their complete dependencies are identical within one preparation. Avoid repeated
+validation of unchanged descriptive provenance in intermediate numeric probes;
+preserve final complete assessment of the actually selected composition. Required
+priority, optional order/residual admission, maximal feasible dialogue suffix,
+output reservation, native/legacy bodies, routes, omissions, scientific fidelity,
+CAS, live owner/origin freshness, SEND consent, cache and publication checks remain
+mandatory. Never reuse live-currentness results across changing owners or origins.
+
+Before closing IR-04, compare with the unchanged independent every-suffix/full-body
+oracle and a separate full-materialization optional-admission oracle; require exact
+final budget/omission/route/body equality. Repeat matched fresh-process100/500
+excluded, active optional and required-record measurements and the affected shared
+and Windows Qt regressions, including IR-01–IR-03 and F1–F4. Preserve150-ms
+preparation/50-ms event-gap objectives and >20% investigation trigger. No new
+exception, cap, GC manipulation, relocated timed work or dependency is approved.
+The earlier accepted +34.94–50.98% exception remains limited to its original fixture.
+
+Operational source authorization: literal path
+`notes/agent-runs/2026-10-22/c2-b1-r1/PERIMETER-AMENDMENT.md`; fresh evidence retained
+under `notes/agent-runs/2026-10-22/c2-b1-r1-assessment-amendment/`. All mandatory
+gates must pass before reporting IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL
+REVIEW PENDING. Otherwise retain PARTIAL/BLOCKED. No independent acceptance or final
+author approval is granted; A1/A2 accepted findings and A3 deferral remain intact.
+B2/B3/C2-C/RDX-3–6, global RDX-2 acceptance, publication and code-readiness remain
+unauthorized or pending. No staging, commit, push or follow-on phase. STOP after R1.
+
+
+### 36.35 C2-B1-R1 corrected implementation qualification (2026-10-22)
+
+**C2-B1-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL REVIEW PENDING.**
+
+IR-01–IR-04 are CLOSED in implementation qualification, subject to fresh independent
+focal review. Neutral review preserves unchanged qualifiers, symbols, evidence and
+supporting origins/source dependencies; source removal invalidates reuse. Displayed
+original changes expire the draft and mismatched approval rejects. Nested mutable
+original provenance rejects before memoization, with the protected History contract
+unchanged. Excluded optional records avoid historical-prefix work; active records
+reuse exact immutable prefix proofs. Live owner/head/source checks before cache,
+provider execution and terminal publication remain mandatory and unchanged.
+
+The author-approved assistance.py amendment eliminates redundant optional-budget
+work. Immutable numeric facts/results are local to one preparation; selected
+source/dialogue descriptions are restored once before the complete final assessment.
+The original no-memory route-resolution contract is preserved. The existing minimum
+fast refusal is retained; where needed, an exact common immutable content subset
+(excluding the coverage-sensitive statement) provides a strict smaller-than-every-
+record bound. That bound is never transmitted or used to admit a record. Required
+priority, optional order/residual admission, exhaustive maximal recent suffix,
+output allocation, protected sources, complete native/legacy bodies and consent/
+cache/publication identities remain unchanged. There is one selector and execution
+coordinator. No new store, schema, dependency, resource cap or GC change.
+
+Final qualification passes179 focal cases including the unchanged original
+independent adversarial probes and48 independently fully materialized optional
+admission cases;1299 affected shared cases;464 native Windows Qt cases; and the four
+original native performance assertions, all exit0. Counts overlap. Full budget,
+omissions, routes, serialized previews and projections match the reference oracle.
+Actual painted images and exact original ranges were inspected, including BOM,
+CRLF, astral/combining text, pagination, review transitions and long-answer Q2/Q3.
+F1–F4 and B01–B04 remain binding; no fake-provider result qualifies a real provider.
+
+Three final current-only fresh processes use matched100/500 successive-snapshot
+records, one first call plus20 warm samples/state, no shifted application work.
+At500, optional p95 is92.77–98.12ms, required-plus-optional95.45–96.97ms, and excluded
+77.65–90.29ms. Same-object incoming/final comparison reports optional500 p95
+359.87→90.86ms with equal bodies/counts. Required reservation leaves296 dialogue
+entries; optional preserves300, admitting no optional record at this residual
+capacity. The150-ms preparation/50-ms event-gap objectives and >20% investigation
+trigger remain unchanged. Relative memory overhead still triggers investigation
+and remains recorded; no new exception is adopted. The old +34.94–50.98% author
+exception remains confined to its original measured fixture. Separate traced
+preparation allocations and residency estimates are evidence, not product limits.
+
+Early153.72/161.22ms probes, the initial route-resolution regression, oracle-harness
+failures and all original FAIL/PARTIAL/findings records remain preserved. Inherited
+ineligible-picker UX and nonfatal source-editor Qt teardown findings remain visible.
+Finite Windows geometry/DPR evidence is not physical accessibility or author smoke.
+Scientific strings remain attributed, unverified working data; exact attribution
+and conversational reuse approval do not establish scientific truth.
+
+This amendment changes only assistance.py and this additive roadmap. Cumulative R1
+changes remain within six authorized paths: scientific_memory.py, assistance.py,
+Workbench widgets/llm_assist.py, the two memory test files and this roadmap. No
+existing substantive assertion is weakened. All protected incoming source and
+historical evidence identities are checked; main/HEAD/local origin/main remain
+`2a9eba3748280926c54817bddb0ff557828a28ec`, staging empty. Raw commands, child exits,
+failed attempts, source ZIPs/deltas/inventories, hashes, painted images and the
+separate-review handoff are retained under the literal operational path
+`notes/agent-runs/2026-10-22/c2-b1-r1-assessment-amendment/`.
+
+Fresh independent focal review is the next proposed review action in a separate
+authorized session; it is not launched here. Reviewers remain free to raise new
+functional, architectural, scientific-fidelity, security, concurrency or resource
+findings. Final B1 author approval/native acceptance remains pending. A1/A2 remain
+DONE / AUTHOR APPROVED WITH FINDINGS; A3 remains NOT REQUIRED NOW / DEFERRED / AUTHOR
+APPROVED. B2/B3/C2-C/RDX-3–6 are NOT AUTHORIZED; RDX-5 ownership is unchanged. Global
+RDX-2 acceptance, publication and LLM code-readiness remain pending. No staging,
+commit, push, publication or later phase. STOP after this R1 closeout.
+
+
+### 36.36 C2-B1-R2 omission fidelity correction — PARTIAL / EVIDENCE INTEGRITY BLOCKED (2026-10-22)
+
+The separate R1 focal review concluded **FAIL**: IR-01–IR-04 independently CLOSED
+for their bounded contracts, with new blocking FR-01. The author authorized R2
+only to correct the lossy native omission review in widgets/llm_assist.py, with
+focused additions in tests/gui/test_workbench_llm_memory.py and this additive
+closeout. The independent report/probes remain under the literal operational path
+`notes/agent-runs/2026-10-22/c2-b1-r1-independent-focal-review/`.
+
+The implemented correction retains the original immutable omission tuple during
+neutral review. The former semicolon preview is read-only and never parsed.
+An explicit JSON-array editor handles deliberate edits, preserving string content,
+whitespace, delimiters, empty strings and order; malformed/non-string lists reject
+without publication. Fresh receipts bind the reviewed content. Qualifier/evidence,
+displayed-original identity, CAS/currentness and explicit paraphrase reattestation
+remain unchanged. No scientific support or approval is automatically restored.
+
+Both unchanged FR-01 probes reproduced their original failures before correction,
+ordinary child exit1. The focused corrected Windows Qt run passed30 cases, exit0:
+27 new native cases and the two unchanged omission probes plus explicit fidelity
+reattestation recovery. Independent hash checks cover complete reviewed content and
+old-receipt rejection. Native painted edit/approved images were opened. These are
+focused functional results, not completed R2 qualification or independent acceptance.
+
+**C2-B1-R2 — PARTIAL / EVIDENCE INTEGRITY BLOCKED. FR-01 remains OPEN for complete
+phase qualification despite the implemented and focused-tested correction.**
+The implementation agent's replay output adapter redirected qualified imports but
+missed pytest's distinct collected modules. It consequently overwrote nine sealed
+JSON/PNG artifacts in the preceding focal-review package. The initial integrity
+check had verified864 candidate files and19,998 prior evidence identities; the
+incident check confirms19,989 unchanged identities and nine mismatches. Original
+reports, probe sources, manifests, receipts and historical logs remain unchanged.
+Their seals must not be represented as currently satisfied. Altered artifact bytes
+and expected/actual hashes were frozen separately; no historical reconstruction,
+manifest rewrite or silent repair was attempted.
+
+The extended regression run was interrupted after detecting the isolation failure;
+its individual passing rows are not a completed campaign. Full shared/native,
+resource and independent replay qualification remain incomplete. Ruff, lifecycle,
+source/Git/scope checks and the explicit failing historical-integrity report are
+retained separately. Preparation/assessment optimization, protected production,
+pure tests and all preexisting test definitions remain unchanged. The source delta
+is exactly the widget, its native test file and this additive roadmap. Branch main,
+HEAD/local origin/main2a9eba3748280926c54817bddb0ff557828a28ec and empty staging
+remain preserved. No new resource exception, limit, dependency or GC change.
+
+The incident and exact partial handoff are retained under the literal path
+`notes/agent-runs/2026-10-22/c2-b1-r2/`. Recovery requires a verified original backup
+or an explicit author decision on the provenance gap, validated replay isolation,
+completion of mandatory regressions and a fresh independent focal recheck. This
+record authorizes neither reconstruction nor another phase. Author native acceptance
+must wait. A1/A2 accepted-with-findings, A3 approved deferral and the narrowly scoped
+historical performance exceptions remain unchanged. B2/B3/C2-C/RDX-3–6 remain NOT
+AUTHORIZED; RDX-5 ownership/status is unchanged. RDX-2 global acceptance/publication,
+final B1 approval and LLM code-readiness remain pending. No staging, commit, push,
+publication or subsequent phase. STOP after this partial R2 closeout.
+
+
+### 36.37 C2-B1-R2 isolated qualification and bounded historical-gap acknowledgement (2026-10-22)
+
+**C2-B1-R2 — IMPLEMENTED AND VALIDATED / HISTORICAL EVIDENCE GAP AUTHOR-ACKNOWLEDGED / INDEPENDENT FOCAL REVIEW PENDING.**
+
+The author explicitly accepts the bounded historical provenance gap recorded in
+§36.36, conditional on permanently retaining the original loss and invalid seal.
+This acknowledgement is not functional acceptance of R2. Exactly nine historical
+JSON/PNG originals are unavailable;19,989 of the original19,998 identities remain
+intact. The preceding focal-review package remains INVALID against its original
+manifest. Its expected hashes, reports, probes, logs, receipts and manifests were
+not changed, reconstructed, restored or resealed during this qualification. The
+nine altered payloads retain their incident-observed hashes. No byte-identical
+original backup was identified in the inspected chain; restoration would require
+separate author authorization even if one were later found.
+
+The new unique ignored package is the literal operational directory
+`notes/agent-runs/2026-10-22/c2-b1-r2-qualification-201909/`.
+Byte-identical probe copies and their qualified imports resolve inside that new
+directory, including separately collected pytest modules. Python/Qt write guards
+and temporary Windows read-sharing locks protect previous evidence. Disposable
+synthetic validation passed15 tests with12 explicit pre-write rejections and an
+independent native sharing-violation check. A separate hash/location oracle passed
+before full campaigns began. This is containment qualification, not independent
+implementation acceptance or a general hostile-native-code sandbox.
+
+FR-01 is **CLOSED in implementation qualification**, subject to independent focal
+recheck. The existing R2 candidate retains exact omission tuples during neutral
+review and uses explicit validated JSON-list edits. Both original omission probes
+pass unchanged; scientific strings, ordering, whitespace and fresh receipt identity
+are checked. Unsupported-edit/fidelity reattestation, source evidence, displayed
+original identity, CAS/currentness and publication protections remain binding.
+IR-01–IR-04 and F1–F4/B01–B04 regressions pass, including independent exhaustive
+suffix/whole-body/optional admission oracles and live stale-memory rejection.
+
+Completed qualification:231 focal cases,1326 affected shared cases,491 actual
+Windows Qt cases and the four unchanged original native performance assertions,
+all ordinary exit0; counts overlap. Sixteen new painted PNGs were opened, covering
+neutral/edit/approved omissions, exact Unicode/page/source selections, original
+mismatch rejection, source loss and visible Q3 continuity. Finite Qt geometry/DPR
+evidence does not replace author smoke or general accessibility qualification.
+
+Three fresh-process100/500-record matrices retain first+20 warm samples per state
+and full adapter.prepare timing. At500, optional p95 is95.32–102.65ms and required
+p95 is94.19–100.39ms, below the unchanged150-ms objective. The50-ms event-gap
+objective and >20% relative investigation trigger remain unchanged. Relative-control
+overhead, including the marginal excluded-memory tail, is explicitly investigated
+against source-identical R1 preparation/provenance, raw medians/tails and complete
+scope costs. No new performance exception, limit, GC change or dependency is adopted.
+The original A2/B1 exceptions retain only their original measured scope.
+
+No production or test bytes changed in this recovery qualification. Its only
+versionable change is this additive closeout; cumulative R2 remains the widget,
+its native memory tests and this roadmap. The accepted assistance.py optimization
+and all protected source identities are preserved. Ruff, lifecycle, diff/scope,
+source/Git and new-package integrity checks pass. Main/HEAD/local origin/main
+remain2a9eba3748280926c54817bddb0ff557828a28ec; staging is empty. All20,205 frozen
+observed historical files retain their current bytes, including the nine altered
+artifacts; this is not a claim that all original identities survived. One failed
+pre-measurement auxiliary import launch is retained as exit1; corrected module
+invocation and completed qualification gates pass. New evidence is not restoration
+of old evidence. The new manifest covers actual members and closed canonical logs;
+only manifest/receipt self-references are excluded conventionally.
+
+The new package retains exact commands/exits, failed attempts, source inventories,
+ZIP/delta, raw resource/visual evidence, incident classification and separate-review
+handoff. The next proposed action is a fresh independent focal review in a separately
+authorized session, followed by author native smoke if satisfactory. Reviewers may
+raise unrelated functional, scientific-fidelity, concurrency/security or resource
+findings; the acknowledged gap and old exceptions suppress none. No independent
+PASS or final B1 author approval is granted here. A1/A2 accepted-with-findings and
+A3 author-approved deferral remain unchanged. B2/B3/C2-C/RDX-3–6 remain NOT AUTHORIZED;
+RDX-5 ownership/status is unchanged. RDX-2 global acceptance/publication and LLM
+code-readiness remain pending. No staging, commit, push, publication or later phase.
+STOP after this R2 qualification and closeout; no automatic review launch.
+
+
+### 36.38 UX-B1-01 and RDX continuity — bounded product planning (2026-10-23)
+
+**Planning only. C2-B1-UXR1 — PROPOSED / IMPLEMENTATION NOT AUTHORIZED.**
+`TASK_MODE = BOUNDED_PRODUCT_PLANNING`; `ROADMAP_EXECUTION_MODE = stop_after_each_phase`;
+`MAX_PHASES_PER_RUN = 1`. This additive section is the sole durable planning
+authority for this proposal. Earlier sections and evidence remain unchanged.
+Recording a design/prompt grants no implementation, review-launch or publication
+permission. STOP after this planning deliverable.
+
+#### 36.38.1 Authority, evidence and current disposition
+
+Classification: planning/design with an additive documentation update. Primary
+layer: optional LLM Workbench presentation; narrow projection of existing shared
+preparation. Scientific models/specifications, execution, datasets/export, metrics
+and external runtimes are read-only. No scientific flow dominates;
+`.github/prompts/action-plan-roadmap.prompt.md` supplies the planning workflow.
+Saved unpublished local code/tests and this roadmap govern; logs, screenshots,
+archives and timing reports are derived evidence. Published GitHub HEAD is not
+substituted for the worktree.
+
+Local inspection: branch main, HEAD/local origin/main
+`2a9eba3748280926c54817bddb0ff557828a28ec`, empty index, 864 source files before
+this addition. No fetch or live remote equality claim. Incoming roadmap bytes,
+source inventory and documentary verification are retained operationally in the
+literal directory `notes/agent-runs/2026-10-23/c2-b1-uxr1-planning/`.
+
+| Record | Current interpretation; earlier verdicts remain historical |
+|---|---|
+| C2-A1 / A2, §§36.25 / 36.27 | DONE / AUTHOR APPROVED WITH FINDINGS. Preserve accepted scope and residuals. |
+| C2-A3, §36.28 | NOT REQUIRED NOW / DEFERRED — AUTHOR APPROVED; no precise-tokenizer implementation now. |
+| B1 implementation / R1 | Qualified corrective implementation with the original bounded author-accepted performance exception. Initial FAIL IR-01–IR-04, partial resource stops and fixes remain recorded. |
+| B1-R1 independent focal review | Historical FAIL due to new FR-01; IR-01–IR-04 independently closed for their bounded contracts. |
+| B1-R2, §§36.36–36.37 | Omission-fidelity correction qualified after isolated recovery; functional qualification and historical-gap acknowledgement are separate. |
+| Latest saved independent review | `notes/agent-runs/2026-10-22/c2-b1-r2-independent-focal-review-210700/REVIEW.md`: C2-B1-R2 INDEPENDENT FOCAL REVIEW PASS; FR-01 independently CLOSED; IR-01–IR-04 remain CLOSED for their bounded contracts. Technical corrective work complete; author smoke could proceed. Its additive metadata correction is `notes/agent-runs/2026-10-22/c2-b1-r2-independent-review-closeout-213000/REPORT.md`. Neither rewrites sealed predecessors. |
+| Current author-reported functional smoke | PASSED: capture/review/approval; inclusion in provider context; individual-request exclusion; New/Open; project change; History-disabled operation. Source is the author's current task message, not a newly executed test or specified real-model qualification. |
+| UX-B1-01 | **OPEN / BLOCKING FINAL C2-B1 ACCEPTANCE:** insufficient integration of scientific working memory with Conversation/request preparation. The author requires a substantial coherent usability correction. |
+| C2-B1 overall | FUNCTIONAL SMOKE PASSED / FINAL AUTHOR ACCEPTANCE BLOCKED BY UX-B1-01. Technical PASS cannot override that decision. |
+| Global gates | RDX-2 author acceptance PENDING; L6-UX2 NOT AUTHOR APPROVED; L6-UX3 NOT AUTHORIZED / NOT STARTED; L7 NOT READY / NOT AUTHORIZED; publication NOT AUTHORIZED; LLM CODE-READINESS NOT SATISFIED. |
+
+Inspected authorities: AGENTS.md, copilot instructions, operational/lifecycle
+guides, planning/execution/Python-review prompts, canonical §§11, 34–36.37 and
+`doc/LLM_reDesign.md`. Operational sources: C2-P0 architecture/memory/roadmap/
+decision/proposed-amendment records under the literal
+`notes/agent-runs/2026-10-20/rdx2-r2-chat-c2-p0/`; B1 workflow/validation design
+under `notes/agent-runs/2026-10-21/c2-a3-closeout-c2-b1-design/`; initial/R1/R2
+independent REVIEW records and R2 qualification REPORT. P0 proposals explain
+rationale; they are not competing durable roadmaps or implementation authority.
+
+Source inspection: `core/llm/{scientific_memory,context,prompts,assistance}.py`;
+Workbench `viewmodels/llm_assist.py`, `services/llm_assist_service.py`,
+`widgets/llm_assist.py`; native memory/performance tests; canonical
+run_tests/run_monitored/check_notes_lifecycle wrappers. Current MemoryDialog is
+menu-only, caps inventory height at 105 pixels, mixes capture/review/request
+controls, and starts at 1100×760. Audit has memory counts/coverage, while the
+ordinary Context button describes previous dialogue. These are presentation
+integration gaps, not grounds to replace the corrected domain/planner.
+
+Preserve permanently: **19,989 of 19,998 original identities intact; nine
+historical JSON/PNG originals unavailable; historical focal-review seal INVALID /
+NEVER RESTORED OR RESEALED**. The latest metadata addendum corrects descriptive
+counts in new evidence only. This plan does not independently rehash every
+historical package or claim the original invalid seal now passes.
+
+#### 36.38.2 One bounded C2-B1-UXR1 increment
+
+Objective: make session scientific memory visible and usable while composing,
+with readable records, one request-selection surface and truthful prepared-context
+facts next to Send. A menu rename or cosmetic dialog patch cannot close UX-B1-01.
+
+Preserve ten existing kinds, exact originals, immutable MemoryContent/Revision
+and content-bound ReviewReceipt, individual approval, adoption separate from
+reuse, unverified scientific status, unsupported-edit/fidelity handling,
+owner/head/origin CAS, live freshness before protected cache/provider/publication,
+dependency/conflict/deletion semantics and session-only New/Open/scope clearing.
+Preserve one MemoryRequest, selector, resolver, backend/client, consent/cache and
+execution authority; exact scientific sources and all existing resource ceilings.
+
+ContextPlan is the existing conceptual contract, represented locally by
+ConversationSelection, composition/context manifests, budget assessment and
+MessagePlan; no exported ContextPlan class exists to instantiate. Project these
+objects without changing allocation: protected instructions/question/mandatory
+sources/pins, then required reviewed memory, maximum feasible recent suffix and
+output, then optional memory only in residual capacity. Coverage-dependent
+metadata-only admission, RAG minimum evidence and per-stage consent remain exact.
+
+**Exact future production-edit perimeter, only after UXR1 authorization:**
+
+| Candidate file | Responsibility |
+|---|---|
+| `gui/pyxcybsim_workbench/widgets/llm_assist.py` | Conversation entry/Send summary; feature-local inventory/inspect/review modes; preserve OriginalSpanEdit and domain callbacks; synchronize selection, invalidation, focus and session cleanup. No general Conversation rewrite. |
+| `gui/pyxcybsim_workbench/widgets/assistant_context.py` — NEW | Reusable compact summary and native model/view inventory/detail layout/action signals. No I/O, domain rules, body store, admission, prepare or Send operation. Lazy Qt integration. |
+| `gui/pyxcybsim_workbench/viewmodels/llm_assist.py` | Add frozen presentation DTOs, proposed ContextItemView/EffectiveContextView, with stable record/revision/request identities and requested/effective facts. ScientificMemoryOwner/ConversationWrites contracts unchanged. |
+| `gui/pyxcybsim_workbench/services/llm_assist_service.py` | Pure projection helpers from captured MemoryRequest and WorkbenchPreparation, reused by Conversation and Audit. No new eligibility/admission, reprepare, I/O or authorization authority. |
+
+Exact future test-edit perimeter: additive cases in
+`tests/gui/test_workbench_llm_memory.py`,
+`tests/gui/test_workbench_llm_continuity.py`,
+`tests/gui/test_workbench_llm_persistence.py`,
+`tests/gui/test_workbench_llm_ux1_performance.py`, and new
+`tests/gui/test_workbench_llm_memory_ux.py`. Preserve substantive original tests,
+independent oracles and thresholds. This roadmap is the only durable planning
+file; fresh isolated ignored evidence may be created during later validation.
+
+Read-only: all core/llm including scientific_memory/context/assistance/prompts/
+messages/contracts/client/providers/state/cache/config/profiles/RAG/workflows
+and pure tests; transcript/renderer/worker/dock/main window/source-status/editor/
+theme/safe-wheel; instructions/prompts; scientific sources/parsers/generators/
+notebooks/results; dependencies/environments/History schema/codecs/quotas;
+packaging/help/generated resources/books/user data and all prior evidence.
+An indispensable protected-file change requires a concrete blocker and separate
+authorization before editing. No generated or scientific artifact is a target.
+
+Data flow:
+
+```text
+Conversation + explicitly selected snapshots + ScientificMemoryOwner
+ -> existing synchronized immutable session/origin snapshot
+ -> UI-owned requested modes -> existing MemoryRequest
+ -> existing prepare / shared ContextPlan / MessagePlan
+ -> WorkbenchPreparation + admitted envelopes / omission / budget facts
+ -> pure presentation projection keyed by request/preview/owner/revisions
+ -> Conversation summary / inventory / existing exact Audit
+ -> unchanged authorization -> execute / client / cache
+```
+
+Before preparation show requested facts only. After preparation join record IDs
+AND revision hashes to scientific_working_memory composition entries and manifest
+omissions; use covered_exact_origin versus whole_record_not_fully_covered.
+The memory_selection identity marker is not a user omission. Use existing budget,
+conversation and RAG fields, never parse human summary text or allocate every
+record body again to predict fit. Unknown reasons remain safe diagnostics.
+Embedding stages explicitly hold memory/history for later SEND; they must not
+claim those records entered an embedding request.
+
+Refresh presentation on actual owner/selection/preparation changes, using immutable
+snapshots and existing bounded worker/lifetime/association checks for nontrivial
+work. No origin walks/full-body rendering in paint/freshness callbacks, stale
+worker publication or new inactive polling. Inspect/filter/open never grants
+permission, changes MemoryRequest or silently executes/prepares a provider stage.
+An actual input edit expires preparation/consent through the existing path.
+
+Reusable presentation fields cover identity, origin, requested mode, effective
+outcome, coverage and reason; memory supplies its first adapter. Future RDX-3
+may supply source rows only after its own design/authorization. No repository
+reader/resolver, ProjectScope, structural selector or speculative RDX-3 API now.
+
+#### 36.38.3 UI and interaction specification
+
+**Persistent Conversation visibility.** Reflow the current compact context row;
+always expose a focusable `Memory: N · this session` action, including
+`Memory: 0 · Add…`. One activation opens the same manager. Existing menu entry
+is an alias, never a second state/selector. No tall permanent form or new sidebar.
+Persistent visibility does not mean persistent memory storage.
+
+**Send-associated effective context.** Compact line plus expandable details:
+before prepare, `Memory requested: 2 required, 6 optional, 2 excluded · not prepared`;
+after prepare, for example, `Prepared: 2 required + 3 optional memory; 2 covered
+by originals; 3 omitted · 18 previous messages · 2 files · output up to 800`.
+These are illustrative values. Covered is a subset of included, never an added
+count. Show actionable stale/blocked/source-rejection errors ahead of informational
+counts; narrow layout wraps at item boundaries with reachable details.
+
+States: Not prepared / Preparing / Prepared for this request / Expired—prepare
+again / Last authorized request with identity. Keep next-draft state separate
+from the last request. Ordinary Send retains existing preparation and single-action
+local execution; Inspect can invoke existing explicit preparation without execution.
+Remote confirmation includes the same frozen summary/exact payload access.
+No second Send, memory consent or compulsory local confirmation. Failed prepare
+shows its block/recovery, not invented included rows.
+
+Included in prepared context is distinct from sent. Before authorization say
+`Included in prepared context`. Afterward show authorized context and only actual
+available attempt/cache evidence. Cache hit, decline, cancellation or failure
+before dispatch cannot be labeled fresh generation transmission. If existing
+result facts cannot prove dispatch, label it unknown; no transport API expansion.
+
+**Readable inventory.** Default manager shows records, not a capture form. Rows
+show kind/short statement, working disposition, reuse approval, freshness/conflict,
+requested mode and prepared outcome/reason. IDs/hashes are details. Adoption,
+approval, validation and inclusion must not collapse into a green status badge.
+Local kind/status/text filter affects visibility only, reports hidden count,
+and preserves modes/order. Preserve selection/scroll by stable record identity.
+
+Use bounded native model/view/delegate presentation, no permanent per-row editor,
+eager full original or JSON body for every record. A selected-row three-choice
+control is sufficient; every row displays its requested mode. Ten heterogeneous
+records must be individually identifiable/changeable without a 105-pixel list.
+Larger inventories scroll/page with bounded visible widgets/lazy selected details.
+
+Capture from original opens existing exact-span capture. Inspect is read-only;
+Edit and review deliberately starts a draft. Opening/closing/selecting never
+republishes a record. Explicit individual `Approve this revision for reuse` remains
+separate from decision adoption. Withdraw/Supersede/Restore/Delete keep existing
+operations; Restore creates a new review. Deletion explains retained originals
+and independently retained History/Audit/answers/cache; no false erasure promise.
+
+Wide manager: inventory and details side by side. Narrow: inventory/detail page
+switch with Back and preserved focus. Original/Proposed review panes stack when
+narrow; feature-local scrolling keeps review actions reachable. Transcript keeps
+its primary scrollbar; never wrap all Conversation in an outer scroll area.
+Only focused original/statement/code panes need independent document scrolling.
+Clamp geometry to the active logical screen; no fixed 1100-pixel minimum width.
+
+**One requested mode.** Required = exact current reviewed head must fit or block;
+Optional = consider only residual capacity; Excluded = omit memory envelope for
+this request. No mode approves a record. Invalid Optional is omitted with reason;
+invalid Required blocks with Review / Make optional / Exclude, never auto-unpins.
+Use one mutually exclusive control instead of conflicting checkboxes, mapped to
+existing required/excluded tuples; Optional is in neither. Widget remains owner.
+
+Preserve current required-pin lifetime until changed, and existing one-request
+exclusion/optional resets on terminal/reset/invalidation boundaries. Explain the
+lifetime next to controls and visibly announce resets; no durable preferences.
+Legacy include_optional=false displays all non-required rows as excluded by the
+optional master setting. On deliberate row editing, an equivalent normalization
+may add those non-required IDs to excluded, set include_optional=true, then apply
+the row change; untouched rows retain equivalent semantics. Bulk Exclude optional
+preserves required pins. No bulk approval or presentation reorder changes admission.
+
+Effective row outcomes are: Included—full record; Included—exact original covers
+text (metadata only); Excluded by request; Omitted—residual budget; Omitted—not
+eligible with existing reason; Blocked—required invalid/does not fit. Without a
+complete plan, inclusion is Not prepared, separate from known request/block reasons.
+Old/withdrawn/superseded revisions remain inspectable while retained; selecting
+them cannot restore current eligibility or consent.
+
+**Provenance and validation.** Details show exact original role/source/range and
+revision, selected-span coverage, lineage, units/symbols/qualifiers, dependencies,
+conflicts, evidence, omissions and fidelity/support. Original-pane binding across
+origin/page/owner changes and BOM/CRLF/astral/combining text remains exact. Neutral
+review preserves all content fields. Scientific status remains visibly Unverified;
+quoted report text is not a validation run. Approved for conversational reuse and
+Adopted for work are separate labels; no inferred truth/agreement/entailment.
+
+Include feature-local R2-N01 presentation correction: exact inspector JSON copying
+uses escaped representation preserving U+2028/U+2029/controls. Readable display
+is explicitly display, never parsed to reconstruct content. FR-01's immutable
+omission tuple and deliberate validated JSON-array editor remain binding. No
+new file export format, persistence operation or core schema.
+
+**History disclosure.** Manager and Excluded row explain: `Excluded as memory.
+Its original text can still be included through previous messages or explicit
+History selections.` Prepared details identify exact original-span coverage via
+current position identities when provable; offer Inspect and existing previous-
+message/History controls. Partial/unknown overlap is labeled honestly. Absence
+of a memory envelope is not global text redaction. Do not enumerate persisted
+History for this warning or silently remove mandatory/independently selected
+originals. History-off still supports session memory; New/Open/project change
+clears it. No automatic recovery/import or source-path reopening.
+
+**Windows/keyboard/accessibility.** Exercise dock/float/hide/reopen and monitor/DPR
+transitions with geometry clamped to available logical screen. At 420×640/DPR1.25
+preserve the inherited measured 168-pixel transcript limitation as a finding;
+no invented 180-pixel minimum or worsened closed-manager baseline. Also exercise
+720×840 and wide 1100×760 where available, Light/Dark, DPR1/1.25/1.5625/2.5 with
+declared screen geometry. Unsupported physical geometry remains a limitation;
+simulated scaling does not qualify all monitors.
+
+Tab order: memory entry -> inventory/filter -> selected requested mode ->
+inspect/capture; review: original -> proposed -> details -> fidelity/adoption ->
+approve/cancel. Arrow/Home/End/Page navigation, standard focused Ctrl+C/A, visible
+focus, deliberate Space/Enter activation; Enter in multiline text never sends
+or approves. Escape cancels draft/closes manager and restores trigger focus;
+reopening retains safe view selection, not stale review authority. Label buddies,
+QAccessible names/descriptions/value states, text statuses and contrast are
+mandatory. Announce prepared/expired/blocked changes without continuous typing
+interruptions. No essential hover-only/color-only information or shortcut
+collision with Send. Physical screen-reader qualification requires a physical
+check; otherwise explicitly retain that evidence gap rather than claim it passed.
+
+#### 36.38.4 Exact acceptance and bounded validation plan
+
+All criteria are mandatory for UXR1 implementation qualification. Separate author
+usability acceptance is still required.
+
+| ID | Observable criterion / independent oracle |
+|---|---|
+| U01 | Memory entry visible at zero and >=10 records from Conversation; one activation; Send summary reachable at stated narrow/wide geometries, no clipped/overlapping primary actions or permanent tall form. |
+| U02 | Fixture has all ten kinds: definition, convention, assumption, hypothesis, decision, proposal, result_claim, rejected_alternative, unresolved_question, version_dependency; mixed user/Assistant/source/report origins and current/withdrawn/conflicted/stale records. Locate/inspect/change rows 1/5/10 by mouse and keyboard after filtering/scrolling; hidden rows retain modes. |
+| U03 | Capture actual MemoryRequest at service boundary: visible Required/Optional/Excluded IDs/revisions match, exclusive modes, legacy master-off normalization, bulk optional exclusion, retained pins and one-request resets. No approval side effect/second selector. |
+| U04 | Independent final native AND legacy payload/manifest decoding equals included IDs/revisions, coverage and omission reasons. Full/metadata-only/residual/stale optional/invalid or oversize required/no-memory cases. Reference suffix/output unchanged by optional memory; mandatory source bytes exact. Existing five-budget/UNKNOWN/approximation labels remain inspectable. |
+| U05 | Pending/prepared/expired/last-authorized states truthful; all input/head/owner/source/model changes expire exact consent. Inspect/filter/open makes zero provider/cache/discovery calls. Decline/cancel/late/cache-hit never fabricates dispatch. RAG summaries distinguish embedding from SEND and preserve stage permissions. |
+| U06 | Exact original/revisions/qualifiers/omissions/evidence/unverified state; neutral review preserves every field. Relevant unchanged IR-01–IR-04/FR-01 and F1–F4/B01–B04 probes replay in isolated copies. Challenge origin-pane switch, source replacement/removal, CAS/conflict/withdraw/delete before cache/provider and after return; restore requires fresh receipt/attestation; JSON copy preserves U+2029. |
+| U07 | Excluded record with original in automatic dialogue, one in explicit History, one omitted original and partial/unknown coverage: no memory envelope, independently present originals preserved and disclosed. History-off and New/Open/project changes clear session/projected payloads; no persistence/schema/reopening. |
+| U08 | Actual Windows QPA, screenshots OPENED and inspected; keyboard/focus/scroll/copy, themes/DPR/geometry, dock/float/hide/reopen, cancellation, long A1 followed by painted visible Q2/Q3. Record rectangles/visible text/QAccessible names/states. DTO/widget-existence tests alone cannot pass. |
+| U09 | Matched incoming/final 10/50/100/500 records, absent/excluded/optional/required+optional, successive snapshots and actual inclusion/omission. Full adapter.prepare, summary, manager open/filter/scroll/detail/Audit, allocations/residency/event gaps measured separately. Bounded visible widgets/details, zero inactive polling, no shifted work or raised ceilings. |
+| U10 | Focal/affected regressions, original performance guards, exact-file Ruff zero new findings, lifecycle, source/index/prefix integrity and replay isolation pass. Fresh independent technical/security/product-flow review then author usability acceptance; no new production blocker. |
+
+Resources: same machine/runtime/QPA/DPI/theme/geometry/fixtures; three sequential
+fresh processes, first plus >=20 warm samples/state, raw distributions and
+nearest-rank p95. Preserve 150-ms preparation/50-ms event-gap objectives, >20%
+investigation trigger and original keyboard/cancel/resize guards. A2's
+197.48-ms/+49.09% and B1's +34.94–50.98% exceptions apply only to their original
+measured fixtures. No future waiver, cap/dependency/GC/threshold change. Stop for
+new material regression needing author disposition. Audit growth, History costs/
+corruption, native aborts, scaling/accessibility limits remain recorded.
+
+After separate implementation authorization, verify core import origin by the
+repository's exact instruction; use install_editable.py --no-deps only if needed
+for checkout mismatch, then recheck. No dependency installation. Run from root:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_memory_ux.py tests/gui/test_workbench_llm_memory.py --timeout 600 --maxfail 0 -- -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_scientific_memory.py tests/test_llm_context_plan.py tests/test_llm_message_budget.py tests/test_llm_message_transport.py tests/test_llm_assistance.py tests/test_llm_conversation.py tests/test_llm_workflows.py tests/test_llm_history.py tests/test_llm_history_codec.py --timeout 600 --maxfail 0 -- -p no:cacheprovider
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_continuity.py tests/gui/test_workbench_llm_persistence.py tests/gui/test_workbench_llm_budgeting.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_attachment_recovery.py tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_secondary_views.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_ux1.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_import_smoke.py --timeout 900 --maxfail 0 -- -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_ux1_performance.py --timeout 300 --maxfail 0 -- -p no:cacheprovider -p notes.agent-runs.2026-10-14.codex-native-presmoke.native_plugin
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+```
+
+Reinspect native plugin and assert ACTUAL_QT_PLATFORM=windows. Use a NEW ignored
+package; redirect recorder/image/temp outputs (including B1_VISUAL_OUT), disable
+bytecode writes and verify both qualified imports and collected pytest copies.
+Requalify isolation with disposable pre-write negatives before independent replay.
+Never rerun a sealed launcher into its original directory. Distinguish intact
+originals, acknowledged altered artifacts and new evidence; original invalid seal
+must still fail. Canonical run_monitored handles supplementary probe/resource/
+changed-file Ruff commands with exact paths, logs and bounded timeouts. Keep
+performance sequential; assess progress by 300 seconds for long campaigns.
+Preserve failed attempts; classify before changing code. Managed escalation is
+the documented retry for Windows permission symptoms, with scope unchanged.
+
+Author acceptance: at normal Windows scaling, independently discover Memory;
+inspect ten mixed records and originals/revisions/evidence; explain approval
+versus validation; set named Required/Optional/Excluded choices; prepare/send and
+explain actual inclusion/omissions/metadata coverage; recover a blocked stale pin;
+explain excluded-memory originals in dialogue/History; continue visible Q2/Q3 after
+a long answer; complete keyboard-only inspect/review/copy/Back; verify History-off,
+New/Open/project clearing. Author must explicitly find the experience coherent,
+CLOSE UX-B1-01 and accept C2-B1, with residuals recorded. Repeating functional
+smoke alone is insufficient. Fake providers establish contracts only; real calls/
+spending need separate authority and do not certify scientific answer correctness.
+
+#### 36.38.5 RDX-2 remaining-requirements decision matrix
+
+Recommendations below are not author-approved deferrals. Unauthorized does not
+mean optional. Mandatory outcomes and optional mechanisms remain distinct.
+
+| Requirement / owner | Evidence / actual authorization | Mandatory for bounded RDX-2 completion? | Safe next disposition |
+|---|---|---|---|
+| C2-A1 continuity | Accepted with findings §36.25 | Delivered; preserve regressions | No new implementation; retain exact sources, exhaustive suffix, saved continuity and findings. |
+| C2-A2 transport | Accepted with findings §36.27 | Delivered within finite scope | Preserve route/SDK/date qualifications and performance exception; no universal support claim. |
+| C2-A3 accounting | Approved deferral §36.28 | NO, conditional enhancement | Remains deferred under existing reopening criteria, conservative estimates/ceilings retained. |
+| C2-B1 + UX-B1-01 | Technical review PASS + author functional smoke; final usability blocked | YES for current author-selected C2 extension | UXR1 separate authorization -> qualification -> fresh independent review -> author closure/acceptance. Do not mark B1 DONE now. |
+| C2-B2 assisted proposal | Explicitly OPTIONAL in P0; NOT AUTHORIZED | No mandatory LLM-assisted mechanism established | Recommend defer, author records scope disposition at global closeout. Deterministic B1 remains selected mechanism. No accepted B2 deferral is invented today. |
+| C2-B3 durable memory | Conditional on explicit storage/migration decision; NOT AUTHORIZED | No current durable-memory requirement/authorization | Recommend defer with author disposition; future work must reconcile RDX-5 and StateStore migration/export/delete/quota. |
+| C2-C source context | P0 C1 bridge/C2 discovery/C3 result dependencies; NOT AUTHORIZED | Outside bounded RDX-2 resolver scope; required RDX-3 outcomes remain | Propose one merged RDX-3 definition/owner before authorization. Existing exact attachments do not prove all C1/C2/C3 delivered. Broader result provenance needs explicit scope decision, never invented run manifests. |
+| Original §36.5 / §36.19.3 capability/budget outcomes | Technical RDX-2/R1/R2 evidence; global re-acceptance pending | YES | Verify current exact candidate: five budget quantities, direct/RAG/fallback limits, effort/unsupported/unknown, normalized wire/output/cache identities, incomplete output and source-overflow recovery. Reuse identity-bound evidence, refresh affected boundaries; missing mandatory evidence blocks. |
+| Aggregate RDX-2 acceptance | Individual A/B passes insufficient | YES | Accepted B1, blocker ledger disposition, aggregate independent review of changed integration, author capabilities/budget/continuity/memory smoke and explicit identified-candidate global approval. Avoid unchanged broad reruns. |
+| Deferred Conversation/Copy/model placement/Brief-Extended warning §36.25 | Explicit deferred backlog; not fixed by B1 | Not blanket UXR1 scope | Keep owner/disposition visible. Diagnose incorrect effective-budget warning if present; a required-budget misrepresentation blocks relevant acceptance until corrected/explicitly disposed. Removing selector cannot hide it. |
+| RDX-3 source UX/discovery | Explicitly deferred owner; NOT AUTHORIZED | Outside bounded RDX-2; mandatory future campaign outcome | Preserve required source authority/coverage/selection outcome; one future resolver. |
+| RDX-4/5, stabilization/rendering | Required deferred outcomes §36.19.3; NOT AUTHORIZED | Outside RDX-2, outstanding for campaign/product perimeter | Separate plans/author priorities; B1/UXR1 do not complete Settings, simultaneous conversations, general compaction or matrix/render-resume work. |
+| Findings/evidence integrity | Scoped exceptions/open residuals/nine-file gap | Mandatory truthful accounting | Retain A1/A2/B1 performance findings, H-REV-F1/R3-REV-P1, Audit growth, F4, O1/O2, Qt/geometry/rendering/harness/lint uncertainty. New blockers require disposition; old exceptions waive none. |
+| Publication | NOT AUTHORIZED; separate gate | Completion supplies no permission | Current reviews/smoke/lifecycle/integrity plus explicit publication authorization; P0-REV-01 remains separately owned prepublication correction candidate §36.19.4. Record its disposition before publication; no incidental UXR1 repair/staging/commit/push. |
+
+Shortest safe route: UXR1 only -> focused qualification -> independent review ->
+author CLOSE UX-B1-01 / accept B1 -> bounded aggregate requirements/evidence and
+explicit B2/B3/C2-C disposition -> author global RDX-2 acceptance. Each step needs
+its own applicable authorization. Do not implement A3/B2/B3 merely to finish
+RDX-2; retain source work under one future RDX-3 owner. This recommendation is
+neither retroactive acceptance nor implementation permission.
+
+#### 36.38.6 Consolidated forward dependencies
+
+| Workstream | Current state | Next dependency / separate gate |
+|---|---|---|
+| UXR1 | PROPOSED / NOT AUTHORIZED | Current corrected B1 baseline -> implementation/qualification -> independent review -> author usability acceptance. |
+| RDX-2 | Global acceptance PENDING | Close UX-B1-01/B1; mandatory budget/capability/integration evidence; explicit author global approval; publication separate. |
+| RDX-3 / C2-C consolidation | NOT AUTHORIZED / NOT STARTED | Accepted RDX-2 budgets/RDX-1 surface, approved explicit root/read policy and single source-context owner. Define exact implementation scope; deliver deterministic names/ambiguity, authoritative modelspec pairing, coherent coverage/omissions/freshness and source UX. UXR1 is presentation reuse only. |
+| RDX-4 remainder | NOT AUTHORIZED / NOT STARTED; P0 retains separate status | Independently plan on current capability services/P0; own ordinary-user profile/credential setup and Settings/State/offline-plan explanation. Credential/dependency choices explicit. |
+| RDX-5 | NOT AUTHORIZED / NOT STARTED | Independently plan on budget/continuity base; own simultaneous unsaved sessions/drafts/switch/cancel routing/limits and semantic History/manual traceable compaction. B1 remains one active session. B3 storage coordinated only if selected. |
+| Stabilization/scientific rendering | Deferred requirements, NOT AUTHORIZED | Separate §36.19.3 scopes: general Review/Audit/layout; safe matrices/copy/manual-resume. No incidental UXR1/RDX-3 refactor. |
+| L6-UX2 final usability | Technical UX2/R1 evidence retained; NOT AUTHOR APPROVED | Integrated accepted redesign incl. source-context usability and all required deferred outcomes in agreed acceptance perimeter. RDX-2/RDX-3 alone insufficient. Explicit author reconciliation of RDX-4/5/stabilization/rendering before final UX2 acceptance; planning cannot silently waive them. |
+| L6-UX3 | NOT AUTHORIZED / NOT STARTED | Reviewed/accepted UX2 + bounded authorization. Reproduce %%pyxllm in actual IPython/Jupyter parser; diagnose undetermined phi4/phi4-mini rejection/structured JSON limits; audit historical Jupyter AI beta compatibility/dependencies before selection; reconcile real-route qualification, guidance, regression and renewed author acceptance. Jupyter AI adoption remains optional. |
+| L7 | NOT READY / NOT AUTHORIZED / NOT STARTED | Required interface/manual UX and UX3 disposition accepted, explicit L7 authorization; exact dependency/licence audit, packaged help, D1 portable/D2 equivalence/install workflows and state lifecycle. No checkout/Conda product dependency. |
+| LLM CODE-READINESS / Book Phase 10 | NOT SATISFIED / BLOCKED | All §11 requirements/evidence at identified revision, explicit AUTHOR CODE-READINESS approval; Book Phase 10 then separately authorized. |
+| RDX-6 | Conditional / NOT AUTHORIZED | Measured deterministic-retrieval limitation plus approved exact tool/streaming contract; optional, not essential path. |
+
+```text
+UXR1 -> independent review -> author B1 acceptance -> global RDX-2 acceptance
+     -> authorized RDX-3/source UX -> integrated UX2 author acceptance
+     -> authorized UX3 + qualification -> authorized L7 -> LLM CODE-READINESS
+```
+
+Arrows are dependencies, not execution permissions. RDX-4, RDX-5 and separately
+owned stabilization/rendering can proceed as independent authorized workstreams,
+joining the agreed UX2/product perimeter. This plan grants no blanket deferral
+of mandatory deferred outcomes. Real-route qualification is another separately
+authorized workstream: final §11 local generation+embedding, cloud generation+
+embedding and hybrid end-to-end evidence cannot be replaced by fakes, optional
+skips or unspecified author smoke. Scientific/runtime execution remains separate.
+Optional A3/B2/B3/RDX-6 are not forced onto the RDX-2 critical path.
+
+#### 36.38.7 Proposed authorization prompt and Roadmap execution handoff
+
+**Proposed prompt only; not executed or authorized by recording it.**
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+Authorize and implement C2-B1-UXR1 ONLY under canonical
+doc/pyxcybsim_llm_v1_roadmap.md section 36.38, especially 36.38.2–36.38.4.
+Read AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md and
+.github/prompts/module-review-python.prompt.md before work.
+Use current saved unpublished source at
+C:/DesarrolloyDatos/Areas/ProyectosNoFinanciados/SciSimulationIDE/PyxCybSim.
+Reconcile intervening source/status/index; preserve all prior work/evidence.
+Record this bounded implementation authorization additively before code edits.
+
+Editable production ONLY:
+gui/pyxcybsim_workbench/widgets/llm_assist.py
+gui/pyxcybsim_workbench/widgets/assistant_context.py (new)
+gui/pyxcybsim_workbench/viewmodels/llm_assist.py
+gui/pyxcybsim_workbench/services/llm_assist_service.py
+Editable tests ONLY:
+tests/gui/test_workbench_llm_memory.py
+tests/gui/test_workbench_llm_memory_ux.py (new)
+tests/gui/test_workbench_llm_continuity.py
+tests/gui/test_workbench_llm_persistence.py
+tests/gui/test_workbench_llm_ux1_performance.py
+Also: additive roadmap closeout and NEW ignored isolated operational evidence.
+Read-only: all core/llm/pure tests, B1 design/implementation/R1/R2/review records
+named in 36.38.1 and every protected path in 36.38.2. Requalify isolated replay;
+never generate outputs into prior sealed evidence.
+
+Deliver persistent Conversation memory entry; readable >=10-record inventory;
+one required/optional/excluded control; truthful Send-associated prepared context;
+exact origins/revisions/unverified validation; History-origin disclosure;
+native Windows layout/keyboard/scroll/focus and reusable presentation. U01–U10
+are mandatory; a menu rename is insufficient.
+Preserve scientific-memory domain, conceptual ContextPlan, immutable receipts,
+CAS/live freshness, exact sources, residual optional/suffix/output policy,
+one selector, current consent/cache/client and request reset lifetime.
+No persistent memory, general History compaction, discovery/RDX-3 execution,
+new permissions, second selector/store/coordinator, scientific changes,
+dependency/schema/quota/cap/packaging/generated-resource edits.
+
+Internal checkpoints of this ONE increment:
+0 source/evidence snapshot, isolation and matched baseline;
+1 pure presentation projection/body/omission identity;
+2 coherent Conversation/manager/Send and session/freshness integration;
+3 focused then affected canonical tests, Windows painted inspection, unchanged
+  original performance guards, 10/50/100/500 resources and integrity.
+Run 36.38.4 exact om_env commands plus repository core import-origin check,
+monitored supplementary probes and changed-file Ruff comparison. Preserve
+original assertions/oracles. No hidden provider/scientific execution or claims
+of scientific truth/real-provider qualification.
+STOP for failed mandatory gate, protected change, new dependency/cap or material
+regression needing exception. Report command/exit/log/class and concrete proposal;
+never silently widen scope or thresholds. Preserve historical FAIL/PARTIAL,
+scoped exceptions and permanent nine-file loss/INVALID seal.
+If all gates pass: IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING.
+Do not self-close UX-B1-01 or launch review. Fresh independent review and renewed
+author usability acceptance remain. No B2/B3/C2-C/RDX-3–6/UX3/L7, stage/commit/
+push/publication or automatic next phase. STOP after UXR1 closeout.
+```
+
+Recommended executor: `.github/prompts/action-execute-roadmap-phases.prompt.md`.
+Default: stop_after_each_phase, one phase/run; first implementation candidate is
+UXR1 above. This planning prompt implements nothing. Automatic continuation
+requires that executor and explicit auto_continue_until_blocked; it is not chosen
+here and never overrides phase-specific author/review gates.
+
+Planning validation: static source/evidence reconciliation, documentary lifecycle,
+exact incoming-roadmap byte prefix and source/index/scope checks. No new runtime
+PASS is claimed. No production/test/dependency/scientific-source edits, provider,
+GUI smoke, notebook or packaging campaign. No scientific assumption: units/time/
+solvers/ZOH/state jumps/observables/datasets/export/metrics/external-runtime
+contracts remain intact. No book material promoted. **STOP after planning.**
+
+### 36.39 C2-B1-UXR1 — bounded implementation authorization (2026-10-23)
+
+The author explicitly authorized C2-B1-UXR1 ONLY in the current Codex request,
+under §§36.38.2–36.38.4 and §36.38.7. Execution mode is
+`stop_after_each_phase`, maximum one phase. This supersedes the proposal's
+NOT AUTHORIZED label only for this increment; all historical text is retained.
+Classification: implementation and qualification. Layer: optional Workbench LLM
+presentation plus pure projection of existing preparation. The exact four
+production files and five test paths in §36.38.2 are the editable perimeter.
+Core/domain/planner/provider/scientific/execution/persistence code is read-only.
+
+Pre-edit candidate: main / HEAD and local origin/main
+`2a9eba3748280926c54817bddb0ff557828a28ec`; empty index; 864 saved source files.
+Against the planning input inventory, only the already-added roadmap differs.
+No fetch or remote equality claim. Fresh operational evidence is retained in
+`notes/agent-runs/2026-10-23/c2-b1-uxr1-implementation/` (ignored).
+Restricted Conda launch failed before Python (exit1); identical managed retry
+passed import-origin and env_check (exit0), using current checkout / om_env.
+No editable reinstall or dependency change was required.
+
+Status: AUTHORIZED / CHECKPOINT 0 IN PROGRESS; implementation qualification,
+independent review and author usability acceptance remain pending. Preserve
+19,989/19,998 intact historical identities, nine unavailable original JSON/PNG
+artifacts and the INVALID historical focal seal, never restored or resealed.
+No staging, commit, push, publication, independent-review launch or next phase.
+#### 36.39.1 Mandatory-gate stop — PARTIAL / BLOCKED (2026-10-23)
+
+The bounded implementation is **PARTIAL / BLOCKED**, not implemented and
+validated. The first actual-Windows focal campaign completed (child/outer exit1):
+43 passed / 9 failed. Exact-file Ruff completed exit1 with five findings.
+Under §36.38.7's failed-mandatory-gate stop, no further production/test edits
+or qualification expansion followed. No independent review was launched.
+The partial code remains unstaged for a separately authorized bounded recovery.
+
+Implemented but unqualified: frozen context presentation DTOs and projection;
+visible Conversation Memory action; native model/view inventory/filter; one
+Required/Optional/Excluded radio group and legacy normalization; read-only
+inspection/deliberate review; escaped provenance JSON; Send-adjacent prepared
+summary/remote summary and last-authorized identity; narrow Back/scroll layout.
+No core/domain/provider/planner or scientific/dependency/persistence code changed.
+
+Exact changed perimeter relative to the incoming candidate: the four production
+paths in §36.38.2 (including new assistant_context.py), tests/gui/
+test_workbench_llm_memory.py and new test_workbench_llm_memory_ux.py, plus this
+additive roadmap section. Remaining authorized tests were not edited. Incoming
+864 source files become 866; preexisting unpublished work is retained.
+
+Failed findings:
+- New filter test expects kind-only matching, but the specified kind/text/status
+  filter correctly also matches Assistant statements containing hypothesis:
+  one test/oracle-contract mismatch, not proven mode alteration.
+- Two original turn/source page3990 tests return page0 after native Enter:
+  production Qt/keyboard regression; bulk-button autoDefault is an unconfirmed
+  cause hypothesis, not a verified fix.
+- Restore chooses the current combo head rather than the original first revision
+  expected by one original test: explicit revision-selection contract mismatch.
+- Selected row survives model refresh without a new currentRowChanged event:
+  one missing-source info test and four post-review exact provenance JSON tests
+  fail. Production presentation regression; no stored omission loss is inferred,
+  but FR-01/IR UI preservation is not requalified.
+- Ruff: assistant_context.py I001/B008; llm_assist.py I001/B905; new UX test F401.
+  Zero-new-findings remains unmet. No post-stop automatic fixes were applied.
+
+Validation: current-checkout core import-origin/env_check exit0 after documented
+managed retry; disposable output isolation 13 PASS /12 pre-write negatives;
+independent hash/isolation check exit0; unchanged incoming performance 4 PASS;
+three sequential 10/50/100/500-record incoming resource matrices exit0, 21 samples
+per four preparation states, every preparation p95 below150ms. Focal exit1
+43/52 and Ruff exit1 above prevent qualification. Final source/perimeter,
+original-assertion, roadmap-prefix, index and historical integrity check exit0.
+The index hash still equals the previous independent review's recorded hash.
+Two actual Windows screenshots were opened; finite DPR1 screenshots do not
+qualify the required theme/DPR/physical monitor/accessibility matrix.
+
+Full command argv, child exits, raw timings, logs, inspected files, findings,
+skipped checks and U01–U10 ledger are retained operationally in
+notes/agent-runs/2026-10-23/c2-b1-uxr1-implementation/REPORT.md and its companions.
+Focal log: logs/2026-10-23/
+pytest_sandbox_tests_gui_test_workbench_llm_memory_ux.py_tests_gui_test_workbench_llm_memory.py_084609.log.
+Ruff: notes/agent-runs/2026-10-23/monitored_command_084608.log.
+Remaining core/affected suites, final performance/resource comparisons and
+historical adversarial functional replay were not run after the mandatory stop.
+No real provider/scientific runtime/notebook execution, next phase, stage,
+commit, push, publication, review or author usability acceptance occurred.
+
+Protected source bytes and 23,690 frozen observed predecessor identities verify;
+latest review/addendum manifest contents verify. The same19,989/19,998 original
+identities remain intact, exactly nine unavailable. Historical focal seal remains
+INVALID / NEVER RESTORED OR RESEALED. No new performance waiver; all historical
+exceptions and prior FAIL/PARTIAL/accepted findings retain their exact scope.
+UX-B1-01 remains OPEN; B1/RDX-2/global/code-readiness acceptance remains pending.
+
+Recommended next action is bounded recovery of this SAME increment, separately
+authorized; it is not independent review or a subsequent product phase. Proposed
+ready-to-use continuation prompt (NOT executed by recording):
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+Authorize bounded C2-B1-UXR1 recovery ONLY, completing the partial implementation
+under doc/pyxcybsim_llm_v1_roadmap.md §§36.38.2–4/7 and failed findings §36.39.1.
+Read AGENTS.md, .github/copilot-instructions.md, the operational/lifecycle guides,
+.github/prompts/action-execute-roadmap-phases.prompt.md and module-review-python.
+Use the current unpublished main worktree, HEAD2a9eba3748280926c54817bddb0ff557828a28ec;
+reconcile its866 saved source identities, current index and stopped evidence.
+Read the UXR1 implementation REPORT and exact focal/Ruff logs before editing.
+Editable production ONLY the four paths in §36.38.2; tests ONLY its five paths;
+roadmap additive and fresh ignored isolated evidence only. Everything else stays
+read-only. Preserve originals, receipts/CAS, live freshness, planner/suffix/output,
+consent/cache/execution authority, substantive original assertions and thresholds.
+Resolve the recorded Qt/page/default-button, explicit revision, selected detail
+refresh, filter-oracle and lint findings; challenge narrow layout, keyboard focus
+and projected-payload disposal before claiming usability. No protected-file fix.
+Use NEW evidence; requalify disposable guards plus both imported and collected
+historical copies before replay. Never reuse the previous package as an output
+destination; preserve all failures, exceptions and the nine-file INVALID-seal gap.
+Run exact §36.38.4 qualification, independent body/context oracles, painted Windows
+inspection and matched incoming/final resource controls; no real paid providers.
+Stop on required blocker, protected change or material regression requiring
+separate disposition. All U01–U10 qualification gates must pass before the label
+IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING. Do not launch review,
+claim author acceptance, stage/commit/push/publish or execute another phase.
+STOP after this same-increment recovery and qualification.
+```
+
+This prompt is canonical continuation memory only. The current run is STOPPED;
+new author authorization is required before recovery or any next phase.
+#### 36.39.2 Autonomous bounded recovery authorization (2026-10-23)
+
+The author explicitly authorized autonomous correction and full qualification of
+the SAME UXR1 increment. Ordinary recoverable in-scope test/lint/GUI failures
+are diagnostic inputs, superseding the first-failed-gate stop in §§36.38.7/36.39.1.
+All scope, scientific/authorization/resource contracts and genuine STOP conditions
+remain binding. No review/publication/next phase is authorized. Classification:
+implementation/debugging/qualification; Workbench presentation/projection only.
+Incoming866 source identities exactly match the stopped integrity-closeout.json;
+main/HEAD2a9eba3748280926c54817bddb0ff557828a28ec, empty index and historical
+hashes verified. Fresh ignored operational evidence: notes/agent-runs/2026-10-23/
+c2-b1-uxr1-recovery/. Import-origin/env_check pass via managed escalation after
+the restricted Conda launch failed. No dependency/install change. Recovery IN PROGRESS.
+#### 36.39.3 C2-B1-UXR1 implementation qualification closeout (2026-10-23)
+
+**C2-B1-UXR1 — IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING.**
+The same increment is technically qualified after the autonomous recovery
+expressly authorized in36.39.2. Earlier FAIL/PARTIAL records remain historical
+facts. No independent review was launched; author usability acceptance and
+UX-B1-01 closure remain OPEN. No B1/RDX-2/global readiness acceptance is implied.
+
+The saved unpublished main worktree remains authoritative, HEAD/local origin/main
+2a9eba3748280926c54817bddb0ff557828a28ec; no fetch/remote-equality claim. All866
+incoming source identities reconciled before edits. The index remains empty,
+SHA256302d968ae2dfcdbcbc4fd79c33ce5c8942d879401b37d8c330c12ba8c2efd678.
+Code/test fingerprint (six full Python identities in operational REPORT):
+bdee46850ddc4b97fc0cbc657179a1b89492597072a2088468fdaf2c5947df04.
+Production is confined to the four36.38.2 paths, tests to memory.py/memory_ux.py
+within its five paths, and this roadmap to additive facts. All other source
+bytes, scientific/runtime/transport/worker/renderer implementations, dependencies,
+resource ceilings and original substantive memory assertions remain unchanged.
+
+Conversation now exposes session Memory and a wrapping Send-associated context
+summary. The bounded native inventory presents ten heterogeneous kinds, a single
+Required/Optional/Excluded control, visibility-only filtering and truthful
+prepared outcomes. Inspection is read-only; original/revision/evidence/receipt
+and unverified scientific status stay accessible. Explicit review, fidelity,
+adoption, owner/head/origin CAS, immutable omissions and exact originals remain
+binding. Narrow Back/review scrolling, native Tab/Enter/Escape, frame bounds,
+theme contrast, focus restoration and session/project payload disposal qualify.
+Exclusion disclosure is visible beside the selector and preserves independent
+History/dialogue originals. Reused prepared presentation is body-free, weakly
+associated with the same immutable prepared object and exact current owner,
+head/origin/mode identities; it creates no new admission or execution authority.
+
+| Gate | Implementation qualification evidence |
+|---|---|
+| U01 | PASS: zero/ten Memory entry, one activation, wrapping Send summary and unchanged closed-manager viewport assertion. |
+| U02 | PASS: all ten kinds and mixed/current/withdrawn/conflicted/stale fixtures; native mouse rows1/5/10, Home/End/Down, filter and hidden-mode retention. |
+| U03 | PASS: actual captured MemoryRequest IDs/revisions, exclusive modes, legacy master-off normalization, bulk exclusion, retained pins and resets. |
+| U04 | PASS: independently decoded native SDK MockTransport and legacy bodies/manifests, full/metadata/residual/blocked/no-memory, exact originals, maximum suffix/output. |
+| U05 | PASS: truthful requested/preparing/prepared/expired/authorized states, exact consent, read-only/no-call inspection, embedding/SEND distinction and no invented dispatch. |
+| U06 | PASS: original/revision/qualifier/omission/evidence/receipt fidelity, restoration and reattestation; unchanged IR-01–04/FR-01/F1–F4/B01–B04 regression assertions. |
+| U07 | PASS: excluded envelopes versus automatic/explicit History originals, absent/partial coverage, History-off and New/Open/project disposal. |
+| U08 | PASS in finite native scope: Windows QPA, four scaling processes/12 cases,24 painted theme/geometry images and12 final representative images opened/inspected; mouse/copy/focus/scroll and visible Q2/Q3 after long A1. |
+| U09 | PASS: strict matched three incoming/three final processes,10/50/100/500 records and four states,21 samples/state, separate full prepare/summary/Audit/UI/allocation/residency/event measurements. |
+| U10 | PASS for implementation qualification: focal68, shared671, affected426, original performance4, isolated historical117, native matrix12 and native mouse1; exact-file Ruff/lifecycle/source/index/prefix/evidence checks. Independent review and author acceptance remain required. |
+
+Final worst p95: full adapter.prepare105.95ms, preparation event gap16.09ms,
+manager event gap14.82ms, summary8.81ms and Audit23.45ms. Manager widgets remain128
+at all tested sizes, versus104 incoming. Every >20% signal is investigated in
+performance-disposition.json: bounded added scientific-summary/Audit presentation,
+real filtering versus an incoming no-op, richer native painting/selection and24
+constant controls. No new material regression, exception, dependency, GC tuning,
+cap or threshold relaxation is adopted. Original150-ms/50-ms objectives and >20%
+investigation trigger remain exact. A2/B1 historical exceptions retain only their
+original measured scopes; original NOT FULLY MET findings are not erased.
+
+Failed attempts and exact logs remain saved: original nine native/five Ruff
+failures; corrective iterations; selected-source/revision and draft problems;
+focus/default-button/layout/contrast/Tab/frame defects; a missing live-owner test
+fixture binding; and an absolute historical deselection mistake corrected to its
+previously rejected hypothesis's exact relative nodeid. No failing assertion was
+silently weakened. Unpinned resource controls are INVALID FOR MATCHED
+QUALIFICATION, including their50–54-ms gaps and differing monitors. Profiling
+identified repeated preview hashing and chooser rebuilding; presentation reuse
+corrects the cost. A borrowed QScreen probe failure was corrected by current
+geometry queries and verified primary-screen placement. These failures are not
+reclassified as PASS.
+
+Fresh ignored evidence is notes/agent-runs/2026-10-23/c2-b1-uxr1-recovery/:
+REPORT.md, HANDOFF.md, command-ledger.json, integrity-final.json,
+resource-analysis.json, performance-disposition.json, visual-review.json,
+native-matrix-closeout-*.json and raw matched resources/logs/PNGs. Disposable
+isolation passes14 cases/14 pre-write negatives for imported AND collected copies;
+functional guard rejections are zero. All24534 frozen observed predecessor
+identities and latest review/addendum manifests verify. The same19989/19998
+originals remain intact, exactly nine unavailable at acknowledged altered hashes.
+The original focal seal remains INVALID / NEVER RESTORED OR RESEALED and still
+fails exactly those nine paths. No reconstruction or replacement occurred.
+
+Scaling/automated window moves do not certify all physical monitors; unavailable
+requested geometries and physical screen-reader qualification remain explicit
+evidence limits. Preserve the inherited168-pixel transcript case with no invented
+180-pixel minimum, and the prior Audit/History/native-abort findings. Mock-provider
+results establish contracts only; no real paid provider or scientific execution
+occurred. A separate independent technical/security/product-flow review and then
+explicit author usability acceptance/UX-B1-01 disposition are the next authorized
+sequence only after separate authorization. No staging, commit, push, publication
+or later phase occurred. STOP after this UXR1 qualification.
+
+#### 36.39.4 C2-B1-UXR1-R1 focal correction qualification (2026-10-23)
+
+**C2-B1-UXR1-R1 — IMPLEMENTED AND VALIDATED / INDEPENDENT FOCAL REVIEW PENDING.**
+The author explicitly authorized UXR1-REV-01 ONLY in the current unpublished
+worktree, stop_after_each_phase, maximum one phase. Classification:
+implementation/debugging/qualification; optional Workbench service presentation.
+The separate UXR1 independent review remains a historical FAIL: U04/U05/U10
+failed on the selected-source count, without a demonstrated egress bypass.
+This correction does not perform or substitute for independent focal review,
+close UX-B1-01, or grant author usability/B1/RDX-2/global acceptance.
+
+Incoming main/HEAD/local origin/main remain
+2a9eba3748280926c54817bddb0ff557828a28ec. All866 saved source identities match
+the independent review and recovery closeout before editing. No fetch or public
+HEAD substitution. The empty index SHA256 remains
+302d968ae2dfcdbcbc4fd79c33ce5c8942d879401b37d8c330c12ba8c2efd678.
+The original dirty candidate is preserved; no reset/clean/stash/reconstruction.
+
+Only production change: services/llm_assist_service.py, a pure authoritative
+projection of requested and effectively admitted file-source selections. Join
+captured composition entries to both composition and preview manifest identities;
+include selected_artifact/workflow_source and explicit_attachment categories.
+Use existing handles/ranges/deduplication, with no source read, new selector,
+admission, payload, provider, persistence or authorization mechanism. Identical
+selections collapse; disjoint excerpts count as distinct source selections,
+explicitly distinguished from unique physical files. Missing/mismatched manifest
+contributions do not count. Actual stale/invalid/over-budget mandatory inputs
+remain blocked by existing preparation/currentness, rather than invented inclusion.
+Plain text, History, memory and retrieved evidence retain separate context categories.
+
+The same frozen total/category/requested facts flow through the existing Send
+summary, remote confirmation and prepared details. Details identify captured
+requested handles and admitted manifest hashes/locators and state that preparation
+and inspection grant no transmission authorization; authorization/dispatch/cache
+outcomes remain separate existing request facts. The Workbench widget is unchanged.
+Exact technical Audit/preview JSON and every other service method are unchanged.
+Required/Optional/Excluded, exact originals/revisions/receipts/fidelity/adoption,
+CAS/live freshness, ContextPlan/suffix/output/residual allocation, consent/cache
+and execution authority remain unchanged. No scientific/model/runtime contract,
+dependency, cap, resource threshold or performance exception changed.
+
+Only test change: additive tests/gui/test_workbench_llm_memory_ux.py coverage.
+Every incoming UX test function and substantive assertion remains unchanged.
+Source SHA256:
+- gui/pyxcybsim_workbench/services/llm_assist_service.py:
+  071d5b1005829b48224c8a75bb85de2e9ec5365345a8755d885cea5e950e1fa9.
+- tests/gui/test_workbench_llm_memory_ux.py:
+  beb66b15f49f590e98c1871311f184002a5abaf78d3832fe4f3fd0a0e5b038c4.
+This roadmap receives this additive closeout only; all other source is read-only.
+
+Before correction, byte-identical isolated original review probes reproduce BOTH
+native Explain and actual SDK-body failures (child/outer1), retaining exact source
+bytes and the false0-files summary. Those failures remain saved, never relabeled.
+The new regression preserves the one-source/zero-attachment requirement and adds
+explicit source-category, manifest and actual-wire assertions. Its wording says
+file sources/selections instead of implying distinct physical files; the original
+review's literal1-files assertion and historical FAIL remain untouched.
+
+Final qualification: native focal104 PASS, shared671 PASS, affected GUI426 PASS,
+original performance4 PASS, exact two-file Ruff zero findings. New36 R1 cases
+cover direct0/1/multiple attachments, selected target and Advanced Explain alone/
+combined, native and fallback actual SDK bodies, duplicate/disjoint/rejected
+overlap, absent/mismatched/budget-excluded projections, actual stale/missing/budget
+rejections, shared local/remote/detail facts, unchanged memory modes and inspection/
+consent/currentness behavior. Real Windows QPA is asserted; native420x640/900x900
+requested dock sizes use actual attachment picking and scrolling confirmation.
+Painted screenshots were opened and inspected; remote reproductions decline
+without sending. Actual SDK requests use offline MockTransport only.
+
+The complete prior U01-U10 evidence remains retained, with U04/U05 count correction
+qualified here and separate independent focal review pending. Fresh three-process
+matched projection measurements use10/50/100/500 records, absent/excluded/optional/
+required+optional, first+20 warm samples and separate allocation samples. Worst
+preparation p9565.2519ms and summary p955.0775ms. Five >20% signals concern small
+summary baselines, adding0.09-0.21ms; largest overall p95 delta0.4340ms and median
+allocation delta16bytes. Investigation supports bounded added identity/count/
+disclosure work, without a new material regression or exception. The earlier full
+UXR1 matched resource matrix and historical scoped exceptions are preserved.
+
+Fresh ignored evidence: notes/agent-runs/2026-10-23/c2-b1-uxr1-r1-correction/.
+REPORT.md/HANDOFF.md, command-ledger.json, identity-incoming.json and
+identity-final-verified.json, original
+reproduction outputs, SDK bodies, painted images and raw resource distributions
+retain exact argv, child exits, source hashes, logs and failed attempts. Canonical
+om_env wrappers run with bounds; restricted import launch fails before Python,
+unchanged managed retry passes current-checkout origin and environment checks.
+Disposable isolation15 PASS qualifies pre-write negatives and imported/collected
+byte-identical copies before replay. Functional guard rejections are zero.
+The long GUI campaign is assessed PROGRESSING from durable-log growth at300s
+and exits0. Existing Qt deleted-object teardown diagnostics remain visible,
+also present in the accepted recovery log; they are not silently removed.
+
+Closeout verifies866-file source membership, the exact three-file perimeter,
+empty unchanged index/HEAD, original roadmap byte prefix and historical identities.
+All38693 observed predecessor identities remain unchanged; review/recovery seals
+verify. The same19989/19998 originals remain intact, exactly nine originals
+unavailable at acknowledged altered hashes. The affected original seal remains
+INVALID / NEVER RESTORED OR RESEALED, failing exactly those nine paths.
+No historical output destination was reused or lost original reconstructed.
+
+Physical screen-reader/all-monitor qualification, the inherited168-pixel transcript
+case, prior Audit/History/native-abort findings and finite fake-provider/runtime
+limits remain. No real provider/spending/scientific execution, staging, commit,
+push, publication or subsequent phase. A separately authorized independent focal
+review is the next review step; author acceptance is still separate. STOP after R1.
+
+
+### 36.40 Assistant Conversation — context visibility and recovery (2026-10-23)
+
+AUTHOR-AUTHORIZED BOUNDED UX CORRECTION — IMPLEMENTATION QUALIFICATION RECORD.
+ASSISTANT CONTEXT RECOVERY — IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING.
+This records one bounded correction, not a subsequent roadmap phase. The author
+completed the functional C2-B1 smoke but withheld final usability acceptance.
+The independent UXR1-R1 focal PASS remains historical and applies to its reviewed
+candidate. The subsequent UX-REC-01/02/03 author findings are separate. This
+qualification neither closes UX-B1-01 nor claims C2-B1 final author acceptance.
+
+Before production edits, the saved unpublished candidate matched the predecessor
+review's 866 source identities, HEAD 2a9eba3748280926c54817bddb0ff557828a28ec and
+empty index. The three added reproductions fail on the incoming implementation:
+unsupported approved Required paraphrase gives a generic blockage; a real selected
+model source remains in Question inputs while its controls are hidden; explicit
+model-family selection is unavailable in Conversation. Actual request state,
+rather than Task visibility, establishes source retention as the second cause.
+
+The smallest coherent perimeter is widgets/llm_assist.py and
+services/llm_assist_service.py under gui/pyxcybsim_workbench/, the additive tests in
+tests/gui/test_workbench_llm_memory_ux.py, and this additive roadmap record.
+The service preserves the existing eligibility failure and identifies its affected
+Required record. Conversation exposes that cause with Review memory, Make Optional,
+Exclude for this request and Prepare again, using the existing memory dialog and
+sole mode-changing path. Review starts a draft; fidelity and approval remain
+explicit. Source controls stay visible while a source is actually selected,
+regardless of Task, with direct removal and existing preparation invalidation.
+The existing family selector moves to Conversation for .modelspec sources;
+Settings links to that same control. No second selector or scientific inference.
+A retained model target still consumes the unchanged explicit-family contract.
+Removing it makes Question an ordinary target-free request; stale workflow family
+choices are retained for later use but not applied to that ordinary request.
+Inert text attachments do not become model targets.
+
+Final native Windows focal119 PASS includes15 new recovery cases and every
+existing UXR1/R1 case unchanged. Shared671 PASS; affected GUI426 PASS; original
+performance4 PASS; exact three-file Ruff PASS. Tests independently decode frozen
+and actually sent fake-provider bodies, verify source removal expires preparation/
+consent, preserve exact originals and memory revision/fidelity semantics, check
+one-request exclusion reset, and assert no provider call or approval while
+inspecting/recovering. Real Windows QPA, narrow420x640/wide900x900 native geometry,
+keyboard actions and painted images are qualified. Final blocker and Send/remote
+confirmation screenshots were opened and inspected; technical Audit is unchanged.
+Existing test ASTs and the complete scientific-memory dialog AST are unchanged.
+
+Three fresh matched incoming/final native processes measure10/50/100/500 records,
+absent/excluded/optional/required+optional,21 first/warm samples/state and separate
+allocation controls. Variant order alternates; both GUIs share the current
+unchanged normal-path service. This supplements the retained full historical
+resource matrix; it is not cold-start/all-monitor qualification. Worst final
+per-process preparation p95122.3519ms and event-gap p9513.1409ms remain below the
+unchanged150/50ms objectives; pooled preparation106.4242ms, manager30.1022ms and
+event-gap12.7725ms. Widgets remain constant with record count:464 incoming versus
+474 final after manager creation. One pooled >20% signal is preserved:100 Optional
+preparation p9560.1751→88.7425ms. Its medians remain near58ms; a fresh63-pair
+interleaved discrimination gives worker p9561.9491→62.1709ms and wall
+63.1863→63.0462ms. GC stays enabled and unchanged. The original outliers were not
+GC-instrumented; their exact cause is not asserted. The signal is investigated and
+not reproduced as a sustained regression. No new performance exception, resource
+cap, dependency or acceptance-threshold relaxation is adopted.
+
+Fresh isolated ignored evidence:
+notes/agent-runs/2026-10-23/assistant-context-recovery/.
+REPORT.md, HANDOFF.md, command-ledger.json, candidate.diff, incoming/final identity
+maps, source snapshots, raw resource distributions, native PNG/JSON and all failed
+attempts retain exact commands, exits and source hashes. Disposable isolation15
+PASS requalifies imported and collected copies and fail-closed pre-write guards.
+Historical replay tools never use sealed destinations. Functional guards reject
+zero writes. Setup ordering/bootstrap failures and intermediate layout/browse-label
+failures remain recorded, never relabeled as PASS. Canonical om_env wrappers and
+bounded monitored runs are used; the long GUI run is explicitly PROGRESSING at300s.
+
+Final custody verifies the exact four-file perimeter, HEAD/empty unchanged index,
+original roadmap byte prefix and42,710 predecessor evidence identities. The same
+19,989/19,998 original artifacts remain intact; the same nine originals remain
+unavailable at acknowledged altered hashes. The original affected seal remains
+INVALID / NEVER RESTORED OR RESEALED. The preceding independent focal PASS and
+original UXR1-REV-01 FAIL are preserved separately. No reconstruction or reseal.
+
+Physical screen-reader/all-monitor coverage, prior finite transcript geometries,
+Audit/History costs, native teardown diagnostics and other accepted historical
+exceptions remain. Fake/offline transport evidence is not real-provider or
+scientific-answer validation. No core scientific memory, ContextPlan, parser,
+validator, provider, cache, authorization or source-ownership change; no execution,
+persistence, discovery or general History redesign. No staging, commit, push,
+publication or independent review launched. STOP after this bounded qualification.
+
+
+### 36.41 C2-B1 author acceptance and deferred UX2 backlog (2026-10-24)
+
+#### 36.41.1 Author decision — accepted with findings
+
+Documentary author closeout only: stop_after_each_phase, maximum one phase.
+The author reports completing the native functional smoke and final usability
+re-smoke of C2-B1 Scientific Working Memory and explicitly approves the delivered
+functionality and C2-B1-UXR1 usability correction. Record the current dispositions:
+
+| Item | Author-approved disposition |
+|---|---|
+| C2-B1 | **PASS / COMPLETE / AUTHOR APPROVED WITH FINDINGS.** |
+| C2-B1-UXR1 | **AUTHOR APPROVED.** |
+| UX-B1-01 | **CLOSED.** |
+| UXR1-REV-01 | **CLOSED.** |
+| UX-REC-01/02/03 | **CLOSED.** |
+| Final native author usability re-smoke | **PASS WITH OBSERVATIONS.** |
+
+Authority for these acceptance dispositions is the author's explicit decision,
+recorded on 2026-10-24, not a new agent-run smoke or an inferred approval. This
+dated record updates the current acceptance states; earlier pending states,
+historical failures and original failing reproductions remain unchanged as
+evidence of their respective candidates and dates. No historical FAIL is relabeled.
+
+The accepted independent UXR1-R1 focal PASS and the subsequent Assistant Context
+Recovery independent PASS WITH FINDINGS retain their exact reviewed scopes.
+The latter review is retained under
+notes/agent-runs/2026-10-24/assistant-context-recovery-independent-review/
+(REVIEW.md, findings.json, review-receipt.json and review-manifest.json).
+Its six-file code/test fingerprint is
+fce5f3da1b2464fd02213fbe15407c5645be87fd881f5c2863c4f6f53407d3a4;
+the present documentary append does not change that code/test candidate.
+
+**UX-REC-REV-01 remains OPEN / P3 / NONBLOCKING.** The combined selected model
+source plus unsupported Required-memory blocker requests a 420x640 floating dock
+but reaches an actual 420x676 in the reviewed native Light/Dark cases. Controls
+remain visible and keyboard-reachable at that actual size on the tested screen;
+this does not establish combined-state coverage at 640 pixels or a universal
+minimum height. Preserve the geometry/qualification finding separately from the
+closed UX-REC-01/02/03 findings. No geometry correction or new exception is made
+or authorized by this author closeout.
+
+All accepted review evidence, historical failures, performance measurements and
+scoped limitations in §§36.38–36.40 remain retained, including the investigated
+100-Optional p95 signal, unchanged preparation/event-gap objectives, finite
+native geometry/screen-reader scope and prior Audit/History/native diagnostics.
+The acknowledged nine-file loss remains unchanged; the original affected seal
+remains **INVALID / NEVER RESTORED OR RESEALED**. Acceptance does not reconstruct
+missing originals, replace a seal, broaden runtime/scientific qualification or
+erase any historical exception.
+
+#### 36.41.2 Deferred requirement — UX2-ASSISTANT-POLISH-01
+
+**Progressive disclosure, contextual guidance and visual action hierarchy.**
+
+Owner: **L6-UX2**. State: **REGISTERED / DEFERRED / NOT IMPLEMENTED**.
+Priority: **Nonblocking for C2-B1 and RDX-2 acceptance; evaluate during UX2
+reconciliation before UX3 authorization.** This is one backlog item, not current
+implementation authorization or a new C2-B1 acceptance blocker.
+
+Required scope for that future, separately authorized work:
+
+1. Remove raw hashes, internal IDs and implementation diagnostics from ordinary
+   Assistant and Scientific Memory views, retaining them in Review/Audit.
+2. Preserve user-readable scientific provenance, approval, fidelity and validation
+   status; progressive disclosure must not hide or reinterpret those distinctions.
+3. Provide meaningful tooltips and keyboard-accessible contextual help for
+   scientific-memory operations and request controls.
+4. Introduce theme-aware, accessible dynamic action emphasis and guided common
+   workflows.
+5. Preserve all existing scientific-memory, preparation, authorization and
+   provenance contracts.
+
+No production code, tests, scientific sources, dependency or generated resource
+changes are authorized or implemented by this registration. The existing
+UX-REC-REV-01 geometry finding remains separately identifiable; it is not silently
+closed or replaced by this polish backlog item.
+
+#### 36.41.3 Remaining dispositions and stop boundary
+
+This decision completes C2-B1 and the listed usability/focal findings only.
+**Aggregate RDX-2 acceptance remains PENDING** and requires its own explicit
+disposition and approval. Final L6-UX2 acceptance and UX3 authorization are not
+conferred by C2-B1 acceptance or this backlog registration.
+
+The previously proposed C2-B2/C2-B3 deferrals in §36.38.5 remain proposals requiring
+explicit author disposition; this record neither accepts those deferrals nor
+authorizes their implementation. The proposed C2-C/RDX-3 consolidation likewise
+remains a decision requiring explicit definition, ownership and authorization;
+no C2-C/RDX-3 completion, waiver or execution permission is inferred.
+
+Only this additive canonical acceptance/backlog record and fresh operational
+validation evidence are produced. No historical evidence is edited; no staging,
+commit, push, publication or subsequent phase. **STOP after this documentary
+author closeout and deferred UX2 backlog registration.**
+
+
+### 36.42 RDX-2 global acceptance reconciliation — 2026-10-24
+
+**BOUNDED AGGREGATE RECONCILIATION COMPLETE; GLOBAL AUTHOR ACCEPTANCE: PENDING.**
+`TASK_MODE = PRODUCT_ACCEPTANCE_RECONCILIATION`;
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`; `MAX_PHASES_PER_RUN = 1`.
+This is an acceptance audit and additive documentation maintenance, not another
+implementation phase. No accepted architecture or component decision is reopened.
+
+**Conclusion:** the mandatory technical outcomes below have sufficient bounded
+implementation/qualification evidence, with retained findings. No new mandatory
+production defect was demonstrated. An unconditional global approval is not yet
+recordable: explicit B2/B3/C2-C scope dispositions and the author's global
+decision remain outstanding. The identity-bound independent integration coverage
+is sufficient for this bounded recommendation; it is not a new global independent
+verdict. This
+reconciliation supplies the concrete decision package; it neither manufactures
+an independent global PASS nor grants AUTHOR APPROVED or RDX-3 permission.
+
+#### 36.42.1 Authority, exact candidate and evidence classes
+
+Primary layer: optional LLM assistance/preparation and its Workbench projection;
+editable source: this canonical roadmap only. Scientific declarations, generated
+models, execution, datasets/export, metrics and external runtimes are read-only.
+Logs, captures, manifests and the new diagnostic probes are derived operational
+evidence, not replacement source authorities. The planning action is
+`.github/prompts/action-plan-roadmap.prompt.md`; no scientific flow dominates.
+
+The saved unpublished checkout is authoritative. Fresh entry verification finds
+866 tracked/nonignored source files, exactly matching the §36.41 documentary
+successor: branch main, HEAD and LOCAL origin/main
+`2a9eba3748280926c54817bddb0ff557828a28ec`; index EMPTY, SHA256
+`302d968ae2dfcdbcbc4fd79c33ce5c8942d879401b37d8c330c12ba8c2efd678`.
+The inherited dirty tree is preserved. No fetch or live-remote equality claim.
+Incoming roadmap SHA256:
+`cde3293245064a348103645487d16506715f8582e700fdc6fddca9c68b80d760`.
+All other 865 source identities match the latest independent recovery review;
+its six-file code/test fingerprint remains
+`fce5f3da1b2464fd02213fbe15407c5645be87fd881f5c2863c4f6f53407d3a4`.
+The full incoming map and exact pre-edit roadmap bytes were saved before editing.
+The source map, rather than published HEAD or the fingerprint alone, identifies
+the whole acceptance candidate. The final check must prove this exact prefix plus
+this addition and no other versionable change.
+
+Evidence aliases used below are precise provenance references, not new verdicts:
+
+| Alias | Existing evidence and permissible reuse |
+|---|---|
+| E0 | Original §36.5 / §36.19.3 requirements; §§36.20–36.24 technical/corrective history; `notes/agent-runs/2026-10-18/rdx2-d-recovery/closeout.md`, `rdx2-review-r1-independent/` on that date, and the 2026-10-19 R2/corrective review chain. Original A/D and independent FAILs remain historical. |
+| E1 | A1 author acceptance §36.25 and `notes/agent-runs/2026-10-21/rdx2-r2-chat-c2-a1-r3-independent/review-report.md`, including eligibility/security, History-codec and native-lifetime supplements. Qualifies that candidate's continuity, exact sources and saved lifecycle, with explicit residuals. |
+| E2 | A2 acceptance §36.27 and `notes/agent-runs/2026-10-21/rdx2-r2-chat-c2-a2-independent/review-report.md`, actual SDK wire captures, exhaustive budget oracles and accepted performance exception. Historical 861-file scope, not every later source byte. |
+| E3 | B1 D1–D5/F1–F4 §36.29, exception §36.31, corrected/isolated qualification §§36.35–36.37, and `notes/agent-runs/2026-10-22/c2-b1-r2-independent-focal-review-210700/REVIEW.md` plus its separate `c2-b1-r2-independent-review-closeout-213000/REPORT.md` metadata addendum. IR-01–04/FR-01 are closed within their reviewed contracts. |
+| E4 | UXR1/R1 and recovery §§36.39–36.40; `notes/agent-runs/2026-10-24/assistant-context-recovery-independent-review/REVIEW.md`, receipt, source map and 293-entry manifest freshly verified. This independent review covers the final changed integration and reuses protected earlier contracts; it is a focal verdict, not a separately signed all-requirements RDX-2 verdict. |
+| E5 | Explicit author decisions §§36.25/27/28/41: A1/A2/B1 approved with findings, A3 deferred/approved, UX-B1-01 closed, final B1 re-smoke PASS WITH OBSERVATIONS, UX2-ASSISTANT-POLISH-01 assigned to L6-UX2. These are author-reported observations/decisions, not fresh agent smoke or unspecified provider qualification. |
+| F1 | Fresh current-source capabilities/message-budget/message-transport selection: 250 passed, no deselections, child 0; log `notes/agent-runs/2026-10-24/pytest_sandbox_tests_test_llm_capabilities.py_tests_test_llm_message_budget.py_tests_test_llm_message_transpor_093822.log`. |
+| F2 | Fresh current-source budget GUI suite plus two output/recovery cases: 44 passed, 18 unrelated R2 cases deselected, child 0; log `notes/agent-runs/2026-10-24/pytest_sandbox_tests_gui_test_workbench_llm_budgeting.py_tests_gui_test_workbench_llm_r2.py_093915.log`. Offscreen Qt/fakes, not new native geometry or physical usability evidence. |
+| F3 | Four new isolated preparation-only probes for literal 8/80/400 KiB and 512,001 bytes: 4 passed, 42 collected budget cases intentionally deselected, child 0; log `notes/agent-runs/2026-10-24/pytest_sandbox_tests_gui_test_workbench_llm_budgeting.py_notes_agent-runs_2026-10-24_rdx2-global-reconciliatio_094055.log`. No provider construction, network or source mutation. |
+
+Current-source inspection includes `core/llm/{contracts,config,profiles,context,
+prompts,assistance,client,messages,scientific_memory,rag,state,workflows}.py`,
+provider base/adapter mappings, Workbench assistance service/viewmodel/widget and
+the focal tests. The RDX-3 assessment also inspects generated-model provenance,
+source-status classification, experiment-binding boundaries, dataset metadata
+interfaces and the actual two_comp_depot declaration/generated header. A hash
+inventory is not semantic review of all 866 files.
+
+#### 36.42.2 Mandatory technical acceptance matrix
+
+PASS means sufficient evidence for the approved contract; PASS WITH FINDINGS
+means sufficient evidence with an explicitly retained bounded limitation. GAP is
+missing evidence/decision; BLOCKED is a mandatory unfulfilled gate. NOT APPLICABLE
+requires an actual scope reason. No row derives its status from added test totals.
+E aliases are existing evidence; F aliases are fresh verification.
+
+| ID / mandatory outcome | Status | Evidence, current contract and practical limit |
+|---|---|---|
+| M01 Original context failure diagnosed or absence recorded (§36.5) | PASS WITH FINDINGS | E0 records synthetic selection/preflight failures and the unavailable original private configuration. The original approximate 7.6/1.2 KB report, private smoke-openai failure, phi4 rejection and five-second delay do not have established root causes. No file-size/AST attribution is invented. F3 measures new explicit synthetic routes, not those original incidents. |
+| M02 Effective provider/runtime/model/adapter capabilities | PASS WITH FINDINGS | E0/E2; F1. Frozen evidence binds route, endpoint/flavor, model/revision, adapter, SDK, source/date/expiry; model-list availability cannot qualify support. Installed openai 2.44.0/httpx 0.28.1 rechecked locally. Stored documentary/offline evidence remains finite through 2026-11-17; this audit does not freshly certify public provider documentation or deployed accounts. |
+| M03 SUPPORTED / UNSUPPORTED / UNKNOWN, concrete diagnostics | PASS | E0/E2; F1/F2. Exact documented/offline effort route is distinct from installed adapter support and UNKNOWN real-provider qualification. Known LocalHTTP/Groq/Gemini adapters explicitly reject effort; unreviewed models/routes remain UNKNOWN. Failure/expiry/restriction cannot promote support. |
+| M04 Reasoning-effort propagation and explicit unsupported settings | PASS | F1 verifies normalization before preview, request/config/client/adapter propagation, omitted None versus explicit none, actual SDK body and incompatible sampling/fallback refusals before I/O. F2 verifies selectable evidenced values, unavailable controls/reasons, invalidation and exact effective output. No silently dropped nondefault setting. |
+| M05 Quantity 1: product read/memory/time/resource envelopes | PASS WITH FINDINGS | E0–E4; source inspection/F3. Attachment reads 512,000 bytes/file, collection assessment 2,000,000 bytes; serialized allocation separately bounded. Existing deadlines/retry/cancel and bounded transcript/cache protections remain. These are product guards, not model capacity or a universal process-memory cap. O1/O2, long-session residency and accepted timing exceptions remain below. |
+| M06 Quantity 2: item and aggregate selection | PASS | E0/E1; F2/F3. 16 mandatory source/pin slots; Compact 12,000/item and 32,000 total selected characters; Full-files 96,000/item and 128,000 total. GUI uses Full-files; automatic dialogue has its own residual accounting. Raw bytes, characters and source slots are not tokens. Whole selected declarations are retained or explicitly refused; excerpts are deliberate. |
+| M07 Quantity 3: effective model context capacity | PASS WITH FINDINGS | E0/E2; F1/F2. Exact-route documented windows intersect restrictive session declarations; DECLARED never becomes verified. Missing window remains UNKNOWN. Deliberate bounded direct attempts disclose fit is not established; known smaller fallbacks still bind. Capacity-required RAG remains fail-closed. No tokenizer or runtime-reconfiguration claim. |
+| M08 Quantity 4: output/reasoning allowance | PASS | E0/E2; F1/F2. Selected ceiling and effective reservation are separate: defaults/presets 800/2,048/4,096/8,192, product ceiling 100,000, intersected with known route restrictions. Question Auto target 800, Explain 2,048, other task target 4,096; Auto floor 256. Reasoning is included in total output, never added a second time. |
+| M09 Quantity 5: complete serialized input | PASS WITH FINDINGS | E0/E2/E3; F1. 160,000 composed characters and 1,048,576 application/per-route request bytes are separate guards. Framing, instructions, selected history/sources/memory and native/legacy encoding participate in full-body oracles. UTF-8/framing/5% margin is an identified engineering estimate, not a mathematically verified tokenizer bound. A3's approved deferral remains. |
+| M10 One direct/workflow/RAG/fallback budget policy | PASS | E0/E2/E3; F1/F2. Shared assess_budget, complete configured generation/endpoint routes, smaller fallback limits, early necessary generation feasibility before embedding, then final whole-group RAG admission. Embeddings have separate per-input/batch UNKNOWN notices and stage consent; generation output is not charged to embedding windows. Both legacy declaration forms and conflicts are covered. |
+| M11 Incomplete output classified honestly | PASS | E0 R1; F1/F2. INCOMPLETE is terminal, sanitized reason/available usage and bounded visible fragment only; no complete answer/candidate, success-cache publication, automatic retry/increase or eligible completed dialogue. Unknown usage stays unknown. Explain/Refine Audit includes effective allowance and reasoning-subset semantics. |
+| M12 Effective serialization, context identity, cache authorization | PASS | E1–E4; F1/F2. Frozen MessagePlan/route projections, roles/order, actual SDK bytes, output/effort/evidence/policy/context identities; source/live-memory currentness and authorization before protected cache/provider/publication. No rebudgeting/downgrade after consent. Exact preview remains inspectable; stale settings/source/revision/consent reject. |
+| M13 Overflow and insufficient-budget recovery | PASS WITH FINDINGS | E0–E4; F2/F3. Binding units/actual/limit and safe excerpt/remove/replace/reprepare recovery; no silent clipping or permission gain. Literal 8,192/81,920-byte ASCII sources prepare whole; 409,600 bytes reject whole-selection then prepare an explicit 81,920-character excerpt; 512,001 bytes reject even an excerpt because the raw-read guard binds. UNKNOWN capacity is disclosed, not asserted to fit. R1-OBS-U remains a presentation limitation. |
+| M14 Conversation continuity and session boundaries | PASS WITH FINDINGS | E1/E2/E5; F1 integrated budget/wire cases. Exhaustive maximum feasible recent completed-pair suffix, failures/incomplete/cancelled/late excluded; exact originals and explicit excerpts, Save/New/Open and no silent source reopening. A1 accepted residuals remain. One active session is the approved scope; simultaneous unsaved sessions belong to RDX-5. |
+| M15 Native/legacy transport conditioning | PASS WITH FINDINGS | E2; F1. Native stateless text-only route is separately qualified for official Responses, gpt-4.1-2025-04-14, l1-1, SDK/httpx/date constraints and 32,768 output cap; effort evidence for gpt-6-luna does not qualify native roles for Luna. Other routes use reviewed explicit legacy projections or reject. No server-held conversation or equal-answer claim. |
+| M16 Scientific memory admission/coverage | PASS | E3/E4/E5; F1 every-suffix/full-body/optional cases. Protected inputs and required reviewed memory precede maximum recent suffix; optional eligible memory only uses residual without reducing suffix/output. Coverage/omissions and exact original references are identity-bound; no second selector/authorization. Required ineligible records block with explicit recovery; Excluded affects this request, not global redaction. |
+| M17 Scientific-memory review and session lifecycle | PASS WITH FINDINGS | E3/E4/E5. Immutable revisions/content-bound receipts, explicit fidelity reattestation/CAS, owner/head/dependency/source checks, deletion/withdrawal and New/Open/project reset. Capture/review establishes derived unverified memory, never scientific truth or inferred agreement. One active in-memory session; no B2 assistance/B3 durability or automatic cross-session restore. |
+| M18 Honest GUI preparation/capability/budget explanations (§36.19.3) | PASS WITH FINDINGS | E0/E4/E5; F2. Shared summaries distinguish selected/effective output, UNKNOWN/DECLARED/evidenced capacity, approximate input, sources/dialogue/memory, stages and omissions; Audit retains exact fields. F2 confirms Extended ceiling 8,192 with Question Auto effective 800 and actual sent 800, plus explicit manual limits. This does not diagnose the old private Brief/Extended warning. A demonstrated false effective-budget statement would block; none was demonstrated here. UX2 polish and actual combined-height limit remain. |
+| M19 Resource/native/independent qualification of implemented boundaries | PASS WITH FINDINGS | E1–E5 retain independent reviews and author component smoke, original objectives and A2/B1 exceptions. F1/F2 refresh the affected integration seam only. No fresh native performance/all-monitor/screen-reader/real-provider qualification; no new exception or statistical improvement claim. Aggregate endorsement remains GA-01 below. |
+| M20 Scientific/declarative/privacy authority | PASS WITH FINDINGS | E0–E4; F1/F2/static source map. .modelspec/.experimentspec authority, Standard/Advanced ownership, exact freshness, separate consent/fallback/cache scope, no auto-apply/import/simulation/shell preserved. RAG embedding F4 remains its bounded historical limitation; generation callbacks do not prove embedding retry/cache freshness. |
+| M21 Real-model usefulness, paid calls, scientific-runtime and installed-product qualification | NOT APPLICABLE to bounded RDX-2 acceptance | §36.5 explicitly separates real-model qualification; no such execution is authorized here. These remain mandatory where claimed by §11/UX3/L7 and cannot be replaced by fakes or this scope classification. |
+
+The other §36.19.3 outcomes are **NOT APPLICABLE to this bounded RDX-2 delivery**
+because their binding owners are RDX-3 (Context/source UX/discovery/provenance),
+RDX-4 (ordinary profiles/Settings/State/offline-plan explanations), RDX-5
+(simultaneous sessions/History/manual compaction), separately authorized general
+UX stabilization and scientific rendering, and conditional RDX-6. They remain
+required future outcomes under those scopes; no blanket deferral/completion or
+scientific-source discovery is inferred from exact attachments or B1.
+
+#### 36.42.3 Evidence sufficiency, gaps and decision gates
+
+Existing qualification is reused by identified boundary, not by summing overlapping
+cases. A1/A2 source changes subsequently integrated with B1 have E3's independent
+core review and E4's protected-file/integration chain; F1/F2 freshly challenge the
+final capability/budget/wire/summary seam. F3 closes literal-size fixture coverage
+without silently treating earlier decimal-character fixtures as exact KiB tests.
+No broad regression, historical replay or new author smoke was necessary for
+this documentary audit. These are bounded conclusions, not a global test PASS.
+
+| Gate | Current classification | Exact missing evidence/action and owner |
+|---|---|---|
+| GA-01 Aggregate independent integration coverage | PASS WITH FINDINGS | E0–E4 independently cover the affected boundaries and changed integration, with E4's exact protected-source custody and F1/F2's final integration checks. No unreviewed executable delta remains. No separately titled all-requirements global reviewer verdict was found; none is invented. The coverage assessment here reuses those scoped verdicts and maps requirements, rather than adding counts or relabeling E4. A separate aggregate signature can be requested by the author, but its title/absence alone does not establish missing mandatory coverage or require another campaign. |
+| GA-02 B2/B3/C2-C scope dispositions | GAP | Author must explicitly adopt, amend or reject the three proposals below. These are scope decisions, not proof of missing mandatory RDX-2 code. Unauthorized does not itself mean deferred. |
+| GA-03 Global author decision | BLOCKED pending explicit author record and GA-02 | Author accepts the identified bounded candidate/evidence/findings or withholds acceptance. Existing component smoke may be explicitly adopted as aggregate evidence; no new provider campaign or mechanical repeat of accepted smoke is demanded. No global capabilities/budget/continuity/memory author decision has yet been recorded. |
+| GA-04 Publication / code readiness | BLOCKED at separate future gates | Explicit publication authority, P0-REV-01 disposition and applicable §11/UX3/L7 evidence are missing. RDX-2 acceptance cannot satisfy them. |
+
+No unresolved mandatory functional implementation defect or uncovered mandatory
+technical outcome is established in M01–M20. **RDX-2 can now be presented for global
+author acceptance WITH FINDINGS**, conditional on explicit scope dispositions and
+the identified-candidate author decision. GA-01's sufficient bounded coverage does
+not confer author approval or create a new independent verdict.
+If a reviewer/author identifies a genuinely unfulfilled mandatory outcome, record
+BLOCKED with its source/evidence; stop without incidental implementation. A scope
+proposal cannot waive it.
+
+Missing evidence is explicitly bounded: original private failure configurations
+and causal traces; applicable precise tokenizer/framing qualification (A3
+deferred); live provider/account/model usefulness and undeclared runtime windows;
+all-monitor/screen-reader/long-duration qualification; nine historical originals;
+and the separate global decisions above. None is silently asserted as available.
+The first group is retained accepted limitation or future qualification, rather
+than a newly discovered production defect.
+
+Fresh full rehash again confirms **19,989/19,998 original identities intact**.
+The nine unavailable original files, all in
+`notes/agent-runs/2026-10-22/c2-b1-r1-independent-focal-review/`, are
+neutral-omissions.json, neutral-omissions.png, omissions-after.png,
+omissions-before.png, omissions-roundtrip.json, oracle-diverse-False-auto.json,
+oracle-diverse-False-manual.json, oracle-diverse-True-manual.json and
+reattestation-recovery.json. Current altered bytes still match the acknowledged
+gap's actual hashes. Reports/probes/receipts/manifests retain their original
+identities. Original seal: **INVALID / NEVER RESTORED OR RESEALED**; successful
+new qualification does not reconstruct missing originals or validate that seal.
+
+#### 36.42.4 Explicit proposed author decision records — NOT DECIDED
+
+| Proposed record | Recommendation and rationale | Preserved obligations / reopening gate |
+|---|---|---|
+| RDX2-D-B2 | **Recommend DEFER C2-B2**, LLM-assisted scientific-memory proposal creation. P0 explicitly makes it optional; deterministic accepted B1 supplies the selected current mechanism. No new LLM purpose/call is needed to complete bounded RDX-2. | Retain separate purpose/input references, one-call/no-autorepair proposal, explicit operation consent/budget, partial/late/incomplete handling, forged-provenance/approval negatives, schema and scientific-fidelity review before adoption. Reopen only for an evidenced user workflow and separately authorized design/implementation/qualification. Not implemented or author-deferred by this record. |
+| RDX2-D-B3 | **Recommend DEFER C2-B3**, durable scientific-memory persistence, coordinated with RDX-5 state/history decisions. Approved B1 deliberately has no durable store or cross-session recovery. | Future StateStore ownership/version/migration/export/delete/quota/retention/expiration, original retention under permission, dependent invalidation and recoverable rollback. Reconcile unsaved simultaneous sessions/manual compaction before choosing storage; no parallel database, silent History schema change or automatic cross-conversation reuse. Explicit author storage/migration decision required. |
+| RDX2-D-C | **Recommend CONSOLIDATE C2-C into one RDX-3 repository/scientific-source context increment**, with one resolver/coverage/selection owner. Accepting this allocation does not accept implementation or waive C1/C2/C3. | C1 exact source-reference bridge; C2 bounded explicit-project discovery/coherent structural retrieval; C3 read-only experiment/result dependency provenance and explicit unknowns. Preserve all three acceptance obligations. Missing producer/run-manifest metadata has the separate scientific-layer owner below; no retrospective fabricated manifest. RDX-3 needs its own bounded authorization. |
+
+C2-C C1/C2/C3 refer to the actual P0 `06-roadmap.md` and
+`03-memory-and-sources.md`, not renamed inventions. **Proposed independent
+obligation RDX3-RESULT-PROVENANCE-01:** scientific execution/dataset-export
+maintainers lead any missing run/source-revision producer contract, coordinating
+metric-definition and external-runtime metadata owners. RDX-3 can read existing
+records and label missing source/model/experiment/solver/time/input/unit/schema/
+metric/runtime evidence UNKNOWN; it cannot supply absent producer evidence.
+If complete result provenance requires a producer change, report that dependency
+and obtain separate scientific-layer authorization. Do not call C3 fully complete
+solely because missing metadata is displayed. Author approval must fix the exact
+RDX-3 C3 perimeter and remaining obligation; no code is authorized here.
+
+#### 36.42.5 Remaining findings, exact disposition and singular ownership
+
+All owners below are functional workstream owners, not implied execution
+permission. Accepted nonblocking findings remain open until separately resolved.
+
+| Finding / obligation | Exact retained status | Owner and next boundary |
+|---|---|---|
+| GA-01/02/03 | PASS WITH FINDINGS / GAP / BLOCKED as above | Existing independent coverage retained; author owns scope/global decisions. No inferred approval or mandatory new campaign. |
+| A2-REV-P1 | OPEN, author-accepted bounded performance exception | LLM preparation/performance owner. 197.48-ms p95, +49.09% matched legacy signal and documented event gaps remain; original objectives NOT FULLY MET. No future waiver. |
+| B1 §36.31 exception | OPEN, author-accepted exact 500-exchange/500-optional-record deviation | Scientific-memory/preparation owner. +34.94–50.98%, 168.31–170.89-ms p95 remains historical; later faster fixtures do not erase it. No new cap/GC/dependency/threshold change. |
+| PQ1; R1-OBS-P; private five-second delay; R5/old UX1 resize | OPEN observations / accepted qualification limits | LLM/GUI performance owner. Historical 500–764-ms tails and 90–97-ms large-input gaps remain; no general statistical improvement or physical latency claim. Investigated 100-Optional p95 signal §36.40 retained, not reproduced as sustained; original cause unknown. |
+| A2-REV-O2 / Audit-widget-working-set growth | OPEN, bounded observation; long-duration plateau unqualified | LLM/GUI resource owner; separate measured stabilization scope. Current bounded transcripts do not prove a leak or universal plateau. |
+| H-REV-F1 | OPEN / MINOR; deep corrupt History can suppress valid neighbors | RDX-5 History owner, separate correction authorization. Safe error/active-data preservation remains; no corrupt-record isolation fix claimed. |
+| R3-REV-P1 | OPEN / MINOR, inventory decode/cancel cost | RDX-5 History owner. Approximately 16-second background completion, 70–76-ms event gaps, 117.81-ms cancel observation; not a 16-second UI freeze. |
+| History-v2 downgrade; safe merged-prefix provenance rejection | OPEN accepted compatibility/availability limits | RDX-5/state owner. No v1 downgrade or automatic quota/schema expansion; retained-source evidence cannot be reconstructed from a merge. |
+| R3-REV-T1 / obsolete encoder sentinel | OPEN coverage observation, independently supplemented | History test maintainer, separately scoped maintenance. Quota assertion useful; independent actual-encoder probe supplies ordering evidence. No current production defect inferred. |
+| A2-REV-O1 / finite effort and native transport evidence | OPEN qualification boundary | LLM capability/route qualification owner. Separate exact model/SDK/endpoint/date scopes; real qualification UNKNOWN. Reassess on expiry/change, do not infer cross-model native support. |
+| A2-REV-O3 | OPEN inherited Groq duplicated SDK destination limitation | Groq adapter owner under separate authorization; advertised route usability unqualified, no endpoint repair here. |
+| R2-REV-O1 (O1) | OPEN observation: cloud SDK listing materializes before application caps | Provider/listing resource owner; independently scoped transport bounds. No claim of a 1-MiB cloud-body cap. |
+| R2-REV-O2 (O2) | OPEN observation: aggregate attachment/count assessment after ingestion | Source-ingestion owner, coordinate RDX-3 resource policy; not an early aggregate-read memory guarantee. No incidental fix. |
+| RAG F4 | OPEN documented embedding retry/cache freshness limit | Shared RAG/embedding owner; generation consistency callbacks do not close it. Preserve separate authorization and freshness controls. |
+| R1-OBS-U | OPEN inherited Send-presentation observation | L6-UX2 stabilization owner. Enabled-looking Send can remain with a visible unresolved attachment; execution still guards with no consent/provider call. |
+| Brief/Extended report; Conversation controls/Copy/model placement §36.25 | OPEN deferred author UX observations; original warning cause undiagnosed | L6-UX2 stabilization for layout/copy; RDX-2 budget owner only if an actual false effective-budget diagnostic is demonstrated. F2 verifies current ceiling/effective/sent distinction; no retrospective root-cause claim. |
+| UX2-ASSISTANT-POLISH-01 | REGISTERED / DEFERRED / NOT IMPLEMENTED; nonblocking for B1/RDX-2 | L6-UX2. Evaluate before UX3: ordinary-view diagnostics, guidance/tooltips, keyboard help, theme-aware action hierarchy; preserve provenance/review/fidelity. |
+| UX-REC-REV-01 | OPEN / P3 / NONBLOCKING | Bounded Workbench layout/qualification owner, coordinate L6-UX2. Requested 420x640 becomes actual 420x676 in combined selected-source/Required-memory Light/Dark state. No exact-640 or universal minimum-height claim. |
+| Narrow DPR1.25/168-pixel viewport; high-DPI/multimonitor geometry | OPEN accepted finite-layout qualification | Workbench geometry/stabilization owner, separately authorized. DPR1/1.25 successes do not qualify DPR1.5625/2.5 or all monitor transitions. |
+| R1-OBS-A; P0-REV-03; later native-abort uncertainty | OPEN bounded/unattributed native observations | Qt/native diagnostics owner. Preserve distinct crashes/timeouts; gather bounded evidence if recurrent. Do not equate causes or erase failures after later passes. |
+| WB-QT-TEARDOWN-01 | OPEN / DEFERRED, pre-existing destroyed-editor callback | Workbench editor/Qt lifetime owner; separate source_editor.py investigation/correction, not incidental LLM work. |
+| P0-REV-01 | OPEN / MINOR / separate PREPUBLICATION disposition required | P0 storage-dialog/Qt lifetime owner. Deleted panel during dialog.exec signal cleanup; no permission commit/provider call/surviving-dialog defect demonstrated. Candidate for bounded prepublication correction, not fixed/authorized here. |
+| P0-REV-02 | OPEN / MINOR availability limitation, fails closed | RDX-4 configuration/state owner. PROJECT lock can block USER update in read-only project; no-project path does not bypass PROJECT restrictions. |
+| Mathematical matrix/copy/manual-resume limitations | OPEN required deferred rendering scope | Separate scientific-rendering owner (§36.19.3), coordinate UX2. Safe bmatrix/vectors, faithful math-source copy, explicit resume/fallback remain; no full-LaTeX/dependency promise. |
+| Historical popup/wheel/fractional-DPR harness limitations | OPEN accepted MINOR/nonblocking qualification limits | Native test-harness owner. Preserve distinct inherited failures and finite fixes; no blanket harness correction. |
+| CLOSEOUT-EVIDENCE-01; nine-file loss / original INVALID seal | OPEN evidence limitations; nine-file gap author-acknowledged | Evidence-custody owner. Missing UX1 complete manifest and nine originals stay unavailable. Never reconstruct/reseal; keep expected/actual identities and subsequent valid packages distinct. |
+| Inherited Ruff debt incl. profile I001/B905 | OPEN historical nonzero lint, perimeters differ | Owning module/test maintainers before applicable publication checks; no global lint-clean claim or suppression. This doc-only run does not alter Python lint debt. |
+| RDX-3/C1–C3; RDX-4 remainder; RDX-5; stabilization/rendering | Required future outcomes, NOT AUTHORIZED / NOT STARTED | Respective singular owners §36.19.3; proposed C consolidation/producer allocation above still needs author decision. P0 remains a separately implemented prerequisite, not all RDX-4. |
+| phi4/phi4-mini/structured JSON; %%pyxllm; Jupyter AI audit | UNQUALIFIED / required future UX3 disposition | L6-UX3 owner, separate parser/runtime/dependency investigation. Jupyter AI optional; no current cause or adoption inferred. |
+| Real LOCAL/CLOUD/HYBRID routes; packaging/licences/help/D1/D2/state lifecycle | NOT SATISFIED at §11 release gate | Real-route qualification and L7 distribution owners, separately authorized. Fake/native checkout/unspecified author smoke cannot discharge release evidence. |
+
+Closed findings remain closed: UX-B1-01, UXR1-REV-01, UX-REC-01/02/03,
+IR-01–IR-04 and FR-01 retain E3–E5 dispositions. Earlier A/D preflight and
+workflow-Audit/evidence-count failures, attachment/chronology corrections and
+their independent FAILs remain historical records, not outstanding defects or
+freshly relabeled PASSs. C1-REV-O3's old fixed eight-pair limit was superseded by
+accepted A1 adaptive dialogue; the separate 16 scientific-source/pin slots remain.
+Its old omission-wording/one-request-history observations are retained under the
+current continuity/History/UX owners, not evidence of an unchanged eight-pair cap.
+
+#### 36.42.6 Proposed global author decision — conditional text, NOT RECORDED
+
+Recommendation: global acceptance WITH FINDINGS is supportable on the identified
+evidence, once the author explicitly records RDX2-D-B2/B3/C dispositions and the
+global decision. Proposed text:
+
+```text
+PROPOSED ONLY — author must expressly decide:
+Accept RDX-2 globally WITH FINDINGS for the 866-source unpublished candidate
+identified by 36.42.1 and the reconciliation's before/after source maps, with
+only the additive roadmap successor differing from the reviewed executable code.
+Adopt the mandatory-outcome matrix and identified independent evidence, the
+recorded component author smoke, and every retained exception/limitation.
+Record the chosen B2 and B3 deferrals and single RDX-3 C1/C2/C3 allocation,
+including the separate result-provenance obligation; no mandatory outcome waived.
+Retain A1/A2/B1 approvals, A3 approved deferral, UX-B1-01 closure and UX2 polish.
+This acceptance grants no RDX-3 execution, publication, UX2/UX3 completion,
+L7 readiness or scientific/real-provider certification.
+```
+
+Until an explicit author decision, current state remains
+**RDX-2 GLOBAL AUTHOR ACCEPTANCE: PENDING**. The immediate next gate is explicit
+author disposition of this reviewable package; no code recovery or additional
+broad qualification is proposed absent a demonstrated mandatory integration gap.
+
+#### 36.42.7 Compact forward path and bounded RDX-3 authorization candidate
+
+```text
+Identity-bound aggregate evidence + explicit B2/B3/C dispositions
+ -> RDX-2 global author acceptance
+ -> separate RDX-3 authorization -> implementation/review/author source-UX acceptance
+ -> L6-UX2 completion reconciliation -> separate L6-UX3 authorization/qualification
+ -> separately authorized L7 / exact LLM CODE-READINESS evidence + author decision
+```
+
+Arrows express dependencies, not permission. RDX-4 remainder, RDX-5,
+general stabilization, scientific rendering, real-route qualification and
+P0-REV-01 prepublication disposition are independently authorizable workstreams;
+none is automatically completed or deferred. UX2 reconciliation must explicitly
+settle their required outcomes/acceptance perimeter and UX2 polish before UX3;
+RDX-2 + RDX-3 alone do not complete UX2. UX3 owns actual IPython/Jupyter parsing,
+undetermined model/JSON rejection, guidance and optional Jupyter AI compatibility.
+L7 still requires all §11 route/dependency/licence/help/D1/D2/installed-state
+evidence and explicit AUTHOR CODE-READINESS approval. Book Phase 10 stays blocked.
+
+**RDX-3 candidate: NOT AUTHORIZED / NOT STARTED. One increment, no automatic
+continuation.** Objective: explicitly select a project, deterministically resolve
+named scientific sources/ambiguities, inspect authoritative declarations and
+coherent selected context with provenance/freshness/omissions, then use existing
+exact preparation/consent. Local reading and choosing provider context are
+different actions. Sources must work without scientific memory.
+
+Proposed minimal edit perimeter after authorization: new
+`core/llm/repository.py` and `core/llm/context_selection.py` (one source/coverage
+bridge, not an additional source_context.py resolver); bounded adaptations in
+`core/llm/{context,rag,assistance}.py`, Workbench
+`services/llm_assist_service.py`, `viewmodels/llm_assist.py`,
+`widgets/{llm_assist,assistant_context}.py`; new
+`tests/test_llm_repository.py`, `tests/test_llm_context_selection.py`,
+`tests/gui/test_workbench_llm_sources.py`, plus focused additions only to existing
+context/budget/source/attachment tests and this roadmap. Fix the final exact
+perimeter, resource caps and supported inert formats at authorization. A required
+protected-file change is a dependency to report before editing.
+
+Read-only authorities: current profiles/capabilities, MessagePlan/projections,
+shared authorization/client/cache/StateStore, scientific_memory lifecycle,
+transcript/renderer/worker/docking, source_status.py,
+core/models_py/specs provenance/parser/validator/codegen,
+core/scenarios/experiment_specs, scientific sources/results/datasets/metrics and
+external-runtime metadata. ProjectScope is still a proposed design name; there
+is no existing exported ContextPlan service to replace. Reuse actual
+AssistanceService.prepare, budget/suffix/memory admission, frozen composition/
+MessagePlan/PreparedAssistance and WorkbenchPreparation. No second planner/store/
+permission engine or scientific parser refactor.
+
+Candidate internal acceptance checkpoints, all inside that single future phase:
+
+1. **C1 bridge/root policy:** explicit project/read grant, canonical containment at
+   every access, Windows aliases/junctions/symlinks/TOCTOU/UNC/device/ADS negatives,
+   private-file exclusion and bounded entries/depth/bytes/results/time. No inferred
+   cwd grant, module import, evaluation, source execution or background indexing.
+2. **C2 discovery/coherent selection:** deterministic names/ambiguity/missing/escape
+   recovery; complete symbols/declarations and required dependencies or visible
+   refusal/omission. Never silently lose oversize build_matrices. Distinguish
+   whole exact source, explicit unsaved selection and normalized RAG fragments;
+   preserve F2 ordering/deduplication, hashes/locators/extractor versions and
+   generation/embedding stage permissions. Discovery stays off GUI callbacks.
+3. **Authority/C3 provenance:** actual two_comp_depot.py -> authoritative
+   models/models_py/two_comp_depot.modelspec; .experimentspec authority too.
+   Header provenance alone does not establish generated freshness. Retain CORE
+   versus EXTENDED, (Ac, Ap, Adep)/(u_c, u_dep), mg/h/L, K[dest, origin], Cp and
+   A_total; invent no regimen/initial state/nonlinear elimination/bioavailability.
+   Read recorded experiment/result dependency metadata inertly; label missing/
+   historical/stale evidence, never run simulations or create retrospective run
+   manifests. In particular resolve_model_contract imports/builds models and is
+   not an inert source reader. Producer deficits go to RDX3-RESULT-PROVENANCE-01.
+4. **Preparation/native/security:** selected coverage and locators agree with
+   frozen full payload, all-route budgets, freshness and cache authorization;
+   even filenames/search results require disclosed egress consent. App-issued
+   citations cannot become arbitrary provider URLs. Test injection, changed/
+   deleted sources, cancellation/stale results, zero implicit provider calls,
+   declined remote consent and current memory/session boundaries. Benchmark
+   declared 100/1,000/10,000-entry fixtures before accepting discovery caps;
+   retain original objectives and isolate work-limit refusals from model limits.
+
+Future validation candidate (commands are NOT executed here): canonical om_env
+env_check/import-origin; run_tests --scope sandbox on the three new suites and
+affected existing tests/test_llm_context.py, tests/test_llm_context_plan.py,
+tests/test_llm_message_budget.py, tests/test_llm_message_transport.py,
+tests/gui/test_workbench_llm_attachment_recovery.py and
+tests/gui/test_workbench_llm_memory_ux.py. Add native source/ambiguity/omission/
+cancel/consent smoke with actual QPA/geometry and bounded resource measurements;
+independent security/scientific-source review, then explicit author acceptance.
+No new SDK/tokenizer/dependency/download, paid call, vector server, automatic
+embedding, streaming/tool agent, source modification, scientific execution,
+general profile/history redesign or packaging is in this candidate.
+
+Proposed first-phase authorization handoff, to be issued only after RDX-2 gates:
+
+```text
+PROPOSAL — NOT EXECUTION AUTHORIZATION
+Use AGENTS.md, .github/copilot-instructions.md, operational/lifecycle guides,
+.github/prompts/action-execute-roadmap-phases.prompt.md and canonical
+36.6 / 36.19.3 / 36.42.4 / 36.42.7 against the actual unpublished candidate.
+Authorize only one consolidated RDX-3 C1/C2/C3 increment after approving the
+explicit root/read policy, final editable/test perimeter, resource caps,
+supported inert formats and separate producer-provenance obligation.
+ROADMAP_EXECUTION_MODE = stop_after_each_phase; MAX_PHASES_PER_RUN = 1.
+Preserve accepted RDX-2 capabilities/budgets/continuity/memory and all findings.
+Qualify focused tests, native source/consent/resource workflows, independent
+review and author smoke separately. Stop at phase closeout or mandatory gap;
+no publication or subsequent phase. Do not execute this proposal in reconciliation.
+```
+
+#### 36.42.8 Saved-file validation and closure
+
+New ignored operational evidence only:
+`notes/agent-runs/2026-10-24/rdx2-global-reconciliation/`.
+Its before/after maps, exact prefix/addition, diagnostic source, command ledger,
+log hashes and validation record preserve this reconciliation. Source/Git/AST
+audit and import-origin check use canonical run_monitored in om_env; focal tests
+use run_tests. Documentation lifecycle and complete git diff --check are required
+after saving; their exact exits/logs and final additive-scope result are retained
+in that operational record. No canonical decision exists only in a handoff.
+
+The first restricted Conda launch failed before Python (exit 1, no wrapper log);
+the identical bounded identity audit succeeded under managed escalation, child 0.
+The first GUI selection used pytest node IDs in --paths, which the wrapper rejects
+before pytest (exit 1, no test log); corrected file paths plus -k passed F2.
+Neither failure is a production regression. No ACL/environment/code repair.
+Fresh F1/F2/F3 exits are independently recorded, not combined into a global PASS.
+
+No functional/native/performance historical campaign was replayed into a sealed
+destination. No new real-provider, Modelica/FMU/R/PKNCA, notebook/export,
+scientific validation or packaging execution; those checks are intentionally
+not run and no success is claimed. Historical lint/performance/native failures
+remain. No new book material beyond the existing §11 BOOK_CANDIDATE.
+No corrections, staging, commit, push or publication. **STOP after this RDX-2
+global reconciliation deliverable. RDX-3 is not executed.**
+
+
+### 36.43 RDX-2 global author acceptance and scope dispositions — 2026-10-24
+
+**RDX-2 — PASS / COMPLETE / AUTHOR APPROVED WITH FINDINGS.**
+
+Authority: the author's explicit **RDX-2 — Global Author Acceptance** decision,
+following adoption of §36.42's reconciliation and recommendations.
+`TASK_MODE = DOCUMENTARY_AUTHOR_ACCEPTANCE`;
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`; `MAX_PHASES_PER_RUN = 1`.
+This is documentary acceptance registration only. It supersedes the current
+pending global decision and proposed scope dispositions in §36.42; their dated
+records, original roadmap bytes and all historical evidence remain unchanged.
+It does not reopen accepted architecture or authorize implementation.
+
+#### 36.43.1 Explicit author scope decisions
+
+| Decision | Author-approved disposition and retained scope |
+|---|---|
+| RDX2-D-B2 | **DEFERRED / AUTHOR APPROVED.** C2-B2 LLM-assisted scientific-memory proposal creation is not required for the accepted RDX-2 scope. Preserve its full §36.42.4/P0 requirements for separately authorized future work, including purpose/input provenance, explicit operation consent/budget, partial/incomplete/late handling, false-provenance/forged-approval negatives, schema and scientific-fidelity review before adoption. No B2 implementation or provider call is authorized. |
+| RDX2-D-B3 | **DEFERRED / AUTHOR APPROVED.** C2-B3 durable scientific-memory persistence is deferred. Future architecture must reconcile RDX-5 History, simultaneous/unsaved sessions, compaction and state lifecycle, including ownership, migration/export/delete/quota/retention and dependent invalidation. Preserve all original B3 requirements. No new persistent memory store, schema migration or automatic cross-conversation reuse is introduced or authorized. |
+| RDX2-D-C | **TRANSFERRED TO RDX-3 / AUTHOR APPROVED.** Consolidate C2-C C1/C2/C3 into the planned single repository/scientific-source context increment: C1 explicit source-reference bridge, C2 bounded authorized discovery/coherent structural selection, C3 experiment/result dependency provenance. Preserve every original acceptance obligation in §36.42.4 and its P0 sources; transfer is neither implementation acceptance nor waiver. RDX-3 remains separately gated below. |
+
+**RDX3-RESULT-PROVENANCE-01 — REGISTERED / SEPARATELY OWNED / NOT IMPLEMENTED.**
+Scientific execution/dataset-export maintainers own missing scientific producer
+run/source-revision contracts, coordinating metric-definition and external-runtime
+metadata owners as specified in §36.42.4. RDX-3 may read existing result metadata
+and expose absent, stale, historical or unknown provenance. It must not invent
+historical source/run evidence, reconstruct a run manifest or silently change
+scientific producer contracts. A requirement for producer-layer changes must be
+reported and separately authorized before editing. Merely displaying missing
+metadata does not establish complete C3 provenance. This ownership registration
+grants no producer-layer or RDX-3 execution permission.
+
+#### 36.43.2 Accepted candidate, evidence and retained findings
+
+The author accepts the identified unpublished RDX-2 candidate in §36.42.1, its
+mandatory-outcome matrix **M01–M21**, bounded evidence sufficiency assessment
+**GA-01**, and the existing component-level author smoke evidence. Source/evidence
+verification is against the saved local worktree, not published GitHub HEAD.
+
+Entry identity: 866 saved tracked/nonignored source files match the final
+§36.42 reconciliation map; incoming roadmap SHA256
+`10dc9a0a8dabe1dd672c60e44a128abc89eccf50f0ee98e0cd2164361f62efc4`.
+Branch main, HEAD and LOCAL origin/main remain
+`2a9eba3748280926c54817bddb0ff557828a28ec`; staging index empty and unchanged.
+The accepted executable/test candidate retains fingerprint
+`fce5f3da1b2464fd02213fbe15407c5645be87fd881f5c2863c4f6f53407d3a4`;
+the full source map identifies the remaining protected files. This documentary
+successor changes only the roadmap, retaining its entire incoming byte prefix.
+No remote refresh/equality claim or clean-worktree claim is made.
+
+Current acceptance gates after this explicit decision:
+
+| Gate / component | Current disposition |
+|---|---|
+| GA-01 | Bounded sufficiency assessment adopted by the author; existing scoped independent coverage retained. |
+| GA-02 | RESOLVED by the explicit RDX2-D-B2/B3/C decisions above. |
+| GA-03 | SATISFIED by this explicit identified-candidate global author acceptance. |
+| GA-04 | Publication/code-readiness gates remain separately BLOCKED / NOT SATISFIED; not discharged by RDX-2 acceptance. |
+| C2-A1 / C2-A2 / C2-B1 | Existing AUTHOR APPROVED WITH FINDINGS decisions preserved. |
+| C2-A3 | NOT REQUIRED NOW / DEFERRED / AUTHOR APPROVED remains unchanged. |
+| UX-B1-01 and closed corrective findings | CLOSED as previously recorded; no reopening or relabeling of historical FAILs. |
+
+No independent global review verdict was performed or is created by this author
+decision. Component/focal independent reports retain their actual scopes; the
+author accepts the mapped chain and existing component smoke. No new agent-run
+human smoke, provider qualification, scientific validation or global test PASS
+is inferred. Fake/offline/SDK serialization, native Qt, physical usability and
+real-provider evidence remain distinct classes.
+
+Every finding, evidence gap and limitation in §§36.41–36.42 remains retained
+except the now-resolved author scope/global decision gates. In particular:
+
+- Original A2 and B1 performance exceptions remain accepted only for their
+  measured scopes; original objectives are not retroactively passed or relaxed.
+- Open History, Audit/resource-growth, RAG F4, native Qt/teardown/geometry and
+  other §36.42.5 limitations remain open under their existing owners.
+- UX-REC-REV-01 remains OPEN / P3 / NONBLOCKING. UX2-ASSISTANT-POLISH-01 remains
+  REGISTERED / DEFERRED / NOT IMPLEMENTED under L6-UX2.
+- Exactly nine historical originals listed in §36.42.3 remain unavailable;
+  19,989/19,998 original identities remain intact. The same altered bytes retain
+  their acknowledged hashes. The affected original seal remains
+  **INVALID / NEVER RESTORED OR RESEALED**. Never reconstruct or reseal it;
+  subsequent valid evidence does not restore the missing originals.
+- Original review failures, failed probes, unexplained private/provider/native
+  incidents, finite offline qualification, UNKNOWN capacities and inherited lint
+  retain their provenance and limitations. Acceptance repairs none of them.
+
+#### 36.43.3 Publication, forward gates and documentary closure
+
+Publication remains **NOT AUTHORIZED**. P0-REV-01 remains OPEN / MINOR with its
+separate prepublication disposition/correction requirement; other applicable
+prepublication checks remain open. No incidental correction is authorized.
+
+RDX-3 remains **NOT AUTHORIZED / NOT STARTED**, pending separate author
+authorization of its bounded implementation scope/root policy and acceptance
+obligations. The approved C2-C transfer does not execute §36.42.7's candidate.
+RDX-4 remainder (with P0 retaining its separate prerequisite status), RDX-5,
+L6-UX2 completion reconciliation, L6-UX3, stabilization/rendering and L7 retain
+their distinct existing gates. LLM CODE-READINESS remains NOT SATISFIED; Book
+Phase 10 remains BLOCKED. No scientific execution, real-provider qualification,
+publication or book activity is authorized by this decision.
+
+Classification/layer: documentation maintenance and canonical acceptance
+governance only. Fresh ignored custody/validation evidence is retained in
+`notes/agent-runs/2026-10-24/rdx2-global-author-acceptance/`: incoming/final source
+maps, exact pre-edit roadmap snapshot/addition, prior reconciliation log/hash
+verification, independent package and historical-gap checks, exact commands,
+child exits and log paths. Run canonical documentation lifecycle, Git object/
+index/ref integrity and whitespace checks against saved files. Durable decisions
+are recorded here; operational evidence is not another roadmap.
+
+No production code, tests, dependencies, scientific declarations, generated
+resources or prior evidence are changed. No new functional/native/performance
+campaign is necessary for this documentary-only successor; existing qualification
+is reused by identity, without claiming new tests or runtime success. No new book
+material. No staging, commit, push, publication or subsequent phase.
+**STOP after the RDX-2 global author acceptance closeout.**

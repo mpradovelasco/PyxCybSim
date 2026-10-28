@@ -285,9 +285,17 @@ def test_offscreen_direct_exact_preview_no_side_effects(qt, tmp_path, monkeypatc
     send(qt, ui)
     assert len(calls) == 1 and calls[0][0] == "generation"
     call = calls[0][1]
-    assert serialized_payload(c.Operation.GENERATION, dict(system=call["system"], user=call["user"],
+    payload = dict(system=call["system"], user=call["user"],
         model=call["model"], cache=False, parameters={k: call[k] for k in
-        ("max_output_tokens", "temperature", "top_p", "stop_sequences")})) == p.preview.serialized_messages
+        ("max_output_tokens", "temperature", "top_p", "stop_sequences")})
+    from core.llm.messages import body, transport_binding
+    projection = p.preview.message_projections[0]
+    assert projection.mode == "legacy_text" and projection.wire_scope == "adapter_input"
+    assert "message_transport" not in call
+    assert json.loads(body(p.shared.message_plan, projection, p.shared.message_rules[0])) == {
+        key: value for key, value in payload.items() if key != "cache"}
+    payload["transport"] = transport_binding(p.shared.message_plan, p.preview.message_projections)
+    assert serialized_payload(c.Operation.GENERATION, payload) == p.preview.serialized_messages
     rendered = ui.result.toPlainText()
     assert '<script>alert(1)</script>' in rendered
     assert '"cost": null' in rendered and '"input_tokens": null' in rendered
@@ -376,6 +384,7 @@ def test_remote_requires_current_egress_and_cache_requires_current_authorization
     assert execute(adapter, p, remote=True).cached is True
     denied = adapter.execute(p, None, cancellation=CancellationToken())
     assert denied.result.status is c.CompletionStatus.FAILED and denied.cached is None
+    ui.question.setPlainText("Q")  # The accepted composer was consumed.
     p2 = preview(qt, ui)
     assert p2.preview.preview_hash != p.preview.preview_hash
     assert not ui.egress.isChecked()
@@ -478,6 +487,7 @@ def test_blocked_provider_lifecycle_never_applies_late_result(qt, tmp_path, endi
         if ending == "cancel":
             ui.cancel_button.click()
         elif ending == "replace":
+            ui.cancel()  # Replacement is explicit; typing now edits the next draft.
             ui.question.setPlainText("Replacement")
         elif ending == "close":
             panel.close()
@@ -562,7 +572,7 @@ def test_missing_optional_provider_is_explicit_safe_result(qt, tmp_path, diagnos
 
 def test_main_window_lazy_entry_mode_and_close(qt, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    adapter, calls = setup(tmp_path)
+    adapter, calls = setup(tmp_path, project=False)
     import gui.pyxcybsim_workbench.services.llm_assist_service as facade
     factories = []
     def factory(project):
@@ -650,6 +660,7 @@ def test_replacement_result_wins_over_late_old_provider(qt, tmp_path):
     ui.send_button.click()
     until(qt, entered.is_set)
     try:
+        ui.cancel()
         ui.question.setPlainText("New question")
         current = preview(qt, ui)
         send(qt, ui)

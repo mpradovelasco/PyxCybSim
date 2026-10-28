@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from .base import LLMResponse, ProviderDiagnostic, capabilities, usage_metadata, validate_parameters
+from .base import LLMResponse, ProviderDiagnostic, capabilities, usage_metadata, validate_parameters, model_list
 
 
 class GroqProvider:
@@ -32,11 +32,17 @@ class GroqProvider:
     def default_embedding_model(self):
         raise NotImplementedError("Groq does not support embeddings")
 
+    def list_models(self, *, timeout_s, runtime=None):
+        page = self._client.models.list(timeout=timeout_s)
+        return model_list([item.id for item in page.data])
+
     def embed(self, **kwargs):
         raise NotImplementedError("Groq does not support embeddings")
 
     def generate(self, *, model, system, user, max_output_tokens, temperature,
-                 top_p, stop_sequences, timeout_s):
+                 top_p, stop_sequences, timeout_s, reasoning_effort=None):
+        if reasoning_effort is not None:
+            raise ValueError("reasoning_effort_unsupported_by_adapter")
         validate_parameters(max_output_tokens=max_output_tokens, temperature=temperature,
                             top_p=top_p, stop_sequences=stop_sequences, timeout_s=timeout_s)
         kwargs = dict(model=model, messages=[{"role": "system", "content": system},

@@ -235,6 +235,7 @@ def test_r1_posterior_only_evidence_renders_separated_context_and_budgets_it(
                                    for s in target.spans]
     assert any(s["section"] for s in locator["sections"])
     expected = len(payload["system"].encode()) + len(payload["user"].encode()) + 256
+    expected += max(256, (expected + 19) // 20)
     assert prepared.preview.token_estimate == expected
     exact = prepare(service, request, retrieved, limit=expected + request.max_output_tokens)
     with pytest.raises(AssistanceError, match="no_retrieved_evidence_fits"):
@@ -421,7 +422,10 @@ def test_non_rag_question_has_identical_l2_composition_and_no_rag_work(tmp_path,
         task_metadata=dict(intent=request.intent.value, mode=request.mode.value, target=None))
     assert prepared.composition == expected and prepared.bounded_evidence is None
     assert prepared.preview.context.retrieval_manifest_hash is None
-    assert prepared.preview.token_estimate is None and not calls
+    base = len(expected.system.encode()) + len(expected.user.encode()) + 256
+    assert prepared.preview.token_estimate == base + max(256, (base + 19) // 20)
+    assert not prepared.preview.budget_assessment.capacity_complete and not calls
+    assert "model_window_unverified_fit_not_established" in prepared.preview.budget_assessment.notices
     # Use a direct-response fake because the RAG fake above expects evidence.
     from test_llm_rag import FakeProvider
 
@@ -435,3 +439,216 @@ def test_non_rag_question_has_identical_l2_composition_and_no_rag_work(tmp_path,
     out = service.execute(prepared, service.authorize(prepared, explicit_action=True))
     assert out.result.status is c.CompletionStatus.COMPLETED and len(calls) == 1
     assert not out.result.citations
+
+
+def declared_policy(request, cfg, window, **changes):
+    from core.llm.providers.base import effective_capabilities
+
+    routes = (request.profile.generation, *request.profile.fallback_routes)
+    declarations = tuple(c.CapacityDeclaration(c.contract_hash(route), cap.endpoint, cap.api_flavor, window)
+        for route in routes for cap in effective_capabilities(route, cfg))
+    return c.BudgetPolicy(declarations=declarations, **changes)
+
+
+@pytest.mark.parametrize("source", [
+    "def scientific_rhs(t, amount):\n    return -0.1 * amount\n",
+    "MODEL: fixture\nUNITS:\n time = h\n amount = mg\nDYNAMICS:\n dA = -k*A\n",
+    "EXPERIMENT: fixture\nTIME:\n start = 0 h\nREGIMENS:\n dose = 10 mg\n",
+])
+def test_expanded_source_exact_or_rejected(tmp_path, source):
+    from test_llm_assistance import setup
+
+    service, calls = setup(tmp_path)
+    text = source * (80_000 // len(source))
+    request = service.request("Review", request_id="expanded", context_handles=("science",))
+    context = (SuppliedContext("science", text),)
+    with pytest.raises(AssistanceError, match="supplied_context_budget"):
+        service.prepare(request, context=context)
+    with pytest.raises(AssistanceError, match="complete_route_capacity_required"):
+        service.prepare(replace(request, budget_policy=c.BudgetPolicy(expanded_selection=True)), context=context)
+    request = replace(request, budget_policy=declared_policy(request, service.config, 1_000_000,
+                                                           expanded_selection=True))
+    prepared = service.prepare(request, context=context)
+    assert json.loads(prepared.composition.user)["context"][0]["text"] == text
+    assert prepared.preview.budget_assessment.selected_characters == len(text)
+    assert prepared == service.prepare(request, context=context)
+    with pytest.raises(AssistanceError, match="supplied_context_budget"):
+        service.prepare(request, context=(SuppliedContext("science", "x" * 400_000),))
+    assert not calls
+
+
+def test_route_windows_margin_units_and_manual_auto_boundaries():
+    from test_llm_capabilities import luna
+
+    from core.llm.context import BudgetError, assess_budget
+    from core.llm.providers.base import effective_capabilities
+
+    cap = effective_capabilities(luna())
+    initial = assess_budget("α😀", '"\\', cap, policy=c.BudgetPolicy(), ceiling=800)
+    encoded = len("α😀".encode()) + len(b'"\\')
+    assert initial.input_characters == 4 and initial.input_utf8_bytes == encoded
+    assert initial.routes[0].estimated_input_units == encoded + 512
+    declaration = c.CapacityDeclaration(c.contract_hash(luna()), cap[0].endpoint, cap[0].api_flavor,
+                                        initial.routes[0].estimated_input_units + 800)
+    exact = c.BudgetPolicy(declarations=(declaration,))
+    assert assess_budget("α😀", '"\\', cap, policy=exact, ceiling=800).effective_output_tokens == 800
+    smaller = replace(exact, declarations=(replace(declaration, context_window=declaration.context_window - 1),))
+    with pytest.raises(BudgetError, match="mandatory_prompt_and_output"):
+        assess_budget("α😀", '"\\', cap, policy=smaller, ceiling=800)
+    auto = assess_budget("α😀", '"\\', cap, policy=replace(smaller, output_mode="auto"), ceiling=800)
+    assert auto.effective_output_tokens == 799 and auto.output_ceiling == 800
+    assert "auto_output_reduced_within_selected_ceiling" in auto.notices
+    with pytest.raises(BudgetError, match="auto_output_below_floor"):
+        assess_budget("α😀", '"\\', cap, policy=replace(exact, output_mode="auto",
+            declarations=(replace(declaration, context_window=initial.routes[0].estimated_input_units + 255),)), ceiling=800)
+    large = replace(exact, declarations=(replace(declaration, context_window=2_000_000),))
+    assert assess_budget("", "", cap, policy=large, ceiling=800).routes[0].context_window == 1_050_000
+
+
+def test_same_model_other_runtime_requires_complete_exact_declarations(tmp_path):
+    from test_llm_assistance import setup
+
+    service, calls = setup(tmp_path)
+    request = service.request("Question", request_id="routes")
+    alternate = replace(request.profile.generation,
+        runtime=replace(request.profile.generation.runtime, endpoint="http://127.0.0.1:9999"))
+    request = replace(request, profile=replace(request.profile, fallback_routes=(alternate,)))
+    policy = declared_policy(request, service.config, 1_000_000, output_mode="auto")
+    with pytest.raises(AssistanceError, match="complete_route_capacity_required"):
+        service.prepare(replace(request, budget_policy=replace(policy, declarations=policy.declarations[:1])))
+    tight = replace(policy.declarations[1], context_window=100)
+    with pytest.raises(AssistanceError, match="auto_output_below_floor"):
+        service.prepare(replace(request, budget_policy=replace(policy, declarations=(policy.declarations[0], tight))))
+    prepared = service.prepare(replace(request, budget_policy=policy))
+    assert len(prepared.preview.budget_assessment.routes) == 2 and not calls
+    assert all(row.capacity_provenance == "DECLARED" for row in prepared.preview.budget_assessment.routes)
+
+
+@pytest.mark.parametrize("size,allowed", [(1_048_576, True), (1_048_577, False)])
+def test_serialization_allocation_guard(size, allowed):
+    from test_llm_capabilities import luna
+
+    from core.llm.context import BudgetError, assess_budget, serialized_assessment
+    from core.llm.providers.base import effective_capabilities
+
+    assessment = assess_budget("", "", effective_capabilities(luna()), policy=c.BudgetPolicy(), ceiling=800)
+    if allowed:
+        assert serialized_assessment(assessment, "x" * size).serialized_request_bytes == size
+    else:
+        with pytest.raises(BudgetError, match="canonical_serialized_request_limit"):
+            serialized_assessment(assessment, "x" * size)
+
+
+def test_budget_change_invalidates_authorization_and_auto_is_frozen(tmp_path):
+    from test_llm_assistance import setup
+
+    service, calls = setup(tmp_path)
+    request = service.request("Explain", request_id="auto", max_output_tokens=8192)
+    request = replace(request, budget_policy=declared_policy(request, service.config, 100_000, output_mode="auto"))
+    prepared = service.prepare(request)
+    assert prepared.preview.request.max_output_tokens == 8192
+    assert prepared.preview.budget_assessment.effective_output_tokens == 800
+    auth = service.authorize(prepared, explicit_action=True)
+    altered = service.prepare(replace(request, budget_policy=replace(request.budget_policy, output_mode="manual")))
+    assert service.execute(altered, auth).result.status is c.CompletionStatus.FAILED
+    result = service.execute(prepared, auth)
+    assert result.result.status is c.CompletionStatus.COMPLETED
+    assert calls[0]["max_output_tokens"] == 800 and len(calls) == 1
+
+
+def test_rag_generation_floor_rejects_before_embeddings(tmp_path):
+    from core.llm.rag import EvidenceError
+
+    service, request, selection, calls = setup_rag(tmp_path)
+    policy = declared_policy(request, service.config, 100)
+    with pytest.raises(EvidenceError, match="mandatory_prompt_and_output"):
+        service.prepare_index(replace(request, budget_policy=policy), collect((selection,)), recipe=EmbeddingRecipe(2))
+    assert not calls
+
+
+@pytest.mark.parametrize("mandatory", [False, True])
+@pytest.mark.parametrize("omit", [False, True])
+def test_review_r1_rag_counts_groups_without_changing_budget_or_provenance(tmp_path, mandatory, omit):
+    from core.llm.context import assess_budget, serialized_assessment
+
+    service, request, selection, calls = setup_rag(tmp_path)
+    root = Path(selection.root)
+    texts = ("Whole identical evidence α😀.\n", "Other complete evidence with units mg/h.\n")
+    selections = []
+    for number, text in enumerate(texts):
+        for copy in range(2):
+            name = f"evidence-{number}-{copy}.md"
+            (root / name).write_text(text, encoding="utf-8")
+            selections.append(replace(selection, logical_path=name))
+    context = (SuppliedContext("mandatory", "Selected source α😀"),) if mandatory else ()
+    request = replace(request, context_handles=tuple(item.handle for item in context))
+    corpus = collect(tuple(selections))
+    _, _, built = build(service, request, corpus)
+    query = service.prepare_query(request, built.index)
+    embedded = service.execute_evidence(query, service.authorize(query, explicit_action=True))
+    retrieved = retrieve(built.index, embedded.query)
+    if omit:
+        service.budget = ContextBudget(max_items=len(context) + 1)
+    prepared = prepare(service, request, retrieved, context=context)
+    bounded, assessment = prepared.bounded_evidence, prepared.preview.budget_assessment
+    facts = bounded.selection
+    assert facts.mandatory_count == len(context)
+    assert facts.mandatory_characters == sum(len(item.text) for item in context)
+    assert facts.admitted_groups == (1 if omit else 2)
+    assert facts.admitted_locators == facts.admitted_groups * 2
+    assert facts.omitted_groups == int(omit)
+    expected_hashes = tuple(dict.fromkeys(hit.chunk.content_hash for hit in retrieved.hits))
+    admitted_hashes = tuple(group.chunks[0].content_hash for group in bounded.groups)
+    assert admitted_hashes == expected_hashes[:facts.admitted_groups]
+    sent = json.loads(prepared.composition.user)["context"]
+    assert assessment.selected_count == len(sent) == len(context) + facts.admitted_groups
+    assert assessment.selected_characters == sum(len(item["text"]) for item in sent)
+    assert assessment.selected_handles == tuple(item["handle"] for item in sent)
+    assert facts.admitted_characters == sum(len(item["text"]) for item in sent[len(context):])
+    for item, group in zip(sent[len(context):], bounded.groups, strict=True):
+        locators = json.loads(item["locator"])
+        assert item["text"] == group.chunks[0].text
+        assert [row["id"] for row in locators] == [ch.chunk_id for ch in group.chunks]
+        assert [row["locator"] for row in locators] == [ch.locator for ch in group.chunks]
+    assert {item.handle for item in prepared.preview.context.items[len(context):]} == {
+        hit.chunk.chunk_id for hit in retrieved.hits if hit.chunk.content_hash in admitted_hashes}
+    omitted = [hit.chunk for hit in retrieved.hits if hit.chunk.content_hash not in admitted_hashes]
+    assert {item.source_id for item in bounded.omissions} == {chunk.source.source_id for chunk in omitted}
+    assert all(item.reason == "aggregate_evidence_budget" for item in bounded.omissions)
+    # Reconstruct the prior mandatory-only diagnostics on the exact same input.
+    prior = assess_budget(prepared.composition.system, prepared.composition.user,
+        prepared.preview.effective_capabilities, policy=assessment.policy,
+        ceiling=request.max_output_tokens, intent=request.intent, context=context,
+        fixed_output=assessment.effective_output_tokens, omissions=assessment.omissions)
+    prior = serialized_assessment(prior, prepared.preview.serialized_messages)
+    assert replace(assessment, selected_count=prior.selected_count,
+        selected_characters=prior.selected_characters, selected_handles=prior.selected_handles) == prior
+    assert prepare(service, request, retrieved, context=context) == prepared
+    # Exact model-window boundary and one unit less retain whole-group admission.
+    boundary = prepared.preview.token_estimate + assessment.effective_output_tokens
+    assert prepare(service, request, retrieved, context=context, limit=boundary).composition.user == prepared.composition.user
+    if omit:
+        with pytest.raises(AssistanceError, match="no_retrieved_evidence_fits_model_budget"):
+            prepare(service, request, retrieved, context=context, limit=boundary - 1)
+    assert len(calls) == 2
+
+
+def test_review_r1_rag_count_identity_rejects_old_consent_before_cache(tmp_path, monkeypatch):
+    from core.llm.cache import DiskCache
+
+    service, request, _, calls, retrieval = prepared_retrieval(tmp_path, persistent=True)
+    current = prepare(service, request, retrieval)
+    assessment = current.preview.budget_assessment
+    old = replace(current, preview=replace(current.preview, budget_assessment=replace(
+        assessment, selected_count=0, selected_characters=0, selected_handles=())))
+    old_auth = service.authorize(old, explicit_action=True)
+    assert not c.authorization_policy(current.preview, old_auth).allowed
+    with monkeypatch.context() as guard:
+        guard.setattr(DiskCache, "get", lambda *a, **k: pytest.fail("stale consent read cache"))
+        assert service.execute(current, old_auth).result.status is c.CompletionStatus.FAILED
+        assert service.execute(old, old_auth).result.status is c.CompletionStatus.FAILED
+    assert len(calls) == 2
+    auth = service.authorize(current, explicit_action=True)
+    assert service.execute(current, auth).cached is False
+    assert service.execute(current, auth).cached is True
+    assert len(calls) == 3

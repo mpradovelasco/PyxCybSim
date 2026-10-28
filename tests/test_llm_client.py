@@ -135,6 +135,67 @@ def ask_payload(config, user="question"):
         "max_output_tokens":config.max_output_tokens,"temperature":None,"top_p":None,"stop_sequences":None}}
 
 
+@pytest.mark.parametrize("text", ["", " \n\t"])
+@pytest.mark.parametrize("historical", [False, True, "corrupt_metadata"])
+def test_r2_empty_generation_is_terminal_even_with_cache_and_fallback(tmp_path, monkeypatch, text, historical):
+    fallback = replace(route(), runtime=replace(route().runtime, endpoint="http://127.0.0.1:9999"))
+    config = product_cfg(tmp_path, profile(persistent_payloads=True, fallback_routes=(fallback,)),
+                         use_cache=True, max_retries=3)
+    calls, keys = [], []
+    class Response(Fake):
+        def generate(self, **kwargs):
+            calls.append(self.route_identity)
+            return LLMResponse("original valid" if historical else text, kwargs["model"], {})
+    def factory(r):
+        fake = Response()
+        fake.route_identity = r
+        return fake
+    locations = StateLocations.resolve(user_root=tmp_path / "user", installation_root=tmp_path / "install")
+    client = LLMClient(config, route_factory=factory, state_locations=locations)
+    original_get = client.cache.get
+    def get(key, **kwargs):
+        keys.append(key)
+        return original_get(key, **kwargs)
+    monkeypatch.setattr(client.cache, "get", get)
+    preview = preview_for(config, ask_payload(config), routes=(config.profile.generation, fallback),
+                          state_locations=locations)
+    if historical:
+        client.ask("question", preview=preview, authorization=auth(preview))
+        record = original_get(keys[-1])
+        if historical == "corrupt_metadata":
+            record = replace(record, meta={})
+        assert client.cache.set(keys[-1], replace(record, text=text))
+        calls.clear()
+    keys.clear()
+    with pytest.raises(LLMExecutionError):
+        client.ask("question", preview=preview, authorization=None)
+    assert not keys and not calls  # Denied before lookup, including a historical hit.
+    code = "empty_cached_generation_response" if historical else "empty_generation_response"
+    with pytest.raises(LLMExecutionError, match="^" + code + "$") as caught:
+        client.ask("question", preview=preview, authorization=auth(preview))
+    assert len(calls) == (0 if historical else 1)
+    assert caught.value.meta["attempt_count"] == len(calls)
+    if historical:
+        assert original_get(keys[-1]).text == text  # No deletion/migration/rewrite.
+        if historical is True:
+            assert caught.value.provenance.cache_origin
+            assert caught.value.provenance.actual == config.profile.generation
+    else:
+        assert original_get(keys[-1]) is None
+    client.close()
+
+
+def test_r2_valid_generation_text_is_not_normalized(tmp_path):
+    text = " \n```python\n    result = 2 ** 3  # β\\\\\n```\n$x^2$\t "
+    class Literal(Fake):
+        def generate(self, **kwargs):
+            return LLMResponse(text, kwargs["model"], {})
+    client = LLMClient(cfg(tmp_path, use_cache=True), provider=Literal())
+    assert client.ask("question").text == text
+    assert client.ask("question").text == text
+    client.close()
+
+
 def test_unused_routes_and_disabled_cache_are_lazy(tmp_path):
     client = LLMClient(cfg(tmp_path, use_cache=False, use_embed_cache=False), generate_provider=Fake())
     assert client._embedding is None and client._embed_cache is None and client._cache is None

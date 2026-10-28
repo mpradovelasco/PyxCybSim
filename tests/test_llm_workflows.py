@@ -71,6 +71,24 @@ MATRIX = [
 ]
 
 
+@pytest.mark.parametrize("intent", [c.Intent.EXPLAIN, c.Intent.TECHNICAL_REVIEW, c.Intent.SCIENTIFIC_REVIEW])
+def test_readonly_workflow_does_not_grant_source_ownership(tmp_path, intent):
+    engine, original, calls = workflow(tmp_path, intent=intent, candidate=None, mode=c.Mode.STANDARD)
+    service = engine.assistance
+    target = c.ArtifactTarget("explicit.py", c.ArtifactKind.PYTHON, c.ArtifactOwnership.UNKNOWN)
+    request = replace(original.preview.request, target=target)
+    prepared = engine.prepare(request, source="x = 1\r\n")
+    assert prepared.preview.request.target.ownership is c.ArtifactOwnership.UNKNOWN
+    assert not c.request_policy(request).diagnostics and not calls
+    for mutation in (c.Intent.CREATE, c.Intent.REFINE):
+        with pytest.raises(AssistanceError, match="advanced_user_owned_target_required"):
+            engine.prepare(replace(request, intent=mutation), source=None if mutation is c.Intent.CREATE else "x=1")
+    result = engine.execute(prepared, service.authorize(prepared.shared, explicit_action=True)).result
+    assert result.status is c.CompletionStatus.COMPLETED and len(calls) == 1
+    assert result.candidate is None and not result.validation and not result.granted_actions
+    assert not result.scientific_validation_granted
+
+
 @pytest.mark.parametrize("kind,family,text,mode", MATRIX, ids=["linear", "nonlinear", "hybrid", "experiment", "baseline", "python", "notebook"])
 @pytest.mark.parametrize("intent", WORKFLOW_INTENTS)
 def test_workflow_matrix_exact_preview_and_separated_evidence(tmp_path, kind, family, text, mode, intent):
@@ -201,8 +219,15 @@ def test_ownership_and_mode_boundaries(tmp_path, owner, mode, intent):
     engine, prepared, calls = workflow(tmp_path)
     request = replace(prepared.preview.request, mode=mode, intent=intent,
                       target=replace(prepared.preview.request.target, ownership=owner))
-    with pytest.raises(AssistanceError):
-        engine.prepare(request, source=None if intent is c.Intent.CREATE else "source")
+    if owner is c.ArtifactOwnership.GENERATED or intent in {c.Intent.CREATE, c.Intent.REFINE}:
+        with pytest.raises(AssistanceError):
+            engine.prepare(request, source=None if intent is c.Intent.CREATE else "source")
+    else:
+        # R2 aligns read-only workflows with request_policy, without granting ownership.
+        readonly = engine.prepare(request, source="source")
+        assert readonly.preview.request.target.ownership is owner
+        assert readonly.preview.request.mode is mode
+        assert readonly.original_source == "source"
     assert not calls
 
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 import hashlib
 import json
@@ -20,6 +20,7 @@ from .config import LLMConfig
 from .profiles import (bind_settings, digest, execution_settings, reject_secrets,
                        route_from_config, validate_profile_routes)
 from .providers.base import (Provider, ProviderDiagnostic, endpoint_history, structured_error_code,
+                             GenerationParameterError, IncompleteGeneration, assess_generation_parameters, normalize_effort,
                              validate_parameters, validate_vectors)
 
 
@@ -255,14 +256,65 @@ class LLMClient:
         decision = c.authorization_policy(preview, authorization)
         if not decision.allowed:
             raise LLMExecutionError("authorization_rejected:" + ",".join(decision.diagnostics))
-        expected = c.Operation.GENERATION if preview.action is c.Action.SEND else c.Operation.EMBEDDING
+        expected = c.Operation.GENERATION if preview.action in {c.Action.SEND, c.Action.LIST_MODELS} else c.Operation.EMBEDDING
         if operation is not expected:
             raise LLMExecutionError("authorization_operation_mismatch")
         return preview.routes
 
+    def list_models(self, *, preview, authorization, cancellation=None, consistency_check=None):
+        """One authorized GET on the primary route; no generation/cache/retry."""
+        from .providers.base import ModelList, listing_endpoint, model_list
+
+        token = cancellation or CancellationToken()
+        route = self._primary(c.Operation.GENERATION)
+        payload = dict(purpose="list_models", method="GET", endpoint=listing_endpoint(route), cache=False)
+        deadline = time.monotonic() + min(15.0, self.cfg.deadline_s)
+        def guard():
+            if preview.action is not c.Action.LIST_MODELS:
+                raise LLMExecutionError("authorization_operation_mismatch")
+            routes = self._guard(c.Operation.GENERATION, payload, preview, authorization, token)
+            if routes != (route,):
+                raise LLMExecutionError("listing_primary_only")
+            if time.monotonic() >= deadline:
+                raise LLMExecutionError("total_deadline_exceeded")
+        def current():
+            guard()
+            if consistency_check is not None:
+                consistency_check()
+        def call(provider, timeout):
+            method = getattr(provider, "list_models", None)
+            if method is None:
+                raise NotImplementedError("model listing unavailable")
+            return method(timeout_s=timeout, runtime=route.runtime)
+        current()
+        try:
+            result = self._bounded(route, call, min(self.cfg.timeout_s, deadline - time.monotonic()),
+                                   token, guard, current)
+            current()
+            if not isinstance(result, ModelList):
+                raise ProviderDiagnostic("provider_invalid_response")
+            return model_list(result.models, more_available=result.more_available)
+        except LLMExecutionError:
+            raise
+        except Exception as exc:
+            raise LLMExecutionError(_error_code(exc)) from exc
+
     def _bounded(self, route, call, timeout, token, guard, checkpoint):
         results = queue.Queue(maxsize=1)
         abandoned = threading.Event()
+        def abandon():
+            abandoned.set()
+            self._closed = True
+            # Close supported transports asynchronously; no UI wait on a stuck SDK.
+            provider = self._route_providers.get(c.contract_hash(route))
+            close = getattr(provider, "close", None)
+            if close:
+                def close_safely():
+                    try:
+                        close()
+                    except Exception:
+                        pass
+                threading.Thread(target=close_safely, daemon=True).start()
         def worker():
             provider = None
             try:
@@ -298,28 +350,15 @@ class LLMClient:
             except queue.Empty:
                 continue
             except BaseException:
-                abandoned.set()
-                self._closed = True
-                # Close supported transports asynchronously; no UI wait on a stuck SDK.
-                provider = self._route_providers.get(c.contract_hash(route))
-                close = getattr(provider, "close", None)
-                if close:
-                    def close_safely():
-                        try:
-                            close()
-                        except Exception:
-                            pass
-                    threading.Thread(target=close_safely, daemon=True).start()
+                abandon()
                 raise
             try:
                 guard()
             except BaseException:
-                abandoned.set()
-                self._closed = True
+                abandon()
                 raise
             if time.monotonic() >= stop:
-                abandoned.set()
-                self._closed = True
+                abandon()
                 raise LLMExecutionError("late_result_discarded")
             if ok:
                 return value
@@ -327,7 +366,7 @@ class LLMClient:
 
     def _execute(self, operation, payload, call, *, use_cache, preview, authorization, token,
                  dimension=None, task=None, preprocessing=None, normalization=None,
-                 consistency_check=None):
+                 consistency_check=None, generation_preflight=None):
         token = token or CancellationToken()
         start = time.monotonic()
         deadline = start + self.cfg.deadline_s
@@ -364,6 +403,10 @@ class LLMClient:
         cache_store = None
         try:
             checkpoint()
+            generation_evidence = None
+            if generation_preflight is not None:
+                generation_evidence = generation_preflight()
+                checkpoint()
             if self.cfg.profile:
                 use_cache = bool(use_cache and self.cfg.profile.persistent_payloads)
             if use_cache:
@@ -373,7 +416,15 @@ class LLMClient:
                     if self._embed_cache is None:
                         self._embed_cache = self._new_cache(operation)
                     cache_store = self._embed_cache
-            settings = digest(execution_settings(self.cfg))
+            settings_values = execution_settings(self.cfg)
+            if generation_evidence is not None:
+                # Bind offline evidence even for legacy direct calls. Normalized
+                # effective effort, not its spelling, belongs to the identity.
+                settings_values["reasoning_effort"] = payload["parameters"].get("reasoning_effort")
+                settings_values["capability_evidence"] = generation_evidence
+            elif preview is not None and preview.budget_assessment is not None:
+                settings_values["stage_budget"] = preview.budget_assessment.identity
+            settings = digest(settings_values)
             identities = [c.SemanticCacheIdentity(
                 operation, route, digest(payload), settings,
                 "" if preview is None else c.contract_hash(preview.request.persona),
@@ -398,7 +449,7 @@ class LLMClient:
                         raise ValueError("cache identity mismatch")
                     reject_secrets(hit.meta)
                     reject_secrets(hit.model)
-                    if set(hit.meta) - {"input_tokens", "output_tokens", "cost", "currency", "pricing_source_and_date",
+                    if set(hit.meta) - {"input_tokens", "output_tokens", "reasoning_tokens", "cost", "currency", "pricing_source_and_date",
                         "endpoint_attempts", "actual_endpoint", "response_condition", "cached", "wall_seconds", "attempt_seconds",
                         "attempt_count", "attempt_timings", "lookup_seconds", "actual_route", "attempted_routes",
                         "semantic_key", "created_at", "pre_store_seconds"}:
@@ -414,9 +465,17 @@ class LLMClient:
                             "input_tokens": None, "output_tokens": None, "cost": None,
                             "currency": None, "pricing_source_and_date": None}
                     checkpoint()
+                    if operation is c.Operation.GENERATION and not hit.text.strip():
+                        # A validly identified historical hit is not a cache miss.
+                        # Terminal failure: no deletion, retry or provider fallback.
+                        raise LLMExecutionError("empty_cached_generation_response",
+                            c.RouteProvenance((), actual, str(origin)))
                     return hit.text, hit.model, meta, c.RouteProvenance((), actual, str(origin))
                 except (ValueError, TypeError, KeyError, StopIteration):
                     cache_store.diagnostics.append("cache_identity_or_payload_corrupt")
+                    if operation is c.Operation.GENERATION and isinstance(hit.text, str) and not hit.text.strip():
+                        checkpoint()
+                        raise LLMExecutionError("empty_cached_generation_response") from None
             last_error = None
             for route_index, route in enumerate(routes):
                 support = route.capabilities.generation if operation is c.Operation.GENERATION else route.capabilities.embeddings
@@ -444,7 +503,7 @@ class LLMClient:
                         actual = route
                         endpoints.extend(endpoint_history(provider_meta.get("endpoint_attempts")))
                         # All metadata is allowlisted; raw vendor bodies/messages are excluded.
-                        allowed = {"input_tokens", "output_tokens", "cost", "currency", "pricing_source_and_date",
+                        allowed = {"input_tokens", "output_tokens", "reasoning_tokens", "cost", "currency", "pricing_source_and_date",
                                    "endpoint_attempts", "actual_endpoint", "response_condition"}
                         meta = {k: v for k, v in provider_meta.items() if k in allowed}
                         meta["endpoint_attempts"] = list(endpoints)
@@ -454,6 +513,10 @@ class LLMClient:
                             value = meta.get(name)
                             if value is not None and (type(value) is not int or value < 0):
                                 raise ValueError("invalid usage metadata")
+                        reasoning = meta.get("reasoning_tokens")
+                        if reasoning is not None and (type(reasoning) is not int or reasoning < 0
+                                or type(meta.get("output_tokens")) is not int or reasoning > meta["output_tokens"]):
+                            raise ValueError("invalid reasoning usage subset")
                         # None unless an adapter supplies complete price evidence.
                         cost = meta.get("cost")
                         if not (type(cost) is float and math.isfinite(cost) and cost >= 0
@@ -501,6 +564,11 @@ class LLMClient:
                             checkpoint()  # disabled persistence still has a terminal check
                         meta["wall_seconds"] = time.monotonic() - start
                         return text, model, meta, c.RouteProvenance(tuple(attempted), route)
+                    except IncompleteGeneration as exc:
+                        attempt_times.append(time.monotonic() - t0)
+                        terminal = LLMExecutionError("incomplete_generation_response", c.RouteProvenance(tuple(attempted), route))
+                        terminal.incomplete = exc.diagnostic
+                        raise terminal from exc
                     except LLMExecutionError:
                         # An in-flight timeout/cancel never starts a duplicate attempt.
                         if len(attempt_times) < len(attempted):
@@ -532,6 +600,9 @@ class LLMClient:
             exc.meta = {"endpoint_attempts": list(endpoints), "wall_seconds": time.monotonic() - start,
                         "attempt_seconds": sum(attempt_times, 0.0), "attempt_count": len(attempted),
                         "lookup_seconds": lookup_s, "terminal_code": exc.code}
+            if isinstance(exc.__cause__, GenerationParameterError):
+                exc.meta["parameter_diagnostic"] = exc.__cause__.code
+                exc.meta["capability_identity"] = exc.__cause__.capability_identity
             if cache_store is not None:
                 exc.meta["cache_diagnostics"] = list(cache_store.diagnostics)
             raise
@@ -555,7 +626,8 @@ class LLMClient:
 
     def ask(self, user, *, system=None, model=None, cache=None, max_output_tokens=None,
             temperature=None, top_p=None, stop_sequences=None, preview=None, authorization=None,
-            cancellation=None, consistency_check: Callable[[], None] | None = None):
+            cancellation=None, consistency_check: Callable[[], None] | None = None,
+            reasoning_effort=None, message_plan=None):
         """Generate with an optional caller invariant, checked at L1 transitions.
 
         The callback must be read-only and raise on inconsistency. L1 sanitizes
@@ -563,6 +635,8 @@ class LLMClient:
         no provider data and is not a high-frequency cancellation callback.
         """
         self._validate_user_prompt(user)
+        if preview is not None and preview.action is not c.Action.SEND:
+            raise LLMExecutionError("authorization_operation_mismatch")
         primary = self._primary(c.Operation.GENERATION)
         model_ = model or primary.model.requested
         if self.cfg.profile and model_ != primary.model.requested:
@@ -572,26 +646,122 @@ class LLMClient:
                       top_p=self.cfg.top_p if top_p is None else top_p,
                       stop_sequences=self.cfg.stop_sequences if stop_sequences is None else stop_sequences)
         validate_parameters(**params, timeout_s=self.cfg.timeout_s)
+        routes = ((primary, *(r for r in self.cfg.profile.fallback_routes
+                              if r.operation is c.Operation.GENERATION)) if self.cfg.profile else
+                  (replace(primary, model=c.ModelIdentity(model_)),))
+        effort = normalize_effort(self.cfg.reasoning_effort if reasoning_effort is None else reasoning_effort)
+        if effort is not None:
+            params["reasoning_effort"] = effort
         system_ = self.cfg.system if system is None else system
         if not isinstance(system_, str):
             raise TypeError("system must be a string")
         caching = self.cfg.use_cache if cache is None else cache
         caching = bool(caching and (self.cfg.profile is None or self.cfg.profile.persistent_payloads))
         payload = {"system": system_, "user": user, "model": model_, "parameters": params, "cache": caching}
+        message_rules = ()
+        if message_plan is not None:
+            from . import messages
+            if (type(message_plan) is not messages.MessagePlan or preview is None
+                    or message_plan.system != system_ or message_plan.legacy_user != user
+                    or preview.message_plan_hash != message_plan.identity
+                    or not preview.message_projections):
+                raise LLMExecutionError("stale_message_plan")
+            payload["transport"] = messages.transport_binding(message_plan, preview.message_projections)
+        def generation_preflight():
+            nonlocal message_rules
+            # Lazy import avoids a preparation/execution import cycle.
+            from .context import BudgetError, assess_budget, serialized_assessment
+            try:
+                _, assessments = assess_generation_parameters(routes, self.cfg,
+                    reasoning_effort=effort, temperature=params["temperature"],
+                    top_p=params["top_p"], stop_sequences=params["stop_sequences"])
+            except GenerationParameterError as exc:
+                # Only expected compatibility rejections cross this boundary.
+                # Programming errors and malformed caller arguments retain type.
+                raise LLMExecutionError("invalid_request_or_response") from exc
+            if preview is not None and preview.effective_capabilities and preview.effective_capabilities != assessments:
+                raise LLMExecutionError("stale_capability_evidence")
+            prepared_budget = None if preview is None else preview.budget_assessment
+            try:
+                route_sizes = route_limits = None
+                if message_plan is not None:
+                    from .providers.base import installed_transport_versions
+                    protocols = messages.factory_protocols(assessments, self._route_factory)
+                    if self._generation is not None:
+                        protocols = {} if protocols is None else dict(protocols)
+                        protocols[c.contract_hash(primary)] = (
+                            messages.PROTOCOL if getattr(self._generation, "message_transport_version", None)
+                            == messages.PROTOCOL else None)
+                    supports = messages.resolve_transports(assessments,
+                        sdk_versions=dict(installed_transport_versions()), review_date=date.today().isoformat(),
+                        adapter_protocols=protocols)
+                    message_rules = messages.prepare_rules(supports, parameters=params,
+                        ceiling=params["max_output_tokens"] if prepared_budget is None else prepared_budget.output_ceiling)
+                    projections = messages.project_plan(message_plan, message_rules,
+                        effective_output=params["max_output_tokens"])
+                    if projections != preview.message_projections:
+                        raise LLMExecutionError("stale_message_transport")
+                    from .context import SERIALIZED_REQUEST_LIMIT
+                    if any(item.wire_bytes > SERIALIZED_REQUEST_LIMIT for item in projections):
+                        raise LLMExecutionError("canonical_serialized_request_limit")
+                    if any(item.input_characters > 160_000 for item in projections):
+                        raise LLMExecutionError("complete_prompt_exceeds_input_budget")
+                    route_sizes = tuple(item.input_utf8_bytes for item in projections)
+                    route_limits = tuple(item.documented_output_limit for item in projections)
+                assessed = assess_budget(system_, user, assessments,
+                    policy=c.BudgetPolicy() if prepared_budget is None else prepared_budget.policy,
+                    ceiling=params["max_output_tokens"] if prepared_budget is None else prepared_budget.output_ceiling,
+                    intent=c.Intent.QUESTION if preview is None else preview.request.intent,
+                    fixed_output=params["max_output_tokens"], route_input_bytes=route_sizes,
+                    route_output_limits=route_limits)
+                assessed = serialized_assessment(assessed, serialized_payload(c.Operation.GENERATION, payload))
+            except BudgetError as exc:
+                raise LLMExecutionError(exc.code) from exc
+            except ValueError as exc:
+                # Only the shared, bounded transport diagnostic crosses this boundary.
+                if message_plan is not None and isinstance(exc, messages.MessagePlanError):
+                    raise LLMExecutionError(str(exc)) from exc
+                raise
+            if prepared_budget is not None:
+                assessed = replace(assessed, selected_count=prepared_budget.selected_count,
+                    selected_characters=prepared_budget.selected_characters,
+                    selected_handles=prepared_budget.selected_handles, omissions=prepared_budget.omissions,
+                    dialogue_count=prepared_budget.dialogue_count,
+                    dialogue_characters=prepared_budget.dialogue_characters,
+                    dialogue_handles=prepared_budget.dialogue_handles)
+                if assessed != prepared_budget:
+                    raise LLMExecutionError("stale_budget_assessment")
+            result = {"capabilities": tuple(item.identity for item in assessments), "budget": assessed.identity}
+            if message_plan is not None:
+                result["transport"] = payload["transport"]
+            return result
         def call(provider, route, timeout):
             for name in params:
                 if params[name] is not None and f"{name}:unsupported" in route.capabilities.parameter_constraints:
                     raise ValueError("unsupported model parameter")
+            extra = {}
+            if message_plan is not None:
+                native = [(projection, rule) for projection, rule in zip(
+                    preview.message_projections, message_rules, strict=True)
+                    if projection.route_hash == c.contract_hash(route) and projection.mode == "native_messages"]
+                if native:
+                    if len(native) != 1 or getattr(provider, "message_transport_version", None) != messages.PROTOCOL:
+                        raise LLMExecutionError("native_adapter_contract_mismatch")
+                    projection, rule = native[0]
+                    extra["message_transport"] = messages.MessageTransport(message_plan, projection, rule)
             response = provider.generate(model=route.model.requested if self.cfg.profile else model_,
-                system=system_, user=user, **params, timeout_s=timeout)
+                system=system_, user=user, **params, timeout_s=timeout, **extra)
             if not isinstance(response.text, str) or not isinstance(response.model, str):
                 raise ValueError("invalid generation response")
+            if not response.text.strip():
+                raise LLMExecutionError("empty_generation_response")
             return response.text, response.model, response.meta or {}
         text, resolved, meta, provenance = self._execute(c.Operation.GENERATION, payload, call,
             use_cache=caching, preview=preview,
-            authorization=authorization, token=cancellation, consistency_check=consistency_check)
+            authorization=authorization, token=cancellation, consistency_check=consistency_check,
+            generation_preflight=generation_preflight)
         usage = c.Usage(**{key: meta.get(key) for key in
-            ("wall_seconds", "attempt_seconds", "lookup_seconds", "input_tokens", "output_tokens", "cost", "currency", "pricing_source_and_date")})
+            ("wall_seconds", "attempt_seconds", "lookup_seconds", "input_tokens", "output_tokens", "cost", "currency", "pricing_source_and_date", "reasoning_tokens")})
         return AskResult(text, provenance.actual.provider.adapter, resolved, meta["cached"], meta, provenance, usage)
 
     def embed(self, texts, *, model=None, cache=None, task_type=None, prefix="", dimension=None,

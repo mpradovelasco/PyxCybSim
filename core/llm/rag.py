@@ -491,6 +491,10 @@ def _texts(corpus):
 
 def prepare_embedding(service, request, *, corpus=None, index=None, recipe=None,
                       persist_index_metadata=False):
+    from .context import BudgetError, assess_budget, assess_embedding, selection_budget
+    from .prompts import compose
+    from .providers.base import effective_capabilities
+
     if not request.rag_requested:
         raise EvidenceError("explicit_rag_request_required")
     project = service.state.locations.project
@@ -505,6 +509,21 @@ def prepare_embedding(service, request, *, corpus=None, index=None, recipe=None,
         raise EvidenceError("source_project_mismatch")
     ensure_fresh(corpus)
     cfg, effective = service._config(request)
+    # Only a mandatory lower-bound check is possible when this stage has handles
+    # rather than selected generation text. Final generation still checks all
+    # sources and retrieval metadata; this probe is never sent or authorized.
+    if effective.profile.generation is not None:
+        generation_routes = (effective.profile.generation, *(r for r in effective.profile.fallback_routes
+                                                            if r.operation is c.Operation.GENERATION))
+        generation_capabilities = tuple(item for candidate in generation_routes
+                                        for item in effective_capabilities(candidate, cfg))
+        floor = compose(question=request.question, persona=request.persona,
+            custom_system=request.custom_system, prompts=(), budget=selection_budget(request.budget_policy, service.budget))
+        try:
+            assess_budget(floor.system, floor.user, generation_capabilities,
+                policy=request.budget_policy, ceiling=request.max_output_tokens, intent=request.intent)
+        except BudgetError as exc:
+            raise EvidenceError(str(exc)) from None
     route = effective.profile.embedding
     if route is None:
         raise EvidenceError("embedding_route_required")
@@ -525,6 +544,12 @@ def prepare_embedding(service, request, *, corpus=None, index=None, recipe=None,
         raise EvidenceError("embedding_payload_size_limit")
     reject_secrets(payload)
     routes = (route, *(r for r in effective.profile.fallback_routes if r.operation is c.Operation.EMBEDDING))
+    capabilities = tuple(item for candidate in routes for item in effective_capabilities(candidate, cfg))
+    serialized = serialized_payload(c.Operation.EMBEDDING, payload)
+    try:
+        assessment = assess_embedding(payload["texts"], capabilities, serialized)
+    except BudgetError as exc:
+        raise EvidenceError(str(exc)) from None
     client = LLMClient(cfg, state_locations=service.state.locations)
     index_plan = None
     if persist_index_metadata:
@@ -536,9 +561,10 @@ def prepare_embedding(service, request, *, corpus=None, index=None, recipe=None,
         (c.ContextItem("query", _sha(request.question.encode("utf-8")), "explicit question", "embedding_query"),),
         digest([corpus.identity, c.contract_hash(recipe), None if index is None else index.identity, index_plan]),
         tuple(f"{o.source_id}:L{o.start_line}-L{o.end_line}:{o.reason}" for o in corpus.omissions))
-    preview = c.PreparedAssistance(effective, serialized_payload(c.Operation.EMBEDDING, payload), manifest,
+    preview = c.PreparedAssistance(effective, serialized, manifest,
         (), routes, c.Action.BUILD_INDEX if index is None else c.Action.QUERY_EMBEDDING,
-        digest(service._state_snapshot()), client.cache_plan(c.Operation.EMBEDDING, caching))
+        digest(service._state_snapshot()), client.cache_plan(c.Operation.EMBEDDING, caching),
+        effective_capabilities=capabilities, budget_assessment=assessment)
     return PreparedEmbedding(preview, corpus, recipe, index, persist_index_metadata)
 
 

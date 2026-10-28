@@ -408,4 +408,3 @@ def test_five_hundred_short_exchanges_preserve_full_provenance_within_original_q
     assert store.save_conversation(record, expected_revision=revision) == revision
     with pytest.raises(StateError, match="invalid_history_record"):
         store.save_conversation(_append(record), expected_revision=revision)
-

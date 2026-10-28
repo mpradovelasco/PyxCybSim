@@ -136,6 +136,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
     from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer
     from PySide6.QtGui import QPalette, QShortcut
     from PySide6.QtWidgets import (
+        QApplication,
         QCheckBox,
         QDialog,
         QDialogButtonBox,
@@ -1848,12 +1849,22 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
             close.rejected.connect(dialog.reject)
             layout.addWidget(close)
+            def restore_focus():
+                if self.request_details_dialog is not None:
+                    return
+                active_window = QApplication.activeWindow()
+                if active_window is None or active_window is dialog:
+                    self.window().activateWindow()
+                self.request_details_button.setFocus()
+
             def finished():
                 scroll.takeWidget()
                 self.request_details_body.setParent(self)
                 self.request_details_body.hide()
                 self.request_details_dialog = None
                 self.request_details_button.setFocus()
+                # Activation inside finished can be rejected until modal teardown ends.
+                QTimer.singleShot(0, self, restore_focus)
             dialog.finished.connect(finished)
             dialog.open()
 

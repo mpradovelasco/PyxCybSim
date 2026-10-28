@@ -298,6 +298,8 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     """Create a simple text editor/preview widget from a plan."""
 
     require_qt_runtime()
+    from shiboken6 import isValid
+
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import (
         QHBoxLayout,
@@ -480,13 +482,12 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     syntax_kind = apply_syntax_highlighting(editor, plan.path)
     editor.setProperty("syntax_kind", syntax_kind)
     if plan.editable:
-        editor.textChanged.connect(
-            lambda target=widget, button=save_button: _mark_source_dirty(
-                target,
-                True,
-                save_button=button,
-            )
-        )
+        def on_text_changed() -> None:
+            # QTextDocument can emit while its editor is being destroyed.
+            if isValid(widget) and isValid(editor):
+                _mark_source_dirty(widget, True, save_button=save_button)
+
+        editor.textChanged.connect(on_text_changed)
         save_button.clicked.connect(
             lambda _checked=False, target=widget, text_editor=editor, button=save_button, status=save_status: _save_text_source(
                 target,
@@ -672,6 +673,8 @@ def _add_notebook_editor(
     save_button: Any,
     save_status: Any,
 ) -> None:
+    from shiboken6 import isValid
+
     from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, Slot
     from PySide6.QtGui import QAction, QFontMetrics, QKeySequence, QShortcut
     from PySide6.QtWidgets import (
@@ -993,7 +996,10 @@ def _add_notebook_editor(
 
     def reveal_cell(index: int) -> None:
         block = state["cell_blocks"].get(index)
-        if block is None:
+        editor = state["cell_editors"].get(index)
+        if state["closing"] or block is None or editor is None:
+            return
+        if not all(isValid(target) for target in (parent, cell_scroll, block, editor)):
             return
         cell_scroll.ensureWidgetVisible(block, 12, 12)
         _reset_notebook_cell_horizontal_scroll(cell_scroll, state["cell_editors"].get(index))
@@ -1013,7 +1019,7 @@ def _add_notebook_editor(
         if not from_list and cell_list.currentRow() != index:
             cell_list.setCurrentRow(index)
         if reveal:
-            QTimer.singleShot(0, lambda target=index: reveal_cell(target))
+            QTimer.singleShot(0, parent, lambda target=index: reveal_cell(target))
 
     def goto_boundary_cell(*, last: bool) -> None:
         if not bool(state.get("command_mode")) or not state["document"].cells:
@@ -1117,7 +1123,9 @@ def _add_notebook_editor(
         state["cell_labels"][index] = title
         if preview is not None:
             state["markdown_previews"][index] = preview
-        editor.textChanged.connect(lambda target_index=index: on_cell_text_changed(target_index))
+        editor.textChanged.connect(
+            lambda target_index=index, source=editor: on_cell_text_changed(target_index, source)
+        )
         run_button.clicked.connect(lambda _checked=False, target_index=index: run_cell_indexes([target_index], action_label="Run Cell"))
         clear_button.clicked.connect(lambda _checked=False, target_index=index: clear_outputs(indexes=[target_index]))
         capture_button.clicked.connect(lambda _checked=False, target_index=index: capture_outputs([target_index]))
@@ -1246,8 +1254,14 @@ def _add_notebook_editor(
             select_cell(max(0, min(int(state["current_index"]), len(state["document"].cells) - 1)))
         enter_command_mode()
 
-    def on_cell_text_changed(index: int) -> None:
-        if state["loading"]:
+    def on_cell_text_changed(index: int, editor: Any) -> None:
+        # Ignore teardown and retired cell editors, not edits from the live view.
+        if state["loading"] or state["closing"]:
+            return
+        if not isValid(parent) or not isValid(editor) or state["cell_editors"].get(index) is not editor:
+            return
+        # Formatting also emits textChanged; only content edits dirty the session.
+        if editor.toPlainText() == state["session"].document.cells[index].source:
             return
         commit_cell(index)
         refresh_cell(index)

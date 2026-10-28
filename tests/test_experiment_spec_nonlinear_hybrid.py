@@ -761,8 +761,8 @@ metric vss:
     )
 
 
-def test_matrix_metric_against_inferred_nonlinear_model_rejects_model_bound() -> None:
-    sys.modules.pop("core.metrics.ltimetrics", None)
+def test_matrix_metric_against_inferred_nonlinear_model_rejects_model_bound(monkeypatch) -> None:
+    monkeypatch.delitem(sys.modules, "core.metrics.ltimetrics", raising=False)
     source = (
         _straube_spec(kind=None)
         + """

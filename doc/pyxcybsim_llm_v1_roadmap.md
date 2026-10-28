@@ -15271,3 +15271,42 @@ campaign is necessary for this documentary-only successor; existing qualificatio
 is reused by identity, without claiming new tests or runtime success. No new book
 material. No staging, commit, push, publication or subsequent phase.
 **STOP after the RDX-2 global author acceptance closeout.**
+
+
+## 37. RDX3-SOURCE-CONTEXT-REBASE — Traceable Scientific Source Context
+
+2026-10-29. **S0 DOCUMENTARY CONTRACT REGISTERED / AUTHOR REVIEW PENDING.
+S1–S4 IMPLEMENTATION NOT AUTHORIZED.**
+
+RDX-1/RDX-2 was published by the author's explicit authority at
+6c54ab5b9c7c1f65c9cb171cf2666a858e73ba4f, by normal fast-forward from
+2a9eba3748280926c54817bddb0ff557828a28ec. P0-REV-01 remains MINOR / OPEN /
+DEFERRED FOR THIS PROMOTION, not corrected; a repair requires separate authority.
+Other accepted findings/limits remain unresolved within their recorded scope.
+
+The author-approved new direction is normative: **dependency identification is
+informative and potentially incomplete; traceability of source content actually
+consulted or transmitted, and consent to its transmission, remain strict.**
+The [S0 contract](design/rdx3_traceable_scientific_source_context.md) records the
+referenced/consulted/transmitted distinctions, scientific authority, functional
+Sources route, KEEP/MODIFY/REMOVE inventory, proposed S1–S4 and test matrix.
+
+The historical RDX-3/OA-1/OA-1-R1/FS-1 contract is **SUPERSEDED FOR FUTURE
+IMPLEMENTATION**. It is not retained as an alternate policy, hidden mechanism or
+execution prerequisite. Its unpublished implementation, design/review FAILs and
+proposals remain in the protected historical checkout and verified external
+custody. This additive direction does not rewrite those reports, declare RC-01
+corrected under the old contract or fabricate acceptance of the old RDX-3.
+The clean development branch starts only from published RDX-2; historical
+unpublished source modules/tests were not imported.
+
+C3 producer provenance remains a separate scientific obligation: OPEN,
+UNIMPLEMENTED and NOT WAIVED. The contract proposes separate governance; changing
+its ownership/schema/acceptance gates requires an explicit author decision.
+Current-file identity is not historical run/result/dataset/metric attestation.
+
+This documentary local successor preserves shared context/authorization/client/
+cache and declarative/generated authority. It implements no Sources functionality
+and does not authorize simulations, providers, C3 producers, old RDX-3, UX3, L7,
+LLM Code Readiness or Book Phase10. No S0 branch publication is authorized.
+Review S0 and approve S1 separately; stop after this documentary/inventory closeout.

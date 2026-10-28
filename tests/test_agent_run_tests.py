@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import multiprocessing
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -45,6 +46,7 @@ def harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         lambda root: {"sandbox", "r", "modelica", "llm", "slow", "notebook", "integration"},
     )
     monkeypatch.setattr(run_tests, "run_logged", runner)
+    monkeypatch.setattr(run_tests, "native_settings_snapshot", Mock(return_value={"fixture": "unchanged"}))
     monkeypatch.setattr(run_tests, "_run_preflight", preflight)
     monkeypatch.setattr(run_tests, "make_log_path", logs)
     monkeypatch.setattr(run_tests, "tail_text", Mock(return_value="child output"))
@@ -259,3 +261,44 @@ def test_missing_test_path_does_not_allocate(harness, monkeypatch):
     assert run_tests.main(["--paths", "missing_test.py"]) == 2
     allocate.assert_not_called()
     harness.runner.assert_not_called()
+
+
+@pytest.mark.parametrize("child_exit", [0, 7])
+def test_native_guard_reports_drift_without_restoring_or_hiding_child_exit(
+    harness, monkeypatch, capsys, child_exit,
+):
+    before, after = {"fixture": "before"}, {"fixture": "after"}
+    monkeypatch.setattr(run_tests, "native_settings_snapshot", Mock(side_effect=[before, after]))
+    harness.runner.side_effect = lambda *a, **kw: SimpleNamespace(returncode=child_exit, log_path=kw["log_path"])
+    assert run_tests.main([]) == (child_exit or 1)
+    assert harness.runner.call_count == 1
+    output = capsys.readouterr().out
+    assert f"CHILD_EXIT_CODE={child_exit}" in output
+    assert "QT_SETTINGS_GUARD=FAIL" in output
+    log = harness.runner.call_args.kwargs["log_path"]
+    assert json.loads(log.with_suffix(".qsettings-before.json").read_text()) == before
+    assert json.loads(log.with_suffix(".qsettings-after.json").read_text()) == after
+
+
+@pytest.mark.parametrize("stage", ["before", "after"])
+def test_unreadable_native_settings_fail_closed(harness, monkeypatch, capsys, stage):
+    error = PermissionError("injected read-only registry denial")
+    values = [error] if stage == "before" else [{"fixture": "before"}, error]
+    monkeypatch.setattr(run_tests, "native_settings_snapshot", Mock(side_effect=values))
+    assert run_tests.main([]) == 2
+    output = capsys.readouterr()
+    assert "Could not verify native Qt settings" in output.err
+    assert "injected read-only registry denial" in output.err
+    assert harness.runner.call_count == (stage == "after")
+    if stage == "after":
+        assert "CHILD_EXIT_CODE=0" in output.out
+
+
+def test_native_snapshot_is_recorded_after_exceptional_child_termination(harness, monkeypatch):
+    snapshots = Mock(side_effect=[{"fixture": "before"}, {"fixture": "after-exception"}])
+    monkeypatch.setattr(run_tests, "native_settings_snapshot", snapshots)
+    harness.runner.side_effect = run_tests.AgentToolError("injected child startup failure")
+    assert run_tests.main([]) == 2
+    assert snapshots.call_count == 2
+    log = harness.runner.call_args.kwargs["log_path"]
+    assert json.loads(log.with_suffix(".qsettings-after.json").read_text()) == {"fixture": "after-exception"}

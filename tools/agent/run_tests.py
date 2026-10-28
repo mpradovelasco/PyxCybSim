@@ -21,6 +21,7 @@ if __package__ in (None, ""):
         run_logged,
         tail_text,
     )
+    from tools.agent._qt_settings import native_settings_snapshot, write_snapshot
 else:  # pragma: no cover
     from ._common import (
         AgentToolError,
@@ -33,6 +34,7 @@ else:  # pragma: no cover
         run_logged,
         tail_text,
     )
+    from ._qt_settings import native_settings_snapshot, write_snapshot
 
 
 SCOPE_MARKERS = {
@@ -129,6 +131,15 @@ def build_pytest_command(args: argparse.Namespace, repo_root: Path) -> tuple[lis
     return cmd, marker
 
 
+def _record_native_settings(path: Path) -> dict:
+    try:
+        state = native_settings_snapshot()
+        write_snapshot(path, state)
+    except OSError as exc:
+        raise AgentToolError(f"Could not verify native Qt settings at {path}: {exc}") from exc
+    return state
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run PyxCybSim pytest validations through a canonical agent wrapper."
@@ -198,13 +209,29 @@ def main(argv: list[str] | None = None) -> int:
         print_kv("LOG", log_path)
         print("COMMAND=" + " ".join(cmd))
 
-        result = run_logged(cmd, cwd=repo_root, log_path=log_path, timeout=args.timeout)
-        print_kv("EXIT_CODE", result.returncode)
+        before_path = log_path.with_suffix(".qsettings-before.json")
+        after_path = log_path.with_suffix(".qsettings-after.json")
+        before = _record_native_settings(before_path)
+        print_kv("QT_SETTINGS_BEFORE", before_path)
+        try:
+            result = run_logged(cmd, cwd=repo_root, log_path=log_path, timeout=args.timeout)
+            print_kv("CHILD_EXIT_CODE", result.returncode)
+        finally:
+            # The child has exited: include Qt destruction and Python atexit writes.
+            after = _record_native_settings(after_path)
+            print_kv("QT_SETTINGS_AFTER", after_path)
+        exit_code = result.returncode
+        if before != after:
+            print("QT_SETTINGS_GUARD=FAIL: shared HKCU changed; no restoration attempted")
+            exit_code = exit_code or 1
+        else:
+            print("QT_SETTINGS_GUARD=UNCHANGED")
+        print_kv("EXIT_CODE", exit_code)
         print_kv("LOG", result.log_path)
         if result.returncode != 0:
             print("--- LOG TAIL ---")
             print(tail_text(result.log_path, max_lines=100))
-        return result.returncode
+        return exit_code
     except AgentToolError as exc:
         print(f"ERROR={exc}", file=sys.stderr)
         return 2

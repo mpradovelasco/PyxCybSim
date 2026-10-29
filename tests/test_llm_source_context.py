@@ -35,6 +35,108 @@ from core.llm.source_relationships import (
 pytestmark = pytest.mark.sandbox
 
 
+def selection_for(path, root):
+    from core.llm.rag import SourceSelection
+    return SourceSelection(str(root), "explicit-test-selection", str(root), path.relative_to(root).as_posix())
+
+
+def test_s2_acquire_raw_identity_normalization_and_invalid_syntax(tmp_path):
+    import hashlib
+
+    from core.llm.rag import acquire_source
+    path = tmp_path / "broken.py"
+    raw = b"\xef\xbb\xbfimport absent\r\ndef broken(:\r\n    pass\r\n"
+    path.write_bytes(raw)
+    fact = acquire_source(selection_for(path, tmp_path))
+    assert fact.state is SourceState.CONSULTED and not fact.transmissions
+    assert fact.target.ownership is c.ArtifactOwnership.UNKNOWN
+    assert fact.content.revision.raw_hash == hashlib.sha256(raw).hexdigest()
+    assert fact.content.revision.total_bytes == len(raw)
+    assert fact.content.fragments[0].text == "import absent\ndef broken(:\n    pass\n"
+    assert fact.content.transformations == ("utf8_bom_removed", "line_endings_normalized")
+    analysis = analyze_relationships(fact)
+    assert any("python_syntax_unknown" in s for s in analysis.limitations)
+
+
+@pytest.mark.parametrize("relative", ["../escape.py", "/escape.py"])
+def test_s2_acquisition_scope_escape_before_open(tmp_path, monkeypatch, relative):
+    from core.llm.rag import EvidenceError, SourceSelection, acquire_source
+    reads = []
+    monkeypatch.setattr(Path, "open", lambda *a, **k: reads.append(a) or pytest.fail("unauthorized read"))
+    with pytest.raises(EvidenceError):
+        acquire_source(SourceSelection(str(tmp_path), "explicit", str(tmp_path), relative))
+    assert not reads
+
+
+@pytest.mark.parametrize("raw, code", [
+    (b"x" * 512001, "source_size_limit"), (b"\xff", "unavailable"),
+    (b"x\x00y", "binary_or_control"), (b"password = not-a-real-secret", "unavailable"),
+], ids=["over-byte-cap", "invalid-utf8", "binary", "sensitive"])
+def test_s2_acquisition_rejects_without_substitute(tmp_path, raw, code):
+    from core.llm.rag import EvidenceError, acquire_source
+    path = tmp_path / "bad.py"
+    path.write_bytes(raw)
+    with pytest.raises(EvidenceError, match=code):
+        acquire_source(selection_for(path, tmp_path))
+
+
+def test_s2_saved_notebook_cells_not_live_state_or_outputs(tmp_path):
+    from core.llm.rag import EvidenceError, acquire_source, collect
+    path = tmp_path / "saved.ipynb"
+    path.write_text(json.dumps(dict(nbformat=4, nbformat_minor=5,
+        metadata={"language_info": {"name": "python"}}, cells=[
+            dict(id="intro", cell_type="markdown", source=["Saved explanation"]),
+            dict(id="code", cell_type="code", source=["import unknown_module\n"],
+                 outputs=[{"text": "HISTORICAL OUTPUT NOT CONSULTED"}], execution_count=10)])), encoding="utf-8")
+    selection = selection_for(path, tmp_path)
+    fact = acquire_source(selection)
+    assert fact.target.kind is c.ArtifactKind.NOTEBOOK
+    assert [f.cell_id for f in fact.content.fragments] == ["intro", "code"]
+    assert [f.cell_index for f in fact.content.fragments] == [0, 1]
+    assert "HISTORICAL OUTPUT" not in "".join(f.text for f in fact.content.fragments)
+    assert fact.content.omissions == ("notebook_outputs_attachments_and_metadata_omitted",)
+    assert analyze_relationships(fact).relationships[0].scope is RelationshipScope.UNKNOWN
+    # This is a bounded Sources adapter, not an expansion of RAG formats.
+    with pytest.raises(EvidenceError, match="unsupported_extraction_format"):
+        collect((selection,))
+
+
+@pytest.mark.parametrize("body", ["{}", '{"nbformat":4,"cells":[]}',
+    '{"nbformat":4,"cells":[{"cell_type":"code","source":10}]}',
+    '{"nbformat":4,"metadata":{"api_key":"synthetic"},"cells":[]}'])
+def test_s2_invalid_or_sensitive_notebook_fails(tmp_path, body):
+    from core.llm.rag import EvidenceError, acquire_source
+    path = tmp_path / "bad.ipynb"
+    path.write_text(body, encoding="utf-8")
+    with pytest.raises(EvidenceError, match="invalid_or_empty_saved_notebook"):
+        acquire_source(selection_for(path, tmp_path))
+
+
+def test_s2_declaration_authority_and_generated_header_without_upstream_read(tmp_path, monkeypatch):
+    from core.llm.rag import acquire_source
+    declaration = tmp_path / "source.modelspec"
+    declaration.write_text("invalid readable declaration", encoding="utf-8")
+    generated = tmp_path / "derived.py"
+    generated.write_text('"""Generated LINEAR model module from PyxCybSim model spec v0.1.\n'
+                         'Source spec: source.modelspec\n"""\nraise RuntimeError("never execute")\n', encoding="utf-8")
+    original_open = Path.open
+    reads = []
+    def selected_only(path, *args, **kwargs):
+        reads.append(path)
+        assert path == generated
+        return original_open(path, *args, **kwargs)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", selected_only)
+        fact = acquire_source(selection_for(generated, tmp_path))
+    assert reads == [generated]
+    assert fact.target.ownership is c.ArtifactOwnership.GENERATED
+    assert fact.target.source_handle == "source.modelspec"
+    assert analyze_relationships(fact).relationships[0].scope is RelationshipScope.UNKNOWN
+    fact = acquire_source(selection_for(declaration, tmp_path))
+    assert fact.target.ownership is c.ArtifactOwnership.DECLARATIVE
+    assert "parse_failed" in analyze_relationships(fact).limitations[-1]
+
+
 def target(handle="models.original", kind=c.ArtifactKind.PYTHON, ownership=c.ArtifactOwnership.USER,
            **kwargs):
     return c.ArtifactTarget(handle, kind, ownership, **kwargs)

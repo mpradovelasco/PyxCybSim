@@ -14,8 +14,30 @@ from typing import Any
 from core.llm import scientific_memory as memory
 from core.llm.context import ModelBudget
 from core.llm.contracts import ArtifactOwnership, BudgetPolicy, Intent, Mode
-from core.llm.rag import EmbeddingRecipe
+from core.llm.rag import EmbeddingRecipe, SourceSelection
+from core.llm.source_context import SourceFact
+from core.llm.source_relationships import RelationshipAnalysis
 from core.llm.state import Conversation, StateError
+
+
+@dataclass(frozen=True, slots=True)
+class SourceDiscovery:
+    """Bounded names only; no consultation, permission store or source bodies."""
+
+    project: str
+    candidates: tuple[SourceSelection, ...] = ()
+    limitations: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class SourceObservation:
+    """One explicit read result, retained locally outside LlmQuestionInput."""
+
+    selection: SourceSelection
+    fact: SourceFact | None = None
+    analysis: RelationshipAnalysis | None = None
+    diagnostic: str = ""
+    freshness: str = "Captured now; not rechecked"
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,6 +2,181 @@
 from __future__ import annotations
 
 
+def create_sources_inventory(parent=None):
+    """Ephemeral Sources presentation; signals request existing local workers.
+
+    Checking a candidate never reads it. Suggestions only check another row;
+    consultation needs the separate explicit read action. No request DTO, store,
+    provider route or authorization is created here.
+    """
+    from PySide6.QtCore import Qt, Signal
+    from PySide6.QtWidgets import (
+        QLabel,
+        QLineEdit,
+        QListWidget,
+        QListWidgetItem,
+        QPlainTextEdit,
+        QPushButton,
+        QVBoxLayout,
+        QWidget,
+    )
+
+    class Sources(QWidget):
+        discoveryRequested = Signal()
+        consultationRequested = Signal()
+        currentnessRequested = Signal()
+
+        def __init__(self, parent):
+            super().__init__(parent)
+            self.setObjectName("llm_sources_inventory")
+            self.discovery = None
+            self.observations = ()
+            layout = QVBoxLayout(self)
+            self.info = QLabel()
+            self.info.setWordWrap(True)
+            self.info.setTextFormat(Qt.TextFormat.PlainText)
+            layout.addWidget(self.info)
+            self.filter = QLineEdit()
+            self.filter.setPlaceholderText("Filter discovered source names")
+            self.filter.setAccessibleName("Filter Sources candidates")
+            layout.addWidget(self.filter)
+            self.candidates = QListWidget()
+            self.candidates.setAccessibleName("Sources candidates; Space selects for later consultation")
+            layout.addWidget(self.candidates, 1)
+            actions = QVBoxLayout()
+            self.discover = QPushButton("&Discover project sources")
+            self.consult = QPushButton("&Consult checked saved sources")
+            self.check = QPushButton("&Recheck captured bytes")
+            for button, signal in ((self.discover, self.discoveryRequested),
+                                   (self.consult, self.consultationRequested), (self.check, self.currentnessRequested)):
+                button.setAutoDefault(False)
+                button.clicked.connect(signal.emit)
+                actions.addWidget(button)
+            layout.addLayout(actions)
+            self.details = QPlainTextEdit()
+            self.details.setReadOnly(True)
+            self.details.setAccessibleName("Source state, captured identity, extent, omissions and saved text")
+            layout.addWidget(self.details, 2)
+            self.relations = QListWidget()
+            self.relations.setAccessibleName("Informative static source relationships; completeness unknown")
+            layout.addWidget(self.relations, 1)
+            self.add_suggestion = QPushButton("Select highlighted internal candidate (no read)")
+            self.add_suggestion.setAutoDefault(False)
+            layout.addWidget(self.add_suggestion)
+            self.add_suggestion.clicked.connect(self.select_suggestion)
+            self.candidates.currentRowChanged.connect(self.show_source)
+            self.filter.textChanged.connect(self.filter_names)
+            for a, b in ((self.filter, self.candidates), (self.candidates, self.consult),
+                         (self.consult, self.check), (self.check, self.details),
+                         (self.details, self.relations), (self.relations, self.add_suggestion)):
+                QWidget.setTabOrder(a, b)
+            self.reset()
+
+        def reset(self):
+            self.discovery = None
+            self.observations = ()
+            self.candidates.clear()
+            self.relations.clear()
+            self.details.clear()
+            self.info.setText("Sources: choose a project association, then Discover. No sources acquired. "
+                "Checking names sends and reads nothing. Consult explicitly reads checked saved files "
+                "(all saved notebook cells; outputs omitted). Sources are not included in Preview/Send in S2.")
+
+        def set_discovery(self, discovery):
+            self.reset()
+            self.discovery = discovery
+            self.info.setText("Project: " + discovery.project + "\n" + "\n".join(discovery.limitations)
+                + "\nNo transmission; Sources are not included in Preview/Send in S2.")
+            for candidate in discovery.candidates:
+                item = QListWidgetItem(candidate.logical_path)
+                item.setData(Qt.ItemDataRole.UserRole, candidate)
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Unchecked)
+                self.candidates.addItem(item)
+            self.filter_names()
+
+        def selections(self):
+            return tuple(self.candidates.item(i).data(Qt.ItemDataRole.UserRole)
+                for i in range(self.candidates.count())
+                if self.candidates.item(i).checkState() == Qt.CheckState.Checked)
+
+        def set_observations(self, observations):
+            merged = {o.selection: o for o in self.observations}
+            merged.update((o.selection, o) for o in observations)
+            self.observations = observations = tuple(merged.values())
+            for i in range(self.candidates.count()):
+                item = self.candidates.item(i)
+                selection = item.data(Qt.ItemDataRole.UserRole)
+                observation = next((o for o in observations if o.selection == selection), None)
+                state = ("REFERENCED · not consulted" if observation is None else
+                         "READ FAILED: " + observation.diagnostic if observation.fact is None else
+                         "CONSULTED · " + observation.freshness)
+                item.setText(selection.logical_path + " [" + state + "]")
+            if self.candidates.currentRow() < 0 and observations:
+                for i in range(self.candidates.count()):
+                    if self.candidates.item(i).data(Qt.ItemDataRole.UserRole) == observations[0].selection:
+                        self.candidates.setCurrentRow(i)
+                        break
+            self.show_source()
+
+        def filter_names(self, *_):
+            for i in range(self.candidates.count()):
+                item = self.candidates.item(i)
+                item.setHidden(self.filter.text().casefold() not in item.text().casefold())
+
+        def show_source(self, *_):
+            self.relations.clear()
+            item = self.candidates.currentItem()
+            if item is None:
+                self.details.clear()
+                return
+            selected = item.data(Qt.ItemDataRole.UserRole)
+            observation = next((o for o in self.observations if o.selection == selected), None)
+            if observation is None:
+                self.details.setPlainText(selected.logical_path + "\nREFERENCED candidate: name only; "
+                    "content NOT CONSULTED. No content hash. TRANSMITTED: no.")
+                return
+            if observation.fact is None:
+                self.details.setPlainText(selected.logical_path + "\nAcquisition failed: " + observation.diagnostic
+                    + "\nNo substitute acquired. TRANSMITTED: no.")
+                return
+            fact, analysis = observation.fact, observation.analysis
+            content = fact.content
+            self.details.setPlainText("\n".join((selected.logical_path,
+                "State: " + fact.state.value + "; TRANSMITTED: no",
+                "Kind: " + fact.target.kind.value + "; authority: " + fact.target.ownership.value,
+                "Upstream: " + (fact.target.source_handle or "unknown / not recorded")
+                    + " (not consulted through this relationship; freshness unknown)",
+                "Freshness: " + observation.freshness,
+                f"Raw SHA256: {content.revision.raw_hash}; bytes: {content.revision.byte_length}",
+                "Extraction identity: " + content.identity + "; representation: " + content.representation,
+                "Transformations: " + (", ".join(content.transformations) or "none"),
+                "Omissions: " + (", ".join(content.omissions) or "none"),
+                "Limitations: " + "; ".join((*fact.limitations, *content.limitations, *analysis.limitations)),
+                *(f"\nConsulted extent: cell={f.cell_index}, id={f.cell_id}, kind={f.cell_kind}, "
+                  f"characters={f.start}:{f.end}, text SHA256={f.content_hash}\n{f.text}" for f in content.fragments))))
+            for relation in analysis.relationships:
+                row = QListWidgetItem(f"{relation.scope.value.upper()}: {relation.reference} · {relation.kind}")
+                row.setToolTip(relation.evidence + "\n" + "; ".join(relation.limitations))
+                row.setData(Qt.ItemDataRole.UserRole,
+                    relation.candidates[0].handle if relation.scope.value == "internal" else None)
+                self.relations.addItem(row)
+
+        def select_suggestion(self):
+            row = self.relations.currentItem()
+            handle = None if row is None else row.data(Qt.ItemDataRole.UserRole)
+            for i in range(self.candidates.count()):
+                item = self.candidates.item(i)
+                if item.data(Qt.ItemDataRole.UserRole).logical_path == handle:
+                    item.setCheckState(Qt.CheckState.Checked)
+                    self.filter.clear()
+                    self.candidates.setCurrentRow(i)
+                    self.candidates.setFocus()
+                    break
+
+    return Sources(parent)
+
+
 def create_context_summary(parent=None, *, reference=None):
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QLabel, QSizePolicy, QToolButton, QVBoxLayout

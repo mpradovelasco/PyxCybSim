@@ -117,6 +117,16 @@ def create_llm_assist_widget(
                                                 current_artifact=current_artifact)
     widget.execution.tabs.addTab(preview, "Offline plan")
     widget.execution.diagnostics_menu.addAction("Offline prompt plan", lambda: widget.execution.navigate(6))
+    from .assistant_context import create_sources_inventory
+    execution = widget.execution
+    execution.sources_page = create_sources_inventory(execution)
+    execution.tabs.addTab(execution.sources_page, "Sources")
+    execution.more_menu.addAction("Sources…", lambda: execution.navigate(7))
+    execution.sources_page.discoveryRequested.connect(execution.discover_project_sources)
+    execution.sources_page.consultationRequested.connect(execution.consult_project_sources)
+    execution.sources_page.currentnessRequested.connect(execution.check_project_sources)
+    execution._local_buttons.extend((execution.sources_page.discover, execution.sources_page.consult,
+                                    execution.sources_page.check, execution.sources_page.add_suggestion))
     preview.setPlaceholderText("Static offline plan; not the current authorized provider request.")
     layout.addWidget(widget.execution, 1)
     return widget
@@ -1523,13 +1533,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def page_changed(self, index):
             titles = ("Conversation", "Assistant settings", "Review / Audit", "Local state management",
-                      "Conversation history", "Context for this request", "Offline prompt plan")
+                      "Conversation history", "Context for this request", "Offline prompt plan", "Sources")
             descriptions = ("", "Settings affect this request. Scientific source permissions are separate from diagnostics.",
                 "Exact preview is current preparation; Last result belongs to its recorded request, profile and route.",
                 "Expert tools: export/import reference settings or review an exact local deletion scope.",
                 "One active conversation. New conversation replaces it; only explicitly saved conversations can be reopened.",
                 "Selected locally is not authorized for transmission. Opening this page sends nothing.",
-                "Static planning bundle, not the current provider payload or execution authorization.")
+                "Static planning bundle, not the current provider payload or execution authorization.",
+                "Explicit saved source consultation. Informative relations can be incomplete. No Preview/Send integration in S2.")
             self.page_title.setText(titles[index])
             self.page_title.setAccessibleName(titles[index])
             self.page_description.setText(descriptions[index])
@@ -1872,6 +1883,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if not confirmed and not self.confirm_replace():
                 return
             self.invalidate()
+            if hasattr(self, "sources_page"):
+                self.sources_page.reset()
             for card in self._session_cards:
                 self.session_layout.removeWidget(card)
                 card.deleteLater()
@@ -2867,6 +2880,29 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if paths:
                 self.sources.setPlainText("\n".join(paths))
 
+        def discover_project_sources(self):
+            adapter = self.backend()
+            self.run_local(lambda token: adapter.discover_sources(), self.sources_page.set_discovery)
+
+        def consult_project_sources(self):
+            page = self.sources_page
+            selections = page.selections()
+            if page.discovery is None or not selections:
+                page.details.setPlainText("Discover and explicitly check saved sources before consulting.")
+                return
+            adapter = self.backend()
+            discovery, retained = page.discovery, page.observations
+            self.run_local(lambda token: adapter.consult_sources(discovery, selections, retained=retained), page.set_observations)
+
+        def check_project_sources(self):
+            page = self.sources_page
+            if page.discovery is None or not page.observations:
+                page.details.setPlainText("No captured sources to recheck.")
+                return
+            adapter = self.backend()
+            discovery, observations = page.discovery, page.observations
+            self.run_local(lambda token: adapter.check_sources_current(discovery, observations), page.set_observations)
+
         def run_local(self, operation, delivery, *, history=False):
             if not self.local_action_allowed():
                 return
@@ -2944,6 +2980,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.refresh_attachment_rejections()
 
         def scope_changed(self):
+            if hasattr(self, "sources_page"):
+                self.sources_page.reset()
             self.project_edit.setText(self.project.text())
             self.project_label.setText(Path(self.project.text()).name if self.project.text().strip() else "No project")
             self._history_selection = ()

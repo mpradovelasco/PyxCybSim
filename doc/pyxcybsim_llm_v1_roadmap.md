@@ -15357,3 +15357,62 @@ Stop after a coherent validated local commit: independent review pending,
 only by this explicit dated authority. S3/S4/Preview-Send integration, providers,
 C3 producers, OA-1/FS-1, L7 and Book Phase 10 remain outside scope. C3 remains
 **OPEN / UNIMPLEMENTED / NOT WAIVED**; no LLM Code Readiness is declared.
+
+### 37.2 S2 explicit acquisition/UI — implementation closure, 2026-10-29
+
+**S2 — PASS / IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING.**
+S1 publication gate was verified through Git and GitHub at
+d7c436744bae4fa00163662ced82307aa1d42330, normal fast-forward from S0 with
+the approved implementation and two additive documentary records. The exact
+three accepted S1 files were unchanged by that acceptance successor. Local
+main was fast-forwarded; S0/S1 branches were retained. GitHub reported the
+authorized administrative rule bypass; no force push or protection change.
+
+S2 starts from that verified main on codex/rdx3-source-context-s2. The
+[S2 validation record](validation/rdx3_s2_explicit_sources_acquisition.md)
+records interfaces, exact file scope, preserved contracts, limits, commands,
+exit codes, original failed iterations and final evidence. Saved source
+selection uses the existing bounded reader/selection concepts and S1 facts;
+the existing local worker and Workbench DTO/widgets present a transient Sources
+inventory. Discovery and suggested candidates never read unselected bodies.
+Consultation and explicit currentness checks remain separate from transmission.
+Deselected consultation facts are retained within the existing aggregate cap.
+Sources does not enter LlmQuestionInput, attachments or shared Preview/Send.
+
+Canonical focal source/GUI tests passed; the final combined focal regression
+includes all 56 source/GUI cases and finishes **402 PASS / exit 0**, with no
+skips/warnings and unchanged native QSettings snapshots. Ruff for all eight
+affected Python files passed, exit 0. Documentation lifecycle and Git diff /
+object integrity checks complete the local closure; exact operational logs are
+retained under notes/agent-runs/2026-10-29/. No general suite or real scientific /
+provider runtime campaign was needed or claimed. The additional existing GUI
+test edit updates the exact menu expectation and extends its navigation case
+to Sources; it changes no shared security or scientific policy.
+
+This is implementation evidence, not independent review or author acceptance.
+**S2 PUBLICATION NOT AUTHORIZED.** Next gate: independent review of the exact
+local S2 commit, then explicit author acceptance/promotion authority. Do not
+start S3/S4 or publish on the strength of this implementation verdict.
+C3 remains **OPEN / UNIMPLEMENTED / NOT WAIVED**. No C3 producers, old OA-1/FS-1,
+LLM Code Readiness, L7 or Book Phase 10. **STOP after the local S2 commit.**
+
+Ready-to-use next review prompt (read-only; requires a new explicit invocation):
+
+```text
+Review RDX3 S2 only, without edits, commits, publication or S3 implementation.
+Use the exact local commit on codex/rdx3-source-context-s2 whose parent is
+d7c436744bae4fa00163662ced82307aa1d42330. Read AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+doc/design/rdx3_traceable_scientific_source_context.md,
+doc/pyxcybsim_llm_v1_roadmap.md §37, and
+doc/validation/rdx3_s2_explicit_sources_acquisition.md. Inspect its exact diff,
+all eight implementation/test files and the two canonical documentary changes.
+Audit explicit acquisition/scope/link/byte-budget boundaries, truthful source
+states/authority/identities, additional selection, UNKNOWN/syntax handling,
+Qt ownership/focus/reset and absence of provider/transmission/scientific writes.
+Recheck the recorded saved-file evidence; use the recorded canonical focal
+commands in om_env with isolated Qt storage if fresh validation is needed.
+Report findings with exact paths/lines and a bounded S2 review verdict.
+Keep C3 OPEN / UNIMPLEMENTED / NOT WAIVED and all S3/S4/publication gates closed.
+Stop after the independent review report; no automatic next phase.
+```

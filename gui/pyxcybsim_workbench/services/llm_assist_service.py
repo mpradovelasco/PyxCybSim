@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import stat
+import sys
 from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
@@ -36,7 +38,18 @@ from core.llm.prompts import (
     validate_prompt_compatibility,
 )
 from core.llm.providers.base import effective_capabilities
-from core.llm.rag import EvidenceError, PreparedEmbedding, SourceSelection, collect, retrieve
+from core.llm.rag import (
+    MAX_CHUNKS,
+    MAX_COLLECTION_BYTES,
+    MAX_SOURCE_BYTES,
+    EvidenceError,
+    PreparedEmbedding,
+    SourceSelection,
+    acquire_source,
+    collect,
+    retrieve,
+)
+from core.llm.source_relationships import ReferenceBinding, RelationshipScope, analyze_relationships
 from core.llm.state import StateLocations, StateStore, eligible_completed_pairs
 from core.llm.workflows import PreparedWorkflow, WorkflowOutcome, WorkflowService, check_workflow
 
@@ -57,7 +70,10 @@ from ..viewmodels.llm_assist import (
     LlmPromptLayer,
     LlmProviderPlanStatus,
     LlmQuestionInput,
+    SourceDiscovery,
+    SourceObservation,
 )
+from .artifact_registry import IGNORED_DIR_NAMES, SOURCE_RELEVANT_ROOTS
 from .source_status import SourceStatus, classify_source_status
 
 SYSTEM_PROMPT = PRODUCT_POLICY
@@ -439,6 +455,173 @@ class WorkbenchAssistance:
     def project(self):
         location = self.service.state.locations.project
         return None if location is None else location.parent.parent
+
+    def _sources_path(self, selection):
+        """Names/metadata only; same project and visible Workbench source roots.
+
+        Sources narrows the existing explicit-file surface: hidden paths and
+        links are not admitted implicitly. This grants neither ownership nor
+        transmission and does not change shared attachment/RAG policy.
+        """
+        if self.project is None:
+            raise EvidenceError("explicit_project_required_for_sources")
+        root = self.project.resolve(strict=True)
+        relative = Path(selection.logical_path)
+        if (selection.project != str(root) or selection.root != str(root)
+                or selection.collection != "workbench-sources" or relative.is_absolute()
+                or relative.drive or not relative.parts or ".." in relative.parts
+                or relative.parts[0] not in SOURCE_RELEVANT_ROOTS
+                or any(p.startswith(".") or ":" in p or p.lower() in IGNORED_DIR_NAMES
+                       or p.lower().endswith(".egg-info") for p in relative.parts)):
+            raise EvidenceError("source_outside_visible_project_scope")
+        cursor = root
+        for part in relative.parts:
+            cursor /= part
+            if cursor.is_symlink() or cursor.is_junction():
+                raise EvidenceError("source_link_requires_explicit_resolved_selection")
+        if not cursor.resolve(strict=False).is_relative_to(root):
+            raise EvidenceError("source_scope_escape_or_not_file")
+        return cursor
+
+    def discover_sources(self):
+        """Bounded traversal, no classification that could read candidate bodies."""
+        if self.project is None:
+            raise EvidenceError("explicit_project_required_for_sources")
+        root = self.project.resolve(strict=True)
+        if not root.is_dir():
+            raise EvidenceError("source_project_unavailable")
+        candidates, notes = [], [
+            "names_only_not_consulted_no_transmission",
+            "scope=Workbench source roots: " + ", ".join(sorted(SOURCE_RELEVANT_ROOTS)),
+            f"traversal_limit={MAX_CHUNKS} entries; max_depth=8; incomplete_discovery_possible",
+            f"read_limits={MAX_SOURCE_BYTES} bytes/file; {MAX_COLLECTION_BYTES} bytes/selection",
+            "formats=.py,.modelspec,.experimentspec,.ipynb (saved cells; outputs omitted)",
+            "hidden_excluded_and_linked_paths_not_traversed; hardlinks_follow_existing_file_policy",
+        ]
+        pending = [(root / name, 1) for name in sorted(SOURCE_RELEVANT_ROOTS, reverse=True)]
+        visited = 0
+        while pending and visited < MAX_CHUNKS:
+            directory, depth = pending.pop()
+            selection = SourceSelection(str(root), "workbench-sources", str(root),
+                                        directory.relative_to(root).as_posix())
+            try:
+                self._sources_path(selection)
+                if not directory.is_dir():
+                    continue
+                with os.scandir(directory) as entries:
+                    for entry in entries:
+                        visited += 1
+                        if visited > MAX_CHUNKS:
+                            notes.append("traversal_entry_limit_reached")
+                            break
+                        relative = Path(entry.path).relative_to(root).as_posix()
+                        selected = replace(selection, logical_path=relative)
+                        try:
+                            path = self._sources_path(selected)
+                            if entry.is_dir(follow_symlinks=False):
+                                if depth < 8:
+                                    pending.append((path, depth + 1))
+                                else:
+                                    notes.append("traversal_depth_limit_reached")
+                            elif (entry.is_file(follow_symlinks=False) and path.suffix.lower()
+                                  in {".py", ".modelspec", ".experimentspec", ".ipynb"}):
+                                candidates.append(selected)
+                        except (OSError, ValueError, RuntimeError):
+                            notes.append("excluded_or_unavailable_entry")
+            except (OSError, ValueError, RuntimeError):
+                notes.append("excluded_or_unavailable_directory")
+        if pending:
+            notes.append("traversal_entry_limit_reached")
+        return SourceDiscovery(str(root), tuple(sorted(candidates, key=lambda s: s.logical_path)),
+                               tuple(dict.fromkeys(notes)))
+
+    def consult_sources(self, discovery, selections, *, retained=()):
+        """An explicit local read request for exactly the checked candidates.
+
+        No recursion or request preparation. The discovery list is not a grant:
+        each chosen path is rechecked against scope, OS permissions and limits.
+        Rejected selections are retained individually, without substitution.
+        """
+        if not isinstance(discovery, SourceDiscovery) or type(selections) is not tuple:
+            raise EvidenceError("explicit_discovery_and_selection_required")
+        selected_set = set(selections)
+        total = sum(o.fact.content.revision.byte_length for o in retained
+                    if o.fact is not None and o.selection not in selected_set)
+        results = []
+        bindings = []
+        modules = {}
+        for candidate in discovery.candidates:
+            if Path(candidate.logical_path).suffix.lower() == ".py":
+                parts = list(Path(candidate.logical_path).with_suffix("").parts)
+                if parts[-1] == "__init__":
+                    parts.pop()
+                name = ".".join(parts)
+                if name and all(p.isidentifier() for p in parts):
+                    modules.setdefault(name, []).append(c.ArtifactTarget(candidate.logical_path,
+                        c.ArtifactKind.PYTHON, c.ArtifactOwnership.UNKNOWN))
+        for name, targets in modules.items():
+            bindings.append(ReferenceBinding(name,
+                RelationshipScope.INTERNAL if len(targets) == 1 else RelationshipScope.UNKNOWN,
+                "bounded project filename candidate; no runtime resolution or content read", tuple(targets)))
+        for selection in dict.fromkeys(selections):
+            try:
+                if (selection not in discovery.candidates or self.project is None
+                        or discovery.project != str(self.project.resolve(strict=True))):
+                    raise EvidenceError("source_not_discovered_or_not_selected_in_current_project")
+                path = self._sources_path(selection)
+                # Check the collection cap before opening the next selected body.
+                size = path.stat().st_size
+                if size > MAX_SOURCE_BYTES:
+                    raise EvidenceError("source_size_limit")
+                if total + size > MAX_COLLECTION_BYTES:
+                    raise EvidenceError("source_collection_size_limit")
+                total += size  # Failed/invalid selected reads also consume this pass's byte budget.
+                fact = acquire_source(selection)
+                total += fact.content.revision.byte_length - size
+                if total > MAX_COLLECTION_BYTES:
+                    raise EvidenceError("source_collection_size_limit")
+                package_parts = Path(selection.logical_path).parent.parts
+                package = ".".join(package_parts) if all(p.isidentifier() for p in package_parts) else None
+                analysis = analyze_relationships(fact, package=package or None)
+                observed = {r.reference for r in analysis.relationships}
+                # Do not copy the whole discovered index into every capture.
+                source_bindings = [b for b in bindings if b.reference in observed]
+                if fact.target.source_handle is not None:
+                    upstream = next((s for s in discovery.candidates
+                                     if s.logical_path == fact.target.source_handle), None)
+                    if upstream is not None:
+                        kind = {".modelspec": c.ArtifactKind.MODELSPEC,
+                                ".experimentspec": c.ArtifactKind.EXPERIMENTSPEC}.get(Path(upstream.logical_path).suffix)
+                        if kind is not None:
+                            source_bindings = [b for b in source_bindings if b.reference != upstream.logical_path]
+                            source_bindings.append(ReferenceBinding(upstream.logical_path, RelationshipScope.INTERNAL,
+                                "selected header reference matches discovered name; upstream not read",
+                                (c.ArtifactTarget(upstream.logical_path, kind, c.ArtifactOwnership.DECLARATIVE),)))
+                external = {r.reference for r in analysis.relationships
+                    if r.kind == "import" and r.scope is RelationshipScope.UNKNOWN
+                    and r.reference not in {b.reference for b in source_bindings}
+                    and r.reference.split(".")[0] in sys.stdlib_module_names}
+                if external:
+                    source_bindings.extend(ReferenceBinding(name, RelationshipScope.EXTERNAL,
+                        "interpreter stdlib-name hint only; not imported, located or runtime-resolved")
+                        for name in sorted(external))
+                if source_bindings:
+                    analysis = analyze_relationships(fact, bindings=tuple(source_bindings), package=package or None)
+                results.append(SourceObservation(selection, fact, analysis))
+            except EvidenceError as exc:
+                results.append(SourceObservation(selection, diagnostic=str(exc)))
+            except (OSError, ValueError, RuntimeError):
+                results.append(SourceObservation(selection, diagnostic="source_missing_denied_invalid_or_sensitive"))
+        return tuple(results)
+
+    def check_sources_current(self, discovery, observations):
+        """Explicitly re-read retained selections; stat equality is insufficient."""
+        current = self.consult_sources(discovery, tuple(o.selection for o in observations))
+        return tuple(replace(old, freshness=(
+            "UNAVAILABLE: " + new.diagnostic if new.fact is None else
+            "CURRENT at explicit check" if old.fact is not None and old.fact.content == new.fact.content else
+            "STALE: captured bytes changed; select and consult again"))
+            for old, new in zip(observations, current, strict=True))
 
     def attachment(self, path, *, start=0, end=None, approved_resolved=None, budget_policy=None):
         """Snapshot one explicitly selected inert file; ranges are character offsets."""

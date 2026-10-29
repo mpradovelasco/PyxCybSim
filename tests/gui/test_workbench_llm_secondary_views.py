@@ -361,7 +361,7 @@ def test_history_project_changes_refresh_policy_and_partition(qt, tmp_path):  # 
 
 @pytest.mark.parametrize("index,title", [(1, "Assistant settings"), (2, "Review / Audit"),
     (3, "Local state management"), (4, "Conversation history"),
-    (5, "Context for this request"), (6, "Offline prompt plan")])
+    (5, "Context for this request"), (6, "Offline prompt plan"), (7, "Sources")])
 def test_secondary_page_and_back_preserve_draft(qt, tmp_path, index, title):  # noqa: F811
     adapter, calls = setup(tmp_path)
     panel = widget(adapter)
@@ -387,7 +387,7 @@ def test_menu_diagnostics_and_audit_subviews(qt, tmp_path):  # noqa: F811
     panel = widget(adapter)
     ui = panel.execution
     assert [a.text() for a in ui.more_menu.actions()] == [
-        "History", "Settings / workflows", "Context", "Review / Audit", "Diagnostic tools"]
+        "History", "Settings / workflows", "Context", "Review / Audit", "Diagnostic tools", "Sources…"]
     for action, title in zip(ui.diagnostics_menu.actions(), ["Local state management", "Offline prompt plan"], strict=True):
         action.trigger()
         assert ui.page_title.text() == title

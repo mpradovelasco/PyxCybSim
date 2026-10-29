@@ -11,6 +11,7 @@ import json
 import math
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
@@ -143,8 +144,13 @@ def _sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def _read(selection, *, source_context=False):
+def _read(selection, *, source_context=False, remaining_bytes=None, on_read=None):
     try:
+        if remaining_bytes is not None:
+            if type(remaining_bytes) is not int or remaining_bytes < 0:
+                raise EvidenceError("invalid_source_read_budget")
+            if remaining_bytes == 0:
+                raise EvidenceError("source_collection_size_limit")
         if not selection.project.strip() or not selection.collection.strip():
             raise EvidenceError("explicit_project_collection_required")
         root, relative = Path(selection.root), Path(selection.logical_path)
@@ -172,10 +178,23 @@ def _read(selection, *, source_context=False):
                 and not (source_context and suffix == ".ipynb")
                 and (suffix not in {".txt", ".json", ".csv", ".tsv"} or not selection.approved_document)):
             raise EvidenceError("unsupported_extraction_format_no_pdf_ocr")
-        with path.open("rb") as stream:
-            raw = stream.read(MAX_SOURCE_BYTES + 1)
-        if len(raw) > MAX_SOURCE_BYTES:
-            raise EvidenceError("source_size_limit")
+        limit = min(MAX_SOURCE_BYTES + 1, remaining_bytes) if remaining_bytes is not None else MAX_SOURCE_BYTES + 1
+        raw = bytearray()
+        # Raw I/O prevents BufferedReader prefetch beyond the remaining budget.
+        # Charge every returned block before decoding/validation or another read.
+        with path.open("rb", buffering=0) as stream:
+            while len(raw) < limit:
+                block = stream.read(limit - len(raw))
+                if not block:
+                    break  # Actual EOF observed within the physical allowance.
+                if on_read is not None:
+                    on_read(len(block))
+                raw.extend(block)
+            else:
+                # No spare byte to verify EOF: never acquire a partial prefix or
+                # perform an extra probe outside the allowance, even at exact fit.
+                raise EvidenceError("source_size_limit" if limit > MAX_SOURCE_BYTES else "source_collection_size_limit")
+        raw = bytes(raw)
         text = raw.decode("utf-8-sig")
         if any(ord(ch) < 32 and ch not in "\r\n\t" for ch in text):
             raise EvidenceError("binary_or_control_content_unsupported")
@@ -200,7 +219,8 @@ def _read(selection, *, source_context=False):
         raise EvidenceError("source_unavailable_invalid_or_sensitive") from None
 
 
-def acquire_source(selection: SourceSelection):
+def acquire_source(selection: SourceSelection, *, remaining_bytes: int | None = None,
+                   on_read: Callable[[int], None] | None = None):
     """Consult one explicitly selected saved scientific source, without RAG.
 
     SourceSelection is the existing caller's explicit read request, not a stored
@@ -208,6 +228,9 @@ def acquire_source(selection: SourceSelection):
     caps are shared with evidence ingestion. Saved notebooks are already a
     Workbench selected-artifact format; this adapter extracts saved cells only.
     No chunker, embedding, cache, provider, import or code execution is involved.
+    remaining_bytes is the caller's existing aggregate allowance. on_read
+    accounts actual raw bytes even when decoding/notebook validation later fails.
+    Exhausting the allowance before observing EOF rejects the capture.
     """
     from .source_context import (
         CapturedRevision,
@@ -224,7 +247,8 @@ def acquire_source(selection: SourceSelection):
     if Path(selection.logical_path).suffix.lower() not in {
             ".py", ".modelspec", ".experimentspec", ".ipynb"}:
         raise EvidenceError("unsupported_scientific_source_format")
-    identity, text, size = _read(selection, source_context=True)
+    identity, text, size = _read(selection, source_context=True,
+                                 remaining_bytes=remaining_bytes, on_read=on_read)
     revision = CapturedRevision(identity.raw_hash, size, total_bytes=size)
     kind = {".py": c.ArtifactKind.PYTHON, ".modelspec": c.ArtifactKind.MODELSPEC,
             ".experimentspec": c.ArtifactKind.EXPERIMENTSPEC, ".ipynb": c.ArtifactKind.NOTEBOOK}[identity.format]
@@ -249,10 +273,20 @@ def acquire_source(selection: SourceSelection):
         try:
             saved = json.loads(text)
             reject_secrets(saved)
+            if not isinstance(saved, dict):
+                raise ValueError
             cells = saved["cells"]
             if saved["nbformat"] != 4 or not isinstance(cells, list):
                 raise ValueError
-            language = saved.get("metadata", {}).get("language_info", {}).get("name")
+            metadata = saved.get("metadata", {})
+            if not isinstance(metadata, dict):
+                raise ValueError
+            language_info = metadata.get("language_info", {})
+            if not isinstance(language_info, dict):
+                raise ValueError
+            language = language_info.get("name")
+            if language is not None and not isinstance(language, str):
+                raise ValueError
             fragments = []
             for index, cell in enumerate(cells):
                 cell_kind = cell["cell_type"]

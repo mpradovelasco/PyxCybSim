@@ -159,3 +159,104 @@ No new book candidate or transient canonical handoff is introduced.
 Next step: independent review of the exact local S2 commit and this evidence;
 then an explicit author decision on acceptance and promotion. S2 publication
 and S3 implementation require separate authority. **STOP after local S2 commit.**
+
+## S2-R1 — focused remediation, 2026-10-29
+
+**S2-R1 — REMEDIATED / VALIDATED / INDEPENDENT FOCAL REVIEW PENDING.**
+The author reports **S2 REVIEW FAIL — TWO FINDINGS** on original S2
+`50373eda4668573f4767e8ae2dcd4c813c7f20de`: a BLOCKER in aggregate physical
+read accounting and a MINOR in malformed notebook metadata handling. The
+architecture, scientific contracts and consultation/transmission separation
+were considered conformant. This additive record retains the original 402 PASS
+as historical evidence of that original commit; it does not erase the FAIL or
+claim that the independent focal review has occurred.
+
+Classification/layer: focused implementation remediation in the shared bounded
+reader and Workbench acquisition adapter. Only rag.py, llm_assist_service.py,
+the two existing source-context test files and this necessary validation
+addendum change. The addendum records the conservative acquisition boundary and
+corrective evidence; no roadmap, S0/S1 contract, widget or generated artifact is
+changed. Inspected sources: AGENTS/Copilot/operational instructions, S0 contract,
+this prior S2 record, the four changed Python files, shared RAG reader/collector
+and the focused context/assistance/Workbench tests. Saved source remains the
+authority; no scientific or runtime output is produced.
+
+The existing aggregate counter now receives actual byte counts directly from
+`_read` through `acquire_source`, before content validation. `stat()` is only
+an availability check, never a byte reservation. The reader receives the exact
+remaining allowance and uses unbuffered raw I/O, so Python buffering cannot
+prefetch beyond it. Each read requests at most the smaller of the remaining
+allowance and the existing per-file detection bound. Short reads continue until
+actual EOF or that bound; every consumed block is charged, including bytes
+preceding invalid encoding/content/notebook validation or an I/O exception.
+Retained captures reduce the same counter's initial available capacity. No new
+quota store/system, authorization or limit is introduced.
+
+Exact evidence boundary: for aggregate remanent R, at most R bytes are consumed.
+If R is exhausted without an observed EOF, acquisition returns
+`source_collection_size_limit`, even if the file might end at exactly R bytes.
+It performs no additional EOF probe, creates no CONSULTED prefix, and opens no
+subsequent source once the aggregate is exhausted. With one spare byte of
+allowance, a complete file can be verified and accepted without consuming that
+spare byte at EOF. Per-file accepted content remains at most 512,000 bytes;
+its existing 512,001-byte oversize detection bound is always inside the
+aggregate allowance. The old aggregate fixture now leaves four bytes spare
+instead of relying on unverified exact-fit acceptance.
+
+Notebook top-level/metadata/language_info objects are explicitly type checked;
+a supplied language name must be a string or absent/null. Invalid structures
+produce only `EvidenceError("invalid_or_empty_saved_notebook")`, not internal
+AttributeError details. An invalid notebook gets an individual failure and
+does not abort other valid selections while budget remains. Valid saved-cell,
+identity, omission and no-kernel behavior is preserved.
+
+Fresh native Windows validation uses the same om_env interpreter/import origin,
+canonical wrappers, Qt offscreen and private settings. Exact commands:
+
+```powershell
+# Reproduce new cases against original production bytes (expected failure):
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_source_context.py tests/gui/test_workbench_source_context.py --timeout 120 --maxfail 0 -- -k r1 -p no:cacheprovider
+# Corrected focal acquisition/GUI validation:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_source_context.py tests/gui/test_workbench_source_context.py --timeout 120 --maxfail 0 -- -p no:cacheprovider
+# Final affected combined regression; includes all 75 source/GUI cases:
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_source_context.py tests/test_llm_rag.py tests/test_llm_context.py tests/test_llm_assistance.py tests/gui/test_workbench_source_context.py tests/gui/test_workbench_llm_execution.py --timeout 240 --maxfail 0 -- -p no:cacheprovider
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx3_s2_r1_ruff --hard-timeout 120 -- python -m ruff check core/llm/rag.py gui/pyxcybsim_workbench/services/llm_assist_service.py tests/test_llm_source_context.py tests/gui/test_workbench_source_context.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label rdx3_s2_r1_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+git diff 50373eda --check
+git diff --cached --check
+git fsck --no-reflogs
+```
+
+Logs under `notes/agent-runs/2026-10-29/`:
+
+| Evidence | Result / exit | Log |
+|---|---|---|
+| Original production, new regression cases | 16 FAIL / 1 PASS / 1 | pytest_sandbox_tests_test_llm_source_context.py_tests_gui_test_workbench_source_context.py_213042.log |
+| Corrected focal run before two final boundary cases | 73 PASS / 0 | pytest_sandbox_tests_test_llm_source_context.py_tests_gui_test_workbench_source_context.py_213157.log |
+| Final combined affected regression | 324 PASS / 0, no skips/warnings | pytest_sandbox_tests_test_llm_source_context.py_tests_test_llm_rag.py_tests_test_llm_context.py_tests_test_llm_213344.log |
+| Final Ruff | PASS / 0 | rdx3_s2_r1_ruff_213412.log |
+| Documentation lifecycle | PASS / 0 | rdx3_s2_r1_lifecycle_213542.log |
+
+Deterministic instrumented raw streams measured original overreads of
+2,000,001 bytes (readable growth) and 2,000,006 (invalid growth). Corrected
+growth cases consume exactly 2,000,000, reject the unverified capture and never
+open the next source. Regressions also cover short reads, partial I/O failure,
+invalid bytes consuming capacity, exhausted/retained allowances, exact-fit
+conservative rejection, verified-within-budget acceptance, per-file boundary,
+invalid metadata/language_info and mixed batches. Native QSettings snapshots
+are unchanged. The intermediate `_213121` run had 72 PASS / 1 diagnostic
+mismatch after stat reservation removal; retaining availability-only stat
+preserved the existing missing-source diagnostic. This was corrected without
+changing authorization or reading extra content. The first restricted Conda
+launch failed before Python and succeeded unchanged under managed escalation.
+
+Lifecycle, diff/whitespace and Git integrity checks complete the local closure;
+their monitored/raw command evidence remains in the same agent-run directory.
+No full general suite, network/provider, simulation, kernel or external-runtime
+campaign is run. Units, time, solver, ZOH/state jumps, observables,
+datasets/exports, metrics, source authority, paths/link policy, identity and
+currentness remain preserved. No shared authorization/cache/profile/Preview-Send
+change, S3 or C3 implementation. C3 remains **OPEN / UNIMPLEMENTED / NOT WAIVED**.
+The original S2 commit is retained as parent; create a new local S2-R1 commit,
+then **STOP**. Publication/promotion is not authorized; independent focal review
+remains pending.

@@ -1,6 +1,8 @@
 """S2 bounded explicit reads and native Qt presentation; synthetic/offline only."""
 from __future__ import annotations
 
+import io
+import json
 import os
 import socket
 import subprocess
@@ -38,6 +40,129 @@ def write_source(adapter, relative="core/main.py", body="import core.extra\nimpo
 
 def selected(discovery, path):
     return next(s for s in discovery.candidates if s.logical_path == path)
+
+
+def probe_source_reads(monkeypatch, payloads, *, chunk_size=None, fail_after=None):
+    """Deterministic raw I/O: count returned bytes, including rejected content."""
+    original_open = Path.open
+    probe = {"bytes": 0, "opens": [], "reads": [], "buffering": []}
+
+    class Stream(io.BytesIO):
+        def read(self, size=-1):
+            assert size >= 0, "unbounded source read"
+            if fail_after is not None and self.tell() >= fail_after:
+                raise OSError("synthetic private I/O detail")
+            block = super().read(size if chunk_size is None else min(size, chunk_size))
+            probe["bytes"] += len(block)
+            probe["reads"].append((size, len(block), probe["bytes"]))
+            return block
+
+    def open_source(path, mode="r", *args, **kwargs):
+        if path in payloads and mode == "rb":
+            probe["opens"].append(path)
+            probe["buffering"].append(kwargs.get("buffering"))
+            return Stream(payloads[path])
+        return original_open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", open_source)
+    return probe
+
+
+@pytest.mark.parametrize("invalid", [False, True], ids=["readable-growth", "invalid-growth"])
+def test_r1_growth_never_consumes_more_than_real_collection_budget(tmp_path, monkeypatch, invalid):
+    adapter = adapter_for(tmp_path)
+    payloads = {}
+    for name in ("a", "b", "c"):
+        path = write_source(adapter, f"core/{name}.py", "#" + "x" * 499999)
+        payloads[path] = path.read_bytes()
+    growing = write_source(adapter, "core/d.py", "#")
+    following = write_source(adapter, "core/e.py", "#next")
+    discovery = adapter.discover_sources()
+    assert growing.stat().st_size == 1
+    # The opened stream grows after metadata inspection; stat remains stale.
+    payloads[growing] = (b"\x00" if invalid else b"#") + b"x" * 500000
+    payloads[following] = b"#next"
+    probe = probe_source_reads(monkeypatch, payloads)
+    observations = adapter.consult_sources(discovery, discovery.candidates)
+    assert probe["bytes"] == 2_000_000
+    assert following not in probe["opens"]
+    assert sum(o.fact is not None for o in observations) == 3
+    assert observations[-2].diagnostic == observations[-1].diagnostic == "source_collection_size_limit"
+    assert set(probe["buffering"]) == {0}
+
+
+@pytest.mark.parametrize("sizes,cap,accepted", [
+    ((8, 8, 7), 24, 3),  # EOF verified with one byte of remaining capacity.
+    ((8, 8, 8, 1), 24, 2),  # Exact exhaustion: do not probe beyond the cap.
+    ((8, 8, 9, 1), 24, 2),
+    ((1,), 0, 0),
+])
+def test_r1_aggregate_boundaries_measure_consumed_bytes(tmp_path, monkeypatch, sizes, cap, accepted):
+    import gui.pyxcybsim_workbench.services.llm_assist_service as module
+    adapter = adapter_for(tmp_path)
+    payloads = {write_source(adapter, f"core/s{i}.py", "#" * size): b"#" * size
+                for i, size in enumerate(sizes)}
+    discovery = adapter.discover_sources()
+    monkeypatch.setattr(module, "MAX_COLLECTION_BYTES", cap)
+    probe = probe_source_reads(monkeypatch, payloads, chunk_size=3)
+    observations = adapter.consult_sources(discovery, discovery.candidates)
+    assert probe["bytes"] == min(sum(sizes), cap)
+    assert all(total <= cap for _, _, total in probe["reads"])
+    assert sum(o.fact is not None for o in observations) == accepted
+    if sum(sizes) >= cap:
+        assert observations[-1].fact is None
+        assert observations[-1].diagnostic == "source_collection_size_limit"
+    if cap == 0:
+        assert not probe["opens"]
+
+
+def test_r1_invalid_bytes_and_partial_io_failure_remain_charged(tmp_path, monkeypatch):
+    import gui.pyxcybsim_workbench.services.llm_assist_service as module
+    adapter = adapter_for(tmp_path)
+    paths = [write_source(adapter, f"core/{name}.py", "#") for name in ("a", "b", "c", "d")]
+    discovery = adapter.discover_sources()
+    monkeypatch.setattr(module, "MAX_COLLECTION_BYTES", 24)
+    probe = probe_source_reads(monkeypatch, dict(zip(paths, (b"\x00" * 10, b"#" * 10, b"#" * 5, b"#"), strict=True)))
+    observations = adapter.consult_sources(discovery, discovery.candidates)
+    assert observations[0].diagnostic == "binary_or_control_content_unsupported"
+    assert observations[1].fact is not None
+    assert observations[2].fact is None and observations[3].fact is None
+    assert probe["bytes"] == 24 and paths[-1] not in probe["opens"]
+    # A short raw read followed by an I/O exception must also be charged.
+    probe = probe_source_reads(monkeypatch, {p: b"#" * 20 for p in paths}, chunk_size=7, fail_after=7)
+    observations = adapter.consult_sources(discovery, discovery.candidates)
+    assert probe["bytes"] == 24
+    assert all(o.fact is None for o in observations)
+    assert observations[-1].diagnostic == "source_collection_size_limit"
+
+
+def test_r1_retained_capture_reduces_physical_read_allowance(tmp_path, monkeypatch):
+    import gui.pyxcybsim_workbench.services.llm_assist_service as module
+    adapter = adapter_for(tmp_path)
+    first = write_source(adapter, "core/a.py", "#" * 10)
+    growing = write_source(adapter, "core/b.py", "#")
+    following = write_source(adapter, "core/c.py", "#")
+    discovery = adapter.discover_sources()
+    monkeypatch.setattr(module, "MAX_COLLECTION_BYTES", 24)
+    retained = adapter.consult_sources(discovery, (selected(discovery, "core/a.py"),))
+    probe = probe_source_reads(monkeypatch, {growing: b"#" * 20, following: b"#"})
+    observations = adapter.consult_sources(discovery, discovery.candidates[1:], retained=retained)
+    assert probe["bytes"] == 14 and first not in probe["opens"] and following not in probe["opens"]
+    assert all(o.fact is None and o.diagnostic == "source_collection_size_limit" for o in observations)
+
+
+@pytest.mark.parametrize("metadata", [None, [], {"language_info": None}])
+def test_r1_invalid_notebook_does_not_abort_mixed_batch(tmp_path, monkeypatch, metadata):
+    adapter = adapter_for(tmp_path)
+    notebook = write_source(adapter, "core/a.ipynb", json.dumps(dict(nbformat=4, metadata=metadata,
+        cells=[dict(id="saved", cell_type="code", source="x = 1")])))
+    valid = write_source(adapter, "core/b.py", "#valid")
+    discovery = adapter.discover_sources()
+    probe = probe_source_reads(monkeypatch, {p: p.read_bytes() for p in (notebook, valid)})
+    bad, good = adapter.consult_sources(discovery, discovery.candidates)
+    assert bad.fact is None and bad.diagnostic == "invalid_or_empty_saved_notebook"
+    assert good.fact is not None and good.fact.state is SourceState.CONSULTED
+    assert probe["bytes"] == notebook.stat().st_size + valid.stat().st_size
 
 
 def test_discovery_and_suggestions_do_not_read_unselected_sources(tmp_path, monkeypatch):
@@ -182,7 +307,8 @@ def test_currentness_is_raw_bytes_not_filename_size_or_timestamp(tmp_path):
 def test_discovery_bounds_and_collection_limit_before_next_read(tmp_path, monkeypatch, readable):
     adapter = adapter_for(tmp_path)
     for name in ("a", "b", "c", "d", "e"):
-        write_source(adapter, f"core/{name}.py", ("#" if readable else "\x00") + "x" * 499998 + "\n")
+        # Four files leave four bytes available for conservative EOF verification.
+        write_source(adapter, f"core/{name}.py", ("#" if readable else "\x00") + "x" * 499997 + "\n")
     discovery = adapter.discover_sources()
     observations = adapter.consult_sources(discovery, discovery.candidates)
     assert sum(o.fact is not None for o in observations) == (4 if readable else 0)

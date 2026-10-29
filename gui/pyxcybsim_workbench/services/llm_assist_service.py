@@ -547,6 +547,11 @@ class WorkbenchAssistance:
         selected_set = set(selections)
         total = sum(o.fact.content.revision.byte_length for o in retained
                     if o.fact is not None and o.selection not in selected_set)
+
+        def account_read(size):
+            nonlocal total
+            total += size
+
         results = []
         bindings = []
         modules = {}
@@ -568,18 +573,11 @@ class WorkbenchAssistance:
                 if (selection not in discovery.candidates or self.project is None
                         or discovery.project != str(self.project.resolve(strict=True))):
                     raise EvidenceError("source_not_discovered_or_not_selected_in_current_project")
-                path = self._sources_path(selection)
-                # Check the collection cap before opening the next selected body.
-                size = path.stat().st_size
-                if size > MAX_SOURCE_BYTES:
-                    raise EvidenceError("source_size_limit")
-                if total + size > MAX_COLLECTION_BYTES:
+                self._sources_path(selection).stat()  # Availability only; never a byte reservation.
+                if total >= MAX_COLLECTION_BYTES:
                     raise EvidenceError("source_collection_size_limit")
-                total += size  # Failed/invalid selected reads also consume this pass's byte budget.
-                fact = acquire_source(selection)
-                total += fact.content.revision.byte_length - size
-                if total > MAX_COLLECTION_BYTES:
-                    raise EvidenceError("source_collection_size_limit")
+                fact = acquire_source(selection, remaining_bytes=MAX_COLLECTION_BYTES - total,
+                                      on_read=account_read)
                 package_parts = Path(selection.logical_path).parent.parts
                 package = ".".join(package_parts) if all(p.isidentifier() for p in package_parts) else None
                 analysis = analyze_relationships(fact, package=package or None)

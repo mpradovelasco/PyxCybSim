@@ -112,6 +112,33 @@ def test_s2_invalid_or_sensitive_notebook_fails(tmp_path, body):
         acquire_source(selection_for(path, tmp_path))
 
 
+@pytest.mark.parametrize("metadata", [None, [], 1, {"language_info": None},
+    {"language_info": []}, {"language_info": True}, {"language_info": {"name": []}}],
+    ids=["null", "list", "scalar", "language-null", "language-list", "language-scalar", "name-list"])
+def test_r1_invalid_notebook_metadata_has_safe_evidence_error(tmp_path, metadata):
+    from core.llm.rag import EvidenceError, acquire_source
+    path = tmp_path / "invalid-metadata.ipynb"
+    path.write_text(json.dumps(dict(nbformat=4, metadata=metadata,
+        cells=[dict(id="saved", cell_type="code", source="x = 1")])), encoding="utf-8")
+    with pytest.raises(EvidenceError, match="^invalid_or_empty_saved_notebook$"):
+        acquire_source(selection_for(path, tmp_path))
+
+
+def test_r1_maximum_file_requires_eof_within_aggregate_allowance(tmp_path):
+    from core.llm.rag import MAX_SOURCE_BYTES, EvidenceError, acquire_source
+    path = tmp_path / "maximum.py"
+    path.write_bytes(b"#" * MAX_SOURCE_BYTES)
+    consumed = []
+    fact = acquire_source(selection_for(path, tmp_path), remaining_bytes=MAX_SOURCE_BYTES + 1,
+                          on_read=consumed.append)
+    assert fact.content.revision.byte_length == sum(consumed) == MAX_SOURCE_BYTES
+    consumed.clear()
+    with pytest.raises(EvidenceError, match="^source_collection_size_limit$"):
+        acquire_source(selection_for(path, tmp_path), remaining_bytes=MAX_SOURCE_BYTES,
+                       on_read=consumed.append)
+    assert sum(consumed) == MAX_SOURCE_BYTES  # No additional byte consumed to prove EOF.
+
+
 def test_s2_declaration_authority_and_generated_header_without_upstream_read(tmp_path, monkeypatch):
     from core.llm.rag import acquire_source
     declaration = tmp_path / "source.modelspec"

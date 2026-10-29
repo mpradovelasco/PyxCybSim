@@ -15329,3 +15329,31 @@ of S0, including this acceptance record, with normal fast-forward promotion to
 main from 6c54ab5b9c7c1f65c9cb171cf2666a858e73ba4f. This acceptance grants no
 S1 implementation or C3 governance/producer approval, closes no C3 obligation
 and declares no LLM Code Readiness. Historical review dispositions are unchanged.
+
+### 37.1 S1 acceptance, direct publication and bounded S2 authority — 2026-10-29
+
+**S1 — PASS / COMPLETE / AUTHOR APPROVED.** Accepted implementation:
+838ff6de46642ecda696295df45def45c9ae04de, parent S0
+57cd43b096bef3bca3e8793226b3958e8fd1e99b; exactly three added files:
+core/llm/source_context.py, core/llm/source_relationships.py and
+tests/test_llm_source_context.py. Author-reported independent verdict:
+**S1 REVIEW PASS**, no material defects and no S1-R1 required.
+Accepted-byte evidence remains 28 focal / 226 combined PASS plus Ruff,
+lifecycle and diff checks; no repeated functional campaign is required for
+this documentary acceptance successor.
+
+The author authorizes normal direct fast-forward publication of the exact S1
+acceptance successor to main only while origin/main remains exactly the S0 SHA
+above. Owner/administrator bypass of the PR requirement is authorized; force
+push, rebase/squash conflict resolution and protection changes are excluded.
+Verify published SHA, ancestry, exact files and checkout cleanliness, then
+fast-forward local main while preserving S0/S1 branches.
+
+Only after that verified gate, implement **S2: explicit Sources acquisition/UI**
+on codex/rdx3-source-context-s2 from the new main, using the contract's bounded
+RAG/service/viewmodel/widget interfaces and focused synthetic/offline tests.
+Stop after a coherent validated local commit: independent review pending,
+**S2 PUBLICATION NOT AUTHORIZED**. Earlier pending phase gates are superseded
+only by this explicit dated authority. S3/S4/Preview-Send integration, providers,
+C3 producers, OA-1/FS-1, L7 and Book Phase 10 remain outside scope. C3 remains
+**OPEN / UNIMPLEMENTED / NOT WAIVED**; no LLM Code Readiness is declared.

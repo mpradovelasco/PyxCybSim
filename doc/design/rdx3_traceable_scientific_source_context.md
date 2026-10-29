@@ -233,3 +233,32 @@ relations. Do not import old RDX3/OA1/FS1, scan installed distributions, acquire
 unselected files, call providers or change scientific/security contracts.
 Validate through canonical focal wrappers/private import origin, then stop for
 review with diff, exact source/evidence hashes and command exit codes.
+
+## S1 author acceptance and publication authority — 2026-10-29
+
+**S1 — PASS / COMPLETE / AUTHOR APPROVED.** The author explicitly accepted
+commit 838ff6de46642ecda696295df45def45c9ae04de, whose sole parent is approved
+S0 57cd43b096bef3bca3e8793226b3958e8fd1e99b. Its exact accepted file set adds
+core/llm/source_context.py, core/llm/source_relationships.py and
+tests/test_llm_source_context.py. Independent review: **S1 REVIEW PASS**,
+without material defects; S1-R1 is not required. This records the author's
+reported independent review; it does not create a new review campaign.
+
+Reuse the accepted-byte evidence: 28 focal and 226 combined PASS, Ruff,
+lifecycle and diff checks. This additive documentary successor changes none of
+those three files and requires only integrity, diff and lifecycle checks.
+The author authorizes a normal direct fast-forward push of this acceptance
+successor to main from exactly 57cd43b096bef3bca3e8793226b3958e8fd1e99b,
+using owner/administrator privileges without a PR, force push or protection
+change. A changed remote or integrity discrepancy stops publication.
+
+After publication is verified through Git and GitHub and local main is advanced
+by fast-forward, **S2 IMPLEMENTATION IS AUTHORIZED** on
+codex/rdx3-source-context-s2 from that main. Its scope is explicit bounded
+acquisition and Sources UI under this contract; no shared security/consent or
+scientific policy changes. Stop after a validated local S2 commit pending
+independent review. **S2 PUBLICATION IS NOT AUTHORIZED.** This dated decision
+supersedes earlier pending S1/S2 gates only within its explicit scope.
+S3/S4, providers/automatic sending, C3 producers, old OA-1/FS-1, L7 and Book
+Phase 10 are excluded. C3 remains **OPEN / UNIMPLEMENTED / NOT WAIVED**;
+no LLM Code Readiness is declared.

@@ -166,8 +166,12 @@ nor redefine global scientific/code-readiness gates.
 
 Common read-only context: this contract, roadmap, AGENTS/Copilot/operational
 instructions, shared contracts/client/authorization/cache and existing relevant
-tests. Use a private editable environment and canonical tools. Each phase stops
-for review; no subsequent phase starts automatically.
+tests. Use the explicitly authorized checkout/environment and canonical tools,
+with verified import origin; no new checkout or Conda environment is implicit.
+Each phase requires bounded implementation, focal and combined validation,
+a local commit, technical review and explicit author approval before publication
+and fast-forward promotion to main. Complete that cycle before starting the next
+phase; do not accumulate unpublished phases. No subsequent phase starts automatically.
 
 | Phase | Objective and rationale | Smallest proposed editable set | Validation and acceptance | Risk/mitigation and exclusions |
 |---|---|---|---|---|
@@ -181,8 +185,10 @@ Planned commands (paths marked proposed exist only after their authorized phase)
 - S2: canonical run_tests.py --scope sandbox --paths tests/test_llm_source_context.py tests/gui/test_workbench_source_context.py
 - S3: canonical run_tests.py --scope sandbox --paths tests/test_llm_context.py tests/test_llm_assistance.py tests/test_llm_message_transport.py tests/test_llm_history_codec.py tests/test_llm_source_context.py
 - S4: canonical run_tests.py --scope sandbox --maxfail 0; current canonical Qt/private-settings and runtime provenance procedures apply.
-Invoke from the new checkout through conda run --no-capture-output --prefix
-the new private environment. Run env_check/import-origin first; respect watchdogs.
+Invoke from the authorized repository root through
+conda run --no-capture-output -n om_env python tools/agent/<tool>.py.
+Verify import origin first; run env_check when required by the canonical
+validation policy and respect watchdogs. Environment changes require separate authority.
 
 ## Functional test matrix for review
 

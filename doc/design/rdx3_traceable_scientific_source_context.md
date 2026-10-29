@@ -1,6 +1,9 @@
 # RDX3-SOURCE-CONTEXT-REBASE — Traceable Scientific Source Context
 
-Date: 2026-10-29. S0: documentary contract registered for author review.
+Date: 2026-10-29. S0: PASS / COMPLETE / AUTHOR APPROVED.
+The author accepted the focal PASS WITH MINOR FINDINGS review and its two
+verified documentary corrections at 9950f46f6662470dba85dca8668f56956bff3ac3,
+and explicitly authorized S0 branch publication and fast-forward promotion to main.
 The author's normative direction below is approved; S1–S4 implementation,
 the proposed decomposition and their publication remain separately gated.
 Base: published RDX-1/RDX-2 commit
@@ -216,8 +219,9 @@ validation policy and respect watchdogs. Environment changes require separate au
 
 ## Review handoff
 
-First action: author reviews this S0 contract, exact KEEP/MODIFY/REMOVE set,
-S1 decomposition and C3 separation proposal. S1 remains NOT AUTHORIZED.
+S0 documentary acceptance is recorded above. Author approval of the exact S1
+schema/file set and the separate C3 governance decision remain pending.
+S1 remains NOT AUTHORIZED.
 Future executor: .github/prompts/action-execute-roadmap-phases.prompt.md;
 ROADMAP_EXECUTION_MODE = stop_after_each_phase. No automatic S1–S4 continuation.
 

@@ -15275,7 +15275,7 @@ material. No staging, commit, push, publication or subsequent phase.
 
 ## 37. RDX3-SOURCE-CONTEXT-REBASE — Traceable Scientific Source Context
 
-2026-10-29. **S0 DOCUMENTARY CONTRACT REGISTERED / AUTHOR REVIEW PENDING.
+2026-10-29. **S0 PASS / COMPLETE / AUTHOR APPROVED.
 S1–S4 IMPLEMENTATION NOT AUTHORIZED.**
 
 RDX-1/RDX-2 was published by the author's explicit authority at
@@ -15308,8 +15308,9 @@ Current-file identity is not historical run/result/dataset/metric attestation.
 This documentary local successor preserves shared context/authorization/client/
 cache and declarative/generated authority. It implements no Sources functionality
 and does not authorize simulations, providers, C3 producers, old RDX-3, UX3, L7,
-LLM Code Readiness or Book Phase10. No S0 branch publication is authorized.
-Review S0 and approve S1 separately; stop after this documentary/inventory closeout.
+LLM Code Readiness or Book Phase10. S0 branch publication and fast-forward
+promotion to main are explicitly authorized below. Approve S1 separately;
+stop after verifying S0 publication.
 
 S0 focal technical review (2026-10-29): **PASS WITH MINOR FINDINGS** on the
 initial text. Two documentary corrections clarify use of the authorized
@@ -15320,3 +15321,11 @@ local commit, technical review, explicit author approval, then publication and
 fast-forward promotion to main before starting the next phase. Do not accumulate
 unpublished phases. Correction validation is separate from this initial review;
 neither constitutes author acceptance, S0 publication authority or S1 authorization.
+
+Author acceptance (2026-10-29): **S0 PASS / COMPLETE / AUTHOR APPROVED**.
+The author accepted the review and both verified documentary corrections at
+9950f46f6662470dba85dca8668f56956bff3ac3 and explicitly authorized publication
+of S0, including this acceptance record, with normal fast-forward promotion to
+main from 6c54ab5b9c7c1f65c9cb171cf2666a858e73ba4f. This acceptance grants no
+S1 implementation or C3 governance/producer approval, closes no C3 obligation
+and declares no LLM Code Readiness. Historical review dispositions are unchanged.

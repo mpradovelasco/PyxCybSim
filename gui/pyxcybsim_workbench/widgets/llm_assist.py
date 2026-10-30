@@ -1541,7 +1541,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "One active conversation. New conversation replaces it; only explicitly saved conversations can be reopened.",
                 "Selected locally is not authorized for transmission. Opening this page sends nothing.",
                 "Static planning bundle, not the current provider payload or execution authorization.",
-                "Explicit saved source consultation. Informative relations can be incomplete. No Preview/Send integration in S2.")
+                "Explicit saved source consultation. Informative relations can be incomplete. Checked consulted sources enter Preview; Send requires separate authorization.")
             self.page_title.setText(titles[index])
             self.page_title.setAccessibleName(titles[index])
             self.page_description.setText(descriptions[index])

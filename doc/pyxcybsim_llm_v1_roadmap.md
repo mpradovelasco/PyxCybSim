@@ -15539,3 +15539,82 @@ This dated decision supersedes earlier pending S3 review/acceptance/publication
 gates only. S4 is not to be executed. C3 / RDX3-RESULT-PROVENANCE-01 remains
 **OPEN / UNIMPLEMENTED / NOT WAIVED**. No LLM Code Readiness is declared.
 **STOP after verified S3 publication.**
+
+### 37.6 S4 integrated qualification and author-smoke preparation — 2026-10-30
+
+**S4 — IMPLEMENTED / QUALIFIED / INDEPENDENT REVIEW PENDING / AUTHOR SMOKE
+PENDING. PUBLICATION NOT AUTHORIZED.** The author's subsequent
+explicit S4-only instruction supersedes the earlier S4 implementation gate,
+without authorizing publication or any further workstream. GitHub main and
+fetched origin/main are `adcf373fcaffea81b4f3cdd03f3d364ca18aa9c2`, containing
+original S3 `57786e26cefdf724fd136e2523db32a7a748c25a`, S3-R1
+`a5d1663d7f952aabc988ffc048fe0188aa576ce4` and their author acceptance.
+Clean local main matched; `codex/rdx3-source-context-s4` starts from that exact
+published base in the same checkout and om_env. Earlier branches remain.
+
+The [S4 qualification report](validation/rdx3_s4_integrated_qualification.md)
+maps S0 requirements to actual saved-file evidence and preserves all historical
+findings/limits. Scope is 12 new qualification cases, a synthetic fake-provider
+launcher for the real main window, an opt-in S4 kernel-execution test limit,
+one obsolete Sources help-text correction and evidence/documentary reconciliation.
+Shared scientific, acquisition,
+authorization, transport, cache and security contracts are unchanged.
+
+Baseline source/GUI regression: 135 PASS. New S4 focal: 12 PASS. Native Windows:
+5 PASS, private QSettings unchanged. Actual agent-operated native inspection
+confirmed main-window entry, Sources selection/consultation/UNKNOWN, exact
+Preview and declining consent without dispatch. Final complete sandbox selection:
+**5471 PASS / 4 SKIP / 35 deselected / 25 warnings / exit 0**, QSettings unchanged.
+Three SKIPs explicitly exclude real-kernel tests under S4's prohibition; one is
+the unconfigured real-provider module. Warning classes are 22 third-party parser
+deprecations and three historical sweep return-value warnings. No Sources case
+is waived. Ruff, import provenance and object integrity pass. The report retains
+the premature first interruption, incidental synthetic kernel executions before
+the complete guard, and a second campaign's isolated fixture/storage error
+(all twelve variants and the final complete campaign subsequently PASS, exact
+underlying OS cause still UNKNOWN). No global failure or skipped runtime is
+rewritten as a PASS, closed historical defect or scientific acceptance.
+
+The [author smoke protocol](validation/rdx3_s4_author_smoke.md) launches the real
+Workbench in the principal environment with synthetic sources/private state
+and a fake provider only. It covers exact Preview/Send/Audit, authority,
+modification/unavailability, explicit related selection and duplicate-channel
+refusal. **AUTHOR SMOKE PENDING**, to be executed after independent S4 review.
+No human usability or real-provider acceptance is claimed.
+
+Next boundary is independent read-only review of the exact local S4 commit,
+then author smoke and a separate acceptance/publication decision. C3 /
+RDX3-RESULT-PROVENANCE-01 remains **OPEN / UNIMPLEMENTED / NOT WAIVED**.
+P0-REV-01 and other retained findings keep their existing dispositions.
+No C3, old OA-1/FS-1, UX3, L7, LLM Code Readiness or Book Phase 10.
+**STOP after the validated local S4 commit and evidence delivery.**
+
+Ready-to-use next review prompt (requires a separate explicit invocation):
+
+```text
+TASK_MODE: READ_ONLY_INDEPENDENT_REVIEW
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+Review RDX3 S4 only; no edits, commits, publication, author smoke or further phase.
+Repository: C:\DesarrolloyDatos\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim.
+Resolve/report the exact local codex/rdx3-source-context-s4 tip and its parent
+adcf373fcaffea81b4f3cdd03f3d364ca18aa9c2. Read AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+doc/design/rdx3_traceable_scientific_source_context.md,
+doc/pyxcybsim_llm_v1_roadmap.md §37, S2/S3 validation reports,
+doc/validation/rdx3_s4_integrated_qualification.md and
+doc/validation/rdx3_s4_author_smoke.md. Inspect the full seven-file base-to-S4 diff.
+Audit S0 matrix coverage versus actual completed logs, all non-PASS dispositions,
+source/Preview/MessagePlan/fake-payload identity, authorization/currentness/cache,
+overlap/Audit regressions, no implicit read/send/execution, and Qt/private-state
+isolation. Check the synthetic launcher uses the actual main window, injected
+fake provider and existing shared path; no real network or scientific runtime.
+Assess whether author-smoke actions are available in the actual UI and whether
+the report distinguishes static, fake-first, offscreen/native and human evidence.
+Use existing om_env with verified import origin and canonical focal wrappers
+if fresh execution is needed; do not infer human/remote acceptance from tests.
+Report precise findings and S4 REVIEW PASS/FAIL, with residual limits and SHA.
+Keep C3 OPEN / UNIMPLEMENTED / NOT WAIVED and publication/author smoke pending.
+Do not execute C3, L7, UX3, Book Phase 10 or historical OA-1/FS-1 work.
+STOP after the review report; author smoke requires the next explicit invocation.
+```

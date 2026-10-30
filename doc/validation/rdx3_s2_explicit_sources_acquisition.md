@@ -260,3 +260,27 @@ change, S3 or C3 implementation. C3 remains **OPEN / UNIMPLEMENTED / NOT WAIVED*
 The original S2 commit is retained as parent; create a new local S2-R1 commit,
 then **STOP**. Publication/promotion is not authorized; independent focal review
 remains pending.
+
+## S2 author acceptance and direct publication authority — 2026-10-30
+
+**S2 — PASS / COMPLETE / AUTHOR APPROVED**, including S2-R1. Original S2
+50373eda4668573f4767e8ae2dcd4c813c7f20de was implemented and validated;
+its first independent review remains **S2 REVIEW FAIL — TWO FINDINGS**:
+aggregate physical-read budget (BLOCKER) and invalid notebook metadata (MINOR).
+Corrections at 2414bd46275c1586914aa67de67cfd6516ba893a bound actual reads,
+charge rejected content and safely reject invalid metadata per source.
+The author reports the subsequent **S2-R1 REVIEW PASS**, with independent
+19 PASS + 15 PASS + deterministic probes PASS; implementer evidence is 324 PASS.
+These independent results are registered from the author's explicit decision,
+not represented as a new validation run by this publication executor.
+
+The author expressly accepts both commits and authorizes a normal direct
+fast-forward push of this documentary acceptance successor to main, only from
+published S1 d7c436744bae4fa00163662ced82307aa1d42330. Administrative bypass
+of the PR requirement is authorized; force push, protection changes and history
+replacement are excluded. Only this report and roadmap §37 receive additive
+acceptance text; accepted production/test bytes remain unchanged. Earlier FAILs,
+limitations and evidence are preserved. This dated decision supersedes earlier
+pending review/acceptance/publication gates for S2 only. Stop after verifying
+publication and fast-forwarding local main; preserve S0/S1/S2 branches.
+S3 is not authorized for execution. C3 remains **OPEN / UNIMPLEMENTED / NOT WAIVED**.

@@ -15416,3 +15416,26 @@ Report findings with exact paths/lines and a bounded S2 review verdict.
 Keep C3 OPEN / UNIMPLEMENTED / NOT WAIVED and all S3/S4/publication gates closed.
 Stop after the independent review report; no automatic next phase.
 ```
+
+### 37.3 S2 author acceptance and direct promotion authority — 2026-10-30
+
+**S2 — PASS / COMPLETE / AUTHOR APPROVED**, including S2-R1. Original S2
+50373eda4668573f4767e8ae2dcd4c813c7f20de was implemented and validated.
+Its initial independent **FAIL** for aggregate physical reads (BLOCKER) and
+notebook metadata (MINOR) is retained. S2-R1
+2414bd46275c1586914aa67de67cfd6516ba893a corrects both; the subsequent
+author-reported independent verdict is **S2-R1 REVIEW PASS**. Evidence:
+implementer 324 PASS; independent R1 19 PASS + 15 PASS + deterministic probes PASS.
+See the additive acceptance in the [S2 report](validation/rdx3_s2_explicit_sources_acquisition.md).
+This records the author's accepted evidence, without replaying functional tests.
+
+The author expressly authorizes normal direct fast-forward publication of the
+exact documentary acceptance successor to main from S1
+d7c436744bae4fa00163662ced82307aa1d42330. Administrative bypass of the PR
+requirement is allowed; no force push, protection changes or history replacement.
+A changed remote baseline stops publication. Verify remote SHA/content/ancestry,
+fast-forward local main and retain S0/S1/S2 branches. Accepted implementation
+bytes and original commits remain unchanged. This dated decision supersedes
+prior pending S2 review/acceptance/publication gates only; historical FAILs remain.
+C3 is **OPEN / UNIMPLEMENTED / NOT WAIVED**. Do not execute S3 or further cleanup;
+**STOP after verified S2 promotion**. No scientific or readiness claim is added.

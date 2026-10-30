@@ -39,6 +39,7 @@ from core.llm.prompts import (
 )
 from core.llm.providers.base import effective_capabilities
 from core.llm.rag import (
+    EXTRACTOR,
     MAX_CHUNKS,
     MAX_COLLECTION_BYTES,
     MAX_SOURCE_BYTES,
@@ -712,8 +713,8 @@ class WorkbenchAssistance:
     def explicit_context(self, inputs):
         """Target/text, history by conversation/turn/range, then path/range attachments.
 
-        Identical selections collapse; overlapping ranges or duplicate text from
-        different selections are rejected. RAG evidence keeps its own deduplication.
+        Identical selections collapse; file ranges use source identity, never
+        text equality. RAG evidence keeps its own deduplication.
         """
         result, spans = [], {}
         histories = sorted(set(inputs.history), key=lambda s: (
@@ -756,7 +757,48 @@ class WorkbenchAssistance:
                        f"chars={item.start}:{item.end}/{item.total_chars}; losses={','.join(item.losses) or 'none'}")
             result.append(SuppliedContext(key, item.text, locator, "explicit_attachment",
                 item.start != 0 or item.end != item.total_chars))
-        return (*result, *self.sources_context(inputs))
+        sources = self.sources_context(inputs)
+        self._check_source_channel_overlap(inputs)
+        return (*result, *sources)
+
+    def _check_source_channel_overlap(self, inputs):
+        """Compare existing file identities/extents across explicit channels.
+
+        Sources offsets address extracted text; attachment offsets address raw
+        UTF-8 text. Without a common representation, reject the same file rather
+        than invent a normalization/offset mapping. samefile also covers aliases.
+        This metadata-only check grants no acquisition and keeps no new identity.
+        """
+        diagnostic = "source_context_overlap_or_unverifiable_choose_one"
+        sources = tuple((self._sources_path(o.selection), s)
+                        for o, s in zip(inputs.source_observations, inputs.source_selections, strict=True))
+        try:
+            for index, (path, selected) in enumerate(sources):
+                if (inputs.target_path is not None and inputs.intent is not c.Intent.CREATE
+                        and path.samefile(inputs.target_path)):
+                    raise AssistanceError(diagnostic)  # Target captures the whole saved document.
+                content = selected.fact.content
+                for attachment in inputs.attachments:
+                    if not path.samefile(attachment.resolved_path):
+                        continue
+                    if (content.representation != EXTRACTOR or content.transformations
+                            or content.revision.byte_start != 0
+                            or content.revision.total_bytes != content.revision.byte_length
+                            or content.revision.raw_hash != attachment.raw_hash
+                            or any(f.cell_index is not None for f in selected.fragments)
+                            or any(f.start < attachment.end and attachment.start < f.end
+                                   for f in selected.fragments)):
+                        raise AssistanceError(diagnostic)
+                for other_path, other in sources[:index]:
+                    if path.samefile(other_path) and (
+                            content.identity != other.fact.content.identity
+                            or any(a.cell_index == b.cell_index and (
+                                (a.start, a.end) == (b.start, b.end)
+                                or a.start < b.end and b.start < a.end)
+                                for a in selected.fragments for b in other.fragments)):
+                        raise AssistanceError(diagnostic)
+        except (OSError, ValueError, RuntimeError):
+            raise AssistanceError(diagnostic) from None
 
     @staticmethod
     def _context_range(spans, key, start, end):
@@ -838,7 +880,8 @@ class WorkbenchAssistance:
     def _request(self, inputs, request_id):
         target, context = self._source(inputs)
         context += self.explicit_context(inputs)
-        other_context = tuple(x for x in context if x.role != "selected_source")
+        other_context = tuple(x for x in context if x.handle != "selected_artifact"
+                              and x.role not in {"selected_source", "explicit_attachment"})
         if len({x.text for x in other_context}) != len(other_context):
             raise AssistanceError("duplicate_explicit_context_choose_one")
         budget = selection_budget(inputs.budget_policy, self.service.budget)
@@ -1262,6 +1305,20 @@ def workflow_freshness_text(outcome: WorkflowOutcome, freshness: SourceFreshness
     return "\n".join(lines)
 
 
+def _source_transmission_audit(assistance):
+    """Project existing evidence without source bodies or extra route metadata.
+
+    Fragment identities/hashes and saved extents link to the exact Preview.
+    Formatting neither creates transmission evidence nor persists another copy.
+    """
+    return [dict(source=source, content_identity=e.content_identity, dispatch_id=e.dispatch_id,
+        payload_hash=e.payload_hash, preview_hash=e.preview_hash, authorization_hash=e.authorization_hash,
+        route_hash=c.contract_hash(e.route), outcome=e.outcome,
+        fragments=[dict(identity=f.identity, content_hash=f.content_hash, start=f.start, end=f.end,
+            cell_index=f.cell_index, cell_id=f.cell_id, cell_kind=f.cell_kind, language=f.language)
+                   for f in e.fragments]) for source, e in assistance.source_transmissions]
+
+
 def workflow_sections(outcome):
     """Plain text sections; no provider HTML, links, notebook output rendering or actions."""
     result = outcome.result
@@ -1283,6 +1340,8 @@ def workflow_sections(outcome):
         source_hash=outcome.source_hash, candidate_hash=outcome.candidate_hash,
         preview_hash=result.preview_hash, status=result.status, citations=[asdict(x) for x in result.citations],
         provenance=asdict(result.provenance), usage=asdict(result.usage),
+        source_dispatch=outcome.assistance.source_dispatch,
+        source_transmissions=_source_transmission_audit(outcome.assistance),
         incomplete=None if outcome.assistance.incomplete is None else asdict(outcome.assistance.incomplete),
         usage_semantics="Reported output_tokens includes reasoning_tokens; do not add them. Null usage is unknown.",
         cached=outcome.assistance.cached, diagnostics=(*outcome.assistance.diagnostics, *outcome.diagnostics)),

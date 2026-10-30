@@ -9,6 +9,8 @@ Authority: the author's S3-only bounded implementation instruction, with
 [source contract](../design/rdx3_traceable_scientific_source_context.md) and
 [roadmap §37](../pyxcybsim_llm_v1_roadmap.md#37-rdx3-source-context-rebase--traceable-scientific-source-context)
 remain normative. Earlier phase/publication decisions are historical and unchanged.
+The subsequent original-S3 review and S3-R1 disposition are recorded in the
+final addendum below; the original implementation evidence remains intact.
 
 ## Verified starting gate and inspected scope
 
@@ -244,3 +246,160 @@ L7, LLM Code Readiness or Book Phase 10 was executed or claimed. C3 /
 `RDX3-RESULT-PROVENANCE-01` remains **OPEN / UNIMPLEMENTED / NOT WAIVED**.
 Next gate is independent read-only review of the exact local commit, followed
 by a separate author decision. **STOP after the S3 local commit and report.**
+
+## S3-R1 — focal duplicates and workflow Audit remediation
+
+Date: 2026-10-30. **S3-R1 — REMEDIATED / VALIDATED / INDEPENDENT FOCAL REVIEW PENDING.**
+The author reports **S3 REVIEW PASS WITH MINOR FINDINGS** on original S3
+`57786e26cefdf724fd136e2523db32a7a748c25a`, without material security, consent,
+currentness, Preview/payload or cache defects. This records that reported review;
+it is not a new architectural review campaign or publication authority.
+
+The author's focused remediation authorizes only S3-M1 and S3-M2. Starting
+checks confirmed that exact HEAD on `codex/rdx3-source-context-s3`, clean
+index/tree, and published-base ancestry from
+`d21baf6c559c9369d93ed129ebda380ffc2b258b`. Local `main` and `origin/main`
+still name that expected base. Import provenance confirms the same active
+checkout and existing `Working\Python\om_env`; no checkout/environment was created.
+
+Classification: focused implementation/remediation in the Workbench assistance
+adapter and Audit presentation. Source-of-truth code is the existing service;
+captured revisions/extents and dispatch evidence remain the existing shared DTOs.
+No scientific or generated artifacts are affected. Inspected the canonical
+instructions/S0 contract/S3 report, relevant `source_context`, `rag`, contracts,
+workflow and attachment DTO interfaces, the service's preparation/currentness/
+formatting path, affected tests, Qt fixtures and canonical validation wrappers.
+
+Exactly three files are modified:
+
+- `gui/pyxcybsim_workbench/services/llm_assist_service.py`: M1 overlap checks
+  and M2 projection into the existing workflow provenance section.
+- `tests/gui/test_workbench_source_integration.py`: original reproductions and
+  26 new R1 cases, including offscreen/native visible Audit verification.
+- This report: additive R1 disposition and evidence. The original S3 commit,
+  roadmap and all shared production contracts remain unchanged by R1.
+
+### S3-M1 — REMEDIATED
+
+Both original cases were first reproduced against original production bytes:
+Sources + same-file Explain target, and Sources + same-file attachment. The
+fake provider received **two copies** in each case. Permanent regression tests
+now require preparation rejection with no provider call. They retain the fake
+payload oracle if the defect reappears.
+
+`explicit_context` now checks file identity and selected extent after the existing
+capture/currentness checks. It also executes at the existing source-currentness
+callbacks. It uses the existing scoped SourceSelection paths, resolved attachment
+paths, `Path.samefile` metadata (including hardlink/symlink aliases), captured
+revision/extraction identity and fragment offsets. It adds no identity registry,
+normalizer, selector, permission store or content read. The stable safe diagnostic
+is `source_context_overlap_or_unverifiable_choose_one`; OS details never escape.
+
+The target captures the whole saved document, so same-file Sources always
+conflicts with it. Sources/attachment disjointness is accepted only when the
+existing complete captured revision and unchanged UTF-8 representation prove a
+common character coordinate system. BOM/newline transforms or extracted
+notebook-vs-JSON representations of the same file are rejected conservatively,
+even if their numeric offsets look disjoint. Unknown file identity also fails
+closed. S2/S2-R1 acquisition, scope/link policy and physical caps are unchanged.
+
+Sources aliases with the same captured extraction use saved cell identities and
+half-open extents: overlaps/coincident selections are rejected; demonstrably
+disjoint extents remain admissible. File-backed context is no longer compared
+by text equality in `_request`. Distinct files, distinct saved notebook cells,
+and disjoint same-file fragments with identical text remain valid. The existing
+non-file explicit-text/History duplicate check remains in place.
+
+Tests cover the two original cases, coincident/overlapping/adjacent ranges,
+identical text in distinct files/channels/cells, disjoint identical-text ranges,
+hardlink/symlink and notebook-JSON aliases, disjoint Sources aliases, unavailable
+identity, conservative BOM/CRLF rejection, and exact Preview/fake payload identity.
+
+### S3-M2 — REMEDIATED
+
+An Explain workflow with Sources and a fake provider first demonstrated existing
+internal `source_dispatch`/`source_transmissions` missing from workflow Audit.
+`workflow_sections` now projects those fields in its existing
+`Provenance / diagnostics` section; `format_assistance_outcome(WorkflowOutcome)`
+already delegates to that function and therefore uses exactly the same projection.
+
+The on-demand projection includes logical source, content identity, operation ID,
+payload/Preview/authorization/route hashes, actual operation outcome, fragment
+identity/content hashes and saved cell/character extents. It omits fragment text
+and additional route/credential/trust metadata. Existing provider provenance and
+safe outcome labels remain authoritative. No dispatch, delivery receipt, context
+state or stored evidence is synthesized. Unknown dispatch, pre-dispatch
+cancellation and cache reuse keep their existing labels and empty transmissions.
+Provider-operation evidence still explicitly does not attest full delivery.
+
+Tests compare both formatters with the actual internal evidence and prepared
+route-body hash, verify exact fragment metadata, exclude raw source/vendor
+sentinels, and prohibit storage I/O during formatting. They also cover uncertain
+operation, cancellation, cache hit and a workflow without Sources (same result,
+validation and existing provenance, additive empty transmission projection).
+The GUI case verifies both the displayed result and the expandable Audit section
+on an actual Explain/Sources/fake-provider workflow, offscreen and native Windows.
+
+### R1 saved-file validation and logs
+
+The original **1264 PASS** campaign above remains evidence for S3 original;
+it was not repeated. New-byte regression is limited to the affected paths below.
+All commands run from the repository root using the existing `om_env` and the
+canonical wrappers. As above, the shell resolves `conda` via the installed
+`C:\Users\usuario\anaconda3\Scripts\conda.exe`. No credentials or real provider
+requests are involved. Logs remain under `notes/agent-runs/2026-10-30/`.
+
+```powershell
+# Original reproductions before the production fix: expected exit 1 (3 failures).
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_integration.py --maxfail 0 --timeout 180 -- -k s3r1_original -o cache_dir=notes/agent-runs/2026-10-30/pytest-cache-s3r1
+
+# Same three reproductions after the fix: exit 0, 3 PASS.
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_integration.py --timeout 180 -- -k s3r1_original -o cache_dir=notes/agent-runs/2026-10-30/pytest-cache-s3r1
+
+# New-case iteration: exit 0, 24 PASS before adding two final alias cases.
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_integration.py --timeout 240 -- -k s3r1 -o cache_dir=notes/agent-runs/2026-10-30/pytest-cache-s3r1
+
+# Final affected regression: exit 0, 378 PASS, including all 26 new R1 cases.
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_integration.py tests/test_llm_source_integration.py tests/gui/test_workbench_source_context.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_budgeting.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_memory_ux.py tests/test_llm_workflows.py --timeout 600 -- -o cache_dir=notes/agent-runs/2026-10-30/pytest-cache-s3r1
+
+# Final native Windows Audit test: exit 0, 1 PASS (43 intentionally deselected).
+$env:PYXCYBSIM_S3_QT_PLATFORM='windows'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_source_integration.py --timeout 180 -- -k s3r1_gui -o cache_dir=notes/agent-runs/2026-10-30/pytest-cache-s3r1-native
+
+# Ruff on exactly the changed Python files: final exit 0.
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label s3r1_ruff --hard-timeout 120 -- python -m ruff check gui/pyxcybsim_workbench/services/llm_assist_service.py tests/gui/test_workbench_source_integration.py
+
+# Documentary/whitespace/object closure: each exit 0.
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label s3r1_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label s3r1_diff --hard-timeout 120 -- git diff --cached 57786e26cefdf724fd136e2523db32a7a748c25a --check
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label s3r1_integrity --hard-timeout 120 -- git fsck --full --no-dangling
+```
+
+| Evidence | Result / exit | Log filename |
+|---|---|---|
+| Active interpreter/import origin | PASS / 0 | `s3r1_import_103932.log` |
+| M1/M2 original reproductions | Expected 3 FAIL / 1; production defects, no environment failure | `pytest_sandbox_tests_gui_test_workbench_source_integration.py_104309.log` |
+| Same reproductions after correction | 3 PASS / 0 | `pytest_sandbox_tests_gui_test_workbench_source_integration.py_104425.log` |
+| New-case iteration | 24 PASS / 0 | `pytest_sandbox_tests_gui_test_workbench_source_integration.py_104722.log` |
+| Final affected regression | **378 PASS / 0**, 79.68 s | `pytest_sandbox_tests_gui_test_workbench_source_integration.py_tests_test_llm_source_integration.py_tests_gui_t_104907.log` |
+| Native Windows visible Audit | **1 PASS / 0** | `pytest_sandbox_tests_gui_test_workbench_source_integration.py_104907.log` |
+| Ruff final | PASS / 0 | `s3r1_ruff_104907.log` |
+| Documentation lifecycle | PASS / 0 | `s3r1_lifecycle_105405.log` |
+| Complete R1 staged diff whitespace | PASS / 0 | `s3r1_diff_105408.log` |
+| Git object integrity | PASS / 0 | `s3r1_integrity_105408.log` |
+
+The initial Ruff run `s3r1_ruff_104725.log` exited 1 for one import-formatting
+finding in the new test imports; it was corrected without a behavior change.
+Final functional runs have no skips/warnings. Intentional `-k` deselections are
+not skipped qualification. Native QSettings snapshots are `UNCHANGED` for every
+R1 run; adjacent before/after JSON files preserve that evidence. Final closure
+also checks lifecycle, the full diff against `57786e26`, and Git object integrity.
+
+Residual limitation is intentional: no new offset normalization/mapping is
+implemented, so disjointness across incompatible representations is conservatively
+refused. There is no stronger remote delivery evidence than original S3 supplies.
+Client, cache, transport, consent/authorization, scientific producers, parsers and
+generators are unchanged. S4 and C3 are not implemented; C3 remains **OPEN /
+UNIMPLEMENTED / NOT WAIVED**. Next gate is an independent focal R1 review of the
+new local successor commit. **Publication/promotion is not authorized. STOP after
+the local S3-R1 commit and its final ancestry/cleanliness verification.**

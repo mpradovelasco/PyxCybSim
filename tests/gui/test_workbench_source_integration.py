@@ -1,4 +1,5 @@
 """S3 Workbench Sources -> shared Preview/consent/Send, synthetic files only."""
+import hashlib
 import json
 import os
 from dataclasses import replace
@@ -11,9 +12,13 @@ from core.llm import contracts as c
 from core.llm.assistance import AssistanceError
 from core.llm.cache import DiskCache
 from core.llm.client import CancellationToken
-from core.llm.providers.base import IncompleteGeneration
+from core.llm.providers.base import IncompleteGeneration, LLMResponse
 from core.llm.rag import EmbeddingRecipe
 from core.llm.source_context import SourceContextSelection, SourceFragment
+from gui.pyxcybsim_workbench.services.llm_assist_service import (
+    format_assistance_outcome,
+    workflow_sections,
+)
 from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
 from tests.gui.test_workbench_llm_execution import (
     FakeProvider,
@@ -358,6 +363,287 @@ def test_identical_bytes_in_distinct_sources_do_not_share_transmission_state(qt,
         assert "TRANSMITTED: no evidence" in page.details.toPlainText()
         assert page.candidates.item(1).checkState() == Qt.CheckState.Unchecked
         assert len(calls) == 1
+    finally:
+        panel.close()
+        qt.processEvents()
+
+
+@pytest.mark.parametrize("channel", ["target", "attachment"])
+def test_s3r1_original_sources_channel_duplicate_rejected(tmp_path, channel):
+    adapter, calls = setup(tmp_path)
+    path = write_source(adapter, body="# duplicate selected source\n")
+    inputs = source_inputs(adapter)
+    inputs = (replace(inputs, target_path=path, intent=c.Intent.EXPLAIN) if channel == "target" else
+              replace(inputs, attachments=(adapter.attachment(path),)))
+    try:
+        prepared = adapter.prepare(inputs)
+    except AssistanceError as exc:
+        assert str(exc) == "source_context_overlap_or_unverifiable_choose_one"
+        assert not calls
+        return
+    # Regression oracle also reproduces the actual duplicate at the fake boundary.
+    execute(adapter, prepared)
+    entries = json.loads(calls[0][1]["user"])["context"]
+    copies = sum(item["text"] == "# duplicate selected source\n" for item in entries)
+    pytest.fail(f"Sources + {channel} accepted; fake provider received {copies} copies")
+
+
+def s3r1_workflow(tmp_path, *, persistent=False, fail=False):
+    calls = []
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(("generation", kwargs))
+            if fail:
+                raise OSError("PRIVATE_VENDOR_BODY_NOT_FOR_AUDIT")
+            return LLMResponse(json.dumps(dict(answer="Explanation", candidate=None,
+                technical_findings=[], scientific_findings=[], assumptions=[], scientific_questions=[],
+                unsupported_claims=[], citations=[])), kwargs["model"], {})
+    adapter, _ = setup(tmp_path, persistent=persistent, factory=lambda route: Provider(route, calls))
+    write_source(adapter, body="# RAW_CAPTURE_NOT_FOR_AUDIT café\n")
+    target = adapter.project / "target.py"
+    target.write_text("x = 1\n", encoding="utf-8")
+    return adapter, calls, replace(source_inputs(adapter), intent=c.Intent.EXPLAIN, target_path=target)
+
+
+def test_s3r1_original_workflow_audit_projection(tmp_path):
+    adapter, calls, inputs = s3r1_workflow(tmp_path)
+    prepared = adapter.prepare(inputs)
+    outcome = execute(adapter, prepared)
+    assert outcome.result.status is c.CompletionStatus.COMPLETED and len(calls) == 1
+    assert outcome.assistance.source_transmissions
+    details = json.loads(dict(workflow_sections(outcome))["Provenance / diagnostics"])
+    assert details.get("source_dispatch") == outcome.assistance.source_dispatch
+    assert details.get("source_transmissions"), "Actual Sources evidence missing from workflow Audit"
+    formatted = format_assistance_outcome(outcome)
+    assert dict(workflow_sections(outcome))["Provenance / diagnostics"] in formatted
+
+
+@pytest.mark.parametrize("start,end,allowed", [(0, 7, False), (4, 10, False), (7, 15, True)])
+def test_s3r1_sources_attachment_ranges_use_common_extents(tmp_path, start, end, allowed):
+    adapter, calls = setup(tmp_path)
+    path = write_source(adapter, body="#first\n#second\n")
+    inputs = source_inputs(adapter, fragments=(SourceFragment("#first\n", 0, 7),))
+    attachment = adapter.attachment(path, start=start, end=end)
+    inputs = replace(inputs, attachments=(attachment,))
+    if not allowed:
+        with pytest.raises(AssistanceError, match="^source_context_overlap_or_unverifiable_choose_one$"):
+            adapter.prepare(inputs)
+        assert not calls
+        return
+    prepared = adapter.prepare(inputs)
+    outcome = execute(adapter, prepared)
+    assert outcome.result.status is c.CompletionStatus.COMPLETED and len(calls) == 1
+    payload = json.loads(calls[0][1]["user"])["context"]
+    assert [(x["role"], x["text"]) for x in payload] == [
+        ("explicit_attachment", "#second\n"), ("selected_source", "#first\n")]
+    assert calls[0][1]["user"] == json.loads(prepared.preview.serialized_messages)["user"]
+
+
+@pytest.mark.parametrize("channel", ["target", "attachment", "both"])
+def test_s3r1_distinct_files_with_identical_text_are_not_duplicates(tmp_path, channel):
+    adapter, calls = setup(tmp_path)
+    body = "# same saved text\n"
+    write_source(adapter, body=body)
+    target, attached = adapter.project / "target.py", adapter.project / "attachment.py"
+    for path in (target, attached):
+        path.write_text(body, encoding="utf-8", newline="")
+    inputs = source_inputs(adapter)
+    if channel in {"target", "both"}:
+        inputs = replace(inputs, target_path=target, intent=c.Intent.EXPLAIN)
+    if channel in {"attachment", "both"}:
+        inputs = replace(inputs, attachments=(adapter.attachment(attached),))
+    prepared = adapter.prepare(inputs)
+    execute(adapter, prepared)
+    entries = json.loads(calls[0][1]["user"])["context"]
+    assert len(calls) == 1 and len(entries) == (3 if channel == "both" else 2)
+    assert all(x["text"] == body for x in entries)
+    assert len({x["locator"] for x in entries}) == len(entries)
+    assert calls[0][1]["user"] == json.loads(prepared.preview.serialized_messages)["user"]
+
+
+def test_s3r1_identical_text_in_disjoint_ranges_is_preserved(tmp_path):
+    adapter, calls = setup(tmp_path)
+    path = write_source(adapter, body="#same\n#same\n")
+    inputs = source_inputs(adapter, fragments=(SourceFragment("#same\n", 0, 6),))
+    prepared = adapter.prepare(replace(inputs, attachments=(adapter.attachment(path, start=6),)))
+    execute(adapter, prepared)
+    entries = json.loads(calls[0][1]["user"])["context"]
+    assert len(entries) == 2 and all(x["text"] == "#same\n" for x in entries)
+    assert "chars=6:12" in entries[0]["locator"] and '"start":0' in entries[1]["locator"]
+    assert len(calls) == 1
+
+
+def test_s3r1_notebook_cells_with_identical_text_are_distinct(tmp_path):
+    adapter, calls = setup(tmp_path)
+    write_source(adapter, "core/saved.ipynb", json.dumps(dict(nbformat=4, metadata={}, cells=[
+        dict(id=cell, cell_type="markdown", source="same text") for cell in ("a", "b")])))
+    inputs = source_inputs(adapter)
+    prepared = adapter.prepare(inputs)
+    execute(adapter, prepared)
+    entries = json.loads(calls[0][1]["user"])["context"]
+    assert [x["text"] for x in entries] == ["same text", "same text"]
+    assert [json.loads(x["locator"])["extent"]["cell_id"] for x in entries] == ["a", "b"]
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("raw", [b"first\r\nsecond\r\n", b"\xef\xbb\xbffirst\nsecond\n"])
+def test_s3r1_incomparable_normalized_and_raw_ranges_fail_conservatively(tmp_path, raw):
+    adapter, calls = setup(tmp_path)
+    path = write_source(adapter)
+    path.write_bytes(raw)
+    inputs = source_inputs(adapter, fragments=(SourceFragment("fi", 0, 2),))
+    with pytest.raises(AssistanceError, match="^source_context_overlap_or_unverifiable_choose_one$"):
+        adapter.prepare(replace(inputs, attachments=(adapter.attachment(path, start=7),)))
+    assert not calls
+
+
+@pytest.mark.parametrize("channel", ["target", "symlink_target", "attachment", "sources", "notebook_json"])
+def test_s3r1_aliases_cannot_hide_overlapping_representations(tmp_path, channel):
+    adapter, calls = setup(tmp_path)
+    notebook = channel == "notebook_json"
+    body = (json.dumps(dict(nbformat=4, metadata={}, cells=[
+        dict(id="a", cell_type="markdown", source="source cell")])) if notebook else "# same physical file\n")
+    path = write_source(adapter, "core/main.ipynb" if notebook else "core/main.py", body)
+    alias = (path.with_name("alias.py") if channel == "sources" else
+             adapter.project / ("alias.json" if notebook else "alias.py"))
+    if channel == "symlink_target":
+        alias.symlink_to(path)
+    else:
+        os.link(path, alias)
+    inputs = source_inputs(adapter)
+    if channel in {"target", "symlink_target"}:
+        inputs = replace(inputs, target_path=alias, intent=c.Intent.EXPLAIN)
+    elif channel in {"attachment", "notebook_json"}:
+        inputs = replace(inputs, attachments=(adapter.attachment(alias),))
+    with pytest.raises(AssistanceError, match="^source_context_overlap_or_unverifiable_choose_one$"):
+        adapter.prepare(inputs)
+    assert not calls
+
+
+def test_s3r1_disjoint_extents_through_source_aliases_are_preserved(tmp_path):
+    adapter, calls = setup(tmp_path)
+    path = write_source(adapter, body="#first\n#second\n")
+    os.link(path, path.with_name("alias.py"))
+    inputs = source_inputs(adapter)
+    first, second = inputs.source_selections
+    inputs = replace(inputs, source_selections=(
+        replace(first, fragments=(SourceFragment("#first\n", 0, 7),)),
+        replace(second, fragments=(SourceFragment("#second\n", 7, 15),))))
+    prepared = adapter.prepare(inputs)
+    execute(adapter, prepared)
+    assert [x["text"] for x in json.loads(calls[0][1]["user"])["context"]] == ["#first\n", "#second\n"]
+    assert calls[0][1]["user"] == json.loads(prepared.preview.serialized_messages)["user"]
+    assert len(calls) == 1
+
+
+def test_s3r1_unavailable_file_identity_fails_safely(tmp_path, monkeypatch):
+    adapter, calls = setup(tmp_path)
+    path = write_source(adapter)
+    inputs = replace(source_inputs(adapter), attachments=(adapter.attachment(path),))
+    def unavailable(*args):
+        raise OSError("PRIVATE_STAT_DETAIL")
+    monkeypatch.setattr(Path, "samefile", unavailable)
+    with pytest.raises(AssistanceError, match="^source_context_overlap_or_unverifiable_choose_one$") as exc:
+        adapter.prepare(inputs)
+    assert "PRIVATE" not in str(exc.value) and not calls
+
+
+def test_s3r1_audit_projects_exact_evidence_without_body_or_storage(tmp_path, monkeypatch):
+    from core.llm.messages import body
+    adapter, calls, inputs = s3r1_workflow(tmp_path)
+    prepared = adapter.prepare(inputs)
+    outcome = execute(adapter, prepared)
+    original = repr(outcome)
+    def no_storage(*args, **kwargs):
+        pytest.fail("Audit must only project existing evidence")
+    monkeypatch.setattr(Path, "open", no_storage)
+    monkeypatch.setattr(adapter.service.state, "save", no_storage)
+    text = dict(workflow_sections(outcome))["Provenance / diagnostics"]
+    audit = json.loads(text)
+    formatted = format_assistance_outcome(outcome)
+    assert text in formatted and repr(outcome) == original and len(calls) == 1
+    row, = audit["source_transmissions"]
+    handle, evidence = outcome.assistance.source_transmissions[0]
+    assert row["source"] == handle and row["content_identity"] == evidence.content_identity
+    assert row["dispatch_id"] == evidence.dispatch_id and row["outcome"] == evidence.outcome
+    assert row["payload_hash"] == evidence.payload_hash == hashlib.sha256(body(prepared.shared.message_plan,
+        prepared.preview.message_projections[0], prepared.shared.message_rules[0])).hexdigest()
+    assert row["preview_hash"] == prepared.preview.preview_hash
+    assert row["authorization_hash"] == evidence.authorization_hash
+    assert row["route_hash"] == c.contract_hash(evidence.route) and "route" not in row
+    fragment, = row["fragments"]
+    actual = evidence.fragments[0]
+    assert fragment == dict(identity=actual.identity, content_hash=actual.content_hash, start=actual.start,
+        end=actual.end, cell_index=actual.cell_index, cell_id=actual.cell_id, cell_kind=actual.cell_kind,
+        language=actual.language)
+    assert "RAW_CAPTURE_NOT_FOR_AUDIT" not in formatted and "delivery_not_attested" in formatted
+
+
+@pytest.mark.parametrize("operation", ["uncertain", "cancelled", "cache_hit", "without_sources"])
+def test_s3r1_workflow_audit_does_not_invent_transmissions(tmp_path, operation):
+    adapter, calls, inputs = s3r1_workflow(tmp_path, persistent=operation == "cache_hit", fail=operation == "uncertain")
+    if operation == "without_sources":
+        inputs = replace(inputs, source_selections=(), source_observations=(), source_discovery=None)
+    prepared = adapter.prepare(inputs)
+    token = CancellationToken()
+    if operation == "cancelled":
+        token.cancel()
+    if operation == "cache_hit":
+        first = execute(adapter, prepared)
+        assert first.assistance.source_transmissions
+    outcome = execute(adapter, prepared, cancellation=token)
+    audit = json.loads(dict(workflow_sections(outcome))["Provenance / diagnostics"])
+    assert audit["source_dispatch"] == outcome.assistance.source_dispatch
+    assert audit["source_transmissions"] == [] and not outcome.assistance.source_transmissions
+    assert dict(workflow_sections(outcome))["Provenance / diagnostics"] in format_assistance_outcome(outcome)
+    assert "PRIVATE_VENDOR_BODY_NOT_FOR_AUDIT" not in format_assistance_outcome(outcome)
+    if operation == "uncertain":
+        assert audit["source_dispatch"] == "dispatch_unknown" and audit["status"] == "failed"
+    elif operation == "cancelled":
+        assert audit["source_dispatch"] == "not_dispatched" and audit["status"] == "cancelled" and not calls
+    elif operation == "cache_hit":
+        assert audit["source_dispatch"] == "cache_reuse_no_new_dispatch" and audit["cached"]
+    else:
+        assert audit["status"] == "completed" and outcome.result.answer == "Explanation"
+        assert audit["preview_hash"] == prepared.preview.preview_hash and not outcome.result.scientific_validation_granted
+    assert len(calls) == (0 if operation == "cancelled" else 1)
+
+
+def test_s3r1_gui_workflow_both_visible_audits_show_existing_evidence(qt, tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPlainTextEdit, QToolButton
+    adapter, calls, inputs = s3r1_workflow(tmp_path)
+    panel = widget(adapter)
+    panel.show()
+    ui, page = panel.execution, panel.execution.sources_page
+    try:
+        ui.intent.setCurrentText("Explain")
+        ui.target.setText(str(inputs.target_path))
+        ui.question.setPlainText(inputs.question)
+        page.set_discovery(inputs.source_discovery)
+        page.set_observations(inputs.source_observations)
+        page.candidates.item(0).setCheckState(Qt.CheckState.Checked)
+        ui.prepare_request()
+        until(qt, lambda: not ui.property("execution_active"))
+        prepared = ui.prepared
+        assert prepared is not None, ui.status.text()
+        ui.send()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert len(calls) == 1 and ui.conversation.turns[-1].status == "completed"
+        ui.show_audit_records()
+        card = ui._session_cards[-1]
+        for toggle in card.findChildren(QToolButton):
+            if toggle.isCheckable():
+                toggle.setChecked(True)
+        texts = [item.toPlainText() for item in card.findChildren(QPlainTextEdit)]
+        text = next(item for item in texts if '"source_transmissions"' in item)
+        audit = json.loads(text)
+        assert text in ui.result.toPlainText()
+        row, = audit["source_transmissions"]
+        assert row["preview_hash"] == prepared.preview.preview_hash
+        assert row["fragments"][0]["content_hash"] == inputs.source_selections[0].fragments[0].content_hash
+        assert row["dispatch_id"] and row["payload_hash"] and "delivery_not_attested" in text
+        assert "RAW_CAPTURE_NOT_FOR_AUDIT" not in text
     finally:
         panel.close()
         qt.processEvents()

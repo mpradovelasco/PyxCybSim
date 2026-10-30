@@ -1,5 +1,7 @@
 # UX2-A — Integrated Assistant product polish
 
+**UX2-A — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING.**
+
 2026-10-30. Bounded implementation campaign authorized by the author in chat.
 Publication is not authorized. UX2 global acceptance, UX3, L7, RDX-4 remainder,
 RDX-5 and C3 are outside this campaign. Independent review remains pending.
@@ -60,8 +62,8 @@ focused control's contextual help; actions use palette-preserving font emphasis
 and never become default consent actions. Missing read/recheck/review prerequisites
 produce visible feedback. No new persistent preference or permission exists.
 
-Validation in progress; final commands, evidence and dispositions follow at
-campaign closure. Raw operational logs and inventories are retained under
+Final commands, evidence and dispositions are recorded below. Raw operational
+logs and inventories are retained under
 `notes/agent-runs/2026-10-30/ux2-a/` and canonical dated wrapper log paths.
 No book candidate is produced.
 
@@ -141,3 +143,220 @@ Final native A2 recheck: **13 PASS / 18 deliberately deselected / exit 0**,
 same command, log ending `205033.log`, QSettings unchanged, no warnings/skips.
 A2 passes its continuation gate. A3 follows for diagnosis only, without budget
 or quota increases.
+
+## A3 — causal budget diagnosis and focal stabilization
+
+Fifteen saved-file probes separate acquisition, selection, full composition,
+route estimation, effective output, actual fake-provider arguments, omissions
+and incomplete responses. All data are synthetic. Successful fake responses
+with null usage do not establish actual consumed tokens or real-model fit.
+No numeric limit, quota, policy, provider, client or cache code changes.
+
+| Probe | Observed causal result |
+|---|---|
+| Literal 8 KiB / 80 KiB source, Full files, unknown model capacity | Both captured and prepared without truncating selected text. Observed complete composed inputs 16,696 / 90,427 characters and serialized requests 17,389 / 91,120 bytes in `205305.log`; path-length-dependent measurements, not new constants. Capacity UNKNOWN, bounded attempt only. |
+| Literal 400 KiB source | All 409,600 bytes consulted; preparation rejects `explicit_context_budget_exceeded`: one item exceeds 96,000 characters and the selected total 128,000. This is selection, not the physical read cap or demonstrated model insufficiency. |
+| 512,001-byte source | Acquisition rejects `source_size_limit` before preparation. Physical per-file cap 512,000; existing aggregate cap 2,000,000 remains separate. |
+| Question / Explain, Extended ceiling 8,192, Auto, declared 64k route | Effective and fake-sent maxima are 800 / 2,048. The existing task target explains the reduction; choosing a higher ceiling alone does not change it. |
+| Same tasks, Fixed max | Effective and fake-sent maxima are 8,192. No hidden reduction. |
+| Readable 80 KiB target, unknown versus declared 32,768 window | Unknown capacity permits an explicitly bounded unverified attempt. The declaration instead rejects the mandatory prompt plus output under the existing conservative byte/framing/margin estimate. Readability does not prove route fit. |
+| 80 KiB selected body dominated by quotes | It fits acquisition and per-item selection, but escaping/instructions push complete composed input over 160,000 characters: `complete_prompt_exceeds_input_budget`. |
+| 1,048,577-byte allocation, pure guard probe | `canonical_serialized_request_limit` at the separate 1,048,576-byte ceiling. This is a synthetic guard boundary, not a claimed provider payload or source-read test. |
+| Eight completed exchanges, 4,000 characters per message, declared 20k route | Seven old complete pairs omitted, one recent pair retained. Omissions are explicit; the exact prepared user payload equals the fake-provider input. Mandatory sources remain all-or-refuse. |
+| Auto Question, ceiling 8,192, fake incomplete output | One call with effective 800; reported total output 800 includes reasoning subset 700. Never add those counts. Partial evidence/reason stay in Audit; no accepted answer and no automatic larger request/retry. |
+| Model changed after a session declaration | `capacity_declaration_route_mismatch`; model/endpoint/API identity cannot inherit the old declaration. |
+
+For each prepared request the log records the full BudgetAssessment: selected
+model, effective endpoint/API, capacity provenance, unknown runtime qualification,
+framing, margin, input characters/UTF-8/serialized bytes, selected/dialogue counts,
+output ceiling/effective allowance and omissions. Session capacity is DECLARED,
+not verified; unknown fixture evidence remains UNKNOWN. Documented offline
+capability evidence is also not real-provider qualification. Output reservation
+includes reasoning where reported; no separate hidden reasoning budget is
+invented. Real capacity, tokenizer efficiency and provider behavior remain
+unverified. RDX-2/A3 exact-tokenizer work remains author-deferred.
+
+These reproduce current mechanisms capable of causing the reported symptoms.
+They do not reconstruct the author's unavailable historical private request.
+**BUDGET-FOLLOWUP: synthetic causal diagnosis delivered; historical episode's
+exact cause remains UNKNOWN.** No false effective-output claim was demonstrated.
+The only budget product changes explain the existing Auto targets and distinguish
+selection failure from read/model limits. A regression caught refresh overwriting
+the initial tooltip; the fix updates its actual capability-refresh owner.
+
+P0-REV-01 relevance was checked statically in `configure_storage`: after
+`dialog.exec()`, cleanup still disconnects profile/project signals and deletes the
+dialog without a destroyed-panel lifetime guard. **MINOR / OPEN / deferred for
+the previous promotion** remains unchanged; no fresh reproduction, repair,
+permission grant or publication disposition is claimed. A separately authorized
+Qt/storage cleanup remains necessary if the author elects to repair it. P0-REV-02
+stays with RDX-4; P0-REV-03, WB-QT-TEARDOWN-01, accepted performance/DPI limits and
+UX-REC-REV-01 retain their historical dispositions. No scientific result producer
+or C3 evidence is created.
+
+Focal A3 command: canonical `run_tests.py --scope sandbox --paths`
+`tests/gui/test_workbench_budget_diagnosis.py tests/gui/test_workbench_assistant_polish.py tests/gui/test_workbench_llm_budgeting.py tests/gui/test_workbench_llm_workflows.py`,
+600-second timeout and the A1 private cache. Final log ending `205526.log`,
+exit 0, QSettings unchanged. Earlier `205305.log`: 87 PASS / exit 0 before final
+guidance. Initial `205200.log`: 11 PASS / 3 FAIL / exit 1, all probe-fixture/API
+mistakes (Explain needs structured output; formatted Audit is text, not bare
+JSON), corrected in tests only. `205413.log`: 29 PASS / 1 FAIL / exit 1, overwritten
+tooltip corrected in the widget. Ruff `ux2a_a3_ruff_205454.log`: exit 0.
+
+The first combined run `205744.log` stopped with 170 PASS / 1 FAIL / exit 1:
+the new generic error status obscured the existing useful Authorization rejected
+message. Sanitization now occurs where raw worker errors enter presentation;
+existing human status messages remain. No provider call occurred in the rejected
+authorization case. Accumulated-diff inspection additionally ensured the new
+on-demand context Audit text is synchronously cleared alongside ordinary text
+on invalidation, preserving the existing disposal boundary; a direct regression
+covers both views.
+
+The next complete candidate run, `205939.log`, completed **1,387 PASS / 1 FAIL /
+exit 1**, 453.41 s pytest / 467.297 s child, one watchdog assessment PROGRESSING
+with continuous output. Continue-with-justification used the existing 900-second
+hard limit. The sole failure was an old persistence assertion requiring the raw
+`history_record_limit` in ordinary status. Its replacement verifies readable
+byte-limit feedback and the exact code retained for Audit, while retaining all
+no-truncation/live-record/persistence assertions. The focused `true_quota`
+selection passes in `pytest_sandbox_tests_gui_test_workbench_llm_persistence.py_210840.log`,
+exit 0. That complete run predates the final context-view disposal regression;
+it is supporting evidence, not final-byte qualification. The final run below
+uses the closed executable pin.
+
+One native launch used a pytest node selector as `--paths`, which the canonical
+wrapper accepts only as a filesystem path; rejected before pytest, exit 1,
+no test log or code change. The corrected file-path plus `-k` invocation passed.
+
+## Final qualification scope and evidence
+
+Executable pin: `notes/agent-runs/2026-10-30/ux2-a/validated-executable.json`,
+522 GUI/core/tests/agent-tool files, created by `ux2a_closed_source_pin_210903.log`.
+Earlier candidate pins are explicitly retained separately. The baseline Git
+object manifest covers all 888 published entries; the final SHA256 inventory
+covers 892 current source files. These are new prospective evidence, not a
+fabricated replacement for the unavailable historical 839-file manifest.
+The initial filesystem sweep is operational evidence only; the published Git
+object map is the baseline authority. A temporary inventory helper is retained
+as operational evidence and removed from the working tree before commit.
+
+Combined final command (all paths below are literal arguments, no directory-wide
+or sandbox-complete selection):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths `
+  tests/gui/test_workbench_assistant_polish.py tests/gui/test_assistant_matrix_rendering.py tests/gui/test_workbench_budget_diagnosis.py `
+  tests/gui/test_workbench_sources_ux1.py tests/gui/test_workbench_source_context.py tests/gui/test_workbench_source_integration.py tests/gui/test_workbench_source_qualification.py `
+  tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_ux2.py tests/gui/test_workbench_llm_chat.py tests/gui/test_workbench_llm_continuity.py `
+  tests/gui/test_workbench_llm_details_focus.py tests/gui/test_workbench_llm_secondary_views.py tests/gui/test_workbench_llm_memory.py tests/gui/test_workbench_llm_memory_ux.py `
+  tests/gui/test_workbench_llm_budgeting.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_persistence.py `
+  tests/test_llm_source_context.py tests/test_llm_source_integration.py tests/test_llm_context.py tests/test_llm_context_plan.py tests/test_llm_conversation.py `
+  tests/test_llm_message_budget.py tests/test_llm_message_transport.py tests/test_llm_scientific_memory.py tests/test_llm_history.py tests/test_llm_cache.py `
+  tests/test_llm_assistance.py tests/test_llm_workflows.py tests/test_llm_capabilities.py `
+  --maxfail 0 --timeout 900 -- -o cache_dir=notes/agent-runs/2026-10-30/ux2-a/pytest-cache
+```
+
+Final-byte native Windows command uses the two file paths
+`tests/gui/test_workbench_assistant_polish.py tests/gui/test_workbench_sources_ux1.py`,
+`PYXCYBSIM_S3_QT_PLATFORM=windows`, timeout 300, private cache
+`notes/agent-runs/2026-10-30/ux2-a/native-cache`, and
+`-k "selected_sources_remove or review_send or memory_identity or missing_prerequisites or compact_review or display_pause or product_review or budget_guidance or native_capable_main_window"`.
+Result: **16 PASS / 16 deliberately deselected / exit 0**, QSettings unchanged,
+no skips/warnings, log ending `210646.log`. It covers Light/Dark, keyboard help,
+focus, source removal, compact/exact review, explicit consent, success/failure,
+memory provenance and synchronous disposal, render pause/resume and the real
+main-window Sources route. Unmodified native captures are under the log's
+reported private pytest directory. DPI/multimonitor/universal geometry and
+screen-reader certification are not claimed; UX-REC-REV-01 remains open.
+
+Ruff for all eleven changed Python files: **exit 0**,
+`ux2a_closed_ruff_211002.log`, canonical monitored `python -m ruff check` with
+the four changed widgets and seven changed test files, `--force-exclude`.
+No global lint waiver or untouched-file cleanup is introduced.
+
+| Requirement | Campaign disposition |
+|---|---|
+| UX2-ASSISTANT-POLISH-01 | SATISFIED within Assistant/Memory presentation: progressive disclosure, readable scientific distinctions, F1/tooltips and palette-preserving action hierarchy. Independent/author acceptance still pending. |
+| UX-FOLLOWUP-1 | SATISFIED: compact selected Sources with direct deselection, established Preview/consent invalidation and retained consultation evidence. |
+| UX-FOLLOWUP-2 | SATISFIED: authorized dispatch returns to Conversation with failure recovery and Audit accessible. Rejection or mere preparation grants no navigation-based consent. |
+| UX-FOLLOWUP-3 / Review hierarchy | SATISFIED: integrated compact review uses the same prepared object, exact payload and required stage consent. No persistent option or second send path. |
+| Missing prerequisites | SATISFIED for source read/recheck/review and memory/request operations touched here; existing disabled actions retain visible guidance and status. |
+| Scientific matrices | SATISFIED with the explicitly bounded standalone bmatrix grammar above. General TeX/nested matrices/arrays/prefix equations remain unsupported safe fallbacks. |
+| Faithful mathematical copy | PRESERVED; existing mechanism and regressions, no second copy transformation. |
+| Manual resume/fallback | SATISFIED: keyboard-accessible local retry, unchanged original text and occupied-worker cancellation boundary. |
+| BUDGET-FOLLOWUP | DIAGNOSED with representative synthetic cases; historical private episode remains UNKNOWN. No budget/quotas changed; exact tokenizer and real capacity remain deferred/unverified. |
+| P0-REV-01 | STATIC RELEVANCE CHECK COMPLETE; historical MINOR/OPEN disposition preserved. Repair is outside UX2-A and needs separate authority. |
+| Other historical findings | RETAINED; no claim of performance/DPI/Qt/RAG remediation or universal screen-size acceptance. |
+| RDX-4 remainder / RDX-5 / UX3 / L7 | OUTSIDE SCOPE, no implementation or automatic continuation. |
+| C3 / RDX3-RESULT-PROVENANCE-01 | OPEN / UNIMPLEMENTED / NOT WAIVED; no scientific producer or historical-run attestation. |
+
+Exact editable source set against the published base: four widget files
+`assistant_context.py`, `assistant_rendering.py`, `assistant_transcript.py`,
+`llm_assist.py` under `gui/pyxcybsim_workbench/widgets/`; seven tests under
+`tests/gui/` (`test_workbench_assistant_polish.py`, `test_assistant_matrix_rendering.py`,
+`test_workbench_budget_diagnosis.py`, `test_workbench_llm_memory.py`,
+`test_workbench_llm_secondary_views.py`, `test_workbench_llm_workflows.py`,
+`test_workbench_llm_persistence.py`); this report and the additive roadmap §37.9.
+The last four existing test files change presentation expectations only; safety,
+scientific, exact-payload and persistence assertions remain. Shared services,
+viewmodels, provider/security/cache code, scientific/declarative sources and all
+generated artifacts remain unchanged.
+
+Independent review protocol, once separately invoked: compare exact branch tip
+against the published base, inspect the thirteen-file diff and final saved-file
+logs/pins, then review direct Sources removal/revocation, compact-to-exact consent,
+authorized navigation/failure recovery, scientific provenance/fidelity disclosure,
+matrix resource bounds/copy/resume and the diagnostic budget traces. Report
+actionable findings against exact lines; no publication, fixes, phase advancement
+or new mandatory author smoke. Independent review and author acceptance remain
+separate pending decisions.
+
+## Final local closeout
+
+Final combined regression: **1,388 PASS / exit 0**, 383.47 s pytest / 396.438 s
+monitored child, no skips/warnings, QSettings UNCHANGED. Exact command above;
+log `notes/agent-runs/2026-10-30/pytest_sandbox_tests_gui_test_workbench_assistant_polish.py_tests_gui_test_assistant_matrix_rendering.py_tests_210909.log`.
+The 300-second watchdog assessment was PROGRESSING, continuous log output;
+continue-with-justification under the existing 900-second hard bound. The source
+pin is reverified in `ux2a_verified_source_pin_211644.log`, exit 0: all 522
+executable hashes unchanged. No executable/test/tool bytes change after this
+qualification. The final native result above is 16 PASS / exit 0; those widget
+bytes match this same pin. The general sandbox suite and external runtime/provider
+qualification were intentionally not selected; no runtime-dependent test is
+reclassified or waived.
+
+Additional saved-file checks, all exit 0: eleven-file Ruff
+`ux2a_closed_ruff_211002.log`; active-checkout import provenance
+`ux2a_final_provenance_205820.log`; lifecycle
+`ux2a_lifecycle_211148.log`; final lifecycle/whitespace/protected-layer checks
+are retained in the `ux2a_closed_*` monitored logs. The evidence manifest under
+`notes/agent-runs/2026-10-30/ux2-a/evidence-manifest.json` names their exact paths
+and hashes, the final test logs and native settings snapshots/captures.
+All operational helpers/logs remain under ignored notes; no lasting tool is added.
+
+Executor cumulative diff inspection compared all thirteen files against the
+published base, including the newly staged diagnostic tests and final retention
+expectation. The full diff is preserved in `ux2a_closed_diff_*.log`; this is an
+implementation self-inspection, not the independent review. Scientific, shared
+service/viewmodel, provider, safety, cache, declaration and generated layers have
+no changed paths. The four existing test updates preserve the original protected
+behavior while changing their presentation expectations.
+
+Local increments:
+
+1. A1 `2ad67ec4136fc70867b89e2fef948d6ab3938749` — source selection, ordinary
+   presentation, help, authorized navigation and focal evidence.
+2. A2 `f8bf987f4ff3e4f328dd6b4306d70124be88897b` — integrated review, bounded
+   bmatrix and accessible renderer resumption, focal/native evidence.
+3. A3 is the final local successor on `codex/l6-ux2-a-product-polish`: causal
+   budget diagnosis, presentation stabilization and final campaign closure.
+   Resolve exact HEAD with `git rev-parse codex/l6-ux2-a-product-polish`; the
+   post-commit `git-closure.json` operational receipt and final delivery provide
+   its actual SHA rather than a self-referential hash inside its own content.
+
+The post-commit receipt verifies the sole branch chain from the published base,
+unchanged local main/origin/main, clean index/tree, and live remote main. No push,
+promotion, new checkout/environment, real provider, credential, simulator or
+external notebook is used. **L6-UX2 global author approval is not granted.**
+One independent review remains pending; no extra author smoke is made a campaign
+gate. **STOP after local UX2-A delivery.**

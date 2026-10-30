@@ -123,7 +123,7 @@ def test_u2_u3_u4_u6_u7_u8_u9_repeated_session_with_automatic_untrusted_dialogue
     assert any("Profile:" in text and "Remote egress:" in text for text in texts)
     assert any(prepared.preview.serialized_messages in text for text in texts)
     send(qt, ui)
-    assert len(calls) == 1 and ui.tabs.currentIndex() == 2
+    assert len(calls) == 1 and ui.tabs.currentIndex() == 0
     assert ui.audit_details.currentWidget() is ui.audit_session
     ui.chat_button.click()
     assert ui.tabs.currentWidget() is ui.session

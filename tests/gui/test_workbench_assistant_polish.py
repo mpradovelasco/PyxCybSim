@@ -126,6 +126,12 @@ def test_memory_identity_is_on_demand_and_approval_fidelity_remain_visible(qt, t
         assert d.provenance.isVisible()
         assert d.buttons['Approve revision'].toolTip() and not calls
         d.close()
+        ui.show_effective_context()
+        context_dialog = ui._effective_context_dialog
+        assert revision in context_dialog.audit_context_text.toPlainText()
+        ui.invalidate()
+        assert not context_dialog.context_text.toPlainText()
+        assert not context_dialog.audit_context_text.toPlainText()
     finally:
         panel.close()
         qt.processEvents()
@@ -292,4 +298,22 @@ def test_product_review_sources_and_keyboard_in_actual_window(qt, tmp_path, monk
         assert not ui.egress.isChecked() and not calls
     finally:
         window.close()
+        qt.processEvents()
+
+
+def test_budget_guidance_separates_selection_capacity_and_automatic_target(qt, tmp_path):
+    adapter, calls = setup(tmp_path)
+    panel = widget(adapter)
+    ui = panel.execution
+    try:
+        ui.output_preset.setCurrentIndex(3)
+        ui.output_mode.setCurrentIndex(1)
+        assert ui.output.value() == 8192  # Guidance changes no numerical setting.
+        assert "800 tokens for Question" in ui.output_mode.toolTip()
+        assert "reasoning" in ui.output_mode.toolTip()
+        ui.show_error("explicit_context_budget_exceeded;items=1/16;characters=409600/128000;per_item=96000")
+        assert "per-item" in ui.notice.text() and "model capacity" in ui.notice.text()
+        assert "409600" not in ui.notice.text() and not calls
+    finally:
+        panel.close()
         qt.processEvents()

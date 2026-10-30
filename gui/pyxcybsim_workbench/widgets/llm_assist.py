@@ -1577,7 +1577,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.source_preview_button.setToolTip("Review selected saved sources in the existing request Preview. Preparation sends nothing.")
             self.effort.setWhatsThis("Reasoning support depends on both the model and provider integration. The response maximum includes reasoning tokens where applicable.")
             self.output_preset.setToolTip("Maximum total response tokens, including reasoning. Automatic length can use less than this ceiling; Budget details shows the effective amount.")
-            self.output_mode.setToolTip("Fixed max keeps your ceiling. Automatic chooses an effective allowance within it for the task and available context.")
             self.cancel_button = QPushButton("Cancel")
             self.cancel_button.setObjectName("llm_cancel")
             self.clear_button = QPushButton("New conversation")
@@ -2305,7 +2304,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "authentication_or_permission": "The provider rejected access. Check the selected account and credential; your draft is preserved.",
                 "empty_generation_response": "The provider returned no usable answer. Nothing was accepted as a successful answer.",
                 "empty_cached_generation_response": "The saved cache entry contains no usable answer. No provider was contacted. Review cache management before trying again.",
-                "explicit_context_budget_exceeded": "Selected context exceeds the current input limit. Choose a smaller explicit excerpt; nothing was sent.",
+                "explicit_context_budget_exceeded": "Selected context exceeds its per-item, item-count or total selection limit. Local reading and model capacity have separate limits. Choose a smaller explicit excerpt; nothing was sent. Budget details lists the selection limits; Audit retains exact measurements.",
                 "selected_artifact_unavailable_or_unreadable": "The selected source is missing or unreadable. Select it again; nothing was sent.",
                 "selected_sources_must_be_consulted": "Open Sources and consult every checked source before preparing. Checking a name grants no transmission permission.",
                 "selected_sources_changed_consult_again": "Saved Sources changed since consultation. Consult them again, then prepare and review the new content.",
@@ -2340,7 +2339,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     "This server may not support model listing. Enter a model identifier manually or check the account/server. No conversation was sent.")
             else:
                 message = messages.get(key, "Request stopped. Check the selected inputs and provider configuration; no successful answer was delivered. Open Review / Audit for technical details.")
-            self.status.setText("Request failed or needs attention. Review the explanation below; Audit retains technical details.")
             self.notice.setText(message)
             self.notice.show()
             self.show_request_recovery(code)
@@ -2542,6 +2540,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             text.setPlainText('\n'.join(lines))
             box.addWidget(text)
             technical = QPlainTextEdit()
+            dialog.audit_context_text = technical
             technical.setReadOnly(True)
             technical.setPlainText('\n'.join(evidence))
             technical.hide()
@@ -2569,6 +2568,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             dialog = getattr(self, '_effective_context_dialog', None)
             if dialog is not None:
                 dialog.context_text.clear()
+                dialog.audit_context_text.clear()
                 dialog.close()
                 self._effective_context_dialog = None
 
@@ -2931,7 +2931,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.update_memory_presentation()
                 self.status.setText('Request blocked. Review the selected input.' if value.startswith((
                     'required_memory_invalid:', 'memory_live_state_changed', 'explicit_model_family_required',
-                    'target_prompt_family_mismatch')) else value)
+                    'target_prompt_family_mismatch')) else "Request failed. Review the explanation and Audit for details.")
                 self.show_error(value)
                 return
             if delivery is not None:
@@ -3360,7 +3360,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.selection_envelope.model().item(1).setEnabled(True)
                 self.capacity_status.setText("Model size unverified. Send attempts within the displayed limits; the server may reject."
                     if not complete else "Context assessed against " + capacity + "; exact fit remains an estimate.")
-                self.output_mode.setToolTip("Auto adapts to the task and known limits without exceeding your chosen response maximum.")
+                self.output_mode.setToolTip("Fixed max keeps your ceiling. Automatic targets 800 tokens for Question, 2,048 for Explain and 4,096 for other tasks, bounded by your ceiling and route headroom. Output includes reasoning; a larger ceiling alone does not increase the Automatic target.")
                 self.selection_envelope.setToolTip(self.capacity_status.toolTip())
                 self.selection_envelope.setAccessibleDescription(self.capacity_status.text())
                 self.route_status.setText("No generation profile configured" if route is None else

@@ -127,7 +127,8 @@ def test_true_quota_failure_keeps_live_record_and_truthful_save_status(case, qt,
     live = ui.conversation
     assert len(live.turns) == 26 and ui._history_writes.committed == saved
     assert path.read_bytes() == original
-    assert 'history_record_limit' in ui.status.text() and 'byte limit' in ui._saving_result
+    assert 'byte limit' in ui.status.text() and 'history_record_limit' not in ui.status.text()
+    assert 'history_record_limit' in ui._saving_result  # Exact diagnostic remains available to Audit.
     window._assistant_dock.resize(420, 640)
     qt.processEvents()
     print('R2_QUOTA_GEOMETRY=' + json.dumps(dict(

@@ -15714,3 +15714,25 @@ provider, cache, scientific or declarative contract is changed. Numerical
 source/context/output limits are not increased. RDX-4 remainder, RDX-5, UX3, L7
 and C3 remain outside scope; C3 remains OPEN / UNIMPLEMENTED / NOT WAIVED.
 This campaign does not approve L6-UX2 globally. Stop after local UX2-A closure.
+
+**UX2-A — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING.** A1 local
+`2ad67ec4136fc70867b89e2fef948d6ab3938749` and A2
+`f8bf987f4ff3e4f328dd6b4306d70124be88897b` are followed by the local A3 closure
+successor on that branch. Final focal combined regression: **1,388 PASS / exit 0**;
+native Windows Qt: **16 PASS / exit 0**, QSettings unchanged, no skips/warnings.
+Ruff, import provenance, lifecycle, executable-byte pin and whitespace checks
+pass. The validation record supplies exact commands/logs, thirteen-file scope,
+synthetic budget causes and all retained intermediate failures.
+
+Delivered: readable ordinary/Memory presentation and contextual F1 help; selected
+Sources removal with Preview/consent invalidation; return to Conversation after
+authorized dispatch; integrated prepared review retaining Exact Preview and
+explicit required consent; bounded standalone bmatrix, faithful original copy
+and accessible local resume/fallback. Budgets/quotas and shared contracts are
+unchanged. BUDGET-FOLLOWUP's synthetic diagnosis is delivered; the historical
+private episode remains UNKNOWN. P0-REV-01 retains its MINOR/OPEN prior disposition;
+no repair or new publication disposition is inferred. Other historical findings
+and C3 remain unchanged. No RDX-4 remainder, RDX-5, UX3 or L7 implementation.
+Publication remains NOT AUTHORIZED. This closes local UX2-A only, not L6-UX2
+global acceptance. Next gate: one independent review of the exact final branch
+tip, without a new mandatory author smoke. **STOP after local campaign delivery.**

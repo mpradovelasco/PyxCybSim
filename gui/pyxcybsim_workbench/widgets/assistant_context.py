@@ -4,6 +4,29 @@ from __future__ import annotations
 import json
 
 
+def memory_reason_text(reasons):
+    labels = {
+        "memory_conflict": "Conflicting records need review",
+        "memory_withdrawn": "Approval withdrawn",
+        "memory_unsupported_statement": "Original support or paraphrase fidelity is unconfirmed",
+        "memory_superseded": "Superseded revision",
+        "memory_stale_dependency": "Dependent revision changed",
+        "memory_source_not_currently_selected": "Original source is no longer selected",
+        "memory_source_changed": "Original source changed",
+        "memory_origin_changed": "Original message changed",
+        "memory_scope_mismatch": "Original belongs to another scope",
+    }
+    return "; ".join(dict.fromkeys(labels.get(reason, "Original or revision needs review") for reason in reasons))
+
+
+def ordinary_context_summary(view):
+    """Keep diagnostic codes/identities in the existing explicit Audit details."""
+    if view.summary.startswith("Blocked:") or view.state.startswith("Blocked"):
+        return (f"Request blocked · Memory: {sum(r.requested == 'Required' for r in view.items)} required, "
+                f"{sum(r.requested == 'Optional' for r in view.items)} optional. Review inputs and prepare again.")
+    return view.summary
+
+
 def create_sources_inventory(parent=None):
     """Ephemeral Sources presentation; signals request existing local workers.
 
@@ -282,6 +305,14 @@ def create_sources_inventory(parent=None):
                 for i in range(self.candidates.count())
                 if self.candidates.item(i).checkState() == Qt.CheckState.Checked)
 
+        def deselect(self, selection):
+            """Use the inventory's existing selection/invalidation signal path."""
+            for index in range(self.candidates.count()):
+                item = self.candidates.item(index)
+                if item.data(Qt.ItemDataRole.UserRole) == selection:
+                    item.setCheckState(Qt.CheckState.Unchecked)
+                    return
+
         def selection_changed(self, *_):
             selected = self.selections()
             if selected != self._selection:
@@ -450,12 +481,13 @@ def create_context_summary(parent=None, *, reference=None):
         def set_view(self, view):
             self.view = view
             compact = 'Expired' if view.state.startswith('Expired') else view.state
-            self.label.setText(view.summary if view.items or view.preview_hash
+            summary = ordinary_context_summary(view)
+            self.label.setText(summary if view.items or view.preview_hash
                 else compact + ' · Memory: 0…')
             self.fit_summary()
-            self.setAccessibleName(view.summary + '. Open context details')
-            self.setAccessibleDescription('R: Required; O: Optional; X: Excluded. ' + '\n'.join(view.details))
-            self.setToolTip(view.summary + '\nClick for inclusion, omissions and exact payload access.')
+            self.setAccessibleName(summary + '. Open context details')
+            self.setAccessibleDescription('R: Required; O: Optional; X: Excluded. Open details for provenance and Audit.')
+            self.setToolTip(summary + '\nClick for inclusion, omissions and exact payload access.')
 
     button = ContextSummary(parent)
     layout = QVBoxLayout(button)
@@ -504,9 +536,11 @@ def create_memory_inventory(parent=None):
                 approval = 'Approved for reuse' if row.approval == 'approved_for_context' else row.approval.replace('_', ' ')
                 return (f"{row.kind.replace('_', ' ')} · {statement[:85]}\n"
                     f"{row.disposition.replace('_', ' ')} · {approval} · Unverified\n"
-                    f"{row.requested} · {row.outcome} · {', '.join(row.reasons) or 'freshness not assessed'}")
+                    f"{row.requested} · {row.outcome} · {memory_reason_text(row.reasons) or 'freshness not assessed'}")
             if role in (Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.AccessibleDescriptionRole):
-                return '\n'.join((row.kind, row.statement, row.requested, row.outcome, *row.reasons, *row.origins))
+                return '\n'.join((row.kind, row.statement, row.requested, row.outcome,
+                    memory_reason_text(row.reasons),
+                    'Scientific validation: Unverified. Inspect selected record for origin and fidelity review.'))
             return None
 
     class RecordsView(QListView):

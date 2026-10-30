@@ -244,7 +244,7 @@ def test_native_conflict_and_source_removal_freshness_are_visible(case,qt,monkey
     ui.remove_snapshot(source)
     d.refresh()
     d.records.setCurrentRow(0)
-    assert 'not_currently_selected' in d.info.text()
+    assert 'Original source is no longer selected' in d.info.text()
     painted(qt,ui,d,'source-missing-required')
     assert not calls
     d.hide()
@@ -268,7 +268,7 @@ def test_native_conflict_required_block_and_cancelled_draft(case,qt):
     d.relations.setText(f'contradicts|{first}|{state.head(first).revision_hash}')
     click(d.buttons['Approve revision'])
     d.records.setCurrentRow(0)
-    assert 'memory_conflict' in d.info.text()
+    assert 'Conflicting records need review' in d.info.text()
     click(d.required)
     painted(qt,ui,d,'conflict-required')
     d.hide()
@@ -460,7 +460,7 @@ def test_r1_original_transition_cannot_approve_an_old_draft(case, qt, transition
             d.original.textCursor().anchor())
     click(d.buttons['Approve revision'])
     assert not ui._memory_owner.snapshot()[0].heads and not calls
-    assert 'memory_draft_required' in d.info.text() or 'memory_displayed_original_mismatch' in d.info.text()
+    assert 'No record was published' in d.info.text() and 'original' in d.info.text()
     painted(qt, ui, d, 'r1-original-transition-' + transition)
 
 
@@ -572,7 +572,7 @@ def test_r2_invalid_omission_edit_rejects_without_publication_or_cleanup(case, q
     click(d.buttons['Approve revision'])
     assert ui._memory_owner.snapshot()[0] is state
     assert d.draft is not None and d.omissions_json.toPlainText() == raw
-    assert 'memory_omissions_json_array_required' in d.info.text()
+    assert 'Omissions must be a JSON array of strings' in d.info.text()
     assert state.head('r2-omissions') == before and not calls
 
 

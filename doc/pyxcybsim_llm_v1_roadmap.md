@@ -15696,3 +15696,21 @@ This closes **Sources S0–S4 only**. **C3 / RDX3-RESULT-PROVENANCE-01 OPEN /
 UNIMPLEMENTED / NOT WAIVED.** No LLM Code Readiness is declared. No later phase,
 UX/budget implementation, L7, UX3, Book Phase 10 or historical OA-1/FS-1 work.
 **STOP after verified publication and delivery of the exact main SHA.**
+
+### 37.9 UX2-A bounded product polish — 2026-10-30
+
+The author's subsequent UX2-A-only instruction authorizes three sequential
+internal increments with independent local commits: ordinary presentation and
+Sources; Review/Audit and bounded scientific rendering; synthetic budget
+diagnosis and focal stabilization. It expressly permits continuation between
+these increments without intermediate author approval. One independent review
+is pending at campaign closure; publication/promotion is not authorized.
+
+Base: published main `7e6e450a53ff6a52753f78c8e0ebeb9d707b9cd0`, existing checkout
+and om_env, branch `codex/l6-ux2-a-product-polish`. The
+[UX2-A record](validation/ux2_a_integrated_assistant_polish.md) records interfaces,
+preserved contracts, validation and residual dispositions. No shared safety,
+provider, cache, scientific or declarative contract is changed. Numerical
+source/context/output limits are not increased. RDX-4 remainder, RDX-5, UX3, L7
+and C3 remain outside scope; C3 remains OPEN / UNIMPLEMENTED / NOT WAIVED.
+This campaign does not approve L6-UX2 globally. Stop after local UX2-A closure.

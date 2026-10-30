@@ -446,6 +446,22 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.buttons[label] = button
             self.buttons['Approve revision'].setText("Approve this revision for reuse")
             self.buttons['Create proposal'].setText("Capture from original")
+            help_text = {
+                "Create proposal": "Select an exact original span first. Capture creates an unapproved local proposal; it sends nothing.",
+                "Approve revision": "Review the original and statement individually. Approval permits reuse; scientific validation remains unverified. Send consent is separate.",
+                "Reject draft": "Discard this unapproved proposal without publishing a revision.",
+                "Withdraw": "Select a record to withdraw its approval. Dependent memory must be reviewed again.",
+                "Supersede revision": "Select a record and review a new revision. Earlier approval cannot approve changed content.",
+                "Restore revision": "Select a retained revision. Restoration creates a draft requiring fresh review.",
+                "Delete derived record": "Select a derived record. Deletion also removes dependent memory; original sources remain.",
+                "Edit and review": "Select a record, compare with its original and approve changes individually.",
+            }
+            for name, button in self.buttons.items():
+                button.setToolTip(help_text[name])
+                button.setWhatsThis(help_text[name])
+            self.buttons['Approve revision'].setStyleSheet("font-weight: 600;")
+            self.help_shortcut = QShortcut("F1", self)
+            self.help_shortcut.activated.connect(owner.show_context_help)
             layout.addLayout(actions)
             self.info = QLabel("Select an exact original span, then create a local proposal. Coverage: selected span only.")
             self.info.setWordWrap(True)
@@ -604,11 +620,19 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._projection_view = value if self.ui.prepared is not None else None
 
         def run(self, operation):
+            if operation.__name__ in {"withdraw", "edit_head", "restore", "delete_record"} and self.selected_id() is None:
+                self.info.setText("Select a memory record first. No record was changed.")
+                return
             try:
                 operation()
             except (ValueError, TypeError) as exc:
                 code = str(exc) if isinstance(exc, memory.MemoryError) else "invalid_memory_review_input"
-                self.info.setText(code + ". No record was published. Review exact original and current revision.")
+                reason = {"memory_omissions_json_array_required": "Omissions must be a JSON array of strings. Your draft is preserved.",
+                    "memory_draft_required": "Select an exact original span and capture a proposal first.",
+                    "memory_displayed_original_mismatch": "The displayed original changed. Select the original again and review a new proposal."}.get(
+                        code, "Select an exact original span or review the current revision.")
+                self.info.setText("No record was published. " + reason + " Technical details are in Review / Audit.")
+                self.ui.add_card("Memory review stopped", (("Diagnostic", code),))
 
         def snapshot(self):
             self.ui.sync_memory_origins()
@@ -802,15 +826,19 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.versions.clear()
             for old in session.revisions:
                 if old.content.record_id == row.content.record_id:
-                    self.versions.addItem(old.revision_hash[:16] + " · " + old.state, old.revision_hash)
+                    self.versions.addItem(f"Revision {self.versions.count() + 1} · {old.state}", old.revision_hash)
             self.versions.setCurrentIndex(self.versions.findData(row.revision_hash))
             mode = ('Required' if row.content.record_id in self.ui._memory_required else 'Excluded'
                 if row.content.record_id in self.ui._memory_excluded or not self.ui._memory_optional else 'Optional')
             self.inventory.show_mode(mode)
-            self.info.setText(f"{row.content.record_id} · {row.revision_hash}\n"
+            reasons = memory.reasons(session, row, view)
+            from .assistant_context import memory_reason_text
+            self.info.setText(f"{row.state.replace('_', ' ').title()} · {row.content.statement_form.replace('_', ' ')} · "
+                f"paraphrase fidelity: {'reviewed' if row.content.fidelity_attested else 'not attested'}; "
+                f"original support: {'confirmed' if row.content.supported_by_origin else 'unconfirmed'}; "
                 f"Evidence: {', '.join(row.content.evidence)}; scientific validation: unverified; "
-                f"coverage: selected span only. {', '.join(memory.reasons(session, row, view)) or 'Current origins.'}")
-            self.original.setToolTip(json.dumps(memory._plain(ref), ensure_ascii=False, indent=2))
+                f"coverage: selected span only. {memory_reason_text(reasons) or 'Current origins.'}")
+            self.original.setToolTip("Exact original span. Scientific details contains the full origin reference and review identity.")
             if self.width() >= 760:
                 self.detail_scroll.show()
 
@@ -1406,6 +1434,21 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             source_context_layout.addWidget(self.source_preview_button)
             self.source_context_bar.hide()
             chat_layout.addWidget(self.source_context_bar)
+            self.selected_sources_box = QWidget()
+            selected_layout = QHBoxLayout(self.selected_sources_box)
+            selected_layout.setContentsMargins(0, 0, 0, 0)
+            self.selected_sources = QComboBox()
+            self.selected_sources.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            self.selected_sources.setAccessibleName("Selected Sources for this question")
+            self.selected_sources.setToolTip("Checked Sources only. Selection and local reading grant no Send permission.")
+            selected_layout.addWidget(self.selected_sources, 1)
+            self.remove_selected_source_button = QPushButton("Remove selected")
+            self.remove_selected_source_button.setAutoDefault(False)
+            self.remove_selected_source_button.setToolTip("Uncheck this source and invalidate Preview and consent. Local consultation evidence remains in Sources / Audit.")
+            self.remove_selected_source_button.clicked.connect(self.remove_context_source)
+            selected_layout.addWidget(self.remove_selected_source_button)
+            self.selected_sources_box.hide()
+            chat_layout.addWidget(self.selected_sources_box)
             self.notice = QLabel()
             self.notice.setTextFormat(Qt.TextFormat.PlainText)
             self.notice.setWordWrap(True)
@@ -1484,6 +1527,15 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.normal_send_button = QPushButton("Send")
             self.normal_send_button.setObjectName("llm_chat_send")
             self.normal_send_button.clicked.connect(self.chat_send)
+            self.normal_send_button.setToolTip("Prepare the current question. Remote stages require explicit confirmation of the exact request and destinations.")
+            self.normal_send_button.setStyleSheet("font-weight: 600;")
+            self.consent_accept.setStyleSheet("font-weight: 600;")
+            self.consent_accept.setToolTip("Authorize only this prepared stage and its displayed destinations. Changed input requires a new Preview and confirmation.")
+            self.consent_decline.setToolTip("Decline this request. Your question stays available; no remote stage is authorized.")
+            self.source_preview_button.setToolTip("Review selected saved sources in the existing request Preview. Preparation sends nothing.")
+            self.effort.setWhatsThis("Reasoning support depends on both the model and provider integration. The response maximum includes reasoning tokens where applicable.")
+            self.output_preset.setToolTip("Maximum total response tokens, including reasoning. Automatic length can use less than this ceiling; Budget details shows the effective amount.")
+            self.output_mode.setToolTip("Fixed max keeps your ceiling. Automatic chooses an effective allowance within it for the task and available context.")
             self.cancel_button = QPushButton("Cancel")
             self.cancel_button.setObjectName("llm_cancel")
             self.clear_button = QPushButton("New conversation")
@@ -1540,6 +1592,18 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._palette_timer.start(0)
             self.tabs.currentChanged.connect(self.page_changed)
             self.page_changed(0)
+            self.help_shortcut = QShortcut("F1", self)
+            self.help_shortcut.activated.connect(self.show_context_help)
+            self.more_menu.addAction("Help for focused control (F1)", self.show_context_help)
+
+        def show_context_help(self):
+            from PySide6.QtWidgets import QWhatsThis
+            control = QApplication.focusWidget()
+            text = (control.whatsThis() or control.toolTip()) if control is not None else ""
+            if not text:
+                text = "Choose Sources and read saved text locally, write a question, then Send. Review / Audit keeps Exact Preview and execution evidence. Alt+Left returns to Conversation. Selection, memory approval and Send consent are separate."
+            target = control or self.normal_send_button
+            QWhatsThis.showText(target.mapToGlobal(target.rect().bottomLeft()), text, target)
 
         def navigate(self, index):
             if self.tabs.currentIndex() == 0 and index != 0:
@@ -1682,7 +1746,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             else:
                 text += "Save unavailable."
             if self._saving_result:
-                text += "\n" + self._saving_result
+                text += "\n" + self._saving_result.split(" [", 1)[0]
             self.privacy_status.setText(text)
             self.history_saving_status.setText(text)
             self.history_save.setToolTip(text)
@@ -1694,7 +1758,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._saving_result = ("Local history operation failed; existing answers remain in Conversation. "
                 + reason + " See the policy status above and Audit for the storage diagnostic.")
             self.history_info.setText("Could not read or update history. Existing list may be out of date.")
-            self.status.setText(self._saving_result)
+            self.status.setText(self._saving_result.split(" [", 1)[0])
             self.add_card("Local history operation failed", (("Storage diagnostic", reason),))
             self.refresh_privacy_display()
 
@@ -2229,7 +2293,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 message = "Model refresh did not change your selection. " + messages.get(cause,
                     "This server may not support model listing. Enter a model identifier manually or check the account/server. No conversation was sent.")
             else:
-                message = messages.get(key, "Request stopped. Check the selected inputs and provider configuration; no successful answer was delivered. Diagnostic: " + key[:120])
+                message = messages.get(key, "Request stopped. Check the selected inputs and provider configuration; no successful answer was delivered. Open Review / Audit for technical details.")
+            self.status.setText("Request failed or needs attention. Review the explanation below; Audit retains technical details.")
             self.notice.setText(message)
             self.notice.show()
             self.show_request_recovery(code)
@@ -2391,7 +2456,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 state=self._memory_state, diagnostic=self._memory_diagnostic)
             if hasattr(self, 'context_summary_button'):
                 self.context_summary_button.set_view(view)
-                self.request_context_summary.setText(view.summary)
+                from .assistant_context import ordinary_context_summary
+                self.request_context_summary.setText(ordinary_context_summary(view))
             if self.memory_dialog is not None and self.memory_dialog.isVisible():
                 self.memory_dialog.inventory.set_rows(view.items)
 
@@ -2407,17 +2473,36 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             dialog.context_text = text
             text.setReadOnly(True)
             text.setAccessibleName('Exact prepared context summary; readable display, not source JSON')
-            lines = [view.state, view.summary, *view.details]
+            from .assistant_context import ordinary_context_summary
+            lines = [view.state, ordinary_context_summary(view),
+                "Approval permits conversational reuse; scientific validation remains unverified.",
+                "Memory approval, source consultation and Send consent are separate.",
+                "Transmission authorization: none granted by preparation or inspection. Authorization and actual dispatch/cache outcomes are recorded separately in Audit."]
+            evidence = [view.state, view.summary, *view.details]
             for row in view.items:
-                lines.extend((f"{row.kind}: {row.statement}",
+                lines.extend((f"{row.kind}: {row.statement}", f"{row.requested} · {row.outcome}",
+                    f"Approval: {row.approval}; disposition: {row.disposition}; coverage: {row.coverage}",
+                    "Origins: " + "; ".join(origin if not origin.startswith("Source ") else
+                        "Selected source span (see exact provenance in Audit)" for origin in row.origins)))
+                evidence.extend((f"{row.kind}: {row.statement}",
                     f"{row.record_id} · revision {row.revision} · {row.requested} · {row.outcome}",
                     f"Coverage: {row.coverage}; reasons: {', '.join(row.reasons) or 'none reported'}", *row.origins))
             if self._last_context_view is not None:
                 last = self._last_context_view
-                lines.extend(('LAST AUTHORIZED REQUEST (separate from next draft)', last.request_id,
+                lines.extend(('LAST AUTHORIZED REQUEST (separate from next draft)', last.summary,
+                    'Authorization is recorded; inspect Audit for dispatch and cache evidence.'))
+                evidence.extend(('LAST AUTHORIZED REQUEST (separate from next draft)', last.request_id,
                     last.preview_hash, last.summary, 'Authorization is recorded; generation dispatch is unknown here. See exact Audit/attempt/cache evidence.'))
             text.setPlainText('\n'.join(lines))
             box.addWidget(text)
+            technical = QPlainTextEdit()
+            technical.setReadOnly(True)
+            technical.setPlainText('\n'.join(evidence))
+            technical.hide()
+            technical_toggle = QCheckBox("Review / Audit: exact context identities and diagnostics")
+            technical_toggle.toggled.connect(technical.setVisible)
+            box.addWidget(technical_toggle)
+            box.addWidget(technical)
             for label, callback in (("Inspect exact payload / Audit", self.show_exact_preview),
                     ("Prepare this request (no execution)", self.prepare_request),
                     ("Memory records…", self.show_memory), ("Budget and capabilities…", self.show_request_details)):
@@ -2510,9 +2595,27 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 return
             selected, read, prepared, _ = page.counts()
             self.source_context_bar.setVisible(bool(selected))
+            self.selected_sources_box.setVisible(bool(selected))
+            current = self.selected_sources.currentData()
+            with QSignalBlocker(self.selected_sources):
+                self.selected_sources.clear()
+                for selection in page.selections():
+                    self.selected_sources.addItem(selection.logical_path + " · " + page.row_status(selection, True), selection)
+                index = self.selected_sources.findData(current)
+                if index >= 0:
+                    self.selected_sources.setCurrentIndex(index)
             self.source_context_label.setText(f"Sources: {selected} selected · {read} read locally · {prepared} in Preview. Separate from Memory.")
             self.source_preview_button.setText("View current Preview" if self.prepared is not None else "Review / Preview")
-            self.source_preview_button.setEnabled(page.ready_for_review() and self._job is None)
+            self.source_preview_button.setEnabled(self._job is None)
+
+        def remove_context_source(self):
+            selection = self.selected_sources.currentData()
+            if selection is None:
+                self.status.setText("No selected Source to remove. Choose Sources to select saved files.")
+                return
+            self.sources_page.deselect(selection)
+            self.status.setText("Source removed from this question. Preview and consent expired; prepare again. Local reading evidence remains available.")
+            (self.selected_sources if self.selected_sources.count() else self.question).setFocus()
 
         def review_sources_in_question(self):
             if not self.sources_page.ready_for_review():
@@ -2524,6 +2627,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def review_sources_preview(self):
             if not self.sources_page.ready_for_review() or self._job is not None:
+                self.status.setText("Read checked Sources locally before reviewing. No request was sent." if self._job is None else "Wait for the current operation or cancel it before preparing another Preview.")
                 return
             if self.prepared is None:
                 if not self.question.toPlainText().strip():
@@ -2653,6 +2757,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def send(self):
             if self.prepared is None or self._job is not None or self._context_rejection:
+                self.status.setText("Prepare and review a current request first. Resolve rejected inputs before sending." if self._job is None else "An operation is active. Wait or cancel before sending again.")
                 return
             try:
                 adapter, prepared = self.backend(), self.prepared
@@ -2727,6 +2832,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.show_conversation_notice()
                 self.restore_draft_button.hide()
                 self.clear_consent()
+                self.navigate(0)
                 self.status.setText("Executing authorized stage. Cancel remains available.")
             except Exception:
                 self.invalidate()
@@ -2887,7 +2993,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     self.normal_send_button.setText("Send")
                 if diagnostic:
                     self._saving_result = diagnostic
-                    self.status.setText(self.status.text() + " " + diagnostic)
+                    self.status.setText(self.status.text() + " " + diagnostic.split(" [", 1)[0])
                     self.add_card("History not saved", (("Storage diagnostic", diagnostic),))
                 elif self._history_writes.committed == self.conversation:
                     self._saving_result = "Conversation saved locally; all committed messages are in the last saved revision."
@@ -2969,6 +3075,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             selections = page.selections()
             if page.discovery is None or not selections:
                 page.details.setPlainText("Discover and explicitly check saved sources before consulting.")
+                page.guidance.setText("Discover and check saved files first, then choose Read locally. Nothing read or sent.")
+                self.status.setText("No checked Sources to read. Discover and select saved files first.")
                 return
             adapter = self.backend()
             discovery, retained = page.discovery, page.observations
@@ -2978,6 +3086,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             page = self.sources_page
             if page.discovery is None or not page.observations:
                 page.details.setPlainText("No captured sources to recheck.")
+                page.guidance.setText("Read checked files locally before rechecking their saved state. Nothing read or sent.")
+                self.status.setText("No captured Sources to recheck. Read checked files locally first.")
                 return
             adapter = self.backend()
             discovery, observations = page.discovery, page.observations

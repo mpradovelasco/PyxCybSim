@@ -387,7 +387,7 @@ def test_menu_diagnostics_and_audit_subviews(qt, tmp_path):  # noqa: F811
     panel = widget(adapter)
     ui = panel.execution
     assert [a.text() for a in ui.more_menu.actions()] == [
-        "History", "Settings / workflows", "Context", "Review / Audit", "Diagnostic tools", "Sources…"]
+        "History", "Settings / workflows", "Context", "Review / Audit", "Diagnostic tools", "Help for focused control (F1)", "Sources…"]
     for action, title in zip(ui.diagnostics_menu.actions(), ["Local state management", "Offline prompt plan"], strict=True):
         action.trigger()
         assert ui.page_title.text() == title

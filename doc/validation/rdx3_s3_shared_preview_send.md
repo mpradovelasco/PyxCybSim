@@ -403,3 +403,38 @@ generators are unchanged. S4 and C3 are not implemented; C3 remains **OPEN /
 UNIMPLEMENTED / NOT WAIVED**. Next gate is an independent focal R1 review of the
 new local successor commit. **Publication/promotion is not authorized. STOP after
 the local S3-R1 commit and its final ancestry/cleanliness verification.**
+
+## S3 author acceptance and direct publication authority — 2026-10-30
+
+**S3 — PASS / COMPLETE / AUTHOR APPROVED**, including S3-R1. The author
+expressly accepts S3 `57786e26cefdf724fd136e2523db32a7a748c25a` and R1
+`a5d1663d7f952aabc988ffc048fe0188aa576ce4`. The historical dispositions above
+are preserved: original S3 1264 PASS / 3 PASS Windows Qt; first independent
+review **PASS WITH MINOR FINDINGS** for S3-M1 and S3-M2; R1 corrections with
+378 PASS / 1 PASS Windows Qt. The original review is not rewritten as an
+unqualified PASS. The author reports the subsequent independent focal verdict
+**S3-R1 REVIEW PASS — NO MATERIAL REGRESSIONS**, supported by 26 focal tests
+and 1 Windows Qt test passing, without new material findings. This records the
+author's accepted review evidence, not a new review campaign.
+
+The author explicitly authorizes normal direct fast-forward publication of this
+documentary acceptance successor to the S3 branch and main from exactly
+`d21baf6c559c9369d93ed129ebda380ffc2b258b`, using available administrative
+privileges to bypass the PR requirement. Force push, rewriting implementation
+commits and modifying branch protections are excluded. A changed remote baseline
+or inability to fast-forward stops publication. Verify remote final SHA/content
+and ancestry by fetch, fast-forward local main and retain prior branches.
+
+This acceptance commit modifies only this report and roadmap §37.5. Production
+and tests remain byte-identical to accepted R1, so existing saved-file test
+evidence is reused. Validation is documentary lifecycle, diff/identity/integrity
+checks and final active-checkout import provenance in the same om_env. No suite
+replay, new checkout, dependency installation or environment change is authorized
+by this publication operation. Operational publication/check logs remain under
+notes/agent-runs/2026-10-30/; the verified final SHA is reported at closure.
+
+Earlier pending S3 review, author acceptance and publication gates are superseded
+only by this dated authority; their historical scope remains unchanged. **S4 is
+not to be executed.** C3 remains **OPEN / UNIMPLEMENTED / NOT WAIVED**. No
+LLM Code Readiness or scientific producer acceptance is declared.
+**STOP after verified S3 publication.**

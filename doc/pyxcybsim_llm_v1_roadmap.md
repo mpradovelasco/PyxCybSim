@@ -15510,3 +15510,32 @@ Keep publication/S4 gated and C3 OPEN / UNIMPLEMENTED / NOT WAIVED. Do not run
 the general suite, real providers, C3, historical RDX-3, L7 or Book Phase 10.
 STOP after the review report; further work requires a separate author decision.
 ```
+
+### 37.5 S3 author acceptance and direct publication authority — 2026-10-30
+
+**S3 — PASS / COMPLETE / AUTHOR APPROVED**, including S3-R1. The author
+expressly accepts original S3 `57786e26cefdf724fd136e2523db32a7a748c25a` and
+R1 `a5d1663d7f952aabc988ffc048fe0188aa576ce4`. Original implementation evidence
+remains 1264 PASS and 3 PASS native Windows Qt. Its first independent review
+remains **PASS WITH MINOR FINDINGS** for S3-M1 (Sources/target/attachment
+duplicates) and S3-M2 (missing Sources evidence in workflow Audit), not a
+retrospective unqualified PASS. R1 corrected both, with 378 PASS and 1 PASS
+native Windows Qt. The author reports the subsequent independent verdict
+**S3-R1 REVIEW PASS — NO MATERIAL REGRESSIONS**, with 26 focal tests and 1
+Windows Qt test passing, without new material findings. See the additive
+[S3 acceptance record](validation/rdx3_s3_shared_preview_send.md).
+
+The author authorizes normal direct fast-forward publication of the documentary
+acceptance successor on codex/rdx3-source-context-s3 and main, only while
+origin/main remains exactly `d21baf6c559c9369d93ed129ebda380ffc2b258b`.
+Available administrative privileges may bypass the PR requirement; no force
+push, commit rewriting or protection changes are authorized. Preserve original
+implementation commits and branches, verify the published final SHA by fetch,
+and fast-forward local main. A changed remote baseline stops publication.
+This successor changes documentation only and reuses accepted implementation
+tests; no suite replay or environment change is required.
+
+This dated decision supersedes earlier pending S3 review/acceptance/publication
+gates only. S4 is not to be executed. C3 / RDX3-RESULT-PROVENANCE-01 remains
+**OPEN / UNIMPLEMENTED / NOT WAIVED**. No LLM Code Readiness is declared.
+**STOP after verified S3 publication.**

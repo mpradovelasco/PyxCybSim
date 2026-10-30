@@ -1213,7 +1213,20 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.audit_state = QLabel("No current prepared request.")
             self.audit_state.setWordWrap(True)
             audit_layout.addWidget(self.audit_state)
+            self.review_summary = QLabel("Prepare a request to review its sources, destinations and response allowance.")
+            self.review_summary.setTextFormat(Qt.TextFormat.PlainText)
+            self.review_summary.setWordWrap(True)
+            self.review_summary.setMinimumWidth(0)
+            self.review_summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            audit_layout.addWidget(self.review_summary)
+            conversation_review = QPushButton("Review in Conversation")
+            conversation_review.setToolTip("Use the same prepared request and consent controls beside the conversation. Exact Preview remains accessible.")
+            conversation_review.clicked.connect(lambda: self.navigate(0))
+            audit_layout.addWidget(conversation_review)
             audit_layout.addWidget(details)
+            details.setTabToolTip(0, "Exact immutable payload and identities for the current prepared stage. Inspection grants no authorization.")
+            details.setTabToolTip(1, "The last completed, failed or incomplete operation, with its own provenance and diagnostics.")
+            details.setTabToolTip(2, "Retained preparation, consent and execution evidence. Earlier records do not authorize a new draft.")
             self.tabs.addTab(audit, "Review / Audit")
             self._state_tab()
             self._history_tab()
@@ -1449,6 +1462,35 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             selected_layout.addWidget(self.remove_selected_source_button)
             self.selected_sources_box.hide()
             chat_layout.addWidget(self.selected_sources_box)
+            self.compact_review = QWidget()
+            compact_layout = QVBoxLayout(self.compact_review)
+            compact_layout.setContentsMargins(0, 0, 0, 0)
+            self.compact_summary = QLabel()
+            self.compact_summary.setWordWrap(True)
+            self.compact_summary.setTextFormat(Qt.TextFormat.PlainText)
+            self.compact_summary.setAccessibleName("Prepared request review; preparation grants no Send permission")
+            review_scroll = QScrollArea()
+            review_scroll.setWidgetResizable(True)
+            review_scroll.setMinimumHeight(60)
+            review_scroll.setMaximumHeight(110)
+            review_scroll.setWidget(self.compact_summary)
+            compact_layout.addWidget(review_scroll)
+            review_actions = QHBoxLayout()
+            self.compact_exact = QPushButton("Exact Preview")
+            self.compact_exact.clicked.connect(self.show_exact_preview)
+            self.compact_send = QPushButton("Send reviewed")
+            self.compact_send.clicked.connect(self.confirm_and_send)
+            self.compact_send.setToolTip("Use the existing prepared stage. Required remote consent is shown before any dispatch.")
+            self.compact_send.setStyleSheet("font-weight: 600;")
+            self.compact_discard = QPushButton("Discard Preview")
+            self.compact_discard.clicked.connect(self.invalidate)
+            for button in (self.compact_exact, self.compact_send, self.compact_discard):
+                button.setAutoDefault(False)
+                button.setDefault(False)
+                review_actions.addWidget(button)
+            compact_layout.addLayout(review_actions)
+            self.compact_review.hide()
+            chat_layout.addWidget(self.compact_review)
             self.notice = QLabel()
             self.notice.setTextFormat(Qt.TextFormat.PlainText)
             self.notice.setWordWrap(True)
@@ -1665,6 +1707,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def update_secondary_actions(self):
             busy = self.secondary_busy()
+            self.compact_review.setVisible(self.prepared is not None and self._job is None)
+            self.compact_send.setEnabled(self.prepared is not None and not self.prepared.preview.diagnostics)
             self.audit_state.setText("Awaiting exact remote confirmation; viewing never authorizes." if self._consent_prepared else
                 "Current prepared stage: " + self.prepared.preview.action.value if self.prepared else
                 "Request activity in progress." if self._job is not None else
@@ -2151,6 +2195,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.send_button.setEnabled(False)
                 self.prepare_button.setEnabled(True)
                 self.preview.clear()
+                self.compact_summary.clear()
+                self.review_summary.setText("Prepare a request to review its sources, destinations and response allowance.")
                 if hasattr(self, "context_preview"):
                     self.context_preview.clear()
                 self.status.setText("Inputs changed. Prepare and review again.")
@@ -2605,7 +2651,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if index >= 0:
                     self.selected_sources.setCurrentIndex(index)
             self.source_context_label.setText(f"Sources: {selected} selected · {read} read locally · {prepared} in Preview. Separate from Memory.")
-            self.source_preview_button.setText("View current Preview" if self.prepared is not None else "Review / Preview")
+            self.source_preview_button.setText("Exact Preview" if self.prepared is not None else "Review sources")
             self.source_preview_button.setEnabled(self._job is None)
 
         def remove_context_source(self):
@@ -2833,6 +2879,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.restore_draft_button.hide()
                 self.clear_consent()
                 self.navigate(0)
+                self.question.setFocus()
                 self.status.setText("Executing authorized stage. Cancel remains available.")
             except Exception:
                 self.invalidate()
@@ -2896,6 +2943,15 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.prepared = value
                 self.sources_page.record_prepared(value)
                 self._context_view = context_view
+                from .assistant_context import ordinary_context_summary
+                routes = "\n".join(f"{r.provider.adapter} · {r.model.requested} · {r.runtime.locality.value} · {r.runtime.endpoint}"
+                    for r in value.preview.routes)
+                review = (f"Prepared {value.preview.action.value.replace('_', ' ')} stage · "
+                    f"{value.inputs.intent.value.replace('_', ' ')}\n{routes}\n"
+                    + ordinary_context_summary(context_view)
+                    + "\nPreparation grants no transmission permission. Memory approval is not scientific validation. Exact Preview contains the complete payload and omissions.")
+                self.compact_summary.setText(review)
+                self.review_summary.setText(review)
                 self._memory_state = "Prepared for this request"
                 self.update_memory_presentation()
                 self.preview.setPlainText(review_text)
@@ -2999,6 +3055,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     self._saving_result = "Conversation saved locally; all committed messages are in the last saved revision."
                 self.prepared = None
                 self.sources_page.clear_prepared()
+                self.compact_summary.clear()
+                self.review_summary.setText("No current prepared request. Inspect Last result details or Execution records for the previous operation.")
                 self._context_view = None
                 self._memory_state = "Not prepared"
                 self.update_memory_presentation()

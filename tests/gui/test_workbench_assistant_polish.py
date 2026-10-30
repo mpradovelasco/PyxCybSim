@@ -1,6 +1,7 @@
 """UX2-A product interactions, synthetic sources/providers and private Qt state."""
 import json
 import socket
+import threading
 
 import pytest
 
@@ -155,4 +156,140 @@ def test_missing_prerequisites_and_keyboard_help_are_visible(qt, tmp_path, monke
         assert not calls and ui.prepared is None
     finally:
         panel.close()
+        qt.processEvents()
+
+
+@pytest.mark.parametrize("change", ["question", "discard", "send", "exact"])
+def test_compact_review_uses_same_preparation_and_remote_consent(qt, tmp_path, change):
+    adapter, calls = setup(tmp_path, remote=True)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        ui.question.setPlainText("Review this synthetic request")
+        ui.prepare_request()
+        until(qt, lambda: ui._job is None)
+        prepared = ui.prepared
+        assert ui.compact_review.isVisible()
+        assert prepared.preview.preview_hash not in ui.compact_summary.text()
+        assert "fixture.invalid" in ui.compact_summary.text()
+        assert "no transmission permission" in ui.compact_summary.text()
+        assert not calls and not ui.egress.isChecked()
+        if change == "question":
+            ui.question.setPlainText("Changed question")
+        elif change == "discard":
+            ui.compact_discard.click()
+        else:
+            if change == "exact":
+                ui.compact_exact.click()
+                assert ui.audit_details.currentWidget() is ui.preview
+                assert prepared.preview.preview_hash in ui.preview.toPlainText()
+                ui.navigate(0)
+            ui.compact_send.click()
+            assert ui._consent_prepared is prepared and ui.prepared is prepared and not calls
+            ui.consent_accept.click()
+            until(qt, lambda: ui._job is None)
+            assert len(calls) == 1 and ui.tabs.currentIndex() == 0
+            assert calls[0][1]["user"] == prepared.shared.composition.user
+        assert ui.prepared is None and not ui.compact_review.isVisible()
+        if change in {"question", "discard"}:
+            assert not calls and not ui._consent_prepared
+    finally:
+        panel.close()
+        qt.processEvents()
+
+
+def test_display_pause_resume_is_manual_local_and_keeps_faithful_copy(qt, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from gui.pyxcybsim_workbench.widgets import assistant_transcript as transcript
+    from gui.pyxcybsim_workbench.widgets.assistant_rendering import RenderedAnswer
+    entered, release = threading.Event(), threading.Event()
+    calls = []
+    text = r"$$\begin{bmatrix} A_c \\ A_p \end{bmatrix}$$"
+
+    def render(value, token, **kwargs):
+        calls.append(value)
+        if len(calls) == 1:
+            entered.set()
+            assert release.wait(4)
+        return RenderedAnswer("<p>Safe fallback</p>", diagnostics=("math_unsupported_syntax",))
+
+    monkeypatch.setattr(transcript, "render_answer", render)
+    view = transcript.create_transcript()
+    view.resize(540, 700)
+    view.show()
+    try:
+        view.append_turn("matrix", "assistant", text)
+        until(qt, entered.is_set)
+        view.cancel_render()
+        qt.processEvents()
+        row = view.rows[0]
+        assert row.resume.isVisible() and "paused" in row.render_notice.text()
+        assert view.copy_turn(0) == view.copy_turn(0, "response") == text
+        row.resume.setFocus()
+        QTest.keyClick(row.resume, Qt.Key.Key_Space)
+        assert len(calls) == 1  # Occupied worker is retained until acknowledgement.
+        release.set()
+        until(qt, lambda: len(calls) == 2 and view.job is None)
+        until(qt, lambda: view.rows[0].stamp[1])
+        assert row.resume.isVisible() and "Copy preserves the original" in row.render_notice.text()
+        assert view.copy_turn(0) == text
+        row.resume.click()
+        until(qt, lambda: len(calls) == 3 and view.job is None)
+    finally:
+        release.set()
+        view.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_product_review_sources_and_keyboard_in_actual_window(qt, tmp_path, monkeypatch, theme):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction, QPalette
+    from PySide6.QtTest import QTest
+
+    from gui.pyxcybsim_workbench.app import create_workbench_window
+    from gui.pyxcybsim_workbench.services import llm_assist_service
+
+    adapter, calls = setup(tmp_path, remote=True)
+    write_source(adapter, body="# Selected saved source\n")
+    monkeypatch.setattr(llm_assist_service, "create_assistance_service", lambda root: adapter.service)
+    window = create_workbench_window(project_root=adapter.project)
+    window.show()
+    try:
+        window.findChild(QAction, "action_theme_" + theme).trigger()
+        window.findChild(QAction, "action_llm_assist").trigger()
+        ui, dock = window._llm_assist_panel.execution, window._assistant_dock
+        dock.setFloating(True)
+        dock.resize(540, 900)
+        dock.activateWindow()
+        page = ui.sources_page
+        page.set_discovery(adapter.discover_sources())
+        choose(page, "core/main.py")
+        ui.consult_project_sources()
+        until(qt, lambda: ui._job is None)
+        ui.question.setPlainText("Explain the selected source")
+        ui.prepare_request()
+        until(qt, lambda: ui._job is None)
+        assert ui.compact_review.isVisible() and ui.selected_sources.isVisible()
+        assert ui.compact_send.isEnabled() and not ui.compact_send.isDefault()
+        foreground = ui.question.palette().color(QPalette.ColorRole.Text)
+        assert foreground.lightness() > 160 if theme == "dark" else foreground.lightness() < 100
+        capture = tmp_path / f"ux2a-{theme}-{qt.platformName()}.png"
+        assert dock.grab().save(str(capture))
+        print("UX2A_PRODUCT_CAPTURE=" + str(capture))
+        print("UX2A_PRODUCT_SIZE=" + str((dock.width(), dock.height())))
+        ui.compact_exact.setFocus()
+        QTest.keyClick(ui.compact_exact, Qt.Key.Key_Space)
+        assert ui.audit_details.currentWidget() is ui.preview and not calls
+        QTest.keyClick(ui.chat_button, Qt.Key.Key_Left, Qt.KeyboardModifier.AltModifier)
+        assert ui.tabs.currentIndex() == 0
+        ui.compact_send.click()
+        assert ui.consent.isVisible() and not calls
+        ui.consent_decline.click()
+        assert ui.prepared is None and ui.question.toPlainText() == "Explain the selected source"
+        assert not ui.egress.isChecked() and not calls
+    finally:
+        window.close()
         qt.processEvents()

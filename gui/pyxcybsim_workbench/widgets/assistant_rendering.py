@@ -88,9 +88,27 @@ def safe_url(value):
         return None
 
 
+def _matrix_cells(expression):
+    """One standalone bmatrix, at most 6 x 6; no nesting or array directives."""
+    found = re.fullmatch(r"\s*\\begin\{bmatrix\}(.*?)\\end\{bmatrix\}\s*", expression, re.DOTALL)
+    if found is None:
+        return None
+    rows = tuple(tuple(cell.strip() for cell in row.split("&")) for row in found[1].split(r"\\"))
+    if (not 1 <= len(rows) <= 6 or not 1 <= len(rows[0]) <= 6
+            or any(len(row) != len(rows[0]) or any(not cell for cell in row) for row in rows)):
+        return None
+    return rows
+
+
 def _math_allowed(expression):
     if len(expression) > MAX_EXPRESSION:
         return False
+    cells = _matrix_cells(expression)
+    if cells is not None:
+        # Cells use the unchanged scalar grammar; nested environments and row
+        # directives cannot enter Matplotlib as TeX commands.
+        return all("\\begin" not in cell and "\\end" not in cell and _math_allowed(cell)
+                   for row in cells for cell in row)
     depth = 0
     for character in expression:
         depth += (character == "{") - (character == "}")
@@ -100,6 +118,46 @@ def _math_allowed(expression):
     allowed = set(["frac", "sqrt", "alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "nu", "pi", "rho", "sigma", "tau", "phi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Pi", "Sigma", "Phi", "Psi", "Omega", "times", "cdot", "pm", "leq", "geq", "neq", "infty", "sum", "int", "lim", "sin", "cos", "tan", "log", "exp", "left", "right", "mathrm", "mathbf", "mathit", "text"])
     allowed.update(("quad", "qquad"))
     return depth == 0 and all(command in allowed for command in re.findall(r"\\([A-Za-z]+)", expression))
+
+
+def _matrix_outline(rows, vector, prop, dpi, font_size):
+    """Compose scalar MathText paths inside the existing isolated renderer."""
+    from matplotlib.path import Path
+    from matplotlib.textpath import TextPath
+    from matplotlib.transforms import Affine2D
+
+    # Measure every cell before creating outlines. Coordinates remain typographic
+    # points; the caller applies its existing DPI/pixel/byte/path bounds.
+    measurements = [[vector.parse("$" + cell + "$", dpi=72, prop=prop) for cell in row] for row in rows]
+    widths = [max(row[column].width for row in measurements) for column in range(len(rows[0]))]
+    heights = [max(cell.height for cell in row) for row in measurements]
+    gap, edge = font_size * .8, font_size * .4
+    total_width = sum(widths) + gap * (len(widths) - 1) + edge * 4
+    total_height = sum(heights) + gap * (len(heights) - 1) + edge * 2
+    scale = dpi / 72
+    if (total_width * scale > MAX_DIMENSION or total_height * scale > MAX_DIMENSION
+            or total_width * total_height * scale * scale * 4 > MAX_IMAGE_BYTES
+            or sum(len(cell.glyphs) + len(cell.rects) for row in measurements for cell in row) > 2000):
+        raise ValueError("matrix_resource_limit")
+    paths, top = [], total_height - edge
+    for index, row in enumerate(rows):
+        left = edge * 2
+        for column, cell in enumerate(row):
+            outline = TextPath((0, 0), "$" + cell + "$", size=font_size, prop=prop, usetex=False)
+            bounds = outline.get_extents()
+            transform = Affine2D().translate(left + (widths[column] - bounds.width) / 2 - bounds.x0,
+                top - (heights[index] - bounds.height) / 2 - bounds.y1)
+            paths.append(outline.transformed(transform))
+            left += widths[column] + gap
+        top -= heights[index] + gap
+    # Stroke-like filled rectangles keep bracket geometry bounded and avoid TeX.
+    thickness = max(.5, font_size / 18)
+    for x, inward in ((0, 1), (total_width, -1)):
+        x0, x1 = sorted((x, x + inward * edge))
+        for a, b, c, d in ((x0, 0, x1, thickness), (x0, total_height - thickness, x1, total_height),
+                           (min(x, x + inward * thickness), 0, max(x, x + inward * thickness), total_height)):
+            paths.append(Path([(a, b), (c, b), (c, d), (a, d), (a, b)], closed=True))
+    return Path.make_compound_path(*paths)
 
 
 def _limit_process():
@@ -158,18 +216,20 @@ def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagn
             if not _math_allowed(expression):
                 failure = "math_unsupported_syntax"
                 raise ValueError
-            source = "$" + expression + "$"
-            measured = vector.parse(source, dpi=dpi, prop=prop)
-            width, height = math.ceil(measured.width) + 16, math.ceil(measured.height) + 16
-            # Reject vector complexity before constructing glyph outlines. Never
-            # call MathTextParser('agg'): its internal bitmap dimensions are not
-            # controllable by this caller. Rasterize paths into our fixed canvas.
-            if (not 0 < width <= MAX_DIMENSION or not 0 < height <= MAX_DIMENSION
-                    or width * height > MAX_PIXELS or used + width * height * 4 > MAX_IMAGE_BYTES
-                    or len(measured.glyphs) > 2000 or len(measured.rects) > 2000):
-                failure = "math_resource_limit"
-                raise ValueError
-            outline = TextPath((0, 0), source, size=font_size, prop=prop, usetex=False)
+            cells = _matrix_cells(expression)
+            if cells is not None:
+                outline = _matrix_outline(cells, vector, prop, dpi, font_size)
+            else:
+                source = "$" + expression + "$"
+                measured = vector.parse(source, dpi=dpi, prop=prop)
+                width, height = math.ceil(measured.width) + 16, math.ceil(measured.height) + 16
+                # Reject complexity before outlines; never use unbounded agg math.
+                if (not 0 < width <= MAX_DIMENSION or not 0 < height <= MAX_DIMENSION
+                        or width * height > MAX_PIXELS or used + width * height * 4 > MAX_IMAGE_BYTES
+                        or len(measured.glyphs) > 2000 or len(measured.rects) > 2000):
+                    failure = "math_resource_limit"
+                    raise ValueError
+                outline = TextPath((0, 0), source, size=font_size, prop=prop, usetex=False)
             bounds = outline.get_extents()
             scale = dpi / 72
             width, height = math.ceil(bounds.width * scale) + 4, math.ceil(bounds.height * scale) + 4
@@ -191,7 +251,7 @@ def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagn
             results.append((base64.b64encode(stream.getvalue()).decode("ascii"), width, height))
             failure = None
         except (ValueError, RuntimeError, OverflowError, RecursionError, MemoryError) as exc:
-            if isinstance(exc, (MemoryError, OverflowError, RecursionError)):
+            if isinstance(exc, (MemoryError, OverflowError, RecursionError)) or str(exc) == "matrix_resource_limit":
                 failure = "math_resource_limit"
             results.append(None)
         finally:

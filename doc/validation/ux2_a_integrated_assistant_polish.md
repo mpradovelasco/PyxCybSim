@@ -88,3 +88,56 @@ Final A1 focal: **216 PASS / exit 0**, combined label ending `204317.log`,
 `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_assistant_polish.py tests/gui/test_workbench_sources_ux1.py tests/gui/test_workbench_llm_secondary_views.py tests/gui/test_workbench_llm_memory.py tests/gui/test_workbench_llm_memory_ux.py --timeout 600 -- -o cache_dir=notes/agent-runs/2026-10-30/ux2-a/pytest-cache`.
 No skips/warnings; QSettings unchanged. `git diff --check`: exit 0.
 A1 passes its continuation gate; A2 follows under the same bounded authority.
+
+## A2 — integrated review and scientific rendering
+
+Conversation now presents a compact review of the existing prepared stage,
+destinations, admitted source counts, memory and output allowance, with Exact
+Preview, Send reviewed and Discard Preview. Audit offers the same readable
+summary and a return to Conversation above the existing exact/result/records
+tabs. Compact Send calls `confirm_and_send`, unchanged as the single consent
+entry to `send`; there is no new authorization, planner, persistence or dispatch.
+Remote acceptance remains explicit, not a default action; editing or discarding
+revokes preparation and pending consent. Completed/failed delivery clears the
+compact review; earlier evidence stays in Audit. Focus returns to the composer
+after authorized dispatch. Exact payload access remains available throughout.
+
+One standalone `bmatrix` of 1–6 rows and 1–6 equal-length, nonempty columns is
+supported inside existing math delimiters. Each cell uses the existing scalar
+MathText allowlist. Nesting, arrays, directives, empty/ragged/oversized matrices,
+arbitrary environments and surrounding matrix equations remain safe original-text
+fallbacks. The isolated child composes bounded glyph paths and brackets without
+TeX or a new dependency. Existing process memory/time, expression, dimensions,
+pixels, paths, aggregate image bytes, cancellation, theme and DPI limits remain.
+Rows/columns are positioned as written; there is no scientific interpretation.
+Original mathematical-source copying is unchanged. Visible paused/fallback
+messages and Resume display invoke only the existing local renderer; an occupied
+cancelled worker retains its slot until acknowledgement. Explicit retry evicts
+only cached fallbacks, never original text or accepted answers.
+
+Validation: canonical offscreen focal **126 PASS / exit 0**, log
+`pytest_sandbox_tests_gui_test_workbench_assistant_polish.py_tests_gui_test_assistant_matrix_rendering.py_tests_204802.log`.
+Its `--paths` are `test_workbench_assistant_polish.py`,
+`test_assistant_matrix_rendering.py`, `test_workbench_llm_chat.py` and
+`test_workbench_llm_ux2.py`, all under `tests/gui/`, using the same scope, private
+cache and 600-second timeout as A1. Actual MathText child results include six
+Light/Dark matrices/vectors and seven grammar negatives. A generated matrix PNG
+was inspected visually. Native Qt additionally passes **13 cases / exit 0**,
+log `pytest_sandbox_tests_gui_test_workbench_assistant_polish.py_tests_gui_test_workbench_sources_ux1.py_204859.log`,
+with `PYXCYBSIM_S3_QT_PLATFORM=windows`, the two named paths, 300-second timeout,
+and `-k "product_review or selected_sources_remove or review_send or compact_review or display_pause or native_capable_main_window"`.
+All QSettings guards unchanged, no skips/warnings. Actual native Light/Dark
+captures at 540x900 were inspected; source Preview wording was then shortened
+to avoid clipped text and receives a final native recheck. Native screenshots
+are test-generated, unmodified evidence, not author usability acceptance.
+
+Intermediate `204618.log` is a collection failure (exit 1) from a misplaced new
+test block; fixed without product changes. `204636.log` passes before the last
+presentation refinements. Ruff `ux2a_a2_ruff_204708.log` exits 1 for one test import
+separator; corrected. Final `ux2a_a2_ruff_final_205007.log` exits 0.
+No historical Qt/performance/DPI investigation was reopened.
+
+Final native A2 recheck: **13 PASS / 18 deliberately deselected / exit 0**,
+same command, log ending `205033.log`, QSettings unchanged, no warnings/skips.
+A2 passes its continuation gate. A3 follows for diagnosis only, without budget
+or quota increases.

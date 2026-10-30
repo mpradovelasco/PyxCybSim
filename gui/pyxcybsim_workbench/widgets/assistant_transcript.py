@@ -183,7 +183,16 @@ def create_transcript(parent=None):
             self.copy.setAccessibleName("Copy response, original Markdown or code")
             self.copy.clicked.connect(self.copy_menu)
             header.addWidget(self.copy)
+            self.resume = QPushButton("Resume display")
+            self.resume.setAutoDefault(False)
+            self.resume.setToolTip("Retry local rendering only. Original text and Copy remain available. This never sends a provider request.")
+            self.resume.clicked.connect(view.retry_render)
+            header.addWidget(self.resume)
             box.addLayout(header)
+            self.render_notice = QLabel()
+            self.render_notice.setWordWrap(True)
+            self.render_notice.setTextFormat(Qt.TextFormat.PlainText)
+            box.addWidget(self.render_notice)
             self.browser = create_answer_browser(RenderedAnswer(""), self)
             self.browser.setMinimumHeight(1)
             self.browser.setMaximumHeight(16777215)
@@ -234,6 +243,12 @@ def create_transcript(parent=None):
             text, end = text_page(turn.markdown, start)
             key = (turn.identity, start, self.view.style_key())
             rendered = self.view.cache.get(key)
+            paused = self.view._paused_style == key[2]
+            fallback = rendered is not None and bool(rendered.diagnostics)
+            self.resume.setVisible(paused or fallback)
+            self.render_notice.setVisible(paused or fallback)
+            self.render_notice.setText("Display paused. Original text and Copy remain available." if paused else
+                "Some notation uses original text because it is unsupported or exceeds a display limit. Copy preserves the original.")
             stamp = (key, rendered is not None)
             selecting = self.stamp is not None and self.stamp[0] == key and self.browser.textCursor().hasSelection()
             if self.stamp != stamp and not selecting:
@@ -259,7 +274,8 @@ def create_transcript(parent=None):
             self.browser.document().setTextWidth(max(160, width - 32))
             height = int(self.browser.document().size().height()) + 8
             self.browser.setFixedHeight(height)
-            return max(self.view.minimum_row(), height + 64 + (32 if self.more.isVisible() else 0))
+            return max(self.view.minimum_row(), height + 64 + (32 if self.more.isVisible() else 0)
+                + (self.render_notice.heightForWidth(max(160, width - 32)) + 8 if paused or fallback else 0))
 
     class Transcript(QAbstractScrollArea):
         activityChanged = Signal(bool)
@@ -405,10 +421,16 @@ def create_transcript(parent=None):
             if self.job and not self.job[0].cancelled:
                 self.job[0].cancel()
                 self.activityChanged.emit(False)
+            self.schedule()
 
         def retry_render(self):
             """Explicit presentation retry; never executes a provider request."""
             self._paused_style = None
+            # A completed safe fallback can be retried only on explicit action.
+            # Successful entries and original Markdown remain unchanged.
+            for key in tuple(self.cache):
+                if self.cache[key].diagnostics:
+                    del self.cache[key]
             self.schedule()
 
         def scroll_changed(self, value):

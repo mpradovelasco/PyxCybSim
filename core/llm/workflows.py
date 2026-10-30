@@ -111,7 +111,7 @@ class WorkflowService:
         self.assistance = assistance
 
     def prepare(self, request, *, source=None, context=(), family=None,
-                evidence=None, model_budget=None, conversation=None, memory=None) -> PreparedWorkflow:
+                evidence=None, model_budget=None, conversation=None, memory=None, sources=()) -> PreparedWorkflow:
         family = check_workflow(request, source, family=family)
         # The source used for comparison must be the source actually sent.
         context = tuple(context)
@@ -122,7 +122,8 @@ class WorkflowService:
         request = replace(request, context_handles=tuple(item.handle for item in context))
         shared = self.assistance.prepare(request, family=family, context=context,
             evidence=evidence, model_budget=model_budget, response_contract=RESPONSE_CONTRACT,
-            conversation=conversation, **({} if memory is None else {"memory": memory}))
+            conversation=conversation, **({} if memory is None else {"memory": memory}),
+            **({} if not sources else {"sources": sources}))
         return PreparedWorkflow(shared, source)
 
     def execute(self, prepared, authorization, *, cancellation=None, consistency_check=None):

@@ -6,10 +6,12 @@ current resources, settings and user/project state before any L1 cache access.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
+from uuid import uuid4
 
 from . import context as context_budget
 from . import contracts as c
@@ -56,6 +58,7 @@ from .providers.base import (
 )
 from .rag import EvidenceError, RetrievalResult, ensure_fresh, execute_embedding, prepare_embedding
 from .scientific_memory import MemoryError, MemoryRequest
+from .source_context import SourceContextSelection, TransmissionEvidence, selected_source_context
 from .state import StateError, StateLocations, StateStore
 
 _DEFAULT_PERSONA_TEXT = "Explain clearly; distinguish technical findings, assumptions and scientific questions."
@@ -88,6 +91,7 @@ class PreparedQuestion:
     message_plan: messages.MessagePlan | None = None
     message_rules: tuple[messages.MessageRule, ...] = ()
     memory: MemoryRequest | None = None
+    sources: tuple[SourceContextSelection, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -98,6 +102,8 @@ class AssistanceOutcome:
     diagnostics: tuple[str, ...] = ()
     endpoint_attempts: tuple[str, ...] = ()
     incomplete: c.IncompleteDiagnostic | None = None
+    source_dispatch: str = "not_dispatched"
+    source_transmissions: tuple[tuple[str, TransmissionEvidence], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -192,9 +198,13 @@ class AssistanceService:
         return replace(cfg, profile=profile), replace(request, profile=profile, reasoning_effort=effort)
 
     def prepare(self, request: c.AssistanceRequest, *, family=None, context=(),
-                evidence=None, model_budget=None, response_contract="", conversation=None, memory=None) -> PreparedQuestion:
+                evidence=None, model_budget=None, response_contract="", conversation=None, memory=None,
+                sources=()) -> PreparedQuestion:
         try:
             context = tuple(context)
+            source_entries = selected_source_context(sources)
+            if tuple(x for x in context if x.role == "selected_source" or x.handle.startswith("sources:")) != source_entries:
+                raise AssistanceError("explicit_source_context_mismatch")
             if request.rag_requested != (evidence is not None):
                 raise AssistanceError("explicit_rag_evidence_required")
             if not request.rag_requested and model_budget is not None:
@@ -447,6 +457,16 @@ class AssistanceService:
                     bounded = replace(bounded, assessment=assessment)
                     composition = replace(composition, context=replace(composition.context,
                         retrieval_manifest_hash=bounded.identity))
+            source_omissions = tuple(f"sources:{s.fact.target.handle}:{reason}"
+                                    for s in sources for reason in s.omissions)
+            if source_omissions:
+                composition = replace(composition, context=replace(composition.context,
+                    omissions=(*composition.context.omissions, *source_omissions)))
+                assessment = replace(assessment, omissions=(*assessment.omissions, *source_omissions))
+                if bounded is not None:
+                    bounded = replace(bounded, assessment=assessment)
+                    composition = replace(composition, context=replace(composition.context,
+                        retrieval_manifest_hash=bounded.identity))
             cfg, effective = self._config(effective, assessment)
             serialized = serialize(composition, assessment.effective_output_tokens,
                                    messages.transport_binding(plan, projections))
@@ -461,7 +481,7 @@ class AssistanceService:
                 diagnostics=tuple(diagnostics), effective_capabilities=assessments, budget_assessment=assessment,
                 message_plan_hash=plan.identity, message_projections=projections)
             return PreparedQuestion(preview, composition, context, family, evidence, model_budget,
-                                    bounded, response_contract, conversation, conversation_selection, plan, rules, memory)
+                                    bounded, response_contract, conversation, conversation_selection, plan, rules, memory, sources)
         except AssistanceError:
             raise
         except PromptError as exc:
@@ -558,9 +578,14 @@ class AssistanceService:
         L1 sanitizes failures and owns terminal classification, retries and cache.
         """
         p = prepared.preview
+        operation_id = uuid4().hex
         try:
             if not c.authorization_policy(p, authorization).allowed:
                 raise AssistanceError("authorization_rejected")
+            if prepared.sources:
+                if consistency_check is None:
+                    raise AssistanceError("sources_live_check_required")
+                consistency_check()
             if prepared.memory is not None:
                 if consistency_check is None:
                     raise AssistanceError("memory_live_check_required")
@@ -568,6 +593,7 @@ class AssistanceService:
             current = self.prepare(p.request, family=prepared.family, context=prepared.supplied_context,
                                    evidence=prepared.evidence, model_budget=prepared.model_budget,
                                    response_contract=prepared.response_contract, conversation=prepared.conversation,
+                                   sources=prepared.sources,
                                    **({} if prepared.memory is None else {"memory": prepared.memory}))
             if current != prepared:
                 raise AssistanceError("stale_preparation")
@@ -577,11 +603,14 @@ class AssistanceService:
             client = LLMClient(cfg, state_locations=self.state.locations,
                                route_factory=self._route_factory, credential_resolver=self._credential_resolver)
             execution_check = consistency_check
-            if prepared.evidence is not None:
+            if prepared.evidence is not None or prepared.sources:
                 def execution_check():
                     if consistency_check is not None:
                         consistency_check()
-                    ensure_fresh(prepared.evidence.index.corpus)
+                    if prepared.sources and digest(self._state_snapshot()) != p.authorization_epoch:
+                        raise AssistanceError("sources_authorization_state_changed")
+                    if prepared.evidence is not None:
+                        ensure_fresh(prepared.evidence.index.corpus)
             try:
                 answer = client.ask(payload["user"], system=payload["system"], model=payload["model"],
                     cache=payload["cache"], **payload["parameters"], preview=p,
@@ -594,11 +623,14 @@ class AssistanceService:
                     client.close()
             citations, diagnostics = ((), ()) if prepared.bounded_evidence is None else check_citations(
                 answer.text, prepared.bounded_evidence)
+            dispatch, transmissions = self._source_dispatch(prepared, authorization,
+                answer.provenance, c.CompletionStatus.COMPLETED, operation_id)
             return AssistanceOutcome(c.AssistanceResult(p.request.request_id, p.preview_hash,
                 c.CompletionStatus.COMPLETED, answer.text, citations=citations,
                 provenance=answer.provenance, usage=answer.usage),
                 answer.cached, answer.model, diagnostics,
-                endpoint_attempts=endpoint_history(answer.meta.get("endpoint_attempts")))
+                endpoint_attempts=endpoint_history(answer.meta.get("endpoint_attempts")),
+                source_dispatch=dispatch, source_transmissions=transmissions)
         except LLMExecutionError as exc:
             status = c.CompletionStatus.CANCELLED if exc.code == "cancelled" else c.CompletionStatus.FAILED
             usage = c.Usage(**{k: exc.meta.get(k) for k in ("wall_seconds", "attempt_seconds", "lookup_seconds")})
@@ -607,12 +639,41 @@ class AssistanceService:
                 status = c.CompletionStatus.INCOMPLETE
                 usage = replace(usage, input_tokens=incomplete.usage.input_tokens,
                     output_tokens=incomplete.usage.output_tokens, reasoning_tokens=incomplete.usage.reasoning_tokens)
+            dispatch, transmissions = self._source_dispatch(prepared, authorization, exc.provenance, status, operation_id)
             return AssistanceOutcome(c.AssistanceResult(p.request.request_id, p.preview_hash, status,
                 provenance=exc.provenance, usage=usage), diagnostics=(exc.code,),
-                endpoint_attempts=endpoint_history(exc.meta.get("endpoint_attempts")), incomplete=incomplete)
+                endpoint_attempts=endpoint_history(exc.meta.get("endpoint_attempts")), incomplete=incomplete,
+                source_dispatch=dispatch, source_transmissions=transmissions)
         except AssistanceError as exc:
             return AssistanceOutcome(c.AssistanceResult(p.request.request_id, p.preview_hash,
                 c.CompletionStatus.FAILED), diagnostics=(exc.code,))
         except Exception:
             return AssistanceOutcome(c.AssistanceResult(p.request.request_id, p.preview_hash,
-                c.CompletionStatus.FAILED), diagnostics=("assistance_execution_failed",))
+                c.CompletionStatus.FAILED), diagnostics=("assistance_execution_failed",),
+                source_dispatch="dispatch_unknown")
+
+    @staticmethod
+    def _source_dispatch(prepared, authorization, provenance, status, operation_id):
+        """Use L1 evidence only. An attempted route is not proof of dispatch.
+
+        A provider response proves an operation at the evidenced adapter scope,
+        never delivery of every retry or scientific provenance. Errors without
+        such a response remain uncertain, including construction failures.
+        """
+        if provenance.cache_origin is not None:
+            return "cache_reuse_no_new_dispatch", ()
+        if not provenance.attempted:
+            return "not_dispatched", ()
+        if provenance.actual is None or status not in {c.CompletionStatus.COMPLETED, c.CompletionStatus.INCOMPLETE}:
+            return "dispatch_unknown", ()
+        if not prepared.sources:
+            return "provider_response;other_attempts_unknown;delivery_not_attested", ()
+        route = provenance.actual
+        projection, rule = next((p, r) for p, r in zip(
+            prepared.preview.message_projections, prepared.message_rules, strict=True)
+            if p.route_hash == c.contract_hash(route))
+        payload_hash = hashlib.sha256(messages.body(prepared.message_plan, projection, rule)).hexdigest()
+        transmissions = tuple((s.fact.target.handle, TransmissionEvidence(s.fact.content.identity,
+            s.fragments, prepared.preview.preview_hash, c.contract_hash(authorization), route,
+            operation_id, payload_hash, status)) for s in prepared.sources if any(f.text for f in s.fragments))
+        return "provider_response_at_" + projection.wire_scope + ";other_attempts_unknown;delivery_not_attested", transmissions

@@ -125,6 +125,7 @@ def create_llm_assist_widget(
     execution.sources_page.discoveryRequested.connect(execution.discover_project_sources)
     execution.sources_page.consultationRequested.connect(execution.consult_project_sources)
     execution.sources_page.currentnessRequested.connect(execution.check_project_sources)
+    execution.sources_page.selectionChanged.connect(execution.invalidate)
     execution._local_buttons.extend((execution.sources_page.discover, execution.sources_page.consult,
                                     execution.sources_page.check, execution.sources_page.add_suggestion))
     preview.setPlaceholderText("Static offline plan; not the current authorized provider request.")
@@ -2170,6 +2171,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "empty_cached_generation_response": "The saved cache entry contains no usable answer. No provider was contacted. Review cache management before trying again.",
                 "explicit_context_budget_exceeded": "Selected context exceeds the current input limit. Choose a smaller explicit excerpt; nothing was sent.",
                 "selected_artifact_unavailable_or_unreadable": "The selected source is missing or unreadable. Select it again; nothing was sent.",
+                "selected_sources_must_be_consulted": "Open Sources and consult every checked source before preparing. Checking a name grants no transmission permission.",
+                "selected_sources_changed_consult_again": "Saved Sources changed since consultation. Consult them again, then prepare and review the new content.",
                 "explicit_workflow_target_required": "This workflow needs an explicitly selected source or destination. Nothing was sent.",
                 "advanced_user_owned_target_required": "To propose Python/notebook changes, select Advanced mode and confirm source ownership in Settings. For read-only discussion, choose Explain or Review. Nothing was sent or changed.",
                 "explicit_model_family_required": "Select the linear or nonlinear model family in Settings for this .modelspec workflow, then Send again. Ordinary attachments do not require a family selection.",
@@ -2460,7 +2463,20 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._attachments, self._history_selection,
                 None if self.effort.currentIndex() == 0 else self.effort.currentText(),
                 self.budget_policy(), self.selected_model_id(), self.conversation,
-                self.include_previous_action.isChecked(), self.memory_request())
+                self.include_previous_action.isChecked(), self.memory_request(), *self.source_inputs())
+
+        def source_inputs(self):
+            from core.llm.assistance import AssistanceError
+            from core.llm.source_context import SourceContextSelection
+            page = getattr(self, "sources_page", None)
+            if page is None or not page.selections():
+                return None, (), ()
+            observations = {o.selection: o for o in page.observations}
+            selected = tuple(observations.get(s) for s in page.selections())
+            if any(o is None or o.fact is None for o in selected):
+                raise AssistanceError("selected_sources_must_be_consulted")
+            return page.discovery, selected, tuple(SourceContextSelection(o.fact, o.fact.content.fragments)
+                                                   for o in selected)
 
         def budget_policy(self):
             return c.BudgetPolicy(expanded_selection=self.selection_envelope.currentIndex() == 1,
@@ -2641,6 +2657,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                             except Exception:
                                 diagnostic = _history_failure_message("")
                     return outcome, rendered, updated, saved, diagnostic
+                if prepared.inputs.source_selections:
+                    self.sources_page.record_pending()
                 self.start_job("execute", execute)
                 if self._active_inputs is None:
                     self._active_inputs = prepared.inputs
@@ -2758,6 +2776,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if hasattr(value, "result"):
                     self.result.setPlainText(value.result.answer)  # Safe recovery even if detail formatting fails.
                 self.result.setPlainText(format_assistance_outcome(value))
+                assistance = value.assistance if isinstance(value, WorkflowOutcome) else value
+                if hasattr(assistance, "source_dispatch"):
+                    self.sources_page.record_outcome(assistance)
                 sections = (workflow_sections(value) if isinstance(value, WorkflowOutcome) else
                     (("Answer (unvalidated)", value.result.answer),
                      ("Status / provenance", format_assistance_outcome(value))) if hasattr(value, "result") else

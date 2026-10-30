@@ -49,6 +49,7 @@ from core.llm.rag import (
     collect,
     retrieve,
 )
+from core.llm.source_context import selected_source_context
 from core.llm.source_relationships import ReferenceBinding, RelationshipScope, analyze_relationships
 from core.llm.state import StateLocations, StateStore, eligible_completed_pairs
 from core.llm.workflows import PreparedWorkflow, WorkflowOutcome, WorkflowService, check_workflow
@@ -256,6 +257,8 @@ def _prepared_file_sources(prepared):
             return "workflow/target"
         if item.role == "explicit_attachment":
             return "attachments"
+        if item.role == "selected_source":
+            return "Sources fragments"
         return None
 
     def entry_identity(item):
@@ -271,7 +274,8 @@ def _prepared_file_sources(prepared):
             if item in captured and entry_identity(item) in entries and category(item)}
     counts = Counter(category(item) for item in admitted.values())
     summary = (f"{len(admitted)} file sources admitted "
-        f"({counts['workflow/target']} workflow/target, {counts['attachments']} attachments; "
+        f"({counts['workflow/target']} workflow/target, {counts['attachments']} attachments"
+        + (f", {counts['Sources fragments']} Sources fragments" if counts['Sources fragments'] else "") + "; "
         f"{len(requested)} requested)")
     details = ["File sources count distinct prepared selections/ranges, not unique physical files. "
         "Text, previous messages, explicit History, memory and retrieved evidence are separate context categories.",
@@ -621,6 +625,28 @@ class WorkbenchAssistance:
             "STALE: captured bytes changed; select and consult again"))
             for old, new in zip(observations, current, strict=True))
 
+    def sources_context(self, inputs):
+        """Recheck authorized S2 captures before shared preparation/use/cache.
+
+        Only selected observations are reread, under the unchanged S2 physical
+        aggregate cap. Reference candidates never become implicit content.
+        """
+        if not inputs.source_selections:
+            if inputs.source_observations:
+                raise AssistanceError("explicit_source_selection_required")
+            return ()
+        observations = inputs.source_observations
+        if (inputs.source_discovery is None or len(observations) != len(inputs.source_selections)
+                or any(o.fact != s.fact for o, s in zip(observations, inputs.source_selections, strict=True))):
+            raise AssistanceError("explicit_consulted_source_snapshot_required")
+        current = self.consult_sources(inputs.source_discovery, tuple(o.selection for o in observations))
+        for old, new in zip(observations, current, strict=True):
+            if new.fact is None:
+                raise AssistanceError("selected_sources_unavailable:" + new.diagnostic)
+            if old.fact != new.fact:
+                raise AssistanceError("selected_sources_changed_consult_again")
+        return selected_source_context(inputs.source_selections)
+
     def attachment(self, path, *, start=0, end=None, approved_resolved=None, budget_policy=None):
         """Snapshot one explicitly selected inert file; ranges are character offsets."""
         path = Path(path)
@@ -730,7 +756,7 @@ class WorkbenchAssistance:
                        f"chars={item.start}:{item.end}/{item.total_chars}; losses={','.join(item.losses) or 'none'}")
             result.append(SuppliedContext(key, item.text, locator, "explicit_attachment",
                 item.start != 0 or item.end != item.total_chars))
-        return tuple(result)
+        return (*result, *self.sources_context(inputs))
 
     @staticmethod
     def _context_range(spans, key, start, end):
@@ -812,7 +838,8 @@ class WorkbenchAssistance:
     def _request(self, inputs, request_id):
         target, context = self._source(inputs)
         context += self.explicit_context(inputs)
-        if len({x.text for x in context}) != len(context):
+        other_context = tuple(x for x in context if x.role != "selected_source")
+        if len({x.text for x in other_context}) != len(other_context):
             raise AssistanceError("duplicate_explicit_context_choose_one")
         budget = selection_budget(inputs.budget_policy, self.service.budget)
         if (len(context) > budget.max_items or any(len(item.text) > budget.max_item_chars for item in context)
@@ -847,12 +874,14 @@ class WorkbenchAssistance:
         if inputs.intent is c.Intent.QUESTION:
             return self.service.prepare(request, family=inputs.family, context=context,
                 evidence=evidence, model_budget=budget, conversation=conversation,
-                **({} if inputs.memory is None else {"memory": inputs.memory})), None
+                **({} if inputs.memory is None else {"memory": inputs.memory}),
+                **({} if not inputs.source_selections else {"sources": inputs.source_selections})), None
         source = next((item.text for item in context if item.handle == "selected_artifact"), None)
         explicit = tuple(item for item in context if item.handle != "selected_artifact")
         workflow = WorkflowService(self.service).prepare(request, source=source, context=explicit,
             family=inputs.family, evidence=evidence, model_budget=budget, conversation=conversation,
-            **({} if inputs.memory is None else {"memory": inputs.memory}))
+            **({} if inputs.memory is None else {"memory": inputs.memory}),
+            **({} if not inputs.source_selections else {"sources": inputs.source_selections}))
         return workflow.shared, workflow
 
     def conversation_input(self, inputs):
@@ -987,7 +1016,7 @@ class WorkbenchAssistance:
             outcome = executor.execute(prepared.shared if prepared.workflow is None else prepared.workflow,
                 authorization, cancellation=cancellation,
                 consistency_check=(None if not (prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
-                                               or prepared.inputs.memory is not None) else
+                                               or prepared.inputs.memory is not None or prepared.inputs.source_selections) else
                                    lambda: self.ensure_source_current(prepared)))
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
                 # Preserve L1's sanitized terminal failure instead of masking it
@@ -1029,6 +1058,9 @@ class WorkbenchAssistance:
             "History selection: " + str(len(prepared.inputs.history)) +
                 (" frozen for later generation; not sent in this embedding stage" if p.action is not c.Action.SEND
                  else " explicit selections included in this generation payload"),
+            f"Sources: {len(prepared.inputs.source_selections)} selected consulted captures; "
+                + ("exact fragments included, all-or-refuse budget; no transmission yet" if p.action is c.Action.SEND
+                   else "held for generation; NOT sent in this embedding stage"),
             "Cache: " + ("opt-in plaintext with shared TTL/quota" if json.loads(p.serialized_messages)["cache"] else "disabled"),
             self.conversation_summary(prepared),
             "History persistence: " + json.dumps(self.service.state.history_policy(self.project), ensure_ascii=False)
@@ -1113,6 +1145,12 @@ class WorkbenchAssistance:
                 raw_attachment_file_bytes=sum(item.byte_count for item in
                     {item.resolved_path: item for item in prepared.inputs.attachments}.values()),
                 utf8_bytes=sum(len(x.text.encode('utf-8')) for x in prepared.source_context)),
+            sources_stage=("exact selected fragments in generation payload; no transmission yet"
+                if p.action is c.Action.SEND else "held for generation; NOT in this embedding payload"),
+            sources=([dict(target=asdict(s.fact.target), content_identity=s.fact.content.identity,
+                fragments=[dict(handle=x.handle, content_hash=text_hash(x.text), locator=x.locator)
+                           for x in s.context()], omissions=s.omissions) for s in prepared.inputs.source_selections]
+                if p.action is c.Action.SEND else []),
             effective_selection_scopes=dict(prepared.selection_scopes),
             destinations=[asdict(r) for r in p.routes], context=asdict(p.context),
             context_hash=p.context_hash, prompt_hashes=p.prompt_hashes,

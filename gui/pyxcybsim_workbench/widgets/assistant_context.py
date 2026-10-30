@@ -25,6 +25,7 @@ def create_sources_inventory(parent=None):
         discoveryRequested = Signal()
         consultationRequested = Signal()
         currentnessRequested = Signal()
+        selectionChanged = Signal()
 
         def __init__(self, parent):
             super().__init__(parent)
@@ -65,6 +66,7 @@ def create_sources_inventory(parent=None):
             layout.addWidget(self.add_suggestion)
             self.add_suggestion.clicked.connect(self.select_suggestion)
             self.candidates.currentRowChanged.connect(self.show_source)
+            self.candidates.itemChanged.connect(self.selection_changed)
             self.filter.textChanged.connect(self.filter_names)
             for a, b in ((self.filter, self.candidates), (self.candidates, self.consult),
                          (self.consult, self.check), (self.check, self.details),
@@ -75,18 +77,24 @@ def create_sources_inventory(parent=None):
         def reset(self):
             self.discovery = None
             self.observations = ()
+            self._selection = ()
+            self.transmissions = {}
+            self.dispatch_status = "No provider operation recorded."
             self.candidates.clear()
             self.relations.clear()
             self.details.clear()
             self.info.setText("Sources: choose a project association, then Discover. No sources acquired. "
                 "Checking names sends and reads nothing. Consult explicitly reads checked saved files "
-                "(all saved notebook cells; outputs omitted). Sources are not included in Preview/Send in S2.")
+                "(all saved notebook cells; outputs omitted). Checked consulted sources enter the next Preview. "
+                "Review and Send require separate authorization.")
+            self.selectionChanged.emit()
 
         def set_discovery(self, discovery):
             self.reset()
             self.discovery = discovery
             self.info.setText("Project: " + discovery.project + "\n" + "\n".join(discovery.limitations)
-                + "\nNo transmission; Sources are not included in Preview/Send in S2.")
+                + "\nChecked consulted sources enter Preview; unconsulted selections block preparation. "
+                "Consulting and Preview never authorize transmission.")
             for candidate in discovery.candidates:
                 item = QListWidgetItem(candidate.logical_path)
                 item.setData(Qt.ItemDataRole.UserRole, candidate)
@@ -99,6 +107,23 @@ def create_sources_inventory(parent=None):
             return tuple(self.candidates.item(i).data(Qt.ItemDataRole.UserRole)
                 for i in range(self.candidates.count())
                 if self.candidates.item(i).checkState() == Qt.CheckState.Checked)
+
+        def selection_changed(self, *_):
+            selected = self.selections()
+            if selected != self._selection:
+                self._selection = selected
+                self.selectionChanged.emit()
+
+        def record_outcome(self, outcome):
+            """Present existing shared operation evidence, never infer from Preview."""
+            self.dispatch_status = outcome.source_dispatch
+            for handle, evidence in outcome.source_transmissions:
+                self.transmissions.setdefault((handle, evidence.content_identity), []).append(evidence)
+            self.show_source()
+
+        def record_pending(self):
+            self.dispatch_status = "Authorized operation; dispatch unknown until the shared result is observed"
+            self.show_source()
 
         def set_observations(self, observations):
             merged = {o.selection: o for o in self.observations}
@@ -118,6 +143,7 @@ def create_sources_inventory(parent=None):
                         self.candidates.setCurrentRow(i)
                         break
             self.show_source()
+            self.selectionChanged.emit()
 
         def filter_names(self, *_):
             for i in range(self.candidates.count()):
@@ -142,8 +168,11 @@ def create_sources_inventory(parent=None):
                 return
             fact, analysis = observation.fact, observation.analysis
             content = fact.content
+            sent = self.transmissions.get((fact.target.handle, content.identity), ())
             self.details.setPlainText("\n".join((selected.logical_path,
-                "State: " + fact.state.value + "; TRANSMITTED: no",
+                "State: " + fact.state.value + ("; TRANSMITTED: evidenced provider operation (see exact extents in Audit)"
+                    if sent else "; TRANSMITTED: no evidence recorded"),
+                "Latest operation: " + self.dispatch_status + "; Preview is never transmission evidence.",
                 "Kind: " + fact.target.kind.value + "; authority: " + fact.target.ownership.value,
                 "Upstream: " + (fact.target.source_handle or "unknown / not recorded")
                     + " (not consulted through this relationship; freshness unknown)",

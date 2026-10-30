@@ -15439,3 +15439,74 @@ bytes and original commits remain unchanged. This dated decision supersedes
 prior pending S2 review/acceptance/publication gates only; historical FAILs remain.
 C3 is **OPEN / UNIMPLEMENTED / NOT WAIVED**. Do not execute S3 or further cleanup;
 **STOP after verified S2 promotion**. No scientific or readiness claim is added.
+
+### 37.4 S3 shared Preview/Send — local implementation closure, 2026-10-30
+
+**S3 — PASS / IMPLEMENTED AND VALIDATED / INDEPENDENT REVIEW PENDING.**
+The author's subsequent explicit S3-only bounded implementation instruction
+supersedes the earlier pending S3 implementation gate, without authorizing
+publication or S4. GitHub main and refreshed origin/main were verified at
+S2 acceptance `d21baf6c559c9369d93ed129ebda380ffc2b258b`, containing original
+S2 `50373eda4668573f4767e8ae2dcd4c813c7f20de` and S2-R1
+`2414bd46275c1586914aa67de67cfd6516ba893a`. Local main matched and was clean;
+codex/rdx3-source-context-s3 starts from that published base in the same checkout
+and existing om_env. Earlier branches remain retained.
+
+The [S3 validation record](validation/rdx3_s3_shared_preview_send.md) describes
+the exact eleven-file implementation/test/documentary set, interfaces, actual
+commands and logs. Explicit consulted fragments enter existing SuppliedContext,
+ContextManifest, budget, MessagePlan, Preview, stage authorization and L1/cache.
+Existing live-check boundaries verify source capture and authorization epoch;
+no alternative planner, permission store, serializer, history or cache exists.
+Sources changes invalidate the existing preparation/consent. Mandatory captured
+text is all-or-refuse; exact omission extents remain reviewable. Embeddings keep
+their own consent and do not implicitly include Sources bodies. Provider-response
+evidence, uncertain attempts and cache reuse are reported separately; adapter
+scope and non-attested delivery are explicit. S2-R1 physical read protections
+and scientific/declarative contracts remain unchanged.
+
+Final combined focal regression: **1264 PASS / exit 0**, including 34 new S3
+cases and shared S1/S2/context/message/transport/authorization/RAG/history/cache
+and Workbench regressions. Final focused native Windows Qt: **3 PASS / exit 0**;
+offscreen/native QSettings snapshots unchanged. Ruff and import provenance pass.
+No general suite, credentials or real provider/scientific-runtime qualification.
+The validation record retains intermediate failed fixtures/Ruff iterations and
+their corrections instead of treating them as final evidence.
+
+Next gate: independent read-only review of the exact local S3 commit, then a
+separate author acceptance/publication decision. **S3 PUBLICATION NOT AUTHORIZED;
+S4 NOT AUTHORIZED.** C3 / RDX3-RESULT-PROVENANCE-01 remains **OPEN / UNIMPLEMENTED /
+NOT WAIVED**. No historical RDX-3/OA-1/FS-1, L7, LLM Code Readiness or Book Phase 10.
+Execution stops after the local S3 commit; no automatic next phase.
+
+Ready-to-use next review prompt (requires a new explicit invocation):
+
+```text
+TASK_MODE: READ_ONLY_INDEPENDENT_REVIEW
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+Review RDX3 S3 only. Do not edit, commit, publish or implement S4.
+Repository: C:\DesarrolloyDatos\Areas\ProyectosNoFinanciados\SciSimulationIDE\PyxCybSim.
+Resolve and report the exact local codex/rdx3-source-context-s3 tip; verify its
+sole parent is published S2 acceptance d21baf6c559c9369d93ed129ebda380ffc2b258b.
+Read AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+doc/design/rdx3_traceable_scientific_source_context.md in full,
+doc/pyxcybsim_llm_v1_roadmap.md §37 and
+doc/validation/rdx3_s3_shared_preview_send.md.
+Inspect the full base-to-S3 diff and every file in the report's exact file set.
+Reconstruct Sources capture/selection -> shared context/budget/MessagePlan ->
+Preview -> stage consent -> client -> outcome/Audit/History/cache. Audit exact
+payload/fragment/omission/normalization identity, informative references,
+source/state revocation at cache boundaries, uncertain dispatch/retries/cache
+reuse, embedding consent, distinct logical sources with identical bytes, and
+Qt invalidation/close/focus/private-settings behavior. Inspect unchanged shared
+client/cache/authorization/transport contracts as needed; no parallel machinery.
+Recheck the recorded saved-file evidence. If new execution is necessary, verify
+the existing om_env/active import origin and use the report's canonical focal
+wrappers with private Qt storage. Classify failures/skips/warnings explicitly.
+Report findings with exact paths/lines and a bounded S3 independent verdict.
+Keep publication/S4 gated and C3 OPEN / UNIMPLEMENTED / NOT WAIVED. Do not run
+the general suite, real providers, C3, historical RDX-3, L7 or Book Phase 10.
+STOP after the review report; further work requires a separate author decision.
+```

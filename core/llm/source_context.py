@@ -7,11 +7,12 @@ proof of scientific producer provenance. No state transition is performed here.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+import json
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 
 from . import contracts as c
-from .prompts import text_hash
+from .prompts import SuppliedContext, text_hash
 
 
 class SourceState(StrEnum):
@@ -278,3 +279,73 @@ class SourceFact(c._Value):
     @property
     def identity(self) -> str:
         return c.contract_hash(self)
+
+
+@dataclass(frozen=True, slots=True)
+class SourceContextSelection(c._Value):
+    """Explicit request subset of consulted text; never a transmission grant.
+
+    Mandatory context uses the existing all-or-refuse budget. Fragment offsets
+    remain in the captured representation, including saved notebook cell IDs.
+    """
+
+    fact: SourceFact
+    fragments: tuple[SourceFragment, ...]
+
+    def __post_init__(self):
+        super(SourceContextSelection, self).__post_init__()
+        if self.fact.content is None or not self.fragments:
+            raise ValueError("consulted_source_selection_required")
+        _ordered(self.fragments)
+        for selected in self.fragments:
+            if not any((selected.cell_index, selected.cell_id, selected.cell_kind, selected.language)
+                       == (f.cell_index, f.cell_id, f.cell_kind, f.language)
+                       and f.start <= selected.start <= selected.end <= f.end
+                       and selected.text == f.text[selected.start-f.start:selected.end-f.start]
+                       for f in self.fact.content.fragments):
+                raise ValueError("selected_source_extent_not_consulted")
+
+    @property
+    def omissions(self):
+        content = self.fact.content
+        omitted = []
+        for consulted in content.fragments:
+            selected = tuple(f for f in self.fragments if f.cell_index == consulted.cell_index
+                             and consulted.start <= f.start <= f.end <= consulted.end)
+            cursor = consulted.start
+            gaps = []
+            for fragment in selected:
+                if cursor < fragment.start:
+                    gaps.append((cursor, fragment.start))
+                cursor = fragment.end
+            if cursor < consulted.end or (not selected and consulted.start == consulted.end):
+                gaps.append((cursor, consulted.end))
+            omitted.extend("consulted_content_outside_selected_fragments_omitted:"
+                f"cell={consulted.cell_index};chars={start}:{end}" for start, end in gaps)
+        return (*content.omissions, *omitted)
+
+    def context(self):
+        """One exact text entry per fragment; locator binds its complete evidence.
+
+        The ordinary ContextManifest/MessagePlan therefore bind raw revision,
+        representation, transformations and omissions as well as actual text.
+        References and unselected consulted bodies are never serialized.
+        """
+        content = self.fact.content
+        metadata = dict(target=asdict(self.fact.target), revision=asdict(content.revision),
+            content_identity=content.identity, representation=content.representation,
+            transformations=content.transformations, omissions=self.omissions,
+            limitations=(*self.fact.limitations, *content.limitations),
+            consultation=asdict(self.fact.consultation))
+        return tuple(SuppliedContext("sources:" + c.contract_hash((self.fact.target, content.identity, f)),
+            f.text, json.dumps({**metadata, "extent": {k: v for k, v in asdict(f).items() if k != "text"}},
+                              ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            "selected_source", bool(self.omissions)) for f in self.fragments)
+
+
+def selected_source_context(selections):
+    """Pure adaptation into the single existing context/manifest path."""
+    if (type(selections) is not tuple or any(type(s) is not SourceContextSelection for s in selections)
+            or len({s.fact.target.handle for s in selections}) != len(selections)):
+        raise ValueError("invalid_explicit_source_selections")
+    return tuple(item for selection in selections for item in selection.context())

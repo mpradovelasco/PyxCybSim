@@ -15,7 +15,7 @@ from core.llm import scientific_memory as memory
 from core.llm.context import ModelBudget
 from core.llm.contracts import ArtifactOwnership, BudgetPolicy, Intent, Mode
 from core.llm.rag import EmbeddingRecipe, SourceSelection
-from core.llm.source_context import SourceFact
+from core.llm.source_context import SourceContextSelection, SourceFact
 from core.llm.source_relationships import RelationshipAnalysis
 from core.llm.state import Conversation, StateError
 
@@ -31,7 +31,7 @@ class SourceDiscovery:
 
 @dataclass(frozen=True, slots=True)
 class SourceObservation:
-    """One explicit read result, retained locally outside LlmQuestionInput."""
+    """One explicit local read result; never an execution authorization."""
 
     selection: SourceSelection
     fact: SourceFact | None = None
@@ -263,6 +263,9 @@ class LlmQuestionInput:
     conversation: Conversation | None = None
     include_previous: bool = True
     memory: memory.MemoryRequest | None = None
+    source_discovery: SourceDiscovery | None = None
+    source_observations: tuple[SourceObservation, ...] = ()
+    source_selections: tuple[SourceContextSelection, ...] = ()
 
 
 class LlmProviderPlanStatus(StrEnum):

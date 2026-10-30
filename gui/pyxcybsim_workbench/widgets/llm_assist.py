@@ -126,6 +126,9 @@ def create_llm_assist_widget(
     execution.sources_page.consultationRequested.connect(execution.consult_project_sources)
     execution.sources_page.currentnessRequested.connect(execution.check_project_sources)
     execution.sources_page.selectionChanged.connect(execution.invalidate)
+    execution.sources_page.reviewRequested.connect(execution.review_sources_in_question)
+    execution.sources_page.presentationChanged.connect(execution.update_source_context_notice)
+    execution.update_source_context_notice()
     execution._local_buttons.extend((execution.sources_page.discover, execution.sources_page.consult,
                                     execution.sources_page.check, execution.sources_page.add_suggestion))
     preview.setPlaceholderText("Static offline plan; not the current authorized provider request.")
@@ -1385,6 +1388,24 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.intent.currentIndexChanged.connect(self.refresh_source_controls)
             self.refresh_source_controls()
             chat_layout.addWidget(self.question)
+            self.source_context_bar = QWidget()
+            source_context_layout = QHBoxLayout(self.source_context_bar)
+            source_context_layout.setContentsMargins(0, 0, 0, 0)
+            self.source_context_label = QLabel()
+            self.source_context_label.setTextFormat(Qt.TextFormat.PlainText)
+            self.source_context_label.setWordWrap(True)
+            self.source_context_label.setAccessibleName("Sources for this question; separate from Memory")
+            source_context_layout.addWidget(self.source_context_label, 1)
+            source_files = QPushButton("Sources…")
+            source_files.setAutoDefault(False)
+            source_files.clicked.connect(lambda: self.navigate(7))
+            source_context_layout.addWidget(source_files)
+            self.source_preview_button = QPushButton("Review / Preview")
+            self.source_preview_button.setAutoDefault(False)
+            self.source_preview_button.clicked.connect(self.review_sources_preview)
+            source_context_layout.addWidget(self.source_preview_button)
+            self.source_context_bar.hide()
+            chat_layout.addWidget(self.source_context_bar)
             self.notice = QLabel()
             self.notice.setTextFormat(Qt.TextFormat.PlainText)
             self.notice.setWordWrap(True)
@@ -1541,7 +1562,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "One active conversation. New conversation replaces it; only explicitly saved conversations can be reopened.",
                 "Selected locally is not authorized for transmission. Opening this page sends nothing.",
                 "Static planning bundle, not the current provider payload or execution authorization.",
-                "Explicit saved source consultation. Informative relations can be incomplete. Checked consulted sources enter Preview; Send requires separate authorization.")
+                "Select files, read locally, then review in your question. Preview and Send use the existing request flow.")
             self.page_title.setText(titles[index])
             self.page_title.setAccessibleName(titles[index])
             self.page_description.setText(descriptions[index])
@@ -1587,6 +1608,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             for button in self._local_buttons:
                 button.setEnabled(not busy)
                 button.setToolTip("Finish or cancel the pending request first." if busy else "")
+            if hasattr(self, "sources_page"):
+                self.sources_page.set_actions_busy(busy)
+            self.update_source_context_notice()
             self.project_apply.setEnabled(not busy)
             self.history_open.setEnabled(not busy and 0 <= self.history_list.currentRow() < len(self._history_records))
             self.history_previous.setEnabled(not busy and self._history_page > 0)
@@ -2055,6 +2079,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._current_preview_heading.setText("Previous preview — expired")
                 self._current_preview_heading = None
             self.prepared = self.previous = self.stage_outcome = None
+            if hasattr(self, "sources_page"):
+                self.sources_page.clear_prepared()
             if hasattr(self, "egress"):
                 self.egress.setChecked(False)
                 self.egress.setEnabled(False)
@@ -2478,6 +2504,36 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             return page.discovery, selected, tuple(SourceContextSelection(o.fact, o.fact.content.fragments)
                                                    for o in selected)
 
+        def update_source_context_notice(self):
+            page = getattr(self, "sources_page", None)
+            if page is None:
+                return
+            selected, read, prepared, _ = page.counts()
+            self.source_context_bar.setVisible(bool(selected))
+            self.source_context_label.setText(f"Sources: {selected} selected · {read} read locally · {prepared} in Preview. Separate from Memory.")
+            self.source_preview_button.setText("View current Preview" if self.prepared is not None else "Review / Preview")
+            self.source_preview_button.setEnabled(page.ready_for_review() and self._job is None)
+
+        def review_sources_in_question(self):
+            if not self.sources_page.ready_for_review():
+                self.sources_page.request_review()
+                return
+            self.navigate(0)
+            self.question.setFocus()
+            self.status.setText("Sources read locally. Write your question, then choose Review / Preview. Reading does not add Memory or authorize Send.")
+
+        def review_sources_preview(self):
+            if not self.sources_page.ready_for_review() or self._job is not None:
+                return
+            if self.prepared is None:
+                if not self.question.toPlainText().strip():
+                    self.question.setFocus()
+                    self.status.setText("Write your question before reviewing its Preview. Nothing sent.")
+                    return
+                self._automatic_send = False
+                self.prepare_request()
+            self.show_exact_preview()
+
         def budget_policy(self):
             return c.BudgetPolicy(expanded_selection=self.selection_envelope.currentIndex() == 1,
                 output_mode="auto" if self.output_mode.currentIndex() == 1 else "manual",
@@ -2575,6 +2631,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 inputs, adapter = self.inputs(), self.backend()
                 previous, outcome = self.previous, self.stage_outcome
                 self.prepared = None
+                self.sources_page.clear_prepared()
                 self.egress.setChecked(False)
                 self.egress.setEnabled(False)
                 self.preview.clear()
@@ -2731,6 +2788,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 value, review_text, summary, saving, context_view = value
                 self._history_saving_at_preview = saving
                 self.prepared = value
+                self.sources_page.record_prepared(value)
                 self._context_view = context_view
                 self._memory_state = "Prepared for this request"
                 self.update_memory_presentation()
@@ -2834,6 +2892,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 elif self._history_writes.committed == self.conversation:
                     self._saving_result = "Conversation saved locally; all committed messages are in the last saved revision."
                 self.prepared = None
+                self.sources_page.clear_prepared()
                 self._context_view = None
                 self._memory_state = "Not prepared"
                 self.update_memory_presentation()

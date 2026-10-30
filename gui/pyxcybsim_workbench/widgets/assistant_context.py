@@ -1,6 +1,8 @@
 """Lazy native context presentation. No I/O, bodies, preparation or domain rules."""
 from __future__ import annotations
 
+import json
+
 
 def create_sources_inventory(parent=None):
     """Ephemeral Sources presentation; signals request existing local workers.
@@ -9,14 +11,18 @@ def create_sources_inventory(parent=None):
     consultation needs the separate explicit read action. No request DTO, store,
     provider route or authorization is created here.
     """
-    from PySide6.QtCore import Qt, Signal
+    from PySide6.QtCore import QSignalBlocker, Qt, Signal
     from PySide6.QtWidgets import (
+        QHBoxLayout,
         QLabel,
         QLineEdit,
         QListWidget,
         QListWidgetItem,
         QPlainTextEdit,
         QPushButton,
+        QSizePolicy,
+        QSplitter,
+        QTabWidget,
         QVBoxLayout,
         QWidget,
     )
@@ -26,82 +32,250 @@ def create_sources_inventory(parent=None):
         consultationRequested = Signal()
         currentnessRequested = Signal()
         selectionChanged = Signal()
+        reviewRequested = Signal()
+        presentationChanged = Signal()
 
         def __init__(self, parent):
             super().__init__(parent)
             self.setObjectName("llm_sources_inventory")
             self.discovery = None
             self.observations = ()
+            self._observations_by_selection = {}
+            self._actions_busy = False
             layout = QVBoxLayout(self)
             self.info = QLabel()
             self.info.setWordWrap(True)
             self.info.setTextFormat(Qt.TextFormat.PlainText)
-            layout.addWidget(self.info)
+            self.info.setAccessibleName("Sources project")
+            self.info.setMinimumWidth(0)
+            self.info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            self.discover = QPushButton("&Discover")
+            top = QHBoxLayout()
+            top.addWidget(self.info, 1)
+            top.addWidget(self.discover)
+            layout.addLayout(top)
+            self.selection_summary = QLabel()
+            self.selection_summary.setTextFormat(Qt.TextFormat.PlainText)
+            self.selection_summary.setWordWrap(True)
+            self.selection_summary.setAccessibleName("Selected, locally read, prepared and sent source counts")
+            layout.addWidget(self.selection_summary)
+            self.guidance = QLabel("Check files for your next question. Reading locally is separate from Memory and Send.")
+            self.guidance.setWordWrap(True)
+            self.guidance.setTextFormat(Qt.TextFormat.PlainText)
+            layout.addWidget(self.guidance)
             self.filter = QLineEdit()
             self.filter.setPlaceholderText("Filter discovered source names")
             self.filter.setAccessibleName("Filter Sources candidates")
             layout.addWidget(self.filter)
+            self.splitter = QSplitter(Qt.Orientation.Vertical)
+            self.splitter.setAccessibleName("Resize files and source information")
+            self.splitter.setChildrenCollapsible(False)
+            self.splitter.setHandleWidth(6)
+            files = QWidget()
+            files.setMinimumHeight(140)
+            file_layout = QVBoxLayout(files)
+            file_layout.setContentsMargins(0, 0, 0, 0)
             self.candidates = QListWidget()
-            self.candidates.setAccessibleName("Sources candidates; Space selects for later consultation")
-            layout.addWidget(self.candidates, 1)
-            actions = QVBoxLayout()
-            self.discover = QPushButton("&Discover project sources")
-            self.consult = QPushButton("&Consult checked saved sources")
-            self.check = QPushButton("&Recheck captured bytes")
+            self.candidates.setMinimumHeight(90)
+            self.candidates.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+            self.candidates.setAccessibleName("Sources files; highlight to inspect, Space checks for the next question")
+            file_layout.addWidget(self.candidates, 1)
+            actions = QHBoxLayout()
+            self.consult = QPushButton("&Read locally")
+            self.consult.setToolTip("Explicitly read checked saved files. Does not add Memory, prepare a request or send.")
+            self.check = QPushButton("Recheck &files")
             for button, signal in ((self.discover, self.discoveryRequested),
                                    (self.consult, self.consultationRequested), (self.check, self.currentnessRequested)):
                 button.setAutoDefault(False)
                 button.clicked.connect(signal.emit)
-                actions.addWidget(button)
-            layout.addLayout(actions)
+            actions.addWidget(self.consult)
+            actions.addWidget(self.check)
+            self.review = QPushButton("Review in &question")
+            self.review.setAutoDefault(False)
+            self.review.clicked.connect(self.request_review)
+            actions.addWidget(self.review)
+            file_layout.addLayout(actions)
+            self.splitter.addWidget(files)
+            self.source_tabs = QTabWidget()
+            self.source_tabs.setAccessibleName("Source information: saved text, related files, technical details")
+            self.source_tabs.setMinimumHeight(120)
+            text_page = QWidget()
+            text_layout = QVBoxLayout(text_page)
+            text_layout.setContentsMargins(4, 4, 4, 4)
+            self.source_summary = QLabel()
+            self.source_summary.setTextFormat(Qt.TextFormat.PlainText)
+            self.source_summary.setWordWrap(True)
+            self.source_summary.setMinimumWidth(0)
+            self.source_summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            self.source_summary.setAccessibleName("Highlighted file status")
+            text_layout.addWidget(self.source_summary)
+            self.source_text = QPlainTextEdit()
+            self.source_text.setReadOnly(True)
+            self.source_text.setAccessibleName("Saved source text read locally")
+            self.source_text.setPlaceholderText("Highlight a file to inspect it. Check it, then choose Read locally to see saved text.")
+            text_layout.addWidget(self.source_text, 1)
+            self.source_tabs.addTab(text_page, "Saved text")
+            related_page = QWidget()
+            related_layout = QVBoxLayout(related_page)
+            related_layout.setContentsMargins(4, 4, 4, 4)
+            related_info = QLabel("Suggestions may be incomplete. Select an INTERNAL file, then Read locally. EXTERNAL / UNKNOWN are information only.")
+            related_info.setWordWrap(True)
+            related_info.setTextFormat(Qt.TextFormat.PlainText)
+            related_layout.addWidget(related_info)
+            self.relations = QListWidget()
+            self.relations.setMinimumHeight(75)
+            self.relations.setAccessibleName("Related files; informative static relationships, completeness unknown")
+            related_layout.addWidget(self.relations, 1)
+            self.add_suggestion = QPushButton("Select related file (no read)")
+            self.add_suggestion.setAutoDefault(False)
+            self.add_suggestion.setToolTip("Check the highlighted internal candidate for the next question. Read locally is a separate action.")
+            related_layout.addWidget(self.add_suggestion)
+            self.add_suggestion.clicked.connect(self.select_suggestion)
+            self.relations.itemSelectionChanged.connect(self.update_suggestion_action)
+            self.source_tabs.addTab(related_page, "Related files")
+            self.technical_tabs = QTabWidget()
+            self.technical_tabs.setAccessibleName("Technical source evidence and discovery policy")
             self.details = QPlainTextEdit()
             self.details.setReadOnly(True)
             self.details.setAccessibleName("Source state, captured identity, extent, omissions and saved text")
-            layout.addWidget(self.details, 2)
-            self.relations = QListWidget()
-            self.relations.setAccessibleName("Informative static source relationships; completeness unknown")
-            layout.addWidget(self.relations, 1)
-            self.add_suggestion = QPushButton("Select highlighted internal candidate (no read)")
-            self.add_suggestion.setAutoDefault(False)
-            layout.addWidget(self.add_suggestion)
-            self.add_suggestion.clicked.connect(self.select_suggestion)
+            self.technical_tabs.addTab(self.details, "Source evidence")
+            self.discovery_details = QPlainTextEdit()
+            self.discovery_details.setReadOnly(True)
+            self.discovery_details.setAccessibleName("Discovery scope, limits and reading policy")
+            self.technical_tabs.addTab(self.discovery_details, "Discovery policy")
+            self.source_tabs.addTab(self.technical_tabs, "Technical details")
+            self.splitter.addWidget(self.source_tabs)
+            self.splitter.setStretchFactor(0, 3)
+            self.splitter.setStretchFactor(1, 2)
+            self.splitter.setSizes([330, 220])
+            layout.addWidget(self.splitter, 1)
             self.candidates.currentRowChanged.connect(self.show_source)
             self.candidates.itemChanged.connect(self.selection_changed)
             self.filter.textChanged.connect(self.filter_names)
             for a, b in ((self.filter, self.candidates), (self.candidates, self.consult),
-                         (self.consult, self.check), (self.check, self.details),
-                         (self.details, self.relations), (self.relations, self.add_suggestion)):
+                         (self.consult, self.check), (self.check, self.review),
+                         (self.review, self.source_text), (self.relations, self.add_suggestion)):
                 QWidget.setTabOrder(a, b)
             self.reset()
 
         def reset(self):
             self.discovery = None
             self.observations = ()
+            self._observations_by_selection = {}
             self._selection = ()
+            self.prepared_sources = frozenset()
+            self.prepared_hash = None
             self.transmissions = {}
             self.dispatch_status = "No provider operation recorded."
             self.candidates.clear()
             self.relations.clear()
             self.details.clear()
-            self.info.setText("Sources: choose a project association, then Discover. No sources acquired. "
-                "Checking names sends and reads nothing. Consult explicitly reads checked saved files "
-                "(all saved notebook cells; outputs omitted). Checked consulted sources enter the next Preview. "
-                "Review and Send require separate authorization.")
+            self.source_text.clear()
+            self.source_summary.setText("No file highlighted. Discover, then check files for your next question.")
+            self.source_tabs.setCurrentIndex(0)
+            self.discovery_details.setPlainText("No discovery yet. No files read or sent. Saved notebook reading uses all saved cells; outputs are omitted.")
+            self.info.setText("Project sources")
+            self.info.setToolTip("Choose a project association, then Discover.")
+            self.refresh_presentation()
             self.selectionChanged.emit()
 
         def set_discovery(self, discovery):
             self.reset()
             self.discovery = discovery
-            self.info.setText("Project: " + discovery.project + "\n" + "\n".join(discovery.limitations)
+            name = discovery.project.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+            self.info.setText(f"{name} · {len(discovery.candidates)} files")
+            self.info.setToolTip(discovery.project)
+            self.discovery_details.setPlainText("Project: " + discovery.project + "\n" + "\n".join(discovery.limitations)
                 + "\nChecked consulted sources enter Preview; unconsulted selections block preparation. "
-                "Consulting and Preview never authorize transmission.")
+                "Reading locally is not Memory or transmission permission. Saved notebook cells only; outputs omitted.")
             for candidate in discovery.candidates:
                 item = QListWidgetItem(candidate.logical_path)
                 item.setData(Qt.ItemDataRole.UserRole, candidate)
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 item.setCheckState(Qt.CheckState.Unchecked)
                 self.candidates.addItem(item)
+            self.refresh_presentation()
             self.filter_names()
+
+        def observation(self, selection):
+            return self._observations_by_selection.get(selection)
+
+        @staticmethod
+        def content_key(observation):
+            return (observation.fact.target.handle, observation.fact.consultation.content_identity)
+
+        def ready_for_review(self):
+            selected = self.selections()
+            return bool(selected) and all((o := self.observation(s)) is not None
+                and o.fact is not None and not o.freshness.startswith(("STALE", "UNAVAILABLE")) for s in selected)
+
+        def counts(self):
+            selected = self.selections()
+            read = sum((o := self.observation(s)) is not None and o.fact is not None for s in selected)
+            prepared = sum((o := self.observation(s)) is not None and o.fact is not None
+                and self.content_key(o) in self.prepared_sources for s in selected)
+            sent = sum(o.fact is not None and bool(self.transmissions.get(self.content_key(o))) for o in self.observations)
+            return len(selected), read, prepared, sent
+
+        def row_status(self, selection, checked):
+            observation = self.observation(selection)
+            if observation is None:
+                return "Selected · Not read" if checked else "Not selected"
+            if observation.fact is None:
+                return ("Selected · " if checked else "Not selected · ") + "Read failed"
+            if observation.freshness.startswith("STALE"):
+                return ("Selected · " if checked else "Not selected · ") + "Changed · Read again"
+            if observation.freshness.startswith("UNAVAILABLE"):
+                return ("Selected · " if checked else "Not selected · ") + "Unavailable · Restore access · Read again"
+            key = self.content_key(observation)
+            if checked and key in self.prepared_sources:
+                return "Included in current Preview"
+            if self.transmissions.get(key):
+                return ("" if checked else "Not selected · ") + "Sent · See Audit"
+            return "Read locally · Ready for Preview" if checked else "Not selected · Read locally"
+
+        def refresh_presentation(self):
+            with QSignalBlocker(self.candidates):
+                for index in range(self.candidates.count()):
+                    item = self.candidates.item(index)
+                    selection = item.data(Qt.ItemDataRole.UserRole)
+                    state = self.row_status(selection, item.checkState() == Qt.CheckState.Checked)
+                    item.setText(selection.logical_path + " [" + state + "]")
+                    item.setToolTip(selection.logical_path + "\n" + state)
+            selected, read, prepared, sent = self.counts()
+            self.selection_summary.setText(f"Selected: {selected} · Read: {read} · In Preview: {prepared} · Sent: {sent}")
+            self.selection_summary.setToolTip("Read counts selected local captures. Preview counts actual prepared source entries. Sent counts captured revisions with provider-operation evidence; full delivery is not attested. See Audit.")
+            self.review.setEnabled(self.ready_for_review())
+            self.review.setToolTip("Return to the question; then review the existing Preview before authorizing Send. No automatic reading or sending.")
+            self.guidance.setText("Choose Read locally for checked files before reviewing the question. No files are read silently."
+                if selected and not self.ready_for_review() else
+                "Read locally is separate from Memory and Send. Review the question before authorizing transmission."
+                if selected else "Check files for your next question. Highlighting only shows details; it does not select context.")
+            self.show_source()
+            self.filter_names()
+            self.presentationChanged.emit()
+
+        def request_review(self):
+            if self.ready_for_review():
+                self.reviewRequested.emit()
+            else:
+                self.guidance.setText("Check files and choose Read locally first. Nothing has been read or sent by this action.")
+
+        def clear_prepared(self):
+            self.prepared_sources = frozenset()
+            self.prepared_hash = None
+            self.refresh_presentation()
+
+        def record_prepared(self, prepared):
+            # Projection of the actual shared manifest only; no alternative plan.
+            sources = set()
+            for item in prepared.preview.context.items:
+                if item.role == "selected_source":
+                    locator = json.loads(item.locator)
+                    sources.add((locator["target"]["handle"], locator["content_identity"]))
+            self.prepared_sources = frozenset(sources)
+            self.prepared_hash = prepared.preview.preview_hash
+            self.refresh_presentation()
 
         def selections(self):
             return tuple(self.candidates.item(i).data(Qt.ItemDataRole.UserRole)
@@ -112,6 +286,7 @@ def create_sources_inventory(parent=None):
             selected = self.selections()
             if selected != self._selection:
                 self._selection = selected
+                self.clear_prepared()
                 self.selectionChanged.emit()
 
         def record_outcome(self, outcome):
@@ -119,7 +294,7 @@ def create_sources_inventory(parent=None):
             self.dispatch_status = outcome.source_dispatch
             for handle, evidence in outcome.source_transmissions:
                 self.transmissions.setdefault((handle, evidence.content_identity), []).append(evidence)
-            self.show_source()
+            self.clear_prepared()
 
         def record_pending(self):
             self.dispatch_status = "Authorized operation; dispatch unknown until the shared result is observed"
@@ -128,21 +303,14 @@ def create_sources_inventory(parent=None):
         def set_observations(self, observations):
             merged = {o.selection: o for o in self.observations}
             merged.update((o.selection, o) for o in observations)
+            self._observations_by_selection = merged
             self.observations = observations = tuple(merged.values())
-            for i in range(self.candidates.count()):
-                item = self.candidates.item(i)
-                selection = item.data(Qt.ItemDataRole.UserRole)
-                observation = next((o for o in observations if o.selection == selection), None)
-                state = ("REFERENCED · not consulted" if observation is None else
-                         "READ FAILED: " + observation.diagnostic if observation.fact is None else
-                         "CONSULTED · " + observation.freshness)
-                item.setText(selection.logical_path + " [" + state + "]")
             if self.candidates.currentRow() < 0 and observations:
                 for i in range(self.candidates.count()):
                     if self.candidates.item(i).data(Qt.ItemDataRole.UserRole) == observations[0].selection:
                         self.candidates.setCurrentRow(i)
                         break
-            self.show_source()
+            self.clear_prepared()
             self.selectionChanged.emit()
 
         def filter_names(self, *_):
@@ -152,12 +320,18 @@ def create_sources_inventory(parent=None):
 
         def show_source(self, *_):
             self.relations.clear()
+            self.source_tabs.setTabText(1, "Related files")
+            self.source_text.setPlaceholderText("Check this file, then choose Read locally to inspect its saved text. Nothing is added to Memory or sent.")
             item = self.candidates.currentItem()
             if item is None:
                 self.details.clear()
+                self.source_text.clear()
+                self.source_summary.setText("Highlight a file to inspect it; check it to select context.")
                 return
             selected = item.data(Qt.ItemDataRole.UserRole)
             observation = next((o for o in self.observations if o.selection == selected), None)
+            self.update_source_heading()
+            self.source_text.clear()
             if observation is None:
                 self.details.setPlainText(selected.logical_path + "\nREFERENCED candidate: name only; "
                     "content NOT CONSULTED. No content hash. TRANSMITTED: no.")
@@ -165,9 +339,13 @@ def create_sources_inventory(parent=None):
             if observation.fact is None:
                 self.details.setPlainText(selected.logical_path + "\nAcquisition failed: " + observation.diagnostic
                     + "\nNo substitute acquired. TRANSMITTED: no.")
+                self.source_text.setPlaceholderText("This file could not be read. Restore access, then choose Read locally. Technical details contain the diagnostic; no substitute was used.")
                 return
             fact, analysis = observation.fact, observation.analysis
             content = fact.content
+            self.source_text.setPlainText("\n\n".join(
+                (f"Saved cell {f.cell_index + 1} ({f.cell_kind})\n" if f.cell_index is not None else "") + f.text
+                for f in content.fragments))
             sent = self.transmissions.get((fact.target.handle, content.identity), ())
             self.details.setPlainText("\n".join((selected.logical_path,
                 "State: " + fact.state.value + ("; TRANSMITTED: evidenced provider operation (see exact extents in Audit)"
@@ -190,6 +368,43 @@ def create_sources_inventory(parent=None):
                 row.setData(Qt.ItemDataRole.UserRole,
                     relation.candidates[0].handle if relation.scope.value == "internal" else None)
                 self.relations.addItem(row)
+            self.source_tabs.setTabText(1, f"Related files ({len(analysis.relationships)})")
+            self.update_suggestion_action()
+
+        def update_source_heading(self):
+            item = self.candidates.currentItem()
+            if item is None:
+                self.source_summary.setText("Highlight a file to inspect it; check it to select context.")
+                return
+            selected = item.data(Qt.ItemDataRole.UserRole)
+            filename = selected.logical_path.rsplit("/", 1)[-1]
+            name = self.source_summary.fontMetrics().elidedText(filename, Qt.TextElideMode.ElideMiddle,
+                                                               max(60, self.width() - 64))
+            text = name + "\n" + self.row_status(selected, item.checkState() == Qt.CheckState.Checked)
+            observation = self.observation(selected)
+            if observation is not None and observation.fact is not None:
+                target = observation.fact.target
+                kind = {"modelspec": "Declarative model", "experimentspec": "Declarative experiment",
+                        "notebook": "Saved notebook · outputs omitted", "python": "Saved Python source"}.get(target.kind.value, "Saved source")
+                if target.ownership.value == "generated":
+                    kind = "Derived Python · upstream not read through this relation"
+                text += "\n" + kind
+            self.source_summary.setText(text)
+            self.source_summary.setToolTip(selected.logical_path)
+
+        def resizeEvent(self, event):  # noqa: N802 - Qt API
+            super().resizeEvent(event)
+            if hasattr(self, "source_summary"):
+                self.update_source_heading()
+
+        def update_suggestion_action(self):
+            row = self.relations.currentItem()
+            self.add_suggestion.setEnabled(not self._actions_busy and row is not None
+                                          and row.data(Qt.ItemDataRole.UserRole) is not None)
+
+        def set_actions_busy(self, busy):
+            self._actions_busy = busy
+            self.update_suggestion_action()
 
         def select_suggestion(self):
             row = self.relations.currentItem()
@@ -201,6 +416,7 @@ def create_sources_inventory(parent=None):
                     self.filter.clear()
                     self.candidates.setCurrentRow(i)
                     self.candidates.setFocus()
+                    self.guidance.setText("Related file selected, not read. Choose Read locally before reviewing the question.")
                     break
 
     return Sources(parent)

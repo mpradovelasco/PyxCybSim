@@ -15618,3 +15618,44 @@ Keep C3 OPEN / UNIMPLEMENTED / NOT WAIVED and publication/author smoke pending.
 Do not execute C3, L7, UX3, Book Phase 10 or historical OA-1/FS-1 work.
 STOP after the review report; author smoke requires the next explicit invocation.
 ```
+
+### 37.7 S4-UX1 focused author-smoke usability remediation — 2026-10-30
+
+The author's subsequent **S4-UX1 ONLY** instruction authorizes a local corrective
+successor to S4 `c4d0e5c862ef8b151a7962ec7c78ea94b6ee7c57` on the existing
+`codex/rdx3-source-context-s4` branch. The author began the real smoke and reported
+usability obstacles; this does not constitute functional acceptance. Preserve
+original S4 and published S3 acceptance `adcf373fcaffea81b4f3cdd03f3d364ca18aa9c2`.
+No publication, architecture redesign or other workstream is authorized.
+
+The correction uses a resizable file/detail splitter, Saved text / Related files /
+Technical details tabs, understandable source states and separate selected/read/
+current-Preview/sent counters. Review in question focuses the existing draft;
+Review / Preview uses the existing shared preparation and exact Preview. Reading
+remains explicit and separate from Memory and transmission consent. Internal
+suggestions select candidates without reading. Technical evidence remains available
+on demand. Long paths preserve the available window width. Acquisition, security,
+authorization, cache, transport and scientific contracts remain unchanged.
+
+The additive [S4-UX1 qualification record](validation/rdx3_s4_integrated_qualification.md)
+records final focal/native evidence, the complete campaign and retained intermediate
+failures. The revised [author smoke](validation/rdx3_s4_author_smoke.md) uses a new
+synthetic private session, the actual main window and a fake provider only.
+Automated/native evidence cannot grant human usability acceptance.
+
+**S4-UX1 — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING / AUTHOR SMOKE
+PENDING.** Final focal: 164 PASS; separate native Windows: 12 PASS; complete
+sandbox: 5488 PASS / 4 SKIP / 35 deselected / 25 warnings / exit 0. QSettings
+snapshots are unchanged; frozen source hashes, Ruff, import provenance, lifecycle
+and Git integrity pass. The same explicit no-kernel and unconfigured-provider
+SKIPs and historical warning dispositions remain, without waiving any Sources case.
+Next independent read-only review must resolve the exact UX1 tip, verify its sole
+parent is original S4 `c4d0e5c862ef8b151a7962ec7c78ea94b6ee7c57`, inspect the eight-file
+UX1 diff and the retained original S4 evidence, then assess the revised smoke's
+actual accessibility. The earlier §37.6 prompt's seven-file/base-parent references
+describe original S4 only; they must not be applied to its UX1 successor.
+No review or smoke is implicitly executed by this record.
+
+**C3 OPEN / UNIMPLEMENTED / NOT WAIVED.** Historical dispositions remain intact.
+**STOP after the validated local S4-UX1 commit and evidence delivery.** No push,
+promotion to main, C3, L7, UX3, Book Phase 10 or historical OA-1/FS-1 work.

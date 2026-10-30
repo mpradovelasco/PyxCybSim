@@ -1,6 +1,9 @@
 # RDX3 S4 — Sources integrated qualification and acceptance preparation
 
 Date: 2026-10-30. Branch: `codex/rdx3-source-context-s4`.
+The original S4 record below is retained for commit
+`c4d0e5c862ef8b151a7962ec7c78ea94b6ee7c57`; the dated S4-UX1 addendum records
+its focused local successor and the author's reported usability obstacles.
 **S4 — IMPLEMENTED / QUALIFIED / INDEPENDENT REVIEW PENDING / AUTHOR SMOKE PENDING.**
 Technical qualification is provisional and bounded by the explicit runtime
 SKIPs and retained observations below. No author acceptance or publication.
@@ -357,3 +360,182 @@ commit, then the author's protocol. Publication/promotion remains **NOT AUTHORIZ
 implementation phase is inferred. Raw logs and synthetic payloads stay under
 notes as operational evidence; durable decisions and protocol live here. No
 new book candidate. Stop after the coherent local commit and final SHA/tree report.
+
+## S4-UX1 — author-smoke usability remediation, 2026-10-30
+
+**S4-UX1 — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW
+PENDING / AUTHOR SMOKE PENDING. Publication is not authorized.**
+The author began the real S4 smoke and reported seven usability obstacles:
+insufficient file/relationship space, persistent discovery diagnostics, technical
+identities preceding understandable content, unclear check/read/use distinctions,
+confusion with Memory/transmission, and an unclear transition to the question.
+The original S4 automation is retained as technical evidence, **not functional
+acceptance by the author**. This focused corrective authority does not reopen
+Sources architecture or authorize another workstream.
+
+Starting checks: exact local `codex/rdx3-source-context-s4` HEAD
+`c4d0e5c862ef8b151a7962ec7c78ea94b6ee7c57`, clean index/tree. Connected GitHub
+`branches/main` again returned published S3 acceptance
+`adcf373fcaffea81b4f3cdd03f3d364ca18aa9c2`, parent S3-R1 `a5d1663d...`.
+Local main/origin matched. Original S4 remains the parent of this single local
+UX1 successor; earlier branches remain. Same checkout and principal om_env,
+verified interpreter/import origin; no checkout, installation or environment change.
+
+Classification: focused UX implementation and qualification. Layer: Workbench
+presentation only. Saved sources and the existing shared prepared manifest,
+operation evidence and invalidation mechanisms remain authoritative.
+
+### Visible behavior and exact file scope
+
+| File | Change |
+|---|---|
+| `gui/pyxcybsim_workbench/widgets/assistant_context.py` | Compact project/counters, standard vertical splitter, large file list, Saved text / Related files / Technical details tabs, readable state labels, explicit Read locally and Review in question. Complete original technical evidence/discovery policy remains on demand. |
+| `gui/pyxcybsim_workbench/widgets/llm_assist.py` | Connect the Sources action to existing Conversation; add a Sources summary distinct from Memory and a Review / Preview button reusing `prepare_request` / `show_exact_preview`. Project actual prepared entries and clear the projection through existing invalidation/completion. |
+| `tests/gui/test_workbench_sources_ux1.py` | 17 new cases: sizes, native actual main window, keyboard, long names, highlight/check/read distinctions, related candidate/no implicit acquisition, multiple files, shared Preview, consent/invalidation, cache/dispatch, embedding deferral, unavailable/changed/invalid source, summary refresh without body rehash. |
+| `tests/gui/test_workbench_source_context.py`, `test_workbench_source_qualification.py` | One UI lookup each now uses the existing row's SourceSelection logical path, since visible row labels intentionally contain user-readable state. No oracle weakened. |
+| This report; `rdx3_s4_author_smoke.md`; roadmap §37.7 | Additive correction/evidence, revised author steps and separate review/smoke gates. |
+
+No service/viewmodel adaptation was needed. Core, parser, acquisition,
+authorization, provider, transport, cache, scientific producer, dataset, metric
+and wrapper code remain unchanged. The existing S4 no-kernel test-limit plugin
+is reused unchanged. Units, time, solver, ZOH/state jumps, observables, physical
+read caps, scope/link policy, authority and external-runtime boundaries remain intact.
+
+| Author concern | Corrected presentation / evidence |
+|---|---|
+| Main list too small; discovery text dominant | Project name/count and concise guidance stay visible. Full project path/limits/policy move to Technical details → Discovery policy. Files and lower information pane use a resizable Qt splitter; native normal case 500×800 has a 446×252 file viewport. |
+| Hashes before understandable source information | Saved text is the default tab, with file status and a plain-language kind/authority label. Raw hash, consultation IDs, representation, transforms, omissions and complete captured extents/text remain in Technical details → Source evidence. |
+| Related list uncomfortable | Related files occupies the whole lower pane when opened; splitter adjustment is available. INTERNAL adds a checked candidate only, with a visible instruction to read it. EXTERNAL/UNKNOWN remain information, never read grants/completeness requirements. |
+| Highlighting confused with using a source | Highlight inspects, checkbox selects, Read locally consults explicitly. Labels distinguish Not selected, Selected · Not read, Read locally · Ready for Preview, Included in current Preview and Sent · See Audit. Removing a check invalidates the existing Preview, retaining previous local consultation facts. |
+| CONSULTED confused with Memory or send | Visible guidance and the question summary explicitly separate Sources from Memory. Read/selection count cannot create operation evidence. Sent counts only captured revisions present in existing `source_transmissions`; a cache hit alone produces no new Sent state. Exact contractual terms stay in technical evidence. |
+| No clear path to the question | Review in question is enabled only for checked, locally captured, non-stale/non-unavailable selections; it navigates and focuses the existing draft without reading or sending. Review / Preview uses existing preparation and Exact preview, with no automatic consent/send. An empty question is never invented. |
+| Prepared state/currentness | The widget projects `selected_source` locators from the actual shared ContextManifest. Merely reading/checking does not mark inclusion; embedding stages holding Sources do not count as included. Existing selection/question/route/cancel/hide invalidation and operation completion clear this ephemeral projection. No alternate planner or permission store exists. |
+| Long paths and resizing | File list scrolls horizontally and exposes full logical paths in tooltips. The summary filename is elided to available width, with its full path retained in tooltip/technical evidence. A 216-character relative filename now fits an actual 480×740 native dock with a 426×216 file list. |
+
+Counters distinguish selected local captures, actual current-Preview files, and
+captured revisions with evidenced provider operations. `Sent` is scoped to that
+existing evidence and still does not attest full remote delivery. The current
+Sources UI still selects whole saved text/all saved notebook cells. It adds no
+range editor, automatic read, file watcher, persistence, silent clip or recursive
+acquisition. Summary refresh uses immutable capture evidence and an ephemeral
+selection lookup, without body rehash or filesystem polling.
+
+### Saved-file validation and reproducible visual evidence
+
+All commands use the same root, explicit installed Conda launcher and om_env
+prefix documented above. Logs are under `notes/agent-runs/2026-10-30/`.
+
+```powershell
+# Final source/selection/consent/cache/GUI regression, offscreen.
+$env:QT_QPA_PLATFORM='offscreen'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_source_context.py tests/test_llm_source_integration.py tests/gui/test_workbench_source_context.py tests/gui/test_workbench_source_integration.py tests/gui/test_workbench_source_qualification.py tests/gui/test_workbench_sources_ux1.py --maxfail 0 --timeout 600 -- -p no:cacheprovider -ra
+
+# Separate native Windows process; existing private QSettings guard applies.
+$env:QT_QPA_PLATFORM='windows'
+$env:PYXCYBSIM_S3_QT_PLATFORM='windows'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_sources_ux1.py tests/gui/test_workbench_source_integration.py --maxfail 0 --timeout 300 -- -k 'native_capable or actual_preview_counts or files_space or sources_ui or s3r1_gui or selection_change or long_filename' -p no:cacheprovider -ra
+
+# Final complete sandbox; native tests above remain separate evidence.
+Remove-Item Env:PYXCYBSIM_S3_QT_PLATFORM
+$env:QT_QPA_PLATFORM='offscreen'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --maxfail 0 --timeout 1800 -- -p no:cacheprovider -p tools.agent.rdx3_s4_test_limits -ra -o faulthandler_timeout=300
+```
+
+| Evidence | Result / exit | Log |
+|---|---|---|
+| Initial existing affected GUI regression | 82 PASS / 0 | `pytest_sandbox_tests_gui_test_workbench_source_context.py_tests_gui_test_workbench_source_integration.py_tests_150644.log` |
+| Final combined Sources regression | **164 PASS / 0**, no skips/warnings | `pytest_sandbox_tests_test_llm_source_context.py_tests_test_llm_source_integration.py_tests_gui_test_workbench__152859.log` |
+| Final native Windows focal | **12 PASS / 0**, 49 intentional deselections, no skips/warnings | `pytest_sandbox_tests_gui_test_workbench_sources_ux1.py_tests_gui_test_workbench_source_integration.py_152857.log` |
+| Native long-path repro after correction | PASS / 0; 480×740 dock, QSettings unchanged | `s4ux1_long_path_fresh_152913.log` |
+| Environment | PASS / 0; zero required failures | `s4ux1_env_151918.log` |
+| Final Ruff, five affected Python files | PASS / 0 | `s4ux1_ruff_frozen_153155.log` |
+| Final complete sandbox | **5488 PASS / 4 SKIP / 35 deselected / 25 warnings / 0** | `pytest_sandbox_all_testpaths_153204.log` |
+| Final import provenance | PASS / 0; exact principal interpreter and checkout origin | `s4ux1_import_final_153657.log` |
+| Documentary lifecycle | PASS / 0; final check repeated after documentary closure | `s4ux1_lifecycle_final_153656.log`, `s4ux1_lifecycle_closure_*.log` |
+| Git object integrity | PASS / 0 | `s4ux1_git_integrity_153655.log`; post-commit check in `s4ux1_commit_closure_*.log` |
+| Frozen bytes / evidence provenance | PASS / 0; seven raw file hashes and three QSettings pairs unchanged | `s4ux1_evidence_closure_154920.log`, `s4ux1-evidence-manifest.json` |
+
+The final complete campaign finished normally: pytest 992.78 s; wrapper
+1012.469 s, exit 0, no timeout, three watchdog reviews all PROGRESSING.
+All 17 new UX1 cases passed in that complete selection as well as focal validation.
+The four SKIPs are explicit: unconfigured `core/llm/tests/test_local_provider_smoke.py`
+and the three unchanged real-kernel cases listed by
+`tools/agent/rdx3_s4_test_limits.py` (`test_notebook_run_cell_control_requires_advanced_mode`,
+`test_notebook_kernel_session_preserves_state_across_cells`,
+`test_notebook_kernel_session_emits_execution_events`). They are unexecuted,
+not waived or PASS. The existing sandbox/not-slow marker selection deselects 35;
+no Sources requirement is removed. The 25 warnings retain the S4 dispositions:
+22 installed OMPython/pyparsing deprecations from the synthetic package-validation
+test and three pre-existing `PytestReturnNotNoneWarning` cases in `test_sweeps.py`.
+They are not Sources regressions or closed historical findings. No real provider,
+notebook kernel, OpenModelica process, FMU or external simulation was launched
+to qualify Sources.
+
+Every focal/native wrapper reports `QT_SETTINGS_GUARD=UNCHANGED`; adjacent
+before/after JSON snapshots include child exit/atexit. Native platform is asserted
+by the fixture, not inferred from the test name. Existing private INI factories
+remain installed through teardown; no Sources setting is added to native HKCU.
+
+The actual native main-window fixture produced unmodified captures in
+`pytest-temp/pytest-lmjsmbre/test_ux1_native_capable_main_w0/`:
+`s4ux1-sources-windows.png`, `s4ux1-related-windows.png`, and
+`s4ux1-technical-windows.png`. Additional corrected long-path capture:
+`s4ux1-long-paths-final/long-paths-windows.png`. These are Qt-generated native
+widget captures of synthetic data, not reconstructed/edited images or an
+independent human smoke. The agent inspected the actual captures. The earlier
+offscreen-only captures with missing font glyphs are not readability evidence;
+the new test fixture follows existing workflow tests by loading installed Segoe UI
+into that test process, without changing application or Windows font settings.
+
+### Intermediate findings and limits retained
+
+- Initial Ruff `s4ux1_ruff_initial_150643.log`: exit 1, redundant generator
+  parentheses; corrected, no behavior/policy change. Intermediate 14/15/16-case
+  GUI and native iterations remain operational evidence, superseded by the
+  final affected-byte focal results above.
+- Native long-path diagnostic `s4ux1_long_paths_152403.log`: genuine presentation
+  FAIL / exit 1, a long filename forced 1288×740. Corrected by a width-constrained,
+  elided summary heading with full tooltip/evidence. Permanent offscreen/native
+  regression covers the 216-character relative path. Follow-up `_152625` failed
+  before GUI construction due to a misplaced test insertion (SyntaxError), which
+  was corrected; `_152657` still showed enlarged geometry in the reused private
+  session (the exact cause of that follow-up result is not established).
+  Subsequent native checks, including a fresh private session `_152913`, PASS.
+- First UX1 complete attempt `pytest_sandbox_all_testpaths_151928.log`: deliberately
+  interrupted for this discovered UX defect before changing code. Child/outer exit
+  1, 379.469 s, QSettings unchanged, watchdog PROGRESSING. It is **INCOMPLETE, NOT
+  PASS**, not an alleged hang. No broad campaigns were run during the initial UI
+  tweaks; the corrected bytes receive their own final complete campaign.
+
+Previously recorded S4 incidents, historical findings and C3 dispositions remain
+unchanged. No statistical latency/resource improvement, screen-reader certification,
+all-display-scaling coverage, real provider delivery or scientific acceptance is
+claimed. The author must still judge actual comfort, wording and workflow at the
+author's own scaling/project after independent review. The revised smoke protocol
+uses a new synthetic private session and preserves the author's first smoke.
+No publication/promotion, UX3/L7/C3 work, scientific parser/producer/runtime change,
+or author acceptance is inferred. **C3 OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### Local delivery and review boundary
+
+Pre-final-campaign `s4ux1-source-pin-final.json` pins the five affected Python
+files plus the unchanged S4 test-limit and smoke tools. Closure compares all seven
+raw SHA256 values; they remain identical to the executable bytes qualified by the
+complete campaign. The evidence manifest pins three final logs, their native
+QSettings before/after snapshots and four unmodified Windows captures. Documentation
+is reconciled after terminal results; no executable/test/tool change follows the
+final campaign. Operational helpers/logs stay under ignored notes, not the commit.
+
+Final staged review (`s4ux1_staged_diff_*.log`) checks exactly the eight files above,
+whitespace and absence of unstaged/untracked changes. `s4ux1_commit_closure_*.log`
+and `s4ux1-commit-closure.json` record the actual final SHA, sole parent original
+S4 `c4d0e5c862ef8b151a7962ec7c78ea94b6ee7c57`, tree/index cleanliness, object
+integrity and preserved earlier branches/main/origin. Resolve the UX1 identity
+with `git rev-parse codex/rdx3-source-context-s4`; its exact SHA is also delivered
+in the final response, avoiding a self-referential hash in its own content.
+
+**S4-UX1 — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING / AUTHOR SMOKE
+PENDING.** The next step is independent review of this exact local successor and
+retained S4 qualification, then the revised author protocol. Human comfort and
+acceptance remain the author's decision. No publication or promotion is authorized.
+**STOP after local commit and evidence delivery.**

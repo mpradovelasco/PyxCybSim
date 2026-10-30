@@ -139,7 +139,7 @@ def test_s4_main_window_accessible_sources_error_recovery_and_reopen(qt, tmp_pat
         assert "Preview" in ui.page_description.text() and "S2" not in ui.page_description.text()
         page.discover.click()
         until(qt, lambda: page.discovery is not None and not ui.property("execution_active"))
-        row = next(i for i in range(page.candidates.count()) if page.candidates.item(i).text() == "core/original.py")
+        row = next(i for i in range(page.candidates.count()) if page.candidates.item(i).data(Qt.ItemDataRole.UserRole).logical_path == "core/original.py")
         page.candidates.setCurrentRow(row)
         page.candidates.setFocus()
         QTest.keyClick(page.candidates, Qt.Key.Key_Space)

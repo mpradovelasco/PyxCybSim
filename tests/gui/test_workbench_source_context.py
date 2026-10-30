@@ -361,7 +361,7 @@ def test_sources_gui_explicit_selection_suggestion_and_navigation(qt, tmp_path):
         assert ui.page_title.text() == "Sources"
         page.discover.click()
         until(qt, lambda: page.discovery is not None and not ui.property("execution_active"))
-        row = next(i for i in range(page.candidates.count()) if page.candidates.item(i).text() == "core/main.py")
+        row = next(i for i in range(page.candidates.count()) if page.candidates.item(i).data(Qt.ItemDataRole.UserRole).logical_path == "core/main.py")
         page.candidates.setCurrentRow(row)
         page.candidates.setFocus()
         QTest.keyClick(page.candidates, Qt.Key.Key_Space)

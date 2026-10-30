@@ -1,5 +1,10 @@
 # RDX3 S4 — Sources integrated qualification and acceptance preparation
 
+Current decision: **S4 — TECHNICAL QUALIFICATION PASS / INDEPENDENT REVIEW
+PASS WITH MINOR FINDINGS / AUTHOR SMOKE PASS / AUTHOR APPROVED.** See the
+2026-10-30 acceptance/publication addendum below; earlier pending gates are
+retained as dated history and are superseded by that express author decision.
+
 Date: 2026-10-30. Branch: `codex/rdx3-source-context-s4`.
 The original S4 record below is retained for commit
 `c4d0e5c862ef8b151a7962ec7c78ea94b6ee7c57`; the dated S4-UX1 addendum records
@@ -539,3 +544,55 @@ PENDING.** The next step is independent review of this exact local successor and
 retained S4 qualification, then the revised author protocol. Human comfort and
 acceptance remain the author's decision. No publication or promotion is authorized.
 **STOP after local commit and evidence delivery.**
+
+## S4 author acceptance and direct publication authority — 2026-10-30
+
+The author expressly accepts original qualified S4
+`c4d0e5c862ef8b151a7962ec7c78ea94b6ee7c57` and S4-UX1
+`aa70d715f557e8cadd2e6c9e3daad07c4de85c9c`. UX1 resolved usability obstacles
+reported in the first smoke. The author now reports independent review
+**PASS WITH MINOR FINDINGS**, with no material defects, and a satisfactory
+second functional smoke **PASS**. These review/smoke outcomes are recorded
+from the author's explicit closeout instruction, not inferred from automation
+or presented as a newly executed agent review/smoke. No separate review artifact
+or human test log was supplied with that decision.
+
+Accepted-byte evidence is reused unchanged: final sandbox **5488 PASS / 4 SKIP /
+35 deselected / 25 warnings / exit 0**; native Windows Qt **12 PASS / exit 0**,
+QSettings/HKCU unchanged. The existing skipped-kernel/unconfigured-provider,
+warning and historical-incident dispositions above remain intact. No suite replay,
+production/test change, real-provider delivery claim or scientific qualification
+is added by this documentary successor.
+
+Non-blocking deferred improvements remain OPEN:
+
+| Identifier | Deferred scope |
+|---|---|
+| UX-FOLLOWUP-1 | Direct access to selected sources for removal, with correct Preview invalidation. |
+| UX-FOLLOWUP-2 | Automatic return to Conversation after sending, keeping Audit accessible. |
+| UX-FOLLOWUP-3 | Study configurable compact/integrated review in Conversation, preserving every contractually required consent. |
+| BUDGET-FOLLOWUP | Diagnose the author's length/budget concerns separately; do not modify limits without diagnosis. |
+| Reviewer minor finding | Improve visible feedback for actions whose prerequisites are missing. |
+
+These are not smoke failures, material blockers, waivers or authorization for a
+new RDX. No UX or budget implementation is included. **C3 /
+RDX3-RESULT-PROVENANCE-01 OPEN / UNIMPLEMENTED / NOT WAIVED.** No LLM Code
+Readiness is declared; acceptance closes Sources S0–S4 only.
+
+The author authorizes a documentary acceptance commit on the existing S4 branch
+and normal direct fast-forward publication of that final HEAD to the S4 branch
+and GitHub main, only while remote main is exactly published S3 acceptance
+`adcf373fcaffea81b4f3cdd03f3d364ca18aa9c2`. Administrative bypass of the PR
+requirement is permitted; force push, rebase, squash and protection changes are
+not. Earlier branches and original commits must remain. An unexpected remote
+main change stops publication. Fetch immediately before push, verify remote refs
+by subsequent fetch, and fast-forward local main to the exact published SHA.
+
+This two-file documentary successor changes only this report and roadmap §37.8.
+Checks: exact documentary diff/whitespace, canonical lifecycle, ancestry and clean
+tree/index; accepted implementation evidence is reused without sandbox replay.
+Monitored commands/logs are retained under `notes/agent-runs/2026-10-30/` with
+the `s4_acceptance_*` prefix. Actual publication SHA and remote verification are
+reported after push; no self-referential commit hash is invented here. This
+decision supersedes earlier review/smoke/publication pending gates for Sources
+only. **STOP after verified promotion; no later workstream is authorized.**

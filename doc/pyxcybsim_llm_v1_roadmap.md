@@ -15659,3 +15659,40 @@ No review or smoke is implicitly executed by this record.
 **C3 OPEN / UNIMPLEMENTED / NOT WAIVED.** Historical dispositions remain intact.
 **STOP after the validated local S4-UX1 commit and evidence delivery.** No push,
 promotion to main, C3, L7, UX3, Book Phase 10 or historical OA-1/FS-1 work.
+
+### 37.8 S4 author acceptance and direct publication — 2026-10-30
+
+**S4 — TECHNICAL QUALIFICATION PASS / INDEPENDENT REVIEW PASS WITH MINOR
+FINDINGS / AUTHOR SMOKE PASS / AUTHOR APPROVED.** The author expressly accepts
+qualified original S4 `c4d0e5c862ef8b151a7962ec7c78ea94b6ee7c57` and UX1
+`aa70d715f557e8cadd2e6c9e3daad07c4de85c9c`. UX1 addressed the first smoke's
+usability obstacles; the author reports a satisfactory second functional smoke
+PASS and independent review PASS WITH MINOR FINDINGS, without material defects.
+These human/review decisions are attributed to the author's closeout instruction.
+
+Reuse final accepted-byte evidence: **5488 PASS / 4 SKIP / 35 deselected /
+25 warnings / exit 0**, native Windows Qt **12 PASS / exit 0**, QSettings/HKCU
+unchanged, with all existing skip/warning/historical dispositions retained.
+No production/test changes or full-suite replay in this documentary closeout.
+See the additive [acceptance record](validation/rdx3_s4_integrated_qualification.md).
+
+Non-blocking OPEN improvements: **UX-FOLLOWUP-1**, direct access to selected
+sources for removal with Preview invalidation; **UX-FOLLOWUP-2**, return to
+Conversation after sending with Audit accessible; **UX-FOLLOWUP-3**, study
+configurable compact/integrated Conversation review preserving required consent;
+**BUDGET-FOLLOWUP**, separately diagnose author-reported length/budget issues
+without changing limits; and the reviewer's minor finding about visible feedback
+for actions without prerequisites. None is a smoke failure or authorizes a new RDX.
+
+The author authorizes the two-file documentary acceptance successor on S4 and
+normal direct fast-forward push of the S4 branch and final HEAD to main, with
+administrative PR bypass permitted, only if GitHub main is still exactly
+`adcf373fcaffea81b4f3cdd03f3d364ca18aa9c2` immediately before push. A changed
+baseline stops publication. No force push, rebase, squash or protection change.
+Verify by subsequent fetch and fast-forward local main; preserve earlier branches
+and original S4/UX1 commits. This decision supersedes prior pending Sources gates.
+
+This closes **Sources S0–S4 only**. **C3 / RDX3-RESULT-PROVENANCE-01 OPEN /
+UNIMPLEMENTED / NOT WAIVED.** No LLM Code Readiness is declared. No later phase,
+UX/budget implementation, L7, UX3, Book Phase 10 or historical OA-1/FS-1 work.
+**STOP after verified publication and delivery of the exact main SHA.**

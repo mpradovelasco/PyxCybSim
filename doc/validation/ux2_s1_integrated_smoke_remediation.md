@@ -440,3 +440,57 @@ closeout successor. The final SHA is intentionally supplied in the Git receipt.
 **UX2-S1 — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING.**
 No independent review is claimed by this implementer. L6-UX2 global acceptance
 is pending; publication is not authorized. **STOP after verified local commit.**
+
+## Author acceptance and direct publication authority — 2026-11-01
+
+**UX2-S1 — PASS / COMPLETE / AUTHOR APPROVED WITH RETAINED LIMITATIONS.**
+The author expressly accepts the complete campaign:
+
+- S1-A: `1de1b129c017c926e484a1f55f16bc4a164023ba`.
+- S1-B: `28a7b198bd9df2c72d8c09ad0c250e8f981f1432`.
+- S1-C: `e35492e2f9526b5c8be5538e04ce890848ccdcd6`.
+
+The author reports **UX2-S1 REVIEW PASS**, with no newly confirmed defects,
+three additional reviewer PASS cases and verification of the 431-file manifest
+without differences. These are supplied independent-review conclusions, not a
+new review or execution by this documentary successor. Retain the original
+725 combined PASS and 44 Windows-native PASS, exit 0, with QSettings/HKCU
+unchanged. Do not sum overlapping suites or reinterpret earlier failed runs.
+The accepted v2 manifest remains SHA256
+`67d10011dfaad9fe019436570b1e468a8592af6d4c6113197bb9208431ebe993`.
+
+Accepted focal Audit p95 measurements, Light/Dark respectively: floating
+34.78→12.96 ms and 35.60→13.37 ms; dock-width 32.48→10.52 ms and
+32.70→10.80 ms. Comparability is established for 18 conditions; the other eight
+are excluded from comparable performance conclusions. General main-window
+stutter, other DPI and the historical Refresh cause remain pending or
+undetermined. No global correction, real-provider qualification or waiver of
+P0-REV-01/02 or other historical performance/resource limits is implied.
+
+Classification: documentation/acceptance/publication maintenance; affected layer:
+governance only. Source of truth: this additive record and roadmap §37.16.
+Only these two documents change; production, tests, scientific declarations and
+generated artifacts remain unchanged. No suites are repeated. Validation is the
+documentary diff/scope, lifecycle, whitespace, Git object integrity, accepted-chain
+ancestry and clean index/tree. Exact commands, exit codes and operational logs
+are retained under `notes/agent-runs/2026-11-01/` with prefix `ux2s1p_`.
+
+The author authorizes one documentary acceptance commit and normal direct
+fast-forward push of this branch and main, preferably atomic, after explicit
+fetch confirms origin/main is exactly
+`5769f209f7fbc4c9331521a1038b937c07b59f2a`. Administrative bypass of the PR
+requirement is authorized; force push, rebase, squash, protection changes and
+history replacement are not. Unexpected remote divergence stops publication.
+Fetch explicitly afterward to verify both remote references, then fast-forward
+local main, preserving all prior branches and commits. **Publication is pending
+verification in this record**; the post-push Git receipt supplies the definitive
+SHA and published status without a self-referential hash in this commit.
+
+UX2-A/B/C are **AUTHOR APPROVED / PUBLISHED**. UX2-S1 is **AUTHOR APPROVED**,
+publication pending verification. **L6-UX2 global: PENDING AUTHOR RE-SMOKE / NOT
+YET APPROVED.** UX2-D remains a proposed supervised automatic-compaction increment,
+**NOT YET AUTHORIZED**; UX3, L7 and Book Phase 10 are not authorized.
+**C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+This decision supersedes only UX2-S1's pending review/acceptance/publication
+gates; historical records and retained findings above remain intact.
+**STOP after verified publication and local main synchronization.**

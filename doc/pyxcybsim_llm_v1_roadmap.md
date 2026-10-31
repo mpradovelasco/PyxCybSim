@@ -15992,3 +15992,42 @@ global remains pending author acceptance.** UX2-D, UX3, L7 and Book Phase 10 rem
 without execution authority. **C3 / RDX3-RESULT-PROVENANCE-01 remains OPEN /
 UNIMPLEMENTED / NOT WAIVED.** P0-REV-01/02 and accepted performance/DPI findings
 retain their existing dispositions. **STOP after verified local campaign closeout.**
+
+### 37.16 UX2-S1 author acceptance and direct publication authority — 2026-11-01
+
+**UX2-S1 — PASS / COMPLETE / AUTHOR APPROVED WITH RETAINED LIMITATIONS.**
+The author accepts completed S1-A `1de1b129c017c926e484a1f55f16bc4a164023ba`,
+S1-B `28a7b198bd9df2c72d8c09ad0c250e8f981f1432` and
+S1-C `e35492e2f9526b5c8be5538e04ce890848ccdcd6`, and reports independent
+**UX2-S1 REVIEW PASS**, no newly confirmed defects, three additional reviewer
+PASS cases and the 431-file manifest without differences. The additive
+[acceptance record](validation/ux2_s1_integrated_smoke_remediation.md) retains
+the original 725 combined PASS / 44 native PASS, without summing overlapping
+suites. No new test execution or independent review is claimed here.
+
+Accepted Audit p95, Light/Dark: floating 34.78→12.96 / 35.60→13.37 ms;
+dock-width 32.48→10.52 / 32.70→10.80 ms. Eighteen conditions are comparable;
+eight others are excluded from those conclusions. General main-window stutter,
+DPI and historical Refresh cause remain pending or undetermined. P0-REV-01/02
+and all other retained limitations keep their dispositions; no global fix or
+performance waiver is inferred.
+
+Only this roadmap and the validation report change in one documentary successor.
+Validate scope/diff, lifecycle, whitespace and Git integrity; do not rerun suites.
+The author authorizes normal direct fast-forward publication of the branch and
+main without mandatory PR, with administrative PR bypass and atomic push when
+supported. First fetch and confirm origin/main remains exactly
+`5769f209f7fbc4c9331521a1038b937c07b59f2a`; divergence stops publication. No
+force push, rebase, squash or protection changes. Fetch explicitly after push,
+verify both remote references, then fast-forward local main and preserve prior
+branches/commits. Publication remains pending verification in this record; the
+post-push receipt supplies the definitive SHA/status.
+
+UX2-A/B/C are **AUTHOR APPROVED / PUBLISHED**. UX2-S1 is **AUTHOR APPROVED**,
+publication pending verification. **L6-UX2 global: PENDING AUTHOR RE-SMOKE / NOT
+YET APPROVED.** UX2-D is a proposed supervised automatic-compaction increment,
+**NOT YET AUTHORIZED**. UX3, L7 and Book Phase 10 remain unauthorized.
+**C3 / RDX3-RESULT-PROVENANCE-01 remains OPEN / UNIMPLEMENTED / NOT WAIVED.**
+Only UX2-S1 pending review/acceptance/publication gates are superseded; history
+and retained limits remain intact. **STOP after publication verification and
+local main synchronization.**

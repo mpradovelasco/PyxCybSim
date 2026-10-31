@@ -75,7 +75,9 @@ def context_overview(ui, view):
         files = len({item.handle for item in ui.prepared.preview.context.items
             if item.role in {"explicit_attachment", "selected_source"}
             or item.handle in {"selected_artifact", "workflow_source"}})
-    state = "Preview ready; not sent" if ui.prepared else "Preparing" if ui._job else "No Preview prepared"
+    state = ("Authorized operation active; dispatch outcome pending" if ui._job and ui._job_kind == "execute" else
+        "Preparing" if ui._job and ui._job_kind == "prepare" else "Local/listing operation active" if ui._job else
+        "Preview ready; not sent" if ui.prepared else "No Preview prepared")
     short = (f"Context: {files} sources · {recent} recent · {len(ui._history_selection)} History\n"
         f"{len(ui._compaction_selection)} compactions · {approved} approved Memory · {state}")
     details = [state + ". Previous results remain separate in Review / Audit.",

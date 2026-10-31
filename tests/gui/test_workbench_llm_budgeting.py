@@ -437,8 +437,10 @@ def test_review_r1_incomplete_audit_preserves_sanitized_terminal_facts(
         # Preserve the existing direct-question Audit serialization byte for byte.
         data = asdict(outcome)
         answer = data["result"].pop("answer")
-        assert audit == ("ANSWER (reviewable text)\n" + answer + "\n\nSTATUS / PROVENANCE\n"
-            + json.dumps(data, ensure_ascii=False, indent=2)
+        preface, evidence = audit.split("\n\nSTATUS / PROVENANCE\n", 1)
+        assert preface.startswith("ANSWER (unvalidated model text; references are not evidence of file access)\n" + answer)
+        assert "Model references and citations are unvalidated claims" in preface
+        assert evidence == (json.dumps(data, ensure_ascii=False, indent=2)
             + "\nUnknown usage/cost remains null. No scientific or deterministic validation granted.")
     else:
         assert not outcome.validation and outcome.candidate_hash is None

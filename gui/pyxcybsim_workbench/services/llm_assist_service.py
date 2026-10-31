@@ -1277,7 +1277,7 @@ def source_evidence_summary(assistance):
     """Only the independently recorded dispatch receipts establish transmission."""
     names = tuple(dict.fromkeys(source for source, _ in assistance.source_transmissions))
     return ("Recorded source transmissions for this operation: " + (", ".join(names) if names else "none")
-        + ". Dispatch status: " + assistance.source_dispatch
+        + " (Sources S0–S4 receipts only; attachments/workflow targets may still be in the exact payload). Dispatch status: " + assistance.source_dispatch
         + ". Result provenance describes execution routes/cache, not files read. "
         "Model references and citations are unvalidated claims; matching a supplied locator does not prove model reading. "
         "Current local selection/consultation is shown separately in Sources; exact receipts remain below.")

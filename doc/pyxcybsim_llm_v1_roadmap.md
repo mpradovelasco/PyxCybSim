@@ -15958,3 +15958,37 @@ APPROVED.** UX2-D is a proposed supervised automatic-compaction increment,
 This dated decision supersedes only UX2-C/R1 pending acceptance/publication gates;
 it does not waive retained findings or authorize another increment.
 **STOP after verified publication and local main synchronization.**
+
+### 37.15 UX2-S1 — integrated smoke remediation, local campaign (2026-10-31)
+
+The author's subsequent AUTONOMOUS_BOUNDED_SMOKE_REMEDIATION instruction
+authorizes three internal local increments on
+`codex/l6-ux2-s1-smoke-usability`, starting at published
+`5769f209f7fbc4c9331521a1038b937c07b59f2a`. No publication or promotion is
+authorized. The [UX2-S1 validation record](validation/ux2_s1_integrated_smoke_remediation.md)
+is the current implementation/evidence source; historical records above remain intact.
+
+S1-A (`1de1b12`) clarifies listing outcomes without changing selection or
+authorization, gives Conversations a labelled expanding row and distinguishes
+persona/route provenance, model claims and independently recorded source receipts.
+S1-B (`28a7b19`) adds page-specific F1 workflows, local palette-based action
+hierarchy and progressive context/budget/compaction explanation. S1-C is the local
+closeout successor, with measured Audit resize consolidation and bounded transcript
+measurement/estimate reuse. The final Git receipt supplies its SHA without a
+self-referential hash here. Exact Preview, route consent, Sources S0–S4, existing
+profiles/credentials, History/CAS, manual RAM-only compaction, Memory approval and
+scientific contracts remain in force. No new dependencies or durable state.
+
+Native measurements demonstrate a focal large-Review improvement; main-shell,
+physical-drag/high-DPI and historical latency/resource limitations remain qualified,
+not waived. The report separates matched geometry from diagnostic-only conditions,
+intermediate failures from final gates and synthetic evidence from real providers.
+No commercial/local provider is qualified by this campaign.
+
+Target closeout: **UX2-S1 — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING**,
+subject to the final saved-file/source-seal/Git receipts in the report. One
+independent read-only review of the final local tip is the next gate. **L6-UX2
+global remains pending author acceptance.** UX2-D, UX3, L7 and Book Phase 10 remain
+without execution authority. **C3 / RDX3-RESULT-PROVENANCE-01 remains OPEN /
+UNIMPLEMENTED / NOT WAIVED.** P0-REV-01/02 and accepted performance/DPI findings
+retain their existing dispositions. **STOP after verified local campaign closeout.**

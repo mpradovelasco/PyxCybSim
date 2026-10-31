@@ -150,8 +150,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
     from weakref import ref as weakref_ref
 
     from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer
-    from PySide6.QtGui import QPalette, QShortcut
+    from PySide6.QtGui import QPalette, QResizeEvent, QShortcut
     from PySide6.QtWidgets import (
+        QAbstractScrollArea,
         QApplication,
         QCheckBox,
         QDialog,
@@ -225,8 +226,37 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def __init__(self):
             super().__init__()
             self._pending_text = None
+            # Exact JSON/payload lines can be very long. Horizontal navigation
+            # avoids reflowing the entire payload on every native resize.
+            self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+            self._resize_layout_timer = QTimer(self)
+            self._pending_resize = None
+            self._resize_layout_timer.setSingleShot(True)
+            self._resize_layout_timer.timeout.connect(self.finish_resize_layout)
+
+        def finish_resize_layout(self):
+            self._resize_layout_timer.stop()
+            pending, self._pending_resize = self._pending_resize, None
+            if pending is not None:
+                super().resizeEvent(QResizeEvent(*pending))
+                self.viewport().update()
+
+        def resizeEvent(self, event):  # noqa: N802
+            # Qt still invalidates long NoWrap blocks during viewport resizing.
+            # Keep their already shaped lines while the scroll-area geometry
+            # changes, then do one text-control resize after the burst. Cursor,
+            # text and viewport navigation remain in the existing Qt control.
+            if (hasattr(self, "_resize_layout_timer") and self.document().characterCount() > 32768
+                    and self.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap):
+                self._pending_resize = (event.size(), event.oldSize())
+                self._resize_layout_timer.start(40)
+                QAbstractScrollArea.resizeEvent(self, event)
+            else:
+                super().resizeEvent(event)
 
         def setPlainText(self, text):
+            self._resize_layout_timer.stop()
+            self._pending_resize = None
             if self.isVisible():
                 self._pending_text = None
                 super().setPlainText(text)
@@ -238,14 +268,29 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             return self._pending_text if self._pending_text is not None else super().toPlainText()
 
         def clear(self):
+            self._resize_layout_timer.stop()
+            self._pending_resize = None
             self._pending_text = None
             super().clear()
 
         def showEvent(self, event):
+            self.finish_resize_layout()
             if self._pending_text is not None:
                 text, self._pending_text = self._pending_text, None
                 super().setPlainText(text)
             super().showEvent(event)
+
+        def keyPressEvent(self, event):  # noqa: N802
+            self.finish_resize_layout()
+            super().keyPressEvent(event)
+
+        def wheelEvent(self, event):  # noqa: N802
+            self.finish_resize_layout()
+            super().wheelEvent(event)
+
+        def mousePressEvent(self, event):  # noqa: N802
+            self.finish_resize_layout()
+            super().mousePressEvent(event)
 
     class OriginalSpanEdit(QPlainTextEdit):
         """Visible control markers keep a bijection to unmodified original code points."""
@@ -1225,6 +1270,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.result = QPlainTextEdit()
             self.result.setObjectName("llm_execution_result")
             self.result.setReadOnly(True)
+            self.result.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
             self.result.setPlaceholderText("No previous result in this conversation.")
             details.addTab(self.result, "Last result details")
             details.addTab(self.audit_session, "Execution records")
@@ -1238,6 +1284,16 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.audit_sources.setWordWrap(True)
             self.audit_sources.setTextFormat(Qt.TextFormat.PlainText)
             audit_layout.addWidget(self.audit_sources)
+            self.audit_wrap = QCheckBox("Wrap technical text (large payloads may resize more slowly)")
+            self.audit_wrap.setToolTip("Local display only. Off uses horizontal scrolling and preserves exact copy/search; no content is changed or sent.")
+            def wrap_audit(checked):
+                mode = QPlainTextEdit.LineWrapMode.WidgetWidth if checked else QPlainTextEdit.LineWrapMode.NoWrap
+                for editor in (*self.findChildren(ExactPreview), self.result):
+                    if isinstance(editor, ExactPreview):
+                        editor.finish_resize_layout()
+                    editor.setLineWrapMode(mode)
+            self.audit_wrap.toggled.connect(wrap_audit)
+            audit_layout.addWidget(self.audit_wrap)
             self.review_summary = QLabel("Prepare a request to review its sources, destinations and response allowance.")
             self.review_summary.setTextFormat(Qt.TextFormat.PlainText)
             self.review_summary.setWordWrap(True)
@@ -2075,6 +2131,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 def expand(checked, container=container, content=content, text=text, toggle=toggle):
                     if checked and content.count() == 0:
                         body = ExactPreview()
+                        if self.audit_wrap.isChecked():
+                            body.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
                         body.setReadOnly(True)
                         body.setPlainText(text)
                         body.setMinimumHeight(90)
@@ -2163,6 +2221,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.conversation = Conversation.new(self.project.text().strip() or None)
             self._memory_owner = ScientificMemoryOwner(memory.MemorySession(uuid4().hex,
                 self.conversation.conversation_id, self.conversation.project), memory.OriginView(self.conversation))
+            # Reset request modes with their new owner before control signals
+            # project the empty session; old Required IDs belong to the snapshot.
+            self._memory_required, self._memory_excluded, self._memory_optional = (), (), True
             self._history_writes = ConversationWrites()
             self._saving_result = ""
             self._history_error_operation = None
@@ -2918,6 +2979,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.activity_timer.start()
             self.update_activity()
             self.update_secondary_actions()
+            self.update_memory_presentation()
 
         def prepare_request(self):
             if self._job is not None:
@@ -3601,7 +3663,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                         ". Listed availability does not qualify reasoning or capacity.")
                     self.listing_status.setToolTip(result.endpoint)
                     self.listing_status.show()
-                    self.listing_manage.hide()
+                    self.listing_manage.setVisible(not result.models)
                     self.listing_feedback.show()
                     self.refresh_model_button.setToolTip(self.listing_status.text() + "\n" + result.endpoint +
                         "\nRefresh lists models only; no question, files or history are sent.")

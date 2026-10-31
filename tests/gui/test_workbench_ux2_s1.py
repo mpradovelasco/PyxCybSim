@@ -1,5 +1,6 @@
 """Integrated smoke remediation: synthetic state, guarded network, native-capable Qt."""
 import json
+import threading
 from dataclasses import replace
 
 import httpx
@@ -55,7 +56,7 @@ def test_model_listing_diagnosis_preserves_selection_and_draft(qt, tmp_path, res
         assert ui.listing_feedback.isVisible()
         assert not ui.prepared and not ui._consent_prepared
         assert all("user" not in call and "system" not in call for call in calls)
-        assert ui.listing_manage.isVisible() is isinstance(result, Exception)
+        assert ui.listing_manage.isVisible() is (isinstance(result, Exception) or not result.models)
     finally:
         panel.close()
 
@@ -203,6 +204,31 @@ def test_context_capacity_declaration_remains_an_estimate(case, qt, monkeypatch)
     assert not calls
 
 
+def test_context_state_never_says_not_sent_during_authorized_dispatch(qt, tmp_path):
+    entered, release = threading.Event(), threading.Event()
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            entered.set()
+            assert release.wait(4)
+            return LLMResponse("Completed synthetic operation", kwargs["model"], {})
+    adapter, _ = setup(tmp_path, factory=lambda r: Provider(r, []))
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        ui.question.setPlainText("Explicitly dispatched question")
+        ui.chat_send()
+        until(qt, entered.is_set)
+        assert "Authorized operation active" in ui.context_summary_button.label.text()
+        assert "Preview ready; not sent" not in ui.request_context_summary.text()
+        release.set()
+        until(qt, lambda: ui._job is None)
+        assert "No Preview prepared" in ui.context_summary_button.label.text()
+    finally:
+        release.set()
+        panel.close()
+
+
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_action_hierarchy_tooltips_palette_and_no_default_consent(case, qt, theme, tmp_path):
     from PySide6.QtGui import QAction
@@ -222,3 +248,59 @@ def test_action_hierarchy_tooltips_palette_and_no_default_consent(case, qt, them
     assert ui.grab().save(str(path))
     print(f"S1_NATIVE_CAPTURE={path}")
     assert not calls
+
+
+def test_audit_horizontal_navigation_optional_wrap_preserves_exact_payload(case, qt):
+    from PySide6.QtGui import QTextCursor
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QPlainTextEdit
+    window, ui, _, calls = case
+    exact = '{"payload": "' + "Long synthetic technical line " * 4000 + '"}\nSecond line'
+    ui.preview.setPlainText(exact)
+    ui.navigate(2)
+    ui.audit_details.setCurrentWidget(ui.preview)
+    qt.processEvents()
+    assert ui.preview.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap
+    cursor = ui.preview.textCursor()
+    cursor.setPosition(14)
+    cursor.setPosition(34, QTextCursor.MoveMode.KeepAnchor)
+    ui.preview.setTextCursor(cursor)
+    selected = cursor.selectedText()
+    for width in (480, 520, 560, 520, 480):
+        window._assistant_dock.resize(width, 850)
+        QTest.qWait(8)
+    QTest.qWait(80)
+    assert not ui.preview._resize_layout_timer.isActive()
+    assert ui.preview.textCursor().selectedText() == selected
+    assert ui.preview.horizontalScrollBar().maximum() > 0
+    ui.preview.horizontalScrollBar().setValue(ui.preview.horizontalScrollBar().maximum())
+    assert ui.preview.toPlainText() == exact
+    ui.audit_wrap.setChecked(True)
+    assert ui.preview.lineWrapMode() == QPlainTextEdit.LineWrapMode.WidgetWidth
+    assert ui.preview.toPlainText() == exact
+    ui.audit_wrap.setChecked(False)
+    assert ui.preview.toPlainText() == exact and not calls
+
+
+def test_transcript_resize_retains_follow_scroll_content_focus_and_bounded_rows(case, qt):
+    from PySide6.QtTest import QTest
+    from test_workbench_llm_chat import settle_transcript
+
+    from gui.pyxcybsim_workbench.widgets.assistant_transcript import MAX_ROWS
+    window, ui, _, calls = case
+    transcript = ui.session
+    text = "Long synthetic scientific explanation " * 80 + r"\(x^2\)"
+    for index in range(80):
+        transcript.append_turn(str(index), "assistant" if index % 2 else "user", text)
+    settle_transcript(qt, transcript)
+    ui.question.setFocus()
+    for width in (480, 520, 560, 600, 560, 520, 480) * 2:
+        window._assistant_dock.resize(width, 850)
+        QTest.qWait(15)
+    settle_transcript(qt, transcript)
+    assert transcript._follow
+    assert transcript.verticalScrollBar().value() == transcript.verticalScrollBar().maximum()
+    assert 79 in transcript.rows and len(transcript.pool) <= MAX_ROWS
+    assert transcript.rows[79].browser.toPlainText()
+    assert transcript.model.turns[-1].markdown == text
+    assert ui.question.hasFocus() and not calls

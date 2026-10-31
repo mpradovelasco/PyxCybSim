@@ -206,7 +206,7 @@ def test_context_recovery_native_blocker_painted_actions(case, qt, geometry, blo
             family_visible=ui.family.isVisible(), source_visible=ui.target.isVisible()), indent=2), encoding='utf-8')
 
 
-def test_context_recovery_session_reset_disposes_blocker_payload(case, qt):
+def test_context_recovery_session_reset_disposes_blocker_payload(case, qt, capsys):
     _, ui, _, calls = case
     recovery_fixture(ui)
     ui.question.setPlainText('Block this request.')
@@ -215,6 +215,7 @@ def test_context_recovery_session_reset_disposes_blocker_payload(case, qt):
     ui.clear_session(confirmed=True)
     assert ui._blocking_memory_id is None and not ui.blocker_controls.isVisible()
     assert 'recovery-record' not in ui.notice.text() and not calls
+    assert 'invalid_memory_request_selection' not in capsys.readouterr().err
 
 
 @pytest.mark.parametrize('attachment', [False, True])

@@ -252,6 +252,7 @@ def create_transcript(parent=None):
             stamp = (key, rendered is not None)
             selecting = self.stamp is not None and self.stamp[0] == key and self.browser.textCursor().hasSelection()
             if self.stamp != stamp and not selecting:
+                self._measurement = None
                 self.role.setText("You" if turn.role == "user" else "Assistant")
                 self.role.setStyleSheet(f"font-weight: 600; color: {key[2][0]};")
                 self.browser.setAccessibleName(f"{self.role.text()} message {index + 1}")
@@ -271,11 +272,16 @@ def create_transcript(parent=None):
             # row was first bound. Retry scheduling even if its stamp is stable.
             if rendered is None:
                 self.view.request_render(key, text)
-            self.browser.document().setTextWidth(max(160, width - 32))
-            height = int(self.browser.document().size().height()) + 8
-            self.browser.setFixedHeight(height)
-            return max(self.view.minimum_row(), height + 64 + (32 if self.more.isVisible() else 0)
-                + (self.render_notice.heightForWidth(max(160, width - 32)) + 8 if paused or fallback else 0))
+            measurement = (self.stamp, width, paused, fallback)
+            if getattr(self, "_measurement", None) != measurement:
+                self.browser.document().setTextWidth(max(160, width - 32))
+                height = int(self.browser.document().size().height()) + 8
+                if self.browser.height() != height:
+                    self.browser.setFixedHeight(height)
+                self._content_height = height + 64 + (32 if self.more.isVisible() else 0) + (
+                    self.render_notice.heightForWidth(max(160, width - 32)) + 8 if paused or fallback else 0)
+                self._measurement = measurement
+            return max(self.view.minimum_row(), self._content_height)
 
     class Transcript(QAbstractScrollArea):
         activityChanged = Signal(bool)
@@ -472,9 +478,16 @@ def create_transcript(parent=None):
                 self.new_message.move(max(0, width - self.new_message.sizeHint().width() - 16), max(0, height - 40))
                 resized = width != self._width
                 if resized:
+                    old_width = self._width
                     self._width = width
-                    # Unmeasured rows keep lightweight estimates, never QTextDocuments.
-                    self.heights = [180] * len(self.heights)
+                    # Keep measured estimates near their previous size. Resetting
+                    # every row to 180 displaced the visible range on each pixel,
+                    # recycling documents only to restore the same scroll anchor.
+                    # Visible rows are still measured exactly below; no documents
+                    # or rendering are created for offscreen turns.
+                    if old_width:
+                        ratio = old_width / max(1, width)
+                        self.heights = [max(self.minimum_row(), round(h * ratio)) for h in self.heights]
                 self.rebuild_offsets()
                 bar = self.verticalScrollBar()
                 top = bar.value()

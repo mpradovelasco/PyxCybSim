@@ -15822,3 +15822,45 @@ availability limitation; other historical findings are retained. **C3 remains
 OPEN / UNIMPLEMENTED / NOT WAIVED.** No RDX-5, UX3, L7, scientific producer/memory
 durability or Book Phase 10 work follows. **STOP after clean local campaign
 closeout; no publication or promotion.**
+
+### 37.12 UX2-B author acceptance and publication authority — 2026-10-31
+
+**UX2-B / RDX-4 — PASS / COMPLETE / AUTHOR APPROVED**, including R1.
+The author reports initial **UX2-B REVIEW FAIL** for P2 (configured persona
+content in Test connection) and P3 (Dark activation text), corrected in R1,
+followed by **UX2-B-R1 REVIEW PASS**, with no new defects. This records the
+author's explicit acceptance and reported independent verdict; no new review
+or suite execution is performed for this documentary successor.
+
+Accepted chain: B1 `e037773d71a48d7ffdc3a74a2b8083665ff5225b`, B2
+`f35eb87edeaae468d6183f780465408a931664df`, B3
+`2ab8d7c12d572bb4f106bd93b3338191ff9e65fa`, R1
+`ec0871210cec5843b8d454c850686308c8a6bc78`. Evidence reused by identity:
+implementer **527 PASS / exit 0**; author-reported independent **35 PASS**,
+including **14 native Windows PASS**. Independent counts are attributed to
+the author, not inferred as new executor runs or added to overlapping suites.
+The historical combined **1,640 PASS / 5 FAIL / exit 1** help result remains
+unchanged; subsequent 32-PASS focal correction and reported independent
+203-PASS help verification resolved that incidence without rewriting its logs.
+
+Credential references/Windows secure store, effective permission intersections,
+atomic StateStore writes, consent and Preview/freshness contracts remain
+preserved. This successor edits only this roadmap and the
+[UX2-B report](validation/ux2_b_product_profile_configuration.md); production,
+tests and dependencies are byte-identical to accepted R1. Validate documentary
+scope/integrity, lifecycle, whitespace and Git ancestry without suite replay.
+
+The author authorizes normal direct fast-forward push of the acceptance successor
+to `codex/l6-ux2-b-rdx4` and `main`, only after fetch confirms origin/main remains
+`9ba9fa473535e42ef044e46bf4feef1838b4874d`. Administrative PR bypass is authorized;
+force push, protection changes and history replacement are excluded. A changed
+remote base stops publication. Fetch after push to verify both refs, then
+fast-forward local main and retain all original branches/commits. The actual
+published SHA and final clean Git state are established by the post-push receipt.
+
+P0-REV-01 remains **MINOR / OPEN / DEFERRED**; P0-REV-02 remains the fail-closed
+PROJECT-lock availability limitation. **L6-UX2 global acceptance is still pending.**
+**C3 remains OPEN / UNIMPLEMENTED / NOT WAIVED.** No UX2-C or other phase is
+authorized. This dated acceptance supersedes only the UX2-B/R1 pending gates;
+earlier FAILs and closeouts remain historical evidence. **STOP after verified
+publication and local main synchronization.**

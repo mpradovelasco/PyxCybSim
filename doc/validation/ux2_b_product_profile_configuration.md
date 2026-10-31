@@ -445,3 +445,54 @@ a self-referential hash in this commit. No new canonical helper or book candidat
 Only one local R1 successor is created. Publication/promotion is not authorized.
 No RDX-5, UX3, L7, C3 or scientific execution follows. **STOP after local commit
 and verification; independent focal rereview remains pending.**
+
+## Author acceptance and direct publication authority — 2026-10-31
+
+**UX2-B / RDX-4 — PASS / COMPLETE / AUTHOR APPROVED**, including R1.
+The author's explicit acceptance records initial **UX2-B REVIEW FAIL** for P2
+(configured persona content in the connection payload) and P3 (Dark activation
+text), their R1 correction, and subsequent **UX2-B-R1 REVIEW PASS** with no new
+defects. No separate independent review artifact was supplied in this instruction;
+the verdict and independent counts are attributed to the author, not invented
+as a fresh executor review. Earlier pending/failed records above remain intact.
+
+Accepted commits: B1 `e037773d71a48d7ffdc3a74a2b8083665ff5225b`, B2
+`f35eb87edeaae468d6183f780465408a931664df`, B3
+`2ab8d7c12d572bb4f106bd93b3338191ff9e65fa`, R1
+`ec0871210cec5843b8d454c850686308c8a6bc78`. Reuse implementer **527 PASS / exit 0**
+and author-reported independent **35 PASS**, including **14 native Windows PASS**.
+These are scoped, potentially overlapping evidence, not additional independent
+case totals or new test execution. The original help result **1,640 PASS / 5 FAIL /
+exit 1**, subsequent **32 PASS / exit 0** focal correction and author-reported
+independent **203 PASS** help verification remain accurately distinguished.
+The five historical help failures are resolved without rewriting their results.
+
+Credential references and Windows Credential Manager, profile/user/project
+permission intersection, atomic state updates, explicit consent, synthetic test
+isolation, Preview equality and freshness/cancellation contracts are preserved.
+The acceptance successor changes only this report and roadmap §37.12. Production,
+tests, dependencies and scientific sources remain byte-identical to accepted R1.
+Classification: documentation/publication maintenance; affected layer: acceptance
+governance only. No generated artifacts, new environment, suite replay or book
+candidate. Instructions, lifecycle policy and the existing closeouts were inspected.
+
+Publication authorization is normal direct fast-forward push of the documentary
+successor to `codex/l6-ux2-b-rdx4` and main, conditional on freshly fetched
+origin/main being exactly `9ba9fa473535e42ef044e46bf4feef1838b4874d`.
+Administrative bypass of the PR requirement is authorized, without force push,
+protection changes or history replacement. Stop if the remote base changed.
+Verify both published refs through subsequent fetch and fast-forward local main;
+preserve original branches/commits. Actual publication status and final SHA are
+recorded after push, avoiding a self-referential hash in this commit.
+
+Narrow validation uses canonical monitored lifecycle, documentary prefix/scope
+and source-byte checks, import provenance, `git diff --check`, Git integrity and
+ancestry. Exact commands, exits and post-publication receipt remain operational
+evidence in `notes/agent-runs/2026-10-31/ux2b-publication/` and the dated
+`ux2bp_*` logs. No functional/native suite is rerun for these two Markdown additions.
+
+P0-REV-01 remains **MINOR / OPEN / DEFERRED**, unrepaired; P0-REV-02 remains the
+fail-closed PROJECT-lock availability limitation. **L6-UX2 global acceptance
+remains pending. C3 remains OPEN / UNIMPLEMENTED / NOT WAIVED.** No UX2-C or other
+phase is executed or authorized. **STOP after verified publication and local
+main synchronization.**

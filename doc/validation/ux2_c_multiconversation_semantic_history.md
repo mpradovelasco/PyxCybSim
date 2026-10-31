@@ -357,3 +357,115 @@ Next gate: **one independent read-only review of the final local branch tip**.
 Author smoke is deferred to global L6-UX2 acceptance. No acceptance/publication
 is implied by this implementation verdict. **STOP after final local commit and
 delivery of this report.**
+
+## UX2-C-R1 — attachment recovery and sealed focal evidence, 2026-10-31
+
+**UX2-C-R1 — REMEDIATED / VALIDATED / INDEPENDENT FOCAL REVIEW PENDING.**
+The author reports the independent UX2-C verdict **PASS WITH MINOR FINDINGS**,
+with no security, identity, persistence, compaction or consent blocker. This
+records the supplied verdict, not a new independent review by this implementer.
+Only UX2C-REV-01 and final evidence are authorized. This additive successor starts
+at `a478f7791cbb263c22f2c18a2152eea979c932e2` on `codex/l6-ux2-c-rdx5`, with
+clean index/worktree and verified ancestry from published
+`234cde8892f22514900e8e508ed0cbc9d7f370e2`; main/origin/main remain there.
+Import provenance passed before editing, exit 0: om_env's expected interpreter,
+`core` and `widgets/assistant_sessions.py` resolve inside this same checkout.
+
+Classification: focused implementation/remediation; affected product layer:
+Workbench presentation only. Source of truth: saved session-restoration code and
+its regression. `switch_session` now invokes `refresh_attachment_rejections()`
+after restoring/navigating the active session **when a context rejection exists**.
+The existing method updates the notice, recovery label/button and status
+visibility without changing selections, budgets, authorization or provider work.
+The guard preserves unrelated restored diagnostics: the method's non-rejection
+branch would otherwise replace them with the conversation notice.
+
+The production diff is exactly two added lines. The regression adds a 96,001-char
+synthetic rejected `.txt` alongside an accepted attachment, creates two further
+conversations, restores the first, checks visible/enabled recovery controls and
+blocked Send, explicitly clicks omission, then checks that preparation requires
+fresh remote consent and retains the accepted attachment. Other drafts/context/
+diagnostics remain isolated. All provider calls remain absent. Existing budgets,
+Preview invalidation, consent, StateStore/History, compaction, Sources, Scientific
+Memory, profiles and transport are unchanged. No scientific artifact is edited.
+
+### New R1 evidence; historical evidence is not retrospectively sealed
+
+The earlier campaign logs/counts remain exactly as reported above. They have no
+pre/post source-hash manifest that unequivocally seals their qualified bytes.
+R1 does **not** reconstruct that missing evidence, reinterpret those runs or
+assert that its new hashes existed then. Only the following newly executed focal
+qualification is associated with this new manifest.
+
+`tools/agent/source_manifest.py` is a small evidence-only helper, invoked through
+`run_monitored.py`. It inventories tracked and nonignored new files under
+`core/llm`, `gui/pyxcybsim_workbench`, `tests`, `tools/agent`, plus `pyproject.toml`.
+It records raw-byte SHA-256 and byte counts, creates exclusively (never reseals
+over an existing manifest), and verifies the pinned manifest digest, complete
+path inventory and all source bytes. It includes its own code, the test wrappers,
+fixtures/resources and the new regression. Generated logs/caches/settings and
+this documentary report are outside the sealed paths. The report is committed
+with R1; it contains the manifest's digest as an independent anchor.
+
+Manifest: `notes/agent-runs/2026-10-31/ux2cr1/source-manifest.json`, **427 files**.
+SHA-256: `892e647553ba67369602fd8cb465e97ed9b27034f264a613350e6dd611ad517b`.
+Its `source_head` is the parent commit present at seal creation, `a478f779…`;
+its per-file hashes describe the final patched worktree, not the parent's bytes.
+The same inventory is checked after tests and again after commit; committing
+does not change the qualified bytes. These are local checkout byte hashes,
+including its actual line endings, not a retroactive Git-tree qualification.
+
+| Changed executable/test file | Bytes | Sealed SHA-256 |
+|---|---:|---|
+| `gui/pyxcybsim_workbench/widgets/assistant_sessions.py` | 9172 | `e99e7da56ac86abfb7e517f0f15d38103e31c29d1d54e68d4eb941c5c20b2495` |
+| `tests/gui/test_workbench_llm_sessions.py` | 11432 | `4d85fc9e67a3b027434741264193e080b254aaacc0a395dde1b74fa606cebad9` |
+| `tools/agent/source_manifest.py` | 3641 | `609e53d79daffb275fd45bfce0b3fb5719a0d24ee2a394eacadb1403a6ca6af9` |
+
+All R1 logs below are under `notes/agent-runs/2026-10-31/` and retained as
+operational evidence. Counts overlap and are not cumulative.
+
+| Gate | Result / exit | Log |
+|---|---|---|
+| Newly executed baseline reproduction, old production code + new test | Expected hidden-button assertion FAIL / 1; 10 deselected | `pytest_sandbox_tests_gui_test_workbench_llm_sessions.py_181145.log` |
+| Ruff on the three changed Python files, before sealing | PASS / 0 | `ux2cr1_ruff_181255.log` |
+| Manifest creation before focal tests | CREATED / 0 | `ux2cr1_seal_before_181331.log` |
+| Offscreen: complete sessions and attachment-recovery modules | 28 PASS / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_sessions.py_tests_gui_test_workbench_llm_attachment_recovery.py_181421.log` |
+| Windows native: complete sessions module, including new regression | 11 PASS / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_sessions.py_181422.log` |
+| Manifest verification after both test runs | 427 files UNCHANGED / 0; manifest digest identical | `ux2cr1_seal_after_181528.log` |
+| Final Ruff on all three changed Python files | PASS / 0 | `ux2cr1_ruff_final_181733.log` |
+| Documentary lifecycle | PASS / 0 | `ux2cr1_lifecycle_181734.log` |
+| Git object integrity (`git fsck --full --no-reflogs`) | PASS / 0 | `ux2cr1_integrity_181734.log` |
+
+Both focal test wrappers report **QSettings/HKCU UNCHANGED**, with private cache,
+temporary files and synthetic state. Qt fixture checks and recorded platform
+observations distinguish offscreen from `windows`. No real provider, author
+credential or scientific runtime was used. The baseline failure is the reproduced
+production presentation defect, not an environment failure or an R1 pass.
+
+Exact focal commands (repository root, existing om_env):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2cr1_seal_before --hard-timeout 120 -- python tools/agent/source_manifest.py create notes/agent-runs/2026-10-31/ux2cr1/source-manifest.json
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_sessions.py tests/gui/test_workbench_llm_attachment_recovery.py --timeout 180 --maxfail 2 -- -o cache_dir=notes/agent-runs/2026-10-31/ux2cr1-offscreen-cache
+$env:PYXCYBSIM_S3_QT_PLATFORM='windows'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_sessions.py --timeout 180 --maxfail 2 -- -o cache_dir=notes/agent-runs/2026-10-31/ux2cr1-native-cache
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2cr1_seal_after --hard-timeout 120 -- python tools/agent/source_manifest.py verify notes/agent-runs/2026-10-31/ux2cr1/source-manifest.json --sha256 892e647553ba67369602fd8cb465e97ed9b27034f264a613350e6dd611ad517b
+```
+
+R1 changes four files only: the session presentation module, its existing test
+module, the source-manifest helper and this additive report. Inspected authorities:
+AGENTS, Copilot instructions, operational/lifecycle guides and prior UX2-C report.
+Inspected implementation: session restore, `_context_rejection`, attachment notice/
+omission, `prepare_request`, attachment-recovery helpers and native/settings-isolated
+fixtures; canonical test/monitor wrappers and existing manifest tooling were read.
+No generated product file or independent store is changed. No need to expand
+regression or rerun the historical 1,318-case campaign was found. Final Ruff,
+lifecycle, whitespace, source seal, ancestry/index/worktree and Git integrity
+receipts complete the single local R1 successor. No historical evidence is waived.
+
+One local R1 commit follows C3-History; its SHA is supplied by the delivery
+receipt, avoiding a self-referential hash here. Independent **focal** review is
+pending. Global L6-UX2 author acceptance/smoke remains separate. **C3 scientific
+provenance remains OPEN / UNIMPLEMENTED / NOT WAIVED.** No UX2-D, automatic
+compaction, publication or promotion is authorized. **STOP after verified local
+R1 commit and delivery.**

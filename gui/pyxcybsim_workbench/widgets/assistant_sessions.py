@@ -149,6 +149,8 @@ class ConversationSessions:
         self.refresh_session_selector()
         self.navigate(0)
         self.status.setText(snapshot["status"] + " · Session restored; prepare again before sending.")
+        if self._context_rejection:
+            self.refresh_attachment_rejections()
 
     def close_session(self, checked=False, *, confirmed=False):
         if not self.local_action_allowed() or (not confirmed and not self.confirm_replace()):

@@ -171,3 +171,61 @@ def test_sources_and_attachment_snapshots_belong_to_their_session(case, qt, monk
     assert ui._attachments == attachments
     assert ui.sources_page.session_snapshot() == source_snapshot
     assert not calls
+
+
+def test_rejected_attachment_recovery_survives_three_conversations(case, qt, monkeypatch):
+    from test_workbench_llm_attachment_recovery import attach, click
+    _, ui, adapter, calls = case
+    rejected = adapter.project / "rejected.txt"
+    accepted = adapter.project / "accepted.txt"
+    rejected.write_text("x" * 96001, encoding="utf-8")
+    accepted.write_text("Keep this exact selected attachment.", encoding="utf-8")
+    first = ui.conversation.conversation_id
+    ui.question.setPlainText("First draft with a rejected attachment")
+    policy = ui.budget_policy()
+    attach(qt, monkeypatch, ui, (rejected, accepted))
+    rejections = dict(ui._attachment_rejections)
+    selections = ui._attachments
+    assert len(rejections) == len(selections) == 1
+    assert ui._context_rejection and ui.notice.isVisible()
+    assert ui.dismiss_context_button.text() == "Continue without rejected attachment"
+    assert ui.dismiss_context_button.isVisible() and ui.dismiss_context_button.isEnabled()
+    send_to_consent(qt, ui)
+    assert ui.prepared is ui._consent_prepared is None and not calls
+    assert ui.clear_session()
+    second = ui.conversation.conversation_id
+    ui.question.setPlainText("Second independent draft")
+    ui.context.setPlainText("Second private context")
+    ui.notice.setText("Second retained diagnostic")
+    ui.notice.show()
+    assert ui.clear_session()
+    third = ui.conversation.conversation_id
+    ui.question.setPlainText("Third independent draft")
+    switch(ui, first)
+    qt.processEvents()
+    assert len(ui._sessions) == 3 and ui._attachment_rejections == rejections and ui._attachments == selections
+    assert ui.question.toPlainText() == "First draft with a rejected attachment" and not ui.context.toPlainText()
+    assert ui.budget_policy() == policy and ui._context_rejection
+    assert ui.notice.isVisible() and "rejected.txt" in ui.notice.text()
+    assert ui.dismiss_context_button.isVisible() and ui.dismiss_context_button.isEnabled()
+    assert ui.dismiss_context_button.visibleRegion().boundingRect().width() > 0
+    send_to_consent(qt, ui)
+    assert ui.prepared is ui._consent_prepared is None and not calls
+    assert ui._attachment_rejections == rejections and not ui.egress.isChecked()
+    click(ui.dismiss_context_button)  # Only this deliberate omission resolves the rejection.
+    assert not ui._context_rejection and not ui._attachment_rejections
+    assert ui._attachments == selections and not ui.dismiss_context_button.isVisible()
+    send_to_consent(qt, ui)
+    assert ui.prepared is ui._consent_prepared and ui.prepared is not None
+    assert [item.text for item in ui.prepared.inputs.attachments] == [accepted.read_text(encoding="utf-8")]
+    assert not calls and not ui.egress.isChecked()  # Preparation still grants no remote authorization.
+    ui.cancel()
+    for key, draft, context in ((second, "Second independent draft", "Second private context"),
+                                (third, "Third independent draft", "")):
+        switch(ui, key)
+        assert ui.question.toPlainText() == draft and ui.context.toPlainText() == context
+        assert not ui._attachments and not ui._attachment_rejections and not ui._context_rejection
+        assert ui.prepared is ui._consent_prepared is None and not ui.dismiss_context_button.isVisible()
+        if key == second:
+            assert ui.notice.text() == "Second retained diagnostic" and ui.notice.isVisible()
+    assert not calls

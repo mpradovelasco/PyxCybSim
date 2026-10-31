@@ -37,6 +37,18 @@ class HistoryRetentionResult:
     remaining_temporary_bytes: int
 
 
+@dataclass(frozen=True, slots=True)
+class ConversationSummary:
+    """Unverified inventory metadata; Open/reuse validates the full record."""
+    conversation_id: str
+    project: str | None
+    title: str
+    created: str
+    updated: str
+    turn_count: int
+    storage_hash: str
+
+
 def _history_file_identity(name):
     match = re.fullmatch(r"(?:([0-9a-f-]{36})\.json|\.llm-([0-9a-f-]{36})-[A-Za-z0-9_-]{1,64})", name)
     if match is None:
@@ -742,7 +754,7 @@ class StateStore:
             return record, legacy_turns
         except StateError:
             raise
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, RecursionError, AttributeError):
             raise StateError("history_unavailable_corrupt_or_newer") from None
 
     @staticmethod
@@ -863,24 +875,80 @@ class StateStore:
                     or answer[0] != user[0] + 1):
                 raise StateError("invalid_history_provenance")
 
-    def list_conversations(self, project=None, *, offset=0, limit=60):
-        """Bounded page, diagnostics isolate bad records; no cross-project search."""
-        if type(offset) is not int or offset < 0 or not 1 <= limit <= 60:
+    def _conversation_summary(self, project, conversation_id):
+        """Bound physical JSON allocation; do not expand dialogue provenance."""
+        path = self._history_path(project, conversation_id)
+        try:
+            with path.open("rb") as stream:
+                raw = stream.read(HISTORY_LIMITS["record_bytes"] + 1)
+            if len(raw) > HISTORY_LIMITS["record_bytes"]:
+                raise ValueError
+            data = json.loads(raw)
+            if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
+                    or data["schema_version"] not in {1, 2}
+                    or data.get("conversation_id") != conversation_id
+                    or data.get("project") != history_scope(project)[1]
+                    or not isinstance(data.get("title"), str) or len(data["title"]) > 200
+                    or not isinstance(data.get("turns"), list) or len(data["turns"]) > 1000):
+                raise ValueError
+            for key in ("created", "updated"):
+                if not isinstance(data.get(key), str) or datetime.fromisoformat(data[key]).tzinfo is None:
+                    raise ValueError
+            age = (datetime.now(UTC) - datetime.fromisoformat(data["updated"])).total_seconds()
+            if age > self.history_policy(project)["limits"]["retention_days"] * 86400:
+                raise StateError("history_expired")
+            return ConversationSummary(conversation_id, data["project"], data["title"],
+                data["created"], data["updated"], len(data["turns"]), hashlib.sha256(raw).hexdigest())
+        except StateError:
+            raise
+        except (OSError, ValueError, KeyError, TypeError, RecursionError, AttributeError):
+            raise StateError("history_unavailable_corrupt_or_newer") from None
+
+    def list_conversations(self, project=None, *, offset=0, limit=60, query="", summaries=False,
+                           cancellation=None):
+        """Search title/date within one capped inventory, then page matches.
+
+        summaries=True returns metadata, never validated dialogue or context.
+        The legacy full-record return remains available to existing callers.
+        """
+        if type(offset) is not int or type(limit) is not int or offset < 0 or not 1 <= limit <= 60:
             raise StateError("invalid_history_page")
+        if not isinstance(query, str) or len(query) > 200:
+            raise StateError("invalid_history_query")
         key, _ = history_scope(project)
         root = self.locations.user / "history" / "v1" / key
         _check_path(self.locations.user, root, self.locations.installation)
         records, diagnostics = [], []
         for index, path in enumerate(root.glob("*.json")):
+            if cancellation is not None and cancellation.cancelled:
+                raise StateError("history_read_cancelled")
             if index >= HISTORY_LIMITS["conversations"]:
                 diagnostics.append("history_inventory_limit")
                 break
             try:
-                records.append(self._read_conversation(project, path.stem)[0])
+                record = (self._conversation_summary(project, path.stem) if summaries else
+                          self._read_conversation(project, path.stem)[0])
+                if not query or query.casefold() in (record.title + " " + record.updated).casefold():
+                    records.append(record)
             except StateError as exc:
                 diagnostics.append(str(exc))
         records.sort(key=lambda r: (r.updated, r.conversation_id), reverse=True)
         return tuple(records[offset:offset + limit]), tuple(diagnostics)
+
+    def rename_conversation(self, project, conversation_id, title, *, expected_storage_hash,
+                            profile_id=None, cancellation=None):
+        """Preserve turns/provenance; reject changes since the reviewed inventory."""
+        if not isinstance(title, str) or not title.strip() or len(title) > 200:
+            raise StateError("invalid_history_title")
+        with self._locked(c.StateOwner.USER):
+            summary = self._conversation_summary(project, conversation_id)
+            if summary.storage_hash != expected_storage_hash:
+                raise StateError("history_revision_changed_or_deleted")
+            before = self.read_conversation(project, conversation_id)
+        after = replace(before, title=title.strip(), updated=datetime.now(UTC).isoformat())
+        self.save_conversation(after, profile_id=profile_id, expected_revision=before.revision,
+                               cancellation=cancellation)
+        return before, after
 
     def save_conversation(self, record, *, profile_id=None, expected_revision=None, cancellation=None):
         """Compare-and-swap append; a deleted record cannot be recreated by late work.

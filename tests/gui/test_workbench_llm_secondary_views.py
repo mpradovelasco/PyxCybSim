@@ -88,7 +88,7 @@ def test_history_four_turn_save_list_open_fidelity(qt, tmp_path, monkeypatch, pr
         until(qt, lambda: not ui.property("execution_active"))
         saved = adapter.service.state.read_conversation(adapter.project, active.conversation_id)
         assert saved == active and ui._saved_revision == saved.revision
-        assert ui._history_records == (saved,)  # No manual refresh or page entry.
+        assert tuple(r.conversation_id for r in ui._history_records) == (saved.conversation_id,)
         assert "4 messages" in ui.history_list.item(0).text()
         assert "Open shows all questions and answers" in ui.history_info.text()
         assert "active: 4 messages · last committed: 4 messages" in ui.current_history_text()
@@ -341,7 +341,7 @@ def test_history_project_changes_refresh_policy_and_partition(qt, tmp_path):  # 
         ui.navigate(4)
         until(qt, lambda: not ui.property("execution_active"))
         assert "PROJECT privacy policy" in ui.privacy_status.text()
-        assert ui._history_records == (saved,)
+        assert tuple(r.conversation_id for r in ui._history_records) == (saved.conversation_id,)
         ui.project_edit.clear()
         ui.apply_project()
         ui.navigate(4)
@@ -353,7 +353,7 @@ def test_history_project_changes_refresh_policy_and_partition(qt, tmp_path):  # 
         ui.apply_project()
         ui.navigate(4)
         until(qt, lambda: not ui.property("execution_active"))
-        assert ui._history_records == (saved,) and not ui.history_save.isEnabled()
+        assert tuple(r.conversation_id for r in ui._history_records) == (saved.conversation_id,) and not ui.history_save.isEnabled()
         assert "PROJECT privacy policy" in ui.privacy_status.text() and not calls
     finally:
         panel.close()
@@ -420,7 +420,7 @@ def test_history_truthful_off_and_safe_automatic_refresh(qt, tmp_path, project, 
     ui.navigate(0)
     ui.navigate(4)
     until(qt, lambda: not ui.property("execution_active"))
-    assert ui._history_records == (saved,)
+    assert tuple(r.conversation_id for r in ui._history_records) == (saved.conversation_id,)
     label = ui.history_list.item(0).text()
     local_stamp = datetime.fromisoformat(saved.updated).astimezone().strftime("%Y-%m-%d %H:%M")
     assert saved.title in label and local_stamp in label and saved.conversation_id not in label
@@ -441,7 +441,7 @@ def test_history_paging_and_read_failure_preserve_current(qt, tmp_path, monkeypa
     ui = panel.execution
     entries = tuple(record(adapter.project, f"Conversation {i}") for i in range(61))
     monkeypatch.setattr(adapter.service.state, "list_conversations",
-                        lambda project, offset=0: (entries[offset:offset + 60], ()))
+                        lambda project, offset=0, **kwargs: (entries[offset:offset + 60], ()))
     ui.navigate(4)
     until(qt, lambda: not ui.property("execution_active"))
     assert ui.history_next.isEnabled() and not ui.history_previous.isEnabled()

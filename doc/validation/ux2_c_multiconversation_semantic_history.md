@@ -80,3 +80,38 @@ Close. Complete affected module plus new sessions then passed, exit 0,
 QSettings unchanged. Ruff passed, exit 0, `ux2c_c1_ruff_143408.log` (after
 correcting one unused import and import ordering). `git diff --check` passed.
 C1 is implemented and focally validated; continuation to C2 is authorized.
+
+## Semantic History (C2)
+
+StateStore.list_conversations keeps its full-record default and adds bounded
+metadata-only inventory, title/date query and per-file cancellation. Workbench
+uses metadata pages of at most 60 across at most 100 inspected files in the
+selected project association. It discloses partial/unreadable/expired results;
+it does not claim body search or unrestricted/exhaustive cross-project search.
+Metadata is explicitly unverified; Open and reuse still validate the complete
+record. Row selection, Open and double-click Open never send a request.
+
+Rename binds the reviewed physical-content hash, then uses existing logical CAS
+and storage permissions for the write. Turns, creation date and provenance are
+preserved. Own live receipts are advanced only when they match the previous
+saved record. Delete Selected uses the existing reviewed exact USER scope and
+inventory confirmation, including owned residue; active RAM content is retained.
+Retention/location/policy are exposed without automatically enabling History.
+
+H-REV-F1: reproducible deep-JSON failure fixed by normalized read-error isolation,
+with valid-neighbor tests on full and metadata inventory. R3-REV-P1: metadata
+inventory avoids expanded dialogue/provenance and checks cancellation between
+files. This addresses the implementation cost, not a universal 50-ms event-gap
+or 100-ms cancel-latency guarantee. Single-file JSON decoding remains bounded
+to 1 MiB and noninterruptible inside the parser. Older v1 readers still cannot
+read v2 storage; no downgrade conversion, schema or quota expansion is added.
+
+C2 validation commands use `conda run --no-capture-output -n om_env python
+tools/agent/run_tests.py --scope sandbox --paths ...`. Full History + codec +
+semantic GUI + secondary views (excluding the two repetitive native residency
+cases): 193 PASS / 2 deselected / exit 0,
+`pytest_sandbox_tests_test_llm_history.py_tests_test_llm_history_codec.py_tests_gui_test_workbench_llm_semantic_144001.log`.
+History + semantic GUI including the 100-record inventory/cancellation case:
+exit 0, `pytest_sandbox_tests_test_llm_history.py_tests_gui_test_workbench_llm_semantic_history.py_144134.log`.
+Both preserve QSettings. An initial wrapper argument error (`--pytest-args`)
+ran no tests; corrected to the documented trailing `-- -k ...` form.

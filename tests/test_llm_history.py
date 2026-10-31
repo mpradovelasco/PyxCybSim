@@ -18,6 +18,94 @@ from tests.test_llm_profiles import locations, profile
 pytestmark = pytest.mark.sandbox
 
 
+def test_semantic_inventory_is_metadata_only_scoped_search_and_cancel(tmp_path, monkeypatch):
+    from core.llm import state as module
+    from core.llm.client import CancellationToken
+    store = history_store(tmp_path)
+    alpha = adaptive_exchange(Conversation.new(title="Alpha study"))
+    beta = adaptive_exchange(Conversation.new(title="Beta study"))
+    for record in (alpha, beta):
+        store.save_conversation(record, profile_id="fixture")
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "_decode_history", lambda *_: pytest.fail("Inventory expanded dialogue"))
+        rows, diagnostics = store.list_conversations(summaries=True, query="ALPHA", limit=1)
+        assert not diagnostics and len(rows) == 1
+        assert rows[0].conversation_id == alpha.conversation_id and rows[0].turn_count == 2
+        assert store.list_conversations(summaries=True, query="ALPHA", offset=1)[0] == ()
+    token = CancellationToken()
+    token.cancel()
+    with pytest.raises(StateError, match="history_read_cancelled"):
+        store.list_conversations(summaries=True, cancellation=token)
+
+
+@pytest.mark.parametrize("summaries", [False, True])
+def test_deep_corrupt_history_does_not_suppress_valid_neighbor(tmp_path, summaries):
+    store = history_store(tmp_path)
+    valid = adaptive_exchange(Conversation.new())
+    store.save_conversation(valid, profile_id="fixture")
+    broken = store._history_path(None, str(uuid4()))
+    broken.write_text("[" * 2000 + "0" + "]" * 2000, encoding="utf-8")
+    rows, diagnostics = store.list_conversations(summaries=summaries)
+    assert tuple(r.conversation_id for r in rows) == (valid.conversation_id,)
+    assert diagnostics == ("history_unavailable_corrupt_or_newer",)
+
+
+def test_rename_preserves_original_turns_detects_external_updates_and_default_off(tmp_path):
+    store = history_store(tmp_path)
+    original = adaptive_exchange(adaptive_exchange(Conversation.new(title="Before")))
+    store.save_conversation(original, profile_id="fixture")
+    summary = store.list_conversations(summaries=True)[0][0]
+    before, after = store.rename_conversation(None, original.conversation_id, "After",
+        expected_storage_hash=summary.storage_hash, profile_id="fixture")
+    assert before == original and after.turns == original.turns and after.created == original.created
+    assert after.title == "After" and store.read_conversation(None, original.conversation_id) == after
+    with pytest.raises(StateError, match="history_revision_changed_or_deleted"):
+        store.rename_conversation(None, original.conversation_id, "Stale", expected_storage_hash=summary.storage_hash)
+    summary = store.list_conversations(summaries=True)[0][0]
+    store.configure_history(enabled=False)
+    with pytest.raises(StateError, match="history_persistence_not_permitted"):
+        store.rename_conversation(None, original.conversation_id, "Denied", expected_storage_hash=summary.storage_hash)
+    assert store.read_conversation(None, original.conversation_id) == after
+
+
+def test_semantic_maximum_inventory_does_not_expand_neighbors_and_cancels_between_files(tmp_path, monkeypatch):
+    import time
+
+    from core.llm.client import CancellationToken
+    store = history_store(tmp_path)
+    record = Conversation.new(title="Bounded inventory")
+    for _ in range(180):
+        record = adaptive_exchange(record, sources=12)
+    store.save_conversation(record, profile_id="fixture")
+    template = json.loads(store._history_path(None, record.conversation_id).read_bytes())
+    physical = 0
+    for index in range(100):
+        identity = record.conversation_id if index == 0 else str(uuid4())
+        payload = dict(template, conversation_id=identity)
+        raw = json.dumps(payload, ensure_ascii=False).encode()
+        physical += len(raw)
+        store._history_path(None, identity).write_bytes(raw)
+    assert physical <= store.history_policy()["limits"]["total_bytes"]
+    start = time.perf_counter()
+    rows, diagnostics = store.list_conversations(summaries=True, limit=60)
+    elapsed = time.perf_counter() - start
+    assert len(rows) == 60 and not diagnostics
+    assert len(store.list_conversations(summaries=True, offset=60)[0]) == 40
+    token, visited = CancellationToken(), []
+    read = store._conversation_summary
+    def cancel_after_three(*args):
+        visited.append(args)
+        value = read(*args)
+        if len(visited) == 3:
+            token.cancel()
+        return value
+    monkeypatch.setattr(store, "_conversation_summary", cancel_after_three)
+    with pytest.raises(StateError, match="history_read_cancelled"):
+        store.list_conversations(summaries=True, cancellation=token)
+    assert len(visited) == 3
+    print(f"RDX5_INVENTORY records=100 physical_bytes={physical} metadata_seconds={elapsed:.4f} cancelled_after=3")
+
+
 def history_store(tmp_path):
     store = StateStore(locations(tmp_path))
     store.put(profile(persistent_payloads=True))

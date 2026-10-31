@@ -1741,6 +1741,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.update_source_context_notice()
             self.project_apply.setEnabled(not busy)
             self.history_open.setEnabled(not busy and 0 <= self.history_list.currentRow() < len(self._history_records))
+            selected_history = 0 <= self.history_list.currentRow() < len(self._history_records)
+            self.history_rename.setEnabled(not busy and selected_history and self._history_save_permitted)
+            self.history_delete_selected.setEnabled(not busy and selected_history)
             self.history_previous.setEnabled(not busy and self._history_page > 0)
             self.history_next.setEnabled(not busy and len(self._history_records) == 60)
             self.history_save.setEnabled(not busy and self._history_save_permitted)
@@ -3613,9 +3616,19 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.history_list.setWordWrap(True)
             self.history_list.hide()
             self.history_list.currentRowChanged.connect(lambda *_: self.update_secondary_actions())
+            self.history_list.itemDoubleClicked.connect(lambda *_: self.open_conversation())
             box.addWidget(self.history_list, 1)
             self.history_page_label = QLabel("Not queried")
             box.addWidget(self.history_page_label)
+            self.history_search = QLineEdit()
+            self.history_search.setMaxLength(200)
+            self.history_search.setPlaceholderText("Search titles or date in this project association; Enter to apply")
+            self.history_search.setAccessibleName("Search saved conversation titles and dates")
+            def search():
+                self._history_page = 0
+                self.refresh_history()
+            self.history_search.returnPressed.connect(search)
+            box.addWidget(self.history_search)
             pagination = QHBoxLayout()
             self.history_previous = QPushButton("Previous page")
             self.history_previous.clicked.connect(self.previous_history_page)
@@ -3625,7 +3638,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             pagination.addWidget(self.history_next)
             box.addLayout(pagination)
             for name, label, action in (("history_refresh", "Refresh saved conversations", self.refresh_history),
-                    ("history_open", "Open selected saved conversation", self.open_conversation)):
+                    ("history_open", "Open selected saved conversation", self.open_conversation),
+                    ("history_rename", "Rename selected saved conversation…", self.rename_history),
+                    ("history_delete_selected", "Delete selected saved conversation…", lambda: self.delete_conversation(selected=True))):
                 button = QPushButton(label)
                 setattr(self, name, button)
                 button.clicked.connect(action)
@@ -3694,11 +3709,13 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             try:
                 adapter = self.backend()
                 offset = self._history_page * 60
+                query = self.history_search.text().strip()
                 selected = self.history_list.currentRow()
                 selected_id = (self._history_records[selected].conversation_id
                     if 0 <= selected < len(self._history_records) else None)
                 def read(token):
-                    return (adapter.service.state.list_conversations(adapter.project, offset=offset),
+                    return (adapter.service.state.list_conversations(adapter.project, offset=offset,
+                                query=query, summaries=True, cancellation=token),
                             adapter.service.state.history_policy(adapter.project))
                 def show(value):
                     (records, diagnostics), policy = value
@@ -3710,17 +3727,23 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     for record in records:
                         date = datetime.fromisoformat(record.updated).astimezone().strftime("%Y-%m-%d %H:%M")
                         current = " · current" if record.conversation_id == self.conversation.conversation_id else ""
-                        self.history_list.addItem(f"{record.title}\n{date} · {self.project_label.text()} · saved{current} · {len(record.turns)} messages")
+                        count = record.turn_count if hasattr(record, "turn_count") else len(record.turns)
+                        self.history_list.addItem(f"{record.title}\n{date} · {self.project_label.text()} · saved{current} · {count} messages")
                         if record.conversation_id == selected_id:
                             self.history_list.setCurrentRow(self.history_list.count() - 1)
                     empty = ("No saved conversations on this page." if self._history_page else
-                             "No saved conversations in this association. Unsaved conversations cannot be reopened.") if not records else ""
+                             "No saved matches in this association. Unsaved conversations are in the active conversation selector.") if not records else ""
                     self.history_info.setText("Saved conversation titles are listed below. Open shows all questions and answers "
-                        + "in Conversation; opening sends nothing.\n"
+                        + "in Conversation; row selection and opening send nothing. Metadata only; Open validates content.\n"
                         + empty + (" Some records could not be read or have expired; inspect Audit execution records." if diagnostics else ""))
+                    self.history_info.setToolTip(f"USER storage: {adapter.service.state.locations.user}\n"
+                        f"Project association: {adapter.project or 'no-project'}\n"
+                        f"Retention: {policy['limits']['retention_days']} days. Cleanup is explicit; opening never enables saving. "
+                        "Originals remain subject to existing retention/deletion. No secure-erasure guarantee.")
                     self.history_current.setText(self.current_history_text())
                     self.history_page_label.setText(f"Page {self._history_page + 1} · {len(records)} saved conversations"
-                        + (" · end of available records" if len(records) < 60 else " · next page may be empty"))
+                        + (" · end of inspected matches" if len(records) < 60 else " · next page may be empty")
+                        + " · title/date search, at most 100 files in this association; unreadable/expired records excluded")
                     for key, control in self.history_limit_values.items():
                         control.setValue(policy["limits"][key])
                     if diagnostics:
@@ -3747,6 +3770,34 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._history_page -= 1
             self.refresh_history()
 
+        def rename_history(self):
+            if not self.local_action_allowed():
+                return
+            index = self.history_list.currentRow()
+            if not 0 <= index < len(self._history_records):
+                return
+            summary = self._history_records[index]
+            title, ok = QInputDialog.getText(self, "Rename saved conversation", "Title (maximum 200 characters):", text=summary.title)
+            if not ok:
+                return
+            adapter = self.backend()
+            profile = self.profile.currentText() if self.profile.currentIndex() else None
+            def renamed(value):
+                before, after = value
+                from .assistant_sessions import PRIVATE_FIELDS
+                active = {name: getattr(self, name) for name in PRIVATE_FIELDS}
+                for private in (active, *(v["private"] for v in self._sessions.values() if v)):
+                    record, writes = private["conversation"], private["_history_writes"]
+                    if record.conversation_id == after.conversation_id and writes.committed == before:
+                        private["conversation"] = replace(record, title=after.title, updated=after.updated)
+                        private["_history_writes"] = ConversationWrites(after)
+                self.conversation, self._history_writes = active["conversation"], active["_history_writes"]
+                self.refresh_session_selector()
+                self.refresh_history()
+            self.run_local(lambda token: adapter.service.state.rename_conversation(adapter.project,
+                summary.conversation_id, title, expected_storage_hash=summary.storage_hash,
+                profile_id=profile, cancellation=token), renamed, history=True)
+
         def open_conversation(self):
             index = self.history_list.currentRow()
             if not 0 <= index < len(self._history_records):
@@ -3763,6 +3814,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 return
             def show(record):
                 # The read has completed; the same one-job coordinator now owns delivery.
+                from .assistant_sessions import MAX_RESIDENT_BYTES, resident_bytes
+                if resident_bytes((tuple(self._sessions.values()), self.session_snapshot(), record)) > MAX_RESIDENT_BYTES:
+                    self.status.setText("Opening exceeds the 32 MiB residence limit. Close another session first; current work is preserved.")
+                    return
                 self.clear_session(confirmed=True)
                 self._sessions.pop(self.conversation.conversation_id, None)
                 self.conversation = record
@@ -4077,11 +4132,16 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     f"unreadable/corrupt/newer records retained: {value.skipped_records}.")
             self.run_local(lambda token: adapter.service.state.purge_expired_history(adapter.project, details=True), report, history=True)
 
-        def delete_conversation(self, checked=False, *, whole_scope=False):
+        def delete_conversation(self, checked=False, *, whole_scope=False, selected=False):
             if not self.local_action_allowed():
                 return
             adapter = self.backend()
             identity = None if whole_scope else self.conversation.conversation_id
+            if selected:
+                index = self.history_list.currentRow()
+                if not 0 <= index < len(self._history_records):
+                    return
+                identity = self._history_records[index].conversation_id
             def review(value):
                 scope, inventory = value
                 confirmation = QMessageBox(self)
@@ -4096,7 +4156,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if confirmation.exec() != QMessageBox.StandardButton.Yes:
                     return
                 def deleted(value):
-                    self.clear_session(confirmed=True)
+                    self.refresh_history()
                     self.status.setText("Reviewed local history deleted. Late append work cannot recreate those records.")
                 self.run_local(lambda token: adapter.service.state.delete(scope,
                     confirmed_scope_hash=c.contract_hash(scope)), deleted, history=True)

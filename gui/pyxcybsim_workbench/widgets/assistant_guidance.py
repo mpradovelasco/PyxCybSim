@@ -1,5 +1,124 @@
 """Assistant presentation guidance; no state, provider or authorization owner."""
 
+from functools import lru_cache
+from pathlib import Path
+
+
+@lru_cache(maxsize=1)
+def workflow_pages():
+    """Read the bundled help once on deliberate F1; no project or provider I/O."""
+    text = (Path(__file__).parents[1] / "resources" / "help" / "assistant-workflows.md").read_text(encoding="utf-8")
+    return dict(section.split("\n", 1) for section in text.split("\n## ")[1:])
+
+
+def show_workflow_help(parent, page, availability):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayout
+    dialog = QDialog(parent)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    dialog.setWindowTitle("Assistant workflow help · " + page)
+    dialog.resize(560, 550)
+    box = QVBoxLayout(dialog)
+    text = QPlainTextEdit()
+    text.setReadOnly(True)
+    text.setAccessibleName("Workflow help for " + page)
+    text.setPlainText(page + "\n\nAvailable now: " + availability + "\n\n" + workflow_pages()[page].strip())
+    box.addWidget(text)
+    dialog.help_text = text
+    close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+    close.rejected.connect(dialog.reject)
+    box.addWidget(close)
+    dialog.show()
+    text.setFocus()
+    return dialog
+
+
+def bind_dialog_help(dialog, page):
+    from PySide6.QtGui import QShortcut
+    dialog.workflow_shortcut = QShortcut("F1", dialog)
+    def show():
+        dialog.workflow_help = show_workflow_help(dialog, page,
+            "Local review controls shown in this dialog. Inspection grants no Send consent.")
+    dialog.workflow_shortcut.activated.connect(show)
+
+
+def button_guidance(button, role, description):
+    """Static local QSS resolves the effective Qt palette; no hover/resize handler."""
+    button.setProperty("assistant_action_role", role)
+    button.setProperty("assistant_tooltip", description)
+    button.setToolTip(description)
+    button.setAccessibleDescription(description)
+    if role == "primary":
+        button.setStyleSheet("QPushButton {font-weight:600; border:2px solid palette(highlight); "
+            "border-radius:3px; padding:3px 6px; background:palette(highlight); color:palette(highlighted-text);} "
+            "QPushButton:hover {text-decoration:underline; border-color:palette(window-text);} "
+            "QPushButton:focus {border:2px dashed palette(window-text);} "
+            "QPushButton:disabled {background:palette(button); color:palette(mid); border-color:palette(mid);}")
+    elif role in ("cancel", "destructive"):
+        button.setStyleSheet("QPushButton {border:2px dashed palette(mid); border-radius:3px; padding:3px 6px;} "
+            "QPushButton:focus, QPushButton:hover {border-color:palette(window-text);} "
+            "QPushButton:disabled {color:palette(mid);}")
+
+
+def context_overview(ui, view):
+    """Project existing selections only; no eligibility assessment or inclusion changes."""
+    from core.llm.state import eligible_completed_pairs
+    selected, read, _, _ = ui.sources_page.counts() if hasattr(ui, "sources_page") else (0, 0, 0, 0)
+    if getattr(ui, "_overview_conversation", None) is not ui.conversation:
+        ui._overview_conversation = ui.conversation
+        ui._overview_eligible = 2 * len(eligible_completed_pairs(ui.conversation.turns))
+    recent = ui._overview_eligible if ui.include_previous_action.isChecked() else 0
+    requested = [row for row in view.items if row.requested != "Excluded"]
+    approved = sum(row.approval == "approved_for_context" for row in requested)
+    files = selected + len(ui._attachments) + bool(ui.target.text().strip())
+    if ui.prepared:
+        files = len({item.handle for item in ui.prepared.preview.context.items
+            if item.role in {"explicit_attachment", "selected_source"}
+            or item.handle in {"selected_artifact", "workflow_source"}})
+    state = "Preview ready; not sent" if ui.prepared else "Preparing" if ui._job else "No Preview prepared"
+    short = (f"Context: {files} sources · {recent} recent · {len(ui._history_selection)} History\n"
+        f"{len(ui._compaction_selection)} compactions · {approved} approved Memory · {state}")
+    details = [state + ". Previous results remain separate in Review / Audit.",
+        f"Sources: {selected} selected; {read} selected files read locally. Attachments: {len(ui._attachments)}; "
+        f"{sum(len(item.text) for item in ui._attachments):,} selected characters. Pasted text: {len(ui.context.toPlainText()):,} characters.",
+        f"Recent conversation: {recent} eligible completed messages; "
+        + ("preparation chooses complete exchanges within existing limits." if ui.include_previous_action.isChecked() else "excluded for this request."),
+        f"History: {len(ui._history_selection)} explicit selections; never included just by opening History.",
+        f"Compactions: {len(ui._compaction_selection)} selected / {len(ui._compactions)} available. "
+        "Manual and RAM-only; lost when the session closes, even if History is saved.",
+        f"Scientific Memory: {len(requested)} requested, {approved} approved for reuse. Preparation checks freshness and fit; approval is not Send consent."]
+    if ui.prepared:
+        from .assistant_context import ordinary_context_summary
+        details.append(ordinary_context_summary(view))
+        details.append(ui.backend().budget_summary(ui.prepared))
+        assessment = ui.prepared.preview.budget_assessment
+        if assessment and not assessment.capacity_complete:
+            details.append("Model capacity unknown; occupancy and available tokens cannot be calculated.")
+        omissions = ui.prepared.preview.context.omissions
+        visible_omissions = [item for item in omissions if not item.startswith("memory_selection:")]
+        details.append(f"Omissions: {len(visible_omissions)} records (excluding selection identity).")
+        reasons = {
+            "conversation_budget": "Older complete conversation exchanges omitted by the effective input budget",
+            "conversation_excluded_for_request": "Recent conversation excluded for this request",
+            "conversation_constraint": "Dialogue selection limited by the recorded request constraint",
+            "memory_does_not_fit_residual": "Optional Scientific Memory omitted by the remaining input budget",
+            "aggregate_evidence_budget": "Retrieved evidence omitted by the aggregate input budget",
+        }
+        for index, omission in enumerate(visible_omissions[:16], 1):
+            reason = next((text for code, text in reasons.items() if code in omission),
+                "Explicit extent, source eligibility or selection limit; inspect its exact record in Audit")
+            details.append(f"Omission {index}: {reason}.")
+        from .assistant_context import memory_reason_text
+        details.extend(f"Memory omitted: {row.statement} — {memory_reason_text(row.reasons) or 'not eligible for this prepared request'}"
+            for row in view.items if row.outcome.startswith(("Omitted", "Blocked")))
+    else:
+        details.append("Effective input/output consumption and omissions are unknown until preparation. "
+            "Model capacity is unverified; no occupancy percentage is available. "
+            "Local read limits, selected-text/input budgets and output reservation are separate.")
+    details.append("Review large selections or omitted exchanges before sending. Manual compaction is available from History; "
+        "no automatic compaction. Preparation/inspection sends nothing; each remote stage requires new consent.")
+    return short, "\n\n".join(details)
+
 
 def model_listing_feedback(code):
     """Allowlisted diagnostics only; never display transport exception text."""

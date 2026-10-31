@@ -131,6 +131,8 @@ def create_llm_assist_widget(
     execution.update_source_context_notice()
     execution._local_buttons.extend((execution.sources_page.discover, execution.sources_page.consult,
                                     execution.sources_page.check, execution.sources_page.add_suggestion))
+    execution.install_action_guidance()
+    execution.update_context_status()
     preview.setPlaceholderText("Static offline plan; not the current authorized provider request.")
     layout.addWidget(widget.execution, 1)
     return widget
@@ -461,7 +463,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 button.setWhatsThis(help_text[name])
             self.buttons['Approve revision'].setStyleSheet("font-weight: 600;")
             self.help_shortcut = QShortcut("F1", self)
-            self.help_shortcut.activated.connect(owner.show_context_help)
+            self.help_shortcut.activated.connect(owner.show_control_help)
             layout.addLayout(actions)
             self.info = QLabel("Select an exact original span, then create a local proposal. Coverage: selected span only.")
             self.info.setWordWrap(True)
@@ -1290,6 +1292,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.diagnostics_menu = self.more_menu.addMenu("Diagnostic tools")
             self.diagnostics_menu.addAction("State management", lambda: self.navigate(3))
             self.more_button.setMenu(self.more_menu)
+            self.more_button.setToolTip("Open Sources, History, Settings, Context and Review / Audit. Navigation sends nothing; Alt+Left returns to Conversation.")
             header.addWidget(self.more_button)
             layout.insertLayout(0, header)
             self.page_title = QLabel()
@@ -1391,6 +1394,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             context_menu.addAction("Scientific working memory…", self.show_memory)
             context_menu.addAction("Inspect sources and context…", self.inspect_context)
             context_menu.addAction("Budget and model details…", self.show_request_details)
+            context_menu.addAction("Manual compaction help…", lambda: self.show_workflow_page_help("Compaction"))
+            context_menu.addAction("Choose History for manual compaction…", self.choose_history_context)
             self.conversation_context_button.setMenu(context_menu)
             self.memory_button = QPushButton("Memory: 0 · Add…")
             self.memory_button.setAccessibleName("Memory: 0 · Add scientific working memory for this session")
@@ -1682,9 +1687,29 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.page_changed(0)
             self.help_shortcut = QShortcut("F1", self)
             self.help_shortcut.activated.connect(self.show_context_help)
-            self.more_menu.addAction("Help for focused control (F1)", self.show_context_help)
+            self.more_menu.addAction("Help for this page (F1)", self.show_context_help)
 
         def show_context_help(self):
+            pages = ("Conversation", "Settings", "Review / Audit", "Local state management",
+                     "History", "Context", "Offline prompt plan", "Sources")
+            self.show_workflow_page_help(pages[self.tabs.currentIndex()])
+
+        def show_workflow_page_help(self, page):
+            from .assistant_guidance import show_workflow_help
+            prior = getattr(self, "workflow_help_dialog", None)
+            if prior is not None:
+                prior.close()
+            availability = ("Operation active: Cancel is available; local selection changes wait until completion. Navigation and inspection remain available."
+                if self._job else "A current prepared stage exists. Inspect Exact Preview; authorize only that stage or Discard/Cancel."
+                if self.prepared else "No request is prepared. Local selection and navigation are available; prepare before authorizing.")
+            dialog = show_workflow_help(self, page, availability)
+            self.workflow_help_dialog = dialog
+            def closed():
+                if self.workflow_help_dialog is dialog:
+                    self.workflow_help_dialog = None
+            dialog.finished.connect(closed)
+
+        def show_control_help(self):
             from PySide6.QtWidgets import QWhatsThis
             control = QApplication.focusWidget()
             text = (control.whatsThis() or control.toolTip()) if control is not None else ""
@@ -1692,6 +1717,37 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 text = "Choose Sources and read saved text locally, write a question, then Send. Review / Audit keeps Exact Preview and execution evidence. Alt+Left returns to Conversation. Selection, memory approval and Send consent are separate."
             target = control or self.normal_send_button
             QWhatsThis.showText(target.mapToGlobal(target.rect().bottomLeft()), text, target)
+
+        def install_action_guidance(self):
+            from .assistant_guidance import button_guidance
+            descriptions = (
+                (self.normal_send_button, "primary", "Prepare your question and selected context. Inspect and explicitly confirm each remote stage before transmission."),
+                (self.prepare_button, "primary", "Prepare the current stage locally for review. No provider call or Send permission is granted."),
+                (self.compact_send, "primary", "Continue through the existing authorization path for this current Preview; remote destinations require confirmation."),
+                (self.send_button, "primary", "Authorize only the current reviewed stage when its required confirmation is present."),
+                (self.consent_accept, "primary", self.consent_accept.toolTip()),
+                (self.cancel_button, "cancel", "Cancel pending work and revoke preparation/consent. Already transmitted content cannot be recalled."),
+                (self.consent_decline, "cancel", self.consent_decline.toolTip()),
+                (self.history_open, "primary", "Open the selected saved conversation locally. Selection and Open never send content."),
+                (self.history_delete_selected, "destructive", "Review and confirm deletion of the selected saved record. Active RAM content is separate."),
+                (self.manage_profiles_button, "primary", "Inspect or edit profiles in the existing Profile Manager. Inspection starts no provider and reads no credentials."),
+                (self.sources_page.discover, "primary", "Discover saved source names in the explicit project. Does not read file bodies or contact a provider."),
+                (self.sources_page.consult, "primary", "Read checked saved sources locally. Requires a checked file; does not send or approve Memory."),
+                (self.sources_page.review, "primary", self.sources_page.review.toolTip() or "Prepare checked, locally consulted sources for review in your question; no transmission yet."),
+                (self.clear_button, "secondary", "Create a new RAM conversation, preserving the previous active conversation. Save History separately for persistence."),
+                (self.conversation_context_button, "secondary", "Choose recent-message inclusion, inspect Context or discover manual RAM compaction. Selection is separate from Send consent."),
+                (self.memory_button, "secondary", "Review Scientific Memory for this session. Explicit approval and request selection are separate from Send consent."),
+                (self.context_summary_button, "secondary", "Inspect all context selections, preparation state, budgets and capacity. Inspection sends nothing."),
+            )
+            for button, role, description in descriptions:
+                button_guidance(button, role, description)
+            for button in self.findChildren(QPushButton):
+                if not button.toolTip():
+                    button.setToolTip(button.text().replace("&", "") + ". Local changes require no pending request; prepare again after input changes.")
+                if not button.accessibleName():
+                    button.setAccessibleName(button.text().replace("&", ""))
+                button.setAccessibleDescription(button.toolTip())
+                button.setProperty("assistant_tooltip", button.toolTip())
 
         def navigate(self, index):
             if self.tabs.currentIndex() == 0 and index != 0:
@@ -1768,7 +1824,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "Last result and execution records belong to earlier operations. Model references are unverified claims, never proof of reading or transmission.")
             for button in self._local_buttons:
                 button.setEnabled(not busy)
-                button.setToolTip("Finish or cancel the pending request first." if busy else "")
+                button.setToolTip("Finish or cancel the pending request first." if busy else button.property("assistant_tooltip") or "")
             if hasattr(self, "sources_page"):
                 self.sources_page.set_actions_busy(busy)
             self.update_source_context_notice()
@@ -1916,6 +1972,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.project.setText(value)
 
         def update_context_summary(self):
+            if hasattr(self, "sources_page"):
+                from .assistant_guidance import context_overview
+                _, detail = context_overview(self, self.context_summary_button.view)
+                self.context_summary.setText(detail)
+                return
             lines = [f"Files: {len(self._attachments)} · pasted text: {len(self.context.toPlainText())} characters",
                      "Automatic previous messages: " + ("enabled; bounded during preparation" if self.include_previous_action.isChecked() else "excluded for one request"),
                      f"Previous messages explicitly selected: {len(self._history_selection)}",
@@ -2046,6 +2107,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.request_details_dialog = dialog
             dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             dialog.setWindowTitle("Request details")
+            from .assistant_guidance import bind_dialog_help
+            bind_dialog_help(dialog, "Context")
+            self.update_memory_presentation()
             dialog.resize(440, 360)
             layout = QVBoxLayout(dialog)
             scroll = QScrollArea()
@@ -2581,9 +2645,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             view = self._context_view or effective_context_view(request,
                 state=self._memory_state, diagnostic=self._memory_diagnostic)
             if hasattr(self, 'context_summary_button'):
-                self.context_summary_button.set_view(view)
-                from .assistant_context import ordinary_context_summary
-                self.request_context_summary.setText(ordinary_context_summary(view))
+                from .assistant_guidance import context_overview
+                short, detail = context_overview(self, view)
+                self.context_summary_button.set_view(view, summary=short, details=detail)
+                self.request_context_summary.setText(detail)
             if self.memory_dialog is not None and self.memory_dialog.isVisible():
                 self.memory_dialog.inventory.set_rows(view.items)
 
@@ -3289,7 +3354,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 automatic = self.include_previous_action.isChecked()
                 history = ("Previous completed messages: automatic, within request limits." if automatic else
                            "Previous messages excluded for the next request; active files and explicit selections remain.")
-                self.conversation_context_button.setText("Context: auto" if automatic else "Context: off")
+                self.conversation_context_button.setText("Recent: auto" if automatic else "Recent: off")
                 self.conversation_context_button.setAccessibleName("Previous conversation context: " + ("automatic" if automatic else "excluded for one request"))
                 self.conversation_context_button.setToolTip(history + " Inspect exact inclusion after preparation.")
                 self.context_status.setText(history + f" Explicit selections: {len(self._history_selection)} earlier messages · {len(self._attachments)} files · "
@@ -3477,7 +3542,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.selection_envelope.setToolTip(self.capacity_status.toolTip())
                 self.selection_envelope.setAccessibleDescription(self.capacity_status.text())
                 self.route_status.setText("No generation profile configured" if route is None else
-                    f"{route.provider.adapter} · {route.runtime.locality.value}"
+                    f"{profile.profile_id} · {route.model.requested} · {route.provider.adapter} · {route.runtime.locality.value}"
                     + (" · generation unavailable" if not known_adapter else " · window unverified" if not complete else ""))
                 self.route_details.setText(reason + remedy + ("" if route is None else
                     f" Model: {route.model.requested}; runtime: {route.runtime.runtime}; endpoint: {route.runtime.endpoint}"))

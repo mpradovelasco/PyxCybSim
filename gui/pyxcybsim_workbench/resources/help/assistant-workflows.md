@@ -1,0 +1,86 @@
+# Assistant page workflows
+
+Related: [LLM profiles](assistant-profiles.md), [Start here](start-here.md).
+
+## Conversation
+Purpose: ask questions and discuss explicitly chosen context in the current conversation.
+
+Usual sequence:
+1. Choose a profile and model. Refresh lists models only; remote listing asks permission. Manage profiles edits the existing configuration.
+2. Write a question and choose the task. Optionally attach saved text, select Sources or History, or review Scientific Memory.
+3. Send prepares the request. Prepare / Review and Exact Preview let you inspect content, destinations and effective output first.
+4. For a remote stage, inspect and explicitly choose Send this request. Changed inputs require a new Preview and consent.
+5. Read the answer; restore an unsent draft or inspect Review / Audit if the operation failed. Answers and scientific claims remain unvalidated.
+
+Conversations switches among up to eight active RAM conversations. New preserves the old conversation; Close may discard unsaved work. History saving is separate and opt-in. Recent eligible completed messages may be included within existing limits; inspect Context details for exact inclusion and omissions. Manual compaction is local and RAM-only, lost when its session closes. Cancel revokes pending work; already transmitted content cannot be recalled.
+
+Next: ask a follow-up or inspect Context details. Tooltips describe individual controls; Alt+Left returns here from secondary pages.
+
+## Review / Audit
+Purpose: inspect the current prepared request and distinguish it from previous results and retained records.
+
+Usual sequence: prepare in Conversation or Settings, open Exact Preview, inspect every destination and exact serialized content, then authorize only the displayed applicable stage. Opening this page or inspecting content grants no permission.
+
+Exact preview is current only while preparation remains valid. Last result details belongs to its original request; Execution records contains older operations and diagnostics. No current prepared request means nothing is ready to authorize. Review in Conversation returns to the same preparation and consent path. Discard Preview or Cancel revokes preparation; editing requires new preparation.
+
+Sources distinguishes local selection, actual consultation and independently recorded transmissions. Model references and citations never prove file access. Persona provenance identifies where instructions were defined, not a read source. Route provenance identifies execution/cache; technical hashes remain available in Audit.
+
+Next: return to Conversation, or correct inputs and prepare again. Never reuse consent from an older result.
+
+## Settings
+Purpose: configure the next request and choose workflows without changing scientific sources.
+
+Choose Task, source/destination, model family if required, profile/model and response controls. Manage LLM profiles opens the existing Profile Manager; inspection never starts a provider or reads credentials. Refresh is a deliberate content-free listing; remote listing requires permission.
+
+Question needs no target. Explain/Review requires an explicit target. Create needs a new destination; Refine requires allowed ownership and mode. Attachments are separate inert text context. Select a task, review its prerequisites, prepare, inspect Exact Preview, then authorize the applicable stage in Conversation or Audit. Selecting an artifact does not authorize execution or file mutation.
+
+Automatic response length may use less than the selected ceiling; Fixed max preserves it subject to existing checks. Reading limits, input budget, output reservation and model capacity are separate. Unknown capacity has no trustworthy occupancy percentage.
+
+Next: return to Conversation (Alt+Left), write the question and review. Settings changes expire old preparation and consent. Saving profiles is a separate explicit local operation; credentials stay in their existing secure store.
+
+## Sources
+Purpose: discover and select saved project sources, then inspect their locally captured content.
+
+Usual sequence: Discover lists candidates without reading bodies. Check names (Space), then Read locally to capture checked files. Highlight to inspect saved text, Related files or Technical details. Related-file selection does not read it. Recheck files detects stale or missing originals. Review in question prepares the selected, already consulted content in the existing request flow.
+
+Selected locally, read locally, in current Preview and transmitted are different states. Reading grants no Send consent or Memory approval. Each exact remote stage needs its own authorization. Remove a source to exclude it and invalidate old preparation. No automatic provider calls, project execution or scientific validation occurs here.
+
+Next: return to Conversation, write your question, prepare/review and authorize. If a file changed, read it again before preparing.
+
+## History
+Purpose: manage saved conversations and explicitly choose original messages or spans for a new question.
+
+Usual sequence: refresh/search titles or dates, select a row, then Open (or double-click) to inspect it without transmission. Save current conversation is allowed only by effective local storage policy. Rename changes the title with the existing conflict check. Delete selected requires a reviewed scope; active RAM content is separate. Recover/restore unsent text when available.
+
+History is never silently provider context. Choose original messages/excerpts explicitly; optionally create a manual compaction, review its text, origin references and omissions, then select reuse. Opening, saving, renaming or inspecting sends nothing. RAM sessions and RAM compactions are not made durable by saving History.
+
+Next: return to Conversation, inspect Context details and prepare a new request. Send consent is always separate. Configure local storage only if you want opt-in persistence.
+
+## Context
+Purpose: understand the local selection for the next request and what the prepared payload actually includes.
+
+The summary distinguishes selected Sources and local reads, attachments/pasted text, eligible recent conversation, explicit History, selected/available RAM compactions and requested/approved Scientific Memory. Before preparation, eligibility is not confirmed inclusion. Refresh selected text reads only explicitly selected sources locally. Choose/clear History changes the next request and invalidates old consent.
+
+Prepare to quantify admitted context, omitted elements and reasons, complete input estimate and effective output allowance. Local read cap, selected text budget, input budget, output reservation and model window are different quantities. Declared capacity is not verified real-model capacity. Unknown capacity means no occupancy percentage or invented remaining tokens. Budget details and Exact Preview retain exact measures.
+
+When context is large, older pairs are omitted, or selection is blocked, review explicit selections or create a manual compaction from chosen History spans. Compaction is optional, local, RAM-only and lost on closing its session; it is never automatic. Scientific Memory requires its own approval before reuse, and separate Send consent.
+
+Next: inspect exact content in Review / Audit, authorize only the current stage, or return to Conversation with Alt+Left. No request is sent by opening this page.
+
+## Compaction
+Purpose: make a smaller, reviewable local derivation of explicitly selected History originals.
+
+Usual sequence: choose original messages or exact spans in History, create manual compaction, choose extractive text or your own synthesis, review the exact derived content, origin references and omissions, check the review checkbox, then Keep in this session. Review / select / delete RAM compaction lets you explicitly choose reuse for the next question. Selection replaces the explicitly selected original spans, not the whole conversation.
+
+No model summary or automatic compaction runs. Originals remain unchanged. Fidelity and scientific meaning remain unverified. Changed/missing originals block reuse. Compactions exist only in RAM and disappear when their conversation/session closes; saving History does not persist them.
+
+Next: return to Conversation, inspect the new Exact Preview and give fresh Send consent. Keep, review and reuse selection never authorize transmission.
+
+## Local state management
+Purpose: expert inspection/export/import of reference settings and explicitly reviewed local deletion. Use ordinary Manage LLM profiles and History for normal work. Review the displayed exact scope before any write or deletion; these operations do not send conversation content. Return to Conversation with Alt+Left.
+
+## Offline prompt plan
+Purpose: inspect a static composition plan. It is not the current executable provider payload and authorizes no operation. Choose the intended workflow in Settings, return to Conversation, prepare and inspect Exact Preview before consent.
+
+## Further reading
+See [LLM profiles](assistant-profiles.md) for configuration and [Start here](start-here.md) for the Workbench usage guide. For scientific background consult the separate PyxCybSim book.

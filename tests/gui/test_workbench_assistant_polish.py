@@ -140,13 +140,10 @@ def test_memory_identity_is_on_demand_and_approval_fidelity_remain_visible(qt, t
 def test_missing_prerequisites_and_keyboard_help_are_visible(qt, tmp_path, monkeypatch):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QWhatsThis
     adapter, calls = setup(tmp_path)
     panel = widget(adapter)
     panel.show()
     ui = panel.execution
-    help_text = []
-    monkeypatch.setattr(QWhatsThis, "showText", lambda position, text, target: help_text.append(text))
     try:
         ui.consult_project_sources()
         assert "check" in ui.sources_page.guidance.text().lower()
@@ -158,7 +155,9 @@ def test_missing_prerequisites_and_keyboard_help_are_visible(qt, tmp_path, monke
         panel.activateWindow()
         qt.processEvents()
         QTest.keyClick(ui.output_preset, Qt.Key.Key_F1)
-        assert help_text and "reasoning" in help_text[0]
+        assert "Conversation" in ui.workflow_help_dialog.windowTitle()
+        assert "Usual sequence" in ui.workflow_help_dialog.help_text.toPlainText()
+        ui.workflow_help_dialog.close()
         assert not calls and ui.prepared is None
     finally:
         panel.close()

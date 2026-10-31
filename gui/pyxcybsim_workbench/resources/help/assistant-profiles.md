@@ -3,6 +3,9 @@
 For the surrounding project workflow, see [Start here](start-here.md) and
 [Diagnostics and logs](diagnostics-logs.md).
 
+Use [Assistant page workflows](assistant-workflows.md) for F1 guidance on Conversation,
+Review / Audit, Sources, History, Context and manual compaction.
+
 Open **Assistant → Details / settings → Settings / workflows → Manage LLM profiles**.
 You can configure providers in Standard or Advanced mode; scientific source permissions
 remain separate. Opening the editor, typing, saving and selecting never contact a provider.

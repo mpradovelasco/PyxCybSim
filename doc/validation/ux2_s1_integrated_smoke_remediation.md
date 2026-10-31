@@ -96,4 +96,71 @@ corrected. Focal 39 PASS (`231220`) predates final HTTP classification; the 114
 gate qualifies the final increment. No failures are retroactively called passes.
 All logs are under notes/agent-runs/2026-10-31, retained operational evidence.
 
-S1-A commit is supplied by the subsequent local Git receipt. S1-B/S1-C pending.
+S1-A local commit: `1de1b12`. S1-B/S1-C follow under the same bounded authority.
+
+## S1-B — guided interaction and context comprehension
+
+F1 now opens a small accessible workflow dialog for the visible page, independent
+of the focused control. Each page explains purpose, currently available actions,
+the usual sequence, principal controls, local retention/transmission and next
+steps. The bundled assistant-workflows.md is shared with the existing help
+catalog. Conversation, Settings, Review/Audit, Sources, History, Context and
+Compaction are covered; expert State/Offline pages have bounded guidance too.
+Memory keeps focused-control help; standalone History/Compaction and Request
+details receive specific F1. Tooltips/accessibility descriptions remain available.
+
+Primary actions use static, widget-local QSS with Qt palette highlight/text roles;
+secondary actions remain neutral. Cancel and destructive actions have dashed
+borders and explicit labels. Focus, hover and disabled styles do not require
+event-time recomputation. No default consent action, global stylesheet or fixed
+Light/Dark color is introduced. Local-button tooltips now survive busy-state
+refresh instead of being replaced by empty text. Current profile/model are named
+in the effective route line even when the combo selects the effective default.
+
+The old "Context: auto" control is labelled "Recent: auto" to identify its actual
+scope. The compact context summary now combines sources, eligible recent messages,
+explicit History, compaction and approved requested Memory, plus preparation
+state. Request details and Context progressively distinguish selected/locally
+read/admitted sources, pasted text, pending eligibility, requested/approved Memory,
+selected/available compactions and RAM loss on closing the session. Selected
+target/attachment counts retain their existing manifest admission contract.
+Prepared measures use the existing BudgetAssessment; DECLARED capacity remains
+an estimate and UNKNOWN has no fabricated percentage or remaining tokens.
+Omissions have readable reasons with exact records retained in Audit. Technical
+selection-identity records are not counted as omitted content. Review/compaction
+is discoverable from Recent; automatic compaction and durable compaction remain
+unimplemented. No automatic inclusion, budget or consent changed.
+
+Additional inspected/changed sources: assistant_context.py (summary presentation),
+assistant_history.py (dialog help), new bundled assistant-workflows.md and help
+catalog/profile cross-links; existing assistant polish, Memory UX, secondary-view
+and help-catalog tests adapt their presentation expectations while preserving
+wire, source count, authorization and no-transmission assertions. No generated
+artifact, scientific source, new dependency or persistence exists.
+
+Validation (all canonical om_env wrappers; QSettings/HKCU UNCHANGED):
+
+- 187 PASS / exit 0, `pytest_sandbox_tests_gui_test_workbench_ux2_s1.py_tests_gui_test_workbench_assistant_polish.py_tests_gui_test__231842.log`:
+  new module, assistant polish, Memory UX, compaction and secondary views;
+  scope sandbox, timeout 300, maxfail 3, private cache.
+- Windows native: 7 PASS / 18 deselected / exit 0,
+  `pytest_sandbox_tests_gui_test_workbench_ux2_s1.py_tests_gui_test_workbench_llm_compaction.py_231934.log`;
+  new module + compaction, `-k 'f1 or action_hierarchy or context_overview or native'`.
+  Actual Light/Dark PNGs inspected; unchanged originals remain in private temp.
+- Final new-module/help-catalog gate uses scope sandbox, timeout 120, maxfail 1,
+  private cache; its final receipt is recorded below.
+- Ruff changed GUI/tests PASS / exit 0, `ux2s1_b_final_ruff_232559.log`.
+
+Intermediate evidence is retained: `231747` exit 1 (85 PASS/3 FAIL: showEvent
+overwrote the new summary and old tests expected identical compact/detail text).
+`232131` exit 124: the new capacity fixture patched getInt instead of the actual
+QDialog, blocked on input and was terminated by the 180-second watchdog. Product
+was not changed for this fixture failure. `232508` exit 1 (24 PASS/2 FAIL) and
+`232544` exit 1 (51 PASS/1 FAIL) identified a DECLARED spelling expectation and
+missing help-catalog cross-links/Further reading; `232629` exit 1 required the
+catalog's outward book reference. Corrected the actual resource/fixture, not
+the canonical help checks. These are not successful final qualification runs.
+
+Final gate: 52 PASS / exit 0,
+`pytest_sandbox_tests_gui_test_workbench_ux2_s1.py_tests_gui_test_workbench_info_service.py_232648.log`.
+S1-B commit follows this passing receipt; S1-C performance work is separate.

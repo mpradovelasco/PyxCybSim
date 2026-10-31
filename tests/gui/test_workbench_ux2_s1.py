@@ -134,3 +134,91 @@ def test_false_model_reference_never_creates_transmission_evidence(qt, tmp_path)
     assert "Model references and citations are unvalidated claims" in text
     assert "core/llm/assistance.py" not in calls[0]["user"]
     assert "core/llm/assistance.py" in outcome.result.answer
+
+
+@pytest.mark.parametrize("focus_name", ["chat_button", "cancel_button"])
+def test_f1_tracks_visible_page_with_different_focused_controls(case, qt, focus_name):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    window, ui, _, calls = case
+    texts = []
+    for index, page in ((0, "Conversation"), (2, "Review / Audit"), (1, "Settings"),
+                        (7, "Sources"), (4, "History"), (5, "Context")):
+        ui.navigate(index)
+        until(qt, lambda: ui._job is None)
+        ui.window().activateWindow()
+        control = getattr(ui, focus_name)
+        control.setFocus()
+        qt.processEvents()
+        QTest.keyClick(control, Qt.Key.Key_F1)
+        help_dialog = ui.workflow_help_dialog
+        text = help_dialog.help_text.toPlainText()
+        assert page in help_dialog.windowTitle()
+        assert "Available now:" in text and "Purpose:" in text and "Next:" in text
+        texts.append(text)
+        help_dialog.close()
+        qt.processEvents()
+    assert len(set(texts)) == 6 and not calls
+    ui.show_workflow_page_help("Compaction")
+    assert "RAM" in ui.workflow_help_dialog.help_text.toPlainText()
+    ui.workflow_help_dialog.close()
+
+
+def test_context_overview_unknown_capacity_then_exact_preparation(case, qt):
+    from test_workbench_llm_attachment_recovery import send_to_consent
+    _, ui, _, calls = case
+    assert "No Preview prepared" in ui.context_summary_button.label.text()
+    assert "capacity is unverified" in ui.request_context_summary.text()
+    assert "RAM-only" in ui.request_context_summary.text()
+    ui.question.setPlainText("Question with optional context")
+    ui.context.setPlainText("An explicit local note")
+    send_to_consent(qt, ui)
+    assert ui.prepared and not calls
+    text = ui.request_context_summary.text()
+    assert "Preview ready; not sent" in text
+    assert "Model capacity unknown" in text and "approximately" in text
+    assert "%" not in text
+    assert "Effective output:" in text and "Omissions:" in text
+    ui.question.setPlainText("Changed unsent draft")
+    assert ui.prepared is None
+    assert "No Preview prepared" in ui.request_context_summary.text()
+    assert not calls
+
+
+def test_context_capacity_declaration_remains_an_estimate(case, qt, monkeypatch):
+    from PySide6.QtWidgets import QDialog, QSpinBox
+    from test_workbench_llm_attachment_recovery import send_to_consent
+    _, ui, _, calls = case
+    def accept(dialog):
+        for spin in dialog.findChildren(QSpinBox):
+            spin.setValue(64000)
+        return QDialog.DialogCode.Accepted
+    monkeypatch.setattr(QDialog, "exec", accept)
+    ui.declare_capacity()
+    ui.question.setPlainText("Question within declared capacity")
+    send_to_consent(qt, ui)
+    text = ui.request_context_summary.text()
+    assert "model window DECLARED" in text
+    assert "Approximation" in text and "%" not in text
+    assert not calls
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_action_hierarchy_tooltips_palette_and_no_default_consent(case, qt, theme, tmp_path):
+    from PySide6.QtGui import QAction
+    window, ui, _, calls = case
+    window.findChild(QAction, "action_theme_" + theme).trigger()
+    for control in (ui.normal_send_button, ui.prepare_button, ui.history_open,
+                    ui.manage_profiles_button, ui.sources_page.consult):
+        assert control.property("assistant_action_role") == "primary"
+        assert "palette(highlight)" in control.styleSheet()
+        assert control.toolTip() and control.accessibleDescription()
+    assert ui.cancel_button.property("assistant_action_role") == "cancel"
+    assert ui.history_delete_selected.property("assistant_action_role") == "destructive"
+    assert not ui.consent_accept.isDefault() and not ui.consent_accept.autoDefault()
+    ui.question.setFocus()
+    qt.processEvents()
+    path = tmp_path / f"s1b-actions-{theme}-{qt.platformName()}.png"
+    assert ui.grab().save(str(path))
+    print(f"S1_NATIVE_CAPTURE={path}")
+    assert not calls

@@ -45,6 +45,8 @@ class ManualHistory:
         dialog = QDialog(self)
         self.history_selection_dialog = dialog
         dialog.setWindowTitle("Select original History messages or excerpts")
+        from .assistant_guidance import bind_dialog_help
+        bind_dialog_help(dialog, "History")
         dialog.resize(640, 600)
         box = QVBoxLayout(dialog)
         info = QLabel("Completed eligible exchanges only. Add whole messages or highlight exact spans. "
@@ -128,6 +130,8 @@ class ManualHistory:
         dialog = QDialog(self)
         self.compaction_dialog = dialog
         dialog.setWindowTitle("Review manual History compaction · RAM only")
+        from .assistant_guidance import bind_dialog_help
+        bind_dialog_help(dialog, "Compaction")
         dialog.resize(640, 600)
         box = QVBoxLayout(dialog)
         info = QLabel("Local operation; no LLM summary. Originals remain unchanged. This derived record lasts in RAM only; "
@@ -236,6 +240,8 @@ class ManualHistory:
         dialog = QDialog(self)
         self.compaction_dialog = dialog
         dialog.setWindowTitle("Review derived context · originals remain separate")
+        from .assistant_guidance import bind_dialog_help
+        bind_dialog_help(dialog, "Compaction")
         dialog.resize(640, 540)
         box = QVBoxLayout(dialog)
         status = QLabel()

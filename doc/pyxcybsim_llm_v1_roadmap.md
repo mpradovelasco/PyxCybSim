@@ -15736,3 +15736,35 @@ and C3 remain unchanged. No RDX-4 remainder, RDX-5, UX3 or L7 implementation.
 Publication remains NOT AUTHORIZED. This closes local UX2-A only, not L6-UX2
 global acceptance. Next gate: one independent review of the exact final branch
 tip, without a new mandatory author smoke. **STOP after local campaign delivery.**
+
+### 37.10 UX2-A author acceptance and direct publication authority — 2026-10-31
+
+**UX2-A — PASS / COMPLETE / AUTHOR APPROVED.** The author expressly accepts
+A1 `2ad67ec4136fc70867b89e2fef948d6ab3938749`, A2
+`f8bf987f4ff3e4f328dd6b4306d70124be88897b` and A3
+`6ad4275b771fbe9b3f2dc9fbf218061cee820cc7`. The author reports the independent
+verdict **UX2-A REVIEW PASS**, with no BLOCKER or new MINOR. This records the
+author's acceptance and reported review, not a new review by this executor.
+Earlier implementation/review-pending checkpoints remain historical evidence.
+
+Reuse accepted-byte evidence: **1,388 PASS / exit 0**, native Windows Qt
+**16 PASS / exit 0**, unchanged QSettings, and PASS for Ruff, import provenance,
+lifecycle, executable integrity and whitespace. No production/test edits or
+suite replay in this documentary successor. See the additive
+[UX2-A acceptance record](validation/ux2_a_integrated_assistant_polish.md).
+
+The author authorizes normal direct fast-forward publication of the acceptance
+successor on `codex/l6-ux2-a-product-polish` and main, only while fetched
+origin/main is exactly `7e6e450a53ff6a52753f78c8e0ebeb9d707b9cd0`. Administrative
+bypass of the PR requirement is permitted; force push, rebase, squash and
+protection changes are excluded. A changed remote base stops publication.
+Verify published refs by fetch, fast-forward local main and preserve prior
+branches/commits. The actual publication SHA is delivered after verification.
+
+P0-REV-01 remains **MINOR / OPEN / DEFERRED**, not repaired. BUDGET-FOLLOWUP's
+synthetic diagnosis is delivered; the private historical episode remains
+**UNKNOWN**. L6-UX2 global acceptance remains pending. C3 remains **OPEN /
+UNIMPLEMENTED / NOT WAIVED**. No completion or execution of UX2-B, RDX-4 remainder,
+RDX-5, UX3, L7 or LLM Code Readiness is conferred. This dated decision supersedes
+prior UX2-A pending review/acceptance/publication gates only.
+**STOP after verified UX2-A promotion.**

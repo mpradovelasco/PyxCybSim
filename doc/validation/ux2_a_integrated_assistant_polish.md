@@ -360,3 +360,45 @@ promotion, new checkout/environment, real provider, credential, simulator or
 external notebook is used. **L6-UX2 global author approval is not granted.**
 One independent review remains pending; no extra author smoke is made a campaign
 gate. **STOP after local UX2-A delivery.**
+
+## Author acceptance and direct publication authority — 2026-10-31
+
+**UX2-A — PASS / COMPLETE / AUTHOR APPROVED.** The author expressly accepts
+A1 `2ad67ec4136fc70867b89e2fef948d6ab3938749`, A2
+`f8bf987f4ff3e4f328dd6b4306d70124be88897b` and A3
+`6ad4275b771fbe9b3f2dc9fbf218061cee820cc7`. The author reports independent
+**UX2-A REVIEW PASS**, no BLOCKER and no new MINOR. No separate review artifact
+was supplied with this decision; the verdict is attributed to the author's
+explicit acceptance, not inferred from tests or presented as a fresh review.
+Earlier checkpoints and intermediate failures remain unchanged.
+
+Accepted evidence is reused: **1,388 PASS / exit 0**, Windows native **16 PASS /
+exit 0**, QSettings unchanged; Ruff, import provenance, lifecycle, executable
+integrity and diff checks PASS. This successor changes only this report and
+roadmap §37.10. Production and tests remain byte-identical to reviewed A3.
+Classification: documentation/publication maintenance; affected layer is
+acceptance governance only. No scientific, security, consent or cache contract
+changes, generated artifacts, new environment or suite replay.
+
+Publication authority is a normal direct fast-forward push of the documentary
+acceptance successor to the UX2-A branch and main, only if fetched origin/main
+remains `7e6e450a53ff6a52753f78c8e0ebeb9d707b9cd0`. Administrative PR bypass is
+authorized; force push, history replacement and protection changes are not.
+Fetch immediately before push; a changed base stops publication. Verify both
+remote refs by subsequent fetch, then fast-forward local main and retain prior
+branches/commits. Publication status and actual final SHA are established by the
+post-push receipt and final delivery, not a self-referential hash in this commit.
+
+Narrow checks: canonical monitored lifecycle, `git diff --check`, exact two-file
+documentary scope, ancestry, active-checkout import provenance and clean Git
+state after commit/promotion. Commands, exits and publication receipt remain
+operational evidence under `notes/agent-runs/2026-10-31/ux2a-publication/` and
+dated `ux2a_publication_*` monitored logs. Instructions, roadmap, this report
+and documentation lifecycle were inspected. No book candidate is introduced.
+
+Retain **P0-REV-01 MINOR / OPEN / DEFERRED**, unrepaired; **BUDGET-FOLLOWUP**
+synthetic diagnosis delivered, private episode cause **UNKNOWN**; **L6-UX2 global
+acceptance pending**; **C3 OPEN / UNIMPLEMENTED / NOT WAIVED**. No completion or
+execution of UX2-B, RDX-4 remainder, RDX-5, UX3, L7 or LLM Code Readiness follows.
+This author decision supersedes only prior pending UX2-A gates.
+**STOP after verified publication and local fast-forward promotion.**

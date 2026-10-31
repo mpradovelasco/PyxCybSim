@@ -73,7 +73,7 @@ class ConversationSessions:
         return True
 
     def refresh_session_selector(self):
-        from PySide6.QtCore import QSignalBlocker
+        from PySide6.QtCore import QSignalBlocker, Qt
         # Callers may restore an explicit Conversation DTO before projecting it.
         self._sessions = {k: v for k, v in self._sessions.items()
                           if v is not None or k == self.conversation.conversation_id}
@@ -85,10 +85,18 @@ class ConversationSessions:
             for ordinal, (key, snapshot) in enumerate(self._sessions.items(), 1):
                 record = self.conversation if key == self.conversation.conversation_id else snapshot["private"]["conversation"]
                 writes = self._history_writes if key == self.conversation.conversation_id else snapshot["private"]["_history_writes"]
-                label = f"{ordinal}. {record.title}" + (" · unsaved" if writes.committed != record else " · saved")
+                label = f"{ordinal}. " + ("unsaved" if writes.committed != record else "saved") + f" · {record.title}"
                 self.session_selector.addItem(label, key)
-                self.session_selector.setItemData(self.session_selector.count() - 1, record.project or "No project", 3)
+                for role in (Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.AccessibleTextRole):
+                    self.session_selector.setItemData(self.session_selector.count() - 1,
+                        label + "\nProject: " + (record.project or "No project"), role)
             self.session_selector.setCurrentIndex(self.session_selector.findData(self.conversation.conversation_id))
+        self.conversations_label.setText(f"&Conversations ({len(self._sessions)})")
+        self.session_selector.setAccessibleName(f"Switch conversation; {len(self._sessions)} active; {self.session_selector.currentText()}")
+        self.session_selector.setToolTip(self.session_selector.currentText() + "\n"
+            + ("Finish or Cancel the pending operation before switching.\n" if self.secondary_busy() else "")
+            + f"Project: {self.conversation.project or 'No project'}\n"
+            "Up to 8 conversations / 32 MiB. Unsaved work lasts until closed or the Assistant exits.")
 
     def clear_session(self, checked=False, *, confirmed=False):
         # New preserves the former session; confirmation belongs to Close only.

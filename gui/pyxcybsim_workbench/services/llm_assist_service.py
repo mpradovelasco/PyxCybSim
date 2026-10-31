@@ -1252,6 +1252,9 @@ class WorkbenchAssistance:
                         + body(prepared.shared.message_plan, projection, rule).decode("utf-8"))
                     break
         return ("Review this exact stage. Null usage/budget values mean unknown.\n"
+                "Persona provenance identifies the authoring source of instructions, not a selected or read file. "
+                "For example core/llm/assistance.py defines the shipped Scientific assistant persona.\n"
+                "Selected Sources and exact fragments appear below; preparation is not transmission.\n"
                 "LLM output and retrieval scores are not scientific validation.\n"
                 + json.dumps(details, ensure_ascii=False, indent=2)
                 + "\n\nEXACT SERIALIZED PAYLOAD\n" + p.serialized_messages + native_payload)
@@ -1264,9 +1267,20 @@ def format_assistance_outcome(outcome):
         return "\n\n".join(title + "\n" + text for title, text in sections)
     data = asdict(outcome)
     answer = data.get("result", {}).pop("answer", "")
-    return ("ANSWER (reviewable text)\n" + answer + "\n\nSTATUS / PROVENANCE\n"
+    return ("ANSWER (unvalidated model text; references are not evidence of file access)\n" + answer
+            + "\n\n" + source_evidence_summary(outcome) + "\n\nSTATUS / PROVENANCE\n"
             + json.dumps(data, ensure_ascii=False, indent=2)) + (
         "\nUnknown usage/cost remains null. No scientific or deterministic validation granted.")
+
+
+def source_evidence_summary(assistance):
+    """Only the independently recorded dispatch receipts establish transmission."""
+    names = tuple(dict.fromkeys(source for source, _ in assistance.source_transmissions))
+    return ("Recorded source transmissions for this operation: " + (", ".join(names) if names else "none")
+        + ". Dispatch status: " + assistance.source_dispatch
+        + ". Result provenance describes execution routes/cache, not files read. "
+        "Model references and citations are unvalidated claims; matching a supplied locator does not prove model reading. "
+        "Current local selection/consultation is shown separately in Sources; exact receipts remain below.")
 
 
 class SourceFreshness(StrEnum):
@@ -1343,6 +1357,7 @@ def workflow_sections(outcome):
     """Plain text sections; no provider HTML, links, notebook output rendering or actions."""
     result = outcome.result
     sections = [("Unvalidated model interpretation", result.answer)]
+    sections.append(("Independent source transmission evidence", source_evidence_summary(outcome.assistance)))
     for title, kinds in (("Technical findings (unvalidated)", {c.FindingKind.TECHNICAL}),
                          ("Scientific / assumption findings (unvalidated)", {c.FindingKind.SCIENTIFIC, c.FindingKind.ASSUMPTION}),
                          ("Scientific questions", {c.FindingKind.QUESTION})):

@@ -1050,6 +1050,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.session_selector.setAccessibleName("Active conversation in memory")
             self.session_selector.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             self.session_selector.setMinimumWidth(80)
+            self.session_selector.setMaxVisibleItems(8)
+            self.session_selector.setMinimumContentsLength(12)
+            self.session_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             self.session_selector.activated.connect(self.switch_session)
             self.close_session_button = QPushButton("Close conversation…")
             self.close_session_button.clicked.connect(self.close_session)
@@ -1229,6 +1232,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.audit_state = QLabel("No current prepared request.")
             self.audit_state.setWordWrap(True)
             audit_layout.addWidget(self.audit_state)
+            self.audit_sources = QLabel()
+            self.audit_sources.setWordWrap(True)
+            self.audit_sources.setTextFormat(Qt.TextFormat.PlainText)
+            audit_layout.addWidget(self.audit_sources)
             self.review_summary = QLabel("Prepare a request to review its sources, destinations and response allowance.")
             self.review_summary.setTextFormat(Qt.TextFormat.PlainText)
             self.review_summary.setWordWrap(True)
@@ -1403,7 +1410,18 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.listing_status.setWordWrap(True)
             self.listing_status.setTextFormat(Qt.TextFormat.PlainText)
             self.listing_status.hide()
-            details.addWidget(self.listing_status)
+            self.listing_feedback = QWidget()
+            listing_layout = QHBoxLayout(self.listing_feedback)
+            listing_layout.setContentsMargins(0, 0, 0, 0)
+            self.listing_status.setMinimumWidth(0)
+            self.listing_status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            listing_layout.addWidget(self.listing_status, 1)
+            self.listing_manage = QPushButton("Manage profiles…")
+            self.listing_manage.setToolTip("Open the existing LLM Profile Manager. Inspection does not start a provider or resolve credentials.")
+            self.listing_manage.clicked.connect(self.manage_profiles)
+            listing_layout.addWidget(self.listing_manage)
+            layout.insertWidget(5, self.listing_feedback)
+            self.listing_feedback.hide()
             self.context_status = QLabel("Previous completed messages are included automatically in this conversation.")
             self.context_status.setTextFormat(Qt.TextFormat.PlainText)
             self.context_status.setWordWrap(True)
@@ -1602,7 +1620,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             header.insertWidget(2, self.clear_button)
             header.removeWidget(self.project_label)
             self.project_label.hide()
-            header.insertWidget(1, self.session_selector, 1)
+            conversations = QHBoxLayout()
+            self.conversations_label = QLabel("&Conversations (1)")
+            self.conversations_label.setBuddy(self.session_selector)
+            conversations.addWidget(self.conversations_label)
+            conversations.addWidget(self.session_selector, 1)
+            layout.insertLayout(1, conversations)
             # Closing is an explicit menu action; no additional permanent row.
             self.close_session_button.hide()
             context_menu.insertAction(context_menu.actions()[0],
@@ -1732,9 +1755,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             busy = self.secondary_busy()
             self.session_selector.setEnabled(not busy)
             self.close_session_button.setEnabled(not busy)
-            self.session_selector.setToolTip("Finish or Cancel the pending operation before switching." if busy else
-                f"Project: {self.conversation.project or 'No project'}\n"
-                "Up to 8 conversations / 32 MiB retained session data. Unsaved conversations last until closed or the Assistant exits.")
             self.refresh_session_selector()
             self.compact_review.setVisible(self.prepared is not None and self._job is None)
             self.compact_send.setEnabled(self.prepared is not None and not self.prepared.preview.diagnostics)
@@ -1742,6 +1762,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "Current prepared stage: " + self.prepared.preview.action.value if self.prepared else
                 "Request activity in progress." if self._job is not None else
                 "No current prepared request. Last result retains its original request identity.")
+            selected, read, prepared, sent = self.sources_page.counts() if hasattr(self, "sources_page") else (0, 0, 0, 0)
+            self.audit_sources.setText(f"Current Sources: {selected} selected locally; {read} selected files read locally; "
+                f"{prepared} in current Preview. {sent} files have recorded transmission evidence in this session. "
+                "Last result and execution records belong to earlier operations. Model references are unverified claims, never proof of reading or transmission.")
             for button in self._local_buttons:
                 button.setEnabled(not busy)
                 button.setToolTip("Finish or cancel the pending request first." if busy else "")
@@ -2387,9 +2411,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 message = "File not included. " + self.attachment_error_text(code)
                 self.status.setText("Attachment needs attention; nothing sent.")
             elif key.startswith("model_listing_"):
-                cause = key.removeprefix("model_listing_")
-                message = "Model refresh did not change your selection. " + messages.get(cause,
-                    "This server may not support model listing. Enter a model identifier manually or check the account/server. No conversation was sent.")
+                from .assistant_guidance import model_listing_feedback
+                message = model_listing_feedback(key)
+                self.listing_status.setText(message)
+                self.listing_status.show()
+                self.listing_manage.show()
+                self.listing_feedback.show()
             else:
                 message = messages.get(key, "Request stopped. Check the selected inputs and provider configuration; no successful answer was delivered. Open Review / Audit for technical details.")
             self.notice.setText(message)
@@ -2980,6 +3007,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.normal_send_button.setEnabled(True)
             ok, value = message
             if not ok:
+                if kind in ("model_listing", "model_listing_prepare") and not value.startswith("model_listing_"):
+                    value = "model_listing_" + value
                 if kind == "local" and self._local_history_operation:
                     self.history_operation_failed(value)
                     return
@@ -3344,6 +3373,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._listing_result = None
                 if hasattr(self, "listing_status"):
                     self.listing_status.hide()
+                    self.listing_feedback.hide()
             except Exception:
                 self.model.setEditText("")
             self.model.blockSignals(False)
@@ -3506,9 +3536,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                         ". Listed availability does not qualify reasoning or capacity.")
                     self.listing_status.setToolTip(result.endpoint)
                     self.listing_status.show()
+                    self.listing_manage.hide()
+                    self.listing_feedback.show()
                     self.refresh_model_button.setToolTip(self.listing_status.text() + "\n" + result.endpoint +
                         "\nRefresh lists models only; no question, files or history are sent.")
-                    self.status.setText("Models refreshed. Choose a model; Details shows source and freshness.")
+                    self.status.setText((f"Listing succeeded: {len(result.models)} models. " if result.models else
+                        "Listing succeeded but returned no models. Enter an identifier or review this profile. ")
+                        + "Current selection preserved; choose a listed model to change it.")
+                    self.notice.hide()
                 self.start_job("model_listing", lambda token: service.execute_model_listing(value, authorization,
                     cancellation=token), delivered)
                 self.status.setText("Refreshing the explicitly authorized model list…")

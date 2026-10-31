@@ -295,6 +295,10 @@ class LLMClient:
         except LLMExecutionError:
             raise
         except Exception as exc:
+            status = (getattr(exc, "status_code", None)
+                      or getattr(getattr(exc, "response", None), "status_code", None))
+            if status in {404, 405, 501}:
+                raise LLMExecutionError("listing_endpoint_unavailable") from None
             raise LLMExecutionError(_error_code(exc)) from exc
 
     def _bounded(self, route, call, timeout, token, guard, checkpoint):

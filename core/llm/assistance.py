@@ -68,6 +68,20 @@ DEFAULT_PERSONA = c.Persona("scientific_assistant", "1", "Scientific assistant",
     tuple(c.Intent), "Explicit supplied context only", "Reviewable text; no validation claims",
     c.Provenance("PyxCybSim", "core/llm/assistance.py", text_hash(_DEFAULT_PERSONA_TEXT)))
 
+_CONNECTION_PERSONA_TEXT = "This is a synthetic connectivity test. Reply OK; do not infer model qualification."
+_CONNECTION_PERSONA = c.Persona("connection_test", "1", "Connection test",
+    _CONNECTION_PERSONA_TEXT, (c.Intent.QUESTION,), "No private context", "Connectivity only",
+    c.Provenance("PyxCybSim", "core/llm/assistance.py", text_hash(_CONNECTION_PERSONA_TEXT)))
+
+
+class _ConnectionPromptCatalog(PromptCatalog):
+    """Operation-fixed input; shared composition still enforces product policy."""
+
+    def select(self, family, intent):
+        if family != "question" or intent is not c.Intent.QUESTION:
+            raise PromptError("connection_test_question_required")
+        return ()
+
 
 class AssistanceError(ValueError):
     """Safe bounded diagnostic; original storage/vendor messages never escape."""
@@ -542,11 +556,20 @@ class AssistanceService:
         from .profiles import profile_config
 
         operation = c.Operation(operation)
-        cfg = replace(self.config, use_cache=False, use_embed_cache=False, max_retries=0)
-        probe = AssistanceService(state=self.state, config=cfg, catalog=self.catalog,
+        cfg = replace(self.config, use_cache=False, use_embed_cache=False, max_retries=0,
+            system=_CONNECTION_PERSONA_TEXT, stop_sequences=None)
+        probe = AssistanceService(state=self.state, config=cfg, catalog=_ConnectionPromptCatalog(),
             route_factory=self._route_factory, credential_resolver=self._credential_resolver)
-        request = probe.request("PyxCybSim connection test. Reply OK.", request_id="connection-test",
-            profile_id=profile_id, max_output_tokens=32)
+        # Resolve only the destination and effective policy. request() deliberately
+        # resolves user/project personas for ordinary questions, not for this probe.
+        try:
+            profile, _ = self.state.selected_profile(profile_id)
+            project = self.state.locations.project
+            request = c.AssistanceRequest("connection-test", c.Intent.QUESTION,
+                "PyxCybSim connection test. Reply OK.", _CONNECTION_PERSONA, profile,
+                project=None if project is None else str(project.parent.parent), max_output_tokens=32)
+        except (StateError, ValueError, TypeError):
+            raise AssistanceError("request_state_or_selection_invalid") from None
         if operation is c.Operation.GENERATION:
             prepared = probe.prepare(request)
             return PreparedConnection(prepared.preview, profile_id, operation, cfg, prepared)
@@ -576,7 +599,7 @@ class AssistanceService:
                 raise AssistanceError("stale_preparation")
         current()
         if prepared.generation is not None:
-            probe = AssistanceService(state=self.state, config=prepared.config, catalog=self.catalog,
+            probe = AssistanceService(state=self.state, config=prepared.config, catalog=_ConnectionPromptCatalog(),
                 route_factory=self._route_factory, credential_resolver=self._credential_resolver)
             outcome = probe.execute(prepared.generation, authorization, cancellation=cancellation,
                 consistency_check=current)

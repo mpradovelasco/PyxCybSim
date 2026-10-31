@@ -244,3 +244,124 @@ def test_native_capable_profile_window_theme_keyboard_help(qt, tmp_path, monkeyp
     finally:
         window.close()
         qt.processEvents()
+
+
+@pytest.mark.parametrize("floating", [False, True])
+def test_r1_activation_text_uses_effective_theme_palette(qt, tmp_path, monkeypatch, floating):  # noqa: F811
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction, QPalette
+    from PySide6.QtTest import QTest
+
+    from gui.pyxcybsim_workbench.app import create_workbench_window
+    from gui.pyxcybsim_workbench.services import llm_assist_service
+
+    adapter, calls = setup(tmp_path)
+    monkeypatch.setattr(llm_assist_service, "create_assistance_service", lambda root: adapter.service)
+    window = create_workbench_window(project_root=adapter.project)
+    window.show()
+    try:
+        window.findChild(QAction, "action_theme_dark").trigger()
+        window.findChild(QAction, "action_llm_assist").trigger()
+        ui = window._llm_assist_panel.execution
+        window._assistant_dock.setFloating(floating)
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        until(qt, editor.isVisible)
+        for index, theme in enumerate(("dark", "light", "dark")):
+            window.findChild(QAction, "action_theme_" + theme).trigger()
+            qt.processEvents()
+            until(qt, lambda theme=theme: (editor.generation.enabled.palette().color(QPalette.ColorRole.WindowText).lightness()
+                > 160 if theme == "dark" else editor.generation.enabled.palette().color(QPalette.ColorRole.WindowText).lightness() < 100))
+            for enabled in (True, False):
+                group = QPalette.ColorGroup.Active if enabled else QPalette.ColorGroup.Disabled
+                for route in (editor.generation, editor.embedding):
+                    route.setEnabled(enabled)
+                    qt.processEvents()
+                    reference = route.model.palette().color(group, QPalette.ColorRole.Text)
+                    for control in (route, route.enabled, route.attested):
+                        text = control.palette().color(group, QPalette.ColorRole.WindowText)
+                        print("R1_ACTIVATION_PALETTE=" + str((theme, enabled, text.name(), reference.name())))
+                        assert text == reference
+                    if enabled:
+                        route.enabled.setFocus()
+                        qt.processEvents()
+                        assert route.enabled.focusPolicy() != Qt.FocusPolicy.NoFocus
+                        assert route.enabled.hasFocus()
+                        checked = route.enabled.isChecked()
+                        QTest.keyClick(route.enabled, Qt.Key.Key_Space)
+                        assert route.enabled.isChecked() is not checked
+                        QTest.keyClick(route.enabled, Qt.Key.Key_Space)
+                    else:
+                        checked = route.enabled.isChecked()
+                        QTest.keyClick(route.enabled, Qt.Key.Key_Space)
+                        assert route.enabled.isChecked() is checked
+                        assert not route.enabled.hasFocus()
+                    assert not route._palette_timer.isActive()
+                capture = tmp_path / f"r1-activation-{index}-{theme}-{enabled}-{qt.platformName()}.png"
+                assert editor.grab().save(str(capture))
+                print("R1_ACTIVATION_CAPTURE=" + str(capture))
+            editor.generation.setEnabled(True)
+            editor.embedding.setEnabled(True)
+        assert calls == []
+    finally:
+        window.close()
+        qt.processEvents()
+
+
+def test_r1_connection_ignores_populated_assistant_context(qt, tmp_path, monkeypatch):  # noqa: F811
+    import json
+
+    from tests.gui.test_workbench_assistant_polish import capture_approve, dialog, seed
+    from tests.gui.test_workbench_llm_attachment_recovery import attach
+    from tests.gui.test_workbench_source_context import write_source
+    from tests.gui.test_workbench_sources_ux1 import choose
+
+    adapter, calls = setup(tmp_path, persistent=True)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    source = write_source(adapter, body="# PRIVATE_SELECTED_SOURCE\n")
+    attachment = adapter.project / "private-attachment.py"
+    attachment.write_text("# PRIVATE_ATTACHMENT", encoding="utf-8")
+    rag = adapter.project / "private-rag.md"
+    rag.write_text("PRIVATE_RAG_EVIDENCE", encoding="utf-8")
+    try:
+        seed(ui, "PRIVATE_CONVERSATION_AND_MEMORY_ORIGIN")
+        memory_dialog = dialog(ui, qt)
+        capture_approve(qt, ui, memory_dialog)
+        memory_dialog.close()
+        attach(qt, monkeypatch, ui, [attachment])
+        ui.sources_page.set_discovery(adapter.discover_sources())
+        choose(ui.sources_page, "core/main.py")
+        ui.consult_project_sources()
+        until(qt, lambda: ui._job is None)
+        assert ui.sources_page.observations
+        ui.rag.setChecked(True)
+        ui.sources.setPlainText(str(rag))
+        ui.custom.setPlainText("PRIVATE_CUSTOM_SYSTEM")
+        ui.question.setPlainText("PRIVATE_DRAFT")
+        conversation, memory = ui.conversation, ui._memory_owner.snapshot()
+        attachments, observations = ui._attachments, ui.sources_page.observations
+        before = adapter.service._state_snapshot()
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        assert editor is not None and calls == []
+        for operation in ("generation", "embedding"):
+            editor.test_operation.setCurrentText(operation)
+            editor.test_connection()
+            preview = editor._test_prepared.preview
+            assert "PRIVATE_" not in preview.serialized_messages
+            editor.test_run.click()
+            until(qt, lambda: editor._worker is None)
+            assert "test completed" in editor.test_result.text()
+            assert "PRIVATE_" not in json.dumps(calls[-1])
+            editor.test_cancel.click()
+        assert [name for name, _ in calls] == ["generation", "embedding"]
+        assert adapter.service._state_snapshot() == before
+        assert ui.conversation == conversation and ui._memory_owner.snapshot() == memory
+        assert ui._attachments == attachments and ui.sources_page.observations == observations
+        assert ui.question.toPlainText() == "PRIVATE_DRAFT" and source.read_text(encoding="utf-8") == "# PRIVATE_SELECTED_SOURCE\n"
+    finally:
+        if getattr(ui, "profile_editor", None) is not None:
+            ui.profile_editor.reject()
+        panel.close()

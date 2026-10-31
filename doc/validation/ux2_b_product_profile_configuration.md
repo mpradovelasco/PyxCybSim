@@ -272,3 +272,176 @@ secret non-persistence, consent/cancellation/stale checks, lock/conflict/rollbac
 PROJECT denials, GUI preservation and saved evidence. No intermediate review or
 independent PASS is claimed. Publication/promotion is not authorized. **STOP after
 the clean local commit chain and receipt.**
+
+## UX2-B-R1 — focused remediation, 2026-10-31
+
+**UX2-B-R1 — REMEDIATED / VALIDATED / INDEPENDENT FOCAL REVIEW PENDING.**
+This additive record supersedes the original review-pending disposition for the
+R1 candidate only. The author reports **UX2-B REVIEW FAIL**, with architecture
+and security accepted but reproducible P2 (configured persona in connection
+test) and P3 (Dark activation text) findings. No separate reviewer artifact was
+supplied; this attribution is the author's explicit remediation instruction,
+not a new independent review by the executor. Original B1/B2/B3 records,
+intermediate failures and source commits remain unchanged.
+
+Entry verification: branch `codex/l6-ux2-b-rdx4`, clean index/tree, HEAD
+`2ab8d7c12d572bb4f106bd93b3338191ff9e65fa`. Live GitHub main, local main and
+origin/main all equal `9ba9fa473535e42ef044e46bf4feef1838b4874d`. The existing
+`C:\DesarrolloyDatos\Areas\Working\Python\om_env\python.exe` passes env_check;
+imports resolve to this same checkout. No new checkout/environment/dependency.
+Task classification: focused debugging/implementation; affected layers: shared
+connection-test preparation and Workbench route-form presentation. There are
+no scientific or generated artifacts in this correction.
+
+### Reproduction and correction
+
+Before production edits, two synthetic saved personas exercised USER and PROJECT
+precedence through an ordinary control request. The deliberate connection test
+then sent `PRIVATE_USER_PERSONA` / `PRIVATE_PROJECT_PERSONA` to the fake generation
+provider. A real native Windows capture showed activation/declaration checkbox
+text black (`#000000`, native alpha) against Dark, while the effective form text
+was `#d4d4d4`. The two payload assertions and one activation-palette assertion
+failed: **3 FAIL / 27 deselected / child exit 1**, log ending `112346.log` below.
+This is reproduction against the reviewed production bytes, not inferred GUI
+wording. Original fake payloads and unmodified native captures remain in that
+run's private pytest directory.
+
+P2: `prepare_connection` now resolves the profile/effective policy directly through
+the existing `StateStore.selected_profile`, then constructs the existing typed
+`AssistanceRequest` with a fixed operation persona. It does not call ordinary
+`request()`, whose USER/PROJECT persona selection is correct for normal assistance
+and remains unchanged. `_ConnectionPromptCatalog` supplies no selected prompt
+resources and rejects other families/intents. Shared composition still supplies
+its fixed product policy, the fixed synthetic persona and empty custom-system
+content. Probe-local config also removes user text in system/stop sequences.
+The same operation catalog is used during execution re-preparation. There is no
+new provider, authorization, client, transport, permission system or persistent
+setting; ordinary persona selection and configured values are not rewritten.
+
+Route, model, endpoint, local/cloud/hybrid policy, credentials, effective profile
+parameters, authorization epoch and shared freshness/cancellation checks are
+preserved. Even when persona changes leave the synthetic content identical, the
+review epoch changes; old authorization is not made current by content equality.
+No connection outcome becomes model/scientific qualification.
+
+P3: the previous show-only QGroupBox title stylesheet has been replaced by
+widget-local Qt palette synchronization. Active, Inactive and Disabled WindowText
+colors for the route group and its two checkboxes come from the effective form
+control's corresponding Text groups. Style/palette changes coalesce through an
+owned single-shot timer after child polishing. No idle polling, fixed theme
+colors or global stylesheet change. Native indicator, disabled behavior and
+keyboard focus painting remain under Qt/Workbench styling.
+
+### Payload and regression evidence
+
+The fake-provider receipts store both the serialized Preview and the actual
+provider input. For generation, system/user and every declared generation
+parameter match Preview; model is `fixture`, endpoint `http://127.0.0.1:8080`.
+The actual user payload is exactly:
+
+```json
+{"context":[],"task":{"intent":"question","mode":"standard","target":null},"question":"PyxCybSim connection test. Reply OK."}
+```
+
+System content contains the fixed shared product policy, `connection_test` persona
+and empty custom user system; selected prompt resources are empty. Embeddings
+use model `vectors` on the configured embedding route and exactly
+`["PyxCybSim connection test."]`. The receipts are
+`r1-exact-preview-provider.json` under `test_r1_connection_fixed_conte0/1` in the
+combined run's private directory `pytest-temp/pytest-blkxvbnc/`. These are fake
+provider inputs, not paid-provider or real-model qualification evidence.
+
+Tests cover configured USER/PROJECT personas, shadowed built-in persona IDs,
+private consumer prompt resources, system/stop text, real synthetic saved History,
+and GUI Conversation, approved scientific memory, selected/read Sources,
+attachments, draft and RAG settings. Their markers are absent from actual test
+inputs. Preparations have no conversation/memory/evidence/source inputs; persisted
+profiles/personas/settings and saved History, and in-memory Conversation/memory/
+attachments/Sources remain unchanged. Existing route/model/profile-change,
+PROJECT denial, cancellation, rejected authorization, no-call-on-open, explicit
+consent and late-result tests also pass in the combined selection.
+
+Native tests exercise generation and embedding route checkbox text/title palettes,
+enabled/disabled behavior, actual focus and Space activation, no activation when
+disabled, Dark → Light → Dark while the editor is open, and docked/floating
+Assistant. Each palette group matches the effective form reference, the timer
+returns inactive and no provider is called. After captures were visually inspected
+in both themes, including disabled controls. They are unmodified outputs in
+`pytest-temp/pytest-1xcu1ron/test_r1_activation_text_uses_e0/1/`.
+No all-monitor, screen-reader or universal theme certification is implied.
+
+All paths in the following table are under `notes/agent-runs/2026-10-31/`.
+All commands use the canonical wrappers in the existing `om_env`; complete
+interpreter/argument lists and Qt settings snapshots are retained in each log.
+
+| Check | Result / child exit | Log |
+|---|---|---|
+| Before correction, reviewed production | 3 FAIL, 27 deselected / 1 | `pytest_sandbox_tests_test_llm_connection.py_tests_gui_test_workbench_llm_profile_editor.py_112346.log` |
+| Same three assertions after correction | 3 PASS, 27 deselected / 0 | `pytest_sandbox_tests_test_llm_connection.py_tests_gui_test_workbench_llm_profile_editor.py_112429.log` |
+| Expanded isolation/theme focal tests | 8 PASS, 27 deselected / 0 | `pytest_sandbox_tests_test_llm_connection.py_tests_gui_test_workbench_llm_profile_editor.py_112728.log` |
+| Final native Windows full profile-editor module | 14 PASS / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_profile_editor.py_112941.log` |
+| Combined focal regression, final source bytes | 527 PASS / 0, no skips/warnings | `pytest_sandbox_tests_test_llm_profiles.py_tests_test_llm_profile_configuration.py_tests_test_llm_connection.py_113122.log` |
+| Final four-file Ruff | PASS / 0 | `ux2br1_closed_ruff_113152.log` |
+| 551-file source pin and import provenance | PASS / 0 | `ux2br1_source_pin_113119.log` |
+| Final pin/import/scope verification | PASS / 0 | `ux2br1_final_provenance_113512.log` |
+| Documentation lifecycle | PASS / 0 | `ux2br1_final_lifecycle_113515.log` |
+| Exact R1 whitespace check | PASS / 0 | `ux2br1_final_whitespace_113512.log` |
+| Precommit Git integrity | PASS / 0 | `ux2br1_precommit_integrity_113514.log` |
+
+Combined command, 49.99 s pytest / 52.328 s monitored child, 600-second hard bound:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths `
+  tests/test_llm_profiles.py tests/test_llm_profile_configuration.py tests/test_llm_connection.py `
+  tests/test_llm_assistance.py tests/test_llm_contracts.py tests/test_llm_credentials.py tests/test_llm_message_transport.py `
+  tests/gui/test_workbench_llm_profile_editor.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_ux2.py `
+  --maxfail 0 --timeout 600 -- -o cache_dir=notes/agent-runs/2026-10-31/ux2b-r1-cache
+```
+
+Before/after reproduction uses the two connection/editor paths, `--maxfail 0
+--timeout 180 -- -k r1_ -o cache_dir=notes/agent-runs/2026-10-31/ux2b-r1-cache`
+and `PYXCYBSIM_S3_QT_PLATFORM=windows`. Final native validation uses the editor
+test path with the same 180-second bound and private native cache, without `-k`.
+Ruff runs through `run_monitored.py --label ux2br1_closed_ruff --hard-timeout 120
+-- python -m ruff check` on exactly the four changed Python files, `--force-exclude`.
+Every completed R1 test run reports QSettings/HKCU UNCHANGED.
+
+Intermediate executor test-fixture issues are retained: `112317.log` collection
+error, child 2 (outer Conda 1), caused by the new test's placement; `112647.log`
+6 PASS / 2 FAIL, child 1, due to non-UUID History turn IDs; `112901.log` native
+12 PASS / 2 FAIL, child 1, due to an enabled assertion placed in the disabled
+branch. Only test placement/data/assertions were corrected for these failures.
+Initial Ruff `ux2br1_ruff_112736.log` exit 1 sorted new imports and identified a
+loop-variable binding in the new theme-test wait; explicit binding corrects it.
+None is treated as an environment, scientific or additional product regression.
+
+### Exact scope, preserved state and local closure
+
+Inspected: canonical instructions/operational and lifecycle guides, RDX-4 contract
+and original UX2-B report; actual assistance request/prepare/Preview/authorization/
+execution, profile-state contracts, prompt composition/catalog and transport
+construction; profile editor and Workbench theme styles/service; connection,
+editor, History, attachment, Source and memory fixtures; canonical wrappers.
+Changed files are exactly `core/llm/assistance.py`,
+`gui/pyxcybsim_workbench/widgets/llm_profile_editor.py`,
+`tests/test_llm_connection.py`, `tests/gui/test_workbench_llm_profile_editor.py`
+and this report. Generated artifacts, scientific contracts, dependency manifests,
+StateStore, credentials, client, general History/Sources/cache and global styles
+are unchanged. B1 `e037773`, B2 `f35eb87` and B3 `2ab8d7c` remain in ancestry.
+
+The help files and their catalog test remain byte-identical to reviewed B3;
+the author's reported independent 203-PASS help verification is accepted as
+reported, not relabeled as a new executor run. The prior five help failures are
+not reopened. `client.py` and its eight inherited Ruff findings remain untouched.
+P0-REV-01/02/03 and other historical findings retain their dispositions; no
+unrelated repair is claimed. C3 remains **OPEN / UNIMPLEMENTED / NOT WAIVED**.
+
+The R1 source pin and operational checks are retained under `ux2b-r1/` and
+`ux2br1_*` logs. They verify active-checkout imports, exact five-file scope,
+unchanged 551 executable hashes after qualification, lifecycle, whitespace and
+Git integrity. The post-commit `ux2b-r1/git-closure.json` records the actual new
+R1 SHA, sole parent B3, clean index/tree and unchanged live/local main; it avoids
+a self-referential hash in this commit. No new canonical helper or book candidate.
+Only one local R1 successor is created. Publication/promotion is not authorized.
+No RDX-5, UX3, L7, C3 or scientific execution follows. **STOP after local commit
+and verification; independent focal rereview remains pending.**

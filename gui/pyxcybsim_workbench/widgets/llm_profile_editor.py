@@ -84,6 +84,10 @@ class RouteEditor(QGroupBox):
         self.adapter.currentTextChanged.connect(self.provider_changed)
         self.endpoint.textEdited.connect(lambda *_: self.attested.setChecked(False))
         self.locality.currentTextChanged.connect(lambda *_: self.attested.setChecked(False))
+        self._syncing_palette = False
+        self._palette_timer = QTimer(self)
+        self._palette_timer.setSingleShot(True)
+        self._palette_timer.timeout.connect(self.sync_route_palette)
 
     def provider_changed(self, adapter):
         if adapter in API_ENDPOINTS:
@@ -91,14 +95,35 @@ class RouteEditor(QGroupBox):
             self.locality.setCurrentText("remote")
         self.attested.setChecked(False)
 
-    def showEvent(self, event):  # noqa: N802
+    def sync_route_palette(self):
         from PySide6.QtGui import QPalette
 
+        if self._syncing_palette:
+            return
+        self._palette_timer.stop()
         self.model.ensurePolished()
-        color = self.model.palette().color(QPalette.ColorRole.Text).name()
-        # Workbench themes style form controls; native QGroupBox titles otherwise
-        # retain the Windows light palette when this dialog inherits Dark QSS.
-        self.setStyleSheet("QGroupBox { color: " + color + "; }")
+        reference = self.model.palette()
+        palette = self.palette()
+        for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive, QPalette.ColorGroup.Disabled):
+            palette.setColor(group, QPalette.ColorRole.WindowText, reference.color(group, QPalette.ColorRole.Text))
+        self._syncing_palette = True
+        try:
+            # Keep the native indicator/focus painting and inherit Workbench's
+            # effective text colors for each enabled/disabled Qt palette group.
+            for control in (self, self.enabled, self.attested):
+                control.setPalette(palette)
+        finally:
+            self._syncing_palette = False
+
+    def changeEvent(self, event):  # noqa: N802
+        super().changeEvent(event)
+        if (event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange, QEvent.Type.ApplicationPaletteChange)
+                and hasattr(self, "_palette_timer") and not self._syncing_palette):
+            # Coalesce theme changes after the child form controls are polished.
+            self._palette_timer.start(0)
+
+    def showEvent(self, event):  # noqa: N802
+        self.sync_route_palette()
         super().showEvent(event)
 
     def load(self, draft):

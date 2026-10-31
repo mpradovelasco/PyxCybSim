@@ -15912,3 +15912,49 @@ C1 is `074e783`, C2 `1ae02d6`; C3-History is the final local successor identifie
 by the delivery receipt. One independent closeout review remains pending. Global
 L6-UX2 author smoke/acceptance, publication, UX3/L7 and Book Phase 10 are not
 conferred. **STOP after final local commit and report; no publication or promotion.**
+
+### 37.14 UX2-C author acceptance and direct publication authority — 2026-10-31
+
+**UX2-C / RDX-5 — PASS / COMPLETE / AUTHOR APPROVED WITH RETAINED FINDINGS.**
+The author expressly accepts C1 `074e7831151335c792204ab600128d0d155a8cb2`,
+C2 `1ae02d6b99fd4b7d1a640ade83ae54d08397a294`, C3-History
+`a478f7791cbb263c22f2c18a2152eea979c932e2` and R1
+`1be4986dbce0e31da916e4e0fa7622e7e8c1388a`. The author reports the initial
+independent **PASS WITH MINOR FINDINGS** and subsequent **UX2-C-R1 REVIEW PASS**.
+UX2C-REV-01 is corrected and closed through R1: rejected-attachment recovery
+controls are restored without implicit omission or consent changes. These are
+author-supplied independent verdicts, not new review executions here.
+
+Retain original evidence: 1,318 combined PASS and 31 Windows-native PASS;
+R1: 28 offscreen PASS and 11 native PASS, exit 0, private QSettings unchanged.
+Counts overlap and are not summed. The author confirms independent verification
+of R1's 427-file SHA-256 manifest, digest
+`892e647553ba67369602fd8cb465e97ed9b27034f264a613350e6dd611ad517b`.
+Older campaign evidence lacks an equivalent pre/post manifest; this is not
+retrospectively repaired. Earlier failed/interrupted runs and their original
+verdicts remain intact. Manual compaction remains exclusively in RAM, with no
+durable persistence. Historical performance, downgrade, provenance-availability
+and qualification limits retain the dispositions in the
+[UX2-C report](validation/ux2_c_multiconversation_semantic_history.md).
+
+This successor changes only this roadmap and the report, leaving reviewed
+production/tests byte-identical to R1. Documentary validation covers exact diff,
+lifecycle, whitespace, Git integrity and clean ancestry/index/tree; no suites
+are replayed. The author authorizes normal direct fast-forward push of this
+single acceptance commit to `codex/l6-ux2-c-rdx5` and main, preferably atomically,
+only after fetch confirms origin/main remains exactly
+`234cde8892f22514900e8e508ed0cbc9d7f370e2`. Administrative PR bypass is authorized;
+force push, rebase, squash and protection changes are not. Unexpected remote
+divergence stops publication. Fetch afterward to verify both remote references,
+then fast-forward local main, preserving earlier branches and commits. Actual
+publication is pending verification; the post-push receipt supplies the definitive
+published SHA without a self-referential hash in this commit.
+
+UX2-A and UX2-B are **AUTHOR APPROVED / PUBLISHED**. UX2-C is **AUTHOR APPROVED**,
+publication pending verification. **L6-UX2 global: PENDING AUTHOR SMOKE / NOT YET
+APPROVED.** UX2-D is a proposed supervised automatic-compaction increment,
+**NOT YET AUTHORIZED**. UX3, L7 and Book Phase 10 are not authorized.
+**C3 / RDX3-RESULT-PROVENANCE-01 remains OPEN / UNIMPLEMENTED / NOT WAIVED.**
+This dated decision supersedes only UX2-C/R1 pending acceptance/publication gates;
+it does not waive retained findings or authorize another increment.
+**STOP after verified publication and local main synchronization.**

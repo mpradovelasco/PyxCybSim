@@ -15864,3 +15864,51 @@ PROJECT-lock availability limitation. **L6-UX2 global acceptance is still pendin
 authorized. This dated acceptance supersedes only the UX2-B/R1 pending gates;
 earlier FAILs and closeouts remain historical evidence. **STOP after verified
 publication and local main synchronization.**
+
+### 37.13 UX2-C / RDX-5 — local implementation closeout, 2026-10-31
+
+**UX2-C / RDX-5 — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING.**
+The author's subsequent bounded product campaign authorizes C1/C2/C3-History
+and separate local commits on `codex/l6-ux2-c-rdx5` from published main
+`234cde8892f22514900e8e508ed0cbc9d7f370e2`. It supersedes earlier RDX-5
+not-authorized markers for this campaign only; publication is not authorized.
+
+One existing Assistant coordinator/view now supports up to eight RAM conversations
+with independent drafts, explicit context, Sources/attachments, Scientific Memory,
+results and ConversationWrites. New/Switch/Open preserve other unsaved sessions;
+Close warns about unsaved local work. The 32-MiB retained-data admission guard
+never evicts originals. Pending work/preparation/consent requires explicit finish
+or Cancel before switching; late deliveries check identity and cannot cross
+sessions. Consent/preparation is never restored by navigation.
+
+StateStore retains History's default-off policy, ownership, quotas, retention and
+CAS. Bounded metadata inventory lists/searches title/date inside the selected
+association (at most 100 inspected files, 60 per page); Open validates complete
+records without sending. Rename detects changed physical/logical revisions and
+preserves turns/provenance. Exact scoped deletion uses the existing confirmation.
+H-REV-F1 deep-corrupt-record isolation is corrected. R3-REV-P1 inventory cost is
+reduced and cancellation checked between files; historical universal latency/RSS
+objectives are not declared closed. Legacy downgrade limitations remain.
+
+C3-History delivers explicit original-message/range selection plus local extracts
+and user-authored synthesis, with immutable references/revisions/hashes, omissions,
+review and fidelity disclosures. Originals remain unchanged. Derived records are
+RAM-only schema v1, separately selected and checked against their actual live or
+durable originals before the shared context/MessagePlan/Preview/authorization/Send
+path. They never become automatic Memory or future-question context. No summary
+provider operation, new store, state migration or durable compaction is added.
+C2-B2/B3 remain deferred. **C3 / RDX3-RESULT-PROVENANCE-01 remains OPEN /
+UNIMPLEMENTED / NOT WAIVED**, separately owned scientific producer work.
+
+Evidence: 1,318-PASS broad LLM/GUI regression; 445-PASS impacted-interface repeat
+after a visually detected header correction; final 170-PASS shared focal gate.
+Native Windows: 31 PASS plus separately overlapping 2-PASS History geometry and
+6-PASS final compaction review-receipt checks. All exit 0 with private settings
+and QSettings/HKCU unchanged. Counts overlap; earlier failed/interrupted runs,
+visual evidence limits, exact commands/logs and retained findings are preserved in
+[the UX2-C validation report](validation/ux2_c_multiconversation_semantic_history.md).
+Ruff, provenance, lifecycle, whitespace and Git integrity complete local closure.
+C1 is `074e783`, C2 `1ae02d6`; C3-History is the final local successor identified
+by the delivery receipt. One independent closeout review remains pending. Global
+L6-UX2 author smoke/acceptance, publication, UX3/L7 and Book Phase 10 are not
+conferred. **STOP after final local commit and report; no publication or promotion.**

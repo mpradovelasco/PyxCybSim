@@ -987,9 +987,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.ui.update_memory_presentation()
             self.refresh()
 
+    from .assistant_history import ManualHistory
     from .assistant_sessions import ConversationSessions
 
-    class ExecutionWidget(ConversationSessions, QWidget):
+    class ExecutionWidget(ManualHistory, ConversationSessions, QWidget):
         def __init__(self):
             super().__init__()
             self.setObjectName("llm_execution")
@@ -1007,6 +1008,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._history_saving_at_preview = False
             self._attachments = ()
             self._history_selection = ()
+            from ..viewmodels.llm_assist import SessionHistoryOwner
+            self._session_history_owner = SessionHistoryOwner()
+            self._compactions, self._compaction_selection = (), ()
+            self._history_original_factory = OriginalSpanEdit
             self.conversation = Conversation.new(project_root)
             self._sessions = {self.conversation.conversation_id: None}
             self._memory_owner = ScientificMemoryOwner(memory.MemorySession(uuid4().hex,
@@ -1044,6 +1049,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.session_selector = QComboBox()
             self.session_selector.setAccessibleName("Active conversation in memory")
             self.session_selector.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            self.session_selector.setMinimumWidth(80)
             self.session_selector.activated.connect(self.switch_session)
             self.close_session_button = QPushButton("Close conversation…")
             self.close_session_button.clicked.connect(self.close_session)
@@ -1594,7 +1600,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.clear_button.clicked.connect(self.clear_session)
             self.send_button.setText("Authorize reviewed stage")
             header.insertWidget(2, self.clear_button)
-            header.insertWidget(2, self.session_selector, 1)
+            header.removeWidget(self.project_label)
+            self.project_label.hide()
+            header.insertWidget(1, self.session_selector, 1)
             # Closing is an explicit menu action; no additional permanent row.
             self.close_session_button.hide()
             context_menu.insertAction(context_menu.actions()[0],
@@ -1725,6 +1733,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.session_selector.setEnabled(not busy)
             self.close_session_button.setEnabled(not busy)
             self.session_selector.setToolTip("Finish or Cancel the pending operation before switching." if busy else
+                f"Project: {self.conversation.project or 'No project'}\n"
                 "Up to 8 conversations / 32 MiB retained session data. Unsaved conversations last until closed or the Assistant exits.")
             self.refresh_session_selector()
             self.compact_review.setVisible(self.prepared is not None and self._job is None)
@@ -1850,7 +1859,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 return False
             unsaved = bool(self.conversation.turns and self._history_writes.committed != self.conversation)
             draft = bool(self.question.toPlainText() or self._recoverable_draft)
-            if not unsaved and not draft:
+            local = bool(self.context.toPlainText() or self.target.text() or self.sources.toPlainText()
+                or self._attachments or self._compactions or self._history_selection or self._compaction_selection
+                or self._memory_owner.snapshot()[0].heads
+                or (hasattr(self, "sources_page") and (self.sources_page.observations or self.sources_page.selections())))
+            if not unsaved and not draft and not local:
                 return True
             buttons = QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel
             if unsaved and self.history_can_save():
@@ -1860,7 +1873,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             confirmation.setTextFormat(Qt.TextFormat.PlainText)
             confirmation.setText("Close and discard this conversation's unsaved content and/or draft? "
                 "Other active conversations remain in memory. Cancel keeps everything. "
-                "Save, when available, saves conversation turns only and returns without discarding your draft.")
+                "Save, when available, saves conversation turns only and returns without discarding your draft. "
+                "RAM compactions, Memory and selected local context are not saved by that action.")
             confirmation.setStandardButtons(buttons)
             confirmation.button(QMessageBox.StandardButton.Discard).setText("Continue without saving")
             confirmation.setDefaultButton(QMessageBox.StandardButton.Cancel)
@@ -1881,6 +1895,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             lines = [f"Files: {len(self._attachments)} · pasted text: {len(self.context.toPlainText())} characters",
                      "Automatic previous messages: " + ("enabled; bounded during preparation" if self.include_previous_action.isChecked() else "excluded for one request"),
                      f"Previous messages explicitly selected: {len(self._history_selection)}",
+                     f"Derived History selected for one question: {len(self._compaction_selection)} (RAM records: {len(self._compactions)})",
                      f"Explicit RAG evidence files: {len(self.sources.toPlainText().splitlines()) if self.rag.isChecked() else 0}"]
             self.context_summary.setText("\n".join(lines))
 
@@ -2066,6 +2081,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._history_selection = ()
             self._attachments = ()
             self._bound_selection = None
+            self._compactions, self._compaction_selection = (), ()
             self.context.clear()
             self.target.clear()
             self.sources.clear()
@@ -2353,6 +2369,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "mandatory_prompt_and_output_exceed_model_budget": "The complete selected sources and output allowance exceed a route's budget. Choose a smaller explicit selection or output ceiling; nothing was truncated or sent.",
                 "auto_output_below_floor": "Too little capacity remains for Auto output. Review the input selection and each route's declared window; nothing was sent.",
                 "canonical_serialized_request_limit": "The complete serialized request exceeds the 1 MiB allocation guard. Reduce the explicit selection; nothing was split or sent.",
+                "compaction_original_unavailable": "An original for this derived History is unavailable or its RAM conversation was closed. Inspect or recreate the compaction; nothing was sent.",
+                "compaction_original_stale": "An original for this derived History changed. Review the current originals and create a new compaction; nothing was sent.",
+                "compaction_user_review_required": "Review the exact derived History content and omissions before selecting it. Send consent is separate.",
                 "complete_prompt_exceeds_input_budget": "The complete composed input exceeds the 160,000-character application limit, including instructions and escaped metadata. Choose a smaller explicit excerpt; nothing was sent.",
                 "capacity_declaration_route_mismatch": "A session capacity declaration belongs to a previous model or destination. Review or remove it in Advanced settings, then Send again; nothing was sent.",
                 "selected_artifact_exceeds_context_budget": "The selected source exceeds the selected file limit. Choose Full files or an explicit excerpt; nothing was sent.",
@@ -2426,6 +2445,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.invalidate()
             self.session.cancel_render()
             self._history_selection = ()
+            self._compaction_selection = ()
             self.update_context_status()
             self.refresh_privacy_display()
             self.status.setText("Cancelled. Late results discarded; a new preview is required.")
@@ -2438,6 +2458,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.adapter = WorkbenchAssistance(factory(None if scope is None else Path(scope)))
                 self._scope = scope
             self.adapter.memory_owner = self._memory_owner
+            self.adapter.history_owner = self._session_history_owner
             return self.adapter
 
         def memory_origins(self):
@@ -2654,7 +2675,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._attachments, self._history_selection,
                 None if self.effort.currentIndex() == 0 else self.effort.currentText(),
                 self.budget_policy(), self.selected_model_id(), self.conversation,
-                self.include_previous_action.isChecked(), self.memory_request(), *self.source_inputs())
+                self.include_previous_action.isChecked(), self.memory_request(), *self.source_inputs(),
+                self._compaction_selection)
 
         def source_inputs(self):
             from core.llm.assistance import AssistanceError
@@ -3062,6 +3084,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 else:
                     self.previous = self.stage_outcome = None
                     self._history_selection = ()
+                    self._compaction_selection = ()
                     self.reset_conversation_context()
                     self.update_context_status()
                     self.status.setText(("Delivery failed; shared result remains in Audit" if delivery_failed else status.value)
@@ -3275,6 +3298,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._history_selection = ()
             self._attachments = ()
             self._history_writes = ConversationWrites()
+            self._compactions, self._compaction_selection = (), ()
             self._history_records = ()
             self._history_page = 0
             self._history_loaded = False
@@ -3639,6 +3663,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             box.addLayout(pagination)
             for name, label, action in (("history_refresh", "Refresh saved conversations", self.refresh_history),
                     ("history_open", "Open selected saved conversation", self.open_conversation),
+                    ("history_choose", "Select original messages or excerpts…", self.choose_history_context),
+                    ("history_compact", "Create manual compaction from selected spans…", self.create_manual_compaction),
+                    ("history_review_compaction", "Review / select / delete RAM compaction…", self.review_manual_compaction),
                     ("history_rename", "Rename selected saved conversation…", self.rename_history),
                     ("history_delete_selected", "Delete selected saved conversation…", lambda: self.delete_conversation(selected=True))):
                 button = QPushButton(label)
@@ -3855,10 +3882,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if not 0 <= start < end <= len(turn.text) or end - start > 12000:
                     raise ValueError
                 committed = self._history_writes.committed
-                record = committed if committed is not None else self.conversation
-                if turn not in record.turns:
-                    raise ValueError("visible turn not committed; save or restore explicitly")
-                selection = HistorySelection(record, turn.turn_id, start, end, committed is not None)
+                record = self.conversation
+                selection = HistorySelection(record, turn.turn_id, start, end, committed == record)
                 self.invalidate()
                 self._history_selection = tuple(dict.fromkeys((*self._history_selection, selection)))
                 self.update_context_status()
@@ -3866,10 +3891,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.status.setText("Select a valid history excerpt of at most 12000 characters.")
 
         def clear_history_context(self):
-            if not self.local_action_allowed():
+            if self._job is not None or self._active_inputs is not None:
+                self.status.setText("Finish or Cancel the active operation before changing History selection.")
                 return
             self.invalidate()
             self._history_selection = ()
+            self._compaction_selection = ()
             self.update_context_status()
 
         def manage_profiles(self):

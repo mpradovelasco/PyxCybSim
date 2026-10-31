@@ -12,6 +12,7 @@ from types import MappingProxyType
 from typing import Any
 
 from core.llm import scientific_memory as memory
+from core.llm.compaction import Compaction
 from core.llm.context import ModelBudget
 from core.llm.contracts import ArtifactOwnership, BudgetPolicy, Intent, Mode
 from core.llm.rag import EmbeddingRecipe, SourceSelection
@@ -225,6 +226,21 @@ class HistorySelection:
     persisted: bool = False
 
 
+class SessionHistoryOwner:
+    """Thread-safe references to live RAM sessions; no copies or durable store."""
+    def __init__(self):
+        self._lock = Lock()
+        self._records = {}
+
+    def publish(self, records):
+        with self._lock:
+            self._records = {(r.project, r.conversation_id): r for r in records}
+
+    def resolve(self, project, conversation_id):
+        with self._lock:
+            return self._records.get((project, conversation_id))
+
+
 class LlmAssistMode(StrEnum):
     """Supported assistance intents."""
 
@@ -266,6 +282,7 @@ class LlmQuestionInput:
     source_discovery: SourceDiscovery | None = None
     source_observations: tuple[SourceObservation, ...] = ()
     source_selections: tuple[SourceContextSelection, ...] = ()
+    compactions: tuple[Compaction, ...] = ()
 
 
 class LlmProviderPlanStatus(StrEnum):

@@ -4,6 +4,7 @@ Snapshots contain data only. Preparation, consent, workers and Qt documents are
 never retained across a switch. Scientific Memory keeps its own session owner.
 """
 from dataclasses import fields, is_dataclass
+from pathlib import Path
 from sys import getsizeof
 
 MAX_SESSIONS = 8
@@ -15,6 +16,7 @@ PRIVATE_FIELDS = (
     "_history_error_operation", "_memory_owner", "_memory_required",
     "_memory_excluded", "_memory_optional", "_bound_selection", "_last_context_view",
     "_capacity_declarations",
+    "_compactions", "_compaction_selection",
 )
 TEXT_CONTROLS = ("question", "context", "custom", "sources", "result")
 LINE_CONTROLS = ("target", "windows", "document_prefix", "query_prefix", "document_task", "query_task")
@@ -52,7 +54,7 @@ class ConversationSessions:
         return dict(private={key: getattr(self, key) for key in PRIVATE_FIELDS},
             text={key: getattr(self, key).toPlainText() for key in TEXT_CONTROLS},
             line={key: getattr(self, key).text() for key in LINE_CONTROLS},
-            combo={key: getattr(self, key).currentIndex() for key in COMBO_CONTROLS},
+            combo={key: getattr(self, key).currentText() for key in COMBO_CONTROLS},
             flags={key: getattr(self, key).isChecked() for key in ("rag", "user_owned", "include_previous_action")},
             output=self.output.value(), dimension=self.dimension.value(), model=self.selected_model_id(),
             sources=self.sources_page.session_snapshot() if hasattr(self, "sources_page") else None,
@@ -76,12 +78,14 @@ class ConversationSessions:
         self._sessions = {k: v for k, v in self._sessions.items()
                           if v is not None or k == self.conversation.conversation_id}
         self._sessions.setdefault(self.conversation.conversation_id, None)
+        self._session_history_owner.publish((self.conversation, *(v["private"]["conversation"]
+            for v in self._sessions.values() if v)))
         with QSignalBlocker(self.session_selector):
             self.session_selector.clear()
-            for key, snapshot in self._sessions.items():
+            for ordinal, (key, snapshot) in enumerate(self._sessions.items(), 1):
                 record = self.conversation if key == self.conversation.conversation_id else snapshot["private"]["conversation"]
                 writes = self._history_writes if key == self.conversation.conversation_id else snapshot["private"]["_history_writes"]
-                label = record.title + (" · unsaved" if writes.committed != record else " · saved")
+                label = f"{ordinal}. {record.title}" + (" · unsaved" if writes.committed != record else " · saved")
                 self.session_selector.addItem(label, key)
                 self.session_selector.setItemData(self.session_selector.count() - 1, record.project or "No project", 3)
             self.session_selector.setCurrentIndex(self.session_selector.findData(self.conversation.conversation_id))
@@ -111,13 +115,15 @@ class ConversationSessions:
         with QSignalBlocker(self.project):
             self.project.setText(record.project or "")
         self.project_edit.setText(record.project or "")
-        self.project_label.setText(record.project or "No project")
+        self.project_label.setText(Path(record.project).name if record.project else "No project")
         for name, value in snapshot["private"].items():
             setattr(self, name, value)
-        for category, setter in (("text", "setPlainText"), ("line", "setText"), ("combo", "setCurrentIndex"), ("flags", "setChecked")):
+        for category, setter in (("text", "setPlainText"), ("line", "setText"), ("combo", "setCurrentText"), ("flags", "setChecked")):
             for name, value in snapshot[category].items():
                 control = getattr(self, name)
                 with QSignalBlocker(control):
+                    if category == "combo" and control.findText(value) < 0:
+                        control.addItem(value)  # Missing configuration remains explicit, never another index's route.
                     getattr(control, setter)(value)
         self.output.setValue(snapshot["output"])
         self.dimension.setValue(snapshot["dimension"])

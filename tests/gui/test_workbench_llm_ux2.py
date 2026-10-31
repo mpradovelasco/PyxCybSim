@@ -184,12 +184,16 @@ def test_r2_rag_keeps_frozen_request_while_composer_is_new_draft(qt, tmp_path, r
     panel = widget(adapter)
     ui = panel.execution
     try:
+        historical = selection(adapter)
+        ui.conversation = historical.conversation
+        ui.refresh_session_selector()
+        ui.clear_session()  # The selected unsaved original now has a real live owner.
         ui.question.setPlainText("Original RAG question")
         ui.rag.setChecked(True)
         ui.sources.setPlainText(str(path))
         ui.dimension.setValue(2)
         ui.windows.setText('{"fixture": 64000}')
-        ui._history_selection = (selection(adapter),)
+        ui._history_selection = (historical,)
         for stage in range(3):
             ui.chat_send()
             until(qt, lambda: not ui.property("execution_active"))
@@ -340,7 +344,8 @@ def test_r1_cancel_delete_then_late_worker_cannot_recreate(qt, tmp_path, monkeyp
         until(qt, entered.is_set)
         ui.cancel()
         ui.delete_conversation()
-        until(qt, lambda: ui.conversation.conversation_id != identity and not ui.property("execution_active"))
+        until(qt, lambda: not ui.property("execution_active"))
+        assert ui.conversation.conversation_id == identity  # Disk deletion preserves the active RAM session.
         assert not state._history_path(adapter.project, identity).exists()
         fresh = ui.conversation
         release.set()

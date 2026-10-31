@@ -57,3 +57,29 @@ def test_search_rename_conflict_open_and_exact_delete(qt, tmp_path, monkeypatch)
         assert not calls
     finally:
         panel.close()
+
+
+def test_native_capable_history_actions_fit_and_remain_reachable(qt, tmp_path, monkeypatch):
+    from test_workbench_llm_ux1 import workbench
+    window, _, calls = workbench(tmp_path, monkeypatch)
+    window.show()
+    window._toggle_assistant(True)
+    dock = window._assistant_dock
+    dock.setFloating(True)
+    dock.resize(480, 740)
+    ui = window._llm_assist_panel.execution
+    try:
+        ui.navigate(4)
+        until(qt, lambda: ui._job is None)
+        qt.processEvents()
+        page = ui.tabs.currentWidget()
+        for button in (ui.history_open, ui.history_choose, ui.history_compact, ui.history_review_compaction,
+                       ui.history_rename, ui.history_delete_selected):
+            assert button.visibleRegion().boundingRect().height() > 0, button.text()
+            assert page.rect().contains(button.mapTo(page, button.rect().center())), button.text()
+        capture = tmp_path / f"rdx5-history-{qt.platformName()}.png"
+        assert ui.grab().save(str(capture))
+        print(f"RDX5_HISTORY_CAPTURE={capture}")
+        assert not calls
+    finally:
+        window.close()

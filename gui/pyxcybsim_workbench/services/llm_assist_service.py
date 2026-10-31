@@ -727,6 +727,10 @@ class WorkbenchAssistance:
                 current = self.service.state.read_conversation(record.project, record.conversation_id)
                 if current.revision != record.revision:
                     raise AssistanceError("selected_history_changed_or_deleted")
+            elif getattr(self, "history_owner", None) is not None:
+                current = self.history_owner.resolve(record.project, record.conversation_id)
+                if current is None or current.turns[:len(record.turns)] != record.turns:
+                    raise AssistanceError("selected_history_changed_or_deleted")
             turn = next((t for t in record.turns if t.turn_id == selection.turn_id), None)
             if turn is None or not 0 <= selection.start < selection.end <= len(turn.text):
                 raise AssistanceError("invalid_history_selection")
@@ -759,7 +763,22 @@ class WorkbenchAssistance:
                 item.start != 0 or item.end != item.total_chars))
         sources = self.sources_context(inputs)
         self._check_source_channel_overlap(inputs)
-        return (*result, *sources)
+        from core.llm import compaction
+        try:
+            derived = []
+            for record in inputs.compactions:
+                if record.project != (None if self.project is None else str(self.project)):
+                    raise AssistanceError("history_scope_mismatch")
+                derived.append(compaction.supplied(record, self.resolve_history_reference))
+        except compaction.CompactionError as exc:
+            raise AssistanceError(str(exc)) from None
+        return (*result, *sources, *derived)
+
+    def resolve_history_reference(self, ref):
+        if ref.persisted:
+            return self.service.state.read_conversation(ref.project, ref.conversation_id)
+        owner = getattr(self, "history_owner", None)
+        return None if owner is None else owner.resolve(ref.project, ref.conversation_id)
 
     def _check_source_channel_overlap(self, inputs):
         """Compare existing file identities/extents across explicit channels.
@@ -1059,7 +1078,8 @@ class WorkbenchAssistance:
             outcome = executor.execute(prepared.shared if prepared.workflow is None else prepared.workflow,
                 authorization, cancellation=cancellation,
                 consistency_check=(None if not (prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
-                                               or prepared.inputs.memory is not None or prepared.inputs.source_selections) else
+                                               or prepared.inputs.memory is not None or prepared.inputs.source_selections
+                                               or prepared.inputs.compactions) else
                                    lambda: self.ensure_source_current(prepared)))
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
                 # Preserve L1's sanitized terminal failure instead of masking it

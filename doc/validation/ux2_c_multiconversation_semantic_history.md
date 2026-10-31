@@ -1,7 +1,7 @@
 # UX2-C / RDX-5 — Multi-conversation and semantic History
 
-Status: implementation campaign in progress; independent review and global
-L6-UX2 author acceptance remain pending. Publication is not authorized.
+**UX2-C / RDX-5 — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING.**
+Global L6-UX2 author acceptance/smoke remain pending. Publication is not authorized.
 
 ## Authority and scope
 
@@ -50,7 +50,7 @@ Preparation/authorization and render jobs are never restored after switching.
 ## Storage decision
 
 History remains optional/default-off and continues to use StateStore and CAS.
-Compaction will be RAM-only in this campaign: no schema extension, migration,
+Compaction is RAM-only in this campaign: no schema extension, migration,
 derived durable export/import, retention change or second store. A future durable
 compaction feature requires its own explicit Save and lifecycle implementation.
 C2-B2/B3 remain deferred; C3 scientific producer provenance remains **OPEN /
@@ -115,3 +115,245 @@ History + semantic GUI including the 100-record inventory/cancellation case:
 exit 0, `pytest_sandbox_tests_test_llm_history.py_tests_gui_test_workbench_llm_semantic_history.py_144134.log`.
 Both preserve QSettings. An initial wrapper argument error (`--pytest-args`)
 ran no tests; corrected to the documented trailing `-- -k ...` form.
+
+The 100-record case used 15,516,700 physical bytes, below the unchanged total
+quota, and measured 0.8542 s for metadata inventory. Cancellation stopped after
+three inspected files. The complete History/semantic module repeat was 62 PASS;
+Ruff passed with `ux2c_c2_ruff_144221.log`, exit 0. This synthetic measurement
+does not reproduce every aspect of the historical native maximum-residency case.
+C1 commit: `074e783`; C2 commit: `1ae02d6`.
+
+## Selection and compaction contract (C3-History)
+
+`HistorySelection` is reused for exact original ranges. The new local selector
+shows eligible completed exchanges, bounded 4,000-character original pages and
+whole-message/highlighted-span actions. Existing UTF-16/code-point mapping and
+visible CR/BOM markers preserve exact Unicode and newline ranges. Selection
+is scoped to the active association; it can come from another live RAM session
+or the explicitly selected saved row. Complete records are read and validated
+for saved selections. Row browsing never selects content implicitly.
+
+`core.llm.compaction` has pure `create`, `review`, `ensure_current`,
+`rendered_text` and `supplied` functions. Its immutable RAM schema v1 records an
+identity, method, creation/review timestamps, scope, original conversation/turn
+IDs, conversation revisions, request IDs/roles/ordinals, complete turn and excerpt
+hashes, exact ranges/excerpts, known original sizes, omissions and derived text.
+No original/model/run metadata is fabricated. Original order is preserved inside
+each conversation; multiple conversations have deterministic ID ordering, without
+claiming a global dialogue chronology. Maximum 16 excerpts / 12,000 selected or
+derived characters and 16 retained records per session, within the session
+admission guard. The complete rendered provenance counts against RDX-2 too;
+an over-budget item is rejected whole, never silently truncated.
+
+Extractive text must match its exact referenced extracts. Free synthesis is
+expressly user-authored, not a quotation or verified scientific fact. The review
+checkbox is reset whenever method or synthesis changes. The exact proposed
+context includes method, source references, omissions, review and fidelity limits;
+the retained record is byte-identical to that reviewed representation. Review
+does not grant Send permission. Creating a record does not select it for context.
+Compactions from other active sessions are discoverable only inside the same
+association and require deliberate review/selection.
+
+`SessionHistoryOwner` is a thread-safe pointer map to existing live Conversation
+objects, not a second transcript/history or persistent store. Compaction references
+resolve through it for RAM originals or through StateStore for durable originals.
+Every selection/preparation/dispatch/cache consistency boundary rechecks full
+original revision and referenced content. Appending, renaming, deleting/expiring
+or closing a RAM original makes its derivation stale/unavailable; no silent
+rebase or fallback to the retained excerpt is allowed. Stale derived content
+remains inspectable/deletable, with reuse blocked.
+
+`LlmQuestionInput.compactions` is additive. Workbench explicit context lowers
+selected records to `SuppliedContext(role="untrusted_history")`, then follows
+the existing context budget, immutable MessagePlan, exact Preview, authorization
+and Send pipeline. The shared assistance/client/provider implementation is
+unchanged. Selection changes expire consent; compaction selection is cleared
+after a terminal operation or Cancel. Subsequent questions require their own
+preparation/authorization. No provider is used to create/review a compact record.
+
+State versions remain unchanged: existing USER settings v2/v3 and logical
+Conversation v1 / physical History v1/v2 retain their supported read/write and
+explicit migration contracts. Compaction schema v1 has **no durable codec, Save,
+settings export/import or migration**. Its context JSON is a request representation,
+not a new persistence format. Saving a Conversation does not save RAM compactions;
+normal permitted History can retain request provenance hashes/locators and the
+provider's answer, as before. Original retention/deletion policies remain in force.
+
+C3 initial focal run: 17 PASS / 1 FAIL / exit 1 (`144739.log`), solely an
+incorrect expected diagnostic name for the shared explicit-context budget; fixed
+to the existing contract. Next run: 18 PASS / exit 0 (`144827.log`). Extended
+theme checks found 23 PASS / 2 FAIL (`145014.log`), reproducing wrong native
+checkbox label colors. The checkbox now uses effective editor theme palette
+groups, without hardcoded colors. Extended repeat: 25 PASS / exit 0
+(`pytest_sandbox_tests_test_llm_compaction.py_tests_gui_test_workbench_llm_compaction.py_tests_gui_test_workbenc_145115.log`),
+QSettings unchanged. Initial `.pytest_cache` permission warnings are environment
+symptoms; subsequent runs use a private cache under the dated agent-run directory.
+
+## Integration evidence and preserved contracts
+
+Combined attempt `pytest_sandbox_tests_test_llm_history.py_tests_test_llm_history_codec.py_tests_test_llm_context.py_tests_test__145216.log`:
+1,313 PASS / 4 FAIL / 2 deselected / exit 1. Two RAG fixtures supplied an unowned
+synthetic unsaved History record, now modeled as a real retained live session.
+Two deletion fixtures expected an implicit replacement of the active conversation;
+they now verify its retention and all original no-recreation/CAS assertions.
+No production bypass of origin checks or receipt CAS was added. The 300-second
+watchdog reported PROGRESSING with recent log growth. Complete affected UX2,
+sessions and compaction GUI repeat: 77 PASS / exit 0,
+`pytest_sandbox_tests_gui_test_workbench_llm_ux2.py_tests_gui_test_workbench_llm_sessions.py_tests_gui_test_wor_145911.log`.
+
+Native Windows (`PYXCYBSIM_S3_QT_PLATFORM=windows`), new sessions/compaction,
+semantic History and complete profile editor: 30 PASS / exit 0,
+`pytest_sandbox_tests_gui_test_workbench_llm_sessions.py_tests_gui_test_workbench_llm_compaction.py_tests_gui_t_150042.log`,
+private QSettings unchanged. This is synthetic automated native evidence, not
+author smoke. Direct inspection of its unmodified Light/Dark PNGs exposed a
+zero-width session selector: restoring the project used a full path in the
+header and the old project label competed with the new selector. The original
+30-PASS result is therefore **partial**, not sufficient visual acceptance.
+The corrected layout and stronger visible-region check are qualified below.
+
+Sources S0–S4, scientific producer/declaration authority, RDX-1 transcript limits,
+RDX-2 budget/Memory semantics, UX2-A/B profiles and credentials, effective
+permissions, request-bound consent, route/fallback identities, cache freshness,
+revocation, cancellation, late-delivery and Audit contracts are preserved.
+Numerical/model/spec/parser/dataset/export/metrics/external-runtime code is
+unchanged. No new package, checkout, environment, database, cloud sync, provider
+summary operation, automatic cross-conversation Memory, UX3/L7 or Book Phase 10.
+
+### Retained limitations and historical dispositions
+
+- H-REV-F1: corrected reproducible normalized-read isolation; malformed metadata
+  that passes the shallow inventory can still fail complete validation at Open.
+- R3-REV-P1: bounded metadata inventory/per-file cancellation implemented and
+  measured; historical universal latency/RSS thresholds are not asserted closed.
+- Physical History v2 downgrade and safe merged-prefix provenance rejection:
+  unchanged compatibility/availability limits, not waived or reconstructed.
+- External rename/update/delete or retained-source changes: detected through
+  storage/logical CAS and full revision checks; user must refresh/reselect/rebuild.
+- Existing retention, quotas and owned temporary-residue deletion: unchanged,
+  covered by History/codec regression. No derived durable residue exists.
+- RAM admission is a retained-data estimate, not a process RSS ceiling. Existing
+  active work can exceed admission; it remains recoverable and cannot be silently
+  evicted. Close can release a session even while admission is exceeded.
+- C2-B2 LLM proposals / C2-B3 durable Scientific Memory: deferred. Compaction
+  persistence is not implemented. Its UI explicitly says RAM-only.
+- P0-REV-01 and other accepted Qt/performance/provider/RAG residuals retain prior
+  dispositions. A successful scoped native run does not establish universal
+  Windows/DPR/provider stability or global UX2 acceptance.
+- **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.** This
+  campaign's C3-History is a different workstream.
+
+### Later global L6-UX2 author smoke (not performed here)
+
+1. In a private synthetic configuration, make three unsaved conversations with
+   different drafts. Switch by keyboard and mouse; verify messages, Sources,
+   attachments, Memory, errors and active identity in Light/Dark and dock/float.
+2. Start a fake operation. Check that switching is blocked; Cancel explicitly,
+   switch and verify no late answer or reused consent. Close one unsaved session:
+   Cancel must preserve it; deliberate Close must preserve the others.
+3. Keep History off initially. Enable only through its deliberate policy action,
+   save, search title/date in the stated project, select a row and separately Open.
+   Rename, simulate an external edit, refresh, and confirm exact scoped deletion.
+4. Select exact completed turns and a Unicode/CRLF excerpt. Review omissions.
+   Create extracts and a user synthesis, edit/review, then deliberately select
+   the derivation. Inspect exact Preview and authorize only that fake request.
+5. Change/delete/close an original. Inspect stale derived content and blocked reuse.
+   Check a following question needs new consent and no silent compaction inclusion.
+6. Verify private settings, no real provider/credential use and author usability
+   observations. Independent review and global UX2 acceptance are separate gates.
+
+## Final validation and closeout
+
+All logs below are retained as operational evidence under
+`notes/agent-runs/2026-10-31/`; they are not tracked source artifacts. Counts
+overlap and must not be summed. No provider or external scientific runtime was
+qualified. All corresponding wrappers completed with exit 0; QSettings/HKCU
+guards report UNCHANGED.
+
+| Saved-file evidence | Result | Exact log filename |
+|---|---|---|
+| Combined 32-module LLM/GUI regression | 1,318 PASS, 2 deselected | `pytest_sandbox_tests_test_llm_history.py_tests_test_llm_history_codec.py_tests_test_llm_context.py_tests_test__150015.log` |
+| Combined impacted interfaces after header correction | 445 PASS, 2 deselected | `pytest_sandbox_tests_test_llm_history.py_tests_test_llm_compaction.py_tests_test_llm_context.py_tests_test_llm_150714.log` |
+| Final review-receipt/content + shared context/assistance + new GUI modules | 170 PASS | `pytest_sandbox_tests_test_llm_compaction.py_tests_test_llm_context.py_tests_test_llm_assistance.py_tests_gui_t_151151.log` |
+| Final Windows native sessions, derived History, semantic management and profiles | 31 PASS | `pytest_sandbox_tests_gui_test_workbench_llm_sessions.py_tests_gui_test_workbench_llm_compaction.py_tests_gui_t_150729.log` |
+| Additional native History geometry/reachability and management | 2 PASS | `pytest_sandbox_tests_gui_test_workbench_llm_semantic_history.py_150847.log` |
+| Native repetition after binding review time to the actual checkbox action | 6 PASS | `pytest_sandbox_tests_gui_test_workbench_llm_compaction.py_151204.log` |
+
+The last review-receipt adjustment changes only local review handling and its
+test: an unreviewed candidate has no review timestamp; the checkbox action
+finalizes that timestamp and refreshes the exact displayed representation before
+Keep. The retained record and sent payload remain exactly that reviewed value.
+Production has not changed after the 170-PASS/6-PASS final evidence.
+
+The two deselected cases are the inherited repetitive storage-dialog native
+residency cases; their original complete C1 module passed except the separately
+corrected old New-discard test. This campaign does not claim full sandbox
+qualification, universal performance or the author's global native acceptance.
+No real credentials, provider calls, real Modelica/FMU/R/PKNCA or kernel execution
+were required. No scientific acceptance is inferred.
+
+The corrected header replaces the old project caption with the active numbered
+session selector, with a minimum useful width and a full project tooltip. Native
+assertions now verify its actual visible region, not just `isVisible()`. Original
+native Light/Dark PNGs were inspected directly. The History capture also verifies
+all action centers remain inside the page. Captures remain unmodified under each
+log's private pytest temporary directory. No AI-generated GUI evidence exists.
+
+Reproduction of the final shared focal gate (from the repository root):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_compaction.py tests/test_llm_context.py tests/test_llm_assistance.py tests/gui/test_workbench_llm_sessions.py tests/gui/test_workbench_llm_compaction.py tests/gui/test_workbench_llm_semantic_history.py --timeout 180 --maxfail 1 -- -o cache_dir=notes/agent-runs/2026-10-31/ux2c-receipt-final-cache
+```
+
+Native reproduction uses the same wrapper, private cache/settings fixtures and
+`$env:PYXCYBSIM_S3_QT_PLATFORM='windows'` with these paths: sessions, compaction,
+semantic_history and profile_editor under `tests/gui/test_workbench_llm_*.py`.
+The complete exact commands, path lists and environment identity are in the
+named logs, including the 900-second broad run and 600-second impacted run.
+
+Ruff was run through `tools/agent/run_monitored.py --label ux2c_final_ruff
+--hard-timeout 120 -- python -m ruff check <all 16 changed Python files>`.
+`ux2c_final_ruff_150800.log` passes; final source/test additions are checked again
+at commit closure: `ux2c_final_ruff_151443.log`, exit 0. Lifecycle uses monitored `python
+tools/agent/check_notes_lifecycle.py`; `ux2c_lifecycle_151024.log` passes and is
+repeated after final documentation: `ux2c_lifecycle_final_151444.log`, exit 0. Import provenance passed using om_env for
+`core`, `core.llm.compaction` and Workbench sessions from this exact checkout.
+Monitored `git fsck --full --no-reflogs` passed in
+`ux2c_git_integrity_150322.log`; whitespace and final ancestry/index/tree checks
+are also required at the final commit. No filesystem permission policy was weakened.
+
+### Inspection and change inventory
+
+Inspected production: the user-named state/context/assistance/messages and three
+Workbench modules; ConversationWrites, worker, transcript/rendering, Sources
+inventory, profile-editor palette handling, prompt/context budgets and cache/
+authorization freshness. Inspected tests: History/codec, Conversation/context,
+assistance/cache, persistence/continuity, Memory, UX2, secondary views, Sources,
+profile editor and the new tests, as identified by the exact execution manifests.
+Canonical instructions, operational/lifecycle guides, roadmap and validation/
+monitoring/settings-isolation wrappers were inspected from disk.
+
+Changed production (eight files): `core/llm/state.py`, new
+`core/llm/compaction.py`, Workbench `viewmodels/llm_assist.py`,
+`services/llm_assist_service.py`, widgets `llm_assist.py`, `assistant_context.py`,
+new `assistant_sessions.py` and new `assistant_history.py`.
+Changed tests (eight files): `tests/test_llm_history.py`, new
+`tests/test_llm_compaction.py`; GUI `test_workbench_llm_persistence.py`,
+`test_workbench_llm_secondary_views.py`, `test_workbench_llm_ux2.py`, new
+`test_workbench_llm_sessions.py`, `test_workbench_llm_semantic_history.py` and
+`test_workbench_llm_compaction.py`. Documentation: this report and additive
+roadmap §37.13. No generated or scientific artifact is changed.
+
+The full diff was reviewed against published base
+`234cde8892f22514900e8e508ed0cbc9d7f370e2`. C1 `074e783`, C2 `1ae02d6` and the
+final C3-History successor are separate local commits. The final successor's
+identity is provided by the post-commit Git receipt, avoiding a self-referential
+hash here. main/origin/main remain at the published base; publication/promotion
+has not occurred. The final receipt verifies exactly three campaign commits,
+base ancestry, empty index and clean worktree. Durable decisions are promoted
+here; raw logs/captures are explicitly retained operational evidence. No external
+book edit or Book Phase 10 work is included.
+
+Next gate: **one independent read-only review of the final local branch tip**.
+Author smoke is deferred to global L6-UX2 acceptance. No acceptance/publication
+is implied by this implementation verdict. **STOP after final local commit and
+delivery of this report.**

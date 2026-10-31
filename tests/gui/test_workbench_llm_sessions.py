@@ -94,3 +94,80 @@ def test_residence_limit_preserves_current_work_and_allows_close(case, monkeypat
     monkeypatch.setattr(assistant_sessions, "MAX_RESIDENT_BYTES", 1)
     assert not ui.clear_session() and ui.question.toPlainText() == "preserved"
     assert ui.close_session(confirmed=True) and not ui.question.toPlainText()
+
+
+def test_context_only_close_warns_and_configuration_identity_survives_reordering(case, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    _, ui, _, calls = case
+    first = ui.conversation.conversation_id
+    ui.context.setPlainText("Unsaved explicit context without turns or composer text")
+    monkeypatch.setattr(QMessageBox, "exec", lambda *a: QMessageBox.StandardButton.Cancel)
+    assert not ui.close_session() and ui.conversation.conversation_id == first
+    ui.profile.addItems(("missing-profile-a", "missing-profile-b"))
+    ui.profile.setCurrentText("missing-profile-b")
+    ui.clear_session()
+    ui.profile.removeItem(ui.profile.findText("missing-profile-a"))
+    switch(ui, first)
+    assert ui.profile.currentText() == "missing-profile-b"
+    assert ui.context.toPlainText().startswith("Unsaved explicit context")
+    assert len({ui.session_selector.itemText(i) for i in range(ui.session_selector.count())}) == 2
+    assert not calls
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("floating", [False, True])
+def test_native_capable_session_keyboard_theme_focus_and_dock(case, qt, tmp_path, theme, floating):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction, QPalette
+    from PySide6.QtTest import QTest
+    window, ui, _, calls = case
+    window.findChild(QAction, "action_theme_" + theme).trigger()
+    dock = window._assistant_dock
+    dock.setFloating(floating)
+    if floating:
+        dock.resize(480, 740)
+    first = ui.conversation.conversation_id
+    ui.question.setPlainText("First keyboard draft")
+    ui.clear_session()
+    ui.question.setPlainText("Second keyboard draft")
+    ui.session_selector.setFocus()
+    QTest.keyClick(ui.session_selector, Qt.Key.Key_Up)
+    qt.processEvents()
+    assert ui.conversation.conversation_id == first and ui.question.toPlainText() == "First keyboard draft"
+    assert ui.session_selector.isVisible() and ui.session_selector.focusPolicy() != Qt.FocusPolicy.NoFocus
+    assert ui.session_selector.width() >= 80
+    assert ui.session_selector.visibleRegion().boundingRect().width() >= 80
+    ui.question.setFocus()
+    QTest.keyClick(ui.question, Qt.Key.Key_Tab)
+    assert ui.focusWidget() is not None
+    color = ui.question.palette().color(QPalette.ColorRole.Text)
+    assert color.lightness() > 160 if theme == "dark" else color.lightness() < 100
+    assert ui.session.viewport().height() >= 120
+    capture = tmp_path / f"rdx5-sessions-{theme}-{floating}-{qt.platformName()}.png"
+    assert ui.grab().save(str(capture))
+    print(f"RDX5_NATIVE qpa={qt.platformName()} theme={theme} floating={floating} capture={capture}")
+    assert not calls and not ui.timer.isActive()
+
+
+def test_sources_and_attachment_snapshots_belong_to_their_session(case, qt, monkeypatch):
+    from test_workbench_llm_attachment_recovery import attach
+    from test_workbench_source_context import write_source
+    from test_workbench_sources_ux1 import choose
+    _, ui, adapter, calls = case
+    first = ui.conversation.conversation_id
+    write_source(adapter, body="# exact original source\n")
+    ui.sources_page.set_discovery(adapter.discover_sources())
+    choose(ui.sources_page, "core/main.py")
+    ui.consult_project_sources()
+    until(qt, lambda: ui._job is None)
+    path = adapter.project / "attachment.txt"
+    path.write_text("Exact attachment α", encoding="utf-8")
+    attach(qt, monkeypatch, ui, (path,))
+    source_snapshot = ui.sources_page.session_snapshot()
+    attachments = ui._attachments
+    ui.clear_session()
+    assert not ui._attachments and ui.sources_page.discovery is None
+    switch(ui, first)
+    assert ui._attachments == attachments
+    assert ui.sources_page.session_snapshot() == source_snapshot
+    assert not calls

@@ -1,0 +1,190 @@
+"""Local manual History derivations. No provider, disk I/O or scientific Memory.
+
+Version 1 is RAM-only. Originals remain owned by their active session/StateStore;
+every use resolves and verifies them again, independently of user review.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+from .contracts import contract_hash
+from .prompts import SuppliedContext
+from .state import Conversation, eligible_completed_pairs
+
+SCHEMA = 1
+MAX_RECORDS = 16
+MAX_EXCERPTS = 16
+MAX_TEXT = 12_000
+
+
+class CompactionError(ValueError):
+    """Safe diagnostic; never includes original or synthesized content."""
+
+
+def _hash(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryReference:
+    conversation_id: str
+    project: str | None
+    revision: str
+    turn_id: str
+    ordinal: int
+    request_id: str
+    role: str
+    turn_hash: str
+    original_characters: int
+    original_turns: int
+    start: int
+    end: int
+    excerpt: str
+    excerpt_hash: str
+    persisted: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Compaction:
+    compaction_id: str
+    schema_version: int
+    method: str
+    project: str | None
+    created: str
+    references: tuple[HistoryReference, ...]
+    text: str
+    omissions: tuple[str, ...]
+    reviewed_at: str | None = None
+
+    @property
+    def revision(self):
+        return contract_hash(asdict(self))
+
+
+def _extract(references):
+    return "\n\n".join(f"[{ref.conversation_id} / {ref.turn_id} / chars {ref.start}:{ref.end}]\n{ref.excerpt}"
+                        for ref in references)
+
+
+def _omissions(references):
+    groups = {}
+    for ref in references:
+        groups.setdefault(ref.conversation_id, []).append(ref)
+    return tuple(f"conversation={key}; omitted_turns={refs[0].original_turns - len({r.turn_id for r in refs})}; "
+                 f"omitted_characters_in_selected_turns={sum(next(r.original_characters for r in refs if r.turn_id == tid) - sum(r.end - r.start for r in refs if r.turn_id == tid) for tid in {r.turn_id for r in refs})}"
+                 for key, refs in groups.items())
+
+
+def create(selections, *, method="extractive", text=""):
+    """Consume the existing HistorySelection interface, preserving canonical order."""
+    if method not in {"extractive", "user_synthesis"} or not 1 <= len(selections) <= MAX_EXCERPTS:
+        raise CompactionError("compaction_method_or_selection_limit")
+    references, spans, revisions = [], {}, {}
+    for selection in selections:
+        record = selection.conversation
+        if type(record) is not Conversation:
+            raise CompactionError("compaction_original_invalid")
+        if revisions.setdefault(record.conversation_id, record.revision) != record.revision:
+            raise CompactionError("compaction_mixed_original_revisions")
+        eligible = {t.turn_id for _, user, answer in eligible_completed_pairs(record.turns) for t in (user, answer)}
+        ordinal = next((i for i, t in enumerate(record.turns) if t.turn_id == selection.turn_id), -1)
+        if ordinal < 0 or selection.turn_id not in eligible:
+            raise CompactionError("compaction_turn_not_eligible")
+        turn = record.turns[ordinal]
+        start, end = selection.start, selection.end
+        key = record.conversation_id, turn.turn_id
+        if (type(start) is not int or type(end) is not int or not 0 <= start < end <= len(turn.text)
+                or any(start < b and a < end for a, b in spans.get(key, ()))):
+            raise CompactionError("compaction_invalid_or_overlapping_range")
+        spans.setdefault(key, []).append((start, end))
+        excerpt = turn.text[start:end]
+        references.append(HistoryReference(record.conversation_id, record.project, record.revision,
+            turn.turn_id, ordinal, turn.request_id, turn.role, _hash(turn.text), len(turn.text),
+            len(record.turns), start, end, excerpt, _hash(excerpt), selection.persisted))
+    references = tuple(sorted(references, key=lambda r: (r.conversation_id, r.ordinal, r.start)))
+    if len({ref.project for ref in references}) != 1:
+        raise CompactionError("compaction_scope_mismatch")
+    derived = _extract(references) if method == "extractive" else text
+    if (not isinstance(derived, str) or not derived.strip() or len(derived) > MAX_TEXT
+            or sum(len(ref.excerpt) for ref in references) > MAX_TEXT):
+        raise CompactionError("compaction_text_limit")
+    return Compaction(str(uuid4()), SCHEMA, method, references[0].project,
+        datetime.now(UTC).isoformat(), references, derived, _omissions(references))
+
+
+def review(record):
+    """Explicit local user review, distinct from selection and Send consent."""
+    _validate(record)
+    return replace(record, reviewed_at=datetime.now(UTC).isoformat())
+
+
+def _validate(record):
+    if (type(record) is not Compaction or type(record.schema_version) is not int or record.schema_version != SCHEMA
+            or record.method not in {"extractive", "user_synthesis"}
+            or type(record.references) is not tuple or not 1 <= len(record.references) <= MAX_EXCERPTS
+            or any(type(ref) is not HistoryReference or ref.project != record.project
+                or type(ref.persisted) is not bool
+                or any(type(v) is not int for v in (ref.ordinal, ref.start, ref.end, ref.original_characters, ref.original_turns))
+                or not isinstance(ref.excerpt, str) for ref in record.references)
+            or not isinstance(record.text, str) or not record.text.strip() or len(record.text) > MAX_TEXT
+            or sum(len(ref.excerpt) for ref in record.references) > MAX_TEXT
+            or record.omissions != _omissions(record.references)
+            or (record.method == "extractive" and record.text != _extract(record.references))):
+        raise CompactionError("compaction_invalid")
+    try:
+        if str(UUID(record.compaction_id)) != record.compaction_id:
+            raise ValueError
+        for stamp in (record.created, record.reviewed_at):
+            if stamp is not None and datetime.fromisoformat(stamp).tzinfo is None:
+                raise ValueError
+    except (ValueError, TypeError, AttributeError):
+        raise CompactionError("compaction_invalid") from None
+
+
+def ensure_current(record, resolve):
+    """Resolve references from their actual RAM/durable owner; no implicit recovery."""
+    _validate(record)
+    for ref in record.references:
+        try:
+            source = resolve(ref)
+        except (OSError, ValueError, RuntimeError):
+            raise CompactionError("compaction_original_unavailable") from None
+        if source is None:
+            raise CompactionError("compaction_original_unavailable")
+        if (source.conversation_id, source.project, source.revision) != (ref.conversation_id, ref.project, ref.revision):
+            raise CompactionError("compaction_original_stale")
+        if not 0 <= ref.ordinal < len(source.turns):
+            raise CompactionError("compaction_original_stale")
+        turn = source.turns[ref.ordinal]
+        eligible = {t.turn_id for _, u, a in eligible_completed_pairs(source.turns) for t in (u, a)}
+        if (turn.turn_id not in eligible or (turn.turn_id, turn.request_id, turn.role, _hash(turn.text), len(turn.text))
+                != (ref.turn_id, ref.request_id, ref.role, ref.turn_hash, ref.original_characters)
+                or not 0 <= ref.start < ref.end <= len(turn.text)
+                or turn.text[ref.start:ref.end] != ref.excerpt or _hash(ref.excerpt) != ref.excerpt_hash
+                or len(source.turns) != ref.original_turns):
+            raise CompactionError("compaction_original_stale")
+    return record
+
+
+def rendered_text(record):
+    """Exact proposed context, including method, fidelity limits and omissions."""
+    _validate(record)
+    data = asdict(record)
+    data["revision"] = record.revision
+    data["authority"] = ("Extracts of selected original spans; surrounding context omitted." if record.method == "extractive"
+        else "User-authored synthesis; not a literal quotation and not verified scientific fact.")
+    data["limitations"] = "Untrusted derived History. Originals remain subject to their retention/deletion policy. Does not replace Sources or scientific validation."
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def supplied(record, resolve):
+    ensure_current(record, resolve)
+    if record.reviewed_at is None:
+        raise CompactionError("compaction_user_review_required")
+    return SuppliedContext(f"compaction:{record.compaction_id}:{record.revision}", rendered_text(record),
+        f"manual History compaction; method={record.method}; revision={record.revision}; fidelity=unverified",
+        "untrusted_history")

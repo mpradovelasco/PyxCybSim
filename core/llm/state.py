@@ -496,6 +496,57 @@ class StateStore:
             self._validate(c.StateOwner.USER, data)
             self._write(path, data)
 
+    def profile_configuration(self):
+        """Read-only optimistic snapshot, including the explicit project restriction."""
+        user = self.read(c.StateOwner.USER)
+        project = self.read(c.StateOwner.PROJECT) if self.locations.project is not None else None
+        return user, project
+
+    def change_profile(self, expected, *, value=None, delete_id=None, default_id=None,
+                       allow_remote=None, active_id=None):
+        """One conditional USER mutation; preserve all unrelated state and PROJECT.
+
+        Deletion refuses known USER/PROJECT/current-session references. Other
+        projects cannot be enumerated; their missing selections fail closed.
+        """
+        from .profiles import validate_profile_routes
+
+        if (not isinstance(expected, tuple) or len(expected) != 2
+                or sum(x is not None for x in (value, delete_id, default_id)) != 1
+                or allow_remote is not None and type(allow_remote) is not bool):
+            raise StateError("invalid_profile_change")
+        encoded = None
+        if value is not None:
+            if not isinstance(value, c.ResolvedProfile) or not c.profile_policy(value).allowed:
+                raise StateError("invalid_profile_configuration")
+            validate_profile_routes(value)
+            encoded = encode_contract(value)
+        with ExitStack() as locks:
+            path = locks.enter_context(self._locked(c.StateOwner.USER))
+            if self.locations.project is not None:
+                locks.enter_context(self._locked(c.StateOwner.PROJECT))
+            if self.profile_configuration() != expected:
+                raise StateError("profile_configuration_changed")
+            data, project = self.profile_configuration()
+            if value is not None:
+                data["profiles"][value.profile_id] = encoded
+            elif default_id is not None:
+                if default_id not in data["profiles"]:
+                    raise StateError("selected_profile_missing")
+                data["defaults"]["profile"] = default_id
+            else:
+                if delete_id not in data["profiles"]:
+                    raise StateError("selected_profile_missing")
+                if delete_id in (active_id, data["defaults"].get("profile"),
+                                 None if project is None else project["selection"].get("profile")):
+                    raise StateError("profile_in_use")
+                del data["profiles"][delete_id]
+            if allow_remote is not None:
+                data["privacy"]["allow_remote"] = allow_remote
+            self._validate(c.StateOwner.USER, data)
+            self._write(path, data)
+            return data, project  # Committed receipt; no fallible read after commit.
+
     def review_storage_permissions(self, profile_id=None) -> StoragePermissionReview:
         """Read existing raw flags and bind review to owner, selection and configuration."""
         user = self.read(c.StateOwner.USER)

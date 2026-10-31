@@ -179,9 +179,11 @@ class AssistanceService:
             raise AssistanceError("request_state_or_selection_invalid") from None
 
     def _config(self, request, budget_assessment=None):
+        from .profiles import profile_config
+
         # Even explicit immutable request profiles are subject to current privacy.
         profile, _ = self.state.resolve(shipped=request.profile, request=request.profile)
-        cfg = replace(self.config, profile=None, max_output_tokens=(request.max_output_tokens
+        cfg = replace(profile_config(profile, self.config), profile=None, max_output_tokens=(request.max_output_tokens
                       if budget_assessment is None else budget_assessment.effective_output_tokens),
                       reasoning_effort=(self.config.reasoning_effort if request.reasoning_effort is None
                                         else request.reasoning_effort), generation_plan_hash="")

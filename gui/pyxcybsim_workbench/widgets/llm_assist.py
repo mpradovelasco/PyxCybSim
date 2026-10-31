@@ -3589,6 +3589,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             box.addWidget(privacy)
             self.tabs.addTab(tab, "History")
             self.settings_form.addRow(QLabel("Privacy and local retention"))
+            self.manage_profiles_button = QPushButton("Manage LLM profiles…")
+            self.manage_profiles_button.clicked.connect(self.manage_profiles)
+            self.settings_form.addRow(self.manage_profiles_button)
+            self._local_buttons.append(self.manage_profiles_button)
             explanation = QLabel("Saving is OFF by default and never selects history as request context. "
                 "Local deletion does not delete provider records or external backups. "
                 "Saving also requires the active profile to permit retained payloads.")
@@ -3740,6 +3744,34 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.invalidate()
             self._history_selection = ()
             self.update_context_status()
+
+        def manage_profiles(self):
+            if not self.local_action_allowed():
+                return
+            from ..services.llm_profile_service import ProfileConfiguration
+            from .llm_profile_editor import ProfileEditor
+
+            existing = getattr(self, "profile_editor", None)
+            if existing is not None:
+                existing.raise_()
+                return
+            try:
+                identity = self.profile.currentText() if self.profile.currentIndex() else None
+                service = ProfileConfiguration(self.backend().service, active_id=identity)
+                dialog = ProfileEditor(service, self)
+            except Exception:
+                self.status.setText("Profile settings are unreadable or unavailable. Check user/project storage access and schema before retrying.")
+                return
+            self.profile_editor = dialog
+            dialog.setPalette(self.palette())
+            def changed():
+                self.invalidate()
+                self.refresh_selections()
+                self.refresh_models()
+            dialog.changed.connect(changed)
+            dialog.use_profile.connect(self.profile.setCurrentText)
+            dialog.finished.connect(lambda *_: setattr(self, "profile_editor", None))
+            dialog.show()
 
         def configure_storage(self):
             """Review existing raw permissions; mutate only through StateStore's conditional update."""

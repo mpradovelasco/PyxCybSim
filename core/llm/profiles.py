@@ -1,11 +1,11 @@
 """Versioned profile resolution and transport identity; no SDK or network I/O."""
 from __future__ import annotations
 
-from dataclasses import asdict, fields, is_dataclass, replace
-from enum import Enum
 import hashlib
 import json
 import re
+from dataclasses import asdict, fields, is_dataclass, replace
+from enum import Enum
 from types import UnionType
 from typing import get_args, get_origin, get_type_hints
 from urllib.parse import urlsplit
@@ -57,6 +57,11 @@ def bind_settings(profile: c.ResolvedProfile, cfg) -> c.ResolvedProfile:
                    retention_policy_hash=digest({"ttl": cfg.cache_ttl_s, "quota": cfg.cache_quota_bytes}))
 
 
+def profile_config(profile, cfg):
+    """Apply declared defaults before execution settings are bound to Preview."""
+    return cfg if profile.parameters is None else replace(cfg, **asdict(profile.parameters))
+
+
 def resolve_profile(*, shipped: c.ResolvedProfile, user=None, project=None, request=None,
                     project_selected=False, allow_remote=False, allow_persistence=False):
     """Select snapshot using L0 precedence; intersect trusted session permissions."""
@@ -93,6 +98,7 @@ def validate_profile_routes(profile):
             raise ValueError("Groq embeddings unsupported")
         if not route.model.requested.strip():
             raise ValueError("explicit model required")
+        model_identifier(route.model.requested)
         if route.runtime.locality is c.Locality.LOCAL:
             host = urlsplit(endpoint).hostname
             # Local-only routes cannot silently resolve a public name/proxy.
@@ -105,6 +111,16 @@ def validate_profile_routes(profile):
             else:
                 if not (address.is_loopback or address.is_private) or address.is_unspecified:
                     raise ValueError("local route requires local/private destination")
+    if profile.parameters is not None:
+        from .config import LLMConfig
+        from .providers.base import assess_generation_parameters
+
+        cfg = profile_config(profile, LLMConfig())
+        routes = tuple(r for r in (profile.generation, *profile.fallback_routes)
+                       if r is not None and r.operation is c.Operation.GENERATION)
+        if routes:
+            assess_generation_parameters(routes, cfg, reasoning_effort=None,
+                temperature=cfg.temperature, top_p=cfg.top_p, stop_sequences=cfg.stop_sequences)
 
 
 def route_from_config(cfg, operation, *, injected=None, injection_id=None):

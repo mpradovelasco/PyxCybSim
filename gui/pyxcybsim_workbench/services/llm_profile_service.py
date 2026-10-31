@@ -1,0 +1,178 @@
+"""Offline Workbench forms over the shared profile/state contracts."""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from urllib.parse import urlsplit
+
+from core.llm import contracts as c
+from core.llm.profiles import (
+    API_ENDPOINTS,
+    decode_contract,
+    model_identifier,
+    validate_profile_routes,
+)
+from core.llm.providers.base import capabilities, effective_capabilities
+from core.llm.state import StateError
+
+
+@dataclass(frozen=True)
+class RouteDraft:
+    enabled: bool = False
+    adapter: str = "local"
+    model: str = ""
+    endpoint: str = "http://127.0.0.1:8080"
+    locality: str = "local"
+    attested: bool = False
+    credential_store: str = "environment"
+    credential_name: str = ""
+
+
+@dataclass(frozen=True)
+class ProfileDraft:
+    name: str
+    kind: str
+    generation: RouteDraft
+    embedding: RouteDraft
+    remote: bool = False
+    persistent: bool = False
+    keep_fallback: bool = True
+    parameters: c.ProfileParameters | None = None
+    copy_from: str | None = None
+
+
+class ProfileConfiguration:
+    """One editor session, with conditional mutations and no provider access."""
+
+    def __init__(self, assistance, *, active_id=None):
+        self.assistance = assistance
+        self.state = assistance.state
+        self.active_id = active_id
+        self.refresh()
+
+    def refresh(self):
+        self.snapshot = self.state.profile_configuration()
+
+    @property
+    def names(self):
+        return tuple(self.snapshot[0]["profiles"])
+
+    def profile(self, name):
+        return decode_contract(c.ResolvedProfile, self.snapshot[0]["profiles"][name])
+
+    def draft(self, name):
+        profile = self.profile(name)
+        def route(value):
+            if value is None:
+                return RouteDraft()
+            return RouteDraft(True, value.provider.adapter, value.model.requested,
+                value.runtime.endpoint, value.runtime.locality.value,
+                bool(value.runtime.trust_evidence and (value.runtime.no_cloud_forwarding
+                    if value.runtime.locality is c.Locality.LOCAL else value.runtime.remote_tls_verified)),
+                "environment" if value.credential is None else value.credential.store.value,
+                "" if value.credential is None else value.credential.name)
+        return ProfileDraft(profile.profile_id, profile.kind.value, route(profile.generation),
+            route(profile.embedding), profile.allow_remote_egress, profile.persistent_payloads,
+            True, profile.parameters)
+
+    def build(self, draft, *, original=None):
+        source = original or draft.copy_from
+        base = None if source is None else self.profile(source)
+        name = draft.name.strip()
+        if not name or len(name) > 200:
+            raise ValueError("profile_name_required")
+        if original is not None and name != original or original is None and name in self.names:
+            raise ValueError("profile_name_in_use_or_rename")
+        def route(item, operation, previous):
+            if not item.enabled:
+                return None
+            model_identifier(item.model.strip())
+            endpoint = item.endpoint.strip().rstrip("/")
+            parts = urlsplit(endpoint)
+            if parts.scheme not in {"http", "https"} or not parts.hostname:
+                raise ValueError("http_endpoint_required")
+            if not item.attested:
+                raise ValueError("runtime_declaration_required")
+            locality = c.Locality(item.locality)
+            if locality is c.Locality.UNKNOWN:
+                raise ValueError("runtime_declaration_required")
+            credential = (None if not item.credential_name.strip() else
+                c.CredentialReference(c.CredentialStore(item.credential_store), item.credential_name.strip()))
+            adapter = item.adapter
+            if adapter not in {"local", *API_ENDPOINTS}:
+                raise ValueError("unknown_adapter")
+            if adapter != "local" and credential is None:
+                raise ValueError("credential_reference_required")
+            runtime = c.RuntimeIdentity(adapter, None, endpoint, locality,
+                "user-declared destination; not model qualification",
+                locality is c.Locality.LOCAL, locality is c.Locality.REMOTE)
+            support = capabilities(adapter)
+            provider = c.ProviderIdentity(adapter, "l1-1",
+                "responses" if adapter == "openai" else "generateContent" if adapter == "gemini" else "chat/completions")
+            model = c.ModelIdentity(item.model.strip())
+            if previous is not None and previous.provider.adapter == adapter:
+                support, provider = previous.capabilities, previous.provider
+                if previous.model.requested == model.requested:
+                    model = previous.model
+                if previous.runtime.endpoint == endpoint and previous.runtime.locality is locality:
+                    runtime = previous.runtime
+            return c.RouteIdentity(operation, provider, runtime, model, support, credential)
+        value = c.ResolvedProfile(name, "1", c.ProfileKind(draft.kind),
+            route(draft.generation, c.Operation.GENERATION, None if base is None else base.generation),
+            route(draft.embedding, c.Operation.EMBEDDING, None if base is None else base.embedding),
+            allow_remote_egress=draft.remote, persistent_payloads=draft.persistent,
+            fallback_routes=() if base is None or not draft.keep_fallback else base.fallback_routes,
+            parameters=draft.parameters)
+        if base is not None:
+            value = replace(base, profile_id=name, generation=value.generation, embedding=value.embedding,
+                kind=value.kind, allow_remote_egress=value.allow_remote_egress,
+                persistent_payloads=value.persistent_payloads, fallback_routes=value.fallback_routes,
+                parameters=value.parameters, execution_settings_hash="", retention_policy_hash="")
+        decision = c.profile_policy(value)
+        if not decision.allowed:
+            raise ValueError(decision.diagnostics[0])
+        validate_profile_routes(value)
+        return value
+
+    def save(self, draft, *, original=None, allow_remote=None):
+        value = self.build(draft, original=original)
+        self.snapshot = self.state.change_profile(self.snapshot, value=value, allow_remote=allow_remote)
+        return value
+
+    def duplicate(self, original, name):
+        if not name.strip() or name in self.names:
+            raise ValueError("profile_name_in_use_or_rename")
+        value = replace(self.profile(original), profile_id=name.strip(), execution_settings_hash="",
+            retention_policy_hash="")
+        self.snapshot = self.state.change_profile(self.snapshot, value=value)
+        return value
+
+    def select(self, name):
+        self.snapshot = self.state.change_profile(self.snapshot, default_id=name)
+
+    def delete(self, name, *, confirmed=False):
+        if not confirmed:
+            raise StateError("profile_deletion_confirmation_required")
+        self.snapshot = self.state.change_profile(self.snapshot, delete_id=name, active_id=self.active_id)
+
+    def describe(self, name):
+        """Readable raw/effective policy; invalid configuration remains repairable."""
+        user, project = self.snapshot
+        value = self.profile(name)
+        policy = {} if project is None else project["context_policy"]
+        lines = [f"User default: {user['defaults'].get('profile', 'not set')}",
+            f"Project selection (inherited): {None if project is None else project['selection'].get('profile')}",
+            "Request selection takes precedence. Conversation remains open.",
+            f"Remote permission: profile={value.allow_remote_egress}, user={user['privacy']['allow_remote']}, "
+            f"project={policy.get('allow_remote', True)}; consent is still required for each remote operation.",
+            f"Persistent payloads effective: {value.persistent_payloads and user['privacy']['persistent_payloads'] and policy.get('persistent_payloads', True)}. "
+            "History opt-in and cache settings remain separate."]
+        for route in (value.generation, value.embedding, *value.fallback_routes):
+            if route is None:
+                continue
+            support = route.capabilities.generation if route.operation is c.Operation.GENERATION else route.capabilities.embeddings
+            lines.append(f"{route.operation.value}: {route.provider.adapter} / {route.model.requested} / "
+                f"{route.runtime.endpoint} · adapter {support.value}; model qualification UNKNOWN")
+            for item in effective_capabilities(route, self.assistance.config):
+                lines.append(f"Effort: {item.route_effort.value}; qualification: {item.qualification.value}; {item.reason}")
+        lines.append(f"Fallback: {len(value.fallback_routes)} explicitly configured routes; none added automatically.")
+        return "\n".join(lines)

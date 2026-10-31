@@ -366,6 +366,25 @@ _DEFAULT_BUDGET_POLICY = BudgetPolicy()
 
 
 @dataclass(frozen=True, slots=True)
+class ProfileParameters(_Value):
+    """Optional user defaults; request output/effort controls retain precedence."""
+
+    temperature: float | None = None
+    top_p: float | None = None
+    timeout_s: float = 60.0
+    deadline_s: float = 120.0
+
+    def __post_init__(self):
+        import math
+
+        super(ProfileParameters, self).__post_init__()
+        if (any(not math.isfinite(x) or x <= 0 for x in (self.timeout_s, self.deadline_s))
+                or self.temperature is not None and not 0 <= self.temperature <= 2
+                or self.top_p is not None and not 0 < self.top_p <= 1):
+            raise ValueError("invalid_profile_parameters")
+
+
+@dataclass(frozen=True, slots=True)
 class ResolvedProfile(_Value):
     profile_id: str
     version: str
@@ -378,6 +397,7 @@ class ResolvedProfile(_Value):
     policy_version: str = "1"
     execution_settings_hash: str = ""
     retention_policy_hash: str = ""
+    parameters: ProfileParameters | None = None
 
 
 @dataclass(frozen=True, slots=True)

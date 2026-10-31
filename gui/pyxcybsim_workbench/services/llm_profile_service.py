@@ -172,6 +172,8 @@ class ProfileConfiguration:
             support = route.capabilities.generation if route.operation is c.Operation.GENERATION else route.capabilities.embeddings
             lines.append(f"{route.operation.value}: {route.provider.adapter} / {route.model.requested} / "
                 f"{route.runtime.endpoint} · adapter {support.value}; model qualification UNKNOWN")
+            from core.llm.credentials import credential_availability
+            lines.append(credential_availability(route.credential))
             for item in effective_capabilities(route, self.assistance.config):
                 lines.append(f"Effort: {item.route_effort.value}; qualification: {item.qualification.value}; {item.reason}")
         lines.append(f"Fallback: {len(value.fallback_routes)} explicitly configured routes; none added automatically.")

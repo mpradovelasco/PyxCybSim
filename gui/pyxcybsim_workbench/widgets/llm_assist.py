@@ -3281,8 +3281,24 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.model.setEditText("")
             self.model.blockSignals(False)
             self.refresh_capability_controls()
+            self.refresh_profile_summary()
             if hasattr(self, "privacy_status"):
                 self.refresh_privacy_display()
+
+        def refresh_profile_summary(self):
+            if not hasattr(self, "profile_summary"):
+                return
+            try:
+                identity = self.profile.currentText() if self.profile.currentIndex() else None
+                profile, scope = self.backend().service.state.selected_profile(identity)
+                routes = [f"{title}: disabled" if route is None else
+                    f"{title}: {route.model.requested} ({route.provider.adapter}, {route.runtime.locality.value})"
+                    for title, route in (("Generation", profile.generation), ("Embeddings", profile.embedding))]
+                self.profile_summary.setText(f"Active for next request: {profile.profile_id} ({scope.value}). "
+                    + " · ".join(routes) + ". Model qualification remains unknown; open Profiles for capabilities and restrictions.")
+            except Exception:
+                self.profile_summary.setText("Profile unavailable or restricted. Open Manage LLM profiles to configure a model "
+                    "or review user/project permissions. Your Conversation and draft remain open.")
 
         def selected_model_id(self):
             text = self.model.currentText().strip()
@@ -3591,7 +3607,13 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.settings_form.addRow(QLabel("Privacy and local retention"))
             self.manage_profiles_button = QPushButton("Manage LLM profiles…")
             self.manage_profiles_button.clicked.connect(self.manage_profiles)
-            self.settings_form.addRow(self.manage_profiles_button)
+            self.settings_form.insertRow(0, QLabel("LLM provider profiles"))
+            self.settings_form.insertRow(1, self.manage_profiles_button)
+            self.profile_summary = QLabel()
+            self.profile_summary.setWordWrap(True)
+            self.profile_summary.setTextFormat(Qt.TextFormat.PlainText)
+            self.profile_summary.setAccessibleName("Active profile, generation and embedding status")
+            self.settings_form.insertRow(2, self.profile_summary)
             self._local_buttons.append(self.manage_profiles_button)
             explanation = QLabel("Saving is OFF by default and never selects history as request context. "
                 "Local deletion does not delete provider records or external backups. "
@@ -3783,7 +3805,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 review = adapter.service.state.review_storage_permissions(identity)
             except Exception:
                 self.status.setText("Storage configuration unavailable. Select an existing valid profile and readable settings. "
-                                    "No permissions changed; profile creation and repair require supported profile management.")
+                                    "No permissions changed; open Manage LLM profiles in Settings to create or repair a profile.")
                 self.refresh_privacy_display()
                 return
             class StorageDialog(QDialog):

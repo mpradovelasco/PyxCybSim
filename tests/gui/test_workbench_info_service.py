@@ -41,6 +41,7 @@ REQUIRED_TOPICS = (
     "notebooks-scripts",
     "external-modelica-fmu",
     "r-pknca",
+    "assistant-profiles",
     "diagnostics-logs",
     "command-reference",
 )

@@ -1,5 +1,15 @@
 # PyxCybSim Workbench Operational Layer
 
+LLM provider configuration is available in **Assistant → Settings / workflows →
+Manage LLM profiles**. The [bundled profile help](../gui/pyxcybsim_workbench/resources/help/assistant-profiles.md)
+covers independent generation/embedding routes, explicit save/use/duplicate/delete,
+inherited restrictions, credentials and deliberate tests. The GUI uses the shared
+`ResolvedProfile`, `StateStore` conditional writes, capability and assistance/client
+contracts. It does not import/export whole settings for ordinary edits.
+Windows OS_STORE references use the native Credential Manager through `ctypes`;
+other platforms fail closed without a plaintext fallback. No dependencies or
+scientific contracts are changed. L7 retains installed help and D1/D2 acceptance.
+
 **Status:** canonical. Design frozen by Phase 1 of
 [`pyxcybsim_operational_readiness_roadmap.md`](pyxcybsim_operational_readiness_roadmap.md);
 Phases 2-5 implement it. §9.6 is implemented (Phase 2, 2026-09-19, see §9.6.1); §10-§11 were

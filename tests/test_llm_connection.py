@@ -73,3 +73,19 @@ def test_probe_cancellation_stale_denial_and_safe_failure(tmp_path, operation, t
         result = service.execute_connection(prepared, auth, cancellation=token)
         assert "did not complete" in result, result
     assert not calls
+
+
+@pytest.mark.parametrize("operation", ["generation", "embedding"])
+def test_provider_exception_does_not_leak_into_test_result_or_logs(tmp_path, caplog, operation):
+    secret = "Bearer synthetic-sensitive-not-real"
+    class Failure(FakeProvider):
+        def generate(self, **kwargs):
+            raise RuntimeError(secret)
+        def embed(self, **kwargs):
+            raise RuntimeError(secret)
+    adapter, _ = setup(tmp_path, factory=lambda r: Failure(r, []))
+    service = adapter.service
+    prepared = service.prepare_connection("fixture", operation)
+    result = service.execute_connection(prepared, service.authorize(prepared, explicit_action=True))
+    assert "did not complete" in result
+    assert secret not in result + caplog.text + service.state.export(c.StateOwner.USER)

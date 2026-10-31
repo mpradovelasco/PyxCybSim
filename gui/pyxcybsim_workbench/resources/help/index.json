@@ -95,6 +95,7 @@
     {
       "title": "Reference",
       "topics": [
+        {"id": "assistant-profiles", "title": "LLM profiles", "file": "assistant-profiles.md"},
         {"id": "diagnostics-logs", "title": "Diagnostics and logs", "file": "diagnostics-logs.md"},
         {
           "id": "command-reference",

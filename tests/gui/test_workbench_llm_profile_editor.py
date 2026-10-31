@@ -10,6 +10,15 @@ from tests.gui.test_workbench_sources_ux1 import qt  # noqa: F401
 pytestmark = pytest.mark.sandbox
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    import socket
+    def denied(*_args, **_kwargs):
+        pytest.fail("Profile editor tests must not contact a real provider")
+    monkeypatch.setattr(socket.socket, "connect", denied)
+    monkeypatch.setattr(socket.socket, "connect_ex", denied)
+
+
 def test_open_edit_cancel_never_calls_or_writes(qt, tmp_path):  # noqa: F811
     adapter, calls = setup(tmp_path)
     panel = widget(adapter)
@@ -186,3 +195,52 @@ def test_masked_credential_write_separate_from_profile_save(qt, tmp_path, monkey
     finally:
         ui.profile_editor.reject()
         panel.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("floating", [False, True])
+def test_native_capable_profile_window_theme_keyboard_help(qt, tmp_path, monkeypatch, theme, floating):  # noqa: F811
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction, QPalette
+    from PySide6.QtTest import QTest
+
+    from gui.pyxcybsim_workbench.app import create_workbench_window
+    from gui.pyxcybsim_workbench.services import llm_assist_service
+
+    adapter, calls = setup(tmp_path)
+    monkeypatch.setattr(llm_assist_service, "create_assistance_service", lambda root: adapter.service)
+    window = create_workbench_window(project_root=adapter.project)
+    window.show()
+    try:
+        window.findChild(QAction, "action_theme_" + theme).trigger()
+        window.findChild(QAction, "action_llm_assist").trigger()
+        ui, dock = window._llm_assist_panel.execution, window._assistant_dock
+        dock.setFloating(floating)
+        dock.resize(540, 850)
+        ui.navigate(1)
+        assert "Generation:" in ui.profile_summary.text() and "Embeddings:" in ui.profile_summary.text()
+        ui.question.setPlainText("Native draft preserved")
+        conversation = ui.conversation
+        ui.manage_profiles_button.setFocus()
+        QTest.keyClick(ui.manage_profiles_button, Qt.Key.Key_Space)
+        editor = ui.profile_editor
+        until(qt, editor.isVisible)
+        foreground = editor.generation.model.palette().color(QPalette.ColorRole.Text)
+        assert foreground.lightness() > 160 if theme == "dark" else foreground.lightness() < 100
+        assert editor.generation.palette().color(QPalette.ColorRole.WindowText) == foreground
+        assert editor.width() <= editor.screen().availableGeometry().width()
+        assert editor.height() <= editor.screen().availableGeometry().height()
+        assert editor.grab().save(str(tmp_path / f"ux2b-{theme}-{floating}-{qt.platformName()}.png"))
+        print("UX2B_NATIVE_CAPTURE=" + str(tmp_path / f"ux2b-{theme}-{floating}-{qt.platformName()}.png"))
+        editor.generation.model.setFocus()
+        QTest.keyClick(editor.generation.model, Qt.Key.Key_F1)
+        assert editor.tabs.currentIndex() == editor.tabs.count() - 1
+        assert "Create and use a profile" in editor.tabs.currentWidget().toPlainText()
+        QTest.keyClick(editor, Qt.Key.Key_Escape)
+        qt.processEvents()
+        assert ui.profile_editor is None and dock.isVisible()
+        assert ui.question.toPlainText() == "Native draft preserved" and ui.conversation == conversation
+        assert calls == []
+    finally:
+        window.close()
+        qt.processEvents()

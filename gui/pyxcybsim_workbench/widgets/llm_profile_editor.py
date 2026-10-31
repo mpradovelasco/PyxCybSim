@@ -82,12 +82,24 @@ class RouteEditor(QGroupBox):
             if label:
                 control.setAccessibleName(title + ": " + label)
         self.adapter.currentTextChanged.connect(self.provider_changed)
+        self.endpoint.textEdited.connect(lambda *_: self.attested.setChecked(False))
+        self.locality.currentTextChanged.connect(lambda *_: self.attested.setChecked(False))
 
     def provider_changed(self, adapter):
         if adapter in API_ENDPOINTS:
             self.endpoint.setText(API_ENDPOINTS[adapter])
             self.locality.setCurrentText("remote")
         self.attested.setChecked(False)
+
+    def showEvent(self, event):  # noqa: N802
+        from PySide6.QtGui import QPalette
+
+        self.model.ensurePolished()
+        color = self.model.palette().color(QPalette.ColorRole.Text).name()
+        # Workbench themes style form controls; native QGroupBox titles otherwise
+        # retain the Windows light palette when this dialog inherits Dark QSS.
+        self.setStyleSheet("QGroupBox { color: " + color + "; }")
+        super().showEvent(event)
 
     def load(self, draft):
         self.adapter.setCurrentText(draft.adapter)
@@ -192,6 +204,16 @@ class ProfileEditor(QDialog):
         credential_layout.addWidget(self.credential_status)
         credential_layout.addStretch()
         self.tabs.addTab(credential_page, "Credentials")
+        from pathlib import Path
+
+        help_text = QPlainTextEdit()
+        help_text.setReadOnly(True)
+        help_text.setAccessibleName("LLM profile setup and recovery help")
+        try:
+            help_text.setPlainText((Path(__file__).parent.parent / "resources" / "help" / "assistant-profiles.md").read_text(encoding="utf-8"))
+        except OSError:
+            help_text.setPlainText("Open Workbench Help → LLM profiles for configuration and recovery guidance.")
+        self.tabs.addTab(help_text, "Help (F1)")
         self.feedback = QLabel()
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
         self.feedback.setWordWrap(True)
@@ -373,7 +395,7 @@ class ProfileEditor(QDialog):
         if event.type() == QEvent.Type.ShortcutOverride and event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_F1):
             event.accept()
             if event.key() == Qt.Key.Key_F1:
-                self.tabs.setCurrentIndex(1)
+                self.tabs.setCurrentIndex(self.tabs.count() - 1)
             return True
         return super().event(event)
 

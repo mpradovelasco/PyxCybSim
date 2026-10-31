@@ -15768,3 +15768,57 @@ UNIMPLEMENTED / NOT WAIVED**. No completion or execution of UX2-B, RDX-4 remaind
 RDX-5, UX3, L7 or LLM Code Readiness is conferred. This dated decision supersedes
 prior UX2-A pending review/acceptance/publication gates only.
 **STOP after verified UX2-A promotion.**
+
+### 37.11 UX2-B / RDX-4 product profiles — local implementation closeout, 2026-10-31
+
+**UX2-B / RDX-4 — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING.**
+The author's bounded product-campaign instruction authorized sequential B1/B2/B3
+implementation, synthetic validation and coherent local commits from published
+`9ba9fa473535e42ef044e46bf4feef1838b4874d`, on `codex/l6-ux2-b-rdx4`, without
+publication or promotion. Earlier historical proposed/not-authorized entries
+remain intact; this instruction authorizes this campaign only.
+
+Workbench Settings now exposes ordinary profile creation/edit/duplicate/use/delete,
+independent generation/embedding routes, explicit models/endpoints and
+LOCAL/CLOUD/HYBRID validation. Existing StateStore, profile/capability/credential,
+assistance/client and worker boundaries are reused. Conditional USER writes check
+reviewed USER/PROJECT snapshots under their existing locks, preserve unrelated
+fields and refuse conflicts/in-use deletion. PROJECT policy remains read-only;
+REQUEST > PROJECT > USER > SHIPPED selection and effective permission intersections
+are unchanged. Conversation/draft remain open; changed settings expire preparation.
+
+Credential references use existing environment names or native Windows Credential
+Manager via standard-library ctypes, with a deliberate masked write, lazy execution
+read, exact app namespace and no plaintext fallback or new dependency. Synthetic
+native create/read/update/delete/missing lifecycle is tested; other platforms
+report OS store unavailable. No author credential or paid provider was used.
+Deliberate cancelable generation/embedding tests preview the synthetic payload and
+all destinations, require shared authorization/remote consent, disable cache and
+retain no response/vector/capability qualification. These tests do not qualify
+real models; UX3/L7 retain their separate obligations.
+
+Evidence: B1 64 focal PASS plus 294 shared PASS; B2 18 credential/connection PASS
+and 79 GUI/client PASS. Final production native contrast/keyboard/Light/Dark/
+dock/float: 4 PASS, 7 deliberately deselected, exit 0, following the initial full
+11-PASS native run. QSettings/HKCU unchanged. The sole combined campaign run is
+**1,640 PASS / 5 FAIL / exit 1**: all five failures are help catalog/content
+expectations, corrected with the complete affected help module **32 PASS / exit 0**.
+No product bytes changed afterward. Do not relabel the combined run as all-green
+or sum overlapping focal cases. A 551-file pin retains original qualification;
+the final pin differs only in the tested additive help-topic expectation.
+Ruff passes on the other 13 changed Python files; client baseline/current retain
+8 preexisting findings with zero introduced, no global lint waiver. Provenance,
+Git-object integrity, whitespace and documentation lifecycle checks complete
+through canonical wrappers; exact commands/logs, change/inspection inventory,
+Windows API limits, failure classifications and post-commit Git receipt are in
+[the UX2-B validation report](validation/ux2_b_product_profile_configuration.md).
+
+B1 local commit `e037773`, B2 `f35eb87`; B3 is the local successor identified by
+the report's post-commit receipt. The required single independent closeout review
+remains pending; no incremental independent verdict or global UX2 author approval
+is claimed. Installed help/D1/D2 acceptance remains L7. P0-REV-01 remains
+**MINOR / OPEN / DEFERRED**; P0-REV-02 remains the fail-closed PROJECT-lock
+availability limitation; other historical findings are retained. **C3 remains
+OPEN / UNIMPLEMENTED / NOT WAIVED.** No RDX-5, UX3, L7, scientific producer/memory
+durability or Book Phase 10 work follows. **STOP after clean local campaign
+closeout; no publication or promotion.**

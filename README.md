@@ -2,6 +2,11 @@
 
 **Python eXperiments for CybSim.**
 
+Workbench users configure LLM generation and embeddings through **Assistant →
+Settings / workflows → Manage LLM profiles**, with explicit saves, credential
+references and deliberate connection tests. See [LLM profile help](gui/pyxcybsim_workbench/resources/help/assistant-profiles.md).
+No JSON editing or developer tool is needed for ordinary profile management.
+
 # PyxCybSim – Environment setup (Windows / Conda)
 
 This project uses **Conda environments created by prefix** (not by name). 

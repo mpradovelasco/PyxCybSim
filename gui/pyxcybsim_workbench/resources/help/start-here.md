@@ -47,6 +47,8 @@ before adapting them, as explained in [projects and where files go](project-layo
    [experiment specifications](experimentspec.md) and
    [running internal simulations](internal-simulation.md).
 4. Read the results in the Monitor and save them — see [the Monitor](monitor.md).
+5. To configure optional Assistant generation and embeddings, open
+   [LLM profiles](assistant-profiles.md). Creating a profile does not contact a provider.
 
 ## Further reading
 

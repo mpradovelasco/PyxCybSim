@@ -156,3 +156,57 @@ def test_project_denial_visible_not_bypassed(tmp_path):
     assert "project=False" in service.describe("cloud")
     with pytest.raises(ValueError):
         service.state.selected_profile("cloud")
+
+
+def test_concurrent_profile_editors_have_one_winner(tmp_path):
+    from threading import Barrier, Thread
+    service = manager(tmp_path)
+    other = ProfileConfiguration(service.assistance)
+    barrier, results = Barrier(2), []
+    def save(editor, name):
+        barrier.wait(timeout=3)
+        try:
+            editor.duplicate("fixture", name)
+            results.append("saved")
+        except StateError:
+            results.append("blocked")
+    threads = [Thread(target=save, args=(editor, name)) for editor, name in ((service, "a"), (other, "b"))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+    assert sorted(results) == ["blocked", "saved"]
+    assert len(service.state.read(c.StateOwner.USER)["profiles"]) == 2
+
+
+def test_profile_parameters_change_revokes_authorized_preview(tmp_path):
+    from core.llm.assistance import AssistanceError
+    from core.llm.client import CancellationToken
+    from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
+    from tests.gui.test_workbench_llm_execution import setup
+    adapter, calls = setup(tmp_path)
+    prepared = adapter.prepare(LlmQuestionInput("Keep the original question"))
+    auth = adapter.service.authorize(prepared.shared, explicit_action=True)
+    editor = ProfileConfiguration(adapter.service)
+    editor.save(replace(editor.draft("fixture"), parameters=c.ProfileParameters(0.2)), original="fixture")
+    with pytest.raises(AssistanceError, match="^stale_preparation$"):
+        adapter.execute(prepared, auth, cancellation=CancellationToken())
+    assert not calls
+
+
+def test_project_access_denial_does_not_fall_back_to_no_project(tmp_path, monkeypatch):
+    import core.llm.state as state_module
+    service = manager(tmp_path)
+    before = service.state.export(c.StateOwner.USER)
+    project_lock = service.state.locations.project / "settings.lock"
+    native_open = state_module.os.open
+    def denied(path, *args, **kwargs):
+        if path == project_lock:
+            raise PermissionError("synthetic project denial")
+        return native_open(path, *args, **kwargs)
+    monkeypatch.setattr(state_module.os, "open", denied)
+    with pytest.raises(StateError, match="unavailable_or_locked"):
+        service.duplicate("fixture", "copy")
+    assert service.state.export(c.StateOwner.USER) == before
+    assert service.state.locations.project is not None

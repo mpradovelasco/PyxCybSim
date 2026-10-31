@@ -7,7 +7,6 @@ from email.utils import parsedate_to_datetime
 import hashlib
 import json
 import math
-import os
 import queue
 import threading
 import time
@@ -209,10 +208,9 @@ class LLMClient:
         if ref is not None:
             if self._credential_resolver:
                 key = self._credential_resolver(ref)
-            elif ref.store is c.CredentialStore.ENVIRONMENT:
-                key = os.environ.get(ref.name)
             else:
-                raise ProviderDiagnostic("provider_configuration_invalid")
+                from .credentials import resolve_credential
+                key = resolve_credential(ref)
             if not key:
                 raise ProviderDiagnostic("credential_missing")
         name = route.provider.adapter
@@ -765,7 +763,8 @@ class LLMClient:
         return AskResult(text, provenance.actual.provider.adapter, resolved, meta["cached"], meta, provenance, usage)
 
     def embed(self, texts, *, model=None, cache=None, task_type=None, prefix="", dimension=None,
-              normalization="none", preview=None, authorization=None, cancellation=None):
+              normalization="none", preview=None, authorization=None, cancellation=None,
+              consistency_check=None):
         originals = self._validate_texts(texts)
         if not isinstance(prefix, str) or normalization != "none" or (dimension is not None and (type(dimension) is not int or dimension <= 0)):
             raise ValueError("unsupported embedding preprocessing/dimension")
@@ -789,7 +788,8 @@ class LLMClient:
         text, resolved, meta, provenance = self._execute(c.Operation.EMBEDDING, payload, call,
             use_cache=caching, preview=preview,
             authorization=authorization, token=cancellation, dimension=dimension,
-            task=task_type or "default", preprocessing="identity-v1:" + digest(prefix), normalization=normalization)
+            task=task_type or "default", preprocessing="identity-v1:" + digest(prefix), normalization=normalization,
+            consistency_check=consistency_check)
         self.last_embed_meta = {**meta, "provenance": provenance, "model": resolved, "task_type": task_type}
         return validate_vectors(json.loads(text), len(originals), dimension)
 

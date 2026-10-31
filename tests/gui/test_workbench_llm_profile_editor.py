@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 
 from core.llm import contracts as c
-from tests.gui.test_workbench_llm_execution import setup, widget
+from tests.gui.test_workbench_llm_execution import FakeProvider, setup, until, widget
 from tests.gui.test_workbench_sources_ux1 import qt  # noqa: F401
 
 pytestmark = pytest.mark.sandbox
@@ -88,6 +88,100 @@ def test_new_form_save_and_validation(qt, tmp_path):  # noqa: F811
         assert "new-local" in editor.service.names
         value = editor.service.profile("new-local")
         assert value.embedding is None and value.generation.model.requested == "explicit-model"
+        assert calls == []
+    finally:
+        ui.profile_editor.reject()
+        panel.close()
+
+
+@pytest.mark.parametrize("operation", ["generation", "embedding"])
+def test_connection_preview_consent_and_success(qt, tmp_path, operation):  # noqa: F811
+    adapter, calls = setup(tmp_path, remote=True)
+    panel = widget(adapter)
+    ui = panel.execution
+    ui.question.setPlainText("PRIVATE_DRAFT_NOT_FOR_TEST")
+    conversation = ui.conversation
+    try:
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        editor.test_operation.setCurrentText(operation)
+        editor.test_connection()
+        assert editor.test_dialog is not None and not editor.test_run.isEnabled()
+        assert calls == []
+        assert "PRIVATE_DRAFT" not in editor._test_prepared.preview.serialized_messages
+        editor.test_consent.setChecked(True)
+        editor.test_run.click()
+        until(qt, lambda: editor._worker is None)
+        assert "test completed" in editor.test_result.text(), editor.test_result.text()
+        assert [call[0] for call in calls] == [operation]
+        assert ui.question.toPlainText() == "PRIVATE_DRAFT_NOT_FOR_TEST" and ui.conversation == conversation
+        editor.test_cancel.click()
+    finally:
+        ui.profile_editor.reject()
+        panel.close()
+
+
+def test_connection_inflight_cancel_discards_late_result(qt, tmp_path):  # noqa: F811
+    from threading import Event
+    entered, release = Event(), Event()
+    calls = []
+    class Slow(FakeProvider):
+        def generate(self, **kwargs):
+            entered.set()
+            assert release.wait(5)
+            return super().generate(**kwargs)
+    adapter, _ = setup(tmp_path, factory=lambda r: Slow(r, calls))
+    panel = widget(adapter)
+    ui = panel.execution
+    try:
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        editor.test_connection()
+        editor.test_run.click()
+        until(qt, entered.is_set)
+        editor.test_cancel.click()
+        assert editor._worker is None and editor.test_dialog is None
+        assert "cancelled" in editor.feedback.text()
+        release.set()
+        qt.processEvents()
+        assert "cancelled" in editor.feedback.text()
+    finally:
+        release.set()
+        ui.profile_editor.reject()
+        panel.close()
+
+
+def test_masked_credential_write_separate_from_profile_save(qt, tmp_path, monkeypatch):  # noqa: F811
+    from PySide6.QtWidgets import QDialog, QLineEdit
+
+    import core.llm.credentials as credentials
+    adapter, calls = setup(tmp_path)
+    before = adapter.service.state.export(c.StateOwner.USER)
+    written = []
+    class Store:
+        def target(self, ref):
+            return "PyxCybSim/LLM/" + ref.name
+        def write(self, ref, value):
+            written.append((ref, value))
+    monkeypatch.setattr(credentials, "WindowsCredentialStore", Store)
+    def enter(dialog):
+        field = dialog.findChild(QLineEdit)
+        assert field.echoMode() == QLineEdit.EchoMode.Password
+        field.setText("synthetic-only")
+        return QDialog.DialogCode.Accepted
+    monkeypatch.setattr(QDialog, "exec", enter)
+    panel = widget(adapter)
+    ui = panel.execution
+    try:
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        editor.generation.store.setCurrentText("os_store")
+        editor.generation.credential.setText("tests/gui-synthetic")
+        editor.store_credential(editor.generation)
+        assert len(written) == 1 and written[0][1] == "synthetic-only"
+        assert "stored successfully" in editor.credential_status.text()
+        assert "synthetic-only" not in editor.credential_status.text()
+        assert adapter.service.state.export(c.StateOwner.USER) == before
         assert calls == []
     finally:
         ui.profile_editor.reject()

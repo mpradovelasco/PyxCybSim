@@ -122,6 +122,30 @@ class ModelListingOutcome:
     preview_hash: str
 
 
+@dataclass(frozen=True)
+class PreparedConnection:
+    preview: c.PreparedAssistance
+    profile_id: str | None
+    operation: c.Operation
+    config: LLMConfig
+    generation: PreparedQuestion | None = None
+
+
+def _connection_failure(codes):
+    messages = {
+        "credential_missing": "Credential unavailable. Check the reference and the current Windows sign-in or environment, then retry.",
+        "authentication_or_permission": "Authentication was rejected. Update the referenced credential and check provider access.",
+        "provider_configuration_invalid": "The provider rejected this configuration. Check the explicit model and operation.",
+        "provider_sdk_unavailable": "The provider integration is unavailable in this installation. Choose an installed integration.",
+        "connection_unavailable": "The server could not be reached. Check its address and that it is running.",
+        "cancelled": "Test cancelled; no result or capability evidence was retained.",
+        "stale_preparation": "Settings changed. Review a fresh connection preview before retrying.",
+        "incomplete_generation_response": "The server returned an incomplete response. Connectivity is evidenced, but the test did not complete or qualify the model.",
+    }
+    return "Connection test did not complete. " + next((messages[code] for code in codes if code in messages),
+        "Check the model, credential availability, provider access and destination, then retry.")
+
+
 class AssistanceService:
     def __init__(self, *, state: StateStore | None = None, config: LLMConfig | None = None,
                  catalog: PromptCatalog | None = None, budget: ContextBudget = _DEFAULT_CONTEXT_BUDGET,
@@ -512,6 +536,64 @@ class AssistanceService:
 
     def execute_evidence(self, prepared, authorization, *, cancellation=None):
         return execute_embedding(self, prepared, authorization, cancellation=cancellation)
+
+    def prepare_connection(self, profile_id, operation):
+        """Synthetic, cache-free probe using the same preview and permission contract."""
+        from .profiles import profile_config
+
+        operation = c.Operation(operation)
+        cfg = replace(self.config, use_cache=False, use_embed_cache=False, max_retries=0)
+        probe = AssistanceService(state=self.state, config=cfg, catalog=self.catalog,
+            route_factory=self._route_factory, credential_resolver=self._credential_resolver)
+        request = probe.request("PyxCybSim connection test. Reply OK.", request_id="connection-test",
+            profile_id=profile_id, max_output_tokens=32)
+        if operation is c.Operation.GENERATION:
+            prepared = probe.prepare(request)
+            return PreparedConnection(prepared.preview, profile_id, operation, cfg, prepared)
+        profile = request.profile
+        route = profile.embedding
+        if route is None:
+            raise AssistanceError("embedding_route_required")
+        cfg = profile_config(profile, cfg)
+        profile = bind_settings(profile, cfg)
+        cfg = replace(cfg, profile=profile)
+        request = replace(request, profile=profile)
+        payload = dict(texts=["PyxCybSim connection test."], model=route.model.requested,
+            task_type=None, prefix="", dimension=None, normalization="none", preprocessing="identity-v1", cache=False)
+        routes = (route, *(r for r in profile.fallback_routes if r.operation is operation))
+        client = LLMClient(cfg, state_locations=self.state.locations)
+        preview = c.PreparedAssistance(request, serialized_payload(operation, payload), c.ContextManifest(),
+            (), routes, c.Action.QUERY_EMBEDDING, digest(self._state_snapshot()), client.cache_plan(operation, False))
+        return PreparedConnection(preview, profile_id, operation, cfg)
+
+    def execute_connection(self, prepared, authorization, *, cancellation=None):
+        """No output/vector is retained; success never promotes capability evidence."""
+        p = prepared.preview
+        if not c.authorization_policy(p, authorization).allowed:
+            raise AssistanceError("authorization_rejected")
+        def current():
+            if self.prepare_connection(prepared.profile_id, prepared.operation) != prepared:
+                raise AssistanceError("stale_preparation")
+        current()
+        if prepared.generation is not None:
+            probe = AssistanceService(state=self.state, config=prepared.config, catalog=self.catalog,
+                route_factory=self._route_factory, credential_resolver=self._credential_resolver)
+            outcome = probe.execute(prepared.generation, authorization, cancellation=cancellation,
+                consistency_check=current)
+            if outcome.result.status is not c.CompletionStatus.COMPLETED:
+                # Diagnostics in result are bounded by the existing client/service.
+                return _connection_failure(outcome.diagnostics)
+        else:
+            client = LLMClient(prepared.config, state_locations=self.state.locations,
+                route_factory=self._route_factory, credential_resolver=self._credential_resolver)
+            try:
+                client.embed(["PyxCybSim connection test."], cache=False, preview=p,
+                    authorization=authorization, cancellation=cancellation, consistency_check=current)
+            except LLMExecutionError as exc:
+                return _connection_failure((exc.code,))
+            finally:
+                client.close()
+        return "Connection test completed. Connectivity only; model capabilities and scientific usefulness remain unqualified."
 
     def prepare_model_listing(self, profile_id=None, *, request_id="model-listing"):
         """Content-free preparation; profile/privacy resolution is shared."""

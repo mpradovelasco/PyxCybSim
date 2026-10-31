@@ -1,7 +1,7 @@
 """Ordinary-user profile forms. Opening and editing are strictly offline."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -46,6 +46,12 @@ def diagnostic_message(exc):
         "no_active_route": "Enable generation or embeddings and enter an explicit model.",
         "capability_unsupported": "This provider does not support the selected operation. Choose a compatible provider.",
         "capability_unknown": "Support for this operation is unknown. Choose a route with a supported adapter contract.",
+        "credential_store_unavailable": "Windows Credential Manager is unavailable on this platform or logon session. Use an existing environment reference; no file fallback is used.",
+        "credential_store_write_failed": "Windows could not store the credential. Check the current Windows sign-in and credential-store access, then retry.",
+        "credential_value_too_large": "This credential exceeds the Windows store limit of 2,560 UTF-8 bytes.",
+        "credential_value_invalid": "Enter a nonempty credential without NUL characters. The value will remain hidden.",
+        "stale_preparation": "Configuration changed after review. Close this test and prepare a new connection preview; nothing else is authorized.",
+        "authorization_rejected": "Connection test not authorized. Review the destinations and explicitly confirm remote transmission if applicable.",
     }
     return messages.get(str(exc), "Configuration is invalid or unavailable. Check the explicit model, provider endpoint, operation, credential reference and supported parameters; then retry. Nothing was sent.")
 
@@ -109,6 +115,10 @@ class ProfileEditor(QDialog):
         self.original = None
         self.copy_from = None
         self._loaded = None
+        self._worker = None
+        self._timer = QTimer(self)
+        self._timer.setInterval(30)
+        self._timer.timeout.connect(self.poll_test)
         self.setObjectName("llm_profile_editor")
         self.setWindowTitle("LLM profiles")
         self.setWindowModality(Qt.WindowModality.WindowModal)
@@ -164,6 +174,24 @@ class ProfileEditor(QDialog):
         self.details.setReadOnly(True)
         self.details.setAccessibleName("Inherited restrictions, effective permissions and capability evidence")
         self.tabs.addTab(self.details, "Privacy / capabilities")
+        credential_page = QWidget()
+        credential_layout = QVBoxLayout(credential_page)
+        credential_help = QLabel("References contain lookup names only. Existing environment variables are set outside "
+            "Workbench. On Windows, Save credential writes to this Windows user's Credential Manager under "
+            "PyxCybSim/LLM/<name>. No credential is read here. Removing a profile never deletes an external credential. "
+            "Saving a credential is separate from saving this profile; Cancel does not undo a completed store write.")
+        credential_help.setWordWrap(True)
+        credential_layout.addWidget(credential_help)
+        for title, route in (("generation", self.generation), ("embeddings", self.embedding)):
+            button = QPushButton("Save / update Windows credential for " + title + "…")
+            button.setAutoDefault(False)
+            button.clicked.connect(lambda _=False, route=route: self.store_credential(route))
+            credential_layout.addWidget(button)
+        self.credential_status = QLabel("Presence is unknown until authorized use, or known only from a successful write in this dialog.")
+        self.credential_status.setWordWrap(True)
+        credential_layout.addWidget(self.credential_status)
+        credential_layout.addStretch()
+        self.tabs.addTab(credential_page, "Credentials")
         self.feedback = QLabel()
         self.feedback.setTextFormat(Qt.TextFormat.PlainText)
         self.feedback.setWordWrap(True)
@@ -174,6 +202,14 @@ class ProfileEditor(QDialog):
         self.save_button.setAutoDefault(False)
         self.save_button.clicked.connect(self.save)
         footer.addWidget(self.save_button)
+        self.test_operation = QComboBox()
+        self.test_operation.addItems(["generation", "embedding"])
+        self.test_operation.setAccessibleName("Operation to test independently")
+        footer.addWidget(self.test_operation)
+        self.test_button = QPushButton("Test connection…")
+        self.test_button.setAutoDefault(False)
+        self.test_button.clicked.connect(self.test_connection)
+        footer.addWidget(self.test_button)
         cancel = QPushButton("Cancel / close")
         cancel.setDefault(True)
         cancel.clicked.connect(self.reject)
@@ -183,6 +219,155 @@ class ProfileEditor(QDialog):
         self.reload(discard=True)
         area = self.screen().availableGeometry()
         self.resize(min(660, int(area.width() * .9)), min(780, int(area.height() * .9)))
+        # A destroyed parent must cancel a probe without emitting to deleted Qt objects.
+        lifetime = {"worker": None}
+        self._lifetime = lifetime
+        self.destroyed.connect(lambda *_: lifetime["worker"].cancel() if lifetime["worker"] else None)
+
+    def reject(self):
+        if self._worker is not None:
+            self._worker.cancel()
+            self._worker = self._lifetime["worker"] = None
+        self._timer.stop()
+        super().reject()
+
+    def store_credential(self, route):
+        from core.llm.credentials import WindowsCredentialStore
+        from core.llm.profiles import reject_secrets
+
+        try:
+            if route.store.currentText() != "os_store":
+                self.feedback.setText("Choose os_store and enter a symbolic credential reference in the route first.")
+                return
+            reference = c.CredentialReference(c.CredentialStore.OS_STORE, route.credential.text().strip())
+            reject_secrets(reference.name)
+            store = WindowsCredentialStore()
+            target = store.target(reference)
+        except Exception as exc:
+            self.feedback.setText(diagnostic_message(exc))
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Save Windows credential")
+        layout = QVBoxLayout(dialog)
+        label = QLabel("Save or replace the credential at " + target + ". This does not save the profile.")
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        layout.addWidget(label)
+        secret_input = QLineEdit()
+        secret_input.setEchoMode(QLineEdit.EchoMode.Password)
+        secret_input.setAccessibleName("Credential value (hidden)")
+        secret_input.setMaxLength(2560)
+        layout.addWidget(secret_input)
+        save = QPushButton("Save credential")
+        save.setAutoDefault(False)
+        save.clicked.connect(dialog.accept)
+        layout.addWidget(save)
+        cancel = QPushButton("Cancel")
+        cancel.setDefault(True)
+        cancel.clicked.connect(dialog.reject)
+        layout.addWidget(cancel)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            secret_input.clear()
+            return
+        secret = secret_input.text()
+        secret_input.clear()
+        try:
+            store.write(reference, secret)
+        except Exception as exc:
+            self.feedback.setText(diagnostic_message(exc))
+        else:
+            self.credential_status.setText("Credential stored successfully for this reference. Its value is hidden and was not read back.")
+        finally:
+            del secret
+
+    def test_connection(self):
+        if self._worker is not None:
+            return
+        if self.original is None or self._loaded != self.form_identity():
+            self.feedback.setText("Save or discard the form changes before testing the saved profile.")
+            return
+        assistance = self.service.assistance
+        try:
+            prepared = assistance.prepare_connection(self.original, self.test_operation.currentText())
+        except Exception as exc:
+            self.feedback.setText(diagnostic_message(exc))
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Review connection test")
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        layout = QVBoxLayout(dialog)
+        summary = QLabel("This deliberate test sends fixed synthetic text plus product instructions (generation) or one "
+            "synthetic string (embeddings). No Conversation, draft, Sources or credentials are included in the payload. "
+            "Authentication uses the configured reference only when Run is authorized. Cache is off. "
+            "Remote service retention is controlled by that service. Connectivity does not qualify a model.")
+        summary.setWordWrap(True)
+        layout.addWidget(summary)
+        exact = QPlainTextEdit()
+        exact.setReadOnly(True)
+        exact.setPlainText("\n".join(f"{r.operation.value}: {r.provider.adapter} / {r.model.requested} / "
+            f"{r.runtime.endpoint} ({r.runtime.locality.value})" for r in prepared.preview.routes)
+            + "\nFallback is limited to the routes above.\nExact synthetic payload:\n" + prepared.preview.serialized_messages)
+        layout.addWidget(exact)
+        remote = any(r.runtime.locality is c.Locality.REMOTE for r in prepared.preview.routes)
+        consent = QCheckBox("I authorize this test's remote destinations and synthetic payload")
+        consent.setVisible(remote)
+        layout.addWidget(consent)
+        result = QLabel("Ready. Nothing has been sent.")
+        result.setWordWrap(True)
+        layout.addWidget(result)
+        run = QPushButton("Run connection test")
+        run.setAutoDefault(False)
+        run.setEnabled(not remote)
+        consent.toggled.connect(run.setEnabled)
+        layout.addWidget(run)
+        cancel = QPushButton("Cancel / close")
+        cancel.setDefault(True)
+        layout.addWidget(cancel)
+        self.test_dialog = dialog
+        self.test_result = result
+        self.test_run = run
+        self.test_consent = consent
+        self.test_cancel = cancel
+        self._test_prepared = prepared
+        def start():
+            from .llm_execution_worker import LlmExecutionWorker
+            try:
+                auth = assistance.authorize(prepared, explicit_action=True, remote_egress_confirmed=consent.isChecked())
+            except Exception as exc:
+                result.setText(diagnostic_message(exc))
+                return
+            worker = LlmExecutionWorker(lambda token: assistance.execute_connection(prepared, auth, cancellation=token))
+            self._worker = self._lifetime["worker"] = worker
+            run.setEnabled(False)
+            consent.setEnabled(False)
+            result.setText("Testing connection… Cancel discards a late response; a request already sent cannot be recalled.")
+            worker.start()
+            self._timer.start()
+        def close():
+            if self._worker is not None:
+                self._worker.cancel()
+                self._worker = self._lifetime["worker"] = None
+                self.feedback.setText("Connection test cancelled. No response or capability evidence retained; already sent requests cannot be recalled.")
+            self._timer.stop()
+            self.test_dialog = None
+        run.clicked.connect(start)
+        cancel.clicked.connect(dialog.reject)
+        dialog.finished.connect(close)
+        dialog.resize(min(620, self.width()), min(580, self.height()))
+        dialog.show()
+
+    def poll_test(self):
+        if self._worker is None:
+            self._timer.stop()
+            return
+        result = self._worker.poll()
+        if result is None:
+            return
+        self._worker = self._lifetime["worker"] = None
+        self._timer.stop()
+        ok, value = result
+        if self.test_dialog is not None:
+            self.test_result.setText(value if ok else diagnostic_message(value))
 
     def event(self, event):
         if event.type() == QEvent.Type.ShortcutOverride and event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_F1):

@@ -468,7 +468,7 @@ def test_history_paging_and_read_failure_preserve_current(qt, tmp_path, monkeypa
 
 
 @pytest.mark.parametrize("action", ["new", "open", "project"])
-def test_unsaved_replacement_requires_confirmation(qt, tmp_path, monkeypatch, action):  # noqa: F811
+def test_unsaved_navigation_preserves_previous_session(qt, tmp_path, monkeypatch, action):  # noqa: F811
     from PySide6.QtWidgets import QMessageBox
     adapter, calls = setup(tmp_path, persistent=True)
     panel = widget(adapter)
@@ -484,19 +484,12 @@ def test_unsaved_replacement_requires_confirmation(qt, tmp_path, monkeypatch, ac
     ui.history_list.setCurrentRow(0)
     ui.project_edit.setText("")
     operation = {"new": ui.clear_session, "open": ui.open_conversation, "project": ui.apply_project}[action]
-    confirmations = []
-    def cancel(dialog):
-        confirmations.append(dialog.standardButton(dialog.defaultButton()))
-        return QMessageBox.StandardButton.Cancel
-    monkeypatch.setattr(QMessageBox, "exec", cancel)
-    operation()
-    assert ui.conversation is current and ui.question.toPlainText() == "Keep this draft"
-    assert ui.project.text() == str(adapter.project) and confirmations
-    assert confirmations[0] == QMessageBox.StandardButton.Cancel
-    monkeypatch.setattr(QMessageBox, "exec", lambda *args: QMessageBox.StandardButton.Discard)
+    monkeypatch.setattr(QMessageBox, "exec", lambda *args: pytest.fail("Navigation must preserve unsaved work"))
     operation()
     until(qt, lambda: not ui.property("execution_active"))
     assert ui.conversation is not current and not ui.question.toPlainText() and not calls
+    snapshot = ui._sessions[current.conversation_id]
+    assert snapshot["private"]["conversation"] == current and snapshot["text"]["question"] == "Keep this draft"
     panel.close()
 
 
@@ -510,7 +503,7 @@ def test_unsaved_save_returns_without_discarding_draft(qt, tmp_path, monkeypatch
     ui.conversation = current
     ui.question.setPlainText("Draft is not a saved turn")
     monkeypatch.setattr(QMessageBox, "exec", lambda *args: QMessageBox.StandardButton.Save)
-    ui.clear_session()
+    ui.close_session()
     until(qt, lambda: not ui.property("execution_active"))
     assert ui.conversation is current and ui.question.toPlainText() == "Draft is not a saved turn"
     assert state.read_conversation(adapter.project, current.conversation_id) == current

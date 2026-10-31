@@ -987,7 +987,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.ui.update_memory_presentation()
             self.refresh()
 
-    class ExecutionWidget(QWidget):
+    from .assistant_sessions import ConversationSessions
+
+    class ExecutionWidget(ConversationSessions, QWidget):
         def __init__(self):
             super().__init__()
             self.setObjectName("llm_execution")
@@ -998,6 +1000,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._scope = object()
             self._bound_selection = None
             self._session_cards = []
+            self._audit_records = []
             self._current_preview_heading = None
             self._lifetime = {"job": None}
             self._automatic_send = False
@@ -1005,6 +1008,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._attachments = ()
             self._history_selection = ()
             self.conversation = Conversation.new(project_root)
+            self._sessions = {self.conversation.conversation_id: None}
             self._memory_owner = ScientificMemoryOwner(memory.MemorySession(uuid4().hex,
                 self.conversation.conversation_id, self.conversation.project), memory.OriginView(self.conversation))
             self._memory_required, self._memory_excluded, self._memory_optional = (), (), True
@@ -1037,6 +1041,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.destroyed.connect(lambda *_: lifetime["job"].cancel() if lifetime["job"] else None)
             layout = QVBoxLayout(self)
             layout.setSpacing(3)
+            self.session_selector = QComboBox()
+            self.session_selector.setAccessibleName("Active conversation in memory")
+            self.session_selector.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            self.session_selector.activated.connect(self.switch_session)
+            self.close_session_button = QPushButton("Close conversation…")
+            self.close_session_button.clicked.connect(self.close_session)
             self.tabs = QTabWidget()
             # Hidden secondary pages must not force the Conversation/dock minimum height.
             self.tabs.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
@@ -1584,6 +1594,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.clear_button.clicked.connect(self.clear_session)
             self.send_button.setText("Authorize reviewed stage")
             header.insertWidget(2, self.clear_button)
+            header.insertWidget(2, self.session_selector, 1)
+            # Closing is an explicit menu action; no additional permanent row.
+            self.close_session_button.hide()
+            context_menu.insertAction(context_menu.actions()[0],
+                self.close_session_button.addAction("Close current conversation…"))
+            context_menu.actions()[0].triggered.connect(self.close_session)
             audit_buttons = QHBoxLayout()
             audit_buttons.addWidget(self.prepare_button)
             audit_buttons.addWidget(self.send_button)
@@ -1664,7 +1680,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             descriptions = ("", "Settings affect this request. Scientific source permissions are separate from diagnostics.",
                 "Exact preview is current preparation; Last result belongs to its recorded request, profile and route.",
                 "Expert tools: export/import reference settings or review an exact local deletion scope.",
-                "One active conversation. New conversation replaces it; only explicitly saved conversations can be reopened.",
+                "Active conversations stay in memory until closed. Saved History is separate; Open sends nothing.",
                 "Selected locally is not authorized for transmission. Opening this page sends nothing.",
                 "Static planning bundle, not the current provider payload or execution authorization.",
                 "Select files, read locally, then review in your question. Preview and Send use the existing request flow.")
@@ -1706,6 +1722,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def update_secondary_actions(self):
             busy = self.secondary_busy()
+            self.session_selector.setEnabled(not busy)
+            self.close_session_button.setEnabled(not busy)
+            self.session_selector.setToolTip("Finish or Cancel the pending operation before switching." if busy else
+                "Up to 8 conversations / 32 MiB retained session data. Unsaved conversations last until closed or the Assistant exits.")
+            self.refresh_session_selector()
             self.compact_review.setVisible(self.prepared is not None and self._job is None)
             self.compact_send.setEnabled(self.prepared is not None and not self.prepared.preview.diagnostics)
             self.audit_state.setText("Awaiting exact remote confirmation; viewing never authorizes." if self._consent_prepared else
@@ -1832,10 +1853,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if unsaved and self.history_can_save():
                 buttons |= QMessageBox.StandardButton.Save
             confirmation = QMessageBox(self)
-            confirmation.setWindowTitle("Replace active conversation?")
+            confirmation.setWindowTitle("Close active conversation?")
             confirmation.setTextFormat(Qt.TextFormat.PlainText)
-            confirmation.setText("Continue and discard the unsaved conversation content and/or draft? "
-                "There is no list of earlier unsaved conversations. Cancel keeps everything. "
+            confirmation.setText("Close and discard this conversation's unsaved content and/or draft? "
+                "Other active conversations remain in memory. Cancel keeps everything. "
                 "Save, when available, saves conversation turns only and returns without discarding your draft.")
             confirmation.setStandardButtons(buttons)
             confirmation.button(QMessageBox.StandardButton.Discard).setText("Continue without saving")
@@ -1850,8 +1871,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if value and not Path(value).is_absolute():
                 self.status.setText("Choose an absolute project path, or leave it blank for no project.")
                 return
-            if value != self.project.text() and self.confirm_replace():
-                self.clear_session(confirmed=True)
+            if value != self.project.text() and self.clear_session(confirmed=True):
                 self.project.setText(value)
 
         def update_context_summary(self):
@@ -1906,6 +1926,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     card.refresh_source()
 
         def add_card(self, title, sections, *, workflow=None, rendered=None):
+            self._audit_records.append((title, tuple(sections), workflow))
+            self._audit_records[:] = self._audit_records[-60:]
             self.audit_empty.hide()
             card = SessionCard()
             card.workflow = workflow
@@ -2011,7 +2033,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             dialog.finished.connect(finished)
             dialog.open()
 
-        def clear_session(self, checked=False, *, confirmed=False):
+        def _reset_active_session(self, checked=False, *, confirmed=False):
             if not confirmed and not self.confirm_replace():
                 return
             self.invalidate()
@@ -2021,6 +2043,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.session_layout.removeWidget(card)
                 card.deleteLater()
             self._session_cards.clear()
+            self._audit_records.clear()
             self.audit_empty.show()
             self.session.clear()
             self._page_focus = self.question
@@ -2029,14 +2052,22 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._recoverable_draft = ""
             self.restore_draft_button.hide()
             self.notice.hide()
-            self._attachment_rejections.clear()
+            self._attachment_rejections = {}
             self.dismiss_context_button.hide()
             self.conversation = Conversation.new(self.project.text().strip() or None)
+            self._memory_owner = ScientificMemoryOwner(memory.MemorySession(uuid4().hex,
+                self.conversation.conversation_id, self.conversation.project), memory.OriginView(self.conversation))
             self._history_writes = ConversationWrites()
             self._saving_result = ""
             self._history_error_operation = None
             self._history_selection = ()
             self._attachments = ()
+            self._bound_selection = None
+            self.context.clear()
+            self.target.clear()
+            self.sources.clear()
+            self.custom.clear()
+            self._capacity_declarations = ()
             self.reset_memory()
             self.reset_conversation_context()
             self.update_context_status()
@@ -2757,6 +2788,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def start_job(self, kind, operation, delivery=None):
             self.shutdown()
             self._job_kind = kind
+            self._job_conversation = (self.conversation.conversation_id, self.conversation.project)
             self._delivery = delivery
             self._job = self._lifetime["job"] = LlmExecutionWorker(operation)
             self.setProperty("execution_active", True)
@@ -2911,6 +2943,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 return
             message = self._job.poll()
             if message is None:
+                return
+            if self._job_conversation != (self.conversation.conversation_id, self.conversation.project):
+                self.invalidate()
+                self.status.setText("Obsolete session delivery discarded. Prepare again.")
                 return
             kind = self._job_kind
             delivery = self._delivery
@@ -3228,6 +3264,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.refresh_attachment_rejections()
 
         def scope_changed(self):
+            prior_identity = self.conversation.conversation_id
             if hasattr(self, "sources_page"):
                 self.sources_page.reset()
             self.project_edit.setText(self.project.text())
@@ -3247,6 +3284,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.session_layout.removeWidget(card)
                 card.deleteLater()
             self._session_cards.clear()
+            self._audit_records.clear()
             self.audit_empty.show()
             self.session.clear()
             self.history_list.clear()
@@ -3254,6 +3292,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.conversation = Conversation.new(self.project.text().strip() or None)
             except Exception:
                 self.conversation = Conversation.new()
+            self._sessions.pop(prior_identity, None)
+            self._sessions[self.conversation.conversation_id] = None
             self.reset_memory()
             self.reset_conversation_context()
             self.update_context_status()
@@ -3711,15 +3751,25 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             index = self.history_list.currentRow()
             if not 0 <= index < len(self._history_records):
                 return
-            if not self.confirm_replace():
+            if not self.local_action_allowed():
                 return
             adapter = self.backend()
             identity = self._history_records[index].conversation_id
+            if identity in self._sessions:
+                self.switch_session(self.session_selector.findData(identity))
+                self.status.setText("This conversation is already active. Its unsaved work is preserved; opening sends nothing.")
+                return
+            if not self.session_transition_allowed(adding=True):
+                return
             def show(record):
+                # The read has completed; the same one-job coordinator now owns delivery.
                 self.clear_session(confirmed=True)
+                self._sessions.pop(self.conversation.conversation_id, None)
                 self.conversation = record
+                self._sessions[record.conversation_id] = None
                 self.reset_memory()
                 self._history_writes = ConversationWrites(record)
+                self.refresh_session_selector()
                 for turn in record.turns[-60:]:
                     self.add_card(turn.role + " · historical", (("Saved text (not request context)", turn.text),))
                 for turn in record.turns:

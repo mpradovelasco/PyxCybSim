@@ -33,7 +33,7 @@ def enable(qt, ui, adapter, monkeypatch):
 
 
 def reopen(qt, ui, record):
-    click(ui.clear_button)  # The saved, draft-free conversation needs no modal.
+    ui.close_session(confirmed=True)  # Exercise a durable reopen, rather than switching to a live session.
     assert ui.conversation.conversation_id != record.conversation_id
     ui.refresh_history()
     until(qt, lambda: ui._job is None)
@@ -147,7 +147,7 @@ def test_true_quota_failure_keeps_live_record_and_truthful_save_status(case, qt,
         assert isinstance(dialog, QMessageBox)
         click(dialog.button(QMessageBox.StandardButton.Cancel))
     QTimer.singleShot(20, cancel_discard)
-    click(ui.clear_button)
+    ui.close_session()
     assert ui.conversation == live and ui.question.toPlainText() == 'Keep this unsaved draft'
     limits['record_bytes'] = 1024 * 1024
     state.configure_history(adapter.project, enabled=True, limits=limits)

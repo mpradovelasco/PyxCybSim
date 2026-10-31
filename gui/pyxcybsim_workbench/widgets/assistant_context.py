@@ -181,6 +181,26 @@ def create_sources_inventory(parent=None):
                 QWidget.setTabOrder(a, b)
             self.reset()
 
+        def session_snapshot(self):
+            return (self.discovery, self.observations, self.selections(),
+                    dict(self.transmissions), self.dispatch_status)
+
+        def restore_session(self, snapshot):
+            discovery, observations, selections, transmissions, status = snapshot
+            if discovery is None:
+                self.reset()
+                return
+            self.set_discovery(discovery)
+            self.set_observations(observations)
+            with QSignalBlocker(self.candidates):
+                for index in range(self.candidates.count()):
+                    item = self.candidates.item(index)
+                    item.setCheckState(Qt.CheckState.Checked if item.data(Qt.ItemDataRole.UserRole) in selections
+                                       else Qt.CheckState.Unchecked)
+            self._selection = selections
+            self.transmissions, self.dispatch_status = transmissions, status
+            self.refresh_presentation()
+
         def reset(self):
             self.discovery = None
             self.observations = ()

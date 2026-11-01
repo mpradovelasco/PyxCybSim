@@ -17,10 +17,11 @@ PRIVATE_FIELDS = (
     "_memory_excluded", "_memory_optional", "_bound_selection", "_last_context_view",
     "_capacity_declarations",
     "_compactions", "_compaction_selection",
+    "_output_override", "_ownership_target",
 )
 TEXT_CONTROLS = ("question", "context", "custom", "sources", "result")
 LINE_CONTROLS = ("target", "windows", "document_prefix", "query_prefix", "document_task", "query_task")
-COMBO_CONTROLS = ("intent", "family", "profile", "persona", "mode", "effort", "selection_envelope")
+COMBO_CONTROLS = ("intent", "family", "profile", "persona", "mode", "effort", "selection_envelope", "output_mode")
 
 
 def resident_bytes(values):
@@ -133,11 +134,15 @@ class ConversationSessions:
                     if category == "combo" and control.findText(value) < 0:
                         control.addItem(value)  # Missing configuration remains explicit, never another index's route.
                     getattr(control, setter)(value)
-        self.output.setValue(snapshot["output"])
+        with QSignalBlocker(self.output):
+            self.output.setValue(snapshot["output"])
+        if self._output_override:
+            self.output_ceiling_changed(snapshot["output"])
         self.dimension.setValue(snapshot["dimension"])
         self.refresh_models()
         if snapshot["model"]:
             self.model.setEditText(snapshot["model"])
+            self.refresh_capability_controls()
         if snapshot["sources"] is not None:
             self.sources_page.restore_session(snapshot["sources"])
         for turn in record.turns:
@@ -154,6 +159,7 @@ class ConversationSessions:
         self.update_memory_presentation()
         self.update_context_status()
         self.refresh_source_controls()
+        self.refresh_ownership_control()
         self.refresh_session_selector()
         self.navigate(0)
         self.status.setText(snapshot["status"] + " · Session restored; prepare again before sending.")

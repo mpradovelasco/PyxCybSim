@@ -16,6 +16,8 @@ from types import UnionType
 from typing import get_args, get_origin, get_type_hints
 from urllib.parse import urlsplit
 
+PRODUCT_OUTPUT_LIMIT = 100_000
+
 
 def _matches(value: object, annotation: object) -> bool:
     origin = get_origin(annotation)
@@ -373,11 +375,14 @@ class ProfileParameters(_Value):
     top_p: float | None = None
     timeout_s: float = 60.0
     deadline_s: float = 120.0
+    max_output_tokens: int | None = None
 
     def __post_init__(self):
         import math
 
         super(ProfileParameters, self).__post_init__()
+        if self.max_output_tokens is not None and not 1 <= self.max_output_tokens <= PRODUCT_OUTPUT_LIMIT:
+            raise ValueError("invalid_profile_parameters")
         if (any(not math.isfinite(x) or x <= 0 for x in (self.timeout_s, self.deadline_s))
                 or self.temperature is not None and not 0 <= self.temperature <= 2
                 or self.top_p is not None and not 0 < self.top_p <= 1):

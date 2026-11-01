@@ -57,7 +57,7 @@ def with_favorite_models(profile, models):
     key = generation_preference_key(profile.generation)
     entry = c.ModelShortlist(key, tuple(models))
     entries = tuple(item for item in profile.model_shortlists if item.route_key != key)
-    return replace(profile, model_shortlists=(*entries, entry))
+    return replace(profile, model_shortlists=(*entries, entry) if entry.models else entries)
 
 
 def digest(value) -> str:
@@ -81,7 +81,8 @@ def bind_settings(profile: c.ResolvedProfile, cfg) -> c.ResolvedProfile:
 
 def profile_config(profile, cfg):
     """Apply declared defaults before execution settings are bound to Preview."""
-    return cfg if profile.parameters is None else replace(cfg, **asdict(profile.parameters))
+    return cfg if profile.parameters is None else replace(cfg, **{key: value
+        for key, value in asdict(profile.parameters).items() if key != "max_output_tokens" or value is not None})
 
 
 def resolve_profile(*, shipped: c.ResolvedProfile, user=None, project=None, request=None,

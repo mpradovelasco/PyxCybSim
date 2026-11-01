@@ -1043,6 +1043,28 @@ class StateStore:
                 found.append((path, *identity, entry.stat(follow_symlinks=False).st_size))
         return tuple(sorted(found))
 
+    def history_storage_usage(self, project=None, *, cancellation=None):
+        """Read-only bounded physical inventory, using the writer's quota accounting.
+
+        Includes attributable temporary copies and expired records; no payload is
+        read, validated, deleted or made eligible for context. Not a reservation.
+        """
+        policy = self.history_policy(project)
+        identities, selected = set(), set()
+        total = scope_bytes = temporary = 0
+        for root in self._history_directories(self.locations.user / "history" / "v1"):
+            for _path, identity, is_temporary, size in self._history_files(root):
+                if cancellation is not None and cancellation.cancelled:
+                    raise StateError("history_read_cancelled")
+                total += size
+                temporary += size if is_temporary else 0
+                identities.add((root.name, identity))
+                if root.name == policy["scope"]:
+                    scope_bytes += size
+                    selected.add(identity)
+        return dict(global_bytes=total, scope_bytes=scope_bytes, temporary_bytes=temporary,
+            global_conversations=len(identities), scope_conversations=len(selected))
+
     def _remove_history_files(self, paths):
         # Remove residues first. On any failure keep the JSON owner for a retry;
         # never report complete deletion when a plaintext residue remains.

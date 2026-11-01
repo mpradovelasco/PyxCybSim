@@ -248,9 +248,8 @@ def test_combined_native_geometry_accessibility_and_details(case, qt, monkeypatc
     else:
         window.resize(1360, height + 54)  # The main toolbar/status area occupies 54 logical pixels.
         window.resizeDocks([dock], [width], Qt.Orientation.Horizontal)
-    ui.listing_status.setText("2 models · fixture · local · refreshed 2026-10-19 UTC. Listing is not capability evidence.")
-    ui.listing_status.show()
-    ui.intent.setCurrentIndex(ui.intent.findData(intent))
+    assert ui._listing_result is None  # This source-recovery case performs no Refresh.
+    ui.intent.setCurrentIndex(ui.intent.findData("technical_review" if intent == "review" else intent))
     source = adapter.project / "reading.py"
     source.write_bytes(b"x = 1\r\n")
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(source), ""))
@@ -279,7 +278,8 @@ def test_combined_native_geometry_accessibility_and_details(case, qt, monkeypatc
     assert ui.session.viewport().height() >= (140 if height == 640 else 195)
     click(ui.request_details_button)
     qt.processEvents()
-    assert ui.capacity_status.isVisible() and ui.listing_status.isVisible()
+    assert ui.capacity_status.isVisible()
+    assert ui._listing_result is None and not ui.listing_feedback.isVisible()
     QTest.keyClick(ui.request_details_dialog, Qt.Key.Key_Escape)
     qt.processEvents()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

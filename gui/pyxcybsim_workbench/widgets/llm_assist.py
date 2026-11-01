@@ -1092,7 +1092,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             lifetime = self._lifetime
             self.destroyed.connect(lambda *_: lifetime["job"].cancel() if lifetime["job"] else None)
             layout = QVBoxLayout(self)
-            layout.setSpacing(3)
+            layout.setSpacing(2)
+            layout.setContentsMargins(2, 9, 2, 9)
             self.session_selector = QComboBox()
             self.session_selector.setAccessibleName("Active conversation in memory")
             self.session_selector.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
@@ -1106,7 +1107,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.tabs = QTabWidget()
             # Hidden secondary pages must not force the Conversation/dock minimum height.
             self.tabs.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
-            self.tabs.setMinimumHeight(120)
+            self.tabs.setMinimumHeight(184)  # Preserve a 180-logical-pixel transcript viewport.
             self.tabs.tabBar().hide()
             layout.addWidget(self.tabs, 1)
             self.session = create_transcript(self)
@@ -1154,7 +1155,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.question.textChanged.connect(self.draft_changed)
             self.question.setPlaceholderText("Ask a question…")
             self.question.setAccessibleName("Question or next conversation draft")
-            self.question.setMinimumHeight(65)
+            self.question.setMinimumHeight(95)
             self.project = line("project", "" if project_root is None else str(project_root))
             self.project.setParent(self)
             self.project.hide()  # Committed scope; the visible field is an unapplied draft.
@@ -1184,9 +1185,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.user_owned.toggled.connect(self.invalidate)
             self.family = combo("family", ["(automatic)"])
             self.context = editor("context")
+            self._output_override = False
             self.output = QSpinBox()
             self.output.setObjectName("llm_output_budget")
-            self.output.setRange(1, 100000)
+            from core.llm.context import PRODUCT_OUTPUT_LIMIT
+            self.output.setRange(1, PRODUCT_OUTPUT_LIMIT)
             self.output.setValue(800)
             self.output.valueChanged.connect(self.invalidate)
             self.effort = combo("reasoning_effort", ["Default", "none", "low", "medium", "high", "xhigh", "max"])
@@ -1194,6 +1197,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.effort_reason.setWordWrap(True)
             self.effort_reason.setTextFormat(Qt.TextFormat.PlainText)
             self.output_preset = combo("output_preset", ["Brief · 800", "Balanced · 2,048", "Detailed · 4,096", "Extended · 8,192", "Custom maximum…"])
+            self.output_preset.addItem("Profile default · 800")
+            self.output_preset.setCurrentIndex(5)
             self.output_preset.currentIndexChanged.connect(self.select_output_preset)
             self.output.valueChanged.connect(self.output_ceiling_changed)
             self.output_mode = combo("output_mode", ["Fixed max", "Automatic"])
@@ -1210,10 +1215,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 ("Scientific source mode", self.mode), ("Persona", self.persona),
                 ("Advanced source ownership", self.user_owned),
                 ("Additional request text", self.context),
-                ("Capability details", self.effort_reason),
-                ("Advanced output token ceiling", self.output)):
+                ("Capability details", self.effort_reason)):
                 form.addRow(label, control)
-            form.setRowVisible(self.output, False)
             self.workflow_row = form.rowCount()
             choose = QPushButton("Select artifact…")
             choose.clicked.connect(self.choose_artifact)
@@ -1406,7 +1409,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.chat_controls = QWidget()
             chat_layout = QVBoxLayout(self.chat_controls)
             chat_layout.setContentsMargins(0, 0, 0, 0)
-            chat_layout.setSpacing(3)
+            chat_layout.setSpacing(1)
             layout.addWidget(self.chat_controls)
             self.request_details_dialog = None
             self.request_details_body = QWidget(self)
@@ -1424,24 +1427,45 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             request_options = QGridLayout()
             request_options.setContentsMargins(0, 0, 0, 0)
             request_options.setHorizontalSpacing(4)
-            for row, entries in enumerate((("Task", self.intent, "Reasoning", self.effort),
+            request_options.setVerticalSpacing(1)
+            self.effort_box = QWidget()
+            effort_layout = QHBoxLayout(self.effort_box)
+            effort_layout.setContentsMargins(0, 0, 0, 0)
+            effort_layout.setSpacing(2)
+            effort_layout.addWidget(self.effort, 1)
+            self.effort_help = QToolButton()
+            self.effort_help.setText("?")
+            self.effort_help.setAccessibleName("Reasoning effort explanation")
+            self.effort_help.clicked.connect(self.show_request_details)
+            effort_layout.addWidget(self.effort_help)
+            compact.removeWidget(self.model)
+            for row, entries in enumerate((("Task", self.intent, "Model", self.model, "Reasoning", self.effort),
                     ("Response", self.output_preset, "Length", self.output_mode))):
-                for column in (0, 2):
+                for column in range(0, len(entries), 2):
                     label = QLabel(entries[column])
                     control = entries[column + 1]
                     label.setBuddy(control)
                     control.setMinimumContentsLength(7)
                     control.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
                     request_options.addWidget(label, row, column)
-                    request_options.addWidget(control, row, column + 1)
-            compact.removeWidget(self.model)
-            request_options.addWidget(QLabel("Model"), 2, 0)
-            request_options.addWidget(self.model, 2, 1, 1, 3)
+                    request_options.addWidget(self.effort_box if control is self.effort else control, row, column + 1)
+            self.output_custom_label = QLabel("Custom maximum")
+            self.output_custom_label.setBuddy(self.output)
+            request_options.addWidget(self.output_custom_label, 2, 0)
+            request_options.addWidget(self.output, 2, 1, 1, 5)
+            self.output_custom_label.hide()
+            self.output.hide()
             chat_layout.addLayout(request_options)
+            self.output_summary = QLabel()
+            self.output_summary.setWordWrap(True)
+            self.output_summary.setTextFormat(Qt.TextFormat.PlainText)
+            self.output_summary.setAccessibleName("Selected and effective output ceiling")
+            request_options.addWidget(QLabel("Output"), 1, 4)
+            request_options.addWidget(self.output_summary, 1, 5)
             self.effort_hint = QLabel()
             self.effort_hint.setWordWrap(True)
             self.effort_hint.setTextFormat(Qt.TextFormat.PlainText)
-            chat_layout.addWidget(self.effort_hint)
+            details.addWidget(self.effort_hint)
             self.route_details = QLabel()
             self.route_details.setTextFormat(Qt.TextFormat.PlainText)
             self.route_details.setWordWrap(True)
@@ -1933,6 +1957,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 state = adapter.service.state
                 policy = state.history_policy(adapter.project)
                 self._history_policy = policy
+                from core.llm.state import HISTORY_LIMITS
+                owner_limits = state.read(c.StateOwner.USER).get("history_policy", {}).get("limits", HISTORY_LIMITS)
+                self._history_advice_limits = dict(policy["limits"],
+                    total_bytes=min(policy["limits"]["total_bytes"], owner_limits["total_bytes"]),
+                    conversations=min(policy["limits"]["conversations"], owner_limits["conversations"]))
+                if getattr(self, "_history_usage_scope", None) != (str(state.locations.user), str(adapter.project)):
+                    self._history_usage = None
+                self.update_history_advice()
                 self._saving_summary = "Local saving: " + ("enabled" if policy["enabled"] else "disabled")
                 identity = self.profile.currentText() if self.profile.currentIndex() else None
                 try:
@@ -2250,6 +2282,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._compactions, self._compaction_selection = (), ()
             self.context.clear()
             self.target.clear()
+            self._output_override = False
+            self.apply_profile_output()
             self.sources.clear()
             self.custom.clear()
             self._capacity_declarations = ()
@@ -2431,6 +2465,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if hasattr(self, "context_preview"):
                     self.context_preview.clear()
                 self.status.setText("Inputs changed. Prepare and review again.")
+                self.update_output_summary()
                 self.normal_send_button.setEnabled(True)
                 self.normal_send_button.setText("Send")
                 if hasattr(self, "page_title"):
@@ -2854,7 +2889,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.custom.toPlainText(), Path(self.target.text()) if self.target.text() else None,
                 (self.family.currentText() if self.family.currentIndex() else None)
                 if self.target.text() or self.intent.currentData() != 'question' else None,
-                self.context.toPlainText(), self.output.value(),
+                self.context.toPlainText(), self.output.value() if self._output_override else None,
                 tuple(Path(p.strip()) for p in self.sources.toPlainText().splitlines() if p.strip())
                 if self.rag.isChecked() else (), self.rag.isChecked(), recipe, None,
                 c.Intent(self.intent.currentData()), self.user_owned.isChecked(), windows,
@@ -2932,19 +2967,62 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 declarations=self._capacity_declarations, allow_unverified_capacity=True)
 
         def select_output_preset(self, index):
+            self._output_override = index != 5
+            if index == 5:
+                self.apply_profile_output()
+                return
             if index < 4:
                 self.output.setValue((800, 2048, 4096, 8192)[index])
-            self.settings_form.setRowVisible(self.output, index == 4)
-            if index == 4 and hasattr(self, "page_title"):
-                self.navigate(1)
+            self.output.setVisible(index == 4)
+            self.output_custom_label.setVisible(index == 4)
+            self.update_output_summary()
+            if index == 4:
                 self.output.setFocus()
 
         def output_ceiling_changed(self, value):
+            self._output_override = True
             values = (800, 2048, 4096, 8192)
-            index = values.index(value) if value in values else 4
+            index = values.index(value) if value in values and self.output_preset.currentIndex() != 4 else 4
             with QSignalBlocker(self.output_preset):
                 self.output_preset.setCurrentIndex(index)
-            self.settings_form.setRowVisible(self.output, index == 4)
+            self.output.setVisible(index == 4)
+            self.output_custom_label.setVisible(index == 4)
+            self.update_output_summary()
+
+        def apply_profile_output(self):
+            try:
+                identity = self.profile.currentText() if self.profile.currentIndex() else None
+                profile, _ = self.backend().service.state.selected_profile(identity)
+                default = (800 if profile.parameters is None or profile.parameters.max_output_tokens is None
+                    else profile.parameters.max_output_tokens)
+            except Exception:
+                default = 800
+            self.output_preset.setItemText(5, f"Profile default · {default:,}")
+            if not self._output_override:
+                with QSignalBlocker(self.output):
+                    self.output.setValue(default)
+                with QSignalBlocker(self.output_preset):
+                    self.output_preset.setCurrentIndex(5)
+                self.output.hide()
+                self.output_custom_label.hide()
+            self.update_output_summary()
+
+        def update_output_summary(self):
+            if not hasattr(self, "output_summary"):
+                return
+            from core.llm.context import PRODUCT_OUTPUT_LIMIT
+            assessment = None if self.prepared is None else self.prepared.preview.budget_assessment
+            selected = self.output.value() if assessment is None else assessment.output_ceiling
+            effective = (f"Prepared effective maximum: {assessment.effective_output_tokens:,}. " if assessment else
+                "Effective budget determined by preparation. ")
+            source = 'Conversation override' if self._output_override else 'Profile default'
+            summary = f"{source}: {selected:,} total output tokens. " + effective
+            self.output_summary.setText(f"{selected:,} → {assessment.effective_output_tokens:,}" if assessment else
+                f"{selected:,} {'request' if self._output_override else 'profile'}")
+            self.output_summary.setToolTip(summary + f"Application ceiling: {PRODUCT_OUTPUT_LIMIT:,}. Includes reasoning where counted; visible answer length is not guaranteed. "
+                "Route limits/headroom and Automatic length can reduce the budget. Unknown route capacity is not a verified limit. "
+                "Budget details / Exact Preview show the prepared route restrictions. An incomplete result is not accepted or retried automatically.")
+            self.output_summary.setAccessibleDescription(summary)
 
         def declare_capacity(self):
             from core.llm.profiles import with_session_model
@@ -3191,6 +3269,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 value, review_text, summary, saving, context_view = value
                 self._history_saving_at_preview = saving
                 self.prepared = value
+                self.update_output_summary()
                 self.sources_page.record_prepared(value)
                 self._context_view = context_view
                 from .assistant_context import ordinary_context_summary
@@ -3307,6 +3386,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.prepared = None
                 self.sources_page.clear_prepared()
                 self.compact_summary.clear()
+                self.update_output_summary()
                 self.review_summary.setText("No current prepared request. Inspect Last result details or Execution records for the previous operation.")
                 self._context_view = None
                 self._memory_state = "Not prepared"
@@ -3547,6 +3627,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.model.blockSignals(False)
             self.refresh_capability_controls()
             self.refresh_profile_summary()
+            self.apply_profile_output()
             if hasattr(self, "privacy_status"):
                 self.refresh_privacy_display()
 
@@ -3559,8 +3640,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 routes = [f"{title}: disabled" if route is None else
                     f"{title}: {route.model.requested} ({route.provider.adapter}, {route.runtime.locality.value})"
                     for title, route in (("Generation", profile.generation), ("Embeddings", profile.embedding))]
-                self.profile_summary.setText(f"Active for next request: {profile.profile_id} ({scope.value}). "
-                    + " · ".join(routes) + ". Model qualification remains unknown; open Profiles for capabilities and restrictions.")
+                self.profile_summary.setText(f"Profile defaults: {profile.profile_id} ({scope.value}). "
+                    + " · ".join(routes) + ". Conversation overrides are shown in its controls. "
+                    "Model qualification remains unknown; open Profiles for capabilities and restrictions.")
             except Exception:
                 self.profile_summary.setText("Profile unavailable or restricted. Open Manage LLM profiles to configure a model "
                     "or review user/project permissions. Your Conversation and draft remain open.")
@@ -3622,6 +3704,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     self.effort_hint.setText("Profile sampling defaults conflict with active reasoning. "
                         "Choose none or remove temperature/top-p in Profiles. Default may also conflict. All fallbacks must support effort.")
                     self.effort_hint.show()
+                self.effort_help.setVisible(not supported or bool(self.effort_hint.text()))
+                self.effort_help.setToolTip(self.effort_hint.text() or reason)
+                self.effort_help.setAccessibleDescription(self.effort_hint.text() or reason)
                 self.effort.setAccessibleDescription(self.effort_hint.text() or reason)
                 try:
                     windows = route_windows(caps, self.budget_policy())
@@ -3638,7 +3723,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.selection_envelope.setToolTip(self.capacity_status.toolTip())
                 self.selection_envelope.setAccessibleDescription(self.capacity_status.text())
                 self.route_status.setText("No generation profile configured" if route is None else
-                    f"{profile.profile_id} · {route.model.requested} · {route.provider.adapter} · {route.runtime.locality.value}"
+                    f"{route.provider.adapter} · {route.runtime.locality.value}"
                     + (" · generation unavailable" if not known_adapter else " · window unverified" if not complete else ""))
                 self.route_details.setText(reason + remedy + ("" if route is None else
                     f" Model: {route.model.requested}; runtime: {route.runtime.runtime}; endpoint: {route.runtime.endpoint}"))
@@ -3650,6 +3735,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.effort_reason.setText("UNKNOWN: no verified generation route.")
                 self.effort_hint.setText("Select a configured profile and a valid model identifier. No model request has been sent.")
                 self.effort_hint.show()
+                self.effort_help.show()
+                self.effort_help.setToolTip(self.effort_hint.text())
                 self.effort.setEnabled(False)
 
         def select_model(self, index):
@@ -3909,16 +3996,31 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.settings_form.addRow(self.settings_storage_configuration)
             self._local_buttons.append(self.settings_storage_configuration)
             self.history_limit_values = {}
-            for key, title, limit in (("retention_days", "Retention (days)", 30),
-                    ("conversations", "Maximum saved conversations", 100),
-                    ("total_bytes", "Total history limit (bytes)", 33554432),
-                    ("record_bytes", "Single conversation limit (bytes)", 1048576)):
+            from core.llm.state import HISTORY_LIMITS
+            for key, title in (("retention_days", "Retention (days)"),
+                    ("conversations", "Maximum saved conversations"),
+                    ("total_bytes", "Total History limit (bytes; 1 MiB = 1,048,576 bytes)"),
+                    ("record_bytes", "Single conversation limit (bytes)")):
+                limit = HISTORY_LIMITS[key]
                 control = QSpinBox()
                 control.setRange(1, limit)
                 control.setValue(limit)
                 control.setAccessibleName(title)
+                control.setToolTip("Draft local storage quota. Applied only by the existing explicit saving configuration action. "
+                    "It is independent of model tokens and does not trigger deletion.")
                 self.history_limit_values[key] = control
                 self.settings_form.addRow(title, control)
+            self.history_advice = QLabel()
+            self.history_advice.setWordWrap(True)
+            self.history_advice.setTextFormat(Qt.TextFormat.PlainText)
+            self.history_advice.setAccessibleName("History quota recommendations and measured local occupancy")
+            self.settings_form.addRow(self.history_advice)
+            self._history_usage = None
+            self.history_usage_button = QPushButton("Measure local History storage")
+            self.history_usage_button.clicked.connect(self.measure_history_usage)
+            self.settings_form.addRow(self.history_usage_button)
+            self._local_buttons.append(self.history_usage_button)
+            self.update_history_advice()
             for label, action in (("Enable local saving and save current conversation…", self.enable_history),
                     ("Disable future saving (keep saved conversations)", self.disable_history),
                     ("Remove expired local history", self.purge_history),
@@ -3927,6 +4029,27 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 button.clicked.connect(action)
                 self.settings_form.addRow(button)
                 self._local_buttons.append(button)
+
+        def update_history_advice(self):
+            if not hasattr(self, "history_advice"):
+                return
+            from ..viewmodels.llm_assist import history_quota_advice
+            policy = getattr(self, "_history_policy", None)
+            if policy is None:
+                self.history_advice.setText("Effective storage policy unavailable; refresh History before using recommendations.")
+                return
+            self.history_advice.setText(history_quota_advice(getattr(self, "_history_advice_limits", policy["limits"]), self._history_usage))
+
+        def measure_history_usage(self):
+            if not self.local_action_allowed():
+                return
+            adapter = self.backend()
+            def show(usage):
+                self._history_usage = usage
+                self._history_usage_scope = (str(adapter.service.state.locations.user), str(adapter.project))
+                self.update_history_advice()
+                self.status.setText("Local physical storage snapshot measured. No policy, payload, consent or file changed.")
+            self.run_local(lambda token: adapter.service.state.history_storage_usage(adapter.project, cancellation=token), show)
 
         def refresh_history(self):
             if not self.local_action_allowed():
@@ -3971,6 +4094,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                         + " · title/date search, at most 100 files in this association; unreadable/expired records excluded")
                     for key, control in self.history_limit_values.items():
                         control.setValue(policy["limits"][key])
+                    self.update_history_advice()
                     if diagnostics:
                         self.add_card("Local history diagnostics", (("Read diagnostics", "\n".join(diagnostics)),))
                     self.status.setText("Local history loaded. Opening grants no provider authorization.")

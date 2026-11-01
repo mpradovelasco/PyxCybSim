@@ -185,6 +185,13 @@ def test_effort_cause_matches_profile_manager(qt, tmp_path, change, cause):
     try:
         assert cause in ui.effort_hint.text()
         assert (ui.effort.count() > 1) is (change in ("supported", "sampling"))
+        if cause:
+            assert cause in ui.effort_help.toolTip()
+            ui.effort_help.click()
+            qt.processEvents()
+            assert ui.request_details_dialog is not None and ui.effort_hint.isVisible()
+            ui.request_details_dialog.close()
+            qt.processEvents()
         ui.manage_profiles()
         text = ui.profile_editor.details.toPlainText()
         if change == "sampling":
@@ -227,6 +234,161 @@ def test_native_favorite_editor_keyboard_and_reopen(case, qt, tmp_path, theme):
     assert ui.model.findText("manual-favorite") >= 0 and not calls
 
 
+def test_profile_output_custom_override_session_and_effective_payload(qt, tmp_path):
+    from dataclasses import replace
+
+    from tests.gui.test_workbench_llm_execution import preview, send
+    adapter, calls = setup(tmp_path)
+    state = adapter.service.state
+    state.put(replace(state.selected_profile()[0], parameters=c.ProfileParameters(max_output_tokens=4096)))
+    panel = widget(adapter)
+    ui = panel.execution
+    panel.show()
+    try:
+        assert ui.output.value() == 4096 and ui.inputs().max_output_tokens is None
+        ui.question.setPlainText("Profile length")
+        prepared = preview(qt, ui)
+        assert prepared.preview.request.max_output_tokens == 4096
+        assert "4,096" in ui.output_summary.text()
+        ui.output_mode.setCurrentIndex(1)
+        automatic = preview(qt, ui)
+        assert automatic.preview.budget_assessment.output_ceiling == 4096
+        assert automatic.preview.budget_assessment.effective_output_tokens == 800
+        ui.output_mode.setCurrentIndex(0)
+        ui.output_preset.setCurrentIndex(4)
+        assert ui.tabs.currentIndex() == 0 and ui.output.isVisible()
+        ui.output.setValue(1234)
+        assert ui.prepared is None and ui.inputs().max_output_tokens == 1234
+        prepared = preview(qt, ui)
+        assert prepared.preview.budget_assessment.effective_output_tokens == 1234
+        send(qt, ui)
+        assert calls[-1][1]["max_output_tokens"] == 1234
+        first = ui.conversation.conversation_id
+        ui.clear_session()
+        assert not ui._output_override and ui.output.value() == 4096
+        ui.switch_session(ui.session_selector.findData(first))
+        assert ui._output_override and ui.output.value() == 1234
+        ui.output_preset.setCurrentIndex(5)
+        assert ui.inputs().max_output_tokens is None and ui.output.value() == 4096
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        editor.custom_parameters.setChecked(True)
+        editor.output_default.setValue(8192)
+        editor.save()
+        assert state.selected_profile()[0].parameters.max_output_tokens == 8192
+        editor.reject()
+        assert ui.output.value() == 8192 and not ui._output_override
+    finally:
+        panel.close()
+
+
+def test_history_recommendations_and_measurement_do_not_change_policy(qt, tmp_path):
+    from tests.gui.test_workbench_llm_execution import until
+    adapter, calls = setup(tmp_path)
+    panel = widget(adapter)
+    ui = panel.execution
+    before = adapter.service.state.export(c.StateOwner.USER)
+    try:
+        ui.navigate(1)
+        assert "Light:" in ui.history_advice.text() and "RAM-only" in ui.history_advice.text()
+        ui.measure_history_usage()
+        until(qt, lambda: ui._job is None)
+        assert "Measured snapshot" in ui.history_advice.text() and "0 KiB" in ui.history_advice.text()
+        assert adapter.service.state.export(c.StateOwner.USER) == before and not calls
+        assert not (adapter.service.state.locations.user / "history").exists()
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_native_response_custom_and_history_advice(case, qt, tmp_path, theme):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction
+    from PySide6.QtTest import QTest
+    window, ui, adapter, calls = case
+    window.findChild(QAction, "action_theme_" + theme).trigger()
+    ui.navigate(0)
+    ui.output_preset.setCurrentIndex(4)
+    ui.output.setValue(3456)
+    qt.processEvents()
+    assert ui.tabs.currentIndex() == 0 and ui.output.isVisible()
+    assert ui.normal_send_button.visibleRegion().boundingRect().height() > 0
+    ui.window().activateWindow()
+    ui.output.setFocus()
+    qt.processEvents()
+    QTest.keyClick(ui.output, Qt.Key.Key_F1)
+    assert "Custom stays" in ui.workflow_help_dialog.help_text.toPlainText()
+    ui.workflow_help_dialog.close()
+    qt.processEvents()
+    path = tmp_path / f"s2c-response-{theme}-{qt.platformName()}.png"
+    assert ui.grab().save(str(path))
+    print(f"S2_RESPONSE_CAPTURE={path}; DPR={ui.devicePixelRatioF()}")
+    ui.navigate(1)
+    ui.measure_history_usage()
+    from tests.gui.test_workbench_llm_execution import until
+    until(qt, lambda: ui._job is None)
+    assert "Measured snapshot" in ui.history_advice.text() and not calls
+
+
+def test_target_ownership_survives_only_its_session(qt, tmp_path):
+    adapter, calls = setup(tmp_path)
+    panel = widget(adapter)
+    ui = panel.execution
+    try:
+        ui.mode.setCurrentText("advanced")
+        ui.intent.setCurrentIndex(ui.intent.findData("create"))
+        target = str(tmp_path / "new.py")
+        ui.target.setText(target)
+        ui.user_owned.setChecked(True)
+        first = ui.conversation.conversation_id
+        ui.clear_session()
+        assert not ui.user_owned.isChecked()
+        ui.switch_session(ui.session_selector.findData(first))
+        assert ui.user_owned.isChecked() and target in ui.user_owned.toolTip()
+        ui.target.setText(str(tmp_path / "another.py"))
+        assert not ui.user_owned.isChecked() and not calls
+    finally:
+        panel.close()
+
+
+def test_oversized_tooltip_keeps_full_selectable_f1_help(qt, tmp_path):
+    from gui.pyxcybsim_workbench.widgets.assistant_guidance import compact_tooltip
+    adapter, calls = setup(tmp_path)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        original = "History explanation " * 2000 + "COMPLETE_HELP_TAIL"
+        ui.chat_button.setToolTip(original)
+        bounded = compact_tooltip(original, ui.chat_button)
+        assert "COMPLETE_HELP_TAIL" not in bounded and "press F1" in bounded
+        assert bounded.count("<br/>") < 30
+        ui.window().activateWindow()
+        ui.chat_button.setFocus()
+        qt.processEvents()
+        ui.show_workflow_page_help("Conversation")
+        assert original in ui.workflow_help_dialog.help_text.toPlainText()
+        assert ui.workflow_help_dialog.help_text.isReadOnly() and not calls
+        ui.workflow_help_dialog.close()
+    finally:
+        panel.close()
+
+
+def test_tooltip_wrap_preserves_non_bmp_unicode(qt, tmp_path):
+    from PySide6.QtGui import QTextDocument
+
+    from gui.pyxcybsim_workbench.widgets.assistant_guidance import compact_tooltip
+    adapter, _ = setup(tmp_path)
+    panel = widget(adapter)
+    try:
+        original = "Source α😀/model😀.py with precise context. " * 6
+        doc = QTextDocument()
+        doc.setHtml(compact_tooltip(original, panel.execution))
+        assert "".join(doc.toPlainText().split()) == "".join(original.split())
+    finally:
+        panel.close()
+
+
 @pytest.mark.parametrize("theme", ["light", "dark"])
 @pytest.mark.parametrize("floating", [False, True])
 def test_native_tooltip_and_settings_help(case, qt, tmp_path, theme, floating, tooltip_effects):
@@ -246,6 +408,7 @@ def test_native_tooltip_and_settings_help(case, qt, tmp_path, theme, floating, t
     QTest.keyClick(ui.chat_button, Qt.Key.Key_F1)
     qt.processEvents()
     assert "Additional request text" in ui.workflow_help_dialog.help_text.toPlainText()
+    assert "Action hierarchy" in ui.workflow_help_dialog.help_text.toPlainText()
     ui.workflow_help_dialog.close()
     qt.processEvents()
     ui.window().activateWindow()

@@ -186,11 +186,14 @@ class AssistanceService:
 
     def request(self, question: str, *, request_id: str, profile_id=None, persona_id=None,
                 intent=c.Intent.QUESTION, mode=c.Mode.STANDARD, target=None,
-                custom_system="", context_handles=(), max_output_tokens=800,
+                custom_system="", context_handles=(), max_output_tokens=None,
                 rag_requested=False, reasoning_effort=None, budget_policy=None, model_id=None) -> c.AssistanceRequest:
         """Resolve request > project > user > shipped through the existing L1 store."""
         try:
             profile, _ = self.state.selected_profile(profile_id)
+            if max_output_tokens is None:
+                max_output_tokens = (800 if profile.parameters is None or profile.parameters.max_output_tokens is None
+                    else profile.parameters.max_output_tokens)
             try:
                 profile = with_session_model(profile, model_id)
             except ValueError:

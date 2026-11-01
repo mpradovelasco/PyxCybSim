@@ -158,7 +158,7 @@ def test_native_explicit_excerpts_interleave_without_expansion(case, qt, monkeyp
     record = ui.conversation
     for index in reversed(indices):
         menu = ui.conversation_context_button.menu()
-        action = menu.actions()[-1]
+        action = next(item for item in menu.actions() if item.text() == "Inspect sources and context…")
         QTimer.singleShot(10, lambda menu=menu, action=action: QTest.mouseClick(menu, Qt.MouseButton.LeftButton,
             pos=menu.actionGeometry(action).center()))
         click(ui.conversation_context_button)

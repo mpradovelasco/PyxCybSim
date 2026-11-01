@@ -39,7 +39,7 @@ def diagnostic_message(exc):
         "profile_name_in_use_or_rename": "Choose a new name. Existing profiles keep their identity; use Duplicate to create a renamed copy.",
         "runtime_declaration_required": "Review each destination and confirm its local/no-forwarding or remote/TLS declaration.",
         "credential_reference_required": "Choose an existing environment variable or a Windows credential reference for the cloud provider.",
-        "invalid_profile_parameters": "Use positive time limits, temperature 0–2 and top-p greater than 0 and at most 1.",
+        "invalid_profile_parameters": "Use output 1–100,000 (or legacy default), positive time limits, temperature 0–2 and top-p greater than 0 and at most 1.",
         "hybrid_requires_local_and_remote_operations": "HYBRID needs one local and one remote operation. Configure generation and embeddings independently.",
         "cloud_requires_remote_operations": "CLOUD requires remote destinations for all enabled operations.",
         "local_only": "LOCAL cannot contain a remote route, including fallback.",
@@ -196,14 +196,26 @@ class ProfileEditor(QDialog):
         self.fallback = QCheckBox("Keep this profile's existing explicit fallback routes")
         self.generation = RouteEditor("Generation")
         self.embedding = RouteEditor("Embeddings")
-        self.custom_parameters = QCheckBox("Use profile defaults for sampling and time limits")
+        self.custom_parameters = QCheckBox("Use profile parameter defaults (output, sampling and time limits)")
+        from .safe_wheel import form_control_classes
+        _, ProfileSpinBox = form_control_classes()
+        self.output_default = ProfileSpinBox()
+        from core.llm.context import PRODUCT_OUTPUT_LIMIT
+        self.output_default.setRange(0, PRODUCT_OUTPUT_LIMIT)
+        self.output_default.setSpecialValueText("Legacy default · 800")
+        self.output_default.setAccessibleName("Profile default total output ceiling, including reasoning")
+        self.output_default.setEnabled(False)
+        self.custom_parameters.toggled.connect(self.output_default.setEnabled)
+        self.output_default.setToolTip(f"Zero preserves the legacy 800-token request default. Otherwise 1–{PRODUCT_OUTPUT_LIMIT:,} total output tokens, "
+            "including reasoning when counted by the provider. Conversation overrides take precedence; preparation determines the effective budget. "
+            "This is not guaranteed visible answer length or verified model capacity. Enable profile parameter defaults to save this value.")
         self.temperature, self.top_p = QLineEdit(), QLineEdit()
         self.timeout, self.deadline = QLineEdit(), QLineEdit()
         self.temperature.setPlaceholderText("Default / unknown model support")
         self.top_p.setPlaceholderText("Default / unknown model support")
         for label, control in (("Name", self.name), ("Profile kind", self.kind), ("", self.generation),
                 ("", self.embedding), ("", self.remote), ("", self.user_remote), ("", self.persistent),
-                ("", self.fallback), ("", self.custom_parameters), ("Temperature", self.temperature),
+                ("", self.fallback), ("", self.custom_parameters), ("Default output ceiling (total tokens)", self.output_default), ("Temperature", self.temperature),
                 ("Top-p", self.top_p), ("Request timeout (seconds)", self.timeout),
                 ("Total deadline (seconds)", self.deadline)):
             form.addRow(label, control)
@@ -404,7 +416,7 @@ class ProfileEditor(QDialog):
             self.populate_favorites(self.favorite_models(), value.models)
             self.favorite_status.setText(f"{len(value.models)} models listed at {value.fetched_at[:19]} UTC. "
                 + ("First bounded page only; enter other identifiers manually. " if value.more_available else "")
-                + "Unchecked/missing entries do not remove saved favorites. Listing does not verify capabilities.")
+                + "Missing catalog entries do not remove favorites; checked choices apply only on Save. Listing does not verify capabilities.")
         from .llm_execution_worker import LlmExecutionWorker
         self._listing_delivery = delivered
         worker = LlmExecutionWorker(lambda token: assistance.execute_model_listing(prepared, authorization, cancellation=token))
@@ -568,7 +580,7 @@ class ProfileEditor(QDialog):
             parameters = c.ProfileParameters(
                 None if not self.temperature.text().strip() else float(self.temperature.text()),
                 None if not self.top_p.text().strip() else float(self.top_p.text()),
-                float(self.timeout.text()), float(self.deadline.text()))
+                float(self.timeout.text()), float(self.deadline.text()), self.output_default.value() or None)
         return ProfileDraft(self.name.text(), self.kind.currentText(), self.generation.draft(),
             self.embedding.draft(), self.remote.isChecked(), self.persistent.isChecked(),
             self.fallback.isChecked(), parameters, self.copy_from,
@@ -578,7 +590,7 @@ class ProfileEditor(QDialog):
         return (self.name.text(), self.kind.currentText(), self.generation.draft(), self.embedding.draft(),
             self.remote.isChecked(), self.user_remote.isChecked(), self.persistent.isChecked(),
             self.fallback.isChecked(), self.custom_parameters.isChecked(), self.temperature.text(),
-            self.top_p.text(), self.timeout.text(), self.deadline.text(), self.favorite_models())
+            self.top_p.text(), self.timeout.text(), self.deadline.text(), self.output_default.value(), self.favorite_models())
 
     def discard_allowed(self):
         return self._loaded is None or self.form_identity() == self._loaded or QMessageBox.question(self,
@@ -608,6 +620,7 @@ class ProfileEditor(QDialog):
         self.top_p.setText("" if params.top_p is None else str(params.top_p))
         self.timeout.setText(str(params.timeout_s))
         self.deadline.setText(str(params.deadline_s))
+        self.output_default.setValue(params.max_output_tokens or 0)
         self.details.setPlainText(self.service.describe(original) if original else
             "New user profile. Project restrictions are inherited, never changed here. "
             "Capabilities start with adapter facts; model qualification is UNKNOWN. "

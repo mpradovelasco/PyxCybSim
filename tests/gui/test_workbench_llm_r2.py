@@ -110,7 +110,7 @@ def test_auto_manual_and_custom_response_limits_are_applied(qt, tmp_path):
             assert calls[-1][1]['max_output_tokens'] == expected
             assert ui.tabs.currentIndex() == 0
         ui.output_preset.setCurrentIndex(4)
-        assert ui.tabs.currentIndex() == 1 and ui.output.isVisible()
+        assert ui.tabs.currentIndex() == 0 and ui.output.isVisible()
         ui.output.setValue(3000)
         ui.navigate(0)
         ui.question.setPlainText('Custom explicit maximum')

@@ -22,7 +22,7 @@ from .rag import Chunk, EvidenceError, Omission, RetrievalResult, validate_retri
 
 _DEFAULT_CONTEXT_BUDGET = ContextBudget()
 SERIALIZED_REQUEST_LIMIT = 1_048_576
-PRODUCT_OUTPUT_LIMIT = 100_000
+PRODUCT_OUTPUT_LIMIT = c.PRODUCT_OUTPUT_LIMIT
 
 
 class BudgetError(ValueError):

@@ -16,6 +16,16 @@ Conversations switches among up to eight active RAM conversations. New preserves
 
 Next: ask a follow-up or inspect Context details. Tooltips describe individual controls; Alt+Left returns here from secondary pages.
 
+Models / favorites in Profiles saves a short list for this profile's generation
+route. Conversation selection changes only the next request. Refresh remains
+explicit; availability/capabilities may be unknown. Reasoning's explanation gives
+the effective model/adapter/API/fallback restriction; Default is not a hidden High.
+Response defaults to the profile maximum, or the legacy 800 for older profiles.
+Choose a preset/Custom for a Conversation override; Custom stays on this page.
+Select Profile default to inherit again. Exact Preview shows the effective output
+budget, including reasoning where counted; visible answer length is not guaranteed.
+
+## Action hierarchy
 Action hierarchy on every Assistant page: primary actions have bold text and a
 filled system highlight with a solid border. Secondary actions use ordinary
 native buttons. Cancellation/destructive actions retain explicit labels and a
@@ -71,6 +81,12 @@ Usual sequence: refresh/search titles or dates, select a row, then Open (or doub
 History is never silently provider context. Choose original messages/excerpts explicitly; optionally create a manual compaction, review its text, origin references and omissions, then select reuse. Opening, saving, renaming or inspecting sends nothing. RAM sessions and RAM compactions are not made durable by saving History.
 
 Next: return to Conversation, inspect Context details and prepare a new request. Send consent is always separate. Configure local storage only if you want opt-in persistence.
+
+Settings offers local storage recommendations and Measure local History storage.
+Suggestions change nothing and remain within current effective limits. The sample
+average is hypothetical; the measured physical snapshot includes expired and
+temporary copies and all USER associations. Provider/model quotas do not determine
+History storage. No additional automatic deletion or RAM-compaction persistence.
 
 ## Context
 Purpose: understand the local selection for the next request and what the prepared payload actually includes.

@@ -184,6 +184,8 @@ class ProfileConfiguration:
         cfg = profile_config(value, self.assistance.config)
         policy = {} if project is None else project["context_policy"]
         lines = [f"User default: {user['defaults'].get('profile', 'not set')}",
+            f"Profile default output ceiling: {800 if value.parameters is None or value.parameters.max_output_tokens is None else value.parameters.max_output_tokens:,} total tokens. "
+            "Conversation override takes precedence; preparation determines route headroom/effective output. Reasoning may share this allowance.",
             f"Project selection (inherited): {None if project is None else project['selection'].get('profile')}",
             "Request selection takes precedence. Conversation remains open.",
             f"Remote permission: profile={value.allow_remote_egress}, user={user['privacy']['allow_remote']}, "

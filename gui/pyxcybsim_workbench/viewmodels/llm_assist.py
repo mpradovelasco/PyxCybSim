@@ -21,6 +21,32 @@ from core.llm.source_relationships import RelationshipAnalysis
 from core.llm.state import Conversation, StateError
 
 
+def history_quota_advice(limits, usage=None):
+    """Local storage arithmetic, not provider quotas or automatic policy changes."""
+    def size(value):
+        return f"{value / 1048576:g} MiB" if value >= 1048576 else f"{value / 1024:g} KiB"
+    lines = ["Storage suggestions within the current effective local limits (no changes applied):"]
+    for title, days, count, divisor in (("Light", 7, 20, 4), ("Usual", 14, 60, 2), ("Intensive", 30, 100, 1)):
+        total = max(1, limits["total_bytes"] // divisor)
+        single = min(total, max(1, limits["record_bytes"] // divisor))
+        number = min(count, limits["conversations"])
+        lines.append(f"{title}: {min(days, limits['retention_days'])} days, up to {number} conversations; "
+            f"total {size(total)}, single {size(single)}. At 128 KiB average (example), "
+            f"about {min(number, total // 131072)} fit.")
+    if usage is not None:
+        lines.append(f"Measured snapshot: this association {size(usage['scope_bytes'])} / {usage['scope_conversations']} conversations; "
+            f"all associations {size(usage['global_bytes'])} / {usage['global_conversations']}; "
+            f"temporary copies {size(usage['temporary_bytes'])}. Includes expired/temporary files; not validated content or a reservation.")
+        if usage["scope_conversations"]:
+            average = usage["scope_bytes"] / usage["scope_conversations"]
+            lines.append(f"Measured average physical storage per conversation identity: {size(average)}.")
+    else:
+        lines.append("Actual occupancy unknown; choose Measure local storage for a bounded read-only snapshot.")
+    lines.append("Actual size/retention determine fit; all associations share USER ceilings. Provider/model does not set these quotas. "
+        "Manual compactions are RAM-only and are not saved by History. No extra deletion or policy change is performed.")
+    return "\n".join(lines)
+
+
 @dataclass(frozen=True, slots=True)
 class SourceDiscovery:
     """Bounded names only; no consultation, permission store or source bodies."""
@@ -263,7 +289,7 @@ class LlmQuestionInput:
     target_path: Path | None = None
     family: str | None = None
     context_text: str = ""
-    max_output_tokens: int = 800
+    max_output_tokens: int | None = None
     evidence_paths: tuple[Path, ...] = ()
     rag_requested: bool = False
     recipe: EmbeddingRecipe | None = None

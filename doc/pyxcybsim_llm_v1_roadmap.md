@@ -16070,3 +16070,48 @@ remain separately owned. L7 installed help/D1/D2 and book work are excluded.
 Scientific semantics and all existing Preview, authorization, Sources, History/CAS,
 profile/credential and transmission-evidence contracts remain binding.
 **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.18 UX2-S2 local implementation and validated closeout — 2026-11-01
+
+**UX2-S2 — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING.**
+Author re-smoke remains **PASS WITH FINDINGS / GLOBAL ACCEPTANCE PENDING**,
+as attributed in §37.17. No global UX2 acceptance or publication is inferred.
+Canonical campaign evidence:
+[UX2-S2 profile preferences and ergonomics](validation/ux2_s2_profile_preferences_and_ergonomics.md).
+
+S2-A compacts Assistant-local native tooltips with full selectable F1 continuation,
+explains the existing action hierarchy, removes redundant Settings navigation,
+binds ownership declaration to a concrete Advanced Create/Refine target and
+clarifies Additional request text/Preview/consent. S2-B adds typed, bounded,
+per-profile/per-route favorites through existing atomic USER/CAS persistence,
+explicit authorized Refresh and transient Conversation model selection; real
+availability/capabilities remain separately evidenced. Default-only effort now
+explains the effective adapter/model/API/fallback/sampling restriction without
+new qualification. S2-C adds compatible profile output defaults with explicit
+Conversation precedence, inline Custom, effective prepared budget presentation,
+and read-only History recommendations/occupancy within unchanged local ceilings.
+
+Local branch `codex/l6-ux2-s2-product-config-ux`, existing checkout/om_env only.
+Commit sequence: smoke `926b98c`, S2-A `be73f8a`, S2-B `ffac307`; S2-C contains
+this closeout and the canonical report, with its SHA in the final Git receipt.
+Base/main remains `3505cad0d3defc547ad628a74d0c8924f129b937`.
+Final sealed regression: **1,162 PASS / exit 0**, 30 selected modules, fake
+providers. Native Windows: **44 PASS at 100%**, **14 selected PASS at 150%**,
+Light/Dark, docked/floating, keyboard/F1 and narrow-window geometry; overlapping
+counts are not summed. Ruff on 19 changed Python files passes. Before/after
+manifests pin the B-parent HEAD and 433 identical source entries. QSettings/HKCU
+unchanged. All failures/retries, bounded native limitations, commands/exits/logs
+and original captures are retained in the report. No real-provider, scientific
+runtime or unrestricted full-suite qualification is claimed.
+
+One independent campaign review remains pending; publication requires subsequent
+express author authority, followed by focal author re-smoke. No push or promotion.
+UX2-D owns supervised automatic compaction after S2; UX2-E owns configurable
+conversational consent after D; UX2-M owns wider scientific LaTeX before UX3.
+UX3 owns real effort/model/adapter qualification and Jupyter/IPython. Workbench
+shell owns global resize investigation. L7 installed help/D1/D2 and book work
+remain excluded. None of those phases is executed here. Scientific semantics,
+Sources, exact Preview/consent, History/CAS, credentials, cancellation, cache and
+transmission evidence remain binding.
+**C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+**STOP after local UX2-S2 closeout.**

@@ -110,8 +110,17 @@ your chosen model. UNKNOWN means evidence is missing; UNSUPPORTED means the
 operation or parameter is unavailable. A model identifier or connection success
 never upgrades capability evidence. Optional temperature/top-p values are user
 defaults, subject to known route restrictions; blank leaves provider defaults.
-Reasoning effort, output allowance and capacity declarations remain request
-controls in Assistant. Incompatible combinations are rejected without silently
+Profile parameter defaults include an optional maximum total output allowance.
+Zero/legacy preserves 800 for old profiles; enable profile parameter defaults and
+set a value to save it. Conversation's explicit response maximum overrides this
+default. The application ceiling remains 100,000; a route's evidenced output
+limit and headroom can restrict it further. Preparation shows the effective
+budget. Automatic length may reserve less than the selected maximum. Reasoning
+may consume this same allowance, so the ceiling never guarantees that many
+visible answer tokens. Incomplete output is reported separately, never accepted
+as a completed answer or automatically retried with a larger limit.
+Reasoning effort and capacity declarations remain request controls in Assistant.
+Incompatible combinations are rejected without silently
 removing parameters. Time limits apply to generation and embedding requests.
 
 Existing explicitly configured fallback routes are shown with their destinations.
@@ -143,6 +152,20 @@ deletion tools. They are not needed for ordinary profile editing. **Offline prom
 plan** explains local prompt composition; it is not an authorized provider request.
 F1 opens this help in the editor; Tab/Shift+Tab navigate controls, Escape cancels,
 and Enter defaults to closing without saving.
+
+## History storage recommendations
+
+History quotas describe local storage, independent of provider/model token
+capacity. Settings shows read-only Light, Usual and Intensive suggestions within
+the effective retention days, conversation count, total bytes and single-record
+bytes. Suggestions apply nothing. The 128 KiB average is an explicitly hypothetical
+example: fewer large conversations may fit. Measure local History storage reads
+a bounded physical inventory without reading message bodies, enabling saving,
+deleting, migrating or sending anything. It includes expired/attributable temporary
+copies and reports both this association and all USER associations, which share
+the existing USER ceiling. It is a snapshot, not a reservation or valid-context
+count. Refresh the measurement after changes. No quota maximum/default is raised.
+History does not save RAM manual compactions. Cleanup/deletion remains explicit.
 
 ## Further reading
 

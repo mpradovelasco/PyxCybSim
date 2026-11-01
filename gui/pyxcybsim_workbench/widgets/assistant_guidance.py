@@ -8,9 +8,9 @@ def compact_tooltip(text, widget):
     """Escape inert text and wrap in native Qt rich text, in logical DPI units."""
     from html import escape
 
-    from PySide6.QtGui import QFont, QFontMetrics, QTextLayout, QTextOption
+    from PySide6.QtGui import QFont, QFontInfo, QFontMetrics, QTextLayout, QTextOption
     font = QFont(widget.font())
-    font.setPointSizeF(max(8.0, font.pointSizeF() * .9))
+    font.setPointSizeF(max(8.0, QFontInfo(font).pointSizeF() * .9))
     metrics = QFontMetrics(widget.font())
     width = max(120, min(360, widget.screen().availableGeometry().width() - 40,
         48 * metrics.horizontalAdvance("n")))
@@ -28,6 +28,10 @@ def compact_tooltip(text, widget):
             line.setLineWidth(width)
             lines.append(escape(paragraph[line.textStart():line.textStart() + line.textLength()].rstrip()))
         layout.endLayout()
+    max_lines = max(4, int(min(320, widget.screen().availableGeometry().height() * .5)
+        / QFontMetrics(font).height()) - 2)
+    if len(lines) > max_lines:
+        lines = [*lines[:max_lines - 2], "… More detail: focus this control and press F1."]
     return (f'<qt><table width="{width}" cellspacing="0" cellpadding="0"><tr><td>'
         f'<span style="font-size:{font.pointSizeF()}pt">' + '<br/>'.join(lines) + '</span></td></tr></table></qt>')
 
@@ -35,13 +39,24 @@ def compact_tooltip(text, widget):
 def install_assistant_tooltips(root):
     """Filter only this Assistant's descendants, including its owned dialogs."""
     from PySide6.QtCore import QEvent, QObject, Qt
-    from PySide6.QtWidgets import QApplication, QToolTip, QWidget
+    from PySide6.QtWidgets import QAbstractItemView, QApplication, QToolTip, QWidget
 
     class AssistantTooltips(QObject):
         def eventFilter(self, watched, event):  # noqa: N802
+            if event.type() == QEvent.Type.ChildAdded:
+                child = event.child()
+                child.installEventFilter(self)
+                for descendant in child.findChildren(QObject):
+                    descendant.installEventFilter(self)
             if (event.type() == QEvent.Type.ToolTip and isinstance(watched, QWidget)
-                    and (watched is root or root.isAncestorOf(watched)) and watched.toolTip()):
-                QToolTip.showText(event.globalPos(), compact_tooltip(watched.toolTip(), watched), watched)
+                    and (watched is root or root.isAncestorOf(watched))):
+                text = watched.toolTip()
+                view = watched if isinstance(watched, QAbstractItemView) else watched.parent()
+                if not text and isinstance(view, QAbstractItemView):
+                    text = view.indexAt(event.pos()).data(Qt.ItemDataRole.ToolTipRole)
+                if not isinstance(text, str) or not text:
+                    return False
+                QToolTip.showText(event.globalPos(), compact_tooltip(text, watched), watched)
                 for popup in QApplication.topLevelWidgets():
                     if popup.windowType() == Qt.WindowType.ToolTip and popup.isVisible():
                         area, rect = popup.screen().availableGeometry(), popup.frameGeometry()
@@ -52,7 +67,10 @@ def install_assistant_tooltips(root):
             return False
 
     root._assistant_tooltips = AssistantTooltips(root)
-    QApplication.instance().installEventFilter(root._assistant_tooltips)
+    root.installEventFilter(root._assistant_tooltips)
+    for child in root.findChildren(QObject):
+        if child is not root._assistant_tooltips:
+            child.installEventFilter(root._assistant_tooltips)
 
 
 @lru_cache(maxsize=1)
@@ -64,7 +82,20 @@ def workflow_pages():
 
 def show_workflow_help(parent, page, availability):
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayout
+    from PySide6.QtWidgets import (
+        QAbstractItemView,
+        QApplication,
+        QDialog,
+        QDialogButtonBox,
+        QPlainTextEdit,
+        QVBoxLayout,
+    )
+    focused = QApplication.focusWidget()
+    control_help = ""
+    if focused is not None and (focused is parent or parent.isAncestorOf(focused)):
+        control_help = focused.toolTip()
+        if isinstance(focused, QAbstractItemView):
+            control_help = focused.currentIndex().data(Qt.ItemDataRole.ToolTipRole) or control_help
     dialog = QDialog(parent)
     dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
     dialog.setWindowTitle("Assistant workflow help · " + page)
@@ -74,6 +105,10 @@ def show_workflow_help(parent, page, availability):
     text.setReadOnly(True)
     text.setAccessibleName("Workflow help for " + page)
     text.setPlainText(page + "\n\nAvailable now: " + availability + "\n\n" + workflow_pages()[page].strip())
+    if page != "Action hierarchy":
+        text.appendPlainText("\n" + workflow_pages()["Action hierarchy"].strip())
+    if control_help:
+        text.appendPlainText("\nFocused control — full help:\n" + control_help)
     box.addWidget(text)
     dialog.help_text = text
     close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)

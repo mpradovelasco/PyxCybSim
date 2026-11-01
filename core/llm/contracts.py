@@ -385,6 +385,23 @@ class ProfileParameters(_Value):
 
 
 @dataclass(frozen=True, slots=True)
+class ModelShortlist(_Value):
+    """User choices for one generation destination; never capability evidence."""
+
+    route_key: str
+    models: tuple[str, ...] = ()
+
+    def __post_init__(self):
+        super(ModelShortlist, self).__post_init__()
+        from .profiles import model_identifier
+        if (len(self.route_key) != 64 or any(ch not in "0123456789abcdef" for ch in self.route_key)
+                or len(self.models) > 32 or len(set(self.models)) != len(self.models)):
+            raise ValueError("invalid_model_shortlist")
+        for model in self.models:
+            model_identifier(model)
+
+
+@dataclass(frozen=True, slots=True)
 class ResolvedProfile(_Value):
     profile_id: str
     version: str
@@ -398,6 +415,13 @@ class ResolvedProfile(_Value):
     execution_settings_hash: str = ""
     retention_policy_hash: str = ""
     parameters: ProfileParameters | None = None
+    model_shortlists: tuple[ModelShortlist, ...] = ()
+
+    def __post_init__(self):
+        super(ResolvedProfile, self).__post_init__()
+        if (len(self.model_shortlists) > 16
+                or len({item.route_key for item in self.model_shortlists}) != len(self.model_shortlists)):
+            raise ValueError("invalid_model_shortlists")
 
 
 @dataclass(frozen=True, slots=True)

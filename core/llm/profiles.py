@@ -38,6 +38,28 @@ def with_session_model(profile, model_id=None):
     return replace(profile, generation=replace(profile.generation, model=c.ModelIdentity(model_id)))
 
 
+def generation_preference_key(route):
+    """Exact destination/adapter/reference identity, independent of chosen model."""
+    return digest({key: value for key, value in asdict(route).items()
+        if key in {"operation", "provider", "runtime", "credential"}})
+
+
+def favorite_models(profile):
+    if profile.generation is None:
+        return ()
+    key = generation_preference_key(profile.generation)
+    return next((item.models for item in profile.model_shortlists if item.route_key == key), ())
+
+
+def with_favorite_models(profile, models):
+    if profile.generation is None:
+        raise ValueError("generation_route_required")
+    key = generation_preference_key(profile.generation)
+    entry = c.ModelShortlist(key, tuple(models))
+    entries = tuple(item for item in profile.model_shortlists if item.route_key != key)
+    return replace(profile, model_shortlists=(*entries, entry))
+
+
 def digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
                                      ensure_ascii=False, allow_nan=False).encode()).hexdigest()

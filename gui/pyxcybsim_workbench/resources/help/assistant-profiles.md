@@ -37,6 +37,37 @@ or current project must first be deselected there. Other projects cannot be
 enumerated; a deleted profile's selection there will need repair. Deletion never
 removes conversations, credentials, cache or provider-side records.
 
+## Models and persistent favorites
+
+Use **Models / favorites** after saving the generation route. The explicit model
+in Profile remains its default. Check up to 32 favorites, then Save. Space toggles
+the highlighted row. Add a manual identifier when listing is unavailable; it
+remains unverified. Cancel discards unsaved checks. Refresh runs only on your
+explicit action; remote listing asks approval for the displayed destination and
+content-free GET. Opening, selecting and saving never refresh automatically.
+
+Favorites belong to this user/profile and exact generation destination, adapter
+and credential reference. Changing the route asks you to save it first; previous
+route shortlists remain stored (at most 16 per profile). An empty/failed listing
+does not remove favorites. Missing entries mean availability unknown or absent
+from this bounded page, not a verified deletion. When more pages exist, this
+adapter reports that only its bounded first page was returned; type another
+identifier manually. No full provider catalog/response is saved.
+
+Conversation shows the active default/favorite identifiers near Reasoning and
+offers Profiles. Choosing a favorite affects only the next request and expires
+Preview/consent; it does not change the saved default. Existing explicitly
+labelled compatible profile choices still select their entire profile. Listing
+or favoriting establishes no model capability, output capacity or qualification.
+
+If Reasoning shows only Default, inspect the explanation beside the selector and
+Privacy / capabilities. The existing evidence requires the exact documented
+model, official API flavor/endpoint, reviewed adapter/runtime versions and
+offline SDK serialization; every fallback must support it. Local/Groq/Gemini
+adapters currently cannot set effort. Unknown models/revisions stay unknown.
+Sampling defaults can conflict with active reasoning. No name-based heuristic
+enables High. Real route/model qualification belongs to UX3.
+
 ## Credentials without configuration secrets
 
 Enter a **lookup name**, never an API key, in Credential reference. Environment

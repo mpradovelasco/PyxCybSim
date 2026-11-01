@@ -111,6 +111,57 @@ The native command uses the new S2 module and UX2 module with
 `PYXCYBSIM_S3_QT_PLATFORM=windows`, `-k 'native_tooltip or rag_keeps'`, timeout
 120 and a separate cache. All native/offscreen QSettings/HKCU guards unchanged.
 
+## S2-B — Persistent model shortlists and effort diagnosis
+
+`ResolvedProfile.model_shortlists` is an additive tuple of typed ModelShortlist
+entries, default empty for historical files. Each entry retains at most 32 unique
+model_identifier-validated IDs (256-character existing bound) under a SHA256 key
+of operation/provider/runtime/credential reference, independent of chosen model.
+At most 16 destination shortlists are retained per profile. Route changes do not
+erase earlier entries or activate another route's favorites. Disabling generation
+retains dormant preferences. Separate profiles stay independent; duplication
+explicitly copies their preferences. No top-level schema or destructive migration
+is needed. Older readers may reject the additive fields; no downgrade write is
+attempted. Existing StateStore validation/locks/CAS/atomic recovery remain sole owners.
+
+LLM Profiles adds Models / favorites: explicit saved-route Refresh, remote
+destination/content-free authorization, checkboxes/Space, manual IDs, default
+label, explicit Save/Cancel. It reuses prepare_model_listing/authorize/
+execute_model_listing and the existing cancelable worker. Catalogs remain RAM-only,
+bounded to existing 500-result/first-page semantics; no cursor traversal is invented.
+Unknown/missing/empty/failing results preserve favorites. Form changes/close discard
+late results. Credentials are resolved only inside authorized shared execution.
+Conversation places the active model next to request controls, offers Profiles,
+and retains the explicitly labelled compatible-profile selection capability.
+Favorite selection uses the existing transient model override, expires Preview/
+consent and never rewrites the saved default. Opening/selecting causes no Refresh.
+
+Reasoning diagnosis reuses effective_capabilities without changing evidence or
+adding model heuristics. Human causes appear beside the selector and in Profile
+Manager: unsupported adapter, unknown model/revision, API flavor, exact endpoint,
+runtime/adapter identity, offline SDK serialization, evidence expiry, all fallbacks
+and sampling conflicts. Synthetic current evidence supports only the preexisting
+exact gpt-6-luna official Responses contract, with real qualification UNKNOWN;
+local/Groq/Gemini effort is unsupported. Other routes/models/revisions need UX3
+evidence. This cannot reconstruct the author's unspecified private profile.
+
+S2-B focal: 105 PASS / exit 0 (`...profile_preferences.py_tests_test_llm_profile_configuration.py_tests_test_llm_ca_202359.log`).
+After adding remote cancel/late-result, embedding-only, effort-cause and native-capable
+keyboard cases, final focal: **130 PASS / exit 0**, same prefix ending `202601.log`.
+Exact wrapper paths: tests/test_llm_profile_preferences.py,
+tests/test_llm_profile_configuration.py, tests/test_llm_capabilities.py,
+tests/gui/test_workbench_ux2_s2.py, tests/gui/test_workbench_llm_profile_editor.py,
+tests/test_llm_discovery.py; scope sandbox, timeout 300, maxfail 2, private
+`ux2s2-b-cache`. All QSettings/HKCU guards UNCHANGED. Initial Ruff
+`ux2s2_b_ruff_202521.log` exited 1 on one new test import block; corrected.
+
+Final B native `pytest_sandbox_tests_gui_test_workbench_ux2_s2.py_202753.log`:
+10 PASS / 10 deselected / exit 0. New module with `-k 'favorite_editor or
+favorite_selection or effort_cause or remote_profile'`, native windows QPA,
+timeout 120, separate `ux2s2-b-native-cache`. Includes Light/Dark profile keyboard
+captures and exact effective-model fake-provider check. Ruff `...202816.log`
+found one additional test import separator; fixed before commit.
+
 ## Deferred scope and closeout gates
 
 UX2-D owns supervised automatic compaction after S2; UX2-E owns configurable

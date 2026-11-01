@@ -1387,6 +1387,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.refresh_model_button.setToolTip("List models from this account/server. No conversation or files are sent.")
             self.refresh_model_button.clicked.connect(self.refresh_provider_models)
             compact.addWidget(self.refresh_model_button)
+            self.quick_profiles = QPushButton("Profiles…")
+            self.quick_profiles.clicked.connect(self.manage_profiles)
+            compact.addWidget(self.quick_profiles)
+            self._local_buttons.append(self.quick_profiles)
             self._listed_models = ()
             self._listing_result = None
             self._listing_prepared = None
@@ -1430,11 +1434,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     control.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
                     request_options.addWidget(label, row, column)
                     request_options.addWidget(control, row, column + 1)
+            compact.removeWidget(self.model)
+            request_options.addWidget(QLabel("Model"), 2, 0)
+            request_options.addWidget(self.model, 2, 1, 1, 3)
             chat_layout.addLayout(request_options)
             self.effort_hint = QLabel()
             self.effort_hint.setWordWrap(True)
             self.effort_hint.setTextFormat(Qt.TextFormat.PlainText)
-            details.addWidget(self.effort_hint)
+            chat_layout.addWidget(self.effort_hint)
             self.route_details = QLabel()
             self.route_details.setTextFormat(Qt.TextFormat.PlainText)
             self.route_details.setWordWrap(True)
@@ -3515,12 +3522,20 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.model.clear()
             try:
                 profile, choices = self.backend().model_choices(self.profile.currentText() if self.profile.currentIndex() else None)
-                for identity, model in choices:
-                    self.model.addItem(model if model == identity else model + " · " + identity, identity)
-                selected = self.model.findData(profile.profile_id)
-                if selected < 0 and profile.generation:
-                    self.model.addItem(profile.generation.model.requested, profile.profile_id)
-                    selected = self.model.count() - 1
+                from core.llm.profiles import favorite_models
+                selected = -1
+                if profile.generation:
+                    default = profile.generation.model.requested
+                    self.model.addItem(default, ("default", default))
+                    selected = 0
+                    for model in favorite_models(profile):
+                        if model != default:
+                            self.model.addItem(model, ("favorite", model))
+                    for identity, model in choices:
+                        if identity != profile.profile_id:
+                            self.model.addItem(model + " · " + identity, identity)
+                self.model.setToolTip("Model for the next request only. Availability and capabilities remain unknown until separately evidenced. "
+                    "Manage persistent favorites in Profiles; selection never refreshes or changes the saved default.")
                 self.model.setCurrentIndex(selected)
                 self._listed_models = ()
                 self._listing_result = None
@@ -3560,7 +3575,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def refresh_capability_controls(self):
             from core.llm.context import route_windows
-            from core.llm.profiles import with_session_model
+            from core.llm.profiles import profile_config, with_session_model
             from core.llm.providers.base import LUNA_EFFORTS, capabilities, effective_capabilities
 
             if not hasattr(self, "model"):
@@ -3568,13 +3583,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             try:
                 profile, _ = self.backend().model_choices(self.profile.currentText() if self.profile.currentIndex() else None)
                 profile = with_session_model(profile, self.selected_model_id())
+                effective_config = profile_config(profile, self.backend().service.config)
                 route = profile.generation
                 known_adapter = (route is not None
                     and route.capabilities.generation is c.Support.SUPPORTED
                     and capabilities(route.provider.adapter).generation is c.Support.SUPPORTED)
                 caps = tuple(item for destination in (route, *profile.fallback_routes)
                     if destination is not None and destination.operation is c.Operation.GENERATION
-                    for item in effective_capabilities(destination, self.backend().service.config))
+                    for item in effective_capabilities(destination, effective_config))
                 supported = bool(caps) and all(item.route_effort is c.Support.SUPPORTED for item in caps)
                 requested = self.effort.currentText() if self.effort.currentIndex() > 0 else None
                 configured_effort = self.backend().service.config.reasoning_effort
@@ -3597,23 +3613,15 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     "For explicit effort, use the official OpenAI Responses route and an evidenced model.")
                 self.effort_reason.setText(reason)
                 self.effort.setToolTip(reason + remedy + " Default uses configured effort, omitted when unset; none explicitly disables it.")
-                explanations = {
-                    "adapter_effort_not_implemented": "This provider integration cannot set reasoning effort; use Default.",
-                    "model_effort_not_documented": "Reasoning effort is not evidenced for this model; use Default or a compatible model.",
-                    "profile_api_flavor_must_be_responses": "The profile API flavor must be Responses for this effort control.",
-                    "official_openai_endpoint_required": "Reasoning evidence applies only to the official OpenAI endpoint.",
-                    "runtime_identity_must_be_openai": "The profile runtime does not identify the official OpenAI service.",
-                    "adapter_contract_version_not_verified": "The profile declares an unreviewed adapter version. Use Default or review the profile.",
-                    "runtime_version_not_verified": "The profile declares an unreviewed runtime version. Use Default or review the profile.",
-                    "sdk_serialization_not_verified": "The installed OpenAI SDK could not serialize the evidenced effort contract. Use Default.",
-                    "capability_evidence_review_expired": "Reasoning evidence needs review before explicit effort can be used. Default remains available.",
-                    "model_revision_not_verified": "This model revision has not been reviewed for explicit effort. Use Default.",
-                    "stored_route_restricts_support": "This profile restricts generation support. Select an enabled profile.",
-                }
+                from ..services.llm_profile_service import effort_reason_text
                 self.effort_hint.setText(("Selected effort is unavailable; choose Default. " if requested and not supported else "") +
-                    " ".join(dict.fromkeys(explanations.get(item.reason, "Reasoning unavailable for this route; use Default.")
+                    " ".join(dict.fromkeys(effort_reason_text(item.reason)
                         for item in caps if item.route_effort is not c.Support.SUPPORTED)))
                 self.effort_hint.setVisible(not supported)
+                if supported and (effective_config.temperature is not None or effective_config.top_p is not None):
+                    self.effort_hint.setText("Profile sampling defaults conflict with active reasoning. "
+                        "Choose none or remove temperature/top-p in Profiles. Default may also conflict. All fallbacks must support effort.")
+                    self.effort_hint.show()
                 self.effort.setAccessibleDescription(self.effort_hint.text() or reason)
                 try:
                     windows = route_windows(caps, self.budget_policy())
@@ -3677,10 +3685,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     with QSignalBlocker(self.model):
                         # Replace only the previous transient listing, not saved profile choices.
                         for index in reversed(range(self.model.count())):
-                            if isinstance(self.model.itemData(index), (tuple, list)):
+                            if (isinstance(self.model.itemData(index), (tuple, list))
+                                    and self.model.itemData(index)[0] == "listing"):
                                 self.model.removeItem(index)
                         for name in result.models:
-                            self.model.addItem(name, ("model", name))
+                            if self.model.findText(name) < 0:
+                                self.model.addItem(name, ("listing", name))
                         self.model.setEditText(selected)
                     self._listed_models = result.models
                     self._listing_result = result

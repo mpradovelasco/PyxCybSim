@@ -8,11 +8,30 @@ from core.llm import contracts as c
 from core.llm.profiles import (
     API_ENDPOINTS,
     decode_contract,
+    favorite_models,
     model_identifier,
     validate_profile_routes,
+    with_favorite_models,
 )
 from core.llm.providers.base import capabilities, effective_capabilities
 from core.llm.state import StateError
+
+
+def effort_reason_text(code):
+    return {
+        "adapter_effort_not_implemented": "This provider integration cannot set reasoning effort; use Default.",
+        "model_effort_not_documented": "Reasoning effort is not evidenced for this model; use Default or a compatible model.",
+        "profile_api_flavor_must_be_responses": "The profile API flavor must be Responses for this effort control.",
+        "official_openai_endpoint_required": "Reasoning evidence applies only to the official OpenAI endpoint.",
+        "runtime_identity_must_be_openai": "The profile runtime does not identify the official OpenAI service.",
+        "adapter_contract_version_not_verified": "The profile declares an unreviewed adapter version. Use Default or review the profile.",
+        "runtime_version_not_verified": "The profile declares an unreviewed runtime version. Use Default or review the profile.",
+        "sdk_serialization_not_verified": "The installed OpenAI SDK could not serialize the evidenced effort contract. Use Default.",
+        "capability_evidence_review_expired": "Reasoning evidence needs review before explicit effort can be used. Default remains available.",
+        "model_revision_not_verified": "This model revision has not been reviewed for explicit effort. Use Default.",
+        "stored_route_restricts_support": "This profile restricts generation support. Select an enabled profile.",
+        "offline_tested_not_provider_qualified": "Documented model/API and offline adapter serialization support effort; real-provider qualification remains unknown.",
+    }.get(code, "Reasoning unavailable for this route; use Default and review route evidence.")
 
 
 @dataclass(frozen=True)
@@ -38,6 +57,7 @@ class ProfileDraft:
     keep_fallback: bool = True
     parameters: c.ProfileParameters | None = None
     copy_from: str | None = None
+    favorites: tuple[str, ...] | None = None
 
 
 class ProfileConfiguration:
@@ -72,7 +92,7 @@ class ProfileConfiguration:
                 "" if value.credential is None else value.credential.name)
         return ProfileDraft(profile.profile_id, profile.kind.value, route(profile.generation),
             route(profile.embedding), profile.allow_remote_egress, profile.persistent_payloads,
-            True, profile.parameters)
+            True, profile.parameters, favorites=favorite_models(profile))
 
     def build(self, draft, *, original=None):
         source = original or draft.copy_from
@@ -127,6 +147,8 @@ class ProfileConfiguration:
                 kind=value.kind, allow_remote_egress=value.allow_remote_egress,
                 persistent_payloads=value.persistent_payloads, fallback_routes=value.fallback_routes,
                 parameters=value.parameters, execution_settings_hash="", retention_policy_hash="")
+        if draft.favorites is not None and (value.generation is not None or draft.favorites):
+            value = with_favorite_models(value, draft.favorites)
         decision = c.profile_policy(value)
         if not decision.allowed:
             raise ValueError(decision.diagnostics[0])
@@ -158,6 +180,8 @@ class ProfileConfiguration:
         """Readable raw/effective policy; invalid configuration remains repairable."""
         user, project = self.snapshot
         value = self.profile(name)
+        from core.llm.profiles import profile_config
+        cfg = profile_config(value, self.assistance.config)
         policy = {} if project is None else project["context_policy"]
         lines = [f"User default: {user['defaults'].get('profile', 'not set')}",
             f"Project selection (inherited): {None if project is None else project['selection'].get('profile')}",
@@ -174,7 +198,11 @@ class ProfileConfiguration:
                 f"{route.runtime.endpoint} · adapter {support.value}; model qualification UNKNOWN")
             from core.llm.credentials import credential_availability
             lines.append(credential_availability(route.credential))
-            for item in effective_capabilities(route, self.assistance.config):
-                lines.append(f"Effort: {item.route_effort.value}; qualification: {item.qualification.value}; {item.reason}")
+            for item in effective_capabilities(route, cfg):
+                lines.append(f"Effort: {item.route_effort.value}; qualification: {item.qualification.value}; "
+                    + effort_reason_text(item.reason) + f" ({item.reason})")
+        if cfg.temperature is not None or cfg.top_p is not None:
+            lines.append("Sampling defaults (temperature/top-p) conflict with active reasoning; remove them or choose explicit none on a supported route.")
+        lines.append("Every configured fallback must support the selected effort. Model names and favorites establish no support.")
         lines.append(f"Fallback: {len(value.fallback_routes)} explicitly configured routes; none added automatically.")
         return "\n".join(lines)

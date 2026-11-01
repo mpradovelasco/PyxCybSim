@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -22,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.llm import contracts as c
-from core.llm.profiles import API_ENDPOINTS
+from core.llm.profiles import API_ENDPOINTS, model_identifier
 
 from ..services.llm_profile_service import ProfileDraft, RouteDraft
 
@@ -52,6 +53,9 @@ def diagnostic_message(exc):
         "credential_value_invalid": "Enter a nonempty credential without NUL characters. The value will remain hidden.",
         "stale_preparation": "Configuration changed after review. Close this test and prepare a new connection preview; nothing else is authorized.",
         "authorization_rejected": "Connection test not authorized. Review the destinations and explicitly confirm remote transmission if applicable.",
+        "invalid_model_shortlist": "Choose at most 32 distinct favorites for each route (at most 16 routes per profile). Nothing was overwritten.",
+        "invalid_model_shortlists": "This profile already retains 16 route shortlists. Review its saved destinations before adding another.",
+        "invalid_model_identifier": "Enter a model identifier of at most 256 allowed characters, without URLs, spaces or credentials.",
     }
     return messages.get(str(exc), "Configuration is invalid or unavailable. Check the explicit model, provider endpoint, operation, credential reference and supported parameters; then retry. Nothing was sent.")
 
@@ -153,6 +157,8 @@ class ProfileEditor(QDialog):
         self.copy_from = None
         self._loaded = None
         self._worker = None
+        self._listing_delivery = None
+        self.test_dialog = None
         self._timer = QTimer(self)
         self._timer.setInterval(30)
         self._timer.timeout.connect(self.poll_test)
@@ -207,6 +213,39 @@ class ProfileEditor(QDialog):
         scroll.setWidgetResizable(True)
         scroll.setWidget(body)
         self.tabs.addTab(scroll, "Profile")
+        self.favorites_box = QWidget()
+        favorites_layout = QVBoxLayout(self.favorites_box)
+        self.favorite_default = QLabel()
+        self.favorite_default.setTextFormat(Qt.TextFormat.PlainText)
+        self.favorite_default.setWordWrap(True)
+        favorites_layout.addWidget(self.favorite_default)
+        self.favorite_status = QLabel("Save the generation route before managing favorites. Listing requires explicit Refresh.")
+        self.favorite_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.favorite_status.setWordWrap(True)
+        favorites_layout.addWidget(self.favorite_status)
+        self.favorite_list = QListWidget()
+        self.favorite_list.setAccessibleName("Favorite models for this profile generation route; Space toggles a model")
+        favorites_layout.addWidget(self.favorite_list, 1)
+        self.favorite_manual = QLineEdit()
+        self.favorite_manual.setAccessibleName("Manual favorite model identifier")
+        self.favorite_manual.setPlaceholderText("Model identifier; availability remains unverified")
+        favorites_layout.addWidget(self.favorite_manual)
+        add = QPushButton("Add manual favorite")
+        add.setAutoDefault(False)
+        add.clicked.connect(self.add_favorite)
+        favorites_layout.addWidget(add)
+        self.favorite_refresh = QPushButton("Refresh available models…")
+        self.favorite_refresh.setAutoDefault(False)
+        self.favorite_refresh.clicked.connect(self.refresh_favorites)
+        favorites_layout.addWidget(self.favorite_refresh)
+        self.tabs.addTab(self.favorites_box, "Models / favorites")
+        self._favorites_route = None
+        for control in (self.generation.adapter, self.generation.locality, self.generation.store):
+            control.currentTextChanged.connect(self.favorite_route_changed)
+        for control in (self.generation.endpoint, self.generation.credential, self.generation.model):
+            control.textChanged.connect(self.favorite_route_changed)
+        self.generation.attested.toggled.connect(self.favorite_route_changed)
+        self.generation.enabled.toggled.connect(self.favorite_route_changed)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
         self.details.setAccessibleName("Inherited restrictions, effective permissions and capability evidence")
@@ -276,7 +315,103 @@ class ProfileEditor(QDialog):
             self._worker.cancel()
             self._worker = self._lifetime["worker"] = None
         self._timer.stop()
+        self._listing_delivery = None
         super().reject()
+
+    def favorite_route_changed(self, *_):
+        from dataclasses import replace
+        current = replace(self.generation.draft(), model="")
+        valid = self.original is not None and current.enabled and current == self._favorites_route
+        for control in (self.favorite_list, self.favorite_manual, self.favorite_refresh):
+            control.setEnabled(valid)
+        self.favorite_default.setText("Profile default: " + (self.generation.model.text().strip() or "not set")
+            + ". Favorites do not change it. Save applies checked choices; Cancel discards them."
+            + (" Save the changed route first; favorites from other destinations are preserved." if not valid else ""))
+
+    def favorite_models(self):
+        return tuple(self.favorite_list.item(i).data(Qt.ItemDataRole.UserRole)
+            for i in range(self.favorite_list.count())
+            if self.favorite_list.item(i).checkState() == Qt.CheckState.Checked)
+
+    def populate_favorites(self, selected, listed=()):
+        self.favorite_list.clear()
+        for model in dict.fromkeys((*selected, *listed)):
+            status = "listed now; capabilities unverified" if model in listed else "availability unknown / not in this page"
+            row = QListWidgetItem(model + (" · profile default" if model == self.generation.model.text().strip() else "") + " · " + status)
+            row.setData(Qt.ItemDataRole.UserRole, model)
+            row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            row.setCheckState(Qt.CheckState.Checked if model in selected else Qt.CheckState.Unchecked)
+            self.favorite_list.addItem(row)
+
+    def add_favorite(self):
+        if not self.favorite_list.isEnabled():
+            self.feedback.setText("Save the generation route first; no favorite was changed.")
+            return
+        try:
+            model = model_identifier(self.favorite_manual.text().strip())
+            selected = tuple(dict.fromkeys((*self.favorite_models(), model)))
+            if len(selected) > 32:
+                raise ValueError("invalid_model_shortlist")
+        except ValueError as exc:
+            self.feedback.setText(diagnostic_message(exc))
+            return
+        listed = tuple(self.favorite_list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.favorite_list.count()))
+        # Manual addition never claims listed availability.
+        self.populate_favorites(selected, ())
+        for value in listed:
+            if value not in selected:
+                row = QListWidgetItem(value + " · availability unknown")
+                row.setData(Qt.ItemDataRole.UserRole, value)
+                row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                row.setCheckState(Qt.CheckState.Unchecked)
+                self.favorite_list.addItem(row)
+        self.favorite_manual.clear()
+
+    def refresh_favorites(self):
+        if self._worker is not None:
+            return
+        if self.original is None or self._loaded != self.form_identity():
+            self.feedback.setText("Save or discard form changes before refreshing the saved route. Favorites remain selected.")
+            return
+        assistance = self.service.assistance
+        try:
+            prepared = assistance.prepare_model_listing(self.original)
+            route = prepared.preview.routes[0]
+            remote = route.runtime.locality is c.Locality.REMOTE
+            if remote:
+                import json
+                endpoint = json.loads(prepared.preview.serialized_messages)["endpoint"]
+                if QMessageBox.question(self, "Refresh models from this account?",
+                        f"Contact {route.provider.adapter} at {endpoint}?\nOnly a model-list GET and configured authentication. "
+                        "No question, files, History, generation, download or fallback. Current favorites are preserved.",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+                    self.feedback.setText("Refresh cancelled; favorites preserved. Nothing sent.")
+                    return
+            authorization = assistance.authorize(prepared, explicit_action=True, remote_egress_confirmed=remote)
+        except Exception as exc:
+            self.feedback.setText(diagnostic_message(exc))
+            return
+        identity = self.form_identity()
+        def delivered(ok, value):
+            if identity != self.form_identity():
+                self.feedback.setText("Form changed during listing; result discarded. Refresh after saving. Favorites preserved.")
+                return
+            if not ok:
+                from .assistant_guidance import model_listing_feedback
+                self.feedback.setText(model_listing_feedback(value))
+                return
+            self.populate_favorites(self.favorite_models(), value.models)
+            self.favorite_status.setText(f"{len(value.models)} models listed at {value.fetched_at[:19]} UTC. "
+                + ("First bounded page only; enter other identifiers manually. " if value.more_available else "")
+                + "Unchecked/missing entries do not remove saved favorites. Listing does not verify capabilities.")
+        from .llm_execution_worker import LlmExecutionWorker
+        self._listing_delivery = delivered
+        worker = LlmExecutionWorker(lambda token: assistance.execute_model_listing(prepared, authorization, cancellation=token))
+        self._worker = self._lifetime["worker"] = worker
+        self.feedback.setText("Refreshing explicitly authorized model list… Cancel / close discards late results.")
+        worker.start()
+        self._timer.start()
 
     def store_credential(self, route):
         from core.llm.credentials import WindowsCredentialStore
@@ -413,7 +548,10 @@ class ProfileEditor(QDialog):
         self._worker = self._lifetime["worker"] = None
         self._timer.stop()
         ok, value = result
-        if self.test_dialog is not None:
+        if self._listing_delivery is not None:
+            delivery, self._listing_delivery = self._listing_delivery, None
+            delivery(ok, value)
+        elif self.test_dialog is not None:
             self.test_result.setText(value if ok else diagnostic_message(value))
 
     def event(self, event):
@@ -433,13 +571,14 @@ class ProfileEditor(QDialog):
                 float(self.timeout.text()), float(self.deadline.text()))
         return ProfileDraft(self.name.text(), self.kind.currentText(), self.generation.draft(),
             self.embedding.draft(), self.remote.isChecked(), self.persistent.isChecked(),
-            self.fallback.isChecked(), parameters, self.copy_from)
+            self.fallback.isChecked(), parameters, self.copy_from,
+            self.favorite_models() if self.favorite_list.isEnabled() else None)
 
     def form_identity(self):
         return (self.name.text(), self.kind.currentText(), self.generation.draft(), self.embedding.draft(),
             self.remote.isChecked(), self.user_remote.isChecked(), self.persistent.isChecked(),
             self.fallback.isChecked(), self.custom_parameters.isChecked(), self.temperature.text(),
-            self.top_p.text(), self.timeout.text(), self.deadline.text())
+            self.top_p.text(), self.timeout.text(), self.deadline.text(), self.favorite_models())
 
     def discard_allowed(self):
         return self._loaded is None or self.form_identity() == self._loaded or QMessageBox.question(self,
@@ -453,6 +592,11 @@ class ProfileEditor(QDialog):
         self.name.setText(draft.name)
         self.kind.setCurrentText(draft.kind)
         self.generation.load(draft.generation)
+        from dataclasses import replace
+        self._favorites_route = replace(draft.generation, model="") if original else None
+        self.populate_favorites(draft.favorites or ())
+        self.favorite_status.setText("Availability unknown until explicit Refresh. Saved favorites survive missing/empty listings; capabilities remain separate.")
+        self.favorite_route_changed()
         self.embedding.load(draft.embedding)
         self.remote.setChecked(draft.remote)
         self.user_remote.setChecked(self.service.snapshot[0]["privacy"]["allow_remote"])

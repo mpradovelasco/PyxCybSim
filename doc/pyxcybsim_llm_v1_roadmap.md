@@ -16031,3 +16031,42 @@ YET APPROVED.** UX2-D is a proposed supervised automatic-compaction increment,
 Only UX2-S1 pending review/acceptance/publication gates are superseded; history
 and retained limits remain intact. **STOP after publication verification and
 local main synchronization.**
+
+### 37.17 L6-UX2 author re-smoke and bounded UX2-S2 authority — 2026-11-01
+
+**L6-UX2 AUTHOR RE-SMOKE — PASS WITH FINDINGS / GLOBAL ACCEPTANCE PENDING.**
+This additive record attributes the assessment to the author in the UX2-S2
+campaign request, following published UX2-S1 (`3505cad0d3defc547ad628a74d0c8924f129b937`).
+It is not an independently executed smoke or global L6-UX2 acceptance.
+
+The author reports a notable improvement in usability, clearer workflow
+navigation/help, better Assistant resizing and functional model Refresh.
+Remaining observations and approved ownership:
+
+| Author finding | Disposition |
+|---|---|
+| 1. Tooltips too large, wide and spaced | UX2-S2-A |
+| 2. Colors/highlights insufficiently explained | UX2-S2-A |
+| 3. Main-window resizing still slow | Workbench shell; separate investigation |
+| 4. Select and retain favorite models | UX2-S2-B |
+| 5. Cloud conversation without repeated confirmation | UX2-E, after UX2-D; not implemented here |
+| 6. Reasoning Effort only offers Default | UX2-S2-B diagnosis; real model/adapter qualification belongs to UX3 |
+| 7. Response length configurable by profile | UX2-S2-C |
+| 8. More intuitive History settings/recommendations | UX2-S2-C |
+| 9. Redundant/confusing Assistant Settings | UX2-S2-A |
+| 10. Insufficient LaTeX rendering coverage | UX2-M before UX3; not implemented here |
+
+The author authorizes UX2-S2 documentation, implementation, focal/combined fake
+and native validation, and separate local commits for S2-A/B/C on
+`codex/l6-ux2-s2-product-config-ux`, in this checkout and existing `om_env`.
+Ordinary increments continue autonomously. One independent campaign review
+remains the closeout gate; publication needs subsequent express author authority.
+Focal author smoke follows review and publication. No push or promotion is authorized.
+
+UX2-D supervised automatic compaction follows S2; UX2-E configurable conversational
+consent follows D. Neither is executed by this campaign. UX3 retains real
+effort/model/adapter qualification and Jupyter/IPython. UX2-M and Workbench shell
+remain separately owned. L7 installed help/D1/D2 and book work are excluded.
+Scientific semantics and all existing Preview, authorization, Sources, History/CAS,
+profile/credential and transmission-evidence contracts remain binding.
+**C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -1206,16 +1206,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.capacity_status = QLabel("Model window unverified; fit is not established.")
             self.capacity_status.setWordWrap(True)
             self.capacity_status.setTextFormat(Qt.TextFormat.PlainText)
-            family_entry = QPushButton("Choose prompt family in Conversation…")
-            family_entry.clicked.connect(self.focus_model_family)
             for label, control in (("Project association (absolute path; blank = no project)", project_box),
                 ("Scientific source mode", self.mode), ("Persona", self.persona),
-                ("Custom system instructions", self.custom), ("Advanced source ownership", self.user_owned),
-                ("Prompt family", family_entry),
-                ("Explicit context text", self.context),
+                ("Advanced source ownership", self.user_owned),
+                ("Additional request text", self.context),
                 ("Capability details", self.effort_reason),
-                ("Advanced output token ceiling", self.output),
-                ("Session declaration (unverified)", self.capacity_button)):
+                ("Advanced output token ceiling", self.output)):
                 form.addRow(label, control)
             form.setRowVisible(self.output, False)
             self.workflow_row = form.rowCount()
@@ -1242,7 +1238,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             advanced_box = QWidget()
             advanced_form = QFormLayout(advanced_box)
             advanced_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
-            for label, control in (("Optional RAG", self.rag), ("Evidence files", self.sources),
+            for label, control in (("Custom system instructions", self.custom),
+                ("Session declaration (unverified)", self.capacity_button),
+                ("Optional RAG", self.rag), ("Evidence files", self.sources),
                 ("Embedding dimension", self.dimension), ("Document prefix", self.document_prefix),
                 ("Query prefix", self.query_prefix), ("Document task (optional)", self.document_task),
                 ("Query task (optional)", self.query_task), ("Generation model windows", self.windows)):
@@ -1257,6 +1255,18 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             advanced_box.hide()
             advanced.toggled.connect(advanced_box.setVisible)
             self.settings_form = form
+            self.context.setToolTip("Additional text incorporated into this request. Inspect it in Exact Preview; "
+                "sending requires the corresponding authorization. Pasting text grants no consent.")
+            self.context.setAccessibleName("Additional request text")
+            self.ownership_requirement = QLabel("Advanced Create/Refine needs a concrete Python/notebook target before ownership can be confirmed.")
+            self.ownership_requirement.setWordWrap(True)
+            form.addRow(self.ownership_requirement)
+            self._ownership_target = None
+            for signal in (self.target.textChanged, self.mode.currentTextChanged, self.intent.currentTextChanged):
+                signal.connect(self.refresh_ownership_control)
+            self.refresh_ownership_control()
+            from .assistant_guidance import install_assistant_tooltips
+            install_assistant_tooltips(self)
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setWidget(form_widget)
@@ -2241,6 +2251,22 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.update_context_status()
             self.navigate(0)
             self.status.setText("New conversation. Follow-ups will include its completed messages automatically.")
+
+        def refresh_ownership_control(self, *_):
+            path = Path(self.target.text().strip())
+            relevant = (self.mode.currentText() == "advanced" and self.intent.currentData() in ("create", "refine"))
+            valid = (relevant and path.is_absolute() and path.suffix.lower() in (".py", ".ipynb")
+                and (path.is_file() if self.intent.currentData() == "refine" else not path.exists() and path.parent.is_dir()))
+            identity = str(path) if valid else None
+            if identity != self._ownership_target:
+                self._ownership_target = identity
+                self.user_owned.setChecked(False)
+            self.settings_form.setRowVisible(self.user_owned, valid)
+            self.user_owned.setEnabled(valid)
+            self.user_owned.setText("I confirm this target is user-owned: " + (path.name if valid else "no valid target"))
+            self.user_owned.setToolTip((str(path) + "\n" if valid else "")
+                + "Ownership is your declaration for this proposal only. It grants no automatic write permission; source checks still apply.")
+            self.ownership_requirement.setVisible(relevant and not valid)
 
         def refresh_source_controls(self, *_):
             selected = bool(self.target.text())

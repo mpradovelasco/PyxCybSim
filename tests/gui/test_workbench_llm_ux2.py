@@ -436,8 +436,8 @@ def test_r2_workflow_prose_survives_save_restore_and_exact_explicit_context(qt, 
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentIndex(ui.intent.findData(intent.value))
-    ui.user_owned.setChecked(True)
     ui.target.setText(str(source))
+    ui.user_owned.setChecked(True)
     ui.question.setPlainText("Discuss this explicit source")
     ui.normal_send_button.click()
     until(qt, lambda: not ui.property("execution_active"), timeout=8)
@@ -508,8 +508,8 @@ def test_r2_invalid_payload_exclusion_and_history_limit_diagnostic(qt, tmp_path,
     try:
         ui.mode.setCurrentText("advanced")
         ui.intent.setCurrentText("Explain")
-        ui.user_owned.setChecked(True)
         ui.target.setText(str(source))
+        ui.user_owned.setChecked(True)
         ui.question.setPlainText("Explain")
         ui.normal_send_button.click()
         until(qt, lambda: not ui.property("execution_active"))

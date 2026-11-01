@@ -60,8 +60,8 @@ def test_r1_completed_refine_card_marks_changed_source(qt, tmp_path):
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
-    ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
+    ui.user_owned.setChecked(True)
     ui.question.setPlainText(inputs.question)
     preview(qt, ui)
     send(qt, ui)
@@ -112,8 +112,8 @@ def test_u2_u3_u4_u6_u7_u8_u9_repeated_session_with_automatic_untrusted_dialogue
     assert "Settings" in ui.tabs.tabText(1)
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
-    ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
+    ui.user_owned.setChecked(True)
     ui.question.setPlainText(inputs.question)
     prepared = preview(qt, ui)
     assert not calls
@@ -311,8 +311,8 @@ def test_workflow_validation_runs_off_gui_thread(qt, tmp_path, monkeypatch):
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
-    ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
+    ui.user_owned.setChecked(True)
     ui.question.setPlainText(inputs.question)
     preview(qt, ui)
     send(qt, ui)
@@ -388,8 +388,8 @@ def test_offscreen_visual_evidence(qt, tmp_path, monkeypatch):
     ui = window._llm_assist_panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
-    ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
+    ui.user_owned.setChecked(True)
     ui.question.setPlainText("Explain the proposed change and provide a reviewable candidate.")
     window.resizeDocks([window._assistant_dock], [480], Qt.Orientation.Horizontal)
     preview(qt, ui)
@@ -414,8 +414,8 @@ def _expand_sections(widget):
 def _r1_complete(qt, ui, inputs):
     ui.mode.setCurrentText(inputs.mode.value)
     ui.intent.setCurrentIndex(ui.intent.findData(inputs.intent.value))
-    ui.user_owned.setChecked(inputs.user_owned)
     ui.target.setText(str(inputs.target_path))
+    ui.user_owned.setChecked(inputs.user_owned)
     ui.question.setPlainText(inputs.question)
     preview(qt, ui)
     send(qt, ui)
@@ -528,8 +528,8 @@ def test_r1_late_validated_result_delivery_rechecks_source(qt, tmp_path):
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
-    ui.user_owned.setChecked(True)
     ui.target.setText(str(inputs.target_path))
+    ui.user_owned.setChecked(True)
     ui.question.setPlainText(inputs.question)
     preview(qt, ui)
     # widget() creates its own adapter around the same shared service.

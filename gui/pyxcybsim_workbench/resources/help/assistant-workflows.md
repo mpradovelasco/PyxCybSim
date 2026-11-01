@@ -16,6 +16,15 @@ Conversations switches among up to eight active RAM conversations. New preserves
 
 Next: ask a follow-up or inspect Context details. Tooltips describe individual controls; Alt+Left returns here from secondary pages.
 
+Action hierarchy on every Assistant page: primary actions have bold text and a
+filled system highlight with a solid border. Secondary actions use ordinary
+native buttons. Cancellation/destructive actions retain explicit labels and a
+dashed border; read the label before acting. Disabled actions use muted system
+colors and cannot run until prerequisites are met. Keyboard focus has a visible
+outline. Review/authorization is identified by words such as Preview, Review and
+Authorize, plus destination/payload explanations; highlight alone never grants
+consent. Colors follow Light/Dark system palettes, not a separate safety code.
+
 ## Review / Audit
 Purpose: inspect the current prepared request and distinguish it from previous results and retained records.
 
@@ -29,6 +38,13 @@ Next: return to Conversation, or correct inputs and prepare again. Never reuse c
 
 ## Settings
 Purpose: configure the next request and choose workflows without changing scientific sources.
+
+Additional request text is pasted context incorporated into the next payload.
+Inspect it in Exact Preview and authorize the applicable stage before sending.
+It is not a persistent profile instruction. The Python/notebook ownership
+confirmation appears only for Advanced Create/Refine with a concrete target;
+it declares ownership for that proposal and grants no automatic write permission.
+Choose the effective prompt family in Conversation.
 
 Choose Task, source/destination, model family if required, profile/model and response controls. Manage LLM profiles opens the existing Profile Manager; inspection never starts a provider or reads credentials. Refresh is a deliberate content-free listing; remote listing requires permission.
 

@@ -16115,3 +16115,55 @@ Sources, exact Preview/consent, History/CAS, credentials, cancellation, cache an
 transmission evidence remain binding.
 **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
 **STOP after local UX2-S2 closeout.**
+
+### 37.19 UX2-S2-R1 focal remediation and evidence correction — 2026-11-02
+
+**UX2-S2-R1 — REMEDIATED / VALIDATED / INDEPENDENT FOCAL REVIEW PENDING.**
+The author reports independent S2 review **PASS WITH MINOR FINDINGS**, authorizing
+only UX2S2-REV-01/02. This additive record preserves §37.18 as the historical
+executor report; the attribution correction below supersedes its 14-native-150%
+claim. Global UX2 acceptance/publication/promotion remain pending/not authorized.
+
+**UX2S2-REV-01:** Custom at preset-equivalent values restored as the numeric
+preset, hiding Custom. Reproduced at 2,048 on parent
+`37b58cd082f66ece5ee3293eb98c9ecbad8bc645` (expected FAIL, exit 1).
+The existing RAM session snapshot now stores the preset index separately from
+the numeric ceiling and override, restoring it with signals blocked before
+numeric projection. No persisted History contract/migration, core budget,
+profile/default precedence, provider/model selection or consent change.
+Custom 800/2,048/4,096/8,192/nonpreset, three same-number sessions with distinct
+visual/inherited modes, visibility and exact prepared output are covered.
+
+**UX2S2-REV-02 — DOCUMENTARY ATTRIBUTION ERROR CORRECTED.** Keep these original
+records distinct, with paths relative to `notes/agent-runs/`:
+
+| Evidence | Result / exit | Log |
+|---|---|---|
+| Original native Windows 100%, DPR 1.0 | 44 PASS / 0 | `2026-11-01/pytest_sandbox_tests_gui_test_workbench_ux2_s2.py_tests_gui_test_workbench_llm_attachment_recovery.py_213937.log` |
+| Original native Windows 150%, DPR 1.5 | 8 PASS / 0 | same 2026-11-01 prefix ending `214019.log` |
+| Original **offscreen**, DPR 1.5, previously misattributed as native | 6 PASS / 0 | `2026-11-01/pytest_sandbox_tests_gui_test_workbench_llm_attachment_recovery.py_214229.log` |
+| Independent native Windows 150%, DPR 1.5: four Light/Dark docked/floating tooltips plus six explain/review recovery geometries | 10 PASS / 0 | `2026-11-02/pytest_sandbox_tests_gui_test_workbench_ux2_s2.py_tests_gui_test_workbench_llm_attachment_recovery.py_002239.log` |
+
+No historical test result is rewritten. The six originals remain offscreen;
+the independent execution supplies native evidence for those cases. Overlapping
+8/10 native cases are not summed as independent coverage. The independent source
+seal remains unchanged, with conditions and source receipts in the canonical
+[S2/R1 report](validation/ux2_s2_profile_preferences_and_ergonomics.md).
+
+R1 new-module gate: **10 PASS**; affected Conversation/Settings/session/budget
+regression: **22 PASS / 88 deselected**. New native keyboard/Custom tests:
+**4 PASS each** for Light/Dark × docked/floating at Qt factors 1 and 1.5,
+actual measured DPR **1.25 and 1.875** under the current system scale; QPA is
+explicitly asserted as Windows. Ruff on the two Python paths and import
+provenance pass. All gates exit 0 after the expected initial reproduction.
+QSettings/HKCU unchanged. Before/post-test source seal fixes parent HEAD and
+434 file hashes; final four-path manifest includes both additive documents.
+Commands, logs, native captures, limits and closure receipts are in the report.
+Counts overlap; the full 1,162 suite, favorites, credentials and Sources tests
+are deliberately not repeated. No real providers/private credentials are used.
+
+One local successor R1 commit on the existing S2 branch/checkout/om_env;
+no publication. One independent focal review follows R1. UX2-D/E/M, UX3, L7,
+Workbench shell and scientific semantics remain outside this remediation.
+**C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+**STOP after local R1 closeout.**

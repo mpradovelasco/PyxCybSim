@@ -57,7 +57,8 @@ class ConversationSessions:
             line={key: getattr(self, key).text() for key in LINE_CONTROLS},
             combo={key: getattr(self, key).currentText() for key in COMBO_CONTROLS},
             flags={key: getattr(self, key).isChecked() for key in ("rag", "user_owned", "include_previous_action")},
-            output=self.output.value(), dimension=self.dimension.value(), model=self.selected_model_id(),
+            output=self.output.value(), output_preset=self.output_preset.currentIndex(),
+            dimension=self.dimension.value(), model=self.selected_model_id(),
             sources=self.sources_page.session_snapshot() if hasattr(self, "sources_page") else None,
             audit=tuple(self._audit_records), status=self.status.text(), notice=self.notice.text())
 
@@ -134,6 +135,9 @@ class ConversationSessions:
                     if category == "combo" and control.findText(value) < 0:
                         control.addItem(value)  # Missing configuration remains explicit, never another index's route.
                     getattr(control, setter)(value)
+        # Presentation is independent of the numeric ceiling (Custom may equal a preset).
+        with QSignalBlocker(self.output_preset):
+            self.output_preset.setCurrentIndex(snapshot["output_preset"])
         with QSignalBlocker(self.output):
             self.output.setValue(snapshot["output"])
         if self._output_override:

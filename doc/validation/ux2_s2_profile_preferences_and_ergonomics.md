@@ -535,3 +535,156 @@ History tooltips, F1/color meanings, ownership target and Additional request tex
 in Light/Dark and narrow docked/floating windows. Default-only effort should
 show the actual documented/adapter/flavor/fallback reason, not imply a newly
 qualified model. Record author usability findings separately from these tests.
+
+## 2026-11-02 additive review correction and UX2-S2-R1
+
+**UX2-S2-R1 — REMEDIATED / VALIDATED / INDEPENDENT FOCAL REVIEW PENDING.**
+The author reports that independent UX2-S2 review concluded **PASS WITH MINOR
+FINDINGS** and authorizes only UX2S2-REV-01/02. This is the provenance of the
+review disposition, not a new independent review by this executor. The earlier
+closeout text/counters remain historical; the evidence attribution below
+supersedes their mistaken combined native-150% description. Global acceptance,
+publication and promotion remain pending/not authorized.
+
+### UX2S2-REV-01 — explicit Custom identity in RAM sessions
+
+Classification: focused debugging/implementation plus evidence correction.
+Layer: Workbench Assistant presentation/RAM sessions only. Source of truth:
+`ConversationSessions.session_snapshot` / `switch_session` and the existing
+response controls in `llm_assist.py`. No generated artifacts or scientific code.
+Read the canonical instructions/operating guide/lifecycle, these two widgets,
+session/output-budget/profile-default fixtures and the specific original and
+independent native logs. No full S2-A/B/C re-review or full suite was performed.
+
+Initial reproduction on unchanged production HEAD
+`37b58cd082f66ece5ee3293eb98c9ecbad8bc645`: Custom 2,048 restored as Balanced,
+Custom hidden, numeric value/explicit override unchanged. Canonical run:
+**1 expected FAIL / 9 deselected / exit 1**,
+`pytest_sandbox_tests_gui_test_workbench_ux2_s2_r1.py_094149.log`.
+This is a production presentation regression, not an environment/API/scientific
+failure. The failing assertion requires Custom; no test expectation was weakened.
+
+Minimal extension: one `output_preset` index in the existing RAM snapshot,
+restored under QSignalBlocker before the existing numeric-ceiling projection.
+The preset entries/order are fixed for the process lifetime. This keeps Custom
+even at 800/2,048/4,096/8,192, separately from its numeric ceiling, the existing
+`_output_override` flag, inherited profile default and prepared effective budget.
+No persisted snapshot/schema/History migration is required: these snapshots live
+only in this application's RAM. No changes to `llm_assist.py`, core budgets,
+profiles, StateStore, History serialization or dispatch are needed.
+
+The regression tests also alternate three sessions with the same 2,048 value
+but inherited/Profile default, Balanced override and Custom override. They
+assert Custom field visibility, exact prepared request/effective output, unchanged
+saved USER preferences/generation route/model, no History directory and no
+provider call. Existing busy-switch cancellation/late-consent and Conversation/
+Settings tests remain authoritative. Switching still expires preparation and
+consent. Inheritance/request precedence and automatic budgeting are unchanged.
+
+Changed paths (exactly four):
+
+- `gui/pyxcybsim_workbench/widgets/assistant_sessions.py`: five added lines, one removed.
+- `tests/gui/test_workbench_ux2_s2_r1.py`: dedicated network-blocked synthetic regressions and native QPA assertions.
+- This report and `doc/pyxcybsim_llm_v1_roadmap.md`: additive remediation/evidence records.
+
+### UX2S2-REV-02 — documentary attribution error corrected
+
+The previous report/roadmap and executor closeout incorrectly combined the six
+original offscreen geometry cases with eight native cases as 14 native at 150%.
+**UX2S2-REV-02: DOCUMENTARY ATTRIBUTION ERROR CORRECTED.** The saved original
+commands/results are not rewritten, rerun or relabelled as native execution.
+
+| Historical evidence, kept distinct | Result / exit | Original log |
+|---|---|---|
+| Original Windows native, DPR 1.0 / 100%, complete two modules | 44 PASS / 0 | `2026-11-01/pytest_sandbox_tests_gui_test_workbench_ux2_s2.py_tests_gui_test_workbench_llm_attachment_recovery.py_213937.log` |
+| Original Windows native, DPR 1.5 / 150%, favorite editor, response and tooltip cases | 8 PASS / 36 deselected / 0 | same 2026-11-01 prefix ending `214019.log` |
+| Original **offscreen**, DPR 1.5, six attachment-recovery geometry cases; previously misattributed | 6 PASS / 11 deselected / 0 | `2026-11-01/pytest_sandbox_tests_gui_test_workbench_llm_attachment_recovery.py_214229.log` |
+| Independent Windows native, DPR 1.5 / 150%, four Light/Dark docked/floating tooltips plus six explain/review geometry cases | 10 PASS / 34 deselected / 0 | `2026-11-02/pytest_sandbox_tests_gui_test_workbench_ux2_s2.py_tests_gui_test_workbench_llm_attachment_recovery.py_002239.log` |
+
+All paths in this and the following tables are relative to `notes/agent-runs/`.
+The independent log records `qpa=windows`, DPR 1.5, floating 420×640/480×700
+requests and docked 480×700 requests; Qt honors native minimum widths/heights.
+It used the two S2/recovery paths, `-k 'native_tooltip or combined_native_geometry'`,
+timeout 180, maxfail 1, `ux2s2-independent-native-cache`. The preceding/following
+review source checks (`ux2s2_review_source_002220.log` and
+`ux2s2_review_source_after_002455.log`) verify the original 433-file seal unchanged.
+Native tooltips overlap the original eight; geometry cases repeat the six under
+a different QPA. Neither 8+6 nor 8+10 is independent native coverage to sum.
+QSettings snapshots for the independent run are unchanged. R1 does not rerun
+favorites, credentials, Sources or those historical geometry cases.
+
+### R1 saved validation evidence
+
+All new commands use the existing repository/om_env, canonical wrappers, synthetic
+state and fake providers. Private credentials, paid/real providers and external
+scientific runtimes are unused. New tests deny real socket connections.
+
+| R1 check | Result / exit | Log under 2026-11-02 |
+|---|---|---|
+| Complete new R1 module, offscreen | 10 PASS / 0 | `pytest_sandbox_tests_gui_test_workbench_ux2_s2_r1.py_094245.log` |
+| Affected session/profile-budget/Conversation/Settings selection | 22 PASS / 88 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_ux2_s2_r1.py_tests_gui_test_workbench_llm_sessions.py_tests_gui_test_w_094443.log` |
+| Windows native, Light/Dark × docked/floating, keyboard restoration; Qt factor 1, **measured DPR 1.25** | 4 PASS / 6 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_ux2_s2_r1.py_094455.log` |
+| Same native cases; Qt factor 1.5, **measured DPR 1.875** | 4 PASS / 6 deselected / 0 | `pytest_sandbox_tests_gui_test_workbench_ux2_s2_r1.py_094532.log` |
+| Ruff on the two changed Python files | PASS / 0 | `ux2s2_r1_ruff_094338.log` |
+| Interpreter/core/session-module import provenance | PASS / 0 | `ux2s2_r1_imports_094258.log` |
+
+R1 native QPA is asserted explicitly, with actual DPR printed for each capture;
+Qt factors do not override the system's current 125% base scale. The earlier
+progress message's "100%" referred to factor 1, and is corrected by these measured
+values. These R1 runs do not retrospectively change the original evidence.
+Original native PNGs remain in `pytest-temp/pytest-r2bwk4e_` and
+`pytest-temp/pytest-bx3wi63d`; names `r1-custom-<theme>-<floating>-windows.png`.
+The Dark floating factor-1 capture was visually inspected: restored Custom and
+2,048 field visible. No image reconstruction or editing. Counts overlap and are
+not summed; no physical monitor/resize-latency or author usability acceptance.
+
+Commands (prefix for each: `conda run --no-capture-output -n om_env python`):
+
+```powershell
+tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_ux2_s2_r1.py --timeout 120 --maxfail 1 -- -k 'custom_restoration_preserves and 2048' -o cache_dir=notes/agent-runs/2026-11-02/ux2s2-r1-repro-cache
+tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_ux2_s2_r1.py --timeout 180 --maxfail 2 -- -o cache_dir=notes/agent-runs/2026-11-02/ux2s2-r1-focal-cache
+tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_ux2_s2_r1.py tests/gui/test_workbench_llm_sessions.py tests/gui/test_workbench_llm_budgeting.py tests/gui/test_workbench_llm_r2.py tests/gui/test_workbench_ux2_s2.py --timeout 240 --maxfail 2 -- -k 'custom_restoration or three_sessions_separate or three_unsaved_sessions or busy_switch_requires_explicit_cancel or context_only_close or unknown_controls_reason or declared_auto_summary or native_narrow_budget_settings or auto_manual_and_custom_response or conversation_controls_are_usable or conversation_native_layout_and_secondary_return or profile_output_custom_override_session' -o cache_dir=notes/agent-runs/2026-11-02/ux2s2-r1-regression-cache
+tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_ux2_s2_r1.py --timeout 120 --maxfail 1 -- -k native_custom_restoration -o cache_dir=notes/agent-runs/2026-11-02/ux2s2-r1-native-100-cache
+tools/agent/run_monitored.py --label ux2s2_r1_ruff --hard-timeout 120 -- python -m ruff check gui/pyxcybsim_workbench/widgets/assistant_sessions.py tests/gui/test_workbench_ux2_s2_r1.py
+```
+
+Native commands set `PYXCYBSIM_S3_QT_PLATFORM=windows`, QT_SCALE_FACTOR 1/1.5;
+the latter uses `ux2s2-r1-native-150-cache`. Import check asserts the existing
+`C:\DesarrolloyDatos\Areas\Working\Python\om_env\python.exe` and checkout-local
+core/session-module files (exact narrow command in the saved log).
+
+The source manifest `2026-11-02/ux2s2-r1/source-manifest.json` pins parent HEAD
+`37b58cd082f66ece5ee3293eb98c9ecbad8bc645` and 434 source/test/wrapper entries;
+SHA256 `aa96d6667ee5015de17492e12223318e381f3eaffae4d7520ce1188870e0f38a`.
+It describes saved R1 candidate bytes, not the parent's committed version.
+Create/verify use `run_monitored.py --hard-timeout 120 -- python
+tools/agent/source_manifest.py create|verify <path>`; verify supplies this digest.
+Create receipt `ux2s2_r1_source_before_094436.log`, exit 0; post-test verification
+uses label `ux2s2_r1_source_after`, exit 0, **UNCHANGED**. Documentary files are
+outside this executable seal. The final four-path byte/SHA256 manifest including
+both documents is `2026-11-02/ux2s2-r1/final-files.json`; post-commit verification
+is recorded separately without embedding the commit's own SHA in its tree.
+
+Every R1 QSettings/HKCU guard is UNCHANGED; first reproduction-before through
+both native/combined after snapshots share SHA256
+`83e5e5730477c7f7afe2c21ecde3ce637b75de54fd7596c466c5e60ddaf841a2`.
+Final lifecycle, diff whitespace, Git integrity/clean tree/index/ancestry and
+final-manifest receipts use `ux2s2_r1_*` labels in the same operational folder.
+Lifecycle command `python tools/agent/check_notes_lifecycle.py` and whitespace
+command `git diff --check`, both through run_monitored, PASS / exit 0:
+`ux2s2_r1_lifecycle_094825.log`, `ux2s2_r1_diff_check_094826.log`.
+Post-test source verification: `ux2s2_r1_source_after_094750.log`, exit 0.
+Final four-path manifest generation/verification uses explicit workspace-local
+PowerShell `Get-Item`/`Get-FileHash -Algorithm SHA256` and byte-count comparison;
+transcripts `ux2s2_r1_final_files.log` / `ux2s2_r1_local_closeout.log` preserve the
+commands, results and final commit SHA. Its envelope hash is reported separately
+to avoid self-reference. Post-commit source/lifecycle/Git receipts complete the
+closure without modifying saved source bytes or embedding a commit in itself.
+Only the expected initial reproduction failed. The original 1,162 tests and
+unaffected favorites/credentials/Sources suites are deliberately not repeated.
+
+One local R1 successor commit only; no new checkout, environment, dependency or
+publication. An independent focal review is still required; this report does
+not perform or waive it. No UX2-D/E/M, UX3 or L7 work. Scientific semantics are
+untouched. **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+**STOP after local R1 closeout.**

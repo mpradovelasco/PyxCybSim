@@ -464,14 +464,18 @@ def test_refresh_select_effort_and_send_through_sdk(qt, tmp_path, monkeypatch):
         ui.question.setPlainText('Private draft must not appear in a model listing')
         assert not calls
         monkeypatch.setattr(QMessageBox, 'question', lambda *a, **k: QMessageBox.StandardButton.No)
-        QTest.mouseClick(ui.refresh_model_button, Qt.MouseButton.LeftButton)
-        until(qt, lambda: not ui.property('execution_active'))
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        editor.profiles.setCurrentRow(next(i for i in range(editor.profiles.count()) if editor.profiles.item(i).text() == 'luna'))
+        QTest.mouseClick(editor.favorite_refresh, Qt.MouseButton.LeftButton)
         assert not calls and ui.question.toPlainText().startswith('Private draft')
         monkeypatch.setattr(QMessageBox, 'question', lambda *a, **k: QMessageBox.StandardButton.Yes)
-        QTest.mouseClick(ui.refresh_model_button, Qt.MouseButton.LeftButton)
-        until(qt, lambda: ui._listing_result is not None, timeout=10)
+        QTest.mouseClick(editor.favorite_refresh, Qt.MouseButton.LeftButton)
+        until(qt, lambda: editor._worker is None, timeout=10)
         assert calls == [('GET', 'https://api.openai.com/v1/models', b'')]
-        assert 'refreshed' in ui.listing_status.text() and ui.tabs.currentIndex() == 0
+        assert 'models listed' in editor.favorite_status.text()
+        editor.reject()
+        qt.processEvents()
         index = next(i for i in range(ui.model.count()) if ui.model.itemText(i) == 'gpt-6-luna')
         ui.model.setCurrentIndex(index)
         ui.effort.setCurrentText('high')
@@ -517,8 +521,18 @@ def test_discovered_model_change_expires_consent_without_changing_destination(qt
         ui.prepare_button.click()
         until(qt, lambda: ui.prepared is not None)
         previous = ui.prepared
-        ui.refresh_model_button.click()
-        until(qt, lambda: ui._listing_result is not None)
+        ui.cancel()
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        editor.favorite_refresh.click()
+        until(qt, lambda: editor._worker is None)
+        from PySide6.QtCore import Qt
+        item = next(editor.favorite_list.item(i) for i in range(editor.favorite_list.count())
+            if editor.favorite_list.item(i).data(Qt.ItemDataRole.UserRole) == 'different-model')
+        item.setCheckState(Qt.CheckState.Checked)
+        editor.save()
+        editor.reject()
+        qt.processEvents()
         ui.model.setCurrentIndex(ui.model.findText('different-model'))
         assert ui.prepared is None and not ui.egress.isChecked()
         assert ui.question.toPlainText() == 'Keep draft'

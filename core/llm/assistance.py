@@ -640,6 +640,8 @@ class AssistanceService:
             request_id=request_id or "compaction-" + uuid4().hex, profile_id=profile_id,
             model_id=model_id, max_output_tokens=max_output_tokens,
             budget_policy=budget_policy, reasoning_effort=reasoning_effort)
+        if original.project != request.project:
+            raise AssistanceError("compaction_scope_mismatch")
         context = SuppliedContext("compaction-originals:" + original.revision,
             compaction.rendered_text(original), "Explicit original History ranges and omissions", "untrusted_history")
         request = replace(request, persona=persona, custom_system="", context_handles=(context.handle,))

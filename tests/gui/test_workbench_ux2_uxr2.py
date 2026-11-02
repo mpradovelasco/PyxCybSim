@@ -1,10 +1,10 @@
 """Local favorites and bounded presentation; synthetic state only."""
 import pytest
 
+from tests.gui.test_workbench_llm_attachment_recovery import case as case
 from tests.gui.test_workbench_llm_execution import setup, widget
 from tests.gui.test_workbench_llm_profile_editor import no_network as no_network
 from tests.gui.test_workbench_sources_ux1 import qt as qt
-from tests.gui.test_workbench_llm_attachment_recovery import case as case
 
 pytestmark = pytest.mark.sandbox
 
@@ -56,9 +56,9 @@ def test_native_uxr2(case, qt, tmp_path, theme, floating):
 
 @pytest.mark.parametrize("width", [520, 900])
 def test_readable_controls_and_late_profile_tooltips(qt, tmp_path, width):
-    from PySide6.QtWidgets import QToolTip
     from PySide6.QtCore import QEvent, QPoint
     from PySide6.QtGui import QHelpEvent
+    from PySide6.QtWidgets import QToolTip
     adapter, calls = setup(tmp_path)
     panel = widget(adapter)
     panel.resize(width, 950)

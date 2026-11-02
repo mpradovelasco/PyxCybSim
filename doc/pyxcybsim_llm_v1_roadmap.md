@@ -16208,3 +16208,58 @@ verify both remote refs, fast-forward local main and preserve prior branches/
 commits. Only earlier S2 acceptance/review/publication gates are superseded;
 historical evidence and retained limits remain intact. **STOP after verified
 publication and local main synchronization.**
+
+### 37.21 UX2-S2-UXR2 + UX2-D bounded successor campaign — 2026-11-02
+
+**UX2-S2-UXR2 + UX2-D — IMPLEMENTED / VALIDATED / INDEPENDENT REVIEW PENDING.**
+
+The author reports **UX2-S2 AUTHOR SMOKE — PASS WITH MINOR UX FINDINGS**.
+UX2-S2 remains **AUTHOR APPROVED / PUBLISHED**, at main `351c68e18de3bbb05e2b9e0fc329a38f0a703939`.
+This successor records current authority without rewriting historical acceptance.
+The author expressly authorizes implementation, focused/combined fake and native
+validation, internal continuation and successive local commits for UXR2 and D1–D3
+on `codex/l6-ux2-d-supervised-compaction`, in the same checkout and existing om_env.
+Publication/promotion is not authorized. One independent integrated campaign
+review is pending; any publication needs a new express author decision. Focal
+author smoke follows review and publication, not executor test completion.
+
+UXR2 improves adaptive Conversation control widths, removes its redundant remote
+catalog Refresh, projects only StateStore favorites/default for the selected
+profile/route, and improves Profile Manager tooltips and contextual/F1 help.
+Profiles retains deliberate authorized remote Refresh; opening Assistant remains
+offline. Active preparation/authorization invalidation contracts are preserved.
+
+UX2-D adds bounded local compaction advice and manual initiation, review of
+explicit old complete exchanges/ranges, a distinct immutable summary preparation
+through the shared service, operation-specific authorization and remote consent,
+then human proposal editing/acceptance and separate explicit future selection.
+Originals stay intact. Generated schema 2 records retain known received model/
+route/result provenance, Preview/request identity, original text and edits;
+manual schema 1 remains supported. Compactions and review state stay in RAM;
+no second client/store/permissions/catalog or durable scientific Memory is added.
+Incomplete/failed/cancelled or stale-origin proposals cannot be accepted as complete.
+Future reuse retains SuppliedContext → MessagePlan → exact Preview → authorization
+→ Send. Neither detection, generation nor acceptance authorizes the next step.
+
+Canonical implementation, commands, classified failures/retries, source seals,
+native captures, finite qualification limits and post-publication smoke protocol:
+[UX2-D supervised compaction report](validation/ux2_d_supervised_compaction.md).
+Local implementation increments are UXR2 `7d581b6`, D1 `3231ec7`, D2 `d70a737`
+and D3 `b96c840`, followed by integration/closure corrections recorded there.
+Final fake-first qualification: **1,602 PASS / exit 0 in four bounded batches of
+the same 42 selected modules**. A single-process attempt timed out in an existing
+storage-dialog test transition; it remains a disclosed unattributed validation
+limit, not a passed run or a proven production defect. Native Windows: final
+16 PASS at DPR 1.0 and four summary-review PASS at DPR 1.5, with overlapping
+earlier native coverage retained separately. The final 437-file source seals and
+36-pass focused project-scope follow-up are recorded in the report; Ruff,
+import provenance, lifecycle, QSettings/HKCU and Git integrity
+checks pass. pip check retains the unchanged environment's unsupported-platform
+jupyterlab-dash 0.1.0a3 finding; no dependency repair or UX3 work is inferred.
+Scientific declarations, simulation, units/time/solver/ZOH semantics, datasets,
+exports and metrics are unchanged. No real-provider qualification is claimed.
+
+UX2-E configurable conversational consent and UX2-M scientific rendering remain
+**PENDING**, not implemented here. UX3, L7 and Book Phase 10 remain **NOT AUTHORIZED**.
+Workbench shell resize investigation is separate. No global L6-UX2 acceptance.
+**C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**

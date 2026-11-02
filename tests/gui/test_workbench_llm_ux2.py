@@ -871,12 +871,12 @@ def test_model_selector_uses_whole_compatible_profile_without_discovery(qt, tmp_
     panel = widget(adapter)
     ui = panel.execution
     choices = [ui.model.itemData(i) for i in range(ui.model.count())]
-    assert "alternate" in choices and "different-embedding" not in choices
+    assert "alternate" not in choices and "different-embedding" not in choices
     ui.question.setPlainText("Question")
     ui.prepare_request()
     until(qt, lambda: not ui.property("execution_active"))
     assert ui.prepared is not None
-    ui.model.setCurrentIndex(ui.model.findData("alternate"))
+    ui.profile.setCurrentText("alternate")
     assert ui.profile.currentText() == "alternate"
     assert ui.prepared is None and not ui.egress.isChecked()
     assert "different-model" in ui.model.currentText()

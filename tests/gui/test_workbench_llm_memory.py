@@ -132,6 +132,7 @@ def test_native_review_edit_withdraw_supersede_restore_delete_and_required_block
     _,ui,_,calls=case
     seed(ui)
     until(qt,lambda:ui.session.job is None and not ui.session.layout_timer.isActive())
+    QTest.qWait(100)  # Settle native deferred dock/layout and transcript paint events.
     initial_status=ui.status.text()
     initial_notice=(ui.notice.text(),ui.notice.isVisible())
     before=(ui.session.viewport().width(),ui.session.viewport().height())

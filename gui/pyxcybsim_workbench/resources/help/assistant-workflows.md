@@ -104,7 +104,11 @@ Purpose: make a smaller, reviewable local derivation of explicitly selected Hist
 
 Usual sequence: choose original messages or exact spans in History, create manual compaction, choose extractive text or your own synthesis, review the exact derived content, origin references and omissions, check the review checkbox, then Keep in this session. Review / select / delete RAM compaction lets you explicitly choose reuse for the next question. Selection replaces the explicitly selected original spans, not the whole conversation.
 
-No model summary or automatic compaction runs. Originals remain unchanged. Fidelity and scientific meaning remain unverified. Changed/missing originals block reuse. Compactions exist only in RAM and disappear when their conversation/session closes; saving History does not persist them.
+Supervised LLM summary: a bounded local notice may suggest summarizing old exchanges. Not now dismisses it; History → Review LLM compaction remains available manually. Review the checked complete exchanges or your explicit spans, omissions and project. Set the summary output maximum; Conversation supplies the chosen profile/model, effort and fixed/automatic budget policy. Prepare shows the exact payload, routes, output and estimates without sending. Authorize generation separately, including explicit remote consent where required. Sources, attachments, Memory, RAG and private instructions are excluded. Cancellation, failure and incomplete output require a fresh prepared and authorized operation; no automatic repair runs.
+
+Review/edit the unverified generated proposal and inspect its original generated text and available response provenance. Check the review checkbox and Accept to retain it in RAM, or Reject; Review a new generation request starts another deliberate operation. Editing revokes previous acceptance and context selection. Acceptance does not select the summary or send a question. Review / select / delete RAM compaction offers explicit future reuse and editing of LLM summaries.
+
+Originals remain unchanged. Fidelity and scientific meaning remain unverified. Changed/missing originals block acceptance and reuse. Compactions exist only in RAM and disappear when their conversation/session closes; saving History does not persist them. Provider-side retention remains governed by the provider, without a product guarantee.
 
 Next: return to Conversation, inspect the new Exact Preview and give fresh Send consent. Keep, review and reuse selection never authorize transmission.
 

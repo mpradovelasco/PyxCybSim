@@ -25,11 +25,29 @@ class ManualHistory:
 
     def review_automatic_compaction(self):
         from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import (QCheckBox, QDialog, QLabel, QListWidget,
-            QListWidgetItem, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout)
+        from PySide6.QtWidgets import (
+            QCheckBox,
+            QDialog,
+            QLabel,
+            QListWidget,
+            QListWidgetItem,
+            QPlainTextEdit,
+            QPushButton,
+            QSpinBox,
+            QVBoxLayout,
+        )
+
         from core.llm.state import eligible_completed_pairs
         if not self.local_action_allowed():
             return
+        existing = getattr(self, "auto_compaction_dialog", None)
+        if existing is not None:
+            try:
+                if existing.isVisible():
+                    existing.raise_()
+                    return
+            except RuntimeError:
+                pass
         if len(self._compactions) >= compaction.MAX_RECORDS:
             self.status.setText("RAM compaction limit reached; delete a record first.")
             return
@@ -100,8 +118,8 @@ class ManualHistory:
                     HistorySelection(source, t.turn_id, 0, len(t.text))
                     for i, (_, u, a) in enumerate(pairs) if dialog.pairs.item(i).checkState() == Qt.CheckState.Checked
                     for t in (u, a))
-                if any(s.conversation.conversation_id != source.conversation_id for s in selected):
-                    raise ValueError("compaction_current_conversation_only")
+                if any(s.conversation.project != source.project for s in selected):
+                    raise ValueError("compaction_scope_mismatch")
                 dialog.original = compaction.create(selected)
                 dialog.exact.setPlainText(compaction.rendered_text(dialog.original))
                 dialog.feedback.setText(f"Project: {source.project or 'none'} · {len(selected)} ranges · "
@@ -133,10 +151,23 @@ class ManualHistory:
                 dialog.prepared, dialog.identity = value, frozen
                 p = value.preview
                 routes = "\n".join(f"{r.provider.adapter} · {r.model.requested} · {r.runtime.locality.value} · {r.runtime.endpoint}" for r in p.routes)
-                dialog.exact.setPlainText(p.serialized_messages)
+                import json
+                from dataclasses import asdict
+                details = dict(preview_hash=p.preview_hash, context=asdict(p.context),
+                    budget=asdict(p.budget_assessment), estimated_input_budget_units=p.token_estimate,
+                    message_transports=[asdict(x) for x in p.message_projections])
+                exact = p.serialized_messages
+                from core.llm.messages import body
+                for projection, rule in zip(p.message_projections, value.generation.message_rules, strict=True):
+                    if projection.mode == "native_messages":
+                        exact += "\nEXACT NATIVE PROVIDER BODY — " + projection.endpoint + "\n" + body(
+                            value.generation.message_plan, projection, rule).decode("utf-8")
+                dialog.exact.setPlainText(exact + "\n\nPREVIEW DETAILS\n" + json.dumps(details, ensure_ascii=False, indent=2))
                 dialog.remote.setChecked(False)
                 dialog.remote.setEnabled(any(r.runtime.locality.value == "remote" for r in p.routes))
-                dialog.feedback.setText(routes + f"\nEffective output: {p.budget_assessment.effective_output_tokens} total tokens. "
+                dialog.feedback.setText(routes + f"\nEstimated input: {p.token_estimate:,} budget units (not a tokenizer count). "
+                    f"Effective output: {p.budget_assessment.effective_output_tokens} total tokens. "
+                    + ("Model capacity unverified; occupancy unavailable. " if not p.budget_assessment.capacity_complete else "Model capacity evidence in Preview details. ") +
                     "Exact payload above. Only this summary operation can be authorized. Output remains unverified; originals and omissions bind this Preview.")
                 dialog.generate.setEnabled(True)
             self.start_job("compaction_prepare", operation, delivered)
@@ -163,6 +194,10 @@ class ManualHistory:
                 if identity() != frozen:
                     dialog.feedback.setText("Obsolete summary discarded; conversation/configuration changed.")
                     return
+                from ..services.llm_assist_service import format_assistance_outcome
+                self.add_card("History summary generation · " + outcome.result.status.value,
+                    (("Operation / Preview", prepared.preview.request.request_id + "\n" + prepared.preview.preview_hash),
+                     ("Received result / execution evidence", format_assistance_outcome(outcome))))
                 if outcome.result.status is not c.CompletionStatus.COMPLETED:
                     dialog.feedback.setText("Summary not complete: " + outcome.result.status.value + ". "
                         + ", ".join(outcome.diagnostics) + ". Prepare and authorize a new operation to retry.")
@@ -183,6 +218,9 @@ class ManualHistory:
                 self.cancel()
             dialog.deleteLater()
         dialog.finished.connect(close)
+        from .assistant_guidance import follow_text_palette
+        for control in (dialog.explicit, dialog.remote):
+            follow_text_palette(control, dialog.exact)
         refresh()
         dialog.open()
 
@@ -208,11 +246,26 @@ class ManualHistory:
                 private["_compaction_selection"] = tuple(r for r in private["_compaction_selection"] if r.compaction_id != identity)
 
     def show_generated_review(self, record, *, existing=False):
-        from PySide6.QtWidgets import QCheckBox, QDialog, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
         from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import (
+            QCheckBox,
+            QDialog,
+            QLabel,
+            QPlainTextEdit,
+            QPushButton,
+            QVBoxLayout,
+        )
         if not self.local_action_allowed():
             return
         session_id = self.conversation.conversation_id
+        previous = getattr(self, "generated_compaction_dialog", None)
+        if previous is not None:
+            try:
+                if previous.isVisible():
+                    previous.raise_()
+                    return
+            except RuntimeError:
+                pass
         dialog = QDialog(self)
         self.generated_compaction_dialog = dialog
         dialog.setWindowTitle("Review unverified LLM summary · RAM only")
@@ -233,6 +286,8 @@ class ManualHistory:
         dialog.exact.setAccessibleName("Summary provenance, original generated text and omissions")
         box.addWidget(dialog.exact, 1)
         dialog.reviewed = QCheckBox("I reviewed this exact summary, provenance and omissions")
+        from .assistant_guidance import follow_text_palette
+        follow_text_palette(dialog.reviewed, dialog.text)
         box.addWidget(dialog.reviewed)
         feedback = QLabel("Awaiting explicit human acceptance; nothing selected or sent.")
         feedback.setWordWrap(True)
@@ -245,6 +300,7 @@ class ManualHistory:
         for button in (dialog.keep, dialog.reject_button, dialog.regenerate):
             box.addWidget(button)
         dialog.record = record
+        dialog.expected = record
         def changed():
             dialog.reviewed.setChecked(False)
             dialog.keep.setEnabled(False)
@@ -256,6 +312,7 @@ class ManualHistory:
                 dialog.record = compaction.edit(record, dialog.text.toPlainText())
                 if existing:
                     self.replace_ram_compaction(dialog.record)
+                    dialog.expected = dialog.record
                 dialog.exact.setPlainText(compaction.rendered_text(dialog.record))
                 feedback.setText("User edit recorded; a new review checkbox and acceptance are required.")
             except ValueError as exc:
@@ -269,6 +326,10 @@ class ManualHistory:
                 compaction.ensure_current(dialog.record, self.backend().resolve_history_reference)
                 reviewed = compaction.review(dialog.record)
                 if existing:
+                    live = (*self._compactions, *(r for s in self._sessions.values() if s
+                        for r in s["private"]["_compactions"]))
+                    if dialog.expected not in live:
+                        raise ValueError("compaction_review_changed")
                     self.replace_ram_compaction(reviewed)
                 elif len(self._compactions) < compaction.MAX_RECORDS:
                     self._compactions = (*self._compactions, reviewed)

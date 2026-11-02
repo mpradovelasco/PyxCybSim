@@ -4,6 +4,37 @@ from functools import lru_cache
 from pathlib import Path
 
 
+def follow_text_palette(control, reference):
+    """Follow a polished editor's theme for a local native checkbox only."""
+    from PySide6.QtCore import QEvent, QObject, QTimer
+    from PySide6.QtGui import QPalette
+
+    class TextPalette(QObject):
+        def __init__(self):
+            super().__init__(control)
+            self.timer = QTimer(self)
+            self.timer.setSingleShot(True)
+            self.timer.timeout.connect(self.sync)
+            reference.installEventFilter(self)
+            self.sync()
+
+        def sync(self):
+            reference.ensurePolished()
+            control.ensurePolished()
+            palette = control.palette()
+            for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive, QPalette.ColorGroup.Disabled):
+                color = reference.palette().color(group, QPalette.ColorRole.Text)
+                palette.setColor(group, QPalette.ColorRole.WindowText, color)
+            control.setPalette(palette)
+
+        def eventFilter(self, watched, event):  # noqa: N802
+            if event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange):
+                self.timer.start(0)
+            return False
+
+    control._text_palette = TextPalette()
+
+
 def compact_tooltip(text, widget):
     """Escape inert text and wrap in native Qt rich text, in logical DPI units."""
     from html import escape
@@ -173,7 +204,7 @@ def context_overview(ui, view):
         + ("preparation chooses complete exchanges within existing limits." if ui.include_previous_action.isChecked() else "excluded for this request."),
         f"History: {len(ui._history_selection)} explicit selections; never included just by opening History.",
         f"Compactions: {len(ui._compaction_selection)} selected / {len(ui._compactions)} available. "
-        "Manual and RAM-only; lost when the session closes, even if History is saved.",
+        "Reviewed derivations are RAM-only; lost when the session closes, even if History is saved.",
         f"Scientific Memory: {len(requested)} requested, {approved} approved for reuse. Preparation checks freshness and fit; approval is not Send consent."]
     if ui.prepared:
         from .assistant_context import ordinary_context_summary
@@ -203,8 +234,8 @@ def context_overview(ui, view):
         details.append("Effective input/output consumption and omissions are unknown until preparation. "
             "Model capacity is unverified; no occupancy percentage is available. "
             "Local read limits, selected-text/input budgets and output reservation are separate.")
-    details.append("Review large selections or omitted exchanges before sending. Manual compaction is available from History; "
-        "no automatic compaction. Preparation/inspection sends nothing; each remote stage requires new consent.")
+    details.append("Review large selections or omitted exchanges before sending. Manual and supervised LLM compaction are available from History; "
+        "local detection grants no generation consent. Preparation/inspection sends nothing; each remote stage requires new consent.")
     return short, "\n\n".join(details)
 
 

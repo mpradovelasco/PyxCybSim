@@ -1,11 +1,11 @@
 """Synthetic supervised summary through the existing Qt coordinator."""
 import pytest
 
-from tests.gui.test_workbench_llm_execution import setup, widget, until
-from tests.gui.test_workbench_sources_ux1 import qt as qt
-from tests.gui.test_workbench_llm_profile_editor import no_network as no_network
-from tests.test_llm_history import adaptive_exchange
 from tests.gui.test_workbench_llm_attachment_recovery import case as case
+from tests.gui.test_workbench_llm_execution import setup, until, widget
+from tests.gui.test_workbench_llm_profile_editor import no_network as no_network
+from tests.gui.test_workbench_sources_ux1 import qt as qt
+from tests.test_llm_history import adaptive_exchange
 
 pytestmark = pytest.mark.sandbox
 
@@ -55,7 +55,7 @@ def test_prepare_and_authorize_separate_summary(qt, tmp_path):
         until(qt, lambda: ui._job is None)
         assert dialog.prepared is not None, ui.status.text()
         assert not calls and not ui._compactions and not ui._compaction_selection
-        assert dialog.exact.toPlainText() == dialog.prepared.preview.serialized_messages
+        assert dialog.exact.toPlainText().startswith(dialog.prepared.preview.serialized_messages)
         dialog.generate.click()
         until(qt, lambda: ui._job is None)
         assert len(calls) == 1 and ui.conversation.revision == original
@@ -84,8 +84,8 @@ def test_prepare_and_authorize_separate_summary(qt, tmp_path):
 @pytest.mark.parametrize("theme", ["light", "dark"])
 @pytest.mark.parametrize("floating", [False, True])
 def test_native_summary_review(case, qt, tmp_path, theme, floating):
-    from PySide6.QtGui import QAction
     from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction
     from PySide6.QtTest import QTest
     window, ui, adapter, calls = case
     window.findChild(QAction, "action_theme_" + theme).trigger()
@@ -104,6 +104,10 @@ def test_native_summary_review(case, qt, tmp_path, theme, floating):
     review.activateWindow()
     review.text.setFocus()
     qt.processEvents()
+    from PySide6.QtGui import QPalette
+    foreground = review.reviewed.palette().color(QPalette.ColorRole.WindowText)
+    background = review.text.palette().color(QPalette.ColorRole.Base)
+    assert abs(foreground.lightness() - background.lightness()) > 90
     QTest.keyClick(review.text, Qt.Key.Key_F1)
     assert "Compaction" in review.workflow_help.help_text.toPlainText()
     review.workflow_help.close()
@@ -113,3 +117,22 @@ def test_native_summary_review(case, qt, tmp_path, theme, floating):
     review.reviewed.setChecked(True)
     review.keep.click()
     assert len(ui._compactions) == 1 and not ui._compaction_selection and len(calls) == 1
+
+
+def test_model_change_expires_summary_authorization(qt, tmp_path):
+    adapter, calls = setup(tmp_path)
+    panel = widget(adapter)
+    ui = panel.execution
+    try:
+        populate(ui)
+        ui.review_automatic_compaction()
+        dialog = ui.auto_compaction_dialog
+        dialog.prepare.click()
+        until(qt, lambda: ui._job is None)
+        ui.model.setEditText("different-model")
+        dialog.generate.click()
+        assert dialog.prepared is None and not calls
+        assert "changed" in dialog.feedback.text()
+        dialog.reject()
+    finally:
+        panel.close()

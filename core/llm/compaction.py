@@ -1,6 +1,6 @@
-"""Local manual History derivations. No provider, disk I/O or scientific Memory.
+"""Reviewable History derivations. No provider, disk I/O or scientific Memory.
 
-Version 1 is RAM-only. Originals remain owned by their active session/StateStore;
+Manual v1 and generated v2 are RAM-only. Originals stay with their active owner;
 every use resolves and verifies them again, independently of user review.
 """
 from __future__ import annotations
@@ -11,8 +11,8 @@ from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from .contracts import contract_hash
 from . import contracts as c
+from .contracts import contract_hash
 from .prompts import SuppliedContext
 from .state import Conversation, eligible_completed_pairs
 
@@ -171,6 +171,12 @@ def review(record):
 
 def from_generated(prepared, outcome):
     """Admit only the actual complete result bound to this distinct operation."""
+    _validate(prepared.original)
+    contexts = prepared.generation.supplied_context
+    if (prepared.original.method != "extractive" or len(contexts) != 1
+            or contexts[0].handle != "compaction-originals:" + prepared.original.revision
+            or contexts[0].text != rendered_text(prepared.original)):
+        raise CompactionError("compaction_generation_original_mismatch")
     result = outcome.result
     if (result.status is not c.CompletionStatus.COMPLETED or outcome.incomplete is not None
             or result.request_id != prepared.preview.request.request_id

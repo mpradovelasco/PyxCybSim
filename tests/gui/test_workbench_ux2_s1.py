@@ -46,17 +46,17 @@ def test_model_listing_diagnosis_preserves_selection_and_draft(qt, tmp_path, res
     try:
         ui.model.setEditText("manual-selection")
         ui.question.setPlainText("Private unsent question")
-        ui.refresh_provider_models()
-        until(qt, lambda: ui._job is None)
-        # Preparation delivery starts a second worker.
-        until(qt, lambda: len(calls) == 1 and ui._job is None)
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        editor.refresh_favorites()
+        until(qt, lambda: len(calls) == 1 and editor._worker is None)
         assert ui.model.currentText() == "manual-selection"
         assert ui.question.toPlainText() == "Private unsent question"
-        assert expected in (ui.status.text() + ui.listing_status.text())
-        assert ui.listing_feedback.isVisible()
+        feedback = editor.feedback.text() + editor.favorite_status.text()
+        assert (expected in feedback if isinstance(result, Exception) else
+            f"{len(result.models)} models listed" in feedback)
         assert not ui.prepared and not ui._consent_prepared
         assert all("user" not in call and "system" not in call for call in calls)
-        assert ui.listing_manage.isVisible() is (isinstance(result, Exception) or not result.models)
     finally:
         panel.close()
 
@@ -68,9 +68,11 @@ def test_remote_listing_decline_has_no_provider_activity(qt, tmp_path, monkeypat
     ui = panel.execution
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.No)
     try:
-        ui.refresh_provider_models()
-        until(qt, lambda: ui._job is None)
-        assert "cancelled" in ui.status.text() and not calls
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        editor.refresh_favorites()
+        until(qt, lambda: editor._worker is None)
+        assert "cancelled" in editor.feedback.text() and not calls
     finally:
         panel.close()
 

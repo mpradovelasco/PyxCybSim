@@ -1408,7 +1408,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.chat_controls = QWidget()
             chat_layout = QVBoxLayout(self.chat_controls)
             chat_layout.setContentsMargins(0, 0, 0, 0)
-            chat_layout.setSpacing(1)
+            chat_layout.setSpacing(0)
             layout.addWidget(self.chat_controls)
             self.request_details_dialog = None
             self.request_details_body = QWidget(self)
@@ -1426,7 +1426,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             request_options = QGridLayout()
             request_options.setContentsMargins(0, 0, 0, 0)
             request_options.setHorizontalSpacing(4)
-            request_options.setVerticalSpacing(1)
+            request_options.setVerticalSpacing(0)
             self.effort_box = QWidget()
             effort_layout = QHBoxLayout(self.effort_box)
             effort_layout.setContentsMargins(0, 0, 0, 0)
@@ -1438,8 +1438,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.effort_help.clicked.connect(self.show_request_details)
             effort_layout.addWidget(self.effort_help)
             compact.removeWidget(self.model)
-            for row, entries in enumerate((("Task", self.intent, "Reasoning", self.effort),
-                    ("Model", self.model),
+            task_label = QLabel("Task")
+            task_label.setBuddy(self.intent)
+            compact.insertWidget(1, task_label)
+            compact.insertWidget(2, self.intent)
+            for row, entries in enumerate((("Model", self.model, "Reasoning", self.effort),
                     ("Response", self.output_preset, "Length", self.output_mode))):
                 for column in range(0, len(entries), 2):
                     label = QLabel(entries[column])
@@ -1448,14 +1451,13 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     control.setMinimumContentsLength(15 if control is self.output_preset else 10)
                     control.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
                     request_options.addWidget(label, row, column)
-                    request_options.addWidget(self.effort_box if control is self.effort else control, row, column + 1,
-                        1, 3 if control is self.model else 1)
+                    request_options.addWidget(self.effort_box if control is self.effort else control, row, column + 1)
             request_options.setColumnStretch(1, 3)
             request_options.setColumnStretch(3, 2)
             self.output_custom_label = QLabel("Custom maximum")
             self.output_custom_label.setBuddy(self.output)
-            request_options.addWidget(self.output_custom_label, 3, 0)
-            request_options.addWidget(self.output, 3, 1, 1, 3)
+            request_options.addWidget(self.output_custom_label, 2, 0)
+            request_options.addWidget(self.output, 2, 1, 1, 3)
             self.output_custom_label.hide()
             self.output.hide()
             chat_layout.addLayout(request_options)
@@ -1478,7 +1480,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.output_summary.setWordWrap(True)
             self.output_summary.setTextFormat(Qt.TextFormat.PlainText)
             self.output_summary.setAccessibleName("Selected and effective output ceiling")
-            request_options.addWidget(self.output_summary, 4, 0, 1, 4)
+            compact.insertWidget(compact.count() - 1, self.output_summary)
             self.effort_hint = QLabel()
             self.effort_hint.setWordWrap(True)
             self.effort_hint.setTextFormat(Qt.TextFormat.PlainText)
@@ -3304,6 +3306,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 selection = getattr(value.shared, "conversation_selection", None)
                 self._conversation_notice = (self.backend().conversation_summary(value)
                     if selection is not None and (selection.omitted_pairs or not selection.enabled) else "")
+                self.update_compaction_advice()
                 self.show_conversation_notice()
                 assessment = value.preview.budget_assessment
                 if assessment is not None:
@@ -3619,7 +3622,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.model.blockSignals(True)
             self.model.clear()
             try:
-                profile, choices = self.backend().model_choices(self.profile.currentText() if self.profile.currentIndex() else None)
+                profile, _ = self.backend().service.state.selected_profile(self.profile.currentText() if self.profile.currentIndex() else None)
                 from core.llm.profiles import favorite_models
                 selected = -1
                 if profile.generation:
@@ -3760,60 +3763,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if isinstance(identity, str) and self.profile.findText(identity) >= 0:
                 self.profile.setCurrentText(identity)
             self.refresh_capability_controls()
-
-        def refresh_provider_models(self):
-            if self._job is not None:
-                return
-            self.invalidate()
-            service = self.backend().service
-            profile_id = self.profile.currentText() if self.profile.currentIndex() else None
-            def prepared(value):
-                route = value.preview.routes[0]
-                payload = json.loads(value.preview.serialized_messages)
-                self.add_card("Model refresh", (("Exact content-free listing", value.preview.serialized_messages),))
-                if route.runtime.locality is c.Locality.REMOTE:
-                    answer = QMessageBox.question(self, "Refresh models from this account?",
-                        f"Contact {route.provider.adapter} at {payload['endpoint']}?\n"
-                        "Only a model-list GET is sent, with this profile's credential. No question, files or history. "
-                        "No generation, downloads, retries or fallback destinations.",
-                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
-                    if answer != QMessageBox.StandardButton.Yes:
-                        self.status.setText("Model refresh cancelled. Current model and draft preserved.")
-                        return
-                authorization = service.authorize(value, explicit_action=True,
-                    remote_egress_confirmed=route.runtime.locality is c.Locality.REMOTE)
-                def delivered(result):
-                    selected = self.model.currentText()
-                    with QSignalBlocker(self.model):
-                        # Replace only the previous transient listing, not saved profile choices.
-                        for index in reversed(range(self.model.count())):
-                            if (isinstance(self.model.itemData(index), (tuple, list))
-                                    and self.model.itemData(index)[0] == "listing"):
-                                self.model.removeItem(index)
-                        for name in result.models:
-                            if self.model.findText(name) < 0:
-                                self.model.addItem(name, ("listing", name))
-                        self.model.setEditText(selected)
-                    self._listed_models = result.models
-                    self._listing_result = result
-                    self.listing_status.setText(f"{len(result.models)} models · {result.provider} · {route.runtime.locality.value} · "
-                        f"refreshed {result.fetched_at[:19]} UTC" + (" · first page only" if result.more_available else "") +
-                        ". Listed availability does not qualify reasoning or capacity.")
-                    self.listing_status.setToolTip(result.endpoint)
-                    self.listing_status.show()
-                    self.listing_manage.setVisible(not result.models)
-                    self.listing_feedback.show()
-                    self.listing_status.setToolTip(self.listing_status.text() + "\n" + result.endpoint +
-                        "\nRefresh lists models only; no question, files or history are sent.")
-                    self.status.setText((f"Listing succeeded: {len(result.models)} models. " if result.models else
-                        "Listing succeeded but returned no models. Enter an identifier or review this profile. ")
-                        + "Current selection preserved; choose a listed model to change it.")
-                    self.notice.hide()
-                self.start_job("model_listing", lambda token: service.execute_model_listing(value, authorization,
-                    cancellation=token), delivered)
-                self.status.setText("Refreshing the explicitly authorized model list…")
-            self.start_job("model_listing_prepare", lambda token: service.prepare_model_listing(profile_id), prepared)
-            self.status.setText("Preparing model refresh; no provider activity yet.")
 
         def choose_attachment(self, checked=False, *, advanced=False):
             paths, _ = QFileDialog.getOpenFileNames(self, "Explicit inert UTF-8 text attachments",
@@ -4262,7 +4211,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.refresh_models()
             dialog.changed.connect(changed)
             dialog.use_profile.connect(self.profile.setCurrentText)
-            dialog.finished.connect(lambda *_: setattr(self, "profile_editor", None))
+            def closed(*_):
+                self.profile_editor = None
+                if not self.secondary_busy():
+                    changed()
+            dialog.finished.connect(closed)
             dialog.show()
 
         def configure_storage(self):

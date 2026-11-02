@@ -307,3 +307,60 @@ inventory recorded after commit, avoiding a self-referential committed SHA.
 Require base ancestry, main/origin/main unchanged, final tree/index clean and
 whitespace/integrity/lifecycle gates. No push or promotion. **STOP after local
 delivery; one integrated independent review remains pending.**
+
+## 2026-11-02 — Author acceptance and direct publication authority
+
+**UX2-S2-UXR2 + UX2-D — PASS / COMPLETE / AUTHOR APPROVED WITH RETAINED FINDINGS.**
+This additive record supersedes only pending review/author/publication gates.
+Earlier implementation evidence, failed runs and limitations remain historical.
+The author expressly accepts the complete integrated chain:
+
+- UXR2: `7d581b6e69d16669e8651dfb78cd1c4bd9a173df`.
+- D1: `3231ec78cb57b9f3fb9ab9b5d41456dff1011793`.
+- D2: `d70a7377b5ea0e2704421a97c54f7873dbdf571d`.
+- D3: `b96c84033bb5aecf3048c613437941a693f05749`.
+- Integration/closeout: `19038d0e15b9129a71aae6da374f474b42856e9b`.
+
+The author reports independent review **PASS WITH MINOR FINDINGS**, no new
+blocking defects, and an independent **16 PASS** follow-up. This records supplied
+review evidence; the publication executor does not perform a new review or suite.
+Accepted evidence: original **1,602 PASS in four disjoint batches**, each exit 0;
+focal **36 PASS** and independent **16 PASS**, without adding overlapping suites;
+Windows native **16 PASS at DPR 1.0 / 4 PASS at DPR 1.5**; 437-file manifest without
+differences; satisfactory Ruff, import provenance, lifecycle and Git integrity.
+
+Accepted contracts: automatic detection makes no provider call. Summary generation
+is a separate shared-service operation with immutable Preview and specific new
+authorization. Human review, editing, acceptance and later context selection are
+independent actions. Originals stay intact; provenance remains verifiable and
+compactions remain exclusively in RAM. Fake-first tests do not qualify real models.
+
+**F1 — MINOR / OPEN / cause undetermined.** Retain the single-process aggregate Qt
+timeout, exit 124. Subsequent batches and the independent probe support focal
+acceptance; they neither repair that failed run retrospectively nor establish a
+specific cause. The timeout is not declared fixed.
+
+**F2 — inherited environment incident.** Retain pip check exit 1 for
+`jupyterlab-dash 0.1.0a3`; the author's disposition identifies incompatibility with
+Python 3.12. The original diagnostic states unsupported platform. UX2-D introduced
+no new dependency. Assign verification to environment maintenance and the relevant
+future UX3 scope. No dependency change or clean-Jupyter-environment claim here.
+
+UX2-A/B/C/S1/S2: **AUTHOR APPROVED / PUBLISHED**. UXR2 + UX2-D: **AUTHOR APPROVED**,
+publication pending verification. **L6-UX2 global: PENDING AUTHOR SMOKE / FINAL
+ACCEPTANCE**. UX2-E conversational consent and UX2-M LaTeX remain pending. UX3
+IPython/Jupyter/real-model qualification, L7 and Book Phase 10 remain unauthorized.
+**C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+Publication-only scope: one successor commit changes exclusively this roadmap and
+the UX2-D validation report. Verify documentary diff, lifecycle, whitespace and
+Git integrity; do not repeat suites or modify code/tests. The author authorizes
+normal direct fast-forward publication to main and the UX2-D branch, atomic when
+supported, without mandatory PR; administrative PR bypass is permitted. Require
+fetched origin/main exactly `351c68e18de3bbb05e2b9e0fc329a38f0a703939` and linear
+ancestry through the accepted chain. No force, rebase, squash or protection change.
+Unexpected remote divergence stops publication. Explicit post-push fetch verifies
+both remote refs, then local main fast-forwards. Preserve all prior commits/branches.
+The post-publication receipt under `notes/agent-runs/2026-11-02/ux2d_publication_*`
+records definitive SHA, commands/exits and clean final Git state, avoiding a commit
+that embeds its own SHA. **STOP after verified publication.**

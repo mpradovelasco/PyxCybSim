@@ -16167,3 +16167,44 @@ no publication. One independent focal review follows R1. UX2-D/E/M, UX3, L7,
 Workbench shell and scientific semantics remain outside this remediation.
 **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
 **STOP after local R1 closeout.**
+
+### 37.20 UX2-S2 author acceptance and direct publication authority — 2026-11-02
+
+**UX2-S2 — PASS / COMPLETE / AUTHOR APPROVED WITH RETAINED LIMITATIONS.**
+The author expressly accepts the complete campaign: smoke `926b98c`, S2-A
+`be73f8a`, S2-B `ffac307`, S2-C `37b58cd` and R1 `a8e5fdc` (full identities in
+the canonical validation report). General independent review concluded
+**PASS WITH MINOR FINDINGS**; subsequent **UX2-S2-R1 REVIEW PASS**, with no new
+defects, is reported by the author. UX2S2-REV-01 is **CLOSED** (explicit Custom
+visual identity restored); UX2S2-REV-02 is **CLOSED** (documentary attribution
+corrected). This is author acceptance/review evidence, not a new executor smoke.
+
+Accepted saved evidence, without summing overlapping coverage: original combined
+**1,162 PASS / exit 0**; original Windows native **44 PASS at DPR 1.0** and
+**8 PASS at DPR 1.5**; original **6 PASS offscreen**, separately retained;
+additional independent **10 PASS Windows native at DPR 1.5**. R1: **22 PASS
+focal**, **4 PASS native per configuration**, measured DPR **1.25 / 1.875**.
+R1's 434-file source manifest verifies unchanged, exit 0. Ruff, import provenance,
+lifecycle, Git integrity and QSettings/HKCU checks are satisfactory as recorded
+in the [canonical report](validation/ux2_s2_profile_preferences_and_ergonomics.md).
+No tests are repeated for this documentary/publication successor.
+
+UX2-A/B/C/S1: **AUTHOR APPROVED / PUBLISHED**. UX2-S2: **AUTHOR APPROVED**,
+publication pending verification; the post-push receipt establishes definitive
+SHA and status. **L6-UX2 global: PENDING FINAL ACCEPTANCE.** Retain real model/
+effort support, DPI, permission, performance and all still-open historical limits.
+UX2-D supervised automatic compaction is not yet authorized; UX2-E configurable
+conversational consent and UX2-M mathematical rendering remain pending. UX3,
+L7 and Book Phase 10 are not authorized. No implementation or later-phase work.
+**C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+The author authorizes one documentary commit and normal direct fast-forward push
+of its definitive HEAD to main and `codex/l6-ux2-s2-product-config-ux`, atomic
+when supported, without mandatory PR (administrative PR bypass permitted).
+Fetch first and require origin/main exactly
+`3505cad0d3defc547ad628a74d0c8924f129b937`; unexpected divergence stops publication.
+No force, rebase, squash or protection changes. Fetch explicitly after push,
+verify both remote refs, fast-forward local main and preserve prior branches/
+commits. Only earlier S2 acceptance/review/publication gates are superseded;
+historical evidence and retained limits remain intact. **STOP after verified
+publication and local main synchronization.**

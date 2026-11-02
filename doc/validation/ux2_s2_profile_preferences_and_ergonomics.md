@@ -688,3 +688,59 @@ publication. An independent focal review is still required; this report does
 not perform or waive it. No UX2-D/E/M, UX3 or L7 work. Scientific semantics are
 untouched. **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
 **STOP after local R1 closeout.**
+
+## 2026-11-02 additive author acceptance and direct publication authority
+
+**UX2-S2 — PASS / COMPLETE / AUTHOR APPROVED WITH RETAINED LIMITATIONS.**
+The author expressly accepts the complete chain:
+
+- Smoke: `926b98c375cf96b8a50142e297ee8631ccc54f10`.
+- S2-A: `be73f8aab4229bc0d798a2447bf61c9d49e57c85`.
+- S2-B: `ffac3076ae60cca15a315e1c2b0597678974894c`.
+- S2-C: `37b58cd082f66ece5ee3293eb98c9ecbad8bc645`.
+- R1: `a8e5fdc70af890cb05e8115b18a8cc04aed27031`.
+
+The author's publication request reports general independent review **PASS WITH
+MINOR FINDINGS**, followed by **UX2-S2-R1 REVIEW PASS**, no new defects.
+**UX2S2-REV-01: CLOSED** — explicit Custom visual identity restored in RAM.
+**UX2S2-REV-02: CLOSED** — documentary attribution corrected additively.
+This records author authority and review disposition; it is not a new executor
+review, test run or usability smoke. Earlier sections remain historical.
+
+Accepted evidence (saved commands/logs above; overlap is not independent coverage):
+
+| Evidence | Accepted result |
+|---|---|
+| Original combined regression | 1,162 PASS, exit 0 |
+| Original Windows native DPR 1.0 | 44 PASS |
+| Original Windows native DPR 1.5 | 8 PASS |
+| Original offscreen geometry, retained as offscreen | 6 PASS |
+| Additional independent Windows native DPR 1.5 | 10 PASS |
+| R1 focal regression | 22 PASS |
+| R1 native, actual DPR 1.25 and 1.875 | 4 PASS per configuration |
+| R1 source manifest | 434 files, unchanged, exit 0 |
+| Ruff/import provenance/lifecycle/Git/QSettings-HKCU | Satisfactory, saved evidence above |
+
+No historical result or screenshot is rewritten. Retain real-provider/model/
+effort qualification limits, bounded DPI/native checks, permissions, performance
+and all other unresolved historical findings. No global UX2 acceptance is implied.
+UX2-A/B/C/S1 are **AUTHOR APPROVED / PUBLISHED**; UX2-S2 is **AUTHOR APPROVED**,
+publication pending verification. **L6-UX2 global: PENDING FINAL ACCEPTANCE.**
+UX2-D remains not authorized; UX2-E/UX2-M pending; UX3/L7/Book Phase 10 not
+authorized. **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+Classification: documentation/authorized publication only. Exactly this report
+and the roadmap change in one successor commit; production, tests and original
+evidence remain unchanged. Validate documentary scope, lifecycle, whitespace
+and Git integrity, without repeating suites. Execution receipts use
+`ux2s2_publication_*` under `notes/agent-runs/2026-11-02/`.
+
+Direct normal fast-forward publication to main and the campaign branch is
+expressly authorized, without mandatory PR; administrative PR bypass is allowed.
+Require fetched origin/main exactly `3505cad0d3defc547ad628a74d0c8924f129b937`
+and ancestry through every accepted commit. Prefer atomic push; no force,
+rebase, squash or protection changes. Explicit post-push fetch/ref verification
+and local main fast-forward supply the definitive publication receipt, including
+the documentary commit SHA, commands, exit codes and final clean Git state.
+That receipt avoids embedding a commit's own SHA in its tree. Preserve all
+previous branches/commits. **STOP after verified publication.**

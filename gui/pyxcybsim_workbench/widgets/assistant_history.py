@@ -24,7 +24,170 @@ class ManualHistory:
         self.compaction_notice.hide()
 
     def review_automatic_compaction(self):
-        self.status.setText("Review compaction: generation requires a separate exact Preview and explicit authorization.")
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import (QCheckBox, QDialog, QLabel, QListWidget,
+            QListWidgetItem, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout)
+        from core.llm.state import eligible_completed_pairs
+        if not self.local_action_allowed():
+            return
+        if len(self._compactions) >= compaction.MAX_RECORDS:
+            self.status.setText("RAM compaction limit reached; delete a record first.")
+            return
+        source = self.conversation
+        self.refresh_session_selector()
+        adapter = self.backend()
+        dialog = QDialog(self)
+        self.auto_compaction_dialog = dialog
+        dialog.setWindowTitle("Review LLM compaction · RAM only")
+        from .assistant_guidance import bind_dialog_help
+        bind_dialog_help(dialog, "Compaction")
+        dialog.resize(640, 700)
+        box = QVBoxLayout(dialog)
+        info = QLabel("Choose complete old exchanges from this conversation only, or your explicit History ranges. "
+            "Recent exchanges are initially excluded. Originals remain intact. No Sources, attachments, Memory, "
+            "RAG or private instructions are included. Preparation sends nothing. Route/model/effort use the "
+            "Conversation controls; changing them requires a fresh Preview. Generation may transmit selected text remotely.")
+        info.setWordWrap(True)
+        box.addWidget(info)
+        dialog.pairs = QListWidget()
+        box.addWidget(dialog.pairs)
+        pairs = eligible_completed_pairs(source.turns[:compaction.DETECTION_TURNS])
+        defaults = {t.turn_id for t in compaction.default_turns(source)}
+        for _, user, answer in pairs:
+            item = QListWidgetItem(f"{user.text[:64]} · {len(user.text) + len(answer.text):,} chars")
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if user.turn_id in defaults else Qt.CheckState.Unchecked)
+            dialog.pairs.addItem(item)
+        dialog.explicit = QCheckBox("Use my existing explicit History spans instead (review exact ranges below)")
+        dialog.explicit.setEnabled(bool(self._history_selection))
+        box.addWidget(dialog.explicit)
+        selections = self._history_selection
+        dialog.ceiling = QSpinBox()
+        dialog.ceiling.setRange(1, 100_000)
+        profile, _ = adapter.service.state.selected_profile(self.profile.currentText() if self.profile.currentIndex() else None)
+        dialog.ceiling.setValue(self.output.value() if self._output_override else
+            (profile.parameters.max_output_tokens if profile.parameters and profile.parameters.max_output_tokens else 800))
+        dialog.ceiling.setAccessibleName("Compaction total output maximum including reasoning")
+        dialog.ceiling.setToolTip("Maximum total output for this distinct summary operation. Uses the Conversation fixed/automatic policy; preparation shows the effective reservation. Incomplete output cannot be accepted; use a new explicitly authorized operation to retry.")
+        box.addWidget(QLabel("Summary output maximum (total tokens, including reasoning where counted)"))
+        box.addWidget(dialog.ceiling)
+        dialog.exact = QPlainTextEdit()
+        dialog.exact.setReadOnly(True)
+        dialog.exact.setAccessibleName("Exact compaction originals or prepared payload")
+        box.addWidget(dialog.exact, 1)
+        dialog.feedback = QLabel()
+        dialog.feedback.setWordWrap(True)
+        dialog.feedback.setTextFormat(Qt.TextFormat.PlainText)
+        box.addWidget(dialog.feedback)
+        dialog.remote = QCheckBox("I authorize remote transmission of this exact compaction payload to the listed routes")
+        box.addWidget(dialog.remote)
+        dialog.prepare = QPushButton("Prepare exact summary request (no Send)")
+        dialog.generate = QPushButton("Authorize and generate summary proposal")
+        dialog.cancel = QPushButton("Cancel / close")
+        for button in (dialog.prepare, dialog.generate, dialog.cancel):
+            box.addWidget(button)
+        dialog.prepared = None
+        def identity():
+            return (self.conversation.conversation_id, self.conversation.revision, self.project.text(),
+                self.profile.currentText(), self.selected_model_id(), self.effort.currentText(), self.budget_policy())
+        def refresh(*_):
+            from ..viewmodels.llm_assist import HistorySelection
+            dialog.prepared = None
+            dialog.generate.setEnabled(False)
+            dialog.remote.setChecked(False)
+            try:
+                selected = selections if dialog.explicit.isChecked() else tuple(
+                    HistorySelection(source, t.turn_id, 0, len(t.text))
+                    for i, (_, u, a) in enumerate(pairs) if dialog.pairs.item(i).checkState() == Qt.CheckState.Checked
+                    for t in (u, a))
+                if any(s.conversation.conversation_id != source.conversation_id for s in selected):
+                    raise ValueError("compaction_current_conversation_only")
+                dialog.original = compaction.create(selected)
+                dialog.exact.setPlainText(compaction.rendered_text(dialog.original))
+                dialog.feedback.setText(f"Project: {source.project or 'none'} · {len(selected)} ranges · "
+                    f"{sum(r.end-r.start for r in dialog.original.references):,} selected characters. "
+                    "Exact omissions and source identities above. No provider activity.")
+                dialog.prepare.setEnabled(True)
+            except ValueError as exc:
+                dialog.original = None
+                dialog.exact.clear()
+                dialog.feedback.setText(str(exc) + ". Select fewer complete exchanges or explicit smaller ranges; limit 16 ranges / 12,000 characters.")
+                dialog.prepare.setEnabled(False)
+        def prepare():
+            if not dialog.original or not self.local_action_allowed():
+                return
+            frozen = identity()
+            original, ceiling = dialog.original, dialog.ceiling.value()
+            pid = self.profile.currentText() if self.profile.currentIndex() else None
+            model, policy = self.selected_model_id(), self.budget_policy()
+            effort = None if self.effort.currentIndex() == 0 else self.effort.currentText()
+            self.invalidate()
+            def operation(token):
+                compaction.ensure_current(original, adapter.resolve_history_reference)
+                return adapter.service.prepare_compaction(original, profile_id=pid, model_id=model,
+                    max_output_tokens=ceiling, budget_policy=policy, reasoning_effort=effort)
+            def delivered(value):
+                if identity() != frozen or dialog.original != original or dialog.ceiling.value() != ceiling:
+                    dialog.feedback.setText("Obsolete preparation discarded. Prepare again.")
+                    return
+                dialog.prepared, dialog.identity = value, frozen
+                p = value.preview
+                routes = "\n".join(f"{r.provider.adapter} · {r.model.requested} · {r.runtime.locality.value} · {r.runtime.endpoint}" for r in p.routes)
+                dialog.exact.setPlainText(p.serialized_messages)
+                dialog.remote.setChecked(False)
+                dialog.remote.setEnabled(any(r.runtime.locality.value == "remote" for r in p.routes))
+                dialog.feedback.setText(routes + f"\nEffective output: {p.budget_assessment.effective_output_tokens} total tokens. "
+                    "Exact payload above. Only this summary operation can be authorized. Output remains unverified; originals and omissions bind this Preview.")
+                dialog.generate.setEnabled(True)
+            self.start_job("compaction_prepare", operation, delivered)
+        def generate():
+            from core.llm import contracts as c
+            if not self.local_action_allowed() or dialog.prepared is None:
+                return
+            prepared = dialog.prepared
+            if identity() != dialog.identity:
+                refresh()
+                dialog.feedback.setText("Conversation or configuration changed. Prepare a new Preview.")
+                return
+            try:
+                auth = adapter.service.authorize(prepared, explicit_action=True,
+                    remote_egress_confirmed=dialog.remote.isChecked())
+            except ValueError:
+                dialog.feedback.setText("Authorization required: review the exact destinations and confirm remote transmission if applicable.")
+                return
+            frozen = dialog.identity
+            dialog.prepared = None
+            dialog.generate.setEnabled(False)
+            dialog.remote.setChecked(False)
+            def delivered(outcome):
+                if identity() != frozen:
+                    dialog.feedback.setText("Obsolete summary discarded; conversation/configuration changed.")
+                    return
+                if outcome.result.status is not c.CompletionStatus.COMPLETED:
+                    dialog.feedback.setText("Summary not complete: " + outcome.result.status.value + ". "
+                        + ", ".join(outcome.diagnostics) + ". Prepare and authorize a new operation to retry.")
+                    return
+                self.review_generated_compaction(prepared, outcome)
+                dialog.accept()
+            self.start_job("compaction_generate", lambda token: adapter.service.execute_compaction(
+                prepared, auth, resolve=adapter.resolve_history_reference, cancellation=token), delivered)
+            dialog.feedback.setText("Authorized summary generation active. Cancel discards late delivery; no follow-up question is sent.")
+        dialog.prepare.clicked.connect(prepare)
+        dialog.generate.clicked.connect(generate)
+        dialog.cancel.clicked.connect(dialog.reject)
+        dialog.pairs.itemChanged.connect(refresh)
+        dialog.explicit.toggled.connect(refresh)
+        dialog.ceiling.valueChanged.connect(refresh)
+        def close(*_):
+            if self._job is not None and self._job_kind.startswith("compaction_"):
+                self.cancel()
+            dialog.deleteLater()
+        dialog.finished.connect(close)
+        refresh()
+        dialog.open()
+
+    def review_generated_compaction(self, prepared, outcome):
+        self.status.setText("Summary proposal received; human acceptance and explicit context selection are still required.")
 
     def choose_history_context(self):
         from PySide6.QtWidgets import QInputDialog

@@ -19,6 +19,39 @@ SCHEMA = 1
 MAX_RECORDS = 16
 MAX_EXCERPTS = 16
 MAX_TEXT = 12_000
+DETECTION_TURNS = 128
+
+
+@dataclass(frozen=True, slots=True)
+class CompactionAdvice:
+    recommended: bool
+    sampled_pairs: int
+    sampled_characters: int
+    partial: bool
+    budget_omission: bool
+
+
+def detect(conversation, *, budget_omission=False):
+    """Bounded local advice, without provider capacity or occupancy assumptions."""
+    turns = conversation.turns[:DETECTION_TURNS]
+    pairs = eligible_completed_pairs(turns)
+    characters = sum(len(t.text) for _, u, a in pairs for t in (u, a))
+    return CompactionAdvice(bool(len(pairs) > 2 and
+        (len(pairs) >= 12 or characters >= 6000 or budget_omission)),
+        len(pairs), characters, len(conversation.turns) > DETECTION_TURNS, bool(budget_omission))
+
+
+def default_turns(conversation):
+    """Old complete exchanges only, leaving two recent pairs; bounded RAM payload."""
+    pairs = eligible_completed_pairs(conversation.turns[:DETECTION_TURNS])
+    values, size = [], 0
+    for _, user, answer in pairs[:-2]:
+        cost = len(user.text) + len(answer.text)
+        if size + cost > 10_000 or len(values) + 2 > MAX_EXCERPTS:
+            break
+        values.extend((user, answer))
+        size += cost
+    return tuple(values)
 
 
 class CompactionError(ValueError):

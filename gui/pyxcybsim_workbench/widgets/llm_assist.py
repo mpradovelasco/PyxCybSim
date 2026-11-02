@@ -1459,6 +1459,21 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.output_custom_label.hide()
             self.output.hide()
             chat_layout.addLayout(request_options)
+            self.compaction_notice = QWidget()
+            compaction_layout = QVBoxLayout(self.compaction_notice)
+            compaction_layout.setContentsMargins(0, 0, 0, 0)
+            advice = QLabel("This conversation contains older messages that could be summarized to save context.")
+            advice.setWordWrap(True)
+            compaction_layout.addWidget(advice)
+            compaction_actions = QHBoxLayout()
+            for label, action in (("Review compaction…", self.review_automatic_compaction),
+                                  ("Not now", self.dismiss_compaction_advice)):
+                button = QPushButton(label)
+                button.clicked.connect(action)
+                compaction_actions.addWidget(button)
+            compaction_layout.addLayout(compaction_actions)
+            chat_layout.addWidget(self.compaction_notice)
+            self.compaction_notice.hide()
             self.output_summary = QLabel()
             self.output_summary.setWordWrap(True)
             self.output_summary.setTextFormat(Qt.TextFormat.PlainText)
@@ -3521,6 +3536,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.notice.setVisible(bool(self._conversation_notice))
 
         def update_context_status(self):
+            self.update_compaction_advice()
             if self._memory_owner.snapshot()[0].heads:
                 self.sync_memory_origins()
             self.update_memory_presentation()
@@ -3949,6 +3965,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     ("history_open", "Open selected saved conversation", self.open_conversation),
                     ("history_choose", "Select original messages or excerpts…", self.choose_history_context),
                     ("history_compact", "Create manual compaction from selected spans…", self.create_manual_compaction),
+                    ("history_auto_compact", "Review LLM compaction…", self.review_automatic_compaction),
                     ("history_review_compaction", "Review / select / delete RAM compaction…", self.review_manual_compaction),
                     ("history_rename", "Rename selected saved conversation…", self.rename_history),
                     ("history_delete_selected", "Delete selected saved conversation…", lambda: self.delete_conversation(selected=True))):

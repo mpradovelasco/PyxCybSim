@@ -4,6 +4,28 @@ from core.llm.state import eligible_completed_pairs
 
 
 class ManualHistory:
+    def update_compaction_advice(self):
+        if not hasattr(self, "compaction_notice"):
+            return
+        omitted = bool(self.prepared and any("conversation_budget" in item
+            for item in self.prepared.preview.context.omissions))
+        key = (id(self.conversation), omitted)
+        if getattr(self, "_compaction_advice_key", None) == key:
+            return
+        self._compaction_advice_key = key
+        self._compaction_advice = compaction.detect(self.conversation, budget_omission=omitted)
+        dismissed = getattr(self, "_compaction_dismissed", ())
+        self.compaction_notice.setVisible(self._compaction_advice.recommended
+            and self.conversation.conversation_id not in dismissed)
+
+    def dismiss_compaction_advice(self):
+        self._compaction_dismissed = (*getattr(self, "_compaction_dismissed", ())[-7:],
+            self.conversation.conversation_id)
+        self.compaction_notice.hide()
+
+    def review_automatic_compaction(self):
+        self.status.setText("Review compaction: generation requires a separate exact Preview and explicit authorization.")
+
     def choose_history_context(self):
         from PySide6.QtWidgets import QInputDialog
         if not self.local_action_allowed():

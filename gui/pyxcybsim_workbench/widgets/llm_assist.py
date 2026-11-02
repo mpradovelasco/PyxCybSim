@@ -1219,6 +1219,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 form.addRow(label, control)
             self.workflow_row = form.rowCount()
             choose = QPushButton("Select artifact…")
+            choose.setToolTip("Identify the explicit source or destination file for analysis or proposal workflows, according to mode and ownership. Selection does not execute or modify the file; review the prepared context before authorizing transmission.")
+            self.persona.setToolTip("Choose the assistance persona for the next request. Its instructions affect the prepared prompt; changing it invalidates the previous Preview and grants no permissions.")
+            self.effort_reason.setToolTip("Inspect capability evidence and restrictions for the current model, adapter and routes. Unknown support is not verified support; inspection sends nothing.")
             choose.clicked.connect(self.choose_artifact)
             form.addRow(choose)
             self.rag = QCheckBox("Use only the explicitly selected evidence below")
@@ -1386,10 +1389,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.model.lineEdit().textEdited.connect(self.invalidate)
             self.model.lineEdit().editingFinished.connect(self.refresh_capability_controls)
             compact.addWidget(self.model, 1)
-            self.refresh_model_button = QPushButton("Refresh")
-            self.refresh_model_button.setToolTip("List models from this account/server. No conversation or files are sent.")
-            self.refresh_model_button.clicked.connect(self.refresh_provider_models)
-            compact.addWidget(self.refresh_model_button)
             self.quick_profiles = QPushButton("Profiles…")
             self.quick_profiles.clicked.connect(self.manage_profiles)
             compact.addWidget(self.quick_profiles)
@@ -1439,20 +1438,24 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.effort_help.clicked.connect(self.show_request_details)
             effort_layout.addWidget(self.effort_help)
             compact.removeWidget(self.model)
-            for row, entries in enumerate((("Task", self.intent, "Model", self.model, "Reasoning", self.effort),
+            for row, entries in enumerate((("Task", self.intent, "Reasoning", self.effort),
+                    ("Model", self.model),
                     ("Response", self.output_preset, "Length", self.output_mode))):
                 for column in range(0, len(entries), 2):
                     label = QLabel(entries[column])
                     control = entries[column + 1]
                     label.setBuddy(control)
-                    control.setMinimumContentsLength(7)
+                    control.setMinimumContentsLength(15 if control is self.output_preset else 10)
                     control.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
                     request_options.addWidget(label, row, column)
-                    request_options.addWidget(self.effort_box if control is self.effort else control, row, column + 1)
+                    request_options.addWidget(self.effort_box if control is self.effort else control, row, column + 1,
+                        1, 3 if control is self.model else 1)
+            request_options.setColumnStretch(1, 3)
+            request_options.setColumnStretch(3, 2)
             self.output_custom_label = QLabel("Custom maximum")
             self.output_custom_label.setBuddy(self.output)
-            request_options.addWidget(self.output_custom_label, 2, 0)
-            request_options.addWidget(self.output, 2, 1, 1, 5)
+            request_options.addWidget(self.output_custom_label, 3, 0)
+            request_options.addWidget(self.output, 3, 1, 1, 3)
             self.output_custom_label.hide()
             self.output.hide()
             chat_layout.addLayout(request_options)
@@ -1460,8 +1463,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.output_summary.setWordWrap(True)
             self.output_summary.setTextFormat(Qt.TextFormat.PlainText)
             self.output_summary.setAccessibleName("Selected and effective output ceiling")
-            request_options.addWidget(QLabel("Output"), 1, 4)
-            request_options.addWidget(self.output_summary, 1, 5)
+            request_options.addWidget(self.output_summary, 4, 0, 1, 4)
             self.effort_hint = QLabel()
             self.effort_hint.setWordWrap(True)
             self.effort_hint.setTextFormat(Qt.TextFormat.PlainText)
@@ -3611,9 +3613,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     for model in favorite_models(profile):
                         if model != default:
                             self.model.addItem(model, ("favorite", model))
-                    for identity, model in choices:
-                        if identity != profile.profile_id:
-                            self.model.addItem(model + " · " + identity, identity)
                 self.model.setToolTip("Model for the next request only. Availability and capabilities remain unknown until separately evidenced. "
                     "Manage persistent favorites in Profiles; selection never refreshes or changes the saved default.")
                 self.model.setCurrentIndex(selected)
@@ -3788,7 +3787,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     self.listing_status.show()
                     self.listing_manage.setVisible(not result.models)
                     self.listing_feedback.show()
-                    self.refresh_model_button.setToolTip(self.listing_status.text() + "\n" + result.endpoint +
+                    self.listing_status.setToolTip(self.listing_status.text() + "\n" + result.endpoint +
                         "\nRefresh lists models only; no question, files or history are sent.")
                     self.status.setText((f"Listing succeeded: {len(result.models)} models. " if result.models else
                         "Listing succeeded but returned no models. Enter an identifier or review this profile. ")

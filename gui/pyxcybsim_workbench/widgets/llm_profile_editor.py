@@ -79,6 +79,16 @@ class RouteEditor(QGroupBox):
         self.store.addItems(["environment", "os_store", "approved_store"])
         self.credential = QLineEdit()
         self.credential.setPlaceholderText("Lookup name only; never paste a key here")
+        for control, help_text in (
+            (self.enabled, "Enable this route for the named operation. Generation and embeddings are independent; changing this does not contact a provider."),
+            (self.adapter, "Choose the installed provider adapter. Its supported operation and parameter contracts constrain execution; model support alone is insufficient."),
+            (self.locality, "Declare local or remote execution. Remote transmission still requires effective permissions and explicit consent for each operation."),
+            (self.model, "Explicit default model identifier for this route. Saving does not verify availability or download a model."),
+            (self.endpoint, "Destination used by this route. Review local/no-forwarding or remote/TLS declarations again after a change. No connection is made while editing."),
+            (self.store, "Choose where the existing credential reference is resolved at authorized use. This is a lookup mechanism, not the secret value."),
+            (self.credential, "Lookup name only. The secret is resolved at authorized use; never paste a key here. Saving a profile does not validate credentials."),
+            (self.attested, "Confirm your destination declaration. This does not qualify the model, verify connectivity or authorize transmission.")):
+            control.setToolTip(help_text)
         for label, control in (("", self.enabled), ("Provider", self.adapter), ("Execution", self.locality),
                 ("Model (explicit)", self.model), ("Endpoint", self.endpoint), ("Credential source", self.store),
                 ("Credential reference", self.credential), ("", self.explanation), ("", self.attested)):
@@ -213,6 +223,10 @@ class ProfileEditor(QDialog):
         self.timeout, self.deadline = QLineEdit(), QLineEdit()
         self.temperature.setPlaceholderText("Default / unknown model support")
         self.top_p.setPlaceholderText("Default / unknown model support")
+        self.temperature.setToolTip("Sampling temperature default when profile parameters are enabled. Leave blank for the inherited/default setting. Higher values generally vary responses more; accepted ranges and compatibility depend on the adapter/model. Explicit sampling defaults can conflict with Reasoning Effort; preparation validates all routes and never silently drops parameters.")
+        self.top_p.setToolTip("Nucleus sampling default when profile parameters are enabled (greater than 0 and at most 1). Leave blank for the inherited/default setting. Restricts the probability mass considered during generation. Support and Reasoning Effort compatibility depend on the adapter/model; preparation rejects incompatible combinations.")
+        self.timeout.setToolTip("Per-request transport timeout in seconds when profile parameters are enabled. Shorter values can fail slow responses; this is separate from the total operation deadline and grants no retries or extra calls.")
+        self.deadline.setToolTip("Total operation deadline in seconds when profile parameters are enabled. Bounds the shared execution lifecycle across permitted attempts; cancellation and transport cooperation still affect when resources finish closing.")
         for label, control in (("Name", self.name), ("Profile kind", self.kind), ("", self.generation),
                 ("", self.embedding), ("", self.remote), ("", self.user_remote), ("", self.persistent),
                 ("", self.fallback), ("", self.custom_parameters), ("Default output ceiling (total tokens)", self.output_default), ("Temperature", self.temperature),
@@ -321,6 +335,8 @@ class ProfileEditor(QDialog):
         lifetime = {"worker": None}
         self._lifetime = lifetime
         self.destroyed.connect(lambda *_: lifetime["worker"].cancel() if lifetime["worker"] else None)
+        from .assistant_guidance import install_assistant_tooltips
+        install_assistant_tooltips(self)
 
     def reject(self):
         if self._worker is not None:
@@ -570,7 +586,12 @@ class ProfileEditor(QDialog):
         if event.type() == QEvent.Type.ShortcutOverride and event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_F1):
             event.accept()
             if event.key() == Qt.Key.Key_F1:
+                from PySide6.QtWidgets import QApplication
+                focused = QApplication.focusWidget()
                 self.tabs.setCurrentIndex(self.tabs.count() - 1)
+                if focused is not None and focused.toolTip():
+                    help_page = self.tabs.widget(self.tabs.count() - 1)
+                    help_page.appendPlainText("\nFocused control:\n" + focused.toolTip())
             return True
         return super().event(event)
 

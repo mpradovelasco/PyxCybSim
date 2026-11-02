@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from .contracts import contract_hash
+from . import contracts as c
 from .prompts import SuppliedContext
 from .state import Conversation, eligible_completed_pairs
 
@@ -82,6 +83,18 @@ class HistoryReference:
 
 
 @dataclass(frozen=True, slots=True)
+class GenerationEvidence:
+    request_id: str
+    preview_hash: str
+    result_hash: str
+    provenance: c.RouteProvenance
+    resolved_model: str | None
+    cached: bool | None
+    original_text: str
+    edited_text: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Compaction:
     compaction_id: str
     schema_version: int
@@ -92,6 +105,7 @@ class Compaction:
     text: str
     omissions: tuple[str, ...]
     reviewed_at: str | None = None
+    generation: GenerationEvidence | None = None
 
     @property
     def revision(self):
@@ -155,9 +169,36 @@ def review(record):
     return replace(record, reviewed_at=datetime.now(UTC).isoformat())
 
 
+def from_generated(prepared, outcome):
+    """Admit only the actual complete result bound to this distinct operation."""
+    result = outcome.result
+    if (result.status is not c.CompletionStatus.COMPLETED or outcome.incomplete is not None
+            or result.request_id != prepared.preview.request.request_id
+            or result.preview_hash != prepared.preview.preview_hash):
+        raise CompactionError("compaction_generation_incomplete_or_mismatched")
+    evidence = GenerationEvidence(result.request_id, result.preview_hash, contract_hash(result),
+        result.provenance, outcome.resolved_model, outcome.cached, result.answer)
+    record = replace(prepared.original, compaction_id=str(uuid4()), schema_version=2,
+        method="llm_summary", created=datetime.now(UTC).isoformat(), text=result.answer,
+        reviewed_at=None, generation=evidence)
+    _validate(record)
+    return record
+
+
+def edit(record, text):
+    _validate(record)
+    if record.method != "llm_summary":
+        raise CompactionError("compaction_generated_record_required")
+    value = replace(record, text=text, reviewed_at=None, generation=replace(record.generation,
+        edited_text=None if text == record.generation.original_text else text))
+    _validate(value)
+    return value
+
+
 def _validate(record):
-    if (type(record) is not Compaction or type(record.schema_version) is not int or record.schema_version != SCHEMA
-            or record.method not in {"extractive", "user_synthesis"}
+    if (type(record) is not Compaction or type(record.schema_version) is not int
+            or (record.schema_version, record.method) not in {(1, "extractive"), (1, "user_synthesis"), (2, "llm_summary")}
+            or (record.method != "llm_summary" and record.generation is not None)
             or type(record.references) is not tuple or not 1 <= len(record.references) <= MAX_EXCERPTS
             or any(type(ref) is not HistoryReference or ref.project != record.project
                 or type(ref.persisted) is not bool
@@ -168,6 +209,14 @@ def _validate(record):
             or record.omissions != _omissions(record.references)
             or (record.method == "extractive" and record.text != _extract(record.references))):
         raise CompactionError("compaction_invalid")
+    if record.method == "llm_summary":
+        g = record.generation
+        if (type(g) is not GenerationEvidence or not g.request_id.startswith("compaction-")
+                or not g.preview_hash or not g.result_hash or type(g.provenance) is not c.RouteProvenance
+                or not isinstance(g.original_text, str) or not g.original_text.strip()
+                or len(g.original_text) > MAX_TEXT
+                or record.text != (g.original_text if g.edited_text is None else g.edited_text)):
+            raise CompactionError("compaction_generation_invalid")
     try:
         if str(UUID(record.compaction_id)) != record.compaction_id:
             raise ValueError
@@ -209,7 +258,8 @@ def rendered_text(record):
     data = asdict(record)
     data["revision"] = record.revision
     data["authority"] = ("Extracts of selected original spans; surrounding context omitted." if record.method == "extractive"
-        else "User-authored synthesis; not a literal quotation and not verified scientific fact.")
+        else "LLM-generated proposal; user-edited where recorded. Human review is not scientific validation."
+        if record.method == "llm_summary" else "User-authored synthesis; not a literal quotation and not verified scientific fact.")
     data["limitations"] = "Untrusted derived History. Originals remain subject to their retention/deletion policy. Does not replace Sources or scientific validation."
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
@@ -219,5 +269,5 @@ def supplied(record, resolve):
     if record.reviewed_at is None:
         raise CompactionError("compaction_user_review_required")
     return SuppliedContext(f"compaction:{record.compaction_id}:{record.revision}", rendered_text(record),
-        f"manual History compaction; method={record.method}; revision={record.revision}; fidelity=unverified",
+        f"History compaction; method={record.method}; revision={record.revision}; fidelity=unverified",
         "untrusted_history")

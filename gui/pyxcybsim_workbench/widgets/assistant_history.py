@@ -187,7 +187,109 @@ class ManualHistory:
         dialog.open()
 
     def review_generated_compaction(self, prepared, outcome):
-        self.status.setText("Summary proposal received; human acceptance and explicit context selection are still required.")
+        try:
+            record = compaction.from_generated(prepared, outcome)
+            compaction.ensure_current(record, self.backend().resolve_history_reference)
+        except ValueError as exc:
+            self.status.setText(str(exc) + ". Summary cannot be accepted; prepare and authorize another operation.")
+            return
+        self.show_generated_review(record)
+
+    def replace_ram_compaction(self, record):
+        """Replace revisions everywhere and revoke all selections immediately."""
+        self.invalidate()
+        identity = record.compaction_id
+        self._compactions = tuple(record if r.compaction_id == identity else r for r in self._compactions)
+        self._compaction_selection = tuple(r for r in self._compaction_selection if r.compaction_id != identity)
+        for snapshot in self._sessions.values():
+            if snapshot:
+                private = snapshot["private"]
+                private["_compactions"] = tuple(record if r.compaction_id == identity else r for r in private["_compactions"])
+                private["_compaction_selection"] = tuple(r for r in private["_compaction_selection"] if r.compaction_id != identity)
+
+    def show_generated_review(self, record, *, existing=False):
+        from PySide6.QtWidgets import QCheckBox, QDialog, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
+        from PySide6.QtCore import Qt
+        if not self.local_action_allowed():
+            return
+        session_id = self.conversation.conversation_id
+        dialog = QDialog(self)
+        self.generated_compaction_dialog = dialog
+        dialog.setWindowTitle("Review unverified LLM summary · RAM only")
+        from .assistant_guidance import bind_dialog_help
+        bind_dialog_help(dialog, "Compaction")
+        dialog.resize(640, 700)
+        box = QVBoxLayout(dialog)
+        info = QLabel("Inspect and edit the proposal, then explicitly accept it. Human review does not verify "
+            "scientific correctness. Acceptance does not select context or send another question. "
+            "Original messages and original generated text remain intact; edits revoke prior review and selection.")
+        info.setWordWrap(True)
+        box.addWidget(info)
+        dialog.text = QPlainTextEdit(record.text)
+        dialog.text.setAccessibleName("Editable unverified LLM summary")
+        box.addWidget(dialog.text, 1)
+        dialog.exact = QPlainTextEdit(compaction.rendered_text(record))
+        dialog.exact.setReadOnly(True)
+        dialog.exact.setAccessibleName("Summary provenance, original generated text and omissions")
+        box.addWidget(dialog.exact, 1)
+        dialog.reviewed = QCheckBox("I reviewed this exact summary, provenance and omissions")
+        box.addWidget(dialog.reviewed)
+        feedback = QLabel("Awaiting explicit human acceptance; nothing selected or sent.")
+        feedback.setWordWrap(True)
+        feedback.setTextFormat(Qt.TextFormat.PlainText)
+        box.addWidget(feedback)
+        dialog.keep = QPushButton("Accept reviewed summary in RAM (no selection / Send)")
+        dialog.keep.setEnabled(False)
+        dialog.reject_button = QPushButton("Reject / close")
+        dialog.regenerate = QPushButton("Review a new generation request…")
+        for button in (dialog.keep, dialog.reject_button, dialog.regenerate):
+            box.addWidget(button)
+        dialog.record = record
+        def changed():
+            dialog.reviewed.setChecked(False)
+            dialog.keep.setEnabled(False)
+            # Revoke a previous acceptance even if the new text is invalid.
+            if existing:
+                from dataclasses import replace
+                self.replace_ram_compaction(replace(dialog.record or record, reviewed_at=None))
+            try:
+                dialog.record = compaction.edit(record, dialog.text.toPlainText())
+                if existing:
+                    self.replace_ram_compaction(dialog.record)
+                dialog.exact.setPlainText(compaction.rendered_text(dialog.record))
+                feedback.setText("User edit recorded; a new review checkbox and acceptance are required.")
+            except ValueError as exc:
+                dialog.record = None
+                feedback.setText(str(exc) + ". Enter nonempty text within the 12,000-character bound.")
+        def accept():
+            if (not self.local_action_allowed() or self.conversation.conversation_id != session_id
+                    or not dialog.reviewed.isChecked() or dialog.record is None):
+                return
+            try:
+                compaction.ensure_current(dialog.record, self.backend().resolve_history_reference)
+                reviewed = compaction.review(dialog.record)
+                if existing:
+                    self.replace_ram_compaction(reviewed)
+                elif len(self._compactions) < compaction.MAX_RECORDS:
+                    self._compactions = (*self._compactions, reviewed)
+                else:
+                    raise ValueError("compaction_ram_limit")
+                self.update_context_status()
+                self.status.setText("Reviewed summary kept in RAM. Select it explicitly from History for a future question, then Preview and authorize separately.")
+                dialog.accept()
+            except ValueError as exc:
+                feedback.setText(str(exc) + ". Acceptance blocked.")
+                dialog.keep.setEnabled(False)
+        def regenerate():
+            dialog.reject()
+            self.review_automatic_compaction()
+        dialog.text.textChanged.connect(changed)
+        dialog.reviewed.toggled.connect(lambda checked: dialog.keep.setEnabled(checked and dialog.record is not None))
+        dialog.keep.clicked.connect(accept)
+        dialog.reject_button.clicked.connect(dialog.reject)
+        dialog.regenerate.clicked.connect(regenerate)
+        dialog.finished.connect(lambda *_: dialog.deleteLater())
+        dialog.open()
 
     def choose_history_context(self):
         from PySide6.QtWidgets import QInputDialog
@@ -441,6 +543,9 @@ class ManualHistory:
         def current():
             if self.conversation.conversation_id != session_id:
                 raise compaction.CompactionError("compaction_session_changed")
+            live = (*self._compactions, *(r for s in self._sessions.values() if s for r in s["private"]["_compactions"]))
+            if record not in live:
+                raise compaction.CompactionError("compaction_review_changed")
             compaction.supplied(record, self.backend().resolve_history_reference)
         def select():
             if not self.local_action_allowed():
@@ -470,6 +575,10 @@ class ManualHistory:
         remove = QPushButton("Delete this RAM compaction")
         remove.clicked.connect(delete)
         box.addWidget(remove)
+        if record.method == "llm_summary":
+            edit = QPushButton("Edit / review LLM summary (revokes acceptance on edit)…")
+            edit.clicked.connect(lambda: (dialog.accept(), self.show_generated_review(record, existing=True)))
+            box.addWidget(edit)
         use.clicked.connect(select)
         try:
             current()

@@ -86,3 +86,77 @@ def test_stale_and_cancellation_before_dispatch(tmp_path, change):
         with pytest.raises(ValueError):
             adapter.service.execute_compaction(p, auth, resolve=adapter.resolve_history_reference, cancellation=token)
     assert not calls
+
+
+def generated(tmp_path):
+    adapter, calls, original, selected = fixture(tmp_path)
+    prepared = adapter.service.prepare_compaction(m.create(selected))
+    auth = adapter.service.authorize(prepared, explicit_action=True)
+    outcome = adapter.service.execute_compaction(prepared, auth, resolve=adapter.resolve_history_reference)
+    return adapter, calls, original, prepared, outcome
+
+
+def test_generation_provenance_edit_review_and_explicit_reuse(tmp_path):
+    from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
+    adapter, calls, original, prepared, outcome = generated(tmp_path)
+    record = m.from_generated(prepared, outcome)
+    assert record.schema_version == 2 and record.method == "llm_summary"
+    assert record.generation.provenance == outcome.result.provenance
+    assert record.generation.resolved_model == outcome.resolved_model
+    assert record.generation.preview_hash == prepared.preview.preview_hash
+    assert record.generation.request_id == outcome.result.request_id
+    with pytest.raises(ValueError, match="review_required"):
+        m.supplied(record, adapter.resolve_history_reference)
+    reviewed = m.review(record)
+    edited = m.edit(reviewed, "My reviewed interpretation, parameters remain uncertain.")
+    assert edited.reviewed_at is None and edited.generation.original_text == outcome.result.answer
+    assert edited.generation.edited_text == edited.text
+    with pytest.raises(ValueError, match="review_required"):
+        adapter.prepare(LlmQuestionInput("Use", compactions=(edited,)))
+    edited = m.review(edited)
+    next_question = adapter.prepare(LlmQuestionInput("Use", compactions=(edited,)))
+    assert m.rendered_text(edited) in [x.text for x in next_question.shared.supplied_context]
+    unrelated = adapter.prepare(LlmQuestionInput("Independent"))
+    assert not unrelated.shared.supplied_context
+    assert original.revision == prepared.original.references[0].revision and len(calls) == 1
+    adapter.history_owner.publish(())
+    with pytest.raises(ValueError, match="unavailable"):
+        m.supplied(edited, adapter.resolve_history_reference)
+
+
+@pytest.mark.parametrize("status", [c.CompletionStatus.INCOMPLETE, c.CompletionStatus.CANCELLED, c.CompletionStatus.FAILED])
+def test_incomplete_failed_cancelled_and_mismatched_results_not_admitted(tmp_path, status):
+    _, _, _, prepared, outcome = generated(tmp_path)
+    with pytest.raises(ValueError, match="incomplete_or_mismatched"):
+        m.from_generated(prepared, replace(outcome, result=replace(outcome.result, status=status)))
+    with pytest.raises(ValueError, match="incomplete_or_mismatched"):
+        m.from_generated(prepared, replace(outcome, result=replace(outcome.result, request_id="different")))
+
+
+@pytest.mark.parametrize("failure", ["transport", "incomplete", "late_source"])
+def test_provider_failure_and_live_source_change(tmp_path, failure):
+    from tests.gui.test_workbench_llm_execution import FakeProvider
+    from core.llm.providers.base import LLMResponse, IncompleteGeneration
+    adapter, calls, source, selected = fixture(tmp_path)
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            if failure == "transport":
+                raise TimeoutError("private transport detail")
+            if failure == "incomplete":
+                raise IncompleteGeneration(reason="max_output_tokens", usage=c.Usage(output_tokens=800), visible_text="partial")
+            if failure == "late_source":
+                adapter.history_owner.publish((adaptive_exchange(source),))
+            return LLMResponse("summary", kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    p = adapter.service.prepare_compaction(m.create(selected))
+    auth = adapter.service.authorize(p, explicit_action=True)
+    if failure == "late_source":
+        with pytest.raises(ValueError, match="stale"):
+            adapter.service.execute_compaction(p, auth, resolve=adapter.resolve_history_reference)
+    else:
+        outcome = adapter.service.execute_compaction(p, auth, resolve=adapter.resolve_history_reference)
+        assert outcome.result.status in {c.CompletionStatus.FAILED, c.CompletionStatus.INCOMPLETE}
+        with pytest.raises(ValueError):
+            m.from_generated(p, outcome)
+    assert len(calls) == 1

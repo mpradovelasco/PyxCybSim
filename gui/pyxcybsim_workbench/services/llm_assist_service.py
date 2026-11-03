@@ -772,6 +772,15 @@ class WorkbenchAssistance:
                 derived.append(compaction.supplied(record, self.resolve_history_reference))
         except compaction.CompactionError as exc:
             raise AssistanceError(str(exc)) from None
+        if inputs.continuity is not None and inputs.include_previous:
+            from core.llm import continuity
+            if inputs.conversation is None:
+                raise AssistanceError("continuity_conversation_required")
+            current = inputs.conversation
+            owner = getattr(self, "history_owner", None)
+            if owner is not None:
+                current = owner.resolve(current.project, current.conversation_id)
+            derived.append(continuity.supplied(inputs.continuity, current))
         return (*result, *sources, *derived)
 
     def resolve_history_reference(self, ref):
@@ -972,8 +981,17 @@ class WorkbenchAssistance:
                 turn.turn_id, ordinal, selection.start, selection.end, turn.role,
                 turn.turn_id in eligible_ids))
         explicit = {p.turn_id for p in positions}
+        covered = set()
+        if inputs.continuity is not None and inputs.include_previous:
+            from core.llm import continuity
+            continuity.ensure_current(inputs.continuity, record)
+            covered = {r.turn_id for r in inputs.continuity.coverage}
+            if covered & explicit:
+                raise AssistanceError("continuity_duplicates_explicit_history")
         pairs, overlaps = [], 0
         for ordinal, user, answer in eligible:
+            if user.turn_id in covered:
+                continue
             if {user.turn_id, answer.turn_id} & explicit:
                 overlaps += 1
                 continue
@@ -985,7 +1003,7 @@ class WorkbenchAssistance:
                 0, len(turn.text), turn.role, True)
                 for offset, (item, turn) in enumerate(zip(pairs[-1], (user, answer), strict=True)))
         return ConversationInput(record.conversation_id, tuple(pairs), inputs.include_previous,
-            len(record.turns) - 2 * (len(pairs) + overlaps), overlaps,
+            len(record.turns) - len(covered) - 2 * (len(pairs) + overlaps), overlaps,
             tuple(sorted(positions, key=lambda p: (p.ordinal, p.start, p.end))), legacy_positions=bool(explicit))
 
     def prepare(self, inputs: LlmQuestionInput, *, previous=None, outcome=None):
@@ -1079,7 +1097,7 @@ class WorkbenchAssistance:
                 authorization, cancellation=cancellation,
                 consistency_check=(None if not (prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
                                                or prepared.inputs.memory is not None or prepared.inputs.source_selections
-                                               or prepared.inputs.compactions) else
+                                               or prepared.inputs.compactions or prepared.inputs.continuity) else
                                    lambda: self.ensure_source_current(prepared)))
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
                 # Preserve L1's sanitized terminal failure instead of masking it

@@ -667,6 +667,51 @@ class AssistanceService:
         current()
         return outcome
 
+    def prepare_continuity(self, original, *, profile_id=None, model_id=None,
+                           max_output_tokens=None, budget_policy=None,
+                           reasoning_effort=None, request_id=None):
+        """Same bounded service/client path, fixed purpose, no other channels."""
+        from . import continuity
+        if type(original) is not continuity.Plan:
+            raise AssistanceError("continuity_plan_required")
+        prompt = continuity.instruction(original)
+        persona = c.Persona("conversation_continuity", continuity.VERSION, "Conversation continuity", prompt,
+            (c.Intent.QUESTION,), "Old conversation pairs only", "Unverified conversational summary",
+            c.Provenance("PyxCybSim", "core/llm/continuity.py", text_hash(prompt)))
+        probe = self._compaction_service()
+        request = probe.request("Update the accumulated conversation summary; no follow-up answer.",
+            request_id=request_id or "compaction-" + uuid4().hex, profile_id=profile_id,
+            model_id=model_id, max_output_tokens=max_output_tokens,
+            budget_policy=budget_policy, reasoning_effort=reasoning_effort)
+        if original.project != request.project:
+            raise AssistanceError("continuity_scope_or_version_changed")
+        context = original.supplied()
+        request = replace(request, persona=persona, custom_system="", context_handles=(context.handle,))
+        prepared = probe.prepare(request, context=(context,))
+        return PreparedCompaction(original, prepared, profile_id, model_id, max_output_tokens,
+            request.budget_policy, reasoning_effort)
+
+    def execute_continuity(self, prepared, authorization, *, resolve, cancellation=None, consent_check=None):
+        """Freshness and revocation are checked at every shared L1 checkpoint."""
+        from . import continuity
+        if not c.authorization_policy(prepared.preview, authorization).allowed:
+            raise AssistanceError("authorization_rejected")
+        def current():
+            continuity.ensure_current(prepared.original, resolve(prepared.original))
+            if consent_check is not None:
+                consent_check()
+            fresh = self.prepare_continuity(prepared.original, profile_id=prepared.profile_id,
+                model_id=prepared.model_id, max_output_tokens=prepared.ceiling,
+                budget_policy=prepared.budget_policy, reasoning_effort=prepared.reasoning_effort,
+                request_id=prepared.preview.request.request_id)
+            if fresh != prepared:
+                raise AssistanceError("stale_preparation")
+        current()
+        outcome = self._compaction_service().execute(prepared.generation, authorization,
+            cancellation=cancellation, consistency_check=current)
+        current()
+        return outcome
+
     def execute_connection(self, prepared, authorization, *, cancellation=None):
         """No output/vector is retained; success never promotes capability evidence."""
         p = prepared.preview

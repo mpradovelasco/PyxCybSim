@@ -16320,3 +16320,27 @@ both remote refs, then local main fast-forwards. Preserve all prior commits/bran
 The post-publication receipt under `notes/agent-runs/2026-11-02/ux2d_publication_*`
 records definitive SHA, commands/exits and clean final Git state, avoiding a commit
 that embeds its own SHA. **STOP after verified publication.**
+
+### 37.23 UX2-R context continuity redesign — 2026-11-03
+
+The author rejects the UX2-D compaction interaction after smoke and authorizes a
+bounded architectural/product redesign, R1–R5, with local commits and automatic
+continuation. Prior UX2-D results/acceptance above remain historical evidence.
+Publication is **NOT AUTHORIZED**. Source baseline is published main
+`5d24bad6702d5e117bb9988d2423286762f9696b`; local branch
+`codex/l6-ux2-r-context-continuity`.
+
+Current execution contract and evidence:
+[`validation/ux2_r_context_continuity_redesign.md`](validation/ux2_r_context_continuity_redesign.md).
+R1 implemented: RAM accumulated semantic summary, exact completed-pair coverage,
+append-safe freshness, bounded lineage, levels and automatic context integration.
+Focused continuity/manual/generated compatibility: **36 PASS**, exit 0, canonical
+run `135547`. Earlier implementation failures are retained in the report.
+Next R2: integrate RDX-2 budget detection, bounded recovery/manual activation and
+pending-question continuity; then R3 scoped consent/execution, R4 simplified UX,
+R5 combined/native validation and one independent technical/security review.
+Continue automatically within the author's UX2-R campaign scope. No scientific
+runtime or declarative source changes. History remains default-off, summary and
+consent RAM-only. No global L6-UX2 approval. UX2-E general, UX2-M, UX3, L7 and Book
+Phase 10 remain excluded. **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED /
+NOT WAIVED.**

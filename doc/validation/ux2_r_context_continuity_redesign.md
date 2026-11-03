@@ -623,3 +623,53 @@ real-model scientific qualification. Audit remains bounded/RAM-only and disposed
 owner notifications are intentionally lost rather than misattributed. Real-model
 scientific smoke remains pending. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN /
 UNIMPLEMENTED / NOT WAIVED.** No operational Audit receipt closes C3.
+
+## Author technical acceptance and publication authorization — 2026-11-03
+
+The author explicitly **APPROVES UX2-R technical acceptance** after the completed
+independent security and architecture review, with final supplied verdict
+**PASS — OWNER ISOLATION CLOSED**. Final approved implementation HEAD:
+`578e9cc2a05fdafd69a4310617c955aaf7eaba14`. This is the author's acceptance and
+reported independent verification, not a new review performed by the publication
+executor. It supersedes earlier pending technical-review/author/publication gates
+in this report while preserving their historical evidence.
+
+Review history: the original review returned **PASS WITH MINOR FINDINGS**.
+`537bf7c7927186fde86a8f790e8234ba9e68b608` fixed missing dispatch receipts after
+cancellation, draft-edit terminal state and obsolete Context help; focal evidence
+was 121 PASS. The second review identified residual P2 Audit owner reuse.
+`578e9cc2a05fdafd69a4310617c955aaf7eaba14` bound notifications to the existing RAM
+owner token, discarding disposed-owner notifications instead of redirecting them;
+six deterministic new cases and the combined 127 PASS suite support the fix.
+The final independent verdict closes that residual owner-isolation finding.
+Neither fake-provider evidence nor technical acceptance qualifies scientific
+behavior of a real model. Earlier 2,172-test/native evidence remains scoped as
+recorded and is not rerun for this documentation/publication operation.
+
+Verified publication starting state: clean campaign branch
+`codex/l6-ux2-r-context-continuity`, exact approved HEAD above; explicit
+`git fetch origin` exit 0, with origin/main at expected published base
+`5d24bad6702d5e117bb9988d2423286762f9696b`. Baseline ancestry permits fast-forward.
+The complete campaign chain after that baseline is:
+
+1. `96f9afd` — R1 incremental context and semantic summaries.
+2. `56467b3` — R2/R3 budget recovery and scoped consent.
+3. `13ad2a3` — R4 product integration.
+4. `6db7de1` — R5 continuity/RAG remediation.
+5. `c01dd9c` — integrated validation closeout.
+6. `537bf7c` — cancellation Audit/state/help remediation.
+7. `578e9cc` — RAM session-owner isolation.
+8. One documentation-only author-acceptance successor (this record and roadmap
+   §37.24); its final SHA and actual publication receipts are reported at closeout.
+
+The author authorizes normal fast-forward publication of that complete chain to
+the campaign branch and main, followed by explicit fetch/ref verification and
+fast-forward alignment of local main. No force-push, rebase, squash, merge commit
+or branch-protection change is authorized. Only Git/documentary/lifecycle checks
+are appropriate here; no runtime, scientific or dependency edits are included.
+
+**UX2-R — TECHNICALLY AUTHOR ACCEPTED; PUBLICATION AUTHORIZED.** Real scientific
+smoke and scientific-functional acceptance remain pending. Global L6-UX2
+acceptance remains pending. No environment maintenance, UX2-E, UX2-M, UX3 or
+other roadmap phase begins here. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN /
+UNIMPLEMENTED / NOT WAIVED.** Compaction Audit does not close C3.

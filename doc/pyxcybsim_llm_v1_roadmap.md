@@ -16385,3 +16385,36 @@ History remains default-off, original-only across restart; summaries and grants
 are RAM-only. UX2-E general, UX2-M, UX3, L7 and Book Phase 10 remain excluded.
 **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
 **STOP after local closeout; no publication authorized.**
+
+### 37.24 UX2-R — author technical acceptance and authorized publication
+
+2026-11-03: the author explicitly accepts UX2-R technically after completed
+independent security/architecture review and the final supplied verdict
+**PASS — OWNER ISOLATION CLOSED**. Approved implementation:
+`578e9cc2a05fdafd69a4310617c955aaf7eaba14`.
+
+This additive decision supersedes the earlier UX2-R pending technical-review,
+author-acceptance and publication gates only. The original independent review
+returned PASS WITH MINOR FINDINGS. Focal commits `537bf7c` and `578e9cc` addressed
+cancelled dispatch Audit, draft cancellation state, obsolete Context help and
+RAM session-owner isolation; final independent verification closed owner isolation.
+The executor records the author's supplied final review verdict, without claiming
+a new independent review. Historical evidence/failures remain intact: the
+2,172-test campaign matrix, native DPI evidence and focal 121/127 PASS results
+have their distinct scopes and are not summed.
+
+The author authorizes publication of the complete campaign plus one
+documentation-only acceptance successor from
+`codex/l6-ux2-r-context-continuity` to its remote branch and main by normal
+fast-forward pushes, from published base
+`5d24bad6702d5e117bb9988d2423286762f9696b`. Publication execution receipts and final
+commit/ref identity belong to the publication closeout; this entry records the
+acceptance and authorization before dispatching those pushes.
+
+**UX2-R — TECHNICALLY AUTHOR ACCEPTED; PUBLICATION AUTHORIZED.**
+Real-provider scientific smoke and scientific-functional acceptance remain
+pending. **L6-UX2 global acceptance remains pending.** No scientific smoke,
+environment maintenance, UX2-E, UX2-M, UX3, L7 or Book Phase 10 is authorized by
+this publication operation. See the additive acceptance record in
+`validation/ux2_r_context_continuity_redesign.md` for the full chain and limits.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

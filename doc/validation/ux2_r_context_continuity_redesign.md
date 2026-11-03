@@ -3,7 +3,9 @@
 Campaign: 2026-11-03. Implementation and local commits authorized; publication
 not authorized. Base/main verified: `5d24bad6702d5e117bb9988d2423286762f9696b`.
 Branch: `codex/l6-ux2-r-context-continuity`. Initial tree/index clean.
-Status: **IN PROGRESS**. One independent technical/security review at closeout.
+**UX2-R — IMPLEMENTED / VALIDATED / INDEPENDENT SECURITY REVIEW PENDING.**
+R1–R5 closed locally. One independent static technical/security review performed;
+final remediated-candidate security acceptance and author scientific smoke pending.
 
 Classification: implementation. Source of truth: saved core LLM contracts,
 services, Workbench presentation and tests. No generated source is edited.
@@ -284,8 +286,102 @@ are corrected test defects, retained without reclassifying their failed runs.
     Recorded synthetic native evidence covers only the documented observed DPRs;
     broader monitor combinations and scientific usability require author smoke.
 
-## Scope boundaries
+## Final R5 validation and source receipt
+
+The final saved executable candidate is `6db7de12c978744882cf8f299e840e5469540efe`.
+The final documentary successor records this receipt without embedding its own
+unknown SHA. Local implementation commits: R1 `96f9afd`, R2/R3 `56467b3`, R4
+`13ad2a3`, review remediation `6db7de1`. No push, merge, main promotion, dependency
+installation or credential use was performed. Main/origin/main and live GitHub
+main were verified at the expected base.
+
+All four final batches use `conda run --no-capture-output -n om_env python
+tools/agent/run_tests.py --scope sandbox --paths <batch paths> --timeout 240
+--maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-03/ux2r-cache`. Each log's
+COMMAND header contains the exact disjoint module list. No markers, timeout
+thresholds or numerical/scientific assertions were weakened.
+
+| Final batch | Modules | PASS / exit | Log basename |
+|---|---:|---|---|
+| A: all `tests/test_llm_*.py`, including contracts/client/RDX/transport/Sources/Memory/History/continuity | 30 | 1,442 / 0 | `pytest_sandbox_tests_test_llm_cache.py_tests_test_llm_assistance.py_tests_test_llm_conversation.py_tests_test__150427.log` |
+| B: continuity, supervised compaction, UXR2, S1/S2/R1, execution/budget/chat/UX2/profile editor/focus | 12 | 300 / 0 | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_tests_gui_test_workbench_supervised_compaction.p_150426.log` |
+| C: Memory/Memory UX, sessions, semantic History, compaction, continuity, persistence | 7 | 180 / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_memory.py_tests_gui_test_workbench_llm_memory_ux.py_tests_gui_test_150426.log` |
+| D: secondary views, source context/integration/UX/qualification, attachment recovery, UX1/R2 | 8 | 250 / 0 | `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_tests_gui_test_workbench_source_context.py_test_150426.log` |
+
+**2,172 PASS across 57 disjoint modules; all exits 0.** These are focused
+fake-first integration/regression batches, not all-sandbox or real-provider
+qualification. All four QSettings/HKCU guards report UNCHANGED. Bounded fresh
+processes do not establish that UX2-D's inherited aggregate Qt stall is fixed.
+
+Final native Windows command uses the same canonical prefix/wrapper with
+`--paths tests/gui/test_workbench_context_continuity.py --timeout 180 --maxfail 1`
+and the same dated cache. `PYXCYBSIM_S3_QT_PLATFORM=windows`, first
+`QT_SCALE_FACTOR=1`, then `1.5`: **13 PASS / exit 0 per run**, observed DPR **1.0**
+and **1.5**, respectively. Logs:
+`pytest_sandbox_tests_gui_test_workbench_context_continuity.py_150742.log` and
+`pytest_sandbox_tests_gui_test_workbench_context_continuity.py_150906.log`.
+Each includes Light/Dark × docked/floating, focus/Space, contrast, original
+preservation, optional inspector and transcript geometry. Original captures
+under `pytest-temp/pytest-er0jr1ha/` and `pytest-temp/pytest-whh6af_3/` remain
+unmodified. Final Dark/floating DPR 1.0 and Light/docked DPR 1.5 were visually
+inspected. Native cases overlap the matrix and are not added to its count.
+
+Source seal: `notes/agent-runs/2026-11-03/ux2r/source-manifest-v2.json`, 442 files,
+SHA256 `0a811f4fe114bbab8e2bbacdc37af0348ee72a298fe813d9b033650d65264b1a`.
+Canonical `run_monitored.py --hard-timeout 120 -- python
+tools/agent/source_manifest.py create|verify <manifest>` receipts:
+`ux2r_source_v2_before_150420.log` and `ux2r_source_v2_after_150821.log`, exit 0,
+**UNCHANGED**. Verify supplies the exact digest. v1 is retained as superseded
+pre-remediation evidence; it was not overwritten or represented as final.
+
+Other monitored gates, each hard timeout 120 seconds and exit 0:
+
+- `python -m ruff check <17 changed Python paths>`:
+  `ux2r_final_ruff_150823.log`; no source changes.
+- `python tools/agent/env_check.py`: `ux2r_env_gate_144116.log`, required failures 0.
+- Narrow interpreter/import-origin check: `ux2r_import_gate_144115.log`; core,
+  continuity, consent and Workbench imports resolve inside this checkout and the
+  existing `Working/Python/om_env` interpreter.
+- `python tools/agent/check_notes_lifecycle.py`: `ux2r_lifecycle_143945.log`;
+  documentary closure is checked again after the final report edit.
+- `git fsck --no-reflogs`: `ux2r_git_integrity_144114.log`.
+- `git diff --check`: exit 0 before each local commit and at closure.
+
+Post-native/documentary closure checks also exit 0:
+`ux2r_closeout_source_151707.log` verifies the same v2 seal UNCHANGED;
+`ux2r_closeout_lifecycle_151707.log` validates the final report/roadmap lifecycle.
+
+Inspected authorities: AGENTS.md, `.github/copilot-instructions.md`, operational
+guide, documentation lifecycle, LLM roadmap, full UX2-D report and its retained
+acceptance/evidence. Inspected interfaces include `core/llm/{compaction,context,
+assistance,contracts,state,profiles,prompts,messages,client}.py`, provider/budget
+contracts; Workbench service/viewmodel/coordinator, History, Sessions, Context,
+guidance and worker; associated core/GUI tests and canonical validation tools.
+
+Changed core: `core/llm/{continuity,compaction_consent,assistance,contracts}.py`.
+Changed Workbench: `services/llm_assist_service.py`, `viewmodels/llm_assist.py`,
+`widgets/{assistant_continuity,assistant_guidance,assistant_history,assistant_sessions,
+llm_assist,llm_execution_worker}.py`, bundled `resources/help/assistant-workflows.md`.
+Changed tests: new `tests/test_llm_context_continuity.py` and
+`tests/gui/test_workbench_context_continuity.py`; adaptations in supervised
+compaction, semantic History and UX1 wheel tests. Documents: this report and
+additive roadmap §37.23. No generated source, scientific code, declarative
+specification, notebook or existing UX2-D historical report changed.
+
+Limits retained: unknown capacities remain unknown; UTF-8/framing/margin units
+are estimates, not tokenizer or model-semantic proofs. Recompression can lose
+semantic detail despite structural/quantity checks, so original turns remain
+authoritative and author scientific smoke is required. Summary targets/chunks,
+four-generation recovery bound and lineage checkpoint retention are explicit;
+older generation receipts are folded into a digest/count, not retained as an
+unbounded replay store. History restart does not restore summary or consent.
+Real commercial/local models, Modelica/FMU/R/PKNCA and scientific execution were
+not invoked. The inherited pip/platform finding from UX2-D remains environment
+maintenance scope; no clean-Jupyter claim or dependency repair is made here.
+
+## Scope boundaries and local stop
 
 UX2-E general consent, UX2-M, UX3, L7 and Book Phase 10 remain out of scope.
 No global L6-UX2 acceptance or publication.
 **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+**STOP after this local campaign closeout.**

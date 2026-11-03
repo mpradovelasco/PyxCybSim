@@ -16368,3 +16368,20 @@ One independent review only; final candidate security acceptance remains pending
 Focused corrected matrix **88 PASS** (`145321`); canonical-purpose follow-up
 **45 PASS** (`145747`), both exit 0. Final integrated/native checks and successor
 source seal continue. No publication or global L6-UX2 approval is authorized.
+
+**UX2-R — IMPLEMENTED / VALIDATED / INDEPENDENT SECURITY REVIEW PENDING.**
+R1–R5 are locally closed on `codex/l6-ux2-r-context-continuity`, executable
+candidate `6db7de12c978744882cf8f299e840e5469540efe` plus documentary closeout.
+Final **2,172 PASS** across 57 disjoint core/GUI modules, four bounded processes,
+all exit 0; **13 native Windows PASS at DPR 1.0 and 13 at DPR 1.5** with
+Light/Dark × docked/floating, keyboard/focus/contrast and original preservation.
+Ruff, required environment/import provenance, lifecycle, Git integrity and
+whitespace pass. The 442-file v2 source seal verifies UNCHANGED; exact commands,
+logs, digest, review findings/remediation and author smoke protocol are in the
+validation report. Earlier failures remain historical evidence, not retroactive
+passes. Final remediated-candidate independent security acceptance and real-model
+scientific smoke remain pending; no global L6-UX2 approval or publication.
+History remains default-off, original-only across restart; summaries and grants
+are RAM-only. UX2-E general, UX2-M, UX3, L7 and Book Phase 10 remain excluded.
+**C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
+**STOP after local closeout; no publication authorized.**

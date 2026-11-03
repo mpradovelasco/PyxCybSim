@@ -1,0 +1,240 @@
+"""Continuity product flow through the native coordinator, synthetic providers."""
+from dataclasses import replace
+
+import pytest
+
+from core.llm.providers.base import LLMResponse
+from tests.gui.test_workbench_llm_attachment_recovery import case as case
+from tests.gui.test_workbench_llm_attachment_recovery import no_network as no_network
+from tests.gui.test_workbench_llm_execution import FakeProvider, until, widget
+from tests.gui.test_workbench_sources_ux1 import qt as qt
+from tests.test_llm_context_continuity import fixture, summary_text
+
+pytestmark = pytest.mark.sandbox
+
+
+def panel_case(tmp_path, *, remote=False):
+    adapter, calls, source = fixture(tmp_path, remote=remote)
+    panel = widget(adapter)
+    ui = panel.execution
+    ui.conversation = source
+    ui.refresh_session_selector()
+    ui.update_context_status()
+    return panel, ui, ui.backend(), calls
+
+
+def test_manual_one_click_summary_context_optional_inspection_and_originals(qt, tmp_path):
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    try:
+        original = ui.conversation
+        ui.compact_now_button.click()
+        until(qt, lambda: ui._job is None)
+        assert ui._continuity_summary is not None, ui.status.text()
+        assert len(calls) == 1 and ui.conversation == original
+        assert ui._continuity_state == "compacted"
+        assert "saving" in ui.context_usage.text()
+        ui.question.setPlainText("Keep my pending question")
+        assert ui.inputs().continuity == ui._continuity_summary
+        ui.prepare_request()
+        until(qt, lambda: ui._job is None)
+        assert ui.prepared is not None and len(calls) == 1
+        assert ui.prepared.shared.conversation_selection.eligible_pairs == 2
+        ui.invalidate()
+        ui.inspect_continuity()
+        assert ui.continuity_inspector.text.toPlainText() == summary_text()
+        ui.continuity_inspector.reject()
+        assert not adapter.service.state.history_policy(adapter.project)["enabled"]
+    finally:
+        panel.close()
+
+
+def test_remote_enable_once_then_multiple_compactions_revoke(qt, tmp_path):
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from tests.test_llm_history import adaptive_exchange
+    panel, ui, _, calls = panel_case(tmp_path, remote=True)
+    try:
+        assert not ui._continuity_automatic
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        assert not calls
+        dialog = ui.continuity_consent_dialog
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 1 and ui._continuity_summary, ui.status.text()
+        assert ui._continuity_automatic
+        ui.conversation = adaptive_exchange(ui.conversation)
+        ui.refresh_session_selector()
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 2, (ui.status.text(), ui._continuity_state, ui._continuity_automatic)
+        assert ui._continuity_summary.generation == 2
+        ui.automatic_compaction.setChecked(False)
+        ui.conversation = adaptive_exchange(ui.conversation)
+        ui.refresh_session_selector()
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 2
+        ui.continuity_consent_dialog.reject()
+    finally:
+        panel.close()
+
+
+def test_automatic_preserves_pending_question_and_one_generation(qt, tmp_path, monkeypatch):
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    # Use the actual RDX omission signal, without relying on fixture model capacity.
+    prepare = adapter.prepare
+    def omitted(inputs, **kwargs):
+        value = prepare(inputs, **kwargs)
+        if inputs.continuity is None:
+            selection = replace(value.shared.conversation_selection, omitted_pairs=1)
+            return replace(value, shared=replace(value.shared, conversation_selection=selection))
+        return value
+    monkeypatch.setattr(adapter, "prepare", omitted)
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            text = summary_text() if "conversation_continuity" in kwargs["system"] else "The pending question was answered."
+            return LLMResponse(text, kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        ui.question.setPlainText("The exact original pending question")
+        ui.chat_send()
+        until(qt, lambda: ui._job is None, timeout=8)
+        assert ui._continuity_summary is not None, ui.status.text()
+        assert len(calls) == 2, ui.status.text()
+        assert ui.conversation.turns[-2].text == "The exact original pending question"
+        assert ui.conversation.turns[-1].text == "The pending question was answered."
+    finally:
+        panel.close()
+
+
+def test_sessions_isolate_summary_consent_and_level(qt, tmp_path):
+    panel, ui, _, _ = panel_case(tmp_path)
+    try:
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        record = ui._continuity_summary
+        ui.compaction_level.setCurrentText("Light")
+        ui.clear_session(confirmed=True)
+        assert ui._continuity_summary is None and not ui._continuity_automatic
+        ui.switch_session(ui.session_selector.findData(record.conversation_id))
+        assert ui._continuity_summary == record
+        assert ui.compaction_level.currentText() == "Light"
+        assert ui.inputs().continuity == record
+    finally:
+        panel.close()
+
+
+def test_failed_auto_compaction_preserves_question_and_never_automatically_retries(qt, tmp_path, monkeypatch):
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    prepare = adapter.prepare
+    def omitted(inputs, **kwargs):
+        p = prepare(inputs, **kwargs)
+        return replace(p, shared=replace(p.shared, conversation_selection=replace(p.shared.conversation_selection, omitted_pairs=1)))
+    monkeypatch.setattr(adapter, "prepare", omitted)
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            return LLMResponse("Generic incomplete-quality prose", kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        source = ui.conversation
+        ui.question.setPlainText("Preserve this pending scientific question")
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert ui._continuity_summary is None and ui.conversation == source
+        assert ui.question.toPlainText() == "Preserve this pending scientific question"
+        assert ui._continuity_state == "error" and len(calls) == 1
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 1
+        assert "continuity_" not in ui.context_usage.text()
+    finally:
+        panel.close()
+
+
+def test_cancel_discards_late_compaction_delivery_in_another_session(qt, tmp_path):
+    import threading
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    entered, release, returned = threading.Event(), threading.Event(), threading.Event()
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            entered.set()
+            assert release.wait(3)
+            returned.set()
+            return LLMResponse(summary_text(), kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        source = ui.conversation
+        ui.compact_now()
+        until(qt, entered.is_set)
+        ui.cancel()
+        ui.clear_session(confirmed=True)
+        current = ui.conversation
+        release.set()
+        until(qt, returned.is_set)
+        qt.processEvents()
+        assert ui._continuity_summary is None and ui.conversation == current
+        old = ui._sessions[source.conversation_id]["private"]
+        assert old["_continuity_summary"] is None and old["conversation"] == source
+        assert len(calls) == 1
+    finally:
+        release.set()
+        panel.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("floating", [False, True])
+def test_native_continuity_controls_keyboard_summary_and_originals(case, qt, tmp_path, theme, floating):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from tests.test_llm_history import adaptive_exchange
+    window, ui, adapter, calls = case
+    window.findChild(QAction, "action_theme_" + theme).trigger()
+    window._assistant_dock.setFloating(floating)
+    for _ in range(8):
+        ui.conversation = adaptive_exchange(ui.conversation)
+    turns = list(ui.conversation.turns)
+    turns[0] = replace(turns[0], text="User reports 5 mg. " + "synthetic context " * 80)
+    turns[1] = replace(turns[1], text="Unverified 7 mg. " + "unverified detail " * 70)
+    ui.conversation = replace(ui.conversation, turns=tuple(turns))
+    ui.refresh_session_selector()
+    for turn in ui.conversation.turns:
+        ui.session.append_turn(turn.turn_id, turn.role, turn.text)
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            return LLMResponse(summary_text(), kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    ui.compact_now_button.setFocus()
+    QTest.keyClick(ui.compact_now_button, Qt.Key.Key_Space)
+    until(qt, lambda: ui._job is None)
+    ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+    until(qt, lambda: ui._job is None)
+    assert ui._continuity_summary is not None, ui.status.text()
+    assert len(ui.conversation.turns) == 16 and len(calls) == 1
+    assert ui.compaction_notice.isHidden() and ui.history_auto_compact.isHidden()
+    qt.processEvents()
+    from PySide6.QtGui import QPalette
+    foreground = ui.automatic_compaction.palette().color(QPalette.ColorRole.WindowText)
+    background = ui.question.palette().color(QPalette.ColorRole.Base)
+    assert abs(foreground.lightness() - background.lightness()) > 90
+    assert "1 summary" in ui.context_summary_button.label.text()
+    assert "4 recent" in ui.context_summary_button.label.text()
+    for control in (ui.context_status_button, ui.automatic_compaction, ui.compact_now_button):
+        assert control.isVisible()
+        assert control.geometry().left() >= 0 and control.geometry().right() <= ui.chat_controls.width()
+    assert ui.session.viewport().height() >= 180
+    ui.context_status_button.setFocus()
+    QTest.keyClick(ui.context_status_button, Qt.Key.Key_Space)
+    assert ui.continuity_inspector.isVisible()
+    assert ui.continuity_inspector.text.toPlainText() == summary_text()
+    ui.continuity_inspector.reject()
+    path = tmp_path / f"continuity-{theme}-{floating}-{qt.platformName()}.png"
+    assert ui.grab().save(str(path))
+    print(f"CONTINUITY_CAPTURE={path}; QPA={qt.platformName()}; DPR={ui.devicePixelRatioF()}")

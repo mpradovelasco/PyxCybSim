@@ -13,8 +13,8 @@ from typing import Any
 
 from core.llm import scientific_memory as memory
 from core.llm.compaction import Compaction
-from core.llm.continuity import Summary
 from core.llm.context import ModelBudget
+from core.llm.continuity import Summary
 from core.llm.contracts import ArtifactOwnership, BudgetPolicy, Intent, Mode
 from core.llm.rag import EmbeddingRecipe, SourceSelection
 from core.llm.source_context import SourceContextSelection, SourceFact

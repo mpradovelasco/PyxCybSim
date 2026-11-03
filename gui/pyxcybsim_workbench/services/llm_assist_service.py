@@ -1090,6 +1090,10 @@ class WorkbenchAssistance:
             raise AssistanceError("stale_preparation")
 
     def execute(self, prepared, authorization, *, cancellation):
+        selection = getattr(prepared.shared, "conversation_selection", None)
+        if (prepared.inputs.continuity is not None and prepared.inputs.include_previous and selection
+                and selection.eligible_pairs - selection.omitted_pairs < min(2, selection.eligible_pairs)):
+            raise AssistanceError("continuity_recent_exchanges_need_space")
         self.ensure_current(prepared)
         if prepared.preview.action is c.Action.SEND:
             executor = self.service if prepared.workflow is None else WorkflowService(self.service)

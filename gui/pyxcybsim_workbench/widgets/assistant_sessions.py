@@ -17,11 +17,13 @@ PRIVATE_FIELDS = (
     "_memory_excluded", "_memory_optional", "_bound_selection", "_last_context_view",
     "_capacity_declarations",
     "_compactions", "_compaction_selection",
+    "_continuity_summary", "_continuity_consent", "_continuity_recovery",
+    "_continuity_failed", "_continuity_automatic", "_continuity_status", "_continuity_state",
     "_output_override", "_ownership_target",
 )
 TEXT_CONTROLS = ("question", "context", "custom", "sources", "result")
 LINE_CONTROLS = ("target", "windows", "document_prefix", "query_prefix", "document_task", "query_task")
-COMBO_CONTROLS = ("intent", "family", "profile", "persona", "mode", "effort", "selection_envelope", "output_mode")
+COMBO_CONTROLS = ("intent", "family", "profile", "persona", "mode", "effort", "selection_envelope", "output_mode", "compaction_level")
 
 
 def resident_bytes(values):

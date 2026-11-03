@@ -16351,3 +16351,11 @@ consent are implemented. RDX-2/context-plan regression **211 PASS**, exit 0
 (`140809`). R4 product/native validation and R5 integrated closeout continue
 automatically under the campaign authority. The validation report retains failed
 probes and their defect classifications. Publication remains unauthorized.
+
+R4 product integration is complete: one header toolbar, optional semantic
+inspector, Settings levels and legacy routes under Advanced. The final focal
+continuity/Memory/attachment run has **72 PASS**, exit 0 (`143531`), including
+unchanged geometry assertions. Preliminary combined core: **1,437 PASS** (`142020`);
+product UX2-S1/S2/D: **84 PASS** (`142143`), overlapping counts kept separate.
+R5 continues with remaining combined regressions, final native DPI evidence,
+source seal/lifecycle/import/Git checks and the single independent review.

@@ -12,7 +12,7 @@ Usual sequence:
 4. For a remote stage, inspect and explicitly choose Send this request. Changed inputs require a new Preview and consent.
 5. Read the answer; restore an unsent draft or inspect Review / Audit if the operation failed. Answers and scientific claims remain unvalidated.
 
-Conversations switches among up to eight active RAM conversations. New preserves the old conversation; Close may discard unsaved work. History saving is separate and opt-in. Recent eligible completed messages may be included within existing limits; inspect Context details for exact inclusion and omissions. Manual compaction is local and RAM-only, lost when its session closes. Cancel revokes pending work; already transmitted content cannot be recalled.
+Conversations switches among up to eight active RAM conversations. New preserves the old conversation; Close may discard unsaved work. History saving is separate and opt-in. Context status shows estimated use and any accumulated summary. Compact now summarizes eligible old complete exchanges; Automatic compaction recovers space before continuing a question when enabled. Originals remain visible. Summary and session consent live in RAM. Cancel revokes pending work; already transmitted content cannot be recalled.
 
 Next: ask a follow-up or inspect Context details. Tooltips describe individual controls; Alt+Left returns here from secondary pages.
 
@@ -100,7 +100,17 @@ When context is large, older pairs are omitted, or selection is blocked, review 
 Next: inspect exact content in Review / Audit, authorize only the current stage, or return to Conversation with Alt+Left. No request is sent by opening this page.
 
 ## Compaction
-Purpose: make a smaller, reviewable local derivation of explicitly selected History originals.
+Purpose: preserve conversation continuity while recovering request context space.
+
+Use Compact now, or enable Automatic compaction to recover space before a pending question continues. Both use the same process: merge the accumulated old summary with eligible older complete user/assistant exchanges, leaving recent exchanges complete and ordered. Conversation and History keep the originals. Context status reports progress, savings or a visible error; no summary review is required. Its optional inspector lets you read/edit or discard the summary. Technical provenance stays in Audit.
+
+Settings offers Light (more rationale/detail, up to 6,000 summary characters), Normal (default, material specifics and concise rationale, up to 4,000), and Strong (material specifics with minimal explanation, up to 2,500). All retain parameters, units, decisions, assumptions and unresolved contradictions. Summaries remain unverified; attributed Assistant claims are not scientific facts. Incomplete or invalid generation preserves the previous summary and pending question.
+
+Remote compaction requires Enable for this session. The permission explains historical-message transmission and extra tokens, covers only this conversation/project/profile/destinations/fallbacks and purpose, and can be revoked by turning off Automatic compaction. Changing those settings expires it. Ordinary messages, attachments, Sources and Scientific Memory retain their own consent. Local operations use current permissions. Unknown model capacity is displayed explicitly; application estimates do not imply free model-window space.
+
+Summary and grant disappear when the session closes or the app restarts. Opt-in History saves original messages only. Reopen History and use Compact now to regenerate; no automatic cross-restart summary continuity is provided. Opening Assistant performs no remote query.
+
+Advanced legacy explicit compactions remain available under History's Advanced option. The older workflows below retain their independent review/selection contract; they are not accumulated continuity summaries.
 
 Usual sequence: choose original messages or exact spans in History, create manual compaction, choose extractive text or your own synthesis, review the exact derived content, origin references and omissions, check the review checkbox, then Keep in this session. Review / select / delete RAM compaction lets you explicitly choose reuse for the next question. Selection replaces the explicitly selected original spans, not the whole conversation.
 

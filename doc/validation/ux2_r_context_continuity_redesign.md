@@ -150,6 +150,61 @@ one unused test import; focused ordering correction exit 0 in
 
 ## Scope boundaries
 
+## R4 product integration and preliminary R5 evidence
+
+Conversation now has Context status, Automatic compaction and Compact now in a
+compact header toolbar. The second status line shows unknown model capacity,
+estimated application use, or verified-window use/remaining units as applicable.
+Full estimates include reserved output/framing/margin and remain inspectable.
+The existing header surface is reused; no extra occupancy panel displaces the
+transcript. Settings owns Light/Normal/Strong. Context status opens the optional
+semantic summary inspector with edit/discard; technical records stay in Audit.
+Ordinary compaction never asks for individual ranges, hashes or acceptance.
+Advanced History retains the legacy explicit workflows. Originals remain in
+the transcript. Session snapshots isolate summary, consent, recovery and level
+among the existing eight sessions / 32 MiB residence policy.
+
+Compaction output is a distinct bounded operation: ceiling `min(4096, level
+target characters)` total output tokens, subject to the shared all-route limits,
+deadline/retry policy and existing 100,000 product ceiling. This does not change
+ordinary-message output defaults or any safety/storage quota. Failure never
+automatically retries a bad summary or dispatches the pending ordinary question.
+Recent exchanges have an execution-time admission guard: a summary cannot
+displace the newest two eligible uncovered pairs. Automatic recovery may request
+a smaller summary; otherwise the request remains blocked with originals intact.
+
+Preliminary evidence, all canonical wrapper / om_env, exit 0 unless listed:
+
+| Scope | Result | Log basename (under dated agent runs) |
+|---|---|---|
+| Continuity + legacy compaction compatibility | 41 PASS | `pytest_sandbox_tests_test_llm_context_continuity.py_tests_gui_test_workbench_context_continuity.py_tests_gui_t_141742.log` |
+| 30 core LLM modules, including RDX-1/2, Sources, Memory, History and profiles | 1,437 PASS | `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_cache.py_tests_test_llm_capabilities.py_tests_test__142020.log` |
+| Six product UX2-S1/S2/D modules | 84 PASS | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_tests_gui_test_workbench_supervised_compaction.p_142143.log` |
+| Continuity + six execution/budget/chat/profile/UX2 modules | exit 0; summary retained in log | `pytest_sandbox_tests_test_llm_context_continuity.py_tests_gui_test_workbench_llm_execution.py_tests_gui_test_w_142333.log` |
+| Native Windows first matrix | 8 PASS; DPR 1.25 | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_141211.log` |
+| Native corrected contrast/counter matrix | 8 PASS; DPR 1.875 | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_141856.log` |
+| Original Memory/attachment geometry assertions, isolated | 7 PASS | `pytest_sandbox_tests_gui_test_workbench_llm_memory.py_tests_gui_test_workbench_llm_attachment_recovery.py_143411.log` |
+| Final header, continuity, Memory and attachment modules | 72 PASS | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_tests_gui_test_workbench_llm_memory.py_tests_gui_143531.log` |
+
+Counts overlap; they are not summed. Final native evidence and remaining combined
+modules follow below at R5. No single-process global Qt or all-DPI claim is made.
+Raw native captures are unmodified; Dark/floating images at DPR 1.25 and 1.875
+were visually inspected. Later header layout replaces those preliminary captures.
+
+Retained failures: `141420` exit 1 was a History fixture missing the existing
+explicit schema-3 migration. `141554` exit 1 used a capacity fixture that omitted
+Conversation framing; corrected to measure actual recent-pair composition.
+`142409`, isolated `142628`, `142804`, `142939`, diagnostic `143003`, `143330`
+and Sources/attachments batch `142513` exit 1 exposed real header/transcript
+geometry regression: extra rows could grow the floating window during an existing
+error notice, leaving a different viewport after Memory closed; an attachment
+case also fell below its 195-pixel viewport requirement. Reusing the header and
+compacting feature-local margins/spacing fixes both. Original assertions and
+thresholds remain intact; temporary dimension probes were removed. `143411`
+and `143531` pass. Sources batch `142513` stopped after 171 PASS and one failure;
+it is not a passed combined batch. Ruff `142421` exit 1 was one new test import
+ordering issue; corrected by scoped Ruff (`143526`, exit 0).
+
 UX2-E general consent, UX2-M, UX3, L7 and Book Phase 10 remain out of scope.
 No global L6-UX2 acceptance or publication.
 **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**

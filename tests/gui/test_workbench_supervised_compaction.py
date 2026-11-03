@@ -17,7 +17,7 @@ def populate(ui, count=14):
     ui.update_context_status()
 
 
-def test_notice_cached_dismissible_and_manual_review(qt, tmp_path, monkeypatch):
+def test_legacy_advice_relegated_and_manual_review_remains_advanced(qt, tmp_path, monkeypatch):
     from core.llm import compaction
     adapter, calls = setup(tmp_path)
     panel = widget(adapter)
@@ -26,7 +26,9 @@ def test_notice_cached_dismissible_and_manual_review(qt, tmp_path, monkeypatch):
     try:
         assert ui.compaction_notice.isHidden()
         populate(ui)
-        assert not ui.compaction_notice.isHidden()
+        assert ui.compaction_notice.isHidden()
+        assert ui.compact_now_button.text() == "Compact now"
+        assert ui.history_auto_compact.isHidden()
         monkeypatch.setattr(compaction, "detect", lambda *a, **k: pytest.fail("repeated detection"))
         for _ in range(10):
             ui.update_compaction_advice()

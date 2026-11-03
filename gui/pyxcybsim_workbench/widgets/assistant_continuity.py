@@ -1,0 +1,380 @@
+"""Conversation continuity UX over the existing one-job execution coordinator."""
+import re
+from dataclasses import asdict
+
+from core.llm import continuity
+from core.llm.compaction_consent import ConsentOwner
+from core.llm.contracts import Locality
+
+
+class ConversationalContinuity:
+    def reset_continuity(self):
+        self._continuity_summary = None
+        self._continuity_consent = ConsentOwner()
+        self._continuity_recovery = continuity.Recovery()
+        self._continuity_failed = ()
+        self._continuity_automatic = False
+        self._continuity_status = "Model capacity unknown · prepare to estimate application use"
+        self._continuity_state = "capacity unknown"
+
+    def create_continuity_controls(self, layout, form):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import (
+            QCheckBox,
+            QComboBox,
+            QHBoxLayout,
+            QSizePolicy,
+            QToolButton,
+            QWidget,
+        )
+        self.continuity_controls = QWidget()
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        self.continuity_controls.setLayout(row)
+        row.setSpacing(4)
+        self.context_status_button = QToolButton()
+        self.context_status_button.setText("Context status")
+        self.context_status_button.setAccessibleName("Context status; inspect accumulated summary")
+        self.context_status_button.clicked.connect(self.inspect_continuity)
+        row.addWidget(self.context_status_button)
+        self.automatic_compaction = QCheckBox("Automatic compaction")
+        self.automatic_compaction.toggled.connect(self.toggle_continuity)
+        self.automatic_compaction.setToolTip("Local session operations use current permissions. Remote use requires a revocable session/project/profile/destination grant; historical messages and additional tokens may be used.")
+        from .assistant_guidance import follow_text_palette
+        follow_text_palette(self.automatic_compaction, self.question)
+        row.addWidget(self.automatic_compaction)
+        self.compact_now_button = QToolButton()
+        self.compact_now_button.setText("Compact now")
+        self.compact_now_button.clicked.connect(self.compact_now)
+        row.addWidget(self.compact_now_button)
+        row.addStretch(1)
+        self.layout().insertWidget(4, self.continuity_controls)
+        # Reuse the existing header status surface; do not consume a second
+        # transcript-height row for estimates. Full route detail stays in Settings.
+        self.context_usage = self.route_status
+        self.context_usage.setWordWrap(True)
+        self.context_usage.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.context_usage.setFixedHeight(2 * self.question.fontMetrics().lineSpacing())
+        self.context_usage.setTextFormat(Qt.TextFormat.PlainText)
+        self.context_usage.setAccessibleName("Estimated context use and remaining space")
+        self.compaction_level = QComboBox()
+        self.compaction_level.addItems(tuple(continuity.LEVELS))
+        self.compaction_level.setCurrentText("Normal")
+        self.compaction_level.setAccessibleName("Conversation compaction level")
+        for index, setting in enumerate(continuity.LEVELS.values()):
+            self.compaction_level.setItemData(index, f"Up to {setting.target_characters:,} summary characters. "
+                + setting.retained_detail + " Parameters, units, decisions and uncertainty are always retained.", Qt.ItemDataRole.ToolTipRole)
+        self.compaction_level.currentTextChanged.connect(self.continuity_level_changed)
+        form.addRow("Compaction level", self.compaction_level)
+        # Local configuration projection only: opening never prepares or calls a provider.
+        try:
+            profile, _ = self.backend().model_choices()
+            self._continuity_automatic = bool(profile.generation) and all(
+                route.runtime.locality is Locality.LOCAL for route in (profile.generation, *profile.fallback_routes))
+        except (ValueError, RuntimeError):
+            pass
+        self.refresh_continuity_controls()
+
+    def refresh_continuity_controls(self):
+        from PySide6.QtCore import QSignalBlocker
+        if not hasattr(self, "automatic_compaction"):
+            return
+        with QSignalBlocker(self.automatic_compaction):
+            self.automatic_compaction.setChecked(self._continuity_automatic)
+        def compact(number):
+            value = int(number.replace(",", ""))
+            return f"{value/1_000_000:.1f}M" if value >= 1_000_000 else f"{value/1000:.1f}k" if value >= 1000 else str(value)
+        state = self._continuity_state
+        title = "Context status"
+        caption = state.title()
+        if "Model capacity unknown" in self._continuity_status:
+            caption = "Model capacity unknown"
+            app = re.search(r"application input ([\d,]+)/160,000", self._continuity_status)
+            if app:
+                title += f" · app {compact(app[1])}/160k"
+        elif state == "compacted":
+            saved = re.search(r"saving ([\d,]+)", self._continuity_status)
+            caption = "Compacted" if saved is None else "~" + saved[1] + " units saved"
+        elif state in {"sufficient", "near limit"}:
+            meter = re.search(r"estimated ([\d,]+)/([\d,]+) units · ([\d,]+) remaining", self._continuity_status)
+            if meter:
+                caption = f"~{compact(meter[1])}/{compact(meter[2])} · {compact(meter[3])} left"
+        self.context_status_button.setText(title + "\n" + caption)
+        self.context_status_button.setToolTip(self._continuity_status)
+        self.context_status_button.setAccessibleDescription(self._continuity_status)
+        self.context_usage.setText(self._continuity_status)
+        self.compact_now_button.setEnabled(self._job is None)
+
+    def continuity_level_changed(self, *_):
+        self.invalidate()
+        self._continuity_recovery = continuity.Recovery()
+
+    def continuity_route_changed(self, *_):
+        if not hasattr(self, "_continuity_consent"):
+            return
+        self._continuity_consent.revoke()
+        self._continuity_automatic = False
+        self._continuity_state = "capacity unknown"
+        self._continuity_status = "Model capacity unknown · configuration changed; automatic compaction grant revoked"
+        self.refresh_continuity_controls()
+
+    def toggle_continuity(self, enabled):
+        if not enabled:
+            self._continuity_consent.revoke()
+            self._continuity_automatic = False
+            if self._job_kind.startswith("continuity_") and self._job is not None:
+                self.cancel()
+            self.refresh_continuity_controls()
+            return
+        if self._job is not None:
+            self.refresh_continuity_controls()
+            return
+        self._prepare_continuity(permission_only=True)
+
+    def compact_now(self, checked=False):
+        if self._job is not None or self._active_inputs is not None:
+            return
+        self._continuity_recovery = continuity.Recovery()
+        self.invalidate()
+        self._prepare_continuity()
+
+    def _prepare_continuity(self, *, resume=False, permission_only=False, recompress=False):
+        self.refresh_session_selector()
+        adapter = self.backend()
+        source, previous = self.conversation, self._continuity_summary
+        level = self.compaction_level.currentText()
+        profile = self.profile.currentText() if self.profile.currentIndex() else None
+        model, policy = self.selected_model_id(), self.budget_policy()
+        # A separate output reservation, within the same configured resource ceilings.
+        ceiling = min(4096, continuity.LEVELS[level].target_characters)
+        effort = None if self.effort.currentIndex() == 0 else self.effort.currentText()
+        def operation(token):
+            if permission_only:
+                value = continuity.Plan(source.conversation_id, source.project, None, (),
+                    "No historical content is sent while enabling session permission.", level,
+                    continuity.LEVELS[level].target_characters)
+            else:
+                value = continuity.plan(source, previous, level=level,
+                    target=max(500, len(previous.text) * 3 // 4) if recompress and previous is not None else None)
+            return adapter.service.prepare_continuity(value, profile_id=profile, model_id=model,
+                budget_policy=policy, max_output_tokens=ceiling, reasoning_effort=effort)
+        def delivered(prepared):
+            owner = self._continuity_consent
+            remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
+            try:
+                if remote:
+                    owner.check(prepared)
+            except ValueError:
+                self._continuity_automatic = False
+                self.refresh_continuity_controls()
+                self.show_continuity_consent(prepared, resume=resume, permission_only=permission_only)
+                return
+            if permission_only:
+                self._continuity_automatic = True
+                self.refresh_continuity_controls()
+                self.status.setText("Automatic compaction enabled for this active conversation session.")
+            else:
+                self._execute_continuity(prepared, resume=resume)
+        self.start_job("continuity_permission" if permission_only else "continuity_prepare", operation, delivered)
+        self._continuity_state = "compacting" if not permission_only else "capacity unknown"
+        self._continuity_status = "Preparing conversation compaction; no provider activity yet"
+        self.refresh_continuity_controls()
+        self.status.setText(self._continuity_status)
+
+    def show_continuity_consent(self, prepared, *, resume, permission_only):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
+        dialog = QDialog(self)
+        self.continuity_consent_dialog = dialog
+        dialog.prepared = prepared
+        dialog.setWindowTitle("Enable session compaction")
+        box = QVBoxLayout(dialog)
+        routes = "\n".join(dict.fromkeys(f"{cap.route.model.requested} · {cap.endpoint} · {cap.api_flavor}"
+            for cap in prepared.preview.effective_capabilities))
+        text = QLabel("Allow compaction of old messages and the accumulated summary in this active conversation? "
+            "This may send historical messages to the destinations below and consume additional tokens. "
+            "The grant covers this session, project, profile, destinations/fallbacks and compaction purpose only. "
+            "Attachments, Sources, Scientific Memory, tools and ordinary messages keep their own permissions. "
+            "Turn off Automatic compaction to revoke. Closing/restarting loses the grant.\n\nProject: "
+            + (prepared.original.project or "No project") + "\nProfile: " + prepared.preview.request.profile.profile_id + "\n" + routes)
+        text.setWordWrap(True)
+        text.setTextFormat(Qt.TextFormat.PlainText)
+        box.addWidget(text)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Enable for this session")
+        box.addWidget(buttons)
+        buttons.rejected.connect(dialog.reject)
+        session = self.conversation.conversation_id
+        owner = self._continuity_consent
+        def accept():
+            if self.conversation.conversation_id != session or self._job is not None:
+                dialog.reject()
+                return
+            owner.grant(prepared, explicit=True)
+            self._continuity_automatic = True
+            dialog.accept()
+            self.refresh_continuity_controls()
+            if not permission_only:
+                self._execute_continuity(prepared, resume=resume)
+        buttons.accepted.connect(accept)
+        dialog.resize(540, 320)
+        dialog.open()
+
+    def _execute_continuity(self, prepared, *, resume):
+        owner, adapter = self._continuity_consent, self.backend()
+        try:
+            self._continuity_recovery = self._continuity_recovery.next(prepared.original)
+            authorization = owner.authorize(adapter.service, prepared)
+        except ValueError:
+            self.continuity_failed("Compaction authorization expired or recovery limit reached. Your question is preserved.")
+            return
+        remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
+        def resolve(value):
+            return adapter.history_owner.resolve(value.project, value.conversation_id)
+        def operation(token):
+            outcome = adapter.service.execute_continuity(prepared, authorization, resolve=resolve,
+                cancellation=token, consent_check=(lambda: owner.check(prepared)) if remote else None)
+            current = resolve(prepared.original)
+            try:
+                record = continuity.from_generated(prepared, outcome, current)
+                return outcome, record, ""
+            except ValueError as exc:
+                return outcome, None, str(exc)
+        def delivered(value):
+            outcome, record, diagnostic = value
+            from ..services.llm_assist_service import format_assistance_outcome
+            self.add_card("Conversation compaction generation", (
+                ("Immutable preparation / exact payload", prepared.preview.serialized_messages),
+                ("Execution evidence", format_assistance_outcome(outcome))))
+            if record is None:
+                self.add_card("Compaction summary rejected", (("Admission diagnostic", diagnostic),))
+                self.continuity_failed("Compaction did not produce a usable complete summary. Inspect Audit for details.")
+                return
+            continuity.ensure_current(record, self.conversation)
+            self._continuity_summary = record
+            self._continuity_state = "compacted"
+            old = len(prepared.original.original_text.encode("utf-8"))
+            new = len(record.text.encode("utf-8"))
+            self._continuity_status = f"Compacted · estimated context saving {max(0, old-new):,} input units · originals preserved"
+            self.add_card("Conversation compaction completed", (("Context saving", self._continuity_status),
+                ("Semantic input estimate", f"UTF-8 bytes: {old:,} → {new:,}; framing and future output are separately assessed by RDX-2"),
+                ("Technical provenance / generation", str(asdict(record))),
+                ("Received generation status", outcome.result.status.value)))
+            self.refresh_continuity_controls()
+            self.update_memory_presentation()
+            self.status.setText(self._continuity_status)
+            if resume:
+                self._automatic_send = True
+                self.prepare_request()
+        self.start_job("continuity_generate", operation, delivered)
+        self._continuity_state = "compacting"
+        self._continuity_status = "Compacting old exchanges; originals and pending question are preserved"
+        self.refresh_continuity_controls()
+        self.status.setText(self._continuity_status)
+
+    def continuity_failed(self, message):
+        self._continuity_failed = (*self._continuity_failed[-7:], self.conversation.revision)
+        self._continuity_state = "error"
+        self._continuity_status = message + " Could not recover context space. Previous summary and originals are preserved."
+        self.refresh_continuity_controls()
+        self.status.setText(self._continuity_status)
+        self.notice.setText(self._continuity_status)
+        self.notice.show()
+
+    def maybe_compact_prepared(self, prepared):
+        status = continuity.budget_status(prepared)
+        self._continuity_state, self._continuity_status = status.state, status.text
+        self.refresh_continuity_controls()
+        if not prepared.inputs.include_previous or not status.needs_compaction:
+            return False
+        selection = getattr(prepared.shared, "conversation_selection", None)
+        recent_blocked = bool(self._continuity_summary is not None and selection
+            and selection.eligible_pairs - selection.omitted_pairs < min(2, selection.eligible_pairs))
+        if recent_blocked and not self._continuity_automatic:
+            self.continuity_failed("Recent complete exchanges need priority over the old summary. Compact now or discard the summary before sending.")
+            return True
+        if self._automatic_send and self._continuity_automatic:
+            self.prepared = None
+            self.sources_page.clear_prepared()
+            self.send_button.setEnabled(False)
+            if self.conversation.revision in self._continuity_failed:
+                self.continuity_failed("Automatic retry paused at the failed conversation snapshot. Use Compact now to retry explicitly.")
+            else:
+                self._prepare_continuity(resume=True, recompress=recent_blocked)
+            return True
+        return False
+
+    def recover_continuity_preparation(self, diagnostic):
+        """Only capacity/admission failures may initiate summary recompression."""
+        capacity_errors = {"complete_prompt_exceeds_input_budget", "canonical_serialized_request_limit",
+            "mandatory_prompt_and_output_exceed_model_budget", "auto_output_below_floor"}
+        code = diagnostic.split(";", 1)[0]
+        if (code not in capacity_errors or self._continuity_summary is None
+                or not self._automatic_send or not self._continuity_automatic
+                or not self.include_previous_action.isChecked()):
+            return False
+        if self.conversation.revision in self._continuity_failed:
+            self.continuity_failed("Automatic retry paused; use Compact now to retry explicitly.")
+        else:
+            self._prepare_continuity(resume=True, recompress=True)
+        return True
+
+    def inspect_continuity(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import (
+            QDialog,
+            QDialogButtonBox,
+            QLabel,
+            QPlainTextEdit,
+            QPushButton,
+            QVBoxLayout,
+        )
+        dialog = QDialog(self)
+        self.continuity_inspector = dialog
+        dialog.setWindowTitle("Conversation context summary · RAM only")
+        box = QVBoxLayout(dialog)
+        info = QLabel(self._continuity_status + "\nOptional inspection/editing. Compaction never removes Conversation/History messages. "
+            "Summary and grant are lost at restart; saved History can be reopened and compacted again.")
+        info.setWordWrap(True)
+        info.setTextFormat(Qt.TextFormat.PlainText)
+        box.addWidget(info)
+        record, session = self._continuity_summary, self.conversation.conversation_id
+        dialog.text = QPlainTextEdit("" if record is None else record.text)
+        dialog.text.setReadOnly(record is None)
+        dialog.text.setAccessibleName("Optional accumulated conversation summary")
+        box.addWidget(dialog.text, 1)
+        save = QPushButton("Apply summary edit")
+        save.setEnabled(record is not None and self._job is None)
+        def apply():
+            if self._job is not None or self.conversation.conversation_id != session or self._continuity_summary != record:
+                return
+            try:
+                continuity.ensure_current(record, self.conversation)
+                edited = continuity.edit(record, dialog.text.toPlainText())
+            except ValueError:
+                info.setText("Summary edit rejected: keep all nine sections and stay within the selected level's size limit.")
+                return
+            self.invalidate()
+            self._continuity_summary = edited
+            dialog.accept()
+        save.clicked.connect(apply)
+        box.addWidget(save)
+        discard = QPushButton("Discard summary; keep all original messages")
+        discard.setEnabled(record is not None and self._job is None)
+        def discard_summary():
+            if self._job is not None or self.conversation.conversation_id != session:
+                return
+            self.invalidate()
+            self._continuity_summary = None
+            self._continuity_recovery = continuity.Recovery()
+            self._continuity_state = "capacity unknown"
+            self._continuity_status = "Summary discarded; original messages remain available. Prepare to estimate context use."
+            self.refresh_continuity_controls()
+            dialog.accept()
+        discard.clicked.connect(discard_summary)
+        box.addWidget(discard)
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(dialog.reject)
+        box.addWidget(close)
+        dialog.resize(620, 560)
+        dialog.open()

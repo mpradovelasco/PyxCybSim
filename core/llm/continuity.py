@@ -116,9 +116,24 @@ def ensure_current(value, conversation):
             or any(r.ordinal >= len(conversation.turns) or r.ordinal < 0
                 or r.turn_id not in eligible or _coverage(conversation.turns[r.ordinal], r.ordinal) != r for r in refs)):
         raise CompactionError("continuity_covered_turn_changed_or_deleted")
+    if any((u.role, a.role) != ("user", "assistant") or u.request_id != a.request_id
+        or a.ordinal != u.ordinal + 1 for u, a in zip(refs[::2], refs[1::2], strict=True)):
+        raise CompactionError("continuity_covered_pair_invalid")
     if type(value) is Summary:
         validate_text(value.text, LEVELS[value.level].target_characters)
+    elif type(value) is Plan:
+        if value.previous is not None:
+            ensure_current(value.previous, conversation)
+        text = "" if value.previous is None else "PREVIOUS UNVERIFIED SUMMARY\n" + value.previous.text + "\n\n"
+        for u, a in zip(value.added[::2], value.added[1::2], strict=True):
+            text += _exchange(conversation.turns[u.ordinal], conversation.turns[a.ordinal])
+        if value.original_text != text:
+            raise CompactionError("continuity_original_text_mismatch")
     return value
+
+
+def _exchange(user, answer):
+    return "USER (reported, not independently verified)\n" + user.text + "\nASSISTANT (unverified claims)\n" + answer.text + "\n\n"
 
 
 def plan(conversation, previous=None, *, level="Normal", input_limit=MAX_TEXT, target=None):
@@ -137,7 +152,7 @@ def plan(conversation, previous=None, *, level="Normal", input_limit=MAX_TEXT, t
     for ordinal, user, answer in pairs[:-2]:
         if user.turn_id in covered:
             continue
-        exchange = "USER (reported, not independently verified)\n" + user.text + "\nASSISTANT (unverified claims)\n" + answer.text + "\n\n"
+        exchange = _exchange(user, answer)
         if len(text) + len(exchange) > input_limit:
             break
         text += exchange

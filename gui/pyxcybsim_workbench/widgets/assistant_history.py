@@ -7,6 +7,9 @@ class ManualHistory:
     def update_compaction_advice(self):
         if not hasattr(self, "compaction_notice"):
             return
+        if hasattr(self, "context_status_button"):
+            self.compaction_notice.hide()
+            return
         omitted = bool(self.prepared and any("conversation_budget" in item
             for item in self.prepared.preview.context.omissions))
         key = (id(self.conversation), omitted)

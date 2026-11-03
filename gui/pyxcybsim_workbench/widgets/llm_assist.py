@@ -1034,10 +1034,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.ui.update_memory_presentation()
             self.refresh()
 
+    from .assistant_continuity import ConversationalContinuity
     from .assistant_history import ManualHistory
     from .assistant_sessions import ConversationSessions
 
-    class ExecutionWidget(ManualHistory, ConversationSessions, QWidget):
+    class ExecutionWidget(ConversationalContinuity, ManualHistory, ConversationSessions, QWidget):
         def __init__(self):
             super().__init__()
             self.setObjectName("llm_execution")
@@ -1058,6 +1059,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             from ..viewmodels.llm_assist import SessionHistoryOwner
             self._session_history_owner = SessionHistoryOwner()
             self._compactions, self._compaction_selection = (), ()
+            self.reset_continuity()
             self._history_original_factory = OriginalSpanEdit
             self.conversation = Conversation.new(project_root)
             self._sessions = {self.conversation.conversation_id: None}
@@ -1092,8 +1094,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             lifetime = self._lifetime
             self.destroyed.connect(lambda *_: lifetime["job"].cancel() if lifetime["job"] else None)
             layout = QVBoxLayout(self)
-            layout.setSpacing(2)
-            layout.setContentsMargins(2, 9, 2, 9)
+            layout.setSpacing(1)
+            layout.setContentsMargins(2, 0, 2, 0)
             self.session_selector = QComboBox()
             self.session_selector.setAccessibleName("Active conversation in memory")
             self.session_selector.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
@@ -1474,8 +1476,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 button.clicked.connect(action)
                 compaction_actions.addWidget(button)
             compaction_layout.addLayout(compaction_actions)
-            chat_layout.addWidget(self.compaction_notice)
+            # Legacy advice/dialogs remain under Advanced History only.
             self.compaction_notice.hide()
+            self.create_continuity_controls(chat_layout, form)
+            self.profile.currentTextChanged.connect(self.continuity_route_changed)
+            self.model.currentTextChanged.connect(self.continuity_route_changed)
             self.output_summary = QLabel()
             self.output_summary.setWordWrap(True)
             self.output_summary.setTextFormat(Qt.TextFormat.PlainText)
@@ -1510,8 +1515,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             context_menu.addAction("Scientific working memory…", self.show_memory)
             context_menu.addAction("Inspect sources and context…", self.inspect_context)
             context_menu.addAction("Budget and model details…", self.show_request_details)
-            context_menu.addAction("Manual compaction help…", lambda: self.show_workflow_page_help("Compaction"))
-            context_menu.addAction("Choose History for manual compaction…", self.choose_history_context)
+            context_menu.addAction("Inspect accumulated summary…", self.inspect_continuity)
             self.conversation_context_button.setMenu(context_menu)
             self.memory_button = QPushButton("Memory: 0 · Add…")
             self.memory_button.setAccessibleName("Memory: 0 · Add scientific working memory for this session")
@@ -1896,7 +1900,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.chat_controls.setVisible(index == 0)
             self.normal_send_button.setVisible(index == 0)
             self.profile_controls.setVisible(index in (0, 1))
-            self.route_status.setVisible(index in (0, 1))
+            self.route_status.setVisible(index == 1)
+            self.continuity_controls.setVisible(index == 0)
             self.status.setVisible(index != 0 or not self._context_rejection)
             if index == 0:
                 self.response_available.hide()
@@ -1925,6 +1930,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def update_secondary_actions(self):
             busy = self.secondary_busy()
+            self.refresh_continuity_controls()
             self.session_selector.setEnabled(not busy)
             self.close_session_button.setEnabled(not busy)
             self.refresh_session_selector()
@@ -2299,6 +2305,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._attachments = ()
             self._bound_selection = None
             self._compactions, self._compaction_selection = (), ()
+            self.reset_continuity()
             self.context.clear()
             self.target.clear()
             self._output_override = False
@@ -2447,6 +2454,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             return self._bound_selection is None or str(current_artifact() or "") == self._bound_selection
 
         def invalidate(self, *_):
+            if hasattr(self, "context_status_button") and self._continuity_state in {"sufficient", "near limit", "capacity unknown"}:
+                unknown = "Model capacity unknown" in self._continuity_status
+                self._continuity_state = "capacity unknown" if unknown else "pending estimate"
+                self._continuity_status = "Model capacity unknown · context use awaits preparation" if unknown else "Context use awaits preparation; previous estimates are in Audit"
+                self.refresh_continuity_controls()
             if hasattr(self, 'blocker_controls'):
                 self.blocker_controls.hide()
                 self._blocking_memory_id = None
@@ -2608,6 +2620,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "compaction_original_unavailable": "An original for this derived History is unavailable or its RAM conversation was closed. Inspect or recreate the compaction; nothing was sent.",
                 "compaction_original_stale": "An original for this derived History changed. Review the current originals and create a new compaction; nothing was sent.",
                 "compaction_user_review_required": "Review the exact derived History content and omissions before selecting it. Send consent is separate.",
+                "continuity_covered_turn_changed_or_deleted": "Messages covered by the accumulated summary changed or were deleted. Inspect Context status, discard the stale summary and compact again. Originals and your question are preserved.",
+                "continuity_duplicates_explicit_history": "An explicit History selection overlaps the accumulated summary. Remove that selection or discard the summary in Context status before preparing.",
                 "complete_prompt_exceeds_input_budget": "The complete composed input exceeds the 160,000-character application limit, including instructions and escaped metadata. Choose a smaller explicit excerpt; nothing was sent.",
                 "capacity_declaration_route_mismatch": "A session capacity declaration belongs to a previous model or destination. Review or remove it in Advanced settings, then Send again; nothing was sent.",
                 "selected_artifact_exceeds_context_budget": "The selected source exceeds the selected file limit. Choose Full files or an explicit excerpt; nothing was sent.",
@@ -2678,6 +2692,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def closeEvent(self, event):  # noqa: N802
             self.shutdown()
+            self._continuity_consent.revoke()
+            for snapshot in self._sessions.values():
+                if snapshot:
+                    snapshot["private"]["_continuity_consent"].revoke()
             super().closeEvent(event)
 
         def cancel(self):
@@ -2916,7 +2934,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 None if self.effort.currentIndex() == 0 else self.effort.currentText(),
                 self.budget_policy(), self.selected_model_id(), self.conversation,
                 self.include_previous_action.isChecked(), self.memory_request(), *self.source_inputs(),
-                self._compaction_selection)
+                self._compaction_selection, self._continuity_summary)
 
         def source_inputs(self):
             from core.llm.assistance import AssistanceError
@@ -3264,6 +3282,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.normal_send_button.setEnabled(True)
             ok, value = message
             if not ok:
+                if kind.startswith("continuity_"):
+                    self.add_card("Compaction failed", (("Diagnostic", value),))
+                    self.continuity_failed("No eligible old exchanges fit the compaction budget." if
+                        value.startswith("continuity_no_eligible_old_exchanges") else
+                        "Compaction could not complete. Inspect Audit for details.")
+                    return
+                if kind == "prepare" and self.recover_continuity_preparation(value):
+                    return
                 if kind in ("model_listing", "model_listing_prepare") and not value.startswith("model_listing_"):
                     value = "model_listing_" + value
                 if kind == "local" and self._local_history_operation:
@@ -3324,6 +3350,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.status.setText("Review summary and optional details. Send explicitly authorizes this stage.")
                 if value.preview.diagnostics:
                     self.show_error(value.preview.diagnostics[0])
+                if not value.preview.diagnostics and self.maybe_compact_prepared(value):
+                    return
                 if self._automatic_send:
                     self._automatic_send = False
                     if not value.preview.diagnostics:
@@ -3435,6 +3463,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if self.prepared is not None:
                 self.confirm_and_send()
             else:
+                from core.llm.continuity import Recovery
+                self._continuity_recovery = Recovery()
                 self._automatic_send = True
                 self.prepare_request()
 
@@ -3442,6 +3472,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             prepared = self.prepared
             if prepared is None:
                 return
+            self._automatic_send = True
+            if self.maybe_compact_prepared(prepared):
+                return
+            self._automatic_send = False
             if any(route.runtime.locality is c.Locality.REMOTE for route in prepared.preview.routes):
                 routes = "\n".join(f"{route.provider.adapter} · {route.model.requested} · {route.runtime.endpoint}" for route in prepared.preview.routes)
                 summary = (f"Send this {prepared.preview.action.value} request?\n{routes}\n"
@@ -3540,6 +3574,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def update_context_status(self):
             self.update_compaction_advice()
+            self.refresh_continuity_controls()
             if self._memory_owner.snapshot()[0].heads:
                 self.sync_memory_origins()
             self.update_memory_presentation()
@@ -3589,6 +3624,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._attachments = ()
             self._history_writes = ConversationWrites()
             self._compactions, self._compaction_selection = (), ()
+            self.reset_continuity()
             self._history_records = ()
             self._history_page = 0
             self._history_loaded = False
@@ -3910,6 +3946,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             pagination.addWidget(self.history_previous)
             pagination.addWidget(self.history_next)
             box.addLayout(pagination)
+            self.legacy_compactions_toggle = QCheckBox("Advanced: legacy explicit compactions")
+            box.addWidget(self.legacy_compactions_toggle)
             for name, label, action in (("history_refresh", "Refresh saved conversations", self.refresh_history),
                     ("history_open", "Open selected saved conversation", self.open_conversation),
                     ("history_choose", "Select original messages or excerpts…", self.choose_history_context),
@@ -3923,6 +3961,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 button.clicked.connect(action)
                 box.addWidget(button)
                 self._local_buttons.append(button)
+                if name in {"history_compact", "history_auto_compact", "history_review_compaction"}:
+                    button.hide()
+                    self.legacy_compactions_toggle.toggled.connect(button.setVisible)
             current_actions = QToolButton()
             current_actions.setText("Current conversation actions")
             current_actions.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -4207,6 +4248,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             dialog.setPalette(self.palette())
             def changed():
                 self.invalidate()
+                self.continuity_route_changed()
                 self.refresh_selections()
                 self.refresh_models()
             dialog.changed.connect(changed)

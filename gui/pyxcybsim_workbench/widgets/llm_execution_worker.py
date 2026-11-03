@@ -6,6 +6,7 @@ from threading import Thread
 
 from core.llm.assistance import AssistanceError, AssistanceService
 from core.llm.client import CancellationToken
+from core.llm.compaction import CompactionError
 from core.llm.prompts import PromptError
 from core.llm.rag import EvidenceError
 from core.llm.state import StateError
@@ -25,7 +26,7 @@ class LlmExecutionWorker:
     def _run(self):
         try:
             result = (True, self._operation(self.token))
-        except (AssistanceError, EvidenceError, PromptError, StateError) as exc:
+        except (AssistanceError, CompactionError, EvidenceError, PromptError, StateError) as exc:
             result = (False, str(exc))
         except Exception:
             result = (False, "workbench_assistance_failed")

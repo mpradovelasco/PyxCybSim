@@ -185,6 +185,9 @@ def context_overview(ui, view):
         ui._overview_conversation = ui.conversation
         ui._overview_eligible = 2 * len(eligible_completed_pairs(ui.conversation.turns))
     recent = ui._overview_eligible if ui.include_previous_action.isChecked() else 0
+    accumulated = getattr(ui, "_continuity_summary", None) if ui.include_previous_action.isChecked() else None
+    if accumulated is not None:
+        recent = max(0, recent - len(accumulated.coverage))
     requested = [row for row in view.items if row.requested != "Excluded"]
     approved = sum(row.approval == "approved_for_context" for row in requested)
     files = selected + len(ui._attachments) + bool(ui.target.text().strip())
@@ -195,14 +198,18 @@ def context_overview(ui, view):
     state = ("Authorized operation active; dispatch outcome pending" if ui._job and ui._job_kind == "execute" else
         "Preparing" if ui._job and ui._job_kind == "prepare" else "Local/listing operation active" if ui._job else
         "Preview ready; not sent" if ui.prepared else "No Preview prepared")
+    summaries = ("1 summary · " if accumulated is not None else "")
+    summaries += (f"{len(ui._compaction_selection)} legacy compactions · " if ui._compaction_selection else "")
     short = (f"Context: {files} sources · {recent} recent · {len(ui._history_selection)} History\n"
-        f"{len(ui._compaction_selection)} compactions · {approved} approved Memory · {state}")
+        f"{summaries}{approved} approved Memory · {state}")
     details = [state + ". Previous results remain separate in Review / Audit.",
         f"Sources: {selected} selected; {read} selected files read locally. Attachments: {len(ui._attachments)}; "
         f"{sum(len(item.text) for item in ui._attachments):,} selected characters. Pasted text: {len(ui.context.toPlainText()):,} characters.",
         f"Recent conversation: {recent} eligible completed messages; "
         + ("preparation chooses complete exchanges within existing limits." if ui.include_previous_action.isChecked() else "excluded for this request."),
         f"History: {len(ui._history_selection)} explicit selections; never included just by opening History.",
+        (f"Accumulated summary: {len(accumulated.coverage)//2} old exchanges represented; automatically included, unverified." if accumulated else
+         "Accumulated summary: none included for this request."),
         f"Compactions: {len(ui._compaction_selection)} selected / {len(ui._compactions)} available. "
         "Reviewed derivations are RAM-only; lost when the session closes, even if History is saved.",
         f"Scientific Memory: {len(requested)} requested, {approved} approved for reuse. Preparation checks freshness and fit; approval is not Send consent."]

@@ -29,12 +29,12 @@ def summary_text():
     return "\n\n".join("## " + heading + "\n" + body for heading, body in zip(m.SECTIONS, bodies, strict=True))
 
 
-def fixture(tmp_path, *, count=8, remote=False):
-    adapter, calls = setup(tmp_path, remote=remote)
+def fixture(tmp_path, *, count=8, remote=False, persistent=False):
+    adapter, calls = setup(tmp_path, remote=remote, persistent=persistent)
     from core.llm.state import Conversation
     conversation = Conversation.new(str(adapter.project))
     for _ in range(count):
-        conversation = adaptive_exchange(conversation)
+        conversation = adaptive_exchange(conversation, include_dialogue=False)
     # Deliberately include both hypotheses/claims and exact scientific quantities.
     turns = list(conversation.turns)
     turns[0] = replace(turns[0], text="User reports 5 mg. synthetic.modelspec. " + "synthetic context " * 80)
@@ -209,3 +209,136 @@ def test_consent_cannot_authorize_ordinary_payload_or_other_content(tmp_path):
         with pytest.raises(ValueError, match="purpose_mismatch"):
             owner.authorize(adapter.service, invalid)
     assert not calls
+
+
+@pytest.mark.parametrize("failure", ["timeout", "incomplete", "cancelled", "revoked", "covered_edit"])
+def test_continuity_failure_cancel_revocation_and_live_freshness(tmp_path, failure):
+    from core.llm.compaction_consent import ConsentOwner
+    from core.llm.providers.base import IncompleteGeneration
+    adapter, calls, source = fixture(tmp_path, remote=True)
+    old, _ = generate(adapter, source)
+    source = adaptive_exchange(source)
+    current = [source]
+    owner, token = ConsentOwner(), CancellationToken()
+    prepared = adapter.service.prepare_continuity(m.plan(source, old))
+    owner.grant(prepared, explicit=True)
+    authorization = owner.authorize(adapter.service, prepared)
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            if failure == "timeout":
+                raise TimeoutError("synthetic timeout")
+            if failure == "incomplete":
+                raise IncompleteGeneration(reason="max_output_tokens", usage=c.Usage(output_tokens=800), visible_text="partial")
+            if failure == "revoked":
+                owner.revoke()
+            if failure == "covered_edit":
+                turns = current[0].turns
+                current[0] = replace(current[0], turns=(replace(turns[0], text="changed fact"), *turns[1:]))
+            return LLMResponse(summary_text(), kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    if failure == "cancelled":
+        token.cancel()
+    if failure in {"revoked", "covered_edit"}:
+        with pytest.raises(ValueError):
+            adapter.service.execute_continuity(prepared, authorization, resolve=lambda _: current[0],
+                cancellation=token, consent_check=lambda: owner.check(prepared))
+    else:
+        outcome = adapter.service.execute_continuity(prepared, authorization, resolve=lambda _: current[0],
+            cancellation=token, consent_check=lambda: owner.check(prepared))
+        assert outcome.result.status is not c.CompletionStatus.COMPLETED
+        with pytest.raises(ValueError):
+            m.from_generated(prepared, outcome, current[0])
+    assert old.text == summary_text()
+    assert len(calls) == (1 if failure == "cancelled" else 2)
+
+
+def test_verified_capacity_accounts_output_margin_and_all_routes(tmp_path):
+    adapter, _, source = fixture(tmp_path)
+    prepared = adapter.prepare(LlmQuestionInput("next", conversation=source))
+    a = prepared.preview.budget_assessment
+    row = a.routes[0]
+    cap = row.capability
+    evidence = c.CapabilityEvidence(cap.route, cap.endpoint, cap.api_flavor, "fixture-v1", None,
+        (), "2026-11-03", "2026-11-04", "synthetic", context_window=20_000)
+    cap = replace(cap, qualification=c.Support.SUPPORTED, evidence=evidence)
+    row = replace(row, capability=cap, context_window=20_000)
+    value = replace(prepared, shared=replace(prepared.shared, preview=replace(prepared.preview,
+        budget_assessment=replace(a, routes=(row,), capacity_complete=True))))
+    status = m.budget_status(value)
+    assert status.occupied_units == row.estimated_input_units + a.effective_output_tokens
+    assert status.remaining_units == 20_000 - status.occupied_units
+    unknown = replace(row, context_window=None)
+    value = replace(value, shared=replace(value.shared, preview=replace(value.preview,
+        budget_assessment=replace(a, routes=(row, unknown), capacity_complete=False))))
+    assert m.budget_status(value).remaining_units is None
+
+
+def test_history_restart_keeps_originals_only_and_requires_summary_regeneration(tmp_path):
+    from core.llm.state import StateStore
+    adapter, calls, source = fixture(tmp_path, persistent=True)
+    old, _ = generate(adapter, source)
+    store = adapter.service.state
+    assert not store.history_policy(adapter.project)["enabled"]
+    store.migrate(c.StateOwner.USER, target_version=3)
+    store.configure_history(adapter.project, enabled=True)
+    store.save_conversation(source, profile_id="fixture")
+    reopened = StateStore(store.locations).read_conversation(source.project, source.conversation_id)
+    assert reopened.turns == source.turns
+    assert not hasattr(reopened, "continuity")
+    prepared = adapter.prepare(LlmQuestionInput("after restart", conversation=reopened))
+    assert not any(item.handle.startswith("continuity:") for item in prepared.source_context)
+    assert len(calls) == 1 and old.text == summary_text()
+
+
+def test_real_rdx_admission_omission_triggers_compaction(tmp_path):
+    adapter, _, source = fixture(tmp_path)
+    base = adapter.prepare(LlmQuestionInput("pending", conversation=replace(source, turns=source.turns[-4:])))
+    assessment = base.preview.budget_assessment
+    cap = assessment.routes[0].capability
+    window = assessment.routes[0].estimated_input_units + assessment.effective_output_tokens + 200
+    declaration = c.CapacityDeclaration(c.contract_hash(cap.route), cap.endpoint, cap.api_flavor, window)
+    p = adapter.prepare(LlmQuestionInput("pending", conversation=source,
+        budget_policy=c.BudgetPolicy(declarations=(declaration,))))
+    selection = p.shared.conversation_selection
+    assert selection.omitted_pairs > 0
+    assert m.budget_status(p).needs_compaction
+    assert selection.included_turns[-2:] == tuple(f"conversation:{source.conversation_id}:{t.turn_id}" for t in source.turns[-2:])
+
+
+def test_long_conversation_chunks_levels_and_no_generation_accumulation(tmp_path):
+    adapter, calls, source = fixture(tmp_path, count=180)
+    targets = [m.plan(source, level=name).target_characters for name in m.LEVELS]
+    assert targets[0] > targets[1] > targets[2]
+    record = None
+    for _ in range(8):
+        try:
+            m.plan(source, record)
+        except ValueError as exc:
+            assert str(exc) == "continuity_no_eligible_old_exchanges"
+            break
+        record, _ = generate(adapter, source, record)
+    assert len(calls) >= 2
+    assert len(record.coverage) == len(source.turns) - 4
+    assert len(record.text) <= m.LEVELS["Normal"].target_characters
+    p = adapter.prepare(LlmQuestionInput("continue", conversation=source, continuity=record))
+    assert p.shared.conversation_selection.omitted_pairs == 0
+    assert p.shared.conversation_selection.eligible_pairs == 2
+
+
+def test_summary_never_displaces_recent_pairs_at_execution(tmp_path):
+    adapter, calls, source = fixture(tmp_path)
+    record, _ = generate(adapter, source)
+    inputs = LlmQuestionInput("continue", conversation=source, continuity=record)
+    base = adapter.prepare(inputs)
+    assessment = base.preview.budget_assessment
+    row = assessment.routes[0]
+    cap = row.capability
+    declaration = c.CapacityDeclaration(c.contract_hash(cap.route), cap.endpoint, cap.api_flavor,
+        row.estimated_input_units + assessment.effective_output_tokens - 200)
+    p = adapter.prepare(replace(inputs, budget_policy=c.BudgetPolicy(declarations=(declaration,))))
+    assert p.shared.conversation_selection.omitted_pairs > 0
+    auth = adapter.service.authorize(p.shared, explicit_action=True)
+    with pytest.raises(ValueError, match="recent_exchanges_need_space"):
+        adapter.execute(p, auth, cancellation=CancellationToken())
+    assert len(calls) == 1

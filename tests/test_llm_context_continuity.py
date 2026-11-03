@@ -208,6 +208,12 @@ def test_consent_cannot_authorize_ordinary_payload_or_other_content(tmp_path):
             request=replace(p.preview.request, persona=adapter.service.request("ordinary", request_id="ordinary").persona))))):
         with pytest.raises(ValueError, match="purpose_mismatch"):
             owner.authorize(adapter.service, invalid)
+    for request in (replace(p.preview.request, question="ordinary question"),
+            replace(p.preview.request, project=None),
+            replace(p.preview.request, persona=replace(p.preview.request.persona, system_text="another purpose"))):
+        invalid = replace(p, generation=replace(p.generation, preview=replace(p.preview, request=request)))
+        with pytest.raises(ValueError, match="purpose_mismatch"):
+            owner.authorize(adapter.service, invalid)
     assert not calls
 
 
@@ -342,3 +348,76 @@ def test_summary_never_displaces_recent_pairs_at_execution(tmp_path):
     with pytest.raises(ValueError, match="recent_exchanges_need_space"):
         adapter.execute(p, auth, cancellation=CancellationToken())
     assert len(calls) == 1
+
+
+def test_embedding_capacity_never_triggers_conversation_compaction(tmp_path):
+    from types import SimpleNamespace
+    adapter, _, _ = fixture(tmp_path)
+    p = adapter.prepare(LlmQuestionInput("next"))
+    for action in (c.Action.BUILD_INDEX, c.Action.QUERY_EMBEDDING):
+        a = replace(p.preview.budget_assessment, input_characters=150_000,
+            operation=c.Operation.EMBEDDING)
+        value = SimpleNamespace(preview=replace(p.preview, action=action, budget_assessment=a), shared=p.shared)
+        assert not m.budget_status(value).needs_compaction
+
+
+def test_rag_continues_with_new_summary_without_reembedding_or_mutating_previous(tmp_path):
+    from tests.gui.test_workbench_llm_execution import execute, rag_inputs
+    adapter, calls, source = fixture(tmp_path)
+    evidence = adapter.project / "evidence.md"
+    evidence.write_text("Explicit synthetic evidence for the pending question.", encoding="utf-8")
+    inputs = replace(rag_inputs(adapter, evidence), conversation=source)
+    documents = adapter.prepare(inputs)
+    built = execute(adapter, documents)
+    query = adapter.prepare(inputs, previous=documents, outcome=built)
+    queried = execute(adapter, query)
+    generation = adapter.prepare(inputs, previous=query, outcome=queried)
+    assert generation.preview.action is c.Action.SEND and len(calls) == 2
+    summary, _ = generate(adapter, source)
+    changed = replace(inputs, continuity=summary)
+    with pytest.raises(ValueError, match="request_changed_prepare_again"):
+        adapter.prepare(changed, previous=query, outcome=queried)
+    resumed = adapter.prepare(changed, previous=query, outcome=queried, continuity_update=summary)
+    assert resumed.preview.action is c.Action.SEND
+    assert resumed.shared.evidence.index == generation.shared.evidence.index
+    assert resumed.shared.evidence.query == generation.shared.evidence.query
+    assert resumed.shared.evidence.hits == generation.shared.evidence.hits
+    assert resumed.inputs.question == inputs.question
+    assert query.inputs == inputs and query.preview.action is c.Action.QUERY_EMBEDDING
+    assert len(calls) == 3  # Two embeddings plus one distinct summary, no duplicate embedding.
+    with pytest.raises(ValueError, match="request_changed_prepare_again"):
+        adapter.prepare(replace(changed, question="different question"), previous=query,
+            outcome=queried, continuity_update=summary)
+
+
+def test_recent_deletion_invalidates_coverage_and_legacy_overlap_is_rejected(tmp_path):
+    from core.llm import compaction
+    from gui.pyxcybsim_workbench.viewmodels.llm_assist import HistorySelection
+    adapter, calls, source = fixture(tmp_path)
+    record, _ = generate(adapter, source)
+    with pytest.raises(ValueError, match="recent_coverage_changed"):
+        m.ensure_current(record, replace(source, turns=source.turns[:-4]))
+    ref = source.turns[0]
+    legacy = compaction.review(compaction.create((HistorySelection(source, ref.turn_id, 0, len(ref.text)),)))
+    with pytest.raises(ValueError, match="duplicates_legacy_compaction"):
+        adapter.prepare(LlmQuestionInput("continue", conversation=source, continuity=record, compactions=(legacy,)))
+    assert len(calls) == 1
+
+
+def test_compaction_preparation_reduces_chunk_and_output_using_rdx_admission(tmp_path):
+    from core.llm.assistance import AssistanceError
+    adapter, calls, source = fixture(tmp_path, count=20)
+    full = m.plan(source)
+    baseline = adapter.service.prepare_continuity(full, max_output_tokens=800)
+    row = baseline.preview.budget_assessment.routes[0]
+    cap = row.capability
+    declaration = c.CapacityDeclaration(c.contract_hash(cap.route), cap.endpoint, cap.api_flavor,
+        row.estimated_input_units + 500)
+    policy = c.BudgetPolicy(declarations=(declaration,))
+    with pytest.raises(AssistanceError):
+        adapter.service.prepare_continuity(full, max_output_tokens=4096, budget_policy=policy)
+    selected = m.prepare_fitting(adapter.service, source, max_output_tokens=4096, budget_policy=policy)
+    assert len(selected.original.added) < len(full.added)
+    assert selected.ceiling < 4096
+    assert selected.preview.budget_assessment.capacity_complete
+    assert not calls

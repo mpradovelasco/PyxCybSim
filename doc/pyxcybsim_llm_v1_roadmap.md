@@ -16359,3 +16359,12 @@ unchanged geometry assertions. Preliminary combined core: **1,437 PASS** (`14202
 product UX2-S1/S2/D: **84 PASS** (`142143`), overlapping counts kept separate.
 R5 continues with remaining combined regressions, final native DPI evidence,
 source seal/lifecycle/import/Git checks and the single independent review.
+
+R5 independent review of `13ad2a3` identified two P1 RAG continuation/budget
+couplings and four P2 admission/cancel/recency/legacy-overlap defects. Executor
+remediation preserves immutable evidence preparations, filters generation budget
+detection, performs bounded RDX chunk/output admission, and adds regressions.
+One independent review only; final candidate security acceptance remains pending.
+Focused corrected matrix **88 PASS** (`145321`); canonical-purpose follow-up
+**45 PASS** (`145747`), both exit 0. Final integrated/native checks and successor
+source seal continue. No publication or global L6-UX2 approval is authorized.

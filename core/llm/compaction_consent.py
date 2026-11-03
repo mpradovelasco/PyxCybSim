@@ -8,9 +8,12 @@ from .compaction import CompactionError
 
 
 def scope(prepared, session_id):
-    from .continuity import Plan
+    from .continuity import QUESTION, Plan, persona
     if (type(prepared.original) is not Plan or prepared.preview.action is not c.Action.SEND
-            or prepared.preview.request.persona.persona_id != "conversation_continuity"
+            or prepared.preview.request.persona != persona(prepared.original)
+            or prepared.preview.request.question != QUESTION
+            or prepared.preview.request.intent is not c.Intent.QUESTION
+            or prepared.preview.request.project != prepared.original.project
             or prepared.generation.supplied_context != (prepared.original.supplied(),)
             or prepared.generation.memory is not None or prepared.generation.sources
             or prepared.generation.evidence is not None or prepared.generation.conversation is not None

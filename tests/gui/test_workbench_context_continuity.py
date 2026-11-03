@@ -171,6 +171,7 @@ def test_cancel_discards_late_compaction_delivery_in_another_session(qt, tmp_pat
         ui.compact_now()
         until(qt, entered.is_set)
         ui.cancel()
+        assert ui._continuity_state != "compacting"
         ui.clear_session(confirmed=True)
         current = ui.conversation
         release.set()
@@ -182,6 +183,72 @@ def test_cancel_discards_late_compaction_delivery_in_another_session(qt, tmp_pat
         assert len(calls) == 1
     finally:
         release.set()
+        panel.close()
+
+
+def test_remote_permission_rejection_does_not_stick(qt, tmp_path):
+    panel, ui, _, calls = panel_case(tmp_path, remote=True)
+    try:
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        ui.continuity_consent_dialog.reject()
+        assert ui._continuity_state != "compacting" and not calls
+    finally:
+        panel.close()
+
+
+def test_automatic_compaction_resumes_final_rag_send_without_duplicate_embeddings(qt, tmp_path, monkeypatch):
+    from core.llm import contracts as c
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    evidence = adapter.project / "selected-evidence.md"
+    evidence.write_text("Explicit synthetic evidence", encoding="utf-8")
+    prepare = adapter.prepare
+    def omitted(inputs, **kwargs):
+        p = prepare(inputs, **kwargs)
+        if p.preview.action is c.Action.SEND and inputs.continuity is None:
+            return replace(p, shared=replace(p.shared,
+                conversation_selection=replace(p.shared.conversation_selection, omitted_pairs=1)))
+        return p
+    monkeypatch.setattr(adapter, "prepare", omitted)
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(("generation", kwargs))
+            text = summary_text() if "conversation_continuity" in kwargs["system"] else "Answer to the original evidence question."
+            return LLMResponse(text, kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        ui.question.setPlainText("The original evidence question")
+        ui.rag.setChecked(True)
+        ui.sources.setPlainText(str(evidence))
+        ui.dimension.setValue(2)
+        ui.windows.setText('{"fixture":64000}')
+        for count in (1, 2, 4):
+            ui.chat_send()
+            until(qt, lambda: ui._job is None, timeout=8)
+            assert len(calls) == count, ui.status.text()
+        assert [kind for kind, _ in calls] == ["embedding", "embedding", "generation", "generation"]
+        assert ui._continuity_summary is not None
+        assert ui.conversation.turns[-2].text == "The original evidence question"
+        assert ui.conversation.turns[-1].text == "Answer to the original evidence question."
+    finally:
+        panel.close()
+
+
+def test_fully_covered_near_limit_admitted_question_continues(qt, tmp_path, monkeypatch):
+    from core.llm import continuity
+    (tmp_path / "local").mkdir()
+    panel, ui, adapter, calls = panel_case(tmp_path / "local")
+    try:
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        before = ui._continuity_summary
+        monkeypatch.setattr(continuity, "budget_status", lambda p: continuity.ContextStatus("near limit", "near limit", True))
+        ui.question.setPlainText("This already admitted question must continue")
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert ui._continuity_summary == before and len(calls) == 2
+        assert ui.conversation.turns[-2].text == "This already admitted question must continue"
+    finally:
         panel.close()
 
 

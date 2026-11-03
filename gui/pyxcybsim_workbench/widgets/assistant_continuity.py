@@ -9,6 +9,10 @@ from core.llm.contracts import Locality
 
 class ConversationalContinuity:
     def reset_continuity(self):
+        for name in ("continuity_consent_dialog", "continuity_inspector"):
+            dialog = getattr(self, name, None)
+            if dialog is not None:
+                dialog.reject()
         self._continuity_summary = None
         self._continuity_consent = ConsentOwner()
         self._continuity_recovery = continuity.Recovery()
@@ -16,6 +20,7 @@ class ConversationalContinuity:
         self._continuity_automatic = False
         self._continuity_status = "Model capacity unknown · prepare to estimate application use"
         self._continuity_state = "capacity unknown"
+        self._continuity_resume = False
 
     def create_continuity_controls(self, layout, form):
         from PySide6.QtCore import Qt
@@ -87,7 +92,7 @@ class ConversationalContinuity:
         state = self._continuity_state
         title = "Context status"
         caption = state.title()
-        if "Model capacity unknown" in self._continuity_status:
+        if state == "capacity unknown" or "Model capacity unknown" in self._continuity_status:
             caption = "Model capacity unknown"
             app = re.search(r"application input ([\d,]+)/160,000", self._continuity_status)
             if app:
@@ -112,6 +117,9 @@ class ConversationalContinuity:
     def continuity_route_changed(self, *_):
         if not hasattr(self, "_continuity_consent"):
             return
+        dialog = getattr(self, "continuity_consent_dialog", None)
+        if dialog is not None:
+            dialog.reject()
         self._continuity_consent.revoke()
         self._continuity_automatic = False
         self._continuity_state = "capacity unknown"
@@ -139,6 +147,10 @@ class ConversationalContinuity:
         self._prepare_continuity()
 
     def _prepare_continuity(self, *, resume=False, permission_only=False, recompress=False):
+        pending = getattr(self, "continuity_consent_dialog", None)
+        if pending is not None:
+            pending.raise_()
+            return
         self.refresh_session_selector()
         adapter = self.backend()
         source, previous = self.conversation, self._continuity_summary
@@ -154,8 +166,10 @@ class ConversationalContinuity:
                     "No historical content is sent while enabling session permission.", level,
                     continuity.LEVELS[level].target_characters)
             else:
-                value = continuity.plan(source, previous, level=level,
-                    target=max(500, len(previous.text) * 3 // 4) if recompress and previous is not None else None)
+                return continuity.prepare_fitting(adapter.service, source, previous, level=level,
+                    target=max(500, len(previous.text) * 3 // 4) if recompress and previous is not None else None,
+                    profile_id=profile, model_id=model, budget_policy=policy,
+                    max_output_tokens=ceiling, reasoning_effort=effort)
             return adapter.service.prepare_continuity(value, profile_id=profile, model_id=model,
                 budget_policy=policy, max_output_tokens=ceiling, reasoning_effort=effort)
         def delivered(prepared):
@@ -187,6 +201,8 @@ class ConversationalContinuity:
         dialog = QDialog(self)
         self.continuity_consent_dialog = dialog
         dialog.prepared = prepared
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.finished.connect(lambda *_: setattr(self, "continuity_consent_dialog", None))
         dialog.setWindowTitle("Enable session compaction")
         box = QVBoxLayout(dialog)
         routes = "\n".join(dict.fromkeys(f"{cap.route.model.requested} · {cap.endpoint} · {cap.api_flavor}"
@@ -204,6 +220,7 @@ class ConversationalContinuity:
         buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Enable for this session")
         box.addWidget(buttons)
         buttons.rejected.connect(dialog.reject)
+        dialog.rejected.connect(lambda: self.cancel_continuity(force=True))
         session = self.conversation.conversation_id
         owner = self._continuity_consent
         def accept():
@@ -265,6 +282,7 @@ class ConversationalContinuity:
             self.status.setText(self._continuity_status)
             if resume:
                 self._automatic_send = True
+                self._continuity_resume = True
                 self.prepare_request()
         self.start_job("continuity_generate", operation, delivered)
         self._continuity_state = "compacting"
@@ -281,6 +299,13 @@ class ConversationalContinuity:
         self.notice.setText(self._continuity_status)
         self.notice.show()
 
+    def cancel_continuity(self, *, force=False):
+        if not force and self._continuity_state != "compacting":
+            return
+        self._continuity_state = "compacted" if self._continuity_summary is not None else "capacity unknown"
+        self._continuity_status = "Compaction cancelled; no space recovered. Previous summary and originals are preserved."
+        self.refresh_continuity_controls()
+
     def maybe_compact_prepared(self, prepared):
         status = continuity.budget_status(prepared)
         self._continuity_state, self._continuity_status = status.state, status.text
@@ -294,6 +319,17 @@ class ConversationalContinuity:
             self.continuity_failed("Recent complete exchanges need priority over the old summary. Compact now or discard the summary before sending.")
             return True
         if self._automatic_send and self._continuity_automatic:
+            # Proactive headroom advice must not block an admitted request when
+            # no additional old pair is available and recent pairs already fit.
+            from core.llm.state import eligible_completed_pairs
+            covered = set() if self._continuity_summary is None else {r.turn_id for r in self._continuity_summary.coverage}
+            old = eligible_completed_pairs(self.conversation.turns)[:-2]
+            if not recent_blocked and not any(user.turn_id not in covered for _, user, _ in old):
+                if selection and selection.omitted_pairs:
+                    self.prepared = None
+                    self.continuity_failed("Recent complete exchanges need more space. Reduce the current explicit request or choose a route with more capacity.")
+                    return True
+                return False
             self.prepared = None
             self.sources_page.clear_prepared()
             self.send_button.setEnabled(False)
@@ -329,8 +365,14 @@ class ConversationalContinuity:
             QPushButton,
             QVBoxLayout,
         )
+        existing = getattr(self, "continuity_inspector", None)
+        if existing is not None:
+            existing.raise_()
+            return
         dialog = QDialog(self)
         self.continuity_inspector = dialog
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.finished.connect(lambda *_: setattr(self, "continuity_inspector", None))
         dialog.setWindowTitle("Conversation context summary · RAM only")
         box = QVBoxLayout(dialog)
         info = QLabel(self._continuity_status + "\nOptional inspection/editing. Compaction never removes Conversation/History messages. "

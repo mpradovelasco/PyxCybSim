@@ -674,12 +674,9 @@ class AssistanceService:
         from . import continuity
         if type(original) is not continuity.Plan:
             raise AssistanceError("continuity_plan_required")
-        prompt = continuity.instruction(original)
-        persona = c.Persona("conversation_continuity", continuity.VERSION, "Conversation continuity", prompt,
-            (c.Intent.QUESTION,), "Old conversation pairs only", "Unverified conversational summary",
-            c.Provenance("PyxCybSim", "core/llm/continuity.py", text_hash(prompt)))
+        persona = continuity.persona(original)
         probe = self._compaction_service()
-        request = probe.request("Update the accumulated conversation summary; no follow-up answer.",
+        request = probe.request(continuity.QUESTION,
             request_id=request_id or "compaction-" + uuid4().hex, profile_id=profile_id,
             model_id=model_id, max_output_tokens=max_output_tokens,
             budget_policy=budget_policy, reasoning_effort=reasoning_effort)

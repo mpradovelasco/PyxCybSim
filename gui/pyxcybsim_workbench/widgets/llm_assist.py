@@ -1463,7 +1463,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.output_custom_label.hide()
             self.output.hide()
             chat_layout.addLayout(request_options)
-            self.compaction_notice = QWidget()
+            self.compaction_notice = QWidget(self)
             compaction_layout = QVBoxLayout(self.compaction_notice)
             compaction_layout.setContentsMargins(0, 0, 0, 0)
             advice = QLabel("This conversation contains older messages that could be summarized to save context.")
@@ -2454,6 +2454,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             return self._bound_selection is None or str(current_artifact() or "") == self._bound_selection
 
         def invalidate(self, *_):
+            self._continuity_resume = False
             if hasattr(self, "context_status_button") and self._continuity_state in {"sufficient", "near limit", "capacity unknown"}:
                 unknown = "Model capacity unknown" in self._continuity_status
                 self._continuity_state = "capacity unknown" if unknown else "pending estimate"
@@ -2700,6 +2701,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def cancel(self):
             self.invalidate()
+            self.cancel_continuity()
             self.session.cancel_render()
             self._history_selection = ()
             self._compaction_selection = ()
@@ -3139,13 +3141,16 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             try:
                 inputs, adapter = self.inputs(), self.backend()
                 previous, outcome = self.previous, self.stage_outcome
+                continuity_update = inputs.continuity if self._continuity_resume else None
+                self._continuity_resume = False
                 self.prepared = None
                 self.sources_page.clear_prepared()
                 self.egress.setChecked(False)
                 self.egress.setEnabled(False)
                 self.preview.clear()
                 def prepare(token):
-                    value = adapter.prepare(inputs, previous=previous, outcome=outcome)
+                    value = adapter.prepare(inputs, previous=previous, outcome=outcome,
+                        **({} if continuity_update is None else {"continuity_update": continuity_update}))
                     saving = (adapter.service.state.history_policy(adapter.project)["enabled"]
                               and value.preview.request.profile.persistent_payloads)
                     return value, adapter.preview_text(value), adapter.preview_summary(value), saving, adapter.effective_context_view(inputs.memory, value)

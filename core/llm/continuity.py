@@ -14,6 +14,7 @@ from .prompts import SuppliedContext, text_hash
 from .state import Conversation, eligible_completed_pairs
 
 VERSION = "conversation-continuity-v1"
+QUESTION = "Update the accumulated conversation summary; no follow-up answer."
 MAX_LINEAGE = 8
 SECTIONS = (
     "Goals", "User facts", "Decisions", "Hypotheses and assumptions",
@@ -116,6 +117,9 @@ def ensure_current(value, conversation):
             or any(r.ordinal >= len(conversation.turns) or r.ordinal < 0
                 or r.turn_id not in eligible or _coverage(conversation.turns[r.ordinal], r.ordinal) != r for r in refs)):
         raise CompactionError("continuity_covered_turn_changed_or_deleted")
+    recent = {t.turn_id for _, u, a in eligible_completed_pairs(conversation.turns)[-2:] for t in (u, a)}
+    if recent & {ref.turn_id for ref in refs}:
+        raise CompactionError("continuity_recent_coverage_changed")
     if any((u.role, a.role) != ("user", "assistant") or u.request_id != a.request_id
         or a.ordinal != u.ordinal + 1 for u, a in zip(refs[::2], refs[1::2], strict=True)):
         raise CompactionError("continuity_covered_pair_invalid")
@@ -184,6 +188,48 @@ def instruction(value):
         f"Use at most {value.target_characters} characters, with no JSON, technical IDs, hashes or nested metadata. "
         "Return exactly these Markdown headings in order, each followed by concrete content (or 'None reported' if absent):\n"
         + "\n".join("## " + title for title in SECTIONS))
+
+
+def persona(value):
+    prompt = instruction(value)
+    return c.Persona("conversation_continuity", VERSION, "Conversation continuity", prompt,
+        (c.Intent.QUESTION,), "Old conversation pairs only", "Unverified conversational summary",
+        c.Provenance("PyxCybSim", "core/llm/continuity.py", text_hash(prompt)))
+
+
+def prepare_fitting(service, conversation, previous=None, *, level="Normal", target=None, **options):
+    """Admit whole-pair candidates through RDX, before any provider operation.
+
+    At most 16 local preparations halve the old prefix, then the output
+    reservation (floor 512). No turn/previous-summary text is truncated.
+    """
+    from .assistance import AssistanceError
+    ceiling = options.pop("max_output_tokens", None) or min(4096, LEVELS[level].target_characters)
+    limit = MAX_TEXT
+    admission = {"complete_prompt_exceeds_input_budget", "canonical_serialized_request_limit",
+        "mandatory_prompt_and_output_exceed_model_budget", "auto_output_below_floor"}
+    last = None
+    for _ in range(16):
+        value = plan(conversation, previous, level=level, input_limit=limit, target=target)
+        value = replace(value, target_characters=min(value.target_characters, max(500, ceiling * 2)))
+        try:
+            return service.prepare_continuity(value, max_output_tokens=ceiling, **options)
+        except AssistanceError as exc:
+            if str(exc).split(";", 1)[0] not in admission:
+                raise
+            last = exc
+        if len(value.added) > 2:
+            keep = max(1, len(value.added) // 4)
+            prefix = "" if previous is None else "PREVIOUS UNVERIFIED SUMMARY\n" + previous.text + "\n\n"
+            limit = len(prefix) + sum(len(_exchange(conversation.turns[u.ordinal], conversation.turns[a.ordinal]))
+                for u, a in zip(value.added[:2*keep:2], value.added[1:2*keep:2], strict=True))
+        elif ceiling > 512:
+            ceiling = max(512, ceiling // 2)
+        else:
+            break
+    if last is not None:
+        raise last
+    raise CompactionError("continuity_originals_exceed_budget")
 
 
 def validate_text(text, limit):
@@ -259,6 +305,10 @@ def budget_status(prepared):
     No tokenizer accuracy or model-window percentage is inferred from a declaration.
     """
     assessment = prepared.preview.budget_assessment
+    if (prepared.preview.action is not c.Action.SEND
+            or (assessment is not None and assessment.operation is not c.Operation.GENERATION)):
+        return ContextStatus("capacity unknown",
+            "Model capacity unknown · conversation use is assessed at the generation stage")
     selection = getattr(prepared.shared, "conversation_selection", None)
     omitted = bool(selection and selection.enabled and selection.omitted_pairs)
     if assessment is None:

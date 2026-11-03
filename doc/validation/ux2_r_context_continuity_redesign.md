@@ -148,8 +148,6 @@ adapter and fixed purpose. Ruff `ux2r_ruff_140908.log` exit 1: import ordering a
 one unused test import; focused ordering correction exit 0 in
 `ux2r_import_order_140947.log`. No scientific/runtime or environment repair.
 
-## Scope boundaries
-
 ## R4 product integration and preliminary R5 evidence
 
 Conversation now has Context status, Automatic compaction and Compact now in a
@@ -204,6 +202,89 @@ thresholds remain intact; temporary dimension probes were removed. `143411`
 and `143531` pass. Sources batch `142513` stopped after 171 PASS and one failure;
 it is not a passed combined batch. Ruff `142421` exit 1 was one new test import
 ordering issue; corrected by scoped Ruff (`143526`, exit 0).
+
+## Independent closeout review and remediation
+
+Exactly one independent technical/security review was performed, statically and
+read-only against `13ad2a3`. It identified six actionable findings:
+
+| Finding | Correction and focused evidence |
+|---|---|
+| P1: compaction breaks final RAG continuation | An explicit typed Summary update is admitted only at QUERY_EMBEDDING → SEND, with every other input unchanged, live originals/parent coverage checked, and a fresh generation Preview. Earlier evidence preparations remain immutable; no embedding is repeated. Core and actual Qt chain tests assert two embeddings, one summary and one ordinary answer to the original question. |
+| P1: embedding budget can trigger conversation compaction | Detection accepts generation/SEND assessments only; embedding input has its independent budget. Large synthetic embedding assessments never trigger a summary. |
+| P2: selected originals/output do not adapt to RDX | At most 16 local admission attempts halve a complete-pair prefix, then the output reservation to a 512-token engineering floor. They call the same shared RDX preparation, never a provider. No turn or previous summary is sliced. Targets shrink with the effective reservation; all product/provider ceilings remain authoritative. |
+| P2: cancellation leaves “compacting” | Cancellation and permission rejection restore a terminal state without replacing summary/originals. Dialogs are single-instance, disposed on close and closed at conversation/scope transitions. |
+| P2: deleting recent uncovered pairs hides current recents | Coverage intersecting the current newest two eligible pairs invalidates reuse. The user can discard/rebuild the summary; the execution guard also prevents displacement of remaining recent pairs. |
+| P2: legacy compaction can duplicate active summary | Explicit legacy references are checked against active continuous coverage, independently of ordinary History-span checks. Overlap is rejected before generation. |
+
+The reviewer found no concrete grant-extension route to attachments, Sources,
+Scientific Memory or tools. Remediation also binds the canonical compaction
+persona/instruction, fixed question, intent and project at grant issuance; each
+execution retains its independent exact immutable preparation/freshness check.
+An admitted near-limit request with all old pairs already represented is allowed
+to continue when recent pairs fit, avoiding a no-eligible-work compaction loop.
+
+The review's findings were corrected by the executor with synthetic regressions;
+no second independent review was performed. Independent security acceptance of
+the final remediated candidate remains **PENDING**, as required by the delivery
+status. This is not a waiver or a claim of real-model semantic qualification.
+
+Review-remediation focal matrix: **88 PASS**, exit 0,
+`pytest_sandbox_tests_test_llm_context_continuity.py_tests_gui_test_workbench_context_continuity.py_tests_gui_t_145321.log`.
+Canonical-purpose/continuity focal matrix: **45 PASS**, exit 0,
+`pytest_sandbox_tests_test_llm_context_continuity.py_tests_gui_test_workbench_context_continuity.py_145747.log`.
+Ruff remediation gate exit 0: `ux2r_review_ruff_150135.log`.
+
+Retain v1 combined failures at `144028`: Memory/History batch stopped after 131
+PASS because a legacy-compaction visibility test had not opened the newly
+authorized Advanced option. The Sources/UX1 batch stopped after 203 PASS because
+an older wheel test treated the Custom output maximum as a Settings scroller;
+UX2-S2 already puts it in Conversation. Tests now exercise Advanced and the actual
+Custom control location, preserving visibility, keyboard and wheel assertions.
+No production workaround was added for these stale UI assumptions. The v1 core
+and product batches passed **1,438** and **297** cases respectively; final source
+has changed for review remediation, so the successor seal and matrix supersede
+them. `144507` exit 1 was a new fixture comparing retrieval timestamps instead of
+unchanged index/query/hits; `145043` exit 1 was a missing fixture directory. Both
+are corrected test defects, retained without reclassifying their failed runs.
+
+## Author scientific/product smoke protocol
+
+1. Open Assistant without a provider operation. Confirm Context status and honest
+   unknown-capacity/application estimates; History remains opt-in. Inspect Settings
+   levels, then return to Conversation with keyboard navigation.
+2. Use a long scientific conversation with explicit goals, user facts, decisions,
+   assumptions, parameters/units, filenames, unverified Assistant results, a
+   contradiction and pending questions. Inspect originals before/after Compact now.
+3. Confirm one action compacts old complete pairs, keeps the most recent complete
+   exchanges and inserts the accumulated semantic summary into the next request
+   without duplicates. Review/edit/discard is optional; no hashes/JSON in Conversation.
+4. Compare Light/Normal/Strong on equivalent synthetic and real scientific text.
+   Judge useful specificity, preserved quantities/units, attribution, conflicting
+   values, verification status and pending work. Fake providers do not establish
+   the scientific fidelity or usefulness of the selected real model.
+5. For remote routes, decline then explicitly enable the session permission.
+   Inspect project/profile/all destinations/fallbacks, historical-content and token
+   notice. Verify repeated eligible compactions do not ask for payload consent;
+   ordinary sends still require their independent existing consent.
+6. Revoke, change profile/model/project or fallback, and confirm the old grant is
+   unusable. Cancel an active operation, switch conversations only after cancellation,
+   and confirm no late result or summary is delivered to another session.
+7. Exercise incomplete/timeout/failure with a controlled provider; the previous
+   summary, original messages and pending question survive, with a readable error
+   and technical Audit evidence. Repeating Send does not silently retry the same
+   failed frontier; Compact now is the explicit retry.
+8. Exercise a RAG request through its separately authorized index/query stages.
+   If compaction is required before final generation, the original question and
+   evidence continue without repeated embeddings or newly selected channels.
+9. Switch among sessions, close/reopen, and restart with History enabled. Original
+   saved turns reopen; summary/grant do not persist. Regenerate explicitly. Covered
+   message mutation/deletion and recency changes are additionally covered by fixtures.
+10. Check Light/Dark, docked/floating, Tab/Space/focus and the author's actual DPI.
+    Recorded synthetic native evidence covers only the documented observed DPRs;
+    broader monitor combinations and scientific usability require author smoke.
+
+## Scope boundaries
 
 UX2-E general consent, UX2-M, UX3, L7 and Book Phase 10 remain out of scope.
 No global L6-UX2 acceptance or publication.

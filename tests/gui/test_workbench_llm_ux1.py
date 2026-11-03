@@ -218,11 +218,15 @@ def test_form_wheel_and_deliberate_interaction(qt, tmp_path, control_name, reque
     ui = panel.execution
     ui.tabs.setCurrentIndex(1)
     scroll = ui.tabs.widget(1)
+    if control_name == "output":
+        # Custom maximum is an explicit Conversation control since UX2-S2.
+        ui.navigate(0)
+        ui.output_preset.setCurrentIndex(4)
     control = getattr(ui, control_name)
     is_combo = control_name != "output"
     if is_combo:
         control.addItems(["deliberate-a", "deliberate-b"])
-    if control_name != "profile":  # UX2 profile is in the compact, non-scrolling header.
+    if control_name == "persona":  # Profile and custom output use Conversation controls.
         scroll.ensureWidgetVisible(control)
     qt.processEvents()
     control.setFocus()
@@ -232,7 +236,7 @@ def test_form_wheel_and_deliberate_interaction(qt, tmp_path, control_name, reque
     qt.processEvents()
     after = control.currentIndex() if is_combo else control.value()
     assert before == after
-    if control_name != "profile":
+    if control_name == "persona":
         assert scroll.verticalScrollBar().value() > position
         scroll.ensureWidgetVisible(control)
     control.setFocus()

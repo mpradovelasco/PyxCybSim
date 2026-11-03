@@ -769,6 +769,11 @@ class WorkbenchAssistance:
             for record in inputs.compactions:
                 if record.project != (None if self.project is None else str(self.project)):
                     raise AssistanceError("history_scope_mismatch")
+                if inputs.continuity is not None and inputs.include_previous:
+                    covered = {ref.turn_id for ref in inputs.continuity.coverage}
+                    if any(ref.conversation_id == inputs.continuity.conversation_id
+                            and ref.turn_id in covered for ref in record.references):
+                        raise AssistanceError("continuity_duplicates_legacy_compaction")
                 derived.append(compaction.supplied(record, self.resolve_history_reference))
         except compaction.CompactionError as exc:
             raise AssistanceError(str(exc)) from None
@@ -1006,7 +1011,7 @@ class WorkbenchAssistance:
             len(record.turns) - len(covered) - 2 * (len(pairs) + overlaps), overlaps,
             tuple(sorted(positions, key=lambda p: (p.ordinal, p.start, p.end))), legacy_positions=bool(explicit))
 
-    def prepare(self, inputs: LlmQuestionInput, *, previous=None, outcome=None):
+    def prepare(self, inputs: LlmQuestionInput, *, previous=None, outcome=None, continuity_update=None):
         """No provider calls. Invoke off-thread for selected evidence extraction."""
         self.ensure_memory_current(inputs)
         request_id = uuid4().hex if previous is None else previous.preview.request.request_id
@@ -1020,7 +1025,15 @@ class WorkbenchAssistance:
                            family=inputs.family)
         if previous is not None:
             if inputs != previous.inputs:
-                raise AssistanceError("request_changed_prepare_again")
+                from core.llm import continuity
+                if (continuity_update is not inputs.continuity or type(continuity_update) is not continuity.Summary
+                        or previous.preview.action is not c.Action.QUERY_EMBEDDING
+                        or replace(inputs, continuity=previous.inputs.continuity) != previous.inputs):
+                    raise AssistanceError("request_changed_prepare_again")
+                continuity.ensure_current(continuity_update, inputs.conversation)
+                parent = previous.inputs.continuity
+                if parent is not None and continuity_update.coverage[:len(parent.coverage)] != parent.coverage:
+                    raise AssistanceError("continuity_parent_coverage_mismatch")
             self.ensure_current(previous)
             if outcome is None or outcome.status is not c.CompletionStatus.COMPLETED:
                 raise AssistanceError("evidence_stage_not_completed")

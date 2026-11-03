@@ -73,6 +73,9 @@ def test_native_capable_history_actions_fit_and_remain_reachable(qt, tmp_path, m
         until(qt, lambda: ui._job is None)
         qt.processEvents()
         page = ui.tabs.currentWidget()
+        assert ui.history_compact.isHidden() and ui.history_review_compaction.isHidden()
+        ui.legacy_compactions_toggle.setChecked(True)
+        qt.processEvents()
         for button in (ui.history_open, ui.history_choose, ui.history_compact, ui.history_review_compaction,
                        ui.history_rename, ui.history_delete_selected):
             assert button.visibleRegion().boundingRect().height() > 0, button.text()

@@ -128,3 +128,84 @@ def test_bad_incomplete_generic_and_missing_quantities_leave_previous_intact(tmp
         with pytest.raises(ValueError):
             m.from_generated(prepared, AssistanceOutcome(result), source)
     assert record.text == summary_text()
+
+
+def test_rdx_budget_unknown_capacity_never_invents_free_window(tmp_path):
+    adapter, _, source = fixture(tmp_path)
+    prepared = adapter.prepare(LlmQuestionInput("next", conversation=source))
+    status = m.budget_status(prepared)
+    assert "Model capacity unknown" in status.text and "%" not in status.text
+    assert "160,000" in status.text and status.remaining_units is None
+    selection = replace(prepared.shared.conversation_selection, omitted_pairs=1)
+    omitted = replace(prepared, shared=replace(prepared.shared, conversation_selection=selection))
+    assert m.budget_status(omitted).needs_compaction
+    assert not status.needs_compaction
+
+
+def test_declared_capacity_can_trigger_without_claiming_verification(tmp_path):
+    adapter, _, source = fixture(tmp_path)
+    prepared = adapter.prepare(LlmQuestionInput("next", conversation=source))
+    a = prepared.preview.budget_assessment
+    row = replace(a.routes[0], context_window=a.routes[0].estimated_input_units + a.effective_output_tokens + 500)
+    changed = replace(prepared, shared=replace(prepared.shared, preview=replace(prepared.preview,
+        budget_assessment=replace(a, routes=(row,), capacity_complete=True))))
+    status = m.budget_status(changed)
+    assert status.needs_compaction and "Model capacity unknown" in status.text
+    assert status.remaining_units is None
+
+
+def test_recovery_bound_and_duplicate_frontier(tmp_path):
+    _, _, source = fixture(tmp_path)
+    plan = m.plan(source)
+    recovery = m.Recovery().next(plan)
+    with pytest.raises(ValueError, match="recovery_exhausted"):
+        recovery.next(plan)
+    with pytest.raises(ValueError, match="recovery_exhausted"):
+        m.Recovery(steps=m.MAX_RECOVERY_STEPS).next(plan)
+
+
+@pytest.mark.parametrize("change", ["revoke", "profile", "project", "model", "fallback", "epoch", "session"])
+def test_remote_grant_is_narrow_revocable_and_not_transferable(tmp_path, change):
+    from core.llm.compaction_consent import ConsentOwner
+    adapter, _, source = fixture(tmp_path, remote=True)
+    p = adapter.service.prepare_continuity(m.plan(source))
+    owner = ConsentOwner()
+    with pytest.raises(ValueError, match="session_consent_required"):
+        owner.authorize(adapter.service, p)
+    owner.grant(p, explicit=True)
+    assert owner.authorize(adapter.service, p).remote_egress_confirmed
+    if change == "revoke":
+        owner.revoke()
+    elif change == "session":
+        owner = ConsentOwner()
+    else:
+        preview = p.preview
+        if change == "project":
+            p = replace(p, original=replace(p.original, project=None))
+        elif change == "epoch":
+            p = replace(p, generation=replace(p.generation, preview=replace(preview, authorization_epoch="changed")))
+        else:
+            profile = preview.request.profile
+            profile = (replace(profile, version="changed") if change == "profile" else
+                replace(profile, generation=replace(profile.generation, model=c.ModelIdentity("changed"))) if change == "model" else
+                replace(profile, fallback_routes=(profile.generation,)))
+            p = replace(p, generation=replace(p.generation, preview=replace(preview,
+                request=replace(preview.request, profile=profile))))
+    with pytest.raises(ValueError):
+        owner.authorize(adapter.service, p)
+
+
+def test_consent_cannot_authorize_ordinary_payload_or_other_content(tmp_path):
+    from core.llm.compaction_consent import ConsentOwner
+    from core.llm.prompts import SuppliedContext
+    adapter, calls, source = fixture(tmp_path, remote=True)
+    p = adapter.service.prepare_continuity(m.plan(source))
+    owner = ConsentOwner()
+    owner.grant(p, explicit=True)
+    for invalid in (replace(p, generation=replace(p.generation,
+        supplied_context=(*p.generation.supplied_context, SuppliedContext("attachment", "secret", "explicit", "source")))),
+        replace(p, generation=replace(p.generation, preview=replace(p.preview,
+            request=replace(p.preview.request, persona=adapter.service.request("ordinary", request_id="ordinary").persona))))):
+        with pytest.raises(ValueError, match="purpose_mismatch"):
+            owner.authorize(adapter.service, invalid)
+    assert not calls

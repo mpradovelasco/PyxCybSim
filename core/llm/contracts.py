@@ -612,6 +612,19 @@ class ExecutionAuthorization(_Value):
     remote_egress_confirmed: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class CompactionConsent(_Value):
+    """Ephemeral purpose grant; cannot authorize ordinary generation or tools."""
+    session_id: str
+    conversation_id: str
+    project: str | None
+    profile_hash: str
+    destination_hash: str
+    authorization_epoch: str
+    purpose: str = "conversation-continuity-v1"
+    content_scope: str = "eligible-pairs-and-prior-summary-only"
+
+
 def authorization_policy(
     preview: PreparedAssistance, authorization: ExecutionAuthorization | None,
 ) -> PolicyDecision:

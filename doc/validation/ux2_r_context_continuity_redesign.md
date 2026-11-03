@@ -93,6 +93,61 @@ cache_dir=notes/agent-runs/2026-11-03/ux2r-cache`: **36 PASS**, exit 0,
 `pytest_sandbox_tests_test_llm_context_continuity.py_tests_test_llm_compaction.py_tests_test_llm_supervised_com_135547.log`.
 QSettings guard unchanged. R1 complete; continue R2.
 
+## R2 / R3 execution contract
+
+RDX-2's immutable all-route assessment owns input, serialized/wire bodies,
+framing, engineering margin and reserved output. Recovery triggers on admitted
+old-pair omissions or remaining operational headroom below 10% (at least 1,024
+budget units); the application also triggers at 90% of its input/serialized cap.
+The trigger does not replace capacity with a message/character threshold.
+Unknown/declared-only capacity displays **Model capacity unknown**, application
+usage and reserved output, with no free-model-window percentage. Verified
+capacity requires applicable supported route evidence for every destination.
+
+One recovery campaign permits at most four distinct generation frontiers before
+the original question resumes or a visible error preserves it. Failed snapshots
+do not automatically retry; Compact now is an explicit retry. Preparation and
+detection run at request preparation/Send boundaries, outside paint/resize/type
+callbacks. No provider is queried when opening Assistant. Manual and automatic
+paths use the same Plan, prepare_continuity, execute_continuity, structural
+admission and Summary state. Ordinary-message consent remains separate.
+
+CompactionConsent is typed, ephemeral and held by a lock-protected owner with a
+unique active-session identity. It binds conversation/project, effective profile,
+all endpoints/flavors/fallbacks and authorization epoch to one fixed purpose and
+content scope. Only original eligible pairs plus the previous summary may enter.
+No attachment/Source/Memory/RAG/custom prompt/target channel is admitted. A grant
+creates a fresh exact typed ExecutionAuthorization per immutable preparation;
+it never bypasses shared policies, resource bounds or L1 freshness/cancellation.
+Remote revocation is rechecked at shared execution checkpoints. Profile/model,
+project, route/fallback or effective stored policy changes expire the grant.
+The effective profile hash excludes only the per-payload execution-settings
+binding; that binding is independently checked by each exact preparation. This
+avoids reconsenting merely because a subsequent summary has different input.
+Local routes use current operation permissions without remote consent.
+
+R2 core budget/plan regression command: `tools/agent/run_tests.py --scope sandbox
+--paths tests/test_llm_context_continuity.py tests/test_llm_message_budget.py
+tests/test_llm_context_plan.py --timeout 180 --maxfail 1 -- -o
+cache_dir=notes/agent-runs/2026-11-03/ux2r-cache`: **211 PASS**, exit 0,
+`pytest_sandbox_tests_test_llm_context_continuity.py_tests_test_llm_message_budget.py_tests_test_llm_context_pl_135749.log`.
+
+R2/R3 integrated preliminary command: `tools/agent/run_tests.py --scope sandbox
+--paths tests/test_llm_context_continuity.py tests/gui/test_workbench_context_continuity.py
+tests/gui/test_workbench_llm_sessions.py --timeout 180 --maxfail 1 -- -o
+cache_dir=notes/agent-runs/2026-11-03/ux2r-cache`: **33 PASS**, exit 0,
+`pytest_sandbox_tests_test_llm_context_continuity.py_tests_gui_test_workbench_context_continuity.py_tests_gui_t_140809.log`.
+R2/R3 core complete; product wiring/native validation continues R4/R5.
+
+Retained integration failures: `140426`, isolated `140526`/`140607`/`140643`
+(exit 1) identified consent's accidental dependence on the payload-dependent
+execution-settings hash; scope fixed without weakening exact authorization.
+`140735` exit 1: automatic-trigger fixture patched a different Workbench adapter
+and matched an obsolete prompt string; fixture now observes the actual widget
+adapter and fixed purpose. Ruff `ux2r_ruff_140908.log` exit 1: import ordering and
+one unused test import; focused ordering correction exit 0 in
+`ux2r_import_order_140947.log`. No scientific/runtime or environment repair.
+
 ## Scope boundaries
 
 UX2-E general consent, UX2-M, UX3, L7 and Book Phase 10 remain out of scope.

@@ -16344,3 +16344,10 @@ runtime or declarative source changes. History remains default-off, summary and
 consent RAM-only. No global L6-UX2 approval. UX2-E general, UX2-M, UX3, L7 and Book
 Phase 10 remain excluded. **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED /
 NOT WAIVED.**
+
+UX2-R incremental receipt: R2 budget/status/recovery and R3 typed revocable scoped
+consent are implemented. RDX-2/context-plan regression **211 PASS**, exit 0
+(`135749`); preliminary product flow/session isolation **33 PASS**, exit 0
+(`140809`). R4 product/native validation and R5 integrated closeout continue
+automatically under the campaign authority. The validation report retains failed
+probes and their defect classifications. Publication remains unauthorized.

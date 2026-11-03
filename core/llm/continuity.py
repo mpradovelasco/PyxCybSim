@@ -225,3 +225,65 @@ def edit(value, text):
     validate_text(text, LEVELS[value.level].target_characters)
     return replace(value, text=text, evidence=replace(value.evidence,
         edited_text=None if text == value.evidence.original_text else text))
+
+
+@dataclass(frozen=True, slots=True)
+class ContextStatus:
+    state: str
+    text: str
+    needs_compaction: bool = False
+    occupied_units: int | None = None
+    remaining_units: int | None = None
+
+
+def budget_status(prepared):
+    """RDX-2 already includes all-route framing/margin and reserved output.
+
+    10% operational headroom (at least 1,024 budget units) avoids waiting for
+    hard admission failure. Application limits also apply when capacity is unknown.
+    No tokenizer accuracy or model-window percentage is inferred from a declaration.
+    """
+    assessment = prepared.preview.budget_assessment
+    selection = getattr(prepared.shared, "conversation_selection", None)
+    omitted = bool(selection and selection.enabled and selection.omitted_pairs)
+    if assessment is None:
+        return ContextStatus("capacity unknown", "Model capacity unknown · prepare to estimate application use", omitted)
+    from .context import SERIALIZED_REQUEST_LIMIT
+    app_ratio = max(assessment.input_characters / 160_000,
+        assessment.serialized_request_bytes / SERIALIZED_REQUEST_LIMIT)
+    known = tuple(row for row in assessment.routes if row.context_window is not None)
+    near = app_ratio >= .90 or any(
+        row.context_window - row.estimated_input_units - assessment.effective_output_tokens
+        <= max(1024, row.context_window // 10) for row in known)
+    verified = bool(assessment.routes) and all(row.context_window is not None
+        and row.capability.qualification is c.Support.SUPPORTED
+        and row.capability.evidence is not None and row.capability.evidence.context_window is not None
+        for row in assessment.routes)
+    state = "near limit" if near or omitted else "sufficient"
+    if not verified:
+        return ContextStatus(state if near or omitted else "capacity unknown",
+            f"Model capacity unknown · estimated application input {assessment.input_characters:,}/160,000 chars · "
+            f"output reserved {assessment.effective_output_tokens:,} tokens" + (" · older exchanges need space" if omitted else ""),
+            near or omitted)
+    row = min(assessment.routes, key=lambda r:
+        r.context_window - r.estimated_input_units - assessment.effective_output_tokens)
+    occupied = row.estimated_input_units + assessment.effective_output_tokens
+    remaining = max(0, row.context_window - occupied)
+    return ContextStatus(state,
+        f"{state.title()} · estimated {occupied:,}/{row.context_window:,} units · {remaining:,} remaining "
+        f"(includes output, framing and margin)", near or omitted, occupied, remaining)
+
+
+MAX_RECOVERY_STEPS = 4
+
+
+@dataclass(frozen=True, slots=True)
+class Recovery:
+    """Per-question bounded campaign; failed frontiers require a manual retry."""
+    attempted: tuple[str, ...] = ()
+    steps: int = 0
+
+    def next(self, value):
+        if self.steps >= MAX_RECOVERY_STEPS or value.identity in self.attempted:
+            raise CompactionError("continuity_recovery_exhausted")
+        return Recovery((*self.attempted, value.identity), self.steps + 1)

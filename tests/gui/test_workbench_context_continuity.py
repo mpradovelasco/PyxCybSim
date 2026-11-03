@@ -107,8 +107,115 @@ def test_context_help_describes_continuity_and_scoped_permission():
         assert expected in context
 
 
-def panel_case(tmp_path, *, remote=False):
-    adapter, calls, source = fixture(tmp_path, remote=remote)
+@pytest.mark.parametrize("delivery", ["observer", "queued"])
+@pytest.mark.parametrize("destination", ["reopen", "reopen_inactive", "switch"])
+def test_dispatch_notification_keeps_ram_owner(qt, tmp_path, monkeypatch, delivery, destination):
+    import threading
+
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from core.llm import contracts as c
+    from core.llm.client import CancellationToken
+    from tests.gui.test_workbench_llm_secondary_views import saving
+
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=True, persistent=True)
+    source, owner = ui.conversation, ui._continuity_consent
+    state = saving(adapter)
+    state.save_conversation(source, profile_id="fixture")
+    paused, release_observer = threading.Event(), threading.Event()
+    invoked, release_provider, returned = threading.Event(), threading.Event(), threading.Event()
+    notifications = []
+    record_dispatch = ui.record_continuity_dispatch
+    def record(event):
+        notifications.append(event)
+        record_dispatch(event)
+    monkeypatch.setattr(ui, "record_continuity_dispatch", record)
+    execute = adapter.service.execute_continuity
+    preparations = []
+    def controlled(prepared, authorization, **kwargs):
+        preparations.append(prepared)
+        dispatch = kwargs["on_dispatch"]
+        def observe(route):
+            assert c.authorization_policy(prepared.preview, authorization).allowed
+            owner.check(prepared)
+            if delivery == "observer":
+                paused.set()
+                assert release_observer.wait(5)
+            dispatch(route)  # Real Qt bridge, explicitly queued even on the UI thread.
+        return execute(prepared, authorization, **{**kwargs, "on_dispatch": observe})
+    monkeypatch.setattr(adapter.service, "execute_continuity", controlled)
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append("dispatch")
+            invoked.set()
+            assert release_provider.wait(5)
+            returned.set()
+            return LLMResponse(summary_text(), kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    title = "Conversation compaction provider dispatch"
+    try:
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        # Do not process Qt events: the observer is paused or its real notification
+        # is already queued, and no receipt has yet been delivered.
+        assert (paused if delivery == "observer" else invoked).wait(5)
+        assert not notifications
+        ui.cancel()
+        if destination.startswith("reopen"):
+            assert ui.close_session(confirmed=True)
+            assert source.conversation_id not in ui._sessions
+            ui._history_records = state.list_conversations(adapter.project, summaries=True)[0]
+            ui.history_list.clear()
+            ui.history_list.addItems([record.title for record in ui._history_records])
+            ui.history_list.setCurrentRow(0)
+            # Complete the real History read/delivery synchronously so replacement
+            # precedes processing of the already queued Qt dispatch notification.
+            def read_now(operation, delivered, *, history=False):
+                assert history
+                delivered(operation(CancellationToken()))
+            monkeypatch.setattr(ui, "run_local", read_now)
+            ui.open_conversation()
+            assert ui.conversation == source
+            assert ui._continuity_consent.session_id != owner.session_id
+            assert not ui._continuity_automatic and ui._continuity_summary is None
+            with pytest.raises(ValueError, match="compaction_session_consent_required"):
+                ui._continuity_consent.check(preparations[0])
+            if destination == "reopen_inactive":
+                assert ui.clear_session(confirmed=True)
+        else:
+            assert ui.clear_session(confirmed=True)
+            assert ui._sessions[source.conversation_id]["private"]["_continuity_consent"] is owner
+        assert not notifications  # Closing/reopening/switching did not drain Qt.
+        release_observer.set()
+        assert invoked.wait(5)
+        release_provider.set()
+        assert returned.wait(5)
+        until(qt, lambda: len(notifications) == 1)
+        assert calls == ["dispatch"]
+        assert ui._job is None and ui._continuity_state != "compacting"
+        assert ui._continuity_summary is None
+        assert state.read_conversation(adapter.project, source.conversation_id) == source
+        assert not any(name == title for name, _, _ in ui._audit_records)
+        snapshot = ui._sessions.get(source.conversation_id)
+        if destination == "switch":
+            assert sum(name == title for name, _, _ in snapshot["audit"]) == 1
+            ui.switch_session(ui.session_selector.findData(source.conversation_id))
+            assert ui._continuity_consent is owner and ui.conversation == source
+            assert sum(name == title for name, _, _ in ui._audit_records) == 1
+        elif snapshot:
+            assert snapshot["private"]["conversation"] == source
+            assert snapshot["private"]["_continuity_summary"] is None
+            assert not any(name == title for name, _, _ in snapshot["audit"])
+        assert "5 mg" not in str(notifications)
+    finally:
+        release_observer.set()
+        release_provider.set()
+        panel.close()
+
+
+def panel_case(tmp_path, *, remote=False, persistent=False):
+    adapter, calls, source = fixture(tmp_path, remote=remote, persistent=persistent)
     panel = widget(adapter)
     ui = panel.execution
     ui.conversation = source

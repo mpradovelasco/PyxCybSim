@@ -252,10 +252,10 @@ class ConversationalContinuity:
             from .llm_execution_worker import create_dispatch_bridge
             self._continuity_dispatch_bridge = create_dispatch_bridge(self, self.record_continuity_dispatch)
         emit = self._continuity_dispatch_bridge.notice.emit
-        identity = (prepared.original.conversation_id, prepared.original.project,
+        identity = (owner.session_id, prepared.original.conversation_id, prepared.original.project,
             prepared.preview.request.request_id)
-        self._continuity_operation_id = identity[2]
-        self.add_card("Conversation compaction authorized", (("Operation", identity[2]),
+        self._continuity_operation_id = identity[3]
+        self.add_card("Conversation compaction authorized", (("Operation", identity[3]),
             ("Lifecycle", "Authorized; no provider dispatch evidenced yet; result not accepted.")))
         def dispatched(route):
             from core.llm.contracts import contract_hash
@@ -308,18 +308,22 @@ class ConversationalContinuity:
         self.status.setText(self._continuity_status)
 
     def record_continuity_dispatch(self, event):
-        """Use the existing bounded session Audit, never the cancellable result queue."""
-        conversation_id, project, request_id, route_hash, locality = event
+        """Route to the originating RAM owner; discard notifications for disposed owners."""
+        session_id, conversation_id, project, request_id, route_hash, locality = event
         title = "Conversation compaction provider dispatch"
         sections = (("Operation", request_id), ("Route", route_hash + "; " + locality),
             ("Lifecycle", "Provider invocation dispatched; at dispatch, result not accepted / final outcome unknown. "
              "Cancellation or revocation can discard the result. Network receipt is not independently confirmed."))
-        if (self.conversation.conversation_id, self.conversation.project) == (conversation_id, project):
+        if (self._continuity_consent.session_id == session_id
+                and (self.conversation.conversation_id, self.conversation.project) == (conversation_id, project)):
             self.add_card(title, sections)
         else:
             snapshot = self._sessions.get(conversation_id)
-            if snapshot and snapshot["private"]["conversation"].project == project:
+            if (snapshot and snapshot["private"]["conversation"].project == project
+                    and snapshot["private"]["_continuity_consent"].session_id == session_id):
                 snapshot["audit"] = (*snapshot["audit"], (title, sections, None))[-60:]
+        # Logical identity can recur after History reopening. No matching live
+        # owner means its RAM-only Audit was disposed; never redirect to a successor.
 
     def continuity_failed(self, message):
         self._continuity_failed = (*self._continuity_failed[-7:], self.conversation.revision)

@@ -507,3 +507,119 @@ switching. Real-model scientific smoke remains pending; these tests do not
 qualify any real provider. No UX2-R author approval, publication or global L6-UX2
 acceptance is asserted. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED /
 NOT WAIVED**; operational compaction Audit does not close C3.
+
+## Second-review residual P2 — RAM Audit owner isolation (2026-11-03)
+
+Starting identity: `codex/l6-ux2-r-context-continuity` at exactly
+`537bf7c7927186fde86a8f790e8234ba9e68b608`, clean index/worktree. Both main and
+origin/main remain `5d24bad6702d5e117bb9988d2423286762f9696b`; Git ancestry from
+that baseline and the expected candidate was verified before edits. This is a
+single local remediation of the second independent review's residual P2. The
+earlier three findings remain closed; previous review/evidence is preserved.
+
+Confirmed root cause: `record_continuity_dispatch()` matched only logical
+conversation/project identity. After closing S1, History can reopen identical
+original turns and logical identity under a new RAM owner S2. A delayed observer
+or previously queued Qt notification could then write S1's receipt into S2's
+active Audit, or into S2's snapshot after another switch. No unauthorized
+transmission or late-summary acceptance was demonstrated by this finding.
+
+The existing `ConsentOwner.session_id` is the appropriate session-instance token:
+it is generated once at owner construction, unchanged by grant/revocation, retained
+in `assistant_sessions.PRIVATE_FIELDS` across switches, and replaced by
+`reset_continuity()` on session reset/History reopening. No new token or ownership
+registry is necessary. The dispatch closure now captures its string value when
+execution is authorized, alongside conversation ID, project and operation request
+ID. The notification retains its existing route hash/locality metadata. The
+receiver checks the captured owner token as well as logical identity, for both
+the selected owner and a retained snapshot. Ownership is never inferred solely
+from the selected conversation at delivery time. The token remains internal;
+receipt labels/content and provider execution/authorization boundaries are unchanged.
+
+Explicit orphan policy: when the originating owner is no longer represented by
+the active session or an existing session snapshot, the notification is
+intentionally discarded. A worker retaining a Python reference to an old consent
+owner does not keep its disposed Audit alive. Reopening the same logical
+conversation never redirects that orphan to its successor. A live unselected S1
+still receives its receipt in its own snapshot, and it remains visible when S1
+is selected again. This follows the existing bounded, RAM-only Audit lifecycle;
+it does not promise preservation after Close, process exit, or normal retention
+eviction, and adds no disk storage or orphan-event ledger. Adapter invocation
+evidence still does not establish confirmed network delivery.
+
+Editable source set: only
+`gui/pyxcybsim_workbench/widgets/assistant_continuity.py`,
+`tests/gui/test_workbench_context_continuity.py` and this additive report.
+Inspected authority includes `.github/copilot-instructions.md`, operational guide,
+this report, `assistant_sessions.py`, `llm_assist.py` (reset, Audit, local worker,
+History Open), `llm_execution_worker.py`, the History viewmodel,
+`core/llm/compaction_consent.py`, shared-client dispatch and continuity/History/
+session regressions. Core client, adapters, authorization machinery, session
+storage, History restoration and user-facing cancellation behavior are unchanged.
+
+Regression `test_dispatch_notification_keeps_ram_owner` has six deterministic
+cases: delayed observer versus actual queued Qt notification, each combined with
+History reopening as the selected session, reopening then becoming unselected,
+and an ordinary switch that retains S1. Threading events control the boundary;
+no new timing sleeps establish the ordering. In the queued cases, the real
+notification is emitted before the provider signals entry, and the UI does not
+process events until replacement is complete. The real History read and its
+normal Open delivery run synchronously in the test to force that event ordering.
+Assertions verify valid typed/scoped authorization before dispatch, exactly one
+provider call, real saved originals restored unchanged, no inherited summary or
+consent, no late summary application, no receipt in S2, and receipt retention only
+in a still-live S1. All previous cancellation, pre-dispatch protection, draft,
+revocation and metadata-only receipt tests remain in the focal suite.
+
+Validation commands executed from the repository root (all in `om_env`):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_owner_env --hard-timeout 120 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_owner_import --hard-timeout 120 -- python -c "from pathlib import Path; import sys, core; print(sys.executable); print(core.__file__); assert Path(core.__file__).resolve().is_relative_to(Path.cwd().resolve())"
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py --timeout 120 --maxfail 4 -- -k dispatch_notification_keeps_ram_owner -o cache_dir=notes/agent-runs/2026-11-03/ux2r-owner-cache
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py --timeout 120 --maxfail 1 -- -k dispatch_notification_keeps_ram_owner -o cache_dir=notes/agent-runs/2026-11-03/ux2r-owner-cache
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_owner_ruff --hard-timeout 120 -- python -m ruff check gui/pyxcybsim_workbench/widgets/assistant_continuity.py tests/gui/test_workbench_context_continuity.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_context_continuity.py tests/gui/test_workbench_context_continuity.py tests/test_llm_client.py --timeout 180 --maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-03/ux2r-owner-cache
+```
+
+Logs below are relative to `notes/agent-runs/2026-11-03/`:
+
+| Command | Exit | Evidence |
+|---|---:|---|
+| Environment | 0 | `ux2r_owner_env_204331.log` |
+| Import provenance | 0 | `ux2r_owner_import_204343.log`; current checkout / `Working/Python/om_env` |
+| Pre-fix reproduction, maxfail 4 | 1 (expected) | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_204513.log`: four failed assertions show false receipts in selected and unselected replacement owners; stopped at four failures, not an environment failure |
+| Fixed targeted cases, maxfail 1 | 0 | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_204538.log`: 6 PASS, 17 deselected |
+| Changed-file Ruff | 0 | `ux2r_owner_ruff_204539.log`: no diagnostics, hence no new changed-file diagnostics relative to the known baseline |
+| Combined focal suite | 0 | `pytest_sandbox_tests_test_llm_context_continuity.py_tests_gui_test_workbench_context_continuity.py_tests_test__204555.log`: 127 PASS (prior 121 plus six cases) |
+
+Every pytest invocation reports QSettings/HKCU guard UNCHANGED, including the
+intentional pre-fix reproduction. No full 2,172-test matrix was rerun. The prior
+eight shared-client Ruff diagnostics are unaffected: `git diff --quiet` against
+the starting candidate confirms that client, assistance, consent, session mixin,
+worker, coordinator and help are unchanged. No lint suppression or unrelated
+cleanup was introduced. Additional documentary/whitespace closure receipts follow.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_owner_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_owner_diff --hard-timeout 120 -- git diff --check
+```
+
+Both exit 0: `ux2r_owner_lifecycle_204728.log` and
+`ux2r_owner_diff_204728.log`. Repository identity checks (`git status --short`,
+`git diff --cached --stat`, `git branch --show-current`, `git rev-parse HEAD main
+origin/main`, `git merge-base --is-ancestor <candidate|base> HEAD`) returned exit 0
+with clean starting state and the identities above. Static source reads and final
+diff inspection use Git/PowerShell only; their output is in the task trace, not
+separate validation logs. Before commit, `git diff --check` is repeated and the
+three-file staged diff is checked; the final commit/status/ref receipt belongs
+to the task closeout, without rewriting this report's historical evidence.
+
+The residual P2 is addressed with focal fake-first evidence. No real provider,
+scientific runtime, new dependency or general consent change is involved. A
+focused independent recheck of owner isolation remains possible before
+publication; this remediation does not grant publication, author acceptance or
+real-model scientific qualification. Audit remains bounded/RAM-only and disposed
+owner notifications are intentionally lost rather than misattributed. Real-model
+scientific smoke remains pending. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN /
+UNIMPLEMENTED / NOT WAIVED.** No operational Audit receipt closes C3.

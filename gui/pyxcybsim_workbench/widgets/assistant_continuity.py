@@ -21,6 +21,7 @@ class ConversationalContinuity:
         self._continuity_status = "Model capacity unknown · prepare to estimate application use"
         self._continuity_state = "capacity unknown"
         self._continuity_resume = False
+        self._continuity_operation_id = None
 
     def create_continuity_controls(self, layout, form):
         from PySide6.QtCore import Qt
@@ -152,6 +153,7 @@ class ConversationalContinuity:
             pending.raise_()
             return
         self.refresh_session_selector()
+        self._continuity_operation_id = None
         adapter = self.backend()
         source, previous = self.conversation, self._continuity_summary
         level = self.compaction_level.currentText()
@@ -246,11 +248,24 @@ class ConversationalContinuity:
             self.continuity_failed("Compaction authorization expired or recovery limit reached. Your question is preserved.")
             return
         remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
+        if not hasattr(self, "_continuity_dispatch_bridge"):
+            from .llm_execution_worker import create_dispatch_bridge
+            self._continuity_dispatch_bridge = create_dispatch_bridge(self, self.record_continuity_dispatch)
+        emit = self._continuity_dispatch_bridge.notice.emit
+        identity = (prepared.original.conversation_id, prepared.original.project,
+            prepared.preview.request.request_id)
+        self._continuity_operation_id = identity[2]
+        self.add_card("Conversation compaction authorized", (("Operation", identity[2]),
+            ("Lifecycle", "Authorized; no provider dispatch evidenced yet; result not accepted.")))
+        def dispatched(route):
+            from core.llm.contracts import contract_hash
+            emit((*identity, contract_hash(route), route.runtime.locality.value))
         def resolve(value):
             return adapter.history_owner.resolve(value.project, value.conversation_id)
         def operation(token):
             outcome = adapter.service.execute_continuity(prepared, authorization, resolve=resolve,
-                cancellation=token, consent_check=(lambda: owner.check(prepared)) if remote else None)
+                cancellation=token, consent_check=(lambda: owner.check(prepared)) if remote else None,
+                on_dispatch=dispatched)
             current = resolve(prepared.original)
             try:
                 record = continuity.from_generated(prepared, outcome, current)
@@ -258,6 +273,7 @@ class ConversationalContinuity:
             except ValueError as exc:
                 return outcome, None, str(exc)
         def delivered(value):
+            self._continuity_operation_id = None
             outcome, record, diagnostic = value
             from ..services.llm_assist_service import format_assistance_outcome
             self.add_card("Conversation compaction generation", (
@@ -274,6 +290,7 @@ class ConversationalContinuity:
             new = len(record.text.encode("utf-8"))
             self._continuity_status = f"Compacted · estimated context saving {max(0, old-new):,} input units · originals preserved"
             self.add_card("Conversation compaction completed", (("Context saving", self._continuity_status),
+                ("Operation / lifecycle", prepared.preview.request.request_id + "; result accepted/applied"),
                 ("Semantic input estimate", f"UTF-8 bytes: {old:,} → {new:,}; framing and future output are separately assessed by RDX-2"),
                 ("Technical provenance / generation", str(asdict(record))),
                 ("Received generation status", outcome.result.status.value)))
@@ -290,6 +307,20 @@ class ConversationalContinuity:
         self.refresh_continuity_controls()
         self.status.setText(self._continuity_status)
 
+    def record_continuity_dispatch(self, event):
+        """Use the existing bounded session Audit, never the cancellable result queue."""
+        conversation_id, project, request_id, route_hash, locality = event
+        title = "Conversation compaction provider dispatch"
+        sections = (("Operation", request_id), ("Route", route_hash + "; " + locality),
+            ("Lifecycle", "Provider invocation dispatched; at dispatch, result not accepted / final outcome unknown. "
+             "Cancellation or revocation can discard the result. Network receipt is not independently confirmed."))
+        if (self.conversation.conversation_id, self.conversation.project) == (conversation_id, project):
+            self.add_card(title, sections)
+        else:
+            snapshot = self._sessions.get(conversation_id)
+            if snapshot and snapshot["private"]["conversation"].project == project:
+                snapshot["audit"] = (*snapshot["audit"], (title, sections, None))[-60:]
+
     def continuity_failed(self, message):
         self._continuity_failed = (*self._continuity_failed[-7:], self.conversation.revision)
         self._continuity_state = "error"
@@ -302,6 +333,12 @@ class ConversationalContinuity:
     def cancel_continuity(self, *, force=False):
         if not force and self._continuity_state != "compacting":
             return
+        request_id = self._continuity_operation_id
+        if request_id is not None:
+            self.add_card("Conversation compaction cancelled", (("Operation", request_id),
+                ("Lifecycle", "Cancelled/invalidated; result not accepted/applied. "
+                 "Provider dispatch is evidenced only by a separate dispatch receipt.")))
+            self._continuity_operation_id = None
         self._continuity_state = "compacted" if self._continuity_summary is not None else "capacity unknown"
         self._continuity_status = "Compaction cancelled; no space recovered. Previous summary and originals are preserved."
         self.refresh_continuity_controls()

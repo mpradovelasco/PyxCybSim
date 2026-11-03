@@ -95,7 +95,7 @@ The summary distinguishes selected Sources and local reads, attachments/pasted t
 
 Prepare to quantify admitted context, omitted elements and reasons, complete input estimate and effective output allowance. Local read cap, selected text budget, input budget, output reservation and model window are different quantities. Declared capacity is not verified real-model capacity. Unknown capacity means no occupancy percentage or invented remaining tokens. Budget details and Exact Preview retain exact measures.
 
-When context is large, older pairs are omitted, or selection is blocked, review explicit selections or create a manual compaction from chosen History spans. Compaction is optional, local, RAM-only and lost on closing its session; it is never automatic. Scientific Memory requires its own approval before reuse, and separate Send consent.
+Use Compact now to compact older exchanges without selecting technical spans, or enable Automatic compaction for context-budget recovery. Both use the same continuity mechanism; originals remain available and accepted summaries become operational context automatically. Summaries remain in RAM and disappear when the session closes. Remote automatic compaction requires the scoped session/conversation permission for its project, profile and destinations. That permission does not authorize ordinary questions, files, Sources, RAG, Scientific Memory, attachments or unrelated remote operations. Scientific Memory retains its own approval and Send consent.
 
 Next: inspect exact content in Review / Audit, authorize only the current stage, or return to Conversation with Alt+Left. No request is sent by opening this page.
 

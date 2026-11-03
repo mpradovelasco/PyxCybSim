@@ -385,3 +385,125 @@ UX2-E general consent, UX2-M, UX3, L7 and Book Phase 10 remain out of scope.
 No global L6-UX2 acceptance or publication.
 **C3 / RDX3-RESULT-PROVENANCE-01: OPEN / UNIMPLEMENTED / NOT WAIVED.**
 **STOP after this local campaign closeout.**
+
+## Focal independent-review remediation — 2026-11-03
+
+The independent UX2-R review of `c01dd9ca23b5191c1cd4919661081212e33122a3`
+returned **PASS WITH MINOR FINDINGS**, with no demonstrated blocker. This
+addendum preserves the preceding campaign evidence. Starting branch:
+`codex/l6-ux2-r-context-continuity`; starting HEAD exactly the reviewed candidate.
+Index/worktree were clean. Local main, origin/main and live GitHub main were
+verified at `5d24bad6702d5e117bb9988d2423286762f9696b`. This is a local, focal
+remediation, without publication or author acceptance.
+
+Three findings and their fixes:
+
+1. **P2 — dispatched compaction absent from Audit after cancellation.** The
+   preparation/execution receipt depended on result delivery, which deliberately
+   drops cancelled results. A metadata-only observer now runs immediately before
+   the shared client's actual provider-adapter invocation, after its existing
+   authorization, freshness, cancellation and parameter checks. No subsequent
+   cancellation gate intervenes between notification and invocation. A queued Qt
+   bridge delivers that evidence to the existing bounded session Audit independently
+   of the cancellable result queue. It carries operation identity, route hash and
+   locality only, without historical text, files, Sources, RAG or credentials.
+   Authorization alone records no dispatch. Cancellation before adapter invocation
+   produces no dispatch receipt. Dispatch records explicitly state that no result
+   has yet been accepted and the final outcome is unknown; this is adapter
+   invocation evidence, **not independent proof of network delivery**. Cancellation
+   records result non-acceptance; a separate completion receipt records accepted/
+   applied summaries only. Late cancelled results remain discarded. Receipts follow
+   their conversation into its existing session snapshot, rather than the newly
+   selected conversation. Existing Audit retention (60 cards), RAM lifetime and
+   explicit conversation deletion remain unchanged.
+2. **P2 — draft editing leaves `compacting` with no job.** Draft invalidation
+   already shut down the worker but omitted the continuity terminal transition.
+   `invalidate()` now reuses `cancel_continuity()`: the terminal state is
+   `compacted` when an earlier summary exists, otherwise `capacity unknown`.
+   Controls refresh, the edited draft remains untouched, and late results cannot
+   install a summary. No new state or original-turn persistence behavior is added.
+3. **P3 — obsolete Context help.** The Context paragraph now documents Compact
+   now, automatic budget recovery, their common continuity mechanism, preserved
+   originals and automatic use of accepted summaries. Remote automatic compaction
+   requires scoped session/conversation permission. Ordinary questions, files,
+   Sources, RAG, Scientific Memory, attachments and unrelated operations remain
+   outside that permission.
+
+Changed implementation: `core/llm/{client,assistance}.py` forwards the optional
+dispatch observer through the existing shared execution path;
+`widgets/llm_execution_worker.py` provides the queued metadata bridge;
+`widgets/assistant_continuity.py` records lifecycle evidence through existing
+Audit cards; `widgets/llm_assist.py` reuses cancellation on invalidation. Other
+changes are the bundled help, focused GUI continuity regressions and this
+addendum. Inspected authorities also include the current core continuity,
+authorization and client tests, session ownership and cancellation coordinator.
+No independent review finding required changes to scientific code, provider
+qualification, dependencies, general consent, Sources/RAG/Memory or durable
+History.
+
+Focused regressions use a deterministic blocked fake provider. They verify valid
+typed/scoped authorization at dispatch; exactly one invocation; revocation and
+draft-edit cancellation; ignored late results; intact originals/draft; terminal
+state and controls; retained metadata-only dispatch evidence without false
+acceptance; and no false receipt when cancelled during provider construction
+before invocation. Existing session-switch cancellation coverage now checks Audit
+ownership too. A small resource assertion verifies the corrected Context help.
+The unchanged core continuity/client suites exercise the shared contracts.
+
+Validation uses `om_env` and canonical wrappers. Logs below are under
+`notes/agent-runs/2026-11-03/`. Exact commands (repository root):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_minor_env --hard-timeout 120 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_minor_import --hard-timeout 120 -- python -c "from pathlib import Path; import sys, core; print(sys.executable); print(core.__file__); assert Path(core.__file__).resolve().is_relative_to(Path.cwd().resolve())"
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_context_continuity.py tests/gui/test_workbench_context_continuity.py tests/test_llm_client.py --timeout 180 --maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-03/ux2r-minor-cache
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_minor_ruff_clean --hard-timeout 120 -- python -m ruff check core/llm/assistance.py gui/pyxcybsim_workbench/widgets/assistant_continuity.py gui/pyxcybsim_workbench/widgets/llm_assist.py gui/pyxcybsim_workbench/widgets/llm_execution_worker.py tests/gui/test_workbench_context_continuity.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_minor_lint_compare --hard-timeout 120 -- python notes/agent-runs/2026-11-03/ux2r_minor_lint_compare.py
+```
+
+- Environment: exit 0, `ux2r_minor_env_174027.log`; import provenance: exit 0,
+  `ux2r_minor_import_174129.log`, interpreter in `Working/Python/om_env`, core
+  imported from this checkout.
+- Focused suite: 121 PASS / exit 0 in the initial run
+  (`pytest_sandbox_tests_test_llm_context_continuity.py_tests_gui_test_workbench_context_continuity.py_tests_test__174238.log`)
+  and after adding session Audit ownership checks (`..._174445.log`). No complete
+  2,172-test campaign matrix was rerun. Final saved-file verification follows below.
+- Ruff on the five other changed Python files: exit 0,
+  `ux2r_minor_ruff_clean_174813.log`. Full-file Ruff including the legacy shared
+  client initially returned exit 1 (`ux2r_minor_ruff_174320.log`; exploratory
+  import-only adjustment/recheck `ux2r_minor_client_imports_174439.log` /
+  `ux2r_minor_ruff_final_174458.log`). That unrelated import adjustment was reverted.
+  The final baseline comparison returns exit 0,
+  `ux2r_minor_lint_compare_174808.log`: both reviewed and working client have
+  exactly the same eight diagnostics (I001, F401, UP035, B008, UP017, two SIM105,
+  B023), both raw Ruff exits 1, **no new diagnostics**. Existing lint debt was
+  retained to respect this focal scope; full-file lint cleanliness is not claimed.
+  The ignored diagnostic helper and its receipt preserve the comparison method.
+
+Final saved-file focal run (same exact test command above): **121 PASS / exit 0**,
+`pytest_sandbox_tests_test_llm_context_continuity.py_tests_gui_test_workbench_context_continuity.py_tests_test__174858.log`;
+QSettings guard UNCHANGED. This includes the strengthened exact terminal-state,
+Context status caption and Compact now availability assertions. Final Ruff with
+the same five paths and label `ux2r_minor_ruff_close`: exit 0,
+`ux2r_minor_ruff_close_175007.log`. Additional commands:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_minor_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2r_minor_diff --hard-timeout 120 -- git diff --check
+```
+
+Both exit 0: `ux2r_minor_lifecycle_175007.log` and
+`ux2r_minor_diff_175007.log`. Final diff review covers only the eight justified
+files listed above. The help resource assertion passes in the final suite and
+the Context paragraph was also inspected statically. No providers, credentials
+or external scientific runtimes were used beyond the deterministic fakes.
+
+All three findings are addressed by this patch and focal fake-provider evidence.
+Residual limits: bounded in-memory Audit is not crash-durable or a transport
+receipt; closing/deleting a conversation or exhausting its retention window still
+removes its receipts under the existing contract. Independent verification can
+focus on queued dispatch evidence during revoke/draft cancellation and session
+switching. Real-model scientific smoke remains pending; these tests do not
+qualify any real provider. No UX2-R author approval, publication or global L6-UX2
+acceptance is asserted. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED /
+NOT WAIVED**; operational compaction Audit does not close C3.

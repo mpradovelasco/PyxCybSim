@@ -12,6 +12,24 @@ from core.llm.rag import EvidenceError
 from core.llm.state import StateError
 
 
+def create_dispatch_bridge(parent, deliver):
+    """Queued metadata notifications survive cancellation of result delivery."""
+    from PySide6.QtCore import QObject, Qt, Signal, Slot
+
+    class DispatchBridge(QObject):
+        notice = Signal(object)
+
+        def __init__(self):
+            super().__init__(parent)
+            self.notice.connect(self.receive, Qt.ConnectionType.QueuedConnection)
+
+        @Slot(object)
+        def receive(self, value):
+            deliver(value)
+
+    return DispatchBridge()
+
+
 class LlmExecutionWorker:
     """The owning widget polls a queue; abandoned jobs never signal widgets."""
 

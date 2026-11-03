@@ -688,7 +688,8 @@ class AssistanceService:
         return PreparedCompaction(original, prepared, profile_id, model_id, max_output_tokens,
             request.budget_policy, reasoning_effort)
 
-    def execute_continuity(self, prepared, authorization, *, resolve, cancellation=None, consent_check=None):
+    def execute_continuity(self, prepared, authorization, *, resolve, cancellation=None, consent_check=None,
+                           on_dispatch=None):
         """Freshness and revocation are checked at every shared L1 checkpoint."""
         from . import continuity
         if not c.authorization_policy(prepared.preview, authorization).allowed:
@@ -705,7 +706,7 @@ class AssistanceService:
                 raise AssistanceError("stale_preparation")
         current()
         outcome = self._compaction_service().execute(prepared.generation, authorization,
-            cancellation=cancellation, consistency_check=current)
+            cancellation=cancellation, consistency_check=current, on_dispatch=on_dispatch)
         current()
         return outcome
 
@@ -798,11 +799,12 @@ class AssistanceService:
 
     def execute(self, prepared: PreparedQuestion, authorization: c.ExecutionAuthorization | None,
                 *, cancellation: CancellationToken | None = None,
-                consistency_check: Callable[[], None] | None = None) -> AssistanceOutcome:
+                consistency_check: Callable[[], None] | None = None, on_dispatch=None) -> AssistanceOutcome:
         """Compose caller and evidence invariants at existing bounded L1 checkpoints.
 
         Callbacks must be thread-safe, read-only and independent of UI objects.
         L1 sanitizes failures and owns terminal classification, retries and cache.
+        on_dispatch observes route metadata at adapter invocation only.
         """
         p = prepared.preview
         operation_id = uuid4().hex
@@ -842,7 +844,8 @@ class AssistanceService:
                 answer = client.ask(payload["user"], system=payload["system"], model=payload["model"],
                     cache=payload["cache"], **payload["parameters"], preview=p,
                     authorization=authorization, cancellation=cancellation,
-                    consistency_check=execution_check, message_plan=prepared.message_plan)
+                    consistency_check=execution_check, message_plan=prepared.message_plan,
+                    **({} if on_dispatch is None else {"on_dispatch": on_dispatch}))
             finally:
                 # In-flight cancellation is closed asynchronously by L1; do not
                 # block waiting for a provider whose transport ignores cancellation.

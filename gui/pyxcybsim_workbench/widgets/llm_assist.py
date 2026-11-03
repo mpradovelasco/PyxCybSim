@@ -2480,6 +2480,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.clear_consent()
             self.shutdown()
             self._automatic_send = False
+            self.cancel_continuity()
             if self._current_preview_heading is not None:
                 self._current_preview_heading.setText("Previous preview — expired")
                 self._current_preview_heading = None

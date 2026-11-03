@@ -13,6 +13,100 @@ from tests.test_llm_context_continuity import fixture, summary_text
 pytestmark = pytest.mark.sandbox
 
 
+@pytest.mark.parametrize("ending", ["revoke", "draft"])
+def test_remote_dispatch_audit_survives_cancelled_delivery(qt, tmp_path, ending):
+    import threading
+
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from core.llm import contracts as c
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=True)
+    entered, release, returned = threading.Event(), threading.Event(), threading.Event()
+    authorized = []
+    authorize = adapter.service.authorize
+    def capture(prepared, **kwargs):
+        auth = authorize(prepared, **kwargs)
+        authorized.append((prepared, auth))
+        return auth
+    adapter.service.authorize = capture
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            prepared, auth = authorized[-1]
+            assert c.authorization_policy(prepared.preview, auth).allowed
+            ui._continuity_consent.check(prepared)
+            calls.append("dispatch")
+            entered.set()
+            assert release.wait(5)
+            returned.set()
+            return LLMResponse(summary_text(), kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        original = ui.conversation
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        until(qt, entered.is_set)
+        if ending == "revoke":
+            ui.automatic_compaction.setChecked(False)
+        else:
+            ui.question.setPlainText("Edited draft must survive")
+        release.set()
+        until(qt, returned.is_set)
+        until(qt, lambda: any(title == "Conversation compaction provider dispatch" for title, _, _ in ui._audit_records))
+        assert calls == ["dispatch"]
+        assert ui._job is None and not ui.property("execution_active")
+        assert ui._continuity_state == "capacity unknown"
+        assert "Compacting" not in ui.context_status_button.text()
+        assert ui.compact_now_button.isEnabled()
+        assert ui._continuity_summary is None and ui.conversation == original
+        if ending == "draft":
+            assert ui.question.toPlainText() == "Edited draft must survive"
+        receipts = [(title, sections) for title, sections, _ in ui._audit_records]
+        assert any(title == "Conversation compaction cancelled" for title, _ in receipts)
+        assert not any(title == "Conversation compaction completed" for title, _ in receipts)
+        dispatch = next(sections for title, sections in receipts if title == "Conversation compaction provider dispatch")
+        assert "result not accepted" in dict(dispatch)["Lifecycle"]
+        assert summary_text() not in str(dispatch) and "5 mg" not in str(dispatch)
+    finally:
+        release.set()
+        panel.close()
+
+
+def test_cancel_before_provider_invocation_has_no_dispatch_receipt(qt, tmp_path):
+    import threading
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    constructing, release, returned = threading.Event(), threading.Event(), threading.Event()
+    def factory(route):
+        constructing.set()
+        assert release.wait(5)
+        returned.set()
+        return FakeProvider(route, calls)
+    adapter.service._route_factory = factory
+    try:
+        ui.compact_now()
+        until(qt, constructing.is_set)
+        ui.cancel()
+        release.set()
+        until(qt, returned.is_set)
+        qt.processEvents()
+        assert not calls
+        assert not any(title == "Conversation compaction provider dispatch" for title, _, _ in ui._audit_records)
+        assert any(title == "Conversation compaction authorized" for title, _, _ in ui._audit_records)
+    finally:
+        release.set()
+        panel.close()
+
+
+def test_context_help_describes_continuity_and_scoped_permission():
+    from importlib.resources import files
+    text = files("gui.pyxcybsim_workbench.resources.help").joinpath("assistant-workflows.md").read_text(encoding="utf-8")
+    context = text.split("## Context\n", 1)[1].split("## Compaction", 1)[0]
+    assert "never automatic" not in context
+    for expected in ("Compact now", "Automatic compaction", "operational context automatically",
+                     "scoped session/conversation", "ordinary questions, files, Sources, RAG, Scientific Memory, attachments"):
+        assert expected in context
+
+
 def panel_case(tmp_path, *, remote=False):
     adapter, calls, source = fixture(tmp_path, remote=remote)
     panel = widget(adapter)
@@ -180,6 +274,9 @@ def test_cancel_discards_late_compaction_delivery_in_another_session(qt, tmp_pat
         assert ui._continuity_summary is None and ui.conversation == current
         old = ui._sessions[source.conversation_id]["private"]
         assert old["_continuity_summary"] is None and old["conversation"] == source
+        assert any(title == "Conversation compaction provider dispatch"
+            for title, _, _ in ui._sessions[source.conversation_id]["audit"])
+        assert not any(title == "Conversation compaction provider dispatch" for title, _, _ in ui._audit_records)
         assert len(calls) == 1
     finally:
         release.set()

@@ -629,12 +629,14 @@ class LLMClient:
     def ask(self, user, *, system=None, model=None, cache=None, max_output_tokens=None,
             temperature=None, top_p=None, stop_sequences=None, preview=None, authorization=None,
             cancellation=None, consistency_check: Callable[[], None] | None = None,
-            reasoning_effort=None, message_plan=None):
+            reasoning_effort=None, message_plan=None, on_dispatch=None):
         """Generate with an optional caller invariant, checked at L1 transitions.
 
         The callback must be read-only and raise on inconsistency. L1 sanitizes
         its failure and stops attempts/cache acceptance/publication. It receives
         no provider data and is not a high-frequency cancellation callback.
+        on_dispatch is a separate metadata-only observer of adapter invocation,
+        not confirmation of network delivery or an accepted result.
         """
         self._validate_user_prompt(user)
         if preview is not None and preview.action is not c.Action.SEND:
@@ -751,7 +753,12 @@ class LLMClient:
                         raise LLMExecutionError("native_adapter_contract_mismatch")
                     projection, rule = native[0]
                     extra["message_transport"] = messages.MessageTransport(message_plan, projection, rule)
-            response = provider.generate(model=route.model.requested if self.cfg.profile else model_,
+            generate = provider.generate
+            # Invocation is now committed: no cancellation/freshness gate between
+            # the notification and the adapter call. This does not prove wire egress.
+            if on_dispatch is not None:
+                on_dispatch(route)
+            response = generate(model=route.model.requested if self.cfg.profile else model_,
                 system=system_, user=user, **params, timeout_s=timeout, **extra)
             if not isinstance(response.text, str) or not isinstance(response.model, str):
                 raise ValueError("invalid generation response")

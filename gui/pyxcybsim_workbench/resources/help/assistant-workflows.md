@@ -99,8 +99,12 @@ Use Compact now to compact older exchanges without selecting technical spans, or
 
 Next: inspect exact content in Review / Audit, authorize only the current stage, or return to Conversation with Alt+Left. No request is sent by opening this page.
 
+Compaction reduces old conversation history only. It cannot shrink attachments, Sources or Scientific Memory under conversation permission. If mandatory documents exceed their selection or request budget, choose smaller explicit excerpts, reduce the response allowance where appropriate, or select a route with more capacity. A larger model window does not increase application selection limits.
+
 ## Compaction
 Purpose: preserve conversation continuity while recovering request context space.
+
+If compaction stops, the recovery message distinguishes provider/incomplete output, summary format/length, missing numeric values or units, and insufficient old history. Audit retains the exact diagnostic and finish evidence. Try Light in Settings for a dense scientific summary, then Compact now; this is a fresh explicit attempt, including recompression of an existing summary when all old exchanges are already covered. An unchanged failed request does not retry automatically. Changing explicit selections allows one new automatic attempt; repeated failures remain bounded. A complete fitting ordinary context can continue without repeating a failed proactive compaction. Originals, the previous valid summary and the pending draft are retained on failure.
 
 Use Compact now, or enable Automatic compaction to recover space before a pending question continues. Both use the same process: merge the accumulated old summary with eligible older complete user/assistant exchanges, leaving recent exchanges complete and ordered. Conversation and History keep the originals. Context status reports progress, savings or a visible error; no summary review is required. Its optional inspector lets you read/edit or discard the summary. Technical provenance stays in Audit.
 

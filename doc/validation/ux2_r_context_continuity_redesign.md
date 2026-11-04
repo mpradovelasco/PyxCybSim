@@ -673,3 +673,231 @@ smoke and scientific-functional acceptance remain pending. Global L6-UX2
 acceptance remains pending. No environment maintenance, UX2-E, UX2-M, UX3 or
 other roadmap phase begins here. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN /
 UNIMPLEMENTED / NOT WAIVED.** Compaction Audit does not close C3.
+
+## UX2-R-F — scientific smoke remediation (2026-11-04, local only)
+
+Classification: implementation/debugging in core LLM admission/continuity and
+Workbench presentation; no scientific execution/model changes. Starting main,
+origin/main and HEAD were exactly published `26310124733bc83eac528631e270f8f847688d13`,
+clean index/worktree. Explicit fetch confirmed that base; branch
+`codex/l6-ux2-r-f-scientific-smoke` was created from it. Published commits and
+UX2-R's author technical acceptance / completed independent review remain intact.
+This successor is not authorized for publication or scientific-functional approval.
+
+### Author evidence and diagnosis
+
+The author reports successful ordinary conversation and initial Compact now.
+Adding a second large document caused F1 `explicit_context_budget_exceeded`,
+with nothing sent. Reducing it admitted the ordinary question but automatic
+compaction produced F2 the generic unusable-summary error twice; F3 subsequent
+Send paused retries at the failed conversation snapshot; F4 Compact now also
+failed and removing the attachment did not restore continuation.
+
+The author subsequently confirmed that the original Audit admission diagnostic,
+generation status/finish reason and compaction level were not recorded. Therefore
+the exact real-provider F2/F4 cause is **UNRESOLVED**, not reconstructed from a
+fake provider. Oversize output, missing headings, incomplete generation and
+parameter/unit omission remain hypotheses for that particular response.
+
+Independently demonstrated defects:
+
+- F1 is a local explicit-selection admission guard, not a model-window estimate.
+  Synthetic Full-files selection of 90,000 + 40,000 characters reproduces aggregate
+  refusal before dispatch. Existing limits are correct and unchanged. Removing a
+  document cannot itself repair a bad historical summary: attachments are never
+  part of compaction input under conversational permission.
+- Exact heading matching rejected CRLF/trailing-space Markdown. Literal substring
+  matching rejected harmless `5mg` versus `5 mg`, yet could accept `15 mg` as
+  containing required `5 mg`. These are formatting/fidelity defects, not evidence
+  that a real response met the remaining material requirements.
+- Required scientific expressions and all nine headings do not fit every allowed
+  target. A synthetic old turn with 800 distinct unverified mg values exceeds
+  Strong/Normal targets even before descriptions/decisions; Light admits its
+  necessary lexical floor. No model can preserve that entire required ledger
+  within the smaller targets merely by changing its prose.
+- Failures were keyed only by Conversation revision. Attachment, policy or route
+  changes did not create a new recovery identity. A failed auto-recompression
+  followed by manual Compact now could encounter no new eligible pairs instead
+  of making a fresh recompression attempt.
+- `continuity_failed()` copied one generic failure to both status and notice
+  surfaces. It discarded the actionable rejection category available in Audit.
+
+### Corrected execution contract
+
+Ordinary preparation reads only explicitly selected sources/attachments, checks
+collection and selection budgets, then uses shared RDX-2 admission. No failed
+mandatory selection is transmitted. Complete fitting context remains eligible
+for ordinary independently authorized Send. If only proactive headroom advice
+caused a failed compaction, an unchanged subsequent Send may use that complete
+fitting context without another compaction attempt; omitted/blocked required
+recent exchanges never take that path.
+
+When generation admission fails with an accumulated summary, a local, non-dispatched
+counterfactual removes only that summary and invokes the existing RDX evaluator.
+All independently selected context, sources, evidence, output policy and Memory
+remain. Recent-original candidates remain available to RDX's coverage-dependent
+Required Memory admission: dropping their origin evidence could falsely classify
+a recoverable request as mandatory exhaustion. No counterfactual request is
+authorized, sent, installed or used as an ordinary answer. Persistent capacity
+failure is reported as mandatory-context exhaustion with explicit document/output/
+route recovery, rather than attempting conversation compaction repeatedly.
+
+Compaction still accepts only the historical Plan, shared client and scoped
+authorization; no documents, Sources, RAG or Scientific Memory are added to it.
+Summary admission keeps complete-response/identity checks, nine ordered sections,
+substantive-content and character bounds. It tolerates Markdown line endings and
+horizontal heading whitespace without rewriting response text. Quantities are
+extracted at boundaries, including compound slash units, and compared with only
+whitespace removed; values/unit spellings are not converted or inferred. Missing
+expressions reject the result, with a count-only diagnostic. Material facts,
+decisions, assumptions, verification and contradictions remain explicitly required
+by the existing generation instruction. These lexical/structural checks cannot
+prove semantic scientific fidelity or completeness outside recognized expressions.
+
+Before provider dispatch, the total minimal recognized-quantity spelling plus
+required heading length is compared with the chosen target. This is a necessary
+lower bound, not a sufficient semantic-size estimator. Infeasible chunks use the
+existing bounded local whole-pair reduction. An indivisible old pair or previous
+summary that cannot fit is refused explicitly; no values, units or coverage are
+silently dropped. Levels and product quotas are unchanged. Smaller chunks claim
+only their actual coverage; subsequent recovery remains bounded.
+
+Failure recovery now retains at most eight immutable request snapshots/messages,
+including question, Conversation, summary, explicit attachments/selections, budget
+policy, effective selected profile/routes and level. An unchanged failed request
+does not retry automatically; changing an explicit selection can initiate one new
+attempt. Manual Compact now resets the bounded per-action recovery and recompresses
+the prior summary when all eligible old pairs are already covered. Every remote
+attempt still passes the existing scoped permission/freshness/client checks; it
+does not grant ordinary Send consent. Session-owner dispatch notifications and
+bounded RAM Audit are unchanged. No hidden persistence is introduced.
+
+Provider failure, incomplete output, structural/length rejection, numeric/unit
+loss, infeasible scientific target, absent eligible history and mandatory-context
+exhaustion now have distinct recovery explanations. One primary notice contains
+the cause/action; status and Context status are compact state messages. Audit
+retains technical diagnostics, exact size bounds, completion/finish evidence and
+the existing dispatch lifecycle. All failures retain originals, previous valid
+summary and pending draft. Help describes these limits/actions.
+
+### Validation and reproducibility
+
+All evidence below is deterministic fake-first/static inspection in `om_env`;
+no real-provider credentials, new dependencies or scientific runtimes were used.
+No entire UX2-R matrix was rerun. Source authorities inspected include current
+`core/llm/{continuity,context,prompts,assistance,contracts,compaction}.py`, Workbench
+service/coordinator/continuity/session/worker/History interfaces and associated
+continuity, Memory, RDX, attachment, session and authorization tests.
+
+Changed source: `core/llm/{continuity,assistance}.py`, Workbench
+`services/llm_assist_service.py`, `widgets/{assistant_continuity,llm_assist}.py`,
+bundled `resources/help/assistant-workflows.md`; extended
+`tests/test_llm_context_continuity.py`, new
+`tests/gui/test_workbench_continuity_smoke_recovery.py`; this report and roadmap
+§37.25. No generated or scientific source is edited.
+
+New cases cover initial manual success, independently selected large documents,
+pre-dispatch selection refusal, four distinct auto-generation failures, unchanged
+retry suppression, removed/replaced attachments, manual retries with/without newly
+eligible pairs, fitting ordinary continuation, absent eligible history, policy/
+profile/fallback identity, impossible targets and whole-pair reduction, exact-origin
+Required Memory admission, original/summary/draft preservation and provider counts.
+Prior scope/consent/owner-isolation/RAG-continuation regressions remain in the suite.
+
+Final command receipts and intermediate failure classifications follow below.
+
+Commands below run from the repository root. Logs are under
+`notes/agent-runs/2026-11-04/`. Exact final validations:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_env --hard-timeout 120 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_import --hard-timeout 120 -- python -c "from pathlib import Path; import sys, core; print(sys.executable); print(core.__file__); assert Path(core.__file__).resolve().is_relative_to(Path.cwd().resolve())"
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_context_continuity.py tests/test_llm_assistance.py tests/test_llm_message_budget.py tests/test_llm_context.py tests/test_llm_context_plan.py --timeout 240 --maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-04/ux2rf-cache
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py tests/gui/test_workbench_continuity_smoke_recovery.py tests/gui/test_workbench_llm_attachment_recovery.py tests/gui/test_workbench_llm_sessions.py tests/gui/test_workbench_llm_budgeting.py tests/gui/test_workbench_budget_diagnosis.py --timeout 240 --maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-04/ux2rf-cache
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_ruff_final --hard-timeout 120 -- python -m ruff check core/llm/continuity.py core/llm/assistance.py gui/pyxcybsim_workbench/services/llm_assist_service.py gui/pyxcybsim_workbench/widgets/assistant_continuity.py gui/pyxcybsim_workbench/widgets/llm_assist.py tests/test_llm_context_continuity.py tests/gui/test_workbench_continuity_smoke_recovery.py
+```
+
+| Final gate | Exit / result | Log basename |
+|---|---|---|
+| Environment | 0; required checks pass | `ux2rf_env_130751.log` |
+| Import provenance | 0; this checkout, `Working/Python/om_env` | `ux2rf_import_130804.log` |
+| Core (five modules) | 0 / 379 PASS | `pytest_sandbox_tests_test_llm_context_continuity.py_tests_test_llm_assistance.py_tests_test_llm_message_budget_132818.log` |
+| GUI (six modules) | 0 / 122 PASS | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_tests_gui_test_workbench_continuity_smoke_recove_132817.log` |
+| Changed Python Ruff | 0 / no diagnostics | `ux2rf_ruff_final_132819.log` |
+
+**501 PASS across 11 disjoint focal modules**, not a replacement for the historical
+2,172-test matrix or real-provider qualification. Every pytest wrapper run below
+and above reports its QSettings/HKCU guard UNCHANGED. Native-capable tests ran under
+their fake/offscreen fixtures; no new real-model or manual native-DPI smoke is
+claimed. Separate Scientific Memory exact-origin admission is directly covered;
+existing session-owner isolation, cancellation and RAG-continuation cases pass.
+
+Intermediate receipts are retained, not rewritten as successful final runs. All
+pytest commands use the exact `conda run --no-capture-output -n om_env python
+tools/agent/run_tests.py --scope sandbox --paths <paths> --timeout <seconds>
+--maxfail <n> -- <filter, if any> -o
+cache_dir=notes/agent-runs/2026-11-04/ux2rf-cache` form. The COMMAND header records
+the complete executable/module/filter list for each receipt.
+
+| Log suffix / module(s) | Arguments differing from final runs | Exit / classification |
+|---|---|---|
+| `test_llm_context_continuity.py_131116.log` | timeout 120, maxfail 3, `-k "markdown_line_endings or quantity_substrings or quantity_floor"` | 1 / three expected pre-fix reproduction failures: strict structure, false-positive numeric substring, missing infeasibility refusal |
+| `test_llm_context_continuity.py_131229.log` | timeout 120, maxfail 1, no filter | 0 / 35 PASS after initial core correction |
+| `test_workbench_continuity_smoke_recovery.py_131403.log` | timeout 180, maxfail 2, no filter | 1 / two expected failures showing generic/duplicated UI rejection before recovery changes |
+| `test_workbench_continuity_smoke_recovery.py_131536.log` | timeout 180, maxfail 1, no filter | 1 / nine PASS, one fixture budget mismatch: Auto output could shrink to fit; not mandatory-document exhaustion |
+| `test_workbench_continuity_smoke_recovery.py_131711.log` | timeout 120, maxfail 1, `-k mandatory_documents` | 0 / one PASS after reducing the synthetic window below mandatory input itself |
+| Core final module list, suffix `131849.log` | same final core command | 0 / earlier 378 PASS before the Required Memory probe regression was added |
+| GUI final module list, suffix `131848.log` | same final GUI command | 0 / earlier 121 PASS before manual-only recompression regression |
+| `test_llm_context_continuity.py_tests_gui_test_workbench_continuity_smoke_recovery.py_test_132214.log` | paths: core continuity, GUI smoke recovery, GUI context continuity; timeout 180, maxfail 1 | 0 / 73 PASS after preserving exact-original Memory candidates |
+| `test_workbench_continuity_smoke_recovery.py_132354.log` | timeout 120, maxfail 1, `-k manual_retry_recompresses` | 1 / expected manual-retry defect: no fresh provider attempt at an already covered frontier |
+| `test_workbench_continuity_smoke_recovery.py_132426.log` | timeout 180, maxfail 1, no filter | 1 / 13 PASS; synthetic successful response exceeded recompression target and was correctly rejected |
+| `test_workbench_continuity_smoke_recovery.py_132617.log` | timeout 120, maxfail 1, `-k manual_retry_recompresses` | 1 / bounded diagnostic confirms that same fixture-size rejection; production character limit retained |
+| `test_workbench_continuity_smoke_recovery.py_132721.log` | timeout 120, maxfail 1, `-k manual_retry_recompresses` | 0 / one PASS with a genuinely smaller attributed scientific response |
+
+Single-module GUI log basenames in this table start with
+`pytest_sandbox_tests_gui_`; single-module core basenames start with
+`pytest_sandbox_tests_`. Multi-module basenames use the exact names in the final
+table or their recorded COMMAND headers. Initial Ruff, same paths with label
+`ux2rf_ruff`, also passed: exit 0, `ux2rf_ruff_131722.log`. No environment failure
+was converted into project code changes; fixture corrections did not loosen
+production admission, assertions, markers or limits.
+
+Closure commands also exit 0:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_diff --hard-timeout 120 -- git diff --check
+```
+
+Receipts: `ux2rf_lifecycle_133226.log`, `ux2rf_diff_133223.log`. The final staged
+diff is reviewed and whitespace-checked before the local remediation commit.
+Status: **UX2-R-F — IMPLEMENTED / FOCAL FAKE-FIRST VALIDATED / AUTHOR RE-SMOKE
+PENDING**. This does not declare the scientific-functional smoke PASS.
+
+### Remaining evidence and author re-smoke
+
+Scientific-functional smoke is **NOT PASSED** by this local remediation. The
+original real-provider failure lacks its precise admission code, output length/
+target, completion/finish reason, usage, level and effective model/route. Retain
+these Audit fields on a new failure (without credentials/document contents).
+Whitespace and lexical checks are deliberately narrower than semantic model
+qualification: dense facts or decisions can exceed a target even when the numeric
+floor fits. The system safely rejects rather than silently truncating; users may
+need Light, fewer explicit documents, another route, or future document-context
+support. Unknown model capacity remains unknown.
+
+Author re-smoke: (1) complete ordinary PK/PD dialogue, then Compact now; (2) add
+one document, then a second beyond selection limits and verify no send; (3) reduce
+the selection and retry, checking one primary cause/action on any failure; (4)
+inspect Audit before retrying Light/Compact now, including when only the old
+summary can be recompressed; (5) remove/change an attachment and retry once, then
+verify a fitting ordinary Send preserves recent complete turns; (6) verify the
+original scientific goals, parameter names/values/units, decisions, hypotheses,
+attributions and unresolved contradictions against the originals across successive
+accepted summaries. Record actual model/route and level; do not infer scientific
+acceptance from fake-first results.
+
+Separate scalable-document-context requirements are recorded in roadmap §37.25,
+unimplemented and outside this remediation. Technical UX2-R acceptance stands;
+publication of UX2-R-F and global L6-UX2 acceptance remain unauthorized/pending.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

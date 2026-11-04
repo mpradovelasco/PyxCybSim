@@ -16418,3 +16418,43 @@ environment maintenance, UX2-E, UX2-M, UX3, L7 or Book Phase 10 is authorized by
 this publication operation. See the additive acceptance record in
 `validation/ux2_r_context_continuity_redesign.md` for the full chain and limits.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.25 UX2-R-F — post-publication scientific smoke remediation (2026-11-04)
+
+The author's first real-provider smoke of published `26310124733bc83eac528631e270f8f847688d13`
+passed ordinary conversation and initial manual compaction, then encountered
+F1 explicit-context admission rejection with a second large document; F2 generic
+automatic-summary rejection; F3 a paused automatic retry with unclear recovery;
+and F4 unsuccessful manual compaction even after removing the second document.
+This is functional remediation on `codex/l6-ux2-r-f-scientific-smoke`, not a
+reopening of UX2-R's completed technical/security acceptance. Publication is not
+authorized for this successor. Scientific-functional smoke remains **NOT PASSED**.
+
+Deterministic evidence establishes overly literal formatting/quantity comparison,
+infeasible quantity/heading targets for some dense scientific histories, a
+conversation-revision-only retry marker, a manual retry that cannot recompress
+an already covered frontier, and duplicate generic error presentation. The
+original Audit rejection code, finish evidence and level were not recorded;
+attributing the author's actual generated-summary failures to format, length,
+incomplete output or scientific omission remains an unresolved hypothesis.
+
+Local corrections retain scientific safeguards: whitespace-tolerant structure and
+boundary-matched values/units, necessary fidelity-budget refusal or smaller
+whole-pair chunks before dispatch, request/profile/policy-aware bounded retries,
+fresh explicit recompression, one primary actionable recovery notice, and local
+RDX admission without the old summary to distinguish mandatory-context exhaustion.
+All original turns, prior summary and draft survive failure. Independent explicit
+document, Sources, RAG and Memory permissions remain separate. No quotas increase.
+Exact implementation/validation evidence and author re-smoke protocol are appended
+to `validation/ux2_r_context_continuity_redesign.md`; fake-first success does not
+declare real-model scientific acceptance or global L6-UX2 acceptance.
+
+Separate scalable-document-context campaign requirements, **UNIMPLEMENTED /
+NOT AUTHORIZED HERE**: independently admitted document chunking/excerpt selection,
+aggregate/item/read/request budget accounting, explicit document summarization
+permission, source-location fidelity and verification, bounded recovery with
+honest capacity indicators, and clear separation from conversational consent.
+Larger model windows alone do not remove application selection limits. No
+Internet access, transcript redesign, environment maintenance or other roadmap
+phase begins here. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED /
+NOT WAIVED.**

@@ -2604,7 +2604,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "authentication_or_permission": "The provider rejected access. Check the selected account and credential; your draft is preserved.",
                 "empty_generation_response": "The provider returned no usable answer. Nothing was accepted as a successful answer.",
                 "empty_cached_generation_response": "The saved cache entry contains no usable answer. No provider was contacted. Review cache management before trying again.",
-                "explicit_context_budget_exceeded": "Selected context exceeds its per-item, item-count or total selection limit. Local reading and model capacity have separate limits. Choose a smaller explicit excerpt; nothing was sent. Budget details lists the selection limits; Audit retains exact measurements.",
+                "explicit_context_budget_exceeded": "Selected context exceeds its per-item, item-count or total selection limit. Local reading and model capacity have separate limits. Choose a smaller explicit excerpt; nothing was sent. Conversation compaction cannot shrink selected documents. Budget details lists the selection limits; Audit retains exact measurements.",
+                "continuity_mandatory_context_exceeds_budget": "Mandatory documents, instructions and output allowance exceed the effective budget even without conversation history. Reduce explicit document selections or output allowance, or choose a route with more capacity. Compact now cannot recover this space; nothing was sent.",
                 "selected_artifact_unavailable_or_unreadable": "The selected source is missing or unreadable. Select it again; nothing was sent.",
                 "selected_sources_must_be_consulted": "Open Sources and consult every checked source before preparing. Checking a name grants no transmission permission.",
                 "selected_sources_changed_consult_again": "Saved Sources changed since consultation. Consult them again, then prepare and review the new content.",
@@ -3290,9 +3291,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if not ok:
                 if kind.startswith("continuity_"):
                     self.add_card("Compaction failed", (("Diagnostic", value),))
-                    self.continuity_failed("No eligible old exchanges fit the compaction budget." if
-                        value.startswith("continuity_no_eligible_old_exchanges") else
-                        "Compaction could not complete. Inspect Audit for details.")
+                    self.continuity_failed(self.continuity_failure_message(value))
                     return
                 if kind == "prepare" and self.recover_continuity_preparation(value):
                     return

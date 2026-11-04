@@ -674,6 +674,7 @@ class AssistanceService:
         from . import continuity
         if type(original) is not continuity.Plan:
             raise AssistanceError("continuity_plan_required")
+        continuity.ensure_fidelity_budget(original)
         persona = continuity.persona(original)
         probe = self._compaction_service()
         request = probe.request(continuity.QUESTION,

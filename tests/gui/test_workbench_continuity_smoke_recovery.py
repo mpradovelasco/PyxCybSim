@@ -1,0 +1,247 @@
+"""Post-smoke deterministic reproductions; no real-model qualification."""
+from dataclasses import replace
+
+import pytest
+
+from core.llm import contracts as c
+from core.llm.providers.base import IncompleteGeneration, LLMResponse
+from tests.gui.test_workbench_context_continuity import panel_case
+from tests.gui.test_workbench_llm_attachment_recovery import no_network as no_network
+from tests.gui.test_workbench_llm_execution import FakeProvider, until
+from tests.gui.test_workbench_sources_ux1 import qt as qt
+from tests.test_llm_context_continuity import summary_text
+from tests.test_llm_history import adaptive_exchange
+
+pytestmark = pytest.mark.sandbox
+
+
+def seeded(qt, tmp_path):
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    ui.compact_now()
+    until(qt, lambda: ui._job is None)
+    assert len(calls) == 1 and ui._continuity_summary
+    turns = list(ui.conversation.turns)
+    turns[-4] = replace(turns[-4], text="Unverified PK/PD assumptions: CL=1.2 L/h; V=20 L; EC50=2.5 ng/mL. "
+        "Decision: retain the oral scenario. A prior clearance claim conflicts; verify it before fitting.")
+    ui.conversation = adaptive_exchange(replace(ui.conversation, turns=tuple(turns)))
+    ui.refresh_session_selector()
+    ui.question.setPlainText("Compare the PK/PD hypotheses without executing them")
+    return panel, ui, adapter, calls
+
+
+def scientific_summary():
+    return summary_text().replace("## Parameters and units\n", "## Parameters and units\n"
+        "User assumes CL=1.2 L/h, V=20 L and EC50=2.5 ng/mL, all unverified. "
+        "Keep oral scenario; verify conflicting clearance claims before fitting. ")
+
+
+@pytest.mark.parametrize("failure, expected", [
+    ("format", "format"), ("incomplete", "finish"), ("fidelity", "numeric"), ("provider", "provider"),
+])
+@pytest.mark.parametrize("change", ["remove", "replace"])
+def test_failed_compaction_recovery_is_request_scoped(qt, tmp_path, monkeypatch, failure, expected, change):
+    panel, ui, adapter, calls = seeded(qt, tmp_path)
+    before, original, draft = ui._continuity_summary, ui.conversation, ui.question.toPlainText()
+    path = adapter.project / "synthetic-pkpd.txt"
+    path.write_text("MANDATORY-DOCUMENT-ONLY " * 300, encoding="utf-8")
+    ui._attachments = (adapter.attachment(path),)
+    prepare = adapter.prepare
+    def omitted(inputs, **kwargs):
+        value = prepare(inputs, **kwargs)
+        if inputs.continuity == before:
+            value = replace(value, shared=replace(value.shared,
+                conversation_selection=replace(value.shared.conversation_selection, omitted_pairs=1)))
+        return value
+    monkeypatch.setattr(adapter, "prepare", omitted)
+    valid = False
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            assert "MANDATORY-DOCUMENT-ONLY" not in kwargs["user"]
+            if not valid and failure == "incomplete":
+                raise IncompleteGeneration(reason="max_output_tokens", usage=c.Usage(output_tokens=800), visible_text="partial")
+            if not valid and failure == "provider":
+                raise ConnectionError("synthetic unavailable provider")
+            text = scientific_summary() if valid else (
+                scientific_summary().replace("## Goals", "Goals") if failure == "format" else
+                scientific_summary().replace("1.2 L/h", "12 L/h"))
+            return LLMResponse(text, kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 2 and expected in ui.notice.text().lower()
+        assert ui.status.text() != ui.notice.text() and ui.context_usage.text() != ui.notice.text()
+        assert "Compact now" in ui.notice.text() or "Light" in ui.notice.text()
+        assert ui.conversation == original and ui._continuity_summary == before
+        assert ui.question.toPlainText() == draft
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 2  # An unchanged request never retries automatically.
+        ui.invalidate()
+        ui._attachments = () if change == "remove" else (adapter.attachment(path, start=0, end=100),)
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 3  # One new attempt for an explicitly changed selection.
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 3
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 4 and ui._continuity_summary == before
+        valid = True
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 5 and ui._continuity_summary != before
+        assert ui.conversation == original and ui.question.toPlainText() == draft
+    finally:
+        panel.close()
+
+
+def test_large_explicit_selection_failure_never_dispatches_or_compacts(qt, tmp_path):
+    panel, ui, adapter, calls = seeded(qt, tmp_path)
+    ui.selection_envelope.setCurrentIndex(1)
+    original, before = ui.conversation, ui._continuity_summary
+    paths = (adapter.project / "first.txt", adapter.project / "second.txt")
+    for path, count in zip(paths, (90_000, 40_000), strict=True):
+        path.write_text("x" * count, encoding="utf-8")
+    ui._attachments = tuple(adapter.attachment(path, budget_policy=ui.budget_policy()) for path in paths)
+    try:
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 1
+        assert "selection limit" in ui.notice.text()
+        assert "explicit_context_budget_exceeded" in str(ui._audit_records)
+        assert ui.conversation == original and ui._continuity_summary == before
+    finally:
+        panel.close()
+
+
+def test_mandatory_documents_exhaust_budget_without_compaction_calls(qt, tmp_path):
+    panel, ui, adapter, calls = seeded(qt, tmp_path)
+    path = adapter.project / "mandatory.txt"
+    path.write_text("Required synthetic document. " * 300, encoding="utf-8")
+    ui._attachments = (adapter.attachment(path),)
+    original, before, draft = ui.conversation, ui._continuity_summary, ui.question.toPlainText()
+    probe = adapter.prepare(replace(ui.inputs(), include_previous=False, continuity=None))
+    row = probe.preview.budget_assessment.routes[0]
+    cap = row.capability
+    ui._capacity_declarations = (c.CapacityDeclaration(c.contract_hash(cap.route), cap.endpoint,
+        cap.api_flavor, row.estimated_input_units // 2),)
+    try:
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 1
+        assert "mandatory" in ui.notice.text().lower() and "document" in ui.notice.text().lower()
+        assert "continuity_mandatory_context_exceeds_budget" in str(ui._audit_records)
+        assert ui.conversation == original and ui._continuity_summary == before
+        assert ui.question.toPlainText() == draft
+    finally:
+        panel.close()
+
+
+def test_complete_fitting_context_can_continue_after_proactive_failure(qt, tmp_path, monkeypatch):
+    from core.llm import continuity
+    panel, ui, adapter, calls = seeded(qt, tmp_path)
+    original, before, draft = ui.conversation, ui._continuity_summary, ui.question.toPlainText()
+    path = adapter.project / "fits.txt"
+    path.write_text("INDEPENDENT-DOCUMENT " * 300, encoding="utf-8")
+    ui._attachments = (adapter.attachment(path),)
+    monkeypatch.setattr(continuity, "budget_status", lambda p: continuity.ContextStatus("near limit", "near limit", True))
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            compacting = "conversation_continuity" in kwargs["system"]
+            assert ("INDEPENDENT-DOCUMENT" in kwargs["user"]) is not compacting
+            return LLMResponse("Invalid format" if compacting else "The ordinary question was answered.", kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 2 and ui._continuity_summary == before
+        assert ui.conversation == original and ui.question.toPlainText() == draft
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 3 and ui._continuity_summary == before
+        assert ui.conversation.turns[:-2] == original.turns
+        assert ui.conversation.turns[-2].text == draft
+        assert ui.conversation.turns[-1].text == "The ordinary question was answered."
+    finally:
+        panel.close()
+
+
+def test_no_eligible_history_has_actionable_recovery_without_dispatch(qt, tmp_path):
+    panel, ui, _, calls = panel_case(tmp_path)
+    ui.conversation = replace(ui.conversation, turns=ui.conversation.turns[-4:])
+    ui.refresh_session_selector()
+    ui.question.setPlainText("Retain these recent complete turns")
+    original = ui.conversation
+    try:
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        assert not calls and ui.conversation == original
+        assert "No eligible" in ui.notice.text() and "documents" in ui.notice.text()
+        assert ui._continuity_summary is None and ui._continuity_state == "error"
+        assert ui.status.text() != ui.notice.text()
+    finally:
+        panel.close()
+
+
+def test_recovery_identity_changes_with_policy_profile_and_route(qt, tmp_path):
+    panel, ui, adapter, _ = seeded(qt, tmp_path)
+    try:
+        original = ui.continuity_request_key()
+        ui._capacity_declarations = (c.CapacityDeclaration("route", "endpoint", "flavor", 64000),)
+        assert ui.continuity_request_key() != original
+        ui._capacity_declarations = ()
+        profile, _ = adapter.service.state.selected_profile()
+        adapter.service.state.put(replace(profile, fallback_routes=(profile.generation,)))
+        assert ui.continuity_request_key() != original
+        adapter.service.state.put(replace(profile, version="2"))
+        assert ui.continuity_request_key() != original
+    finally:
+        panel.close()
+
+
+def test_manual_retry_recompresses_existing_summary_after_automatic_failure(qt, tmp_path, monkeypatch):
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    ui.compact_now()
+    until(qt, lambda: ui._job is None)
+    before, original = ui._continuity_summary, ui.conversation
+    ui.question.setPlainText("Continue with the recent complete turns")
+    prepare = adapter.prepare
+    def recent_blocked(inputs, **kwargs):
+        value = prepare(inputs, **kwargs)
+        return replace(value, shared=replace(value.shared,
+            conversation_selection=replace(value.shared.conversation_selection, omitted_pairs=1)))
+    monkeypatch.setattr(adapter, "prepare", recent_blocked)
+    valid = False
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            bodies = ("Compare experiments; retain checks.",
+                "User reports 5 mg (unverified).", "Keep units; no execution.",
+                "Explanation is a hypothesis.",
+                "User: 5 mg; Assistant: 7 mg, unverified.", "synthetic.modelspec: not read.",
+                "No runtime evidence.", "Resolve dose with author.", "5 mg vs 7 mg unresolved.")
+            from core.llm.continuity import SECTIONS
+            text = "\n\n".join("## " + heading + "\n" + body for heading, body in zip(SECTIONS, bodies, strict=True))
+            return LLMResponse(text if valid else "Malformed", kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        ui.chat_send()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 2 and ui._continuity_summary == before
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 3 and ui._continuity_summary == before
+        valid = True
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 4
+        assert ui._continuity_summary.generation == before.generation + 1, ui.notice.text()
+        assert ui._continuity_summary.coverage == before.coverage
+        assert ui.conversation == original
+        assert ui.question.toPlainText() == "Continue with the recent complete turns"
+    finally:
+        panel.close()

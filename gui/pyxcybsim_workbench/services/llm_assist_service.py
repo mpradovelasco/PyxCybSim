@@ -948,10 +948,32 @@ class WorkbenchAssistance:
         budget = None if inputs.rag_requested else inputs.model_budget
         conversation = self.conversation_input(inputs)
         if inputs.intent is c.Intent.QUESTION:
-            return self.service.prepare(request, family=inputs.family, context=context,
-                evidence=evidence, model_budget=budget, conversation=conversation,
-                **({} if inputs.memory is None else {"memory": inputs.memory}),
-                **({} if not inputs.source_selections else {"sources": inputs.source_selections})), None
+            def prepare_question(candidate, selected, dialogue):
+                return self.service.prepare(candidate, family=inputs.family, context=selected,
+                    evidence=evidence, model_budget=budget, conversation=dialogue,
+                    **({} if inputs.memory is None else {"memory": inputs.memory}),
+                    **({} if not inputs.source_selections else {"sources": inputs.source_selections}))
+            try:
+                return prepare_question(request, context, conversation), None
+            except AssistanceError as exc:
+                capacity = {"complete_prompt_exceeds_input_budget", "canonical_serialized_request_limit",
+                    "mandatory_prompt_and_output_exceed_model_budget", "auto_output_below_floor"}
+                if (str(exc).split(";", 1)[0] not in capacity
+                        or inputs.continuity is None or not inputs.include_previous):
+                    raise
+                # Local counterfactual admission only, never an executable request:
+                # all independently selected sources/memory/evidence stay present.
+                selected = tuple(item for item in context if item.handle != "continuity:" + inputs.continuity.identity)
+                candidate = replace(request, context_handles=tuple(item.handle for item in selected))
+                try:
+                    # Preserve coverage-dependent Required Memory admission:
+                    # RDX may fit it only alongside its exact recent originals.
+                    prepare_question(candidate, selected, conversation)
+                except AssistanceError as mandatory:
+                    if str(mandatory).split(";", 1)[0] in capacity:
+                        raise AssistanceError("continuity_mandatory_context_exceeds_budget;" + str(mandatory)) from None
+                    raise
+                raise
         source = next((item.text for item in context if item.handle == "selected_artifact"), None)
         explicit = tuple(item for item in context if item.handle != "selected_artifact")
         workflow = WorkflowService(self.service).prepare(request, source=source, context=explicit,

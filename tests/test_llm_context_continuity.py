@@ -130,6 +130,86 @@ def test_bad_incomplete_generic_and_missing_quantities_leave_previous_intact(tmp
     assert record.text == summary_text()
 
 
+def test_summary_accepts_markdown_line_endings_and_quantity_spacing(tmp_path):
+    from core.llm.assistance import AssistanceOutcome
+    adapter, _, source = fixture(tmp_path)
+    prepared = adapter.service.prepare_continuity(m.plan(source))
+    text = summary_text().replace(" mg", "mg").replace("\n", "\r\n")
+    text = text.replace("## Goals\r\n", "## Goals  \r\n")
+    result = c.AssistanceResult(prepared.preview.request.request_id, prepared.preview.preview_hash,
+        c.CompletionStatus.COMPLETED, text)
+    assert m.from_generated(prepared, AssistanceOutcome(result), source).text == text
+
+
+def test_quantity_substrings_do_not_establish_scientific_fidelity(tmp_path):
+    from core.llm.assistance import AssistanceOutcome
+    adapter, _, source = fixture(tmp_path)
+    prepared = adapter.service.prepare_continuity(m.plan(source))
+    result = c.AssistanceResult(prepared.preview.request.request_id, prepared.preview.preview_hash,
+        c.CompletionStatus.COMPLETED, summary_text().replace("5 mg", "15 mg"))
+    with pytest.raises(ValueError, match="continuity_parameter_or_unit_missing"):
+        m.from_generated(prepared, AssistanceOutcome(result), source)
+
+
+def test_scientific_quantity_floor_blocks_impossible_summary_before_dispatch(tmp_path):
+    adapter, calls, source = fixture(tmp_path)
+    turns = list(source.turns)
+    turns[0] = replace(turns[0], text="User-reported alternatives, all unverified: "
+        + "; ".join(f"{number} mg" for number in range(1000, 1800)))
+    source = replace(source, turns=tuple(turns))
+    with pytest.raises(ValueError, match="continuity_required_detail_exceeds_target"):
+        m.prepare_fitting(adapter.service, source, level="Strong")
+    with pytest.raises(ValueError, match="continuity_required_detail_exceeds_target"):
+        m.prepare_fitting(adapter.service, source, level="Normal")
+    assert m.prepare_fitting(adapter.service, source, level="Light").original.target_characters == 6000
+    assert not calls and source.turns[0] == turns[0]
+
+
+def test_fidelity_admission_reduces_whole_old_pairs_without_claiming_lost_coverage(tmp_path):
+    adapter, calls, source = fixture(tmp_path)
+    turns = list(source.turns)
+    for ordinal in range(0, 12, 2):
+        turns[ordinal] = replace(turns[ordinal], text="Unverified doses: " + "; ".join(
+            f"{1000 + ordinal * 100 + index} mg" for index in range(200)))
+    source = replace(source, turns=tuple(turns))
+    prepared = m.prepare_fitting(adapter.service, source, level="Strong")
+    assert len(prepared.original.added) == 2
+    assert prepared.original.added[0].ordinal == 0
+    assert turns[0].text in prepared.original.original_text
+    assert turns[2].text not in prepared.original.original_text
+    assert not calls and source.turns == tuple(turns)
+
+
+def test_summary_budget_probe_preserves_required_memory_originals(tmp_path, monkeypatch):
+    from core.llm import scientific_memory as memory
+    from core.llm.assistance import AssistanceError
+    from gui.pyxcybsim_workbench.viewmodels.llm_assist import ScientificMemoryOwner
+    adapter, calls, source = fixture(tmp_path)
+    record, _ = generate(adapter, source)
+    view = memory.OriginView(source)
+    session = memory.MemorySession("owner", source.conversation_id, source.project)
+    ref = memory.turn_span(view, 12, 0, len(source.turns[12].text))
+    draft = memory.propose_capture(session, view, ref, record_id="decision", kind="convention")
+    session = memory.publish_review(session, view, draft, action_id="review", explicit_action=True)
+    adapter.memory_owner = ScientificMemoryOwner(session, view)
+    request = memory.MemoryRequest(session, view, required=("decision",))
+    prepare = adapter.service.prepare
+    probes = []
+    def constrained(value, **kwargs):
+        if any(item.handle.startswith("continuity:") for item in kwargs["context"]):
+            raise AssistanceError("mandatory_prompt_and_output_exceed_model_budget;synthetic=summary")
+        assert kwargs["memory"] == request and kwargs["conversation"] is not None
+        result = prepare(value, **kwargs)
+        assert any("covered_exact_origin" in item.text for item in result.composition.entries
+            if item.role == "scientific_working_memory")
+        probes.append(result)
+        return result
+    monkeypatch.setattr(adapter.service, "prepare", constrained)
+    with pytest.raises(AssistanceError, match="synthetic=summary"):
+        adapter.prepare(LlmQuestionInput("pending", conversation=source, continuity=record, memory=request))
+    assert len(probes) == 1 and len(calls) == 1
+
+
 def test_rdx_budget_unknown_capacity_never_invents_free_window(tmp_path):
     adapter, _, source = fixture(tmp_path)
     prepared = adapter.prepare(LlmQuestionInput("next", conversation=source))

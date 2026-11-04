@@ -22,6 +22,22 @@ SECTIONS = (
     "Open questions", "Uncertainties and contradictions",
 )
 
+# A lexical safeguard only: no unit conversion or inference of scientific truth.
+QUANTITY = re.compile(r"(?<![\w.,])[+-]?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?[ \t\u00a0]*"
+    r"(?:mg|µg|ug|ng|kg|mmol|µmol|mol|mL|ml|L|h|min|s|day|days)(?:/[A-Za-zµ]+)*\b")
+
+
+def quantities(text):
+    return frozenset(re.sub(r"\s+", "", match) for match in QUANTITY.findall(text))
+
+
+def ensure_fidelity_budget(value):
+    """Necessary lower bound, not proof that the full semantic summary will fit."""
+    minimum = sum(len(q) for q in quantities(value.original_text)) + sum(len("## " + h) + 1 for h in SECTIONS)
+    if minimum > value.target_characters:
+        raise CompactionError("continuity_required_detail_exceeds_target;"
+            f"minimum_characters={minimum};target={value.target_characters}")
+
 
 @dataclass(frozen=True, slots=True)
 class Level:
@@ -214,8 +230,9 @@ def prepare_fitting(service, conversation, previous=None, *, level="Normal", tar
         value = replace(value, target_characters=min(value.target_characters, max(500, ceiling * 2)))
         try:
             return service.prepare_continuity(value, max_output_tokens=ceiling, **options)
-        except AssistanceError as exc:
-            if str(exc).split(";", 1)[0] not in admission:
+        except (AssistanceError, CompactionError) as exc:
+            code = str(exc).split(";", 1)[0]
+            if code not in admission | {"continuity_required_detail_exceeds_target"}:
                 raise
             last = exc
         if len(value.added) > 2:
@@ -223,6 +240,8 @@ def prepare_fitting(service, conversation, previous=None, *, level="Normal", tar
             prefix = "" if previous is None else "PREVIOUS UNVERIFIED SUMMARY\n" + previous.text + "\n\n"
             limit = len(prefix) + sum(len(_exchange(conversation.turns[u.ordinal], conversation.turns[a.ordinal]))
                 for u, a in zip(value.added[:2*keep:2], value.added[1:2*keep:2], strict=True))
+        elif code == "continuity_required_detail_exceeds_target":
+            raise last
         elif ceiling > 512:
             ceiling = max(512, ceiling // 2)
         else:
@@ -235,9 +254,11 @@ def prepare_fitting(service, conversation, previous=None, *, level="Normal", tar
 def validate_text(text, limit):
     if (type(text) is not str or not 160 <= len(text) <= limit or "\x00" in text
             or text.lstrip().startswith(("{", "[", "```"))):
-        raise CompactionError("continuity_invalid_summary_size_or_format")
-    headings = tuple(re.findall(r"^## (.+)$", text, re.M))
-    bodies = re.split(r"^## .+$", text, flags=re.M)[1:]
+        size = len(text) if isinstance(text, str) else 0
+        raise CompactionError(f"continuity_invalid_summary_size_or_format;characters={size};limit={limit}")
+    heading = r"^##[ \t]+([^\r\n]+)[ \t]*\r?$"
+    headings = tuple(h.strip() for h in re.findall(heading, text, re.M))
+    bodies = re.split(r"^##[ \t]+[^\r\n]+\r?$", text, flags=re.M)[1:]
     if headings != SECTIONS or any(not body.strip() for body in bodies):
         raise CompactionError("continuity_missing_summary_structure")
     substantive = [body for body in bodies if body.strip().lower().rstrip(".") not in {"none reported", "unknown", "none"}]
@@ -248,16 +269,19 @@ def validate_text(text, limit):
 def from_generated(prepared, outcome, conversation):
     value = ensure_current(prepared.original, conversation)
     result = outcome.result
-    if (result.status is not c.CompletionStatus.COMPLETED or outcome.incomplete is not None
-            or result.request_id != prepared.preview.request.request_id
+    if result.status is c.CompletionStatus.INCOMPLETE or outcome.incomplete is not None:
+        raise CompactionError("continuity_generation_incomplete")
+    if result.status is not c.CompletionStatus.COMPLETED:
+        raise CompactionError("continuity_provider_failed")
+    if (result.request_id != prepared.preview.request.request_id
             or result.preview_hash != prepared.preview.preview_hash
             or prepared.generation.supplied_context != (value.supplied(),)):
         raise CompactionError("continuity_generation_incomplete_or_mismatched")
     validate_text(result.answer, value.target_characters)
     # A useful lexical safeguard, not semantic/scientific model qualification.
-    quantities = re.findall(r"(?<!\w)[+-]?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?\s*(?:mg|µg|ug|ng|kg|mmol|µmol|mol|mL|ml|L|h|min|s|day|days)(?:/[A-Za-zµ]+)?\b", value.original_text)
-    if any(q not in result.answer for q in quantities):
-        raise CompactionError("continuity_parameter_or_unit_missing")
+    missing = quantities(value.original_text) - quantities(result.answer)
+    if missing:
+        raise CompactionError(f"continuity_parameter_or_unit_missing;missing_count={len(missing)}")
     previous = value.previous
     generation = 1 if previous is None else previous.generation + 1
     lineage = () if previous is None else (*previous.lineage, Lineage(previous.generation,

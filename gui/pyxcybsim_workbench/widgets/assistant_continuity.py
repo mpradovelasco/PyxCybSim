@@ -143,9 +143,14 @@ class ConversationalContinuity:
     def compact_now(self, checked=False):
         if self._job is not None or self._active_inputs is not None:
             return
+        from core.llm.state import eligible_completed_pairs
+        previous = self._continuity_summary
+        covered = set() if previous is None else {ref.turn_id for ref in previous.coverage}
+        recompress = previous is not None and not any(user.turn_id not in covered
+            for _, user, _ in eligible_completed_pairs(self.conversation.turns)[:-2])
         self._continuity_recovery = continuity.Recovery()
         self.invalidate()
-        self._prepare_continuity()
+        self._prepare_continuity(recompress=recompress)
 
     def _prepare_continuity(self, *, resume=False, permission_only=False, recompress=False):
         pending = getattr(self, "continuity_consent_dialog", None)
@@ -281,7 +286,7 @@ class ConversationalContinuity:
                 ("Execution evidence", format_assistance_outcome(outcome))))
             if record is None:
                 self.add_card("Compaction summary rejected", (("Admission diagnostic", diagnostic),))
-                self.continuity_failed("Compaction did not produce a usable complete summary. Inspect Audit for details.")
+                self.continuity_failed(self.continuity_failure_message(diagnostic))
                 return
             continuity.ensure_current(record, self.conversation)
             self._continuity_summary = record
@@ -325,13 +330,41 @@ class ConversationalContinuity:
         # Logical identity can recur after History reopening. No matching live
         # owner means its RAM-only Audit was disposed; never redirect to a successor.
 
-    def continuity_failed(self, message):
-        self._continuity_failed = (*self._continuity_failed[-7:], self.conversation.revision)
+    def continuity_request_key(self):
+        """Explicit preparation/recovery points only; retain immutable RAM snapshots."""
+        inputs = self.inputs()
+        profile, _ = self.backend().service.state.selected_profile(inputs.profile_id)
+        return inputs, profile, self.compaction_level.currentText()
+
+    def previous_continuity_failure(self):
+        key = self.continuity_request_key()
+        return next((message for old, message in reversed(self._continuity_failed) if old == key), None)
+
+    def continuity_failure_message(self, diagnostic):
+        code = diagnostic.split(";", 1)[0]
+        messages = {
+            "continuity_missing_summary_structure": "The summary format is missing the required sections. Retry Compact now or choose another model; Audit has the exact diagnostic.",
+            "continuity_invalid_summary_size_or_format": "The summary format or length does not meet the selected level. Try Light in Settings, then Compact now; Audit shows the size limit.",
+            "continuity_summary_too_generic": "The summary lacks specific conversation detail. Retry Compact now or choose another model.",
+            "continuity_parameter_or_unit_missing": "The summary omitted or changed required numeric values or units. Try Light, then Compact now, or choose another model. Originals remain authoritative.",
+            "continuity_required_detail_exceeds_target": "Required scientific quantities cannot fit this summary target. Try Light, then Compact now. If it still fails, retain full history and reduce explicit document selections; quantities will not be silently dropped.",
+            "continuity_generation_incomplete": "The provider did not finish the summary. Review response allowance and finish reason in Audit, then retry Compact now or choose another model.",
+            "continuity_provider_failed": "The provider could not generate the summary. Check connection/model settings and the execution diagnostic in Audit, then retry Compact now.",
+            "continuity_no_eligible_old_exchanges": "No eligible old exchanges can be compacted. Reduce explicit document selections or choose a route with more capacity; Compact now cannot shrink documents or recent complete turns.",
+        }
+        return messages.get(code, "Compaction could not complete. Inspect the execution diagnostic in Audit; retry Compact now after correcting the cause.")
+
+    def continuity_failed(self, message, *, remember=True):
+        if remember:
+            key = self.continuity_request_key()
+            self._continuity_failed = (*tuple(row for row in self._continuity_failed if row[0] != key)[-7:], (key, message))
+        self._automatic_send = False
         self._continuity_state = "error"
-        self._continuity_status = message + " Could not recover context space. Previous summary and originals are preserved."
+        self._continuity_status = "Compaction stopped · previous summary and originals preserved"
         self.refresh_continuity_controls()
-        self.status.setText(self._continuity_status)
-        self.notice.setText(self._continuity_status)
+        self.status.setText("Compaction stopped. See the recovery message.")
+        self.notice.setText(message + " Previous summary, originals and your draft are preserved. "
+            "Compaction only reduces conversation history; selected documents keep their own limits.")
         self.notice.show()
 
     def cancel_continuity(self, *, force=False):
@@ -360,6 +393,13 @@ class ConversationalContinuity:
             self.continuity_failed("Recent complete exchanges need priority over the old summary. Compact now or discard the summary before sending.")
             return True
         if self._automatic_send and self._continuity_automatic:
+            failure = self.previous_continuity_failure()
+            if failure and not recent_blocked and not (selection and selection.omitted_pairs):
+                # A headroom warning cannot block a fully admitted complete context
+                # forever after an unsuccessful optional compaction. Ordinary Send
+                # still requires its independent authorization.
+                self.notice.hide()
+                return False
             # Proactive headroom advice must not block an admitted request when
             # no additional old pair is available and recent pairs already fit.
             from core.llm.state import eligible_completed_pairs
@@ -374,8 +414,8 @@ class ConversationalContinuity:
             self.prepared = None
             self.sources_page.clear_prepared()
             self.send_button.setEnabled(False)
-            if self.conversation.revision in self._continuity_failed:
-                self.continuity_failed("Automatic retry paused at the failed conversation snapshot. Use Compact now to retry explicitly.")
+            if failure:
+                self.continuity_failed("Automatic retry paused for this unchanged request. " + failure, remember=False)
             else:
                 self._prepare_continuity(resume=True, recompress=recent_blocked)
             return True
@@ -390,8 +430,9 @@ class ConversationalContinuity:
                 or not self._automatic_send or not self._continuity_automatic
                 or not self.include_previous_action.isChecked()):
             return False
-        if self.conversation.revision in self._continuity_failed:
-            self.continuity_failed("Automatic retry paused; use Compact now to retry explicitly.")
+        failure = self.previous_continuity_failure()
+        if failure:
+            self.continuity_failed("Automatic retry paused for this unchanged request. " + failure, remember=False)
         else:
             self._prepare_continuity(resume=True, recompress=True)
         return True

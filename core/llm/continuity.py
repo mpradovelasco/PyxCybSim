@@ -365,9 +365,10 @@ def budget_status(prepared):
     omitted = bool(selection and selection.enabled and selection.omitted_pairs)
     if assessment is None:
         return ContextStatus("capacity unknown", "Model capacity unknown · prepare to estimate application use", omitted)
-    from .context import SERIALIZED_REQUEST_LIMIT
-    app_ratio = max(assessment.input_characters / 160_000,
-        assessment.serialized_request_bytes / SERIALIZED_REQUEST_LIMIT)
+    from .context import input_limit, serialized_limit
+    app_limit = input_limit(assessment.policy)
+    app_ratio = max(assessment.input_characters / app_limit,
+        assessment.serialized_request_bytes / serialized_limit(assessment.policy))
     known = tuple(row for row in assessment.routes if row.context_window is not None)
     near = app_ratio >= .90 or any(
         row.context_window - row.estimated_input_units - assessment.effective_output_tokens
@@ -379,7 +380,7 @@ def budget_status(prepared):
     state = "near limit" if near or omitted else "sufficient"
     if not verified:
         return ContextStatus(state if near or omitted else "capacity unknown",
-            f"Model capacity unknown · estimated application input {assessment.input_characters:,}/160,000 chars · "
+            f"Model capacity unknown · estimated application input {assessment.input_characters:,}/{app_limit:,} chars · "
             f"output reserved {assessment.effective_output_tokens:,} tokens" + (" · older exchanges need space" if omitted else ""),
             near or omitted)
     row = min(assessment.routes, key=lambda r:

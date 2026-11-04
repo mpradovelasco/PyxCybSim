@@ -312,12 +312,40 @@ class CapacityDeclaration(_Value):
 
 
 @dataclass(frozen=True, slots=True)
+class DocumentResourcePolicy(_Value):
+    """Installation-bounded document resources, not model token capacity.
+
+    Defaults are the measured large-document preset. Callers may lower each
+    bound. No route declaration or user setting can raise these hard maxima.
+    """
+    file_bytes: int = 8_388_608
+    collection_bytes: int = 16_777_216
+    item_characters: int = 512_000
+    selected_characters: int = 512_000
+    input_characters: int = 640_000
+    serialized_bytes: int = 4_194_304
+    version: str = "document-resources-v1"
+
+    def __post_init__(self):
+        super(DocumentResourcePolicy, self).__post_init__()
+        maxima = (8_388_608, 16_777_216, 512_000, 512_000, 640_000, 4_194_304)
+        values = (self.file_bytes, self.collection_bytes, self.item_characters,
+                  self.selected_characters, self.input_characters, self.serialized_bytes)
+        if (self.version != "document-resources-v1"
+                or any(not 0 < value <= maximum for value, maximum in zip(values, maxima, strict=True))
+                or self.file_bytes > self.collection_bytes
+                or not self.item_characters <= self.selected_characters <= self.input_characters):
+            raise ValueError("invalid_document_resources")
+
+
+@dataclass(frozen=True, slots=True)
 class BudgetPolicy(_Value):
     expanded_selection: bool = False
     output_mode: str = "manual"
     declarations: tuple[CapacityDeclaration, ...] = ()
     version: str = "rdx2-budget-v1"
     allow_unverified_capacity: bool = False
+    documents: DocumentResourcePolicy | None = None
 
     def __post_init__(self):
         super(BudgetPolicy, self).__post_init__()

@@ -102,6 +102,23 @@ Next: inspect exact content in Review / Audit, authorize only the current stage,
 Compaction reduces old conversation history only. It cannot shrink attachments, Sources or Scientific Memory under conversation permission. If mandatory documents exceed their selection or request budget, choose smaller explicit excerpts, reduce the response allowance where appropriate, or select a route with more capacity. A larger model window does not increase application selection limits.
 
 ## Compaction
+
+Document strategies are available from the Conversation context menu. The
+Documents selection preset admits up to 512,000 selected characters in total,
+subject to the complete request and every effective route's budget. Physical
+reads are bounded separately (8 MiB per file, 16 MiB per selected collection).
+Model capacity remains unknown unless qualified evidence is available; larger
+application limits do not establish a model fit.
+
+Select exact excerpts to retain mandatory ranges. Partial retrieval uses the
+existing RAG workflow, acquisition/chunk limits and separate embedding/query/
+generation reviews; relevant hits are not exhaustive analysis. Staged reading
+plans up to 64 exact ranges locally. Choose one stage as a mandatory excerpt,
+then review and Send it independently. Your question remains available. Other
+stages are not implicitly sent, and a range plan is not proof of completed or
+scientifically verified analysis. Changed files require a new plan. No file is
+summarized under conversational compaction permission.
+
 Purpose: preserve conversation continuity while recovering request context space.
 
 If compaction stops, the recovery message distinguishes provider/incomplete output, summary format/length, missing numeric values or units, and insufficient old history. Audit retains the exact diagnostic and finish evidence. Try Light in Settings for a dense scientific summary, then Compact now; this is a fresh explicit attempt, including recompression of an existing summary when all old exchanges are already covered. An unchanged failed request does not retry automatically. Changing explicit selections allows one new automatic attempt; repeated failures remain bounded. A complete fitting ordinary context can continue without repeating a failed proactive compaction. Originals, the previous valid summary and the pending draft are retained on failure.

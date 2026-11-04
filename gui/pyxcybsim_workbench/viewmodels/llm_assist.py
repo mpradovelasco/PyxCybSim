@@ -16,6 +16,7 @@ from core.llm.compaction import Compaction
 from core.llm.context import ModelBudget
 from core.llm.continuity import Summary
 from core.llm.contracts import ArtifactOwnership, BudgetPolicy, Intent, Mode
+from core.llm.document_context import DocumentSelectionPlan
 from core.llm.rag import EmbeddingRecipe, SourceSelection
 from core.llm.source_context import SourceContextSelection, SourceFact
 from core.llm.source_relationships import RelationshipAnalysis
@@ -217,6 +218,8 @@ class AttachmentSnapshot:
     scope: str
     losses: tuple[str, ...] = ()
     whole_file: bool = False
+    stage_plan: DocumentSelectionPlan | None = None
+    stage_index: int = 0
 
     @property
     def selection(self):

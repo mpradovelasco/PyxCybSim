@@ -341,9 +341,9 @@ class AssistanceService:
                     # The same cap applies to every authorized fallback body.
                     # Preserve the admission code used by the exhaustive oracle.
                     wire_size = cost.serialized_bytes(output)
-                    if wire_size > context_budget.SERIALIZED_REQUEST_LIMIT:
+                    if wire_size > context_budget.serialized_limit(planning_policy):
                         raise BudgetError("canonical_serialized_request_limit", unit="bytes",
-                            actual=wire_size, limit=context_budget.SERIALIZED_REQUEST_LIMIT,
+                            actual=wire_size, limit=context_budget.serialized_limit(planning_policy),
                             route=c.contract_hash(rule.support.route))
                 return assessment
             def evaluate(selected_context, conversation_metadata, dialogue, ordered_handles):

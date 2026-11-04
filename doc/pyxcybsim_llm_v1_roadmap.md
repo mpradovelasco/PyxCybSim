@@ -16565,3 +16565,44 @@ Internet/Jupyter ownership. No global L6-UX2 acceptance or real-provider smoke
 PASS is declared. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED /
 NOT WAIVED.** Stop before dependent production edits per the author's revised
 instruction 6; next action is explicit UX2-R-F acceptance/integration disposition.
+
+### 37.28 D1–D4 resumed — published UX2-R-F integration and D1
+
+2026-11-04: author-authorized `auto_continue_until_blocked` supersedes the
+historical design gate in 37.27. Explicit fetch verified main at
+`6ac1f2d887aedfff35d8ccfdd15fa77d99c61e4b`, including the accepted quantity fix.
+Isolated branch `codex/assistant-document-context-d1-d4` integrates F2
+`e426fa9` as `d57f852f4dc7c16c9a4e03063988265a45e78b6d` and design `cdb0e2c`
+as `73a1d7a68a19ba6bbdf4cc8d8821aae8efc11f06`, both `cherry-pick -x`.
+Published acceptance and local design/F2 records were preserved additively.
+Neither original branch nor the other registered worktrees was rewritten.
+F2 is separately reviewable, unpublished and not author accepted; operative
+`om_env` remains unchanged. A disposable clone validates this worktree.
+
+D1 **IMPLEMENTED / FOCALLY VALIDATED LOCALLY**: measured versioned document
+resource policy, streaming exact UTF-8 ranges/full identity, source freshness,
+all-route/native-body budgeting, explicit full/excerpt/partial-RAG/staged-range
+chooser. Documents preset: 8 MiB/file, 16 MiB collection, 512,000 selected chars,
+640,000 complete chars, 4 MiB serialized; lower typed bounds supported. Existing
+compatibility presets, RAG limits, output/security quotas and 32 MiB session
+residence guard remain. Stages are individually prepared/authorized ordinary
+questions, never automatic calls or a claim of exhaustive scientific analysis.
+Baseline gate 143 PASS; D1 277 PASS and continuity/RAG closure 191 PASS
+(overlapping suites, not additive unique counts); no new Ruff diagnostics.
+Exact commands, receipts, development failures and limits:
+[D1–D4 report](validation/assistant_document_context_d1_d4.md).
+
+Next executable phase: **D2**, approved design section 4. Ready-to-use prompt:
+Read copilot instructions, `action-execute-roadmap-phases.prompt.md`, this section,
+the design and implementation report. Under the author's automatic continuation,
+implement Show more/less with a bounded continuously navigable inner reader in
+the existing virtualized transcript and render worker. Preserve full originals,
+selection and frozen Markdown/response/code copying, math fallback, cancellation,
+style/DPI/session isolation. Add focused rendering/scalability/keyboard/theme
+tests, run canonical wrappers in the disposable environment, record evidence,
+commit locally, then write/re-read the D3 next-phase prompt. Do not implement
+advanced LaTeX, providers, Internet, scientific execution or publication.
+
+UX2-E, UX2-M, UX3 and global L6-UX2 acceptance remain pending; eventual author
+real-provider scientific-functional smoke is required. No fake-first acceptance.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

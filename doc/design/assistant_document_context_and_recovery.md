@@ -429,3 +429,13 @@ copy/render memory behavior. Author re-smoke should repeat the ten D4 scenarios,
 inspect actual scientific omissions/contradictions, record routes/levels/finish
 evidence, and explicitly disposition scientific-functional acceptance. None of
 those acceptance results is asserted by this design.
+
+## 9. Authorized execution addendum — 2026-11-04
+
+The author explicitly lifted the historical section-1 gate after publication of
+UX2-R-F at `6ac1f2d887aedfff35d8ccfdd15fa77d99c61e4b`. Execution mode is now
+`auto_continue_until_blocked` through D4 on an isolated feature worktree. F2 and
+this design were integrated by authorized `cherry-pick -x`; earlier design-only
+records remain historical. Runtime decisions, measurements and per-phase evidence
+are recorded in [the implementation report](../validation/assistant_document_context_d1_d4.md)
+and the canonical LLM roadmap. No publication or acceptance is implied.

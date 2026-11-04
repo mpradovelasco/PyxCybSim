@@ -1,7 +1,6 @@
 """Offline planning and a thin Workbench consumer of shared LLM assistance."""
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import stat
@@ -648,10 +647,14 @@ class WorkbenchAssistance:
                 raise AssistanceError("selected_sources_changed_consult_again")
         return selected_source_context(inputs.source_selections)
 
-    def attachment(self, path, *, start=0, end=None, approved_resolved=None, budget_policy=None):
-        """Snapshot one explicitly selected inert file; ranges are character offsets."""
+    def attachment(self, path, *, start=0, end=None, approved_resolved=None, budget_policy=None, cancellation=None):
+        return self._attachment_snapshots(path, ((start, end),), approved_resolved=approved_resolved,
+            budget_policy=budget_policy, cancellation=cancellation)[0]
+
+    def _attachment_snapshots(self, path, ranges, *, approved_resolved=None, budget_policy=None, cancellation=None):
+        """One streaming identity pass for all explicit ranges of this source."""
+        from core.llm.document_context import DocumentError, capture
         path = Path(path)
-        whole_file = start == 0 and end is None
         try:
             if not path.is_absolute():
                 raise AssistanceError("absolute_attachment_required")
@@ -661,56 +664,82 @@ class WorkbenchAssistance:
             if not resolved.is_file() or resolved.suffix.lower() not in {
                     ".md", ".tex", ".py", ".modelspec", ".experimentspec", ".txt", ".json", ".csv", ".tsv"}:
                 raise AssistanceError("unsupported_attachment_use_inert_utf8_text")
-            with resolved.open("rb") as stream:
-                raw = stream.read(512001)
-            if len(raw) > 512000:
-                raise AssistanceError("attachment_file_size_limit")
+            policy = budget_policy or c.BudgetPolicy()
+            budget = selection_budget(policy, self.service.budget)
+            captured = capture(resolved, ranges,
+                byte_limit=512000 if policy.documents is None else policy.documents.file_bytes,
+                selection_limit=budget.max_item_chars, cancellation=cancellation)
             try:
-                text = raw.decode("utf-8")
-            except UnicodeError:
-                raise AssistanceError("attachment_invalid_utf8") from None
-            if any(ord(ch) < 32 and ch not in "\r\n\t" for ch in text):
-                raise AssistanceError("binary_attachment_rejected")
-            losses = ()  # Exact decoded text; no BOM/newline rewriting or source execution.
-            end = len(text) if end is None else end
-            if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
-                raise AssistanceError("invalid_explicit_attachment_range")
-            budget = selection_budget(budget_policy or c.BudgetPolicy(), self.service.budget)
-            if end - start > budget.max_item_chars:
-                raise AssistanceError(f"attachment_selection_limit;unit=characters;actual={end-start};limit={budget.max_item_chars}")
-            try:
-                reject_secrets((text[start:end], str(path), str(resolved)))
+                # Whole selected strings are bounded. A secret crossing a read
+                # boundary cannot bypass the existing scanner.
+                reject_secrets((*captured.selections, str(path), str(resolved)))
             except ValueError:
                 raise AssistanceError("attachment_sensitive_content") from None
             scope = "repository-associated (no ownership grant)" if self.project and resolved.is_relative_to(self.project) else "external / explicitly selected"
-            return AttachmentSnapshot(str(path), str(resolved), hashlib.sha256(raw).hexdigest(), text_hash(text),
-                len(raw), text[start:end], start, end, len(text), scope, losses, whole_file)
+            return tuple(AttachmentSnapshot(str(path), str(resolved), captured.raw_hash, captured.text_hash,
+                captured.byte_count, text, start, captured.total_characters if end is None else end,
+                captured.total_characters, scope, (), start == 0 and end is None)
+                for (start, end), text in zip(ranges, captured.selections, strict=True))
+        except DocumentError as exc:
+            raise AssistanceError(str(exc)) from None
         except AssistanceError:
             raise
         except (OSError, UnicodeError, ValueError, RuntimeError):
             raise AssistanceError("attachment_missing_unreadable_or_sensitive") from None
 
-    def attachments(self, paths, *, start=0, end=None, budget_policy=None):
+    def attachments(self, paths, *, start=0, end=None, budget_policy=None, cancellation=None):
         """Validate each explicit selection, retaining failures by source/range."""
         accepted, rejected = [], []
-        for path in dict.fromkeys(paths):
+        policy = budget_policy or c.BudgetPolicy()
+        for index, path in enumerate(dict.fromkeys(paths)):
             selection = AttachmentSelection(str(Path(path)), start, end)
             try:
-                accepted.append(self.attachment(selection.selected_path, start=start, end=end,
-                                                budget_policy=budget_policy))
+                if policy.documents is not None and index >= 16:
+                    raise AssistanceError("explicit_context_budget_exceeded")
+                if policy.documents is not None:
+                    # Stat is only an early resource refusal. Captured full hashes
+                    # still establish identity; size/mtime never establish freshness.
+                    size = Path(path).stat().st_size
+                    if sum(s.byte_count for s in accepted) + size > policy.documents.collection_bytes:
+                        raise AssistanceError("attachment_collection_size_limit")
+                snapshot = self.attachment(selection.selected_path, start=start, end=end,
+                    budget_policy=policy, cancellation=cancellation)
+                if policy.documents is not None and sum(len(s.text) for s in accepted) + len(snapshot.text) > policy.documents.selected_characters:
+                    raise AssistanceError("explicit_context_budget_exceeded")
+                accepted.append(snapshot)
+            except OSError:
+                rejected.append(AttachmentRejection(selection, "attachment_missing_unreadable_or_sensitive"))
             except AssistanceError as exc:
                 # These are the existing bounded diagnostic codes, never provider bodies.
                 rejected.append(AttachmentRejection(selection, str(exc)))
         return AttachmentBatch(tuple(accepted), tuple(rejected))
 
+    def document_stages(self, path, *, characters=64_000, budget_policy=None, cancellation=None):
+        """Local plan only. A stage remains an ordinary, separately reviewed request."""
+        from core.llm.document_context import CapturedText, staged_plan
+        captured = self.attachment(path, start=0, end=1, budget_policy=budget_policy, cancellation=cancellation)
+        return staged_plan(CapturedText(captured.raw_hash, captured.text_hash,
+            captured.byte_count, captured.total_chars, (), ()), characters=characters)
+
+    def document_stage(self, path, plan, index, *, budget_policy=None, cancellation=None):
+        from core.llm.document_context import DocumentError, DocumentSelectionPlan
+        if type(plan) is not DocumentSelectionPlan or plan.strategy != "staged" or type(index) is not int or not 0 <= index < len(plan.ranges):
+            raise AssistanceError("invalid_document_stage")
+        start, end = plan.ranges[index]
+        snapshot = self.attachment(path, start=start, end=end, budget_policy=budget_policy, cancellation=cancellation)
+        if snapshot.raw_hash != plan.source_hash or snapshot.total_chars != plan.total_characters:
+            raise DocumentError("attachment_changed_select_again")
+        return replace(snapshot, stage_plan=plan, stage_index=index)
+
     @staticmethod
-    def attachment_collection_diagnostic(attachments):
+    def attachment_collection_diagnostic(attachments, budget_policy=None):
         """Current accepted source-set guard; no reads or independent GUI policy."""
-        if sum(s.byte_count for s in {s.resolved_path: s for s in attachments}.values()) > 2000000:
+        limit = 2000000 if budget_policy is None or budget_policy.documents is None else budget_policy.documents.collection_bytes
+        if sum(s.byte_count for s in {s.resolved_path: s for s in attachments}.values()) > limit:
             return "attachment_collection_size_limit"
         return None
 
-    def explicit_context(self, inputs):
+    def explicit_context(self, inputs, *, cancellation=None):
         """Target/text, history by conversation/turn/range, then path/range attachments.
 
         Identical selections collapse; file ranges use source identity, never
@@ -741,14 +770,27 @@ class WorkbenchAssistance:
                 turn.text[selection.start:selection.end], locator, "untrusted_history",
                 selection.start != 0 or selection.end != len(turn.text)))
         attachments = sorted(set(inputs.attachments), key=lambda s: (s.resolved_path, s.start, s.end))
-        collection_diagnostic = self.attachment_collection_diagnostic(attachments)
+        collection_diagnostic = self.attachment_collection_diagnostic(attachments, inputs.budget_policy)
         if collection_diagnostic:
             raise AssistanceError(collection_diagnostic)
+        current_selections = {}
+        for selected_path, resolved_path in dict.fromkeys((s.selected_path, s.resolved_path) for s in attachments):
+            group = tuple(s for s in attachments if (s.selected_path, s.resolved_path) == (selected_path, resolved_path))
+            captured = self._attachment_snapshots(selected_path,
+                tuple((s.start, None if s.whole_file else s.end) for s in group),
+                approved_resolved=resolved_path, budget_policy=inputs.budget_policy, cancellation=cancellation)
+            current_selections.update(zip(group, captured, strict=True))
         for item in attachments:
             try:
-                current = self.attachment(item.selected_path, start=item.start,
-                    end=None if item.whole_file else item.end,
-                    approved_resolved=item.resolved_path, budget_policy=inputs.budget_policy)
+                current = current_selections[item]
+                if item.stage_plan is not None:
+                    plan = item.stage_plan
+                    if (plan.strategy != "staged" or plan.source_hash != current.raw_hash
+                            or plan.total_characters != current.total_chars
+                            or not 0 <= item.stage_index < len(plan.ranges)
+                            or plan.ranges[item.stage_index] != (current.start, current.end)):
+                        raise AssistanceError("stale_document_stage")
+                    current = replace(current, stage_plan=plan, stage_index=item.stage_index)
                 if current != item:
                     raise AssistanceError("attachment_changed_select_again")
             except AssistanceError as exc:
@@ -759,6 +801,9 @@ class WorkbenchAssistance:
             key = "attachment:" + text_hash(item.resolved_path) + f":{item.start}:{item.end}"
             locator = (f"{item.resolved_path}; {item.scope}; raw={item.raw_hash}; utf8_text={item.text_hash}; "
                        f"chars={item.start}:{item.end}/{item.total_chars}; losses={','.join(item.losses) or 'none'}")
+            if item.stage_plan is not None:
+                locator += (f"; explicit document stage {item.stage_index + 1}/{len(item.stage_plan.ranges)}; "
+                    "partial analysis only; other stages are not included or analyzed by this request")
             result.append(SuppliedContext(key, item.text, locator, "explicit_attachment",
                 item.start != 0 or item.end != item.total_chars))
         sources = self.sources_context(inputs)
@@ -910,9 +955,9 @@ class WorkbenchAssistance:
             context.append(SuppliedContext("explicit_context", inputs.context_text))
         return target, tuple(context)
 
-    def _request(self, inputs, request_id):
+    def _request(self, inputs, request_id, *, cancellation=None):
         target, context = self._source(inputs)
-        context += self.explicit_context(inputs)
+        context += self.explicit_context(inputs, cancellation=cancellation)
         other_context = tuple(x for x in context if x.handle != "selected_artifact"
                               and x.role not in {"selected_source", "explicit_attachment"})
         if len({x.text for x in other_context}) != len(other_context):
@@ -1033,11 +1078,11 @@ class WorkbenchAssistance:
             len(record.turns) - len(covered) - 2 * (len(pairs) + overlaps), overlaps,
             tuple(sorted(positions, key=lambda p: (p.ordinal, p.start, p.end))), legacy_positions=bool(explicit))
 
-    def prepare(self, inputs: LlmQuestionInput, *, previous=None, outcome=None, continuity_update=None):
+    def prepare(self, inputs: LlmQuestionInput, *, previous=None, outcome=None, continuity_update=None, cancellation=None):
         """No provider calls. Invoke off-thread for selected evidence extraction."""
         self.ensure_memory_current(inputs)
         request_id = uuid4().hex if previous is None else previous.preview.request.request_id
-        request, target, context = self._request(inputs, request_id)
+        request, target, context = self._request(inputs, request_id, cancellation=cancellation)
         workflow = None
         if inputs.intent is not c.Intent.QUESTION:
             if target is not None and target.ownership is c.ArtifactOwnership.GENERATED:
@@ -1098,18 +1143,18 @@ class WorkbenchAssistance:
         return WorkbenchPreparation(inputs, shared, context, target,
             (("profile", profile_scope.value), ("persona", persona_scope.value)), workflow)
 
-    def ensure_source_current(self, prepared):
+    def ensure_source_current(self, prepared, *, cancellation=None):
         """Read only the reviewed source snapshot; no prompt/provider/cache work."""
         self.ensure_memory_current(prepared.inputs)
         target, context = self._source(prepared.inputs)
-        context += self.explicit_context(prepared.inputs)
+        context += self.explicit_context(prepared.inputs, cancellation=cancellation)
         if target != prepared.target or context != prepared.source_context:
             raise AssistanceError("selected_source_changed_prepare_again")
 
-    def ensure_current(self, prepared):
+    def ensure_current(self, prepared, *, cancellation=None):
         """Re-read selected disk input and selections before shared authorization/use."""
-        self.ensure_source_current(prepared)
-        request, _, context = self._request(prepared.inputs, prepared.preview.request.request_id)
+        self.ensure_source_current(prepared, cancellation=cancellation)
+        request, _, context = self._request(prepared.inputs, prepared.preview.request.request_id, cancellation=cancellation)
         shared = prepared.shared
         if isinstance(shared, PreparedQuestion):
             current, workflow = self._prepare_generation(request, context, prepared.inputs,
@@ -1129,7 +1174,7 @@ class WorkbenchAssistance:
         if (prepared.inputs.continuity is not None and prepared.inputs.include_previous and selection
                 and selection.eligible_pairs - selection.omitted_pairs < min(2, selection.eligible_pairs)):
             raise AssistanceError("continuity_recent_exchanges_need_space")
-        self.ensure_current(prepared)
+        self.ensure_current(prepared, cancellation=cancellation)
         if prepared.preview.action is c.Action.SEND:
             executor = self.service if prepared.workflow is None else WorkflowService(self.service)
             outcome = executor.execute(prepared.shared if prepared.workflow is None else prepared.workflow,
@@ -1137,7 +1182,7 @@ class WorkbenchAssistance:
                 consistency_check=(None if not (prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
                                                or prepared.inputs.memory is not None or prepared.inputs.source_selections
                                                or prepared.inputs.compactions or prepared.inputs.continuity) else
-                                   lambda: self.ensure_source_current(prepared)))
+                                   lambda: self.ensure_source_current(prepared, cancellation=cancellation)))
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
                 # Preserve L1's sanitized terminal failure instead of masking it
                 # with a post-execution source/preparation diagnostic.

@@ -35,10 +35,23 @@ class BudgetError(ValueError):
 
 
 def selection_budget(policy, base=_DEFAULT_CONTEXT_BUDGET):
+    if policy.documents is not None:
+        resources = policy.documents
+        return ContextBudget(max_items=min(base.max_items, 16),
+            max_item_chars=resources.item_characters, max_total_chars=resources.selected_characters,
+            max_input_chars=resources.input_characters)
     if policy.expanded_selection:
         return ContextBudget(max_items=min(base.max_items, 16), max_item_chars=96_000,
                              max_total_chars=128_000, max_input_chars=min(base.max_input_chars, 160_000))
     return base
+
+
+def input_limit(policy):
+    return 160_000 if policy.documents is None else policy.documents.input_characters
+
+
+def serialized_limit(policy):
+    return SERIALIZED_REQUEST_LIMIT if policy.documents is None else policy.documents.serialized_bytes
 
 
 @dataclass(frozen=True)
@@ -490,8 +503,8 @@ def assess_budget(system, user, capabilities, *, policy, ceiling, intent=c.Inten
     if type(ceiling) is not int or not 0 < ceiling <= PRODUCT_OUTPUT_LIMIT:
         raise BudgetError("output_product_limit", unit="output_tokens", actual=ceiling, limit=PRODUCT_OUTPUT_LIMIT)
     chars = len(system) + len(user) if input_cost is None else input_cost.input_characters
-    if chars > 160_000:
-        raise BudgetError("complete_prompt_exceeds_input_budget", unit="characters", actual=chars, limit=160_000)
+    if chars > input_limit(policy):
+        raise BudgetError("complete_prompt_exceeds_input_budget", unit="characters", actual=chars, limit=input_limit(policy))
     encoded = (len(system.encode("utf-8")) + len(user.encode("utf-8"))
                if input_cost is None else input_cost.input_utf8_bytes)
     windows = budget_route_facts(capabilities, policy) if _route_facts is None else _route_facts
@@ -503,7 +516,7 @@ def assess_budget(system, user, capabilities, *, policy, ceiling, intent=c.Inten
                    for limit in route_output_limits)):
         raise BudgetError("invalid_route_output_limits")
     complete = bool(windows) and all(window is not None for _, window, _, _, _, _ in windows)
-    if not complete and not policy.allow_unverified_capacity and (policy.expanded_selection or policy.output_mode == "auto"):
+    if not complete and not policy.allow_unverified_capacity and (policy.expanded_selection or policy.documents is not None or policy.output_mode == "auto"):
         raise BudgetError("complete_route_capacity_required")
     rows, available = [], []
     for index, (item, window, provenance, framing, output_limit, identity) in enumerate(windows):
@@ -548,9 +561,10 @@ def serialized_assessment(assessment, serialized):
 
 
 def serialized_size_assessment(assessment, size):
-    if size > SERIALIZED_REQUEST_LIMIT:
+    limit = serialized_limit(assessment.policy)
+    if size > limit:
         raise BudgetError("canonical_serialized_request_limit", unit="bytes", actual=size,
-                          limit=SERIALIZED_REQUEST_LIMIT)
+                          limit=limit)
     return replace(assessment, serialized_request_bytes=size)
 
 

@@ -95,9 +95,9 @@ class ConversationalContinuity:
         caption = state.title()
         if state == "capacity unknown" or "Model capacity unknown" in self._continuity_status:
             caption = "Model capacity unknown"
-            app = re.search(r"application input ([\d,]+)/160,000", self._continuity_status)
+            app = re.search(r"application input ([\d,]+)/([\d,]+)", self._continuity_status)
             if app:
-                title += f" · app {compact(app[1])}/160k"
+                title += f" · app {compact(app[1])}/{compact(app[2])}"
         elif state == "compacted":
             saved = re.search(r"saving ([\d,]+)", self._continuity_status)
             caption = "Compacted" if saved is None else "~" + saved[1] + " units saved"

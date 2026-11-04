@@ -1204,7 +1204,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.output_preset.currentIndexChanged.connect(self.select_output_preset)
             self.output.valueChanged.connect(self.output_ceiling_changed)
             self.output_mode = combo("output_mode", ["Fixed max", "Automatic"])
-            self.selection_envelope = combo("selection_envelope", ["Compact · 12k/file", "Full files · 96k/file"])
+            self.selection_envelope = combo("selection_envelope", ["Compact · 12k/file", "Full files · 96k/file", "Documents · up to 512k selected chars"])
             self.selection_envelope.setAccessibleName("File selection scope and size limit")
             self.selection_envelope.setCurrentIndex(1)
             self._capacity_declarations = ()
@@ -1515,6 +1515,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             context_menu.addAction("Scientific working memory…", self.show_memory)
             context_menu.addAction("Inspect sources and context…", self.inspect_context)
             context_menu.addAction("Budget and model details…", self.show_request_details)
+            context_menu.addAction("Document strategies…", self.show_document_strategies)
             context_menu.addAction("Inspect accumulated summary…", self.inspect_continuity)
             self.conversation_context_button.setMenu(context_menu)
             self.memory_button = QPushButton("Memory: 0 · Add…")
@@ -1529,6 +1530,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             chat_layout.addLayout(attachments)
             self.capacity_status.setToolTip("Source/pin limits: 16 items; Full files 96,000 characters each / 128,000 total; "
                 "Compact 12,000 each / 32,000 total. Complete input 160,000 characters; serialized request 1 MiB. "
+                "Documents preset: 512,000 selected chars total, 640,000 composed chars, 4 MiB wire; "
+                "8 MiB/file, 16 MiB acquired collection. Every effective route must admit the request. "
                 "These are resource limits, not verified model capacity. Output includes reasoning.")
             details.addWidget(self.capacity_status)
             self.listing_status = QLabel("Models from saved profiles. Refresh queries this account/server only when requested.")
@@ -2520,7 +2523,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         @property
         def _context_rejection(self):
-            return bool(self._attachment_rejections or WorkbenchAssistance.attachment_collection_diagnostic(self._attachments))
+            return bool(self._attachment_rejections or WorkbenchAssistance.attachment_collection_diagnostic(self._attachments, self.budget_policy()))
 
         def dismiss_context_rejection(self):
             """Explicit omission of named selections, including any stale snapshot."""
@@ -2558,7 +2561,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if not self._attachment_rejections:
                 self.dismiss_context_button.setText("Remove an attachment…")
                 self.notice.setText(self.attachment_error_text(
-                    WorkbenchAssistance.attachment_collection_diagnostic(self._attachments)))
+                    WorkbenchAssistance.attachment_collection_diagnostic(self._attachments, self.budget_policy())))
                 self.notice.show()
                 return
             self.dismiss_context_button.setText("Continue without rejected attachment")
@@ -2625,7 +2628,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "compaction_user_review_required": "Review the exact derived History content and omissions before selecting it. Send consent is separate.",
                 "continuity_covered_turn_changed_or_deleted": "Messages covered by the accumulated summary changed or were deleted. Inspect Context status, discard the stale summary and compact again. Originals and your question are preserved.",
                 "continuity_duplicates_explicit_history": "An explicit History selection overlaps the accumulated summary. Remove that selection or discard the summary in Context status before preparing.",
-                "complete_prompt_exceeds_input_budget": "The complete composed input exceeds the 160,000-character application limit, including instructions and escaped metadata. Choose a smaller explicit excerpt; nothing was sent.",
+                "complete_prompt_exceeds_input_budget": "The complete composed input exceeds the selected application resource limit, including instructions and escaped metadata. Choose smaller explicit excerpts or review the document preset; nothing was sent.",
                 "capacity_declaration_route_mismatch": "A session capacity declaration belongs to a previous model or destination. Review or remove it in Advanced settings, then Send again; nothing was sent.",
                 "selected_artifact_exceeds_context_budget": "The selected source exceeds the selected file limit. Choose Full files or an explicit excerpt; nothing was sent.",
                 "reasoning_effort_unavailable": "The requested effort is not supported by every configured route. Review the capability explanation in Settings; no parameter was silently removed.",
@@ -3003,9 +3006,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.show_exact_preview()
 
         def budget_policy(self):
-            return c.BudgetPolicy(expanded_selection=self.selection_envelope.currentIndex() == 1,
+            return c.BudgetPolicy(expanded_selection=self.selection_envelope.currentIndex() >= 1,
                 output_mode="auto" if self.output_mode.currentIndex() == 1 else "manual",
-                declarations=self._capacity_declarations, allow_unverified_capacity=True)
+                declarations=self._capacity_declarations, allow_unverified_capacity=True,
+                documents=c.DocumentResourcePolicy() if self.selection_envelope.currentIndex() == 2 else None)
 
         def select_output_preset(self, index):
             self._output_override = index != 5
@@ -3151,7 +3155,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.egress.setEnabled(False)
                 self.preview.clear()
                 def prepare(token):
-                    value = adapter.prepare(inputs, previous=previous, outcome=outcome,
+                    value = adapter.prepare(inputs, previous=previous, outcome=outcome, cancellation=token,
                         **({} if continuity_update is None else {"continuity_update": continuity_update}))
                     saving = (adapter.service.state.history_policy(adapter.project)["enabled"]
                               and value.preview.request.profile.persistent_payloads)
@@ -3805,6 +3809,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.profile.setCurrentText(identity)
             self.refresh_capability_controls()
 
+        def show_document_strategies(self):
+            from .assistant_documents import show_document_strategies
+            return show_document_strategies(self)
+
         def choose_attachment(self, checked=False, *, advanced=False):
             paths, _ = QFileDialog.getOpenFileNames(self, "Explicit inert UTF-8 text attachments",
                 filter="Text (*.md *.tex *.py *.modelspec *.experimentspec *.txt *.json *.csv *.tsv)")
@@ -3820,7 +3828,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 adapter, existing = self.backend(), self._attachments
                 policy = self.budget_policy()
                 def snapshot(token):
-                    return adapter.attachments(paths, start=start, end=end, budget_policy=policy)
+                    return adapter.attachments(paths, start=start, end=end, budget_policy=policy, cancellation=token)
                 def selected(batch):
                     self._attachments = replace_attachment_snapshots(existing, batch.accepted)
                     for item in batch.accepted:

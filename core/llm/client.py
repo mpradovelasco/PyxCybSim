@@ -705,10 +705,11 @@ class LLMClient:
                         effective_output=params["max_output_tokens"])
                     if projections != preview.message_projections:
                         raise LLMExecutionError("stale_message_transport")
-                    from .context import SERIALIZED_REQUEST_LIMIT
-                    if any(item.wire_bytes > SERIALIZED_REQUEST_LIMIT for item in projections):
+                    from .context import input_limit, serialized_limit
+                    resource_policy = c.BudgetPolicy() if prepared_budget is None else prepared_budget.policy
+                    if any(item.wire_bytes > serialized_limit(resource_policy) for item in projections):
                         raise LLMExecutionError("canonical_serialized_request_limit")
-                    if any(item.input_characters > 160_000 for item in projections):
+                    if any(item.input_characters > input_limit(resource_policy) for item in projections):
                         raise LLMExecutionError("complete_prompt_exceeds_input_budget")
                     route_sizes = tuple(item.input_utf8_bytes for item in projections)
                     route_limits = tuple(item.documented_output_limit for item in projections)

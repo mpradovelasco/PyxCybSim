@@ -345,7 +345,7 @@ All receipts below are under this worktree's `notes/agent-runs/2026-11-04/`.
 | 16-path core assistance/client/contracts/RDX/dialogue/continuity/document/loss/RAG/Sources/Memory/compaction/History | 0 / **1,009 PASS** | `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_client.py_tests_test_llm_contracts.py_tests_test_ll_182725.log` |
 | 14-path main GUI matrix | 0 / **345 PASS** | `pytest_sandbox_tests_gui_test_assistant_document_workflow.py_tests_gui_test_assistant_context_recovery.py_test_183054.log` |
 | Renderer/Memory/legacy compaction/secondary/budget/UX2-S1/S2 supplemental matrix | 0 / **349 PASS, 2 deselected** | `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_tests_gui_test_assistant_matrix_rendering.py_tests_gui_tes_183831.log` |
-| Two excluded storage stress cases in fresh native Windows Qt | 0 / **2 PASS, 71 unrelated deselected** | `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_183833.log` |
+| Two excluded storage stress cases in a fresh process, **QPA offscreen** (classification corrected after independent review) | 0 / **2 PASS, 71 unrelated deselected** | `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_183833.log` |
 | F2 runtime-detection/wrapper compatibility | 0 / **55 PASS** | `pytest_sandbox_tests_test_runtime_detection.py_tests_test_agent_run_tests.py_183214.log` |
 | Final Memory/budget/recovery priority | 0 / **108 PASS** | `pytest_sandbox_tests_gui_test_workbench_llm_memory_ux.py_tests_gui_test_workbench_budget_diagnosis.py_tests_gu_183644.log` |
 | Final RAG/loss/workflow | 0 / **109 PASS** | `pytest_sandbox_tests_gui_test_assistant_document_workflow.py_tests_gui_test_assistant_context_recovery.py_test_184041.log` |
@@ -364,9 +364,14 @@ regression; `...183009.log`, exit 0 / 35 pass, validated its correction. Initial
 supplement `...183214.log` reached a **Windows Qt access violation under offscreen**
 in repeated floating storage-dialog stress, then hard timeout **124** at 300 s.
 Stack/watchdog evidence remains. No storage-code workaround was inferred. Both
-cases pass in fresh native Windows Qt; the remaining matrix passes with only
-those two cases excluded. The mixed offscreen run is not reported as PASS, and
-baseline causality of its crash is not established. Every before/after QSettings
+cases passed in a fresh **offscreen** process; the receipt explicitly records
+`qpa=offscreen`, despite the original intended native launch. Separately, the
+independent reviewer reports successful **Windows-native** reproduction in the
+author's blocker-closure task. That is reviewer-reported evidence, not a native
+qualification of this original receipt; no separate reviewer log path was supplied
+in the task. The remaining matrix passes with those two cases excluded. The mixed
+offscreen crash has no established root cause and is not definitively resolved.
+Every before/after QSettings
 pair compares unchanged: zero changed and zero missing-after receipts.
 
 ### Measurements and operational checks
@@ -422,4 +427,128 @@ without automatic synthesis. Cross-window selection, advanced LaTeX, durable
 summaries/consent and cross-restart continuity are not implemented. Scientific
 semantic fidelity needs the author's real-provider smoke. UX2-E, UX2-M, UX3 and
 global L6-UX2 acceptance remain pending.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Final focal blocker correction — 2026-11-04
+
+Task classification: debugging/implementation and correction of validation evidence.
+Starting branch `codex/assistant-document-context-d1-d4`, exact HEAD
+`14df4215213fb28abfc3f0359f1f2f2837550f48`; clean worktree/index. Local main and
+origin/main remain `6ac1f2d887aedfff35d8ccfdd15fa77d99c61e4b`; ancestry verified.
+No redesign, publication, environment maintenance or changes to other worktrees.
+Scope is one core continuity file, its two existing regression modules and the
+three documentation locations repeating the mistaken storage classification.
+
+### Mandatory scientific pins
+
+The independent BLOCKER is reproduced: `pin.text in answer` accepted a pin
+`5 mg` inside `15 mg`, `0.5 mg`, `-5 mg` or `5 mg/kg`. In the new synthetic
+fixtures these alternative quantities are also present in the originals, so the
+separate invention guard cannot mask pin failure. The originals contain only one
+literal pin selection; harmless spacing disambiguates other numeric source text.
+The pre-fix reproduction failed because generation did not raise, not because a
+provider or authorization failed (`...211904.log`, exit 1).
+
+Generation, edits (including no-op edits) and operational Summary reuse now use
+one pin validator. It reuses the published UX2-R-F QUANTITY grammar, emphasis
+cleanup and number/unit comparison; no independent quantity grammar, unit
+conversion or numeric rewriting. Complete recognized quantity tokens are framed
+only in a temporary comparison string, preventing substring matches even when a
+correct quantity appears elsewhere. Raw generated/edited text and original pin
+identity/ranges remain intact. Nonnumeric pins still require exact text; surrounding
+nonnumeric text within numeric pins is also retained. Signs, exponent spelling,
+case and compound units are preserved, while only established Markdown/whitespace
+equivalences are admitted.
+
+A mandatory recognized quantity must be present and absent from known_omissions.
+Inconsistent operational summaries are rejected; explicit valid edits reconcile
+the current omission ledger against retained quantities. Original-source freshness
+checks remain unchanged. Invalid remote recovery results are not installed or
+marked compacted: the prior valid summary, original conversation and pending draft
+remain unchanged, job becomes inactive/error, one authorized fake generation only.
+Strict failure, local pin preparation, affirmative loss decision and separate remote
+authorization are exercised through the real Workbench coordinator.
+
+### P3 receipt correction
+
+The original `...secondary_views.py_183833.log` explicitly records **qpa=offscreen**
+for both passing storage cases. Its table/prose and the corresponding roadmap/
+handoff classification have been corrected; raw receipts/counts remain unchanged.
+The author's new task separately reports the independent reviewer's successful
+**Windows-native** storage reproduction. This is attributed reviewer evidence;
+no separate reviewer log path was provided, and this correction does not pretend
+that the original receipt was native or rerun those unrelated storage tests.
+The original mixed offscreen crash has no proven root cause and is **not
+definitively resolved**. No storage runtime changes were made.
+
+### Exact focal validation receipts
+
+Run from the existing isolated feature worktree. The validation overlay uses
+om_env's installed packages without changing its installation or another agent's
+environment. Define the exact prefix used below:
+
+```powershell
+$pinPython = (Resolve-Path 'notes/agent-runs/2026-11-04/d4-pin-env/Scripts/python.exe').Path
+# Prefix for every wrapper below:
+conda run --no-capture-output -n om_env $pinPython
+```
+
+Logs are under this worktree's `notes/agent-runs/2026-11-04/`.
+
+| Command after prefix | Exit / result | Log |
+|---|---|---|
+| `tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_reduced_continuity.py --timeout 120 --maxfail 1 -- -k quantity_pin_rejects_substring_substitutions -o cache_dir=notes/agent-runs/2026-11-04/d4-pin-cache` | 1; pre-fix blocker reproduced (DID NOT RAISE) | `pytest_sandbox_tests_test_llm_reduced_continuity.py_211904.log` |
+| `tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_reduced_continuity.py tests/gui/test_assistant_context_recovery.py --timeout 180 --maxfail 1 -- -k 'quantity_pin or complete_quantity_pin' -o cache_dir=notes/agent-runs/2026-11-04/d4-pin-cache` | 0 / 33 PASS | `pytest_sandbox_tests_test_llm_reduced_continuity.py_tests_gui_test_assistant_context_recovery.py_212009.log` |
+| `tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_reduced_continuity.py tests/test_llm_context_continuity.py tests/gui/test_assistant_context_recovery.py tests/gui/test_workbench_context_continuity.py tests/gui/test_workbench_continuity_smoke_recovery.py --timeout 180 --maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-04/d4-pin-cache` | 0 / **228 PASS** | `pytest_sandbox_tests_test_llm_reduced_continuity.py_tests_test_llm_context_continuity.py_tests_gui_test_assist_212152.log` |
+| `tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_reduced_continuity.py tests/gui/test_assistant_context_recovery.py --timeout 120 --maxfail 1 -- -k 'quantity_pin or complete_quantity_pin or quantity_elsewhere' -o cache_dir=notes/agent-runs/2026-11-04/d4-pin-cache` | 0 / **39 PASS**, overlaps above; final added boundary controls | `pytest_sandbox_tests_test_llm_reduced_continuity.py_tests_gui_test_assistant_context_recovery.py_212508.log` |
+| `tools/agent/run_monitored.py --label d4_pin_ruff_final --hard-timeout 120 -- $pinPython tools/agent/check_changed_ruff.py --base 14df4215213fb28abfc3f0359f1f2f2837550f48 core/llm/continuity.py tests/test_llm_reduced_continuity.py tests/gui/test_assistant_context_recovery.py` | 0 / zero new diagnostics | `d4_pin_ruff_final_212337.log` |
+| `tools/agent/run_monitored.py --label d4_pin_env --hard-timeout 120 -- $pinPython tools/agent/env_check.py` | 0 | `d4_pin_env_212344.log` |
+| `tools/agent/run_monitored.py --label d4_pin_import --hard-timeout 120 -- $pinPython -c 'import sys; from pathlib import Path; import core; import core.llm.continuity as continuity; print(sys.executable); print(core.__file__); print(continuity.__file__); assert Path(core.__file__).resolve().is_relative_to(Path.cwd()); assert Path(continuity.__file__).resolve().is_relative_to(Path.cwd())'` | 0 / exact worktree imports | `d4_pin_import_212351.log` |
+
+Tests include all four reviewer substitutions on generation, edit and full remote
+recovery; seven positive variants (literal, no gap, tab, NBSP, one line break,
+number emphasis and whole-quantity emphasis); signed exponents/compound units;
+original identity/nonnumeric-context preservation; known-omission consistency;
+no-op edit validation; and a false pin occurrence with the correct quantity
+elsewhere. Existing authorization/revocation, owner-switch/History-reopen,
+cancel/pre-dispatch/no-false-receipt/late-result and UX2-R-F normalization tests pass.
+QSettings guards unchanged. All providers synthetic; no real scientific/provider
+qualification and no repetition of the full 1,009-core/694-GUI matrices.
+
+Retained setup/development failures: relative executable path rejected by Conda
+(exit 1; task trace); offline build isolation lacked build-dependency resolution
+(`install_editable_211749.log`, exit 1), corrected using installed build tooling;
+an initial ambiguous dense fixture (`...211838.log`, exit 1), then disambiguated;
+first Ruff run (`d4_pin_ruff_212205.log`, exit 1), only new-test import order and
+assertion style, corrected. No production changes were made for environment issues.
+Overlay creation was monitored via operative Python:
+`conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label d4_pin_venv --hard-timeout 120 -- python -m venv --system-site-packages notes/agent-runs/2026-11-04/d4-pin-env`, exit 0,
+`d4_pin_venv_211509.log`. Canonical `tools/agent/install_editable.py --no-deps`
+with the prefix above, `PIP_NO_INDEX=1`, `PIP_NO_BUILD_ISOLATION=0`, exit 0,
+`install_editable_211818.log`. Dependencies and the operative editable installation
+were not altered. Old temporary prefixes were not modified.
+
+The earlier 457-file seal applies to candidate **14df421 only**. New focal seal:
+`d4-pin-correction-source.json`, SHA-256
+`1707b717454970eb86946ffb9d80b45991a3606fd25b2ea2daef9c8ef74b6f72`,
+created with `tools/agent/run_monitored.py --label d4_pin_source --hard-timeout 120 -- $pinPython tools/agent/source_manifest.py create notes/agent-runs/2026-11-04/d4-pin-correction-source.json`,
+exit 0, `d4_pin_source_212524.log`. Final lint/lifecycle/whitespace and source
+verification receipts follow before the single local correction commit.
+
+Final gates (same prefix, all exit 0):
+
+| Command after prefix | Receipt |
+|---|---|
+| `tools/agent/run_monitored.py --label d4_pin_lint --hard-timeout 120 -- $pinPython tools/agent/check_changed_ruff.py --base 14df4215213fb28abfc3f0359f1f2f2837550f48 core/llm/continuity.py tests/test_llm_reduced_continuity.py tests/gui/test_assistant_context_recovery.py` | `d4_pin_lint_212754.log`; zero new diagnostics |
+| `tools/agent/run_monitored.py --label d4_pin_lifecycle --hard-timeout 120 -- $pinPython tools/agent/check_notes_lifecycle.py` | `d4_pin_lifecycle_212754.log` |
+| `tools/agent/run_monitored.py --label d4_pin_source_verify --hard-timeout 120 -- $pinPython tools/agent/source_manifest.py verify notes/agent-runs/2026-11-04/d4-pin-correction-source.json --sha256 1707b717454970eb86946ffb9d80b45991a3606fd25b2ea2daef9c8ef74b6f72` | `d4_pin_source_verify_212756.log`; exact bytes unchanged |
+
+`git diff --check` and the final staged whitespace/scope inspection return 0;
+only the six scoped files above change. The single correction commit is identified
+in the delivery report (a commit cannot contain its own SHA). No remote operation,
+merge, history rewrite, branch switch or publication was performed.
+
+Both findings are remediated locally; independent re-verification remains pending.
+A lexical safeguard does not prove scientific meaning, quantity association or
+semantic fidelity. Real-provider author smoke and global acceptance remain pending.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

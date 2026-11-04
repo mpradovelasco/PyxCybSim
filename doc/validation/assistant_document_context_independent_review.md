@@ -17,9 +17,11 @@ Base `6ac1f2d887aedfff35d8ccfdd15fa77d99c61e4b`, branch
 Full paths/commands/exits: [receipts](assistant_document_context_d1_d4_commands.md).
 Architecture/limits/failures/captures: [campaign report](assistant_document_context_d1_d4.md).
 Original [design](../design/assistant_document_context_and_recovery.md).
-Final seal `d4-source-closeout.json`, SHA-256
+Reviewed candidate 14df421 seal (predates pin correction): `d4-source-closeout.json`, SHA-256
 `6c110ae00e1f3cda9bdfbaaa4340c5330fcfa90ddb726b31a6fdf429d5f51324`.
-The delivery report identifies the final commit; verify the manifest there.
+For the focal pin-correction candidate, use the new seal and validation receipts
+in the campaign report's final blocker-correction section. Independent verification
+of that correction is pending; earlier seals are not silently reinterpreted.
 
 Review priorities:
 
@@ -44,8 +46,10 @@ Review priorities:
    discard. No ordinary-question permission may be borrowed from compaction.
 6. Stress bounded reader windows, row/cache limits, delayed render cancellation,
    complete copying, keyboard/selection and native DPR 1/1.5 layouts. The recorded
-   mixed offscreen storage-stress crash was not a passing run; fresh native cases
-   passed, with no established baseline causality for the offscreen native crash.
+   mixed offscreen storage-stress crash was not a passing run. The original fresh
+   two-case receipt also used offscreen. A successful Windows-native reproduction
+   was separately reported by the independent reviewer in the author's correction
+   task; the original crash has no proven root cause or definitive resolution.
 
 Documents hard maxima: 8 MiB/file, 16 MiB collection, 512k selected characters,
 640k composed characters, 4 MiB wire, 16 selections; lower typed bounds supported.

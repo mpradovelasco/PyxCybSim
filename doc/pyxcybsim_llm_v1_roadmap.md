@@ -16675,13 +16675,14 @@ acceptance. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIV
 Linear local history from published UX2-R-F `6ac1f2d`: F2 `d57f852`, design
 `73a1d7a`, D1 `865b890`, D2 `e528d4e`, D3 `5d180fb`, then this D4 closeout.
 Original F2/design branches and all published acceptance records remain intact.
-Core 1,009 PASS; main GUI 345 PASS; supplemental GUI 349 PASS with two native
-stress cases validated separately (2 PASS); F2 55 PASS. Final 159/109/108 and
+Core 1,009 PASS; main GUI 345 PASS; supplemental GUI 349 PASS with two storage
+stress cases validated separately offscreen (2 PASS); F2 55 PASS. Final 159/109/108 and
 native DPR 1/1.5 runs overlap and are not summed. Exact commands, retained failures,
 source seal and resource measures: [report](validation/assistant_document_context_d1_d4.md)
 and [receipts](validation/assistant_document_context_d1_d4_commands.md). The mixed
-offscreen native Qt stress crash is not reported as PASS; fresh Windows native
-cases passed without a storage-code workaround.
+offscreen Qt stress crash is not reported as PASS. Its original separate passing
+receipt was also offscreen; Windows-native success was separately reviewer-reported
+in the later blocker-closure task. The original crash's root cause remains unproven.
 
 F2 stays independently reviewable, unpublished and not author accepted; operative
 `om_env` unchanged. RAG retains independent limits and partial-coverage labels;

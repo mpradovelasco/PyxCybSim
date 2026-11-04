@@ -44,6 +44,11 @@ QUANTITY = re.compile(
 )
 
 
+def _quantity_value(match):
+    unit = re.sub(r"[ \t\u00a0]+", "", match["unit"])
+    return match["number"] + unit if unit.split("/", 1)[0] in _QUANTITY_UNITS else None
+
+
 def quantities(text):
     """Compare complete lexical quantities after bounded presentation cleanup.
 
@@ -53,10 +58,40 @@ def quantities(text):
     comparison = _QUANTITY_EMPHASIS.sub(r"\g<value>", text)
     found = set()
     for match in QUANTITY.finditer(comparison):
-        unit = re.sub(r"[ \t\u00a0]+", "", match["unit"])
-        if unit.split("/", 1)[0] in _QUANTITY_UNITS:
-            found.add(match["number"] + unit)
+        value = _quantity_value(match)
+        if value is not None:
+            found.add(value)
     return frozenset(found)
+
+
+def _pin_comparison(text):
+    """Frame complete quantities; never match a pin inside another quantity.
+
+    Reuse the UX2-R-F grammar and comparison-only cleanup. NUL is forbidden in
+    accepted summary text, so these internal delimiters cannot be supplied by it.
+    Surrounding nonquantity text is not normalized.
+    """
+    def framed(match):
+        value = _quantity_value(match)
+        return match[0] if value is None else "\x00" + value + "\x00"
+    return QUANTITY.sub(framed, _QUANTITY_EMPHASIS.sub(r"\g<value>", text))
+
+
+def validate_pins(pins, text, *, known_omissions=()):
+    retained = quantities(text)
+    comparison = None
+    for pin in pins:
+        protected = quantities(pin.text)
+        if protected:
+            if not protected <= retained or protected.intersection(known_omissions):
+                raise CompactionError("continuity_mandatory_pin_missing")
+            if comparison is None:
+                comparison = _pin_comparison(text)
+            preserved = _pin_comparison(pin.text) in comparison
+        else:
+            preserved = pin.text in text
+        if not preserved:
+            raise CompactionError("continuity_mandatory_pin_missing")
 
 
 def ensure_fidelity_budget(value):
@@ -191,6 +226,7 @@ def ensure_current(value, conversation):
         raise CompactionError("continuity_covered_pair_invalid")
     if type(value) is Summary:
         validate_text(value.text, LEVELS[value.level].target_characters)
+        validate_pins(value.pins, value.text, known_omissions=value.known_omissions)
         if value.fidelity not in {"strict", "reduced", "user-edited"}:
             raise CompactionError("continuity_unknown_fidelity")
     elif type(value) is Plan:
@@ -397,8 +433,7 @@ def from_generated(prepared, outcome, conversation, *, loss_decision=None):
             or prepared.generation.supplied_context != (value.supplied(),)):
         raise CompactionError("continuity_generation_incomplete_or_mismatched")
     validate_text(result.answer, value.target_characters)
-    if any(pin.text not in result.answer for pin in value.pins):
-        raise CompactionError("continuity_mandatory_pin_missing")
+    validate_pins(value.pins, result.answer)
     # A useful lexical safeguard, not semantic/scientific model qualification.
     missing = quantities(value.original_text) - quantities(result.answer)
     if missing and value.fidelity == "strict":
@@ -429,6 +464,7 @@ def from_generated(prepared, outcome, conversation, *, loss_decision=None):
     # quantity. Keep reduced ancestry, but do not label the restored value absent.
     omissions = tuple(sorted((set(() if previous is None else previous.known_omissions) | missing)
         - quantities(result.answer)))
+    validate_pins(value.pins, result.answer, known_omissions=omissions)
     return Summary(value.conversation_id, value.project, value.coverage, result.answer, value.level,
         generation, evidence, lineage[-MAX_LINEAGE:], archived, root, fidelity=fidelity,
         known_omissions=omissions, loss_decision_hash=(c.contract_hash(asdict(loss_decision))
@@ -446,12 +482,14 @@ def supplied(value, conversation):
 
 def edit(value, text):
     validate_text(text, LEVELS[value.level].target_characters)
-    if text == value.text:
+    retained = quantities(text)
+    omissions = tuple(q for q in value.known_omissions if q not in retained)
+    validate_pins(value.pins, text, known_omissions=omissions)
+    if text == value.text and omissions == value.known_omissions:
         return value
-    if any(pin.text not in text for pin in value.pins):
-        raise CompactionError("continuity_mandatory_pin_missing")
     return replace(value, text=text, evidence=replace(value.evidence,
         edited_text=None if text == value.evidence.original_text else text),
+        known_omissions=omissions,
         fidelity="reduced" if value.fidelity == "reduced" else "user-edited")
 
 

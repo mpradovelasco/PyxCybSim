@@ -18,6 +18,24 @@ pytestmark = pytest.mark.sandbox
 
 PIN = "Decision: retain oral dosing; clearance remains uncertain."
 
+# Legitimate alternatives are also present in originals. Invention rejection
+# must not accidentally mask failure to preserve the mandatory 5 mg quantity.
+PIN_ALTERNATIVES = "Other unverified reports: 15   mg; 0.5\tmg; -5\u00a0mg; 5   mg / kg."
+PIN_SUBSTITUTIONS = ("15 mg", "0.5 mg", "-5 mg", "5 mg/kg")
+PIN_EQUIVALENTS = ("5 mg", "5mg", "5\tmg", "5\u00a0mg", "5\nmg", "**5** mg", "**5 mg**")
+
+
+def quantity_pin_case(tmp_path, *, text=None, pin="5 mg"):
+    adapter, calls, source, _, owner = case(tmp_path, text=text)
+    turns = list(source.turns)
+    text = turns[0].text.replace(" mg", "   mg").replace("User reports 5   mg.", "User reports 5 mg.")
+    if pin not in text:
+        text += " Protected report: " + pin + "."
+    turns[0] = replace(turns[0], text=text + " " + PIN_ALTERNATIVES)
+    source = replace(source, turns=tuple(turns))
+    value = m.with_pin_quotes(m.plan(source, fidelity="reduced"), source, (pin,))
+    return adapter, calls, source, adapter.service.prepare_continuity(value), owner
+
 
 def dense(source):
     turns = list(source.turns)
@@ -225,3 +243,106 @@ def test_original_pin_restores_known_quantity_without_laundering_fidelity(tmp_pa
     assert restored.fidelity == "reduced" and restored.pins
     assert "1000mg" not in restored.known_omissions
     assert len(restored.known_omissions) == len(summary.known_omissions) - 1 and len(calls) == 2
+
+
+@pytest.mark.parametrize("substitution", PIN_SUBSTITUTIONS)
+@pytest.mark.parametrize("path", ["generation", "edit"])
+def test_quantity_pin_rejects_substring_substitutions(tmp_path, substitution, path):
+    wrong = summary_text().replace("5 mg", substitution)
+    assert "5 mg" in wrong and "5mg" not in m.quantities(wrong)
+    adapter, calls, source, prepared, owner = quantity_pin_case(tmp_path,
+        text=wrong if path == "generation" else summary_text())
+    assert m.quantities(wrong) <= m.quantities(prepared.original.original_text)
+    decision = approve(adapter, prepared, owner)
+    outcome = execute(adapter, prepared, owner, source, decision)
+    if path == "generation":
+        with pytest.raises(ValueError, match="mandatory_pin_missing"):
+            m.from_generated(prepared, outcome, source, loss_decision=decision)
+    else:
+        previous = m.from_generated(prepared, outcome, source, loss_decision=decision)
+        with pytest.raises(ValueError, match="mandatory_pin_missing"):
+            m.edit(previous, wrong)
+        assert previous.text == summary_text() and "5mg" not in previous.known_omissions
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("equivalent", PIN_EQUIVALENTS)
+@pytest.mark.parametrize("path", ["generation", "edit"])
+def test_quantity_pin_accepts_existing_markdown_and_spacing_equivalents(tmp_path, equivalent, path):
+    text = summary_text().replace("5 mg", equivalent)
+    adapter, calls, source, prepared, owner = quantity_pin_case(tmp_path,
+        text=text if path == "generation" else summary_text())
+    decision = approve(adapter, prepared, owner)
+    outcome = execute(adapter, prepared, owner, source, decision)
+    record = m.from_generated(prepared, outcome, source, loss_decision=decision)
+    if path == "edit":
+        record = m.edit(record, text)
+    assert record.text == text and "5mg" in m.quantities(record.text)
+    assert "5mg" not in record.known_omissions and record.pins[0].text == "5 mg"
+    m.ensure_current(record, source)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("pin,equivalent,wrong", [
+    ("-1e-3 mg/mL", "**-1e-3**\tmg / mL", "+1e-3 mg/mL"),
+    ("−5 mg/kg", "−5\tmg / kg", "−5 mg/kg/h"),
+    ("5 mg/kg", "**5 mg / kg**", "15 mg/kg"),
+])
+def test_quantity_pin_retains_sign_exponent_and_compound_structure(tmp_path, pin, equivalent, wrong):
+    text = summary_text() + "\nProtected report: " + equivalent + "."
+    adapter, _, source, prepared, owner = quantity_pin_case(tmp_path, text=text, pin=pin)
+    decision = approve(adapter, prepared, owner)
+    outcome = execute(adapter, prepared, owner, source, decision)
+    summary = m.from_generated(prepared, outcome, source, loss_decision=decision)
+    m.ensure_current(summary, source)
+    assert m.edit(summary, summary.text.replace(equivalent, pin)).pins == summary.pins
+    with pytest.raises(ValueError, match="mandatory_pin_missing"):
+        m.edit(summary, summary.text.replace(equivalent, wrong))
+
+
+def test_pin_and_known_omissions_consistency_in_edit_and_operational_reuse(tmp_path):
+    adapter, _, source, prepared, owner = quantity_pin_case(tmp_path)
+    decision = approve(adapter, prepared, owner)
+    outcome = execute(adapter, prepared, owner, source, decision)
+    valid = m.from_generated(prepared, outcome, source, loss_decision=decision)
+    inconsistent = replace(valid, known_omissions=(*valid.known_omissions, "5mg"))
+    with pytest.raises(ValueError, match="mandatory_pin_missing"):
+        m.ensure_current(inconsistent, source)
+    # An explicit edit restoring the recognized quantity reconciles its ledger.
+    restored = m.edit(inconsistent, inconsistent.text.replace("5 mg", "**5** mg"))
+    assert "5mg" not in restored.known_omissions
+    m.ensure_current(restored, source)
+    malformed = replace(valid, text=valid.text.replace("5 mg", "15 mg"))
+    with pytest.raises(ValueError, match="mandatory_pin_missing"):
+        m.edit(malformed, malformed.text)  # No-op editing cannot bypass validation.
+
+
+def test_quantity_pin_keeps_nonnumeric_context_and_original_identity(tmp_path):
+    pin = "User reports 5 mg."
+    adapter, _, source, prepared, owner = quantity_pin_case(tmp_path, pin=pin)
+    decision = approve(adapter, prepared, owner)
+    result = execute(adapter, prepared, owner, source, decision)
+    summary = m.from_generated(prepared, result, source, loss_decision=decision)
+    with pytest.raises(ValueError, match="mandatory_pin_missing"):
+        m.edit(summary, summary.text.replace(pin, "Assistant reports 5 mg."))
+    turns = list(source.turns)
+    turns[0] = replace(turns[0], text="Changed original")
+    with pytest.raises(ValueError, match="covered_turn_changed"):
+        m.ensure_current(summary, replace(source, turns=tuple(turns)))
+
+
+@pytest.mark.parametrize("path", ["generation", "edit"])
+def test_quantity_elsewhere_does_not_validate_a_substring_pin(tmp_path, path):
+    wrong = summary_text().replace("User reports 5 mg.", "User reports 15 mg.")
+    assert "5 mg." in wrong and "5mg" in m.quantities(wrong)
+    adapter, _, source, prepared, owner = quantity_pin_case(tmp_path, pin="5 mg.",
+        text=wrong if path == "generation" else summary_text())
+    decision = approve(adapter, prepared, owner)
+    outcome = execute(adapter, prepared, owner, source, decision)
+    if path == "generation":
+        with pytest.raises(ValueError, match="mandatory_pin_missing"):
+            m.from_generated(prepared, outcome, source, loss_decision=decision)
+    else:
+        summary = m.from_generated(prepared, outcome, source, loss_decision=decision)
+        with pytest.raises(ValueError, match="mandatory_pin_missing"):
+            m.edit(summary, wrong)

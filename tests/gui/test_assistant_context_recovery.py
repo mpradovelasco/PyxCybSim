@@ -11,7 +11,13 @@ from tests.gui.test_workbench_llm_execution import FakeProvider, until
 from tests.gui.test_workbench_sources_ux1 import qt as qt
 from tests.test_llm_context_continuity import summary_text
 from tests.test_llm_history import adaptive_exchange
-from tests.test_llm_reduced_continuity import PIN, dense
+from tests.test_llm_reduced_continuity import (
+    PIN,
+    PIN_ALTERNATIVES,
+    PIN_EQUIVALENTS,
+    PIN_SUBSTITUTIONS,
+    dense,
+)
 
 pytestmark = pytest.mark.sandbox
 
@@ -299,5 +305,67 @@ def test_existing_memory_recovery_keeps_its_own_primary_actions(qt, tmp_path):
         assert "Required memory" in ui.notice.text()
         assert not ui.blocker_controls.isHidden()
         assert ui.context_recovery_controls.isHidden() and not calls
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize("replacement,accepted", [
+    *((value, False) for value in PIN_SUBSTITUTIONS),
+    *((value, True) for value in PIN_EQUIVALENTS),
+])
+def test_remote_recovery_enforces_complete_quantity_pin(qt, tmp_path, replacement, accepted):
+    from core.llm import continuity
+    from core.llm import contracts as c
+    panel, ui, adapter, calls = loss_case(qt, tmp_path, remote=True, previous=True)
+    # Only the first original contains the literal pin. Other source-known
+    # quantities use permitted spacing, preventing raw quote ambiguity.
+    turns = list(ui.conversation.turns)
+    turns[12] = replace(turns[12], text=turns[12].text.replace(" mg", "   mg") + " " + PIN_ALTERNATIVES)
+    ui.conversation = replace(ui.conversation, turns=tuple(turns))
+    ui.refresh_session_selector()
+    ui.compact_now()
+    until(qt, lambda: ui._job is None)
+    assert ui._last_continuity_diagnostic.startswith("continuity_required_detail_exceeds_target")
+    previous, original, draft = ui._continuity_summary, ui.conversation, ui.question.toPlainText()
+    authorizations = []
+    authorize = adapter.service.authorize
+    def capture(prepared, **kwargs):
+        auth = authorize(prepared, **kwargs)
+        authorizations.append((prepared, auth))
+        return auth
+    adapter.service.authorize = capture
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            prepared, auth = authorizations[-1]
+            assert c.authorization_policy(prepared.preview, auth).allowed and auth.remote_egress_confirmed
+            calls.append(kwargs)
+            return LLMResponse(summary_text().replace("5 mg", replacement), kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        assert len(calls) == 1  # Only the prior successful strict summary.
+        dialog = open_loss(qt, ui)
+        dialog.pins.setPlainText("5 mg")
+        dialog.prepare_pins.click()
+        until(qt, lambda: ui._job is None)
+        assert dialog.current[0].original.pins[0].text == "5 mg"
+        assert not dialog.remote_permission.isChecked() and not dialog.proceed.isEnabled()
+        dialog.proceed.click()
+        assert len(calls) == 1  # Loss acceptance cannot bypass remote permission.
+        dialog.remote_permission.setChecked(True)
+        dialog.proceed.click()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 2 and ui.conversation == original and ui.question.toPlainText() == draft
+        assert ui._job is None and not ui.property("execution_active")
+        if accepted:
+            assert ui._continuity_state == "compacted" and ui._continuity_summary != previous
+            assert "5mg" in continuity.quantities(ui._continuity_summary.text)
+            assert "5mg" not in ui._continuity_summary.known_omissions
+        else:
+            assert ui._continuity_state == "error" and ui._continuity_summary == previous
+            assert ui._continuity_state != "compacted"
+            rejected = [dict(sections) for title, sections, _ in ui._audit_records if title == "Compaction summary rejected"]
+            assert rejected[-1]["Admission diagnostic"] == "continuity_mandatory_pin_missing"
+        qt.processEvents()
+        assert len(calls) == 2
     finally:
         panel.close()

@@ -16668,3 +16668,36 @@ handoff and author re-smoke checklist, fix only demonstrated integration defects
 commit D4 locally and verify clean state/unchanged existing branches and remotes.
 Then STOP. No publication, independent-review PASS or author/global/scientific
 acceptance. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.31 D4 local closeout — independent review and scientific smoke pending
+
+2026-11-04: D1–D4 **IMPLEMENTED / VALIDATED LOCALLY / INDEPENDENT REVIEW PENDING**.
+Linear local history from published UX2-R-F `6ac1f2d`: F2 `d57f852`, design
+`73a1d7a`, D1 `865b890`, D2 `e528d4e`, D3 `5d180fb`, then this D4 closeout.
+Original F2/design branches and all published acceptance records remain intact.
+Core 1,009 PASS; main GUI 345 PASS; supplemental GUI 349 PASS with two native
+stress cases validated separately (2 PASS); F2 55 PASS. Final 159/109/108 and
+native DPR 1/1.5 runs overlap and are not summed. Exact commands, retained failures,
+source seal and resource measures: [report](validation/assistant_document_context_d1_d4.md)
+and [receipts](validation/assistant_document_context_d1_d4_commands.md). The mixed
+offscreen native Qt stress crash is not reported as PASS; fresh Windows native
+cases passed without a storage-code workaround.
+
+F2 stays independently reviewable, unpublished and not author accepted; operative
+`om_env` unchanged. RAG retains independent limits and partial-coverage labels;
+stages need individual review. D2 preserves full Copy within bounded rendering,
+without cross-window selection or advanced LaTeX. D3 separates information loss
+from remote permission, protects original pins and retains reduced lineage.
+Fake-first evidence does not establish scientific semantic correctness.
+
+Next action **read-only independent review**, not automatic implementation.
+Ready-to-use prompt: read copilot instructions, design/campaign report, final
+feature commit and [review handoff](validation/assistant_document_context_independent_review.md).
+Verify the exact source seal, all-route budgets, coverage, loss/transmission
+decisions, pins/lineage, RAM-owner Audit isolation, bounded retries and Qt scaling.
+Reproduce narrowly with fakes/native Qt; report findings without editing,
+publishing, provider qualification or paid smoke. After independent disposition
+the author must run the recorded scientific-functional real-provider checklist.
+No further autonomous increment is authorized. **STOP locally.**
+UX2-E, UX2-M, UX3, global L6-UX2 and scientific-functional acceptance remain pending.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

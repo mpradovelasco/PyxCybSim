@@ -23,6 +23,11 @@ def classify(diagnostic):
         return ContextRecoveryDecision("acquisition", "The explicit files exceed the local acquisition resource envelope. "
             "Use the Documents preset within its measured limits or select smaller saved inert files. "
             "A larger model cannot change this local read bound.", ("documents", "settings", "details"))
+    if code in {"source_size_limit", "source_collection_size_limit", "collection_size_limit",
+            "collection_chunk_limit", "embedding_batch_limit_or_empty_evidence", "embedding_payload_size_limit"}:
+        return ContextRecoveryDecision("retrieval resources", "The independent Sources/RAG acquisition or embedding envelope cannot admit this evidence. "
+            "The Documents preset does not raise those limits. Select smaller explicit saved sources, exact excerpts or individually reviewed stages; "
+            "conversation compaction cannot fix this limit. No partial retrieval is an exhaustive analysis.", ("documents", "details"))
     if code == "continuity_mandatory_context_exceeds_budget":
         return ContextRecoveryDecision("mandatory documents", "Mandatory documents and the reserved response cannot fit the effective request budget. "
             "Conversation compaction cannot recover their space. Select excerpts, partial retrieval or staged analysis, "
@@ -31,7 +36,9 @@ def classify(diagnostic):
             "complete_prompt_exceeds_input_budget", "canonical_serialized_request_limit"}:
         return ContextRecoveryDecision("request capacity", "The complete input and response reservation exceed an effective route or application budget. "
             "Review output/model details or choose excerpts, partial retrieval or stages. All authorized fallbacks must fit.", ("settings", "documents", "details"))
-    if code == "complete_route_capacity_required":
+    if code in {"complete_route_capacity_required", "explicit_matching_model_budget_required",
+            "explicit_generation_model_windows_required", "explicit_fallback_model_budgets_required",
+            "explicit_fallback_route_capacities_required"}:
         return ContextRecoveryDecision("unknown capacity", "Model capacity unknown for at least one effective route. "
             "Review route evidence and the bounded unverified-attempt policy; no free-window percentage is established.", ("settings", "details"))
     if code in {"continuity_no_eligible_old_exchanges", "continuity_originals_exceed_budget"}:

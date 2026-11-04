@@ -202,3 +202,26 @@ def test_loss_route_epoch_and_resources_are_fresh_at_dispatch(tmp_path, change):
     with pytest.raises(ValueError):
         execute(adapter, prepared, owner, source, decision)
     assert not calls
+
+
+def test_original_pin_restores_known_quantity_without_laundering_fidelity(tmp_path):
+    adapter, calls, source, prepared, owner = case(tmp_path)
+    decision = approve(adapter, prepared, owner)
+    first = execute(adapter, prepared, owner, source, decision)
+    summary = m.from_generated(prepared, first, source, loss_decision=decision)
+    assert "1000mg" in summary.known_omissions
+    source = adaptive_exchange(source)
+    value = m.with_pin_quotes(m.plan(source, summary), source, ("1000 mg",))
+    prepared = adapter.service.prepare_continuity(value)
+    class Restored(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            return LLMResponse(summary_text().replace("## Parameters and units\n",
+                "## Parameters and units\nRestored original pin: 1000 mg.\n"), kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Restored(route, calls)
+    auth = adapter.service.authorize(prepared, explicit_action=True)
+    second = adapter.service.execute_continuity(prepared, auth, resolve=lambda _: source)
+    restored = m.from_generated(prepared, second, source)
+    assert restored.fidelity == "reduced" and restored.pins
+    assert "1000mg" not in restored.known_omissions
+    assert len(restored.known_omissions) == len(summary.known_omissions) - 1 and len(calls) == 2

@@ -36,12 +36,23 @@ class AssistedContextRecovery:
     def show_context_recovery(self, diagnostic, *, primary=False):
         if not hasattr(self, "context_recovery_controls"):
             return
+        if hasattr(self, "blocker_controls") and not self.blocker_controls.isHidden():
+            # Existing Memory/model-family recovery owns its explanation and
+            # independently authorized actions; do not replace it with a generic
+            # document/staleness choice merely because its diagnostic says changed.
+            self.context_recovery_controls.hide()
+            return
         decision = self.recovery_decision(diagnostic)
         if diagnostic.startswith("continuity_"):
             self._last_continuity_diagnostic = diagnostic
         for key, button in self.context_recovery_buttons.items():
             button.setVisible(key in decision.actions)
         self.context_recovery_controls.setVisible(decision.cause != "other")
+        if self._context_rejection:
+            # Rejected attachments already have the source-specific selection /
+            # removal controls, Excerpt and request details. Duplicating a second
+            # action grid crowds the supported small dock and hides the reader.
+            self.context_recovery_controls.hide()
         if primary and decision.cause != "other":
             self.notice.setText(decision.message)
             self.notice.show()

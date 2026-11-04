@@ -298,3 +298,128 @@ with the same D3 paths returned exit 0, no new diagnostics,
 `d3_lifecycle_182300.log`. `git diff --check`: exit 0. Final diff inspected across
 consent, shared execution and GUI lifecycle; no scientific, runtime, environment
 or remote-reference change. Continue automatically to the recorded D4 gate.
+
+## D4 — integrated local closeout
+
+D3: `5d180fb38971b8ac5cbe9baf24d0541076cefd44`.
+**D1–D4 — IMPLEMENTED / VALIDATED LOCALLY / INDEPENDENT REVIEW PENDING.**
+No publication, author acceptance, global L6-UX2 acceptance or real-provider
+scientific-functional PASS. The original real-provider rejection remains
+unclassified without its original Audit diagnostic/finish/level evidence.
+
+Six combined deterministic scenarios cover initial strict compaction; multiple
+>96k mandatory documents with exact inclusion; actual RDX pressure triggering one
+history-only compaction then the pending question; explicit loss with original
+pins followed by a separately authorized ordinary remote question; selection and
+mandatory-route refusal followed by working recovery; complete preparation
+resource measurement; and the independent RAG acquisition envelope. Originals,
+prior valid summaries, drafts and authorization boundaries are asserted at their
+relevant failure points. Stages are independently chosen ordinary requests,
+without autonomous execution or a claim of exhaustive scientific analysis.
+
+### Demonstrated integration corrections
+
+- Existing 480×700 attachment-recovery tests found a duplicate new action grid
+  consuming reader space. Source-specific selection/removal, Excerpt and request
+  details now retain priority; the redundant grid is hidden for that path.
+- Existing Memory/model-family recovery retains its primary explanation and
+  independent actions; generic context recovery cannot override those controls.
+  A new regression covers the specialized Required Memory message.
+- Actual Sources/RAG size, embedding and missing-route-window diagnostics now
+  offer useful document/stage or model-setting choices. The Documents preset
+  does not raise those independent limits. A >512k source is refused before calls.
+- An exact original pin can restore a previously omitted quantity. The current
+  omission ledger removes that restored value while retaining reduced ancestry,
+  pin provenance and published strict quantity normalization. A new shared-service
+  regression verifies restoration without falsely retitling fidelity strict.
+
+### Validation evidence
+
+[Command receipts](assistant_document_context_d1_d4_commands.md) retain exact
+executed child commands, exits and log paths, including development failures.
+The Conda prefix, wrappers and native environment variables are recorded above.
+All receipts below are under this worktree's `notes/agent-runs/2026-11-04/`.
+
+| Gate | Exit / result | Log |
+|---|---|---|
+| 16-path core assistance/client/contracts/RDX/dialogue/continuity/document/loss/RAG/Sources/Memory/compaction/History | 0 / **1,009 PASS** | `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_client.py_tests_test_llm_contracts.py_tests_test_ll_182725.log` |
+| 14-path main GUI matrix | 0 / **345 PASS** | `pytest_sandbox_tests_gui_test_assistant_document_workflow.py_tests_gui_test_assistant_context_recovery.py_test_183054.log` |
+| Renderer/Memory/legacy compaction/secondary/budget/UX2-S1/S2 supplemental matrix | 0 / **349 PASS, 2 deselected** | `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_tests_gui_test_assistant_matrix_rendering.py_tests_gui_tes_183831.log` |
+| Two excluded storage stress cases in fresh native Windows Qt | 0 / **2 PASS, 71 unrelated deselected** | `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_183833.log` |
+| F2 runtime-detection/wrapper compatibility | 0 / **55 PASS** | `pytest_sandbox_tests_test_runtime_detection.py_tests_test_agent_run_tests.py_183214.log` |
+| Final Memory/budget/recovery priority | 0 / **108 PASS** | `pytest_sandbox_tests_gui_test_workbench_llm_memory_ux.py_tests_gui_test_workbench_budget_diagnosis.py_tests_gu_183644.log` |
+| Final RAG/loss/workflow | 0 / **109 PASS** | `pytest_sandbox_tests_gui_test_assistant_document_workflow.py_tests_gui_test_assistant_context_recovery.py_test_184041.log` |
+| Final pin restoration + published continuity + combined workflow/recovery | 0 / **159 PASS** | `pytest_sandbox_tests_test_llm_reduced_continuity.py_tests_test_llm_context_continuity.py_tests_gui_test_assist_184224.log` |
+| Native reader, measured DPR 1.0 (`QT_SCALE_FACTOR=0.8`) | 0 / **9 PASS** | `pytest_sandbox_tests_gui_test_assistant_long_reader.py_183324.log` |
+| Native reader/recovery, measured DPR 1.5 (`QT_SCALE_FACTOR=1.2`) | 0 / **28 PASS** | `pytest_sandbox_tests_gui_test_assistant_long_reader.py_tests_gui_test_assistant_context_recovery.py_183504.log` |
+
+The large core/main-GUI/supplement/F2 paths are disjoint; smaller/final/native
+runs overlap and must not be added as unique evidence. No full unrelated
+scientific or historical 2,172-test matrix, real credentials or paid calls.
+F2's earlier native-kernel Dash smoke remains its historical independent evidence;
+it was not rerun or relabeled as scientific/provider acceptance.
+
+Retained failures: main GUI `...182725.log`, exit 1 / 141 pass, exposed the dock
+regression; `...183009.log`, exit 0 / 35 pass, validated its correction. Initial
+supplement `...183214.log` reached a **Windows Qt access violation under offscreen**
+in repeated floating storage-dialog stress, then hard timeout **124** at 300 s.
+Stack/watchdog evidence remains. No storage-code workaround was inferred. Both
+cases pass in fresh native Windows Qt; the remaining matrix passes with only
+those two cases excluded. The mixed offscreen run is not reported as PASS, and
+baseline causality of its crash is not established. Every before/after QSettings
+pair compares unchanged: zero changed and zero missing-after receipts.
+
+### Measurements and operational checks
+
+Complete 500k-character Unicode/escaped document preparation: **11,703,025 traced
+peak bytes**, **0.307 s**, **858,512 serialized bytes** (`...182545.log`, initial
+5 PASS). This sample is not a worst-case total-process RAM guarantee. Native
+1.23M-character reader at DPR 1.0: p95 **10.62 / 7.92 ms**, RSS growth
+**6,643,712 / 6,569,984 bytes** Light/Dark. DPR 1.5: **9.26 / 7.76 ms**,
+**8,728,576 / 8,568,832 bytes**. Five resident browsers, 4k-character windows.
+Native PNGs/sample records remain in each receipt's pytest-temp directory;
+captures were not edited. Renderer-fake performance does not qualify MathText.
+
+Environment/import: `d4_env_182826.log`, `d4_import_182825.log`, both exit 0;
+Python 3.12.13, core and Workbench service resolve to this isolated checkout.
+Clone-only `pip check`: exit 0, `d4_clone_dependencies_183631.log`. Operative
+`om_env` was not installed into, removed from or upgraded. F2 remains local,
+independently reviewable, not published or author accepted.
+
+Git fsck: exit 0, `d4_git_integrity_182826.log`. Read-only live refs: exit 0,
+`d4_refs_183339.log`; remote/local main remain
+`6ac1f2d887aedfff35d8ccfdd15fa77d99c61e4b`; no F2/design/feature remote branch
+was returned. Existing branches/worktrees retain their starting identities.
+
+Ruff development exit 1 (`d4_ruff_183023.log`) identified only an unused import
+in the new workflow fixture, removed. Final delta: exit 0, zero new diagnostics,
+`d4_ruff_final_184336.log`; eight inherited client diagnostics remain. Final
+lifecycle/source verification commands and exits are in the command receipts.
+Whitespace and staged-scope inspection pass before local commit.
+
+Final exact-byte seal: `notes/agent-runs/2026-11-04/d4-source-closeout.json`,
+**457 files**, SHA-256
+`6c110ae00e1f3cda9bdfbaaa4340c5330fcfa90ddb726b31a6fdf429d5f51324`.
+It records D3 HEAD plus the explicit D4 source/test/tool delta subsequently
+committed with those exact bytes. Earlier `d4-source-final.json` is an intermediate
+pre-correction seal. Reports lie outside the source seal. Verify after report
+generation and commit; no manifest is overwritten.
+
+Closeout receipts: `d4_source_verify_184905.log` exit 0 / UNCHANGED;
+`d4_lifecycle_184919.log` exit 0; command export `d4_receipts_184912.log` exit 0.
+The final export includes these completed receipts. A read-only sandbox check of
+the separate review worktree returned permission denied; unchanged managed-
+escalation retry returned exit 0 and confirmed both existing worktrees clean.
+Local main/origin-main, F2 `e426fa9` and design `cdb0e2c` retain their exact
+reported identities. The final commit SHA is reported at delivery, avoiding a
+self-referential documentation commit.
+
+[Independent-review handoff](assistant_document_context_independent_review.md)
+records file groups, residual risks and author smoke. Review is pending. Unknown
+capacity can still cause provider refusal under existing bounded unverified
+policy. RAG remains partial with separate limits; stages require individual review,
+without automatic synthesis. Cross-window selection, advanced LaTeX, durable
+summaries/consent and cross-restart continuity are not implemented. Scientific
+semantic fidelity needs the author's real-provider smoke. UX2-E, UX2-M, UX3 and
+global L6-UX2 acceptance remain pending.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

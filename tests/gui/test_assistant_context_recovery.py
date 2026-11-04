@@ -290,3 +290,14 @@ def test_loss_dialog_scrolls_risks_and_escape_never_consents(qt, tmp_path):
         assert ui._continuity_state != "compacting" and ui.question.toPlainText()
     finally:
         panel.close()
+
+
+def test_existing_memory_recovery_keeps_its_own_primary_actions(qt, tmp_path):
+    panel, ui, _, calls = panel_case(tmp_path)
+    try:
+        ui.show_error('required_memory_invalid:memory_origin_changed;memory_id="missing"')
+        assert "Required memory" in ui.notice.text()
+        assert not ui.blocker_controls.isHidden()
+        assert ui.context_recovery_controls.isHidden() and not calls
+    finally:
+        panel.close()

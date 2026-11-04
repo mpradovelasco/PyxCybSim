@@ -425,7 +425,10 @@ def from_generated(prepared, outcome, conversation, *, loss_decision=None):
         result.provenance, outcome.resolved_model, outcome.cached, result.answer)
     fidelity = ("reduced" if value.fidelity == "reduced" or (previous and previous.fidelity == "reduced")
         else "user-edited" if previous and previous.fidelity == "user-edited" else "strict")
-    omissions = tuple(sorted(set(() if previous is None else previous.known_omissions) | missing))
+    # A new exact original pin can deliberately restore a previously omitted
+    # quantity. Keep reduced ancestry, but do not label the restored value absent.
+    omissions = tuple(sorted((set(() if previous is None else previous.known_omissions) | missing)
+        - quantities(result.answer)))
     return Summary(value.conversation_id, value.project, value.coverage, result.answer, value.level,
         generation, evidence, lineage[-MAX_LINEAGE:], archived, root, fidelity=fidelity,
         known_omissions=omissions, loss_decision_hash=(c.contract_hash(asdict(loss_decision))

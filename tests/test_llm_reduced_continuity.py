@@ -1,0 +1,204 @@
+"""Explicit bounded loss decisions, protected originals and scientific guards."""
+from dataclasses import replace
+
+import pytest
+
+from core.llm import continuity as m
+from core.llm import contracts as c
+from core.llm.assistance import AssistanceError
+from core.llm.client import CancellationToken
+from core.llm.compaction_consent import ConsentOwner
+from core.llm.providers.base import IncompleteGeneration, LLMResponse
+from core.llm.recovery import classify
+from tests.gui.test_workbench_llm_execution import FakeProvider
+from tests.test_llm_context_continuity import fixture, summary_text
+from tests.test_llm_history import adaptive_exchange
+
+pytestmark = pytest.mark.sandbox
+
+PIN = "Decision: retain oral dosing; clearance remains uncertain."
+
+
+def dense(source):
+    turns = list(source.turns)
+    turns[0] = replace(turns[0], text="User reports 5 mg. " + PIN + " " + " ".join(f"{i} mg" for i in range(1000, 1700)))
+    return replace(source, turns=tuple(turns))
+
+
+def case(tmp_path, *, remote=False, text=None):
+    adapter, calls, source = fixture(tmp_path, remote=remote)
+    source = dense(source)
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            return LLMResponse(summary_text() if text is None else text, kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    value = m.plan(source, fidelity="reduced")
+    prepared = adapter.service.prepare_continuity(value)
+    owner = ConsentOwner()
+    return adapter, calls, source, prepared, owner
+
+
+def approve(adapter, prepared, owner, *, remote=False):
+    return owner.approve_loss(adapter.service, prepared, owner.propose_loss(prepared),
+        explicit_loss=True, remote_confirmed=remote)
+
+
+def execute(adapter, prepared, owner, source, decision):
+    return adapter.service.execute_continuity(prepared, decision.authorization, resolve=lambda _: source,
+        cancellation=CancellationToken(), loss_decision=decision, loss_owner=owner)
+
+
+def test_strict_infeasibility_then_deliberate_reduced_summary(tmp_path):
+    adapter, calls, source, prepared, owner = case(tmp_path, remote=True)
+    with pytest.raises(ValueError, match="required_detail_exceeds_target"):
+        adapter.service.prepare_continuity(m.plan(source))
+    with pytest.raises(ValueError, match="purpose_mismatch"):
+        owner.grant(prepared, explicit=True)
+    with pytest.raises(ValueError, match="purpose_mismatch"):
+        owner.authorize(adapter.service, prepared)
+    decision = approve(adapter, prepared, owner, remote=True)
+    assert not calls
+    outcome = execute(adapter, prepared, owner, source, decision)
+    summary = m.from_generated(prepared, outcome, source, loss_decision=decision)
+    assert summary.fidelity == "reduced" and len(summary.known_omissions) >= 700
+    assert summary.loss_decision_hash and len(calls) == 1
+    assert "Reduced fidelity" in m.supplied(summary, source).text
+    assert "known_omissions" not in m.supplied(summary, source).text
+    with pytest.raises(ValueError, match="expired"):
+        execute(adapter, prepared, owner, source, decision)
+    assert len(calls) == 1
+    appended = adaptive_exchange(source)
+    strict = adapter.service.prepare_continuity(m.plan(appended, summary))
+    auth = adapter.service.authorize(strict, explicit_action=True, remote_egress_confirmed=True)
+    second = adapter.service.execute_continuity(strict, auth, resolve=lambda _: appended)
+    descendant = m.from_generated(strict, second, appended)
+    assert descendant.fidelity == "reduced" and descendant.known_omissions == summary.known_omissions
+
+
+@pytest.mark.parametrize("kind", ["no-loss", "no-egress", "no-decision", "revoked", "other-owner", "changed-plan"])
+def test_loss_never_borrows_other_authorization(tmp_path, kind):
+    adapter, calls, source, prepared, owner = case(tmp_path, remote=True)
+    if kind == "no-loss":
+        with pytest.raises(ValueError, match="loss_acceptance"):
+            owner.approve_loss(adapter.service, prepared, owner.propose_loss(prepared), explicit_loss=False, remote_confirmed=True)
+    elif kind == "no-egress":
+        with pytest.raises(AssistanceError, match="authorization"):
+            approve(adapter, prepared, owner)
+    elif kind == "no-decision":
+        auth = adapter.service.authorize(prepared, explicit_action=True, remote_egress_confirmed=True)
+        with pytest.raises(AssistanceError, match="loss_decision_required"):
+            adapter.service.execute_continuity(prepared, auth, resolve=lambda _: source)
+    else:
+        decision = approve(adapter, prepared, owner, remote=True)
+        if kind == "revoked":
+            owner.revoke()
+        elif kind == "other-owner":
+            owner = ConsentOwner()
+        else:
+            prepared = adapter.service.prepare_continuity(replace(prepared.original, target_characters=3000))
+        with pytest.raises(ValueError):
+            execute(adapter, prepared, owner, source, decision)
+    assert not calls
+
+
+@pytest.mark.parametrize("text,code", [
+    (summary_text().replace("## Goals", "Goals"), "structure"),
+    (summary_text() + "\nUnsupported value 9999 mg", "quantity_invented"),
+    (summary_text().replace("5 mg", "5 kg"), "quantity_invented"),
+    ("generic", "size_or_format"),
+])
+def test_loss_does_not_waive_structure_or_invention(tmp_path, text, code):
+    adapter, calls, source, prepared, owner = case(tmp_path, text=text)
+    decision = approve(adapter, prepared, owner)
+    result = execute(adapter, prepared, owner, source, decision)
+    with pytest.raises(ValueError, match=code):
+        m.from_generated(prepared, result, source, loss_decision=decision)
+    assert len(calls) == 1
+
+
+def test_mandatory_pins_cannot_be_waived_and_overflow_is_local(tmp_path):
+    adapter, calls, source, prepared, owner = case(tmp_path)
+    value = m.with_pin_quotes(prepared.original, source, (PIN,))
+    protected = adapter.service.prepare_continuity(value)
+    decision = approve(adapter, protected, owner)
+    outcome = execute(adapter, protected, owner, source, decision)
+    with pytest.raises(ValueError, match="mandatory_pin_missing"):
+        m.from_generated(protected, outcome, source, loss_decision=decision)
+    quote = source.turns[0].text[:1000]
+    with pytest.raises(ValueError, match="pins_exceed_target"):
+        m.with_pin_quotes(replace(prepared.original, target_characters=500), source, (quote,))
+    with pytest.raises(ValueError, match="unique_original"):
+        m.with_pin_quotes(prepared.original, source, ("an invented pin",))
+    assert len(calls) == 1
+
+
+def test_protected_quote_retained_and_incomplete_never_admitted(tmp_path):
+    text = summary_text().replace("## Decisions\n", "## Decisions\n" + PIN + "\n")
+    adapter, calls, source, prepared, owner = case(tmp_path, text=text)
+    prepared = adapter.service.prepare_continuity(m.with_pin_quotes(prepared.original, source, (PIN,)))
+    decision = approve(adapter, prepared, owner)
+    outcome = execute(adapter, prepared, owner, source, decision)
+    summary = m.from_generated(prepared, outcome, source, loss_decision=decision)
+    assert summary.pins and PIN in summary.text
+    with pytest.raises(ValueError, match="pin_missing"):
+        m.edit(summary, summary.text.replace(PIN, "unprotected"))
+    class Partial(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            raise IncompleteGeneration(reason="max_output_tokens", usage=c.Usage(output_tokens=800), visible_text=text)
+    adapter.service._route_factory = lambda route: Partial(route, calls)
+    decision = approve(adapter, prepared, owner)
+    outcome = execute(adapter, prepared, owner, source, decision)
+    with pytest.raises(ValueError, match="generation_incomplete"):
+        m.from_generated(prepared, outcome, source, loss_decision=decision)
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("diagnostic,cause,loss", [
+    ("explicit_context_budget_exceeded", "selection", False),
+    ("continuity_mandatory_context_exceeds_budget", "mandatory documents", False),
+    ("complete_route_capacity_required", "unknown capacity", False),
+    ("continuity_no_eligible_old_exchanges", "no eligible history", False),
+    ("continuity_required_detail_exceeds_target", "strict infeasible", True),
+    ("continuity_generation_incomplete", "incomplete output", False),
+    ("continuity_missing_summary_structure", "summary format", False),
+    ("continuity_parameter_or_unit_missing", "scientific fidelity", True),
+    ("attachment_changed_select_again", "stale input", False),
+    ("compaction_loss_decision_expired", "permission", False),
+])
+def test_recovery_is_cause_specific(diagnostic, cause, loss):
+    decision = classify(diagnostic)
+    assert decision.cause == cause and decision.permits_loss_proposal is loss
+    if cause == "mandatory documents":
+        assert "retry" not in decision.actions and "loss" not in decision.actions
+
+
+def test_pre_dispatch_cancellation_has_no_dispatch_evidence(tmp_path):
+    adapter, calls, source, prepared, owner = case(tmp_path, remote=True)
+    decision = approve(adapter, prepared, owner, remote=True)
+    token, dispatches = CancellationToken(), []
+    token.cancel()
+    outcome = adapter.service.execute_continuity(prepared, decision.authorization, resolve=lambda _: source,
+        cancellation=token, loss_decision=decision, loss_owner=owner, on_dispatch=dispatches.append)
+    assert outcome.result.status is c.CompletionStatus.CANCELLED
+    assert not calls and not dispatches
+    with pytest.raises(ValueError):
+        m.from_generated(prepared, outcome, source, loss_decision=decision)
+
+
+@pytest.mark.parametrize("change", ["profile", "fallback", "policy"])
+def test_loss_route_epoch_and_resources_are_fresh_at_dispatch(tmp_path, change):
+    adapter, calls, source, prepared, owner = case(tmp_path, remote=True)
+    decision = approve(adapter, prepared, owner, remote=True)
+    if change == "policy":
+        prepared = replace(prepared, budget_policy=c.BudgetPolicy(expanded_selection=True,
+            allow_unverified_capacity=True))
+    else:
+        profile, _ = adapter.service.state.selected_profile()
+        route = replace(profile.generation, model=c.ModelIdentity("changed-exact-model"))
+        profile = replace(profile, generation=route) if change == "profile" else replace(profile, fallback_routes=(route,))
+        adapter.service.state.put(profile)
+    with pytest.raises(ValueError):
+        execute(adapter, prepared, owner, source, decision)
+    assert not calls

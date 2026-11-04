@@ -1,0 +1,292 @@
+"""D3 deterministic recovery/loss UI; no real providers or persistent consent."""
+import threading
+from dataclasses import replace
+
+import pytest
+
+from core.llm.providers.base import LLMResponse
+from tests.gui.test_workbench_context_continuity import panel_case
+from tests.gui.test_workbench_llm_attachment_recovery import no_network as no_network
+from tests.gui.test_workbench_llm_execution import FakeProvider, until
+from tests.gui.test_workbench_sources_ux1 import qt as qt
+from tests.test_llm_context_continuity import summary_text
+from tests.test_llm_history import adaptive_exchange
+from tests.test_llm_reduced_continuity import PIN, dense
+
+pytestmark = pytest.mark.sandbox
+
+
+def loss_case(qt, tmp_path, *, remote=False, previous=False):
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=remote)
+    if previous:
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        if remote:
+            from PySide6.QtWidgets import QDialogButtonBox
+            ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+            until(qt, lambda: ui._job is None)
+        for _ in range(3):
+            ui.conversation = adaptive_exchange(ui.conversation)
+        turns = list(ui.conversation.turns)
+        turns[12] = replace(turns[12], text=dense(ui.conversation).turns[0].text)
+        ui.conversation = replace(ui.conversation, turns=tuple(turns))
+    else:
+        ui.conversation = dense(ui.conversation)
+    ui.refresh_session_selector()
+    ui.question.setPlainText("Compare the hypotheses; preserve my pending question")
+    ui.compact_now()
+    until(qt, lambda: ui._job is None)
+    assert ui._continuity_state == "error", ui.notice.text()
+    assert ui._last_continuity_diagnostic.startswith("continuity_required_detail_exceeds_target")
+    assert ui.context_recovery_buttons["loss"].isVisibleTo(ui.context_recovery_controls)
+    return panel, ui, adapter, calls
+
+
+def open_loss(qt, ui):
+    ui.offer_reduced_compaction()
+    until(qt, lambda: ui._job is None)
+    dialog = ui.reduced_compaction_dialog
+    assert dialog is not None
+    assert not dialog.proceed.isDefault() and not dialog.proceed.autoDefault()
+    return dialog
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_explicit_loss_and_remote_permission_are_separate(qt, tmp_path, remote):
+    panel, ui, adapter, calls = loss_case(qt, tmp_path, remote=remote)
+    original, draft = ui.conversation, ui.question.toPlainText()
+    automatic_before = ui._continuity_automatic
+    try:
+        dialog = open_loss(qt, ui)
+        assert not calls
+        assert dialog.proceed.isEnabled() is (not remote)
+        if remote:
+            assert not dialog.remote_permission.isChecked()
+            dialog.remote_permission.setChecked(True)
+        dialog.proceed.click()
+        until(qt, lambda: ui._job is None)
+        record = ui._continuity_summary
+        assert record and record.fidelity == "reduced", ui.notice.text()
+        assert record.known_omissions and record.loss_decision_hash and len(calls) == 1
+        assert ui.conversation == original and ui.question.toPlainText() == draft
+        assert ui._continuity_automatic == automatic_before  # The loss decision grants no strict/session permission.
+        prepared = adapter.prepare(ui.inputs())
+        assert any(record.text in item.text for item in prepared.shared.supplied_context)
+        assert "Reduced fidelity" in prepared.preview.serialized_messages
+        assert len(calls) == 1
+        assert any(title == "Reduced-fidelity decision" for title, _, _ in ui._audit_records)
+        assert any(title == "Conversation compaction provider dispatch" for title, _, _ in ui._audit_records)
+        ui.inspect_continuity()
+        from PySide6.QtWidgets import QLabel
+        assert any("Fidelity: reduced" in label.text() for label in ui.continuity_inspector.findChildren(QLabel))
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize("action", ["close", "decline", "draft", "attachment", "profile", "session"])
+def test_refusal_and_binding_changes_never_dispatch(qt, tmp_path, action):
+    panel, ui, adapter, calls = loss_case(qt, tmp_path, remote=True)
+    original = ui.conversation
+    try:
+        dialog = open_loss(qt, ui)
+        if action in {"close", "decline"}:
+            dialog.reject()
+        elif action == "draft":
+            ui.question.setPlainText("Edited pending question")
+        elif action == "attachment":
+            path = adapter.project / "new.txt"
+            path.write_text("Explicit independent document", encoding="utf-8")
+            ui.invalidate()
+            ui._attachments = (adapter.attachment(path),)
+        elif action == "profile":
+            ui.continuity_route_changed()
+            dialog.remote_permission.setChecked(True)
+            dialog.proceed.click()
+        else:
+            ui.clear_session(confirmed=True)
+            assert ui.conversation != original
+        assert not calls and ui._continuity_summary is None
+        assert ui._continuity_state != "compacting"
+        if action != "session":
+            assert ui.conversation == original
+    finally:
+        panel.close()
+
+
+def test_pin_preparation_is_local_and_protected(qt, tmp_path):
+    panel, ui, _, calls = loss_case(qt, tmp_path)
+    try:
+        dialog = open_loss(qt, ui)
+        dialog.pins.setPlainText(PIN)
+        assert not dialog.proceed.isEnabled()
+        dialog.prepare_pins.click()
+        until(qt, lambda: ui._job is None)
+        assert len(dialog.current[0].original.pins) == 1 and not calls
+        dialog.proceed.click()
+        until(qt, lambda: ui._job is None)
+        assert ui._continuity_summary is None and len(calls) == 1  # Fake omitted the protected quote.
+        assert "protected" in ui.notice.text().lower()
+        assert not ui.context_recovery_buttons["loss"].isVisibleTo(ui.context_recovery_controls)
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize("ending", ["cancel", "revoke", "draft", "switch"])
+def test_loss_late_result_never_applied_and_dispatch_keeps_owner(qt, tmp_path, ending):
+    panel, ui, adapter, calls = loss_case(qt, tmp_path, remote=True)
+    entered, release, returned = threading.Event(), threading.Event(), threading.Event()
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            entered.set()
+            assert release.wait(5)
+            returned.set()
+            return LLMResponse(summary_text(), kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    original = ui.conversation
+    try:
+        dialog = open_loss(qt, ui)
+        dialog.remote_permission.setChecked(True)
+        dialog.proceed.click()
+        until(qt, entered.is_set)
+        if ending == "revoke":
+            ui._continuity_consent.revoke()
+        elif ending == "draft":
+            ui.question.setPlainText("Edited draft")
+        else:
+            ui.cancel()
+            if ending == "switch":
+                ui.clear_session(confirmed=True)
+        release.set()
+        until(qt, returned.is_set)
+        until(qt, lambda: ui._job is None)
+        qt.processEvents()
+        assert ui._continuity_summary is None and len(calls) == 1
+        assert ui._continuity_state != "compacting"
+        audit = (ui._sessions[original.conversation_id]["audit"] if ending == "switch" else ui._audit_records)
+        assert any(title == "Conversation compaction provider dispatch" for title, _, _ in audit)
+        assert not any(title == "Conversation compaction completed" for title, _, _ in audit)
+    finally:
+        release.set()
+        panel.close()
+
+
+def test_mandatory_documents_offer_document_actions_without_futile_compaction(qt, tmp_path):
+    panel, ui, _, calls = panel_case(tmp_path)
+    try:
+        ui.show_error("continuity_mandatory_context_exceeds_budget")
+        assert "cannot recover" in ui.notice.text()
+        assert not ui.context_recovery_buttons["loss"].isVisibleTo(ui.context_recovery_controls)
+        assert not ui.context_recovery_buttons["retry"].isVisibleTo(ui.context_recovery_controls)
+        assert ui.context_recovery_buttons["documents"].isVisibleTo(ui.context_recovery_controls)
+        assert not calls
+        ui.show_error("continuity_generation_incomplete")
+        assert ui.context_recovery_buttons["retry"].isVisibleTo(ui.context_recovery_controls)
+        assert not ui.context_recovery_buttons["loss"].isVisibleTo(ui.context_recovery_controls)
+    finally:
+        panel.close()
+
+
+def test_failed_reduced_result_preserves_previous_summary(qt, tmp_path):
+    panel, ui, adapter, calls = loss_case(qt, tmp_path, previous=True)
+    previous, original, draft = ui._continuity_summary, ui.conversation, ui.question.toPlainText()
+    class Bad(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            return LLMResponse("Malformed output", kwargs["model"], {})
+    adapter.service._route_factory = lambda route: Bad(route, calls)
+    try:
+        open_loss(qt, ui).proceed.click()
+        until(qt, lambda: ui._job is None)
+        assert ui._continuity_summary == previous and ui.conversation == original
+        assert ui.question.toPlainText() == draft and len(calls) == 2
+    finally:
+        panel.close()
+
+
+def test_history_reopen_restores_originals_without_loss_state(qt, tmp_path, monkeypatch):
+    from core.llm import contracts as c
+    from core.llm.client import CancellationToken
+    from tests.gui.test_workbench_llm_secondary_views import saving
+    panel, ui, adapter, calls = loss_case(qt, tmp_path, remote=True)
+    original, owner = ui.conversation, ui._continuity_consent
+    state = adapter.service.state
+    user = state.read(c.StateOwner.USER)
+    user["privacy"]["persistent_payloads"] = True
+    state.save(c.StateOwner.USER, user)
+    saving(adapter)
+    profile, _ = state.selected_profile()
+    state.put(replace(profile, persistent_payloads=True))
+    try:
+        state.save_conversation(original, profile_id="fixture")
+        dialog = open_loss(qt, ui)
+        prepared, _ = dialog.current
+        old_proposal = owner.propose_loss(prepared)
+        dialog.reject()
+        assert ui.close_session(confirmed=True)
+        ui._history_records = state.list_conversations(adapter.project, summaries=True)[0]
+        ui.history_list.clear()
+        ui.history_list.addItems([record.title for record in ui._history_records])
+        ui.history_list.setCurrentRow(0)
+        def read_now(operation, delivered, *, history=False):
+            assert history
+            delivered(operation(CancellationToken()))
+        monkeypatch.setattr(ui, "run_local", read_now)
+        ui.open_conversation()
+        assert ui.conversation == original and ui._continuity_consent.session_id != owner.session_id
+        assert ui._continuity_summary is None and not ui._continuity_automatic
+        assert not ui._attachments and not calls
+        with pytest.raises(ValueError, match="expired"):
+            ui._continuity_consent.approve_loss(adapter.service, prepared, old_proposal,
+                explicit_loss=True, remote_confirmed=True)
+    finally:
+        panel.close()
+
+
+def test_changed_visible_pins_cannot_accept_an_old_preparation(qt, tmp_path, monkeypatch):
+    panel, ui, adapter, calls = loss_case(qt, tmp_path)
+    entered, release = threading.Event(), threading.Event()
+    try:
+        dialog = open_loss(qt, ui)
+        prepare = adapter.service.prepare_continuity
+        def delayed(*args, **kwargs):
+            entered.set()
+            assert release.wait(4)
+            return prepare(*args, **kwargs)
+        monkeypatch.setattr(adapter.service, "prepare_continuity", delayed)
+        dialog.pins.setPlainText(PIN)
+        dialog.prepare_pins.click()
+        until(qt, entered.is_set)
+        assert dialog.pins.isReadOnly()
+        # Simulate a programmatic replacement despite native editing being locked.
+        dialog.pins.setPlainText("User reports 5 mg.")
+        release.set()
+        until(qt, lambda: ui._job is None)
+        assert not dialog.proceed.isEnabled() and not calls
+        assert not dialog.current[0].original.pins
+    finally:
+        release.set()
+        panel.close()
+
+
+def test_loss_dialog_scrolls_risks_and_escape_never_consents(qt, tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QScrollArea
+    panel, ui, _, calls = loss_case(qt, tmp_path, remote=True)
+    panel.resize(650, 900)
+    panel.show()
+    try:
+        dialog = open_loss(qt, ui)
+        qt.processEvents()
+        assert dialog.height() <= dialog.screen().availableGeometry().height()
+        assert dialog.findChild(QScrollArea) is not None
+        assert not dialog.proceed.isEnabled() and not dialog.remote_permission.isChecked()
+        capture = tmp_path / f"d3-loss-review-{qt.platformName()}-{dialog.devicePixelRatioF()}.png"
+        assert dialog.grab().save(str(capture))
+        print(f"D3_CAPTURE={capture}; QPA={qt.platformName()}; DPR={dialog.devicePixelRatioF()}")
+        QTest.keyClick(dialog, Qt.Key.Key_Escape)
+        assert ui.reduced_compaction_dialog is None and not calls
+        assert ui._continuity_state != "compacting" and ui.question.toPlainText()
+    finally:
+        panel.close()

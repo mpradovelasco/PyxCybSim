@@ -22,6 +22,7 @@ class ConversationalContinuity:
         self._continuity_state = "capacity unknown"
         self._continuity_resume = False
         self._continuity_operation_id = None
+        self._last_continuity_diagnostic = ""
 
     def create_continuity_controls(self, layout, form):
         from PySide6.QtCore import Qt
@@ -244,12 +245,14 @@ class ConversationalContinuity:
         dialog.resize(540, 320)
         dialog.open()
 
-    def _execute_continuity(self, prepared, *, resume):
+    def _execute_continuity(self, prepared, *, resume, loss_decision=None):
         owner, adapter = self._continuity_consent, self.backend()
         try:
             self._continuity_recovery = self._continuity_recovery.next(prepared.original)
-            authorization = owner.authorize(adapter.service, prepared)
-        except ValueError:
+            authorization = (owner.authorize(adapter.service, prepared) if loss_decision is None
+                else loss_decision.authorization)
+        except ValueError as exc:
+            self._last_continuity_diagnostic = str(exc)
             self.continuity_failed("Compaction authorization expired or recovery limit reached. Your question is preserved.")
             return
         remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
@@ -261,6 +264,7 @@ class ConversationalContinuity:
             prepared.preview.request.request_id)
         self._continuity_operation_id = identity[3]
         self.add_card("Conversation compaction authorized", (("Operation", identity[3]),
+            ("Fidelity", prepared.original.fidelity),
             ("Lifecycle", "Authorized; no provider dispatch evidenced yet; result not accepted.")))
         def dispatched(route):
             from core.llm.contracts import contract_hash
@@ -269,11 +273,12 @@ class ConversationalContinuity:
             return adapter.history_owner.resolve(value.project, value.conversation_id)
         def operation(token):
             outcome = adapter.service.execute_continuity(prepared, authorization, resolve=resolve,
-                cancellation=token, consent_check=(lambda: owner.check(prepared)) if remote else None,
-                on_dispatch=dispatched)
+                cancellation=token, consent_check=(lambda: owner.check(prepared)) if remote and loss_decision is None else None,
+                on_dispatch=dispatched, loss_decision=loss_decision,
+                loss_owner=owner if loss_decision is not None else None)
             current = resolve(prepared.original)
             try:
-                record = continuity.from_generated(prepared, outcome, current)
+                record = continuity.from_generated(prepared, outcome, current, loss_decision=loss_decision)
                 return outcome, record, ""
             except ValueError as exc:
                 return outcome, None, str(exc)
@@ -287,15 +292,20 @@ class ConversationalContinuity:
             if record is None:
                 self.add_card("Compaction summary rejected", (("Admission diagnostic", diagnostic),))
                 self.continuity_failed(self.continuity_failure_message(diagnostic))
+                self.show_context_recovery(diagnostic)
                 return
             continuity.ensure_current(record, self.conversation)
             self._continuity_summary = record
             self._continuity_state = "compacted"
             old = len(prepared.original.original_text.encode("utf-8"))
             new = len(record.text.encode("utf-8"))
-            self._continuity_status = f"Compacted · estimated context saving {max(0, old-new):,} input units · originals preserved"
+            label = "Reduced-fidelity compaction" if record.fidelity == "reduced" else "Compacted"
+            self._continuity_status = f"{label} · estimated context saving {max(0, old-new):,} input units · originals preserved"
+            self.context_recovery_controls.hide()
+            self.notice.hide()
             self.add_card("Conversation compaction completed", (("Context saving", self._continuity_status),
                 ("Operation / lifecycle", prepared.preview.request.request_id + "; result accepted/applied"),
+                ("Fidelity / omissions", f"{record.fidelity}; known lexical omissions: {len(record.known_omissions)}; semantic omissions not exhaustively known"),
                 ("Semantic input estimate", f"UTF-8 bytes: {old:,} → {new:,}; framing and future output are separately assessed by RDX-2"),
                 ("Technical provenance / generation", str(asdict(record))),
                 ("Received generation status", outcome.result.status.value)))
@@ -341,6 +351,7 @@ class ConversationalContinuity:
         return next((message for old, message in reversed(self._continuity_failed) if old == key), None)
 
     def continuity_failure_message(self, diagnostic):
+        self._last_continuity_diagnostic = diagnostic
         code = diagnostic.split(";", 1)[0]
         messages = {
             "continuity_missing_summary_structure": "The summary format is missing the required sections. Retry Compact now or choose another model; Audit has the exact diagnostic.",
@@ -352,7 +363,7 @@ class ConversationalContinuity:
             "continuity_provider_failed": "The provider could not generate the summary. Check connection/model settings and the execution diagnostic in Audit, then retry Compact now.",
             "continuity_no_eligible_old_exchanges": "No eligible old exchanges can be compacted. Reduce explicit document selections or choose a route with more capacity; Compact now cannot shrink documents or recent complete turns.",
         }
-        return messages.get(code, "Compaction could not complete. Inspect the execution diagnostic in Audit; retry Compact now after correcting the cause.")
+        return messages.get(code, self.recovery_decision(diagnostic).message)
 
     def continuity_failed(self, message, *, remember=True):
         if remember:
@@ -366,6 +377,7 @@ class ConversationalContinuity:
         self.notice.setText(message + " Previous summary, originals and your draft are preserved. "
             "Compaction only reduces conversation history; selected documents keep their own limits.")
         self.notice.show()
+        self.show_context_recovery(self._last_continuity_diagnostic)
 
     def cancel_continuity(self, *, force=False):
         if not force and self._continuity_state != "compacting":
@@ -457,7 +469,9 @@ class ConversationalContinuity:
         dialog.finished.connect(lambda *_: setattr(self, "continuity_inspector", None))
         dialog.setWindowTitle("Conversation context summary · RAM only")
         box = QVBoxLayout(dialog)
-        info = QLabel(self._continuity_status + "\nOptional inspection/editing. Compaction never removes Conversation/History messages. "
+        fidelity = "No active summary" if self._continuity_summary is None else (
+            f"Fidelity: {self._continuity_summary.fidelity}; known lexical omissions: {len(self._continuity_summary.known_omissions)}. Semantic loss is not exhaustively known.")
+        info = QLabel(self._continuity_status + "\n" + fidelity + "\nOptional inspection/editing. Compaction never removes Conversation/History messages. "
             "Summary and grant are lost at restart; saved History can be reopened and compacted again.")
         info.setWordWrap(True)
         info.setTextFormat(Qt.TextFormat.PlainText)

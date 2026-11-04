@@ -112,6 +112,30 @@ Compaction reduces old conversation history only. It cannot shrink attachments, 
 
 ## Compaction
 
+Strict scientific compaction remains preferred. Recovery offers actions for the
+actual constraint: document options for mandatory-document exhaustion, model /
+output settings for capacity, and a strict retry for incomplete or invalid output.
+Conversation compaction cannot shrink mandatory documents.
+
+When strict retention cannot fit, Review reduced fidelity offers a separate
+one-operation alternative. Read the affected history, potential loss and known
+prior omissions. You may protect unique exact quotations from original turns;
+these pins must fit and remain verbatim. Unpinned scientific detail can be lost,
+and a complete inventory of semantic loss cannot be guaranteed. Originals remain
+available. Continue with reduced-fidelity compaction explicitly accepts loss;
+remote transmission additionally requires its separate unchecked permission.
+Closing, Escape, refusal or Cancel grants neither. Input, route, session or pin
+changes expire the proposal. Another request or reopened History session cannot
+inherit the decision.
+
+Accepted summaries are labeled reduced fidelity in Context / the optional summary
+inspector and subsequent operational context. Strict recompression cannot restore
+previously lost information. Pins cannot be waived; invented quantities, malformed
+and incomplete summaries are rejected. Scientific meaning and parameter attribution
+still require author verification. Review Send independently to continue the
+preserved pending question. History restores originals without transient summaries
+or permission.
+
 Document strategies are available from the Conversation context menu. The
 Documents selection preset admits up to 512,000 selected characters in total,
 subject to the complete request and every effective route's budget. Physical

@@ -16636,3 +16636,35 @@ record receipts, commit locally, then write and re-read the D4 integrated gate.
 Do not take general UX2-E consent, UX2-M, UX3, scientific smoke or publication.
 F2 remains separate and unpublished; real-provider/global acceptance pending.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.30 D3 local implementation / D4 integrated gate
+
+2026-11-04: D2 commit `e528d4e7afd8276fbda22a3fc307e3794abee497`.
+D3 **IMPLEMENTED / FOCALLY VALIDATED LOCALLY**: pure cause-specific recovery,
+visible actions and a separate one-operation reduced-fidelity proposal. Strict
+scientific safeguards remain preferred. Mandatory-document exhaustion never
+proposes futile history retries. Loss acceptance binds RAM owner, epoch,
+preparation/context/config, complete routes and mandatory original quotations;
+remote transmission requires independent explicit authorization. Strict grants
+refuse reduced purpose. Original/prior-summary/draft integrity, bounded retries,
+owner-bound Audit and History reopening contracts remain. Reduced lineage cannot
+be silently retitled strict. 197 combined, final 151 core/GUI and 18 native tests
+PASS (overlap); no new Ruff diagnostics. See the [implementation report](validation/assistant_document_context_d1_d4.md)
+for exact receipts and semantic limits.
+
+Next **D4 — integrated validation and handoff**, automatic continuation authorized.
+Ready-to-use prompt: read copilot instructions, action-execute-roadmap-phases,
+this section and current design/report. Validate D1–D3 together with synthetic
+scientific histories, strict compaction, large/multiple mandatory documents,
+adaptive all-route admission, explicit RAG/stages, automatic pressure/recovery,
+loss accept/decline, pins/quantities/contradictions, complete copying, native
+themes/docked/floating/DPI, unknown/qualified capacity, original/prior-summary
+integrity, revoke/cancel/session/History isolation. Use canonical wrappers and
+the disposable environment; guard QSettings; check changed-file Ruff delta,
+imports, lifecycle/source manifest, whitespace and Git integrity. Run a relevant
+cross-layer LLM/GUI matrix, no full unrelated scientific suite or paid calls.
+Record exact receipts and resource measurements, prepare an independent-review
+handoff and author re-smoke checklist, fix only demonstrated integration defects,
+commit D4 locally and verify clean state/unchanged existing branches and remotes.
+Then STOP. No publication, independent-review PASS or author/global/scientific
+acceptance. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

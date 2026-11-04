@@ -1036,9 +1036,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
     from .assistant_continuity import ConversationalContinuity
     from .assistant_history import ManualHistory
+    from .assistant_recovery import AssistedContextRecovery
     from .assistant_sessions import ConversationSessions
 
-    class ExecutionWidget(ConversationalContinuity, ManualHistory, ConversationSessions, QWidget):
+    class ExecutionWidget(AssistedContextRecovery, ConversationalContinuity, ManualHistory, ConversationSessions, QWidget):
         def __init__(self):
             super().__init__()
             self.setObjectName("llm_execution")
@@ -1659,6 +1660,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.notice.setObjectName("llm_request_notice")
             self.notice.hide()
             layout.addWidget(self.notice)
+            self.create_context_recovery(layout)
             self._blocking_memory_id = None
             self.blocker_controls = QWidget()
             blocker_layout = QGridLayout(self.blocker_controls)
@@ -2457,6 +2459,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             return self._bound_selection is None or str(current_artifact() or "") == self._bound_selection
 
         def invalidate(self, *_):
+            self.invalidate_reduced_compaction()
             self._continuity_resume = False
             if hasattr(self, "context_status_button") and self._continuity_state in {"sufficient", "near limit", "capacity unknown"}:
                 unknown = "Model capacity unknown" in self._continuity_status
@@ -2654,6 +2657,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.notice.setText(message)
             self.notice.show()
             self.show_request_recovery(code)
+            self.show_context_recovery(code, primary=True)
             identity = self.prepared.preview.request.request_id if self.prepared else "preparation"
             self.notice.setProperty("request_id", identity)
             self.add_card("Request stopped", (("Request / diagnostic", f"{identity}\n{code}"),))
@@ -3296,6 +3300,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if kind.startswith("continuity_"):
                     self.add_card("Compaction failed", (("Diagnostic", value),))
                     self.continuity_failed(self.continuity_failure_message(value))
+                    self.show_context_recovery(value)
                     return
                 if kind == "prepare" and self.recover_continuity_preparation(value):
                     return

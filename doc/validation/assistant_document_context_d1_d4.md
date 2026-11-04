@@ -196,3 +196,105 @@ Final Ruff comparison: exit 0, `d2_ruff_close_175735.log`. Lifecycle monitor
 `--label d2_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py`:
 exit 0, `d2_lifecycle_175805.log`. `git diff --check`: exit 0. No native/provider
 semantic qualification is inferred from UI or fake-renderer performance.
+
+## D3 — assisted recovery and one-operation reduced fidelity
+
+D2 commit: `e528d4e7afd8276fbda22a3fc307e3794abee497` (clean gate).
+Pure `ContextRecoveryDecision` is exposed by Workbench without I/O. Visible actions
+distinguish selection/acquisition, mandatory-document exhaustion, request/model/
+wire capacity, unknown capacity, eligible history, strict size infeasibility,
+format/completion, scientific omission/invention, stale input and expired consent.
+Mandatory-document exhaustion offers document/settings choices, never a futile
+history retry or historical-loss proposal. One primary notice retains detailed
+diagnostics in Audit; published unchanged-request retry bounds remain.
+
+Strict quantity normalization/token boundaries, nine sections, size/completion
+checks, whole-pair preparation and necessary scientific-detail floor remain.
+A separately prepared reduced Plan uses the same shared service/client and an
+explicit omission instruction. It cannot accept malformed/incomplete/generic
+output or invented lexical scientific quantities. Strict missing-quantity
+diagnostic priority remains compatible with published tests. Lexical checking
+cannot establish semantic fidelity, parameter association, negation, complete
+non-quantitative retention or scientific truth. No real-provider failure is
+reclassified from fake evidence.
+
+### Ownership and authorization
+
+`ReducedFidelityProposal` binds `ConsentOwner.session_id`, a revocable loss epoch,
+logical conversation/project, immutable plan, preview/context/config, authorization
+epoch, complete routes/fallbacks and pin hash/target. Draft/context edits invalidate
+the loss epoch independently of strict session permission. Strict `scope()` refuses
+reduced purpose. `LossDecision` records explicit affirmative loss acceptance and
+the existing typed `ExecutionAuthorization`. Remote permission is independently
+unchecked; loss alone cannot authorize transmission. Atomic begin/check/finish
+allows one bounded operation. Replay, revocation, changed route/profile/resources,
+cancellation or replaced owner prevent dispatch/application as appropriate. Shared
+client retry/fallback limits remain disclosed; no new permission backend or UX2-E
+general policy is introduced.
+
+The scrollable risk dialog explains affected history/prior summary, target,
+possible scientific loss, incomplete omission knowledge, preserved originals,
+protected facts, destinations and additional call/cost exposure. Continue, preserve
+and cancel remain outside the scroll area. No default/auto-default acceptance;
+Escape/dismissal declines. Opening/inspecting/preparing pins sends nothing. The
+pending ordinary question requires a fresh complete preparation and authorization.
+
+### Scientific pins, lineage and lifecycle
+
+At most 16 unique exact original quotations / 4,000 characters may be mandatory.
+They bind original coverage/hash/range and remain untrusted historical data, not
+verified science or a capacity guarantee. Subsequent generations inherit pins.
+Overflow, ambiguous/changed originals and missing pins are rejected. Pin preparation
+locks native editing and verifies visible text again at delivery; a programmatic
+replacement cannot approve an old pin selection. Closing cancels the local job.
+
+Summary tags distinguish strict, user-edited and deliberately reduced fidelity.
+Known lexical omissions and the decision hash remain technical provenance; normal
+context contains only a brief fidelity/uncertainty label and semantic summary.
+Reduced ancestry remains reduced after strict recompression. Full strict restoration
+would require rebuilding from authoritative originals; no automatic restoration is
+claimed. Existing strict RAM instances default to strict; no durable Summary schema
+is read/migrated. Legacy compactions keep their independent contract. New decision
+and dispatch receipts are metadata only. Existing exact-payload inspection remains
+in Audit. Dispatch routing retains the legitimate RAM owner and discards disposed-
+owner orphans. History stays default-off and reopens original turns without transient
+summaries, pins or loss/strict grants.
+
+### Focal evidence
+
+Same disposable Conda prefix/cache as D1. These overlapping runs are not summed.
+
+| Paths after canonical `run_tests.py --scope sandbox --paths` | Timeout | Exit / result | Dated receipt |
+|---|---|---|---|
+| `tests/test_llm_reduced_continuity.py tests/test_llm_context_continuity.py` | 180 | development 1 / 31 pass; restored strict diagnostic priority | `pytest_sandbox_tests_test_llm_reduced_continuity.py_tests_test_llm_context_continuity.py_180939.log` |
+| Same core plus `tests/gui/test_assistant_context_recovery.py tests/gui/test_workbench_continuity_smoke_recovery.py` | 240 | development 1 / 129 pass; fixture now verifies unchanged local automatic policy | `pytest_sandbox_tests_test_llm_reduced_continuity.py_tests_test_llm_context_continuity.py_tests_gui_test_assist_181149.log` |
+| `tests/gui/test_assistant_context_recovery.py tests/gui/test_workbench_context_continuity.py tests/gui/test_workbench_continuity_smoke_recovery.py` | 240 | 0 / 52 PASS | `pytest_sandbox_tests_gui_test_assistant_context_recovery.py_tests_gui_test_workbench_context_continuity.py_tes_181259.log` |
+| Core new/continuity; GUI new/continuity/smoke-recovery/sessions | 240 | 0 / 197 PASS | `pytest_sandbox_tests_test_llm_reduced_continuity.py_tests_test_llm_context_continuity.py_tests_gui_test_assist_181500.log` |
+| Core new/continuity and GUI new; final pin-race/layout changes | 240 | 0 / 151 PASS | `pytest_sandbox_tests_test_llm_reduced_continuity.py_tests_test_llm_context_continuity.py_tests_gui_test_assist_181817.log` |
+| `tests/gui/test_assistant_context_recovery.py`, native Windows | 180 | 0 / 18 PASS | `pytest_sandbox_tests_gui_test_assistant_context_recovery.py_181804.log` |
+
+All include `--maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-04/d1d4-cache`.
+The 197-test command's exact six paths were
+`tests/test_llm_reduced_continuity.py tests/test_llm_context_continuity.py tests/gui/test_assistant_context_recovery.py tests/gui/test_workbench_context_continuity.py tests/gui/test_workbench_continuity_smoke_recovery.py tests/gui/test_workbench_llm_sessions.py`.
+Native settings: `PYXCYBSIM_S3_QT_PLATFORM=windows`, `QT_SCREEN_SCALE_FACTORS=1`,
+`QT_SCALE_FACTOR=1.5`; actual DPR **1.875**, not claimed as 1.5. Risk-dialog PNG
+named `D3_CAPTURE` was visually inspected. QSettings guards unchanged.
+Tests cover strict success/infeasibility, separate decisions, refuse/close/Escape,
+expiry, pins/missing/overflow/races, invalid/incomplete output, prior-summary and
+draft integrity, source/profile/fallback/policy changes, one-call/replay bounds,
+pre-dispatch cancellation/no false receipt, after-dispatch cancellation/revocation,
+session switch, late results and History reopen. All provider evidence is fake.
+
+Import-only Ruff normalization: `d3_import_sort_181253.log`, exit 0. Monitored
+`check_changed_ruff.py --base e528d4e7afd8276fbda22a3fc307e3794abee497` over all D3
+Python paths: exit 0, no new diagnostics, `d3_ruff_181514.log`. Final lifecycle,
+whitespace and diff checks follow before commit. D4 is the next authorized phase.
+
+D3 closeout: `run_monitored.py --label d3_ruff_close --hard-timeout 120 -- python
+tools/agent/check_changed_ruff.py --base e528d4e7afd8276fbda22a3fc307e3794abee497`
+with the same D3 paths returned exit 0, no new diagnostics,
+`d3_ruff_close_182252.log`. `run_monitored.py --label d3_lifecycle --hard-timeout
+120 -- python tools/agent/check_notes_lifecycle.py`: exit 0,
+`d3_lifecycle_182300.log`. `git diff --check`: exit 0. Final diff inspected across
+consent, shared execution and GUI lifecycle; no scientific, runtime, environment
+or remote-reference change. Continue automatically to the recorded D4 gate.

@@ -19,6 +19,7 @@ PRIVATE_FIELDS = (
     "_compactions", "_compaction_selection",
     "_continuity_summary", "_continuity_consent", "_continuity_recovery",
     "_continuity_failed", "_continuity_automatic", "_continuity_status", "_continuity_state",
+    "_last_continuity_diagnostic",
     "_output_override", "_ownership_target",
 )
 TEXT_CONTROLS = ("question", "context", "custom", "sources", "result")

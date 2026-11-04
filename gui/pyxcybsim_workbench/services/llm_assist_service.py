@@ -419,6 +419,11 @@ def create_assistance_service(project_root=None):
 class WorkbenchAssistance:
     """Map selected files and UI stages to accepted L0–L3 services."""
 
+    @staticmethod
+    def context_recovery(diagnostic):
+        from core.llm.recovery import classify
+        return classify(diagnostic)
+
     def __init__(self, service: AssistanceService):
         self.service = service
         self.memory_owner = None

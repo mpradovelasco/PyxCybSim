@@ -690,13 +690,23 @@ class AssistanceService:
             request.budget_policy, reasoning_effort)
 
     def execute_continuity(self, prepared, authorization, *, resolve, cancellation=None, consent_check=None,
-                           on_dispatch=None):
+                           on_dispatch=None, loss_decision=None, loss_owner=None):
         """Freshness and revocation are checked at every shared L1 checkpoint."""
         from . import continuity
         if not c.authorization_policy(prepared.preview, authorization).allowed:
             raise AssistanceError("authorization_rejected")
+        reduced = prepared.original.fidelity == "reduced"
+        if reduced:
+            from .compaction_consent import ConsentOwner
+            if type(loss_owner) is not ConsentOwner or loss_decision is None:
+                raise AssistanceError("compaction_loss_decision_required")
+            loss_owner.begin_loss(prepared, loss_decision, authorization)
+        elif loss_decision is not None or loss_owner is not None:
+            raise AssistanceError("compaction_consent_purpose_mismatch")
         def current():
             continuity.ensure_current(prepared.original, resolve(prepared.original))
+            if reduced:
+                loss_owner.check_loss(prepared, loss_decision, authorization)
             if consent_check is not None:
                 consent_check()
             fresh = self.prepare_continuity(prepared.original, profile_id=prepared.profile_id,
@@ -705,11 +715,15 @@ class AssistanceService:
                 request_id=prepared.preview.request.request_id)
             if fresh != prepared:
                 raise AssistanceError("stale_preparation")
-        current()
-        outcome = self._compaction_service().execute(prepared.generation, authorization,
-            cancellation=cancellation, consistency_check=current, on_dispatch=on_dispatch)
-        current()
-        return outcome
+        try:
+            current()
+            outcome = self._compaction_service().execute(prepared.generation, authorization,
+                cancellation=cancellation, consistency_check=current, on_dispatch=on_dispatch)
+            current()
+            return outcome
+        finally:
+            if reduced:
+                loss_owner.finish_loss(loss_decision)
 
     def execute_connection(self, prepared, authorization, *, cancellation=None):
         """No output/vector is retained; success never promotes capability evidence."""

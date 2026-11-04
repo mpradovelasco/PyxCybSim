@@ -16509,4 +16509,23 @@ maintenance, D1–D4 implementation, UX2-E, UX2-M or UX3 is part of this operati
 The existing isolated worktree is used without switching, stashing, resetting or
 editing the primary/F2 checkout. Local main may move only by safe fast-forward
 when not checked out in another worktree.
+### 37.26 F2 — independent JupyterLab Dash maintenance (2026-11-04)
+
+Local workstream from published main `26310124733bc83eac528631e270f8f847688d13`;
+no Assistant functional successor is a dependency. Remove the archived,
+Windows-unsupported jupyterlab-dash declaration and retain Dash native notebook
+support (minimum 2.11), Plotly and JupyterLab without unrelated upgrades.
+No tracked Python/notebook use of the legacy viewer was found.
+
+Disposable full-environment clone: resolved removal of only jupyterlab-dash,
+clean pip check, unchanged other installed versions, successful real-kernel
+Plotly MIME/native inline Dash HTTP/callback smoke and 55 focused tests PASS.
+Operative `om_env` package versions and Conda/dist-info metadata remain unchanged;
+the legacy package is deliberately still installed there. Repository/clone
+remediation is validated, not yet applied to the operative environment or
+independently accepted/published. A first clone timeout remains in the evidence.
+This does not qualify Lab-4 separate-tab rendering, hosted proxies, scientific
+models or providers. Exact receipts/limits:
+[`validation/f2_jupyterlab_dash_maintenance.md`](validation/f2_jupyterlab_dash_maintenance.md).
+No environment/global L6-UX2 acceptance or UX3 implementation is implied.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -53,9 +53,10 @@ dependencies:
   - widgetsnbextension
   - jupyterlab_widgets
   - jupyterlab-git
-  - dash  # ✅ Dash desde conda-forge
+  - dash>=2.11  # Native notebook integration; no legacy viewer extension.
   - plotly  # ✅ Opcional pero recomendado
-  - jupyterlab-dash  # ✅ ¡LA SOLUCIÓN! Elimina el mensaje
+  # Dash includes native notebook integration; the legacy jupyterlab-dash
+  # extension is archived and does not support Windows. See doc/validation/f2_jupyterlab_dash_maintenance.md.
 
   # --- LLM ecosystem (pip-only) ---
   - pip:

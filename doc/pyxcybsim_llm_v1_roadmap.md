@@ -16702,3 +16702,24 @@ the author must run the recorded scientific-functional real-provider checklist.
 No further autonomous increment is authorized. **STOP locally.**
 UX2-E, UX2-M, UX3, global L6-UX2 and scientific-functional acceptance remain pending.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.32 — F2 + D1–D4 author technical acceptance (2026-11-04)
+
+The author technically accepts and authorizes publication of the complete campaign
+at implementation `96d07fc5bf12b255bb1ea42721db290ac8050ec5`, following independent
+**PASS — D1–D4 BLOCKER CLOSED**. This includes F2 maintenance, its provenance-
+preserving integration, D1–D4 and the final mandatory scientific pin correction.
+The full linear commit provenance, review findings/remediation and acceptance
+scope are recorded additively in
+[the campaign validation report](validation/assistant_document_context_d1_d4.md#author-technical-acceptance-and-publication-authorization--2026-11-04).
+Earlier local-only/review-pending entries remain historical records.
+
+Publication uses an atomic fast-forward of main and the campaign branch from
+`6ac1f2d887aedfff35d8ccfdd15fa77d99c61e4b`, after one documentation-only acceptance
+commit. F2 technical acceptance does not imply changes to the operative `om_env`.
+Real-provider scientific-functional smoke and global L6-UX2 acceptance remain
+pending. The prior mixed Qt offscreen crash remains unexplained, without proven
+root cause or definitive resolution; successful independent Windows-native
+reproduction is separate from the original offscreen storage-test receipt.
+UX2-E, UX2-M and UX3 remain pending. No additional feature work is authorized here.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

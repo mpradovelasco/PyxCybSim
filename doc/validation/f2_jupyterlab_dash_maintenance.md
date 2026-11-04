@@ -137,3 +137,15 @@ Review removal-plan/version-delta receipts and native-kernel evidence before
 applying maintenance to an operative environment. F2 publication/independent
 acceptance and any broader Jupyter/provider qualification remain separate gates.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Author technical acceptance — 2026-11-04
+
+F2 is technically accepted as part of the complete F2 + D1–D4 publication authorized
+by the author after **PASS — D1–D4 BLOCKER CLOSED**, implementation
+`96d07fc5bf12b255bb1ea42721db290ac8050ec5`. Integration commit
+`d57f852f4dc7c16c9a4e03063988265a45e78b6d` retains the original
+`e426fa9603cd68ec399b6edab329d233b87855c2` provenance. See the
+[campaign acceptance record](assistant_document_context_d1_d4.md#author-technical-acceptance-and-publication-authorization--2026-11-04).
+The operative `om_env` remains unmodified; no environment cleanup or installation
+is claimed. Real-provider scientific-functional and global L6-UX2 acceptance
+remain pending. Historical evidence above is retained unchanged.

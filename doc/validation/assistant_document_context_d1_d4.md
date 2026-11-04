@@ -552,3 +552,68 @@ Both findings are remediated locally; independent re-verification remains pendin
 A lexical safeguard does not prove scientific meaning, quantity association or
 semantic fidelity. Real-provider author smoke and global acceptance remain pending.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Author technical acceptance and publication authorization — 2026-11-04
+
+The author explicitly accepts the complete F2 + D1–D4 campaign technically and
+ authorizes publication following the final independent verdict
+**PASS — D1–D4 BLOCKER CLOSED**. Approved implementation:
+`96d07fc5bf12b255bb1ea42721db290ac8050ec5`; published parent baseline:
+`6ac1f2d887aedfff35d8ccfdd15fa77d99c61e4b`.
+This addendum supersedes earlier pending technical-review/acceptance statements;
+it preserves their historical evidence. It does not establish scientific-functional
+or global L6-UX2 acceptance.
+
+### Complete linear campaign provenance
+
+| Commit | Increment / origin |
+|---|---|
+| `d57f852f4dc7c16c9a4e03063988265a45e78b6d` | F2; `cherry-pick -x` from `e426fa9603cd68ec399b6edab329d233b87855c2` |
+| `73a1d7a68a19ba6bbdf4cc8d8821aae8efc11f06` | Design; `cherry-pick -x` from `cdb0e2cd38a4077ff0451586d923e102fb51ff8b` |
+| `865b89066c90ee08b5a6195c4ac0dd8fc628fba6` | D1 expanded bounded documentary context |
+| `e528d4e7afd8276fbda22a3fc307e3794abee497` | D2 bounded expandable long-text reader |
+| `5d180fb38971b8ac5cbe9baf24d0541076cefd44` | D3 actionable recovery and explicit reduced-fidelity consent |
+| `14df4215213fb28abfc3f0359f1f2f2837550f48` | D4 integrated validation and handoff |
+| `96d07fc5bf12b255bb1ea42721db290ac8050ec5` | Final mandatory-scientific-pin blocker and P3 receipt correction |
+
+The independent D1–D4 review demonstrated a mandatory-pin quantity-boundary
+BLOCKER and a P3 misclassification of the storage-test runtime. The final correction
+reuses UX2-R-F complete-quantity comparison for generation and editing, checks
+omission consistency, and retains nonnumeric pins/source identity. The final
+independent verification closes the blocker. Earlier UX2-R reviews, minor-finding
+remediations and owner-isolation closure remain recorded in their original report;
+this acceptance does not reopen or replace those records.
+
+F2 is technically accepted as part of this campaign publication. The operative
+`om_env` has not been altered or cleaned; applying maintenance there remains a
+separate operation. Existing fake-first matrices and the 228-test focal correction
+receipt remain the validation evidence; publication requires no repeated matrix.
+
+The original two storage tests used `qpa=offscreen`. The independent reviewer's
+successful Windows-native reproduction is separate evidence. The earlier mixed
+Qt offscreen crash has no proven root cause and is not definitively resolved.
+Real-provider scientific-functional smoke, semantic fidelity qualification and
+global L6-UX2 acceptance remain pending. UX2-E, UX2-M and UX3 remain outside scope.
+Publication is authorized only as one atomic, non-forced fast-forward push of the
+campaign and main refs. The documentation-only acceptance commit and post-push
+reference/validation receipts are identified in the publication delivery report.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+Publication preflight receipts (2026-11-04, all exit 0). From the campaign
+worktree, `$pinPython` resolves to the existing disposable
+`notes/agent-runs/2026-11-04/d4-pin-env/Scripts/python.exe`; prefix:
+`conda run --no-capture-output -n om_env $pinPython tools/agent/run_monitored.py`.
+No installation or operative-environment mutation was performed.
+
+| Arguments after prefix | Log under `notes/agent-runs/2026-11-04/` |
+|---|---|
+| `--label publication_lifecycle --hard-timeout 120 -- $pinPython tools/agent/check_notes_lifecycle.py` | `publication_lifecycle_235327.log` |
+| `--label publication_source --hard-timeout 120 -- $pinPython tools/agent/source_manifest.py verify notes/agent-runs/2026-11-04/d4-pin-correction-source.json --sha256 1707b717454970eb86946ffb9d80b45991a3606fd25b2ea2daef9c8ef74b6f72` | `publication_source_235330.log` |
+| `--label publication_git --hard-timeout 120 -- git fsck --no-reflogs` | `publication_git_235334.log` |
+
+Explicit `git fetch origin`, expected-baseline comparison, ancestry inspection and
+`git diff --check` passed. The acceptance diff adds documentation only, preserving
+all approved runtime, dependency and test bytes. Other registered worktrees retain
+their original checkout and clean status. Atomic publication, explicit post-push
+fetch and final reference identities are reported in the delivery receipt.

@@ -23,12 +23,40 @@ SECTIONS = (
 )
 
 # A lexical safeguard only: no unit conversion or inference of scientific truth.
-QUANTITY = re.compile(r"(?<![\w.,])[+-]?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?[ \t\u00a0]*"
-    r"(?:mg|µg|ug|ng|kg|mmol|µmol|mol|mL|ml|L|h|min|s|day|days)(?:/[A-Za-zµ]+)*\b")
+_NUMBER = r"[+−-]?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?"
+_HORIZONTAL = r"[ \t\u00a0]*"
+# One line break is unambiguous; blank lines and split unit expressions are not.
+_QUANTITY_GAP = rf"{_HORIZONTAL}(?:\r?\n{_HORIZONTAL})?"
+_UNIT_TEXT = rf"[A-Za-zµμ]+(?:{_HORIZONTAL}/{_HORIZONTAL}[A-Za-zµμ]+)*"
+_QUANTITY_UNITS = frozenset((
+    "mg", "µg", "μg", "ug", "ng", "kg", "mmol", "µmol", "μmol", "mol",
+    "mL", "ml", "L", "h", "min", "s", "day", "days",
+))
+_QUANTITY_EMPHASIS = re.compile(
+    r"(?<![\w.,*_])(?P<marker>\*{1,3}|_{1,3})"
+    rf"(?P<value>{_NUMBER}(?:{_QUANTITY_GAP}{_UNIT_TEXT})?)"
+    r"(?P=marker)(?![\w*_])"
+)
+QUANTITY = re.compile(
+    rf"(?<![\w.,+−±*/_-])(?P<number>{_NUMBER}){_QUANTITY_GAP}(?P<unit>{_UNIT_TEXT})"
+    # Do not backtrack into a unit prefix or accept an unsupported unit suffix.
+    rf"(?![\wµμ^·⋅*/-])(?!{_HORIZONTAL}[/^·⋅*])"
+)
 
 
 def quantities(text):
-    return frozenset(re.sub(r"\s+", "", match) for match in QUANTITY.findall(text))
+    """Compare complete lexical quantities after bounded presentation cleanup.
+
+    Only paired emphasis enclosing a number or quantity is removed, on a copy.
+    Numeric spelling, signs, exponents, unit spelling and slash order stay exact.
+    """
+    comparison = _QUANTITY_EMPHASIS.sub(r"\g<value>", text)
+    found = set()
+    for match in QUANTITY.finditer(comparison):
+        unit = re.sub(r"[ \t\u00a0]+", "", match["unit"])
+        if unit.split("/", 1)[0] in _QUANTITY_UNITS:
+            found.add(match["number"] + unit)
+    return frozenset(found)
 
 
 def ensure_fidelity_budget(value):

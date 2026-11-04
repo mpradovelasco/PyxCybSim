@@ -901,3 +901,133 @@ Separate scalable-document-context requirements are recorded in roadmap §37.25,
 unimplemented and outside this remediation. Technical UX2-R acceptance stands;
 publication of UX2-R-F and global L6-UX2 acceptance remain unauthorized/pending.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## UX2-R-F final P2: scientific quantity formatting (2026-11-04)
+
+Independent finding: **FAIL — REMEDIATION INCOMPLETE**, one P2. Valid nine-section,
+identity-bound, admitted-length summaries falsely rejected `5 mg` -> `**5** mg`,
+`1.2e-3 µg/mL` -> `1.2e-3 µg / mL`, and `5 mg` -> `5` + LF + `mg`, with
+`continuity_parameter_or_unit_missing`. All three were independently reproduced
+here through `from_generated()` before the correction (exit 1, three failures).
+This addendum preserves the previous validation records and their limitations.
+
+Classification: implementation; affected layer: core LLM conversational continuity.
+Source authority: `core/llm/continuity.py`; tests and this report are the only other
+changed files. No generated artifact or scientific execution code is changed.
+
+Isolation: existing branch `codex/l6-ux2-r-f-scientific-smoke` checked out in
+`C:/DesarrolloyDatos/Areas/ProyectosNoFinanciados/SciSimulationIDE/PyxCybSim-ux2-r-f-p2`.
+Starting HEAD: `eb504eea1ffe25f87e0fcea91da975734ade45ba`; initial status clean.
+Published base `26310124733bc83eac528631e270f8f847688d13` is an ancestor (exit 0).
+Origin remains `https://github.com/mpradovelasco/PyxCybSim.git`. No remote ref is
+changed. The primary checkout was not switched or edited: before/after HEAD
+`cdb0e2cd38a4077ff0451586d923e102fb51ff8b`, branch
+`codex/assistant-document-context-design`, clean status. No F2 file or environment
+maintenance is implemented. The mandated no-dependency editable installation
+points `om_env` at the isolated worktree; package imports were verified there.
+
+Root cause: the extractor allowed only horizontal whitespace before units and
+contiguous slash units. Closing number-emphasis delimiters interrupted matching;
+a spaced slash could yield a shorter unit token. Whitespace removal after
+extraction could not recover expressions that were never extracted completely.
+The existing set comparison itself was retained.
+
+Correction: on comparison copies only, remove one balanced pair of one to three
+asterisks or underscores enclosing a number or complete recognized quantity.
+Extract complete number/unit tokens, allow horizontal spaces/tabs/NBSP and at most
+one LF/CRLF between number and unit, and remove horizontal spacing around slash
+separators. Preserve numeric spelling, signs (including a distinct Unicode minus),
+exponents, unit case/spelling and slash order. Both micro characters `µ` and `μ`
+are recognized without equating their spellings. Full alphabetic unit atoms and
+suffix guards prevent prefix matches, including `mg` vs `mg/kg`, longer denominator
+names, powers, products and dangling slashes. Numeric boundaries also prevent
+longer-number, repeated-sign and fraction-tail matches. Originals, summary text
+and saved generation evidence remain verbatim; no numerical/unit conversion is
+introduced. The same helper still supplies the feasibility lower bound.
+
+Preserved contracts: nine ordered substantive sections; length and completeness;
+source/preview/request identities; authorization; exact pair coverage; recent-turn
+retention; failure recovery; session ownership; Audit/History persistence and
+provider transports. No quota, consent, scientific model, units/time/solver,
+ZOH/state-jump, observable, dataset/export or metrics semantics are changed.
+
+New coverage: **28 positive and 36 negative `from_generated()` cases**, plus five
+isolated token tests. Positives include all three review reproductions, number
+and whole-quantity emphasis, Markdown punctuation/lists/tables, LF/CRLF/NBSP/tabs,
+compound separators, scientific/decimal notation, signs, both micro characters,
+multiple quantities and formatted originals. Negatives include all five review
+substitutions (`15 mg`, `0.5 mg`, `1e5 mg`, `5 ng`, `-5 mg`), emphasized variants,
+changed exponents/signs, missing quantities, slash order/arity, unit-prefix
+collisions and ambiguous unsupported formatting. Every acceptance-path fixture
+uses a real prepared Plan with valid summary structure, source identity and bounds.
+
+Files inspected include repository `AGENTS.md`, `.github/copilot-instructions.md`,
+`doc/guia_operativa_agentes_pyxcybsim.md`, `doc/documentation_lifecycle.md`, the
+changed source/tests/report, `tests/test_llm_history.py`, all four GUI test modules
+below, and `tools/agent/{install_editable,run_tests,run_monitored}.py`. Editable
+installation, import-origin checks, fake-first tests and static lint are local
+execution evidence; no real provider, Modelica/FMU/R/PKNCA runtime or scientific
+semantic qualification is claimed. The full historical 501-test matrix was not rerun.
+
+### Exact validation receipts
+
+All commands ran from the isolated worktree root in `om_env`, through managed
+Windows escalation. Logs below are retained under
+`notes/agent-runs/2026-11-04/` in that worktree (operational evidence, not committed).
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/install_editable.py --no-deps
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_p2_import --hard-timeout 120 -- python -c "from pathlib import Path; import sys, core, core.llm.continuity as m; print(sys.executable); print(core.__file__); print(m.__file__); assert all(Path(p).resolve().is_relative_to(Path.cwd().resolve()) for p in (core.__file__, m.__file__))"
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_p2_env --hard-timeout 120 -- python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_context_continuity.py tests/gui/test_workbench_context_continuity.py tests/gui/test_workbench_continuity_smoke_recovery.py tests/gui/test_workbench_llm_continuity.py tests/gui/test_workbench_llm_sessions.py --timeout 240 --maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-04/ux2rf-p2-cache
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_p2_ruff_final --hard-timeout 120 -- python -m ruff check core/llm/continuity.py tests/test_llm_context_continuity.py
+```
+
+| Gate | Exit / result | Log basename |
+|---|---|---|
+| Editable installation | 0; isolated `core` origin verified | `install_editable_155059.log` |
+| Import provenance | 0; `core` and `core.llm.continuity` both from isolated worktree | `ux2rf_p2_import_155401.log` |
+| Environment | 0; required checks pass | `ux2rf_p2_env_155527.log` |
+| Final five-module regression run | 0; **189 PASS**, QSettings/HKCU UNCHANGED | `pytest_sandbox_tests_test_llm_context_continuity.py_tests_gui_test_workbench_context_continuity.py_tests_gui_t_155606.log` |
+| Changed Python Ruff | 0; no diagnostics | `ux2rf_p2_ruff_final_155823.log` |
+
+The final run includes 106 core continuity tests (37 retained plus 69 new cases)
+and 83 GUI tests. Dense quantities, pre-dispatch feasibility, retry invalidation,
+manual recompression, mandatory-document exhaustion, failure recovery and session
+isolation remain passing. No marker, assertion or admission requirement was weakened.
+
+Intermediate receipts, retained as such: the command
+`conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_context_continuity.py --timeout 120 --maxfail 3 -- -k review -o cache_dir=notes/agent-runs/2026-11-04/ux2rf-p2-cache`
+exited 1 with the three expected pre-fix production-code failures, log
+`pytest_sandbox_tests_test_llm_context_continuity.py_155254.log`. The command
+`conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_context_continuity.py --timeout 180 --maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-04/ux2rf-p2-cache`
+passed 99 then 104 cases during boundary hardening, exit 0, logs
+`pytest_sandbox_tests_test_llm_context_continuity.py_155339.log` and
+`pytest_sandbox_tests_test_llm_context_continuity.py_155503.log`. Initial changed-file
+Ruff also passed (same final Ruff command with label `ux2rf_p2_ruff`), exit 0,
+`ux2rf_p2_ruff_155527.log`. Every pytest receipt reports QSettings/HKCU UNCHANGED.
+
+Limitations: this remains a lexical safeguard over the supported numeric/unit
+grammar, not dimensional analysis, parameter attribution or semantic/scientific
+fidelity. No conversion of alternate numeric or unit spellings is attempted.
+Blank lines between number/unit, split compound units, nested/partial emphasis,
+unit powers/products and other unsupported source expressions are not normalized;
+unsupported source quantities remain outside this guard's coverage. Ambiguous
+summary spellings cannot satisfy a recognized original quantity. Real-provider
+scientific-functional smoke and author qualification remain pending as previously
+recorded. This correction does not reopen the other UX2-R-F areas.
+
+Status: **the independent quantity-formatting P2 is fully corrected and focally
+fake-first validated**. Local commit only; publication remains unauthorized.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+Closure checks (both exit 0):
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_p2_diff --hard-timeout 120 -- git diff --check
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux2rf_p2_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py
+```
+
+Logs: `ux2rf_p2_diff_160011.log`, `ux2rf_p2_lifecycle_160044.log`.
+A final `git diff --cached --check` is required before the single local commit;
+only the three declared source/test/report files are staged. Raw logs stay ignored.

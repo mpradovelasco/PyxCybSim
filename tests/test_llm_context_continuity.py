@@ -501,3 +501,115 @@ def test_compaction_preparation_reduces_chunk_and_output_using_rdx_admission(tmp
     assert selected.ceiling < 4096
     assert selected.preview.budget_assessment.capacity_complete
     assert not calls
+
+
+# Exercise the public acceptance path with valid structure, identity and length.
+# These are lexical checks, not evidence of scientific/semantic fidelity.
+def quantity_candidate(tmp_path, original, formatted):
+    from core.llm.assistance import AssistanceOutcome
+    adapter, _, source = fixture(tmp_path)
+    turns = list(source.turns)
+    turns[0] = replace(turns[0], text="User reports " + original + ". " + "unverified context " * 80)
+    source = replace(source, turns=tuple(turns))
+    prepared = adapter.service.prepare_continuity(m.plan(source))
+    text = summary_text().replace("5 mg", formatted)
+    result = c.AssistanceResult(prepared.preview.request.request_id, prepared.preview.preview_hash,
+        c.CompletionStatus.COMPLETED, text)
+    return prepared, AssistanceOutcome(result), source
+
+
+@pytest.mark.parametrize("original, formatted", [
+    pytest.param("5 mg", "**5** mg", id="review-number-emphasis"),
+    pytest.param("1.2e-3 µg/mL", "1.2e-3 µg / mL", id="review-compound-spacing"),
+    pytest.param("5 mg", "5\nmg", id="review-line-break"),
+    ("5 mg", "*5* mg"),
+    ("5 mg", "_5_ mg"),
+    ("5 mg", "__5__ mg"),
+    ("5 mg", "***5*** mg"),
+    ("5 mg", "**5 mg**"),
+    ("5 mg", "*5 mg*"),
+    ("5 mg", "__5 mg__"),
+    ("5 mg", "(**5 mg**),"),
+    ("5 mg", "- **5** mg;"),
+    ("5 mg", "| dose | **5 mg** |"),
+    ("5 mg", "5\t mg"),
+    ("5 mg", "5\u00a0mg"),
+    ("5 mg", "5\r\n\tmg"),
+    ("5 mg/kg", "**5 mg / kg**"),
+    ("5 mg/kg/day", "5\u00a0mg \t/\u00a0kg / day"),
+    ("1.2e-3 µg/mL", "**1.2e-3**\r\nµg / mL"),
+    ("1.2E+3 μg/mL", "__1.2E+3 μg / mL__"),
+    ("0.25 mmol/L", "**0.25** mmol / L"),
+    ("1,25 mg", "_1,25 mg_"),
+    ("−5 mg", "**−5** mg"),
+    ("-5 mg", "**-5** mg"),
+    ("+5 mg", "**+5 mg**"),
+    ("5 mg; -0.25 µg/mL; +1.2e-3 μmol/L",
+        "**5** mg; **-0.25 µg / mL**; __+1.2e-3__\nμmol / L"),
+    ("**5** mg", "5 mg"),
+    ("__1.2e-3 µg / mL__", "1.2e-3 µg/mL"),
+])
+def test_quantity_formatting_equivalence_from_generated(tmp_path, original, formatted):
+    prepared, outcome, source = quantity_candidate(tmp_path, original, formatted)
+    record = m.from_generated(prepared, outcome, source)
+    assert record.text == outcome.result.answer
+    assert record.evidence.original_text == outcome.result.answer
+    assert original in source.turns[0].text
+    assert m.quantities(prepared.original.original_text) <= m.quantities(record.text)
+
+
+@pytest.mark.parametrize("original, formatted", [
+    ("5 mg", "15 mg"),
+    ("5 mg", "0.5 mg"),
+    ("5 mg", "1e5 mg"),
+    ("5 mg", "5 ng"),
+    ("5 mg", "-5 mg"),
+    ("5 mg", "**15** mg"),
+    ("5 mg", "**0.5 mg**"),
+    ("5 mg", "**1e5** mg"),
+    ("5 mg", "**-5** mg"),
+    ("5 mg", "−5 mg"),
+    ("5 mg", "**−5** mg"),
+    ("-5 mg", "--5 mg"),
+    ("5 mg", "**-**5 mg"),
+    ("5 mg", "±5 mg"),
+    ("5 mg", "1/5 mg"),
+    ("-5 mg", "5 mg"),
+    ("+5 mg", "-5 mg"),
+    ("1.2e-3 µg/mL", "1.2e-2 µg / mL"),
+    ("1.2e-3 µg/mL", "1.2e+3 µg / mL"),
+    ("1.2e-3 µg/mL", "1.2e-3 ng / mL"),
+    ("5 mg/kg", "5 mg"),
+    ("5 mg", "5 mg / kg"),
+    ("5 mg/kg", "5 mg / kg / day"),
+    ("5 mg/kg/day", "5 mg / day / kg"),
+    ("5 mg/kg", "5 mg / kgextra"),
+    ("5 mg", "5 mgextra"),
+    ("5 mg", "5 mg2"),
+    ("5 mg", "5 mg^2"),
+    ("5 mg", "5 mg * kg"),
+    ("5 mg", "5 mg·kg"),
+    ("5 mg", "5 mg /"),
+    ("5 mg/kg", "5 mg / kg^2"),
+    ("5 mg", "5\n\nmg"),
+    ("5 mg/kg", "5 mg /\nkg"),
+    ("5 mg", "5 m**g**"),
+    ("5 mg; 2 µg/mL", "**5 mg**; 2 ng / mL"),
+])
+def test_quantity_distinctions_from_generated(tmp_path, original, formatted):
+    prepared, outcome, source = quantity_candidate(tmp_path, original, formatted)
+    with pytest.raises(ValueError, match="continuity_parameter_or_unit_missing"):
+        m.from_generated(prepared, outcome, source)
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("5 mg; 15 mg; -5 mg; +5 mg; 1e5 mg; 0.5 mg",
+        {"5mg", "15mg", "-5mg", "+5mg", "1e5mg", "0.5mg"}),
+    ("**5** mg / kg; __-1.2e-3 µg / mL__; 0.25\r\nμmol/L",
+        {"5mg/kg", "-1.2e-3µg/mL", "0.25μmol/L"}),
+    ("| dose | **5 mg** |\r\n- _7_\u00a0mg", {"5mg", "7mg"}),
+    ("5 mg/kgextra; 5 mg/kg/day", {"5mg/kgextra", "5mg/kg/day"}),
+    ("15 mgextra; 5 mg2; 5 mg^2; 5 mg /; 5 mg·kg", set()),
+])
+def test_quantity_comparison_tokens(text, expected):
+    assert m.quantities(text) == frozenset(expected)

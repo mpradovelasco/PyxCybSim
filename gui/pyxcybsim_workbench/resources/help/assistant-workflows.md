@@ -89,6 +89,15 @@ temporary copies and all USER associations. Provider/model quotas do not determi
 History storage. No additional automatic deletion or RAM-compaction persistence.
 
 ## Context
+
+Long messages start with a compact preview. Show more opens a bounded scrolling
+reader; use the mouse wheel, Page Up/Down or the message-position scrollbar to
+read onward, and Show less to collapse. Only a small window is rendered at a
+time. Select visible text normally; a selection is retained during display
+updates. Copy offers the complete response, original Markdown and code blocks,
+even beyond the visible window. Notation spanning a window boundary can remain
+literal; original source is preserved.
+
 Purpose: understand the local selection for the next request and what the prepared payload actually includes.
 
 The summary distinguishes selected Sources and local reads, attachments/pasted text, eligible recent conversation, explicit History, selected/available RAM compactions and requested/approved Scientific Memory. Before preparation, eligibility is not confirmed inclusion. Refresh selected text reads only explicitly selected sources locally. Choose/clear History changes the next request and invalidates old consent.

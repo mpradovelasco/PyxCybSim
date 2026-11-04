@@ -16606,3 +16606,33 @@ advanced LaTeX, providers, Internet, scientific execution or publication.
 UX2-E, UX2-M, UX3 and global L6-UX2 acceptance remain pending; eventual author
 real-provider scientific-functional smoke is required. No fake-first acceptance.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.29 D2 local implementation / D3 handoff
+
+2026-11-04: D1 committed as `865b89066c90ee08b5a6195c4ac0dd8fc628fba6`.
+D2 **IMPLEMENTED / FOCALLY VALIDATED LOCALLY**: Show more/less, font/viewport-
+capped continuous reader, overlapping 4k-character windows, ordinary selection,
+complete original/response/code copying and unchanged virtualization/render
+worker limits. Clears anchors on owner replacement; stale workers stay rejected.
+69 focused transcript/render/polish tests and 9 native Windows reader tests pass,
+with Light/Dark, docked/floating, keyboard/copy and measured bounded residency.
+Real native DPR 1.875 is recorded, not inferred from scale settings. Cross-window
+selection is not implemented; originals remain available via full Copy.
+Receipts, measurements and limitations: [D1–D4 report](validation/assistant_document_context_d1_d4.md).
+
+Next phase **D3**, design section 5, under `auto_continue_until_blocked`.
+Ready-to-use prompt: read copilot instructions, action-execute-roadmap-phases,
+this section, approved design, current continuity/consent/service/widget tests
+and report. Implement cause-specific recovery decisions and visible actions.
+Retain published strict quantity normalization/floor, mandatory-document
+counterfactual and bounded retries. Add a separate one-operation reduced-
+fidelity proposal with exact session/preparation/route/epoch/pin binding,
+affirmative loss acceptance and independent transmission authorization; strict
+automatic consent must refuse it. Preserve original/prior-summary integrity,
+complete-output/structure/pin checks, quantity non-invention, inherited fidelity,
+owner-bound RAM Audit and late-result rejection. Test accept/refuse/cancel/
+expire/reopen/changed context and impossible pins with deterministic fakes;
+record receipts, commit locally, then write and re-read the D4 integrated gate.
+Do not take general UX2-E consent, UX2-M, UX3, scientific smoke or publication.
+F2 remains separate and unpublished; real-provider/global acceptance pending.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

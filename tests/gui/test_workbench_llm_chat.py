@@ -382,7 +382,7 @@ def test_transcript_scroll_anchor_and_paged_original(qt):  # noqa: F811
         row = view.rows[0]
         assert row.more.isVisible()
         row.more.click()
-        assert view.pages[0] > 0 and view.copy_turn(0) == text
+        assert 0 in view.expanded and view.copy_turn(0) == text
         view.append_turn('later', 'assistant', 'New reply')
         qt.processEvents()
         assert view.verticalScrollBar().value() == 0
@@ -527,7 +527,8 @@ def test_tall_answer_then_short_exchange_is_materialized(qt, tmp_path):  # noqa:
         view.append_turn('q1', 'user', 'Q1-FIRST: Explain this example.')
         view.append_turn('a1', 'assistant', long_answer)
         settle_transcript(qt, view)
-        assert view.heights[1] > view.viewport().height()
+        assert view.heights[1] < view.viewport().height()  # D2 compact preview has bounded height.
+        assert view.rows[1].more.text() == "Show more"
         view.append_turn('q2', 'user', 'Q2-ESPANOL: Continúa en español.')
         view.append_turn('a2', 'assistant', 'A2-ESPANOL: Sí, revisemos las unidades.')
         settle_transcript(qt, view)
@@ -589,7 +590,8 @@ def test_delayed_height_resize_and_recycling_keep_latest_rows(qt, monkeypatch): 
             assert len(view.pool) <= MAX_ROWS
         release.set()
         settle_transcript(qt, view)
-        assert view.heights[41] > plain_height
+        assert view.heights[41] <= max(plain_height, view.viewport().height())
+        assert any(key[0] == 'a1-delayed' for key in view.cache)
         expected = ((42, 'Q2-LATEST'), (43, 'A2-LATEST'))
         _assert_transcript_markers_visible(view, expected)
         for width, height in ((360, 500), (740, 720), (490, 600), (680, 650)):
@@ -663,7 +665,7 @@ def test_copy_response_folded_evicted_and_bounded_fallback(qt):  # noqa: F811
         view.append_turn('folded', 'assistant', original)
         until(qt, lambda: 0 in view.rows)
         view.rows[0].more.click()
-        assert view.pages[0] > 0
+        assert 0 in view.expanded
         assert view.copy_turn(0, 'response') == expected == qt.clipboard().text()
         for index in range(50):
             view.append_turn(str(index), 'assistant', 'Other response')

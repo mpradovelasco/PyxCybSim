@@ -137,3 +137,62 @@ independent RAG stage authorization. `run_monitored.py --label d1_lifecycle
 `d1_lifecycle_174830.log`; `git diff --check` exit 0. The next phase is D2,
 with its executable prompt written into roadmap 37.28. No provider calls beyond
 fakes, operative environment mutations or remote writes occurred.
+
+## D2 — bounded long-text reading
+
+D1 commit: `865b89066c90ee08b5a6195c4ac0dd8fc628fba6` (clean gate).
+The existing `assistant_transcript.py` row/worker/cache remains authoritative for
+presentation. Show more / Show less replaces Next part. Collapsed height is
+eight font lines; expanded height is capped at twenty font lines and two thirds
+of the transcript viewport. A per-message position scrollbar and wheel/Page
+Up/Down slide 4,000-character render windows with 200-character overlap. Native
+scrolling within the window precedes a slide; upward navigation starts at the
+previous window's lower edge. Whole originals stay outside QTextDocuments.
+At most 24 resident rows/cache entries and one render worker remain. No full
+large rich-text document is built on the GUI thread; synchronous placeholders
+are also at most 4,000 Unicode characters (up to 8,000 Qt UTF-16 units).
+
+Expansion/positions follow immutable turn identity in this RAM transcript and
+clear with its owner. Revision/style checks reject stale worker results, even
+when a new owner reuses a logical turn identity. Late rich rendering preserves
+local scroll fraction; a visible selection defers replacement/window sliding.
+Native selection works within the loaded window; selecting across unloaded
+windows is not implemented. Complete Markdown, response and code-block copying
+still freezes the original across nested events and row recycling. Boundary-
+crossing notation may remain literal; math capabilities are not expanded.
+
+Validation (same isolated Conda prefix and cache options as D1):
+
+- `python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_assistant_long_reader.py tests/gui/test_workbench_llm_chat.py tests/gui/test_assistant_matrix_rendering.py tests/gui/test_workbench_assistant_polish.py --timeout 300 --maxfail 1 -- -o cache_dir=notes/agent-runs/2026-11-04/d1d4-cache`: exit 0, **69 PASS**, `pytest_sandbox_tests_gui_test_assistant_long_reader.py_tests_gui_test_workbench_llm_chat.py_tests_gui_test_ass_175436.log`.
+- Earlier development run `...175316.log`: exit 1, 23 pass; former tests required
+  an unbounded row taller than the viewport. Those assumptions were updated for
+  the requested capped preview while preserving latest-turn visibility checks.
+- With `PYXCYBSIM_S3_QT_PLATFORM=windows`, `QT_SCALE_FACTOR=1.5`, the same wrapper
+  with only `tests/gui/test_assistant_long_reader.py --timeout 180` returned
+  exit 0, **9 PASS**, `pytest_sandbox_tests_gui_test_assistant_long_reader.py_175554.log`.
+  Actual native DPR was **1.875** (OS scale multiplied by requested scale), DPI
+  96; this is not mislabeled as measured DPR 1.5. Light/Dark, docked/floating,
+  keyboard focus, complete copying and bounded height passed. Four unmodified
+  native PNG captures are named by `D2_CAPTURE` in that receipt; the dark floating
+  capture was visually inspected. Final settled captures are retained at closure.
+- Native 1,230,000-character / 100-turn navigation samples: p95 **6.85 / 6.48 ms**
+  Light/Dark, retained browser count 5, RSS growth **10,002,432 / 9,781,248 bytes**,
+  under the focused 64 MiB growth guard. Samples share immutable originals and
+  use a fake renderer for reproducibility; they do not benchmark MathText or a
+  real provider. Existing matrix/render fallback tests exercise the real renderer.
+- `run_monitored.py --label d2_ruff --hard-timeout 120 -- python tools/agent/check_changed_ruff.py --base 865b89066c90ee08b5a6195c4ac0dd8fc628fba6 gui/pyxcybsim_workbench/widgets/assistant_transcript.py tests/gui/test_assistant_long_reader.py tests/gui/test_workbench_llm_chat.py`: exit 0, no new diagnostics, `d2_ruff_175330.log`.
+
+Final updated-fixture, Ruff/lifecycle/whitespace receipts follow before commit.
+No transcript storage, renderer trust, network, scientific or UX2-M contract was
+changed. D3 is the next authorized increment.
+
+D2 closure: final reader-only wrapper command above exits 0, 9 PASS,
+`pytest_sandbox_tests_gui_test_assistant_long_reader.py_175827.log`, with settled
+captures and unchanged QSettings. Two preceding fixture runs (`...175724.log`,
+exit 1 / 5 pass; `...175754.log`, exit 1 / 7 pass) exposed offscreen native-window
+activation limits. Actual focus remains asserted on native Windows; offscreen
+asserts StrongFocus navigation policy. No runtime workaround was introduced.
+Final Ruff comparison: exit 0, `d2_ruff_close_175735.log`. Lifecycle monitor
+`--label d2_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py`:
+exit 0, `d2_lifecycle_175805.log`. `git diff --check`: exit 0. No native/provider
+semantic qualification is inferred from UI or fake-renderer performance.

@@ -24,6 +24,7 @@ MAX_ROWS = 24
 MAX_CACHE = 24
 PAGE_CHARS = 4000
 PAGE_LINES = 50
+READER_OVERLAP = 200
 
 
 @dataclass(frozen=True)
@@ -149,6 +150,7 @@ def create_transcript(parent=None):
         QLabel,
         QMenu,
         QPushButton,
+        QScrollBar,
         QVBoxLayout,
         QWidget,
     )
@@ -204,9 +206,20 @@ def create_transcript(parent=None):
                 Qt.TextInteractionFlag.TextSelectableByKeyboard | Qt.TextInteractionFlag.LinksAccessibleByMouse)
             self.browser.installEventFilter(view)
             self.browser.viewport().installEventFilter(view)
-            box.addWidget(self.browser)
+            reading = QHBoxLayout()
+            reading.setContentsMargins(0, 0, 0, 0)
+            reading.addWidget(self.browser, 1)
+            self.reading_bar = QScrollBar(Qt.Orientation.Vertical)
+            self.reading_bar.setAccessibleName("Position in complete original message")
+            self.reading_bar.valueChanged.connect(self.seek)
+            reading.addWidget(self.reading_bar)
+            box.addLayout(reading)
+            self.position = QLabel()
+            self.position.setTextFormat(Qt.TextFormat.PlainText)
+            box.addWidget(self.position)
             self.more = QPushButton()
-            self.more.clicked.connect(self.next_page)
+            self.more.setAutoDefault(False)
+            self.more.clicked.connect(self.toggle_expanded)
             box.addWidget(self.more)
 
         def copy_menu(self):
@@ -228,20 +241,64 @@ def create_transcript(parent=None):
             menu.exec(self.copy.mapToGlobal(self.copy.rect().bottomLeft()))
             menu.deleteLater()
 
-        def next_page(self):
+        def toggle_expanded(self):
+            if self.index in self.view.expanded:
+                self.view.expanded.remove(self.index)
+                self.view.pages[self.index] = 0
+            else:
+                self.view.expanded.add(self.index)
+                self.view.pages.setdefault(self.index, 0)
+            self._measurement = None
+            self.view.schedule()
+            self.browser.setFocus()
+
+        def seek(self, position):
+            if self.index not in self.view.expanded or not 0 <= self.index < len(self.view.model.turns):
+                return
+            text = self.view.model.turns[self.index].markdown
+            position = max(0, min(position, max(0, len(text) - PAGE_CHARS)))
+            if position == self.view.pages.get(self.index, 0):
+                return
+            self.view.pages[self.index] = position
+            self._scroll_edge = 0
+            self._measurement = None
+            self.view.schedule()
+
+        def read_step(self, direction, *, page=False):
+            """Scroll the current bounded document, then slide with overlap."""
+            if self.browser.textCursor().hasSelection():
+                return  # Never destroy a selection merely to load another window.
+            local = self.browser.verticalScrollBar()
+            step = local.pageStep() if page else max(1, self.browser.fontMetrics().height() * 3)
+            if (direction > 0 and local.value() < local.maximum()) or (direction < 0 and local.value() > 0):
+                local.setValue(local.value() + direction * step)
+                return
             text = self.view.model.turns[self.index].markdown
             start = self.view.pages.get(self.index, 0)
-            _, end = text_page(text, start)
-            self.view.pages[self.index] = 0 if end == len(text) else end
-            self.stamp = None
-            self.view.schedule()
+            end = min(len(text), start + PAGE_CHARS)
+            self.seek(start + direction * max(1, end - start - READER_OVERLAP))
+            self._scroll_edge = 1 if direction < 0 else 0
 
         def bind(self, index, width):
             self.index = index
             turn = self.view.model.turns[index]
             start = self.view.pages.get(index, 0)
-            text, end = text_page(turn.markdown, start)
-            key = (turn.identity, start, self.view.style_key())
+            expanded = index in self.view.expanded
+            if expanded:
+                end = min(len(turn.markdown), start + PAGE_CHARS)
+                text = turn.markdown[start:end]
+            else:
+                text, end = text_page(turn.markdown, start)
+            from PySide6.QtCore import QSignalBlocker
+            with QSignalBlocker(self.reading_bar):
+                self.reading_bar.setRange(0, max(0, len(turn.markdown) - PAGE_CHARS))
+                self.reading_bar.setPageStep(max(1, end - start - READER_OVERLAP))
+                self.reading_bar.setSingleStep(max(1, min(200, end - start)))
+                self.reading_bar.setValue(start)
+            self.reading_bar.setVisible(expanded)
+            self.position.setVisible(expanded)
+            self.position.setText(f"Characters {start + 1:,}–{end:,} of {len(turn.markdown):,} · original available in Copy")
+            key = (turn.identity, start, self.view.style_key(), end)
             rendered = self.view.cache.get(key)
             paused = self.view._paused_style == key[2]
             fallback = rendered is not None and bool(rendered.diagnostics)
@@ -252,6 +309,11 @@ def create_transcript(parent=None):
             stamp = (key, rendered is not None)
             selecting = self.stamp is not None and self.stamp[0] == key and self.browser.textCursor().hasSelection()
             if self.stamp != stamp and not selecting:
+                local = self.browser.verticalScrollBar()
+                same_window = self.stamp is not None and self.stamp[0] == key
+                self._restore_scroll = (local.value() / max(1, local.maximum()) if same_window
+                    else getattr(self, "_scroll_edge", 0))
+                self._scroll_edge = 0
                 self._measurement = None
                 self.role.setText("You" if turn.role == "user" else "Assistant")
                 self.role.setStyleSheet(f"font-weight: 600; color: {key[2][0]};")
@@ -265,21 +327,36 @@ def create_transcript(parent=None):
                     populate_answer_browser(self.browser, rendered)
                     self.view.cache.move_to_end(key)
                 self.more.setVisible(start != 0 or end < len(turn.markdown))
-                self.more.setText(f"Text {start + 1}–{end} of {len(turn.markdown)} · " +
-                                  ("Next part" if end < len(turn.markdown) else "Back to beginning"))
                 self.stamp = stamp
+            self.more.setText("Show less" if expanded else "Show more")
+            self.more.setAccessibleName(f"{self.more.text()} · message {index + 1}")
+            self.browser.setAccessibleDescription(f"Characters {start + 1}–{end} of {len(turn.markdown)}. "
+                + ("Scrollable window; use Page Up/Down, wheel or the message position scrollbar. "
+                   "Notation crossing a window boundary remains available in original Markdown." if expanded else "Compact preview. Show more to read continuously."))
             # A previous row may have occupied the single renderer when this
             # row was first bound. Retry scheduling even if its stamp is stable.
             if rendered is None:
                 self.view.request_render(key, text)
-            measurement = (self.stamp, width, paused, fallback)
+            measurement = (self.stamp, width, paused, fallback, expanded, self.view.viewport().height())
             if getattr(self, "_measurement", None) != measurement:
                 self.browser.document().setTextWidth(max(160, width - 32))
                 height = int(self.browser.document().size().height()) + 8
+                natural_height = height
+                if expanded:
+                    height = max(self.browser.fontMetrics().height() * 6,
+                        min(height, self.browser.fontMetrics().height() * 20, max(120, self.view.viewport().height() * 2 // 3)))
+                else:
+                    height = min(height, max(96, self.browser.fontMetrics().height() * 8))
+                self.more.setVisible(expanded or end < len(turn.markdown) or natural_height > height)
                 if self.browser.height() != height:
                     self.browser.setFixedHeight(height)
+                if hasattr(self, "_restore_scroll"):
+                    local = self.browser.verticalScrollBar()
+                    local.setValue(round(self._restore_scroll * local.maximum()))
+                    del self._restore_scroll
                 self._content_height = height + 64 + (32 if self.more.isVisible() else 0) + (
-                    self.render_notice.heightForWidth(max(160, width - 32)) + 8 if paused or fallback else 0)
+                    self.render_notice.heightForWidth(max(160, width - 32)) + 8 if paused or fallback else 0) + (
+                    self.position.sizeHint().height() if expanded else 0)
                 self._measurement = measurement
             return max(self.view.minimum_row(), self._content_height)
 
@@ -295,6 +372,7 @@ def create_transcript(parent=None):
             self.model = TurnModel(self)
             self.identities = {}
             self.rows, self.pool, self.pages = {}, [], {}
+            self.expanded = set()
             self.heights, self.offsets = [], [0]
             self.cache = OrderedDict()
             self.revision = 0
@@ -363,6 +441,7 @@ def create_transcript(parent=None):
             self.identities.clear()
             self.model.endResetModel()
             self.pages.clear()
+            self.expanded.clear()
             self.cache.clear()
             self.heights.clear()
             self.offsets = [0]
@@ -575,10 +654,22 @@ def create_transcript(parent=None):
             if event.type() == QEvent.Type.FocusOut:
                 self.schedule()
             if event.type() == QEvent.Type.Wheel:
+                row = next((row for row in self.rows.values()
+                    if watched in (row.browser, row.browser.viewport()) and row.index in self.expanded), None)
+                if row is not None:
+                    row.read_step(-1 if event.angleDelta().y() > 0 else 1)
+                    return True
                 bar = self.verticalScrollBar()
                 bar.setValue(bar.value() - event.angleDelta().y())
                 return True
             if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_PageDown, Qt.Key.Key_PageUp):
+                row = next((row for row in self.rows.values()
+                    if watched is row.browser and row.index in self.expanded), None)
+                if row is not None:
+                    if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                        return False  # Native keyboard selection inside the window.
+                    row.read_step(1 if event.key() == Qt.Key.Key_PageDown else -1, page=True)
+                    return True
                 self.keyPressEvent(event)
                 return True
             return super().eventFilter(watched, event)

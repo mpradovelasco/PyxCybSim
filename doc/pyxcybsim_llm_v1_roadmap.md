@@ -16458,3 +16458,55 @@ Larger model windows alone do not remove application selection limits. No
 Internet access, transcript redesign, environment maintenance or other roadmap
 phase begins here. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED /
 NOT WAIVED.**
+
+## UX2-R-F author technical acceptance and publication authorization (2026-11-04)
+
+The author explicitly approves technical acceptance and publication of the entire
+UX2-R-F remediation campaign, including the scientific quantity-formatting fix,
+following the completed independent review and final verdict reported by the author:
+**PASS — UX2-R-F P2 CLOSED**. Approved implementation:
+`e86c056352aa770680a79ec3accca267de012949`, on
+`codex/l6-ux2-r-f-scientific-smoke`; published baseline:
+`26310124733bc83eac528631e270f8f847688d13`.
+This dated acceptance supersedes earlier publication-pending statements for UX2-R-F
+only; historical findings and validation receipts are preserved unchanged.
+
+The original author smoke passed ordinary conversation and initial manual
+compaction, then found second-document admission refusal, generic automatic-summary
+rejection, unclear paused-retry recovery and unsuccessful manual compaction after
+removing a document. Initial remediation commit
+`eb504eea1ffe25f87e0fcea91da975734ade45ba` corrected bounded feasibility/recovery,
+manual recompression and actionable diagnostics while preserving admission and
+scientific safeguards; its recorded fake-first evidence is 501 passing focal tests.
+The subsequent independent review returned **FAIL — REMEDIATION INCOMPLETE** for
+one P2: emphasis around a number, spaced slash units and a line break between
+number/unit falsely rejected scientifically unchanged quantities. Commit
+`e86c056352aa770680a79ec3accca267de012949` added bounded comparison-only normalization
+and complete-token checks; its recorded evidence is 189 passing focused core/GUI
+tests, including 28 positive, 36 negative and five isolated token regressions.
+The author now reports the final independent verdict **PASS — UX2-R-F P2 CLOSED**;
+no additional independent review or real-provider execution is claimed here.
+
+This acceptance commit changes documentation only: the canonical roadmap and
+UX2-R validation report. No runtime, scientific, dependency or test file changes.
+Publication is authorized as one normal atomic fast-forward push of the complete
+campaign to `main` and `codex/l6-ux2-r-f-scientific-smoke`, with explicit fetch/ref
+and ancestry verification. Remote main was fetched and confirmed at the baseline;
+the campaign branch was absent remotely before publication. No force-push, rebase,
+squash, merge commit or branch-protection change is authorized or performed.
+Publication command outcomes and final commit/ref identities are execution receipts
+reported at completion; this authorization does not pre-claim remote success.
+
+**UX2-R-F — TECHNICALLY ACCEPTED / PUBLICATION AUTHORIZED.** Real-provider
+scientific-functional smoke remains **PENDING / NOT PASSED**. The author must still
+verify scientific goals, parameter attribution, values/units, hypotheses,
+verification status and unresolved contradictions across successive summaries,
+plus document-admission and recovery behavior, with actual model/route, level,
+completion/finish evidence and Audit diagnostics recorded. Lexical equivalence and
+fake-first tests do not prove semantic fidelity or scientific correctness.
+**Global L6-UX2 acceptance remains pending.** No real-provider smoke, F2 environment
+maintenance, D1–D4 implementation, UX2-E, UX2-M or UX3 is part of this operation.
+The existing isolated worktree is used without switching, stashing, resetting or
+editing the primary/F2 checkout. Local main may move only by safe fast-forward
+when not checked out in another worktree.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -2763,3 +2763,29 @@ Known risks
 Next phase
 Ready-to-use next prompt
 ```
+
+## 20. Assistant documentary-context planning addendum — 2026-11-04
+
+This is an orthogonal Assistant design receipt; it does not advance or replace
+the database-browser/product phases above. Current published baseline is
+`26310124733bc83eac528631e270f8f847688d13`. Independent F2 maintenance is locally
+validated at `e426fa9603cd68ec399b6edab329d233b87855c2`; operative `om_env` packages
+remain unchanged. UX2-R-F candidate `eb504eea1ffe25f87e0fcea91da975734ade45ba`
+has not been independently accepted/integrated and remains the explicit dependency
+for feature production edits.
+
+The [D1–D4 design](design/assistant_document_context_and_recovery.md) covers
+bounded model-aware documentary context, expanded scrollable long-message reading,
+service/viewmodel recovery decisions, deliberate scoped reduced-fidelity approval,
+and an integration/performance/author-smoke matrix. It reuses the corrected
+UX2-R-F recovery and owner isolation contracts; no Assistant runtime or renderer
+is edited on this planning successor. Mandatory document excess must not loop
+conversation compaction; no accepted strict summary is silently downgraded.
+
+Status: **DESIGN COMPLETE / D1–D4 PRODUCTION GATED** by revised author instruction
+6. Validation here is static contract/source inspection plus documentary
+lifecycle/whitespace, not feature tests. Inspect actual accepted integration SHA
+before using the design handoff. UX2-E general consent, UX2-M advanced LaTeX,
+UX3/provider qualification/Internet and real scientific-functional acceptance
+remain separate. No remote writes, merge/rebase or global L6-UX2 acceptance.
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

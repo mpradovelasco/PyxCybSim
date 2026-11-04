@@ -16529,3 +16529,39 @@ models or providers. Exact receipts/limits:
 [`validation/f2_jupyterlab_dash_maintenance.md`](validation/f2_jupyterlab_dash_maintenance.md).
 No environment/global L6-UX2 acceptance or UX3 implementation is implied.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.27 Assistant documentary context / long-text / recovery — design gate
+
+2026-11-04: the revised execution instruction requires F2 first and prevents
+dependent D1–D4 production edits until UX2-R-F is accepted and integrated into
+an identified feature baseline. Live main is `26310124733bc83eac528631e270f8f847688d13`.
+UX2-R-F `eb504eea1ffe25f87e0fcea91da975734ade45ba` remains a local candidate,
+not independently accepted, integrated or scientifically-functionally accepted.
+Its corrected source/tests were inspected read-only; its reported 501 fake-first
+tests do not replace acceptance. No fixes were duplicated.
+
+F2 `e426fa9603cd68ec399b6edab329d233b87855c2` is independently reviewable on
+`codex/f2-jupyterlab-dash-maintenance`. The documentation-only planning successor
+on `codex/assistant-document-context-design` contains no UX2-R-F runtime ancestor
+and must not be mistaken for a ready feature implementation baseline. No merge,
+rebase, cherry-pick or publication was performed to cross this gate.
+
+Design:
+[`design/assistant_document_context_and_recovery.md`](design/assistant_document_context_and_recovery.md).
+D1 separates measured resource ceilings, model/all-fallback capacity and mandatory
+selection; uses bounded UTF-8/source-range acquisition and existing RAG with
+honest full/partial coverage. D2 adds expandable bounded reading within the
+existing virtualized transcript/renderer. D3 centralizes recovery and preserves
+the deliberate operation-specific reduced-fidelity alternative: exact scope,
+pins, potential loss, explicit approval, independent remote authorization and
+visible fidelity lineage; never a silent downgrade of an accepted strict summary.
+Mandatory-document exhaustion offers document/output/route alternatives, not
+futile history-compaction retries. D4 defines the bounded integration/performance
+matrix, new-boundary review and eventual author real-provider scientific smoke.
+All four phases remain **DESIGNED / PRODUCTION GATED**, not implemented here.
+
+UX2-E, UX2-M and UX3 retain their general-consent, advanced-LaTeX and provider/tool/
+Internet/Jupyter ownership. No global L6-UX2 acceptance or real-provider smoke
+PASS is declared. **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED /
+NOT WAIVED.** Stop before dependent production edits per the author's revised
+instruction 6; next action is explicit UX2-R-F acceptance/integration disposition.

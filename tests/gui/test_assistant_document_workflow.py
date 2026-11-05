@@ -7,7 +7,8 @@ from dataclasses import replace
 import pytest
 
 from core.llm import contracts as c
-from core.llm.continuity import MAX_SUMMARY_CHARACTERS, budget_status
+from core.llm.assistance import AssistanceError
+from core.llm.continuity import MAX_SUMMARY_CHARACTERS, budget_status, edit
 from core.llm.providers.base import LLMResponse, effective_capabilities
 from core.llm.rag import EmbeddingRecipe, EvidenceError
 from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
@@ -247,6 +248,111 @@ def test_automatic_compaction_respects_explicit_history_before_remote_send(qt, t
         assert len(calls) == selected_pair + 1
         context = json.loads(calls[-1]["user"])["context"]
         assert sum(entry["text"] == selected.text for entry in context) == 1
+        assert ui.conversation.turns[:-2] == source.turns and ui.conversation.turns[-2].text == draft
+        assert_terminal_controls(ui)
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize("recent_fit", [True, False], ids=["recent-fits", "recent-omitted"])
+def test_recompression_preflights_first_rag_stage(qt, tmp_path, recent_fit):
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    adapter, calls, source = fixture(tmp_path, count=3, remote=True)
+    oldest = source.turns[0]
+    oldest = replace(oldest, text=oldest.text + " Discuss the old hypotheses." * 210)
+    source = replace(source, turns=(oldest, *source.turns[1:]))
+    panel = widget(adapter)
+    ui = panel.execution
+    ui.conversation = source
+    ui.refresh_session_selector()
+    draft = "Review the selected evidence for the pending scientific question"
+    ui.question.setPlainText(draft)
+    ui.output_preset.setCurrentIndex(3)
+    evidence = adapter.project / "selected-evidence.txt"
+    evidence_text = "Explicit selected synthetic experimental evidence."
+    evidence.write_text(evidence_text, encoding="utf-8")
+    mandatory = "Mandatory selected context for the evidence question. " * 45
+    compacted = summary_text()
+    older = compacted + " Prior hypothesis discussion." * 139
+
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            if "Maintain conversational continuity" in kwargs["system"]:
+                assert evidence_text not in kwargs["user"] and mandatory not in kwargs["user"]
+                text = older if not calls else compacted
+                calls.append(("compaction", kwargs))
+                return LLMResponse(text, kwargs["model"], {})
+            calls.append(("generation", kwargs))
+            return LLMResponse("Discussion of the selected experimental evidence.", kwargs["model"], {})
+
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+
+    def approve_compaction():
+        until(qt, lambda: ui._job is None, timeout=8)
+        dialog = ui.continuity_consent_dialog
+        assert dialog is not None and ui._consent_prepared is None
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        until(qt, lambda: ui._job is None, timeout=8)
+
+    try:
+        choose_confirmation(ui, c.CompactionConfirmation.EACH)
+        ui.automatic_compaction.setChecked(True)
+        until(qt, lambda: ui._job is None)
+        ui.compact_now()
+        approve_compaction()
+        previous = ui._continuity_summary
+        assert previous is not None and previous.text == older
+        ui.rag.setChecked(True)
+        ui.sources.setPlainText(str(evidence))
+        ui.dimension.setValue(2)
+        ui.windows.setText("{}")
+        ui.context.setPlainText(mandatory)
+
+        shorter = edit(previous, compacted)
+        direct = replace(ui.inputs(), rag_requested=False, evidence_paths=(), recipe=None, continuity=shorter)
+        assessment = adapter.prepare(direct).preview.budget_assessment
+        needed = assessment.routes[0].estimated_input_units + assessment.effective_output_tokens
+        declare(ui, adapter, needed + 1300 if recent_fit else needed - 500)
+        pending = ui.inputs()
+        with pytest.raises(AssistanceError, match="^mandatory_prompt_and_output_exceed_model_budget"):
+            adapter.prepare(pending)
+        hypothetical = adapter.prepare(replace(pending, continuity=shorter))
+        assert hypothetical.preview.action is c.Action.BUILD_INDEX
+        assert hypothetical.preview.budget_assessment.operation is c.Operation.EMBEDDING
+        admission = hypothetical.generation_admission
+        assert admission.assessment.operation is c.Operation.GENERATION
+        assert (admission.selection.omitted_pairs == 0) is recent_fit
+
+        ui.chat_send()
+        approve_compaction()
+        assert [kind for kind, _ in calls] == ["compaction", "compaction"]
+        if not recent_fit:
+            assert ui._continuity_summary is previous and ui.inputs() == pending
+            assert ui._consent_prepared is None and ui.conversation == source
+            assert "still needs more context space" in ui.notice.text()
+            assert "continuity_summary_does_not_admit_request;binding=conversation_coverage" in str(ui._audit_records)
+            ui.chat_send()
+            until(qt, lambda: ui._job is None, timeout=8)
+            assert len(calls) == 2 and ui.inputs() == pending
+            assert_terminal_controls(ui)
+            return
+
+        record = ui._continuity_summary
+        assert record is not previous and record.text == compacted and record.coverage == previous.coverage
+        for count, action in enumerate((c.Action.BUILD_INDEX, c.Action.QUERY_EMBEDDING, c.Action.SEND), start=2):
+            assert ui._consent_prepared.preview.action is action and len(calls) == count
+            assert ui._consent_prepared.inputs == replace(pending, continuity=record)
+            ui.consent_accept.click()
+            until(qt, lambda: ui._job is None, timeout=8)
+            if action is not c.Action.SEND:
+                ui.chat_send()
+                until(qt, lambda: ui._job is None, timeout=8)
+        assert [kind for kind, _ in calls] == ["compaction", "compaction", "embedding", "embedding", "generation"]
+        assert [call["texts"] for _, call in calls[2:4]] == [[evidence_text], [draft]]
+        context = json.loads(calls[-1][1]["user"])["context"]
+        assert any(item["text"] == mandatory for item in context)
+        assert any(evidence_text in item["text"] for item in context)
         assert ui.conversation.turns[:-2] == source.turns and ui.conversation.turns[-2].text == draft
         assert_terminal_controls(ui)
     finally:

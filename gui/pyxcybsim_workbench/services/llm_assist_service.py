@@ -22,6 +22,7 @@ from core.llm.context import (
     BudgetError,
     ConversationInput,
     ConversationPosition,
+    ConversationSelection,
     dialogue_entry,
     rag_budget_policy,
     selection_budget,
@@ -230,6 +231,22 @@ def summarize_llm_prompt_bundle(bundle: LlmPromptBundle) -> tuple[tuple[str, str
 
 
 @dataclass(frozen=True)
+class GenerationAdmission:
+    """Budget and coverage facts from a local generation preparation."""
+
+    selection: ConversationSelection | None
+    assessment: c.BudgetAssessment | None
+    diagnostics: tuple[str, ...]
+    wire_bytes: tuple[int, ...]
+
+    @classmethod
+    def from_question(cls, prepared: PreparedQuestion) -> GenerationAdmission:
+        preview = prepared.preview
+        return cls(prepared.conversation_selection, preview.budget_assessment, preview.diagnostics,
+            tuple(row.wire_bytes for row in preview.message_projections))
+
+
+@dataclass(frozen=True)
 class WorkbenchPreparation:
     """UI inputs paired with the shared immutable preparation, not new consent."""
 
@@ -239,10 +256,17 @@ class WorkbenchPreparation:
     target: c.ArtifactTarget | None
     selection_scopes: tuple[tuple[str, str], ...]
     workflow: PreparedWorkflow | None = None
+    initial_generation_admission: GenerationAdmission | None = None
 
     @property
     def preview(self):
         return self.shared.preview
+
+    @property
+    def generation_admission(self) -> GenerationAdmission | None:
+        if isinstance(self.shared, PreparedQuestion):
+            return GenerationAdmission.from_question(self.shared)
+        return self.initial_generation_admission
 
 
 def _prepared_file_sources(prepared):
@@ -1087,6 +1111,7 @@ class WorkbenchAssistance:
         request_id = uuid4().hex if previous is None else previous.preview.request.request_id
         request, target, context = self._request(inputs, request_id, cancellation=cancellation)
         workflow = None
+        initial_generation_admission = None
         if inputs.intent is not c.Intent.QUESTION:
             if target is not None and target.ownership is c.ArtifactOwnership.GENERATED:
                 raise AssistanceError("generated_artifact_redirect_to_source: "
@@ -1119,7 +1144,8 @@ class WorkbenchAssistance:
             # Complete mandatory selected text is available here: check before
             # extraction or embeddings. The later stage still assesses evidence.
             direct = replace(request, rag_requested=False)
-            self._prepare_generation(direct, context, replace(inputs, rag_requested=False, model_budget=None))
+            generation, _ = self._prepare_generation(direct, context, replace(inputs, rag_requested=False, model_budget=None))
+            initial_generation_admission = GenerationAdmission.from_question(generation)
             selections = tuple(SourceSelection(str(self.project), "workbench-selection",
                 str(p.parent), p.name, approved_document=True) for p in inputs.evidence_paths)
             corpus = collect(selections)
@@ -1144,7 +1170,8 @@ class WorkbenchAssistance:
             user=user["defaults"].get("persona"), shipped=DEFAULT_PERSONA.persona_id,
             project_selected=project is not None).scope
         return WorkbenchPreparation(inputs, shared, context, target,
-            (("profile", profile_scope.value), ("persona", persona_scope.value)), workflow)
+            (("profile", profile_scope.value), ("persona", persona_scope.value)), workflow,
+            initial_generation_admission)
 
     def ensure_source_current(self, prepared, *, cancellation=None):
         """Read only the reviewed source snapshot; no prompt/provider/cache work."""

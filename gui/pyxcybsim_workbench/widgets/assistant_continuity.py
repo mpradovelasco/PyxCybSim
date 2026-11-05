@@ -548,13 +548,20 @@ class ConversationalContinuity:
             return continuity.Unchanged("continuity_summary_does_not_admit_request;" + exc.code)
         if candidate.preview.diagnostics:
             raise AssistanceError(candidate.preview.diagnostics[0])
-        selection = candidate.shared.conversation_selection
-        before = None if baseline is None else baseline.shared.conversation_selection
+        generation = candidate.generation_admission
+        baseline_generation = None if baseline is None else baseline.generation_admission
+        if generation is not None and generation.diagnostics:
+            raise AssistanceError(generation.diagnostics[0])
+        if (generation is None or generation.selection is None or generation.assessment is None
+                or (baseline is not None and (baseline_generation is None or baseline_generation.assessment is None))):
+            raise AssistanceError("continuity_pending_generation_unavailable")
+        selection = generation.selection
+        before = None if baseline_generation is None else baseline_generation.selection
         if (selection.eligible_pairs - selection.omitted_pairs < min(2, selection.eligible_pairs)
                 or (before is not None and selection.omitted_pairs > before.omitted_pairs)):
             return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=conversation_coverage")
-        if baseline is not None:
-            old, new = baseline.preview.budget_assessment, candidate.preview.budget_assessment
+        if baseline_generation is not None:
+            old, new = baseline_generation.assessment, generation.assessment
             if new.effective_output_tokens < old.effective_output_tokens:
                 return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=output_allowance")
             # More context may fit after compaction. With the same omission
@@ -567,8 +574,8 @@ class ConversationalContinuity:
                     or new.serialized_request_bytes - output_digits > old.serialized_request_bytes
                     or any(after.estimated_input_units > prior.estimated_input_units
                            for prior, after in zip(old.routes, new.routes, strict=True))
-                    or any(after.wire_bytes - output_digits > prior.wire_bytes for prior, after in zip(
-                        baseline.preview.message_projections, candidate.preview.message_projections, strict=True))):
+                    or any(after - output_digits > previous_size for previous_size, after in zip(
+                        baseline_generation.wire_bytes, generation.wire_bytes, strict=True))):
                 return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=pending_input")
         return record
 

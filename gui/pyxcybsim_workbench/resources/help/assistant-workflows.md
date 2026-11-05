@@ -14,6 +14,8 @@ Usual sequence:
 
 Conversations switches among up to eight active RAM conversations. New preserves the old conversation; Close may discard unsaved work. History saving is separate and opt-in. Context status shows estimated use and any accumulated summary. Compact now summarizes eligible old complete exchanges; Automatic compaction recovers space before continuing a question when enabled. Originals remain visible. Summary and session consent live in RAM. Cancel revokes pending work; already transmitted content cannot be recalled.
 
+The activity line beside Send shows context preparation, compaction after provider invocation, and resumption of the pending request after a summary is accepted. Generating the ordinary answer appears after its own provider invocation. A request can complete from cache without a new invocation. The status line reports completion, cancellation, declined permission or failure. Recovery options preserve the draft and any previously accepted summary.
+
 Next: ask a follow-up or inspect Context details. Tooltips describe individual controls; Alt+Left returns here from secondary pages.
 
 Models / favorites in Profiles saves a short list for this profile's generation

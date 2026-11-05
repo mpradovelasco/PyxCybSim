@@ -112,7 +112,7 @@ class ConversationalContinuity:
             return f"{value/1_000_000:.1f}M" if value >= 1_000_000 else f"{value/1000:.1f}k" if value >= 1000 else str(value)
         state = self._continuity_state
         title = "Context status"
-        caption = state.title()
+        caption = "Context recovery" if state == "compacting" else state.title()
         if state == "capacity unknown" or "Model capacity unknown" in self._continuity_status:
             caption = "Model capacity unknown"
             app = re.search(r"application input ([\d,]+)/([\d,]+)", self._continuity_status)
@@ -169,12 +169,14 @@ class ConversationalContinuity:
     def revoke_continuity_permission(self, checked=False):
         self._continuity_consent.revoke()
         self._continuity_automatic = False
-        if ((self._job is not None and self._job_kind.startswith("continuity_"))
+        cancelled = ((self._job is not None and self._job_kind.startswith("continuity_"))
                 or getattr(self, "continuity_consent_dialog", None) is not None
-                or getattr(self, "reduced_compaction_dialog", None) is not None):
+                or getattr(self, "reduced_compaction_dialog", None) is not None)
+        if cancelled:
             self.cancel()
         self.refresh_continuity_controls()
-        self.status.setText("Session compaction permission revoked. Automatic compaction is off.")
+        self.status.setText("Pending compaction cancelled and session permission revoked." if cancelled else
+            "Session compaction permission revoked. Automatic compaction is off.")
 
     def continuity_level_changed(self, *_):
         self.invalidate()
@@ -312,6 +314,7 @@ class ConversationalContinuity:
             if self.continuity_consent_dialog is not dialog:
                 return
             self.continuity_consent_dialog = None
+            self.show_activity("")
             if result != QDialog.DialogCode.Accepted:
                 self._automatic_send = False
                 self.cancel_continuity(force=True)
@@ -332,6 +335,7 @@ class ConversationalContinuity:
                 self._execute_continuity(prepared, resume=resume, explicit_once=not session_grant)
         dialog.finished.connect(finished)
         buttons.accepted.connect(accept)
+        self.show_activity("Waiting for remote compaction approval…")
         self.status.setText("Remote compaction approval required. No provider request has been sent.")
         self.update_secondary_actions()
         dialog.resize(540, 320)
@@ -405,14 +409,14 @@ class ConversationalContinuity:
                 ("Received generation status", outcome.result.status.value)))
             self.refresh_continuity_controls()
             self.update_memory_presentation()
-            self.status.setText(self._continuity_status)
+            self.status.setText("Compaction completed. Original messages remain available.")
             if resume:
                 self._automatic_send = True
                 self._continuity_resume = True
                 self.prepare_request()
         self.start_job("continuity_generate", operation, delivered)
         self._continuity_state = "compacting"
-        self._continuity_status = "Compacting old exchanges; originals and pending question are preserved"
+        self._continuity_status = "Compaction authorized; awaiting provider dispatch"
         self.refresh_continuity_controls()
         self.status.setText(self._continuity_status)
 
@@ -425,6 +429,12 @@ class ConversationalContinuity:
              "Cancellation or revocation can discard the result. Network receipt is not independently confirmed."))
         if (self._continuity_consent.session_id == session_id
                 and (self.conversation.conversation_id, self.conversation.project) == (conversation_id, project)):
+            if (self._job is not None and self._job_kind == "continuity_generate"
+                    and self._continuity_operation_id == request_id):
+                self.show_activity("Compacting earlier conversation…")
+                self._continuity_status = "Compaction provider invoked; waiting for a usable summary"
+                self.refresh_continuity_controls()
+                self.status.setText("Compaction in progress. Cancel remains available.")
             self.add_card(title, sections)
         else:
             snapshot = self._sessions.get(conversation_id)
@@ -467,7 +477,9 @@ class ConversationalContinuity:
         self._continuity_state = "error"
         self._continuity_status = "Compaction stopped · previous summary and originals preserved"
         self.refresh_continuity_controls()
-        self.status.setText("Compaction stopped. See the recovery message.")
+        self.status.setText("Compaction permission expired. See recovery options."
+            if self.recovery_decision(self._last_continuity_diagnostic).cause == "permission" else
+            "Compaction failed. See recovery options.")
         self.notice.setText(message + " Previous summary, originals and your draft are preserved. "
             "Compaction only reduces conversation history; selected documents keep their own limits.")
         self.notice.show()

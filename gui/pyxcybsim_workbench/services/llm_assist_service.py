@@ -1174,7 +1174,7 @@ class WorkbenchAssistance:
         if current != shared:
             raise AssistanceError("stale_preparation")
 
-    def execute(self, prepared, authorization, *, cancellation):
+    def execute(self, prepared, authorization, *, cancellation, on_dispatch=None):
         selection = getattr(prepared.shared, "conversation_selection", None)
         if (prepared.inputs.continuity is not None and prepared.inputs.include_previous and selection
                 and selection.eligible_pairs - selection.omitted_pairs < min(2, selection.eligible_pairs)):
@@ -1187,7 +1187,8 @@ class WorkbenchAssistance:
                 consistency_check=(None if not (prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
                                                or prepared.inputs.memory is not None or prepared.inputs.source_selections
                                                or prepared.inputs.compactions or prepared.inputs.continuity) else
-                                   lambda: self.ensure_source_current(prepared, cancellation=cancellation)))
+                                   lambda: self.ensure_source_current(prepared, cancellation=cancellation)),
+                **({"on_dispatch": on_dispatch} if prepared.workflow is None and on_dispatch is not None else {}))
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
                 # Preserve L1's sanitized terminal failure instead of masking it
                 # with a post-execution source/preparation diagnostic.

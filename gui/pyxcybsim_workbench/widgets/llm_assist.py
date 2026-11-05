@@ -1791,11 +1791,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.timer.timeout.connect(self.poll)
             self.activity = QLabel()
             self.activity.setTextFormat(Qt.TextFormat.PlainText)
+            self.activity.setAccessibleName("Assistant activity")
+            self.activity.setWordWrap(True)
             layout.addWidget(self.activity)
+            self.activity.hide()
             self.activity_timer = QTimer(self)
             self.activity_timer.setInterval(1000)
             self.activity_timer.timeout.connect(self.update_activity)
-            self.session.activityChanged.connect(lambda active: self.activity.setText("Preparing display…" if active and self._job is None else ""))
+            self.session.activityChanged.connect(self.render_activity_changed)
             # Retained-source I/O is bounded to 60 cards and is never in poll().
             # Parenting/disconnecting with this widget also protects destruction.
             self.freshness_timer = QTimer(self)
@@ -2139,10 +2142,25 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.navigate(2)
             self.audit_details.setCurrentWidget(self.audit_session)
 
+        def show_activity(self, text):
+            self.activity.setText(text)
+            self.activity.setAccessibleDescription(text)
+            self.activity.setVisible(bool(text))
+
+        def render_activity_changed(self, active):
+            if (self._job is None and self._consent_prepared is None
+                    and getattr(self, "continuity_consent_dialog", None) is None):
+                self.show_activity("Preparing display…" if active else "")
+
         def update_activity(self):
             if self._job is not None:
-                stage = {"prepare": "Preparing context", "local": "Working with selected local data"}.get(self._job_kind, "Waiting for the authorized stage")
-                self.activity.setText(f"{stage} · {int(time.monotonic() - self._started)} s")
+                stage = "Working with selected local data" if self._job_kind == "local" else "Waiting for the authorized stage"
+                self.show_activity(f"{stage} · {int(time.monotonic() - self._started)} s")
+
+        def record_answer_dispatch(self, request_id):
+            if (self._job is not None and self._job_kind == "execute" and self.prepared is not None
+                    and self.prepared.preview.request.request_id == request_id):
+                self.show_activity("Generating the ordinary answer…")
 
         def showEvent(self, event):  # noqa: N802
             super().showEvent(event)
@@ -2668,6 +2686,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.refresh_attachment_rejections()
 
         def clear_consent(self):
+            if self._consent_prepared is not None and self._job is None:
+                self.show_activity("")
             self._consent_prepared = None
             if hasattr(self, "consent"):
                 self.consent.hide()
@@ -2680,6 +2700,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def decline_remote(self):
             if self._consent_prepared is not None:
                 self.cancel()
+                self.status.setText("Remote permission declined. Your question is preserved.")
                 self.notice.setText("Remote request not sent. Your question is still available.")
                 self.notice.show()
 
@@ -2696,7 +2717,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.timer.stop()
             if hasattr(self, "activity_timer"):
                 self.activity_timer.stop()
-                self.activity.clear()
+                self.show_activity("")
             if self._job is not None:
                 self._job.cancel()
             self._job = self._lifetime["job"] = None
@@ -3127,7 +3148,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             except (ValueError, RuntimeError):
                 self.status.setText("Generation route unavailable; capacity was not changed.")
 
-        def start_job(self, kind, operation, delivery=None):
+        def start_job(self, kind, operation, delivery=None, *, activity=None):
             self.shutdown()
             self._job_kind = kind
             self._job_conversation = (self.conversation.conversation_id, self.conversation.project)
@@ -3139,9 +3160,20 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.prepare_button.setEnabled(False)
             self._job.start()
             self.timer.start()
-            self._started = time.monotonic()
-            self.activity_timer.start()
-            self.update_activity()
+            stage = activity or {
+                "prepare": "Preparing conversation context…",
+                "continuity_prepare": "Preparing conversation context…",
+                "continuity_permission": "Preparing compaction permission locally…",
+                "continuity_loss_prepare": "Preparing a reduced-fidelity proposal locally…",
+                "continuity_loss_pins": "Preparing protected quotations locally…",
+                "continuity_generate": "Checking prepared compaction before provider dispatch…",
+            }.get(kind)
+            if stage:
+                self.show_activity(stage)
+            else:
+                self._started = time.monotonic()
+                self.activity_timer.start()
+                self.update_activity()
             self.update_secondary_actions()
             self.update_memory_presentation()
 
@@ -3169,7 +3201,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                               and value.preview.request.profile.persistent_payloads)
                     return value, adapter.preview_text(value), adapter.preview_summary(value), saving, adapter.effective_context_view(inputs.memory, value)
                 self.add_card("You · " + inputs.intent.value.replace("_", " "), (("Request", inputs.question),))
-                self.start_job("prepare", prepare)
+                self.start_job("prepare", prepare, activity="Resuming the pending request…" if continuity_update is not None else None)
                 self._memory_state = "Preparing"
                 self._context_view = None
                 self.update_memory_presentation()
@@ -3192,6 +3224,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._last_context_view = self._context_view
                 conversation, writes = self.conversation, self._history_writes
                 user_id = self._active_user_id or str(uuid4())
+                dispatch = {}
+                if prepared.preview.action is c.Action.SEND and prepared.workflow is None:
+                    if not hasattr(self, "_answer_dispatch_bridge"):
+                        from .llm_execution_worker import create_dispatch_bridge
+                        self._answer_dispatch_bridge = create_dispatch_bridge(self, self.record_answer_dispatch)
+                    emit = self._answer_dispatch_bridge.notice.emit
+                    request_id = prepared.preview.request.request_id
+                    dispatch["on_dispatch"] = lambda route: emit(request_id)
                 def execute(token):
                     diagnostic = ""
                     saved = writes.revision
@@ -3203,7 +3243,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                             diagnostic = _history_failure_message(str(exc))
                         except Exception:
                             diagnostic = _history_failure_message("")
-                    outcome = adapter.execute(prepared, authorization, cancellation=token)
+                    outcome = adapter.execute(prepared, authorization, cancellation=token, **dispatch)
                     rendered = None
                     updated = conversation
                     if hasattr(outcome, "result"):
@@ -3245,7 +3285,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     return outcome, rendered, updated, saved, diagnostic
                 if prepared.inputs.source_selections:
                     self.sources_page.record_pending()
-                self.start_job("execute", execute)
+                self.start_job("execute", execute, activity="Checking prepared request before provider dispatch…" if dispatch else None)
                 if self._active_inputs is None:
                     self._active_inputs = prepared.inputs
                     self._active_user_id = user_id
@@ -3258,7 +3298,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.clear_consent()
                 self.navigate(0)
                 self.question.setFocus()
-                self.status.setText("Executing authorized stage. Cancel remains available.")
+                self.status.setText("Request authorized. Cancel remains available.")
             except Exception:
                 self.invalidate()
                 self.status.setText("Authorization rejected. Prepare and confirm the current preview.")
@@ -3515,6 +3555,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.consent.show()
                 self.consent_escape.setEnabled(True)
                 self.consent_decline.setFocus()
+                self.show_activity("Waiting for remote request approval…")
                 self.status.setText("Awaiting your confirmation. No remote request has been sent.")
                 return
             self.send()

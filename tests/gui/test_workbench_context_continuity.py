@@ -86,11 +86,13 @@ def test_cancel_before_provider_invocation_has_no_dispatch_receipt(qt, tmp_path)
     try:
         ui.compact_now()
         until(qt, constructing.is_set)
+        assert ui.activity.text() == "Checking prepared compaction before provider dispatch…"
         ui.cancel()
         release.set()
         until(qt, returned.is_set)
         qt.processEvents()
         assert not calls
+        assert not ui.activity.text() and ui.status.text().startswith("Cancelled.")
         assert not any(title == "Conversation compaction provider dispatch" for title, _, _ in ui._audit_records)
         assert any(title == "Conversation compaction authorized" for title, _, _ in ui._audit_records)
     finally:
@@ -390,11 +392,22 @@ def test_scope_changes_revoke_existing_session_permission(qt, tmp_path, change):
         panel.close()
 
 
-def test_automatic_preserves_pending_question_and_one_generation(qt, tmp_path, monkeypatch):
-    panel, ui, adapter, calls = panel_case(tmp_path)
+@pytest.mark.parametrize("remote", [False, True])
+def test_automatic_preserves_pending_question_and_shows_activity(qt, tmp_path, monkeypatch, remote):
+    from threading import Event
+
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=remote)
+    panel.show()
+    resume, compacting, generating = Event(), Event(), Event()
+    resume_release, compact_release, answer_release = Event(), Event(), Event()
     # Use the actual RDX omission signal, without relying on fixture model capacity.
     prepare = adapter.prepare
     def omitted(inputs, **kwargs):
+        if kwargs.get("continuity_update") is not None:
+            resume.set()
+            assert resume_release.wait(8)
         value = prepare(inputs, **kwargs)
         if inputs.continuity is None:
             selection = replace(value.shared.conversation_selection, omitted_pairs=1)
@@ -404,18 +417,53 @@ def test_automatic_preserves_pending_question_and_one_generation(qt, tmp_path, m
     class Provider(FakeProvider):
         def generate(self, **kwargs):
             calls.append(kwargs)
-            text = summary_text() if "conversation_continuity" in kwargs["system"] else "The pending question was answered."
+            if "conversation_continuity" in kwargs["system"]:
+                compacting.set()
+                assert compact_release.wait(8)
+                text = summary_text()
+            else:
+                generating.set()
+                assert answer_release.wait(8)
+                text = "The pending question was answered."
             return LLMResponse(text, kwargs["model"], {})
     adapter.service._route_factory = lambda route: Provider(route, calls)
     try:
+        if remote:
+            choose_confirmation(ui, c.CompactionConfirmation.EACH)
+            ui.automatic_compaction.setChecked(True)
+            until(qt, lambda: ui._job is None)
         ui.question.setPlainText("The exact original pending question")
         ui.chat_send()
+        assert ui.activity.isVisible() and ui.activity.text() == "Preparing conversation context…"
+        assert not calls
+        if remote:
+            until(qt, lambda: getattr(ui, "continuity_consent_dialog", None) is not None, timeout=8)
+            assert not calls and ui.activity.text() == "Waiting for remote compaction approval…"
+            ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        until(qt, lambda: compacting.is_set() and ui.activity.text() == "Compacting earlier conversation…", timeout=8)
+        assert ui.activity.isVisible() and ui.activity.accessibleDescription() == ui.activity.text()
+        assert len(calls) == 1
+        compact_release.set()
+        until(qt, resume.is_set, timeout=8)
+        assert ui.activity.isVisible() and ui.activity.text() == "Resuming the pending request…"
+        assert len(calls) == 1 and ui._continuity_summary is not None
+        resume_release.set()
+        if remote:
+            until(qt, lambda: ui._consent_prepared is not None, timeout=8)
+            assert len(calls) == 1 and ui.activity.text() == "Waiting for remote request approval…"
+            ui.consent_accept.click()
+        until(qt, lambda: generating.is_set() and ui.activity.text() == "Generating the ordinary answer…", timeout=8)
+        assert ui.activity.isVisible()
+        answer_release.set()
         until(qt, lambda: ui._job is None, timeout=8)
         assert ui._continuity_summary is not None, ui.status.text()
         assert len(calls) == 2, ui.status.text()
         assert ui.conversation.turns[-2].text == "The exact original pending question"
         assert ui.conversation.turns[-1].text == "The pending question was answered."
+        assert ui.status.text().startswith("completed.")
     finally:
+        for release in (compact_release, resume_release, answer_release):
+            release.set()
         panel.close()
 
 
@@ -506,6 +554,7 @@ def test_remote_permission_rejection_does_not_stick(qt, tmp_path):
         until(qt, lambda: ui._job is None)
         ui.continuity_consent_dialog.reject()
         assert ui._continuity_state != "compacting" and not calls
+        assert not ui.activity.text() and "permission declined" in ui.status.text()
     finally:
         panel.close()
 

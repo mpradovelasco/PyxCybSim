@@ -16,7 +16,7 @@ class ContextRecoveryDecision:
 def classify(diagnostic):
     code = diagnostic.split(";", 1)[0]
     if code == "continuity_pending_needs_space":
-        return ContextRecoveryDecision("request capacity", "Compaction could not free enough space for this question. "
+        return ContextRecoveryDecision("request capacity", "The pending question still needs more context space. "
             "Reduce the response maximum or choose a route with more capacity. If you selected documents, consider smaller excerpts.",
             ("settings", "documents", "details"))
     if code in {"explicit_context_budget_exceeded", "attachment_selection_limit"}:
@@ -45,31 +45,53 @@ def classify(diagnostic):
             "explicit_fallback_route_capacities_required"}:
         return ContextRecoveryDecision("unknown capacity", "Model capacity unknown for at least one effective route. "
             "Review route evidence and the bounded unverified-attempt policy; no free-window percentage is established.", ("settings", "details"))
-    if code in {"continuity_no_eligible_old_exchanges", "continuity_originals_exceed_budget"}:
-        return ContextRecoveryDecision("no eligible history", "No eligible old exchanges can recover enough space under this plan. "
-            "Compact now cannot shrink documents or recent complete turns. Choose document ranges/stages or review model/output settings.", ("documents", "settings", "details"))
+    if code in {"continuity_no_eligible_old_exchanges", "continuity_history_too_small"}:
+        return ContextRecoveryDecision("no eligible history",
+            "There is not enough older conversation to compact usefully yet. Your messages are unchanged.", ())
+    if code in {"continuity_summary_not_beneficial", "continuity_summary_does_not_admit_request"}:
+        return ContextRecoveryDecision("no benefit", "This summary would not free enough space to help. "
+            "Your messages are unchanged.", ())
+    if code == "continuity_originals_exceed_budget":
+        return ContextRecoveryDecision("compaction input limit", "The compaction input limit cannot fit a complete older exchange "
+            "or the current summary. Reduce the response maximum if you need room for the pending question.", ("settings", "documents", "details"))
+    if code == "continuity_recovery_exhausted":
+        return ContextRecoveryDecision("request capacity", "Compaction has reached its attempt limit for this question. "
+            "Reduce the response maximum to free context space.", ("settings", "documents", "details"))
     if code == "continuity_required_detail_exceeds_target":
-        return ContextRecoveryDecision("strict infeasible", "Required scientific quantities cannot fit this strict summary target. "
-            "Try Light in Settings, retain full history with another context strategy, or explicitly review reduced-fidelity compaction. "
-            "No quantity will be silently dropped from a strict summary.", ("settings", "retry", "loss", "details"))
+        return ContextRecoveryDecision("strict infeasible", "Required scientific quantities exceed the strict summary size limit. "
+            "Keep the original exchanges and review the response maximum if you need more room.", ("settings", "loss", "details"))
     if code == "continuity_parameter_or_unit_missing":
         return ContextRecoveryDecision("scientific fidelity", "The summary omitted or changed required numeric values or units. "
-            "Try Light then Compact now, another model, or separately review permitted information loss. Originals remain authoritative.", ("settings", "retry", "loss", "details"))
-    if code in {"continuity_mandatory_pins_exceed_target", "continuity_mandatory_pin_missing"}:
-        return ContextRecoveryDecision("mandatory pins", "Mandatory protected quotations cannot be retained in this result or target. "
-            "No admissible lossy summary is available under these constraints. Choose Light, a different plan or preserve full information.", ("settings", "documents", "details"))
+            "Review the model before compacting again.", ("settings", "retry", "loss", "details"))
+    if code == "continuity_mandatory_pins_exceed_target":
+        return ContextRecoveryDecision("mandatory pins", "The protected quotations cannot fit within this summary's size limit. "
+            "Keep the original exchanges.", ("details",))
+    if code == "continuity_mandatory_pin_missing":
+        return ContextRecoveryDecision("mandatory pins", "The summary omitted or altered a protected quotation. "
+            "Keep the originals and review the model before trying again.", ("settings", "details"))
     if code == "continuity_scientific_quantity_invented":
-        return ContextRecoveryDecision("invented quantity", "The summary introduced a scientific quantity absent from its historical input. "
-            "Information-loss consent cannot authorize invented facts. Retry Compact now or choose another model.", ("retry", "settings", "details"))
+        return ContextRecoveryDecision("invented quantity", "The summary introduced a scientific quantity absent from the older exchanges. "
+            "Review the model before compacting again.", ("settings", "details"))
+    if code == "continuity_summary_exceeds_limit":
+        return ContextRecoveryDecision("summary size", "The provider returned a summary above the application's character limit. "
+            "Review the compaction level or model before trying again.", ("settings", "details"))
     if code in {"continuity_missing_summary_structure", "continuity_invalid_summary_size_or_format", "continuity_summary_too_generic"}:
-        return ContextRecoveryDecision("summary format", "The summary format, length or specific detail failed admission. "
-            "Try Light then Compact now, or choose another model. Reduced fidelity cannot accept malformed output.", ("retry", "settings", "details"))
-    if code.startswith("continuity_generation_incomplete"):
-        return ContextRecoveryDecision("incomplete output", "The provider did not finish a usable complete summary. "
-            "Review response allowance and finish reason in Audit, then retry Compact now or choose another model.", ("settings", "retry", "details"))
+        return ContextRecoveryDecision("summary format", "The summary had an invalid format or lacked the required sections or detail. "
+            "Retry compaction or choose another model.", ("retry", "settings", "details"))
+    if code == "continuity_generation_incomplete":
+        return ContextRecoveryDecision("incomplete output", "The provider stopped before finishing the summary. "
+            "Review the model and response length setting before trying again.", ("settings", "details"))
+    if code == "continuity_generation_incomplete_or_mismatched":
+        return ContextRecoveryDecision("summary identity", "The returned summary could not be matched to the prepared conversation. "
+            "Review the operation in Audit.", ("details",))
     if code == "continuity_provider_failed":
         return ContextRecoveryDecision("provider failure", "The provider could not generate the summary. "
-            "Check connection/model settings and Audit before explicitly retrying Compact now.", ("settings", "retry", "details"))
+            "Check the selected model or connection.", ("settings", "details"))
+    if code == "compaction_authorization_declined":
+        return ContextRecoveryDecision("permission", "You declined remote compaction. Your messages and draft are unchanged.", ("details",))
+    if code in {"compaction_approval_expired", "compaction_session_consent_required", "compaction_loss_decision_expired"}:
+        return ContextRecoveryDecision("permission", "Compaction approval expired or the route changed. "
+            "Prepare compaction again to review the current scope.", ("retry", "details"))
     if code in {"stale_preparation", "request_invalidated", "request_changed_prepare_again"} or "changed" in code or "stale" in code:
         return ContextRecoveryDecision("stale input", "The source or configuration changed. Re-select or re-consult the intended source, "
             "then prepare and review again. Stale content will not be sent or applied.", ("documents", "settings", "details"))

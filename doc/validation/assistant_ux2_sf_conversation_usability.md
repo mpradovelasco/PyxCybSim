@@ -78,4 +78,13 @@ refreshes the overview and controls after terminal delivery or transition.
 Cancel remains available for pending work or approval and late delivery from
 a cancelled job cannot take ownership again.
 
+## SF3 recovery contract
+
+The starting Workbench combined a continuity-specific message table with the
+core D3 decision table. The fixed grid preserved empty cells when actions
+were hidden. A single cause table will supply the primary explanation and
+ordered actions. The Workbench will show one recommended action, group
+secondary choices, and retain technical diagnostics in Audit. Changing the
+synthesis level has no bearing on the strict character ceiling.
+
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

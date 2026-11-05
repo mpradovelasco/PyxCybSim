@@ -171,7 +171,9 @@ def test_selection_then_mandatory_route_failure_has_working_recovery(qt, tmp_pat
         ui.chat_send()
         until(qt, lambda: ui._job is None)
         assert len(calls) == 1 and ui._context_recovery_decision.cause == "mandatory documents"
-        assert not ui.context_recovery_buttons["retry"].isVisibleTo(ui.context_recovery_controls)
+        retry = ui.context_recovery_actions["retry"]
+        assert retry is not ui.context_recovery_primary.defaultAction()
+        assert retry not in ui.context_recovery_more.menu().actions()
         assert ui.conversation == original and ui._continuity_summary == summary and ui.question.toPlainText() == draft
         declare(ui, adapter, 1_000_000)
         ui.chat_send()

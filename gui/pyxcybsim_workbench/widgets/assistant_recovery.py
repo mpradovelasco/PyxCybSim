@@ -11,24 +11,32 @@ class AssistedContextRecovery:
     recovery_decision = staticmethod(WorkbenchAssistance.context_recovery)
 
     def create_context_recovery(self, layout):
-        from PySide6.QtWidgets import QGridLayout, QPushButton, QWidget
+        from PySide6.QtGui import QAction
+        from PySide6.QtWidgets import QHBoxLayout, QMenu, QToolButton, QWidget
+
         self.context_recovery_controls = QWidget()
-        grid = QGridLayout(self.context_recovery_controls)
-        grid.setContentsMargins(0, 0, 0, 0)
-        self.context_recovery_buttons = {}
-        for index, (key, title, callback) in enumerate((
+        row = QHBoxLayout(self.context_recovery_controls)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.context_recovery_actions = {}
+        for key, title, callback in (
             ("documents", "Document options…", self.show_document_strategies),
-            ("settings", "Model / output settings…", self.show_request_details),
-            ("retry", "Retry strict · Compact now", self.compact_now),
+            ("settings", "Review settings…", self.open_recovery_settings),
+            ("retry", "Compact again", self.compact_now),
             ("loss", "Review reduced fidelity…", self.offer_reduced_compaction),
             ("details", "Inspect Audit", self.show_audit_records),
-        )):
-            button = QPushButton(title)
-            button.setAutoDefault(False)
-            button.setDefault(False)
-            button.clicked.connect(callback)
-            self.context_recovery_buttons[key] = button
-            grid.addWidget(button, index // 2, index % 2)
+        ):
+            action = QAction(title, self.context_recovery_controls)
+            action.triggered.connect(callback)
+            self.context_recovery_actions[key] = action
+        self.context_recovery_primary = QToolButton()
+        self.context_recovery_more = QToolButton()
+        self.context_recovery_more.setText("More options")
+        self.context_recovery_more.setAccessibleName("More context recovery options")
+        self.context_recovery_more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.context_recovery_more.setMenu(QMenu(self.context_recovery_more))
+        row.addWidget(self.context_recovery_primary)
+        row.addWidget(self.context_recovery_more)
+        row.addStretch(1)
         layout.addWidget(self.context_recovery_controls)
         self.context_recovery_controls.hide()
         self._last_continuity_diagnostic = ""
@@ -43,11 +51,18 @@ class AssistedContextRecovery:
             self.context_recovery_controls.hide()
             return
         decision = self.recovery_decision(diagnostic)
-        if diagnostic.startswith("continuity_"):
-            self._last_continuity_diagnostic = diagnostic
-        for key, button in self.context_recovery_buttons.items():
-            button.setVisible(key in decision.actions)
-        self.context_recovery_controls.setVisible(decision.cause != "other")
+        self._context_recovery_decision = decision
+        menu = self.context_recovery_more.menu()
+        menu.clear()
+        actions = tuple(key for key in decision.actions
+            if self._active_inputs is None or key not in {"retry", "loss"})
+        if actions:
+            recommended, *alternatives = actions
+            self.context_recovery_primary.setDefaultAction(self.context_recovery_actions[recommended])
+            for key in alternatives:
+                menu.addAction(self.context_recovery_actions[key])
+            self.context_recovery_more.setVisible(bool(alternatives))
+        self.context_recovery_controls.setVisible(bool(actions) and (decision.cause != "other" or not primary))
         if self._context_rejection:
             # Rejected attachments already have the source-specific selection /
             # removal controls, Excerpt and request details. Duplicating a second
@@ -56,7 +71,19 @@ class AssistedContextRecovery:
         if primary and decision.cause != "other":
             self.notice.setText(decision.message)
             self.notice.show()
-        self._context_recovery_decision = decision
+
+    def open_recovery_settings(self):
+        cause = self._context_recovery_decision.cause
+        if cause == "summary size":
+            self.navigate(1)
+            self.compaction_level.setFocus()
+        elif cause == "unknown capacity":
+            self.show_request_details()
+        else:
+            self.navigate(0)
+            control = (self.model if cause in {"summary format", "scientific fidelity",
+                "mandatory pins", "invented quantity", "incomplete output", "provider failure"} else self.output_preset)
+            control.setFocus()
 
     def invalidate_reduced_compaction(self):
         owner = getattr(self, "_continuity_consent", None)

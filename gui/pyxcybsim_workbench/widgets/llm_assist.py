@@ -3335,7 +3335,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     if self._job is job and job is not None:
                         self.release_job(job)
                         job.cancel()
-                    self.continuity_failed(self.continuity_failure_message("continuity_delivery_failed"))
+                    self.continuity_failed("continuity_delivery_failed")
                 else:
                     self.invalidate()
                     self.status.setText("Delivery failed. Recover the answer or diagnostic in Audit.")
@@ -3365,7 +3365,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             ok, value = message
             if not ok:
                 if kind.startswith("continuity_"):
-                    self.continuity_failed(self.continuity_failure_message(value))
+                    self.continuity_failed(value)
                     return
                 if kind == "prepare" and self.recover_continuity_preparation(value):
                     return

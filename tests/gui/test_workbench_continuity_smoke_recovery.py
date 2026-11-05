@@ -204,7 +204,8 @@ def test_failed_compaction_recovery_is_request_scoped(qt, tmp_path, monkeypatch,
         until(qt, lambda: ui._job is None)
         assert len(calls) == 2 and expected in ui.notice.text().lower()
         assert ui.status.text() != ui.notice.text() and ui.context_usage.text() != ui.notice.text()
-        assert "Compact now" in ui.notice.text() or "Light" in ui.notice.text()
+        assert "Light" not in ui.notice.text()
+        assert ui.context_recovery_actions["details"] in ui.context_recovery_more.menu().actions()
         assert ui.conversation == original and ui._continuity_summary == before
         assert ui.question.toPlainText() == draft
         ui.chat_send()

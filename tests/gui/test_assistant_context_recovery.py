@@ -22,6 +22,10 @@ from tests.test_llm_reduced_continuity import (
 pytestmark = pytest.mark.sandbox
 
 
+def recovery_actions(ui):
+    return (ui.context_recovery_primary.defaultAction(), *ui.context_recovery_more.menu().actions())
+
+
 def loss_case(qt, tmp_path, *, remote=False, previous=False):
     panel, ui, adapter, calls = panel_case(tmp_path, remote=remote)
     if previous:
@@ -44,7 +48,8 @@ def loss_case(qt, tmp_path, *, remote=False, previous=False):
     until(qt, lambda: ui._job is None)
     assert ui._continuity_state == "error", ui.notice.text()
     assert ui._last_continuity_diagnostic.startswith("continuity_required_detail_exceeds_target")
-    assert ui.context_recovery_buttons["loss"].isVisibleTo(ui.context_recovery_controls)
+    assert ui.context_recovery_actions["loss"] in recovery_actions(ui)
+    assert ui.context_recovery_actions["retry"] not in recovery_actions(ui)
     return panel, ui, adapter, calls
 
 
@@ -134,7 +139,7 @@ def test_pin_preparation_is_local_and_protected(qt, tmp_path):
         until(qt, lambda: ui._job is None)
         assert ui._continuity_summary is None and len(calls) == 1  # Fake omitted the protected quote.
         assert "protected" in ui.notice.text().lower()
-        assert not ui.context_recovery_buttons["loss"].isVisibleTo(ui.context_recovery_controls)
+        assert ui.context_recovery_actions["loss"] not in recovery_actions(ui)
     finally:
         panel.close()
 
@@ -184,13 +189,14 @@ def test_mandatory_documents_offer_document_actions_without_futile_compaction(qt
     try:
         ui.show_error("continuity_mandatory_context_exceeds_budget")
         assert "cannot recover" in ui.notice.text()
-        assert not ui.context_recovery_buttons["loss"].isVisibleTo(ui.context_recovery_controls)
-        assert not ui.context_recovery_buttons["retry"].isVisibleTo(ui.context_recovery_controls)
-        assert ui.context_recovery_buttons["documents"].isVisibleTo(ui.context_recovery_controls)
+        assert ui.context_recovery_actions["loss"] not in recovery_actions(ui)
+        assert ui.context_recovery_actions["retry"] not in recovery_actions(ui)
+        assert ui.context_recovery_primary.defaultAction() is ui.context_recovery_actions["documents"]
         assert not calls
         ui.show_error("continuity_generation_incomplete")
-        assert ui.context_recovery_buttons["retry"].isVisibleTo(ui.context_recovery_controls)
-        assert not ui.context_recovery_buttons["loss"].isVisibleTo(ui.context_recovery_controls)
+        assert ui.context_recovery_primary.defaultAction() is ui.context_recovery_actions["settings"]
+        assert ui.context_recovery_actions["retry"] not in recovery_actions(ui)
+        assert ui.context_recovery_actions["loss"] not in recovery_actions(ui)
     finally:
         panel.close()
 

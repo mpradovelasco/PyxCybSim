@@ -279,7 +279,7 @@ class ConversationalContinuity:
                 self.continuity_unchanged(prepared, resume=resume, baseline=baseline)
                 return
             if current != confirmation or (prepared is not None and prepared.compaction_policy_revisions != revisions):
-                self.continuity_failed(self.continuity_failure_message("compaction_approval_expired"))
+                self.continuity_failed("compaction_approval_expired")
                 self.status.setText("Compaction configuration changed. Prepare again for fresh approval.")
                 return
             session_grant = preference is CompactionConfirmation.SESSION
@@ -369,7 +369,7 @@ class ConversationalContinuity:
             self.show_activity("")
             if result != QDialog.DialogCode.Accepted:
                 self._continuity_operation_id = prepared.preview.request.request_id
-                self.continuity_failed(self.continuity_failure_message(diagnostic))
+                self.continuity_failed(diagnostic)
                 self.status.setText("Remote compaction permission declined. Your question is preserved."
                     if diagnostic == "compaction_authorization_declined" else
                     "Compaction configuration changed. Prepare again for fresh approval.")
@@ -427,8 +427,7 @@ class ConversationalContinuity:
             authorization = (owner.authorize(adapter.service, prepared, explicit_once=explicit_once) if loss_decision is None
                 else loss_decision.authorization)
         except ValueError as exc:
-            self._last_continuity_diagnostic = str(exc)
-            self.continuity_failed("Compaction authorization expired or recovery limit reached. Your question is preserved.")
+            self.continuity_failed(str(exc))
             return
         remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
         owners = self.continuity_consent_owners()
@@ -486,7 +485,7 @@ class ConversationalContinuity:
                     record, diagnostic = None, str(exc)
             if record is None:
                 self.add_card("Compaction summary rejected", (("Admission diagnostic", diagnostic),))
-                self.continuity_failed(self.continuity_failure_message(diagnostic))
+                self.continuity_failed(diagnostic)
                 return
             self._continuity_operation_id = None
             if isinstance(record, continuity.Unchanged):
@@ -573,8 +572,9 @@ class ConversationalContinuity:
     def continuity_request_key(self):
         """Explicit preparation/recovery points only; retain immutable RAM snapshots."""
         inputs = self.inputs()
-        profile, _ = self.backend().service.state.selected_profile(inputs.profile_id)
-        return inputs, profile, self.compaction_level.currentText()
+        state = self.backend().service.state
+        profile, _ = state.selected_profile(inputs.profile_id)
+        return inputs, profile, self.compaction_level.currentText(), state.strict_compaction_policy()
 
     def previous_continuity_outcome(self):
         key = self.continuity_request_key()
@@ -596,13 +596,10 @@ class ConversationalContinuity:
         self._continuity_resume = False
         self.context_recovery_controls.hide()
         self.notice.hide()
-        message = ("There is not enough older conversation to compact usefully yet. "
-                   if result.diagnostic.startswith(("continuity_no_eligible", "continuity_history_too_small"))
-                   else "This summary would not free enough space to help. ")
         self.add_card("Conversation compaction unchanged", (
             ("Outcome", "UNCHANGED"), ("Operation", request_id or "Local feasibility check"),
             ("Diagnostic", result.diagnostic)))
-        self.status.setText(message + "Your messages are unchanged.")
+        self.status.setText(self.recovery_decision(result.diagnostic).message)
         self.refresh_continuity_controls()
         if resume:
             selection = None if baseline is None else baseline.shared.conversation_selection
@@ -617,24 +614,12 @@ class ConversationalContinuity:
         self.status.setText("Your pending question needs more context space.")
         self.show_context_recovery("continuity_pending_needs_space", primary=True)
 
-    def continuity_failure_message(self, diagnostic):
+    def continuity_failed(self, diagnostic, *, remember=True):
+        if diagnostic == "stale_preparation":
+            diagnostic = "compaction_approval_expired;stale_preparation"
         self._last_continuity_diagnostic = diagnostic
-        code = diagnostic.split(";", 1)[0]
-        messages = {
-            "continuity_missing_summary_structure": "The summary format is missing the required sections. Retry Compact now or choose another model; Audit has the exact diagnostic.",
-            "continuity_invalid_summary_size_or_format": "The summary format or length does not meet the selected level. Try Light in Settings, then Compact now; Audit shows the size limit.",
-            "continuity_summary_too_generic": "The summary lacks specific conversation detail. Retry Compact now or choose another model.",
-            "continuity_parameter_or_unit_missing": "The summary omitted or changed required numeric values or units. Try Light, then Compact now, or choose another model. Originals remain authoritative.",
-            "continuity_required_detail_exceeds_target": "Required scientific quantities cannot fit this summary target. Try Light, then Compact now. If it still fails, retain full history and reduce explicit document selections; quantities will not be silently dropped.",
-            "continuity_generation_incomplete": "The provider did not finish the summary. Review response allowance and finish reason in Audit, then retry Compact now or choose another model.",
-            "continuity_provider_failed": "The provider could not generate the summary. Check connection/model settings and the execution diagnostic in Audit, then retry Compact now.",
-            "continuity_no_eligible_old_exchanges": "No eligible old exchanges can be compacted. Reduce explicit document selections or choose a route with more capacity; Compact now cannot shrink documents or recent complete turns.",
-        }
-        return messages.get(code, self.recovery_decision(diagnostic).message)
-
-    def continuity_failed(self, message, *, remember=True):
         if remember:
-            self.remember_continuity_outcome(message)
+            self.remember_continuity_outcome(diagnostic)
             self.add_card("Conversation compaction failed", (("Outcome", "FAILED"),
                 ("Operation", self._continuity_operation_id or "Local preparation"),
                 ("Diagnostic", self._last_continuity_diagnostic)))
@@ -644,13 +629,10 @@ class ConversationalContinuity:
         self._continuity_state = "error"
         self._continuity_budget = None
         self.refresh_continuity_controls()
-        self.status.setText("Compaction permission expired. See recovery options."
-            if self.recovery_decision(self._last_continuity_diagnostic).cause == "permission" else
-            "Compaction failed. See recovery options.")
-        self.notice.setText(message + " Previous summary, originals and your draft are preserved. "
-            "Compaction only reduces conversation history; selected documents keep their own limits.")
+        self.status.setText("Compaction stopped." if remember else "Automatic compaction paused for this request.")
+        self.notice.setText(self.recovery_decision(diagnostic).message)
         self.notice.show()
-        self.show_context_recovery(self._last_continuity_diagnostic)
+        self.show_context_recovery(diagnostic)
 
     def cancel_continuity(self, *, force=False):
         dialog = getattr(self, "continuity_consent_dialog", None)
@@ -678,7 +660,7 @@ class ConversationalContinuity:
         recent_blocked = bool(self._continuity_summary is not None and selection
             and selection.eligible_pairs - selection.omitted_pairs < min(2, selection.eligible_pairs))
         if recent_blocked and not self._continuity_automatic:
-            self.continuity_failed("Recent complete exchanges need priority over the old summary. Compact now or discard the summary before sending.")
+            self.show_pending_context_recovery()
             return True
         if self._automatic_send and self._continuity_automatic:
             failure = self.previous_continuity_outcome()
@@ -702,7 +684,7 @@ class ConversationalContinuity:
             if isinstance(failure, continuity.Unchanged):
                 self.show_pending_context_recovery()
             elif failure:
-                self.continuity_failed("Automatic retry paused for this unchanged request. " + failure, remember=False)
+                self.continuity_failed(failure, remember=False)
             else:
                 self._prepare_continuity(resume=True, baseline=prepared, recompress=recent_blocked)
             return True
@@ -721,7 +703,7 @@ class ConversationalContinuity:
         if isinstance(failure, continuity.Unchanged):
             self.show_pending_context_recovery()
         elif failure:
-            self.continuity_failed("Automatic retry paused for this unchanged request. " + failure, remember=False)
+            self.continuity_failed(failure, remember=False)
         else:
             self._prepare_continuity(resume=True, recompress=True)
         return True

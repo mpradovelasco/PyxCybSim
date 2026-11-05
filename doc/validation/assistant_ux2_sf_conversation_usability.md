@@ -296,3 +296,72 @@ Review priorities follow.
    author re-smoke of this successor remain pending.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Author technical acceptance and publication authorization (2026-11-05)
+
+**UX2-SF — AUTHOR TECHNICALLY APPROVED / PUBLICATION AUTHORIZED**
+
+The independent verdict was **PASS WITH MINOR FINDINGS** after **2/4**
+corrective cycles. The author completed the focal manual smoke with a
+**PASS** and approved reviewed SHA `2dfab04d8bd5d37f7ce39a350b1a22b31b5a9aa0`.
+This record closes the UX2-SF review and author smoke described in the
+handoff above.
+
+### Reviewed lineage
+
+| SHA | Scope |
+|---|---|
+| `f71cd67e69fc703294ddb5aba77c8cd0a5176b18` | Published baseline |
+| `8314d948924edaf28654c3badb6746949b4395cc` | Initial candidate after SF1–SF5 |
+| `d2dc1f0c417fd422aef5c38ed81129b66538c645` | Cycle 1. Preserve explicit History and pending request admission during automatic compaction. Refresh Context after protected-quotation cancellation. |
+| `2dfab04d8bd5d37f7ce39a350b1a22b31b5a9aa0` | Cycle 2. Retain the generation preflight facts for initial RAG recovery while preserving separate embedding authorization. |
+| This acceptance commit | Additive roadmap and validation documentation |
+
+### Accepted behavior and evidence
+
+- Light, Normal and Strong guide synthesis through different retention goals.
+  The former ratio-derived target serves as guidance. Application limits
+  and provider admission remain binding.
+- COMPACTED, UNCHANGED and FAILED distinguish an accepted useful replacement,
+  a valid no-op, and a failure. A nonbeneficial compaction preserves the
+  original conversation and previous valid summary. RDX compares consistent
+  representations with framing, serialization, route limits and output
+  reservations accounted for.
+- Terminal outcomes release the worker and restore applicable controls
+  without an additional Cancel action. Recovery, Context status, Settings
+  and Reasoning help explain the current state and available actions.
+- Scientific fidelity safeguards retain recognized quantities, mandatory
+  pins, lineage, attribution and uncertainty. Existing USER and PROJECT
+  policy revisions, exact authorization, independent Send consent and
+  the separate reduced-fidelity decision retain their contracts.
+
+The independent review of the approved SHA recorded 38 core cases, 20
+adversarial cases, 55 native Windows Qt cases, nine layout cases at measured
+DPR 1.5 and three isolated History storage cases. All exited 0 and the
+QSettings guards matched. Counts can overlap. The exact commands and raw
+logs are indexed by `ux2_sf_independent_execution_receipts.txt` in the
+local dated agent-run evidence directory. Deterministic fake-provider
+validation and the author usability smoke do not establish general
+real-provider scientific qualification.
+
+### Accepted P3 follow-ups
+
+- **UX2-SF-P3-01 — Conservative feasibility floor.** A valid 290-character
+  summary can be classified UNCHANGED against a 291-byte original because
+  the current feasibility estimate uses a 297-character minimum.
+- **UX2-SF-P3-02 — Bundled F1 Light recommendation.** The bundled keyboard
+  help can still suggest Light when Light is already selected. The live
+  recovery panel is cause-specific.
+
+Both findings are deferred and nonblocking for this publication.
+
+### Publication scope
+
+The author authorized one atomic, non-forced publication of this
+documentation-only successor to `refs/heads/main` and
+`refs/heads/codex/l6-ux2-sf-conversation-usability`. The expected published
+baseline is `f71cd67e69fc703294ddb5aba77c8cd0a5176b18`. Global L6-UX2
+acceptance and general real-provider scientific qualification remain
+pending. The historical Qt offscreen issue remains open.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -16851,3 +16851,33 @@ records the exact commands, logs and limitations. Successor real-provider smoke
 and global L6-UX2 acceptance remain pending. Stop at the local feature branch.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.37 UX2-SF author technical acceptance and publication authorization (2026-11-05)
+
+**UX2-SF — AUTHOR TECHNICALLY APPROVED / PUBLICATION AUTHORIZED**
+
+The author completed the focal UX2-SF smoke with a **PASS** and approved
+reviewed SHA `2dfab04d8bd5d37f7ce39a350b1a22b31b5a9aa0`. The independent
+verdict was **PASS WITH MINOR FINDINGS** after **2/4** corrective cycles.
+This entry supersedes the pending UX2-SF review and smoke status above.
+
+Light, Normal and Strong guide synthesis. The Workbench distinguishes
+COMPACTED, UNCHANGED and FAILED, measures useful reduction with comparable
+RDX costs, and restores controls after terminal compaction. A nonbeneficial
+summary leaves the original conversation and any prior valid summary intact.
+The approval covers the recovery, Context status, Settings and Reasoning
+help changes, with scientific fidelity safeguards, pins, lineage and
+existing authorization boundaries preserved.
+
+The author deferred **UX2-SF-P3-01 — Conservative feasibility floor** and
+**UX2-SF-P3-02 — Bundled F1 Light recommendation** as nonblocking follow-ups.
+The [acceptance record](validation/assistant_ux2_sf_conversation_usability.md#author-technical-acceptance-and-publication-authorization-2026-11-05)
+describes both findings and the independent evidence.
+
+The author authorized atomic, non-forced publication to `main` and
+`codex/l6-ux2-sf-conversation-usability` from the verified published baseline
+`f71cd67e69fc703294ddb5aba77c8cd0a5176b18`. General real-provider scientific
+qualification and global L6-UX2 acceptance remain pending. The historical
+Qt offscreen issue remains open.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

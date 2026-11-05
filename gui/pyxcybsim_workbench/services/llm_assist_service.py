@@ -22,6 +22,7 @@ from core.llm.context import (
     BudgetError,
     ConversationInput,
     ConversationPosition,
+    dialogue_entry,
     rag_budget_policy,
     selection_budget,
 )
@@ -1072,13 +1073,10 @@ class WorkbenchAssistance:
             if {user.turn_id, answer.turn_id} & explicit:
                 overlaps += 1
                 continue
-            pairs.append(tuple(SuppliedContext(
-                f"conversation:{record.conversation_id}:{turn.turn_id}", turn.text,
-                f"conversation={record.conversation_id}; turn={turn.turn_id}; request={turn.request_id}; status=completed",
-                turn.role) for turn in (user, answer)))
-            positions.extend(ConversationPosition(item.handle, turn.turn_id, ordinal + offset,
-                0, len(turn.text), turn.role, True)
-                for offset, (item, turn) in enumerate(zip(pairs[-1], (user, answer), strict=True)))
+            user_item, user_position = dialogue_entry(record, user, ordinal)
+            answer_item, answer_position = dialogue_entry(record, answer, ordinal + 1)
+            pairs.append((user_item, answer_item))
+            positions.extend((user_position, answer_position))
         return ConversationInput(record.conversation_id, tuple(pairs), inputs.include_previous,
             len(record.turns) - len(covered) - 2 * (len(pairs) + overlaps), overlaps,
             tuple(sorted(positions, key=lambda p: (p.ordinal, p.start, p.end))), legacy_positions=bool(explicit))

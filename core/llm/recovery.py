@@ -15,6 +15,10 @@ class ContextRecoveryDecision:
 
 def classify(diagnostic):
     code = diagnostic.split(";", 1)[0]
+    if code == "continuity_pending_needs_space":
+        return ContextRecoveryDecision("request capacity", "Compaction could not free enough space for this question. "
+            "Reduce the response maximum or choose a route with more capacity. If you selected documents, consider smaller excerpts.",
+            ("settings", "documents", "details"))
     if code in {"explicit_context_budget_exceeded", "attachment_selection_limit"}:
         return ContextRecoveryDecision("selection", "The selected documents exceed per-item, item-count or total selection limits. "
             "This is local admission, not evidence of model capacity exhaustion. Choose smaller excerpts, partial retrieval "

@@ -240,7 +240,7 @@ def test_manual_one_click_summary_context_optional_inspection_and_originals(qt, 
         assert ui._continuity_summary is not None, ui.status.text()
         assert len(calls) == 1 and ui.conversation == original
         assert ui._continuity_state == "compacted"
-        historical = json.loads(calls[0]["user"])["context"][0]["text"]
+        historical = "".join(original.turns[ref.ordinal].text for ref in ui._continuity_summary.coverage)
         summary = ui._continuity_summary.text
         reduction = len(historical.encode("utf-8")) - len(summary.encode("utf-8"))
         assert reduction > 0 and reduction != len(historical) - len(summary)
@@ -758,7 +758,7 @@ def test_automatic_preserves_pending_question_and_shows_activity(qt, tmp_path, m
     # Use the actual RDX omission signal, without relying on fixture model capacity.
     prepare = adapter.prepare
     def omitted(inputs, **kwargs):
-        if kwargs.get("continuity_update") is not None:
+        if kwargs.get("continuity_update") is not None and ui._continuity_summary is not None:
             resume.set()
             assert resume_release.wait(8)
         value = prepare(inputs, **kwargs)

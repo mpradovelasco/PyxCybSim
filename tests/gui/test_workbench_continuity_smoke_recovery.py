@@ -9,10 +9,47 @@ from tests.gui.test_workbench_context_continuity import panel_case
 from tests.gui.test_workbench_llm_attachment_recovery import no_network as no_network
 from tests.gui.test_workbench_llm_execution import FakeProvider, until
 from tests.gui.test_workbench_sources_ux1 import qt as qt
-from tests.test_llm_context_continuity import summary_text
+from tests.test_llm_context_continuity import short_dialogue, summary_1015, summary_text
 from tests.test_llm_history import adaptive_exchange
 
 pytestmark = pytest.mark.sandbox
+
+
+@pytest.mark.parametrize("automatic", [False, True])
+def test_short_light_1015_candidate_leaves_conversation_unchanged(qt, tmp_path, monkeypatch, automatic):
+    from core.llm import continuity
+
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    original = ui.conversation = short_dialogue(ui.conversation, framed_characters=1006)
+    ui.compaction_level.setCurrentText("Light")
+    ui.output_preset.setCurrentText("8192")
+    ui.question.setPlainText("Keep the pending scientific question")
+    monkeypatch.setattr(continuity, "budget_status", lambda p: continuity.ContextStatus("near limit", "near limit", True))
+
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            text = summary_1015() if "conversation_continuity" in kwargs["system"] else "Ordinary answer."
+            return LLMResponse(text, kwargs["model"], {})
+
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        (ui.chat_send if automatic else ui.compact_now)()
+        until(qt, lambda: ui._job is None, timeout=8)
+        assert len(calls) == (2 if automatic else 1)
+        assert "about 754 characters" in calls[0]["system"]
+        assert ui._continuity_summary is None and ui.context_recovery_controls.isHidden()
+        assert ui.conversation.turns[:6] == original.turns
+        assert not ui._automatic_send
+        assert "continuity_summary_not_beneficial" in str(ui._audit_records)
+        if automatic:
+            assert ui.conversation.turns[-2].text == "Keep the pending scientific question"
+            assert ui.conversation.turns[-1].text == "Ordinary answer."
+        else:
+            assert ui._continuity_state == "unchanged"
+            assert ui.question.toPlainText() == "Keep the pending scientific question"
+    finally:
+        panel.close()
 
 
 def seeded(qt, tmp_path):
@@ -170,7 +207,7 @@ def test_complete_fitting_context_can_continue_after_proactive_failure(qt, tmp_p
         panel.close()
 
 
-def test_no_eligible_history_has_actionable_recovery_without_dispatch(qt, tmp_path):
+def test_no_eligible_history_is_a_normal_no_op_without_dispatch(qt, tmp_path):
     panel, ui, _, calls = panel_case(tmp_path)
     ui.conversation = replace(ui.conversation, turns=ui.conversation.turns[-4:])
     ui.refresh_session_selector()
@@ -180,9 +217,9 @@ def test_no_eligible_history_has_actionable_recovery_without_dispatch(qt, tmp_pa
         ui.compact_now()
         until(qt, lambda: ui._job is None)
         assert not calls and ui.conversation == original
-        assert "No eligible" in ui.notice.text() and "documents" in ui.notice.text()
-        assert ui._continuity_summary is None and ui._continuity_state == "error"
-        assert ui.status.text() != ui.notice.text()
+        assert "not enough older conversation" in ui.status.text()
+        assert ui._continuity_summary is None and ui._continuity_state == "unchanged"
+        assert ui.context_recovery_controls.isHidden() and ui.notice.isHidden()
     finally:
         panel.close()
 

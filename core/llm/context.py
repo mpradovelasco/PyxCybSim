@@ -75,6 +75,15 @@ class ConversationPosition:
             raise ValueError("invalid_conversation_position")
 
 
+def dialogue_entry(conversation, turn, ordinal):
+    """Project a verified complete turn into the ordinary RDX representation."""
+    handle = f"conversation:{conversation.conversation_id}:{turn.turn_id}"
+    return (SuppliedContext(handle, turn.text,
+                f"conversation={conversation.conversation_id}; turn={turn.turn_id}; request={turn.request_id}; status=completed",
+                turn.role),
+            ConversationPosition(handle, turn.turn_id, ordinal, 0, len(turn.text), turn.role, True))
+
+
 @dataclass(frozen=True)
 class ConversationInput:
     """Frozen eligible dialogue references; never a persistent history store."""

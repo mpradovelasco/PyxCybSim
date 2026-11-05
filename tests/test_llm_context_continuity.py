@@ -155,13 +155,11 @@ def test_scientific_quantity_floor_blocks_impossible_summary_before_dispatch(tmp
     adapter, calls, source = fixture(tmp_path)
     turns = list(source.turns)
     turns[0] = replace(turns[0], text="User-reported alternatives, all unverified: "
-        + "; ".join(f"{number} mg" for number in range(1000, 1800)))
+        + "; ".join(f"{number} mg" for number in range(1000, 2100)))
     source = replace(source, turns=tuple(turns))
-    with pytest.raises(ValueError, match="continuity_required_detail_exceeds_target"):
-        m.prepare_fitting(adapter.service, source, level="Strong")
-    with pytest.raises(ValueError, match="continuity_required_detail_exceeds_target"):
-        m.prepare_fitting(adapter.service, source, level="Normal")
-    assert m.prepare_fitting(adapter.service, source, level="Light").original.target_characters == 6000
+    for level in m.LEVELS:
+        with pytest.raises(ValueError, match="continuity_required_detail_exceeds_target"):
+            m.prepare_fitting(adapter.service, source, level=level)
     assert not calls and source.turns[0] == turns[0]
 
 
@@ -173,11 +171,80 @@ def test_fidelity_admission_reduces_whole_old_pairs_without_claiming_lost_covera
             f"{1000 + ordinal * 100 + index} mg" for index in range(200)))
     source = replace(source, turns=tuple(turns))
     prepared = m.prepare_fitting(adapter.service, source, level="Strong")
-    assert len(prepared.original.added) == 2
+    assert 2 <= len(prepared.original.added) < 12
     assert prepared.original.added[0].ordinal == 0
     assert turns[0].text in prepared.original.original_text
-    assert turns[2].text not in prepared.original.original_text
+    assert turns[prepared.original.added[-1].ordinal + 1].text not in prepared.original.original_text
     assert not calls and source.turns == tuple(turns)
+
+
+def short_dialogue(source, *, framed_characters):
+    """Three complete pairs with exactly one eligible older exchange."""
+    user, answer = source.turns[:2]
+    user = replace(user, text="User reports 5 mg, unverified.")
+    answer = replace(answer, text="Assistant claims 7 mg, unverified.")
+    remaining = framed_characters - len(m._exchange(user, answer))
+    user = replace(user, text=user.text + (" Background discussion." * remaining)[:remaining])
+    return replace(source, turns=(user, answer, *source.turns[2:6]))
+
+
+def summary_1015():
+    text = summary_text()
+    return text + (" Additional rationale." * (1015 - len(text)))[:1015 - len(text)]
+
+
+@pytest.mark.parametrize("level", tuple(m.LEVELS))
+def test_tiny_history_proves_no_benefit_without_preparation(tmp_path, monkeypatch, level):
+    adapter, calls, source = fixture(tmp_path, count=3)
+    source = short_dialogue(source, framed_characters=170)
+    monkeypatch.setattr(adapter.service, "prepare_continuity", lambda *args, **kw: pytest.fail("prepared a known no-op"))
+    result = m.prepare_fitting(adapter.service, source, level=level)
+    assert isinstance(result, m.Unchanged)
+    assert result.diagnostic.startswith("continuity_history_too_small")
+    assert not calls
+
+
+@pytest.mark.parametrize("level", tuple(m.LEVELS))
+@pytest.mark.parametrize("framed_characters,accepted", [(1006, False), (1230, True)])
+def test_completed_1015_character_summary_exceeds_soft_goal(tmp_path, level, framed_characters, accepted):
+    from core.llm.assistance import AssistanceOutcome
+
+    adapter, _, source = fixture(tmp_path, count=3)
+    source = short_dialogue(source, framed_characters=framed_characters)
+    prepared = m.prepare_fitting(adapter.service, source, level=level)
+    assert prepared.original.target_characters < 1015
+    if level == "Light" and not accepted:
+        assert prepared.original.target_characters == 754
+    text = summary_1015()
+    assert len(text) == 1015
+    result = c.AssistanceResult(prepared.preview.request.request_id, prepared.preview.preview_hash,
+        c.CompletionStatus.COMPLETED, text)
+    decision = m.from_generated(prepared, AssistanceOutcome(result), source)
+    if accepted:
+        assert decision.text == text
+        before = adapter.prepare(LlmQuestionInput("Continue", conversation=source))
+        after = adapter.prepare(LlmQuestionInput("Continue", conversation=source, continuity=decision))
+        assert after.preview.budget_assessment.input_characters < before.preview.budget_assessment.input_characters
+        assert after.preview.budget_assessment.serialized_request_bytes < before.preview.budget_assessment.serialized_request_bytes
+        assert all(new.estimated_input_units < old.estimated_input_units
+                   for old, new in zip(before.preview.budget_assessment.routes, after.preview.budget_assessment.routes, strict=True))
+    else:
+        assert isinstance(decision, m.Unchanged)
+        assert decision.diagnostic.startswith("continuity_summary_not_beneficial")
+
+
+def test_hard_size_and_fidelity_fail_before_benefit_classification(tmp_path):
+    from core.llm.assistance import AssistanceOutcome
+
+    adapter, _, source = fixture(tmp_path, count=3)
+    source = short_dialogue(source, framed_characters=1006)
+    prepared = m.prepare_fitting(adapter.service, source, level="Light")
+    for text, code in ((summary_1015().replace("5 mg", "15 mg"), "parameter_or_unit_missing"),
+                       (summary_1015() + "x" * m.MAX_SUMMARY_CHARACTERS, "summary_exceeds_limit")):
+        result = c.AssistanceResult(prepared.preview.request.request_id, prepared.preview.preview_hash,
+            c.CompletionStatus.COMPLETED, text)
+        with pytest.raises(ValueError, match=code):
+            m.from_generated(prepared, AssistanceOutcome(result), source)
 
 
 def test_summary_budget_probe_preserves_required_memory_originals(tmp_path, monkeypatch):

@@ -96,7 +96,10 @@ class AssistedContextRecovery:
                 max_output_tokens=min(4096, continuity.LEVELS[level].target_characters), reasoning_effort=effort)
         def delivered(prepared):
             if self._continuity_consent is owner and self.continuity_request_key() == key:
-                self.show_reduced_compaction(prepared, source, owner, key, diagnostic)
+                if isinstance(prepared, continuity.Unchanged):
+                    self.continuity_unchanged(prepared)
+                else:
+                    self.show_reduced_compaction(prepared, source, owner, key, diagnostic)
         self.start_job("continuity_loss_prepare", prepare, delivered)
         self.status.setText("Preparing a reduced-fidelity proposal locally; nothing sent or approved.")
 

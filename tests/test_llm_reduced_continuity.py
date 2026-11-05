@@ -39,7 +39,7 @@ def quantity_pin_case(tmp_path, *, text=None, pin="5 mg"):
 
 def dense(source):
     turns = list(source.turns)
-    turns[0] = replace(turns[0], text="User reports 5 mg. " + PIN + " " + " ".join(f"{i} mg" for i in range(1000, 1700)))
+    turns[0] = replace(turns[0], text="User reports 5 mg. " + PIN + " " + " ".join(f"{i} mg" for i in range(1000, 1990)))
     return replace(source, turns=tuple(turns))
 
 
@@ -229,6 +229,9 @@ def test_original_pin_restores_known_quantity_without_laundering_fidelity(tmp_pa
     summary = m.from_generated(prepared, first, source, loss_decision=decision)
     assert "1000mg" in summary.known_omissions
     source = adaptive_exchange(source)
+    turns = list(source.turns)
+    turns[-6] = replace(turns[-6], text="Repeated unverified context. " * 20)
+    source = replace(source, turns=tuple(turns))
     value = m.with_pin_quotes(m.plan(source, summary), source, ("1000 mg",))
     prepared = adapter.service.prepare_continuity(value)
     class Restored(FakeProvider):

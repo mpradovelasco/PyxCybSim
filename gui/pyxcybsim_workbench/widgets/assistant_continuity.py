@@ -1,5 +1,5 @@
 """Conversation continuity UX over the existing one-job execution coordinator."""
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from core.llm import continuity
 from core.llm.compaction_consent import ConsentOwner
@@ -238,7 +238,7 @@ class ConversationalContinuity:
         self.invalidate()
         self._prepare_continuity(recompress=recompress)
 
-    def _prepare_continuity(self, *, resume=False, permission_only=False, recompress=False):
+    def _prepare_continuity(self, *, resume=False, baseline=None, permission_only=False, recompress=False):
         pending = getattr(self, "continuity_consent_dialog", None)
         if pending is not None:
             pending.raise_()
@@ -264,7 +264,7 @@ class ConversationalContinuity:
                     continuity.LEVELS[level].target_characters)
             else:
                 return continuity.prepare_fitting(adapter.service, source, previous, level=level,
-                    target=max(500, len(previous.text) * 3 // 4) if recompress and previous is not None else None,
+                    target=max(1, len(previous.text) * 3 // 4) if recompress and previous is not None else None,
                     profile_id=profile, model_id=model, budget_policy=policy,
                     max_output_tokens=ceiling, reasoning_effort=effort), confirmation
             return adapter.service.prepare_continuity(value, profile_id=profile, model_id=model,
@@ -274,6 +274,9 @@ class ConversationalContinuity:
             current = read_compaction_policy(adapter.service.state, owners)
             preference, revisions = current
             self.project_compaction_confirmation(preference)
+            if isinstance(prepared, continuity.Unchanged):
+                self.continuity_unchanged(prepared, resume=resume, baseline=baseline)
+                return
             if current != confirmation or (prepared is not None and prepared.compaction_policy_revisions != revisions):
                 self._automatic_send = False
                 self.cancel_continuity(force=True)
@@ -282,13 +285,15 @@ class ConversationalContinuity:
             session_grant = preference is CompactionConfirmation.SESSION
             remote = prepared is not None and any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
             if remote and not session_grant:
-                self.show_continuity_consent(prepared, resume=resume, permission_only=False, session_grant=False)
+                self.show_continuity_consent(prepared, resume=resume, baseline=baseline,
+                    permission_only=False, session_grant=False)
                 return
             try:
                 if remote:
                     owner.check(prepared)
             except ValueError:
-                self.show_continuity_consent(prepared, resume=resume, permission_only=permission_only, session_grant=True)
+                self.show_continuity_consent(prepared, resume=resume, baseline=baseline,
+                    permission_only=permission_only, session_grant=True)
                 return
             if permission_only:
                 self._continuity_automatic = True
@@ -296,7 +301,7 @@ class ConversationalContinuity:
                 self.status.setText("Automatic compaction enabled for this conversation. Remote compaction will require approval."
                     if prepared is None else "Automatic compaction enabled for this active conversation session.")
             else:
-                self._execute_continuity(prepared, resume=resume)
+                self._execute_continuity(prepared, resume=resume, baseline=baseline)
         self.start_job("continuity_permission" if permission_only else "continuity_prepare", operation, delivered)
         if not permission_only:
             self._continuity_state = "compacting"
@@ -305,7 +310,7 @@ class ConversationalContinuity:
         self.status.setText("Preparing compaction permission locally." if permission_only else
             "Preparing conversation compaction locally. Provider dispatch is pending.")
 
-    def show_continuity_consent(self, prepared, *, resume, permission_only, session_grant):
+    def show_continuity_consent(self, prepared, *, resume, baseline, permission_only, session_grant):
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import (
             QDialog,
@@ -397,7 +402,7 @@ class ConversationalContinuity:
             if permission_only:
                 self.status.setText("Automatic compaction enabled. Strict compaction grant recorded for this conversation.")
             else:
-                self._execute_continuity(prepared, resume=resume, explicit_once=not session_grant)
+                self._execute_continuity(prepared, resume=resume, baseline=baseline, explicit_once=not session_grant)
         dialog.finished.connect(finished)
         buttons.accepted.connect(accept)
         self.show_activity("Waiting for remote compaction approval…")
@@ -407,7 +412,7 @@ class ConversationalContinuity:
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setFocus()
         dialog.open()
 
-    def _execute_continuity(self, prepared, *, resume, loss_decision=None, explicit_once=False):
+    def _execute_continuity(self, prepared, *, resume, baseline=None, loss_decision=None, explicit_once=False):
         owner, adapter = self._continuity_consent, self.backend()
         try:
             self._continuity_recovery = self._continuity_recovery.next(prepared.original)
@@ -440,6 +445,8 @@ class ConversationalContinuity:
             emit((*identity, contract_hash(route), route.runtime.locality.value))
         def resolve(value):
             return adapter.history_owner.resolve(value.project, value.conversation_id)
+        pending = self.inputs() if resume else None
+        previous, stage_outcome = self.previous, self.stage_outcome
         def operation(token):
             outcome = adapter.service.execute_continuity(prepared, authorization, resolve=resolve,
                 cancellation=token, consent_check=consent_check,
@@ -448,6 +455,9 @@ class ConversationalContinuity:
             current = resolve(prepared.original)
             try:
                 record = continuity.from_generated(prepared, outcome, current, loss_decision=loss_decision)
+                if pending is not None and isinstance(record, continuity.Summary):
+                    record = self._check_continuity_progress(
+                        adapter, pending, record, baseline, previous, stage_outcome, token)
                 return outcome, record, ""
             except ValueError as exc:
                 return outcome, None, str(exc)
@@ -459,8 +469,8 @@ class ConversationalContinuity:
                 ("Immutable preparation / exact payload", prepared.preview.serialized_messages),
                 ("Execution evidence", format_assistance_outcome(outcome))))
             if record is not None:
-                continuity.ensure_current(record, self.conversation)
                 try:
+                    continuity.ensure_current(prepared.original, self.conversation)
                     if consent_check is not None:
                         consent_check()
                     else:
@@ -472,9 +482,13 @@ class ConversationalContinuity:
                 self.continuity_failed(self.continuity_failure_message(diagnostic))
                 self.show_context_recovery(diagnostic)
                 return
+            if isinstance(record, continuity.Unchanged):
+                self.continuity_unchanged(record, resume=resume, baseline=baseline,
+                    request_id=prepared.preview.request.request_id)
+                return
             self._continuity_summary = record
             self._continuity_state = "compacted"
-            old = len(prepared.original.original_text.encode("utf-8"))
+            old = continuity.replaced_text_bytes(prepared.original, self.conversation)
             new = len(record.text.encode("utf-8"))
             self._continuity_text_bytes = old, new
             self._continuity_budget = None
@@ -498,6 +512,32 @@ class ConversationalContinuity:
         self._continuity_budget = None
         self.refresh_continuity_controls()
         self.status.setText("Compaction authorized. Cancel remains available.")
+
+    @staticmethod
+    def _check_continuity_progress(adapter, pending, record, baseline, previous, stage_outcome, token):
+        """Locally admit the real pending stage before installing a replacement."""
+        from core.llm.assistance import AssistanceError
+        from core.llm.context import _ADMISSION_ERRORS
+
+        try:
+            candidate = adapter.prepare(replace(pending, continuity=record), previous=previous,
+                outcome=stage_outcome, continuity_update=record, cancellation=token)
+        except AssistanceError as exc:
+            if exc.code.split(";", 1)[0] not in _ADMISSION_ERRORS | {
+                    "continuity_mandatory_context_exceeds_budget", "supplied_context_budget_or_identity"}:
+                raise
+            return continuity.Unchanged("continuity_summary_does_not_admit_request;" + exc.code)
+        if candidate.preview.diagnostics:
+            raise AssistanceError(candidate.preview.diagnostics[0])
+        selection = candidate.shared.conversation_selection
+        before = None if baseline is None else baseline.shared.conversation_selection
+        if (selection.eligible_pairs - selection.omitted_pairs < min(2, selection.eligible_pairs)
+                or (before is not None and selection.omitted_pairs > before.omitted_pairs)):
+            return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=conversation_coverage")
+        if (baseline is not None and candidate.preview.budget_assessment.effective_output_tokens
+                < baseline.preview.budget_assessment.effective_output_tokens):
+            return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=output_allowance")
+        return record
 
     def record_continuity_dispatch(self, event):
         """Route to the originating RAM owner; discard notifications for disposed owners."""
@@ -527,9 +567,41 @@ class ConversationalContinuity:
         profile, _ = self.backend().service.state.selected_profile(inputs.profile_id)
         return inputs, profile, self.compaction_level.currentText()
 
-    def previous_continuity_failure(self):
+    def previous_continuity_outcome(self):
         key = self.continuity_request_key()
-        return next((message for old, message in reversed(self._continuity_failed) if old == key), None)
+        return next((outcome for old, outcome in reversed(self._continuity_failed) if old == key), None)
+
+    def remember_continuity_outcome(self, outcome):
+        key = self.continuity_request_key()
+        self._continuity_failed = (*tuple(row for row in self._continuity_failed if row[0] != key)[-7:], (key, outcome))
+
+    def continuity_unchanged(self, result, *, resume=False, baseline=None, request_id=None):
+        self.remember_continuity_outcome(result)
+        self._last_continuity_diagnostic = result.diagnostic
+        self._continuity_state = "unchanged"
+        self._automatic_send = False
+        self.context_recovery_controls.hide()
+        self.notice.hide()
+        message = ("There is not enough older conversation to compact usefully yet. "
+                   if result.diagnostic.startswith(("continuity_no_eligible", "continuity_history_too_small"))
+                   else "This summary would not free enough space to help. ")
+        self.add_card("Conversation compaction unchanged", (
+            ("Outcome", "UNCHANGED"), ("Operation", request_id or "Local feasibility check"),
+            ("Diagnostic", result.diagnostic)))
+        self.status.setText(message + "Your messages are unchanged.")
+        self.refresh_continuity_controls()
+        if resume:
+            selection = None if baseline is None else baseline.shared.conversation_selection
+            if baseline is not None and not (selection and selection.omitted_pairs):
+                self._automatic_send = True
+                self.prepare_request()
+            else:
+                self.show_pending_context_recovery()
+
+    def show_pending_context_recovery(self):
+        self._automatic_send = False
+        self.status.setText("Your pending question needs more context space.")
+        self.show_context_recovery("continuity_pending_needs_space", primary=True)
 
     def continuity_failure_message(self, diagnostic):
         self._last_continuity_diagnostic = diagnostic
@@ -548,8 +620,7 @@ class ConversationalContinuity:
 
     def continuity_failed(self, message, *, remember=True):
         if remember:
-            key = self.continuity_request_key()
-            self._continuity_failed = (*tuple(row for row in self._continuity_failed if row[0] != key)[-7:], (key, message))
+            self.remember_continuity_outcome(message)
         self._automatic_send = False
         self._continuity_state = "error"
         self._continuity_budget = None
@@ -591,7 +662,7 @@ class ConversationalContinuity:
             self.continuity_failed("Recent complete exchanges need priority over the old summary. Compact now or discard the summary before sending.")
             return True
         if self._automatic_send and self._continuity_automatic:
-            failure = self.previous_continuity_failure()
+            failure = self.previous_continuity_outcome()
             if failure and not recent_blocked and not (selection and selection.omitted_pairs):
                 # A headroom warning cannot block a fully admitted complete context
                 # forever after an unsuccessful optional compaction. Ordinary Send
@@ -603,19 +674,18 @@ class ConversationalContinuity:
             from core.llm.state import eligible_completed_pairs
             covered = set() if self._continuity_summary is None else {r.turn_id for r in self._continuity_summary.coverage}
             old = eligible_completed_pairs(self.conversation.turns)[:-2]
-            if not recent_blocked and not any(user.turn_id not in covered for _, user, _ in old):
-                if selection and selection.omitted_pairs:
-                    self.prepared = None
-                    self.continuity_failed("Recent complete exchanges need more space. Reduce the current explicit request or choose a route with more capacity.")
-                    return True
+            if not recent_blocked and not (selection and selection.omitted_pairs) and not any(
+                    user.turn_id not in covered for _, user, _ in old):
                 return False
             self.prepared = None
             self.sources_page.clear_prepared()
             self.send_button.setEnabled(False)
-            if failure:
+            if isinstance(failure, continuity.Unchanged):
+                self.show_pending_context_recovery()
+            elif failure:
                 self.continuity_failed("Automatic retry paused for this unchanged request. " + failure, remember=False)
             else:
-                self._prepare_continuity(resume=True, recompress=recent_blocked)
+                self._prepare_continuity(resume=True, baseline=prepared, recompress=recent_blocked)
             return True
         return False
 
@@ -628,8 +698,10 @@ class ConversationalContinuity:
                 or not self._automatic_send or not self._continuity_automatic
                 or not self.include_previous_action.isChecked()):
             return False
-        failure = self.previous_continuity_failure()
-        if failure:
+        failure = self.previous_continuity_outcome()
+        if isinstance(failure, continuity.Unchanged):
+            self.show_pending_context_recovery()
+        elif failure:
             self.continuity_failed("Automatic retry paused for this unchanged request. " + failure, remember=False)
         else:
             self._prepare_continuity(resume=True, recompress=True)

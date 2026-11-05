@@ -12,6 +12,15 @@ def historical_text_reduction(before: int, after: int) -> str:
     return f"Historical text reduced by ~{before - after:,} UTF-8 bytes"
 
 
+def read_compaction_confirmation(state, owners):
+    """Apply an observed USER policy to the live RAM owners, including in workers."""
+    preference = state.compaction_confirmation()
+    if preference is CompactionConfirmation.EACH:
+        for owner in owners:
+            owner.revoke_strict()
+    return preference
+
+
 class ConversationalContinuity:
     def reset_continuity(self):
         for name in ("continuity_consent_dialog", "continuity_inspector"):
@@ -154,6 +163,10 @@ class ConversationalContinuity:
         self._compaction_confirmation = preference
         self.compaction_confirmation.setCurrentIndex(self.compaction_confirmation.findData(preference))
 
+    def continuity_consent_owners(self):
+        return (self._continuity_consent, *(snapshot["private"]["_continuity_consent"]
+            for snapshot in self._sessions.values() if snapshot))
+
     def save_compaction_confirmation(self, index):
         previous = self._compaction_confirmation
         try:
@@ -234,6 +247,7 @@ class ConversationalContinuity:
         self._continuity_operation_id = None
         adapter = self.backend()
         source, previous, owner = self.conversation, self._continuity_summary, self._continuity_consent
+        owners = self.continuity_consent_owners()
         level = self.compaction_level.currentText()
         profile = self.profile.currentText() if self.profile.currentIndex() else None
         model, policy = self.selected_model_id(), self.budget_policy()
@@ -241,7 +255,7 @@ class ConversationalContinuity:
         ceiling = min(4096, continuity.LEVELS[level].target_characters)
         effort = None if self.effort.currentIndex() == 0 else self.effort.currentText()
         def operation(token):
-            preference = adapter.service.state.compaction_confirmation()
+            preference = read_compaction_confirmation(adapter.service.state, owners)
             if permission_only:
                 if preference is CompactionConfirmation.EACH:
                     return None, preference
@@ -352,15 +366,18 @@ class ConversationalContinuity:
                 dialog.reject()
                 return
             try:
-                current = self.backend().service.state.compaction_confirmation()
+                service = self.backend().service
+                current = read_compaction_confirmation(service.state, self.continuity_consent_owners())
+                if session_grant and current is CompactionConfirmation.SESSION:
+                    service.ensure_continuity_current(prepared)
             except (ValueError, RuntimeError):
                 dialog.reject()
-                self.status.setText("Compaction settings are unavailable. Check user configuration and prepare again.")
+                self.status.setText("Compaction configuration changed or is unavailable. Prepare again for fresh approval.")
                 return
             if (current is CompactionConfirmation.SESSION) != session_grant:
                 dialog.reject()
                 self.project_compaction_confirmation(current)
-                self.revoke_all_continuity_permissions()
+                self.refresh_continuity_controls()
                 self.status.setText("Compaction consent preference changed. Review the current setting and prepare again.")
                 return
             if session_grant:
@@ -392,7 +409,11 @@ class ConversationalContinuity:
             self.continuity_failed("Compaction authorization expired or recovery limit reached. Your question is preserved.")
             return
         remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
-        consent_check = (lambda: owner.check(prepared)) if remote and loss_decision is None and not explicit_once else None
+        owners = self.continuity_consent_owners()
+        def check_session_grant():
+            read_compaction_confirmation(adapter.service.state, owners)
+            owner.check(prepared)
+        consent_check = check_session_grant if remote and loss_decision is None and not explicit_once else None
         if not hasattr(self, "_continuity_dispatch_bridge"):
             from .llm_execution_worker import create_dispatch_bridge
             self._continuity_dispatch_bridge = create_dispatch_bridge(self, self.record_continuity_dispatch)

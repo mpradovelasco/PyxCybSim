@@ -90,6 +90,11 @@ class ConsentOwner:
             self._grant = None
             self._invalidate_loss()
 
+    def revoke_strict(self):
+        """Clear the strict session grant independently of a D3 loss decision."""
+        with self._lock:
+            self._grant = None
+
     @property
     def has_grant(self):
         """Report a recorded grant for presentation. Use check for authorization."""

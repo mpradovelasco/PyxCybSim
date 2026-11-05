@@ -201,3 +201,86 @@ verdict remains **AUTHOR SCIENTIFIC-FUNCTIONAL SMOKE — PASS, WITH MINOR UX OBS
 for the workflows the author exercised. Publication requires separate author approval.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Final E1 consent remediation (2026-11-05)
+
+This focal correction follows reviewed candidate `4bcf98c099773eaaf60484f5ae6f60223f2fa65a`
+on `codex/l6-ux2-e-conversation-consent-context-ux`. The starting checkout
+and index were clean. Published baseline `4ad5af66e64545ffbeabf3c48bedf9ac4e925a06`
+is an ancestor. The author-smoke verdict and the earlier E1–E5 evidence above
+remain as recorded.
+
+- **BLOCKER — strict session grant replay.** A second `StateStore` saved
+  **Ask each time**. Workbench projected the changed mode and offered an exact
+  approval, but the strict grant remained in RAM. After refusal, restoring
+  **Offer session approval** reproduced the original settings digest and the
+  grant matched again. Reading **Ask each time** during strict preparation,
+  approval or a session-authorized execution checkpoint now clears the strict
+  grant from each live owner in the Workbench, including inactive sessions.
+  Revocation takes effect even if the worker's result is discarded. Restoring
+  the saved value requires fresh approval. Same-value reads in **Offer session
+  approval** retain valid grants. This uses existing owner locks and observation
+  boundaries. A round trip completed entirely between observations has no
+  separate persisted revision to identify it.
+- **P2 — stale session enablement.** The dialog checked the current saved mode
+  before storing the grant, but it could still accept an old preparation after
+  a fallback edit. Before recording a session grant, the dialog now calls the
+  shared local freshness check. The check re-prepares with the same request
+  identity and compares the complete preparation, including resolved profile,
+  model, effective routes, fallbacks and authorization epoch. A mismatch
+  rejects the dialog, asks for fresh approval and preserves originals and draft.
+  The execution-time check still runs at the existing client checkpoints.
+  Configuration changes after dialog validation can still expire an approval.
+
+The editable layer is shared LLM consent and preparation freshness plus
+Workbench interaction. Changed production files are
+`core/llm/assistance.py`, `core/llm/compaction_consent.py` and
+`gui/pyxcybsim_workbench/widgets/assistant_continuity.py`.
+Permanent regressions are in `tests/gui/test_workbench_context_continuity.py`.
+The patch preserves E2 activity, E3 metrics and E4 coverage, as well as
+ordinary Send, D3's separate loss decision, scientific validation, context
+budgets and document handling. The USER preference and History formats
+retain their existing contracts.
+
+### Focal validation receipts
+
+Commands ran at the repository root in `om_env`. The GUI runs used
+deterministic fake providers with the native Windows Qt backend. QSettings
+guards reported `UNCHANGED`. The three permanent regressions cover the
+observed round trip with refusal and fresh approval, stale enablement followed
+by valid approval, and policy change during provider setup before invocation.
+The focused runs also cover cancellation, owner isolation, History reopen,
+D3 loss independence and ordinary remote Send.
+
+```powershell
+# Reproduction on the reviewed production source with the first two regressions
+$env:PYXCYBSIM_S3_QT_PLATFORM='windows'; $env:QT_QPA_PLATFORM='windows'; conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py --timeout 120 --maxfail 2 -- -k 'observed_external_preference_round_trip or session_enablement_rejects_fallback' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-e1-fix-cache
+# Final native Qt
+$env:PYXCYBSIM_S3_QT_PLATFORM='windows'; $env:QT_QPA_PLATFORM='windows'; conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py tests/gui/test_assistant_context_recovery.py tests/gui/test_assistant_document_workflow.py --timeout 180 -- -k 'external_preference or session_enablement or pre_dispatch_preference or remote_enable_once or ask_each_time or changed_fallback or pending_session_dialog or remote_dispatch_audit or cancel_before_provider_invocation or dispatch_notification_keeps_ram_owner or workbench_close_revokes or scope_changes_revoke or automatic_preserves_pending_question or explicit_loss_and_remote_permission or history_reopen or reduced_fidelity_then_pending_remote_question' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-e1-fix-cache
+# Final core
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_context_continuity.py tests/test_llm_reduced_continuity.py --timeout 120 -- -k 'consent or confirmation_preference or live_freshness or loss_route_epoch or loss_never' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-e1-fix-cache-core
+```
+
+| Run | Exit / result | Log basename under `notes/agent-runs/2026-11-05/` |
+|---|---|---|
+| Reproduction | 1 / both expected failures. One extra fake dispatch after the preference round trip and a stale RAM grant after fallback change | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_132850.log` |
+| Final native Qt | 0 / 27 passed | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_tests_gui_test_assistant_context_recovery.py_tes_133044.log` |
+| Final core | 0 / 16 passed | `pytest_sandbox_tests_test_llm_context_continuity.py_tests_test_llm_reduced_continuity.py_133044.log` |
+
+```powershell
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and Path(spec.origin).resolve().is_relative_to(root) else 1)"
+$files=@(git diff --name-only HEAD -- '*.py'); conda run --no-capture-output -n om_env python tools/agent/check_changed_ruff.py --base 4bcf98c099773eaaf60484f5ae6f60223f2fa65a @files
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --hard-timeout 120 --label ux2e-e1-fix-fsck -- git fsck --full --no-dangling
+git diff --check 4bcf98c099773eaaf60484f5ae6f60223f2fa65a HEAD
+git status --porcelain=v1
+```
+
+Import origin, changed-file Ruff, documentation lifecycle, Git object integrity
+and whitespace checks completed with exit 0. See `ux2e-e1-fix-import.log`,
+`ux2e-e1-fix-ruff.log`, `ux2e-e1-fix-lifecycle.log`, `ux2e-e1-fix-fsck.log`
+and `ux2e-e1-fix-git.log` in the same dated directory. One local correction
+commit follows the candidate. The remote-tracking references are unchanged.
+The prior mixed Qt offscreen crash remains outside this validation.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -689,6 +689,15 @@ class AssistanceService:
         return PreparedCompaction(original, prepared, profile_id, model_id, max_output_tokens,
             request.budget_policy, reasoning_effort)
 
+    def ensure_continuity_current(self, prepared):
+        """Validate an immutable compaction preparation against current configuration locally."""
+        fresh = self.prepare_continuity(prepared.original, profile_id=prepared.profile_id,
+            model_id=prepared.model_id, max_output_tokens=prepared.ceiling,
+            budget_policy=prepared.budget_policy, reasoning_effort=prepared.reasoning_effort,
+            request_id=prepared.preview.request.request_id)
+        if fresh != prepared:
+            raise AssistanceError("stale_preparation")
+
     def execute_continuity(self, prepared, authorization, *, resolve, cancellation=None, consent_check=None,
                            on_dispatch=None, loss_decision=None, loss_owner=None):
         """Freshness and revocation are checked at every shared L1 checkpoint."""
@@ -709,12 +718,7 @@ class AssistanceService:
                 loss_owner.check_loss(prepared, loss_decision, authorization)
             if consent_check is not None:
                 consent_check()
-            fresh = self.prepare_continuity(prepared.original, profile_id=prepared.profile_id,
-                model_id=prepared.model_id, max_output_tokens=prepared.ceiling,
-                budget_policy=prepared.budget_policy, reasoning_effort=prepared.reasoning_effort,
-                request_id=prepared.preview.request.request_id)
-            if fresh != prepared:
-                raise AssistanceError("stale_preparation")
+            self.ensure_continuity_current(prepared)
         try:
             current()
             outcome = self._compaction_service().execute(prepared.generation, authorization,

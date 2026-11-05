@@ -68,6 +68,7 @@ class ConversationalContinuity:
         row.addWidget(self.automatic_compaction)
         self.settings_automatic_compaction = QCheckBox(self.automatic_compaction.text())
         self.settings_automatic_compaction.setToolTip(self.automatic_compaction.toolTip())
+        follow_text_palette(self.settings_automatic_compaction, self.question)
         self.settings_automatic_compaction.toggled.connect(self.toggle_continuity)
         self.compact_now_button = QToolButton()
         self.compact_now_button.setText("Compact now")
@@ -471,6 +472,7 @@ class ConversationalContinuity:
                 if pending is not None and isinstance(record, continuity.Summary):
                     record = self._check_continuity_progress(
                         adapter, pending, record, baseline, previous, stage_outcome, token)
+                    adapter.service.ensure_continuity_current(prepared)
                 return outcome, record, ""
             except ValueError as exc:
                 return outcome, None, str(exc)
@@ -482,6 +484,8 @@ class ConversationalContinuity:
                 ("Execution evidence", format_assistance_outcome(outcome))))
             if record is not None:
                 try:
+                    if self._continuity_summary is not prepared.original.previous:
+                        raise ValueError("continuity_previous_summary_changed")
                     continuity.ensure_current(prepared.original, self.conversation)
                     if consent_check is not None:
                         consent_check()
@@ -547,9 +551,22 @@ class ConversationalContinuity:
         if (selection.eligible_pairs - selection.omitted_pairs < min(2, selection.eligible_pairs)
                 or (before is not None and selection.omitted_pairs > before.omitted_pairs)):
             return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=conversation_coverage")
-        if (baseline is not None and candidate.preview.budget_assessment.effective_output_tokens
-                < baseline.preview.budget_assessment.effective_output_tokens):
-            return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=output_allowance")
+        if baseline is not None:
+            old, new = baseline.preview.budget_assessment, candidate.preview.budget_assessment
+            if new.effective_output_tokens < old.effective_output_tokens:
+                return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=output_allowance")
+            # A fully admitted question offers a like-for-like RDX comparison.
+            # The reservation may grow under Automatic response length.
+            output_digits = len(str(new.effective_output_tokens)) - len(str(old.effective_output_tokens))
+            if before is not None and before.omitted_pairs == 0 and (
+                    new.input_characters > old.input_characters
+                    or new.input_utf8_bytes > old.input_utf8_bytes
+                    or new.serialized_request_bytes - output_digits > old.serialized_request_bytes
+                    or any(after.estimated_input_units > prior.estimated_input_units
+                           for prior, after in zip(old.routes, new.routes, strict=True))
+                    or any(after.wire_bytes - output_digits > prior.wire_bytes for prior, after in zip(
+                        baseline.preview.message_projections, candidate.preview.message_projections, strict=True))):
+                return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=pending_input")
         return record
 
     def record_continuity_dispatch(self, event):
@@ -675,6 +692,7 @@ class ConversationalContinuity:
                 # forever after an unsuccessful optional compaction. Ordinary Send
                 # still requires its independent authorization.
                 self.notice.hide()
+                self.context_recovery_controls.hide()
                 return False
             # Proactive headroom advice must not block an admitted request when
             # no additional old pair is available and recent pairs already fit.

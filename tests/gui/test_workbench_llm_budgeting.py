@@ -22,15 +22,46 @@ def policy(adapter, **changes):
     return c.BudgetPolicy(declarations=declarations, **changes)
 
 
-def install_luna(adapter):
+def install_luna(adapter, *, runtime="openai"):
     route = c.RouteIdentity(c.Operation.GENERATION, c.ProviderIdentity("openai", "l1-1", "responses"),
-        c.RuntimeIdentity("openai", None, "https://api.openai.com/v1", c.Locality.REMOTE,
+        c.RuntimeIdentity(runtime, None, "https://api.openai.com/v1", c.Locality.REMOTE,
                           "official service", remote_tls_verified=True),
         c.ModelIdentity("gpt-6-luna"), capabilities("openai"))
     adapter.service.state.put(c.ResolvedProfile("luna", "1", c.ProfileKind.CLOUD, route, None, allow_remote_egress=True))
     user = adapter.service.state.read(c.StateOwner.USER)
     user["privacy"]["allow_remote"] = True
     adapter.service.state.save(c.StateOwner.USER, user)
+
+
+def test_reasoning_help_explains_the_exact_runtime_qualification(qt, tmp_path):
+    from PySide6.QtWidgets import QLabel
+
+    adapter, calls = setup(tmp_path)
+    install_luna(adapter, runtime="openai-api")
+    panel = widget(adapter)
+    ui = panel.execution
+    try:
+        ui.profile.setCurrentText("luna")
+        ui.question.setPlainText("Keep this draft")
+        ui.effort_help.click()
+        dialog = ui.reasoning_help_dialog
+        assert dialog.windowTitle() == "Reasoning effort"
+        explanation = dialog.findChild(QLabel, "llm_reasoning_explanation")
+        qt.processEvents()
+        assert explanation.height() >= explanation.heightForWidth(explanation.width())
+        assert "Response maximum" in explanation.text() and "output allowance in tokens" in explanation.text()
+        assert "Default is the only available choice" in explanation.text()
+        assert "‘openai-api’" in explanation.text() and "runtime identifier ‘openai’" in explanation.text()
+        assert "Default leaves the effort choice to the provider" in explanation.text()
+        assert all(word not in explanation.text() for word in ("Memory", "History", "Attachments"))
+        assert ui.effort.count() == 1 and not ui.effort.isEnabled()
+        assert "runtime_identity_must_be_openai" in ui.effort_reason.text()
+        assert ui.request_details_dialog is None and ui.prepared is None and not calls
+        assert ui.question.toPlainText() == "Keep this draft"
+        dialog.reject()
+        assert ui.reasoning_help_dialog is None
+    finally:
+        panel.close()
 
 
 def test_unknown_controls_reason_and_changed_ceiling_preserve_draft(qt, tmp_path):

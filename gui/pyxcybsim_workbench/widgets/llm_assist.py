@@ -1245,6 +1245,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.windows = line("model_windows")
             self.windows.setPlaceholderText('Explicit model windows as JSON: {"model-id": 32768}')
             advanced = QCheckBox("Show advanced context / RAG settings")
+            from .assistant_guidance import follow_text_palette
+            follow_text_palette(advanced, self.question)
             form.addRow(advanced)
             advanced_box = QWidget()
             advanced_form = QFormLayout(advanced_box)
@@ -1440,7 +1442,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.effort_help = QToolButton()
             self.effort_help.setText("?")
             self.effort_help.setAccessibleName("Reasoning effort explanation")
-            self.effort_help.clicked.connect(self.show_request_details)
+            self.effort_help.clicked.connect(self.show_reasoning_help)
             effort_layout.addWidget(self.effort_help)
             compact.removeWidget(self.model)
             task_label = QLabel("Task")
@@ -2264,6 +2266,30 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def scroll_to_latest(self):
             self.session.scroll_to_end()
+
+        def show_reasoning_help(self):
+            existing = getattr(self, "reasoning_help_dialog", None)
+            if existing is not None:
+                existing.raise_()
+                return
+            dialog = QDialog(self)
+            self.reasoning_help_dialog = dialog
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.setWindowTitle("Reasoning effort")
+            layout = QVBoxLayout(dialog)
+            text = QLabel("Reasoning effort guides how much work a supported model spends thinking through a response. "
+                "Response maximum sets the total output allowance in tokens, including reasoning tokens where the provider counts them.\n\n"
+                + self._reasoning_explanation)
+            text.setObjectName("llm_reasoning_explanation")
+            text.setTextFormat(Qt.TextFormat.PlainText)
+            text.setWordWrap(True)
+            layout.addWidget(text)
+            close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+            close.rejected.connect(dialog.reject)
+            layout.addWidget(close)
+            dialog.finished.connect(lambda *_: setattr(self, "reasoning_help_dialog", None))
+            dialog.resize(440, dialog.sizeHint().height())
+            dialog.open()
 
         def show_request_details(self):
             """Bounded, on-demand presentation; no idle dialog residency or new reads."""
@@ -3838,9 +3864,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     self.effort_hint.setText("Profile sampling defaults conflict with active reasoning. "
                         "Choose none or remove temperature/top-p in Profiles. Default may also conflict. All fallbacks must support effort.")
                     self.effort_hint.show()
-                self.effort_help.setVisible(not supported or bool(self.effort_hint.text()))
-                self.effort_help.setToolTip(self.effort_hint.text() or reason)
-                self.effort_help.setAccessibleDescription(self.effort_hint.text() or reason)
+                self._reasoning_explanation = self.reasoning_explanation(caps, supported, configured_effort)
                 self.effort.setAccessibleDescription(self.effort_hint.text() or reason)
                 try:
                     windows = route_windows(caps, self.budget_policy())
@@ -3863,9 +3887,25 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.effort_reason.setText("UNKNOWN: no verified generation route.")
                 self.effort_hint.setText("Select a configured profile and a valid model identifier. No model request has been sent.")
                 self.effort_hint.show()
-                self.effort_help.show()
-                self.effort_help.setToolTip(self.effort_hint.text())
+                self._reasoning_explanation = self.effort_hint.text()
                 self.effort.setEnabled(False)
+            self.effort_help.setToolTip(self.effort_hint.text() or
+                "What Reasoning effort controls and which settings this route offers.")
+            self.effort_help.setAccessibleDescription(self.effort_help.toolTip())
+
+        def reasoning_explanation(self, caps, supported, configured):
+            from ..services.llm_profile_service import effort_reason_text
+
+            if supported:
+                return ("This route offers explicit effort settings. "
+                    "Every configured fallback must support the chosen setting. " + self.effort_hint.text())
+            reasons = tuple(dict.fromkeys(
+                (f"The profile declares ‘{cap.route.runtime.runtime}’. " if cap.reason == "runtime_identity_must_be_openai" else "")
+                + effort_reason_text(cap.reason) for cap in caps if cap.route_effort is not c.Support.SUPPORTED))
+            default = ("Default leaves the effort choice to the provider." if configured is None else
+                f"Default uses the configured effort ‘{configured}’. Choose a compatible route in Profiles if this route rejects it.")
+            return ("Default is the only available choice for this route. " + " ".join(reasons)
+                + "\n\n" + default if reasons else "Select a configured profile and model to see the available effort settings.")
 
         def select_model(self, index):
             identity = self.model.itemData(index)

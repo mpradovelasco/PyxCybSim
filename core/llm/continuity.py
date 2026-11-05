@@ -498,8 +498,9 @@ def _reduces_context(prepared, value, conversation, text, fidelity):
 
     if len(text.encode("utf-8")) >= replaced_text_bytes(value, conversation):
         return False
-    dialogue, positions = zip(*(dialogue_entry(conversation, conversation.turns[ref.ordinal], ref.ordinal)
-                                for ref in value.added)) if value.added else ((), ())
+    entries = tuple(dialogue_entry(conversation, conversation.turns[ref.ordinal], ref.ordinal)
+                    for ref in value.added)
+    dialogue, positions = zip(*entries, strict=True) if entries else ((), ())
     pairs = tuple(zip(dialogue[::2], dialogue[1::2], strict=True))
 
     def costs(context, messages, pairs, positions):

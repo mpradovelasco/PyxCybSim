@@ -16812,3 +16812,42 @@ smoke of the new UX2-E behavior and global L6-UX2 acceptance remain pending.
 The earlier mixed Qt offscreen incident remains unresolved.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.36 UX2-SF conversational usability and compaction recovery (2026-11-05)
+
+**AUTHOR UX2-E SMOKE — PASS WITH FOCAL FINDINGS**
+
+The author reported a generally favorable manual smoke of the published
+UX2-E Workbench. The author specifically rejected ratio-derived compaction
+failures and the need to use Cancel after a completed failure. The reported
+Light compaction diagnostic was
+`continuity_invalid_summary_size_or_format;characters=1015;limit=754`.
+The report also identified scattered recovery actions, dense History storage
+settings and a Reasoning button that opened the full Request details.
+
+UX2-SF is a local successor on `codex/l6-ux2-sf-conversation-usability` from
+verified published `f71cd67e69fc703294ddb5aba77c8cd0a5176b18`. Strict levels
+guide synthesis and share the existing 6,000-character upper application
+limit. Whole-pair feasibility and RDX cost comparisons determine useful
+compaction. The Workbench distinguishes COMPACTED, UNCHANGED and FAILED
+and restores controls after the owning worker finishes. Automatic no-op
+can continue to ordinary Send when the pending stage fits. A binding
+capacity limit gets its own recovery action.
+
+The UI presents one recovery action with secondary choices and Audit,
+separates context estimates from historical UTF-8 bytes, collapses advanced
+History storage, and explains Reasoning using the current route diagnostic.
+Originals, lineage, protected scientific quantities, pins, consent, policy
+revisions, source provenance and session ownership retain their contracts.
+UX2-E retains its published acceptance. UX2-M and UX3 remain separately
+owned.
+
+**UX2-SF — IMPLEMENTED / VALIDATED LOCALLY / INDEPENDENT REVIEW PENDING.**
+The final gates passed 463 core and 320 native Windows Qt functional cases,
+plus two isolated native storage stress cases with a storage measurement
+control and nine cases at each measured DPR 1.0 and 1.5. These counts include
+overlap across runs. The [validation report and independent-review handoff](validation/assistant_ux2_sf_conversation_usability.md)
+records the exact commands, logs and limitations. Successor real-provider smoke
+and global L6-UX2 acceptance remain pending. Stop at the local feature branch.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

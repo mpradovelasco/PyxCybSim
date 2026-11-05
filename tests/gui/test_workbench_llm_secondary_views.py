@@ -209,6 +209,7 @@ def test_history_invalid_profile_is_unknown_not_payload_denial(qt, tmp_path):  #
     user = state.read(c.StateOwner.USER)
     user["privacy"]["allow_remote"] = False
     state.save(c.StateOwner.USER, user)
+    user["compaction_policy_revision"] = user.get("compaction_policy_revision", 0) + 1
     panel = widget(adapter)
     try:
         ui = panel.execution
@@ -697,9 +698,12 @@ def test_storage_configuration_independent_flags(qt, tmp_path, monkeypatch, user
             cancel.click()
     storage_dialog(monkeypatch, confirm)
     try:
+        ui.history_storage_toggle.click()
         ui.settings_storage_configuration.click()
         before["privacy"]["persistent_payloads"] = user_flag
         before["profiles"]["fixture"]["persistent_payloads"] = profile_flag
+        if user_flag or profile_flag:
+            before["compaction_policy_revision"] = before.get("compaction_policy_revision", 0) + 1
         assert state.read(c.StateOwner.USER) == before
         assert state.selected_profile()[0].persistent_payloads == (user_flag and profile_flag)
         assert not state.history_policy(adapter.project)["enabled"]
@@ -755,6 +759,7 @@ def test_storage_configuration_changed_review_or_failure(qt, tmp_path, monkeypat
         elif conflict == "user":
             before["defaults"]["profile"] = "other"
             state.save(c.StateOwner.USER, before)
+            before["compaction_policy_revision"] = before.get("compaction_policy_revision", 0) + 1
         else:
             def unavailable(*args):
                 raise StateError("synthetic-private-failure")

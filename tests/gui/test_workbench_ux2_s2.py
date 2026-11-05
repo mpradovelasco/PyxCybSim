@@ -165,6 +165,8 @@ def test_remote_profile_refresh_decline_and_cancel_never_commit(qt, tmp_path, mo
 def test_effort_cause_matches_profile_manager(qt, tmp_path, change, cause):
     from dataclasses import replace
 
+    from PySide6.QtWidgets import QLabel
+
     from tests.test_llm_capabilities import luna
     route = luna()
     unknown = replace(route, model=c.ModelIdentity("unqualified-reasoner"))
@@ -189,8 +191,11 @@ def test_effort_cause_matches_profile_manager(qt, tmp_path, change, cause):
             assert cause in ui.effort_help.toolTip()
             ui.effort_help.click()
             qt.processEvents()
-            assert ui.request_details_dialog is not None and ui.effort_hint.isVisible()
-            ui.request_details_dialog.close()
+            dialog = ui.reasoning_help_dialog
+            explanation = dialog.findChild(QLabel, "llm_reasoning_explanation")
+            assert explanation.isVisible() and cause in explanation.text()
+            assert ui.request_details_dialog is None
+            dialog.close()
             qt.processEvents()
         ui.manage_profiles()
         text = ui.profile_editor.details.toPlainText()

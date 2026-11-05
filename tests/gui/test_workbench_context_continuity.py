@@ -1,5 +1,4 @@
 """Continuity product flow through the native coordinator, synthetic providers."""
-import json
 from dataclasses import replace
 
 import pytest
@@ -1047,7 +1046,7 @@ def test_native_continuity_controls_keyboard_summary_and_originals(case, qt, tmp
 @pytest.mark.parametrize("floating", [False, True])
 def test_native_settings_collapse_and_recovery_actions(case, qt, tmp_path, theme, floating):
     from PySide6.QtCore import Qt
-    from PySide6.QtGui import QAction
+    from PySide6.QtGui import QAction, QPalette
     from PySide6.QtWidgets import QToolButton
 
     window, ui, adapter, calls = case
@@ -1087,6 +1086,9 @@ def test_native_settings_collapse_and_recovery_actions(case, qt, tmp_path, theme
             ui.settings_scroll.ensureWidgetVisible(ordinary)
             assert ordinary.isVisible() and ordinary.visibleRegion().boundingRect().width() == ordinary.width()
         assert ui.settings_automatic_compaction.isChecked() == ui.automatic_compaction.isChecked()
+        foreground = ui.settings_automatic_compaction.palette().color(QPalette.ColorRole.WindowText)
+        background = ui.question.palette().color(QPalette.ColorRole.Base)
+        assert abs(foreground.lightness() - background.lightness()) > 90
         ui.settings_scroll.ensureWidgetVisible(ui.history_storage_toggle)
         assert ui.history_storage_toggle.visibleRegion().boundingRect().width() > 0
         if width == 480:

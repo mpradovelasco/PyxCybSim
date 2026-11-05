@@ -247,6 +247,25 @@ def test_hard_size_and_fidelity_fail_before_benefit_classification(tmp_path):
             m.from_generated(prepared, AssistanceOutcome(result), source)
 
 
+def test_smaller_body_that_expands_serialized_context_preserves_previous_summary(tmp_path):
+    from core.llm.assistance import AssistanceOutcome
+
+    adapter, _, source = fixture(tmp_path, count=3)
+    previous, _ = generate(adapter, source)
+    prepared = m.prepare_fitting(adapter.service, source, previous, target=600)
+    # Rewriting an equal-sized section with JSON-escaped backslashes reduces
+    # text bytes by one but expands both serialized request representations.
+    old_body = previous.text.split("\n\n", 1)[0]
+    body = "## Goals\n" + "Path " + "\\" * (len(old_body) - len("## Goals\nPath ") - 1)
+    text = previous.text.replace(old_body, body, 1)
+    assert len(text.encode("utf-8")) + 1 == len(previous.text.encode("utf-8"))
+    result = c.AssistanceResult(prepared.preview.request.request_id, prepared.preview.preview_hash,
+        c.CompletionStatus.COMPLETED, text)
+    decision = m.from_generated(prepared, AssistanceOutcome(result), source)
+    assert isinstance(decision, m.Unchanged)
+    assert m.ensure_current(previous, source).text == summary_text()
+
+
 def test_summary_budget_probe_preserves_required_memory_originals(tmp_path, monkeypatch):
     from core.llm import scientific_memory as memory
     from core.llm.assistance import AssistanceError
@@ -508,8 +527,8 @@ def test_verified_capacity_accounts_output_margin_and_all_routes(tmp_path):
     status = m.budget_status(value)
     assert status.occupied_units == row.estimated_input_units + a.effective_output_tokens
     assert status.remaining_units == 20_000 - status.occupied_units
-    assert f"occupancy {status.occupied_units:,} budget units" in status.text
-    assert "qualified window 20,000 tokens" in status.text
+    assert f"use {status.occupied_units:,} budget units" in status.text
+    assert "qualified window of 20,000 tokens" in status.text
     unknown = replace(row, context_window=None)
     value = replace(value, shared=replace(value.shared, preview=replace(value.preview,
         budget_assessment=replace(a, routes=(row, unknown), capacity_complete=False))))

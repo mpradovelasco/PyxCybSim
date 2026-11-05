@@ -23,7 +23,7 @@ def effort_reason_text(code):
         "model_effort_not_documented": "Reasoning effort is not evidenced for this model; use Default or a compatible model.",
         "profile_api_flavor_must_be_responses": "The profile API flavor must be Responses for this effort control.",
         "official_openai_endpoint_required": "Reasoning evidence applies only to the official OpenAI endpoint.",
-        "runtime_identity_must_be_openai": "The profile runtime does not identify the official OpenAI service.",
+        "runtime_identity_must_be_openai": "Explicit effort requires the runtime identifier ‘openai’ on the reviewed OpenAI Responses route.",
         "adapter_contract_version_not_verified": "The profile declares an unreviewed adapter version. Use Default or review the profile.",
         "runtime_version_not_verified": "The profile declares an unreviewed runtime version. Use Default or review the profile.",
         "sdk_serialization_not_verified": "The installed OpenAI SDK could not serialize the evidenced effort contract. Use Default.",

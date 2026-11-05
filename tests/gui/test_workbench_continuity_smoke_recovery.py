@@ -5,11 +5,11 @@ import pytest
 
 from core.llm import contracts as c
 from core.llm.providers.base import IncompleteGeneration, LLMResponse
-from tests.gui.test_workbench_context_continuity import panel_case
+from tests.gui.test_workbench_context_continuity import choose_confirmation, panel_case
 from tests.gui.test_workbench_llm_attachment_recovery import no_network as no_network
-from tests.gui.test_workbench_llm_execution import FakeProvider, until
+from tests.gui.test_workbench_llm_execution import FakeProvider, until, widget
 from tests.gui.test_workbench_sources_ux1 import qt as qt
-from tests.test_llm_context_continuity import short_dialogue, summary_1015, summary_text
+from tests.test_llm_context_continuity import fixture, short_dialogue, summary_1015, summary_text
 from tests.test_llm_history import adaptive_exchange
 
 pytestmark = pytest.mark.sandbox
@@ -112,13 +112,27 @@ def test_cancelled_compaction_cannot_release_new_job(qt, tmp_path, monkeypatch, 
 
 @pytest.mark.parametrize("automatic", [False, True])
 def test_short_light_1015_candidate_leaves_conversation_unchanged(qt, tmp_path, monkeypatch, automatic):
-    from core.llm import continuity
+    from PySide6.QtWidgets import QDialogButtonBox
 
-    panel, ui, adapter, calls = panel_case(tmp_path)
-    original = ui.conversation = short_dialogue(ui.conversation, framed_characters=1006)
+    from core.llm import continuity
+    from tests.gui.test_workbench_llm_budgeting import install_luna
+
+    adapter, calls, source = fixture(tmp_path, remote=not automatic, count=3)
+    if not automatic:
+        install_luna(adapter, runtime="openai-api")
+    panel = widget(adapter)
+    ui = panel.execution
+    original = ui.conversation = short_dialogue(source, framed_characters=1006)
+    ui.refresh_session_selector()
+    if not automatic:
+        ui.profile.setCurrentText("luna")
+        choose_confirmation(ui, c.CompactionConfirmation.EACH)
+        ui.automatic_compaction.setChecked(True)
+        until(qt, lambda: ui._job is None)
     ui.compaction_level.setCurrentText("Light")
-    ui.output_preset.setCurrentText("8192")
+    ui.output_preset.setCurrentIndex(3)
     ui.question.setPlainText("Keep the pending scientific question")
+    assert ui.inputs().max_output_tokens == 8192 and ui.inputs().budget_policy.output_mode == "manual"
     monkeypatch.setattr(continuity, "budget_status", lambda p: continuity.ContextStatus("near limit", "near limit", True))
 
     class Provider(FakeProvider):
@@ -131,6 +145,13 @@ def test_short_light_1015_candidate_leaves_conversation_unchanged(qt, tmp_path, 
     try:
         (ui.chat_send if automatic else ui.compact_now)()
         until(qt, lambda: ui._job is None, timeout=8)
+        if not automatic:
+            assert not calls and ui._continuity_automatic
+            dialog = ui.continuity_consent_dialog
+            assert dialog is not None and dialog.windowTitle() == "Authorize this compaction"
+            dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+            until(qt, lambda: ui._job is None, timeout=8)
+            assert calls[0]["model"] == "gpt-6-luna"
         assert len(calls) == (2 if automatic else 1)
         assert "about 754 characters" in calls[0]["system"]
         assert ui._continuity_summary is None and ui.context_recovery_controls.isHidden()
@@ -143,6 +164,46 @@ def test_short_light_1015_candidate_leaves_conversation_unchanged(qt, tmp_path, 
         else:
             assert ui._continuity_state == "unchanged"
             assert ui.question.toPlainText() == "Keep the pending scientific question"
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize("framed_characters", [1006, 1230])
+def test_automatic_no_op_leaves_pressure_visible_and_never_retries(qt, tmp_path, monkeypatch, framed_characters):
+    from core.llm.assistance import AssistanceError
+
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    original = ui.conversation = short_dialogue(ui.conversation, framed_characters=framed_characters)
+    ui.compaction_level.setCurrentText("Light")
+    ui.question.setPlainText("A pending question under context pressure")
+    prepare = adapter.prepare
+
+    def prepare_under_pressure(inputs, **kwargs):
+        if inputs.continuity is not None:
+            raise AssistanceError("complete_prompt_exceeds_input_budget;fixture=pending_question")
+        prepared = prepare(inputs, **kwargs)
+        selection = replace(prepared.shared.conversation_selection, omitted_pairs=1)
+        return replace(prepared, shared=replace(prepared.shared, conversation_selection=selection))
+
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            assert "conversation_continuity" in kwargs["system"]
+            return LLMResponse(summary_1015(), kwargs["model"], {})
+
+    monkeypatch.setattr(adapter, "prepare", prepare_under_pressure)
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        for _ in range(2):
+            ui.chat_send()
+            until(qt, lambda: ui._job is None, timeout=8)
+            assert len(calls) == 1 and ui._continuity_summary is None and ui.conversation == original
+            assert ui.question.toPlainText() == "A pending question under context pressure"
+            assert "still needs more context space" in ui.notice.text()
+            assert ui.context_recovery_primary.defaultAction() is ui.context_recovery_actions["settings"]
+            assert_terminal_controls(ui)
+        expected = "continuity_summary_not_beneficial" if framed_characters == 1006 else "continuity_summary_does_not_admit_request"
+        assert expected in str(ui._audit_records)
     finally:
         panel.close()
 

@@ -135,7 +135,7 @@ class ConversationalContinuity:
         for control in (self.context_status_button, self.context_usage):
             control.setAccessibleDescription(details)
         pending = self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None
-        self.compact_now_button.setEnabled(not pending)
+        self.compact_now_button.setEnabled(not pending and self._active_inputs is None)
         self.automatic_compaction.setEnabled(not pending or self._continuity_automatic)
         recorded = self._continuity_consent.has_grant
         self.revoke_compaction_grant.setEnabled(recorded)
@@ -227,7 +227,8 @@ class ConversationalContinuity:
         self._prepare_continuity(permission_only=True)
 
     def compact_now(self, checked=False):
-        if self._job is not None or self._active_inputs is not None:
+        if (self._job is not None or self._active_inputs is not None
+                or getattr(self, "continuity_consent_dialog", None) is not None):
             return
         from core.llm.state import eligible_completed_pairs
         previous = self._continuity_summary
@@ -278,8 +279,7 @@ class ConversationalContinuity:
                 self.continuity_unchanged(prepared, resume=resume, baseline=baseline)
                 return
             if current != confirmation or (prepared is not None and prepared.compaction_policy_revisions != revisions):
-                self._automatic_send = False
-                self.cancel_continuity(force=True)
+                self.continuity_failed(self.continuity_failure_message("compaction_approval_expired"))
                 self.status.setText("Compaction configuration changed. Prepare again for fresh approval.")
                 return
             session_grant = preference is CompactionConfirmation.SESSION
@@ -361,20 +361,26 @@ class ConversationalContinuity:
         buttons.rejected.connect(dialog.reject)
         session = self.conversation.conversation_id
         owner = self._continuity_consent
+        diagnostic = "compaction_authorization_declined"
         def finished(result):
             if self.continuity_consent_dialog is not dialog:
                 return
             self.continuity_consent_dialog = None
             self.show_activity("")
             if result != QDialog.DialogCode.Accepted:
-                self._automatic_send = False
-                self.cancel_continuity(force=True)
-                self.status.setText("Remote compaction permission declined. Your question is preserved.")
+                self._continuity_operation_id = prepared.preview.request.request_id
+                self.continuity_failed(self.continuity_failure_message(diagnostic))
+                self.status.setText("Remote compaction permission declined. Your question is preserved."
+                    if diagnostic == "compaction_authorization_declined" else
+                    "Compaction configuration changed. Prepare again for fresh approval.")
             self.update_secondary_actions()
+            self.update_memory_presentation()
         def accept():
+            nonlocal diagnostic
             if self.continuity_consent_dialog is not dialog:
                 return
             if self._continuity_consent is not owner or self.conversation.conversation_id != session or self._job is not None:
+                diagnostic = "compaction_approval_expired"
                 dialog.reject()
                 return
             try:
@@ -385,10 +391,11 @@ class ConversationalContinuity:
                 elif not session_grant and current is CompactionConfirmation.EACH:
                     service.ensure_compaction_policy_current(prepared)
             except (ValueError, RuntimeError):
+                diagnostic = "compaction_approval_expired"
                 dialog.reject()
-                self.status.setText("Compaction configuration changed or is unavailable. Prepare again for fresh approval.")
                 return
             if (current is CompactionConfirmation.SESSION) != session_grant:
+                diagnostic = "compaction_approval_expired"
                 dialog.reject()
                 self.project_compaction_confirmation(current)
                 self.refresh_continuity_controls()
@@ -408,6 +415,7 @@ class ConversationalContinuity:
         self.show_activity("Waiting for remote compaction approval…")
         self.status.setText("This compaction requires remote approval before provider dispatch.")
         self.update_secondary_actions()
+        self.update_memory_presentation()
         dialog.resize(540, 320)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setFocus()
         dialog.open()
@@ -462,7 +470,6 @@ class ConversationalContinuity:
             except ValueError as exc:
                 return outcome, None, str(exc)
         def delivered(value):
-            self._continuity_operation_id = None
             outcome, record, diagnostic = value
             from ..services.llm_assist_service import format_assistance_outcome
             self.add_card("Conversation compaction generation", (
@@ -480,8 +487,8 @@ class ConversationalContinuity:
             if record is None:
                 self.add_card("Compaction summary rejected", (("Admission diagnostic", diagnostic),))
                 self.continuity_failed(self.continuity_failure_message(diagnostic))
-                self.show_context_recovery(diagnostic)
                 return
+            self._continuity_operation_id = None
             if isinstance(record, continuity.Unchanged):
                 self.continuity_unchanged(record, resume=resume, baseline=baseline,
                     request_id=prepared.preview.request.request_id)
@@ -494,7 +501,8 @@ class ConversationalContinuity:
             self._continuity_budget = None
             self.context_recovery_controls.hide()
             self.notice.hide()
-            self.add_card("Conversation compaction completed", (("Historical text reduction", historical_text_reduction(old, new)),
+            self.add_card("Conversation compaction completed", (("Outcome", "COMPACTED"),
+                ("Historical text reduction", historical_text_reduction(old, new)),
                 ("Operation / lifecycle", prepared.preview.request.request_id + "; result accepted/applied"),
                 ("Fidelity / omissions", f"{record.fidelity}; known lexical omissions: {len(record.known_omissions)}; semantic omissions not exhaustively known"),
                 ("Measured text sizes", f"UTF-8 bytes {old:,} → {new:,}. RDX-2 assesses model context separately."),
@@ -552,6 +560,7 @@ class ConversationalContinuity:
                     and self._continuity_operation_id == request_id):
                 self.show_activity("Compacting earlier conversation…")
                 self.status.setText("Compaction in progress. Cancel remains available.")
+                self.update_memory_presentation()
             self.add_card(title, sections)
         else:
             snapshot = self._sessions.get(conversation_id)
@@ -572,7 +581,11 @@ class ConversationalContinuity:
         return next((outcome for old, outcome in reversed(self._continuity_failed) if old == key), None)
 
     def remember_continuity_outcome(self, outcome):
-        key = self.continuity_request_key()
+        try:
+            key = self.continuity_request_key()
+        except (ValueError, RuntimeError):
+            # A bad current profile or draft cannot prevent terminal delivery.
+            return
         self._continuity_failed = (*tuple(row for row in self._continuity_failed if row[0] != key)[-7:], (key, outcome))
 
     def continuity_unchanged(self, result, *, resume=False, baseline=None, request_id=None):
@@ -580,6 +593,7 @@ class ConversationalContinuity:
         self._last_continuity_diagnostic = result.diagnostic
         self._continuity_state = "unchanged"
         self._automatic_send = False
+        self._continuity_resume = False
         self.context_recovery_controls.hide()
         self.notice.hide()
         message = ("There is not enough older conversation to compact usefully yet. "
@@ -621,7 +635,12 @@ class ConversationalContinuity:
     def continuity_failed(self, message, *, remember=True):
         if remember:
             self.remember_continuity_outcome(message)
+            self.add_card("Conversation compaction failed", (("Outcome", "FAILED"),
+                ("Operation", self._continuity_operation_id or "Local preparation"),
+                ("Diagnostic", self._last_continuity_diagnostic)))
+        self._continuity_operation_id = None
         self._automatic_send = False
+        self._continuity_resume = False
         self._continuity_state = "error"
         self._continuity_budget = None
         self.refresh_continuity_controls()
@@ -641,8 +660,8 @@ class ConversationalContinuity:
         if not force and dialog is None and self._continuity_state != "compacting":
             return
         request_id = self._continuity_operation_id
-        if request_id is not None:
-            self.add_card("Conversation compaction cancelled", (("Operation", request_id),
+        if request_id is not None or self._continuity_state == "compacting":
+            self.add_card("Conversation compaction cancelled", (("Operation", request_id or "Local preparation or approval"),
                 ("Lifecycle", "Cancelled/invalidated; result not accepted/applied. "
                  "Provider dispatch is evidenced only by a separate dispatch receipt.")))
             self._continuity_operation_id = None

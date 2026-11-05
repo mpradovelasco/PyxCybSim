@@ -283,6 +283,7 @@ class AssistedContextRecovery:
         def finished():
             if self.reduced_compaction_dialog is dialog:
                 self.reduced_compaction_dialog = None
+                self.update_secondary_actions()
         dialog.finished.connect(finished)
         cancel.clicked.connect(dialog.reject)
         preserve.clicked.connect(lambda: (dialog.reject(), self.show_document_strategies()))
@@ -292,3 +293,4 @@ class AssistedContextRecovery:
         available = self.screen().availableGeometry()
         dialog.resize(min(620, available.width() - 40), min(700, available.height() - 80))
         dialog.open()
+        self.update_secondary_actions()

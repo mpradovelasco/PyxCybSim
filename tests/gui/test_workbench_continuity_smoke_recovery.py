@@ -15,6 +15,101 @@ from tests.test_llm_history import adaptive_exchange
 pytestmark = pytest.mark.sandbox
 
 
+def assert_terminal_controls(ui):
+    assert ui._job is None and not ui.property("execution_active")
+    assert not ui.activity.text() and "Local/listing operation active" not in ui.request_context_summary.text()
+    assert ui._job_kind == "" and ui._lifetime["job"] is None
+    assert not ui._automatic_send and not ui.cancel_button.isEnabled()
+    assert ui.compact_now_button.isEnabled() and ui.normal_send_button.isEnabled()
+    assert ui.prepare_button.isEnabled() and ui.session_selector.isEnabled()
+
+
+@pytest.mark.parametrize("ending", ["invalid", "provider", "accepted", "refused"])
+def test_manual_compaction_terminal_controls(qt, tmp_path, ending):
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=ending == "refused")
+    original = ui.conversation
+    ui.question.setPlainText("A draft for the next ordinary question")
+
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            if ending == "provider":
+                raise ConnectionError("Synthetic provider failure")
+            return LLMResponse("Missing summary sections" if ending == "invalid" else summary_text(),
+                               kwargs["model"], {})
+
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        ui.compact_now()
+        until(qt, lambda: ui._job is None, timeout=8)
+        if ending == "refused":
+            dialog = ui.continuity_consent_dialog
+            assert dialog is not None and not ui.normal_send_button.isEnabled() and ui.cancel_button.isEnabled()
+            dialog.reject()
+            assert not calls
+        else:
+            assert len(calls) == 1
+        assert_terminal_controls(ui)
+        assert ui.conversation == original and ui.question.toPlainText() == "A draft for the next ordinary question"
+        assert (ui._continuity_summary is not None) == (ending == "accepted")
+        assert ("COMPACTED" if ending == "accepted" else "FAILED") in str(ui._audit_records)
+        if ending != "refused":
+            adapter.service._route_factory = lambda route: FakeProvider(route, calls)
+            ui.chat_send()
+            until(qt, lambda: ui._job is None)
+            assert ui.conversation.turns[-2].text == "A draft for the next ordinary question"
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize("phase", ["prepare", "generate"])
+def test_cancelled_compaction_cannot_release_new_job(qt, tmp_path, monkeypatch, phase):
+    from threading import Event
+
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    original = ui.conversation
+    entered, release, returned, next_release = Event(), Event(), Event(), Event()
+    prepare, execute = adapter.service.prepare_continuity, adapter.service.execute_continuity
+
+    def block(operation):
+        def wrapped(*args, **kwargs):
+            entered.set()
+            assert release.wait(8)
+            try:
+                return operation(*args, **kwargs)
+            finally:
+                returned.set()
+        return wrapped
+
+    if phase == "prepare":
+        monkeypatch.setattr(adapter.service, "prepare_continuity", block(prepare))
+    else:
+        monkeypatch.setattr(adapter.service, "execute_continuity", block(execute))
+    ui.question.setPlainText("Preserve this draft across cancellation")
+    try:
+        ui.compact_now()
+        until(qt, entered.is_set)
+        assert ui.cancel_button.isEnabled()
+        ui.cancel_button.click()
+        assert_terminal_controls(ui)
+        assert ui.conversation == original and ui._continuity_summary is None
+        assert ui.question.toPlainText() == "Preserve this draft across cancellation"
+        ui.run_local(lambda token: next_release.wait(8), lambda _: None)
+        new_job = ui._job
+        assert new_job is not None
+        release.set()
+        until(qt, returned.is_set)
+        assert ui._job is new_job and not new_job.token.cancelled
+        assert ui.conversation == original and ui._continuity_summary is None and not calls
+        next_release.set()
+        until(qt, lambda: ui._job is None)
+        assert_terminal_controls(ui)
+    finally:
+        release.set()
+        next_release.set()
+        panel.close()
+
+
 @pytest.mark.parametrize("automatic", [False, True])
 def test_short_light_1015_candidate_leaves_conversation_unchanged(qt, tmp_path, monkeypatch, automatic):
     from core.llm import continuity
@@ -40,7 +135,7 @@ def test_short_light_1015_candidate_leaves_conversation_unchanged(qt, tmp_path, 
         assert "about 754 characters" in calls[0]["system"]
         assert ui._continuity_summary is None and ui.context_recovery_controls.isHidden()
         assert ui.conversation.turns[:6] == original.turns
-        assert not ui._automatic_send
+        assert_terminal_controls(ui)
         assert "continuity_summary_not_beneficial" in str(ui._audit_records)
         if automatic:
             assert ui.conversation.turns[-2].text == "Keep the pending scientific question"

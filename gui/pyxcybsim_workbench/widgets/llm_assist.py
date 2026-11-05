@@ -1942,6 +1942,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def update_secondary_actions(self):
             busy = self.secondary_busy()
+            request_busy = self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None
+            self.prepare_button.setEnabled(not request_busy)
+            self.normal_send_button.setEnabled(not request_busy)
+            self.cancel_button.setEnabled(busy or getattr(self, "reduced_compaction_dialog", None) is not None)
             self.refresh_continuity_controls()
             self.session_selector.setEnabled(not busy)
             self.close_session_button.setEnabled(not busy)
@@ -2713,17 +2717,26 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.egress.setChecked(True)
             self.send()
 
-        def shutdown(self):
+        def release_job(self, job):
+            """Detach only the worker whose result was consumed or cancelled."""
+            if self._job is not job:
+                return
             if hasattr(self, "timer"):
                 self.timer.stop()
             if hasattr(self, "activity_timer"):
                 self.activity_timer.stop()
                 self.show_activity("")
-            if self._job is not None:
-                self._job.cancel()
             self._job = self._lifetime["job"] = None
+            self._job_kind = ""
+            self._job_conversation = None
             self._delivery = None
             self.setProperty("execution_active", False)
+
+        def shutdown(self):
+            job = self._job
+            self.release_job(job)
+            if job is not None:
+                job.cancel()
 
         def closeEvent(self, event):  # noqa: N802
             self.shutdown()
@@ -2849,6 +2862,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 short, detail = context_overview(self, view)
                 self.context_summary_button.set_view(view, summary=short, details=detail)
                 self.request_context_summary.setText(detail)
+                self.context_summary.setText(detail)
             if self.memory_dialog is not None and self.memory_dialog.isVisible():
                 self.memory_dialog.inventory.set_rows(view.items)
 
@@ -3147,15 +3161,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.status.setText("Generation route unavailable; capacity was not changed.")
 
         def start_job(self, kind, operation, delivery=None, *, activity=None):
-            self.shutdown()
+            if self._job is not None:
+                raise RuntimeError("Assistant operation already active")
             self._job_kind = kind
             self._job_conversation = (self.conversation.conversation_id, self.conversation.project)
             self._delivery = delivery
             self._job = self._lifetime["job"] = LlmExecutionWorker(operation)
             self.setProperty("execution_active", True)
             self.send_button.setEnabled(False)
-            self.normal_send_button.setEnabled(False)
-            self.prepare_button.setEnabled(False)
             self._job.start()
             self.timer.start()
             stage = activity or {
@@ -3310,23 +3323,36 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.status.setText("Workbench selection changed. Explicitly select context and prepare again.")
 
         def poll(self):
+            job = self._job
+            kind = self._job_kind
             try:
                 self.poll_result()
             except Exception:
-                # Never leave a consumed worker result silently stuck at "executing".
-                self.invalidate()
-                self.status.setText("Delivery failed. Recover the answer or diagnostic in Audit.")
-                self.show_error("delivery_failed")
+                # A delivery callback can start the next operation.
+                if self._job is not None and self._job is not job:
+                    self.add_card("Earlier delivery failed", (("Diagnostic", "delivery_failed"),))
+                elif kind.startswith("continuity_"):
+                    if self._job is job and job is not None:
+                        self.release_job(job)
+                        job.cancel()
+                    self.continuity_failed(self.continuity_failure_message("continuity_delivery_failed"))
+                else:
+                    self.invalidate()
+                    self.status.setText("Delivery failed. Recover the answer or diagnostic in Audit.")
+                    self.show_error("delivery_failed")
             finally:
                 if self._saving_refresh_pending and not self.secondary_busy():
                     self.refresh_privacy_display()
                 self.update_secondary_actions()
+                if job is not self._job:
+                    self.update_memory_presentation()
 
         def poll_result(self):
             self.check_selection()
-            if self._job is None:
+            job = self._job
+            if job is None:
                 return
-            message = self._job.poll()
+            message = job.poll()
             if message is None:
                 return
             if self._job_conversation != (self.conversation.conversation_id, self.conversation.project):
@@ -3335,15 +3361,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 return
             kind = self._job_kind
             delivery = self._delivery
-            self.shutdown()
-            self.prepare_button.setEnabled(True)
-            self.normal_send_button.setEnabled(True)
+            self.release_job(job)
             ok, value = message
             if not ok:
                 if kind.startswith("continuity_"):
-                    self.add_card("Compaction failed", (("Diagnostic", value),))
                     self.continuity_failed(self.continuity_failure_message(value))
-                    self.show_context_recovery(value)
                     return
                 if kind == "prepare" and self.recover_continuity_preparation(value):
                     return

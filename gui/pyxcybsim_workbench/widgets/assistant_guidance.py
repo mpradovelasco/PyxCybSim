@@ -196,7 +196,10 @@ def context_overview(ui, view):
             if item.role in {"explicit_attachment", "selected_source"}
             or item.handle in {"selected_artifact", "workflow_source"}})
     state = ("Authorized operation active; dispatch outcome pending" if ui._job and ui._job_kind == "execute" else
-        "Preparing" if ui._job and ui._job_kind == "prepare" else "Local/listing operation active" if ui._job else
+        "Preparing" if ui._job and ui._job_kind == "prepare" else
+        ui.activity.text().rstrip("…") if ui._job and ui._job_kind.startswith("continuity_") else
+        "Local/listing operation active" if ui._job else
+        "Waiting for compaction approval" if getattr(ui, "continuity_consent_dialog", None) is not None else
         "Preview ready; not sent" if ui.prepared else "No Preview prepared")
     summaries = ("1 summary · " if accumulated is not None else "")
     summaries += (f"{len(ui._compaction_selection)} legacy compactions · " if ui._compaction_selection else "")

@@ -311,6 +311,7 @@ class AssistedContextRecovery:
             if self.reduced_compaction_dialog is dialog:
                 self.reduced_compaction_dialog = None
                 self.update_secondary_actions()
+                self.update_memory_presentation()
         dialog.finished.connect(finished)
         cancel.clicked.connect(dialog.reject)
         preserve.clicked.connect(lambda: (dialog.reject(), self.show_document_strategies()))

@@ -262,6 +262,8 @@ class ConversationalContinuity:
         # A separate output reservation, within the same configured resource ceilings.
         ceiling = min(4096, continuity.LEVELS[level].target_characters)
         effort = None if self.effort.currentIndex() == 0 else self.effort.currentText()
+        selected_turns = frozenset(item.turn_id for item in self._history_selection
+            if resume and item.conversation.conversation_id == source.conversation_id)
         def operation(token):
             confirmation = read_compaction_policy(adapter.service.state, owners)
             if permission_only:
@@ -273,7 +275,7 @@ class ConversationalContinuity:
             else:
                 return continuity.prepare_fitting(adapter.service, source, previous, level=level,
                     target=max(1, len(previous.text) * 3 // 4) if recompress and previous is not None else None,
-                    profile_id=profile, model_id=model, budget_policy=policy,
+                    stop_before_turns=selected_turns, profile_id=profile, model_id=model, budget_policy=policy,
                     max_output_tokens=ceiling, reasoning_effort=effort), confirmation
             return adapter.service.prepare_continuity(value, profile_id=profile, model_id=model,
                 budget_policy=policy, max_output_tokens=ceiling, reasoning_effort=effort), confirmation
@@ -555,10 +557,11 @@ class ConversationalContinuity:
             old, new = baseline.preview.budget_assessment, candidate.preview.budget_assessment
             if new.effective_output_tokens < old.effective_output_tokens:
                 return continuity.Unchanged("continuity_summary_does_not_admit_request;binding=output_allowance")
-            # A fully admitted question offers a like-for-like RDX comparison.
+            # More context may fit after compaction. With the same omission
+            # count, the pending request must not become more expensive.
             # The reservation may grow under Automatic response length.
             output_digits = len(str(new.effective_output_tokens)) - len(str(old.effective_output_tokens))
-            if before is not None and before.omitted_pairs == 0 and (
+            if before is not None and selection.omitted_pairs == before.omitted_pairs and (
                     new.input_characters > old.input_characters
                     or new.input_utf8_bytes > old.input_utf8_bytes
                     or new.serialized_request_bytes - output_digits > old.serialized_request_bytes

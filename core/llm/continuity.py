@@ -317,11 +317,12 @@ def _exchange(user, answer):
 
 
 def plan(conversation, previous=None, *, level="Normal", input_limit=MAX_TEXT, target=None,
-         fidelity="strict", pins=()):
+         fidelity="strict", pins=(), stop_before_turns=frozenset()):
     """Oldest uncovered whole pairs, leaving the actual two most recent pairs.
 
-    A bounded chunk can be followed by another generation. Never slice a turn,
-    nest serialized provenance, or silently discard part of the prior summary.
+    A bounded chunk can be followed by another generation. Stop the new prefix
+    before any pair protected by the pending request's explicit History selection.
+    Never slice a turn or silently discard part of the prior summary.
     """
     setting = LEVELS[level]
     if previous is not None:
@@ -332,23 +333,24 @@ def plan(conversation, previous=None, *, level="Normal", input_limit=MAX_TEXT, t
     pin_text = _pin_text(pins)
     text = "" if previous is None else "PREVIOUS UNVERIFIED SUMMARY\n" + previous.text + "\n\n"
     added = []
-    limited = False
+    empty_diagnostic = "continuity_no_eligible_old_exchanges"
     pairs = eligible_completed_pairs(conversation.turns)
     for ordinal, user, answer in pairs[:-2]:
         if user.turn_id in covered:
             continue
+        if user.turn_id in stop_before_turns or answer.turn_id in stop_before_turns:
+            empty_diagnostic = "continuity_no_eligible_old_exchanges;binding=explicit_history"
+            break
         exchange = _exchange(user, answer)
         if len(text) + len(exchange) + len(pin_text) > input_limit:
-            limited = True
+            empty_diagnostic = "continuity_originals_exceed_budget"
             break
         text += exchange
         added.extend((_coverage(user, ordinal), _coverage(answer, ordinal + 1)))
     # Recompression alone is explicit. Actual reduction is tested after generation.
     limit = min(setting.target_characters, target or setting.target_characters)
     if not added and (previous is None or target is None):
-        if limited:
-            raise CompactionError("continuity_originals_exceed_budget")
-        raise CompactionError("continuity_no_eligible_old_exchanges")
+        raise CompactionError(empty_diagnostic)
     if len(text) + len(pin_text) > input_limit:
         raise CompactionError("continuity_originals_exceed_budget")
     retained = 0 if previous is None else len(previous.text)
@@ -399,7 +401,7 @@ def persona(value):
 
 
 def prepare_fitting(service, conversation, previous=None, *, level="Normal", target=None,
-                    fidelity="strict", pins=(), **options):
+                    fidelity="strict", pins=(), stop_before_turns=frozenset(), **options):
     """Admit whole-pair candidates through RDX, before any provider operation.
 
     At most 16 local preparations halve the old prefix, then the output
@@ -413,9 +415,10 @@ def prepare_fitting(service, conversation, previous=None, *, level="Normal", tar
     last = None
     for _ in range(16):
         try:
-            value = plan(conversation, previous, level=level, input_limit=limit, target=target, fidelity=fidelity, pins=pins)
+            value = plan(conversation, previous, level=level, input_limit=limit, target=target,
+                fidelity=fidelity, pins=pins, stop_before_turns=stop_before_turns)
         except CompactionError as exc:
-            if str(exc) == "continuity_no_eligible_old_exchanges":
+            if str(exc).partition(";")[0] == "continuity_no_eligible_old_exchanges":
                 return Unchanged(str(exc))
             raise
         # The explicit reduced-fidelity proposal retains its existing hard

@@ -2,20 +2,23 @@
 import json
 import time
 import tracemalloc
+from dataclasses import replace
 
 import pytest
 
 from core.llm import contracts as c
+from core.llm.continuity import MAX_SUMMARY_CHARACTERS, budget_status
 from core.llm.providers.base import LLMResponse, effective_capabilities
 from core.llm.rag import EmbeddingRecipe, EvidenceError
 from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
 from tests.gui.test_assistant_context_recovery import loss_case, open_loss
-from tests.gui.test_workbench_context_continuity import panel_case
+from tests.gui.test_workbench_context_continuity import choose_confirmation, panel_case
+from tests.gui.test_workbench_continuity_smoke_recovery import assert_terminal_controls
 from tests.gui.test_workbench_document_context import document_policy
 from tests.gui.test_workbench_llm_attachment_recovery import no_network as no_network
-from tests.gui.test_workbench_llm_execution import FakeProvider, setup, until
+from tests.gui.test_workbench_llm_execution import FakeProvider, setup, until, widget
 from tests.gui.test_workbench_sources_ux1 import qt as qt
-from tests.test_llm_context_continuity import summary_text
+from tests.test_llm_context_continuity import fixture, summary_text
 from tests.test_llm_history import adaptive_exchange
 from tests.test_llm_reduced_continuity import PIN
 
@@ -110,6 +113,142 @@ def test_real_budget_pressure_auto_compacts_history_only_once_then_continues(qt,
         assert "MANDATORY_DOCUMENT_MARKER" not in calls[1]["user"]
         assert "MANDATORY_DOCUMENT_MARKER" in calls[2]["user"]
         assert "EXPLICIT_SOURCE_MARKER" not in calls[1]["user"] and "EXPLICIT_SOURCE_MARKER" in calls[2]["user"]
+    finally:
+        panel.close()
+
+
+def test_equal_omissions_reject_more_expensive_pending_context(qt, tmp_path, monkeypatch):
+    adapter, calls, source = fixture(tmp_path, count=4)
+    turns = list(source.turns)
+    turns[0] = replace(turns[0], text="User reports 5 mg. synthetic.modelspec. " + " Background discussion." * 290)
+    turns[2] = replace(turns[2], text="Keep the repeat trial requirement. " + " More background." * 300)
+    source = replace(source, turns=tuple(turns))
+    panel = widget(adapter)
+    ui = panel.execution
+    ui.conversation = source
+    ui.refresh_session_selector()
+    ui.output_preset.setCurrentIndex(3)
+    draft = "Carry over the most recent experimental assumptions"
+    ui.question.setPlainText(draft)
+
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            assert "Maintain conversational continuity" in kwargs["system"]
+            summary = summary_text()
+            text = (summary + " Background discussion." * 300)[:MAX_SUMMARY_CHARACTERS]
+            return LLMResponse(text, kwargs["model"], {})
+
+    adapter.service._route_factory = lambda route: Provider(route, calls)
+    try:
+        adapter = ui.backend()
+        without_oldest = adapter.prepare(replace(ui.inputs(), conversation=replace(source, turns=source.turns[2:])))
+        assessment = without_oldest.preview.budget_assessment
+        declare(ui, adapter, assessment.routes[0].estimated_input_units + assessment.effective_output_tokens + 1100)
+        baseline = adapter.prepare(ui.inputs())
+        prepare = adapter.prepare
+        candidates = []
+
+        def observe(inputs, **kwargs):
+            prepared = prepare(inputs, **kwargs)
+            if inputs.continuity is not None:
+                candidates.append(prepared)
+            return prepared
+
+        monkeypatch.setattr(adapter, "prepare", observe)
+        for _ in range(2):
+            ui.chat_send()
+            until(qt, lambda: ui._job is None, timeout=8)
+            assert len(calls) == len(candidates) == 1
+            assert ui._continuity_summary is None and ui.conversation == source and ui.question.toPlainText() == draft
+            assert "still needs more context space" in ui.notice.text()
+            assert_terminal_controls(ui)
+        before, after = baseline.shared.conversation_selection, candidates[0].shared.conversation_selection
+        assert before.omitted_pairs == after.omitted_pairs == 1
+        assert len(before.included_turns) == 6 and len(after.included_turns) == 4
+        old, new = baseline.preview.budget_assessment, candidates[0].preview.budget_assessment
+        assert new.input_characters > old.input_characters
+        assert new.routes[0].estimated_input_units > old.routes[0].estimated_input_units
+        assert new.serialized_request_bytes > old.serialized_request_bytes
+        assert (candidates[0].preview.message_projections[0].wire_bytes
+                > baseline.preview.message_projections[0].wire_bytes)
+        assert new.effective_output_tokens == old.effective_output_tokens == 8192
+        assert "continuity_summary_does_not_admit_request;binding=pending_input" in str(ui._audit_records)
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize(("selected_pair", "fits"), [(0, True), (1, True), (0, False)],
+    ids=["oldest-fits", "prefix-fits", "oldest-under-pressure"])
+def test_automatic_compaction_respects_explicit_history_before_remote_send(qt, tmp_path, selected_pair, fits):
+    from PySide6.QtWidgets import QDialogButtonBox, QPushButton
+
+    adapter, calls, source = fixture(tmp_path, count=3 + selected_pair, remote=True)
+    turns = list(source.turns)
+    selected_ordinal = 2 * selected_pair
+    marker = "Explicit History selection with café μ. "
+    selected = replace(turns[selected_ordinal], text=marker + turns[selected_ordinal].text)
+    turns[selected_ordinal] = selected
+    source = replace(source, turns=tuple(turns))
+    panel = widget(adapter)
+    ui = panel.execution
+    ui.conversation = source
+    ui.refresh_session_selector()
+    ui.output_preset.setCurrentIndex(3)
+    draft = "Review the exact selected historical exchange"
+    ui.question.setPlainText(draft)
+    scientific_provider(adapter, calls)
+    try:
+        choose_confirmation(ui, c.CompactionConfirmation.EACH)
+        ui.automatic_compaction.setChecked(True)
+        until(qt, lambda: ui._job is None)
+        ui.show_history_selection(source)
+        dialog = ui.history_selection_dialog
+        dialog.turns.setCurrentRow(selected_ordinal)
+        next(button for button in dialog.findChildren(QPushButton) if button.text() == "Add whole message").click()
+        dialog.accept()
+        history = ui.inputs().history
+        assert len(history) == 1
+        initial = ui.backend().prepare(ui.inputs())
+        assessment = initial.preview.budget_assessment
+        needed = assessment.routes[0].estimated_input_units + assessment.effective_output_tokens
+        declare(ui, adapter, needed + 500 if fits else needed - 500)
+        baseline = ui.backend().prepare(ui.inputs())
+        assert baseline.shared.conversation_selection.explicit_pairs == 1
+        assert (baseline.shared.conversation_selection.omitted_pairs == 0) is fits
+        assert budget_status(baseline).needs_compaction
+
+        ui.chat_send()
+        until(qt, lambda: ui._job is None, timeout=8)
+        assert not calls
+        if not fits:
+            ui.chat_send()
+            until(qt, lambda: ui._job is None, timeout=8)
+            assert not calls and ui._consent_prepared is None
+            assert getattr(ui, "continuity_consent_dialog", None) is None
+            assert ui.inputs().history == history and ui.conversation == source and ui.question.toPlainText() == draft
+            assert "still needs more context space" in ui.notice.text()
+            assert_terminal_controls(ui)
+            return
+        if selected_pair:
+            compact = ui.continuity_consent_dialog
+            assert compact is not None and ui._consent_prepared is None
+            compact.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+            until(qt, lambda: ui._job is None, timeout=8)
+            assert len(calls) == 1 and marker not in calls[0]["user"]
+            assert tuple(ref.turn_id for ref in ui._continuity_summary.coverage) == tuple(
+                turn.turn_id for turn in source.turns[:2])
+        else:
+            assert ui._continuity_summary is None
+            assert "continuity_no_eligible_old_exchanges;binding=explicit_history" in str(ui._audit_records)
+        assert getattr(ui, "continuity_consent_dialog", None) is None and ui._consent_prepared is not None
+        ui.consent_accept.click()
+        until(qt, lambda: ui._job is None, timeout=8)
+        assert len(calls) == selected_pair + 1
+        context = json.loads(calls[-1]["user"])["context"]
+        assert sum(entry["text"] == selected.text for entry in context) == 1
+        assert ui.conversation.turns[:-2] == source.turns and ui.conversation.turns[-2].text == draft
+        assert_terminal_controls(ui)
     finally:
         panel.close()
 

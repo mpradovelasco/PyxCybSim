@@ -6,6 +6,7 @@ import pytest
 
 from core.llm.providers.base import LLMResponse
 from tests.gui.test_workbench_context_continuity import panel_case
+from tests.gui.test_workbench_continuity_smoke_recovery import assert_terminal_controls
 from tests.gui.test_workbench_llm_attachment_recovery import no_network as no_network
 from tests.gui.test_workbench_llm_execution import FakeProvider, until
 from tests.gui.test_workbench_sources_ux1 import qt as qt
@@ -141,6 +142,46 @@ def test_pin_preparation_is_local_and_protected(qt, tmp_path):
         assert "protected" in ui.notice.text().lower()
         assert ui.context_recovery_actions["loss"] not in recovery_actions(ui)
     finally:
+        panel.close()
+
+
+def test_cancel_protected_quotes_refreshes_context(qt, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QPushButton
+
+    panel, ui, adapter, calls = loss_case(qt, tmp_path)
+    entered, release, returned = threading.Event(), threading.Event(), threading.Event()
+    original, draft = ui.conversation, ui.question.toPlainText()
+    prepare = adapter.service.prepare_continuity
+
+    def pause(*args, **kwargs):
+        entered.set()
+        try:
+            assert release.wait(8)
+            return prepare(*args, **kwargs)
+        finally:
+            returned.set()
+
+    try:
+        dialog = open_loss(qt, ui)
+        monkeypatch.setattr(adapter.service, "prepare_continuity", pause)
+        dialog.pins.setPlainText(PIN)
+        dialog.prepare_pins.click()
+        until(qt, entered.is_set)
+        worker = ui._job
+        assert worker is not None and ui._job_kind == "continuity_loss_pins"
+        assert ui.request_context_summary.text().startswith("Preparing protected quotations locally")
+        next(button for button in dialog.findChildren(QPushButton)
+             if button.text() == "Cancel and keep the question").click()
+        assert ui.reduced_compaction_dialog is None and worker.token.cancelled
+        assert ui.request_context_summary.text().startswith("No Preview prepared")
+        assert_terminal_controls(ui)
+        release.set()
+        until(qt, returned.is_set)
+        assert ui.reduced_compaction_dialog is None and ui._continuity_summary is None
+        assert ui.conversation == original and ui.question.toPlainText() == draft and not calls
+        assert_terminal_controls(ui)
+    finally:
+        release.set()
         panel.close()
 
 

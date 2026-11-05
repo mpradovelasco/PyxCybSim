@@ -16723,3 +16723,31 @@ root cause or definitive resolution; successful independent Windows-native
 reproduction is separate from the original offscreen storage-test receipt.
 UX2-E, UX2-M and UX3 remain pending. No additional feature work is authorized here.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.33 — Author post-publication scientific-functional smoke (2026-11-05)
+
+**AUTHOR SCIENTIFIC-FUNCTIONAL SMOKE — PASS, WITH MINOR UX OBSERVATIONS**
+
+The author directly reported successful real Workbench use on published
+`4ad5af66e64545ffbeabf3c48bedf9ac4e925a06`, a substantially improved
+conversational context experience and no scientific-functional blocker. This
+closes the pending author smoke for the workflows exercised. Provider and model,
+exact sequence, inputs, responses, token measurements, Audit diagnostics, logs
+and quantitative performance results were **not supplied**. See the
+[author smoke record](validation/assistant_document_context_d1_d4.md#author-post-publication-scientific-functional-smoke-2026-11-05)
+for the evidence scope and follow-up criteria.
+
+| ID | Severity | Follow-up |
+|---|---|---|
+| UX2-OBS-01 | P3 | Keep automatic compaction activity visible and distinguish preparation, compaction and resumption from ordinary generation. |
+| UX2-OBS-02 | P3 | Label historical-text savings in UTF-8 bytes and explain estimated model-context occupancy separately. |
+| UX2-OBS-03 | P3 | Explain summary coverage, intact recent exchanges and independently selected context, with available fidelity and omission details. |
+
+Proposed ownership is the next suitable UX2 presentation increment, preferably
+UX2-E where compatible and subject to separate authorization. Use the existing
+activity, accounting and coverage records and preserve their contracts. UX2-M
+retains scientific and LaTeX rendering. F2, UX2-R-F and D1–D4 retain their accepted
+and published status. UX2-E, UX2-M and global L6-UX2 acceptance remain pending.
+The mixed Qt offscreen crash remains unresolved and its root cause unproven.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

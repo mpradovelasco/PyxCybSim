@@ -617,3 +617,73 @@ Explicit `git fetch origin`, expected-baseline comparison, ancestry inspection a
 all approved runtime, dependency and test bytes. Other registered worktrees retain
 their original checkout and clean status. Atomic publication, explicit post-push
 fetch and final reference identities are reported in the delivery receipt.
+
+## Author post-publication scientific-functional smoke (2026-11-05)
+
+**AUTHOR SCIENTIFIC-FUNCTIONAL SMOKE — PASS, WITH MINOR UX OBSERVATIONS**
+
+The author directly reported successful use of the Workbench LLM Assistant
+following publication of F2 and D1–D4 at
+`4ad5af66e64545ffbeabf3c48bedf9ac4e925a06`. The author found the redesigned
+conversational context experience substantially improved and reported no
+scientific-functional blocker. This verdict closes the pending author smoke
+record above for the workflows actually exercised. Broader qualification of
+providers, models, context, recovery and scientific scenarios remains outside
+the evidence from this smoke.
+
+Provider and model identity, exact test sequence, test data and documents,
+provider responses, token measurements, Audit diagnostics, execution logs and
+quantitative performance results were **not supplied**.
+
+### UX2-OBS-01 — Automatic compaction visibility
+
+**P3 — UX clarity.** The author found automatic compaction hard to see while it
+was running. Keep the activity visible and distinguish it from ordinary answer
+generation. Show sequential stages such as preparing conversation context,
+compacting earlier conversation and resuming the pending request. Report
+observed stages and accepted outcomes, with provider dispatch shown as a
+separate event from acceptance. Use stage indicators in place of fabricated
+percentages. Preserve the algorithm, cancellation, consent and pending question.
+
+### UX2-OBS-02 — Meaning of “units saved”
+
+**P3 — Metric explanation and labeling.** The author could not interpret the
+Context status label. It compares the UTF-8 byte lengths of the historical text
+processed and the resulting summary. Label the metric as historical-text
+reduction in bytes and explain it through labels, tooltips or help. Explain
+estimated model-context occupancy separately, including applicable output
+reservation, framing and safety margins. Reserve exact token claims for actual
+tokenizer measurements and preserve the current accounting and admission rules.
+
+### UX2-OBS-03 — Scope of “Conversation context summary”
+
+**P3 — Context provenance and discoverability.** The author could not easily
+tell what the accumulated summary represented. Explain the four context groups
+in the inspector:
+
+1. Eligible older completed conversation exchanges covered by the summary.
+2. Recent conversation exchanges retained as complete originals.
+3. Explicit attachments and documents handled independently.
+4. Sources, RAG and Scientific Memory handled independently of compaction.
+
+A document mention in a summary reflects the conversation about it. Establish
+document text inclusion and coverage separately. Where existing records
+support them, show the covered exchange count and boundary, compaction level,
+strict, reduced or user-edited fidelity, and relevant omissions. Explain the
+limits of semantic fidelity and document coverage. Preserve RAM-only ownership
+and access to original messages.
+
+These three items are presentation work. Proposed ownership is the next suitable
+UX2 presentation increment, preferably UX2-E where compatible and subject to
+separate authorization. The work depends on existing activity, accounting and
+coverage records. UX2-M retains scientific and LaTeX rendering. The scope
+preserves compaction acceptance, document budgets, loss consent, provider
+authorization, scientific quantity and pin protection, Audit provenance and
+History persistence.
+
+F2, UX2-R-F and D1–D4 retain their accepted and published status, including the
+completed independent review of D1–D4. UX2-E, UX2-M and global L6-UX2 acceptance
+remain pending. The mixed Qt offscreen crash remains unresolved and its root
+cause unproven.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

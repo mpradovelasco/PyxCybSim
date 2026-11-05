@@ -16782,3 +16782,33 @@ main GUI suite. The mixed Qt offscreen crash remains unresolved. See the
 for exact commands, receipts, scope and remaining limitations. The commits are local.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.35 UX2-E author technical acceptance and publication authorization (2026-11-05)
+
+**UX2-E — AUTHOR TECHNICALLY APPROVED / PUBLICATION AUTHORIZED.**
+
+The author approves the complete UX2-E campaign at
+`bc4c0850ab044f03d2c270ac3b8b3abe15f0d9b5`, following the final independent
+verdict **PASS — UX2-E AUTHORIZATION CLOSED** with **0/4** corrective cycles.
+This approval covers E1–E5 and the focal USER and PROJECT policy-revision
+corrections. Earlier findings and local validation entries remain historical
+records. See the [acceptance record and independent receipts](validation/assistant_ux2_e_consent_context.md#author-technical-acceptance-and-publication-authorization-2026-11-05).
+
+Supported StateStore writes advance the applicable USER or PROJECT revision
+on effective strict-compaction policy changes. A restored policy value cannot
+revive an older strict-compaction grant. The grant remains RAM-only, and exact
+remote authorization and reduced-fidelity consent remain separate decisions.
+Policy changes after a committed dispatch cannot recall transmitted content.
+Applicable later checks can reject the result before application.
+
+Publication is authorized as one atomic fast-forward of `main` and
+`codex/l6-ux2-e-conversation-consent-context-ux`, with the campaign branch
+created if absent. The expected published baseline is
+`4ad5af66e64545ffbeabf3c48bedf9ac4e925a06`.
+
+The 2026-11-05 author verdict **AUTHOR SCIENTIFIC-FUNCTIONAL SMOKE — PASS, WITH MINOR UX OBSERVATIONS**
+applies to the workflows exercised on that published baseline. A short author
+smoke of the new UX2-E behavior and global L6-UX2 acceptance remain pending.
+The earlier mixed Qt offscreen incident remains unresolved.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

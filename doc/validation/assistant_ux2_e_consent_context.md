@@ -520,3 +520,85 @@ Independent review of this correction and global L6-UX2 acceptance remain
 pending.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Author technical acceptance and publication authorization (2026-11-05)
+
+**UX2-E — AUTHOR TECHNICALLY APPROVED / PUBLICATION AUTHORIZED.**
+
+The author approves the complete campaign at
+`bc4c0850ab044f03d2c270ac3b8b3abe15f0d9b5` after the final independent verdict
+**PASS — UX2-E AUTHORIZATION CLOSED**. The independent review titled
+“Review UX2-E consent security” verified that exact HEAD and completed with
+**0/4** corrective cycles. The initial review candidate passed this final
+review, which required no corrective commit. The earlier defects and their
+remediation remain recorded above.
+
+### Approved linear provenance
+
+| Commit | Scope |
+|---|---|
+| `4ad5af66e64545ffbeabf3c48bedf9ac4e925a06` | Published baseline |
+| `d6c614eaceb8abbdc16fc6a436b349ad9e4743bc` | Author-smoke documentation |
+| `a51b46b186f514c99d99f8713373a68f12c11513` | E1 strict-compaction consent configuration |
+| `684bf4bf2633610afcf61f90c2ff8b1ed579b5f5` | E2 visible lifecycle stages |
+| `5891783523b2bae2e1ab4b67467d96ef64232c51` | E3 historical UTF-8 bytes and context estimates |
+| `0d9b29c0e90a26b57d54a092e1599d0f2b667045` | E4 summary coverage and fidelity |
+| `4bcf98c099773eaaf60484f5ae6f60223f2fa65a` | E5 integration and validation |
+| `39cf4e5205700ae28733121c07857b0a8abc4125` | Observed grant revocation and stale enablement correction |
+| `e95e0b901543c01ed91f29583a374f92baeeea1c` | Durable USER policy revision |
+| `bc4c0850ab044f03d2c270ac3b8b3abe15f0d9b5` | Durable PROJECT policy revision and combined authorization |
+| This acceptance commit | Additive roadmap and validation documentation |
+
+### Independent security evidence
+
+The reviewer verified that unobserved USER and PROJECT policy round trips
+invalidate the prior RAM grant before another adapter invocation. Fresh
+explicit approval permits the intended operation. An interleaved USER
+save and PROJECT import advanced the revision pair from `(4, 0)` to
+`(6, 2)` despite restoration of the old policy values. Same-value writes
+preserved the pair. Supported StateStore writes derive monotonic counters
+from current disk state under the applicable owner lock and atomically
+commit policy and revision together. Direct file replacement lies outside
+that guarantee.
+
+Session consent remains a RAM grant bound to its owner and strict-compaction
+scope. Exact remote authorization binds the immutable preparation and
+destinations. Reduced-fidelity acceptance remains a separate D3 decision
+with its own transmission approval. The independent tests exercised stale
+dialogs, revocation, cancellation, owner isolation, History reopening
+and result rejection.
+
+A policy write after the final relevant read can race adapter invocation
+or in-memory result installation. The settings lock is released independently
+of provider execution. Policy changes after a committed dispatch cannot
+recall transmitted content. Applicable later checks can reject application
+of its result. The independent committed-dispatch probe recorded one fake
+invocation and zero installed summaries after PROJECT denial.
+
+| Independent run on the approved HEAD | Exit and result | Receipt under `notes/agent-runs/2026-11-05/` |
+|---|---|---|
+| Focused consent, recovery, StateStore and core authorization | 0 / 26 passed | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_tests_gui_test_assistant_context_recovery.py_tes_142712.log` |
+| Interleaved owner writes and committed dispatch | 0 / 2 passed | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_notes_agent-runs_2026-11-05_test_ux2e_combined_p_142858.log` |
+
+Both independent runs used the canonical test wrapper in `om_env`, native
+Windows Qt, fake providers and disabled pytest cache. The saved receipts
+record the exact selections and commands. Both QSettings snapshots matched.
+The publication preflight also verified the prior 40 Qt, 40 StateStore
+and 53 core passing receipts above. The final review left the exact
+implementation HEAD clean.
+
+### Publication scope and pending acceptance
+
+The author authorizes one atomic, non-forced publication of this
+documentation-only successor to `refs/heads/main` and
+`refs/heads/codex/l6-ux2-e-conversation-consent-context-ux`. Preflight
+confirmed that remote `main` was at the approved baseline and the
+remote campaign branch was absent. Publication receipts record the new
+commit and verified refs.
+
+The 2026-11-05 **AUTHOR SCIENTIFIC-FUNCTIONAL SMOKE — PASS, WITH MINOR UX OBSERVATIONS**
+describes the workflows exercised on `4ad5af66`. A short author smoke of the
+new UX2-E behavior and global L6-UX2 acceptance remain pending. The earlier
+mixed Qt offscreen incident remains unresolved.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -6,7 +6,7 @@ from core.llm.compaction_consent import ConsentOwner
 from core.llm.contracts import CompactionConfirmation, Locality
 
 
-def historical_text_reduction(before, after):
+def historical_text_reduction(before: int, after: int) -> str:
     if before <= after:
         return "No historical text reduction in UTF-8 bytes"
     return f"Historical text reduced by ~{before - after:,} UTF-8 bytes"
@@ -114,6 +114,13 @@ class ConversationalContinuity:
         with QSignalBlocker(self.automatic_compaction):
             self.automatic_compaction.setChecked(self._continuity_automatic)
         caption, details = self.continuity_metrics()
+        summary_caption = "Model capacity unknown"
+        if self._continuity_text_bytes is not None:
+            before, after = self._continuity_text_bytes
+            summary_caption = f"~{before - after:,} fewer UTF-8 bytes" if before > after else "No UTF-8 byte reduction"
+        elif self._continuity_budget is not None and self._continuity_budget.occupied_units is not None:
+            summary_caption = "Model context estimate"
+        self.context_status_button.setText("Context status\n" + summary_caption)
         self.context_usage.setText(caption)
         self.context_status_button.setToolTip(details)
         for control in (self.context_status_button, self.context_usage):
@@ -160,6 +167,10 @@ class ConversationalContinuity:
         if preference == previous:
             return
         self.invalidate()
+        self.revoke_all_continuity_permissions()
+        self.status.setText("Compaction consent preference saved. Session grants revoked. Enable automatic compaction again if desired.")
+
+    def revoke_all_continuity_permissions(self):
         self._continuity_consent.revoke()
         self._continuity_automatic = False
         for snapshot in self._sessions.values():
@@ -168,7 +179,6 @@ class ConversationalContinuity:
                 private["_continuity_consent"].revoke()
                 private["_continuity_automatic"] = False
         self.refresh_continuity_controls()
-        self.status.setText("Compaction consent preference saved. Session grants revoked. Enable automatic compaction again if desired.")
 
     def revoke_continuity_permission(self, checked=False):
         self._continuity_consent.revoke()
@@ -276,14 +286,23 @@ class ConversationalContinuity:
 
     def show_continuity_consent(self, prepared, *, resume, permission_only, session_grant):
         from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
+        from PySide6.QtWidgets import (
+            QDialog,
+            QDialogButtonBox,
+            QLabel,
+            QPlainTextEdit,
+            QPushButton,
+            QVBoxLayout,
+        )
         dialog = QDialog(self)
         self.continuity_consent_dialog = dialog
         dialog.prepared = prepared
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.setWindowTitle("Review session compaction permission" if session_grant else "Authorize this compaction")
         box = QVBoxLayout(dialog)
-        routes = "\n".join(dict.fromkeys(f"{cap.route.model.requested} · {cap.route.runtime.locality.value} · {cap.endpoint} · {cap.api_flavor}"
+        primary = prepared.preview.routes[0]
+        routes = "\n".join(dict.fromkeys(f"{'Primary' if cap.route == primary else 'Fallback'} · {cap.route.model.requested} · "
+            f"{cap.route.runtime.locality.value} · {cap.endpoint} · {cap.api_flavor}"
             for cap in prepared.preview.effective_capabilities))
         scope_text = ("Approve strict compaction of eligible older exchanges and the accumulated summary for this active conversation only. "
             "Changes to the project, profile, model, destinations or effective policy expire the grant. "
@@ -327,8 +346,22 @@ class ConversationalContinuity:
                 self.status.setText("Remote compaction permission declined. Your question is preserved.")
             self.update_secondary_actions()
         def accept():
+            if self.continuity_consent_dialog is not dialog:
+                return
             if self._continuity_consent is not owner or self.conversation.conversation_id != session or self._job is not None:
                 dialog.reject()
+                return
+            try:
+                current = self.backend().service.state.compaction_confirmation()
+            except (ValueError, RuntimeError):
+                dialog.reject()
+                self.status.setText("Compaction settings are unavailable. Check user configuration and prepare again.")
+                return
+            if (current is CompactionConfirmation.SESSION) != session_grant:
+                dialog.reject()
+                self.project_compaction_confirmation(current)
+                self.revoke_all_continuity_permissions()
+                self.status.setText("Compaction consent preference changed. Review the current setting and prepare again.")
                 return
             if session_grant:
                 owner.grant(prepared, explicit=True)
@@ -342,7 +375,7 @@ class ConversationalContinuity:
         dialog.finished.connect(finished)
         buttons.accepted.connect(accept)
         self.show_activity("Waiting for remote compaction approval…")
-        self.status.setText("Remote compaction approval required. No provider request has been sent.")
+        self.status.setText("This compaction requires remote approval before provider dispatch.")
         self.update_secondary_actions()
         dialog.resize(540, 320)
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setFocus()
@@ -415,7 +448,7 @@ class ConversationalContinuity:
                 ("Received generation status", outcome.result.status.value)))
             self.refresh_continuity_controls()
             self.update_memory_presentation()
-            self.status.setText("Compaction completed. Original messages remain available.")
+            self.status.setText("Compaction completed. " + historical_text_reduction(old, new) + ".")
             if resume:
                 self._automatic_send = True
                 self._continuity_resume = True

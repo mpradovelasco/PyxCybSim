@@ -80,8 +80,10 @@ def create_llm_assist_widget(
         )
 
     class AssistancePanel(QWidget):
-        def shutdown(self):
+        def shutdown(self, *, closing=False):
             self.execution.cancel()
+            if closing:
+                self.execution.revoke_all_continuity_permissions()
 
         def hideEvent(self, event):  # noqa: N802
             if cancel_on_hide:
@@ -89,7 +91,7 @@ def create_llm_assist_widget(
             super().hideEvent(event)
 
         def closeEvent(self, event):  # noqa: N802
-            self.shutdown()
+            self.shutdown(closing=True)
             super().closeEvent(event)
 
         def set_mode(self, value):
@@ -1854,7 +1856,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 (self.compact_send, "primary", "Continue through the existing authorization path for this current Preview; remote destinations require confirmation."),
                 (self.send_button, "primary", "Authorize only the current reviewed stage when its required confirmation is present."),
                 (self.consent_accept, "primary", self.consent_accept.toolTip()),
-                (self.cancel_button, "cancel", "Cancel pending work and revoke preparation/consent. Already transmitted content cannot be recalled."),
+                (self.cancel_button, "cancel", "Cancel pending work and expire its preparation and one-operation approval. "
+                    "Use Revoke session grant in Settings for a session grant. Already transmitted content cannot be recalled."),
                 (self.consent_decline, "cancel", self.consent_decline.toolTip()),
                 (self.history_open, "primary", "Open the selected saved conversation locally. Selection and Open never send content."),
                 (self.history_delete_selected, "destructive", "Review and confirm deletion of the selected saved record. Active RAM content is separate."),
@@ -2725,10 +2728,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def closeEvent(self, event):  # noqa: N802
             self.shutdown()
             self.cancel_continuity()
-            self._continuity_consent.revoke()
-            for snapshot in self._sessions.values():
-                if snapshot:
-                    snapshot["private"]["_continuity_consent"].revoke()
+            self.revoke_all_continuity_permissions()
             super().closeEvent(event)
 
         def cancel(self):
@@ -3555,7 +3555,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.consent_escape.setEnabled(True)
                 self.consent_decline.setFocus()
                 self.show_activity("Waiting for remote request approval…")
-                self.status.setText("Awaiting your confirmation. No remote request has been sent.")
+                self.status.setText("This prepared request requires remote approval before provider dispatch.")
                 return
             self.send()
 

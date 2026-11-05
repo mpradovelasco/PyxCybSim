@@ -87,7 +87,7 @@ def create_main_window(
                 event.ignore()
                 return
             if getattr(self, "_llm_assist_panel", None) is not None:
-                self._llm_assist_panel.shutdown()
+                self._llm_assist_panel.shutdown(closing=True)
             _save_window_layout(self)
             # Save the user's visibility before hiding the independent window.
             if getattr(self, "_assistant_dock", None) is not None:

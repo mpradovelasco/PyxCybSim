@@ -16751,3 +16751,34 @@ and published status. UX2-E, UX2-M and global L6-UX2 acceptance remain pending.
 The mixed Qt offscreen crash remains unresolved and its root cause unproven.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.34 UX2-E compatible consent and context UX implemented locally (2026-11-05)
+
+UX2-E integrates directly after author-smoke documentation `d6c614e`, the child
+of published `4ad5af66`, on `codex/l6-ux2-e-conversation-consent-context-ux`.
+The author verdict above remains **AUTHOR SCIENTIFIC-FUNCTIONAL SMOKE — PASS,
+WITH MINOR UX OBSERVATIONS** for the workflows exercised. Independent UX2-E
+review and global L6-UX2 acceptance remain pending.
+
+The saved USER setting offers **Ask each time** or **Offer session approval**
+for strict remote historical compaction. Actual approval is separate. The
+session grant is scoped to its live owner and effective profile, model, project
+and destinations, including fallbacks. Every prepared operation retains its
+typed authorization and freshness checks. Ordinary remote Send keeps exact
+confirmation. The broader goal of skipping ordinary cloud confirmations needs
+a separate authorization policy for unseen payloads. D3 retains deliberate loss
+and separate transmission approval, with mandatory pin and omission checks.
+
+| Observation | Local implementation and validation |
+|---|---|
+| UX2-OBS-01 | Verified visible preparation, dispatch-backed compaction, pending request resumption and answer generation, with completion, refusal, cancellation and recovery. |
+| UX2-OBS-02 | Verified historical UTF-8 byte reduction against multilingual input and summary text. Qualified and unknown model capacity use the separate admission estimate. |
+| UX2-OBS-03 | Verified covered pair count, first and last positions, fidelity, lexical omissions and independent document/Sources context. Originals and protected quotations remain available. |
+
+Focused E5 evidence is 396 core and 109 native Windows Qt tests, exit 0, plus
+four layout cases at each measured DPR 1.0 and 1.5. The layout runs overlap the
+main GUI suite. The mixed Qt offscreen crash remains unresolved. See the
+[UX2-E validation report and independent-review handoff](validation/assistant_ux2_e_consent_context.md)
+for exact commands, receipts, scope and remaining limitations. The commits are local.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

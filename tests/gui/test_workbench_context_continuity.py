@@ -206,6 +206,7 @@ def test_dispatch_notification_keeps_ram_owner(qt, tmp_path, monkeypatch, delive
             assert sum(name == title for name, _, _ in snapshot["audit"]) == 1
             ui.switch_session(ui.session_selector.findData(source.conversation_id))
             assert ui._continuity_consent is owner and ui.conversation == source
+            owner.check(preparations[0])
             assert sum(name == title for name, _, _ in ui._audit_records) == 1
         elif snapshot:
             assert snapshot["private"]["conversation"] == source
@@ -244,6 +245,7 @@ def test_manual_one_click_summary_context_optional_inspection_and_originals(qt, 
         reduction = len(historical.encode("utf-8")) - len(summary.encode("utf-8"))
         assert reduction > 0 and reduction != len(historical) - len(summary)
         assert f"Historical text reduced by ~{reduction:,} UTF-8 bytes" in ui.context_usage.text()
+        assert f"~{reduction:,} fewer UTF-8 bytes" in ui.context_status_button.text()
         assert "Model capacity unknown" in ui.context_usage.text() and "%" not in ui.context_usage.text()
         assert "units saved" not in ui.context_status_button.toolTip()
         ui.question.setPlainText("Keep my pending question")
@@ -406,8 +408,10 @@ def test_ask_each_time_separates_automatic_setting_from_permission(qt, tmp_path,
             ui.compact_now()
             until(qt, lambda: ui._job is None)
             assert ui.continuity_consent_dialog and len(calls) == 1
+            stale = ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok)
             ui.question.setPlainText("New pending question")
-            assert ui.continuity_consent_dialog is None and len(calls) == 1
+            stale.click()  # Qt has not yet processed deletion of the rejected dialog.
+            assert ui.continuity_consent_dialog is None and ui._job is None and len(calls) == 1
     finally:
         panel.close()
 
@@ -439,6 +443,43 @@ def test_changed_fallback_blocks_an_already_prepared_remote_compaction(qt, tmp_p
         assert not calls
     finally:
         panel.close()
+
+
+def test_pending_session_dialog_expires_when_saved_preference_changes(qt, tmp_path):
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=True)
+    try:
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        dialog = ui.continuity_consent_dialog
+        adapter.service.state.set_compaction_confirmation(c.CompactionConfirmation.EACH)
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        assert ui.continuity_consent_dialog is None and ui._job is None
+        assert ui.compaction_confirmation.currentData() == c.CompactionConfirmation.EACH
+        assert not ui._continuity_consent.has_grant and not calls
+    finally:
+        panel.close()
+
+
+def test_workbench_close_revokes_live_session_grants_but_dock_hide_keeps_owner(case, qt):
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    window, ui, _, calls = case
+    def allow():
+        ui.automatic_compaction.setChecked(True)
+        until(qt, lambda: ui._job is None)
+        ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        return ui._continuity_consent
+    first = allow()
+    window._toggle_assistant(False)
+    window._toggle_assistant(True)
+    assert first.has_grant and ui._continuity_consent is first
+    assert ui.clear_session()
+    second = allow()
+    assert first.has_grant and second.has_grant
+    assert window.close()
+    assert not first.has_grant and not second.has_grant and not calls
 
 
 @pytest.mark.parametrize("change", ["model", "profile", "preference"])
@@ -740,6 +781,7 @@ def test_native_continuity_controls_keyboard_summary_and_originals(case, qt, tmp
     for control in (ui.context_status_button, ui.automatic_compaction, ui.compact_now_button):
         assert control.isVisible()
         assert control.geometry().left() >= 0 and control.geometry().right() <= ui.chat_controls.width()
+    assert "fewer UTF-8 bytes" in ui.context_status_button.text() and ui.activity.isHidden()
     assert ui.session.viewport().height() >= 180
     ui.context_status_button.setFocus()
     QTest.keyClick(ui.context_status_button, Qt.Key.Key_Space)
@@ -761,3 +803,10 @@ def test_native_continuity_controls_keyboard_summary_and_originals(case, qt, tmp
     path = tmp_path / f"continuity-{theme}-{floating}-{qt.platformName()}.png"
     assert ui.grab().save(str(path))
     print(f"CONTINUITY_CAPTURE={path}; QPA={qt.platformName()}; DPR={ui.devicePixelRatioF()}")
+    ui.navigate(1)
+    preference = ui.compaction_confirmation
+    assert preference.isVisible() and preference.accessibleDescription()
+    preference.setFocus()
+    QTest.keyClick(preference, Qt.Key.Key_Up)
+    assert preference.currentData() == c.CompactionConfirmation.EACH
+    assert not ui._continuity_consent.has_grant and len(calls) == 1

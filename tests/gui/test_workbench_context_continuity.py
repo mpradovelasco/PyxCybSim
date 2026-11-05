@@ -295,6 +295,45 @@ def test_context_status_uses_qualified_window_and_separate_budget_quantities(qt,
         panel.close()
 
 
+def test_summary_inspector_counts_only_covered_pairs_and_describes_edits(qt, tmp_path):
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    panel, ui, _, calls = panel_case(tmp_path)
+    try:
+        original = ui.conversation
+        failed = tuple(replace(turn, status="failed") for turn in original.turns[4:6])
+        original = ui.conversation = replace(original, turns=(*original.turns[:4], *failed, *original.turns[6:]))
+        ui.inspect_continuity()
+        assert "No active summary" in ui.continuity_inspector.findChild(QLabel, "llm_summary_coverage").text()
+        assert not calls
+        ui.continuity_inspector.reject()
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        record = ui._continuity_summary
+        assert record is not None and len(calls) == 1
+        ui.inspect_continuity()
+        inspector = ui.continuity_inspector
+        coverage = inspector.findChild(QLabel, "llm_summary_coverage").text()
+        assert "Covered complete exchanges: 5" in coverage and "1 and 12" in coverage
+        assert "Compaction level Normal" in coverage and "Fidelity Strict" in coverage
+        assert "Known lexical omissions 0" in coverage and "Semantic omissions cannot be fully determined" in coverage
+        assert record.coverage[0].turn_id not in coverage and record.coverage[0].turn_hash not in coverage
+        description = inspector.text.accessibleDescription()
+        assert all(text in description for text in ("Recent exchanges stay intact", "all original messages remain available",
+            "Attachments and explicitly selected documents", "Sources, RAG and Scientific Memory", "mention reflects the discussion only"))
+        inspector.text.setPlainText(record.text + "\nPreserve the reported uncertainty.")
+        next(button for button in inspector.findChildren(QPushButton) if button.text() == "Apply summary edit").click()
+        assert ui._continuity_summary.coverage == record.coverage and ui.conversation == original
+        ui.inspect_continuity()
+        inspector = ui.continuity_inspector
+        assert "Fidelity User-edited" in inspector.findChild(QLabel, "llm_summary_coverage").text()
+        assert "UTF-8 bytes" not in ui.context_usage.text()
+        next(button for button in inspector.findChildren(QPushButton) if button.text().startswith("Discard summary")).click()
+        assert ui._continuity_summary is None and ui.conversation == original and len(calls) == 1
+    finally:
+        panel.close()
+
+
 def test_remote_enable_once_then_multiple_compactions_revoke(qt, tmp_path):
     from PySide6.QtWidgets import QDialogButtonBox
 
@@ -663,7 +702,7 @@ def test_native_continuity_controls_keyboard_summary_and_originals(case, qt, tmp
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QDialogButtonBox
+    from PySide6.QtWidgets import QDialogButtonBox, QLabel
 
     from tests.test_llm_history import adaptive_exchange
     window, ui, adapter, calls = case
@@ -704,9 +743,21 @@ def test_native_continuity_controls_keyboard_summary_and_originals(case, qt, tmp
     assert ui.session.viewport().height() >= 180
     ui.context_status_button.setFocus()
     QTest.keyClick(ui.context_status_button, Qt.Key.Key_Space)
-    assert ui.continuity_inspector.isVisible()
-    assert ui.continuity_inspector.text.toPlainText() == summary_text()
-    ui.continuity_inspector.reject()
+    inspector = ui.continuity_inspector
+    assert inspector.isVisible() and inspector.text.toPlainText() == summary_text()
+    qt.processEvents()
+    for name in ("llm_summary_scope", "llm_summary_coverage", "llm_summary_metrics"):
+        label = inspector.findChild(QLabel, name)
+        assert label.isVisible() and label.height() >= label.heightForWidth(label.width())
+    assert inspector.text.height() >= 120
+    inspector.text.setFocus()
+    QTest.keyClick(inspector.text, Qt.Key.Key_Tab)
+    assert not inspector.text.hasFocus()
+    path = tmp_path / f"summary-{theme}-{floating}-{qt.platformName()}.png"
+    assert inspector.grab().save(str(path))
+    print(f"SUMMARY_CAPTURE={path}; QPA={qt.platformName()}; DPR={inspector.devicePixelRatioF()}")
+    QTest.keyClick(inspector, Qt.Key.Key_Escape)
+    assert ui.continuity_inspector is None
     path = tmp_path / f"continuity-{theme}-{floating}-{qt.platformName()}.png"
     assert ui.grab().save(str(path))
     print(f"CONTINUITY_CAPTURE={path}; QPA={qt.platformName()}; DPR={ui.devicePixelRatioF()}")

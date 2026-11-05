@@ -74,6 +74,11 @@ def test_initial_strict_then_multiple_large_documents_and_ordinary_continuation(
 
 
 def test_real_budget_pressure_auto_compacts_history_only_once_then_continues(qt, tmp_path):
+    from PySide6.QtCore import Qt
+
+    from tests.gui.test_workbench_source_context import write_source
+    from tests.gui.test_workbench_sources_ux1 import row_for
+
     panel, ui, adapter, calls = panel_case(tmp_path)
     try:
         ui.compact_now()
@@ -86,6 +91,11 @@ def test_real_budget_pressure_auto_compacts_history_only_once_then_continues(qt,
         path = adapter.project / "pressure.txt"
         path.write_text("MANDATORY_DOCUMENT_MARKER explicit scientific context.\n" * 400, encoding="utf-8")
         ui._attachments = (adapter.attachment(path, budget_policy=ui.budget_policy()),)
+        write_source(adapter, body="# EXPLICIT_SOURCE_MARKER\n")
+        page = ui.sources_page
+        page.set_discovery(adapter.discover_sources())
+        page.candidates.item(row_for(page, "core/main.py")).setCheckState(Qt.CheckState.Checked)
+        page.set_observations(adapter.consult_sources(page.discovery, page.selections()))
         ui.question.setPlainText("Continue the original question after recovering historical space")
         prepared = adapter.prepare(ui.inputs())
         assessment = prepared.preview.budget_assessment
@@ -99,11 +109,14 @@ def test_real_budget_pressure_auto_compacts_history_only_once_then_continues(qt,
         assert ui.conversation.turns[-2].text == "Continue the original question after recovering historical space"
         assert "MANDATORY_DOCUMENT_MARKER" not in calls[1]["user"]
         assert "MANDATORY_DOCUMENT_MARKER" in calls[2]["user"]
+        assert "EXPLICIT_SOURCE_MARKER" not in calls[1]["user"] and "EXPLICIT_SOURCE_MARKER" in calls[2]["user"]
     finally:
         panel.close()
 
 
 def test_reduced_fidelity_then_pending_remote_question_needs_separate_consent(qt, tmp_path):
+    from PySide6.QtWidgets import QPushButton
+
     panel, ui, adapter, calls = loss_case(qt, tmp_path, remote=True)
     original, draft = ui.conversation, ui.question.toPlainText()
     scientific_provider(adapter, calls)
@@ -118,6 +131,12 @@ def test_reduced_fidelity_then_pending_remote_question_needs_separate_consent(qt
         summary = ui._continuity_summary
         assert summary and summary.fidelity == "reduced" and summary.pins
         assert len(calls) == 1 and ui.conversation == original and ui.question.toPlainText() == draft
+        ui.inspect_continuity()
+        inspector = ui.continuity_inspector
+        inspector.text.setPlainText(summary.text.replace(PIN, ""))
+        next(button for button in inspector.findChildren(QPushButton) if button.text() == "Apply summary edit").click()
+        assert ui._continuity_summary is summary and ui.continuity_inspector is inspector and len(calls) == 1
+        inspector.reject()
         ui.chat_send()
         until(qt, lambda: ui._job is None)
         assert len(calls) == 1 and ui._consent_prepared is not None

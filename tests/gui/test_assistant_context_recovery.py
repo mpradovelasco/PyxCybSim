@@ -84,7 +84,9 @@ def test_explicit_loss_and_remote_permission_are_separate(qt, tmp_path, remote):
         assert any(title == "Conversation compaction provider dispatch" for title, _, _ in ui._audit_records)
         ui.inspect_continuity()
         from PySide6.QtWidgets import QLabel
-        assert any("Fidelity: reduced" in label.text() for label in ui.continuity_inspector.findChildren(QLabel))
+        coverage = ui.continuity_inspector.findChild(QLabel, "llm_summary_coverage").text()
+        assert "Fidelity Reduced" in coverage and f"Known lexical omissions {len(record.known_omissions)}" in coverage
+        assert len(calls) == 1
     finally:
         panel.close()
 

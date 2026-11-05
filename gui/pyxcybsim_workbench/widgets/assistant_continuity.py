@@ -47,7 +47,7 @@ class ConversationalContinuity:
         row.setSpacing(4)
         self.context_status_button = QToolButton()
         self.context_status_button.setText("Context status")
-        self.context_status_button.setAccessibleName("Context status; inspect accumulated summary")
+        self.context_status_button.setAccessibleName("Context status and conversation summary")
         self.context_status_button.clicked.connect(self.inspect_continuity)
         row.addWidget(self.context_status_button)
         self.automatic_compaction = QCheckBox("Automatic compaction")
@@ -77,7 +77,7 @@ class ConversationalContinuity:
         self.compaction_level.setAccessibleName("Conversation compaction level")
         for index, setting in enumerate(continuity.LEVELS.values()):
             self.compaction_level.setItemData(index, f"Up to {setting.target_characters:,} summary characters. "
-                + setting.retained_detail + " Parameters, units, decisions and uncertainty are always retained.", Qt.ItemDataRole.ToolTipRole)
+                + setting.retained_detail + " Strict checks require recognized quantities and protected quotations.", Qt.ItemDataRole.ToolTipRole)
         self.compaction_level.currentTextChanged.connect(self.continuity_level_changed)
         form.addRow("Compaction level", self.compaction_level)
         self.compaction_confirmation = QComboBox()
@@ -582,28 +582,55 @@ class ConversationalContinuity:
         dialog.finished.connect(lambda *_: setattr(self, "continuity_inspector", None))
         dialog.setWindowTitle("Conversation context summary · RAM only")
         box = QVBoxLayout(dialog)
-        fidelity = "No active summary" if self._continuity_summary is None else (
-            f"Fidelity: {self._continuity_summary.fidelity}; known lexical omissions: {len(self._continuity_summary.known_omissions)}. Semantic loss is not exhaustively known.")
-        info = QLabel(self.continuity_metrics()[1] + "\n\n" + fidelity + "\nOptional inspection/editing. Compaction never removes Conversation/History messages. "
-            "Summary and grant are lost at restart; saved History can be reopened and compacted again.")
-        info.setWordWrap(True)
-        info.setTextFormat(Qt.TextFormat.PlainText)
-        box.addWidget(info)
-        record, session = self._continuity_summary, self.conversation.conversation_id
+        record, owner = self._continuity_summary, self._continuity_consent
+        coverage = "No active summary."
+        valid = False
+        if record is not None:
+            try:
+                continuity.ensure_current(record, self.conversation)
+            except ValueError:
+                coverage = "Summary coverage expired. Discard the summary to use the originals."
+            else:
+                valid = True
+                first, last = record.coverage[0].ordinal + 1, record.coverage[-1].ordinal + 1
+                fidelity = {"strict": "Strict", "reduced": "Reduced", "user-edited": "User-edited"}[record.fidelity]
+                coverage = (f"Covered complete exchanges: {len(record.coverage) // 2:,}. "
+                    f"First and last covered messages in Conversation: {first:,} and {last:,}. Only the counted pairs are covered.\n"
+                    f"Compaction level {record.level} · Fidelity {fidelity} · Known lexical omissions {len(record.known_omissions):,}. "
+                    "Fidelity reflects the summary and its lineage. Semantic omissions cannot be fully determined.")
+        scope_text = ("This RAM summary condenses eligible older completed conversation exchanges. Recent exchanges stay intact "
+            "and separate, and all original messages remain available.\n\n"
+            "Attachments and explicitly selected documents have their own context. Sources, RAG and Scientific Memory "
+            "are independent. A document mention reflects the discussion only. Review the separate document selection for any included content.")
+        for name, text in (("llm_summary_scope", scope_text), ("llm_summary_coverage", coverage),
+                           ("llm_summary_metrics", self.continuity_metrics()[1])):
+            info = QLabel(text)
+            info.setObjectName(name)
+            info.setWordWrap(True)
+            info.setTextFormat(Qt.TextFormat.PlainText)
+            box.addWidget(info)
         dialog.text = QPlainTextEdit("" if record is None else record.text)
-        dialog.text.setReadOnly(record is None)
-        dialog.text.setAccessibleName("Optional accumulated conversation summary")
+        dialog.text.setReadOnly(not valid)
+        dialog.text.setTabChangesFocus(True)
+        dialog.text.setAccessibleName("Accumulated summary of older conversation exchanges")
+        dialog.text.setAccessibleDescription(scope_text + "\n\n" + coverage)
         box.addWidget(dialog.text, 1)
+        error = QLabel("Summary edit rejected. Keep mandatory quotations and all nine sections within the compaction level's size limit.")
+        error.setWordWrap(True)
+        error.hide()
+        box.addWidget(error)
         save = QPushButton("Apply summary edit")
-        save.setEnabled(record is not None and self._job is None)
+        save.setEnabled(valid and self._job is None)
+        def current():
+            return self._job is None and self._continuity_consent is owner and self._continuity_summary is record
         def apply():
-            if self._job is not None or self.conversation.conversation_id != session or self._continuity_summary != record:
+            if not current():
                 return
             try:
                 continuity.ensure_current(record, self.conversation)
                 edited = continuity.edit(record, dialog.text.toPlainText())
             except ValueError:
-                info.setText("Summary edit rejected: keep all nine sections and stay within the selected level's size limit.")
+                error.show()
                 return
             self.invalidate()
             self._continuity_summary = edited
@@ -616,7 +643,7 @@ class ConversationalContinuity:
         discard = QPushButton("Discard summary; keep all original messages")
         discard.setEnabled(record is not None and self._job is None)
         def discard_summary():
-            if self._job is not None or self.conversation.conversation_id != session:
+            if not current():
                 return
             self.invalidate()
             self._continuity_summary = None

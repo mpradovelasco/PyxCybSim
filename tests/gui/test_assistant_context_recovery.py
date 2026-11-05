@@ -46,7 +46,7 @@ def loss_case(qt, tmp_path, *, remote=False, previous=False):
     ui.question.setPlainText("Compare the hypotheses; preserve my pending question")
     ui.compact_now()
     until(qt, lambda: ui._job is None)
-    assert ui._continuity_state == "error", ui.notice.text()
+    assert ui._continuity_state == "failed", ui.notice.text()
     assert ui._last_continuity_diagnostic.startswith("continuity_required_detail_exceeds_target")
     assert ui.context_recovery_actions["loss"] in recovery_actions(ui)
     assert ui.context_recovery_actions["retry"] not in recovery_actions(ui)
@@ -369,7 +369,7 @@ def test_remote_recovery_enforces_complete_quantity_pin(qt, tmp_path, replacemen
             assert "5mg" in continuity.quantities(ui._continuity_summary.text)
             assert "5mg" not in ui._continuity_summary.known_omissions
         else:
-            assert ui._continuity_state == "error" and ui._continuity_summary == previous
+            assert ui._continuity_state == "failed" and ui._continuity_summary == previous
             assert ui._continuity_state != "compacted"
             rejected = [dict(sections) for title, sections, _ in ui._audit_records if title == "Compaction summary rejected"]
             assert rejected[-1]["Admission diagnostic"] == "continuity_mandatory_pin_missing"

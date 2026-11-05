@@ -9,7 +9,7 @@ from core.llm.contracts import CompactionConfirmation, Locality
 def historical_text_reduction(before: int, after: int) -> str:
     if before <= after:
         return "No historical text reduction in UTF-8 bytes"
-    return f"Historical text reduced by ~{before - after:,} UTF-8 bytes"
+    return f"Historical text reduced by {before - after:,} UTF-8 bytes"
 
 
 def read_compaction_policy(state, owners):
@@ -34,7 +34,7 @@ class ConversationalContinuity:
         self._continuity_automatic = False
         self._continuity_budget = None
         self._continuity_text_bytes = None
-        self._continuity_state = "capacity unknown"
+        self._continuity_state = "idle"
         self._continuity_resume = False
         self._continuity_operation_id = None
         self._last_continuity_diagnostic = ""
@@ -66,6 +66,9 @@ class ConversationalContinuity:
         from .assistant_guidance import follow_text_palette
         follow_text_palette(self.automatic_compaction, self.question)
         row.addWidget(self.automatic_compaction)
+        self.settings_automatic_compaction = QCheckBox(self.automatic_compaction.text())
+        self.settings_automatic_compaction.setToolTip(self.automatic_compaction.toolTip())
+        self.settings_automatic_compaction.toggled.connect(self.toggle_continuity)
         self.compact_now_button = QToolButton()
         self.compact_now_button.setText("Compact now")
         self.compact_now_button.clicked.connect(self.compact_now)
@@ -85,10 +88,11 @@ class ConversationalContinuity:
         self.compaction_level.setCurrentText("Normal")
         self.compaction_level.setAccessibleName("Conversation compaction level")
         for index, setting in enumerate(continuity.LEVELS.values()):
-            self.compaction_level.setItemData(index, f"Up to {setting.target_characters:,} summary characters. "
-                + setting.retained_detail + " Strict checks require recognized quantities and protected quotations.", Qt.ItemDataRole.ToolTipRole)
+            self.compaction_level.setItemData(index, setting.retained_detail
+                + " Strict checks require recognized quantities and protected quotations.", Qt.ItemDataRole.ToolTipRole)
         self.compaction_level.currentTextChanged.connect(self.continuity_level_changed)
         form.addRow("Compaction level", self.compaction_level)
+        form.addRow(self.settings_automatic_compaction)
         self.compaction_confirmation = QComboBox()
         self.compaction_confirmation.addItem("Ask each time", CompactionConfirmation.EACH)
         self.compaction_confirmation.addItem("Offer session approval", CompactionConfirmation.SESSION)
@@ -120,23 +124,24 @@ class ConversationalContinuity:
         from PySide6.QtCore import QSignalBlocker
         if not hasattr(self, "automatic_compaction"):
             return
-        with QSignalBlocker(self.automatic_compaction):
-            self.automatic_compaction.setChecked(self._continuity_automatic)
         caption, details = self.continuity_metrics()
-        summary_caption = "Model capacity unknown"
+        budget = self._continuity_budget
+        summary_caption = ("Awaiting budget assessment" if budget is None or budget.state == "not assessed" else
+            "Model context estimate" if budget.occupied_units is not None else "Model capacity unverified")
         if self._continuity_text_bytes is not None:
             before, after = self._continuity_text_bytes
-            summary_caption = f"~{before - after:,} fewer UTF-8 bytes" if before > after else "No UTF-8 byte reduction"
-        elif self._continuity_budget is not None and self._continuity_budget.occupied_units is not None:
-            summary_caption = "Model context estimate"
+            summary_caption = f"{before - after:,} fewer UTF-8 bytes" if before > after else "No UTF-8 byte reduction"
         self.context_status_button.setText("Context status\n" + summary_caption)
         self.context_usage.setText(caption)
-        self.context_status_button.setToolTip(details)
         for control in (self.context_status_button, self.context_usage):
+            control.setToolTip(details)
             control.setAccessibleDescription(details)
         pending = self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None
         self.compact_now_button.setEnabled(not pending and self._active_inputs is None)
-        self.automatic_compaction.setEnabled(not pending or self._continuity_automatic)
+        for control in (self.automatic_compaction, self.settings_automatic_compaction):
+            with QSignalBlocker(control):
+                control.setChecked(self._continuity_automatic)
+            control.setEnabled(not pending or self._continuity_automatic)
         recorded = self._continuity_consent.has_grant
         self.revoke_compaction_grant.setEnabled(recorded)
         description = ("Revoke the recorded grant for this active conversation. Its scope is rechecked before dispatch."
@@ -146,17 +151,18 @@ class ConversationalContinuity:
 
     def continuity_metrics(self):
         budget = self._continuity_budget
-        caption = ("Model capacity unknown" if budget is None or budget.occupied_units is None else
-            f"Estimated model occupancy {budget.occupied_units:,} budget units")
-        details = ("Model capacity unknown. Prepare a generation request to estimate context use."
-            if budget is None else "Last generation preparation. " + budget.text)
+        caption = ("Context budget not assessed" if budget is None or budget.state == "not assessed" else
+            "Model capacity unverified" if budget.occupied_units is None else
+            f"Estimated context use {budget.occupied_units:,} budget units")
+        details = ("Context budget has not been assessed for the current draft. Prepare a question to see its estimated use."
+            if budget is None else budget.text if budget.state == "not assessed" else "Last generation preparation. " + budget.text)
         if self._continuity_text_bytes is not None:
             before, after = self._continuity_text_bytes
             reduction = historical_text_reduction(before, after)
             caption = reduction + "\n" + caption
-            details = (f"{reduction}. Last accepted compaction compared {before:,} UTF-8 bytes of historical input "
-                f"with {after:,} UTF-8 bytes of summary text. Historical input can include a previous summary, "
-                "speaker labels and protected quotations. Model-context admission is measured separately.\n\n" + details)
+            details = (f"{reduction}. The last accepted compaction replaced {before:,} UTF-8 bytes of older message "
+                f"and prior summary text with {after:,} UTF-8 bytes of summary text. Context estimates include "
+                "the request framing and response reservation.\n\n" + details)
         return caption, details
 
     def project_compaction_confirmation(self, preference):
@@ -213,7 +219,7 @@ class ConversationalContinuity:
         if not hasattr(self, "_continuity_consent"):
             return
         self.revoke_continuity_permission()
-        self._continuity_state = "capacity unknown"
+        self._continuity_state = "idle"
         self._continuity_budget = None
         self.refresh_continuity_controls()
 
@@ -626,7 +632,7 @@ class ConversationalContinuity:
         self._continuity_operation_id = None
         self._automatic_send = False
         self._continuity_resume = False
-        self._continuity_state = "error"
+        self._continuity_state = "failed"
         self._continuity_budget = None
         self.refresh_continuity_controls()
         self.status.setText("Compaction stopped." if remember else "Automatic compaction paused for this request.")
@@ -647,12 +653,12 @@ class ConversationalContinuity:
                 ("Lifecycle", "Cancelled/invalidated; result not accepted/applied. "
                  "Provider dispatch is evidenced only by a separate dispatch receipt.")))
             self._continuity_operation_id = None
-        self._continuity_state = "compacted" if self._continuity_summary is not None else "capacity unknown"
+        self._continuity_state = "cancelled"
         self.refresh_continuity_controls()
 
     def maybe_compact_prepared(self, prepared):
         status = continuity.budget_status(prepared)
-        self._continuity_state, self._continuity_budget = status.state, status
+        self._continuity_budget = status
         self.refresh_continuity_controls()
         if not prepared.inputs.include_previous or not status.needs_compaction:
             return False
@@ -761,7 +767,7 @@ class ConversationalContinuity:
         dialog.text.setAccessibleName("Accumulated summary of older conversation exchanges")
         dialog.text.setAccessibleDescription(scope_text + "\n\n" + coverage)
         box.addWidget(dialog.text, 1)
-        error = QLabel("Summary edit rejected. Keep mandatory quotations and all nine sections within the compaction level's size limit.")
+        error = QLabel(f"Keep mandatory quotations and all nine sections within the {continuity.MAX_SUMMARY_CHARACTERS:,}-character limit.")
         error.setWordWrap(True)
         error.hide()
         box.addWidget(error)
@@ -795,7 +801,7 @@ class ConversationalContinuity:
             self._continuity_summary = None
             self._continuity_text_bytes = None
             self._continuity_recovery = continuity.Recovery()
-            self._continuity_state = "capacity unknown"
+            self._continuity_state = "idle"
             self.status.setText("Summary discarded. Original messages remain available.")
             self.refresh_continuity_controls()
             dialog.accept()

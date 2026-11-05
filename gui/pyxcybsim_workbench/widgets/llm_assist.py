@@ -1278,10 +1278,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.refresh_ownership_control()
             from .assistant_guidance import install_assistant_tooltips
             install_assistant_tooltips(self)
-            scroll = QScrollArea()
-            scroll.setWidgetResizable(True)
-            scroll.setWidget(form_widget)
-            self.tabs.addTab(scroll, "Settings")
+            self.settings_scroll = QScrollArea()
+            self.settings_scroll.setWidgetResizable(True)
+            self.settings_scroll.setWidget(form_widget)
+            self.tabs.addTab(self.settings_scroll, "Settings")
             self.preview = ExactPreview()
             self.preview.setObjectName("llm_execution_preview")
             self.preview.setReadOnly(True)
@@ -1482,6 +1482,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             # Legacy advice/dialogs remain under Advanced History only.
             self.compaction_notice.hide()
             self.create_continuity_controls(chat_layout, form)
+            form.addRow(self.history_storage_toggle)
+            form.addRow(self.history_storage_settings)
             self.profile.currentTextChanged.connect(self.continuity_route_changed)
             self.model.currentTextChanged.connect(self.continuity_route_changed)
             self.output_summary = QLabel()
@@ -2490,8 +2492,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.invalidate_reduced_compaction()
             self._continuity_resume = False
             self._continuity_budget = None
-            if self._continuity_state in {"sufficient", "near limit"}:
-                self._continuity_state = "capacity unknown"
             if hasattr(self, 'blocker_controls'):
                 self.blocker_controls.hide()
                 self._blocking_memory_id = None
@@ -3858,10 +3858,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.selection_envelope.setAccessibleDescription(self.capacity_status.text())
                 self.route_details.setText(reason + remedy + ("" if route is None else
                     f" Model: {route.model.requested}; runtime: {route.runtime.runtime}; endpoint: {route.runtime.endpoint}"))
-                self.route_status.setToolTip(self.route_details.text())
             except Exception:
                 self.route_details.setText("No verified generation route. Select a configured profile and valid model.")
-                self.route_status.setToolTip(self.route_details.text())
                 self.effort_reason.setText("UNKNOWN: no verified generation route.")
                 self.effort_hint.setText("Select a configured profile and a valid model identifier. No model request has been sent.")
                 self.effort_hint.show()
@@ -4054,10 +4052,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             current_actions.setMenu(menu)
             box.addWidget(current_actions)
             privacy = QPushButton("Privacy and retention settings")
-            privacy.clicked.connect(lambda: self.navigate(1))
+            privacy.clicked.connect(self.show_history_storage_settings)
             box.addWidget(privacy)
             self.tabs.addTab(tab, "History")
-            self.settings_form.addRow(QLabel("Privacy and local retention"))
             self.manage_profiles_button = QPushButton("Manage LLM profiles…")
             self.manage_profiles_button.clicked.connect(self.manage_profiles)
             self.settings_form.insertRow(0, QLabel("LLM provider profiles"))
@@ -4068,24 +4065,37 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.profile_summary.setAccessibleName("Active profile, generation and embedding status")
             self.settings_form.insertRow(2, self.profile_summary)
             self._local_buttons.append(self.manage_profiles_button)
+            self.history_storage_toggle = QToolButton()
+            self.history_storage_toggle.setText("Advanced History storage")
+            self.history_storage_toggle.setCheckable(True)
+            self.history_storage_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            self.history_storage_toggle.setArrowType(Qt.ArrowType.RightArrow)
+            self.history_storage_settings = QWidget()
+            self.history_storage_settings.hide()
+            storage = QFormLayout(self.history_storage_settings)
+            storage.setContentsMargins(0, 0, 0, 0)
+            storage.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+            self.history_storage_toggle.toggled.connect(self.history_storage_settings.setVisible)
+            self.history_storage_toggle.toggled.connect(lambda expanded: self.history_storage_toggle.setArrowType(
+                Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow))
             explanation = QLabel("Saving is OFF by default and never selects history as request context. "
                 "Local deletion does not delete provider records or external backups. "
                 "Saving also requires the active profile to permit retained payloads.")
             explanation.setWordWrap(True)
-            self.settings_form.addRow(explanation)
+            storage.addRow(explanation)
             self.privacy_status = QLabel("History policy not queried.")
             self.privacy_status.setWordWrap(True)
             self.privacy_status.setTextFormat(Qt.TextFormat.PlainText)
-            self.settings_form.addRow(self.privacy_status)
+            storage.addRow(self.privacy_status)
             self.settings_storage_configuration = QPushButton("Configure local content storage…")
             self.settings_storage_configuration.clicked.connect(self.configure_storage)
-            self.settings_form.addRow(self.settings_storage_configuration)
+            storage.addRow(self.settings_storage_configuration)
             self._local_buttons.append(self.settings_storage_configuration)
             self.history_limit_values = {}
             from core.llm.state import HISTORY_LIMITS
             for key, title in (("retention_days", "Retention (days)"),
                     ("conversations", "Maximum saved conversations"),
-                    ("total_bytes", "Total History limit (bytes; 1 MiB = 1,048,576 bytes)"),
+                    ("total_bytes", "Total History limit (bytes)"),
                     ("record_bytes", "Single conversation limit (bytes)")):
                 limit = HISTORY_LIMITS[key]
                 control = QSpinBox()
@@ -4095,26 +4105,32 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 control.setToolTip("Draft local storage quota. Applied only by the existing explicit saving configuration action. "
                     "It is independent of model tokens and does not trigger deletion.")
                 self.history_limit_values[key] = control
-                self.settings_form.addRow(title, control)
+                storage.addRow(title, control)
             self.history_advice = QLabel()
             self.history_advice.setWordWrap(True)
             self.history_advice.setTextFormat(Qt.TextFormat.PlainText)
             self.history_advice.setAccessibleName("History quota recommendations and measured local occupancy")
-            self.settings_form.addRow(self.history_advice)
+            storage.addRow(self.history_advice)
             self._history_usage = None
             self.history_usage_button = QPushButton("Measure local History storage")
             self.history_usage_button.clicked.connect(self.measure_history_usage)
-            self.settings_form.addRow(self.history_usage_button)
+            storage.addRow(self.history_usage_button)
             self._local_buttons.append(self.history_usage_button)
             self.update_history_advice()
-            for label, action in (("Enable local saving and save current conversation…", self.enable_history),
-                    ("Disable future saving (keep saved conversations)", self.disable_history),
+            for label, action in (("Enable saving and save conversation…", self.enable_history),
+                    ("Disable saving and keep saved conversations", self.disable_history),
                     ("Remove expired local history", self.purge_history),
                     ("Delete reviewed history association…", lambda: self.delete_conversation(whole_scope=True))):
                 button = QPushButton(label)
                 button.clicked.connect(action)
-                self.settings_form.addRow(button)
+                storage.addRow(button)
                 self._local_buttons.append(button)
+
+        def show_history_storage_settings(self):
+            self.history_storage_toggle.setChecked(True)
+            self.navigate(1)
+            self.settings_scroll.ensureWidgetVisible(self.history_storage_toggle)
+            self.history_storage_toggle.setFocus()
 
         def update_history_advice(self):
             if not hasattr(self, "history_advice"):

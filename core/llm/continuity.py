@@ -622,12 +622,11 @@ def budget_status(prepared):
     assessment = prepared.preview.budget_assessment
     if (prepared.preview.action is not c.Action.SEND
             or (assessment is not None and assessment.operation is not c.Operation.GENERATION)):
-        return ContextStatus("capacity unknown",
-            "Model capacity unknown · conversation use is assessed at the generation stage")
+        return ContextStatus("not assessed", "Conversation context is assessed when the generation stage is prepared.")
     selection = getattr(prepared.shared, "conversation_selection", None)
     omitted = bool(selection and selection.enabled and selection.omitted_pairs)
     if assessment is None:
-        return ContextStatus("capacity unknown", "Model capacity unknown · prepare to estimate application use", omitted)
+        return ContextStatus("not assessed", "This preparation has no generation budget estimate.", omitted)
     from .context import input_limit, serialized_limit
     app_limit = input_limit(assessment.policy)
     app_ratio = max(assessment.input_characters / app_limit,
@@ -642,16 +641,21 @@ def budget_status(prepared):
         for row in assessment.routes)
     state = "near limit" if near or omitted else "sufficient"
     if not verified:
+        estimate = (f"Estimated input up to {max(r.estimated_input_units for r in assessment.routes):,} budget units. "
+                    if assessment.routes else "")
         return ContextStatus(state if near or omitted else "capacity unknown",
-            f"Model capacity unknown · application input {assessment.input_characters:,}/{app_limit:,} characters · "
-            f"reserved output {assessment.effective_output_tokens:,} tokens" + (" · older exchanges need space" if omitted else ""),
+            "Model capacity unknown for at least one route. "
+            f"Measured application input {assessment.input_characters:,}/{app_limit:,} characters, "
+            f"serialized request {assessment.serialized_request_bytes:,} bytes. "
+            + estimate + f"Reserved output {assessment.effective_output_tokens:,} tokens."
+            + (" Older exchanges need more space." if omitted else ""),
             near or omitted)
     row = min(assessment.routes, key=lambda r:
         r.context_window - r.estimated_input_units - assessment.effective_output_tokens)
     occupied = row.estimated_input_units + assessment.effective_output_tokens
     remaining = max(0, row.context_window - occupied)
     return ContextStatus(state,
-        f"Estimated model-context occupancy {occupied:,} budget units · applicable qualified window {row.context_window:,} tokens. "
+        f"Estimated model-context use {occupied:,} budget units against the applicable qualified window of {row.context_window:,} tokens. "
         f"Includes {assessment.effective_output_tokens:,} reserved output tokens, {row.framing_units:,} framing units "
         f"and {row.margin_units:,} safety margin units. "
         "Shows the route with least estimated headroom across applicable destinations. Fit remains estimated.",

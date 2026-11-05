@@ -241,9 +241,8 @@ def context_overview(ui, view):
         details.extend(f"Memory omitted: {row.statement} — {memory_reason_text(row.reasons) or 'not eligible for this prepared request'}"
             for row in view.items if row.outcome.startswith(("Omitted", "Blocked")))
     else:
-        details.append("Effective input/output consumption and omissions are unknown until preparation. "
-            "Model capacity is unverified; no occupancy percentage is available. "
-            "Local read limits, selected-text/input budgets and output reservation are separate.")
+        details.append("The current draft has no budget assessment. Prepare a question to estimate context use "
+            "and see which older exchanges fit. Settings shows model and route evidence.")
     details.append("Review large selections or omitted exchanges before sending. Manual and supervised LLM compaction are available from History; "
         "local detection grants no generation consent. Preparation/inspection sends nothing; each remote stage requires new consent.")
     return short, "\n\n".join(details)

@@ -284,7 +284,7 @@ def test_rdx_budget_unknown_capacity_never_invents_free_window(tmp_path):
     assert "Model capacity unknown" in status.text and "%" not in status.text
     assessment = prepared.preview.budget_assessment
     assert f"{assessment.input_characters:,}/160,000 characters" in status.text and status.remaining_units is None
-    assert f"reserved output {assessment.effective_output_tokens:,} tokens" in status.text
+    assert f"reserved output {assessment.effective_output_tokens:,} tokens" in status.text.lower()
     selection = replace(prepared.shared.conversation_selection, omitted_pairs=1)
     omitted = replace(prepared, shared=replace(prepared.shared, conversation_selection=selection))
     assert m.budget_status(omitted).needs_compaction
@@ -594,6 +594,7 @@ def test_embedding_capacity_never_triggers_conversation_compaction(tmp_path):
         a = replace(p.preview.budget_assessment, input_characters=150_000,
             operation=c.Operation.EMBEDDING)
         value = SimpleNamespace(preview=replace(p.preview, action=action, budget_assessment=a), shared=p.shared)
+        assert m.budget_status(value).state == "not assessed"
         assert not m.budget_status(value).needs_compaction
 
 

@@ -87,4 +87,15 @@ ordered actions. The Workbench will show one recommended action, group
 secondary choices, and retain technical diagnostics in Audit. Changing the
 synthesis level has no bearing on the strict character ceiling.
 
+## SF4 context and Settings contract
+
+The starting header used capacity unknown for both a missing preparation
+and a prepared request on an unverified route. Accepted compaction counted
+generation-input framing in the byte comparison. History administration
+was interleaved with ordinary Assistant settings. The new presentation
+distinguishes those budget states, measures the replaced text bodies, and
+puts the existing storage controls in a collapsed section. Opening and
+expanding it retain the same read-only policy projection. Measurement,
+permission changes and administration remain explicit actions.
+
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

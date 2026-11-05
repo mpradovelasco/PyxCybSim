@@ -57,7 +57,7 @@ def test_remote_dispatch_audit_survives_cancelled_delivery(qt, tmp_path, ending)
         until(qt, lambda: any(title == "Conversation compaction provider dispatch" for title, _, _ in ui._audit_records))
         assert calls == ["dispatch"]
         assert ui._job is None and not ui.property("execution_active")
-        assert ui._continuity_state == "capacity unknown"
+        assert ui._continuity_state == "cancelled"
         assert "Compacting" not in ui.context_status_button.text()
         assert ui.compact_now_button.isEnabled()
         assert ui._continuity_summary is None and ui.conversation == original
@@ -244,9 +244,9 @@ def test_manual_one_click_summary_context_optional_inspection_and_originals(qt, 
         summary = ui._continuity_summary.text
         reduction = len(historical.encode("utf-8")) - len(summary.encode("utf-8"))
         assert reduction > 0 and reduction != len(historical) - len(summary)
-        assert f"Historical text reduced by ~{reduction:,} UTF-8 bytes" in ui.context_usage.text()
-        assert f"~{reduction:,} fewer UTF-8 bytes" in ui.context_status_button.text()
-        assert "Model capacity unknown" in ui.context_usage.text() and "%" not in ui.context_usage.text()
+        assert f"Historical text reduced by {reduction:,} UTF-8 bytes" in ui.context_usage.text()
+        assert f"{reduction:,} fewer UTF-8 bytes" in ui.context_status_button.text()
+        assert "Context budget not assessed" in ui.context_usage.text() and "%" not in ui.context_usage.text()
         assert "units saved" not in ui.context_status_button.toolTip()
         ui.question.setPlainText("Keep my pending question")
         assert ui.inputs().continuity == ui._continuity_summary
@@ -256,6 +256,7 @@ def test_manual_one_click_summary_context_optional_inspection_and_originals(qt, 
         assert ui.prepared.shared.conversation_selection.eligible_pairs == 2
         details = ui.context_status_button.toolTip()
         assert f"{reduction:,} UTF-8 bytes" in details and "application input" in details and "%" not in details
+        assert "Model capacity unverified" in ui.context_usage.text() and "reserved output" in details.lower()
         ui.invalidate()
         ui.inspect_continuity()
         assert ui.continuity_inspector.text.toPlainText() == summary_text()
@@ -288,7 +289,7 @@ def test_context_status_uses_qualified_window_and_separate_budget_quantities(qt,
         occupied = row.estimated_input_units + assessment.effective_output_tokens
         assert f"{occupied:,} budget units" in ui.context_usage.text()
         details = ui.context_status_button.accessibleDescription()
-        assert "applicable qualified window 20,000 tokens" in details
+        assert "applicable qualified window of 20,000 tokens" in details
         assert f"{assessment.effective_output_tokens:,} reserved output tokens" in details
         assert f"{row.framing_units:,} framing units" in details and f"{row.margin_units:,} safety margin units" in details
         assert "Fit remains estimated" in details and "Historical text reduced" not in details
@@ -856,7 +857,7 @@ def test_failed_auto_compaction_preserves_question_and_never_automatically_retri
         until(qt, lambda: ui._job is None)
         assert ui._continuity_summary is None and ui.conversation == source
         assert ui.question.toPlainText() == "Preserve this pending scientific question"
-        assert ui._continuity_state == "error" and len(calls) == 1
+        assert ui._continuity_state == "failed" and len(calls) == 1
         ui.chat_send()
         until(qt, lambda: ui._job is None)
         assert len(calls) == 1
@@ -1040,3 +1041,77 @@ def test_native_continuity_controls_keyboard_summary_and_originals(case, qt, tmp
     QTest.keyClick(preference, Qt.Key.Key_Up)
     assert preference.currentData() == c.CompactionConfirmation.EACH
     assert not ui._continuity_consent.has_grant and len(calls) == 1
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("floating", [False, True])
+def test_native_settings_collapse_and_recovery_actions(case, qt, tmp_path, theme, floating):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QToolButton
+
+    window, ui, adapter, calls = case
+    dock = window._assistant_dock
+    window.findChild(QAction, "action_theme_" + theme).trigger()
+    dock.setFloating(floating)
+    if not floating:
+        window.resize(1840, 900)
+    state = adapter.service.state
+    before = state.export(c.StateOwner.USER), state.export(c.StateOwner.PROJECT)
+    ui.question.setPlainText("A draft kept while inspecting Settings")
+    assert "Awaiting budget assessment" in ui.context_status_button.text()
+    assert "not been assessed" in ui.context_status_button.toolTip()
+
+    for width in (480, 820):
+        if floating:
+            dock.resize(width, 720)
+        else:
+            if width == 820:
+                # Make room within the high-DPI desktop using the Workbench's
+                # ordinary panel controls.
+                for name in ("quick_toggle_project_tree", "quick_toggle_monitor"):
+                    button = window.findChild(QToolButton, name)
+                    if button.isChecked():
+                        button.click()
+                qt.processEvents()
+            window.resizeDocks([dock], [width], Qt.Orientation.Horizontal)
+        ui.navigate(1)
+        qt.processEvents()
+        if width == 480:
+            narrow_width = ui.width()
+        else:
+            assert ui.width() >= narrow_width + 120
+        assert ui.history_storage_settings.isHidden()
+        assert ui.history_usage_button.isHidden() or not ui.history_usage_button.isVisible()
+        for ordinary in (ui.compaction_level, ui.settings_automatic_compaction, ui.compaction_confirmation):
+            ui.settings_scroll.ensureWidgetVisible(ordinary)
+            assert ordinary.isVisible() and ordinary.visibleRegion().boundingRect().width() == ordinary.width()
+        assert ui.settings_automatic_compaction.isChecked() == ui.automatic_compaction.isChecked()
+        ui.settings_scroll.ensureWidgetVisible(ui.history_storage_toggle)
+        assert ui.history_storage_toggle.visibleRegion().boundingRect().width() > 0
+        if width == 480:
+            path = tmp_path / f"sf-settings-{theme}-{floating}.png"
+            assert ui.grab().save(str(path))
+            print(f"SF_SETTINGS_CAPTURE={path}; QPA={qt.platformName()}; DPR={ui.devicePixelRatioF()}")
+        ui.history_storage_toggle.click()
+        qt.processEvents()
+        assert ui.history_storage_settings.isVisible()
+        ui.settings_scroll.ensureWidgetVisible(ui.history_usage_button)
+        assert ui.history_usage_button.visibleRegion().boundingRect().width() == ui.history_usage_button.width()
+        assert ui.settings_scroll.horizontalScrollBar().maximum() == 0
+        assert ui._history_usage is None and ui._job is None
+        ui.history_storage_toggle.click()
+        ui.navigate(0)
+        ui.show_context_recovery("continuity_summary_exceeds_limit", primary=True)
+        qt.processEvents()
+        assert ui.context_recovery_primary.isVisible()
+        assert ui.context_recovery_primary.geometry().right() < ui.context_recovery_more.geometry().left()
+        assert ui.context_recovery_more.geometry().right() < ui.context_recovery_controls.width()
+        assert [action.text() for action in ui.context_recovery_more.menu().actions()] == ["Inspect Audit"]
+        assert "Light" not in ui.notice.text()
+        ui.context_recovery_controls.hide()
+        ui.notice.hide()
+        print(f"SF_LAYOUT={theme},{floating}; target={width}; width={ui.width()}; DPR={ui.devicePixelRatioF()}")
+    assert before == (state.export(c.StateOwner.USER), state.export(c.StateOwner.PROJECT))
+    assert ui.question.toPlainText() == "A draft kept while inspecting Settings"
+    assert not calls and not ui.property("execution_active")

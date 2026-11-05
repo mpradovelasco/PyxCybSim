@@ -18,7 +18,7 @@ PRIVATE_FIELDS = (
     "_capacity_declarations",
     "_compactions", "_compaction_selection",
     "_continuity_summary", "_continuity_consent", "_continuity_recovery",
-    "_continuity_failed", "_continuity_automatic", "_continuity_status", "_continuity_state",
+    "_continuity_failed", "_continuity_automatic", "_continuity_budget", "_continuity_text_bytes", "_continuity_state",
     "_last_continuity_diagnostic",
     "_output_override", "_ownership_target",
 )

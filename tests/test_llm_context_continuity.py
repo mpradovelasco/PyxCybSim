@@ -215,7 +215,9 @@ def test_rdx_budget_unknown_capacity_never_invents_free_window(tmp_path):
     prepared = adapter.prepare(LlmQuestionInput("next", conversation=source))
     status = m.budget_status(prepared)
     assert "Model capacity unknown" in status.text and "%" not in status.text
-    assert "160,000" in status.text and status.remaining_units is None
+    assessment = prepared.preview.budget_assessment
+    assert f"{assessment.input_characters:,}/160,000 characters" in status.text and status.remaining_units is None
+    assert f"reserved output {assessment.effective_output_tokens:,} tokens" in status.text
     selection = replace(prepared.shared.conversation_selection, omitted_pairs=1)
     omitted = replace(prepared, shared=replace(prepared.shared, conversation_selection=selection))
     assert m.budget_status(omitted).needs_compaction
@@ -382,6 +384,8 @@ def test_verified_capacity_accounts_output_margin_and_all_routes(tmp_path):
     status = m.budget_status(value)
     assert status.occupied_units == row.estimated_input_units + a.effective_output_tokens
     assert status.remaining_units == 20_000 - status.occupied_units
+    assert f"occupancy {status.occupied_units:,} budget units" in status.text
+    assert "qualified window 20,000 tokens" in status.text
     unknown = replace(row, context_window=None)
     value = replace(value, shared=replace(value.shared, preview=replace(value.preview,
         budget_assessment=replace(a, routes=(row, unknown), capacity_complete=False))))

@@ -533,16 +533,19 @@ def budget_status(prepared):
     state = "near limit" if near or omitted else "sufficient"
     if not verified:
         return ContextStatus(state if near or omitted else "capacity unknown",
-            f"Model capacity unknown · estimated application input {assessment.input_characters:,}/{app_limit:,} chars · "
-            f"output reserved {assessment.effective_output_tokens:,} tokens" + (" · older exchanges need space" if omitted else ""),
+            f"Model capacity unknown · application input {assessment.input_characters:,}/{app_limit:,} characters · "
+            f"reserved output {assessment.effective_output_tokens:,} tokens" + (" · older exchanges need space" if omitted else ""),
             near or omitted)
     row = min(assessment.routes, key=lambda r:
         r.context_window - r.estimated_input_units - assessment.effective_output_tokens)
     occupied = row.estimated_input_units + assessment.effective_output_tokens
     remaining = max(0, row.context_window - occupied)
     return ContextStatus(state,
-        f"{state.title()} · estimated {occupied:,}/{row.context_window:,} units · {remaining:,} remaining "
-        f"(includes output, framing and margin)", near or omitted, occupied, remaining)
+        f"Estimated model-context occupancy {occupied:,} budget units · applicable qualified window {row.context_window:,} tokens. "
+        f"Includes {assessment.effective_output_tokens:,} reserved output tokens, {row.framing_units:,} framing units "
+        f"and {row.margin_units:,} safety margin units. "
+        "Shows the route with least estimated headroom across applicable destinations. Fit remains estimated.",
+        near or omitted, occupied, remaining)
 
 
 MAX_RECOVERY_STEPS = 4

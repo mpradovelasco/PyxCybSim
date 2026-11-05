@@ -1,4 +1,5 @@
 """Continuity product flow through the native coordinator, synthetic providers."""
+import json
 from dataclasses import replace
 
 import pytest
@@ -231,23 +232,65 @@ def test_manual_one_click_summary_context_optional_inspection_and_originals(qt, 
     panel, ui, adapter, calls = panel_case(tmp_path)
     try:
         original = ui.conversation
+        first = replace(original.turns[0], text=original.turns[0].text + " µ café Δ " * 20)
+        original = ui.conversation = replace(original, turns=(first, *original.turns[1:]))
         ui.compact_now_button.click()
         until(qt, lambda: ui._job is None)
         assert ui._continuity_summary is not None, ui.status.text()
         assert len(calls) == 1 and ui.conversation == original
         assert ui._continuity_state == "compacted"
-        assert "saving" in ui.context_usage.text()
+        historical = json.loads(calls[0]["user"])["context"][0]["text"]
+        summary = ui._continuity_summary.text
+        reduction = len(historical.encode("utf-8")) - len(summary.encode("utf-8"))
+        assert reduction > 0 and reduction != len(historical) - len(summary)
+        assert f"Historical text reduced by ~{reduction:,} UTF-8 bytes" in ui.context_usage.text()
+        assert "Model capacity unknown" in ui.context_usage.text() and "%" not in ui.context_usage.text()
+        assert "units saved" not in ui.context_status_button.toolTip()
         ui.question.setPlainText("Keep my pending question")
         assert ui.inputs().continuity == ui._continuity_summary
         ui.prepare_request()
         until(qt, lambda: ui._job is None)
         assert ui.prepared is not None and len(calls) == 1
         assert ui.prepared.shared.conversation_selection.eligible_pairs == 2
+        details = ui.context_status_button.toolTip()
+        assert f"{reduction:,} UTF-8 bytes" in details and "application input" in details and "%" not in details
         ui.invalidate()
         ui.inspect_continuity()
         assert ui.continuity_inspector.text.toPlainText() == summary_text()
         ui.continuity_inspector.reject()
         assert not adapter.service.state.history_policy(adapter.project)["enabled"]
+    finally:
+        panel.close()
+
+
+def test_context_status_uses_qualified_window_and_separate_budget_quantities(qt, tmp_path, monkeypatch):
+    panel, ui, adapter, calls = panel_case(tmp_path)
+    prepare = adapter.prepare
+    def qualified(inputs, **kwargs):
+        value = prepare(inputs, **kwargs)
+        assessment = value.preview.budget_assessment
+        row = assessment.routes[0]
+        cap = row.capability
+        evidence = c.CapabilityEvidence(cap.route, cap.endpoint, cap.api_flavor, "fixture-v1", None,
+            (), "2026-11-03", "2026-11-04", "synthetic", context_window=20_000)
+        row = replace(row, capability=replace(cap, qualification=c.Support.SUPPORTED, evidence=evidence), context_window=20_000)
+        preview = replace(value.preview, budget_assessment=replace(assessment, routes=(row,), capacity_complete=True))
+        return replace(value, shared=replace(value.shared, preview=preview))
+    monkeypatch.setattr(adapter, "prepare", qualified)
+    try:
+        ui.question.setPlainText("Preview the budget without sending")
+        ui.prepare_request()
+        until(qt, lambda: ui._job is None)
+        assessment = ui.prepared.preview.budget_assessment
+        row = assessment.routes[0]
+        occupied = row.estimated_input_units + assessment.effective_output_tokens
+        assert f"{occupied:,} budget units" in ui.context_usage.text()
+        details = ui.context_status_button.accessibleDescription()
+        assert "applicable qualified window 20,000 tokens" in details
+        assert f"{assessment.effective_output_tokens:,} reserved output tokens" in details
+        assert f"{row.framing_units:,} framing units" in details and f"{row.margin_units:,} safety margin units" in details
+        assert "Fit remains estimated" in details and "Historical text reduced" not in details
+        assert not calls
     finally:
         panel.close()
 

@@ -2482,11 +2482,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def invalidate(self, *_):
             self.invalidate_reduced_compaction()
             self._continuity_resume = False
-            if hasattr(self, "context_status_button") and self._continuity_state in {"sufficient", "near limit", "capacity unknown"}:
-                unknown = "Model capacity unknown" in self._continuity_status
-                self._continuity_state = "capacity unknown" if unknown else "pending estimate"
-                self._continuity_status = "Model capacity unknown · context use awaits preparation" if unknown else "Context use awaits preparation; previous estimates are in Audit"
-                self.refresh_continuity_controls()
+            self._continuity_budget = None
+            if self._continuity_state in {"sufficient", "near limit"}:
+                self._continuity_state = "capacity unknown"
             if hasattr(self, 'blocker_controls'):
                 self.blocker_controls.hide()
                 self._blocking_memory_id = None
@@ -3190,6 +3188,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 continuity_update = inputs.continuity if self._continuity_resume else None
                 self._continuity_resume = False
                 self.prepared = None
+                self._continuity_budget = None
                 self.sources_page.clear_prepared()
                 self.egress.setChecked(False)
                 self.egress.setEnabled(False)
@@ -3774,7 +3773,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def refresh_capability_controls(self):
             from core.llm.context import route_windows
             from core.llm.profiles import profile_config, with_session_model
-            from core.llm.providers.base import LUNA_EFFORTS, capabilities, effective_capabilities
+            from core.llm.providers.base import LUNA_EFFORTS, effective_capabilities
 
             if not hasattr(self, "model"):
                 return
@@ -3783,9 +3782,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 profile = with_session_model(profile, self.selected_model_id())
                 effective_config = profile_config(profile, self.backend().service.config)
                 route = profile.generation
-                known_adapter = (route is not None
-                    and route.capabilities.generation is c.Support.SUPPORTED
-                    and capabilities(route.provider.adapter).generation is c.Support.SUPPORTED)
                 caps = tuple(item for destination in (route, *profile.fallback_routes)
                     if destination is not None and destination.operation is c.Operation.GENERATION
                     for item in effective_capabilities(destination, effective_config))
@@ -3838,14 +3834,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.output_mode.setToolTip("Fixed max keeps your ceiling. Automatic targets 800 tokens for Question, 2,048 for Explain and 4,096 for other tasks, bounded by your ceiling and route headroom. Output includes reasoning; a larger ceiling alone does not increase the Automatic target.")
                 self.selection_envelope.setToolTip(self.capacity_status.toolTip())
                 self.selection_envelope.setAccessibleDescription(self.capacity_status.text())
-                self.route_status.setText("No generation profile configured" if route is None else
-                    f"{route.provider.adapter} · {route.runtime.locality.value}"
-                    + (" · generation unavailable" if not known_adapter else " · window unverified" if not complete else ""))
                 self.route_details.setText(reason + remedy + ("" if route is None else
                     f" Model: {route.model.requested}; runtime: {route.runtime.runtime}; endpoint: {route.runtime.endpoint}"))
                 self.route_status.setToolTip(self.route_details.text())
             except Exception:
-                self.route_status.setText("Provider/model unavailable · effort unavailable (UNKNOWN; no verified route)")
                 self.route_details.setText("No verified generation route. Select a configured profile and valid model.")
                 self.route_status.setToolTip(self.route_details.text())
                 self.effort_reason.setText("UNKNOWN: no verified generation route.")

@@ -435,7 +435,7 @@ class StateStore:
             expected["history_policy"] = _history_policy()
             _validate_history_policy(data.get("history_policy"))
         fields = set(data)
-        if owner is c.StateOwner.USER and _COMPACTION_POLICY_REVISION in fields:
+        if _COMPACTION_POLICY_REVISION in fields:
             revision = data[_COMPACTION_POLICY_REVISION]
             if type(revision) is not int or revision < 0:
                 raise StateError("invalid_compaction_policy_revision")
@@ -502,7 +502,11 @@ class StateStore:
             self._write_settings(owner, path, data)
 
     @staticmethod
-    def _compaction_policy_inputs(data):
+    def _compaction_policy_inputs(owner, data):
+        if owner is c.StateOwner.PROJECT:
+            policy = data["context_policy"]
+            return (data["selection"].get("profile"), policy.get("allow_remote", True),
+                policy.get("persistent_payloads", True))
         defaults = data["defaults"]
         return (defaults.get("compaction_confirmation", c.CompactionConfirmation.SESSION),
             defaults.get("profile"), data["profiles"], data["privacy"], data["references"])
@@ -513,15 +517,14 @@ class StateStore:
         current = self.read(owner)
         if path.exists() and current["schema_version"] != data["schema_version"]:
             raise StateError("explicit_migration_required")
-        if owner is c.StateOwner.USER:
-            data = dict(data)
-            revision = current.get(_COMPACTION_POLICY_REVISION, 0)
-            if self._compaction_policy_inputs(data) != self._compaction_policy_inputs(current):
-                revision += 1
-            if revision:
-                data[_COMPACTION_POLICY_REVISION] = revision
-            else:
-                data.pop(_COMPACTION_POLICY_REVISION, None)
+        data = dict(data)
+        revision = current.get(_COMPACTION_POLICY_REVISION, 0)
+        if self._compaction_policy_inputs(owner, data) != self._compaction_policy_inputs(owner, current):
+            revision += 1
+        if revision:
+            data[_COMPACTION_POLICY_REVISION] = revision
+        else:
+            data.pop(_COMPACTION_POLICY_REVISION, None)
         self._write(path, data)
         return data
 
@@ -549,6 +552,17 @@ class StateStore:
         data = self.read(c.StateOwner.USER)
         mode = data["defaults"].get("compaction_confirmation", c.CompactionConfirmation.SESSION)
         return c.CompactionConfirmation(mode), data.get(_COMPACTION_POLICY_REVISION, 0)
+
+    def strict_compaction_policy(self) -> tuple[c.CompactionConfirmation, c.CompactionPolicyRevisions]:
+        """Read USER mode and both revisions without creating settings or locks."""
+        mode, user_revision = self.compaction_policy()
+        project_revision = None
+        if self.locations.project is not None:
+            project_revision = self.read(c.StateOwner.PROJECT).get(_COMPACTION_POLICY_REVISION, 0)
+            # Bracket the PROJECT read to ensure the USER facts still applied at that read.
+            if self.compaction_policy() != (mode, user_revision):
+                raise StateError("stale_preparation")
+        return mode, c.CompactionPolicyRevisions(user_revision, project_revision)
 
     def set_compaction_confirmation(self, preference: c.CompactionConfirmation):
         """Update the USER interaction preference under the existing state lock."""

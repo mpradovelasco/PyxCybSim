@@ -409,3 +409,114 @@ were preserved. Independent review of this correction and global L6-UX2
 acceptance remain pending.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## PROJECT authorization ABA closure (2026-11-05)
+
+The clean starting candidate `e95e0b901543c01ed91f29583a374f92baeeea1c` on
+`codex/l6-ux2-e-conversation-consent-context-ux` descended from published
+`4ad5af66e64545ffbeabf3c48bedf9ac4e925a06`. This focal correction supersedes
+the PROJECT-only limitation above and preserves the earlier USER and
+stale-dialog corrections and author-smoke evidence.
+
+### State and authorization boundaries
+
+The starting candidate passed both USER round-trip cases. The new PROJECT
+regression reproduced a second fake remote invocation under the original
+grant. A second StateStore first persisted PROJECT `allow_remote=False`
+and verified remote profile resolution was refused. Restoring the saved
+value before Workbench observed the denial recreated the PROJECT snapshot
+and the old grant matched.
+
+PROJECT `settings.json` now supports the same optional nonnegative integer
+`compaction_policy_revision` as USER settings. The single settings-write
+boundary derives the counter from the current on-disk PROJECT state under
+the existing PROJECT lock. The selected profile and effective remote and
+payload-persistence restrictions are the PROJECT policy inputs. Missing
+restriction flags retain the existing default of true. PROJECT save,
+import through save, and scoped deletion all use the same atomic settings
+replacement. Effective changes advance the counter, while idempotent
+writes preserve it. Stale and imported documents cannot supply the
+authoritative counter. USER and PROJECT counters advance independently.
+
+Existing PROJECT schema 2 reads a missing counter as zero. The existing
+explicit schema 1 migration and recoverable backup still apply. An associated
+project with no settings uses revision zero. With no project association,
+the PROJECT component is absent. Both cases preserve their existing behavior
+and passive reads create neither settings nor locks.
+
+Strict preparations and RAM grants carry the typed pair of USER and
+PROJECT revisions. The existing exact authorization epoch also incorporates
+both owner snapshots. The policy reader brackets the PROJECT read with
+USER reads and fails closed if the USER mode or revision changed across it.
+Preparation checks the pair before and after resolving the operation.
+Dialog acceptance still checks the complete current preparation. Grant reuse,
+the provider invocation checkpoint, terminal execution and Workbench summary
+delivery compare the applicable revisions alongside existing owner, route and
+preparation checks. Ordinary remote Send and D3 retain their separate
+approvals. Cancellation, owner isolation, History reopening, pin protection
+and original conversation checks retain their existing contracts. E2–E4
+presentation and accounting remain unchanged.
+
+Each supported write is atomic within its owner. The revision read and
+provider invocation or in-memory result installation are separate steps.
+A writer can commit after a checkpoint's final relevant read, including
+before invocation or installation. No filesystem lock is held across provider
+execution. Later checkpoints can discard invalidated results. An already
+dispatched invocation cannot be recalled. Direct file replacement outside
+StateStore remains outside the revision guarantee.
+
+### Validation and changed files
+
+The patch changes `core/llm/{state,contracts,assistance,compaction_consent}.py`,
+`gui/pyxcybsim_workbench/widgets/assistant_continuity.py`,
+`tests/gui/test_workbench_context_continuity.py`,
+`tests/test_llm_context_continuity.py`, `tests/test_llm_profile_preferences.py`
+and this report.
+
+The corrected PROJECT case advances PROJECT twice while USER stays fixed.
+It refuses the old grant with the previous summary intact, then dispatches
+and applies a new summary after fresh approval. Additional cases cover both
+owners, fallback/profile restoration, stale dialogs, policy changes during
+provider setup and before UI result delivery, absent settings, legacy
+migration, corruption, imports, scoped deletion and stale writers.
+Qt used the native Windows backend. The runs used fake providers and QSettings
+guards reported `UNCHANGED`.
+
+```powershell
+# Starting candidate with the new PROJECT reproduction and existing USER cases
+$env:PYXCYBSIM_S3_QT_PLATFORM='windows'; $env:QT_QPA_PLATFORM='windows'; conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py --timeout 120 -- -k 'project_policy_round_trip or external_preference_round_trip' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-project-gui-cache
+# Corrected native Qt
+$env:PYXCYBSIM_S3_QT_PLATFORM='windows'; $env:QT_QPA_PLATFORM='windows'; conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py tests/gui/test_assistant_context_recovery.py tests/gui/test_assistant_document_workflow.py tests/gui/test_workbench_source_integration.py --timeout 180 -- -k 'external_preference or project_policy_round_trip or session_enablement or pre_dispatch_policy_change or late_strict_summary or remote_enable_once or ask_each_time or changed_fallback or pending_session_dialog or remote_dispatch_audit or cancel_before_provider_invocation or dispatch_notification_keeps_ram_owner or workbench_close_revokes or scope_changes_revoke or automatic_preserves_pending_question or explicit_loss_and_remote_permission or history_reopen or reduced_fidelity_then_pending_remote_question or sources_change_after_preview' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-project-gui-cache
+# Corrected StateStore
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_profile_preferences.py tests/test_llm_profiles.py tests/test_llm_profile_configuration.py tests/test_llm_history.py --timeout 120 -- -k 'compaction_policy_revision or project_policy_revision or strict_policy_read or migration or history_export_import or concurrent_profile_editors or storage_review or project_selection_and_restrictive_privacy' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-project-state-cache
+# Corrected core authorization
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_context_continuity.py tests/test_llm_reduced_continuity.py --timeout 120 -- -k 'consent or confirmation_preference or live_freshness or loss_route_epoch or loss_never or profile_route_round_trip or strict_grant_works_without_project or pin or history_restart or append_valid' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-project-core-cache
+```
+
+| Gate | Exit / result | Log under `notes/agent-runs/2026-11-05/` |
+|---|---|---|
+| Starting reproduction | 1 / 2 USER cases passed, 1 expected PROJECT failure with an extra fake invocation | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_141525.log` |
+| Corrected native Qt | 0 / 40 passed | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_tests_gui_test_assistant_context_recovery.py_tes_141912.log` |
+| Corrected StateStore | 0 / 40 passed | `pytest_sandbox_tests_test_llm_profile_preferences.py_tests_test_llm_profiles.py_tests_test_llm_profile_configu_141912.log` |
+| Corrected core authorization | 0 / 53 passed | `pytest_sandbox_tests_test_llm_context_continuity.py_tests_test_llm_reduced_continuity.py_141915.log` |
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and Path(spec.origin).resolve().is_relative_to(root) else 1)"
+$files=@(git diff --name-only HEAD -- '*.py'); conda run --no-capture-output -n om_env python tools/agent/check_changed_ruff.py --base e95e0b901543c01ed91f29583a374f92baeeea1c @files
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --hard-timeout 120 --label ux2e-project-fsck -- git fsck --full --no-dangling
+git diff --check e95e0b901543c01ed91f29583a374f92baeeea1c HEAD
+git status --porcelain=v1
+```
+
+Environment, import origin, changed-file Ruff, lifecycle, Git integrity and
+whitespace completed with exit 0. Receipts are `ux2e-project-env.log`,
+`ux2e-project-import.log`, `ux2e-project-ruff.log`,
+`ux2e-project-lifecycle.log`, `ux2e-project-fsck.log` and
+`ux2e-project-git.log` in the dated directory. The worktree and index are
+clean after one local correction commit. Remote references were preserved.
+Independent review of this correction and global L6-UX2 acceptance remain
+pending.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

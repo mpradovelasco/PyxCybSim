@@ -29,10 +29,10 @@ def summary_text():
     return "\n\n".join("## " + heading + "\n" + body for heading, body in zip(m.SECTIONS, bodies, strict=True))
 
 
-def fixture(tmp_path, *, count=8, remote=False, persistent=False):
-    adapter, calls = setup(tmp_path, remote=remote, persistent=persistent)
+def fixture(tmp_path, *, count=8, remote=False, persistent=False, project=True):
+    adapter, calls = setup(tmp_path, remote=remote, persistent=persistent, project=project)
     from core.llm.state import Conversation
-    conversation = Conversation.new(str(adapter.project))
+    conversation = Conversation.new(None if adapter.project is None else str(adapter.project))
     for _ in range(count):
         conversation = adaptive_exchange(conversation, include_dialogue=False)
     # Deliberately include both hypotheses/claims and exact scientific quantities.
@@ -300,7 +300,8 @@ def test_consent_cannot_authorize_ordinary_payload_or_other_content(tmp_path):
     assert not calls
 
 
-def test_profile_route_round_trip_invalidates_strict_grant_and_exact_authorization(tmp_path):
+@pytest.mark.parametrize("policy_owner", ["user", "project"])
+def test_profile_route_round_trip_invalidates_strict_grant_and_exact_authorization(tmp_path, policy_owner):
     from core.llm.compaction_consent import ConsentOwner
     from core.llm.state import StateStore
 
@@ -309,17 +310,26 @@ def test_profile_route_round_trip_invalidates_strict_grant_and_exact_authorizati
     other = StateStore(service.state.locations)
     profile, _ = other.selected_profile()
     route = profile.generation
+    fallback = replace(route, runtime=replace(route.runtime, endpoint="https://changed-fallback.invalid"))
+    if policy_owner == "project":
+        other.put(replace(profile, profile_id="alternate", fallback_routes=(fallback,)))
     plan = m.plan(source)
     prepared = service.prepare_continuity(plan)
     owner = ConsentOwner()
     owner.grant(prepared, explicit=True)
     auth = owner.authorize(service, prepared)
-    fallback = replace(route, runtime=replace(route.runtime, endpoint="https://changed-fallback.invalid"))
-    other.put(replace(profile, fallback_routes=(fallback,)))
-    other.put(profile)
+    if policy_owner == "project":
+        original = other.read(c.StateOwner.PROJECT)
+        other.save(c.StateOwner.PROJECT, dict(original, selection={"profile": "alternate"}))
+        assert other.selected_profile()[0].fallback_routes == (fallback,)
+        other.save(c.StateOwner.PROJECT, original)
+    else:
+        other.put(replace(profile, fallback_routes=(fallback,)))
+        other.put(profile)
     fresh = service.prepare_continuity(plan, request_id=prepared.preview.request.request_id)
     assert fresh.preview.routes == prepared.preview.routes
-    assert fresh.compaction_policy_revision == prepared.compaction_policy_revision + 2
+    previous = prepared.compaction_policy_revisions
+    assert fresh.compaction_policy_revisions == replace(previous, **{policy_owner: getattr(previous, policy_owner) + 2})
     assert not c.authorization_policy(fresh.preview, auth).allowed
     with pytest.raises(ValueError, match="stale_preparation"):
         owner.authorize(service, prepared)
@@ -328,6 +338,23 @@ def test_profile_route_round_trip_invalidates_strict_grant_and_exact_authorizati
     with pytest.raises(ValueError, match="stale_preparation"):
         service.execute_continuity(prepared, auth, resolve=lambda _: source)
     assert not calls
+
+
+@pytest.mark.parametrize("project", [True, False])
+def test_strict_grant_works_without_project_settings(tmp_path, project):
+    from core.llm.compaction_consent import ConsentOwner
+
+    adapter, calls, source = fixture(tmp_path, remote=True, project=project)
+    service = adapter.service
+    owner = ConsentOwner()
+    prepared = service.prepare_continuity(m.plan(source))
+    assert prepared.compaction_policy_revisions.project == (0 if project else None)
+    assert not calls
+    owner.grant(prepared, explicit=True)
+    outcome = service.execute_continuity(prepared, owner.authorize(service, prepared), resolve=lambda _: source)
+    assert len(calls) == 1 and m.from_generated(prepared, outcome, source)
+    if project:
+        assert not service.state.locations.project.exists()
 
 
 def test_confirmation_preference_and_exact_authorization_do_not_create_grants(tmp_path):

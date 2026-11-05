@@ -155,7 +155,7 @@ class PreparedCompaction:
     ceiling: int | None
     budget_policy: c.BudgetPolicy
     reasoning_effort: str | None
-    compaction_policy_revision: int | None = None
+    compaction_policy_revisions: c.CompactionPolicyRevisions | None = None
 
     @property
     def preview(self):
@@ -675,7 +675,7 @@ class AssistanceService:
         from . import continuity
         if type(original) is not continuity.Plan:
             raise AssistanceError("continuity_plan_required")
-        revision = self.state.compaction_policy()[1] if original.fidelity == "strict" else None
+        revisions = self.state.strict_compaction_policy()[1] if original.fidelity == "strict" else None
         continuity.ensure_fidelity_budget(original)
         persona = continuity.persona(original)
         probe = self._compaction_service()
@@ -689,13 +689,13 @@ class AssistanceService:
         request = replace(request, persona=persona, custom_system="", context_handles=(context.handle,))
         prepared = probe.prepare(request, context=(context,))
         result = PreparedCompaction(original, prepared, profile_id, model_id, max_output_tokens,
-            request.budget_policy, reasoning_effort, revision)
+            request.budget_policy, reasoning_effort, revisions)
         self.ensure_compaction_policy_current(result)
         return result
 
     def ensure_compaction_policy_current(self, prepared):
-        revision = prepared.compaction_policy_revision
-        if revision is not None and self.state.compaction_policy()[1] != revision:
+        revisions = prepared.compaction_policy_revisions
+        if revisions is not None and self.state.strict_compaction_policy()[1] != revisions:
             raise AssistanceError("stale_preparation")
 
     def ensure_continuity_current(self, prepared):

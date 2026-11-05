@@ -13,8 +13,8 @@ def historical_text_reduction(before: int, after: int) -> str:
 
 
 def read_compaction_policy(state, owners):
-    """Apply an observed USER policy to the live RAM owners, including in workers."""
-    policy = state.compaction_policy()
+    """Read both owners' policy and clear strict grants on observed Ask each time."""
+    policy = state.strict_compaction_policy()
     if policy[0] is CompactionConfirmation.EACH:
         for owner in owners:
             owner.revoke_strict()
@@ -272,9 +272,9 @@ class ConversationalContinuity:
         def delivered(result):
             prepared, confirmation = result
             current = read_compaction_policy(adapter.service.state, owners)
-            preference, revision = current
+            preference, revisions = current
             self.project_compaction_confirmation(preference)
-            if current != confirmation or (prepared is not None and prepared.compaction_policy_revision != revision):
+            if current != confirmation or (prepared is not None and prepared.compaction_policy_revisions != revisions):
                 self._automatic_send = False
                 self.cancel_continuity(force=True)
                 self.status.setText("Compaction configuration changed. Prepare again for fresh approval.")
@@ -420,8 +420,8 @@ class ConversationalContinuity:
         remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
         owners = self.continuity_consent_owners()
         def check_session_grant():
-            _, revision = read_compaction_policy(adapter.service.state, owners)
-            if revision != prepared.compaction_policy_revision:
+            _, revisions = read_compaction_policy(adapter.service.state, owners)
+            if revisions != prepared.compaction_policy_revisions:
                 owner.revoke_strict()
             owner.check(prepared)
         consent_check = check_session_grant if remote and loss_decision is None and not explicit_once else None

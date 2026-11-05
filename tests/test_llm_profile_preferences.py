@@ -124,6 +124,90 @@ def test_compaction_policy_revision_concurrent_writers_and_failed_commit(tmp_pat
     assert store.compaction_policy() == (mode, revision + 2)
 
 
+@pytest.mark.parametrize("schema", [1, 2])
+def test_project_policy_revision_legacy_reads_and_explicit_migration(tmp_path, schema):
+    from tests.test_llm_profiles import locations
+
+    store = StateStore(locations(tmp_path))
+    path = store.locations.project / "settings.json"
+    assert store.strict_compaction_policy()[1].project == 0
+    assert not path.parent.exists()
+    path.parent.mkdir(parents=True)
+    legacy = {"schema_version": schema, "selection": {"profile": "fixture"}}
+    if schema == 2:
+        legacy["context_policy"] = {"allow_remote": False}
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    raw = path.read_bytes()
+    if schema == 1:
+        with pytest.raises(StateError, match="migration_required"):
+            store.strict_compaction_policy()
+        assert path.read_bytes() == raw
+        store.migrate(c.StateOwner.PROJECT)
+        assert path.with_suffix(".v1.backup.json").read_bytes() == raw
+        raw = path.read_bytes()
+    assert store.strict_compaction_policy()[1].project == 0
+    assert path.read_bytes() == raw
+
+
+def test_project_policy_revision_save_import_stale_writer_and_deletion(tmp_path):
+    store = manager(tmp_path).state
+    other = StateStore(store.locations)
+    project = c.StateOwner.PROJECT
+    _, initial = store.strict_compaction_policy()
+    original = other.read(project)
+    other.save(project, dict(original, context_policy={"allow_remote": True}))
+    assert store.strict_compaction_policy()[1] == initial  # Explicit default is idempotent.
+    allowed = other.export(project)
+    denied = dict(other.read(project), context_policy={"allow_remote": False})
+    other.save(project, denied)
+    assert store.strict_compaction_policy()[1] == replace(initial, project=1)
+    store.import_state(project, allowed)
+    assert other.strict_compaction_policy()[1] == replace(initial, project=2)
+    other.save(project, dict(denied, compaction_policy_revision=900))
+    assert store.strict_compaction_policy()[1] == replace(initial, project=3)
+    scope = c.DeletionScope(c.StateContract(project, c.StateCategory.PROJECT_SELECTION_CONTEXT),
+        "context_policy:allow_remote", project=str(store.locations.project.parent.parent))
+    store.delete(scope, confirmed_scope_hash=c.contract_hash(scope))
+    store.delete(scope, confirmed_scope_hash=c.contract_hash(scope))
+    assert other.read(project)["context_policy"] == {}
+    assert StateStore(store.locations).strict_compaction_policy()[1] == replace(initial, project=4)
+    changed = dict(other.read(project), context_policy={"persistent_payloads": False})
+    other.save(project, changed)
+    store.save(project, original)
+    assert other.strict_compaction_policy()[1] == replace(initial, project=6)
+
+
+@pytest.mark.parametrize("invalid", [True, -1, "1"])
+def test_project_policy_revision_rejects_corrupt_metadata(tmp_path, invalid):
+    store = manager(tmp_path).state
+    project = c.StateOwner.PROJECT
+    settings = store.read(project)
+    store.save(project, settings)
+    path = store.locations.project / "settings.json"
+    raw = path.read_bytes()
+    invalid_settings = dict(settings, compaction_policy_revision=invalid)
+    with pytest.raises(StateError, match="invalid_compaction_policy_revision"):
+        store.import_state(project, json.dumps(invalid_settings))
+    assert path.read_bytes() == raw
+    path.write_text(json.dumps(invalid_settings), encoding="utf-8")
+    with pytest.raises(StateError, match="invalid_compaction_policy_revision"):
+        store.strict_compaction_policy()
+
+
+def test_strict_policy_read_rejects_user_change_across_project_snapshot(tmp_path, monkeypatch):
+    store = manager(tmp_path).state
+    other = StateStore(store.locations)
+    read = store.read
+    def change_user_during_project_read(owner):
+        if owner is c.StateOwner.PROJECT:
+            other.set_compaction_confirmation(c.CompactionConfirmation.EACH)
+            other.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
+        return read(owner)
+    monkeypatch.setattr(store, "read", change_user_during_project_read)
+    with pytest.raises(StateError, match="stale_preparation"):
+        store.strict_compaction_policy()
+
+
 def test_historical_profile_and_route_scoped_favorites_survive_reopen(tmp_path):
     service = manager(tmp_path)
     old = encode_contract(service.profile("fixture"))

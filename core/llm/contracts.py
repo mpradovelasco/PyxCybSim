@@ -648,6 +648,12 @@ class CompactionConfirmation(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class CompactionPolicyRevisions(_Value):
+    user: int
+    project: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class CompactionConsent(_Value):
     """Ephemeral purpose grant; cannot authorize ordinary generation or tools."""
     session_id: str
@@ -656,7 +662,7 @@ class CompactionConsent(_Value):
     profile_hash: str
     destination_hash: str
     authorization_epoch: str
-    policy_revision: int
+    policy_revisions: CompactionPolicyRevisions
     purpose: str = "conversation-continuity-v1"
     content_scope: str = "eligible-pairs-and-prior-summary-only"
 

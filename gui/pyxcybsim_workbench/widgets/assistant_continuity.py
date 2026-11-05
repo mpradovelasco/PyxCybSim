@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 from core.llm import continuity
 from core.llm.compaction_consent import ConsentOwner
-from core.llm.contracts import Locality
+from core.llm.contracts import CompactionConfirmation, Locality
 
 
 class ConversationalContinuity:
@@ -46,7 +46,8 @@ class ConversationalContinuity:
         row.addWidget(self.context_status_button)
         self.automatic_compaction = QCheckBox("Automatic compaction")
         self.automatic_compaction.toggled.connect(self.toggle_continuity)
-        self.automatic_compaction.setToolTip("Local session operations use current permissions. Remote use requires a revocable session/project/profile/destination grant; historical messages and additional tokens may be used.")
+        self.automatic_compaction.setToolTip("Allow context recovery before sending a question. Local compaction uses the current route policy. "
+            "Remote compaction requires approval in the mode chosen in Settings. Turn this off to revoke the session grant.")
         from .assistant_guidance import follow_text_palette
         follow_text_palette(self.automatic_compaction, self.question)
         row.addWidget(self.automatic_compaction)
@@ -73,8 +74,26 @@ class ConversationalContinuity:
                 + setting.retained_detail + " Parameters, units, decisions and uncertainty are always retained.", Qt.ItemDataRole.ToolTipRole)
         self.compaction_level.currentTextChanged.connect(self.continuity_level_changed)
         form.addRow("Compaction level", self.compaction_level)
+        self.compaction_confirmation = QComboBox()
+        self.compaction_confirmation.addItem("Ask each time", CompactionConfirmation.EACH)
+        self.compaction_confirmation.addItem("Offer session approval", CompactionConfirmation.SESSION)
+        self.compaction_confirmation.setAccessibleName("Remote compaction consent preference")
+        confirmation_help = ("Saved for this user. Applies to strict compaction of older conversation only. "
+            "Ask each time reviews one prepared compaction. Offer session approval asks for an explicit grant "
+            "for this conversation, profile, model and destinations. Ordinary remote requests and reduced fidelity require separate decisions. "
+            "Changing this preference revokes recorded grants and invalidates pending preparation.")
+        self.compaction_confirmation.setToolTip(confirmation_help)
+        self.compaction_confirmation.setAccessibleDescription(confirmation_help)
+        self.compaction_confirmation.activated.connect(self.save_compaction_confirmation)
+        form.addRow("Remote compaction consent", self.compaction_confirmation)
+        self.revoke_compaction_grant = QToolButton()
+        self.revoke_compaction_grant.setText("Revoke session grant")
+        self.revoke_compaction_grant.clicked.connect(self.revoke_continuity_permission)
+        form.addRow(self.revoke_compaction_grant)
+        self.project_compaction_confirmation(CompactionConfirmation.SESSION)
         # Local configuration projection only: opening never prepares or calls a provider.
         try:
+            self.project_compaction_confirmation(self.backend().service.state.compaction_confirmation())
             profile, _ = self.backend().model_choices()
             self._continuity_automatic = bool(profile.generation) and all(
                 route.runtime.locality is Locality.LOCAL for route in (profile.generation, *profile.fallback_routes))
@@ -110,7 +129,52 @@ class ConversationalContinuity:
         self.context_status_button.setToolTip(self._continuity_status)
         self.context_status_button.setAccessibleDescription(self._continuity_status)
         self.context_usage.setText(self._continuity_status)
-        self.compact_now_button.setEnabled(self._job is None)
+        pending = self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None
+        self.compact_now_button.setEnabled(not pending)
+        self.automatic_compaction.setEnabled(not pending or self._continuity_automatic)
+        recorded = self._continuity_consent.has_grant
+        self.revoke_compaction_grant.setEnabled(recorded)
+        description = ("Revoke the recorded grant for this active conversation. Its scope is rechecked before dispatch."
+            if recorded else "No strict remote compaction grant is recorded for this conversation.")
+        self.revoke_compaction_grant.setToolTip(description)
+        self.revoke_compaction_grant.setAccessibleDescription(description)
+
+    def project_compaction_confirmation(self, preference):
+        self._compaction_confirmation = preference
+        self.compaction_confirmation.setCurrentIndex(self.compaction_confirmation.findData(preference))
+
+    def save_compaction_confirmation(self, index):
+        previous = self._compaction_confirmation
+        try:
+            preference = CompactionConfirmation(self.compaction_confirmation.itemData(index))
+            self.backend().service.state.set_compaction_confirmation(preference)
+        except (ValueError, RuntimeError):
+            self.project_compaction_confirmation(previous)
+            self.status.setText("Could not save the compaction consent preference. Review user configuration access.")
+            return
+        self.project_compaction_confirmation(preference)
+        if preference == previous:
+            return
+        self.invalidate()
+        self._continuity_consent.revoke()
+        self._continuity_automatic = False
+        for snapshot in self._sessions.values():
+            if snapshot:
+                private = snapshot["private"]
+                private["_continuity_consent"].revoke()
+                private["_continuity_automatic"] = False
+        self.refresh_continuity_controls()
+        self.status.setText("Compaction consent preference saved. Session grants revoked. Enable automatic compaction again if desired.")
+
+    def revoke_continuity_permission(self, checked=False):
+        self._continuity_consent.revoke()
+        self._continuity_automatic = False
+        if ((self._job is not None and self._job_kind.startswith("continuity_"))
+                or getattr(self, "continuity_consent_dialog", None) is not None
+                or getattr(self, "reduced_compaction_dialog", None) is not None):
+            self.cancel()
+        self.refresh_continuity_controls()
+        self.status.setText("Session compaction permission revoked. Automatic compaction is off.")
 
     def continuity_level_changed(self, *_):
         self.invalidate()
@@ -119,22 +183,14 @@ class ConversationalContinuity:
     def continuity_route_changed(self, *_):
         if not hasattr(self, "_continuity_consent"):
             return
-        dialog = getattr(self, "continuity_consent_dialog", None)
-        if dialog is not None:
-            dialog.reject()
-        self._continuity_consent.revoke()
-        self._continuity_automatic = False
+        self.revoke_continuity_permission()
         self._continuity_state = "capacity unknown"
         self._continuity_status = "Model capacity unknown · configuration changed; automatic compaction grant revoked"
         self.refresh_continuity_controls()
 
     def toggle_continuity(self, enabled):
         if not enabled:
-            self._continuity_consent.revoke()
-            self._continuity_automatic = False
-            if self._job_kind.startswith("continuity_") and self._job is not None:
-                self.cancel()
-            self.refresh_continuity_controls()
+            self.revoke_continuity_permission()
             return
         if self._job is not None:
             self.refresh_continuity_controls()
@@ -161,7 +217,7 @@ class ConversationalContinuity:
         self.refresh_session_selector()
         self._continuity_operation_id = None
         adapter = self.backend()
-        source, previous = self.conversation, self._continuity_summary
+        source, previous, owner = self.conversation, self._continuity_summary, self._continuity_consent
         level = self.compaction_level.currentText()
         profile = self.profile.currentText() if self.profile.currentIndex() else None
         model, policy = self.selected_model_id(), self.budget_policy()
@@ -169,7 +225,10 @@ class ConversationalContinuity:
         ceiling = min(4096, continuity.LEVELS[level].target_characters)
         effort = None if self.effort.currentIndex() == 0 else self.effort.currentText()
         def operation(token):
+            preference = adapter.service.state.compaction_confirmation()
             if permission_only:
+                if preference is CompactionConfirmation.EACH:
+                    return None, preference
                 value = continuity.Plan(source.conversation_id, source.project, None, (),
                     "No historical content is sent while enabling session permission.", level,
                     continuity.LEVELS[level].target_characters)
@@ -177,24 +236,28 @@ class ConversationalContinuity:
                 return continuity.prepare_fitting(adapter.service, source, previous, level=level,
                     target=max(500, len(previous.text) * 3 // 4) if recompress and previous is not None else None,
                     profile_id=profile, model_id=model, budget_policy=policy,
-                    max_output_tokens=ceiling, reasoning_effort=effort)
+                    max_output_tokens=ceiling, reasoning_effort=effort), preference
             return adapter.service.prepare_continuity(value, profile_id=profile, model_id=model,
-                budget_policy=policy, max_output_tokens=ceiling, reasoning_effort=effort)
-        def delivered(prepared):
-            owner = self._continuity_consent
-            remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
+                budget_policy=policy, max_output_tokens=ceiling, reasoning_effort=effort), preference
+        def delivered(result):
+            prepared, preference = result
+            self.project_compaction_confirmation(preference)
+            session_grant = preference is CompactionConfirmation.SESSION
+            remote = prepared is not None and any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
+            if remote and not session_grant:
+                self.show_continuity_consent(prepared, resume=resume, permission_only=False, session_grant=False)
+                return
             try:
                 if remote:
                     owner.check(prepared)
             except ValueError:
-                self._continuity_automatic = False
-                self.refresh_continuity_controls()
-                self.show_continuity_consent(prepared, resume=resume, permission_only=permission_only)
+                self.show_continuity_consent(prepared, resume=resume, permission_only=permission_only, session_grant=True)
                 return
             if permission_only:
                 self._continuity_automatic = True
                 self.refresh_continuity_controls()
-                self.status.setText("Automatic compaction enabled for this active conversation session.")
+                self.status.setText("Automatic compaction enabled for this conversation. Remote compaction will require approval."
+                    if prepared is None else "Automatic compaction enabled for this active conversation session.")
             else:
                 self._execute_continuity(prepared, resume=resume)
         self.start_job("continuity_permission" if permission_only else "continuity_prepare", operation, delivered)
@@ -203,59 +266,90 @@ class ConversationalContinuity:
         self.refresh_continuity_controls()
         self.status.setText(self._continuity_status)
 
-    def show_continuity_consent(self, prepared, *, resume, permission_only):
+    def show_continuity_consent(self, prepared, *, resume, permission_only, session_grant):
         from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QVBoxLayout
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout
         dialog = QDialog(self)
         self.continuity_consent_dialog = dialog
         dialog.prepared = prepared
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.finished.connect(lambda *_: setattr(self, "continuity_consent_dialog", None))
-        dialog.setWindowTitle("Enable session compaction")
+        dialog.setWindowTitle("Review session compaction permission" if session_grant else "Authorize this compaction")
         box = QVBoxLayout(dialog)
-        routes = "\n".join(dict.fromkeys(f"{cap.route.model.requested} · {cap.endpoint} · {cap.api_flavor}"
+        routes = "\n".join(dict.fromkeys(f"{cap.route.model.requested} · {cap.route.runtime.locality.value} · {cap.endpoint} · {cap.api_flavor}"
             for cap in prepared.preview.effective_capabilities))
-        text = QLabel("Allow compaction of old messages and the accumulated summary in this active conversation? "
-            "This may send historical messages to the destinations below and consume additional tokens. "
-            "The grant covers this session, project, profile, destinations/fallbacks and compaction purpose only. "
-            "Attachments, Sources, Scientific Memory, tools and ordinary messages keep their own permissions. "
-            "Turn off Automatic compaction to revoke. Closing/restarting loses the grant.\n\nProject: "
+        scope_text = ("Approve strict compaction of eligible older exchanges and the accumulated summary for this active conversation only. "
+            "Changes to the project, profile, model, destinations or effective policy expire the grant. "
+            "Turn off Automatic compaction or use Revoke session grant in Settings. Closing the conversation or Workbench clears the grant."
+            if session_grant else "Approve this exact prepared strict compaction of older exchanges and any previous summary. "
+            "A different preparation requires another confirmation.")
+        text = QLabel(scope_text + "\n\nCompaction may contact the remote destinations below and use additional tokens. "
+            "Ordinary questions, attachments, Sources, RAG, Scientific Memory, tools and reduced fidelity require their own decisions.\n\nProject: "
             + (prepared.original.project or "No project") + "\nProfile: " + prepared.preview.request.profile.profile_id + "\n" + routes)
         text.setWordWrap(True)
         text.setTextFormat(Qt.TextFormat.PlainText)
         box.addWidget(text)
+        if not permission_only:
+            details = QPushButton("Inspect exact compaction payload")
+            payload = QPlainTextEdit(prepared.preview.serialized_messages)
+            payload.setReadOnly(True)
+            payload.setAccessibleName("Exact prepared compaction payload")
+            payload.hide()
+            details.clicked.connect(lambda: payload.setVisible(payload.isHidden()))
+            details.setAutoDefault(False)
+            box.addWidget(details)
+            box.addWidget(payload)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Enable for this session")
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Allow for this conversation" if session_grant else "Authorize this compaction")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Do not authorize")
+        for button in buttons.buttons():
+            button.setAutoDefault(False)
+            button.setDefault(False)
         box.addWidget(buttons)
         buttons.rejected.connect(dialog.reject)
-        dialog.rejected.connect(lambda: self.cancel_continuity(force=True))
         session = self.conversation.conversation_id
         owner = self._continuity_consent
+        def finished(result):
+            if self.continuity_consent_dialog is not dialog:
+                return
+            self.continuity_consent_dialog = None
+            if result != QDialog.DialogCode.Accepted:
+                self._automatic_send = False
+                self.cancel_continuity(force=True)
+                self.status.setText("Remote compaction permission declined. Your question is preserved.")
+            self.update_secondary_actions()
         def accept():
-            if self.conversation.conversation_id != session or self._job is not None:
+            if self._continuity_consent is not owner or self.conversation.conversation_id != session or self._job is not None:
                 dialog.reject()
                 return
-            owner.grant(prepared, explicit=True)
-            self._continuity_automatic = True
+            if session_grant:
+                owner.grant(prepared, explicit=True)
+            if permission_only:
+                self._continuity_automatic = True
             dialog.accept()
-            self.refresh_continuity_controls()
-            if not permission_only:
-                self._execute_continuity(prepared, resume=resume)
+            if permission_only:
+                self.status.setText("Automatic compaction enabled. Strict compaction grant recorded for this conversation.")
+            else:
+                self._execute_continuity(prepared, resume=resume, explicit_once=not session_grant)
+        dialog.finished.connect(finished)
         buttons.accepted.connect(accept)
+        self.status.setText("Remote compaction approval required. No provider request has been sent.")
+        self.update_secondary_actions()
         dialog.resize(540, 320)
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setFocus()
         dialog.open()
 
-    def _execute_continuity(self, prepared, *, resume, loss_decision=None):
+    def _execute_continuity(self, prepared, *, resume, loss_decision=None, explicit_once=False):
         owner, adapter = self._continuity_consent, self.backend()
         try:
             self._continuity_recovery = self._continuity_recovery.next(prepared.original)
-            authorization = (owner.authorize(adapter.service, prepared) if loss_decision is None
+            authorization = (owner.authorize(adapter.service, prepared, explicit_once=explicit_once) if loss_decision is None
                 else loss_decision.authorization)
         except ValueError as exc:
             self._last_continuity_diagnostic = str(exc)
             self.continuity_failed("Compaction authorization expired or recovery limit reached. Your question is preserved.")
             return
         remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
+        consent_check = (lambda: owner.check(prepared)) if remote and loss_decision is None and not explicit_once else None
         if not hasattr(self, "_continuity_dispatch_bridge"):
             from .llm_execution_worker import create_dispatch_bridge
             self._continuity_dispatch_bridge = create_dispatch_bridge(self, self.record_continuity_dispatch)
@@ -273,7 +367,7 @@ class ConversationalContinuity:
             return adapter.history_owner.resolve(value.project, value.conversation_id)
         def operation(token):
             outcome = adapter.service.execute_continuity(prepared, authorization, resolve=resolve,
-                cancellation=token, consent_check=(lambda: owner.check(prepared)) if remote and loss_decision is None else None,
+                cancellation=token, consent_check=consent_check,
                 on_dispatch=dispatched, loss_decision=loss_decision,
                 loss_owner=owner if loss_decision is not None else None)
             current = resolve(prepared.original)
@@ -380,7 +474,11 @@ class ConversationalContinuity:
         self.show_context_recovery(self._last_continuity_diagnostic)
 
     def cancel_continuity(self, *, force=False):
-        if not force and self._continuity_state != "compacting":
+        dialog = getattr(self, "continuity_consent_dialog", None)
+        if dialog is not None:
+            self.continuity_consent_dialog = None
+            dialog.reject()
+        if not force and dialog is None and self._continuity_state != "compacting":
             return
         request_id = self._continuity_operation_id
         if request_id is not None:

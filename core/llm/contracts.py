@@ -640,6 +640,13 @@ class ExecutionAuthorization(_Value):
     remote_egress_confirmed: bool = False
 
 
+class CompactionConfirmation(StrEnum):
+    """Interaction preference for strict remote compaction."""
+
+    EACH = "each"
+    SESSION = "session"
+
+
 @dataclass(frozen=True, slots=True)
 class CompactionConsent(_Value):
     """Ephemeral purpose grant; cannot authorize ordinary generation or tools."""

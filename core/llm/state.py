@@ -444,7 +444,10 @@ class StateStore:
                     if not name or len(name) > 200:
                         raise StateError("invalid_state_identity")
                     decode_contract(cls, value)
-            if set(data["defaults"]) - {"profile", "persona"} or any(not isinstance(v, str) for v in data["defaults"].values()):
+            defaults = data["defaults"]
+            if (set(defaults) - {"profile", "persona", "compaction_confirmation"}
+                    or any(not isinstance(v, str) for v in defaults.values())
+                    or defaults.get("compaction_confirmation", c.CompactionConfirmation.SESSION) not in c.CompactionConfirmation):
                 raise StateError("invalid_defaults")
             if set(data["privacy"]) != {"allow_remote", "persistent_payloads"} or any(type(v) is not bool for v in data["privacy"].values()):
                 raise StateError("invalid_privacy_policy")
@@ -513,6 +516,21 @@ class StateStore:
         user = self.read(c.StateOwner.USER)
         project = self.read(c.StateOwner.PROJECT) if self.locations.project is not None else None
         return user, project
+
+    def compaction_confirmation(self):
+        defaults = self.read(c.StateOwner.USER)["defaults"]
+        return c.CompactionConfirmation(defaults.get("compaction_confirmation", c.CompactionConfirmation.SESSION))
+
+    def set_compaction_confirmation(self, preference: c.CompactionConfirmation):
+        """Update the USER interaction preference under the existing state lock."""
+        if not isinstance(preference, c.CompactionConfirmation):
+            raise StateError("invalid_compaction_confirmation_preference")
+        with self._locked(c.StateOwner.USER) as path:
+            data = self.read(c.StateOwner.USER)
+            if data["defaults"].get("compaction_confirmation", c.CompactionConfirmation.SESSION) != preference:
+                data["defaults"]["compaction_confirmation"] = preference.value
+                self._validate(c.StateOwner.USER, data)
+                self._write(path, data)
 
     def change_profile(self, expected, *, value=None, delete_id=None, default_id=None,
                        allow_remote=None, active_id=None):

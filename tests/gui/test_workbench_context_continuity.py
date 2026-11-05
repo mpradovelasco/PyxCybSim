@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from core.llm import contracts as c
 from core.llm.providers.base import LLMResponse
 from tests.gui.test_workbench_llm_attachment_recovery import case as case
 from tests.gui.test_workbench_llm_attachment_recovery import no_network as no_network
@@ -47,7 +48,7 @@ def test_remote_dispatch_audit_survives_cancelled_delivery(qt, tmp_path, ending)
         ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
         until(qt, entered.is_set)
         if ending == "revoke":
-            ui.automatic_compaction.setChecked(False)
+            ui.revoke_compaction_grant.click()
         else:
             ui.question.setPlainText("Edited draft must survive")
         release.set()
@@ -103,7 +104,7 @@ def test_context_help_describes_continuity_and_scoped_permission():
     context = text.split("## Context\n", 1)[1].split("## Compaction", 1)[0]
     assert "never automatic" not in context
     for expected in ("Compact now", "Automatic compaction", "operational context automatically",
-                     "scoped session/conversation", "ordinary questions, files, Sources, RAG, Scientific Memory, attachments"):
+                     "permission scoped to this active conversation", "Ordinary questions, files, Sources, RAG, Scientific Memory, attachments"):
         assert expected in context
 
 
@@ -256,11 +257,13 @@ def test_remote_enable_once_then_multiple_compactions_revoke(qt, tmp_path):
     panel, ui, _, calls = panel_case(tmp_path, remote=True)
     try:
         assert not ui._continuity_automatic
-        ui.compact_now()
+        ui.automatic_compaction.setChecked(True)
         until(qt, lambda: ui._job is None)
         assert not calls
         dialog = ui.continuity_consent_dialog
         dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        assert ui._continuity_automatic and ui._continuity_consent.has_grant and not calls
+        ui.compact_now()
         until(qt, lambda: ui._job is None)
         assert len(calls) == 1 and ui._continuity_summary, ui.status.text()
         assert ui._continuity_automatic
@@ -271,12 +274,118 @@ def test_remote_enable_once_then_multiple_compactions_revoke(qt, tmp_path):
         assert len(calls) == 2, (ui.status.text(), ui._continuity_state, ui._continuity_automatic)
         assert ui._continuity_summary.generation == 2
         ui.automatic_compaction.setChecked(False)
+        assert not ui._continuity_consent.has_grant
         ui.conversation = adaptive_exchange(ui.conversation)
         ui.refresh_session_selector()
         ui.compact_now()
         until(qt, lambda: ui._job is None)
         assert len(calls) == 2
         ui.continuity_consent_dialog.reject()
+    finally:
+        panel.close()
+
+
+def choose_confirmation(ui, preference):
+    index = ui.compaction_confirmation.findData(preference)
+    assert index >= 0
+    ui.compaction_confirmation.setCurrentIndex(index)
+    ui.compaction_confirmation.activated.emit(index)
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_ask_each_time_separates_automatic_setting_from_permission(qt, tmp_path, remote):
+    from PySide6.QtWidgets import QDialogButtonBox, QPlainTextEdit, QPushButton
+
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=remote)
+    try:
+        choose_confirmation(ui, c.CompactionConfirmation.EACH)
+        assert adapter.service.state.compaction_confirmation() is c.CompactionConfirmation.EACH
+        ui.automatic_compaction.setChecked(True)
+        until(qt, lambda: ui._job is None)
+        assert ui.automatic_compaction.isChecked() and not ui._continuity_consent.has_grant
+        assert not calls and getattr(ui, "continuity_consent_dialog", None) is None
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        if remote:
+            dialog = ui.continuity_consent_dialog
+            assert not calls
+            details = next(button for button in dialog.findChildren(QPushButton)
+                if button.text() == "Inspect exact compaction payload")
+            details.click()
+            assert "synthetic.modelspec" in dialog.findChild(QPlainTextEdit).toPlainText()
+            assert not calls
+            dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+            until(qt, lambda: ui._job is None)
+        assert len(calls) == 1 and ui._continuity_summary
+        assert not ui._continuity_consent.has_grant
+        if remote:
+            ui.compact_now()
+            until(qt, lambda: ui._job is None)
+            assert ui.continuity_consent_dialog and len(calls) == 1
+            ui.question.setPlainText("New pending question")
+            assert ui.continuity_consent_dialog is None and len(calls) == 1
+    finally:
+        panel.close()
+
+
+def test_changed_fallback_blocks_an_already_prepared_remote_compaction(qt, tmp_path):
+    from PySide6.QtWidgets import QDialogButtonBox, QLabel
+
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=True)
+    state = adapter.service.state
+    profile, _ = state.selected_profile("fixture")
+    route = profile.generation
+    def set_fallback(endpoint):
+        state.put(replace(profile, fallback_routes=(replace(route, runtime=replace(route.runtime, endpoint=endpoint)),)))
+    try:
+        set_fallback("https://first-fallback.invalid")
+        choose_confirmation(ui, c.CompactionConfirmation.EACH)
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        dialog = ui.continuity_consent_dialog
+        assert "first-fallback.invalid" in dialog.findChild(QLabel).text()
+        set_fallback("https://changed-fallback.invalid")
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        until(qt, lambda: ui._job is None)
+        assert not calls and not ui._continuity_consent.has_grant and ui._continuity_summary is None
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        assert "changed-fallback.invalid" in ui.continuity_consent_dialog.findChild(QLabel).text()
+        ui.continuity_consent_dialog.reject()
+        assert not calls
+    finally:
+        panel.close()
+
+
+@pytest.mark.parametrize("change", ["model", "profile", "preference"])
+def test_scope_changes_revoke_existing_session_permission(qt, tmp_path, change):
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=True)
+    try:
+        ui.automatic_compaction.setChecked(True)
+        until(qt, lambda: ui._job is None)
+        ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        owner = ui._continuity_consent
+        assert owner.has_grant and not calls
+        if change == "model":
+            ui.model.setEditText("changed-model")
+        elif change == "profile":
+            state = adapter.service.state
+            profile, _ = state.selected_profile("fixture")
+            state.put(replace(profile, profile_id="other"))
+            ui.profile.addItem("other")
+            ui.profile.setCurrentText("other")
+        else:
+            original = ui.conversation.conversation_id
+            assert ui.clear_session(confirmed=True)
+            assert not ui._continuity_consent.has_grant
+            choose_confirmation(ui, c.CompactionConfirmation.EACH)
+            choose_confirmation(ui, c.CompactionConfirmation.SESSION)
+            ui.switch_session(ui.session_selector.findData(original))
+            assert ui._continuity_consent is owner
+        assert not owner.has_grant and not ui.automatic_compaction.isChecked()
+        assert not calls
     finally:
         panel.close()
 

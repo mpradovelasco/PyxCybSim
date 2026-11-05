@@ -286,8 +286,9 @@ def test_consent_cannot_authorize_ordinary_payload_or_other_content(tmp_path):
         supplied_context=(*p.generation.supplied_context, SuppliedContext("attachment", "secret", "explicit", "source")))),
         replace(p, generation=replace(p.generation, preview=replace(p.preview,
             request=replace(p.preview.request, persona=adapter.service.request("ordinary", request_id="ordinary").persona))))):
-        with pytest.raises(ValueError, match="purpose_mismatch"):
-            owner.authorize(adapter.service, invalid)
+        for explicit_once in (False, True):
+            with pytest.raises(ValueError, match="purpose_mismatch"):
+                owner.authorize(adapter.service, invalid, explicit_once=explicit_once)
     for request in (replace(p.preview.request, question="ordinary question"),
             replace(p.preview.request, project=None),
             replace(p.preview.request, persona=replace(p.preview.request.persona, system_text="another purpose"))):
@@ -295,6 +296,33 @@ def test_consent_cannot_authorize_ordinary_payload_or_other_content(tmp_path):
         with pytest.raises(ValueError, match="purpose_mismatch"):
             owner.authorize(adapter.service, invalid)
     assert not calls
+
+
+def test_confirmation_preference_and_exact_authorization_do_not_create_grants(tmp_path):
+    from core.llm.compaction_consent import ConsentOwner
+    from core.llm.state import StateStore
+
+    adapter, calls, source = fixture(tmp_path, remote=True)
+    state = adapter.service.state
+    assert state.compaction_confirmation() is c.CompactionConfirmation.SESSION
+    state.set_compaction_confirmation(c.CompactionConfirmation.EACH)
+    assert StateStore(state.locations).compaction_confirmation() is c.CompactionConfirmation.EACH
+    owner = ConsentOwner()
+    plan = m.plan(source)
+    first = adapter.service.prepare_continuity(plan)
+    second = adapter.service.prepare_continuity(replace(plan, target_characters=plan.target_characters - 1))
+    with pytest.raises(ValueError, match="session_consent_required"):
+        owner.authorize(adapter.service, first)
+    auth = owner.authorize(adapter.service, first, explicit_once=True)
+    assert c.authorization_policy(first.preview, auth).allowed
+    assert not c.authorization_policy(second.preview, auth).allowed
+    assert not owner.has_grant
+    state.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
+    assert not c.authorization_policy(adapter.service.prepare_continuity(plan,
+        request_id=first.preview.request.request_id).preview, auth).allowed
+    with pytest.raises(ValueError, match="session_consent_required"):
+        owner.authorize(adapter.service, second)
+    assert not calls and not state.history_policy(adapter.project)["enabled"]
 
 
 @pytest.mark.parametrize("failure", ["timeout", "incomplete", "cancelled", "revoked", "covered_edit"])

@@ -1,7 +1,7 @@
 """Bounded RAM sessions projected through one existing Assistant surface.
 
-Snapshots contain data only. Preparation, consent, workers and Qt documents are
-never retained across a switch. Scientific Memory keeps its own session owner.
+The session keeps its own compaction consent owner and Scientific Memory owner.
+Prepared requests, per-operation authorization, workers and Qt documents expire.
 """
 from dataclasses import fields, is_dataclass
 from pathlib import Path
@@ -148,7 +148,8 @@ class ConversationSessions:
         self.dimension.setValue(snapshot["dimension"])
         self.refresh_models()
         if snapshot["model"]:
-            self.model.setEditText(snapshot["model"])
+            with QSignalBlocker(self.model):
+                self.model.setEditText(snapshot["model"])
             self.refresh_capability_controls()
         if snapshot["sources"] is not None:
             self.sources_page.restore_session(snapshot["sources"])
@@ -177,6 +178,7 @@ class ConversationSessions:
         if not self.local_action_allowed() or (not confirmed and not self.confirm_replace()):
             return False
         key = self.conversation.conversation_id
+        self._continuity_consent.revoke()
         del self._sessions[key]
         if self._sessions:
             # Close must remain possible even above the admission limit.

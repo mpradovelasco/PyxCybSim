@@ -1924,7 +1924,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def secondary_busy(self):
             return (self._job is not None or self.prepared is not None or self.previous is not None
-                    or self._consent_prepared is not None or self._active_inputs is not None)
+                    or self._consent_prepared is not None or self._active_inputs is not None
+                    or getattr(self, "continuity_consent_dialog", None) is not None)
 
         def local_action_allowed(self):
             if self.secondary_busy():
@@ -2156,6 +2157,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.freshness_timer.stop()
             if self._consent_prepared is not None:
                 self.decline_remote()
+            if getattr(self, "continuity_consent_dialog", None) is not None:
+                self.cancel()
             super().hideEvent(event)
 
         def refresh_retained_cards(self):
@@ -2702,6 +2705,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def closeEvent(self, event):  # noqa: N802
             self.shutdown()
+            self.cancel_continuity()
             self._continuity_consent.revoke()
             for snapshot in self._sessions.values():
                 if snapshot:
@@ -3142,7 +3146,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.update_memory_presentation()
 
         def prepare_request(self):
-            if self._job is not None:
+            if self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None:
                 return
             if self._context_rejection:
                 self._automatic_send = False
@@ -3472,7 +3476,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.response_available.show()
 
         def chat_send(self):
-            if self._job is not None:
+            if self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None:
                 return
             if self.prepared is not None:
                 self.confirm_and_send()
@@ -3491,8 +3495,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 return
             self._automatic_send = False
             if any(route.runtime.locality is c.Locality.REMOTE for route in prepared.preview.routes):
-                routes = "\n".join(f"{route.provider.adapter} · {route.model.requested} · {route.runtime.endpoint}" for route in prepared.preview.routes)
-                summary = (f"Send this {prepared.preview.action.value} request?\n{routes}\n"
+                routes = "\n".join(f"{route.provider.adapter} · {route.model.requested} · {route.runtime.locality.value} · {route.runtime.endpoint}"
+                    for route in prepared.preview.routes)
+                summary = (f"Confirm this prepared remote {prepared.preview.action.value} request. "
+                    f"Profile: {prepared.preview.request.profile.profile_id}\n{routes}\n"
                     f"Selected context: {len(prepared.preview.context.items)} items. "
                     + ("Includes the configured fallback destinations above." if len(prepared.preview.routes) > 1 else "No additional fallback destination."))
                 cache = json.loads(prepared.preview.serialized_messages)["cache"]
@@ -3630,6 +3636,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def scope_changed(self):
             prior_identity = self.conversation.conversation_id
+            self._continuity_consent.revoke()
             if hasattr(self, "sources_page"):
                 self.sources_page.reset()
             self.project_edit.setText(self.project.text())

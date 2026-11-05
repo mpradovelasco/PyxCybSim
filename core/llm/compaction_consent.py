@@ -90,6 +90,12 @@ class ConsentOwner:
             self._grant = None
             self._invalidate_loss()
 
+    @property
+    def has_grant(self):
+        """Report a recorded grant for presentation. Use check for authorization."""
+        with self._lock:
+            return self._grant is not None
+
     def _invalidate_loss(self):
         self._loss_epoch = uuid4().hex
         self._loss = None
@@ -148,10 +154,10 @@ class ConsentOwner:
                 self._grant = None
                 raise CompactionError("compaction_session_consent_required")
 
-    def authorize(self, service, prepared):
+    def authorize(self, service, prepared, *, explicit_once=False):
         # Local automatic operations still pass every existing operation policy.
         remote = any(r.runtime.locality is c.Locality.REMOTE for r in prepared.preview.routes)
-        if remote:
+        if remote and explicit_once is not True:
             self.check(prepared)
         else:
             scope(prepared, self.session_id)

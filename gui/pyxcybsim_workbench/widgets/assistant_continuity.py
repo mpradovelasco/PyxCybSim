@@ -12,13 +12,13 @@ def historical_text_reduction(before: int, after: int) -> str:
     return f"Historical text reduced by ~{before - after:,} UTF-8 bytes"
 
 
-def read_compaction_confirmation(state, owners):
+def read_compaction_policy(state, owners):
     """Apply an observed USER policy to the live RAM owners, including in workers."""
-    preference = state.compaction_confirmation()
-    if preference is CompactionConfirmation.EACH:
+    policy = state.compaction_policy()
+    if policy[0] is CompactionConfirmation.EACH:
         for owner in owners:
             owner.revoke_strict()
-    return preference
+    return policy
 
 
 class ConversationalContinuity:
@@ -255,10 +255,10 @@ class ConversationalContinuity:
         ceiling = min(4096, continuity.LEVELS[level].target_characters)
         effort = None if self.effort.currentIndex() == 0 else self.effort.currentText()
         def operation(token):
-            preference = read_compaction_confirmation(adapter.service.state, owners)
+            confirmation = read_compaction_policy(adapter.service.state, owners)
             if permission_only:
-                if preference is CompactionConfirmation.EACH:
-                    return None, preference
+                if confirmation[0] is CompactionConfirmation.EACH:
+                    return None, confirmation
                 value = continuity.Plan(source.conversation_id, source.project, None, (),
                     "No historical content is sent while enabling session permission.", level,
                     continuity.LEVELS[level].target_characters)
@@ -266,12 +266,19 @@ class ConversationalContinuity:
                 return continuity.prepare_fitting(adapter.service, source, previous, level=level,
                     target=max(500, len(previous.text) * 3 // 4) if recompress and previous is not None else None,
                     profile_id=profile, model_id=model, budget_policy=policy,
-                    max_output_tokens=ceiling, reasoning_effort=effort), preference
+                    max_output_tokens=ceiling, reasoning_effort=effort), confirmation
             return adapter.service.prepare_continuity(value, profile_id=profile, model_id=model,
-                budget_policy=policy, max_output_tokens=ceiling, reasoning_effort=effort), preference
+                budget_policy=policy, max_output_tokens=ceiling, reasoning_effort=effort), confirmation
         def delivered(result):
-            prepared, preference = result
+            prepared, confirmation = result
+            current = read_compaction_policy(adapter.service.state, owners)
+            preference, revision = current
             self.project_compaction_confirmation(preference)
+            if current != confirmation or (prepared is not None and prepared.compaction_policy_revision != revision):
+                self._automatic_send = False
+                self.cancel_continuity(force=True)
+                self.status.setText("Compaction configuration changed. Prepare again for fresh approval.")
+                return
             session_grant = preference is CompactionConfirmation.SESSION
             remote = prepared is not None and any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
             if remote and not session_grant:
@@ -367,9 +374,11 @@ class ConversationalContinuity:
                 return
             try:
                 service = self.backend().service
-                current = read_compaction_confirmation(service.state, self.continuity_consent_owners())
+                current, _ = read_compaction_policy(service.state, self.continuity_consent_owners())
                 if session_grant and current is CompactionConfirmation.SESSION:
                     service.ensure_continuity_current(prepared)
+                elif not session_grant and current is CompactionConfirmation.EACH:
+                    service.ensure_compaction_policy_current(prepared)
             except (ValueError, RuntimeError):
                 dialog.reject()
                 self.status.setText("Compaction configuration changed or is unavailable. Prepare again for fresh approval.")
@@ -411,7 +420,9 @@ class ConversationalContinuity:
         remote = any(r.runtime.locality is Locality.REMOTE for r in prepared.preview.routes)
         owners = self.continuity_consent_owners()
         def check_session_grant():
-            read_compaction_confirmation(adapter.service.state, owners)
+            _, revision = read_compaction_policy(adapter.service.state, owners)
+            if revision != prepared.compaction_policy_revision:
+                owner.revoke_strict()
             owner.check(prepared)
         consent_check = check_session_grant if remote and loss_decision is None and not explicit_once else None
         if not hasattr(self, "_continuity_dispatch_bridge"):
@@ -447,12 +458,20 @@ class ConversationalContinuity:
             self.add_card("Conversation compaction generation", (
                 ("Immutable preparation / exact payload", prepared.preview.serialized_messages),
                 ("Execution evidence", format_assistance_outcome(outcome))))
+            if record is not None:
+                continuity.ensure_current(record, self.conversation)
+                try:
+                    if consent_check is not None:
+                        consent_check()
+                    else:
+                        adapter.service.ensure_compaction_policy_current(prepared)
+                except (ValueError, RuntimeError) as exc:
+                    record, diagnostic = None, str(exc)
             if record is None:
                 self.add_card("Compaction summary rejected", (("Admission diagnostic", diagnostic),))
                 self.continuity_failed(self.continuity_failure_message(diagnostic))
                 self.show_context_recovery(diagnostic)
                 return
-            continuity.ensure_current(record, self.conversation)
             self._continuity_summary = record
             self._continuity_state = "compacted"
             old = len(prepared.original.original_text.encode("utf-8"))

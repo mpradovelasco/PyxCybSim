@@ -378,7 +378,8 @@ def choose_confirmation(ui, preference):
     ui.compaction_confirmation.activated.emit(index)
 
 
-def test_observed_external_preference_round_trip_requires_fresh_session_approval(qt, tmp_path):
+@pytest.mark.parametrize("observe", [True, False], ids=["observed", "unobserved"])
+def test_external_preference_round_trip_requires_fresh_session_approval(qt, tmp_path, observe):
     from PySide6.QtWidgets import QDialogButtonBox
 
     from core.llm.state import StateStore
@@ -399,23 +400,29 @@ def test_observed_external_preference_round_trip_requires_fresh_session_approval
         approve()
         owner = ui._continuity_consent
         assert owner.has_grant and len(calls) == 1
+        mode, revision = other.compaction_policy()
+        assert mode is c.CompactionConfirmation.SESSION
         # Repeated reads and a same-value save preserve a valid grant.
         other.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
+        assert other.compaction_policy() == (mode, revision)
         ui.conversation = adaptive_exchange(ui.conversation)
         compact()
         assert owner.has_grant and len(calls) == 2
         ui.conversation = adaptive_exchange(ui.conversation)
         other.set_compaction_confirmation(c.CompactionConfirmation.EACH)
-        compact()
-        assert ui.compaction_confirmation.currentData() == c.CompactionConfirmation.EACH
-        assert ui.continuity_consent_dialog.windowTitle() == "Authorize this compaction"
-        revoked_on_observation = not owner.has_grant
-        ui.continuity_consent_dialog.reject()
-        assert len(calls) == 2
+        assert other.compaction_policy() == (c.CompactionConfirmation.EACH, revision + 1)
+        if observe:
+            compact()
+            assert ui.compaction_confirmation.currentData() == c.CompactionConfirmation.EACH
+            assert ui.continuity_consent_dialog.windowTitle() == "Authorize this compaction"
+            assert not owner.has_grant
+            ui.continuity_consent_dialog.reject()
+            assert len(calls) == 2
         other.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
+        assert other.compaction_policy() == (mode, revision + 2)
         compact()
         assert len(calls) == 2, "The old grant was replayed after restoring the preference"
-        assert revoked_on_observation and not owner.has_grant
+        assert not owner.has_grant
         assert ui.continuity_consent_dialog.windowTitle() == "Review session compaction permission"
         approve()
         assert owner.has_grant and len(calls) == 3
@@ -464,7 +471,8 @@ def test_session_enablement_rejects_fallback_changed_by_second_store(qt, tmp_pat
         panel.close()
 
 
-def test_pre_dispatch_preference_observation_revokes_pending_session_grant(qt, tmp_path, monkeypatch):
+@pytest.mark.parametrize("round_trip", [False, True])
+def test_pre_dispatch_preference_observation_revokes_pending_session_grant(qt, tmp_path, monkeypatch, round_trip):
     from PySide6.QtWidgets import QDialogButtonBox
 
     from core.llm.state import StateStore
@@ -474,6 +482,8 @@ def test_pre_dispatch_preference_observation_revokes_pending_session_grant(qt, t
     factory = adapter.service._route_factory
     def change_during_setup(route):
         other.set_compaction_confirmation(c.CompactionConfirmation.EACH)
+        if round_trip:
+            other.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
         return factory(route)
     try:
         choose_confirmation(ui, c.CompactionConfirmation.EACH)
@@ -482,10 +492,12 @@ def test_pre_dispatch_preference_observation_revokes_pending_session_grant(qt, t
         until(qt, lambda: ui._job is None)
         ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
         assert ui._continuity_consent.has_grant
+        _, revision = other.compaction_policy()
         monkeypatch.setattr(adapter.service, "_route_factory", change_during_setup)
         ui.compact_now()
         until(qt, lambda: ui._job is None)
-        assert other.compaction_confirmation() is c.CompactionConfirmation.EACH
+        expected = c.CompactionConfirmation.SESSION if round_trip else c.CompactionConfirmation.EACH
+        assert other.compaction_policy() == (expected, revision + (2 if round_trip else 1))
         assert not ui._continuity_consent.has_grant and not calls
         other.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
         monkeypatch.setattr(adapter.service, "_route_factory", factory)
@@ -493,6 +505,35 @@ def test_pre_dispatch_preference_observation_revokes_pending_session_grant(qt, t
         until(qt, lambda: ui._job is None)
         assert ui.continuity_consent_dialog and not calls
         ui.continuity_consent_dialog.reject()
+    finally:
+        panel.close()
+
+
+def test_late_strict_summary_rejected_after_policy_round_trip(qt, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from core.llm import continuity
+    from core.llm.state import StateStore
+
+    panel, ui, adapter, calls = panel_case(tmp_path, remote=True)
+    other = StateStore(adapter.service.state.locations)
+    from_generated = continuity.from_generated
+    def change_after_generation(*args, **kwargs):
+        record = from_generated(*args, **kwargs)
+        other.set_compaction_confirmation(c.CompactionConfirmation.EACH)
+        other.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
+        return record
+    monkeypatch.setattr(continuity, "from_generated", change_after_generation)
+    try:
+        original = ui.conversation
+        ui.question.setPlainText("Keep my question")
+        ui.compact_now()
+        until(qt, lambda: ui._job is None)
+        ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+        until(qt, lambda: ui._job is None)
+        assert len(calls) == 1  # Already dispatched before the policy change.
+        assert ui._continuity_summary is None and not ui._continuity_consent.has_grant
+        assert ui.conversation == original and ui.question.toPlainText() == "Keep my question"
     finally:
         panel.close()
 
@@ -564,7 +605,8 @@ def test_changed_fallback_blocks_an_already_prepared_remote_compaction(qt, tmp_p
         panel.close()
 
 
-def test_pending_session_dialog_expires_when_saved_preference_changes(qt, tmp_path):
+@pytest.mark.parametrize("round_trip", [False, True])
+def test_pending_session_dialog_expires_when_saved_preference_changes(qt, tmp_path, round_trip):
     from PySide6.QtWidgets import QDialogButtonBox
 
     panel, ui, adapter, calls = panel_case(tmp_path, remote=True)
@@ -573,9 +615,12 @@ def test_pending_session_dialog_expires_when_saved_preference_changes(qt, tmp_pa
         until(qt, lambda: ui._job is None)
         dialog = ui.continuity_consent_dialog
         adapter.service.state.set_compaction_confirmation(c.CompactionConfirmation.EACH)
+        if round_trip:
+            adapter.service.state.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
         dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
         assert ui.continuity_consent_dialog is None and ui._job is None
-        assert ui.compaction_confirmation.currentData() == c.CompactionConfirmation.EACH
+        expected = c.CompactionConfirmation.SESSION if round_trip else c.CompactionConfirmation.EACH
+        assert ui.compaction_confirmation.currentData() == expected
         assert not ui._continuity_consent.has_grant and not calls
     finally:
         panel.close()

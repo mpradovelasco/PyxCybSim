@@ -211,11 +211,14 @@ def test_storage_review_exact_fields_and_revocation(tmp_path, project, user_flag
     review = store.review_storage_permissions()
     assert not review.effective_permitted and not review.history_enabled
     assert store._path(c.StateOwner.USER).read_bytes() == disk
+    changed = ((user_flag is not None and user_flag != before["privacy"]["persistent_payloads"])
+        or (profile_flag is not None and profile_flag != before["profiles"]["fixture"]["persistent_payloads"]))
     result = store.update_storage_permissions(review, user_permitted=user_flag, profile_permitted=profile_flag)
     if user_flag is not None:
         before["privacy"]["persistent_payloads"] = user_flag
     if profile_flag is not None:
         before["profiles"]["fixture"]["persistent_payloads"] = profile_flag
+    before["compaction_policy_revision"] += int(changed)
     assert store.read(c.StateOwner.USER) == before
     assert result == store.review_storage_permissions()
     assert result.effective_permitted == bool(user_flag and profile_flag)

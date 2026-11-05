@@ -656,6 +656,7 @@ class CompactionConsent(_Value):
     profile_hash: str
     destination_hash: str
     authorization_epoch: str
+    policy_revision: int
     purpose: str = "conversation-continuity-v1"
     content_scope: str = "eligible-pairs-and-prior-summary-only"
 

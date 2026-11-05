@@ -155,6 +155,7 @@ class PreparedCompaction:
     ceiling: int | None
     budget_policy: c.BudgetPolicy
     reasoning_effort: str | None
+    compaction_policy_revision: int | None = None
 
     @property
     def preview(self):
@@ -674,6 +675,7 @@ class AssistanceService:
         from . import continuity
         if type(original) is not continuity.Plan:
             raise AssistanceError("continuity_plan_required")
+        revision = self.state.compaction_policy()[1] if original.fidelity == "strict" else None
         continuity.ensure_fidelity_budget(original)
         persona = continuity.persona(original)
         probe = self._compaction_service()
@@ -686,11 +688,19 @@ class AssistanceService:
         context = original.supplied()
         request = replace(request, persona=persona, custom_system="", context_handles=(context.handle,))
         prepared = probe.prepare(request, context=(context,))
-        return PreparedCompaction(original, prepared, profile_id, model_id, max_output_tokens,
-            request.budget_policy, reasoning_effort)
+        result = PreparedCompaction(original, prepared, profile_id, model_id, max_output_tokens,
+            request.budget_policy, reasoning_effort, revision)
+        self.ensure_compaction_policy_current(result)
+        return result
+
+    def ensure_compaction_policy_current(self, prepared):
+        revision = prepared.compaction_policy_revision
+        if revision is not None and self.state.compaction_policy()[1] != revision:
+            raise AssistanceError("stale_preparation")
 
     def ensure_continuity_current(self, prepared):
         """Validate an immutable compaction preparation against current configuration locally."""
+        self.ensure_compaction_policy_current(prepared)
         fresh = self.prepare_continuity(prepared.original, profile_id=prepared.profile_id,
             model_id=prepared.model_id, max_output_tokens=prepared.ceiling,
             budget_policy=prepared.budget_policy, reasoning_effort=prepared.reasoning_effort,

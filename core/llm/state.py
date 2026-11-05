@@ -22,6 +22,7 @@ from .profiles import decode_contract, encode_contract, reject_secrets
 
 SCHEMA = 2
 HISTORY_SCHEMA = 3
+_COMPACTION_POLICY_REVISION = "compaction_policy_revision"
 HISTORY_LIMITS = dict(retention_days=30, conversations=100, total_bytes=32 * 1024 * 1024,
                       record_bytes=1024 * 1024)
 HISTORY_INVENTORY_LIMIT = 400
@@ -433,10 +434,16 @@ class StateStore:
         if owner is c.StateOwner.USER and data.get("schema_version") == HISTORY_SCHEMA:
             expected["history_policy"] = _history_policy()
             _validate_history_policy(data.get("history_policy"))
-        if set(data) != set(expected) or data["schema_version"] not in (
+        fields = set(data)
+        if owner is c.StateOwner.USER and _COMPACTION_POLICY_REVISION in fields:
+            revision = data[_COMPACTION_POLICY_REVISION]
+            if type(revision) is not int or revision < 0:
+                raise StateError("invalid_compaction_policy_revision")
+            fields.remove(_COMPACTION_POLICY_REVISION)
+        if fields != set(expected) or data["schema_version"] not in (
                 {SCHEMA, HISTORY_SCHEMA} if owner is c.StateOwner.USER else {SCHEMA}):
             raise StateError("invalid_state_schema")
-        if any(not isinstance(data[k], dict) for k in data if k != "schema_version"):
+        if any(not isinstance(data[k], dict) for k in fields if k != "schema_version"):
             raise StateError("invalid_state_container")
         if owner is c.StateOwner.USER:
             for category, cls in (("profiles", c.ResolvedProfile), ("personas", c.Persona), ("references", c.CredentialReference)):
@@ -491,14 +498,32 @@ class StateStore:
                 temporary.unlink(missing_ok=True)
 
     def save(self, owner, data):
-        self._validate(owner, data)
         with self._locked(owner) as path:
-            # Refuse to overwrite corrupt/newer state implicitly.
-            if path.exists():
-                current = self.read(owner)
-                if current["schema_version"] != data["schema_version"]:
-                    raise StateError("explicit_migration_required")
-            self._write(path, data)
+            self._write_settings(owner, path, data)
+
+    @staticmethod
+    def _compaction_policy_inputs(data):
+        defaults = data["defaults"]
+        return (defaults.get("compaction_confirmation", c.CompactionConfirmation.SESSION),
+            defaults.get("profile"), data["profiles"], data["privacy"], data["references"])
+
+    def _write_settings(self, owner, path, data):
+        """Commit under the owner's write lock, deriving revision from disk only."""
+        self._validate(owner, data)
+        current = self.read(owner)
+        if path.exists() and current["schema_version"] != data["schema_version"]:
+            raise StateError("explicit_migration_required")
+        if owner is c.StateOwner.USER:
+            data = dict(data)
+            revision = current.get(_COMPACTION_POLICY_REVISION, 0)
+            if self._compaction_policy_inputs(data) != self._compaction_policy_inputs(current):
+                revision += 1
+            if revision:
+                data[_COMPACTION_POLICY_REVISION] = revision
+            else:
+                data.pop(_COMPACTION_POLICY_REVISION, None)
+        self._write(path, data)
+        return data
 
     def put(self, value, *, known_secrets=()):
         encoded = encode_contract(value, known_secrets=known_secrets)
@@ -508,8 +533,7 @@ class StateStore:
         with self._locked(c.StateOwner.USER) as path:
             data = self.read(c.StateOwner.USER)
             data[category][key] = encoded
-            self._validate(c.StateOwner.USER, data)
-            self._write(path, data)
+            self._write_settings(c.StateOwner.USER, path, data)
 
     def profile_configuration(self):
         """Read-only optimistic snapshot, including the explicit project restriction."""
@@ -518,8 +542,13 @@ class StateStore:
         return user, project
 
     def compaction_confirmation(self):
-        defaults = self.read(c.StateOwner.USER)["defaults"]
-        return c.CompactionConfirmation(defaults.get("compaction_confirmation", c.CompactionConfirmation.SESSION))
+        return self.compaction_policy()[0]
+
+    def compaction_policy(self) -> tuple[c.CompactionConfirmation, int]:
+        """Read mode and durable revision from one authoritative USER snapshot."""
+        data = self.read(c.StateOwner.USER)
+        mode = data["defaults"].get("compaction_confirmation", c.CompactionConfirmation.SESSION)
+        return c.CompactionConfirmation(mode), data.get(_COMPACTION_POLICY_REVISION, 0)
 
     def set_compaction_confirmation(self, preference: c.CompactionConfirmation):
         """Update the USER interaction preference under the existing state lock."""
@@ -529,8 +558,7 @@ class StateStore:
             data = self.read(c.StateOwner.USER)
             if data["defaults"].get("compaction_confirmation", c.CompactionConfirmation.SESSION) != preference:
                 data["defaults"]["compaction_confirmation"] = preference.value
-                self._validate(c.StateOwner.USER, data)
-                self._write(path, data)
+                self._write_settings(c.StateOwner.USER, path, data)
 
     def change_profile(self, expected, *, value=None, delete_id=None, default_id=None,
                        allow_remote=None, active_id=None):
@@ -573,8 +601,7 @@ class StateStore:
                 del data["profiles"][delete_id]
             if allow_remote is not None:
                 data["privacy"]["allow_remote"] = allow_remote
-            self._validate(c.StateOwner.USER, data)
-            self._write(path, data)
+            data = self._write_settings(c.StateOwner.USER, path, data)
             return data, project  # Committed receipt; no fallible read after commit.
 
     def review_storage_permissions(self, profile_id=None) -> StoragePermissionReview:
@@ -620,11 +647,10 @@ class StateStore:
                 data["privacy"]["persistent_payloads"] = user_permitted
             if profile_permitted is not None:
                 data["profiles"][review.profile_id]["persistent_payloads"] = profile_permitted
-            self._validate(c.StateOwner.USER, data)
             user_flag = data["privacy"]["persistent_payloads"]
             profile_flag = data["profiles"][review.profile_id]["persistent_payloads"]
             if c.contract_hash(data) != review.user_hash:
-                self._write(path, data)
+                data = self._write_settings(c.StateOwner.USER, path, data)
             # No fallible post-commit read: this receipt reflects the committed flags
             # under both owner locks. Callers refresh effective UI state separately.
             return replace(review, user_hash=c.contract_hash(data), user_permitted=user_flag,
@@ -708,8 +734,7 @@ class StateStore:
                 data[category][key] = False
             else:
                 data[category].pop(key, None)
-            self._validate(owner, data)
-            self._write(path, data)
+            self._write_settings(owner, path, data)
 
     def cache_root(self, owner=c.StateOwner.USER):
         root = self.locations.root(owner)
@@ -733,8 +758,7 @@ class StateStore:
                 raise StateError("explicit_history_migration_required")
             data["history_policy"]["scopes"][key] = dict(project=project, enabled=enabled,
                 limits=dict(limits or data["history_policy"]["limits"]))
-            self._validate(c.StateOwner.USER, data)
-            self._write(path, data)
+            self._write_settings(c.StateOwner.USER, path, data)
 
     def _history_path(self, project, conversation_id):
         try:

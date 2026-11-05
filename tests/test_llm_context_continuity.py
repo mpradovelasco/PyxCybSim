@@ -300,6 +300,36 @@ def test_consent_cannot_authorize_ordinary_payload_or_other_content(tmp_path):
     assert not calls
 
 
+def test_profile_route_round_trip_invalidates_strict_grant_and_exact_authorization(tmp_path):
+    from core.llm.compaction_consent import ConsentOwner
+    from core.llm.state import StateStore
+
+    adapter, calls, source = fixture(tmp_path, remote=True)
+    service = adapter.service
+    other = StateStore(service.state.locations)
+    profile, _ = other.selected_profile()
+    route = profile.generation
+    plan = m.plan(source)
+    prepared = service.prepare_continuity(plan)
+    owner = ConsentOwner()
+    owner.grant(prepared, explicit=True)
+    auth = owner.authorize(service, prepared)
+    fallback = replace(route, runtime=replace(route.runtime, endpoint="https://changed-fallback.invalid"))
+    other.put(replace(profile, fallback_routes=(fallback,)))
+    other.put(profile)
+    fresh = service.prepare_continuity(plan, request_id=prepared.preview.request.request_id)
+    assert fresh.preview.routes == prepared.preview.routes
+    assert fresh.compaction_policy_revision == prepared.compaction_policy_revision + 2
+    assert not c.authorization_policy(fresh.preview, auth).allowed
+    with pytest.raises(ValueError, match="stale_preparation"):
+        owner.authorize(service, prepared)
+    with pytest.raises(ValueError, match="session_consent_required"):
+        owner.authorize(service, fresh)
+    with pytest.raises(ValueError, match="stale_preparation"):
+        service.execute_continuity(prepared, auth, resolve=lambda _: source)
+    assert not calls
+
+
 def test_confirmation_preference_and_exact_authorization_do_not_create_grants(tmp_path):
     from core.llm.compaction_consent import ConsentOwner
     from core.llm.state import StateStore

@@ -30,7 +30,7 @@ def scope(prepared, session_id):
     destinations = (p.routes, tuple((cap.route, cap.endpoint, cap.api_flavor) for cap in p.effective_capabilities))
     return c.CompactionConsent(session_id, prepared.original.conversation_id,
         prepared.original.project, c.contract_hash(replace(p.request.profile, execution_settings_hash="")),
-        c.contract_hash(destinations), p.authorization_epoch)
+        c.contract_hash(destinations), p.authorization_epoch, prepared.compaction_policy_revision)
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,4 +166,5 @@ class ConsentOwner:
             self.check(prepared)
         else:
             scope(prepared, self.session_id)
+        service.ensure_compaction_policy_current(prepared)
         return service.authorize(prepared, explicit_action=True, remote_egress_confirmed=remote)

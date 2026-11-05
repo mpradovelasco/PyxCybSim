@@ -284,3 +284,128 @@ commit follows the candidate. The remote-tracking references are unchanged.
 The prior mixed Qt offscreen crash remains outside this validation.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Durable strict-compaction policy revision (2026-11-05)
+
+Starting candidate `39cf4e5205700ae28733121c07857b0a8abc4125` was clean on
+`codex/l6-ux2-e-conversation-consent-context-ux` and descended from published
+`4ad5af66e64545ffbeabf3c48bedf9ac4e925a06`. This focal correction supersedes
+the unobserved round-trip limitation above. The earlier observations,
+stale-enable fix, and author-smoke verdict remain as recorded.
+
+### Confirmed blocker and correction
+
+The starting code permitted an additional fake remote dispatch and accepted
+its summary after a second `StateStore` saved **Ask each time** and restored
+**Offer session approval** without an intervening Workbench read. Both the
+configuration digest and the RAM grant matched again. The regression now
+asserts two persisted revision advances, no additional dispatch from the
+old grant and a successful operation after fresh explicit approval.
+
+The USER `settings.json` holds an optional nonnegative integer
+`compaction_policy_revision`. It is separate from the schema version and holds
+no permission. Existing USER schemas 2 and 3 read a missing revision as zero
+without rewriting the file. Existing explicit migrations and backups are
+preserved. The 2-to-3 History migration carries the revision forward.
+
+One StateStore settings-write boundary derives the new value from the current
+on-disk state under the existing owner lock. It compares the effective prompting
+mode, USER default profile, profile records including route and fallback
+identities, USER privacy and credential references. A change advances the
+revision once in the same atomic replacement as the settings update. Same-value
+policy writes preserve it. The boundary covers the dedicated preference setter,
+general save and import, typed put, conditional profile/default/privacy updates,
+storage permissions, scoped deletion and History settings writes. History-only
+changes preserve the revision. The revision from an imported or stale document
+has no authority over the value derived from disk. Conditional profile writes
+also compare the reviewed snapshot, so the old snapshot fails after ABA.
+Concurrent writers use the existing lock-conflict and retry behavior.
+
+### Authorization and ownership
+
+Strict preparation brackets configuration resolution with revision reads.
+Workbench checks the preparation and live policy at delivery before reusing a
+grant. The session approval dialog still verifies the complete preparation,
+including effective destinations and fallbacks, before recording a grant.
+The RAM grant explicitly binds the revision. The exact authorization epoch
+also incorporates it through the existing USER snapshot digest. Strict approval,
+reuse, the final pre-invocation checkpoint and the worker's terminal check all
+revalidate the applicable preparation. Workbench checks again immediately before
+applying the summary. The previous observed-**Ask each time** revocation path
+still clears live strict grants without treating the preference as consent.
+
+Ordinary Send and D3 keep their independent exact approvals. Their existing
+snapshot check sees the USER revision as part of the settings digest. A strict
+grant conveys neither remote Send approval nor a D3 information-loss decision.
+Scientific pins, source identity, original conversations, History reopen, and
+E2–E4 behavior retain their existing contracts.
+
+Freshness is evaluated at the authorization checkpoints. The settings lock
+covers the policy write and is released independently of provider execution.
+An invocation already dispatched cannot be recalled. Direct file replacement
+outside StateStore and unobserved round trips confined to PROJECT settings are
+outside the USER revision guarantee.
+
+### Changed files and validation
+
+- Shared settings and authorization under
+  `core/llm/{state,contracts,assistance,compaction_consent}.py`.
+- Workbench checks in `gui/pyxcybsim_workbench/widgets/assistant_continuity.py`.
+- Regressions in `tests/gui/test_workbench_context_continuity.py`,
+  `tests/test_llm_context_continuity.py`, `tests/test_llm_profile_preferences.py`
+  and `tests/test_llm_profiles.py`.
+- This additive validation record.
+
+The commands ran from the repository root in `om_env`. Provider checks were
+deterministic and fake-first. The Windows Qt guards reported `UNCHANGED`.
+The focal suites exercised normal and adversarial consent, original and
+fallback ABA, pre-dispatch cancellation and policy changes, late result
+rejection, owner isolation, History reopen, source freshness, and D3 loss
+and pin protection. They also checked legacy settings, explicit migration,
+idempotence, concurrent writes, failed writes, stale snapshots and imports.
+
+```powershell
+# Original failure with the unobserved case enabled on the starting implementation
+$env:PYXCYBSIM_S3_QT_PLATFORM='windows'; $env:QT_QPA_PLATFORM='windows'; conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py --timeout 120 -- -k 'external_preference_round_trip and unobserved' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-revision-gui-cache
+# Final Windows Qt
+$env:PYXCYBSIM_S3_QT_PLATFORM='windows'; $env:QT_QPA_PLATFORM='windows'; conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py tests/gui/test_assistant_context_recovery.py tests/gui/test_assistant_document_workflow.py tests/gui/test_workbench_source_integration.py --timeout 180 -- -k 'external_preference or session_enablement or pre_dispatch_preference or late_strict_summary or remote_enable_once or ask_each_time or changed_fallback or pending_session_dialog or remote_dispatch_audit or cancel_before_provider_invocation or dispatch_notification_keeps_ram_owner or workbench_close_revokes or scope_changes_revoke or automatic_preserves_pending_question or explicit_loss_and_remote_permission or history_reopen or reduced_fidelity_then_pending_remote_question or sources_change_after_preview' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-revision-gui-cache
+# Final StateStore
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_profile_preferences.py tests/test_llm_profiles.py tests/test_llm_profile_configuration.py tests/test_llm_history.py --timeout 120 -- -k 'compaction_policy_revision or migration or history_export_import or concurrent_profile_editors or storage_review' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-revision-state-cache
+# Final core authorization
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_context_continuity.py tests/test_llm_reduced_continuity.py --timeout 120 -- -k 'consent or confirmation_preference or live_freshness or loss_route_epoch or loss_never or profile_route_round_trip or pin or history_restart or append_valid' -o cache_dir=notes/agent-runs/2026-11-05/ux2e-revision-core-cache
+```
+
+| Gate | Exit / result | Log under `notes/agent-runs/2026-11-05/` |
+|---|---|---|
+| Starting ABA reproduction | 1 / expected failure, additional fake remote invocation | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_135144.log` |
+| Final Windows Qt | 0 / 35 passed | `pytest_sandbox_tests_gui_test_workbench_context_continuity.py_tests_gui_test_assistant_context_recovery.py_tes_135741.log` |
+| Final StateStore | 0 / 32 passed | `pytest_sandbox_tests_test_llm_profile_preferences.py_tests_test_llm_profiles.py_tests_test_llm_profile_configu_135743.log` |
+| Final core authorization | 0 / 50 passed | `pytest_sandbox_tests_test_llm_context_continuity.py_tests_test_llm_reduced_continuity.py_135604.log` |
+
+The first StateStore run exited 1 on the existing exact-field test because
+it expected no change to policy metadata. The updated assertion still checks
+all fields and now requires the correct revision for effective and idempotent
+writes. The failure is retained in
+`pytest_sandbox_tests_test_llm_profile_preferences.py_tests_test_llm_profiles.py_tests_test_llm_profile_configu_135604.log`.
+The preliminary GUI run at `135604` passed 34 overlapping tests.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python -c "from pathlib import Path; import importlib.util; root=Path.cwd().resolve(); spec=importlib.util.find_spec('core'); print('repo_root=', root); print('core_origin=', None if spec is None else spec.origin); raise SystemExit(0 if spec is not None and Path(spec.origin).resolve().is_relative_to(root) else 1)"
+$files=@(git diff --name-only HEAD -- '*.py'); conda run --no-capture-output -n om_env python tools/agent/check_changed_ruff.py --base 39cf4e5205700ae28733121c07857b0a8abc4125 @files
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --hard-timeout 120 --label ux2e-revision-fsck -- git fsck --full --no-dangling
+git diff --check 39cf4e5205700ae28733121c07857b0a8abc4125 HEAD
+git status --porcelain=v1
+```
+
+Environment, import origin, changed-file Ruff, lifecycle, Git integrity and
+whitespace completed with exit 0. Receipts are `ux2e-revision-env.log`,
+`ux2e-revision-import.log`, `ux2e-revision-ruff-final.log`,
+`ux2e-revision-lifecycle.log`, `ux2e-revision-fsck.log` and
+`ux2e-revision-git.log` in the dated directory. Ruff found zero new diagnostics.
+The worktree and index are clean following one local commit. Remote references
+were preserved. Independent review of this correction and global L6-UX2
+acceptance remain pending.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

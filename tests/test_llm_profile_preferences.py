@@ -1,4 +1,5 @@
 """User model preferences use existing typed state, CAS and route identities."""
+import json
 from dataclasses import replace
 
 import pytest
@@ -14,6 +15,113 @@ from core.llm.state import StateError, StateStore
 from tests.test_llm_profile_configuration import manager
 
 pytestmark = pytest.mark.sandbox
+
+
+@pytest.mark.parametrize("schema", [2, 3])
+def test_compaction_policy_revision_legacy_settings_and_migration(tmp_path, schema):
+    from tests.test_llm_profiles import locations
+
+    store = StateStore(locations(tmp_path))
+    path = store.locations.user / "settings.json"
+    path.parent.mkdir()
+    legacy = store.empty(c.StateOwner.USER)
+    if schema == 3:
+        legacy.update(schema_version=3, history_policy={"limits": {
+            "retention_days": 30, "conversations": 100, "total_bytes": 32 * 1024 * 1024,
+            "record_bytes": 1024 * 1024}, "scopes": {}})
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    raw = path.read_bytes()
+    assert store.compaction_policy() == (c.CompactionConfirmation.SESSION, 0)
+    assert path.read_bytes() == raw
+    store.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
+    assert path.read_bytes() == raw
+    store.set_compaction_confirmation(c.CompactionConfirmation.EACH)
+    assert StateStore(store.locations).compaction_policy() == (c.CompactionConfirmation.EACH, 1)
+    assert store.read(c.StateOwner.USER)["schema_version"] == schema
+    if schema == 2:
+        prior = path.read_bytes()
+        store.migrate(c.StateOwner.USER, target_version=3)
+        assert path.with_suffix(".v2.backup.json").read_bytes() == prior
+        assert store.compaction_policy() == (c.CompactionConfirmation.EACH, 1)
+
+
+def test_compaction_policy_revision_is_authoritative_on_save_import_and_cas(tmp_path):
+    store = manager(tmp_path).state
+    other = StateStore(store.locations)
+    before = store.profile_configuration()
+    snapshot = store.export(c.StateOwner.USER)
+    mode, revision = store.compaction_policy()
+    other.set_compaction_confirmation(c.CompactionConfirmation.EACH)
+    store.import_state(c.StateOwner.USER, snapshot)
+    assert other.compaction_policy() == (mode, revision + 2)
+    with pytest.raises(StateError, match="profile_configuration_changed"):
+        store.change_profile(before, default_id="fixture")
+    stale_user, _ = before
+    store.save(c.StateOwner.USER, stale_user)
+    assert other.compaction_policy() == (mode, revision + 2)
+    supplied = dict(stale_user, compaction_policy_revision=revision + 999)
+    other.import_state(c.StateOwner.USER, json.dumps(supplied))
+    assert store.compaction_policy() == (mode, revision + 2)
+    for invalid in (-1, True, "1"):
+        with pytest.raises(StateError, match="invalid_compaction_policy_revision"):
+            store.save(c.StateOwner.USER, dict(stale_user, compaction_policy_revision=invalid))
+    assert other.compaction_policy() == (mode, revision + 2)
+
+
+def test_compaction_policy_revision_tracks_profile_privacy_and_references(tmp_path):
+    store = manager(tmp_path).state
+    _, revision = store.compaction_policy()
+    expected = store.profile_configuration()
+    data, project = store.change_profile(expected, default_id="fixture", allow_remote=True)
+    assert (data, project) == store.profile_configuration()
+    assert store.compaction_policy()[1] == revision + 1
+    reference = c.CredentialReference(c.CredentialStore.ENVIRONMENT, "SYNTHETIC_API_KEY")
+    store.put(reference)
+    store.put(reference)
+    assert store.compaction_policy()[1] == revision + 2
+    scope = c.DeletionScope(c.StateContract(c.StateOwner.USER, c.StateCategory.CREDENTIAL_REFERENCES),
+        "references:SYNTHETIC_API_KEY")
+    store.delete(scope, confirmed_scope_hash=c.contract_hash(scope))
+    assert store.compaction_policy()[1] == revision + 3
+    review = store.review_storage_permissions()
+    receipt = store.update_storage_permissions(review, user_permitted=True)
+    assert receipt == store.review_storage_permissions()
+    assert store.compaction_policy()[1] == revision + 4
+
+
+def test_compaction_policy_revision_concurrent_writers_and_failed_commit(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    store = manager(tmp_path).state
+    other = StateStore(store.locations)
+    mode, revision = other.compaction_policy()
+    writing, release = Event(), Event()
+    write = store._write
+    def paused(path, data):
+        writing.set()
+        assert release.wait(5)
+        write(path, data)
+    monkeypatch.setattr(store, "_write", paused)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        job = pool.submit(store.set_compaction_confirmation, c.CompactionConfirmation.EACH)
+        try:
+            assert writing.wait(5)
+            assert other.compaction_policy() == (mode, revision)
+            with pytest.raises(StateError, match="locked"):
+                other.set_compaction_confirmation(c.CompactionConfirmation.SESSION)
+        finally:
+            release.set()
+        job.result(timeout=5)
+    assert other.compaction_policy() == (c.CompactionConfirmation.EACH, revision + 1)
+    def fail(*_):
+        raise StateError("state_storage_unavailable")
+    monkeypatch.setattr(store, "_write", fail)
+    with pytest.raises(StateError, match="state_storage_unavailable"):
+        store.set_compaction_confirmation(mode)
+    assert other.compaction_policy() == (c.CompactionConfirmation.EACH, revision + 1)
+    other.set_compaction_confirmation(mode)
+    assert store.compaction_policy() == (mode, revision + 2)
 
 
 def test_historical_profile_and_route_scoped_favorites_survive_reopen(tmp_path):

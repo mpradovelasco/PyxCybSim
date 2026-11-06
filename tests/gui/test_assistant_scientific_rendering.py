@@ -65,6 +65,23 @@ C_{10}(t)
 =
 \sum_{n=1}^{10}\vec{v}_n e^{\lambda_n t}"""
 
+# The author's follow-up supplied excerpts extracted from Copy, with the
+# complete original response unavailable. Keep their whitespace as supplied.
+COPIED_SMOKE_BLOCKS = (
+    "\\[ \n" r"\text{det}(A - \lambda I) = 0" "\n\\]",
+    "\\[ \n" r"\lambda_{1,2} = \frac{- \text{trace}(A) \pm \sqrt{\text{trace}(A)^2 - 4 \cdot \text{det}(A)}}{2}"
+    "\n\\]",
+    "\\[\n\n" r"\text{trace}(A) = -(k_{10} + 2 k_{12}) " "\n\n\\]",
+    "\\[\n\n" r"\text{det}(A) = (k_{10} + k_{12})k_{21} - k_{12}k_{21} " "\n\n\\]",
+    r"""\[
+
+   \begin{bmatrix} C_{1}(t) \\ C_{2}(t) \\ \vdots \\ C_{10}(t) \end{bmatrix}
+
+   = \sum_{n=1}^{10} \vec{v}_n e^{\lambda_n t}
+
+   \]""",
+)
+
 ORDINARY = [
     ("concentration", CONCENTRATION),
     ("central derivative", CENTRAL),
@@ -124,6 +141,14 @@ def test_baseline_scientific_scalars_render(expression):
 def test_author_smoke_canonical_notation(expression):
     original = "\\[\r\n" + expression + "\r\n\\]"
     assert list(_math_spans(original)) == [(0, len(original), "\r\n" + expression + "\r\n", True)]
+    answer = render_answer(original)
+    assert len(answer.images) == 1 and not answer.diagnostics
+
+
+@pytest.mark.parametrize("original", COPIED_SMOKE_BLOCKS,
+                         ids=["characteristic", "eigenvalues", "trace", "determinant", "vector-sum"])
+def test_author_smoke_copied_excerpt_renders(original):
+    assert list(_math_spans(original)) == [(0, len(original), original[2:-2], True)]
     answer = render_answer(original)
     assert len(answer.images) == 1 and not answer.diagnostics
 

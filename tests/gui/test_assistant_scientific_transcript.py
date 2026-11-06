@@ -4,7 +4,12 @@ from __future__ import annotations
 import base64
 
 import pytest
-from test_assistant_scientific_rendering import BOXED_SYSTEM, LONG_EQUATION, _rgba_png
+from test_assistant_scientific_rendering import (
+    BOXED_SYSTEM,
+    COPIED_SMOKE_BLOCKS,
+    LONG_EQUATION,
+    _rgba_png,
+)
 
 from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
 from gui.pyxcybsim_workbench.widgets.assistant_transcript import (
@@ -280,5 +285,82 @@ def test_fake_send_survives_renderer_failure_and_local_retry(qt, tmp_path, monke
         assert len(calls) == 1 and ui.conversation is original
         assert not ui.property("execution_active") and ui._consent_prepared is None
         assert view.copy_turn(1, "response") == answer
+    finally:
+        panel.close()
+
+
+def test_author_copied_excerpts_and_original_markdown_through_fake_send(qt, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtWidgets import QMenu, QMessageBox
+
+    from core.llm.providers.base import LLMResponse
+    from tests.gui.test_workbench_llm_execution import FakeProvider, setup, widget
+
+    rejected = r"\lambda\_{1,2}\=1"
+    fenced = "\\[\\input{example.tex} \\lambda\\_{1,2}\\=1\\]\r\n"
+    answer = "\r\n\r\n".join(("Copied equations.", *COPIED_SMOKE_BLOCKS,
+                             r"\[" + rejected + r"\]", "~~~latex\r\n" + fenced + "~~~"))
+    calls = []
+
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs["model"])
+            return LLMResponse(answer, kwargs["model"], {})
+
+    adapter, _ = setup(tmp_path, factory=lambda route: Provider(route, calls))
+    panel = widget(adapter)
+    panel.resize(650, 820)
+    panel.show()
+    ui = panel.execution
+    try:
+        ui.question.setPlainText("Show the copied scientific equations.")
+        ui.normal_send_button.click()
+        view = ui.session
+        until(qt, lambda: 1 in view.rows and view.rows[1].stamp[1] and ui._job is None, timeout=20)
+        row = view.rows[1]
+        assert view.cache[row.stamp[0]].math_fallback == ("math_unsupported_escape", rejected)
+        assert len(row.browser._answer_resources) == len(COPIED_SMOKE_BLOCKS)
+        assert rejected in row.browser.toPlainText() and fenced.rstrip() in row.browser.toPlainText()
+        assert ui.conversation.turns[-1].text == view.model.turns[1].markdown == answer
+
+        copied = []
+
+        def copy_original():
+            # QMenu.exec uses a nested Qt event loop. Select its real action.
+            for menu in row.findChildren(QMenu):
+                for action in menu.actions():
+                    if action.text() == "Copy original Markdown":
+                        action.trigger()
+                        copied.append(True)
+                menu.close()
+
+        QTimer.singleShot(0, copy_original)
+        row.copy.click()
+        assert copied == [True]
+        assert qt.clipboard().text().encode("utf-8") == answer.encode("utf-8")
+        assert view.copy_turn(1, 0) == fenced
+
+        def inspect_details(dialog):
+            assert dialog.textFormat() == Qt.TextFormat.PlainText
+            assert "unsupported backslash escape" in dialog.text() and rejected in dialog.text()
+            assert "Copied equations." not in dialog.text() and "example.tex" not in dialog.text()
+            assert dialog.detailedText() == "math_unsupported_escape"
+            dialog.show()
+            qt.processEvents()
+            capture = tmp_path / "ux2-m-f-display-details.png"
+            assert dialog.grab().save(str(capture))
+            print(f"UX2MF_CAPTURE={capture}; QPA={qt.platformName()}; DPR={dialog.devicePixelRatioF()}")
+            dialog.close()
+
+        monkeypatch.setattr(QMessageBox, "exec", inspect_details)
+        row.resume.click()
+        if row.more.isVisible():
+            row.more.click()
+            settle_transcript(qt, view)
+        row.browser.verticalScrollBar().setValue(row.browser.verticalScrollBar().maximum())
+        capture = tmp_path / "ux2-m-f-copied-equations.png"
+        assert panel.grab().save(str(capture))
+        print(f"UX2MF_CAPTURE={capture}; QPA={qt.platformName()}; DPR={panel.devicePixelRatioF()}")
+        assert len(calls) == 1 and ui._job is None
     finally:
         panel.close()

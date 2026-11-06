@@ -15,8 +15,13 @@ from threading import Thread
 from .assistant_rendering import (
     MAX_TEXT,
     RenderedAnswer,
+    _inline_code_spans,
+    _inline_parts,
+    _markdown_blocks,
     _math_spans,
+    clear_answer_browser,
     create_answer_browser,
+    populate_answer_browser,
     render_answer,
 )
 
@@ -48,7 +53,7 @@ def text_page(text, start=0):
 
 
 def code_blocks(text):
-    return tuple(value for kind, value in _copy_blocks(text) if kind == 'code')
+    return tuple(text[start:end] for kind, start, end in _markdown_blocks(text) if kind == "pre")
 
 
 def response_text(text):
@@ -65,48 +70,38 @@ def response_text(text):
 
 
 def _copy_blocks(text):
-    """Shared fence boundaries for plain response and exact code-block copy."""
-    prose, literal = [], []
-    fence = None
-    for line in text.splitlines(keepends=True):
-        marker = re.match(r"^ {0,3}(`{3,}|~{3,})([^\r\n]*)[\r\n]*$", line)
-        if fence is not None:
-            if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
-                yield 'code', "".join(literal)
-                fence, literal = None, []
+    for kind, start, end in _markdown_blocks(text):
+        value = text[start:end]
+        if kind != "prose":
+            yield kind, value
+            continue
+        if not re.search(r"^(?: {4}|\t)", value, re.MULTILINE):
+            yield "prose", value
+            continue
+        displays = ((lo, hi) for part, lo, hi, _ in _inline_parts(value) if part == "display")
+        display = next(displays, None)
+        offset = 0
+        prose = []
+        for line in value.splitlines(keepends=True):
+            while display is not None and display[1] <= offset:
+                display = next(displays, None)
+            end_of_line = offset + len(line)
+            inside_display = display is not None and display[0] < end_of_line
+            if line.startswith(("    ", "\t")) and not inside_display:
+                yield "prose", "".join(prose)
+                prose.clear()
+                yield "literal", line
             else:
-                literal.append(line)
-        elif marker and (marker[1][0] != '`' or '`' not in marker[2]):
-            yield 'prose', "".join(prose)
-            prose = []
-            fence, opening = marker[1], line
-        elif line.startswith(('    ', '\t')):
-            yield 'prose', "".join(prose)
-            prose = []
-            yield 'literal', line
-        else:
-            prose.append(line)
-    # An incomplete fence is an inert literal, including its opening marker.
-    yield ('literal', opening + "".join(literal)) if fence else ('prose', "".join(prose))
+                prose.append(line)
+            offset = end_of_line
+        yield "prose", "".join(prose)
 
 
 def _copy_inline(text):
-    # Index delimiter runs once: unmatched backticks do not cause repeated
-    # suffix searches. Escapes remain literal, including their backslashes.
-    runs = list(re.finditer(r"\\[^\n]|`+", text))
-    following, last = {}, {}
-    for run in reversed(runs):
-        if run[0].startswith('`'):
-            following[run.start()] = last.get(run[0])
-            last[run[0]] = run
     output, cursor = [], 0
-    for run in runs:
-        if run.start() < cursor:
-            continue
-        end = following.get(run.start())
-        if run[0].startswith('`') and end is not None:
-            output.extend((_copy_math(text[cursor:run.start()]), text[run.end():end.start()]))
-            cursor = end.end()
+    for start, end, code in _inline_code_spans(text):
+        output.extend((_copy_math(text[cursor:start]), code))
+        cursor = end
     output.append(_copy_math(text[cursor:]))
     return "".join(output)
 
@@ -149,6 +144,7 @@ def create_transcript(parent=None):
         QInputDialog,
         QLabel,
         QMenu,
+        QMessageBox,
         QPushButton,
         QScrollBar,
         QVBoxLayout,
@@ -156,6 +152,11 @@ def create_transcript(parent=None):
     )
 
     from core.llm.client import CancellationToken
+
+    style_events = {
+        QEvent.Type.PaletteChange, QEvent.Type.FontChange, QEvent.Type.StyleChange,
+        QEvent.Type.DevicePixelRatioChange,
+    }
 
     class TurnModel(QAbstractListModel):
         def __init__(self, owner):
@@ -188,7 +189,7 @@ def create_transcript(parent=None):
             self.resume = QPushButton("Resume display")
             self.resume.setAutoDefault(False)
             self.resume.setToolTip("Retry local rendering only. Original text and Copy remain available. This never sends a provider request.")
-            self.resume.clicked.connect(view.retry_render)
+            self.resume.clicked.connect(self.display_action)
             header.addWidget(self.resume)
             box.addLayout(header)
             self.render_notice = QLabel()
@@ -200,7 +201,10 @@ def create_transcript(parent=None):
             self.browser.setMaximumHeight(16777215)
             self.browser.setFrameShape(self.browser.Shape.NoFrame)
             self.browser.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-            self.browser.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            horizontal = self.browser.horizontalScrollBar()
+            horizontal.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            horizontal.setInvertedControls(False)
+            horizontal.setAccessibleName("Scroll wide content in this message")
             self.browser.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             self.browser.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
                 Qt.TextInteractionFlag.TextSelectableByKeyboard | Qt.TextInteractionFlag.LinksAccessibleByMouse)
@@ -214,6 +218,7 @@ def create_transcript(parent=None):
             self.reading_bar.valueChanged.connect(self.seek)
             reading.addWidget(self.reading_bar)
             box.addLayout(reading)
+            self.reading = reading
             self.position = QLabel()
             self.position.setTextFormat(Qt.TextFormat.PlainText)
             box.addWidget(self.position)
@@ -240,6 +245,34 @@ def create_transcript(parent=None):
                 menu.addAction("Choose another code block…", choose_block)
             menu.exec(self.copy.mapToGlobal(self.copy.rect().bottomLeft()))
             menu.deleteLater()
+
+        def display_action(self):
+            if self.view._paused_style is not None:
+                self.view.retry_render()
+                return
+            if self.stamp is None:
+                return
+            stamp, revision = self.stamp, self.view.revision
+            rendered = self.view.cache.get(stamp[0])
+            if rendered is None or not rendered.diagnostics:
+                return
+            dialog = QMessageBox(self)
+            dialog.setWindowTitle("Display details")
+            dialog.setTextFormat(Qt.TextFormat.PlainText)
+            dialog.setText("Some content uses its original notation. Copy preserves the original.")
+            dialog.setDetailedText("\n".join(rendered.diagnostics))
+            retry = dialog.addButton("Retry display", QMessageBox.ButtonRole.ActionRole)
+            dialog.addButton(QMessageBox.StandardButton.Close)
+            dialog.exec()
+            if dialog.clickedButton() is retry and self.stamp == stamp and self.view.revision == revision:
+                self.view.retry_render()
+            dialog.deleteLater()
+
+        def release(self):
+            clear_answer_browser(self.browser)
+            self.index, self.stamp = -1, None
+            self._scroll_edge = 0
+            self.hide()
 
         def toggle_expanded(self):
             if self.index in self.view.expanded:
@@ -298,14 +331,12 @@ def create_transcript(parent=None):
             self.reading_bar.setVisible(expanded)
             self.position.setVisible(expanded)
             self.position.setText(f"Characters {start + 1:,}–{end:,} of {len(turn.markdown):,} · original available in Copy")
-            key = (turn.identity, start, self.view.style_key(), end)
+            key = (turn.identity, start, self.view.sync_style(), end)
             rendered = self.view.cache.get(key)
             paused = self.view._paused_style == key[2]
             fallback = rendered is not None and bool(rendered.diagnostics)
             self.resume.setVisible(paused or fallback)
-            self.render_notice.setVisible(paused or fallback)
-            self.render_notice.setText("Display paused. Original text and Copy remain available." if paused else
-                "Some notation uses original text because it is unsupported or exceeds a display limit. Copy preserves the original.")
+            self.resume.setText("Resume display" if paused else "Display details…")
             stamp = (key, rendered is not None)
             selecting = self.stamp is not None and self.stamp[0] == key and self.browser.textCursor().hasSelection()
             if self.stamp != stamp and not selecting:
@@ -318,12 +349,12 @@ def create_transcript(parent=None):
                 self.role.setText("You" if turn.role == "user" else "Assistant")
                 self.role.setStyleSheet(f"font-weight: 600; color: {key[2][0]};")
                 self.browser.setAccessibleName(f"{self.role.text()} message {index + 1}")
-                self.browser.document().clear()
+                if not same_window:
+                    self.browser.horizontalScrollBar().setValue(0)
                 if rendered is None:
+                    clear_answer_browser(self.browser)
                     self.browser.setPlainText(text)
                 else:
-                    # Reuse the closed document and release its old images.
-                    from .assistant_rendering import populate_answer_browser
                     populate_answer_browser(self.browser, rendered)
                     self.view.cache.move_to_end(key)
                 self.more.setVisible(start != 0 or end < len(turn.markdown))
@@ -336,17 +367,30 @@ def create_transcript(parent=None):
             # A previous row may have occupied the single renderer when this
             # row was first bound. Retry scheduling even if its stamp is stable.
             if rendered is None:
-                self.view.request_render(key, text)
+                self.view.request_render(key, text, turn.markdown)
             measurement = (self.stamp, width, paused, fallback, expanded, self.view.viewport().height())
             if getattr(self, "_measurement", None) != measurement:
-                self.browser.document().setTextWidth(max(160, width - 32))
-                height = int(self.browser.document().size().height()) + 8
+                margins = self.layout().contentsMargins()
+                available = width - margins.left() - margins.right()
+                if expanded:
+                    available -= self.reading_bar.sizeHint().width() + self.reading.spacing()
+                frame = 2 * self.browser.frameWidth()
+                available -= frame
+                document = self.browser.document()
+                document.setTextWidth(max(1, available))
+                size = document.size()
+                wide = size.width() > available
+                scrollbar = self.browser.horizontalScrollBar().sizeHint().height()
+                height = int(size.height() + .999) + 6 + frame + (scrollbar if wide else 0)
                 natural_height = height
                 if expanded:
                     height = max(self.browser.fontMetrics().height() * 6,
                         min(height, self.browser.fontMetrics().height() * 20, max(120, self.view.viewport().height() * 2 // 3)))
                 else:
-                    height = min(height, max(96, self.browser.fontMetrics().height() * 8))
+                    # A formula is one indivisible object. Leave room for a
+                    # short system before falling back to the bounded reader.
+                    lines = 12 if rendered is not None and rendered.images else 8
+                    height = min(height, max(96, self.browser.fontMetrics().height() * lines))
                 self.more.setVisible(expanded or end < len(turn.markdown) or natural_height > height)
                 if self.browser.height() != height:
                     self.browser.setFixedHeight(height)
@@ -354,8 +398,11 @@ def create_transcript(parent=None):
                     local = self.browser.verticalScrollBar()
                     local.setValue(round(self._restore_scroll * local.maximum()))
                     del self._restore_scroll
-                self._content_height = height + 64 + (32 if self.more.isVisible() else 0) + (
-                    self.render_notice.heightForWidth(max(160, width - 32)) + 8 if paused or fallback else 0) + (
+                self.render_notice.setText("Display paused. Original text and Copy remain available." if paused
+                    else "Scroll horizontally to read the full message.")
+                self.render_notice.setVisible(paused or wide)
+                self._content_height = height + 64 + (32 if not self.more.isHidden() else 0) + (
+                    self.render_notice.heightForWidth(max(1, available)) + 8 if paused or wide else 0) + (
                     self.position.sizeHint().height() if expanded else 0)
                 self._measurement = measurement
             return max(self.view.minimum_row(), self._content_height)
@@ -378,6 +425,7 @@ def create_transcript(parent=None):
             self.revision = 0
             self.job = None
             self._paused_style = None
+            self._active_style = None
             self._lifetime = {"token": None}
             lifetime = self._lifetime
             self.destroyed.connect(lambda *_: lifetime["token"].cancel() if lifetime["token"] else None)
@@ -404,17 +452,26 @@ def create_transcript(parent=None):
         def style_key(self):
             # Workbench QSS styles QTextEdit, not QAbstractScrollArea. Use the
             # actual polished text surface, including while the dock is floating.
-            if self.pool:
-                self.pool[0].browser.ensurePolished()
-            palette = self.pool[0].browser.palette() if self.pool else self.palette()
-            font = self.pool[0].browser.font() if self.pool else self.font()
+            surface = self.pool[0].browser if self.pool else self
+            surface.ensurePolished()
+            palette, font = surface.palette(), surface.font()
+            dpi = surface.logicalDpiY()
             points = font.pointSizeF()
             if points <= 0:
-                points = font.pixelSize() * 72 / self.logicalDpiY()
+                points = font.pixelSize() * 72 / dpi
             return (palette.color(QPalette.ColorRole.Text).name(),
                     palette.color(QPalette.ColorRole.Base).name(),
-                    round(self.logicalDpiY()), font.toString(),
-                    min(36, max(6, points)), self.devicePixelRatioF())
+                    dpi, font.key(),
+                    min(36, max(6, points)), surface.devicePixelRatioF())
+
+        def sync_style(self):
+            style = self.style_key()
+            if self._active_style is not None and style != self._active_style:
+                self.cancel_render(pause=False)
+                self._paused_style = None
+                self.cache.clear()
+            self._active_style = style
+            return style
 
         def append_turn(self, identity, role, markdown):
             if identity in self.identities:
@@ -446,8 +503,7 @@ def create_transcript(parent=None):
             self.heights.clear()
             self.offsets = [0]
             for row in self.rows.values():
-                row.browser.clear()
-                row.hide()
+                row.release()
             self.rows.clear()
             self.new_message.hide()
             self.schedule()
@@ -459,7 +515,7 @@ def create_transcript(parent=None):
             QApplication.clipboard().setText(value)
             return value
 
-        def request_render(self, key, text):
+        def request_render(self, key, text, original):
             if self.job is not None or not self.isVisible() or self._paused_style == key[2]:
                 return
             self._paused_style = None  # Changed DPI/style also ends a pause.
@@ -470,7 +526,8 @@ def create_transcript(parent=None):
             def work():
                 try:
                     value = render_answer(text, token, foreground=style[0],
-                        dpi=min(384, max(48, style[2] * style[5])), font_size=style[4], device_scale=style[5])
+                        dpi=min(384, max(48, style[2] * style[5])), font_size=style[4], device_scale=style[5],
+                        source=original, offset=key[1])
                 except Exception:
                     import html
                     value = RenderedAnswer(html.escape(text), diagnostics=("render_failed",))
@@ -580,10 +637,7 @@ def create_transcript(parent=None):
                 indices = self.visible_indices(top, height)
                 for index in tuple(self.rows):
                     if index not in indices:
-                        row = self.rows.pop(index)
-                        row.browser.clear()
-                        row.stamp = None
-                        row.hide()
+                        self.rows.pop(index).release()
                 for index in indices:
                     if index not in self.rows:
                         free = next((row for row in self.pool if row not in self.rows.values()), None)
@@ -627,15 +681,10 @@ def create_transcript(parent=None):
             self.cancel_render(pause=False)
             super().hideEvent(event)
 
-        def changeEvent(self, event):  # noqa: N802
-            super().changeEvent(event)
-            if hasattr(self, "cache") and event.type() in (QEvent.Type.PaletteChange, QEvent.Type.FontChange, QEvent.Type.StyleChange):
-                self.cancel_render(pause=False)
-                self._paused_style = None
-                self.cache.clear()
-                for row in self.pool:
-                    row.stamp = None
+        def event(self, event):
+            if event.type() in style_events and hasattr(self, "layout_timer"):
                 self.schedule()
+            return super().event(event)
 
         def keyPressEvent(self, event):  # noqa: N802
             bar = self.verticalScrollBar()
@@ -651,12 +700,17 @@ def create_transcript(parent=None):
                 super().keyPressEvent(event)
 
         def eventFilter(self, watched, event):  # noqa: N802
-            if event.type() == QEvent.Type.FocusOut:
+            if event.type() == QEvent.Type.FocusOut or event.type() in style_events:
                 self.schedule()
             if event.type() == QEvent.Type.Wheel:
                 row = next((row for row in self.rows.values()
-                    if watched in (row.browser, row.browser.viewport()) and row.index in self.expanded), None)
-                if row is not None:
+                    if watched in (row.browser, row.browser.viewport())), None)
+                if row is not None and (event.angleDelta().x() or event.modifiers() & Qt.KeyboardModifier.ShiftModifier):
+                    horizontal = row.browser.horizontalScrollBar()
+                    if horizontal.maximum():
+                        horizontal.setValue(horizontal.value() - (event.angleDelta().x() or event.angleDelta().y()))
+                        return True
+                if row is not None and row.index in self.expanded:
                     row.read_step(-1 if event.angleDelta().y() > 0 else 1)
                     return True
                 bar = self.verticalScrollBar()

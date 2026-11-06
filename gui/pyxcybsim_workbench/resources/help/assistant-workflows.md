@@ -100,6 +100,15 @@ updates. Copy offers the complete response, original Markdown and code blocks,
 even beyond the visible window. Notation spanning a window boundary can remain
 literal; original source is preserved.
 
+The conversation renders common scientific notation in `$…$` and `\(…\)`
+inline, and `$$…$$` and `\[…\]` on their own lines. This includes fractions,
+scientific units, small `bmatrix` and `pmatrix` grids, and small `aligned`
+systems, with one optional outer `\boxed{…}`. Use the message's horizontal
+scrollbar for a wide equation at its original display size. The scrollbar
+supports arrow keys when focused. Unsupported notation appears as text.
+**Display details** gives the reason and offers a local retry. Use **Copy
+original Markdown** to recover exact source, including the math delimiters.
+
 Purpose: understand the local selection for the next request and what the prepared payload actually includes.
 
 The summary distinguishes selected Sources and local reads, attachments/pasted text, eligible recent conversation, explicit History, selected/available RAM compactions and requested/approved Scientific Memory. Before preparation, eligibility is not confirmed inclusion. Refresh selected text reads only explicitly selected sources locally. Choose/clear History changes the next request and invalidates old consent.

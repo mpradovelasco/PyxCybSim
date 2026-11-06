@@ -207,6 +207,7 @@ def test_compact_review_uses_same_preparation_and_remote_consent(qt, tmp_path, c
 def test_display_pause_resume_is_manual_local_and_keeps_faithful_copy(qt, monkeypatch):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QMessageBox
 
     from gui.pyxcybsim_workbench.widgets import assistant_transcript as transcript
     from gui.pyxcybsim_workbench.widgets.assistant_rendering import RenderedAnswer
@@ -239,8 +240,16 @@ def test_display_pause_resume_is_manual_local_and_keeps_faithful_copy(qt, monkey
         release.set()
         until(qt, lambda: len(calls) == 2 and view.job is None)
         until(qt, lambda: view.rows[0].stamp[1])
-        assert row.resume.isVisible() and "Copy preserves the original" in row.render_notice.text()
+        assert row.resume.isVisible() and row.resume.text() == "Display details…"
+        assert not row.render_notice.isVisible()
         assert view.copy_turn(0) == text
+
+        def retry(dialog):
+            assert dialog.detailedText() == "math_unsupported_syntax"
+            assert "Copy preserves the original" in dialog.text()
+            next(button for button in dialog.buttons() if button.text() == "Retry display").click()
+
+        monkeypatch.setattr(QMessageBox, "exec", retry)
         row.resume.click()
         until(qt, lambda: len(calls) == 3 and view.job is None)
     finally:

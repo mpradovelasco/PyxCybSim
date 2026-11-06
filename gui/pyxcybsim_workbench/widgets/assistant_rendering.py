@@ -33,47 +33,100 @@ MAX_TEXT = 200000
 MAX_EXPRESSIONS = 64
 PROCESS_BYTES = 512 * 1024 * 1024
 WORKER_TIMEOUT = 15
-_DELIMITER = re.compile(r"\$\$|(?<!\\)\$|\\\[|\\\(")
+_DELIMITER = re.compile(r"\\[\\$\[\]()]|\$+|\r\n?|\n")
+_CLOSING = {"$$": "$$", "$": "$", r"\[": r"\]", r"\(": r"\)"}
+_DISPLAY = {"$$", r"\["}
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^\r\n]*)(?:\r?\n|$)", re.MULTILINE)
+
+
 def _math_spans(text):
-    """Linear delimiter scan; unmatched delimiters cannot trigger regex backtracking."""
+    """Recognize exact, unescaped delimiter pairs in one pass over prose."""
+    opening = None
+    for token in _DELIMITER.finditer(text):
+        value = token[0]
+        if value in (r"\\", r"\$"):
+            continue
+        if value.startswith(("\r", "\n")):
+            if opening is not None and opening[0] not in _DISPLAY:
+                opening = None
+            continue
+        if opening is not None and value == _CLOSING[opening[0]]:
+            expression = text[opening.end():token.start()]
+            if expression.strip():
+                yield opening.start(), token.end(), expression, opening[0] in _DISPLAY
+            opening = None
+        else:
+            opening = token if value in _CLOSING else None
+
+
+def _markdown_blocks(text):
+    """Yield prose, fenced code bodies, and unfinished fences as source ranges."""
+    start, opening = 0, None
+    for marker in _FENCE.finditer(text):
+        fence, suffix = marker.groups()
+        if opening is None:
+            if fence[0] == "`" and "`" in suffix:
+                continue
+            yield "prose", start, marker.start()
+            opening = marker
+        elif fence[0] == opening[1][0] and len(fence) >= len(opening[1]) and not suffix.strip():
+            yield "pre", opening.end(), marker.start()
+            start, opening = marker.end(), None
+    yield ("literal_pre", opening.start(), len(text)) if opening else ("prose", start, len(text))
+
+
+def _inline_code_spans(text):
+    """Pair equal backtick runs with no repeated suffix searches."""
+    runs = [run for run in re.finditer(r"\\[^\r\n]|`+", text) if run[0].startswith("`")]
+    following, last = {}, {}
+    for run in reversed(runs):
+        following[run.start()] = last.get(run[0])
+        last[run[0]] = run
     cursor = 0
-    while cursor < len(text):
-        found = _DELIMITER.search(text, cursor)
-        if found is None:
-            return
-        start = found.start()
-        opening = found.group()
-        closing = {"$$": "$$", "$": "$", "\\[": "\\]", "\\(": "\\)"}[opening]
-        end = text.find(closing, start + len(opening))
-        if end < 0:
-            return
-        expression = text[start + len(opening):end]
-        end += len(closing)
-        if expression and (opening in {"$$", "\\["} or "\n" not in expression):
-            yield start, end, expression, opening in {"$$", "\\["}
+    for run in runs:
+        end = following[run.start()]
+        if run.start() >= cursor and end is not None:
+            yield run.start(), end.end(), text[run.end():end.start()]
+            cursor = end.end()
+
+
+def _inline_parts(text):
+    def math_and_prose(start, end):
+        cursor = start
+        for lo, hi, expression, display in _math_spans(text[start:end]):
+            yield "prose", cursor, start + lo, None
+            yield "display" if display else "math", start + lo, start + hi, expression
+            cursor = start + hi
+        yield "prose", cursor, end, None
+
+    cursor = 0
+    for start, end, code in _inline_code_spans(text):
+        yield from math_and_prose(cursor, start)
+        yield "code", start, end, code
         cursor = end
+    yield from math_and_prose(cursor, len(text))
 
 
-def _code_blocks(text):
-    cursor = 0
-    while cursor < len(text):
-        start = text.find("`", cursor)
-        if start < 0:
-            yield False, text[cursor:]
-            return
-        fence = text.startswith("```", start)
-        body = text.find("\n", start + 3) + 1 if fence else start + 1
-        if fence and body == 0:
-            yield False, text[cursor:]
-            return
-        closing = "```" if fence else "`"
-        end = text.find(closing, body)
-        if end < 0 and not fence:
-            yield False, text[cursor:]
-            return
-        yield False, text[cursor:start]
-        yield True, text[start:] if end < 0 else text[start:end + len(closing)]
-        cursor = len(text) if end < 0 else end + len(closing)
+def _window_parts(source, start, end):
+    """Project a bounded reader window with its original lexical context."""
+    for kind, lo, hi in _markdown_blocks(source):
+        if lo >= end:
+            break
+        if hi <= start:
+            continue
+        if kind != "prose":
+            yield "pre", source[max(lo, start):min(hi, end)], None
+            continue
+        for part, a, b, value in _inline_parts(source[lo:hi]):
+            a, b = lo + a, lo + b
+            if a >= end:
+                break
+            if b <= start or b == a:
+                continue
+            clipped = a < start or b > end
+            if clipped and part != "prose":
+                part = "pre" if part == "display" else "literal"
+            yield part, source[max(a, start):min(b, end)], value
 
 
 @dataclass(frozen=True)
@@ -247,79 +300,78 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
         process.communicate(timeout=5)
 
 
-def render_answer(text, cancellation=None, *, foreground="#303030", dpi=96, font_size=12, device_scale=1):
+def render_answer(
+    text, cancellation=None, *, foreground="#303030", dpi=96, font_size=12, device_scale=1,
+    source=None, offset=0,
+):
     if not 0.5 <= device_scale <= 4:
         raise ValueError("invalid display scale")
     if len(text) > MAX_TEXT:
         return RenderedAnswer("<p>Rendering limit: inspect the raw answer.</p>", diagnostics=("render_text_limit",))
-    # Fence bodies never enter math/link parsing.
-    blocks = tuple(_code_blocks(text))
+    end = offset + len(text)
+    if end > MAX_TEXT:
+        # The reader still exposes this slice. Without bounded prefix context
+        # it is unsafe to infer whether its delimiters are inside code.
+        return RenderedAnswer("<pre>" + html.escape(text) + "</pre>", diagnostics=("render_text_limit",))
+    parts = tuple(_window_parts(text if source is None else source[:MAX_TEXT], offset, end))
     expressions = []
-    for is_code, block in blocks:
-        if not is_code:
-            expressions.extend(expression for _, _, expression, _ in _math_spans(block))
+    slots = {}
+    for index, (kind, _original, expression) in enumerate(parts):
+        if kind in ("math", "display") and len(expressions) < MAX_EXPRESSIONS and len(expression) <= MAX_EXPRESSION:
+            slots[index] = len(expressions)
+            expressions.append(expression)
     math_diagnostics = []
     products = typeset(expressions, cancellation, foreground=foreground, dpi=dpi,
                        font_size=font_size, diagnostics=math_diagnostics)
-    images, descents, diagnostics, counter = [], [], [], 0
-    def inline(source):
-        nonlocal counter
-        result, cursor = [], 0
-        for start, end, _expression, display in _math_spans(source):
-            notation = source[start:end]
-            result.append(prose(source[cursor:start]))
-            product = products[counter] if counter < len(products) else None
-            key = "assistant-math:" + str(counter)
-            counter += 1
-            if product:
-                png, width, height, descent = product
-                images.append((key, png, width, height))
-                if not display:
-                    descents.append((key, descent / device_scale))
-                alternative = html.escape(notation, quote=True).replace("\n", " ").replace("|", "&#124;")
-                image = f'<img src="{key}" width="{width / device_scale:.0f}" height="{height / device_scale:.0f}" alt="{alternative}" style="vertical-align:middle;">'
-                result.append('<div align="center">' + image + '</div>' if display else image)
-            else:
-                reason = math_diagnostics[counter - 1]
-                label = {"math_unsupported_syntax": "unsupported notation", "math_parse_failure": "could not parse notation",
-                    "math_resource_limit": "rendering limit", "math_timeout": "rendering timed out",
-                    "math_cancelled": "rendering cancelled", "math_renderer_unavailable": "renderer unavailable",
-                    "math_process_failed": "isolated renderer failed"}.get(reason, "rendering unavailable")
-                result.append("<code>[math fallback] " + html.escape(notation) + "</code> (" + label + ")")
-                diagnostics.append(reason)
-            cursor = end
-        result.append(prose(source[cursor:]))
-        return "".join(result)
-    def prose(source):
+    images, descents, diagnostics = [], [], []
+
+    def inline_literal(value):
+        # An inline fragment cannot add cells to the surrounding Markdown table.
+        return html.escape(value, quote=True).replace("|", "&#124;")
+
+    def math_markup(index, notation, display):
+        slot = slots.get(index)
+        product = products[slot] if slot is not None else None
+        if product is None:
+            diagnostics.append(math_diagnostics[slot] if slot is not None else "math_resource_limit")
+            if display:
+                return "<pre>" + html.escape(notation) + "</pre>"
+            return '<code style="white-space: pre-wrap;">' + inline_literal(notation) + "</code>"
+        key = f"assistant-math:{slot}"
+        png, width, height, descent = product
+        images.append((key, png, width, height))
+        if not display:
+            descents.append((key, descent / device_scale))
+        alternative = inline_literal(notation).replace("\r", " ").replace("\n", " ")
+        image = (f'<img src="{key}" width="{width / device_scale:.3f}" '
+                 f'height="{height / device_scale:.3f}" alt="{alternative}">')
+        if display:
+            return '<p align="center" style="margin-top: 6px; margin-bottom: 6px;">' + image + "</p>"
+        return image
+
+    def prose(value):
         # Escape everything first. Link destinations never bypass the URL policy.
-        if len(source) > 8192:
+        if len(value) > 8192:
             diagnostics.append("long_prose_plain_text_fallback")
-            return html.escape(source)
-        tokens = re.split(r"(!?\[[^\]\n]*\]\([^\s)]+\)|`[^`\n]+`)", source)
+            return html.escape(value)
+        tokens = re.split(r"(!?\[[^\]\n]*\]\([^\s)]+\))", value)
         output = []
         for token in tokens:
             link = re.fullmatch(r"\[([^\]\n]*)\]\(([^\s)]+)\)", token)
             if link and safe_url(link[2]):
-                output.append(f'<a href="{html.escape(link[2], quote=True)}">{html.escape(link[1])}</a>')
-            elif token.startswith("`") and token.endswith("`"):
-                output.append("<code>" + html.escape(token[1:-1]) + "</code>")
+                output.append(f'<a href="{inline_literal(link[2])}">{inline_literal(link[1])}</a>')
             else:
                 escaped = html.escape(token)
                 escaped = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", escaped)
                 escaped = re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<i>\1</i>", escaped)
                 output.append(escaped)
         return "".join(output)
-    output = []
-    for is_code, block in blocks:
-        if is_code:
-            if block.startswith("```"):
-                output.append("<pre>" + html.escape(block.split("\n", 1)[-1].removesuffix("```")) + "</pre>")
-            else:
-                output.append("<code>" + html.escape(block[1:-1]) + "</code>")
-            continue
-        # Keep multiline display math intact; block formatting only outside it.
+
+    output, paragraph = [], []
+
+    def flush_paragraph():
         table = False
-        for line in inline(block).splitlines():
+        for line in "".join(paragraph).splitlines():
             is_table = line.strip().startswith("|") and line.strip().endswith("|")
             if table and not is_table:
                 output.append("</table>")
@@ -341,18 +393,81 @@ def render_answer(text, cancellation=None, *, foreground="#303030", dpi=96, font
                 output.append("<p>" + line + "</p>")
         if table:
             output.append("</table>")
+        paragraph.clear()
+
+    for index, (kind, original, value) in enumerate(parts):
+        if kind in ("display", "pre"):
+            flush_paragraph()
+            output.append(math_markup(index, original, display=True) if kind == "display"
+                          else "<pre>" + html.escape(original) + "</pre>")
+        elif kind == "math":
+            paragraph.append(math_markup(index, original, display=False))
+        elif kind in ("code", "literal"):
+            literal = value if kind == "code" else original
+            paragraph.append("<code>" + inline_literal(" ".join(literal.splitlines())) + "</code>")
+        else:
+            paragraph.append(prose(original))
+    flush_paragraph()
     return RenderedAnswer("".join(output), tuple(images), tuple(dict.fromkeys(diagnostics)), tuple(descents))
 
 
-def populate_answer_browser(browser, rendered):
-    """Reuse the closed document; explicitly release previous image resources."""
+def clear_answer_browser(browser):
+    """Release decoded rasters when a transcript row is rebound or retired."""
     from PySide6.QtCore import QUrl
     from PySide6.QtGui import QImage, QTextDocument
+
     document = browser.document()
     document.clear()
     for key in getattr(browser, "_answer_resources", ()):
         document.addResource(QTextDocument.ResourceType.ImageResource, QUrl(key), QImage())
     browser._answer_resources = ()
+
+
+def _align_inline_images(browser, descents):
+    """Fit the native image object's descent to the raster's math baseline."""
+    from PySide6.QtGui import QFont, QFontMetricsF, QTextCursor, QTextImageFormat
+
+    if not descents:
+        return
+    document = browser.document()
+    positions = []
+    block = document.begin()
+    while block.isValid():
+        fragment = block.begin()
+        while not fragment.atEnd():
+            item = fragment.fragment()
+            if item.charFormat().isImageFormat():
+                image_format = item.charFormat().toImageFormat()
+                if image_format.name() in descents:
+                    positions.append((item.position(), item.length(), image_format))
+            fragment += 1
+        block = block.next()
+    cursor = QTextCursor(document)
+    font = browser.font()
+    descent = max(1, QFontMetricsF(font).descent())
+    for position, length, image_format in positions:
+        # Qt's AlignBaseline derives an inline image's descent from its own
+        # character format. Only that object's font metrics change here.
+        image_font = QFont(font)
+        ratio = descents[image_format.name()] / descent
+        if font.pixelSize() > 0:
+            image_font.setPixelSize(max(1, round(font.pixelSize() * ratio)))
+        else:
+            image_font.setPointSizeF(max(1, font.pointSizeF() * ratio))
+        image_format.setFont(image_font)
+        image_format.setVerticalAlignment(QTextImageFormat.VerticalAlignment.AlignBaseline)
+        cursor.setPosition(position)
+        cursor.setPosition(position + length, QTextCursor.MoveMode.KeepAnchor)
+        cursor.setCharFormat(image_format)
+
+
+def populate_answer_browser(browser, rendered):
+    """Reuse the closed document and populate it with local rasters only."""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QImage, QTextDocument
+
+    clear_answer_browser(browser)
+    document = browser.document()
     document.setDefaultFont(browser.font())
     color = browser.palette().color(browser.foregroundRole()).name()
     document.setDefaultStyleSheet(f"a {{ color: {color}; text-decoration: underline; }} pre {{ white-space: pre-wrap; }}")
@@ -367,6 +482,7 @@ def populate_answer_browser(browser, rendered):
         document.addResource(QTextDocument.ResourceType.ImageResource, QUrl(key), picture)
         browser._answer_resources += (key,)
     browser.setHtml(rendered.markup)
+    _align_inline_images(browser, dict(rendered.descents))
 
 
 def create_answer_browser(rendered, parent=None):

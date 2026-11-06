@@ -97,4 +97,52 @@ See `pytest_sandbox_tests_gui_test_assistant_scientific_rendering.py_tests_gui_t
 for real renderer outcomes, alignment/box raster assertions and the
 unchanged QSettings guard.
 
+## M3 — Conversation projection
+
+M2 is `1d557850b3c3b9fad048bafd20b2bcc6183ab58e`. The transcript uses a
+linear delimiter scan with escape parity and distinct single/double dollar
+runs. Fenced code and paired inline backticks take precedence. Bounded
+reader windows use the original Markdown to identify code and math across
+the window edges. Spans cut by a window boundary appear as text. Headings,
+lists and tables support inline math, and display blocks between paragraphs
+are centered. Math that exceeds the expression bound leaves adjacent valid
+formulas eligible for rendering.
+
+Qt lays out inline rasters with the worker's measured baseline and the
+effective text surface font. Math glyphs use the worker's fixed DejaVu Sans
+math font at the effective Qt point size. The cache key distinguishes the
+actual foreground, background, font, logical DPI and measured DPR. Style
+changes cancel old work and clear stale cached images. Row eviction, clear,
+and rebinding release decoded rasters. The 24-row and 24-result caps remain.
+
+The message's native horizontal scrollbar shows a wide result at its
+original display size. A cue appears for overflow. Arrow keys work on the
+focused scrollbar, and Shift+wheel can scroll the message horizontally.
+Measurement reserves space for the effective Qt frame and scrollbar. A
+compact math preview can use up to twelve text lines before **Show more**
+opens the bounded reader. Selection within a visible window survives
+ordinary width changes. Copy response preserves literal code and math,
+Copy original Markdown returns the complete source, and code-block copy
+uses the frozen fence body. Copy menus retain the source captured when
+opened, including across nested UI events and row reuse.
+
+Failures show literal notation in place. **Display details** exposes the
+diagnostic codes and offers a local retry. Manual cancellation retains the
+existing pause/resume action. The stored conversation and provider request
+state are independent of the projection.
+
+| M3 validation | Exit | Receipt |
+|---|---:|---|
+| Native Windows transcript, polish, and bounded reader, measured DPR 1.0 | 0 | `pytest_sandbox_tests_gui_test_assistant_scientific_transcript.py_tests_gui_test_workbench_assistant_polish.py__145344.log`, 30 passed |
+| Native Windows scientific transcript, measured DPR 1.5 | 0 | `pytest_sandbox_tests_gui_test_assistant_scientific_transcript.py_145412.log`, 6 passed |
+| Dedicated offscreen chat regressions before final viewport adjustments | 0 | `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_144727.log`, 36 passed |
+
+Development receipts `…144500.log` and `…144730.log` (exit 1) exposed a
+compact preview overflow and a two-pixel horizontal range caused by the
+styled frame width. `…144814.log` (exit 1) verified the corrected viewport
+geometry and exposed Qt's default inverted horizontal key direction.
+The final captures use the corrected measurement and keyboard direction.
+The first Ruff run `ux2_m_ruff_initial_144500.log` found import ordering and
+a missing explicit `zip` policy in test code. These were corrected.
+
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

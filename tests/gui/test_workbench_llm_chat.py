@@ -404,7 +404,7 @@ def test_math_fallback_reasons_and_original(notation, diagnostic):
     from gui.pyxcybsim_workbench.widgets.assistant_rendering import render_answer
     result = render_answer('$' + notation + '$')
     assert not result.images and diagnostic in result.diagnostics
-    assert notation in result.markup and '[math fallback]' in result.markup
+    assert notation in result.markup and '[math fallback]' not in result.markup
 
 
 def test_math_timeout_is_bounded_and_reported(monkeypatch):

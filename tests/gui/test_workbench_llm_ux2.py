@@ -747,7 +747,7 @@ def test_unavailable_math_child_keeps_visible_notation_fallback(monkeypatch):
     monkeypatch.setattr(renderer.subprocess, "Popen", unavailable)
     rendered = render_answer("Answer: $x^2$")
     assert not rendered.images
-    assert "[math fallback]" in rendered.markup and "$x^2$" in rendered.markup
+    assert "[math fallback]" not in rendered.markup and "$x^2$" in rendered.markup
     assert rendered.diagnostics == ("math_renderer_unavailable",)
 
 

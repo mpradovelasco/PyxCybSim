@@ -2,12 +2,18 @@
 from __future__ import annotations
 
 import base64
+import html
 from io import BytesIO
 
 import pytest
 
 from gui.pyxcybsim_workbench.widgets.assistant_math import Grid, parse_equation
-from gui.pyxcybsim_workbench.widgets.assistant_rendering import MAX_IMAGE_BYTES, render_answer, typeset
+from gui.pyxcybsim_workbench.widgets.assistant_rendering import (
+    MAX_IMAGE_BYTES,
+    _math_spans,
+    render_answer,
+    typeset,
+)
 
 pytestmark = pytest.mark.sandbox
 
@@ -20,10 +26,10 @@ PK_SYSTEM = (
     + PERIPHERAL.replace("=", "&=", 1) + r"\end{aligned}"
 )
 BOXED_SYSTEM = r"\boxed{" + PK_SYSTEM + "}"
-AUTHOR_SYSTEM = (
-    r"\begin{aligned}\frac{dA_c}{dt} &= -(k_{10}+k_{12})A_c+k_{21}A_p+u(t) \\ "
-    r"\frac{dA_p}{dt} &= k_{12}A_c-k_{21}A_p\end{aligned}"
-)
+AUTHOR_SYSTEM = r"""\begin{aligned}
+    \frac{dA_c}{dt} &= -(k_{10}+k_{12})A_c+k_{21}A_p+u(t) \\
+    \frac{dA_p}{dt} &= k_{12}A_c-k_{21}A_p
+\end{aligned}"""
 RATE_MATRIX = (
     r"\begin{bmatrix}-\frac{CL+Q}{V_c}&\frac{Q}{V_p}\\"
     r"\frac{Q}{V_c}&-\frac{Q}{V_p}\end{bmatrix}"
@@ -144,7 +150,7 @@ def test_real_alignment_and_outer_border_geometry():
     with Image.open(BytesIO(base64.b64decode(aligned_png[0]))) as image:
         alpha = image.getchannel("A")
         ink_rows = [y for y in range(image.height) if alpha.crop((0, y, image.width, y + 1)).getbbox()]
-        gap = next(a for a, b in zip(ink_rows, ink_rows[1:]) if b - a > 1)
+        gap = next(a for a, b in zip(ink_rows, ink_rows[1:], strict=False) if b - a > 1)
 
         def last_two_glyph_starts(top, bottom):
             band = alpha.crop((0, top, image.width, bottom))
@@ -178,3 +184,58 @@ def test_composite_resource_bounds_are_shared():
     assert products[0] and products[1:] == [None] * 4
     assert diagnostics == [None, "math_resource_limit", "math_resource_limit",
                            "math_resource_limit", "math_unsupported_syntax"]
+
+
+@pytest.mark.parametrize(("source", "expected"), [
+    (r"$x$ $y$ \(z\)\(w\)", [("$x$", False), ("$y$", False), (r"\(z\)", False), (r"\(w\)", False)]),
+    (r"$$x$$ then \[y\]", [("$$x$$", True), (r"\[y\]", True)]),
+    (r"\$12 and \$x\$ and \\(y\\) and \\\(z\)", [(r"\(z\)", False)]),
+    (r"$$$x$$$ then $$y$$", [("$$y$$", True)]),
+    (r"$x\$y$ and \(a\\)b\)", [(r"$x\$y$", False), (r"\(a\\)b\)", False)]),
+    ("$not closed\n$y$", [("$y$", False)]),
+    (r"\(not closed. \[valid\]", [(r"\[valid\]", True)]),
+    ("\\(x\ny\\) then $z$", [("$z$", False)]),
+    ("$$x\ny$$ and $ $", [("$$x\ny$$", True)]),
+])
+def test_exact_math_delimiter_spans(source, expected):
+    assert [(source[start:end], display) for start, end, _, display in _math_spans(source)] == expected
+
+
+def test_mixed_conversation_preserves_code_tables_and_inert_markup():
+    answer = render_answer(MIXED)
+    assert len(answer.images) == 7
+    assert answer.diagnostics == ("math_unsupported_syntax",)
+    assert "<h1>Two-compartment model</h1>" in answer.markup
+    assert answer.markup.count("<td>") == 6
+    assert answer.markup.count("<pre>") == 3
+    assert r"\$5 is literal" in answer.markup
+    assert "`$no_math$`" in answer.markup
+    assert "print('$literal$')" in html.unescape(answer.markup)
+    assert "$not_math$" in answer.markup
+    assert r"\[\input{private.tex}\]" in answer.markup
+    assert r"$\input{private.tex}$" in html.unescape(answer.markup)
+    assert "[math fallback]" not in answer.markup
+    assert "<script>" not in answer.markup
+    assert 'src="https:' not in answer.markup and 'href="file:' not in answer.markup
+
+
+def test_math_in_partial_code_or_display_window_stays_literal():
+    body = "result = '$not_math$'\n" * 250
+    prefix = "Explanation\n~~~python\n"
+    source = prefix + body + "~~~\n" + r"$C_p$"
+    offset = len(prefix) + 45
+    answer = render_answer(source[offset:offset + 4000], source=source, offset=offset)
+    assert "<pre>" in answer.markup and "$not_math$" in answer.markup
+    assert not answer.images and not answer.diagnostics
+    later = len(prefix) + len(body) + len("~~~\n")
+    assert len(render_answer(source[later:], source=source, offset=later).images) == 1
+    display = r"\[\boxed{" + "x" * 100 + r"}\]"
+    answer = render_answer(display[:40], source=display)
+    assert not answer.images and display[:40] in answer.markup
+
+
+def test_oversized_formula_leaves_adjacent_valid_math_readable():
+    oversized = "$" + "x" * 2001 + "$"
+    answer = render_answer(oversized + r" and \(C_p\)")
+    assert len(answer.images) == 1 and oversized in answer.markup
+    assert answer.diagnostics == ("math_resource_limit",)

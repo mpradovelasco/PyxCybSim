@@ -23,6 +23,7 @@ from gui.pyxcybsim_workbench.widgets.assistant_rendering import (
     render_answer,
     typeset,
 )
+from gui.pyxcybsim_workbench.widgets.assistant_transcript import response_text
 
 pytestmark = pytest.mark.sandbox
 
@@ -178,6 +179,9 @@ def test_author_smoke_escaped_underscore_stays_literal(literal, canonical):
     (r"\text{trace}(A)&#x20;=-(k_{10}+2k_{12})", "math_html_entity"),
     (r"\text{det}(A)&#x20;=(k\_{10}+k\_{12})k\_{21}-k\_{12}k\_{21}", "math_html_entity"),
     (r"\begin{bmatrix}a&#32;\end{bmatrix}", "math_html_entity"),
+    (r"\text{trace}(A)&nbsp;=-(k_{10}+2k_{12})", "math_html_entity"),
+    (r"\begin{bmatrix}C_1&amp;\vdots\end{bmatrix}", "math_html_entity"),
+    (r"\begin{aligned}a&nbsp;=b\end{aligned}", "math_html_entity"),
     (VECTOR_SUM.replace("\n=\n", "\n\\=\n"), "math_unsupported_escape"),
     (VECTOR_SUM.replace("\\\\\n", "\\\\\\\n", 1), "math_unsupported_escape"),
     (r"\\lambda_{1,2}", "math_unsupported_escape"),
@@ -188,6 +192,19 @@ def test_author_smoke_escaped_or_entity_math_falls_back_exactly(expression, reas
     assert not answer.images and answer.diagnostics == (reason,)
     assert answer.math_fallback[0] == reason and len(answer.math_fallback[1]) <= 97
     assert answer.markup == "<pre>" + html.escape(original) + "</pre>"
+    assert response_text(original) == original
+
+
+@pytest.mark.parametrize(("environment", "body", "cells"), [
+    ("bmatrix", r"C_1&\vdots", (r"C_1", r"\vdots")),
+    ("bmatrix", "a&stage;", ("a", "stage;")),
+    ("aligned", "a&=b", ("a", "=b")),
+])
+def test_html_entity_detection_preserves_grid_separators(environment, body, cells):
+    expression = rf"\begin{{{environment}}}{body}\end{{{environment}}}"
+    assert parse_equation(expression).parts == (Grid(environment, (cells,)),)
+    answer = render_answer(r"\[" + expression + r"\]")
+    assert len(answer.images) == 1 and not answer.diagnostics
 
 
 @pytest.mark.parametrize("_label,expression", ORDINARY + COMPOSITE,

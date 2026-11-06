@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from html.entities import html5
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -37,7 +38,7 @@ _COMMANDS = frozenset({
 _SYMBOLS = frozenset(r",:;!/> |{}%_")
 _TOKEN = re.compile(r"\\(?:[A-Za-z]+|[^\r\n])?|[{}&]")
 _ENVIRONMENT = re.compile(r"\\begin\{(aligned|bmatrix|pmatrix)\}(.*?)\\end\{\1\}", re.DOTALL)
-_NUMERIC_ENTITY = re.compile(r"&#(?:[0-9]+|[xX][0-9a-fA-F]+);")
+_HTML_ENTITY = re.compile(r"&(#[0-9]+;|#[xX][0-9a-fA-F]+;|[A-Za-z][A-Za-z0-9]*;)")
 
 
 class MathSyntaxError(ValueError):
@@ -128,8 +129,8 @@ def parse_equation(expression):
         raise MathLimitError
     if ("$" in expression or any(not ch.isprintable() and ch not in "\t\r\n" for ch in expression)):
         raise MathSyntaxError
-    # An entity-shaped ampersand is neither an operator nor a grid separator.
-    if _NUMERIC_ENTITY.search(expression):
+    # Keep HTML references literal. An unknown name can be ordinary cell text.
+    if any(entity.startswith("#") or entity in html5 for entity in _HTML_ENTITY.findall(expression)):
         raise MathSyntaxError("math_html_entity")
     expression = expression.strip()
     _check_depth(expression)

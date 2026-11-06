@@ -37,7 +37,7 @@ _MATH_EXPLANATIONS = {
     "math_invalid_grid": "The row or column structure of this mathematical grid is unsupported.",
     "math_invalid_delimiter": "The opening and closing delimiters inside this formula are unbalanced.",
     "math_unsupported_escape": "This formula contains an unsupported backslash escape.",
-    "math_html_entity": "This formula contains a numeric HTML entity, which is preserved as literal text.",
+    "math_html_entity": "This formula contains an HTML entity, which is preserved as literal text.",
     "math_unsupported_glyph": "A character in this formula has no supported display glyph.",
     "math_resource_limit": "A display limit for formula size, complexity or image memory was reached.",
     "math_renderer_unavailable": "The local math renderer is unavailable.",

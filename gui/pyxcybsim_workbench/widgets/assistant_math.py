@@ -20,18 +20,20 @@ MAX_DIMENSION = 2048
 MAX_PIXELS = 1024 * 1024
 MAX_IMAGE_BYTES = 256 * 1024
 
-_COMMANDS = frozenset("""
-    frac dfrac sqrt
-    alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa
-    lambda mu nu xi pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi omega
-    Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega
-    times cdot pm mp div leq geq ne neq approx sim simeq equiv propto in notin infty to
-    sum prod int oint lim min max sin cos tan log ln exp partial nabla
-    dot ddot hat bar vec overline
-    left right langle rangle lvert rvert lVert rVert
-    mathrm mathbf mathit mathsf mathtt mathcal mathbb boldsymbol text operatorname
-    thinspace enspace quad qquad degree
-""".split())
+_COMMANDS = frozenset({
+    "frac", "dfrac", "sqrt",
+    "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta",
+    "vartheta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi", "varpi", "rho",
+    "varrho", "sigma", "varsigma", "tau", "upsilon", "phi", "varphi", "chi", "psi", "omega",
+    "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
+    "times", "cdot", "pm", "mp", "div", "leq", "geq", "ne", "neq", "approx", "sim",
+    "simeq", "equiv", "propto", "in", "notin", "infty", "to",
+    "sum", "prod", "int", "oint", "lim", "min", "max", "sin", "cos", "tan", "log",
+    "ln", "exp", "partial", "nabla", "dot", "ddot", "hat", "bar", "vec", "overline",
+    "left", "right", "langle", "rangle", "vert", "Vert",
+    "mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathbb", "boldsymbol",
+    "text", "operatorname", "thinspace", "enspace", "quad", "qquad", "degree",
+})
 _SYMBOLS = frozenset(r",:;!/> |{}%_")
 _TOKEN = re.compile(r"\\(?:[A-Za-z]+|[^\r\n])?|[{}&]")
 _ENVIRONMENT = re.compile(r"\\begin\{(aligned|bmatrix|pmatrix)\}(.*?)\\end\{\1\}", re.DOTALL)

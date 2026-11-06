@@ -166,3 +166,92 @@ def test_actual_browser_font_and_palette_rebuild_math_cache(qt):
         view.close()
         view.deleteLater()
         QCoreApplication.sendPostedEvents(view, QEvent.Type.DeferredDelete)
+
+
+def test_tall_formula_can_be_read_through_the_bounded_keyboard_reader(qt):
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
+    from PySide6.QtGui import QFont
+    from PySide6.QtTest import QTest
+
+    row_source = r"\frac{\frac{A_c}{V_c}}{\frac{A_p}{V_p}} &= C_p"
+    source = r"\[\boxed{\begin{aligned}" + r"\\".join([row_source] * 6) + r"\end{aligned}}\]"
+    view = create_transcript()
+    view.setFont(QFont("Segoe UI", 12))
+    view.resize(510, 360)
+    view.show()
+    try:
+        view.append_turn("tall", "assistant", source)
+        until(qt, lambda: 0 in view.rows and view.rows[0].stamp[1], timeout=20)
+        row = view.rows[0]
+        assert view.cache[row.stamp[0]].images
+        assert row.more.isVisible()
+        row.more.click()
+        until(qt, lambda: row.reading_bar.isVisible() and row.more.text() == "Show less")
+        vertical = row.browser.verticalScrollBar()
+        assert vertical.maximum() > 0
+        while vertical.value() < vertical.maximum():
+            previous = vertical.value()
+            QTest.keyClick(row.browser, Qt.Key.Key_PageDown)
+            assert vertical.value() > previous
+        assert view.copy_turn(0) == source
+    finally:
+        view.close()
+        view.deleteLater()
+        QCoreApplication.sendPostedEvents(view, QEvent.Type.DeferredDelete)
+
+
+def test_fake_send_survives_renderer_failure_and_local_retry(qt, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from core.llm.providers.base import LLMResponse
+    from gui.pyxcybsim_workbench.widgets import assistant_rendering
+    from tests.gui.test_workbench_llm_execution import FakeProvider, setup, widget
+
+    answer = "The system is given by\n" + r"\[" + BOXED_SYSTEM + r"\]"
+    calls = []
+
+    class Provider(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs["model"])
+            return LLMResponse(answer, kwargs["model"], {})
+
+    real_typeset = assistant_rendering.typeset
+    fail_render = True
+
+    def typeset(expressions, *args, **kwargs):
+        if expressions and fail_render:
+            kwargs["diagnostics"].extend(["math_renderer_unavailable"] * len(expressions))
+            return [None] * len(expressions)
+        return real_typeset(expressions, *args, **kwargs)
+
+    monkeypatch.setattr(assistant_rendering, "typeset", typeset)
+    adapter, _ = setup(tmp_path, factory=lambda route: Provider(route, calls))
+    panel = widget(adapter)
+    panel.resize(500, 780)
+    panel.show()
+    ui = panel.execution
+    try:
+        ui.question.setPlainText("Show the two compartment equations.")
+        ui.normal_send_button.click()
+        view = ui.session
+        until(qt, lambda: 1 in view.rows and view.rows[1].stamp[1] and ui._job is None, timeout=20)
+        original = ui.conversation
+        row = view.rows[1]
+        assert len(calls) == 1 and BOXED_SYSTEM in row.browser.toPlainText()
+        assert view.copy_turn(1) == answer
+        assert not ui.property("execution_active")
+        fail_render = False
+
+        def retry(dialog):
+            assert dialog.detailedText() == "math_renderer_unavailable"
+            next(button for button in dialog.buttons() if button.text() == "Retry display").click()
+
+        monkeypatch.setattr(QMessageBox, "exec", retry)
+        row.resume.click()
+        panel.resize(660, 790)
+        until(qt, lambda: view.job is None and row.browser._answer_resources, timeout=20)
+        assert len(calls) == 1 and ui.conversation is original
+        assert not ui.property("execution_active") and ui._consent_prepared is None
+        assert view.copy_turn(1, "response") == answer
+    finally:
+        panel.close()

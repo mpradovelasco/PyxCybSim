@@ -35,28 +35,36 @@ PROCESS_BYTES = 512 * 1024 * 1024
 WORKER_TIMEOUT = 15
 _DELIMITER = re.compile(r"\\[\\$\[\]()]|\$+|\r\n?|\n")
 _CLOSING = {"$$": "$$", "$": "$", r"\[": r"\]", r"\(": r"\)"}
+_CLOSERS = frozenset(_CLOSING.values())
 _DISPLAY = {"$$", r"\["}
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^\r\n]*)(?:\r?\n|$)", re.MULTILINE)
+_FENCE = re.compile(r"(?:^|(?<=\r)) {0,3}(`{3,}|~{3,})([^\r\n]*)(?:\r\n?|\n|$)", re.MULTILINE)
 
 
 def _math_spans(text):
-    """Recognize exact, unescaped delimiter pairs in one pass over prose."""
-    opening = None
-    for token in _DELIMITER.finditer(text):
+    """Index exact delimiter pairs in linear time, then emit nonoverlapping spans."""
+    tokens = tuple(_DELIMITER.finditer(text))
+    next_closer, pairs = {}, {}
+    for token in reversed(tokens):
         value = token[0]
-        if value in (r"\\", r"\$"):
-            continue
         if value.startswith(("\r", "\n")):
-            if opening is not None and opening[0] not in _DISPLAY:
-                opening = None
-            continue
-        if opening is not None and value == _CLOSING[opening[0]]:
-            expression = text[opening.end():token.start()]
+            next_closer.pop(r"\)", None)
+            next_closer.pop("$", None)
+        if value.startswith("$$"):
+            next_closer.pop("$", None)  # A dollar run cannot close an inline dollar.
+        closing = next_closer.get(_CLOSING.get(value))
+        if closing is not None:
+            pairs[token.start()] = closing
+        if value in _CLOSERS:
+            next_closer[value] = token
+
+    cursor = 0
+    for opening in tokens:
+        closing = pairs.get(opening.start())
+        if closing is not None and opening.start() >= cursor:
+            expression = text[opening.end():closing.start()]
             if expression.strip():
-                yield opening.start(), token.end(), expression, opening[0] in _DISPLAY
-            opening = None
-        else:
-            opening = token if value in _CLOSING else None
+                yield opening.start(), closing.end(), expression, opening[0] in _DISPLAY
+            cursor = closing.end()
 
 
 def _markdown_blocks(text):
@@ -270,7 +278,7 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
     try:
         process = subprocess.Popen([sys.executable, "-I", "-m", __name__, "--math-child"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            creationflags=flags, env=env)
+            creationflags=flags, env=env, cwd=os.path.dirname(__file__))
     except OSError:
         return fallback("math_renderer_unavailable")
     deadline = time.monotonic() + WORKER_TIMEOUT
@@ -281,16 +289,23 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
         while time.monotonic() < deadline and not (cancellation is not None and cancellation.cancelled):
             try:
                 output, _ = process.communicate(request, timeout=.05)
+                if cancellation is not None and cancellation.cancelled:
+                    return fallback("math_cancelled")
                 if process.returncode != 0 or len(output) > MAX_IMAGE_BYTES * 2:
                     failure = "math_process_failed" if process.returncode else "math_resource_limit"
                     break
                 response = json.loads(output)
+                products, reasons = response["products"], response["diagnostics"]
+                if (len(products) != len(expressions) or len(reasons) != len(expressions)
+                        or any(product is not None and len(product) != 4 for product in products)):
+                    failure = "math_process_failed"
+                    break
                 if diagnostics is not None:
-                    diagnostics.extend(response["diagnostics"])
-                return response["products"]
+                    diagnostics.extend(reasons)
+                return products
             except subprocess.TimeoutExpired:
                 request = None
-            except (ValueError, KeyError):
+            except (OSError, ValueError, KeyError, TypeError):
                 failure = "math_process_failed"
                 break
         return fallback("math_cancelled" if cancellation is not None and cancellation.cancelled else failure)

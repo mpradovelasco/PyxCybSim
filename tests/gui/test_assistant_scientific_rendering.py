@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import base64
 import html
+import os
+import subprocess
+import sys
 from io import BytesIO
 
 import pytest
 
+from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
 from gui.pyxcybsim_workbench.widgets.assistant_math import Grid, parse_equation
 from gui.pyxcybsim_workbench.widgets.assistant_rendering import (
     MAX_IMAGE_BYTES,
@@ -56,6 +60,7 @@ ORDINARY = [
     ("unicode signs", "C_p ≥ 0, λ = −1"),
     ("explicit display fraction", r"\dfrac{\partial E}{\partial C_p}"),
     ("fixed spacing", r"a\,b\:c\;d\!e\ f\quad g\qquad h"),
+    ("operator and bold symbol", r"\operatorname{erf}(x)\propto\boldsymbol{\alpha}"),
     ("multiline scalar", r"\frac{A_c}{V_c}" + "\n" + r"+\frac{A_p}{V_p}"),
     ("long display", LONG_EQUATION),
 ]
@@ -196,6 +201,7 @@ def test_composite_resource_bounds_are_shared():
     (r"\(not closed. \[valid\]", [(r"\[valid\]", True)]),
     ("\\(x\ny\\) then $z$", [("$z$", False)]),
     ("$$x\ny$$ and $ $", [("$$x\ny$$", True)]),
+    (r"\[\text{literal $x$}\] and $y$", [(r"\[\text{literal $x$}\]", True), ("$y$", False)]),
 ])
 def test_exact_math_delimiter_spans(source, expected):
     assert [(source[start:end], display) for start, end, _, display in _math_spans(source)] == expected
@@ -239,3 +245,124 @@ def test_oversized_formula_leaves_adjacent_valid_math_readable():
     answer = render_answer(oversized + r" and \(C_p\)")
     assert len(answer.images) == 1 and oversized in answer.markup
     assert answer.diagnostics == ("math_resource_limit",)
+
+
+def test_invalid_outer_math_is_shown_whole_without_reinterpreting_inner_dollars():
+    original = r"\[\text{literal $x$}\]"
+    answer = render_answer(original + " and $y$")
+    assert len(answer.images) == 1
+    assert original in html.unescape(answer.markup)
+    assert answer.diagnostics == ("math_unsupported_syntax",)
+
+
+def test_fenced_code_and_copy_keep_bare_carriage_returns():
+    from gui.pyxcybsim_workbench.widgets.assistant_transcript import code_blocks, response_text
+
+    code = "assert '$literal$'\r"
+    source = "Intro\r~~~python\r" + code + "~~~\r"
+    assert not render_answer(source).images
+    assert code_blocks(source) == (code,)
+    assert response_text(source) == "Intro\r" + code
+
+
+def test_copy_response_keeps_math_verbatim_across_indentation():
+    from gui.pyxcybsim_workbench.widgets.assistant_transcript import response_text
+
+    source = "\\[\n\\text{**label**}\n    = A_c + A_p\n\\]"
+    assert response_text("**Example**\n" + source) == "Example\n" + source
+
+
+def test_aggregate_images_are_bounded():
+    diagnostics = []
+    images = typeset([LONG_EQUATION] * 12, dpi=144, diagnostics=diagnostics)
+    assert images[0] and images[-1] is None
+    assert sum(width * height * 4 for _, width, height, _ in filter(None, images)) <= MAX_IMAGE_BYTES
+    assert "math_resource_limit" in diagnostics
+
+
+def test_installed_worker_ignores_project_module_shadowing(tmp_path, monkeypatch):
+    shadow = tmp_path / "gui"
+    shadow.mkdir()
+    (shadow / "__init__.py").write_text('raise RuntimeError("project package must stay inert")\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    rendered = render_answer(r"$$\boxed{x^2}$$")
+    assert len(rendered.images) == 1 and not rendered.diagnostics
+
+
+@pytest.mark.parametrize("cancel", [False, True], ids=["deadline", "cancel"])
+def test_started_math_child_is_terminated_and_reaped(monkeypatch, cancel):
+    from core.llm.client import CancellationToken
+
+    real_popen = subprocess.Popen
+    token = CancellationToken()
+    children = []
+
+    def start(*args, **kwargs):
+        child = real_popen(*args, **kwargs)
+        children.append(child)
+        if cancel:
+            token.cancel()
+        return child
+
+    monkeypatch.setattr(renderer.subprocess, "Popen", start)
+    monkeypatch.setattr(renderer, "WORKER_TIMEOUT", .025)
+    answer = render_answer(r"$$\boxed{" + CONCENTRATION + "}$$", token)
+    assert answer.diagnostics == ("math_cancelled" if cancel else "math_timeout",)
+    assert not answer.images and len(children) == 1
+    assert children[0].poll() is not None and children[0].returncode != 0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Exercises the native Windows Job Object.")
+def test_native_worker_memory_limit_and_input_egress(tmp_path):
+    target = tmp_path / "private.txt"
+    target.write_text("sentinel", encoding="utf-8")
+    probe = subprocess.run(
+        [sys.executable, "-I", __file__, "--worker-guard-probe", str(target)],
+        env=dict(os.environ, MPLBACKEND="agg", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1"),
+        capture_output=True, text=True, timeout=20, check=False,
+    )
+    assert probe.returncode == 0, probe.stdout + probe.stderr
+    assert "UX2M_JOB_MEMORY_GUARD=PASS" in probe.stdout
+    print(probe.stdout.strip())
+
+
+def _worker_guard_probe(target):
+    """Install an audit hook before exercising the real child renderer."""
+    import ctypes
+
+    assert not {"matplotlib", "PySide6"} & sys.modules.keys()
+    normalized = os.path.normcase(target)
+
+    def guard(event, args):
+        if event in {"os.system", "subprocess.Popen", "os.startfile", "socket.connect", "socket.getaddrinfo"}:
+            raise AssertionError(event)
+        if event == "open" and isinstance(args[0], (str, bytes)) and os.path.normcase(os.fsdecode(args[0])) == normalized:
+            raise AssertionError("renderer opened input-selected file")
+
+    sys.addaudithook(guard)
+    failures = []
+    products = renderer._child_render([
+        r"\input{" + target + "}", r"\includegraphics{https://invalid.test/asset}",
+        r"\write18{whoami}", BOXED_SYSTEM,
+    ], diagnostics=failures)
+    assert products[:3] == [None] * 3 and products[3]
+    assert failures == ["math_unsupported_syntax"] * 3 + [None]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.VirtualAlloc.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_ulong, ctypes.c_ulong]
+    kernel.VirtualAlloc.restype = ctypes.c_void_p
+    kernel.VirtualFree.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_ulong]
+
+    def can_commit(size):
+        pointer = kernel.VirtualAlloc(None, size, 0x3000, 0x4)  # MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE
+        if pointer:
+            assert kernel.VirtualFree(pointer, 0, 0x8000)  # MEM_RELEASE
+        return bool(pointer)
+
+    assert can_commit(4096) and not can_commit(renderer.PROCESS_BYTES + 4096)
+    print("UX2M_JOB_MEMORY_GUARD=PASS; 4 KiB admitted, 512 MiB + 4 KiB denied; egress guard passed")
+
+
+if __name__ == "__main__" and sys.argv[1] == "--worker-guard-probe":
+    _worker_guard_probe(sys.argv[2])

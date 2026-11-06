@@ -16909,3 +16909,22 @@ The next step is independent review of this local candidate, followed by separat
 author smoke and acceptance. Publication requires separate authorization.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.39 UX2-M-F author smoke remediation (2026-11-06)
+
+**Local corrective candidate. Independent review and author smoke pending.**
+The starting source is the independently reviewed
+`4f4fb054def78a07e0c9dafca3464877c9aa0e3b`, with its **PASS WITH MINOR
+FINDINGS** verdict retained. This successor addresses separate author smoke
+evidence. It adds MathText's vertical ellipsis to the bounded grammar,
+explains the first failed formula in Display details and keeps the native
+right docking target available when the Windows Workbench and Assistant can
+fit together. Exact source and floating geometry remain available through
+the existing Copy and layout paths.
+
+The [UX2-M-F validation record](validation/assistant_ux2_m_f_author_smoke.md)
+pins the source chain, copied excerpts, fallback policy, worker limits,
+native drag and menu evidence, and the independent-review handoff. Author
+acceptance, publication and global L6-UX2 acceptance remain separate.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

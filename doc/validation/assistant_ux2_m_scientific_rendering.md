@@ -329,3 +329,13 @@ incident are outside these receipts. UX2-E and UX2-SF retain published
 technical acceptance. Global L6-UX2 acceptance is pending.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## UX2-M-F — Author smoke successor (2026-11-06)
+
+The subsequent independent verdict was **PASS WITH MINOR FINDINGS** on
+`4f4fb054def78a07e0c9dafca3464877c9aa0e3b`. The author's real-provider smoke
+added separate evidence about mathematical display, diagnostic detail and
+native docking. The [UX2-M-F validation record](assistant_ux2_m_f_author_smoke.md)
+contains the focal successor's reproductions, native Windows gesture evidence,
+receipts and independent-review handoff. UX2-M and global L6-UX2 acceptance
+remain pending.

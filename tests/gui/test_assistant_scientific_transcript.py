@@ -268,6 +268,8 @@ def test_fake_send_survives_renderer_failure_and_local_retry(qt, tmp_path, monke
         fail_render = False
 
         def retry(dialog):
+            assert "local math renderer is unavailable" in dialog.text()
+            assert r"\boxed{" in dialog.text() and "The system is given by" not in dialog.text()
             assert dialog.detailedText() == "math_renderer_unavailable"
             next(button for button in dialog.buttons() if button.text() == "Retry display").click()
 

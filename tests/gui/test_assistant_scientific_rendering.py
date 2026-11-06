@@ -94,22 +94,6 @@ COMPOSITE = [
     ("boxed aligned", BOXED_SYSTEM),
 ]
 
-UNSUPPORTED = [
-    r"\begin{array}{cc}1&2\\3&4\end{array}",
-    r"\begin{cases}x&x>0\\-x&x<0\end{cases}",
-    r"\begin{align}a&=b\end{align}",
-    r"\begin{aligned}a&=b\\[2pt]c&=d\end{aligned}",
-    r"\begin{aligned}a&=b&+c\end{aligned}",
-    r"\begin{pmatrix}1&2\\3\end{pmatrix}",
-    r"\boxed{\boxed{x}}",
-    r"\input{secrets.tex}",
-    r"\href{https://invalid.test}{x}",
-    r"\includegraphics{file:///secret.png}",
-    r"\write18{whoami}",
-    r"\hspace{1000}",
-    r"\frac{a}",
-]
-
 MIXED = (
     "# Two-compartment model\n"
     r"At time \(t\), $C_p$ and $A_c$ are measured quantities. \$5 is literal." "\n\n"
@@ -165,17 +149,19 @@ def test_author_smoke_escaped_underscore_stays_literal(literal, canonical):
     assert escaped and indexed and escaped[0] != indexed[0]
 
 
-@pytest.mark.parametrize("expression", [
-    r"\text{trace}(A)&#x20;=-(k_{10}+2k_{12})",
-    r"\text{det}(A)&#x20;=(k\_{10}+k\_{12})k\_{21}-k\_{12}k\_{21}",
-    VECTOR_SUM.replace("\n=\n", "\n\\=\n"),
-    VECTOR_SUM.replace("\\\\\n", "\\\\\\\n", 1),
-    r"\\lambda_{1,2}",
+@pytest.mark.parametrize(("expression", "reason"), [
+    (r"\text{trace}(A)&#x20;=-(k_{10}+2k_{12})", "math_html_entity"),
+    (r"\text{det}(A)&#x20;=(k\_{10}+k\_{12})k\_{21}-k\_{12}k\_{21}", "math_html_entity"),
+    (r"\begin{bmatrix}a&#32;\end{bmatrix}", "math_html_entity"),
+    (VECTOR_SUM.replace("\n=\n", "\n\\=\n"), "math_unsupported_escape"),
+    (VECTOR_SUM.replace("\\\\\n", "\\\\\\\n", 1), "math_unsupported_escape"),
+    (r"\\lambda_{1,2}", "math_unsupported_escape"),
 ])
-def test_author_smoke_escaped_or_entity_math_falls_back_exactly(expression):
+def test_author_smoke_escaped_or_entity_math_falls_back_exactly(expression, reason):
     original = "\\[\r\n" + expression + "\r\n\\]"
     answer = render_answer(original)
-    assert not answer.images and answer.diagnostics
+    assert not answer.images and answer.diagnostics == (reason,)
+    assert answer.math_fallback[0] == reason and len(answer.math_fallback[1]) <= 97
     assert answer.markup == "<pre>" + html.escape(original) + "</pre>"
 
 
@@ -236,11 +222,27 @@ def test_real_alignment_and_outer_border_geometry():
 
 
 def test_real_child_rejects_unsupported_notation_and_missing_glyphs():
+    unsupported = [
+        (r"\begin{array}{cc}1&2\\3&4\end{array}", "math_invalid_environment"),
+        (r"\begin{cases}x&x>0\\-x&x<0\end{cases}", "math_invalid_environment"),
+        (r"\begin{align}a&=b\end{align}", "math_invalid_environment"),
+        (r"\begin{aligned}a&=b\\[2pt]c&=d\end{aligned}", "math_invalid_grid"),
+        (r"\begin{aligned}a&=b&+c\end{aligned}", "math_invalid_grid"),
+        (r"\begin{pmatrix}1&2\\3\end{pmatrix}", "math_invalid_grid"),
+        (r"\boxed{\boxed{x}}", "math_unsupported_command"),
+        (r"\input{secrets.tex}", "math_unsupported_command"),
+        (r"\href{https://invalid.test}{x}", "math_unsupported_command"),
+        (r"\includegraphics{file:///secret.png}", "math_unsupported_command"),
+        (r"\write18{whoami}", "math_unsupported_command"),
+        (r"\hspace{1000}", "math_unsupported_command"),
+        (r"\left(x", "math_invalid_delimiter"),
+        (r"\frac{a}", "math_parse_failure"),
+        ("🧪", "math_unsupported_glyph"),
+    ]
     diagnostics = []
-    expressions = [*UNSUPPORTED, "🧪"]
+    expressions, reasons = zip(*unsupported, strict=True)
     assert typeset(expressions, diagnostics=diagnostics) == [None] * len(expressions)
-    assert diagnostics == (["math_unsupported_syntax"] * (len(UNSUPPORTED) - 1)
-                           + ["math_parse_failure", "math_unsupported_glyph"])
+    assert diagnostics == list(reasons)
 
 
 def test_composite_resource_bounds_are_shared():
@@ -251,8 +253,7 @@ def test_composite_resource_bounds_are_shared():
     diagnostics = []
     products = typeset([CONCENTRATION, wide, too_many, too_many_cells * 2, too_deep], diagnostics=diagnostics)
     assert products[0] and products[1:] == [None] * 4
-    assert diagnostics == [None, "math_resource_limit", "math_resource_limit",
-                           "math_resource_limit", "math_unsupported_syntax"]
+    assert diagnostics == [None, *(["math_resource_limit"] * 4)]
 
 
 def test_grid_requires_ink_in_every_cell():
@@ -265,7 +266,7 @@ def test_grid_requires_ink_in_every_cell():
     spaced = r"\[\begin{bmatrix}x&\quad y\end{bmatrix}\quad\begin{pmatrix}a\\b\end{pmatrix}\]"
     result = render_answer("\n\n".join([*blanks, spaced]))
     assert len(result.images) == 1 and result.images[0][0] == "assistant-math:3"
-    assert result.diagnostics == ("math_unsupported_syntax",)
+    assert result.diagnostics == ("math_invalid_grid",)
     assert all(source in html.unescape(result.markup) for source in blanks)
 
 
@@ -342,7 +343,8 @@ def test_escaped_code_opening_does_not_mask_following_math():
 def test_mixed_conversation_preserves_code_tables_and_inert_markup():
     answer = render_answer(MIXED)
     assert len(answer.images) == 7
-    assert answer.diagnostics == ("math_unsupported_syntax",)
+    assert answer.diagnostics == ("math_unsupported_command",)
+    assert answer.math_fallback == ("math_unsupported_command", r"\input{private.tex}")
     assert "<h1>Two-compartment model</h1>" in answer.markup
     assert answer.markup.count("<td>") == 6
     assert answer.markup.count("<pre>") == 3
@@ -591,7 +593,7 @@ def _worker_guard_probe(target):
         r"\write18{whoami}", BOXED_SYSTEM,
     ], diagnostics=failures)
     assert products[:3] == [None] * 3 and products[3]
-    assert failures == ["math_unsupported_syntax"] * 3 + [None]
+    assert failures == ["math_unsupported_command"] * 3 + [None]
 
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.VirtualAlloc.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_ulong, ctypes.c_ulong]

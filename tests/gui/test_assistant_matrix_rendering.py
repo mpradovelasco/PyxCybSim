@@ -33,19 +33,19 @@ def test_real_matrix_and_vector_child_preserves_order_and_bounds(tmp_path, expre
     print("UX2A_MATRIX_CAPTURE=" + str(path))
 
 
-@pytest.mark.parametrize("expression", [
-    r"\begin{bmatrix} 1 & 2 \\ 3 \end{bmatrix}",
-    r"\begin{bmatrix} \input{private} \end{bmatrix}",
-    r"\begin{bmatrix} \begin{bmatrix}1\end{bmatrix} \end{bmatrix}",
-    r"\begin{bmatrix} 1 & & 2 \end{bmatrix}",
-    r"\begin{array}{cc} 1 & 2 \end{array}",
-    r"\begin{bmatrix}" + r" \\ ".join(["1"] * 7) + r"\end{bmatrix}",
-    r"\begin{bmatrix}" + " & ".join(["1"] * 7) + r"\end{bmatrix}",
+@pytest.mark.parametrize(("expression", "reason"), [
+    (r"\begin{bmatrix} 1 & 2 \\ 3 \end{bmatrix}", "math_invalid_grid"),
+    (r"\begin{bmatrix} \input{private} \end{bmatrix}", "math_unsupported_command"),
+    (r"\begin{bmatrix} \begin{bmatrix}1\end{bmatrix} \end{bmatrix}", "math_invalid_environment"),
+    (r"\begin{bmatrix} 1 & & 2 \end{bmatrix}", "math_invalid_grid"),
+    (r"\begin{array}{cc} 1 & 2 \end{array}", "math_invalid_environment"),
+    (r"\begin{bmatrix}" + r" \\ ".join(["1"] * 7) + r"\end{bmatrix}", "math_resource_limit"),
+    (r"\begin{bmatrix}" + " & ".join(["1"] * 7) + r"\end{bmatrix}", "math_resource_limit"),
 ])
-def test_unsupported_matrix_grammar_keeps_original_fallback(expression):
+def test_unsupported_matrix_grammar_keeps_original_fallback(expression, reason):
     assert not _math_allowed(expression)
     rendered = render_answer("$$" + expression + "$$")
-    assert not rendered.images and "math_unsupported_syntax" in rendered.diagnostics
+    assert not rendered.images and rendered.diagnostics == (reason,)
     # Escaping affects HTML only; original notation remains recoverable in text.
     import html
     assert expression in html.unescape(rendered.markup)

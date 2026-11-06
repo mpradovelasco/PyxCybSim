@@ -37,6 +37,7 @@ _COMMANDS = frozenset({
 _SYMBOLS = frozenset(r",:;!/> |{}%_")
 _TOKEN = re.compile(r"\\(?:[A-Za-z]+|[^\r\n])?|[{}&]")
 _ENVIRONMENT = re.compile(r"\\begin\{(aligned|bmatrix|pmatrix)\}(.*?)\\end\{\1\}", re.DOTALL)
+_NUMERIC_ENTITY = re.compile(r"&#(?:[0-9]+|[xX][0-9a-fA-F]+);")
 
 
 class MathSyntaxError(ValueError):
@@ -63,7 +64,9 @@ def _check_depth(expression):
     depth = 0
     for token in _TOKEN.finditer(expression):
         depth += (token[0] == "{") - (token[0] == "}")
-        if not 0 <= depth <= MAX_NESTING:
+        if depth > MAX_NESTING:
+            raise MathLimitError
+        if depth < 0:
             raise MathSyntaxError
     if depth:
         raise MathSyntaxError
@@ -77,13 +80,20 @@ def _scalar(expression):
         token = match[0]
         if token == "&":
             raise MathSyntaxError
-        if token.startswith("\\") and token[1:] not in _COMMANDS and token[1:] not in _SYMBOLS:
-            raise MathSyntaxError
+        if token in (r"\begin", r"\end"):
+            raise MathSyntaxError("math_invalid_environment")
+        if token.startswith("\\"):
+            command = token[1:]
+            if command not in _COMMANDS and command not in _SYMBOLS:
+                reason = "math_unsupported_command" if command.isalpha() else "math_unsupported_escape"
+                raise MathSyntaxError(reason)
         delimiters += (token == r"\left") - (token == r"\right")
-        if not 0 <= delimiters <= MAX_NESTING:
-            raise MathSyntaxError
+        if delimiters > MAX_NESTING:
+            raise MathLimitError
+        if delimiters < 0:
+            raise MathSyntaxError("math_invalid_delimiter")
     if delimiters:
-        raise MathSyntaxError
+        raise MathSyntaxError("math_invalid_delimiter")
     # MathText rejects literal newlines. Only the parser input uses TeX's
     # ordinary inter-token whitespace treatment. Original Markdown is separate.
     return re.sub(r"\r\n?|\n|\t", " ", expression)
@@ -101,14 +111,15 @@ def _grid(environment, body):
         start = match.end()
         if token == r"\\":
             if body[start:].lstrip().startswith(("[", "*")):
-                raise MathSyntaxError  # TeX row modifiers are outside the grammar.
+                raise MathSyntaxError("math_invalid_grid")  # TeX row modifiers are outside the grammar.
             rows.append([])
     rows[-1].append(body[start:].strip())
     columns = len(rows[0])
-    if (len(rows) > MAX_ROWS or columns > MAX_COLUMNS
-            or (environment == "aligned" and columns != 2)
+    if len(rows) > MAX_ROWS or any(len(row) > MAX_COLUMNS for row in rows):
+        raise MathLimitError
+    if ((environment == "aligned" and columns != 2)
             or any(len(row) != columns or not all(row) for row in rows)):
-        raise MathSyntaxError
+        raise MathSyntaxError("math_invalid_grid")
     return Grid(environment, tuple(tuple(_scalar(cell) for cell in row) for row in rows))
 
 
@@ -117,6 +128,9 @@ def parse_equation(expression):
         raise MathLimitError
     if ("$" in expression or any(not ch.isprintable() and ch not in "\t\r\n" for ch in expression)):
         raise MathSyntaxError
+    # An entity-shaped ampersand is neither an operator nor a grid separator.
+    if _NUMERIC_ENTITY.search(expression):
+        raise MathSyntaxError("math_html_entity")
     expression = expression.strip()
     _check_depth(expression)
     boxed = expression.startswith(r"\boxed{")
@@ -144,8 +158,10 @@ def parse_equation(expression):
             raise MathSyntaxError
         parts.append(_scalar(tail))
         elements += 1
-    if not parts or (len(parts) != 1 and any(isinstance(p, Grid) and p.environment == "aligned" for p in parts)):
+    if not parts:
         raise MathSyntaxError
+    if len(parts) != 1 and any(isinstance(p, Grid) and p.environment == "aligned" for p in parts):
+        raise MathSyntaxError("math_invalid_environment")
     if grids > MAX_MATRICES or elements > MAX_ELEMENTS:
         raise MathLimitError
     return Equation(tuple(parts), boxed)
@@ -165,7 +181,7 @@ def _grid_outline(grid, scalar_outline, size):
 
     rows = [[scalar_outline(cell) for cell in row] for row in grid.rows]
     if any(not len(cell.path.vertices) for row in rows for cell in row):
-        raise MathSyntaxError
+        raise MathSyntaxError("math_invalid_grid")
     widths = [max(cell.width for cell in column) for column in zip(*rows, strict=True)]
     aligned = grid.environment == "aligned"
     edge = 0 if aligned else size * .42

@@ -39,7 +39,9 @@ PROCESS_BYTES = 512 * 1024 * 1024
 WORKER_TIMEOUT = 15
 _WORKER_REPLY_BYTES = MAX_IMAGE_BYTES * 2
 _CHILD_DIAGNOSTICS = {
+    "math_html_entity", "math_invalid_delimiter", "math_invalid_environment", "math_invalid_grid",
     "math_parse_failure", "math_resource_limit", "math_unsupported_glyph", "math_unsupported_syntax",
+    "math_unsupported_command", "math_unsupported_escape",
 }
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _DELIMITER = re.compile(r"\\[\\$\[\]()]|\$+|\r\n?|\n")
@@ -159,6 +161,7 @@ class RenderedAnswer:
     images: tuple[tuple[str, str, int, int], ...] = ()
     diagnostics: tuple[str, ...] = ()
     descents: tuple[tuple[str, float], ...] = ()
+    math_fallback: tuple[str, str] | None = None  # Reason and excerpt of the first failed formula.
 
 
 def safe_url(value):
@@ -468,16 +471,24 @@ def render_answer(
     products = typeset(expressions, cancellation, foreground=foreground, dpi=dpi,
                        font_size=font_size, diagnostics=math_diagnostics)
     images, descents, diagnostics = [], [], []
+    math_fallback = None
 
     def inline_literal(value):
         # An inline fragment cannot add cells to the surrounding Markdown table.
         return html.escape(value, quote=True).replace("|", "&#124;")
 
-    def math_markup(index, notation, display):
+    def math_markup(index, notation, expression, display):
+        nonlocal math_fallback
         slot = slots.get(index)
         product = products[slot] if slot is not None else None
         if product is None:
-            diagnostics.append(math_diagnostics[slot] if slot is not None else "math_resource_limit")
+            reason = math_diagnostics[slot] if slot is not None else "math_resource_limit"
+            diagnostics.append(reason)
+            if math_fallback is None:
+                excerpt = expression.lstrip()
+                preview = " ".join(excerpt[:96].split())
+                preview = "".join(char if char.isprintable() else "\ufffd" for char in preview)
+                math_fallback = (reason, preview + ("…" if len(excerpt) > 96 else ""))
             if display:
                 return "<pre>" + html.escape(notation) + "</pre>"
             return '<code style="white-space: pre-wrap;">' + inline_literal(notation) + "</code>"
@@ -542,17 +553,18 @@ def render_answer(
     for index, (kind, original, value) in enumerate(parts):
         if kind in ("display", "pre"):
             flush_paragraph()
-            output.append(math_markup(index, original, display=True) if kind == "display"
+            output.append(math_markup(index, original, value, display=True) if kind == "display"
                           else "<pre>" + html.escape(original) + "</pre>")
         elif kind == "math":
-            paragraph.append(math_markup(index, original, display=False))
+            paragraph.append(math_markup(index, original, value, display=False))
         elif kind in ("code", "literal"):
             literal = value if kind == "code" else original
             paragraph.append("<code>" + inline_literal(" ".join(literal.splitlines())) + "</code>")
         else:
             paragraph.append(prose(original))
     flush_paragraph()
-    return RenderedAnswer("".join(output), tuple(images), tuple(dict.fromkeys(diagnostics)), tuple(descents))
+    return RenderedAnswer("".join(output), tuple(images), tuple(dict.fromkeys(diagnostics)),
+                          tuple(descents), math_fallback)
 
 
 def clear_answer_browser(browser):

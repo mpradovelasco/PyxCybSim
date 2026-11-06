@@ -31,6 +31,21 @@ PAGE_CHARS = 4000
 PAGE_LINES = 50
 READER_OVERLAP = 200
 
+_MATH_EXPLANATIONS = {
+    "math_unsupported_command": "This formula uses a mathematical command outside the supported notation.",
+    "math_invalid_environment": "This formula contains an unsupported or malformed mathematical environment.",
+    "math_invalid_grid": "The row or column structure of this mathematical grid is unsupported.",
+    "math_invalid_delimiter": "The opening and closing delimiters inside this formula are unbalanced.",
+    "math_unsupported_escape": "This formula contains an unsupported backslash escape.",
+    "math_html_entity": "This formula contains a numeric HTML entity, which is preserved as literal text.",
+    "math_unsupported_glyph": "A character in this formula has no supported display glyph.",
+    "math_resource_limit": "A display limit for formula size, complexity or image memory was reached.",
+    "math_renderer_unavailable": "The local math renderer is unavailable.",
+    "math_process_failed": "The local math renderer did not return a usable result.",
+    "math_cancelled": "Local math rendering was cancelled.",
+    "math_timeout": "The local math renderer ran out of time.",
+}
+
 
 @dataclass(frozen=True)
 class TranscriptTurn:
@@ -259,7 +274,13 @@ def create_transcript(parent=None):
             dialog = QMessageBox(self)
             dialog.setWindowTitle("Display details")
             dialog.setTextFormat(Qt.TextFormat.PlainText)
-            dialog.setText("Some content uses its original notation. Copy preserves the original.")
+            if rendered.math_fallback is None:
+                explanation = "Part of this answer is displayed as plain text."
+            else:
+                reason, excerpt = rendered.math_fallback
+                explanation = _MATH_EXPLANATIONS.get(reason, "The renderer could not interpret this formula.")
+                explanation += "\n\n" + excerpt
+            dialog.setText(explanation + "\n\nCopy original Markdown preserves the complete answer.")
             dialog.setDetailedText("\n".join(rendered.diagnostics))
             retry = dialog.addButton("Retry display", QMessageBox.ButtonRole.ActionRole)
             dialog.addButton(QMessageBox.StandardButton.Close)

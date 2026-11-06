@@ -246,7 +246,7 @@ def test_display_pause_resume_is_manual_local_and_keeps_faithful_copy(qt, monkey
 
         def retry(dialog):
             assert dialog.detailedText() == "math_unsupported_syntax"
-            assert "Copy preserves the original" in dialog.text()
+            assert "Copy original Markdown preserves the complete answer" in dialog.text()
             next(button for button in dialog.buttons() if button.text() == "Retry display").click()
 
         monkeypatch.setattr(QMessageBox, "exec", retry)

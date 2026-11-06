@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import base64
 import html
+import json
 import os
+import struct
 import subprocess
 import sys
+import zlib
 from io import BytesIO
+from threading import Timer
 
 import pytest
 
@@ -278,6 +282,118 @@ def test_aggregate_images_are_bounded():
     assert images[0] and images[-1] is None
     assert sum(width * height * 4 for _, width, height, _ in filter(None, images)) <= MAX_IMAGE_BYTES
     assert "math_resource_limit" in diagnostics
+
+
+def _start_scripted_worker(tmp_path, monkeypatch, source, *, on_start=None):
+    script = tmp_path / "scripted_math_worker.py"
+    script.write_text(source, encoding="utf-8")
+    real_popen = subprocess.Popen
+    children = []
+
+    def start(args, **kwargs):
+        child = real_popen([args[0], "-I", str(script)], **kwargs)
+        children.append(child)
+        if on_start is not None:
+            on_start()
+        return child
+
+    monkeypatch.setattr(renderer.subprocess, "Popen", start)
+    return children
+
+
+def _rgba_png(width, height):
+    from PIL import Image
+
+    stream = BytesIO()
+    Image.new("RGBA", (width, height), "#ddeeff").save(stream, format="PNG")
+    return stream.getvalue()
+
+
+def _png_with_idat(png, compressed):
+    chunk = b"IDAT" + compressed
+    return png[:33] + struct.pack(">I", len(compressed)) + chunk + struct.pack(">I", zlib.crc32(chunk)) + png[-12:]
+
+
+def test_malformed_worker_products_preserve_literal_notation(tmp_path, monkeypatch):
+    png = _rgba_png(2, 2)
+    encoded = base64.b64encode(png).decode("ascii")
+    declared_small = base64.b64encode(_rgba_png(512, 512)).decode("ascii")
+    invalid_idat = base64.b64encode(_png_with_idat(png, b"garbled deflate")).decode("ascii")
+    # 2 scanlines with 8 RGBA bytes and one filter byte require 18 bytes.
+    too_much_ink = base64.b64encode(_png_with_idat(png, zlib.compress(bytes(19)))).decode("ascii")
+    truncated = base64.b64encode(png[:-1]).decode("ascii")
+    invalid = [
+        [declared_small, 1, 1, 1],
+        [encoded, "2", 2, 1],
+        [encoded, 2, 2, -1],
+        ["@@@", 2, 2, 1],
+        [invalid_idat, 2, 2, 1],
+        [too_much_ink, 2, 2, 1],
+        [truncated, 2, 2, 1],
+        None,
+    ]
+    reply = json.dumps({"products": [*invalid, [encoded, 2, 2, 1]],
+                        "diagnostics": [None] * (len(invalid) - 1) + [{"bad": "shape"}, None]})
+    children = _start_scripted_worker(tmp_path, monkeypatch,
+        f"import sys\nsys.stdin.buffer.read()\nprint({reply!r})\n")
+    literal = [f"$x_{{{i}}}$" for i in range(len(invalid))]
+    result = render_answer(" ".join([*literal, "$y$"]))
+    assert len(children) == 1 and children[0].poll() == 0
+    assert [key for key, *_ in result.images] == [f"assistant-math:{len(invalid)}"]
+    assert result.diagnostics == ("math_process_failed",)
+    assert all(source in result.markup for source in literal)
+
+
+def test_worker_reply_aggregate_checked_before_projection(tmp_path, monkeypatch):
+    product = [base64.b64encode(_rgba_png(224, 224)).decode("ascii"), 224, 224, 112]
+    reply = json.dumps({"products": [product, product], "diagnostics": [None, None]})
+    _start_scripted_worker(tmp_path, monkeypatch, f"import sys\nsys.stdin.buffer.read()\nprint({reply!r})\n")
+    result = render_answer("$x$ and $y$")
+    assert len(result.images) == 1 and "$y$" in result.markup
+    assert result.diagnostics == ("math_resource_limit",)
+
+
+@pytest.mark.parametrize(("program", "diagnostic"), [
+    ("print('{')", "math_process_failed"),
+    ("raise SystemExit(7)", "math_process_failed"),
+    (f"sys.stdout.buffer.write(b'x' * ({MAX_IMAGE_BYTES * 2} + 1))\n"
+     "sys.stdout.buffer.flush()\ntime.sleep(10)", "math_resource_limit"),
+], ids=["malformed", "crash", "oversized-live"])
+def test_worker_reply_failure_reaps_child(tmp_path, monkeypatch, program, diagnostic):
+    children = _start_scripted_worker(tmp_path, monkeypatch,
+        "import sys, time\nsys.stdin.buffer.read()\n" + program + "\n")
+    monkeypatch.setattr(renderer, "WORKER_TIMEOUT", 3)
+    result = render_answer("$x$")
+    assert not result.images and "$x$" in result.markup
+    assert result.diagnostics == (diagnostic,)
+    assert len(children) == 1 and children[0].poll() is not None
+
+
+def test_worker_cancellation_reaps_child_with_blocked_pipes(tmp_path, monkeypatch):
+    from core.llm.client import CancellationToken
+
+    token = CancellationToken()
+    cancellation = Timer(.1, token.cancel)
+    children = _start_scripted_worker(tmp_path, monkeypatch, "import time\ntime.sleep(10)\n",
+                                      on_start=cancellation.start)
+    reasons = []
+    try:
+        assert typeset(["x" * 2000] * 64, token, diagnostics=reasons) == [None] * 64
+    finally:
+        cancellation.cancel()
+        cancellation.join()
+    assert reasons == ["math_cancelled"] * 64
+    assert len(children) == 1 and children[0].poll() is not None and children[0].returncode != 0
+
+
+def test_unicode_request_fits_child_wire_budget():
+    # A supplementary nonprinting character needs 12 bytes with ASCII JSON
+    # escapes. It must fail only its own scalar validation, including at scale.
+    expressions = ["\U000e0001" * 2000] * 40 + ["\ud800", "x"]
+    reasons = []
+    products = typeset(expressions, diagnostics=reasons)
+    assert products[:-1] == [None] * 41 and products[-1]
+    assert reasons == ["math_unsupported_syntax"] * 41 + [None]
 
 
 def test_installed_worker_ignores_project_module_shadowing(tmp_path, monkeypatch):

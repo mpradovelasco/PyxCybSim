@@ -1,9 +1,12 @@
 """Native Qt presentation using the real renderer and synthetic conversations."""
 from __future__ import annotations
 
-import pytest
-from test_assistant_scientific_rendering import BOXED_SYSTEM, LONG_EQUATION
+import base64
 
+import pytest
+from test_assistant_scientific_rendering import BOXED_SYSTEM, LONG_EQUATION, _rgba_png
+
+from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
 from gui.pyxcybsim_workbench.widgets.assistant_transcript import (
     MAX_CACHE,
     MAX_ROWS,
@@ -104,6 +107,28 @@ def test_native_scientific_conversation_geometry_and_capture(case, qt, tmp_path,
         print(f"UX2M_CAPTURE={capture}; QPA={qt.platformName()}; DPR={dock.devicePixelRatioF()}; "
               f"logical_dpi={first_row.browser.logicalDpiY()}; viewport_width={wide_row.browser.viewport().width()}")
     assert ui.conversation is original and not calls and ui._job is None
+
+
+def test_qt_checks_actual_png_size_before_decode(qt, monkeypatch):
+    from PySide6.QtGui import QImage
+
+    calls = []
+    decode = QImage.fromData
+
+    def record_decode(*args):
+        calls.append(args)
+        return decode(*args)
+
+    monkeypatch.setattr(QImage, "fromData", staticmethod(record_decode))
+    encoded = base64.b64encode(_rgba_png(512, 512)).decode("ascii")
+    render = renderer.RenderedAnswer("<p>original</p>", images=(("assistant-math:0", encoded, 1, 1),))
+    browser = renderer.create_answer_browser(render)
+    try:
+        print(f"UX2M_QT_PREDECODE_QPA={qt.platformName()}; DPR={browser.devicePixelRatioF()}")
+        assert browser.toPlainText() == "original"
+        assert not calls and not browser._answer_resources
+    finally:
+        browser.deleteLater()
 
 
 def test_row_recycling_releases_real_images_and_keeps_original_copy(qt):

@@ -11,10 +11,14 @@ import json
 import math
 import os
 import re
+import struct
 import subprocess
 import sys
 import time
+import zlib
 from dataclasses import dataclass
+from queue import Empty, Queue
+from threading import Thread
 from urllib.parse import urlsplit
 
 from .assistant_math import (
@@ -33,6 +37,11 @@ MAX_TEXT = 200000
 MAX_EXPRESSIONS = 64
 PROCESS_BYTES = 512 * 1024 * 1024
 WORKER_TIMEOUT = 15
+_WORKER_REPLY_BYTES = MAX_IMAGE_BYTES * 2
+_CHILD_DIAGNOSTICS = {
+    "math_parse_failure", "math_resource_limit", "math_unsupported_glyph", "math_unsupported_syntax",
+}
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _DELIMITER = re.compile(r"\\[\\$\[\]()]|\$+|\r\n?|\n")
 _CLOSING = {"$$": "$$", "$": "$", r"\[": r"\]", r"\(": r"\)"}
 _CLOSERS = frozenset(_CLOSING.values())
@@ -260,6 +269,132 @@ def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagn
     return results
 
 
+def _checked_worker_png(encoded, width, height, available_bytes):
+    """Accept only a bounded, complete RGBA8 PNG in the worker's output format."""
+    if type(width) is not int or type(height) is not int:
+        raise ValueError("invalid image dimensions")
+    if (not 0 < width <= MAX_DIMENSION or not 0 < height <= MAX_DIMENSION
+            or width * height > MAX_PIXELS or width * height * 4 > available_bytes):
+        raise MathLimitError
+    if not isinstance(encoded, str) or len(encoded) > _WORKER_REPLY_BYTES:
+        raise ValueError("invalid image encoding")
+    png = base64.b64decode(encoded, validate=True)
+    header = struct.pack(">I4sIIBBBBB", 13, b"IHDR", width, height, 8, 6, 0, 0, 0)
+    if not png.startswith(_PNG_SIGNATURE + header):
+        raise ValueError("unexpected PNG geometry or format")
+
+    data = memoryview(png)
+    offset = len(_PNG_SIGNATURE)
+    stride = 4 * width + 1  # RGBA bytes and the filter byte of each scanline.
+    expected = stride * height
+    decoded = 0
+    inflate = zlib.decompressobj()
+    while offset + 12 <= len(data):
+        length, kind = struct.unpack_from(">I4s", data, offset)
+        end = offset + 8 + length
+        if end + 4 > len(data):
+            break
+        crc, = struct.unpack_from(">I", data, end)
+        if crc != zlib.crc32(data[offset + 4:end]):
+            break
+        if kind == b"IDAT":
+            rows = inflate.decompress(data[offset + 8:end], expected - decoded + 1)
+            if (decoded + len(rows) > expected or inflate.unused_data
+                    or any(value > 4 for value in rows[(-decoded) % stride::stride])):
+                break
+            decoded += len(rows)
+        elif kind == b"IEND" and length == 0 and end + 4 == len(data):
+            if inflate.eof and decoded == expected:
+                return png
+            break
+        elif kind != b"IHDR" or offset != len(_PNG_SIGNATURE):
+            break  # The worker emits no metadata, alternate images or palettes.
+        offset = end + 4
+    raise ValueError("invalid PNG data")
+
+
+def _validate_worker_reply(output, count):
+    response = json.loads(output)
+    if not isinstance(response, dict) or response.keys() != {"products", "diagnostics"}:
+        raise ValueError("invalid worker reply")
+    products, reasons = response["products"], response["diagnostics"]
+    if (not isinstance(products, list) or not isinstance(reasons, list)
+            or len(products) != count or len(reasons) != count):
+        raise ValueError("invalid worker reply shape")
+    used = 0
+    for index, (product, reason) in enumerate(zip(products, reasons, strict=True)):
+        try:
+            if product is None and isinstance(reason, str) and reason in _CHILD_DIAGNOSTICS:
+                continue
+            if reason is not None or not isinstance(product, list) or len(product) != 4:
+                raise ValueError("invalid worker result")
+            png, width, height, descent = product
+            if (type(height) is not int or type(descent) not in (int, float)
+                    or not 0 <= descent <= height):
+                raise ValueError("invalid image baseline")
+            _checked_worker_png(png, width, height, MAX_IMAGE_BYTES - used)
+            used += width * height * 4
+        except MathLimitError:
+            products[index], reasons[index] = None, "math_resource_limit"
+        except (ValueError, zlib.error):
+            products[index], reasons[index] = None, "math_process_failed"
+    return products, reasons
+
+
+def _read_worker_reply(process, request, deadline, cancellation):
+    """Exchange bounded pipe data while the caller owns cancellation and reaping."""
+    replies = Queue(maxsize=1)
+    write_failed = False
+
+    def write_request():
+        nonlocal write_failed
+        try:
+            with process.stdin as stream:
+                stream.write(request)
+        except OSError:
+            write_failed = True
+
+    def read_reply():
+        try:
+            with process.stdout as stream:
+                output = stream.read(_WORKER_REPLY_BYTES + 1)
+            if len(output) > _WORKER_REPLY_BYTES:
+                replies.put_nowait((None, "math_resource_limit"))
+                return
+            status = process.wait()
+            writer.join()
+            if status == 0 and not write_failed:
+                replies.put_nowait((output, None))
+                return
+        except OSError:
+            pass
+        replies.put_nowait((None, "math_process_failed"))
+
+    writer = Thread(target=write_request, name="assistant-math-request", daemon=True)
+    reader = Thread(target=read_reply, name="assistant-math-reply", daemon=True)
+    try:
+        writer.start()
+        reader.start()
+        while cancellation is None or not cancellation.cancelled:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None, "math_timeout"
+            try:
+                return replies.get(timeout=min(remaining, .05))
+            except Empty:
+                continue
+        return None, "math_cancelled"
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=5)
+        for thread, stream in ((writer, process.stdin), (reader, process.stdout)):
+            if thread.ident is None:
+                stream.close()
+            else:
+                thread.join(timeout=.05)
+
+
 def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, font_size=12, diagnostics=None):
     def fallback(reason):
         if diagnostics is not None:
@@ -273,6 +408,10 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
         return fallback("math_resource_limit")
     if cancellation is not None and cancellation.cancelled:
         return fallback("math_cancelled")
+    payload = dict(expressions=expressions, foreground=foreground, dpi=dpi, font_size=font_size)
+    # UTF-8 preserves supplementary characters within the child's six-byte
+    # per-character request bound. Lone surrogates stay escaped for rejection.
+    request = json.dumps(payload, ensure_ascii=False).encode("utf-8", errors="backslashreplace")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     env = dict(os.environ, MPLBACKEND="agg", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     try:
@@ -282,37 +421,20 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
     except OSError:
         return fallback("math_renderer_unavailable")
     deadline = time.monotonic() + WORKER_TIMEOUT
-    payload = dict(expressions=expressions, foreground=foreground, dpi=dpi, font_size=font_size)
-    request = json.dumps(payload).encode()
-    failure = "math_timeout"
     try:
-        while time.monotonic() < deadline and not (cancellation is not None and cancellation.cancelled):
-            try:
-                output, _ = process.communicate(request, timeout=.05)
-                if cancellation is not None and cancellation.cancelled:
-                    return fallback("math_cancelled")
-                if process.returncode != 0 or len(output) > MAX_IMAGE_BYTES * 2:
-                    failure = "math_process_failed" if process.returncode else "math_resource_limit"
-                    break
-                response = json.loads(output)
-                products, reasons = response["products"], response["diagnostics"]
-                if (len(products) != len(expressions) or len(reasons) != len(expressions)
-                        or any(product is not None and len(product) != 4 for product in products)):
-                    failure = "math_process_failed"
-                    break
-                if diagnostics is not None:
-                    diagnostics.extend(reasons)
-                return products
-            except subprocess.TimeoutExpired:
-                request = None
-            except (OSError, ValueError, KeyError, TypeError):
-                failure = "math_process_failed"
-                break
-        return fallback("math_cancelled" if cancellation is not None and cancellation.cancelled else failure)
-    finally:
-        if process.poll() is None:
-            process.kill()
-        process.communicate(timeout=5)
+        output, failure = _read_worker_reply(process, request, deadline, cancellation)
+        if cancellation is not None and cancellation.cancelled:
+            return fallback("math_cancelled")
+        if failure is not None:
+            return fallback(failure)
+        products, reasons = _validate_worker_reply(output, len(expressions))
+    except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
+        return fallback("math_process_failed")
+    if cancellation is not None and cancellation.cancelled:
+        return fallback("math_cancelled")
+    if diagnostics is not None:
+        diagnostics.extend(reasons)
+    return products
 
 
 def render_answer(
@@ -487,13 +609,18 @@ def populate_answer_browser(browser, rendered):
     color = browser.palette().color(browser.foregroundRole()).name()
     document.setDefaultStyleSheet(f"a {{ color: {color}; text-decoration: underline; }} pre {{ white-space: pre-wrap; }}")
     used = 0
-    for key, encoded, width, height in rendered.images:
-        used += width * height * 4
-        if (not key.startswith("assistant-math:") or not 0 < width <= MAX_DIMENSION
-                or not 0 < height <= MAX_DIMENSION or width * height > MAX_PIXELS
-                or used > MAX_IMAGE_BYTES):
+    for key, encoded, width, height in rendered.images[:MAX_EXPRESSIONS]:
+        if (not isinstance(key, str) or not re.fullmatch(r"assistant-math:[0-9]{1,2}", key)
+                or key in browser._answer_resources):
             continue
-        picture = QImage.fromData(base64.b64decode(encoded), "PNG")
+        try:
+            png = _checked_worker_png(encoded, width, height, MAX_IMAGE_BYTES - used)
+        except (ValueError, zlib.error):
+            continue
+        picture = QImage.fromData(png, "PNG")
+        if picture.isNull() or picture.sizeInBytes() != width * height * 4:
+            continue
+        used += width * height * 4
         document.addResource(QTextDocument.ResourceType.ImageResource, QUrl(key), picture)
         browser._answer_resources += (key,)
     browser.setHtml(rendered.markup)

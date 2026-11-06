@@ -407,24 +407,24 @@ def test_math_fallback_reasons_and_original(notation, diagnostic):
     assert notation in result.markup and '[math fallback]' not in result.markup
 
 
-def test_math_timeout_is_bounded_and_reported(monkeypatch):
+def test_math_timeout_is_bounded_and_reported(tmp_path, monkeypatch):
     from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
-    class Child:
-        returncode = None
-        killed = False
-        def poll(self):
-            return self.returncode
-        def kill(self):
-            self.killed, self.returncode = True, -1
-        def communicate(self, *args, **kwargs):
-            assert self.killed
-            return b'', b''
-    child = Child()
-    times = iter([0, 20])
-    monkeypatch.setattr(renderer.time, 'monotonic', lambda: next(times))
-    monkeypatch.setattr(renderer.subprocess, 'Popen', lambda *a, **k: child)
+
+    script = tmp_path / "stalled_worker.py"
+    script.write_text("import time\ntime.sleep(10)\n", encoding="utf-8")
+    real_popen = renderer.subprocess.Popen
+    children = []
+
+    def start(args, **kwargs):
+        child = real_popen([args[0], "-I", str(script)], **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(renderer, 'WORKER_TIMEOUT', .025)
+    monkeypatch.setattr(renderer.subprocess, 'Popen', start)
     result = renderer.render_answer('$x^2$')
-    assert child.killed and result.diagnostics == ('math_timeout',)
+    assert len(children) == 1 and children[0].poll() not in (None, 0)
+    assert not result.images and result.diagnostics == ('math_timeout',)
     assert '$x^2$' in result.markup
 
 

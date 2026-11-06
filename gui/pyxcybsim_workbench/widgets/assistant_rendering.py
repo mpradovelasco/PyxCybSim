@@ -17,15 +17,22 @@ import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from .assistant_math import (
+    MAX_DIMENSION,
+    MAX_EXPRESSION,
+    MAX_IMAGE_BYTES,
+    MAX_PIXELS,
+    MAX_VERTICES,
+    MathLimitError,
+    MathSyntaxError,
+    equation_outline,
+    parse_equation,
+)
+
 MAX_TEXT = 200000
 MAX_EXPRESSIONS = 64
-MAX_EXPRESSION = 2000
-# At most 60 retained cards: 256 KiB/card keeps decoded images below 16 MiB
-# across the panel, including a bounded margin for the current result.
-MAX_IMAGE_BYTES = 256 * 1024
-MAX_DIMENSION = 2048
-MAX_PIXELS = 1024 * 1024
 PROCESS_BYTES = 512 * 1024 * 1024
+WORKER_TIMEOUT = 15
 _DELIMITER = re.compile(r"\$\$|(?<!\\)\$|\\\[|\\\(")
 def _math_spans(text):
     """Linear delimiter scan; unmatched delimiters cannot trigger regex backtracking."""
@@ -74,6 +81,7 @@ class RenderedAnswer:
     markup: str
     images: tuple[tuple[str, str, int, int], ...] = ()
     diagnostics: tuple[str, ...] = ()
+    descents: tuple[tuple[str, float], ...] = ()
 
 
 def safe_url(value):
@@ -88,76 +96,12 @@ def safe_url(value):
         return None
 
 
-def _matrix_cells(expression):
-    """One standalone bmatrix, at most 6 x 6; no nesting or array directives."""
-    found = re.fullmatch(r"\s*\\begin\{bmatrix\}(.*?)\\end\{bmatrix\}\s*", expression, re.DOTALL)
-    if found is None:
-        return None
-    rows = tuple(tuple(cell.strip() for cell in row.split("&")) for row in found[1].split(r"\\"))
-    if (not 1 <= len(rows) <= 6 or not 1 <= len(rows[0]) <= 6
-            or any(len(row) != len(rows[0]) or any(not cell for cell in row) for row in rows)):
-        return None
-    return rows
-
-
 def _math_allowed(expression):
-    if len(expression) > MAX_EXPRESSION:
+    try:
+        parse_equation(expression)
+    except (MathSyntaxError, MathLimitError):
         return False
-    cells = _matrix_cells(expression)
-    if cells is not None:
-        # Cells use the unchanged scalar grammar; nested environments and row
-        # directives cannot enter Matplotlib as TeX commands.
-        return all("\\begin" not in cell and "\\end" not in cell and _math_allowed(cell)
-                   for row in cells for cell in row)
-    depth = 0
-    for character in expression:
-        depth += (character == "{") - (character == "}")
-        if depth < 0 or depth > 8:
-            return False
-    # Fixed safe spacing only; arbitrary size/space commands remain forbidden.
-    allowed = set(["frac", "sqrt", "alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "nu", "pi", "rho", "sigma", "tau", "phi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Pi", "Sigma", "Phi", "Psi", "Omega", "times", "cdot", "pm", "leq", "geq", "neq", "infty", "sum", "int", "lim", "sin", "cos", "tan", "log", "exp", "left", "right", "mathrm", "mathbf", "mathit", "text"])
-    allowed.update(("quad", "qquad"))
-    return depth == 0 and all(command in allowed for command in re.findall(r"\\([A-Za-z]+)", expression))
-
-
-def _matrix_outline(rows, vector, prop, dpi, font_size):
-    """Compose scalar MathText paths inside the existing isolated renderer."""
-    from matplotlib.path import Path
-    from matplotlib.textpath import TextPath
-    from matplotlib.transforms import Affine2D
-
-    # Measure every cell before creating outlines. Coordinates remain typographic
-    # points; the caller applies its existing DPI/pixel/byte/path bounds.
-    measurements = [[vector.parse("$" + cell + "$", dpi=72, prop=prop) for cell in row] for row in rows]
-    widths = [max(row[column].width for row in measurements) for column in range(len(rows[0]))]
-    heights = [max(cell.height for cell in row) for row in measurements]
-    gap, edge = font_size * .8, font_size * .4
-    total_width = sum(widths) + gap * (len(widths) - 1) + edge * 4
-    total_height = sum(heights) + gap * (len(heights) - 1) + edge * 2
-    scale = dpi / 72
-    if (total_width * scale > MAX_DIMENSION or total_height * scale > MAX_DIMENSION
-            or total_width * total_height * scale * scale * 4 > MAX_IMAGE_BYTES
-            or sum(len(cell.glyphs) + len(cell.rects) for row in measurements for cell in row) > 2000):
-        raise ValueError("matrix_resource_limit")
-    paths, top = [], total_height - edge
-    for index, row in enumerate(rows):
-        left = edge * 2
-        for column, cell in enumerate(row):
-            outline = TextPath((0, 0), "$" + cell + "$", size=font_size, prop=prop, usetex=False)
-            bounds = outline.get_extents()
-            transform = Affine2D().translate(left + (widths[column] - bounds.width) / 2 - bounds.x0,
-                top - (heights[index] - bounds.height) / 2 - bounds.y1)
-            paths.append(outline.transformed(transform))
-            left += widths[column] + gap
-        top -= heights[index] + gap
-    # Stroke-like filled rectangles keep bracket geometry bounded and avoid TeX.
-    thickness = max(.5, font_size / 18)
-    for x, inward in ((0, 1), (total_width, -1)):
-        x0, x1 = sorted((x, x + inward * edge))
-        for a, b, c, d in ((x0, 0, x1, thickness), (x0, total_height - thickness, x1, total_height),
-                           (min(x, x + inward * thickness), 0, max(x, x + inward * thickness), total_height)):
-            paths.append(Path([(a, b), (c, b), (c, d), (a, d), (a, b)], closed=True))
-    return Path.make_compound_path(*paths)
+    return True
 
 
 def _limit_process():
@@ -203,7 +147,7 @@ def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagn
     from matplotlib.backends.backend_agg import RendererAgg
     from matplotlib.font_manager import FontProperties
     from matplotlib.mathtext import MathTextParser
-    from matplotlib.textpath import TextPath, text_to_path
+    from matplotlib.textpath import text_to_path
     from matplotlib.transforms import Affine2D
     from PIL import Image
     vector = MathTextParser("path")
@@ -213,46 +157,37 @@ def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagn
     for expression in expressions[:MAX_EXPRESSIONS]:
         failure = "math_parse_failure"
         try:
-            if not _math_allowed(expression):
-                failure = "math_unsupported_syntax"
-                raise ValueError
-            cells = _matrix_cells(expression)
-            if cells is not None:
-                outline = _matrix_outline(cells, vector, prop, dpi, font_size)
-            else:
-                source = "$" + expression + "$"
-                measured = vector.parse(source, dpi=dpi, prop=prop)
-                width, height = math.ceil(measured.width) + 16, math.ceil(measured.height) + 16
-                # Reject complexity before outlines; never use unbounded agg math.
-                if (not 0 < width <= MAX_DIMENSION or not 0 < height <= MAX_DIMENSION
-                        or width * height > MAX_PIXELS or used + width * height * 4 > MAX_IMAGE_BYTES
-                        or len(measured.glyphs) > 2000 or len(measured.rects) > 2000):
-                    failure = "math_resource_limit"
-                    raise ValueError
-                outline = TextPath((0, 0), source, size=font_size, prop=prop, usetex=False)
+            equation = parse_equation(expression)
+            outline = equation_outline(equation, vector, prop, dpi, MAX_IMAGE_BYTES - used)
             bounds = outline.get_extents()
             scale = dpi / 72
-            width, height = math.ceil(bounds.width * scale) + 4, math.ceil(bounds.height * scale) + 4
-            if (len(outline.vertices) > 200000 or not 0 < width <= MAX_DIMENSION
+            bottom, top = min(0, bounds.y0), max(0, bounds.y1)
+            descent = 2 - bottom * scale
+            width = math.ceil(bounds.width * scale) + 4
+            height = math.ceil((top - bottom) * scale) + 4
+            if (len(outline.vertices) > MAX_VERTICES or not 0 < width <= MAX_DIMENSION
                     or not 0 < height <= MAX_DIMENSION or width * height > MAX_PIXELS
                     or used + width * height * 4 > MAX_IMAGE_BYTES):
-                failure = "math_resource_limit"
-                raise ValueError
+                raise MathLimitError
             canvas = RendererAgg(width, height, dpi)
             graphics = canvas.new_gc()
             graphics.set_linewidth(0)
-            transform = Affine2D().scale(scale).translate(2 - bounds.x0 * scale, 2 - bounds.y0 * scale)
+            transform = Affine2D().scale(scale).translate(2 - bounds.x0 * scale, descent)
             canvas.draw_path(graphics, outline, transform, rgbFace=color)
             graphics.restore()
             rgba = np.asarray(canvas.buffer_rgba())
             stream = BytesIO()
             Image.fromarray(rgba).save(stream, format="PNG")
             used += width * height * 4
-            results.append((base64.b64encode(stream.getvalue()).decode("ascii"), width, height))
+            results.append((base64.b64encode(stream.getvalue()).decode("ascii"), width, height, descent))
             failure = None
-        except (ValueError, RuntimeError, OverflowError, RecursionError, MemoryError) as exc:
-            if isinstance(exc, (MemoryError, OverflowError, RecursionError)) or str(exc) == "matrix_resource_limit":
-                failure = "math_resource_limit"
+        except MathSyntaxError as exc:
+            failure = str(exc) or "math_unsupported_syntax"
+            results.append(None)
+        except (MathLimitError, OverflowError, RecursionError, MemoryError):
+            failure = "math_resource_limit"
+            results.append(None)
+        except (ValueError, RuntimeError):
             results.append(None)
         finally:
             if diagnostics is not None:
@@ -280,18 +215,19 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     env = dict(os.environ, MPLBACKEND="agg", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     try:
-        process = subprocess.Popen([sys.executable, "-m", __name__, "--math-child"],
+        process = subprocess.Popen([sys.executable, "-I", "-m", __name__, "--math-child"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             creationflags=flags, env=env)
     except OSError:
         return fallback("math_renderer_unavailable")
-    deadline, first = time.monotonic() + 15, True
+    deadline = time.monotonic() + WORKER_TIMEOUT
+    payload = dict(expressions=expressions, foreground=foreground, dpi=dpi, font_size=font_size)
+    request = json.dumps(payload).encode()
     failure = "math_timeout"
     try:
         while time.monotonic() < deadline and not (cancellation is not None and cancellation.cancelled):
             try:
-                payload = dict(expressions=expressions, foreground=foreground, dpi=dpi, font_size=font_size)
-                output, _ = process.communicate(json.dumps(payload).encode() if first else None, timeout=.05)
+                output, _ = process.communicate(request, timeout=.05)
                 if process.returncode != 0 or len(output) > MAX_IMAGE_BYTES * 2:
                     failure = "math_process_failed" if process.returncode else "math_resource_limit"
                     break
@@ -300,7 +236,10 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
                     diagnostics.extend(response["diagnostics"])
                 return response["products"]
             except subprocess.TimeoutExpired:
-                first = False
+                request = None
+            except (ValueError, KeyError):
+                failure = "math_process_failed"
+                break
         return fallback("math_cancelled" if cancellation is not None and cancellation.cancelled else failure)
     finally:
         if process.poll() is None:
@@ -322,7 +261,7 @@ def render_answer(text, cancellation=None, *, foreground="#303030", dpi=96, font
     math_diagnostics = []
     products = typeset(expressions, cancellation, foreground=foreground, dpi=dpi,
                        font_size=font_size, diagnostics=math_diagnostics)
-    images, diagnostics, counter = [], [], 0
+    images, descents, diagnostics, counter = [], [], [], 0
     def inline(source):
         nonlocal counter
         result, cursor = [], 0
@@ -333,8 +272,10 @@ def render_answer(text, cancellation=None, *, foreground="#303030", dpi=96, font
             key = "assistant-math:" + str(counter)
             counter += 1
             if product:
-                png, width, height = product
+                png, width, height, descent = product
                 images.append((key, png, width, height))
+                if not display:
+                    descents.append((key, descent / device_scale))
                 alternative = html.escape(notation, quote=True).replace("\n", " ").replace("|", "&#124;")
                 image = f'<img src="{key}" width="{width / device_scale:.0f}" height="{height / device_scale:.0f}" alt="{alternative}" style="vertical-align:middle;">'
                 result.append('<div align="center">' + image + '</div>' if display else image)
@@ -400,7 +341,7 @@ def render_answer(text, cancellation=None, *, foreground="#303030", dpi=96, font
                 output.append("<p>" + line + "</p>")
         if table:
             output.append("</table>")
-    return RenderedAnswer("".join(output), tuple(images), tuple(dict.fromkeys(diagnostics)))
+    return RenderedAnswer("".join(output), tuple(images), tuple(dict.fromkeys(diagnostics)), tuple(descents))
 
 
 def populate_answer_browser(browser, rendered):

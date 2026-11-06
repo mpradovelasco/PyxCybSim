@@ -64,4 +64,37 @@ Managed escalation ran the existing commands.
 | `tools/agent/run_monitored.py --label ux2_m_capability_probe --hard-timeout 90 -- python tools/agent/_ux2_m_probe.py` | 0 | `ux2_m_capability_probe_142814.log`. The probe source is retained beside the log |
 | `tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_assistant_scientific_rendering.py tests/gui/test_assistant_matrix_rendering.py --timeout 120 -- -p no:cacheprovider` | 0 | `pytest_sandbox_tests_gui_test_assistant_scientific_rendering.py_tests_gui_test_assistant_matrix_rendering.py_142814.log`, 16 passed |
 
+## M2 — Scientific layout
+
+M1 is `54f5bf13bc5d1328f808a3b8ffd1207170aa115f`. The worker validates
+scalar commands, control symbols and group depth, then measures MathText
+paths in typographic points. An expression can contain scalar parts and up
+to three adjacent or scalar-separated `bmatrix` / `pmatrix` grids. Each
+rectangular grid has 1–6 rows and 1–6 columns with nonempty scalar cells.
+Cells in a row share a baseline. Column centers and the vertical mathematical
+axis govern placement, with stroked brackets or curved parentheses.
+
+`aligned` is one standalone grid of 1–6 rows. Each row has exactly one
+top-level `&` and two nonempty scalar parts. The left column is right
+aligned and the right column starts at a shared position. A typical
+`&=` therefore aligns the equals signs. Source order and content of
+both columns are kept. `\boxed{...}` wraps the complete scalar, matrix
+expression or aligned grid in one thin rectangle with a fixed em inset.
+The worker passes the scalar leaves to MathText and draws the enclosing
+geometry with Agg paths. It returns PNGs and a baseline measurement.
+
+Limits are 2,000 source characters, eight brace levels and eight paired
+delimiter levels, 48 scalar leaves per composed expression, 2,000 glyphs
+and rules, and 200,000 path vertices. Dimensions are bounded to 2,048 pixels
+per axis and 1,048,576 pixels per image, with a tighter **256 KiB aggregate
+decoded RGBA** allowance per render window. The worker uses the existing
+512 MiB OS limit and a 15-second parent deadline. It starts with isolated
+Python imports and retains `usetex=False` and explicit cancellation. A
+MathText dummy glyph produces `math_unsupported_glyph` and original notation.
+
+The same two test paths as M1, with `--timeout 160 --maxfail 4`, exited 0.
+See `pytest_sandbox_tests_gui_test_assistant_scientific_rendering.py_tests_gui_test_assistant_matrix_rendering.py_143534.log`
+for real renderer outcomes, alignment/box raster assertions and the
+unchanged QSettings guard.
+
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

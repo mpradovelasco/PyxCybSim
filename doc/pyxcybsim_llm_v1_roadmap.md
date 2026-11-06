@@ -16881,3 +16881,31 @@ qualification and global L6-UX2 acceptance remain pending. The historical
 Qt offscreen issue remains open.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.38 UX2-M scientific rendering candidate (2026-11-06)
+
+**UX2-M — IMPLEMENTED / VALIDATED LOCALLY / INDEPENDENT REVIEW PENDING.**
+The candidate starts from verified published `d7766fbd9b7efbda5fbc4e756b6536d01c3c22e6`
+on `codex/l6-ux2-m-scientific-rendering`. The qualified source pin is
+`3748ece9b77fe021ad1e0439582d9d362cf35919`.
+
+The existing isolated MathText worker renders ordinary scientific notation and
+composes a bounded subset of matrices, vectors, aligned systems and outer boxes.
+The conversation uses native baseline placement, full-size horizontal access
+for wide equations, and original notation with separate details for fallbacks.
+Copy preserves original Markdown, equation notation and fenced code. The worker
+keeps its process, glyph, image, time and cancellation limits. Math remains a
+presentation layer over the saved turn.
+
+The [validation report and independent review handoff](validation/assistant_ux2_m_scientific_rendering.md)
+records the corpus, grammar and limits, source chain, native Windows screenshots
+at measured DPR 1.0 and 1.5, focused test receipts and author smoke.
+UX2-E and UX2-SF retain published technical acceptance. The historical mixed
+Qt offscreen incident remains unresolved. Global L6-UX2 acceptance, UX3 provider
+and tooling qualification and L7 installed-product qualification remain separate.
+The post-L7 agentic program and the book retain their separate tracks.
+
+The next step is independent review of this local candidate, followed by separate
+author smoke and acceptance. Publication requires separate authorization.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

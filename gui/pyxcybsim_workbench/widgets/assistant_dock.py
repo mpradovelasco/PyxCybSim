@@ -5,9 +5,9 @@ from contextlib import suppress
 
 
 def create_assistant_dock(window):
-    from PySide6.QtCore import QByteArray, Qt
-    from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QDockWidget
+    from PySide6.QtCore import QByteArray, QEvent, Qt, QTimer
+    from PySide6.QtGui import QAction, QGuiApplication
+    from PySide6.QtWidgets import QDockWidget, QStyle, QWidgetItem
 
     class AssistantDock(QDockWidget):
         def __init__(self):
@@ -20,8 +20,76 @@ def create_assistant_dock(window):
             self.restoring = False
             self._floating = False
             self._configuring_window = False
+            self._dock_width_floor = 0
+            self._before_native_drag = None
+            if QGuiApplication.platformName() == "windows":
+                self._layout_update = QTimer(self)
+                self._layout_update.setSingleShot(True)
+                self._layout_update.timeout.connect(self.update_dock_width_floor)
+                self._drag_finished = QTimer(self)
+                self._drag_finished.setSingleShot(True)
+                self._drag_finished.timeout.connect(self.clear_native_drag)
+                for widget in (window, window.centralWidget(), self):
+                    widget.installEventFilter(self)
             self.topLevelChanged.connect(self.configure_floating_window)
             self.topLevelChanged.connect(self.restore_presentation_size)
+
+        def eventFilter(self, watched, event):  # noqa: N802
+            kind = event.type()
+            if kind in (QEvent.Type.LayoutRequest, QEvent.Type.Show, QEvent.Type.Hide,
+                        QEvent.Type.StyleChange, QEvent.Type.ScreenChangeInternal):
+                self._layout_update.start(0)
+            if watched is self and self.isFloating():
+                if kind == QEvent.Type.NonClientAreaMouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                    self._drag_finished.stop()
+                    self._before_native_drag = self.saveGeometry()
+                elif kind == QEvent.Type.NonClientAreaMouseButtonRelease and self._before_native_drag is not None:
+                    # Qt's plug animation still moves and resizes the floating
+                    # HWND after release. Expire a snapshot for an unaccepted
+                    # drop after that interval, keeping ordinary moves saved.
+                    animation = self.style().styleHint(QStyle.StyleHint.SH_Widget_Animation_Duration, None, self)
+                    self._drag_finished.start(animation + 100)
+            return super().eventFilter(watched, event)
+
+        def update_dock_width_floor(self):
+            # Qt rejects a hover gap if the central shell and dock cannot fit.
+            # Measure them separately so the temporary hover gap is never
+            # counted twice. The floating Tools window takes no dock space.
+            width = 0
+            if self.isFloating() and self.isVisible() and window.isVisible():
+                central = QWidgetItem(window.centralWidget()).minimumSize().width()
+                dock = max(self.minimumWidth(), self.minimumSizeHint().width())
+                separator = window.style().pixelMetric(QStyle.PixelMetric.PM_DockWidgetSeparatorExtent, None, window)
+                available = window.screen().availableGeometry()
+                frame = window.frameGeometry().width() - window.width()
+                if central + dock + separator + frame <= available.width():
+                    width = central + dock + separator
+            if width == self._dock_width_floor:
+                return
+            self._dock_width_floor = width
+            previous_width = window.width()
+            if not width:
+                # setMinimumWidth(0) leaves Qt's explicit-width bit set.
+                window.setMinimumSize(0, 0)
+                window.layout().invalidate()
+                return
+            window.setMinimumWidth(width)
+            if window.width() > previous_width and window.windowState() == Qt.WindowState.WindowNoState:
+                overflow = window.frameGeometry().right() - available.right()
+                if overflow > 0:
+                    window.move(window.x() - overflow, window.y())
+
+        def remember_floating_geometry(self):
+            if not self.restoring and self._floating and self.isFloating() and self.isVisible():
+                self.floating_geometry = self.saveGeometry()
+
+        def clear_native_drag(self):
+            self._before_native_drag = None
+
+        def toggle_presentation(self):
+            self.clear_native_drag()
+            self.remember_floating_geometry()
+            self.setFloating(not self.isFloating())
 
         def configure_floating_window(self):
             """Keep Qt ownership for docking, but no native owner/z-order tie."""
@@ -60,6 +128,9 @@ def create_assistant_dock(window):
 
         def restore_presentation_size(self, floating):
             self._floating = floating
+            if not floating and self._before_native_drag is not None:
+                self.floating_geometry = self._before_native_drag
+                self.clear_native_drag()
             if self.restoring:
                 return
             self.restoring = True
@@ -106,15 +177,14 @@ def create_assistant_dock(window):
 
         def moveEvent(self, event):  # noqa: N802
             super().moveEvent(event)
-            if not self.restoring and self._floating and self.isFloating() and self.isVisible():
-                self.floating_geometry = self.saveGeometry()
+            self.remember_floating_geometry()
 
     dock = AssistantDock()
     dock.hide()
     window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
     presentation = QAction("Dock / Undock Assistant", dock)
     presentation.setObjectName("action_float_assistant")
-    presentation.triggered.connect(lambda: dock.setFloating(not dock.isFloating()))
+    presentation.triggered.connect(dock.toggle_presentation)
     dock.addAction(presentation)
     dock.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
     return dock

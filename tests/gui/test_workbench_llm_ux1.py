@@ -6,6 +6,7 @@ import threading
 import pytest
 from test_workbench_llm_execution import FakeProvider, preview, setup, until, widget
 from test_workbench_llm_workflows import qt  # noqa: F401 - shared isolated Qt fixture
+from test_workbench_sources_ux1 import qt as native_qt  # noqa: F401 - native-capable fixture
 
 from core.llm.providers.base import LLMResponse
 
@@ -588,6 +589,53 @@ def test_floating_window_ownership_and_shortcuts(qt, tmp_path, monkeypatch):  # 
         window.close()
         qt.processEvents()
         assert not dock.isVisible()  # No surviving independent window on Workbench close.
+    finally:
+        window.close()
+
+
+def test_windows_floating_assistant_reserves_only_the_current_dock_width(
+    native_qt, tmp_path, monkeypatch,  # noqa: F811
+):
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QToolButton
+
+    if native_qt.platformName() != "windows":
+        pytest.skip("The Workbench width reservation is for native Windows docking")
+    window, _, calls = workbench(tmp_path, monkeypatch)
+    window.show()
+    window._toggle_assistant(True)
+    dock = window._assistant_dock
+    panel = dock.widget()
+    presentation = dock.findChild(QAction, "action_float_assistant")
+    monitor = window.findChild(QToolButton, "quick_toggle_monitor")
+    panel.execution.question.setPlainText("Keep the draft through docking")
+    native_qt.processEvents()
+    docked_min = window.minimumSizeHint().width()
+    available = window.screen().availableGeometry().width() - (window.frameGeometry().width() - window.width())
+    try:
+        if available < docked_min:
+            pytest.skip("The display cannot fit the full Workbench and dock")
+        assert monitor.isChecked()
+        presentation.trigger()
+        until(native_qt, lambda: window.minimumWidth() >= docked_min)
+        window.resize(docked_min - 150, window.height())
+        assert dock.isFloating() and window.width() >= docked_min
+
+        floating_size = dock.size()
+        monitor.click()
+        until(native_qt, lambda: window.minimumWidth() < docked_min)
+        smaller_min = window.minimumWidth()
+        assert dock.size() == floating_size
+        window._toggle_assistant(False)
+        until(native_qt, lambda: 0 < window.minimumWidth() < smaller_min)
+        window.resize(smaller_min - 100, window.height())
+        assert window.width() < smaller_min
+        window._toggle_assistant(True)
+        until(native_qt, lambda: window.width() >= smaller_min)
+        presentation.trigger()
+        assert not dock.isFloating() and dock.widget() is panel
+        assert panel.execution.question.toPlainText() == "Keep the draft through docking"
+        assert not calls and panel.execution._job is None
     finally:
         window.close()
 

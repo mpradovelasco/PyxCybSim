@@ -14,6 +14,7 @@ from threading import Timer
 
 import pytest
 
+from gui.pyxcybsim_workbench.widgets import assistant_math
 from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
 from gui.pyxcybsim_workbench.widgets.assistant_math import Grid, parse_equation
 from gui.pyxcybsim_workbench.widgets.assistant_rendering import (
@@ -195,6 +196,41 @@ def test_composite_resource_bounds_are_shared():
                            "math_resource_limit", "math_unsupported_syntax"]
 
 
+def test_grid_requires_ink_in_every_cell():
+    blanks = (
+        r"\[\begin{bmatrix}{}&x\end{bmatrix}\]",
+        r"\[\begin{aligned}\quad&=x\end{aligned}\]",
+        r"\[\boxed{\begin{pmatrix}x\\\text{ }\end{pmatrix}}\]",
+    )
+    # A fixed space next to ink, or between bounded matrices, remains valid.
+    spaced = r"\[\begin{bmatrix}x&\quad y\end{bmatrix}\quad\begin{pmatrix}a\\b\end{pmatrix}\]"
+    result = render_answer("\n\n".join([*blanks, spaced]))
+    assert len(result.images) == 1 and result.images[0][0] == "assistant-math:3"
+    assert result.diagnostics == ("math_unsupported_syntax",)
+    assert all(source in html.unescape(result.markup) for source in blanks)
+
+
+@pytest.mark.parametrize(("expression", "count"), [
+    (r"\boxed{x}", 5),
+    (r"\begin{bmatrix}x\end{bmatrix}", 7),
+    (r"\begin{pmatrix}x\end{pmatrix}", 3),
+    (r"\begin{aligned}x&y\end{aligned}", 2),
+    (r"\boxed{\begin{bmatrix}x&\frac{y}{z}\end{bmatrix}\begin{pmatrix}u\end{pmatrix}}", 17),
+])
+def test_drawn_rules_share_mathtext_glyph_limit(monkeypatch, expression, count):
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.mathtext import MathTextParser
+
+    equation = parse_equation(expression)
+    parser = MathTextParser("path")
+    font = FontProperties(size=12, math_fontfamily="dejavusans")
+    monkeypatch.setattr(assistant_math, "MAX_GLYPHS", count)
+    assert len(assistant_math.equation_outline(equation, parser, font, 96, MAX_IMAGE_BYTES).vertices)
+    monkeypatch.setattr(assistant_math, "MAX_GLYPHS", count - 1)
+    with pytest.raises(assistant_math.MathLimitError):
+        assistant_math.equation_outline(equation, parser, font, 96, MAX_IMAGE_BYTES)
+
+
 @pytest.mark.parametrize(("source", "expected"), [
     (r"$x$ $y$ \(z\)\(w\)", [("$x$", False), ("$y$", False), (r"\(z\)", False), (r"\(w\)", False)]),
     (r"$$x$$ then \[y\]", [("$$x$$", True), (r"\[y\]", True)]),
@@ -209,6 +245,39 @@ def test_composite_resource_bounds_are_shared():
 ])
 def test_exact_math_delimiter_spans(source, expected):
     assert [(source[start:end], display) for start, end, _, display in _math_spans(source)] == expected
+
+
+@pytest.mark.parametrize(("prefix", "delimiter", "body"), [
+    ("Path ", "`", "price=$CL$ C:\\work\\"),
+    ("Path ", "``", "literal ` and $CL$ C:\\work\\"),
+    ("Path \\\\", "`", "price=$CL$ C:\\work\\"),
+    ("Path \\`", "`", "price=$CL$ C:\\work\\"),
+    ("Path ", "``", "price=$CL$\r\nC:\\work\\"),
+])
+def test_code_uses_raw_closer_and_preserves_exact_body(prefix, delimiter, body):
+    from gui.pyxcybsim_workbench.widgets.assistant_transcript import response_text
+
+    neighbor = " and $V_c$"
+    source = prefix + delimiter + body + delimiter + neighbor
+    answer = render_answer(source)
+    assert len(answer.images) == 1 and not answer.diagnostics
+    assert 'alt="$V_c$"' in answer.markup
+    assert "<code>" + " ".join(body.splitlines()) + "</code>" in html.unescape(answer.markup)
+    assert response_text(source) == prefix + body + neighbor
+
+    # A reader page cut through the code span still sees its original owner.
+    start = source.index("$CL$")
+    clipped = render_answer("$CL$", source=source, offset=start)
+    assert not clipped.images and "$CL$" in clipped.markup
+
+
+def test_escaped_code_opening_does_not_mask_following_math():
+    from gui.pyxcybsim_workbench.widgets.assistant_transcript import response_text
+
+    source = r"\` note $C_p$"
+    answer = render_answer(source)
+    assert len(answer.images) == 1 and 'alt="$C_p$"' in answer.markup
+    assert response_text(source) == source
 
 
 def test_mixed_conversation_preserves_code_tables_and_inert_markup():

@@ -164,6 +164,8 @@ def _grid_outline(grid, scalar_outline, size):
     from matplotlib.transforms import Affine2D
 
     rows = [[scalar_outline(cell) for cell in row] for row in grid.rows]
+    if any(not len(cell.path.vertices) for row in rows for cell in row):
+        raise MathSyntaxError
     widths = [max(cell.width for cell in column) for column in zip(*rows, strict=True)]
     aligned = grid.environment == "aligned"
     edge = 0 if aligned else size * .42
@@ -220,7 +222,12 @@ def equation_outline(equation, parser, font, dpi, available_bytes):
     from matplotlib.textpath import TextPath
     from matplotlib.transforms import Affine2D
 
-    glyphs = vertices = 0
+    # Reserve the drawn frame and delimiter rules before allocating paths.
+    rules = {"aligned": 0, "bmatrix": 6, "pmatrix": 2}
+    glyphs = (4 if equation.boxed else 0) + sum(
+        rules[part.environment] for part in equation.parts if isinstance(part, Grid)
+    )
+    vertices = 0
     size, scale = font.get_size_in_points(), dpi / 72
 
     def scalar_outline(expression):
@@ -235,13 +242,19 @@ def equation_outline(equation, parser, font, dpi, available_bytes):
         # substitution would silently change the expression a reader sees.
         if any(glyph[2] == 0xA4 for glyph in measured.glyphs):
             raise MathSyntaxError("math_unsupported_glyph")
-        if not (measured.glyphs or measured.rects):
+        # MathText can report a space as a glyph with advance and no ink.
+        # Skip TextPath construction when the measured run has no ink height.
+        if not (measured.glyphs or measured.rects) or measured.height <= 0:
             return _Ink(Path.make_compound_path(), measured.width, 0, 0)
         path = TextPath((0, 0), source, size=size, prop=font, usetex=False)
         vertices += len(path.vertices)
         if vertices > MAX_VERTICES:
             raise MathLimitError
+        if not len(path.vertices):
+            return _Ink(path, measured.width, 0, 0)
         bounds = path.get_extents()
+        if bounds.width <= 0 or bounds.height <= 0:
+            return _Ink(Path.make_compound_path(), measured.width, 0, 0)
         left = min(0, bounds.x0)
         return _Ink(path.transformed(Affine2D().translate(-left, 0)),
                     max(measured.width, bounds.x1) - left, max(0, bounds.y1), max(0, -bounds.y0))

@@ -93,17 +93,24 @@ def _markdown_blocks(text):
 
 
 def _inline_code_spans(text):
-    """Pair equal backtick runs with no repeated suffix searches."""
-    runs = [run for run in re.finditer(r"\\[^\r\n]|`+", text) if run[0].startswith("`")]
+    """Pair unescaped openers with equal raw closing runs in linear time."""
+    runs = list(re.finditer(r"`+", text))
     following, last = {}, {}
     for run in reversed(runs):
-        following[run.start()] = last.get(run[0])
-        last[run[0]] = run
+        start, stop = run.span()
+        escape = start
+        # These adjacent backslash runs are disjoint. Escape parity affects
+        # the opener only. In code, a backslash before the closer is literal.
+        while escape and text[escape - 1] == "\\":
+            escape -= 1
+        opening = start + (start - escape) % 2
+        following[start] = opening, last.get(stop - opening)
+        last[stop - start] = run
     cursor = 0
     for run in runs:
-        end = following[run.start()]
-        if run.start() >= cursor and end is not None:
-            yield run.start(), end.end(), text[run.end():end.start()]
+        opening, end = following[run.start()]
+        if opening >= cursor and end is not None:
+            yield opening, end.end(), text[run.end():end.start()]
             cursor = end.end()
 
 

@@ -50,6 +50,20 @@ LONG_EQUATION = (
     r"\frac{\left(C_p(t_i)+C_p(t_{i-1})\right)(t_i-t_{i-1})}{2}"
     r",\qquad C_p(t_i)=\frac{A_c(t_i)}{V_c}"
 )
+CHARACTERISTIC = r"\text{det}(A-\lambda I)=0"
+EIGENVALUES = r"""\lambda_{1,2} =
+\frac{-\text{trace}(A)\pm
+\sqrt{\text{trace}(A)^2-4\cdot\text{det}(A)}}{2}"""
+TRACE = r"\text{trace}(A)=-(k_{10}+2k_{12})"
+DETERMINANT = "\\text{det}(A)\r\n\t" r"=(k_{10}+k_{12})k_{21}-k_{12}k_{21}"
+VECTOR_SUM = r"""\begin{bmatrix}
+C_{1}(t)\\
+C_{2}(t)\\
+\vdots\\
+C_{10}(t)
+\end{bmatrix}
+=
+\sum_{n=1}^{10}\vec{v}_n e^{\lambda_n t}"""
 
 ORDINARY = [
     ("concentration", CONCENTRATION),
@@ -118,6 +132,42 @@ MIXED = (
 def test_baseline_scientific_scalars_render(expression):
     answer = render_answer(r"\[" + expression + r"\]")
     assert len(answer.images) == 1 and not answer.diagnostics
+
+
+@pytest.mark.parametrize("expression", [
+    CHARACTERISTIC, EIGENVALUES, TRACE, DETERMINANT,
+    pytest.param(VECTOR_SUM, marks=pytest.mark.xfail(strict=True, reason=r"Baseline blocks \vdots")),
+], ids=["characteristic", "eigenvalues", "trace", "determinant", "vector-sum"])
+def test_author_smoke_canonical_notation(expression):
+    original = "\\[\r\n" + expression + "\r\n\\]"
+    assert list(_math_spans(original)) == [(0, len(original), "\r\n" + expression + "\r\n", True)]
+    answer = render_answer(original)
+    assert len(answer.images) == 1 and not answer.diagnostics
+
+
+@pytest.mark.parametrize(("literal", "canonical"), [
+    (r"\lambda\_{1,2}", r"\lambda_{1,2}"),
+    (r"\text{trace}(A)=-(k\_{10}+2k\_{12})", TRACE),
+    (r"\text{det}(A)=(k\_{10}+k\_{12})k\_{21}-k\_{12}k\_{21}", DETERMINANT),
+])
+def test_author_smoke_escaped_underscore_stays_literal(literal, canonical):
+    assert parse_equation(literal).parts == (literal,)
+    escaped, indexed = typeset([literal, canonical])
+    assert escaped and indexed and escaped[0] != indexed[0]
+
+
+@pytest.mark.parametrize("expression", [
+    r"\text{trace}(A)&#x20;=-(k_{10}+2k_{12})",
+    r"\text{det}(A)&#x20;=(k\_{10}+k\_{12})k\_{21}-k\_{12}k\_{21}",
+    VECTOR_SUM.replace("\n=\n", "\n\\=\n"),
+    VECTOR_SUM.replace("\\\\\n", "\\\\\\\n", 1),
+    r"\\lambda_{1,2}",
+])
+def test_author_smoke_escaped_or_entity_math_falls_back_exactly(expression):
+    original = "\\[\r\n" + expression + "\r\n\\]"
+    answer = render_answer(original)
+    assert not answer.images and answer.diagnostics
+    assert answer.markup == "<pre>" + html.escape(original) + "</pre>"
 
 
 @pytest.mark.parametrize("_label,expression", ORDINARY + COMPOSITE,

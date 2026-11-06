@@ -29,7 +29,7 @@ _COMMANDS = frozenset({
     "times", "cdot", "pm", "mp", "div", "leq", "geq", "ne", "neq", "approx", "sim",
     "simeq", "equiv", "propto", "in", "notin", "infty", "to",
     "sum", "prod", "int", "oint", "lim", "min", "max", "sin", "cos", "tan", "log",
-    "ln", "exp", "partial", "nabla", "dot", "ddot", "hat", "bar", "vec", "overline",
+    "ln", "exp", "partial", "nabla", "dot", "ddot", "hat", "bar", "vec", "overline", "vdots",
     "left", "right", "langle", "rangle", "vert", "Vert",
     "mathrm", "mathbf", "mathit", "mathsf", "mathtt", "mathcal", "mathbb", "boldsymbol",
     "text", "operatorname", "thinspace", "enspace", "quad", "qquad", "degree",

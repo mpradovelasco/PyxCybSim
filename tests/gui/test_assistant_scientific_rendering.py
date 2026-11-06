@@ -135,14 +135,23 @@ def test_baseline_scientific_scalars_render(expression):
 
 
 @pytest.mark.parametrize("expression", [
-    CHARACTERISTIC, EIGENVALUES, TRACE, DETERMINANT,
-    pytest.param(VECTOR_SUM, marks=pytest.mark.xfail(strict=True, reason=r"Baseline blocks \vdots")),
+    CHARACTERISTIC, EIGENVALUES, TRACE, DETERMINANT, VECTOR_SUM,
 ], ids=["characteristic", "eigenvalues", "trace", "determinant", "vector-sum"])
 def test_author_smoke_canonical_notation(expression):
     original = "\\[\r\n" + expression + "\r\n\\]"
     assert list(_math_spans(original)) == [(0, len(original), "\r\n" + expression + "\r\n", True)]
     answer = render_answer(original)
     assert len(answer.images) == 1 and not answer.diagnostics
+
+
+def test_author_smoke_preserves_source_order_indices_and_signs():
+    assert parse_equation(VECTOR_SUM).parts == (
+        Grid("bmatrix", ((r"C_{1}(t)",), (r"C_{2}(t)",), (r"\vdots",), (r"C_{10}(t)",))),
+        r"= \sum_{n=1}^{10}\vec{v}_n e^{\lambda_n t}",
+    )
+    assert parse_equation(EIGENVALUES).parts == (
+        r"\lambda_{1,2} = \frac{-\text{trace}(A)\pm \sqrt{\text{trace}(A)^2-4\cdot\text{det}(A)}}{2}",
+    )
 
 
 @pytest.mark.parametrize(("literal", "canonical"), [

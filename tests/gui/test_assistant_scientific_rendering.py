@@ -452,8 +452,45 @@ def test_aggregate_images_are_bounded():
     diagnostics = []
     images = typeset([LONG_EQUATION] * 12, dpi=144, diagnostics=diagnostics)
     assert images[0] and images[-1] is None
-    assert sum(width * height * 4 for _, width, height, _ in filter(None, images)) <= MAX_IMAGE_BYTES
-    assert "math_resource_limit" in diagnostics
+    assert sum(width * height * 4 for _, width, height, _ in filter(None, images)) <= renderer.MAX_BATCH_IMAGE_BYTES
+    accepted = sum(product is not None for product in images)
+    assert diagnostics == [None] * accepted + ["math_batch_deferred"] * (len(images) - accepted)
+    standalone = typeset([LONG_EQUATION], dpi=144)
+    assert standalone[0] == images[0]
+
+
+def test_individual_raster_and_parse_errors_leave_following_math_eligible():
+    # All cells have individually admissible dimensions. The combined raster
+    # of this six-row matrix exceeds the separate per-formula byte bound.
+    cell = r"\frac{A_{long,index}}{V_{long,index}}"
+    matrix = r"\begin{bmatrix}" + r"\\".join(["&".join([cell] * 6)] * 6) + r"\end{bmatrix}"
+    expressions = [r"\frac{a}", matrix, r"C_p(t)"]
+    result = render_answer(" ".join(f"${expression}$" for expression in expressions), dpi=144, font_size=18)
+    assert result.diagnostics == ("math_parse_failure", "math_resource_limit")
+    assert all(expression in html.unescape(result.markup) for expression in expressions)
+    assert len(result.images) == 1 and result.images[0][0] == "assistant-math:2"
+
+
+def test_repeated_small_formulas_advance_past_one_worker_count():
+    source = " ".join(["$x$"] * (renderer.MAX_EXPRESSIONS + 6))
+    result = render_answer(source)
+    assert not result.diagnostics and result.reading_range == (0, len(source))
+    assert result.image_spans == tuple((a, b) for a, b, _, _ in _math_spans(source))
+    assert len({key for key, *_ in result.images}) == len(result.image_spans)
+    assert len({png for _, png, *_ in result.images}) == 1
+
+
+def test_window_count_limit_leaves_a_renderable_source_boundary():
+    count = renderer._MAX_WINDOW_IMAGES
+    source = " ".join(["$x$"] * (count + 1))
+    result = render_answer(source, font_size=10)
+    spans = tuple((a, b) for a, b, _, _ in _math_spans(source))
+    assert result.diagnostics == (renderer.DISPLAY_DEFERRED,) and result.math_fallback is None
+    assert result.image_spans == spans[:count]
+    start = result.reading_range[1]
+    assert start == spans[-1][0]
+    tail = render_answer(source[start:], source=source, offset=start, font_size=10)
+    assert not tail.diagnostics and tail.image_spans == (spans[-1],)
 
 
 def _start_scripted_worker(tmp_path, monkeypatch, source, *, on_start=None):
@@ -522,14 +559,40 @@ def test_worker_reply_aggregate_checked_before_projection(tmp_path, monkeypatch)
     _start_scripted_worker(tmp_path, monkeypatch, f"import sys\nsys.stdin.buffer.read()\nprint({reply!r})\n")
     result = render_answer("$x$ and $y$")
     assert len(result.images) == 1 and "$y$" in result.markup
-    assert result.diagnostics == ("math_resource_limit",)
+    assert result.diagnostics == ("math_transport_limit",)
+
+
+def test_worker_cannot_defer_without_progress(tmp_path, monkeypatch):
+    reply = json.dumps({"products": [None, None], "diagnostics": ["math_batch_deferred"] * 2})
+    children = _start_scripted_worker(tmp_path, monkeypatch, f"import sys\nsys.stdin.buffer.read()\nprint({reply!r})\n")
+    result = render_answer("$x$ and $y$")
+    assert len(children) == 1 and children[0].poll() == 0
+    assert result.diagnostics == ("math_process_failed",)
+    assert not result.images and all(value in result.markup for value in ("$x$", "$y$"))
+
+
+@pytest.mark.parametrize("timeout", [False, True], ids=["bad-reply", "deadline"])
+def test_failed_later_batch_preserves_admitted_images(tmp_path, monkeypatch, timeout):
+    product = [base64.b64encode(_rgba_png(16, 16)).decode("ascii"), 16, 16, 4]
+    reply = json.dumps({"products": [product, None], "diagnostics": [None, "math_batch_deferred"]})
+    failure = "time.sleep(8)" if timeout else "print('{')"
+    children = _start_scripted_worker(tmp_path, monkeypatch,
+        f"import sys, json, time\nreq = json.load(sys.stdin)\n"
+        f"if len(req['expressions']) == 2: print({reply!r})\nelse: {failure}\n")
+    monkeypatch.setattr(renderer, "WORKER_TIMEOUT", 2)
+    result = render_answer("$x$ and $y$")
+    assert len(children) == 2 and children[0].poll() == 0
+    assert children[1].poll() is not None and (children[1].poll() != 0) == timeout
+    assert len(result.images) == 1 and result.image_spans == ((0, 3),)
+    assert result.diagnostics == (("math_timeout" if timeout else "math_process_failed"),)
+    assert "$y$" in result.markup
 
 
 @pytest.mark.parametrize(("program", "diagnostic"), [
     ("print('{')", "math_process_failed"),
     ("raise SystemExit(7)", "math_process_failed"),
     (f"sys.stdout.buffer.write(b'x' * ({MAX_IMAGE_BYTES * 2} + 1))\n"
-     "sys.stdout.buffer.flush()\ntime.sleep(10)", "math_resource_limit"),
+     "sys.stdout.buffer.flush()\ntime.sleep(10)", "math_transport_limit"),
 ], ids=["malformed", "crash", "oversized-live"])
 def test_worker_reply_failure_reaps_child(tmp_path, monkeypatch, program, diagnostic):
     children = _start_scripted_worker(tmp_path, monkeypatch,

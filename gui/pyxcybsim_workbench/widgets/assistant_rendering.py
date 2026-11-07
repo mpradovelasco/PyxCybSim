@@ -35,9 +35,16 @@ from .assistant_math import (
 
 MAX_TEXT = 200000
 MAX_EXPRESSIONS = 64
+MAX_BATCH_IMAGE_BYTES = 256 * 1024
+MAX_WINDOW_IMAGE_BYTES = 768 * 1024
 PROCESS_BYTES = 512 * 1024 * 1024
 WORKER_TIMEOUT = 15
-_WORKER_REPLY_BYTES = MAX_IMAGE_BYTES * 2
+_MAX_WINDOW_BATCHES = 4
+_MAX_WINDOW_IMAGES = _MAX_WINDOW_BATCHES * MAX_EXPRESSIONS
+_WORKER_REPLY_BYTES = MAX_BATCH_IMAGE_BYTES * 2
+_BATCH_DEFERRED = "math_batch_deferred"
+DISPLAY_DEFERRED = "math_display_deferred"
+_LOCAL_IMAGE = re.compile(r'<img src="(assistant-math:[0-9]{1,3})" width="[0-9.]+" height="[0-9.]+" alt="([^"]*)">')
 _CHILD_DIAGNOSTICS = {
     "math_html_entity", "math_invalid_delimiter", "math_invalid_environment", "math_invalid_grid",
     "math_parse_failure", "math_resource_limit", "math_unsupported_glyph", "math_unsupported_syntax",
@@ -133,7 +140,7 @@ def _inline_parts(text):
     yield from math_and_prose(cursor, len(text))
 
 
-def _window_parts(source, start, end):
+def _window_parts(source, start, end, *, direction):
     """Project a bounded reader window with its original lexical context."""
     for kind, lo, hi in _markdown_blocks(source):
         if lo >= end:
@@ -141,7 +148,7 @@ def _window_parts(source, start, end):
         if hi <= start:
             continue
         if kind != "prose":
-            yield "pre", source[max(lo, start):min(hi, end)], None
+            yield "pre", max(lo, start), min(hi, end), None
             continue
         for part, a, b, value in _inline_parts(source[lo:hi]):
             a, b = lo + a, lo + b
@@ -151,8 +158,15 @@ def _window_parts(source, start, end):
                 continue
             clipped = a < start or b > end
             if clipped and part != "prose":
-                part = "pre" if part == "display" else "literal"
-            yield part, source[max(a, start):min(b, end)], value
+                # At the advancing edge, leave a whole eligible span for the
+                # next page. A direct seek into a span can still show it literally.
+                advancing_edge = (direction > 0 and start < a < end < b
+                                  or direction < 0 and a < start < b < end)
+                if advancing_edge and part in ("math", "display") and len(value) <= MAX_EXPRESSION:
+                    part = "boundary"
+                else:
+                    part = "pre" if part == "display" else "literal"
+            yield part, max(a, start), min(b, end), value
 
 
 @dataclass(frozen=True)
@@ -162,6 +176,8 @@ class RenderedAnswer:
     diagnostics: tuple[str, ...] = ()
     descents: tuple[tuple[str, float], ...] = ()
     math_fallback: tuple[str, str] | None = None  # Reason and excerpt of the first failed formula.
+    reading_range: tuple[int, int] | None = None
+    image_spans: tuple[tuple[int, int], ...] = ()
 
 
 def safe_url(value):
@@ -219,47 +235,59 @@ def _limit_process():
     return None
 
 
-def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagnostics=None):
-    lease = _limit_process()
+def _raster_png(outline, width, height, dpi, color, x0, descent):
     from io import BytesIO
 
     import numpy as np
     from matplotlib.backends.backend_agg import RendererAgg
+    from matplotlib.transforms import Affine2D
+    from PIL import Image
+
+    canvas = RendererAgg(width, height, dpi)
+    graphics = canvas.new_gc()
+    graphics.set_linewidth(0)
+    transform = Affine2D().scale(dpi / 72).translate(2 - x0 * dpi / 72, descent)
+    canvas.draw_path(graphics, outline, transform, rgbFace=color)
+    graphics.restore()
+    rgba = np.asarray(canvas.buffer_rgba())
+    stream = BytesIO()
+    Image.fromarray(rgba).save(stream, format="PNG")
+    return stream.getvalue()
+
+
+def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagnostics=None):
+    lease = _limit_process()
     from matplotlib.font_manager import FontProperties
     from matplotlib.mathtext import MathTextParser
     from matplotlib.textpath import text_to_path
-    from matplotlib.transforms import Affine2D
-    from PIL import Image
     vector = MathTextParser("path")
     prop = FontProperties(size=font_size, math_fontfamily="dejavusans")
     color = tuple(int(foreground[i:i + 2], 16) / 255 for i in (1, 3, 5)) + (1,)
     results, used = [], 0
-    for expression in expressions[:MAX_EXPRESSIONS]:
+    expressions = expressions[:MAX_EXPRESSIONS]
+    for expression in expressions:
         failure = "math_parse_failure"
         try:
             equation = parse_equation(expression)
-            outline = equation_outline(equation, vector, prop, dpi, MAX_IMAGE_BYTES - used)
+            outline = equation_outline(equation, vector, prop, dpi, MAX_IMAGE_BYTES)
             bounds = outline.get_extents()
             scale = dpi / 72
             bottom, top = min(0, bounds.y0), max(0, bounds.y1)
             descent = 2 - bottom * scale
             width = math.ceil(bounds.width * scale) + 4
             height = math.ceil((top - bottom) * scale) + 4
+            raster_bytes = width * height * 4
             if (len(outline.vertices) > MAX_VERTICES or not 0 < width <= MAX_DIMENSION
                     or not 0 < height <= MAX_DIMENSION or width * height > MAX_PIXELS
-                    or used + width * height * 4 > MAX_IMAGE_BYTES):
+                    or raster_bytes > MAX_IMAGE_BYTES):
                 raise MathLimitError
-            canvas = RendererAgg(width, height, dpi)
-            graphics = canvas.new_gc()
-            graphics.set_linewidth(0)
-            transform = Affine2D().scale(scale).translate(2 - bounds.x0 * scale, descent)
-            canvas.draw_path(graphics, outline, transform, rgbFace=color)
-            graphics.restore()
-            rgba = np.asarray(canvas.buffer_rgba())
-            stream = BytesIO()
-            Image.fromarray(rgba).save(stream, format="PNG")
-            used += width * height * 4
-            results.append((base64.b64encode(stream.getvalue()).decode("ascii"), width, height, descent))
+            if used + raster_bytes > MAX_BATCH_IMAGE_BYTES:
+                failure = _BATCH_DEFERRED
+                results.append(None)
+                break
+            png = _raster_png(outline, width, height, dpi, color, bounds.x0, descent)
+            results.append((base64.b64encode(png).decode("ascii"), width, height, descent))
+            used += raster_bytes
             failure = None
         except MathSyntaxError as exc:
             failure = str(exc) or "math_unsupported_syntax"
@@ -275,6 +303,10 @@ def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagn
             # Includes raster arrays and parser products; process exit reclaims fonts.
             vector._parse_cached.cache_clear()
             text_to_path.mathtext_parser._parse_cached.cache_clear()
+    remaining = len(expressions) - len(results)
+    results.extend([None] * remaining)
+    if diagnostics is not None:
+        diagnostics.extend([_BATCH_DEFERRED] * remaining)
     del lease
     return results
 
@@ -284,7 +316,8 @@ def _checked_worker_png(encoded, width, height, available_bytes):
     if type(width) is not int or type(height) is not int:
         raise ValueError("invalid image dimensions")
     if (not 0 < width <= MAX_DIMENSION or not 0 < height <= MAX_DIMENSION
-            or width * height > MAX_PIXELS or width * height * 4 > available_bytes):
+            or width * height > MAX_PIXELS
+            or width * height * 4 > min(available_bytes, MAX_IMAGE_BYTES)):
         raise MathLimitError
     if not isinstance(encoded, str) or len(encoded) > _WORKER_REPLY_BYTES:
         raise ValueError("invalid image encoding")
@@ -332,7 +365,15 @@ def _validate_worker_reply(output, count):
             or len(products) != count or len(reasons) != count):
         raise ValueError("invalid worker reply shape")
     used = 0
+    deferred = False
     for index, (product, reason) in enumerate(zip(products, reasons, strict=True)):
+        if reason == _BATCH_DEFERRED:
+            if product is not None or not used:
+                raise ValueError("deferral without a usable batch prefix")
+            deferred = True
+            continue
+        if deferred:
+            raise ValueError("deferral must be a batch suffix")
         try:
             if product is None and isinstance(reason, str) and reason in _CHILD_DIAGNOSTICS:
                 continue
@@ -342,10 +383,10 @@ def _validate_worker_reply(output, count):
             if (type(height) is not int or type(descent) not in (int, float)
                     or not 0 <= descent <= height):
                 raise ValueError("invalid image baseline")
-            _checked_worker_png(png, width, height, MAX_IMAGE_BYTES - used)
+            _checked_worker_png(png, width, height, MAX_BATCH_IMAGE_BYTES - used)
             used += width * height * 4
         except MathLimitError:
-            products[index], reasons[index] = None, "math_resource_limit"
+            products[index], reasons[index] = None, "math_transport_limit"
         except (ValueError, zlib.error):
             products[index], reasons[index] = None, "math_process_failed"
     return products, reasons
@@ -369,7 +410,7 @@ def _read_worker_reply(process, request, deadline, cancellation):
             with process.stdout as stream:
                 output = stream.read(_WORKER_REPLY_BYTES + 1)
             if len(output) > _WORKER_REPLY_BYTES:
-                replies.put_nowait((None, "math_resource_limit"))
+                replies.put_nowait((None, "math_transport_limit"))
                 return
             status = process.wait()
             writer.join()
@@ -405,7 +446,9 @@ def _read_worker_reply(process, request, deadline, cancellation):
                 thread.join(timeout=.05)
 
 
-def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, font_size=12, diagnostics=None):
+def typeset(
+    expressions, cancellation=None, *, foreground="#303030", dpi=96, font_size=12, diagnostics=None, deadline=None,
+):
     def fallback(reason):
         if diagnostics is not None:
             diagnostics.extend([reason] * len(expressions))
@@ -418,6 +461,11 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
         return fallback("math_resource_limit")
     if cancellation is not None and cancellation.cancelled:
         return fallback("math_cancelled")
+    worker_deadline = time.monotonic() + WORKER_TIMEOUT
+    if deadline is not None:
+        worker_deadline = min(worker_deadline, deadline)
+    if time.monotonic() >= worker_deadline:
+        return fallback("math_timeout")
     payload = dict(expressions=expressions, foreground=foreground, dpi=dpi, font_size=font_size)
     # UTF-8 preserves supplementary characters within the child's six-byte
     # per-character request bound. Lone surrogates stay escaped for rejection.
@@ -430,9 +478,8 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
             creationflags=flags, env=env, cwd=os.path.dirname(__file__))
     except OSError:
         return fallback("math_renderer_unavailable")
-    deadline = time.monotonic() + WORKER_TIMEOUT
     try:
-        output, failure = _read_worker_reply(process, request, deadline, cancellation)
+        output, failure = _read_worker_reply(process, request, worker_deadline, cancellation)
         if cancellation is not None and cancellation.cancelled:
             return fallback("math_cancelled")
         if failure is not None:
@@ -447,10 +494,33 @@ def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, fon
     return products
 
 
+def _window_products(expressions, cancellation, **style):
+    """Return the admitted prefix in request order, with any terminal outcomes."""
+    deadline = time.monotonic() + WORKER_TIMEOUT
+    outcomes, used = [], 0
+    for _ in range(_MAX_WINDOW_BATCHES):
+        batch = expressions[len(outcomes):len(outcomes) + MAX_EXPRESSIONS]
+        if not batch:
+            break
+        reasons = []
+        products = typeset(batch, cancellation, diagnostics=reasons, deadline=deadline, **style)
+        for product, reason in zip(products, reasons, strict=True):
+            if reason == _BATCH_DEFERRED:
+                break
+            if product is not None:
+                _, width, height, _ = product
+                used += width * height * 4
+                if used > MAX_WINDOW_IMAGE_BYTES:
+                    return outcomes
+            outcomes.append(product if product is not None else reason)
+    return outcomes
+
+
 def render_answer(
     text, cancellation=None, *, foreground="#303030", dpi=96, font_size=12, device_scale=1,
-    source=None, offset=0,
+    source=None, offset=0, direction=0,
 ):
+    """Project a bounded window. A nonzero direction preserves its advancing math edge."""
     if not 0.5 <= device_scale <= 4:
         raise ValueError("invalid display scale")
     if len(text) > MAX_TEXT:
@@ -460,29 +530,42 @@ def render_answer(
         # The reader still exposes this slice. Without bounded prefix context
         # it is unsafe to infer whether its delimiters are inside code.
         return RenderedAnswer("<pre>" + html.escape(text) + "</pre>", diagnostics=("render_text_limit",))
-    parts = tuple(_window_parts(text if source is None else source[:MAX_TEXT], offset, end))
-    expressions = []
-    slots = {}
-    for index, (kind, _original, expression) in enumerate(parts):
-        if kind in ("math", "display") and len(expressions) < MAX_EXPRESSIONS and len(expression) <= MAX_EXPRESSION:
-            slots[index] = len(expressions)
-            expressions.append(expression)
-    math_diagnostics = []
-    products = typeset(expressions, cancellation, foreground=foreground, dpi=dpi,
-                       font_size=font_size, diagnostics=math_diagnostics)
-    images, descents, diagnostics = [], [], []
+    source = text if source is None else source[:MAX_TEXT]
+    parts = list(_window_parts(source, offset, end, direction=direction))
+    start = offset
+    if direction > 0 and parts and parts[-1][0] == "boundary":
+        end = parts.pop()[1]
+    elif direction < 0 and parts and parts[0][0] == "boundary":
+        start = parts.pop(0)[2]
+    eligible = [index for index, (kind, _, _, expression) in enumerate(parts)
+                if kind in ("math", "display") and len(expression) <= MAX_EXPRESSION]
+    if direction < 0:
+        eligible.reverse()
+    outcomes = _window_products([parts[index][3] for index in eligible], cancellation,
+                                foreground=foreground, dpi=dpi, font_size=font_size)
+    diagnostics = []
+    if len(outcomes) < len(eligible):
+        diagnostics.append(DISPLAY_DEFERRED)
+        _, lo, hi, _ = parts[eligible[len(outcomes)]]
+        if direction < 0:
+            start = hi
+        else:
+            end = lo
+    products = dict(zip(eligible[:len(outcomes)], outcomes, strict=True))
+    slots = {index: slot for slot, index in enumerate(sorted(products))}
+    images, descents, image_spans = [], [], []
     math_fallback = None
 
     def inline_literal(value):
         # An inline fragment cannot add cells to the surrounding Markdown table.
         return html.escape(value, quote=True).replace("|", "&#124;")
 
-    def math_markup(index, notation, expression, display):
+    def math_markup(index, lo, hi, expression, display):
         nonlocal math_fallback
-        slot = slots.get(index)
-        product = products[slot] if slot is not None else None
-        if product is None:
-            reason = math_diagnostics[slot] if slot is not None else "math_resource_limit"
+        notation = source[lo:hi]
+        product = products.get(index, "math_resource_limit")
+        if isinstance(product, str):
+            reason = product
             diagnostics.append(reason)
             if math_fallback is None:
                 excerpt = expression.lstrip()
@@ -492,9 +575,10 @@ def render_answer(
             if display:
                 return "<pre>" + html.escape(notation) + "</pre>"
             return '<code style="white-space: pre-wrap;">' + inline_literal(notation) + "</code>"
-        key = f"assistant-math:{slot}"
+        key = f"assistant-math:{slots[index]}"
         png, width, height, descent = product
         images.append((key, png, width, height))
+        image_spans.append((lo, hi))
         if not display:
             descents.append((key, descent / device_scale))
         alternative = inline_literal(notation).replace("\r", " ").replace("\n", " ")
@@ -550,13 +634,16 @@ def render_answer(
             output.append("</table>")
         paragraph.clear()
 
-    for index, (kind, original, value) in enumerate(parts):
+    for index, (kind, lo, hi, value) in enumerate(parts):
+        if lo < start or hi > end:
+            continue
+        original = source[lo:hi]
         if kind in ("display", "pre"):
             flush_paragraph()
-            output.append(math_markup(index, original, value, display=True) if kind == "display"
+            output.append(math_markup(index, lo, hi, value, display=True) if kind == "display"
                           else "<pre>" + html.escape(original) + "</pre>")
         elif kind == "math":
-            paragraph.append(math_markup(index, original, value, display=False))
+            paragraph.append(math_markup(index, lo, hi, value, display=False))
         elif kind in ("code", "literal"):
             literal = value if kind == "code" else original
             paragraph.append("<code>" + inline_literal(" ".join(literal.splitlines())) + "</code>")
@@ -564,7 +651,7 @@ def render_answer(
             paragraph.append(prose(original))
     flush_paragraph()
     return RenderedAnswer("".join(output), tuple(images), tuple(dict.fromkeys(diagnostics)),
-                          tuple(descents), math_fallback)
+                          tuple(descents), math_fallback, (start, end), tuple(image_spans))
 
 
 def clear_answer_browser(browser):
@@ -577,6 +664,7 @@ def clear_answer_browser(browser):
     for key in getattr(browser, "_answer_resources", ()):
         document.addResource(QTextDocument.ResourceType.ImageResource, QUrl(key), QImage())
     browser._answer_resources = ()
+    browser._answer_image_bytes = 0
 
 
 def _align_inline_images(browser, descents):
@@ -628,22 +716,35 @@ def populate_answer_browser(browser, rendered):
     color = browser.palette().color(browser.foregroundRole()).name()
     document.setDefaultStyleSheet(f"a {{ color: {color}; text-decoration: underline; }} pre {{ white-space: pre-wrap; }}")
     used = 0
-    for key, encoded, width, height in rendered.images[:MAX_EXPRESSIONS]:
-        if (not isinstance(key, str) or not re.fullmatch(r"assistant-math:[0-9]{1,2}", key)
+    for key, encoded, width, height in rendered.images[:_MAX_WINDOW_IMAGES]:
+        if (not isinstance(key, str) or not re.fullmatch(r"assistant-math:[0-9]{1,3}", key)
+                or int(key.split(":")[1]) >= _MAX_WINDOW_IMAGES
                 or key in browser._answer_resources):
             continue
         try:
-            png = _checked_worker_png(encoded, width, height, MAX_IMAGE_BYTES - used)
+            png = _checked_worker_png(encoded, width, height, MAX_WINDOW_IMAGE_BYTES - used)
         except (ValueError, zlib.error):
             continue
         picture = QImage.fromData(png, "PNG")
-        if picture.isNull() or picture.sizeInBytes() != width * height * 4:
+        if (picture.isNull() or (picture.width(), picture.height()) != (width, height)
+                or picture.sizeInBytes() != width * height * 4):
             continue
         used += width * height * 4
         document.addResource(QTextDocument.ResourceType.ImageResource, QUrl(key), picture)
         browser._answer_resources += (key,)
-    browser.setHtml(rendered.markup)
+    browser._answer_image_bytes = used
+    markup = rendered.markup
+    missing = len(browser._answer_resources) != len(rendered.images)
+    if missing:
+        # Keep the escaped source alternative visible if Qt refuses a
+        # validated raster. Never leave an unresolved native image URL.
+        registered = set(browser._answer_resources)
+        markup = _LOCAL_IMAGE.sub(
+            lambda item: item[0] if item[1] in registered else f"<code>{item[2]}</code>", markup,
+        )
+    browser.setHtml(markup)
     _align_inline_images(browser, dict(rendered.descents))
+    return missing
 
 
 def create_answer_browser(rendered, parent=None):
@@ -696,4 +797,7 @@ if __name__ == "__main__":
         raise SystemExit(2)
     diagnostics = []
     products = _child_render(incoming, diagnostics=diagnostics, **options)
-    print(json.dumps(dict(products=products, diagnostics=diagnostics)))
+    reply = json.dumps(dict(products=products, diagnostics=diagnostics), separators=(",", ":"))
+    if len(reply) > _WORKER_REPLY_BYTES:
+        raise SystemExit(2)
+    sys.stdout.buffer.write(reply.encode("ascii"))

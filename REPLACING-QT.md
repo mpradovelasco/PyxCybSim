@@ -48,6 +48,9 @@ Concretely, the artifact contains:
 4. Launch `PyxCybSim-Workbench.cmd`. If the Workbench does not start, restore the backup — a
    version or ABI mismatch is the usual cause.
 
+The Assistant's local mathematics renderer needs a matching QtSvg binding and shared
+library from Qt 6.7 or later. Include QtSvg when replacing the Qt/PySide6 set.
+
 PyxCybSim loads Qt through the ordinary Python import mechanism, so no relinking step and no
 rebuild of PyxCybSim is required.
 

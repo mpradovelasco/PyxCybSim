@@ -31,7 +31,7 @@ import sys
 import urllib.request
 import zipfile
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 # Official python.org Windows embeddable package. Pinned deliberately: the
@@ -58,6 +58,16 @@ SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "R
 # the user may invoke; it is emphatically not a route by which the product
 # ships rpy2, which remains absent and GPL-2.0-or-later.
 PIP_VERSION = "26.2.1"
+QT_REQUIREMENT = "PySide6>=6.7"
+MINI_RACER_VERSION = "0.14.1"
+MINI_RACER_WHEEL = f"mini_racer-{MINI_RACER_VERSION}-py3-none-win_amd64.whl"
+MINI_RACER_URL = (
+    "https://files.pythonhosted.org/packages/78/60/"
+    "e0708ea8533e928f10f985be35af4c02dd2b61f4a7501dc88e8c927d85e5/"
+    + MINI_RACER_WHEEL
+)
+MINI_RACER_SHA256 = "4abd58c62c9955988dbc0cbf5a798914334fe570d2b192f8890bec20135ab6d1"
+MATH_RESOURCES = Path("gui/pyxcybsim_workbench/resources/mathjax")
 PIP_WHEEL = f"pip-{PIP_VERSION}-py3-none-any.whl"
 PIP_WHEEL_URL = (
     "https://files.pythonhosted.org/packages/f3/6e/"
@@ -429,6 +439,65 @@ def vendor_pip(cache: Path, app_dir: Path) -> dict:
     }
 
 
+def vendor_math_runtime(cache: Path, app_dir: Path) -> None:
+    """Install the exact Windows x64 wheel into the embedded interpreter's app/."""
+    cache.mkdir(parents=True, exist_ok=True)
+    archive = cache / MINI_RACER_WHEEL
+    if not archive.exists():
+        print(f"[portable] downloading {MINI_RACER_URL}")
+        urllib.request.urlretrieve(MINI_RACER_URL, archive)
+    if sha256(archive) != MINI_RACER_SHA256:
+        raise SystemExit(f"[portable] REFUSING: {archive.name} does not match the MiniRacer pin")
+    # pip relocates the verified wheel's .data/purelib paths and keeps RECORD
+    # and the license files. This step can only install the local archive.
+    subprocess.run([sys.executable, "-I", "-m", "pip", "--isolated", "install", "--no-index",
+                    "--no-deps", "--no-compile", "--target", str(app_dir), str(archive)],
+                   timeout=80, check=True)
+
+
+def check_math_renderer(out_dir: Path) -> dict:
+    """Exercise the installed worker and inventory its payload for D1/D2 parity."""
+    out_dir = out_dir.resolve()
+    app = out_dir / "app"
+    python = out_dir / "python" / "python.exe"
+    system = os.environ["SYSTEMROOT"]
+    env = {"SYSTEMROOT": system, "PATH": os.path.join(system, "System32")}
+    script = (
+        "import json, py_mini_racer, PySide6; import PySide6.QtSvg as qtsvg; "
+        "from gui.pyxcybsim_workbench.widgets import assistant_rendering as r; "
+        r"answer=r.render_answer(r'$\sum_{k=1}^n x_k$ $$\left(\begin{pmatrix}a\\b\end{pmatrix}\right)_i$$'); "
+        "assert len(answer.images)==2 and not answer.diagnostics, answer.diagnostics; "
+        "print(json.dumps([r.__file__, py_mini_racer.__file__, qtsvg.__file__, PySide6.__version__]))"
+    )
+    completed = subprocess.run([str(python), "-I", "-B", "-c", script], cwd=python.parent, env=env,
+                               capture_output=True, text=True, timeout=35, check=False)
+    if completed.returncode:
+        raise SystemExit(f"[portable] local math startup failed: {completed.stderr.strip()}")
+    renderer, mini_racer, qtsvg, qt_version = json.loads(completed.stdout)
+    if any(not Path(location).resolve().is_relative_to(app) for location in (renderer, mini_racer, qtsvg)):
+        raise SystemExit("[portable] local math renderer imports outside app/")
+    resources = app / MATH_RESOURCES
+    manifest = json.loads((resources / "manifest.json").read_text(encoding="utf-8"))
+    files = [
+        Path(qtsvg),
+        app / "PySide6" / "Qt6Svg.dll",
+        app / "py_mini_racer" / "mini_racer.dll",
+        app / "py_mini_racer" / "icudtl.dat",
+        *(app / f"mini_racer-{MINI_RACER_VERSION}.dist-info" / "licenses").glob("*"),
+        *(path for path in resources.iterdir() if path.is_file()),
+    ]
+    return {
+        "backend": "MathJax TeX/SVG + embedded V8",
+        "mini_racer": {"version": MINI_RACER_VERSION, "source": MINI_RACER_URL,
+                       "wheel": MINI_RACER_WHEEL, "sha256": MINI_RACER_SHA256},
+        "qt_version": qt_version,
+        "bundle": manifest,
+        "files": {path.relative_to(app).as_posix(): {"sha256": sha256(path), "bytes": path.stat().st_size}
+                  for path in sorted(files)},
+        "smoke": "two formulas rendered by the embedded worker without developer PATH",
+    }
+
+
 def copy_tracked_experiments(repo_root: Path, app_dir: Path) -> dict:
     """Ship reference material from the Git inventory, never developer outputs.
 
@@ -504,7 +573,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
     print("[portable] installing third-party runtime dependencies into app/")
     subprocess.run(
         [sys.executable, "-m", "pip", "install", "--target", str(app_dir),
-         "--no-compile", "PySide6>=6.6", *BRIDGES],
+         "--no-compile", QT_REQUIREMENT, *BRIDGES],
         check=True,
     )
 
@@ -514,6 +583,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
          "--no-compile", "--no-cache-dir", "--upgrade", str(repo_root)],
         check=True,
     )
+    vendor_math_runtime(cache, app_dir)
 
     # PEP 610 metadata recording the local build directory. It is meaningful
     # only on the machine that built the artifact, and it bakes a developer
@@ -547,6 +617,8 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
     # bounds its native thread pools before this tree can become an artifact.
     thread_policy = check_thread_policy(out_dir)
     print(f"[portable] {thread_policy}")
+    math_renderer = check_math_renderer(out_dir)
+    print(f"[portable] {math_renderer['smoke']}")
 
     for name in SHIPPED_DOCS:
         source = repo_root / name
@@ -570,7 +642,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
     )
 
     provenance = {
-        "built_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "built_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "artifact": "D1 portable directory",
         "conda_required": False,
         "freeze_tool": "none (embedded runtime + pip --target)",
@@ -582,6 +654,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
         },
         "shipped_bridges": list(BRIDGES),
         "shipped_pip": pip_provenance,
+        "math_renderer": math_renderer,
         "shipped_experiments": experiments,
         "runtime_thread_policy": thread_policy,
         "conda_forge_vendored": {

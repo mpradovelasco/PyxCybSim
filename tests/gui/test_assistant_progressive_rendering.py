@@ -283,6 +283,88 @@ def test_char_windows_keep_crossing_formula_and_overlap(qt, view):
     assert view.copy_turn(0) == source
 
 
+@pytest.mark.parametrize("direction", [1, -1], ids=["forward-key", "reverse-wheel"])
+def test_pending_edge_waits_for_admitted_math_range(qt, view, replay, monkeypatch, direction):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtTest import QTest
+
+    lo, hi, _, _ = list(renderer._math_spans(replay))[21]
+    equations = "\n".join(f"Equation {i} with its caption.\n{replay[lo:hi]}" for i in range(18))
+    head = "Earlier analysis marker.\n" * 50 if direction < 0 else ""
+    source = head + equations + "\n" + "Independent commentary about the next observation.\n" * 85
+    view.append_turn("f6-pending-edge", "assistant", source)
+    settle_transcript(qt, view)
+    row = view.rows[0]
+    assert row.more.isVisible()
+    if direction < 0:
+        row.more.click()
+        settle_transcript(qt, view)
+        after_equations = len(head) + len(equations) + 1
+        row.reading_bar.setValue(after_equations)
+        settle_transcript(qt, view)
+        assert row._reading_range[0] == after_equations
+
+    entered, release = threading.Event(), threading.Event()
+    exchange = renderer._read_worker_reply
+    children = []
+
+    def delay_second_batch(process, request, deadline, cancellation):
+        children.append(process)
+        if len(children) == 2:
+            entered.set()
+            release.wait(5)
+        return exchange(process, request, deadline, cancellation)
+
+    def step_from_edge():
+        bar = row.browser.verticalScrollBar()
+        bar.setValue(bar.maximum() if direction > 0 else 0)
+        if direction > 0:
+            QTest.keyClick(row.browser, Qt.Key.Key_PageDown)
+        else:
+            viewport = row.browser.viewport()
+            center = viewport.rect().center()
+            wheel = QWheelEvent(QPointF(center), QPointF(viewport.mapToGlobal(center)), QPoint(), QPoint(0, 120),
+                                Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                                Qt.ScrollPhase.NoScrollPhase, False)
+            qt.sendEvent(viewport, wheel)
+
+    monkeypatch.setattr(renderer, "_read_worker_reply", delay_second_batch)
+    try:
+        if direction > 0:
+            row.more.click()
+        else:
+            step_from_edge()
+        until(qt, entered.is_set, timeout=8)
+        assert children[0].poll() == 0 and children[1].poll() is None
+        requested = row._reading_range
+        assert not row.stamp[1] and requested[1] - requested[0] == transcript.PAGE_CHARS
+        owner, key = view.job[0], row.request_key
+        for _ in range(3):
+            step_from_edge()
+            qt.processEvents()
+        assert row.request_key == key and row._reading_range == requested
+        assert view.job[0] is owner and not owner.cancelled
+    finally:
+        release.set()
+
+    settle_transcript(qt, view)
+    page = _current_page(view, row)
+    assert row.request_key == key and page.diagnostics == (renderer.DISPLAY_DEFERRED,)
+    assert page.reading_range != requested and _qt_image_bytes(row) > 0
+    step_from_edge()
+    settle_transcript(qt, view)
+    adjacent = _current_page(view, row)
+    if direction > 0:
+        assert requested[0] < page.reading_range[1] == adjacent.reading_range[0] < requested[1]
+        assert adjacent.image_spans[0][0] == adjacent.reading_range[0]
+    else:
+        assert requested[0] < adjacent.reading_range[1] == page.reading_range[0] < requested[1]
+        assert adjacent.image_spans[-1][1] == adjacent.reading_range[1]
+    assert _qt_image_bytes(row) > 0 and all(child.poll() == 0 for child in children)
+    assert view.copy_turn(0) == source == qt.clipboard().text()
+
+
 def test_encoded_eviction_keeps_visible_qimage_without_render_loop(qt, view, monkeypatch):
     source = r"\[\boxed{C_p=\frac{A_c}{V_c}}\]"
     view.append_turn("first", "assistant", source)

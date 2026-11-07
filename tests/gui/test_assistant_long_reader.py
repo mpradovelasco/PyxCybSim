@@ -41,7 +41,7 @@ def test_expansion_continuous_keyboard_and_complete_copy(qt, reader):
     row = reader.rows[0]
     assert row.more.text() == "Show more" and row.browser.height() <= 8 * row.browser.fontMetrics().height()
     row.more.click()
-    until(qt, lambda: row.more.text() == "Show less")
+    until(qt, lambda: row.more.text() == "Show less" and row.stamp[1])
     assert row.browser.height() <= max(120, reader.viewport().height() * 2 // 3)
     for _ in range(20):
         QTest.keyClick(row.browser, Qt.Key.Key_PageDown)

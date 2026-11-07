@@ -365,6 +365,10 @@ def create_transcript(parent=None):
                 return
             if self.request_key is None:
                 return
+            # The literal placeholder may reach past the admitted math page.
+            # Wait for its actual boundary, except while reading in display pause.
+            if not self.stamp[1] and self.view._paused_style is None:
+                return
             length = len(self.view.model.turns[self.index].markdown)
             start, end = self._reading_range
             # Overlap only through text outside the edge images. Re-admitting

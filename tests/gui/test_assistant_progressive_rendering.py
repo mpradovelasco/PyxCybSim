@@ -92,8 +92,8 @@ def _advance(qt, view, row, direction):
 
 
 def test_author_replay_all_33_in_native_reader(case, qt, replay, tmp_path, monkeypatch):
-    from PySide6.QtCore import Qt, QTimer
-    from PySide6.QtGui import QFont, QTextFormat
+    from PySide6.QtCore import Qt, QTimer, QUrl
+    from PySide6.QtGui import QFont, QTextDocument, QTextFormat
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QMenu
 
@@ -133,11 +133,8 @@ def test_author_replay_all_33_in_native_reader(case, qt, replay, tmp_path, monke
         row.more.click()
         settle_transcript(qt, view)
         expanded_ms = 1000 * (time.perf_counter() - t1)
-        launches_after_expand = len(children)
-        result = _current_page(view, row)
         spans = tuple((a, b) for a, b, _, _ in renderer._math_spans(replay))
-        assert len(spans) == 33 and len(result.images) == 33 and result.image_spans == spans
-        assert not result.diagnostics and result.reading_range == (0, len(replay))
+        assert len(spans) == 33 and 0 < preview_count < len(spans)
         assert "3. Simplifying" in replay[spans[20][1]:spans[21][0]]
         assert view.style_key()[4] == 10 and view.style_key()[5] == row.browser.devicePixelRatioF()
         expected_dpr = os.environ.get("PYXCYBSIM_F6_EXPECTED_DPR")
@@ -145,53 +142,82 @@ def test_author_replay_all_33_in_native_reader(case, qt, replay, tmp_path, monke
         dpi = row.browser.logicalDpiY()
         if expected_dpr:
             assert qt.platformName() == "windows" and dpr == pytest.approx(float(expected_dpr), abs=.01)
-        if dpi == 96 and dpr == 1.25:
-            assert result.images[21][2:] == (534, 40)
-            assert preview_count == 21 and len(children) - launches_before == 2
-        positions = {fmt.name(): cursor for cursor, fmt in _image_positions(row.browser)}
-        assert len(positions) == 33 == len(row.browser._answer_resources)
-        for (lo, hi), (key, *_), (_, fmt) in zip(spans, result.images, _image_positions(row.browser), strict=True):
-            assert fmt.name() == key
-            alternative = replay[lo:hi].replace("\r", " ").replace("\n", " ")
-            assert fmt.property(QTextFormat.Property.ImageAltText) == alternative
-        qt_bytes = _qt_image_bytes(row)
-        assert qt_bytes == row.browser._answer_image_bytes <= renderer.MAX_WINDOW_IMAGE_BYTES
-        if dpi == 96 and dpr == 1.25:
-            assert qt_bytes == 470_264
-
         bar = row.browser.verticalScrollBar()
         view.verticalScrollBar().setValue(0)
-        bar.setValue(0)
-        seen = set()
-        section_key = result.images[21][0]
+        assert _current_page(view, row).reading_range[0] == 0
+        seen, qt_bytes, page_launch_start = [], 0, launches_before
         navigation_started = time.perf_counter()
-        for _ in range(40):
-            height = row.browser.viewport().height()
-            for key, cursor in positions.items():
-                if -row.browser.fontMetrics().height() <= row.browser.cursorRect(cursor).y() < height:
-                    if key == section_key and key not in seen:
-                        capture = tmp_path / f"f6-author-section-3-{dpr}.png"
-                        assert dock.grab().save(str(capture))
-                        print(f"F6_CAPTURE={capture}")
-                    seen.add(key)
-            if bar.value() == bar.maximum():
+        for _ in range(8):
+            result = _current_page(view, row)
+            assert 1 <= len(children) - page_launch_start <= renderer._MAX_WINDOW_BATCHES
+            assert not result.math_fallback and set(result.diagnostics) <= {renderer.DISPLAY_DEFERRED}
+            positions = {}
+            document = row.browser.document()
+            for span, (key, _, width, height), (cursor, fmt) in zip(
+                result.image_spans, result.images, _image_positions(row.browser), strict=True,
+            ):
+                assert fmt.name() == key
+                lo, hi = span
+                alternative = replay[lo:hi].replace("\r", " ").replace("\n", " ")
+                assert fmt.property(QTextFormat.Property.ImageAltText) == alternative
+                image = document.resource(QTextDocument.ResourceType.ImageResource, QUrl(key))
+                assert (image.width(), image.height()) == (width, height)
+                positions[key] = (span, cursor)
+            assert len(positions) == len(row.browser._answer_resources)
+            page_bytes = _qt_image_bytes(row)
+            assert page_bytes == row.browser._answer_image_bytes <= renderer.MAX_WINDOW_IMAGE_BYTES
+            qt_bytes = max(qt_bytes, page_bytes)
+            page_launch_start = len(children)
+
+            bar.setValue(0)
+            visible = set()
+            for _ in range(40):
+                height = row.browser.viewport().height()
+                for key, (span, cursor) in positions.items():
+                    if -row.browser.fontMetrics().height() <= row.browser.cursorRect(cursor).y() < height:
+                        if span == spans[21] and key not in visible:
+                            capture = tmp_path / f"f6-author-section-3-{dpr}.png"
+                            assert dock.grab().save(str(capture))
+                            print(f"F6_CAPTURE={capture}")
+                        visible.add(key)
+                if bar.value() == bar.maximum():
+                    break
+                previous = bar.value()
+                QTest.keyClick(row.browser, Qt.Key.Key_PageDown)
+                qt.processEvents()
+                assert bar.value() > previous
+            assert visible == set(positions)
+            seen.extend(result.image_spans)
+            if result.reading_range[0] == 0:
+                for width in (510, 600, 540):
+                    dock.resize(width, 820)
+                    settle_transcript(qt, view)
+                    assert _current_page(view, row) is result and bar.value() > 0
+            assert len(children) == page_launch_start
+            if result.reading_range[1] == len(replay):
                 break
-            previous = bar.value()
-            QTest.keyClick(row.browser, Qt.Key.Key_PageDown)
-            qt.processEvents()
-            assert bar.value() > previous
-        assert seen == set(positions)
+            _advance(qt, view, row, 1)
+            assert _current_page(view, row).reading_range[1] > result.reading_range[1]
+        assert tuple(seen) == spans
+        launches_after_forward = len(children)
         forward_ms = 1000 * (time.perf_counter() - navigation_started)
-        for width in (510, 600, 540):
-            dock.resize(width, 820)
-            settle_transcript(qt, view)
-            assert _current_page(view, row) is result and bar.value() > 0
+        reverse = set(result.image_spans)
+        for _ in range(8):
+            if result.reading_range[0] == 0:
+                break
+            _advance(qt, view, row, -1)
+            previous = result
+            result = _current_page(view, row)
+            assert result.reading_range[0] < previous.reading_range[0]
+            reverse.update(result.image_spans)
+        assert result.reading_range[0] == 0 and reverse == set(spans)
+        launches_after_return = len(children)
         while bar.value() > 0:
             previous = bar.value()
             QTest.keyClick(row.browser, Qt.Key.Key_PageUp)
             assert bar.value() < previous
         assert bar.value() == 0 and _current_page(view, row) is result
-        assert len(children) == launches_after_expand
+        assert len(children) == launches_after_return
 
         copied = []
         def copy_original():
@@ -210,10 +236,10 @@ def test_author_replay_all_33_in_native_reader(case, qt, replay, tmp_path, monke
             qpa=qt.platformName(), dpi=dpi, dpr=dpr, points=view.style_key()[4],
             first_text_ms=first_text_ms, expanded_ms=expanded_ms, forward_ms=forward_ms,
             max_heartbeat_gap_ms=max(1000 * (b - a) for a, b in zip(beats, beats[1:], strict=False)),
-            launches=len(children), expanded_launches=len(children) - launches_before,
+            launches=len(children), expanded_launches=launches_after_forward - launches_before,
             concurrency=max(concurrency), qt_image_bytes=qt_bytes, lru_bytes=view.cache_image_bytes(),
             rss_before=rss_before, rss_after=memory_bytes(), preview_images=preview_count,
-            visible_images=len(seen), return_launches=0,
+            visible_images=len(seen), return_launches=launches_after_return - launches_after_forward,
         )))
     finally:
         heartbeat.stop()
@@ -262,9 +288,9 @@ def test_resident_image_limit_pages_forward_and_reverse(qt, view, replay, monkey
 
 def test_char_windows_keep_crossing_formula_and_overlap(qt, view):
     head = "Read the conserved amount.\n" * 147
-    # Cross the source boundary while staying inside the individual raster
-    # limit at all three qualified DPRs.
-    formula = r"\[\boxed{\frac{A_{c}(t)}{V_{c}}=" + r"x+x+" * 16 + r"x}\]"
+    # Cross the source boundary while staying inside the individual STIX Two
+    # raster limit at all three qualified DPRs.
+    formula = r"\[\boxed{\frac{A_{c}(t)}{V_{c}}=" + r"x+x+" * 12 + r"x}\]"
     source = head + formula + "\n" + "At the next time step.\n" * 185 + "Final value $C_p$."
     assert len(head) < transcript.PAGE_CHARS < len(head) + len(formula)
     row = _expanded(qt, view, source)

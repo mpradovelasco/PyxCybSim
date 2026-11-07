@@ -262,14 +262,18 @@ def test_resident_image_limit_pages_forward_and_reverse(qt, view, replay, monkey
 
 def test_char_windows_keep_crossing_formula_and_overlap(qt, view):
     head = "Read the conserved amount.\n" * 147
-    formula = r"\[\boxed{\frac{A_{c}(t)}{V_{c}}=" + r"x+x+" * 18 + r"x}\]"
+    # Cross the source boundary while staying inside the individual raster
+    # limit at all three qualified DPRs.
+    formula = r"\[\boxed{\frac{A_{c}(t)}{V_{c}}=" + r"x+x+" * 16 + r"x}\]"
     source = head + formula + "\n" + "At the next time step.\n" * 185 + "Final value $C_p$."
     assert len(head) < transcript.PAGE_CHARS < len(head) + len(formula)
     row = _expanded(qt, view, source)
     assert _current_page(view, row).reading_range == (0, len(head))
     _advance(qt, view, row, 1)
     middle = _current_page(view, row)
-    assert middle.reading_range[0] == len(head) and middle.image_spans == ((len(head), len(head) + len(formula)),)
+    assert not middle.diagnostics
+    assert middle.reading_range[0] == len(head)
+    assert middle.image_spans == ((len(head), len(head) + len(formula)),)
     _advance(qt, view, row, 1)
     tail = _current_page(view, row)
     assert tail.reading_range[1] == len(source) and tail.reading_range[0] < middle.reading_range[1]

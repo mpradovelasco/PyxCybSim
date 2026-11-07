@@ -1,0 +1,1 @@
+mini-racer==0.14.1 --hash=sha256:4abd58c62c9955988dbc0cbf5a798914334fe570d2b192f8890bec20135ab6d1

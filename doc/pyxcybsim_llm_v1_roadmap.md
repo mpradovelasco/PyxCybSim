@@ -17147,3 +17147,66 @@ author acceptance for the qualified UX3 scope. L7 and subsequent agentic
 work retain their separate gates.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.44 Global L6-UX2 author acceptance and publication authorization (2026-11-07)
+
+**L6-UX2 — GLOBAL AUTHOR APPROVED / TECHNICALLY ACCEPTED.**
+
+**Accepted with documented limitations.** The author explicitly approves the
+technical and functional UX2 perimeter at published main
+`2ab6da2607b992dda6b512722f0511fe79b28fda`, previously published as
+`codex/l6-ux2-m-accepted`. This decision supersedes §37.43's pending global
+decision and adopts the completed [§35.6 reconciliation](validation/l6_ux2_global_acceptance_reconciliation.md#356-acceptance-matrix).
+The ten dispositions remain two **SATISFIED** and eight **SATISFIED WITH
+ACCEPTED LIMITATION**. The predecision records retain their historical status.
+
+The accepted scope covers ordinary scientific conversation, supported profile
+and model selection, explicit Sources and attachments, bounded RAG, Preview,
+Send, cancellation and authorization, History and continuity, and Scientific
+Memory and provenance presentation within their established contracts. It
+includes Review, Audit and context diagnostics, native docking and floating,
+themes, navigation, bounded responsive presentation, and source-preserving Copy.
+The offline MathJax/V8 and restricted Markdown implementation retains the
+specific dependency and rendering approval in §37.43.
+
+The author adopts the previously completed native smokes identified in the
+reconciliation and confirms the correct candidate and verified imports for
+those runs. The final M-R smoke and independent review apply to
+`a8c8bf5872e80931df9cc509c83a41e5efeb3815`, which has the same implementation
+bytes as the accepted source baseline. The reconciliation keeps component
+review, fake-provider checks, native Qt receipts and scoped author smoke
+distinct. This decision closes the UX2 author gate using that evidence.
+The restored operative editable binding has separate provenance. General
+real-provider scientific qualification remains open.
+
+Retain the reconciliation's residual findings, including the Dark horizontal
+scrollbar contrast and MathJax `\tag` fallback P3s, the Reasoning-tooltip
+mismatch, historical mixed Qt offscreen issue, bounded timing and DPI
+qualification, and earlier scoped findings. Retain the L7 requirements for
+exact D1/D2 artifacts, complete dependency and binary SBOM, PySide6/Qt licensing
+and replaceability, MathJax/MiniRacer/V8/ICU/STIX Two provenance and notices,
+V8 security servicing, distributed renderer containment, installed equivalence,
+installation, update and uninstall, supported Qt versions and physical DPI
+transitions. The accepted source and focused staging evidence leave those
+release gates open. [UX2-M-R release obligations](validation/assistant_ux2_m_r_mathjax_integration.md#l7-binary-distribution-gates)
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+The scientific execution and dataset-export owners retain the independent
+result-provenance obligation established in §36.43.1 and §37.
+
+The author authorizes one atomic, non-forced fast-forward publication of this
+two-document successor to `refs/heads/main` and
+`refs/heads/codex/l6-ux2-global-accepted` from the verified source baseline.
+The exact successor SHA is identified by the verified archival ref and the
+post-publication Git receipt. Safe local worktree and branch cleanup follows
+independent verification of both server refs and the published report.
+
+**L6-UX3 — NOT AUTHORIZED / NOT STARTED.** Global UX2 acceptance closes that
+prerequisite only. After separate authorization, start with offline
+`%%pyxllm` qualification through the real IPython/Jupyter parser using a fake
+service and exact kernel/import evidence. Then qualify actual provider, model
+and runtime identities, structured output and Reasoning effort, and assess
+historical Jupyter AI compatibility before any dependency decision. Registered
+[UX3-WEB](#ux3-web--permission-controlled-internet-research) retains the
+default-off, user-controlled authorization and source/provenance boundaries.
+L7, LLM Code Readiness and Book Phase 10 retain their separate gates.

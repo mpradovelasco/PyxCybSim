@@ -1,4 +1,4 @@
-// Experimental layout entry. The build binds the font assets to a fixed map.
+// The offline build binds the SVG outline assets to a fixed map.
 import {mathjax} from '@mathjax/src/js/mathjax.js';
 import {TeX} from '@mathjax/src/js/input/tex.js';
 import {SVG} from '@mathjax/src/js/output/svg.js';
@@ -28,9 +28,16 @@ const output = new SVG({
 const document = mathjax.document('', {InputJax: input, OutputJax: output});
 
 globalThis.ux2mrVersion = mathjax.version;
+const resourceErrors = new Set(['MaxBufferSize', 'MaxMacroSub1', 'MaxMacroSub2', 'MaxTemplateSubs']);
 globalThis.ux2mrLayout = (tex, display) => {
   input.reset();
-  const wrapper = document.convert(tex, {display, em: 16, ex: 8, containerWidth: 2048});
+  let wrapper;
+  try {
+    wrapper = document.convert(tex, {display, em: 16, ex: 8, containerWidth: 2048});
+  } catch (error) {
+    if (resourceErrors.has(error.id)) return null;
+    throw error;
+  }
   const children = adaptor.childNodes(wrapper);
   if (children.length !== 1 || adaptor.kind(children[0]) !== 'svg') {
     throw new Error('Expected one self-contained SVG');

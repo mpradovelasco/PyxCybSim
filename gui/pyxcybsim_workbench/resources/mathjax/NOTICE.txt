@@ -1,0 +1,15 @@
+PyxCybSim offline mathematical rendering asset
+
+The bundle is an adaptation of MathJax 4.1.3, copyright MathJax, Inc. and
+contributors, under the Apache License, Version 2.0. It bundles only the
+direct TeX, LiteDOM and SVG implementation and selected AMS and
+boldsymbol extensions. PyxCybSim supplies the static font binding and
+bounded layout entry point. See MATHJAX-LICENSE.txt and manifest.json.
+
+The outline tables are from @mathjax/mathjax-stix2-font 4.1.3. The table
+code declares Apache-2.0 and is copyright (c) 2022 MathJax, Inc.
+The underlying STIX Two Math and Text outlines retain the SIL Open Font
+License 1.1 and upstream copyright, reproduced in STIX-OFL.txt.
+This bundle contains derived geometry, under the MathJax STIX Two name.
+It does not include separately installable OpenType or Web Open Font files.
+Upstream font source and license: https://github.com/stipub/stixfonts

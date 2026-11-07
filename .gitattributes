@@ -27,6 +27,9 @@
 *.gitignore text eol=lf
 *.gitattributes text eol=lf
 
+# Preserve the pinned upstream STIX notice byte for byte.
+gui/pyxcybsim_workbench/resources/mathjax/STIX-OFL.txt -text whitespace=-blank-at-eol
+
 # Jupyter notebooks
 *.ipynb filter=nbstripout diff=jupyternotebook merge=jupyternotebook
 

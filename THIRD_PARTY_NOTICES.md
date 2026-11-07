@@ -87,6 +87,35 @@ simulates on both the dense and the sparse CVode linear-solver paths.
 
 ## 3. Components under permissive terms
 
+### Offline scientific typesetting
+
+The Windows Workbench math renderer uses **MathJax 4.1.3** (Apache-2.0),
+including the direct TeX, LiteDOM, SVG, AMS and boldsymbol code. The locally
+adapted bundle and its source inventory live under
+`app/gui/pyxcybsim_workbench/resources/mathjax/` in the D1/D2 payload.
+Copyright MathJax, Inc. and contributors. That directory includes the
+Apache license and identifies the changes and bundled sources.
+
+The bundle includes the **MathJax STIX Two 4.1.3** SVG outline tables. The
+table package declares Apache-2.0. The underlying STIX Two glyph outlines
+retain **OFL-1.1**, copyright 2001–2021 The STIX Fonts Project Authors.
+The bundle is distributed with the upstream OFL text and its attribution.
+The geometry comes from the pinned outline package. D1/D2 carry no
+separate STIX OpenType or web-font files for this renderer.
+
+**MiniRacer 0.14.1** (ISC, copyright Sqreen and contributors) provides
+**V8 14.4.258.23** (BSD-3-Clause with third-party terms) and ICU data
+(Unicode-3.0 and accompanying notices). The Windows x64 wheel remains
+separate under `app/py_mini_racer/` with its `.dist-info/licenses/` files.
+The renderer resource directory carries the V8 and ICU upstream license
+texts. D1 records the wheel identity and bundled file hashes for D2
+equivalence. L7 verifies the exact built DLL's full native dependency and
+notice set against the final distributable payload.
+
+QtSvg is part of the existing replaceable Qt/PySide6 runtime under the
+LGPL-3.0-only distribution option. The renderer requires Qt 6.7 or later.
+See [Replacing the Qt libraries](REPLACING-QT.md) for replacement details.
+
 ### OMPython
 
 OMPython is offered under the recipient's choice of **BSD New (BSD-3-Clause)**, GPL v3, or the

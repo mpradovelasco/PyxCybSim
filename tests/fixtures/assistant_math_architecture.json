@@ -1,0 +1,214 @@
+{
+  "documents": [
+    {
+      "id": "author-five",
+      "provenance": "Exact five pasted Copy excerpts tracked as COPIED_SMOKE_BLOCKS in UX2-M-F. Joined with two line breaks for replay.",
+      "source": "\\[ \n\\text{det}(A - \\lambda I) = 0\n\\]\n\n\\[ \n\\lambda_{1,2} = \\frac{- \\text{trace}(A) \\pm \\sqrt{\\text{trace}(A)^2 - 4 \\cdot \\text{det}(A)}}{2}\n\\]\n\n\\[\n\n\\text{trace}(A) = -(k_{10} + 2 k_{12}) \n\n\\]\n\n\\[\n\n\\text{det}(A) = (k_{10} + k_{12})k_{21} - k_{12}k_{21} \n\n\\]\n\n\\[\n\n   \\begin{bmatrix} C_{1}(t) \\\\ C_{2}(t) \\\\ \\vdots \\\\ C_{10}(t) \\end{bmatrix}\n\n   = \\sum_{n=1}^{10} \\vec{v}_n e^{\\lambda_n t}\n\n   \\]",
+      "count": 5
+    },
+    {
+      "id": "replay-33",
+      "provenance": "F6 reconstruction from pasted Markdown, original provider transport unavailable.",
+      "lines_file": "assistant_scientific_replay.json",
+      "source_sha256": "4908dd33b1049559489788ec83da743843ddbe74992bcade3857b7c42913fe06",
+      "count": 33
+    },
+    {
+      "id": "laplace-22",
+      "provenance": "Reconstructed from the author's pasted Markdown saved in the independent 65ad10e native reproduction. The local history search found no matching persisted turn. Not original provider transport.",
+      "lines_file": "assistant_laplace_replay.json",
+      "source_sha256": "97916b1f1d79647a868a565955a5bf264a26edcd5a80d34fbf73ce54ad8a7e77",
+      "count": 22
+    },
+    {
+      "id": "mixed-markdown",
+      "provenance": "Synthetic delimiter, code and literal ownership case.",
+      "source": "# Readout\n\nAt time \\(t\\), $C_p$ is observed. \\$5 is literal. The inline code contains `$keep_literal$`.\n\n~~~python\nprint('$keep_fenced$', r'\\[do_not_render\\]')\n~~~\n\n\\[\\boxed{C_p(t)=\\frac{A_c(t)}{V_c}}\\]\n\n| Observable | Unit |\n| --- | --- |\n| $C_p$ | $\\mathrm{mg/L}$ |\n",
+      "count": 5
+    }
+  ],
+  "expressions": [
+    {
+      "id": "ux2m-concentration",
+      "tex": "C_p(t)=\\frac{A_c(t)}{V_c}"
+    },
+    {
+      "id": "ux2m-central-derivative",
+      "tex": "\\frac{dA_c}{dt}=-\\frac{CL+Q}{V_c}A_c+\\frac{Q}{V_p}A_p"
+    },
+    {
+      "id": "ux2m-AUC-integral",
+      "tex": "\\mathrm{AUC}_{0-\\infty}=\\int_{0}^{\\infty}C_p(t)\\,dt"
+    },
+    {
+      "id": "ux2m-nested-fractions",
+      "tex": "\\frac{1}{1+\\frac{C_p}{EC_{50}}}"
+    },
+    {
+      "id": "ux2m-root-and-functions",
+      "tex": "\\sqrt{\\sigma^2}\\geq 0,\\quad \\log(\\exp(\\lambda t))=\\lambda t"
+    },
+    {
+      "id": "ux2m-sum-and-limit",
+      "tex": "\\lim_{n\\to\\infty}\\sum_{i=1}^{n}C_i"
+    },
+    {
+      "id": "ux2m-partial-derivative",
+      "tex": "\\frac{\\partial E}{\\partial C_p}\\neq 0"
+    },
+    {
+      "id": "ux2m-Hill-response",
+      "tex": "E=E_0+\\frac{E_{\\max}C_p^n}{EC_{50}^n+C_p^n}"
+    },
+    {
+      "id": "ux2m-units-and-spacing",
+      "tex": "CL=1.2\\;\\text{L h}^{-1},\\qquad C_p=0.4\\,\\mathrm{mg}/\\mathrm{L}"
+    },
+    {
+      "id": "ux2m-fonts-and-delimiters",
+      "tex": "\\left[\\mathbf{A}_{\\mathrm{dep}}-\\mathit{A}_c\\right]\\in\\mathbb{R}"
+    },
+    {
+      "id": "ux2m-unicode-signs",
+      "tex": "C_p ≥ 0, λ = −1"
+    },
+    {
+      "id": "ux2m-explicit-display-fraction",
+      "tex": "\\dfrac{\\partial E}{\\partial C_p}"
+    },
+    {
+      "id": "ux2m-fixed-spacing",
+      "tex": "a\\,b\\:c\\;d\\!e\\ f\\quad g\\qquad h"
+    },
+    {
+      "id": "ux2m-operator-and-bold-symbol",
+      "tex": "\\operatorname{erf}(x)\\propto\\boldsymbol{\\alpha}"
+    },
+    {
+      "id": "ux2m-multiline-scalar",
+      "tex": "\\frac{A_c}{V_c}\n+\\frac{A_p}{V_p}"
+    },
+    {
+      "id": "ux2m-long-display",
+      "tex": "\\mathrm{AUC}_{0-t_n}=\\sum_{i=1}^{n}\\frac{\\left(C_p(t_i)+C_p(t_{i-1})\\right)(t_i-t_{i-1})}{2},\\qquad C_p(t_i)=\\frac{A_c(t_i)}{V_c}"
+    },
+    {
+      "id": "ux2m-boxed-scalar",
+      "tex": "\\boxed{C_p(t)=\\frac{A_c(t)}{V_c}}"
+    },
+    {
+      "id": "ux2m-bmatrix",
+      "tex": "\\begin{bmatrix}-\\frac{CL+Q}{V_c}&\\frac{Q}{V_p}\\\\\\frac{Q}{V_c}&-\\frac{Q}{V_p}\\end{bmatrix}"
+    },
+    {
+      "id": "ux2m-pmatrix-column",
+      "tex": "\\begin{pmatrix}A_c\\\\A_p\\end{pmatrix}"
+    },
+    {
+      "id": "ux2m-row-vector",
+      "tex": "\\begin{bmatrix}A_c&A_p&A_{\\mathrm{dep}}\\end{bmatrix}"
+    },
+    {
+      "id": "ux2m-matrix-equation",
+      "tex": "\\dot{\\mathbf{A}}=\\begin{bmatrix}-\\frac{CL+Q}{V_c}&\\frac{Q}{V_p}\\\\\\frac{Q}{V_c}&-\\frac{Q}{V_p}\\end{bmatrix}\\begin{pmatrix}A_c\\\\A_p\\end{pmatrix}"
+    },
+    {
+      "id": "ux2m-aligned",
+      "tex": "\\begin{aligned}\n    \\frac{dA_c}{dt} &= -(k_{10}+k_{12})A_c+k_{21}A_p+u(t) \\\\\n    \\frac{dA_p}{dt} &= k_{12}A_c-k_{21}A_p\n\\end{aligned}"
+    },
+    {
+      "id": "ux2m-boxed-aligned",
+      "tex": "\\boxed{\\begin{aligned}\\frac{dA_c}{dt}&=-\\frac{CL+Q}{V_c}A_c+\\frac{Q}{V_p}A_p+u_c(t) \\\\ \\frac{dA_p}{dt}&=\\frac{Q}{V_c}A_c-\\frac{Q}{V_p}A_p\\end{aligned}}"
+    },
+    {
+      "id": "six-vectors-and-nested-groups",
+      "tex": "\\left[\\left(\\begin{pmatrix}a\\\\b\\end{pmatrix}+\\begin{pmatrix}c\\\\d\\end{pmatrix}\\right)-\\begin{pmatrix}e\\\\f\\end{pmatrix}\\right]=\\begin{pmatrix}g\\\\h\\end{pmatrix}-\\begin{pmatrix}i\\\\j\\end{pmatrix}+\\begin{pmatrix}k\\\\\\ell\\end{pmatrix}"
+    },
+    {
+      "id": "script-on-complete-matrix",
+      "tex": "\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}^{-1}_{\\mathrm{ref}}\\,\\begin{pmatrix}u\\\\v\\end{pmatrix}"
+    },
+    {
+      "id": "pbpk-compartment-balance",
+      "tex": "V_i\\frac{dC_i}{dt}=Q_i\\left(C_{\\mathrm{art}}-\\frac{C_i}{K_{p,i}}\\right)-CL_i C_i"
+    },
+    {
+      "id": "linear-state-transition",
+      "tex": "\\mathbf{x}(t)=e^{At}\\mathbf{x}(0)+\\int_0^t e^{A(t-\\tau)}B\\mathbf{u}(\\tau)\\,d\\tau"
+    },
+    {
+      "id": "piecewise-input",
+      "tex": "u(t)=\\begin{cases}R_0,&0\\le t<T\\\\0,&t\\ge T\\end{cases}"
+    },
+    {
+      "id": "unicode-text-and-vector",
+      "tex": "\\left(\\begin{pmatrix}Q_1(s)\\\\Q_2(s)\\end{pmatrix}\\right)_{\\text{absorción}}"
+    }
+  ],
+  "negative": [
+    {
+      "id": "unknown-command",
+      "tex": "\\unknownmath{x}"
+    },
+    {
+      "id": "mismatched-environment",
+      "tex": "\\begin{pmatrix}a\\end{bmatrix}"
+    },
+    {
+      "id": "unclosed-delimiter",
+      "tex": "\\left(x+1"
+    },
+    {
+      "id": "source-limit",
+      "tex": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "id": "raster-limit",
+      "tex": "\\rule{140em}{30em}"
+    },
+    {
+      "id": "file-input",
+      "tex": "\\input{ux2mr-private.txt}"
+    },
+    {
+      "id": "shell-command",
+      "tex": "\\write18{ux2mr-probe-noop}"
+    },
+    {
+      "id": "network-image",
+      "tex": "\\includegraphics{https://example.invalid/pixel.png}"
+    },
+    {
+      "id": "javascript-link",
+      "tex": "\\href{javascript:alert(1)}{x}"
+    },
+    {
+      "id": "html-style",
+      "tex": "\\htmlStyle{background:url(https://example.invalid/a)}{x}"
+    },
+    {
+      "id": "dynamic-extension",
+      "tex": "\\require{html}x"
+    },
+    {
+      "id": "recursive-macro",
+      "tex": "\\def\\recur{\\recur}\\recur"
+    },
+    {
+      "id": "command-construction",
+      "tex": "\\csname input\\endcsname{ux2mr-private.txt}"
+    },
+    {
+      "id": "global-macro",
+      "tex": "\\gdef\\retained{123}\\retained"
+    },
+    {
+      "id": "macro-state-after",
+      "tex": "\\retained"
+    },
+    {
+      "id": "entity",
+      "tex": "\\begin{aligned}x &= x&#x20;y\\end{aligned}"
+    }
+  ]
+}

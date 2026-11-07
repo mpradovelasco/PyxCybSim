@@ -244,14 +244,15 @@ def test_display_pause_resume_is_manual_local_and_keeps_faithful_copy(qt, monkey
         assert not row.render_notice.isVisible()
         assert view.copy_turn(0) == text
 
-        def retry(dialog):
+        def terminal_details(dialog):
             assert dialog.detailedText() == "math_unsupported_syntax"
             assert "Copy original Markdown preserves the complete answer" in dialog.text()
-            next(button for button in dialog.buttons() if button.text() == "Retry display").click()
+            assert all(button.text() != "Retry display" for button in dialog.buttons())
 
-        monkeypatch.setattr(QMessageBox, "exec", retry)
+        monkeypatch.setattr(QMessageBox, "exec", terminal_details)
         row.resume.click()
-        until(qt, lambda: len(calls) == 3 and view.job is None)
+        qt.processEvents()
+        assert len(calls) == 2 and view.job is None
     finally:
         release.set()
         view.close()

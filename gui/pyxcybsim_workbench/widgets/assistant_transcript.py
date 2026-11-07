@@ -13,6 +13,7 @@ from queue import Queue
 from threading import Thread
 
 from .assistant_rendering import (
+    DISPLAY_DEFERRED,
     MAX_TEXT,
     RenderedAnswer,
     _inline_code_spans,
@@ -27,6 +28,7 @@ from .assistant_rendering import (
 
 MAX_ROWS = 24
 MAX_CACHE = 24
+MAX_CACHED_IMAGE_BYTES = 2 * 1024 * 1024
 PAGE_CHARS = 4000
 PAGE_LINES = 50
 READER_OVERLAP = 200
@@ -39,12 +41,18 @@ _MATH_EXPLANATIONS = {
     "math_unsupported_escape": "This formula contains an unsupported backslash escape.",
     "math_html_entity": "This formula contains an HTML entity, which is preserved as literal text.",
     "math_unsupported_glyph": "A character in this formula has no supported display glyph.",
-    "math_resource_limit": "A display limit for formula size, complexity or image memory was reached.",
+    "math_parse_failure": "The local renderer could not parse this formula.",
+    "math_resource_limit": "This formula exceeds a size, complexity or raster limit for a single formula.",
     "math_renderer_unavailable": "The local math renderer is unavailable.",
     "math_process_failed": "The local math renderer did not return a usable result.",
+    "math_transport_limit": "The local math renderer exceeded a reply limit.",
     "math_cancelled": "Local math rendering was cancelled.",
     "math_timeout": "The local math renderer ran out of time.",
 }
+_RETRYABLE = frozenset({
+    "math_cancelled", "math_timeout", "math_renderer_unavailable", "math_process_failed",
+    "math_transport_limit", "math_image_decode_failed", "render_failed",
+})
 
 
 @dataclass(frozen=True)
@@ -190,6 +198,8 @@ def create_transcript(parent=None):
         def __init__(self, view):
             super().__init__(view.viewport())
             self.view, self.index, self.stamp = view, -1, None
+            self.request_key = None
+            self._details = (), None
             box = QVBoxLayout(self)
             box.setContentsMargins(14, 12, 14, 12)
             header = QHBoxLayout()
@@ -225,6 +235,7 @@ def create_transcript(parent=None):
                 Qt.TextInteractionFlag.TextSelectableByKeyboard | Qt.TextInteractionFlag.LinksAccessibleByMouse)
             self.browser.installEventFilter(view)
             self.browser.viewport().installEventFilter(view)
+            self.browser.selectionChanged.connect(view.schedule)
             reading = QHBoxLayout()
             reading.setContentsMargins(0, 0, 0, 0)
             reading.addWidget(self.browser, 1)
@@ -268,30 +279,45 @@ def create_transcript(parent=None):
             if self.stamp is None:
                 return
             stamp, revision = self.stamp, self.view.revision
-            rendered = self.view.cache.get(stamp[0])
-            if rendered is None or not rendered.diagnostics:
+            diagnostics, math_fallback = self._details
+            if not diagnostics:
                 return
             dialog = QMessageBox(self)
             dialog.setWindowTitle("Display details")
             dialog.setTextFormat(Qt.TextFormat.PlainText)
-            if rendered.math_fallback is None:
-                explanation = "Part of this answer is displayed as plain text."
-            else:
-                reason, excerpt = rendered.math_fallback
+            explanations = []
+            if math_fallback:
+                reason, excerpt = math_fallback
                 explanation = _MATH_EXPLANATIONS.get(reason, "The renderer could not interpret this formula.")
-                explanation += "\n\n" + excerpt
-            dialog.setText(explanation + "\n\nCopy original Markdown preserves the complete answer.")
-            dialog.setDetailedText("\n".join(rendered.diagnostics))
-            retry = dialog.addButton("Retry display", QMessageBox.ButtonRole.ActionRole)
+                explanations.extend((explanation, excerpt))
+            if DISPLAY_DEFERRED in diagnostics:
+                explanations.append("Additional formulas will be rendered as you scroll through the message.")
+            if "math_image_decode_failed" in diagnostics:
+                explanations.append("The display could not load a formula image. Its original notation is shown.")
+            if not explanations:
+                explanations.append("Part of this answer is displayed as plain text.")
+            explanations.append("Copy original Markdown preserves the complete answer.")
+            dialog.setText("\n\n".join(explanations))
+            dialog.setDetailedText("\n".join(diagnostics))
+            retry = None
+            if _RETRYABLE.intersection(diagnostics):
+                retry = dialog.addButton("Retry display", QMessageBox.ButtonRole.ActionRole)
             dialog.addButton(QMessageBox.StandardButton.Close)
             dialog.exec()
-            if dialog.clickedButton() is retry and self.stamp == stamp and self.view.revision == revision:
+            if retry and dialog.clickedButton() is retry and self.stamp == stamp and self.view.revision == revision:
                 self.view.retry_render()
             dialog.deleteLater()
 
         def release(self):
+            if self.index in self.view.expanded and self.stamp and self.stamp[0] == self.request_key:
+                local = self.browser.verticalScrollBar()
+                self.view.reader_scroll[self.index] = (
+                    local.value() / max(1, local.maximum()), self.browser.horizontalScrollBar().value(),
+                )
             clear_answer_browser(self.browser)
             self.index, self.stamp = -1, None
+            self.request_key = None
+            self._details = (), None
             self._scroll_edge = 0
             self.hide()
 
@@ -299,6 +325,8 @@ def create_transcript(parent=None):
             if self.index in self.view.expanded:
                 self.view.expanded.remove(self.index)
                 self.view.pages[self.index] = 0
+                self.view.page_ends.pop(self.index, None)
+                self.view.reader_scroll.pop(self.index, None)
             else:
                 self.view.expanded.add(self.index)
                 self.view.pages.setdefault(self.index, 0)
@@ -310,11 +338,19 @@ def create_transcript(parent=None):
             if self.index not in self.view.expanded or not 0 <= self.index < len(self.view.model.turns):
                 return
             text = self.view.model.turns[self.index].markdown
-            position = max(0, min(position, max(0, len(text) - PAGE_CHARS)))
-            if position == self.view.pages.get(self.index, 0):
+            self.set_read_window(max(0, min(position, len(text) - 1)))
+
+        def set_read_window(self, start, *, end=None, edge=0):
+            if (start == self.view.pages.get(self.index, 0)
+                    and end == self.view.page_ends.get(self.index)):
                 return
-            self.view.pages[self.index] = position
-            self._scroll_edge = 0
+            self.view.pages[self.index] = start
+            if end is None:
+                self.view.page_ends.pop(self.index, None)
+            else:
+                self.view.page_ends[self.index] = end
+            self.view.reader_scroll.pop(self.index, None)
+            self._scroll_edge = edge
             self._measurement = None
             self.view.schedule()
 
@@ -327,68 +363,93 @@ def create_transcript(parent=None):
             if (direction > 0 and local.value() < local.maximum()) or (direction < 0 and local.value() > 0):
                 local.setValue(local.value() + direction * step)
                 return
-            text = self.view.model.turns[self.index].markdown
-            start = self.view.pages.get(self.index, 0)
-            end = min(len(text), start + PAGE_CHARS)
-            self.seek(start + direction * max(1, end - start - READER_OVERLAP))
-            self._scroll_edge = 1 if direction < 0 else 0
+            if self.request_key is None:
+                return
+            length = len(self.view.model.turns[self.index].markdown)
+            start, end = self._reading_range
+            # Overlap only through text outside the edge images. Re-admitting
+            # a heavy overlap could fill a fresh page before advancing at all.
+            first_image, last_image = self._image_edges
+            cut = (start, end) != (self.request_key[1], self.request_key[3])
+            if direction > 0 and end < length:
+                target = end if cut else max(start + 1, end - READER_OVERLAP, last_image)
+                self.set_read_window(target)
+            elif direction < 0 and start > 0:
+                target = start if cut else min(end - 1, start + READER_OVERLAP, first_image)
+                self.set_read_window(max(0, target - PAGE_CHARS), end=target, edge=1)
 
         def bind(self, index, width):
             self.index = index
             turn = self.view.model.turns[index]
             start = self.view.pages.get(index, 0)
             expanded = index in self.view.expanded
+            before = self.view.page_ends.get(index) if expanded else None
             if expanded:
-                end = min(len(turn.markdown), start + PAGE_CHARS)
+                end = before if before is not None else min(len(turn.markdown), start + PAGE_CHARS)
                 text = turn.markdown[start:end]
             else:
                 text, end = text_page(turn.markdown, start)
-            from PySide6.QtCore import QSignalBlocker
-            with QSignalBlocker(self.reading_bar):
-                self.reading_bar.setRange(0, max(0, len(turn.markdown) - PAGE_CHARS))
-                self.reading_bar.setPageStep(max(1, end - start - READER_OVERLAP))
-                self.reading_bar.setSingleStep(max(1, min(200, end - start)))
-                self.reading_bar.setValue(start)
-            self.reading_bar.setVisible(expanded)
-            self.position.setVisible(expanded)
-            self.position.setText(f"Characters {start + 1:,}–{end:,} of {len(turn.markdown):,} · original available in Copy")
-            key = (turn.identity, start, self.view.sync_style(), end)
+            key = (turn.identity, start, self.view.sync_style(), end, before is not None)
+            self.request_key = key
             rendered = self.view.cache.get(key)
             paused = self.view._paused_style == key[2]
-            fallback = rendered is not None and bool(rendered.diagnostics)
-            self.resume.setVisible(paused or fallback)
-            self.resume.setText("Resume display" if paused else "Display details…")
-            stamp = (key, rendered is not None)
-            selecting = self.stamp is not None and self.stamp[0] == key and self.browser.textCursor().hasSelection()
+            current = self.stamp is not None and self.stamp[0] == key
+            # The native document owns its images. Encoded LRU eviction does
+            # not make an already-projected row pending again.
+            stamp = (key, rendered is not None or (current and self.stamp[1]))
+            selecting = current and self.browser.textCursor().hasSelection()
             if self.stamp != stamp and not selecting:
                 local = self.browser.verticalScrollBar()
-                same_window = self.stamp is not None and self.stamp[0] == key
-                self._restore_scroll = (local.value() / max(1, local.maximum()) if same_window
-                    else getattr(self, "_scroll_edge", 0))
+                old = self.stamp[0] if self.stamp else None
+                same_window = old is not None and (old[:2], old[3:]) == (key[:2], key[3:])
+                horizontal = self.browser.horizontalScrollBar()
+                if same_window:
+                    self._restore_scroll = local.value() / max(1, local.maximum()), horizontal.value()
+                else:
+                    self._restore_scroll = self.view.reader_scroll.pop(index, (getattr(self, "_scroll_edge", 0), 0))
                 self._scroll_edge = 0
                 self._measurement = None
                 self.role.setText("You" if turn.role == "user" else "Assistant")
                 self.role.setStyleSheet(f"font-weight: 600; color: {key[2][0]};")
                 self.browser.setAccessibleName(f"{self.role.text()} message {index + 1}")
-                if not same_window:
-                    self.browser.horizontalScrollBar().setValue(0)
+                self._reading_range = start, end
+                self._image_edges = end, start
+                self._details = (), None
                 if rendered is None:
                     clear_answer_browser(self.browser)
                     self.browser.setPlainText(text)
                 else:
-                    populate_answer_browser(self.browser, rendered)
+                    missing_images = populate_answer_browser(self.browser, rendered)
                     self.view.cache.move_to_end(key)
-                self.more.setVisible(start != 0 or end < len(turn.markdown))
+                    self._reading_range = rendered.reading_range or (start, end)
+                    diagnostics = rendered.diagnostics
+                    if missing_images:
+                        diagnostics += ("math_image_decode_failed",)
+                    self._details = diagnostics, rendered.math_fallback
+                    if rendered.image_spans:
+                        self._image_edges = rendered.image_spans[0][0], rendered.image_spans[-1][1]
                 self.stamp = stamp
+            shown_start, shown_end = self._reading_range
+            # Pressure can produce extra pages even in a message shorter than
+            # PAGE_CHARS. Keep their positions reachable from the reader.
+            overflow_end = shown_end if DISPLAY_DEFERRED in self._details[0] else 0
+            from PySide6.QtCore import QSignalBlocker
+            with QSignalBlocker(self.reading_bar):
+                self.reading_bar.setRange(0, max(shown_start, overflow_end, len(turn.markdown) - PAGE_CHARS))
+                self.reading_bar.setPageStep(max(1, shown_end - shown_start - READER_OVERLAP))
+                self.reading_bar.setSingleStep(max(1, min(200, shown_end - shown_start)))
+                self.reading_bar.setValue(shown_start)
+            self.reading_bar.setVisible(expanded)
+            self.position.setVisible(expanded)
+            self.position.setText(f"Characters {shown_start + 1:,}–{shown_end:,} of {len(turn.markdown):,} · original available in Copy")
+            fallback = bool(self._details[0])
+            self.resume.setVisible(paused or fallback)
+            self.resume.setText("Resume display" if paused else "Display details…")
             self.more.setText("Show less" if expanded else "Show more")
             self.more.setAccessibleName(f"{self.more.text()} · message {index + 1}")
-            self.browser.setAccessibleDescription(f"Characters {start + 1}–{end} of {len(turn.markdown)}. "
+            self.browser.setAccessibleDescription(f"Characters {shown_start + 1}–{shown_end} of {len(turn.markdown)}. "
                 + ("Scrollable window; use Page Up/Down, wheel or the message position scrollbar. "
                    "Notation crossing a window boundary remains available in original Markdown." if expanded else "Compact preview. Show more to read continuously."))
-            # A previous row may have occupied the single renderer when this
-            # row was first bound. Retry scheduling even if its stamp is stable.
-            if rendered is None:
-                self.view.request_render(key, text, turn.markdown)
             measurement = (self.stamp, width, paused, fallback, expanded, self.view.viewport().height())
             if getattr(self, "_measurement", None) != measurement:
                 margins = self.layout().contentsMargins()
@@ -410,14 +471,16 @@ def create_transcript(parent=None):
                 else:
                     # A formula is one indivisible object. Leave room for a
                     # short system before falling back to the bounded reader.
-                    lines = 12 if rendered is not None and rendered.images else 8
+                    lines = 12 if self.browser._answer_resources else 8
                     height = min(height, max(96, self.browser.fontMetrics().height() * lines))
-                self.more.setVisible(expanded or end < len(turn.markdown) or natural_height > height)
+                self.more.setVisible(expanded or shown_end < len(turn.markdown) or natural_height > height)
                 if self.browser.height() != height:
                     self.browser.setFixedHeight(height)
                 if hasattr(self, "_restore_scroll"):
                     local = self.browser.verticalScrollBar()
-                    local.setValue(round(self._restore_scroll * local.maximum()))
+                    ratio, left = self._restore_scroll
+                    local.setValue(round(ratio * local.maximum()))
+                    self.browser.horizontalScrollBar().setValue(left)
                     del self._restore_scroll
                 self.render_notice.setText("Display paused. Original text and Copy remain available." if paused
                     else "Scroll horizontally to read the full message.")
@@ -440,11 +503,13 @@ def create_transcript(parent=None):
             self.model = TurnModel(self)
             self.identities = {}
             self.rows, self.pool, self.pages = {}, [], {}
+            self.page_ends, self.reader_scroll = {}, {}
             self.expanded = set()
             self.heights, self.offsets = [], [0]
             self.cache = OrderedDict()
             self.revision = 0
             self.job = None
+            self._job_key = None
             self._paused_style = None
             self._active_style = None
             self._lifetime = {"token": None}
@@ -519,6 +584,8 @@ def create_transcript(parent=None):
             self.identities.clear()
             self.model.endResetModel()
             self.pages.clear()
+            self.page_ends.clear()
+            self.reader_scroll.clear()
             self.expanded.clear()
             self.cache.clear()
             self.heights.clear()
@@ -548,12 +615,13 @@ def create_transcript(parent=None):
                 try:
                     value = render_answer(text, token, foreground=style[0],
                         dpi=min(384, max(48, style[2] * style[5])), font_size=style[4], device_scale=style[5],
-                        source=original, offset=key[1])
+                        source=original, offset=key[1], direction=-1 if key[4] else 1)
                 except Exception:
                     import html
                     value = RenderedAnswer(html.escape(text), diagnostics=("render_failed",))
                 queue.put((revision, key, value))
             self.job = token, queue
+            self._job_key = key
             Thread(target=work, name="assistant-render", daemon=True).start()
             self.timer.start()
             self.activityChanged.emit(True)
@@ -564,15 +632,20 @@ def create_transcript(parent=None):
             token, queue = self.job
             revision, key, value = queue.get_nowait()
             self.job = None
+            self._job_key = None
             self._lifetime["token"] = None
             self.timer.stop()
             if not token.cancelled:
                 self.activityChanged.emit(False)
-            if not token.cancelled and revision == self.revision and key[2] == self.style_key():
+            if (not token.cancelled and revision == self.revision and key[2] == self.style_key()
+                    and any(row.request_key == key for row in self.rows.values())):
                 self.cache[key] = value
-                while len(self.cache) > MAX_CACHE:
+                while len(self.cache) > MAX_CACHE or self.cache_image_bytes() > MAX_CACHED_IMAGE_BYTES:
                     self.cache.popitem(last=False)
             self.schedule()
+
+        def cache_image_bytes(self):
+            return sum(len(encoded) for page in self.cache.values() for _, encoded, _, _ in page.images)
 
         def cancel_render(self, *, pause=True):
             # A pause is one bounded presentation-identity value, not a growing
@@ -590,10 +663,15 @@ def create_transcript(parent=None):
             """Explicit presentation retry; never executes a provider request."""
             self._paused_style = None
             # A completed safe fallback can be retried only on explicit action.
-            # Successful entries and original Markdown remain unchanged.
             for key in tuple(self.cache):
-                if self.cache[key].diagnostics:
+                if _RETRYABLE.intersection(self.cache[key].diagnostics):
                     del self.cache[key]
+            for row in self.rows.values():
+                if row.stamp and _RETRYABLE.intersection(row._details[0]):
+                    # Keep the existing document available until the retry
+                    # completes. The pending stamp requests a fresh result.
+                    self.cache.pop(row.stamp[0], None)
+                    row.stamp = row.stamp[0], False
             self.schedule()
 
         def scroll_changed(self, value):
@@ -674,6 +752,17 @@ def create_transcript(parent=None):
                 for index, row in self.rows.items():
                     row.setGeometry(0, self.offsets[index] - bar.value(), width, self.heights[index])
                     row.show()
+                if self.job is not None and not any(row.request_key == self._job_key for row in self.rows.values()):
+                    self.cancel_render(pause=False)
+                if self.job is None and self._paused_style is None:
+                    # Prefer actual intersections to the neighbours kept by
+                    # virtualization. There is no queue of offscreen work.
+                    for row in sorted(self.rows.values(), key=lambda r: not r.geometry().intersects(self.viewport().rect())):
+                        if not row.stamp[1] and not row.browser.textCursor().hasSelection():
+                            key = row.request_key
+                            original = self.model.turns[row.index].markdown
+                            self.request_render(key, original[key[1]:key[3]], original)
+                            break
                 # Measuring estimated rows can move another row into view. Settle
                 # that changed range; a stable layout schedules no idle polling.
                 if self.visible_indices(bar.value(), height) != indices:

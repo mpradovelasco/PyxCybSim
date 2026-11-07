@@ -1,0 +1,382 @@
+"""F6 reader qualification with the reconstructed author response and real math."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
+from gui.pyxcybsim_workbench.widgets import assistant_transcript as transcript
+from tests.gui.test_workbench_llm_attachment_recovery import case as case
+from tests.gui.test_workbench_llm_attachment_recovery import no_network as no_network
+from tests.gui.test_workbench_llm_chat import memory_bytes, settle_transcript
+from tests.gui.test_workbench_llm_execution import until
+from tests.gui.test_workbench_sources_ux1 import qt as qt
+
+pytestmark = pytest.mark.sandbox
+REPLAY_SHA = "4908dd33b1049559489788ec83da743843ddbe74992bcade3857b7c42913fe06"
+
+
+@pytest.fixture
+def replay():
+    # JSON preserves the two spaces on blank Markdown lines in the pasted input.
+    path = Path(__file__).parents[1] / "fixtures/assistant_scientific_replay.json"
+    source = "\n".join(json.loads(path.read_text(encoding="utf-8")))
+    assert hashlib.sha256(source.encode()).hexdigest() == REPLAY_SHA
+    return source
+
+
+@pytest.fixture
+def view(qt):
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtGui import QFont
+
+    view = transcript.create_transcript()
+    view.setFont(QFont("Segoe UI", 10))
+    view.resize(550, 620)
+    view.show()
+    yield view
+    view.clear()
+    settle_transcript(qt, view)
+    view.close()
+    view.deleteLater()
+    QCoreApplication.sendPostedEvents(view, QEvent.Type.DeferredDelete)
+
+
+def _image_positions(browser):
+    document = browser.document()
+    cursor = document.find("\ufffc")
+    while not cursor.isNull():
+        image_format = cursor.charFormat().toImageFormat()
+        yield cursor, image_format
+        cursor = document.find("\ufffc", cursor.selectionEnd())
+
+
+def _current_page(view, row):
+    return view.cache[row.stamp[0]]
+
+
+def _qt_image_bytes(row):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QTextDocument
+
+    document = row.browser.document()
+    return sum(document.resource(QTextDocument.ResourceType.ImageResource, QUrl(key)).sizeInBytes()
+               for key in row.browser._answer_resources)
+
+
+def _expanded(qt, view, source):
+    view.append_turn("f6", "assistant", source)
+    until(qt, lambda: 0 in view.rows and view.rows[0].more.isVisible())
+    row = view.rows[0]
+    row.more.click()
+    settle_transcript(qt, view)
+    assert row.stamp[1] and row.more.text() == "Show less"
+    return row
+
+
+def _advance(qt, view, row, direction):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    bar = row.browser.verticalScrollBar()
+    bar.setValue(bar.maximum() if direction > 0 else 0)
+    QTest.keyClick(row.browser, Qt.Key.Key_PageDown if direction > 0 else Qt.Key.Key_PageUp)
+    settle_transcript(qt, view)
+
+
+def test_author_replay_all_33_in_native_reader(case, qt, replay, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtGui import QFont, QTextFormat
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QMenu
+
+    window, ui, _, calls = case
+    dock = window._assistant_dock
+    dock.resize(540, 820)
+    ui.navigate(0)
+    view = ui.session
+    children, concurrency, beats = [], [], []
+    real_start = renderer.subprocess.Popen
+
+    def start(args, **kwargs):
+        child = real_start(args, **kwargs)
+        if args[-1] == "--math-child":
+            children.append(child)
+            concurrency.append(sum(p.poll() is None for p in children))
+        return child
+
+    monkeypatch.setattr(renderer.subprocess, "Popen", start)
+    heartbeat = QTimer()
+    heartbeat.timeout.connect(lambda: beats.append(time.perf_counter()))
+    heartbeat.start(10)
+    rss_before = memory_bytes()
+    t0 = time.perf_counter()
+    view.append_turn("author-replay", "assistant", replay)
+    try:
+        until(qt, lambda: 0 in view.rows and bool(view.rows[0].browser.toPlainText()))
+        first_text_ms = 1000 * (time.perf_counter() - t0)
+        row = view.rows[0]
+        font = QFont(row.browser.font())
+        font.setPointSizeF(10)
+        row.browser.setFont(font)
+        settle_transcript(qt, view)
+        preview_count = len(row.browser._answer_resources)
+        launches_before = len(children)
+        t1 = time.perf_counter()
+        row.more.click()
+        settle_transcript(qt, view)
+        expanded_ms = 1000 * (time.perf_counter() - t1)
+        launches_after_expand = len(children)
+        result = _current_page(view, row)
+        spans = tuple((a, b) for a, b, _, _ in renderer._math_spans(replay))
+        assert len(spans) == 33 and len(result.images) == 33 and result.image_spans == spans
+        assert not result.diagnostics and result.reading_range == (0, len(replay))
+        assert "3. Simplifying" in replay[spans[20][1]:spans[21][0]]
+        assert view.style_key()[4] == 10 and view.style_key()[5] == row.browser.devicePixelRatioF()
+        expected_dpr = os.environ.get("PYXCYBSIM_F6_EXPECTED_DPR")
+        dpr = row.browser.devicePixelRatioF()
+        dpi = row.browser.logicalDpiY()
+        if expected_dpr:
+            assert qt.platformName() == "windows" and dpr == pytest.approx(float(expected_dpr), abs=.01)
+        if dpi == 96 and dpr == 1.25:
+            assert result.images[21][2:] == (534, 40)
+            assert preview_count == 21 and len(children) - launches_before == 2
+        positions = {fmt.name(): cursor for cursor, fmt in _image_positions(row.browser)}
+        assert len(positions) == 33 == len(row.browser._answer_resources)
+        for (lo, hi), (key, *_), (_, fmt) in zip(spans, result.images, _image_positions(row.browser), strict=True):
+            assert fmt.name() == key
+            alternative = replay[lo:hi].replace("\r", " ").replace("\n", " ")
+            assert fmt.property(QTextFormat.Property.ImageAltText) == alternative
+        qt_bytes = _qt_image_bytes(row)
+        assert qt_bytes == row.browser._answer_image_bytes <= renderer.MAX_WINDOW_IMAGE_BYTES
+        if dpi == 96 and dpr == 1.25:
+            assert qt_bytes == 470_264
+
+        bar = row.browser.verticalScrollBar()
+        view.verticalScrollBar().setValue(0)
+        bar.setValue(0)
+        seen = set()
+        section_key = result.images[21][0]
+        navigation_started = time.perf_counter()
+        for _ in range(40):
+            height = row.browser.viewport().height()
+            for key, cursor in positions.items():
+                if -row.browser.fontMetrics().height() <= row.browser.cursorRect(cursor).y() < height:
+                    if key == section_key and key not in seen:
+                        capture = tmp_path / f"f6-author-section-3-{dpr}.png"
+                        assert dock.grab().save(str(capture))
+                        print(f"F6_CAPTURE={capture}")
+                    seen.add(key)
+            if bar.value() == bar.maximum():
+                break
+            previous = bar.value()
+            QTest.keyClick(row.browser, Qt.Key.Key_PageDown)
+            qt.processEvents()
+            assert bar.value() > previous
+        assert seen == set(positions)
+        forward_ms = 1000 * (time.perf_counter() - navigation_started)
+        for width in (510, 600, 540):
+            dock.resize(width, 820)
+            settle_transcript(qt, view)
+            assert _current_page(view, row) is result and bar.value() > 0
+        while bar.value() > 0:
+            previous = bar.value()
+            QTest.keyClick(row.browser, Qt.Key.Key_PageUp)
+            assert bar.value() < previous
+        assert bar.value() == 0 and _current_page(view, row) is result
+        assert len(children) == launches_after_expand
+
+        copied = []
+        def copy_original():
+            for menu in row.findChildren(QMenu):
+                for action in menu.actions():
+                    if action.text() == "Copy original Markdown":
+                        action.trigger()
+                        copied.append(True)
+                menu.close()
+        QTimer.singleShot(0, copy_original)
+        row.copy.click()
+        assert copied == [True] and qt.clipboard().text().encode() == replay.encode()
+        assert max(concurrency) == 1 and all(child.poll() == 0 for child in children)
+        assert not calls and ui._job is None and len(beats) >= 10
+        print("F6_NATIVE=" + json.dumps(dict(
+            qpa=qt.platformName(), dpi=dpi, dpr=dpr, points=view.style_key()[4],
+            first_text_ms=first_text_ms, expanded_ms=expanded_ms, forward_ms=forward_ms,
+            max_heartbeat_gap_ms=max(1000 * (b - a) for a, b in zip(beats, beats[1:], strict=False)),
+            launches=len(children), expanded_launches=len(children) - launches_before,
+            concurrency=max(concurrency), qt_image_bytes=qt_bytes, lru_bytes=view.cache_image_bytes(),
+            rss_before=rss_before, rss_after=memory_bytes(), preview_images=preview_count,
+            visible_images=len(seen), return_launches=0,
+        )))
+    finally:
+        heartbeat.stop()
+
+
+def test_resident_image_limit_pages_forward_and_reverse(qt, view, replay, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    a, b, _, _ = list(renderer._math_spans(replay))[21]
+    source = "\n".join(f"Equation {i} with its caption.\n{replay[a:b]}" for i in range(18))
+    spans = {(a, b) for a, b, _, _ in renderer._math_spans(source)}
+    assert len(source) < transcript.PAGE_CHARS
+    row = _expanded(qt, view, source)
+    first = _current_page(view, row)
+    assert first.diagnostics == (renderer.DISPLAY_DEFERRED,) and first.math_fallback is None
+    _, _, width, height = first.images[0]
+    assert _qt_image_bytes(row) + width * height * 4 > renderer.MAX_WINDOW_IMAGE_BYTES
+
+    def details(dialog):
+        assert "as you scroll" in dialog.text()
+        assert dialog.detailedText() == renderer.DISPLAY_DEFERRED
+        assert all(button.text() != "Retry display" for button in dialog.buttons())
+
+    monkeypatch.setattr(QMessageBox, "exec", details)
+    row.resume.click()
+    seen = set()
+    for _ in range(8):
+        result = _current_page(view, row)
+        seen.update(result.image_spans)
+        assert not result.math_fallback and result.diagnostics in ((), (renderer.DISPLAY_DEFERRED,))
+        assert 0 < _qt_image_bytes(row) <= renderer.MAX_WINDOW_IMAGE_BYTES
+        if result.reading_range[1] == len(source):
+            break
+        _advance(qt, view, row, 1)
+        assert _current_page(view, row).reading_range[1] > result.reading_range[1]
+    assert seen == spans
+    for _ in range(8):
+        result = _current_page(view, row)
+        if result.reading_range[0] == 0:
+            break
+        _advance(qt, view, row, -1)
+        assert _current_page(view, row).reading_range[0] < result.reading_range[0]
+    assert _current_page(view, row).image_spans[0] == min(spans)
+    assert view.copy_turn(0) == source and view.cache_image_bytes() <= transcript.MAX_CACHED_IMAGE_BYTES
+
+
+def test_char_windows_keep_crossing_formula_and_overlap(qt, view):
+    head = "Read the conserved amount.\n" * 147
+    formula = r"\[\boxed{\frac{A_{c}(t)}{V_{c}}=" + r"x+x+" * 18 + r"x}\]"
+    source = head + formula + "\n" + "At the next time step.\n" * 185 + "Final value $C_p$."
+    assert len(head) < transcript.PAGE_CHARS < len(head) + len(formula)
+    row = _expanded(qt, view, source)
+    assert _current_page(view, row).reading_range == (0, len(head))
+    _advance(qt, view, row, 1)
+    middle = _current_page(view, row)
+    assert middle.reading_range[0] == len(head) and middle.image_spans == ((len(head), len(head) + len(formula)),)
+    _advance(qt, view, row, 1)
+    tail = _current_page(view, row)
+    assert tail.reading_range[1] == len(source) and tail.reading_range[0] < middle.reading_range[1]
+    assert tail.image_spans
+    _advance(qt, view, row, -1)
+    assert _current_page(view, row).reading_range[0] < tail.reading_range[0]
+    assert view.copy_turn(0) == source
+
+
+def test_encoded_eviction_keeps_visible_qimage_without_render_loop(qt, view, monkeypatch):
+    source = r"\[\boxed{C_p=\frac{A_c}{V_c}}\]"
+    view.append_turn("first", "assistant", source)
+    settle_transcript(qt, view)
+    row = view.rows[0]
+    first_key = row.stamp[0]
+    assert _qt_image_bytes(row) > 0 and view.cache_image_bytes()
+    monkeypatch.setattr(transcript, "MAX_CACHED_IMAGE_BYTES", view.cache_image_bytes())
+    view.append_turn("second", "assistant", source)
+    settle_transcript(qt, view)
+    assert len(view.cache) == 1 and first_key not in view.cache
+    for width in (520, 565, 540, 550):
+        view.resize(width, 620)
+        settle_transcript(qt, view)
+        assert row is view.rows[0] and row.stamp == (first_key, True)
+        assert first_key not in view.cache and _qt_image_bytes(row) > 0
+    assert sum(item.browser._answer_image_bytes for item in view.pool) <= 2 * renderer.MAX_WINDOW_IMAGE_BYTES
+
+
+def test_selection_holds_original_projection_until_released(qt, view, monkeypatch):
+    entered, release = threading.Event(), threading.Event()
+    actual = transcript.render_answer
+
+    def delayed(*args, **kwargs):
+        entered.set()
+        assert release.wait(5)
+        return actual(*args, **kwargs)
+
+    monkeypatch.setattr(transcript, "render_answer", delayed)
+    source = r"Measured amount $A_c=12$ mg."
+    view.append_turn("selection", "assistant", source)
+    try:
+        until(qt, entered.is_set)
+        row = view.rows[0]
+        row.browser.setTextCursor(row.browser.document().find("Measured amount"))
+        view.resize(572, 590)
+        release.set()
+        settle_transcript(qt, view)
+        assert row.browser.textCursor().selectedText() == "Measured amount"
+        assert row.browser.toPlainText() == source and not row.browser._answer_resources
+        cursor = row.browser.textCursor()
+        cursor.clearSelection()
+        row.browser.setTextCursor(cursor)
+        until(qt, lambda: row.browser._answer_resources)
+        assert view.copy_turn(0) == source
+    finally:
+        release.set()
+
+
+def test_qt_decode_failure_leaves_literal_without_unresolved_image(qt, view, monkeypatch):
+    from PySide6.QtGui import QImage
+
+    monkeypatch.setattr(QImage, "fromData", staticmethod(lambda *args: QImage()))
+    source = "Measured value $x=12$."
+    view.append_turn("qt-decoder", "assistant", source)
+    settle_transcript(qt, view)
+    row = view.rows[0]
+    assert row.browser.toPlainText() == source
+    assert row._details[0] == ("math_image_decode_failed",)
+    assert not row.browser._answer_resources and not list(_image_positions(row.browser))
+
+
+@pytest.mark.parametrize("close", [False, True], ids=["switch", "close"])
+def test_cancel_in_second_batch_reaps_without_stale_delivery(case, qt, replay, tmp_path, monkeypatch, close):
+    window, ui, _, calls = case
+    ui.navigate(0)
+    view = ui.session
+    view.append_turn("reused", "assistant", replay)
+    settle_transcript(qt, view)
+    row = view.rows[0]
+    slow = tmp_path / "slow_math.py"
+    slow.write_text("import sys, time\nsys.stdin.buffer.read()\ntime.sleep(20)\n", encoding="utf-8")
+    real_start = renderer.subprocess.Popen
+    children = []
+
+    def start(args, **kwargs):
+        if args[-1] != "--math-child":
+            return real_start(args, **kwargs)
+        if children:
+            assert children[-1].poll() == 0
+            args = [sys.executable, "-I", str(slow)]
+        child = real_start(args, **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(renderer.subprocess, "Popen", start)
+    row.more.click()
+    until(qt, lambda: len(children) == 2, timeout=20)
+    token = view.job[0]
+    if close:
+        window.close()
+    else:
+        view.clear()
+        view.append_turn("reused", "assistant", "A different response.")
+    until(qt, lambda: children[-1].poll() is not None)
+    assert token.cancelled and children[-1].poll() != 0
+    if not close:
+        settle_transcript(qt, view)
+        assert view.rows[0].browser.toPlainText() == "A different response."
+        assert not view.rows[0].browser._answer_resources
+    assert len(children) == 2 and not calls

@@ -1,5 +1,10 @@
 # UX2-M-R — Production MathJax integration qualification
 
+**UX2-M-R — MATHJAX + EMBEDDED V8 ARCHITECTURE AUTHOR APPROVED.**
+The [final acceptance record](#author-technical-acceptance-and-source-publication-authorization)
+governs the accepted SHA and outstanding gates. The initial integration
+qualification and its receipts are retained below.
+
 **Locally implemented and validated. Independent review is next.** The author
 selected MathJax 4.1.3 and embedded V8 for the distributed Windows Workbench.
 This report qualifies the renderer and its focused payload. L7 owns release
@@ -298,5 +303,156 @@ Light/Dark and float/redock the Assistant. Copy original Markdown and compare
 it with the pasted source, then inspect a deliberately unsupported command's
 literal fallback. Record the branch, Qt version, effective DPR and test
 source. The shared author environment remains on the reviewed F6 worktree.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Author technical acceptance and source publication authorization
+
+**UX2-M — AUTHOR TECHNICALLY APPROVED / SOURCE PUBLICATION AUTHORIZED.**
+
+**UX2-M / UX2-M-F / UX2-M-F6 / UX2-M-R — AUTHOR SMOKE PASS.**
+
+On 2026-11-07 the author confirmed the native smoke, including drag-to-dock,
+and accepted the technical and functional UX2-M campaign at exact reviewed
+SHA `a8c8bf5872e80931df9cc509c83a41e5efeb3815`. The author separately
+approved MathJax with embedded V8 for D1 self-contained portable and D2
+installed distribution from the accepted D1 payload. The author's manual
+smoke and the independent technical evidence are separate records.
+
+### Reviewed lineage and evidence
+
+| Milestone | Exact Git object |
+|---|---|
+| Published baseline | `d7766fbd9b7efbda5fbc4e756b6536d01c3c22e6` |
+| Initial UX2-M qualified implementation | `3748ece9b77fe021ad1e0439582d9d362cf35919` |
+| UX2-M independent rendering and worker corrections | `4f4fb054def78a07e0c9dafca3464877c9aa0e3b` |
+| UX2-M-F author-smoke remediation submission | `d187e53262417f0635e412ce82fdc8e981e1f5c6` |
+| UX2-M-F independent correction | `1afbc18aa053e12eb39318b61eb781ae8dfb5e13` |
+| Reviewed F6 budget and page-boundary successor | `65ad10ed28d42bde23de551eebdb4a55c64e4ccb` |
+| MathJax/V8 architectural qualification | `5e8e5a08bb94b6f49ca3a04e0dec9b4856dc3ab5` |
+| Initial production integration review candidate | `0c4871fe4d869e0a829a12cac4af3b67da882f57` |
+| Final independent and author-smoked implementation | `a8c8bf5872e80931df9cc509c83a41e5efeb3815` |
+
+The [UX2-M report](assistant_ux2_m_scientific_rendering.md),
+[UX2-M-F report](assistant_ux2_m_f_author_smoke.md),
+[F6 report](assistant_ux2_m_f6_progressive_rendering.md) and
+[architecture qualification](assistant_ux2_m_r_rendering_architecture.md)
+retain their original provenance. The initial independent review reproduced
+worker termination during unbounded table expansion and a matrix alignment
+change caused by an earlier formula in the same batch. The separate
+implementer commit bounds table expansion before allocation, prevents column
+definitions from changing a later formula, and tightens SVG viewport and
+inherited stroke bounds. The reviewer verified the saved commit with ordinary
+formulas and small boundary cases. The original extreme input was outside
+the scope of the corrective rerun. The final independent verdict was
+**PASS WITH MINOR FINDINGS** after one corrective cycle.
+
+The accepted pipeline sends original TeX and its inline or display mode to
+MathJax 4.1.3 in an isolated V8 worker with offline assets. It reconstructs
+validated SVG geometry, rasterizes in QtSvg and verifies bounded RGBA8 PNG
+transport. The native progressive transcript keeps bounded batches and
+page navigation in both directions, cancellation and process reaping,
+stale-result rejection and image/cache ownership. Copy original Markdown
+and fenced-code copy preserve their source, alongside the native Copy
+response action. Existing conversation identity, source selection and
+provider authorization retain their contracts.
+
+Native Windows Qt 6.11.2 rendered Laplace 22/22 and F6 33/33 at measured
+DPR 1.0, 1.25 and 1.5. At DPR 1.25 it rendered all 94 frozen positive
+expressions, eight integration cases, eight reviewer-supplied scientific
+formulas and the 100-formula bidirectional replay. Laplace and F6 are
+reconstructed from pasted Markdown. This evidence verifies rendering of
+those sources. Provider-authorization and delivery checks used test
+doubles. Scientific correctness and general real-provider qualification
+retain their own evidence gates.
+
+The independent run used `tools/agent/run_monitored.py` for the native
+benchmarks and `tools/agent/run_tests.py --scope sandbox` for the focal
+GUI cases. The corrected worktree's `notes/agent-runs/2026-11-07/`
+contains native receipts `ux2mrr_ind_native_100_191458.log`,
+`ux2mrr_ind_native_125_191413.log` and `ux2mrr_ind_native_150_191504.log`.
+Each exited 0. The native focal lanes exited 0 with 144, 20 and 20
+passing cases at DPR 1.25, 1.0 and 1.5 respectively. Five cases were
+deselected in the larger lane. Native programmatic dock fit also passed.
+The original report and independent receipts retain the underlying raw
+logs and visual captures as local operational evidence.
+
+### Retained findings
+
+- **P3 — Tagged math.** A formula using `\tag` can produce a responsive
+  viewport outside the validated SVG geometry subset. It falls back to
+  its original TeX.
+- **P3 — Dark scrollbar contrast.** The horizontal thumb has limited
+  contrast at rest in Dark mode.
+- **Separate existing findings.** The historical mixed Qt offscreen issue
+  remains unresolved. The [Reasoning-tooltip mismatch](assistant_ux2_m_scientific_rendering.md)
+  retains its published-baseline test/contract disposition. The
+  `jupyterlab-dash` Windows residue retains its existing environment
+  disposition. [F2 maintenance](f2_jupyterlab_dash_maintenance.md) qualified
+  its cleanup separately in a disposable environment.
+- **Platform qualification.** The declared Qt 6.7 minimum and physical
+  multi-monitor DPI transitions remain subject to further qualification.
+
+### Source redistribution disposition
+
+The prepublication audit inspected the complete linear history after the
+published baseline. Its only new binary-format Git blobs are the original
+and corrected gzip versions of the JavaScript bundle. Both match their
+committed manifests and contain the MathJax adaptation notice. The exact
+MathJax and STIX Two npm archives match their pinned SHA-512 values. The
+repository carries the Apache-2.0 text, adaptation and copyright notices,
+and the OFL-1.1 terms and attribution for the derived STIX Two outlines.
+The corrected offline rebuild matches the committed bundle and manifest
+byte for byte. MiniRacer, V8, ICU and Qt native binaries and wheels enter
+payload staging from separate distributions. The Git history carries
+their relevant notices and build references.
+
+The tracked-asset check exited 0 in
+`ux2m_accept_source_assets_195424.log`. The GUI metadata audit rerun
+exited **1** in `ux2m_accept_gui_license_195425.log` because the inherited
+PySide6 metadata gap remains. MiniRacer resolved as ISC. The source asset
+review found no unresolved violation in the files being published. The
+exact Qt redistribution review remains an L7 blocker. No licensing issue
+is waived.
+
+### L7 binary distribution gates
+
+The focused D1/D2 preflight verified the same 2,934 files by hash across
+the D1 archive and relocated D2 layout. The read-only payload ran with
+embedded Python 3.12.7 in a network-disabled Windows Sandbox guest.
+The exact corrective evidence is retained in `ux2mrr_ind_inventory_191617.log`
+and `ux2mrr_ind_offline_191623.log`, both exit 0.
+
+The worker has verified bounded process and V8 execution, controlled
+SVG geometry and validated PNG transport. **OS-level containment of
+arbitrary filesystem or network access after a hypothetical native-runtime
+compromise is NOT VERIFIED.** The ordinary worker inherits the operating
+system token and does not use AppContainer. Compromised native code could
+exercise the host access available to that token. The Windows Job Object limits
+commit to 512 MiB and allows one active process. The worker uses a 144 MiB
+V8 heap limit and the transcript enforces a shared 15-second page deadline.
+Offline execution in Windows Sandbox qualifies the staged payload in that
+guest. Before binary distribution, L7 must establish
+the native-runtime threat model and verify the shipped process boundary
+against that model, including filesystem and network access, and resolve
+any required containment and residual risk in the release decision.
+
+L7 must produce the exact D1/D2 SBOM, hashes and license inventory, reconcile
+the PySide6/Qt license gap and prove corresponding-source access and
+library replaceability. Map the shipped V8/ICU build and all native inputs
+to source revisions and applicable notices. Verify MathJax/STIX Two outline
+provenance and attribution for the final artifacts. Assign a maintainer and
+qualify vulnerability monitoring, update, rebuild and regression procedures
+for the renderer stack. Prove installed-payload equivalence and clean-host
+startup, installer, upgrade and uninstall behavior. Close applicable Qt and
+platform checks against the exact product.
+
+### Publication scope
+
+The author authorizes a single atomic, non-forced fast-forward publication
+of the documentation-only acceptance successor to `refs/heads/main` and
+`refs/heads/codex/l6-ux2-m-accepted` from the verified baseline. Global
+L6-UX2 approval, UX3 implementation and L7 binary release retain their
+separate gates.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

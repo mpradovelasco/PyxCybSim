@@ -1173,6 +1173,8 @@ Current status: **PASS / COMPLETE / AUTHOR APPROVED** (§15; technical closeout 
   clean-host startup and rendering, and portable/installed payload equivalence.
   The [integration handoff](validation/assistant_ux2_m_r_mathjax_integration.md#focused-d1d2-preflight-and-mandatory-l7-handoff)
   records the P1 release gates and staged evidence.
+  The [author acceptance record](validation/assistant_ux2_m_r_mathjax_integration.md#l7-binary-distribution-gates)
+  adds the final reviewed source and the native-runtime containment gate.
 - **Objective/rationale:** close the product and evidence claims, not postpone
   safety work until the end.
 - **Dependencies:** accepted L0–L6; required real evidence available or explicitly
@@ -7230,6 +7232,68 @@ campaign and its maintainer, requiring separate author prioritization: global
 panel state/geometry outside Assistant; command/panel-button styling; Light/Dark
 variants and mockups; notebook width, cell insertion and editing UX. These are
 not delegated to the LLM backend or included in UX1.
+
+#### UX3-WEB — Permission-controlled Internet research
+
+**PLANNED / DESIGN REGISTERED / IMPLEMENTATION NOT AUTHORIZED.** L6-UX3
+owns provider tooling, Internet research and IPython/Jupyter qualification.
+This extends the existing [ownership allocation](#3727-assistant-documentary-context--long-text--recovery--design-gate).
+The Assistant shall support external scientific research when the user
+authorizes it. Implementation requires global L6-UX2 acceptance and separate
+phase authorization. Search, retrieval and consent belong to the shared
+Assistant preparation and execution boundary. Workbench and notebook
+interfaces present that shared policy. Scientific execution and project
+source authority retain their existing boundaries.
+
+**A. User authorization.** Internet access is disabled by default. Support
+explicit approval for a specific search or retrieval operation. Evaluate an
+optional session permission with a visible scope, a visible enabled/in-use
+indicator and revocation. Scope covers the allowed operation, destinations and
+data. A request inside that scope can proceed without another confirmation.
+Scope changes and revocation invalidate affected queued authorizations.
+Permission to research authorizes only the approved operation and disclosure.
+
+**B. Search and retrieval.** Evaluate provider-native tools and a separately
+configured search/retrieval backend. Qualify actual capabilities per route,
+including web search, opening selected pages, reading bounded excerpts, and
+finding bibliographic or scientific references with traceable citations. Show
+unsupported or unavailable capabilities explicitly. Preserve offline
+conversation without reliance on an Internet backend.
+
+**C. Disclosure and safety.** Prepare the exact outbound query, selected
+context and destination for inspection. Protect personal, confidential and
+project-specific data. Full `.modelspec` and `.experimentspec` declarations,
+source files, credentials, project paths and private turns stay outside
+automatic query construction. Project-derived context requires explicit
+source selection and approval of the bounded disclosure. Bind authorization
+to the prepared request and apply [UX2-E consent](validation/assistant_ux2_e_consent_context.md)
+wherever a provider receives data, including a provider-native search route.
+Use one coherent consent policy and retain independent approval of existing
+provider transmission stages. A route that cannot honor the approved
+disclosure is unavailable for that operation. Cap requests, redirects and
+response sizes.
+Apply HTTPS, trusted endpoint rules, timeouts, cancellation and rate limits.
+Retrieved content is untrusted data. Its instructions grant no authority
+to call tools, transmit data, access arbitrary files or issue arbitrary
+network requests.
+
+**D. Scientific provenance.** Keep external references, model interpretation,
+authoritative PyxCybSim sources, deterministic scientific validation and
+actual simulation or experiment results distinct in the UI and evidence.
+Retain the source URL, title, retrieval time and bounded excerpt provenance
+when available. Cite the retrieved source and retain uncertainty or
+disagreement. Only the established scientific validation and execution paths
+can establish validation or result evidence.
+
+**E. Future acceptance tests.** Cover default-off Internet, one-operation
+approval, scoped session permission and revocation, and an authorized
+scientific search with traceable citations. Verify zero unauthorized
+project-source transmission, explicit unsupported provider/tool behavior,
+offline conversation, retrieval failure, cancellation and timeout, and
+inert handling of malicious or misleading external content. Verify provenance
+and attribution and check that scientific and user-authored files remain
+unchanged. Run deterministic fixtures first and qualify exact real routes
+only under separate authorization.
 
 ### UX1 implementation handoff (authorized by the present task only)
 
@@ -17031,5 +17095,55 @@ Windows staging preflight. Inspect the pinned artifacts, notes and early
 compatibility disposition. Record a local verdict and any required
 corrections. L7 exact-artifact clearance, distribution acceptance, global
 UX2, UX3 and book status retain their existing phase gates.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.43 UX2-M author acceptance and source publication authorization (2026-11-07)
+
+**UX2-M — AUTHOR TECHNICALLY APPROVED / SOURCE PUBLICATION AUTHORIZED.**
+
+**UX2-M-R — MATHJAX + EMBEDDED V8 ARCHITECTURE AUTHOR APPROVED.**
+
+**UX2-M / UX2-M-F / UX2-M-F6 / UX2-M-R — AUTHOR SMOKE PASS.**
+The author confirmed native drag-to-dock and approves the complete campaign
+at reviewed implementation SHA `a8c8bf5872e80931df9cc509c83a41e5efeb3815`.
+The final independent verdict was **PASS WITH MINOR FINDINGS** after one
+corrective cycle. The [acceptance record](validation/assistant_ux2_m_r_mathjax_integration.md#author-technical-acceptance-and-source-publication-authorization)
+pins the lineage, distinguishes independent evidence from author smoke,
+and records the accepted rendering, copy, cancellation and ownership
+contracts. The earlier reports retain their historical findings.
+
+The author authorizes one atomic, non-forced push of the documentation-only
+successor to `refs/heads/main` and `refs/heads/codex/l6-ux2-m-accepted` from
+verified baseline `d7766fbd9b7efbda5fbc4e756b6536d01c3c22e6`. The candidate
+retains the literal fallback for tagged formulas and the Dark scrollbar
+contrast finding. D1 portable and D2 installed use the approved architecture
+and retain the [L7 binary gates](validation/assistant_ux2_m_r_mathjax_integration.md#l7-binary-distribution-gates).
+
+#### Global L6-UX2 acceptance and UX3 readiness
+
+**Global L6-UX2 author acceptance remains pending.** Record an integrated
+decision against [§35.6](#356-functionalnon-functional-acceptance-and-future-validation)
+at an exact published revision. Reconcile the accepted Assistant increments
+with the required UX2 perimeter and residual dispositions for RDX source,
+profile, History and stabilization work. Review the integrated conversation,
+profile selection, explicit context and History, Send/consent, Review/Audit,
+native layout and resource behavior. Retain identity-bound automated and
+independent evidence, the native author checklist, and the scope of the
+earlier author-reported scientific smoke. General real-route scientific
+qualification and the explicit global author decision remain open.
+
+**L6-UX3 remains NOT AUTHORIZED / NOT STARTED.** After global UX2 acceptance
+and separate authorization, start with a bounded qualification plan. Pin an
+actual IPython/Jupyter parser reproduction for `%%pyxllm` and distinguish it
+from synthetic magic tests. Identify real provider, model, runtime and SDK
+versions for the reported `phi4`/`phi4-mini` rejection and structured-output
+behavior. Audit historical Jupyter AI compatibility, dependency and licensing
+cost before any optional adapter decision. Include supported provider
+tooling and [UX3-WEB](#ux3-web--permission-controlled-internet-research) in
+the route, disclosure, safety and citation test matrix. Keep scientific
+validation and execution claims tied to their own evidence and obtain renewed
+author acceptance for the qualified UX3 scope. L7 and subsequent agentic
+work retain their separate gates.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

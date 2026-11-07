@@ -16928,3 +16928,32 @@ native drag and menu evidence, and the independent-review handoff. Author
 acceptance, publication and global L6-UX2 acceptance remain separate.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.40 UX2-M-F6 progressive scientific rendering (2026-11-07)
+
+**Local candidate validated. Independent review and author smoke pending.**
+F6 starts at the exact reviewed `1afbc18aa053e12eb39318b61eb781ae8dfb5e13`
+on `codex/l6-ux2-m-f6-render-budget`. The saved code and tests are pinned at
+`b4f3da926d0ca757258ebfd19614bc029d4cc248`.
+
+The native replay reached 21 of 33 formulas on the reviewed source because
+the next formula exceeded the 600 bytes remaining in the worker reply.
+F6 separates individual rejection, batch deferral and document residency.
+It uses sequential 256 KiB decoded worker batches and a bounded native
+reader with bidirectional source boundaries and a byte-capped encoded
+cache. The reconstructed 33-formula reply renders through section 3 and
+the tail at measured native DPR 1.0, 1.25 and 1.5. At 1.25 it uses
+470,264 QImage bytes, two expanded worker launches and no launches on
+return within the page. Original Markdown Copy is exact. The Windows
+worker, egress, cancellation, row ownership and native dock fit checks
+passed, and the operative editable binding was restored.
+
+The [F6 validation record](validation/assistant_ux2_m_f6_progressive_rendering.md)
+contains the reconstruction provenance, command receipts, timing and
+memory accounting, known limitations, review priorities and author smoke.
+The independent reviewer should use that source pin and repeat the native
+replay, pressure navigation and worker-boundary checks. Independent review
+and a separate author smoke precede any publication decision. Global
+L6-UX2 acceptance remains pending.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

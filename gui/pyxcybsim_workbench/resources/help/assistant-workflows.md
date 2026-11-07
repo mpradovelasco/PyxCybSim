@@ -105,9 +105,11 @@ inline, and `$$…$$` and `\[…\]` on their own lines. This includes fractions,
 scientific units, small `bmatrix` and `pmatrix` grids, and small `aligned`
 systems, with one optional outer `\boxed{…}`. Use the message's horizontal
 scrollbar for a wide equation at its original display size. The scrollbar
-supports arrow keys when focused. Unsupported notation appears as text.
-**Display details** gives the reason and offers a local retry. Use **Copy
-original Markdown** to recover exact source, including the math delimiters.
+supports arrow keys when focused. In a long answer, select **Show more**
+and scroll through the reader to reach additional formulas. Unsupported
+notation appears as text. **Display details** explains a local display
+problem and offers a retry for transient failures. Use **Copy original
+Markdown** to recover exact source, including the math delimiters.
 
 Purpose: understand the local selection for the next request and what the prepared payload actually includes.
 

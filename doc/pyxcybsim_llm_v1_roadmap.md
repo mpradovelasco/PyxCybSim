@@ -1163,6 +1163,16 @@ Current status: **PASS / COMPLETE / AUTHOR APPROVED** (§15; technical closeout 
 
 ### L7 — Packaging, end-to-end qualification and code readiness
 
+- **Approved scientific rendering payload (UX2-M-R).** MathJax + embedded V8
+  is an approved product dependency and must be included and qualified in
+  both D1 and D2 distributions. The accepted D1 tree must carry the pinned
+  MiniRacer wheel contents, V8 and ICU, the offline MathJax/STIX Two outline
+  asset, and replaceable QtSvg libraries. Inventory exact wheels, binary and
+  outline hashes, source and license files and notices. Qualify LGPL source
+  availability and replacement, V8/QtSvg security servicing, offline
+  clean-host startup and rendering, and portable/installed payload equivalence.
+  The [integration handoff](validation/assistant_ux2_m_r_mathjax_integration.md#focused-d1d2-preflight-and-mandatory-l7-handoff)
+  records the P1 release gates and staged evidence.
 - **Objective/rationale:** close the product and evidence claims, not postpone
   safety work until the end.
 - **Dependencies:** accepted L0–L6; required real evidence available or explicitly
@@ -16989,5 +16999,37 @@ boundaries. Use the corpus and monitored benchmark plus canonical focused
 GUI tests for native DPR, reader pressure, invalid input, worker lifecycle,
 image eviction and docking. Stop at a validated local candidate for review.
 Author smoke, publication, global UX2, UX3, L7 and the book remain separate.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.42 UX2-M-R production integration (2026-11-07)
+
+**Author approved MathJax + embedded V8 for the distributed Windows product.
+Local integration validated. Independent review pending.**
+
+The isolated branch `codex/l6-ux2-m-r-mathjax-v8-integration` descends from
+UX2-M-R PoC `5e8e5a08bb94b6f49ca3a04e0dec9b4856dc3ab5` and reviewed F6
+`65ad10ed28d42bde23de551eebdb4a55c64e4ccb`. Production integration uses
+MathJax 4.1.3, the pinned MiniRacer 0.14.1 Windows x64 wheel, bundled STIX
+Two SVG outlines with their OFL, and QtSvg 6.7 or later. It preserves the
+F6 isolated PNG transport, native bounded reader, original Copy and
+provider/session boundaries.
+
+Native Windows lanes rendered 22/22 Laplace and 33/33 F6 expressions at
+DPR 1.0, 1.25 and 1.5. At DPR 1.25 all 94 frozen cases, eight additional
+cases and the 100-expression workload rendered. The focused embedded-Python
+payload passed D1/D2 relocation and equivalence, and the network-disabled
+guest rendered the Laplace fixture. These receipts, the exact license
+inventory and the L7 release gates are in the
+[production qualification report](validation/assistant_ux2_m_r_mathjax_integration.md).
+
+**Next executable phase, independent review only.** Use an isolated worktree
+at the exact local integration candidate and the frozen corpus. Verify the
+worker, SVG and transport bounds, later-batch cancellation and stale-result
+rejection, 22/33/100 native projection and exact Copy, and the offline
+Windows staging preflight. Inspect the pinned artifacts, notes and early
+compatibility disposition. Record a local verdict and any required
+corrections. L7 exact-artifact clearance, distribution acceptance, global
+UX2, UX3 and book status retain their existing phase gates.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

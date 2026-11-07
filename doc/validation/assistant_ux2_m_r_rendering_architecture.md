@@ -135,7 +135,7 @@ The native build still uses QtSvg already present in the host Qt stack.
   the two prebuilt bundles. The proof exercises absence of host resource
   capabilities and offline assets under ordinary Windows networking.
   A Job Object by itself provides process and resource containment.
-- The [SVG boundary](../../tools/agent/ux2_m_r/svg_boundary.py) checks
+- The SVG boundary at the proof-of-concept commit checks
   byte size, rejects XML declarations and DTDs, and rebuilds only local
   SVG viewport, group, path and rectangle geometry. It removes metadata,
   bounds tree depth, nodes, path tokens, coordinates and composed transforms,
@@ -143,6 +143,8 @@ The native build still uses QtSvg already present in the host Qt stack.
   text fallback and nonfinite geometry. QtSvg runs in Tiny 1.2 mode in
   the child. Image size and 256 KiB individual RGBA cost are checked
   before allocation. The renderer returns PNG with a measured descent.
+  Its maintained implementation is now the
+  [production SVG boundary](../../gui/pyxcybsim_workbench/widgets/assistant_math_svg.py).
 - The F6 host checks a 512 KiB reply ingress, validates the PNG format,
   dimensions, CRC and exact bounded inflate, and admits at most 256 KiB
   decoded per reply. The worker defers a valid image that exceeds the

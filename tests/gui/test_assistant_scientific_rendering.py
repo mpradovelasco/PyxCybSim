@@ -14,9 +14,9 @@ from threading import Timer
 
 import pytest
 
-from gui.pyxcybsim_workbench.widgets import assistant_math
+from gui.pyxcybsim_workbench.widgets import assistant_math_svg as svg
 from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
-from gui.pyxcybsim_workbench.widgets.assistant_math import Grid, parse_equation
+from gui.pyxcybsim_workbench.widgets.assistant_math import MathExpression
 from gui.pyxcybsim_workbench.widgets.assistant_rendering import (
     MAX_IMAGE_BYTES,
     _math_spans,
@@ -154,14 +154,23 @@ def test_author_smoke_copied_excerpt_renders(original):
     assert len(answer.images) == 1 and not answer.diagnostics
 
 
-def test_author_smoke_preserves_source_order_indices_and_signs():
-    assert parse_equation(VECTOR_SUM).parts == (
-        Grid("bmatrix", ((r"C_{1}(t)",), (r"C_{2}(t)",), (r"\vdots",), (r"C_{10}(t)",))),
-        r"= \sum_{n=1}^{10}\vec{v}_n e^{\lambda_n t}",
-    )
-    assert parse_equation(EIGENVALUES).parts == (
-        r"\lambda_{1,2} = \frac{-\text{trace}(A)\pm \sqrt{\text{trace}(A)^2-4\cdot\text{det}(A)}}{2}",
-    )
+def test_author_smoke_sends_exact_source_and_display_mode(monkeypatch):
+    expressions = []
+    real_typeset = renderer.typeset
+
+    def inspect(items, *args, **kwargs):
+        expressions.extend(items)
+        return real_typeset(items, *args, **kwargs)
+
+    monkeypatch.setattr(renderer, "typeset", inspect)
+    inline = EIGENVALUES.replace("\n", " ")
+    source = r"\[" + VECTOR_SUM + r"\]" + " and " + r"\(" + inline + r"\)"
+    answer = render_answer(source)
+    assert expressions == [MathExpression(VECTOR_SUM, True), MathExpression(inline, False)]
+    assert len(answer.images) == 2 and not answer.diagnostics
+    assert [source[lo:hi] for lo, hi in answer.image_spans] == [
+        r"\[" + VECTOR_SUM + r"\]", r"\(" + inline + r"\)",
+    ]
 
 
 @pytest.mark.parametrize(("literal", "canonical"), [
@@ -170,7 +179,6 @@ def test_author_smoke_preserves_source_order_indices_and_signs():
     (r"\text{det}(A)=(k\_{10}+k\_{12})k\_{21}-k\_{12}k\_{21}", DETERMINANT),
 ])
 def test_author_smoke_escaped_underscore_stays_literal(literal, canonical):
-    assert parse_equation(literal).parts == (literal,)
     escaped, indexed = typeset([literal, canonical])
     assert escaped and indexed and escaped[0] != indexed[0]
 
@@ -182,9 +190,9 @@ def test_author_smoke_escaped_underscore_stays_literal(literal, canonical):
     (r"\text{trace}(A)&nbsp;=-(k_{10}+2k_{12})", "math_html_entity"),
     (r"\begin{bmatrix}C_1&amp;\vdots\end{bmatrix}", "math_html_entity"),
     (r"\begin{aligned}a&nbsp;=b\end{aligned}", "math_html_entity"),
-    (VECTOR_SUM.replace("\n=\n", "\n\\=\n"), "math_unsupported_escape"),
-    (VECTOR_SUM.replace("\\\\\n", "\\\\\\\n", 1), "math_unsupported_escape"),
-    (r"\\lambda_{1,2}", "math_unsupported_escape"),
+    (r"\left(\lambda_{1,2}", "math_parse_failure"),
+    (r"\notAnAssistantCommand{A}", "math_parse_failure"),
+    (r"\frac{\lambda_{1,2}}", "math_parse_failure"),
 ])
 def test_author_smoke_escaped_or_entity_math_falls_back_exactly(expression, reason):
     original = "\\[\r\n" + expression + "\r\n\\]"
@@ -195,14 +203,13 @@ def test_author_smoke_escaped_or_entity_math_falls_back_exactly(expression, reas
     assert response_text(original) == original
 
 
-@pytest.mark.parametrize(("environment", "body", "cells"), [
-    ("bmatrix", r"C_1&\vdots", (r"C_1", r"\vdots")),
-    ("bmatrix", "a&stage;", ("a", "stage;")),
-    ("aligned", "a&=b", ("a", "=b")),
+@pytest.mark.parametrize(("environment", "body"), [
+    ("bmatrix", r"C_1&\vdots"),
+    ("bmatrix", "a&stage;"),
+    ("aligned", "a&=b"),
 ])
-def test_html_entity_detection_preserves_grid_separators(environment, body, cells):
+def test_html_entity_detection_preserves_grid_separators(environment, body):
     expression = rf"\begin{{{environment}}}{body}\end{{{environment}}}"
-    assert parse_equation(expression).parts == (Grid(environment, (cells,)),)
     answer = render_answer(r"\[" + expression + r"\]")
     assert len(answer.images) == 1 and not answer.diagnostics
 
@@ -224,19 +231,12 @@ def test_real_child_renders_scientific_corpus(_label, expression):
 
 
 def test_pk_composition_preserves_order_sign_and_alignment_boundary():
-    parts = parse_equation(MATRIX_EQUATION).parts
-    assert parts == (
-        r"\dot{\mathbf{A}}=",
-        Grid("bmatrix", ((r"-\frac{CL+Q}{V_c}", r"\frac{Q}{V_p}"),
-                         (r"\frac{Q}{V_c}", r"-\frac{Q}{V_p}"))),
-        Grid("pmatrix", (("A_c",), ("A_p",))),
-    )
-    boxed = parse_equation(BOXED_SYSTEM)
-    assert boxed.boxed
-    assert boxed.parts == (Grid("aligned", (
-        (r"\frac{dA_c}{dt}", r"=-\frac{CL+Q}{V_c}A_c+\frac{Q}{V_p}A_p+u_c(t)"),
-        (r"\frac{dA_p}{dt}", r"=\frac{Q}{V_c}A_c-\frac{Q}{V_p}A_p"),
-    )),)
+    changed_sign = MATRIX_EQUATION.replace(r"-\frac{CL+Q}", r"+\frac{CL+Q}", 1)
+    changed_order = MATRIX_EQUATION.replace(r"A_c\\A_p", r"A_p\\A_c", 1)
+    originals = (MATRIX_EQUATION, changed_sign, changed_order, BOXED_SYSTEM)
+    assert len(set(originals)) == 4
+    products = typeset([MathExpression(tex, True) for tex in originals])
+    assert all(products) and len({product[0] for product in products}) == 4
 
 
 def test_real_alignment_and_outer_border_geometry():
@@ -265,19 +265,15 @@ def test_real_alignment_and_outer_border_geometry():
 
 def test_real_child_rejects_unsupported_notation_and_missing_glyphs():
     unsupported = [
-        (r"\begin{array}{cc}1&2\\3&4\end{array}", "math_invalid_environment"),
-        (r"\begin{cases}x&x>0\\-x&x<0\end{cases}", "math_invalid_environment"),
-        (r"\begin{align}a&=b\end{align}", "math_invalid_environment"),
-        (r"\begin{aligned}a&=b\\[2pt]c&=d\end{aligned}", "math_invalid_grid"),
-        (r"\begin{aligned}a&=b&+c\end{aligned}", "math_invalid_grid"),
-        (r"\begin{pmatrix}1&2\\3\end{pmatrix}", "math_invalid_grid"),
-        (r"\boxed{\boxed{x}}", "math_unsupported_command"),
+        (r"\begin{notAnEnvironment}x\end{notAnEnvironment}", "math_parse_failure"),
+        (r"\begin{aligned}a&=b\end{pmatrix}", "math_parse_failure"),
         (r"\input{secrets.tex}", "math_unsupported_command"),
         (r"\href{https://invalid.test}{x}", "math_unsupported_command"),
         (r"\includegraphics{file:///secret.png}", "math_unsupported_command"),
         (r"\write18{whoami}", "math_unsupported_command"),
-        (r"\hspace{1000}", "math_unsupported_command"),
-        (r"\left(x", "math_invalid_delimiter"),
+        (r"\require{html}", "math_unsupported_command"),
+        (r"\def\a{\a}\a", "math_unsupported_command"),
+        (r"\left(x", "math_parse_failure"),
         (r"\frac{a}", "math_parse_failure"),
         ("🧪", "math_unsupported_glyph"),
     ]
@@ -289,16 +285,17 @@ def test_real_child_rejects_unsupported_notation_and_missing_glyphs():
 
 def test_composite_resource_bounds_are_shared():
     wide = r"\boxed{\begin{aligned}A&=" + "x" * 1900 + r"\end{aligned}}"
-    too_many = r"\begin{bmatrix}1\end{bmatrix}" * 4
-    too_many_cells = r"\begin{bmatrix}" + r"\\".join(["1&2&3&4&5&6"] * 6) + r"\end{bmatrix}"
-    too_deep = r"\boxed{" + "{" * 8 + "x" + "}" * 9
+    four_grids = r"\begin{bmatrix}1\end{bmatrix}" * 4
+    many_cells = r"\begin{bmatrix}" + r"\\".join(["1&2&3&4&5&6"] * 6) + r"\end{bmatrix}"
+    too_deep = "{" * 65 + "x" + "}" * 65
     diagnostics = []
-    products = typeset([CONCENTRATION, wide, too_many, too_many_cells * 2, too_deep], diagnostics=diagnostics)
-    assert products[0] and products[1:] == [None] * 4
-    assert diagnostics == [None, *(["math_resource_limit"] * 4)]
+    products = typeset([CONCENTRATION, wide, four_grids, many_cells, too_deep], diagnostics=diagnostics)
+    assert products[0] and products[2] and products[3]
+    assert products[1] is None and products[4] is None
+    assert diagnostics == [None, "math_resource_limit", None, None, "math_resource_limit"]
 
 
-def test_grid_requires_ink_in_every_cell():
+def test_valid_spacing_and_empty_cells_keep_grid_geometry():
     blanks = (
         r"\[\begin{bmatrix}{}&x\end{bmatrix}\]",
         r"\[\begin{aligned}\quad&=x\end{aligned}\]",
@@ -307,30 +304,20 @@ def test_grid_requires_ink_in_every_cell():
     # A fixed space next to ink, or between bounded matrices, remains valid.
     spaced = r"\[\begin{bmatrix}x&\quad y\end{bmatrix}\quad\begin{pmatrix}a\\b\end{pmatrix}\]"
     result = render_answer("\n\n".join([*blanks, spaced]))
-    assert len(result.images) == 1 and result.images[0][0] == "assistant-math:3"
-    assert result.diagnostics == ("math_invalid_grid",)
-    assert all(source in html.unescape(result.markup) for source in blanks)
+    assert len(result.images) == 4 and not result.diagnostics
 
 
-@pytest.mark.parametrize(("expression", "count"), [
-    (r"\boxed{x}", 5),
-    (r"\begin{bmatrix}x\end{bmatrix}", 7),
-    (r"\begin{pmatrix}x\end{pmatrix}", 3),
-    (r"\begin{aligned}x&y\end{aligned}", 2),
-    (r"\boxed{\begin{bmatrix}x&\frac{y}{z}\end{bmatrix}\begin{pmatrix}u\end{pmatrix}}", 17),
+@pytest.mark.parametrize(("tag", "count"), [
+    ('<rect x="1" y="1" width="3" height="3"/>', 2),
+    ('<g><path d="M0 0L4 4"/></g>', 3),
 ])
-def test_drawn_rules_share_mathtext_glyph_limit(monkeypatch, expression, count):
-    from matplotlib.font_manager import FontProperties
-    from matplotlib.mathtext import MathTextParser
-
-    equation = parse_equation(expression)
-    parser = MathTextParser("path")
-    font = FontProperties(size=12, math_fontfamily="dejavusans")
-    monkeypatch.setattr(assistant_math, "MAX_GLYPHS", count)
-    assert len(assistant_math.equation_outline(equation, parser, font, 96, MAX_IMAGE_BYTES).vertices)
-    monkeypatch.setattr(assistant_math, "MAX_GLYPHS", count - 1)
-    with pytest.raises(assistant_math.MathLimitError):
-        assistant_math.equation_outline(equation, parser, font, 96, MAX_IMAGE_BYTES)
+def test_drawn_rules_and_paths_share_svg_node_limit(monkeypatch, tag, count):
+    source = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{tag}</svg>'
+    monkeypatch.setattr(svg, "MAX_NODES", count)
+    assert svg.prepare_svg(source, 96, 12, "#202020").svg
+    monkeypatch.setattr(svg, "MAX_NODES", count - 1)
+    with pytest.raises(svg.RasterLimit):
+        svg.prepare_svg(source, 96, 12, "#202020")
 
 
 @pytest.mark.parametrize(("source", "expected"), [
@@ -424,11 +411,11 @@ def test_oversized_formula_leaves_adjacent_valid_math_readable():
 
 
 def test_invalid_outer_math_is_shown_whole_without_reinterpreting_inner_dollars():
-    original = r"\[\text{literal $x$}\]"
+    original = r"\[\unknownmath{literal $x$}\]"
     answer = render_answer(original + " and $y$")
     assert len(answer.images) == 1
     assert original in html.unescape(answer.markup)
-    assert answer.diagnostics == ("math_unsupported_syntax",)
+    assert answer.diagnostics == ("math_parse_failure",)
 
 
 def test_fenced_code_and_copy_keep_bare_carriage_returns():
@@ -686,17 +673,19 @@ def _worker_guard_probe(target):
     normalized = os.path.normcase(target)
 
     def guard(event, args):
-        if event in {"os.system", "subprocess.Popen", "os.startfile", "socket.connect", "socket.getaddrinfo"}:
+        if event in {"os.system", "subprocess.Popen", "os.startfile", "socket.getaddrinfo"}:
             raise AssertionError(event)
+        # MiniRacer's Windows asyncio loop creates an internal wakeup socketpair.
+        if event in {"socket.connect", "socket.bind"} and args[1][0] != "127.0.0.1":
+            raise AssertionError("non-loopback socket")
         if event == "open" and isinstance(args[0], (str, bytes)) and os.path.normcase(os.fsdecode(args[0])) == normalized:
             raise AssertionError("renderer opened input-selected file")
 
     sys.addaudithook(guard)
     failures = []
-    products = renderer._child_render([
-        r"\input{" + target + "}", r"\includegraphics{https://invalid.test/asset}",
-        r"\write18{whoami}", BOXED_SYSTEM,
-    ], diagnostics=failures)
+    expressions = [r"\input{" + target + "}", r"\includegraphics{https://invalid.test/asset}",
+                   r"\write18{whoami}", BOXED_SYSTEM]
+    products = renderer._child_render([MathExpression(tex, True) for tex in expressions], diagnostics=failures)
     assert products[:3] == [None] * 3 and products[3]
     assert failures == ["math_unsupported_command"] * 3 + [None]
 

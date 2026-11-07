@@ -1,14 +1,15 @@
-"""Narrow MathJax SVG subset used only inside the experimental worker."""
+"""Validate and reconstruct MathJax geometry before using QtSvg in the worker."""
 from __future__ import annotations
 
 import math
 import re
+import struct
+import zlib
 from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 
-from gui.pyxcybsim_workbench.widgets.assistant_math import MAX_DIMENSION, MAX_IMAGE_BYTES
+from .assistant_math import MAX_DIMENSION, MAX_IMAGE_BYTES, MAX_SVG_BYTES
 
-MAX_SVG_BYTES = 256 * 1024
 MAX_NODES = 1800
 MAX_DEPTH = 48
 MAX_PATH_TOKENS = 36_000
@@ -37,7 +38,7 @@ class SvgError(ValueError):
 
 
 class RasterLimit(SvgError):
-    """Geometry or path work exceeds the experimental image budget."""
+    """Geometry or path work exceeds the image budget."""
 
 
 class MissingGlyph(SvgError):
@@ -120,10 +121,11 @@ def check_viewport(element, scale, offset):
     return scale, offset
 
 
-def path_tokens(value, limit):
+def path_tokens(value, limit, scale, offset):
     if not value.startswith(("M", "m")):
         raise SvgError("path must start at a point")
     tokens = 0
+    excursion = 0.0
     for match in PATH_GROUP.finditer(value):
         arity = PATH_COMMANDS[match[1].upper()]
         operands = numbers(match[2], maximum=max(0, limit - tokens))
@@ -132,6 +134,12 @@ def path_tokens(value, limit):
         tokens += 1 + len(operands)
         if tokens > limit:
             raise RasterLimit("path work bound")
+        if match[1].islower():
+            excursion += sum(map(abs, operands))
+        elif operands:
+            excursion = max(excursion, max(map(abs, operands)))
+        if offset + scale * excursion > MAX_COORDINATE:
+            raise RasterLimit("transformed path bound")
     return tokens
 
 
@@ -185,6 +193,8 @@ def prepare_svg(source, dpi, point_size, foreground):
             raise SvgError("missing path")
         if tag == "svg" and depth:
             scale, offset = check_viewport(element, scale, offset)
+        if tag in {"g", "path"} and "transform" in element.attrib:
+            scale, offset = check_transform(element.attrib["transform"], scale, offset)
         for name, value in element.attrib.items():
             if name in METADATA:
                 continue
@@ -194,9 +204,9 @@ def prepare_svg(source, dpi, point_size, foreground):
                 # Empty SVG paths contribute no geometry. MathJax emits them
                 # for spacing and invisible operators.
                 if value:
-                    tokens += path_tokens(value, MAX_PATH_TOKENS - tokens)
+                    tokens += path_tokens(value, MAX_PATH_TOKENS - tokens, scale, offset)
             elif name == "transform":
-                scale, offset = check_transform(value, scale, offset)
+                pass  # Already validated and composed for this node.
             elif name in {"fill", "stroke"}:
                 if value not in {"currentColor", "none", "black"}:
                     raise SvgError("unexpected paint")
@@ -209,6 +219,8 @@ def prepare_svg(source, dpi, point_size, foreground):
                 length = finite_length(value, ex=depth == 0)
                 if name in {"width", "height", "stroke-width"} and length < 0:
                     raise SvgError("negative size")
+                if tag == "rect" and offset + scale * abs(length) > MAX_COORDINATE:
+                    raise RasterLimit("transformed rectangle bound")
             elif depth == 0 and name in {"role", "focusable", "style"}:
                 if name == "style" and not re.fullmatch(r"vertical-align: " + NUMBER + r"(?:ex)?;", value):
                     raise SvgError("unsupported SVG style")
@@ -229,9 +241,6 @@ def prepare_svg(source, dpi, point_size, foreground):
 
 def raster_png(picture):
     """Render the rebuilt local geometry to a F6-compatible RGBA8 PNG."""
-    from io import BytesIO
-
-    from PIL import Image
     from PySide6.QtCore import QByteArray, QRectF, Qt
     from PySide6.QtGui import QImage, QPainter
     from PySide6.QtSvg import QSvgRenderer, QtSvg
@@ -250,10 +259,18 @@ def raster_png(picture):
         renderer.render(painter, QRectF(2, 2, picture.width - 4, picture.height - 4))
     finally:
         painter.end()
-    rgba = bytes(image.bits())
-    pillow = Image.frombytes("RGBA", (picture.width, picture.height), rgba)
-    if not pillow.getbbox():
+    rgba = image.constBits()
+    if not any(rgba[3::4]):
         raise SvgError("Qt produced an empty raster")
-    png = BytesIO()
-    pillow.save(png, format="PNG")
-    return png.getvalue()
+    # QImage writes ancillary chunks with its general-purpose PNG encoder.
+    # This transport intentionally carries only an RGBA8 header and pixel rows.
+    stride = picture.width * 4
+    scanlines = b"".join(b"\0" + rgba[start:start + stride].tobytes()
+                         for start in range(0, len(rgba), stride))
+    header = struct.pack(">IIBBBBB", picture.width, picture.height, 8, 6, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + _png_chunk(b"IHDR", header)
+            + _png_chunk(b"IDAT", zlib.compress(scanlines)) + _png_chunk(b"IEND", b""))
+
+
+def _png_chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))

@@ -43,8 +43,8 @@ jupyter = ["jupyterlab", "ipykernel", "widgetsnbextension", "jupyterlab_widgets"
 dev = ["pytest", "ruff", "nbstripout"]
 excel = ["openpyxl"]
 
-# Optional Workbench GUI runtime. The base package and non-Qt services do not require it.
-gui = ["PySide6>=6.6"]
+# Optional Workbench runtime. QtSvg Tiny-mode controls require Qt 6.7.
+gui = ["PySide6>=6.7", "mini-racer==0.14.1; sys_platform == 'win32' and platform_machine == 'AMD64'"]
 
 # Matches your om_env.yml pip section (note google-genai naming + jupyter-ai beta pin).
 # llm = ["openai", "google-genai", "groq", "jupyter-ai[all]==3.0.0b9"]
@@ -84,7 +84,8 @@ all = [
   # excel
   "openpyxl",
   # gui
-  "PySide6>=6.6",
+  "PySide6>=6.7",
+  "mini-racer==0.14.1; sys_platform == 'win32' and platform_machine == 'AMD64'",
   # llm
   "openai",
   "google-genai",
@@ -141,6 +142,9 @@ include = ["core*", "gui*", "models*"]
   "resources/splash/*",
   "resources/styles/*.qss",
   "resources/help/**",
+  "resources/mathjax/*.gz",
+  "resources/mathjax/*.json",
+  "resources/mathjax/*.txt",
 ]
 
 [tool.ruff]

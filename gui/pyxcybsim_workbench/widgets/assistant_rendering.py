@@ -1,14 +1,12 @@
-"""Inert Assistant presentation; mathtext lives in a resource-bounded child process.
+"""Inert Assistant presentation with a resource-bounded math child process.
 
-No Qt or Matplotlib imports at module import. Provider markup is never HTML.
-The child has its own parser/font caches, including relative to notebook jobs.
+No Qt or V8 imports at module import. Provider markup is never HTML.
 """
 from __future__ import annotations
 
 import base64
 import html
 import json
-import math
 import os
 import re
 import struct
@@ -26,11 +24,12 @@ from .assistant_math import (
     MAX_EXPRESSION,
     MAX_IMAGE_BYTES,
     MAX_PIXELS,
-    MAX_VERTICES,
+    MathExpression,
     MathLimitError,
     MathSyntaxError,
-    equation_outline,
-    parse_equation,
+    MathUnavailable,
+    mathjax_layout,
+    source_problem,
 )
 
 MAX_TEXT = 200000
@@ -41,14 +40,15 @@ PROCESS_BYTES = 512 * 1024 * 1024
 WORKER_TIMEOUT = 15
 _MAX_WINDOW_BATCHES = 4
 _MAX_WINDOW_IMAGES = _MAX_WINDOW_BATCHES * MAX_EXPRESSIONS
+_WORKER_REQUEST_BYTES = MAX_EXPRESSIONS * (MAX_EXPRESSION * 6 + 32) + 1024
 _WORKER_REPLY_BYTES = MAX_BATCH_IMAGE_BYTES * 2
 _BATCH_DEFERRED = "math_batch_deferred"
 DISPLAY_DEFERRED = "math_display_deferred"
 _LOCAL_IMAGE = re.compile(r'<img src="(assistant-math:[0-9]{1,3})" width="[0-9.]+" height="[0-9.]+" alt="([^"]*)">')
 _CHILD_DIAGNOSTICS = {
-    "math_html_entity", "math_invalid_delimiter", "math_invalid_environment", "math_invalid_grid",
-    "math_parse_failure", "math_resource_limit", "math_unsupported_glyph", "math_unsupported_syntax",
-    "math_unsupported_command", "math_unsupported_escape",
+    "math_html_entity", "math_parse_failure", "math_resource_limit", "math_unsupported_glyph",
+    "math_unsupported_syntax", "math_unsupported_command", "math_unsafe_svg",
+    "math_renderer_unavailable", "math_timeout",
 }
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _DELIMITER = re.compile(r"\\[\\$\[\]()]|\$+|\r\n?|\n")
@@ -192,16 +192,8 @@ def safe_url(value):
         return None
 
 
-def _math_allowed(expression):
-    try:
-        parse_equation(expression)
-    except (MathSyntaxError, MathLimitError):
-        return False
-    return True
-
-
 def _limit_process():
-    """OS-enforced parser/cache budget, before importing NumPy/Matplotlib."""
+    """OS-enforced process budget, before importing the renderer runtime."""
     if os.name == "nt":
         import ctypes
         from ctypes import wintypes
@@ -235,78 +227,40 @@ def _limit_process():
     return None
 
 
-def _raster_png(outline, width, height, dpi, color, x0, descent):
-    from io import BytesIO
-
-    import numpy as np
-    from matplotlib.backends.backend_agg import RendererAgg
-    from matplotlib.transforms import Affine2D
-    from PIL import Image
-
-    canvas = RendererAgg(width, height, dpi)
-    graphics = canvas.new_gc()
-    graphics.set_linewidth(0)
-    transform = Affine2D().scale(dpi / 72).translate(2 - x0 * dpi / 72, descent)
-    canvas.draw_path(graphics, outline, transform, rgbFace=color)
-    graphics.restore()
-    rgba = np.asarray(canvas.buffer_rgba())
-    stream = BytesIO()
-    Image.fromarray(rgba).save(stream, format="PNG")
-    return stream.getvalue()
-
-
 def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagnostics=None):
+    from .assistant_math_svg import MissingGlyph, RasterLimit, SvgError, prepare_svg, raster_png
+
     lease = _limit_process()
-    from matplotlib.font_manager import FontProperties
-    from matplotlib.mathtext import MathTextParser
-    from matplotlib.textpath import text_to_path
-    vector = MathTextParser("path")
-    prop = FontProperties(size=font_size, math_fontfamily="dejavusans")
-    color = tuple(int(foreground[i:i + 2], 16) / 255 for i in (1, 3, 5)) + (1,)
-    results, used = [], 0
-    expressions = expressions[:MAX_EXPRESSIONS]
-    for expression in expressions:
-        failure = "math_parse_failure"
+    results = [None] * len(expressions)
+    reasons = [source_problem(item.tex) for item in expressions]
+    used = 0
+    if not all(reasons):
         try:
-            equation = parse_equation(expression)
-            outline = equation_outline(equation, vector, prop, dpi, MAX_IMAGE_BYTES)
-            bounds = outline.get_extents()
-            scale = dpi / 72
-            bottom, top = min(0, bounds.y0), max(0, bounds.y1)
-            descent = 2 - bottom * scale
-            width = math.ceil(bounds.width * scale) + 4
-            height = math.ceil((top - bottom) * scale) + 4
-            raster_bytes = width * height * 4
-            if (len(outline.vertices) > MAX_VERTICES or not 0 < width <= MAX_DIMENSION
-                    or not 0 < height <= MAX_DIMENSION or width * height > MAX_PIXELS
-                    or raster_bytes > MAX_IMAGE_BYTES):
-                raise MathLimitError
-            if used + raster_bytes > MAX_BATCH_IMAGE_BYTES:
-                failure = _BATCH_DEFERRED
-                results.append(None)
-                break
-            png = _raster_png(outline, width, height, dpi, color, bounds.x0, descent)
-            results.append((base64.b64encode(png).decode("ascii"), width, height, descent))
-            used += raster_bytes
-            failure = None
-        except MathSyntaxError as exc:
-            failure = str(exc) or "math_unsupported_syntax"
-            results.append(None)
-        except (MathLimitError, OverflowError, RecursionError, MemoryError):
-            failure = "math_resource_limit"
-            results.append(None)
-        except (ValueError, RuntimeError):
-            results.append(None)
-        finally:
-            if diagnostics is not None:
-                diagnostics.append(failure)
-            # Includes raster arrays and parser products; process exit reclaims fonts.
-            vector._parse_cached.cache_clear()
-            text_to_path.mathtext_parser._parse_cached.cache_clear()
-    remaining = len(expressions) - len(results)
-    results.extend([None] * remaining)
+            with mathjax_layout() as layout:
+                for index, item in enumerate(expressions):
+                    if reasons[index] is not None:
+                        continue
+                    try:
+                        picture = prepare_svg(layout(item), dpi, font_size, foreground)
+                        if used + picture.cost > MAX_BATCH_IMAGE_BYTES:
+                            reasons[index:] = [_BATCH_DEFERRED] * (len(expressions) - index)
+                            break
+                        png = raster_png(picture)
+                        results[index] = (base64.b64encode(png).decode("ascii"),
+                                          picture.width, picture.height, picture.descent)
+                        used += picture.cost
+                    except MathSyntaxError as error:
+                        reasons[index] = str(error)
+                    except (MathLimitError, RasterLimit, OverflowError, RecursionError, MemoryError):
+                        reasons[index] = "math_resource_limit"
+                    except MissingGlyph:
+                        reasons[index] = "math_unsupported_glyph"
+                    except SvgError:
+                        reasons[index] = "math_unsafe_svg"
+        except MathUnavailable:
+            reasons = [reason or "math_renderer_unavailable" for reason in reasons]
     if diagnostics is not None:
-        diagnostics.extend([_BATCH_DEFERRED] * remaining)
+        diagnostics.extend(reasons)
     del lease
     return results
 
@@ -446,6 +400,24 @@ def _read_worker_reply(process, request, deadline, cancellation):
                 thread.join(timeout=.05)
 
 
+def _valid_style(foreground, dpi, font_size):
+    return (isinstance(foreground, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", foreground)
+            and type(dpi) in (int, float) and 48 <= dpi <= 384
+            and type(font_size) in (int, float) and 6 <= font_size <= 36)
+
+
+def _worker_environment():
+    # No provider keys, Qt overrides or developer PATH reach the child.
+    allowed = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "TEMP", "TMP"}
+    env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
+    system = os.environ.get("SYSTEMROOT")
+    paths = [os.path.dirname(sys.executable)]
+    if system:
+        paths.append(os.path.join(system, "System32"))
+    env["PATH"] = os.pathsep.join(paths)
+    return env
+
+
 def typeset(
     expressions, cancellation=None, *, foreground="#303030", dpi=96, font_size=12, diagnostics=None, deadline=None,
 ):
@@ -453,11 +425,15 @@ def typeset(
         if diagnostics is not None:
             diagnostics.extend([reason] * len(expressions))
         return [None] * len(expressions)
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}", foreground) or not 48 <= dpi <= 384 or not 6 <= font_size <= 36:
+    if not _valid_style(foreground, dpi, font_size):
         raise ValueError("invalid render style")
     if not expressions:
         return []
-    if len(expressions) > MAX_EXPRESSIONS or any(len(x) > MAX_EXPRESSION for x in expressions):
+    if len(expressions) > MAX_EXPRESSIONS:
+        return fallback("math_resource_limit")
+    # Plain strings are inline formulas. Transcript extraction supplies mode explicitly.
+    items = [MathExpression(item) if isinstance(item, str) else item for item in expressions]
+    if any(len(item.tex) > MAX_EXPRESSION for item in items):
         return fallback("math_resource_limit")
     if cancellation is not None and cancellation.cancelled:
         return fallback("math_cancelled")
@@ -466,16 +442,16 @@ def typeset(
         worker_deadline = min(worker_deadline, deadline)
     if time.monotonic() >= worker_deadline:
         return fallback("math_timeout")
-    payload = dict(expressions=expressions, foreground=foreground, dpi=dpi, font_size=font_size)
+    payload = dict(expressions=[(item.tex, item.display) for item in items],
+                   foreground=foreground, dpi=dpi, font_size=font_size)
     # UTF-8 preserves supplementary characters within the child's six-byte
     # per-character request bound. Lone surrogates stay escaped for rejection.
     request = json.dumps(payload, ensure_ascii=False).encode("utf-8", errors="backslashreplace")
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    env = dict(os.environ, MPLBACKEND="agg", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     try:
-        process = subprocess.Popen([sys.executable, "-I", "-m", __name__, "--math-child"],
+        process = subprocess.Popen([sys.executable, "-I", "-B", "-m", __name__, "--math-child"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            creationflags=flags, env=env, cwd=os.path.dirname(__file__))
+            creationflags=flags, env=_worker_environment(), cwd=os.path.dirname(sys.executable))
     except OSError:
         return fallback("math_renderer_unavailable")
     try:
@@ -541,8 +517,8 @@ def render_answer(
                 if kind in ("math", "display") and len(expression) <= MAX_EXPRESSION]
     if direction < 0:
         eligible.reverse()
-    outcomes = _window_products([parts[index][3] for index in eligible], cancellation,
-                                foreground=foreground, dpi=dpi, font_size=font_size)
+    formulas = [MathExpression(parts[index][3], parts[index][0] == "display") for index in eligible]
+    outcomes = _window_products(formulas, cancellation, foreground=foreground, dpi=dpi, font_size=font_size)
     diagnostics = []
     if len(outcomes) < len(eligible):
         diagnostics.append(DISPLAY_DEFERRED)
@@ -781,23 +757,27 @@ def create_answer_browser(rendered, parent=None):
     return browser
 
 
-if __name__ == "__main__":
-    if sys.argv[1:] != ["--math-child"]:
-        raise SystemExit(2)
-    incoming = json.loads(sys.stdin.buffer.read(MAX_EXPRESSIONS * MAX_EXPRESSION * 6 + 1024))
-    options = {}
-    if isinstance(incoming, dict):
-        options = {key: incoming[key] for key in ("foreground", "dpi", "font_size")}
-        if (not re.fullmatch(r"#[0-9a-fA-F]{6}", options["foreground"])
-                or not 48 <= options["dpi"] <= 384 or not 6 <= options["font_size"] <= 36):
-            raise SystemExit(2)
-        incoming = incoming["expressions"]
-    if (not isinstance(incoming, list) or len(incoming) > MAX_EXPRESSIONS
-            or any(not isinstance(item, str) or len(item) > MAX_EXPRESSION for item in incoming)):
-        raise SystemExit(2)
+def _math_child():
+    wire = sys.stdin.buffer.read(_WORKER_REQUEST_BYTES + 1)
+    if len(wire) > _WORKER_REQUEST_BYTES:
+        return 2
+    payload = json.loads(wire)
+    if not isinstance(payload, dict) or payload.keys() != {"expressions", "foreground", "dpi", "font_size"}:
+        return 2
+    items = payload.pop("expressions")
+    if not _valid_style(**payload) or not isinstance(items, list) or len(items) > MAX_EXPRESSIONS:
+        return 2
+    if any(not isinstance(item, list) or len(item) != 2 or not isinstance(item[0], str)
+           or len(item[0]) > MAX_EXPRESSION or type(item[1]) is not bool for item in items):
+        return 2
     diagnostics = []
-    products = _child_render(incoming, diagnostics=diagnostics, **options)
+    products = _child_render([MathExpression(*item) for item in items], diagnostics=diagnostics, **payload)
     reply = json.dumps(dict(products=products, diagnostics=diagnostics), separators=(",", ":"))
     if len(reply) > _WORKER_REPLY_BYTES:
-        raise SystemExit(2)
+        return 2
     sys.stdout.buffer.write(reply.encode("ascii"))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_math_child() if sys.argv[1:] == ["--math-child"] else 2)

@@ -35,15 +35,12 @@ READER_OVERLAP = 200
 
 _MATH_EXPLANATIONS = {
     "math_unsupported_command": "This formula uses a mathematical command outside the supported notation.",
-    "math_invalid_environment": "This formula contains an unsupported or malformed mathematical environment.",
-    "math_invalid_grid": "The row or column structure of this mathematical grid is unsupported.",
-    "math_invalid_delimiter": "The opening and closing delimiters inside this formula are unbalanced.",
-    "math_unsupported_escape": "This formula contains an unsupported backslash escape.",
     "math_html_entity": "This formula contains an HTML entity, which is preserved as literal text.",
     "math_unsupported_glyph": "A character in this formula has no supported display glyph.",
     "math_parse_failure": "The local renderer could not parse this formula.",
+    "math_unsafe_svg": "The local renderer did not produce usable mathematical geometry.",
     "math_resource_limit": "This formula exceeds a size, complexity or raster limit for a single formula.",
-    "math_renderer_unavailable": "The local math renderer is unavailable.",
+    "math_renderer_unavailable": "The local math runtime is missing or could not be verified.",
     "math_process_failed": "The local math renderer did not return a usable result.",
     "math_transport_limit": "The local math renderer exceeded a reply limit.",
     "math_cancelled": "Local math rendering was cancelled.",

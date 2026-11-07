@@ -14,7 +14,6 @@ from core.llm.client import CancellationToken
 from core.llm.state import Conversation, HistoryTurn, StateError
 from gui.pyxcybsim_workbench.viewmodels.llm_assist import HistorySelection, LlmQuestionInput
 from gui.pyxcybsim_workbench.widgets.assistant_rendering import (
-    _math_allowed,
     create_answer_browser,
     render_answer,
     safe_url,
@@ -719,8 +718,8 @@ def test_math_is_typeset_and_adversarial_resources_are_inert(qt):
 
 
 def test_math_limits_and_parent_notebook_parser_concurrency():
-    assert not _math_allowed(r"\hspace{100000000}")
-    assert not _math_allowed("{" * 100 + "x" + "}" * 100)
+    assert not render_answer(r"$\rule{100000000em}{1em}$").images
+    assert not render_answer("$" + "{" * 100 + "x" + "}" * 100 + "$").images
     assert not render_answer("$" + "x" * 2001 + "$").images
     assert not typeset(["x"] * 65)[0]
     # Notebook parser executes in the parent while Assistant parses in isolated child.
@@ -758,25 +757,22 @@ def test_link_policy(url):
 
 
 def test_math_dimensions_checked_before_raster_and_malformed_markup(monkeypatch):
-    from types import SimpleNamespace
+    from contextlib import nullcontext
 
-    from matplotlib import mathtext
-
+    from gui.pyxcybsim_workbench.widgets import assistant_math_svg as svg
     from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
-    allocations = []
-    class FakeParser:
-        def __init__(self, kind):
-            self.kind = kind
-            self._parse_cached = SimpleNamespace(cache_clear=lambda: None)
-        def parse(self, *args, **kwargs):
-            if self.kind == "agg":
-                allocations.append(True)
-                raise AssertionError("raster allocation must not happen")
-            return SimpleNamespace(width=10**12, height=10**12, glyphs=(), rects=())
+    from gui.pyxcybsim_workbench.widgets.assistant_math import MathExpression
+
+    def reject_allocation(_picture):
+        pytest.fail("oversized geometry must be rejected before raster allocation")
+
+    oversized = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100000 100000"><path d="M0 0L1 1"/></svg>'
     monkeypatch.setattr(renderer, "_limit_process", lambda: None)
-    monkeypatch.setattr(mathtext, "MathTextParser", FakeParser)
-    assert renderer._child_render(["x"]) == [None]
-    assert not allocations
+    monkeypatch.setattr(renderer, "mathjax_layout", lambda: nullcontext(lambda _expression: oversized))
+    monkeypatch.setattr(svg, "raster_png", reject_allocation)
+    reasons = []
+    assert renderer._child_render([MathExpression("x")], diagnostics=reasons) == [None]
+    assert reasons == ["math_resource_limit"]
     for text in ("`" * 200000, "\\(" * 90000, "[" * 200000):
         rendered = render_answer(text)
         assert not rendered.images

@@ -5,11 +5,11 @@ import base64
 import hashlib
 import json
 import re
-import runpy
 import sys
 import time
 from pathlib import Path
 
+from gui.pyxcybsim_workbench.widgets import assistant_math_svg as svg
 from gui.pyxcybsim_workbench.widgets import assistant_rendering as f6
 
 MAX_REQUEST = f6.MAX_EXPRESSIONS * 13_000 + 1024
@@ -73,7 +73,6 @@ def send(result):
 def serve(bundle, expected_digest, mode):
     from py_mini_racer import JSEvalException, JSOOMException, JSTimeoutException, MiniRacer
 
-    svg = runpy.run_path(str(Path(__file__).with_name("svg_boundary.py")))
     data = request()
     if not bundle.is_file() or bundle.stat().st_size > MAX_BUNDLE_BYTES:
         raise ValueError("unavailable or oversized static bundle")
@@ -110,32 +109,32 @@ def serve(bundle, expected_digest, mode):
                     try:
                         markup = js.call("ux2mrLayout", tex, display, timeout_sec=JS_LAYOUT_SECONDS)
                         if markup is None:
-                            raise svg["RasterLimit"]("markup character bound")
+                            raise svg.RasterLimit("markup character bound")
                         if not isinstance(markup, str):
-                            raise svg["SvgError"]("expected a markup string")
+                            raise svg.SvgError("expected a markup string")
                         if first_layout_ms is None:
                             first_layout_ms = (time.perf_counter() - begin) * 1000
                         size = len(markup.encode("utf-8"))
                         if size > MAX_OUTPUT_BYTES:
-                            raise svg["RasterLimit"]("markup byte bound")
+                            raise svg.RasterLimit("markup byte bound")
                         if mode == "raster":
                             tick = time.perf_counter()
-                            picture = svg["prepare_svg"](markup, data["dpi"], data["points"], data["foreground"])
+                            picture = svg.prepare_svg(markup, data["dpi"], data["points"], data["foreground"])
                             if used + picture.cost > f6.MAX_BATCH_IMAGE_BYTES:
                                 reason = f6._BATCH_DEFERRED
                             else:
-                                png = svg["raster_png"](picture)
+                                png = svg.raster_png(picture)
                                 product = (base64.b64encode(png).decode("ascii"),
                                            picture.width, picture.height, picture.descent)
                                 used += picture.cost
                             raster_ms += (time.perf_counter() - tick) * 1000
                         else:
                             product = True
-                    except (svg["RasterLimit"], JSOOMException):
+                    except (svg.RasterLimit, JSOOMException):
                         reason = "math_resource_limit"
-                    except svg["MissingGlyph"]:
+                    except svg.MissingGlyph:
                         reason = "math_unsupported_glyph"
-                    except (svg["SvgError"], JSEvalException, JSTimeoutException) as error:
+                    except (svg.SvgError, JSEvalException, JSTimeoutException) as error:
                         if isinstance(error, JSTimeoutException):
                             reason = "math_timeout"
                         else:

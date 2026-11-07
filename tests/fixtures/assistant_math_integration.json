@@ -1,0 +1,10 @@
+[
+  "\\mathbb{E}[Y\\mid X=x]=\\int_{-\\infty}^{\\infty} y\\,f_{Y\\mid X}(y\\mid x)\\,dy",
+  "\\begin{vmatrix}s+\\alpha&-\\beta&0\\\\-\\gamma&s+\\delta&-\\eta\\\\0&-\\zeta&s+\\theta\\end{vmatrix}=0",
+  "\\lim_{h\\to0^+}\\frac{C(t+h)-C(t)}{h}=\\frac{Q}{V}(C_{\\mathrm{in}}-C)",
+  "\\mathrm{AUC}_{0\\to\\infty}=\\sum_{i=0}^{m-1}\\tfrac{C_{i+1}+C_i}{2}(t_{i+1}-t_i)+\\frac{C_m}{\\lambda_z}",
+  "\\begin{gathered}\\nabla\\cdot\\mathbf{J}=-kC,\\\\ \\mathbf{J}=-D\\nabla C+\\mathbf{u}C\\end{gathered}",
+  "\\left[\\left\\{\\begin{bmatrix}a&b\\\\c&d\\end{bmatrix}+\\begin{bmatrix}e&f\\\\g&h\\end{bmatrix}\\right\\}^{-1}\\right]_{12}",
+  "\\oint_{\\partial\\Omega}\\mathbf{J}\\cdot\\mathrm{d}\\mathbf{S}=\\int_\\Omega\\nabla\\cdot\\mathbf{J}\\,\\mathrm{d}V",
+  "\\operatorname{diag}\\left(\\frac{CL}{V_1},\\frac{Q}{V_2}\\right)_{\\text{estimación}}"
+]

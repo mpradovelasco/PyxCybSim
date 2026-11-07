@@ -19,9 +19,9 @@ import psutil
 
 import core
 from core.llm.client import CancellationToken
+from gui.pyxcybsim_workbench.widgets import assistant_math_svg as svg_boundary
 from gui.pyxcybsim_workbench.widgets import assistant_rendering as f6
 from gui.pyxcybsim_workbench.widgets import assistant_transcript as transcript
-from tools.agent.ux2_m_r import svg_boundary
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -155,7 +155,8 @@ class Worker:
     def typesetter(self, modes):
         def typeset(expressions, cancellation=None, *, foreground="#303030", dpi=96, font_size=12,
                     diagnostics=None, deadline=None):
-            value, failure = self.invoke([[tex, modes[tex]] for tex in expressions],
+            value, failure = self.invoke([([item, modes[item]] if isinstance(item, str)
+                                          else [item.tex, item.display]) for item in expressions],
                                          dpi=dpi, font_size=font_size, foreground=foreground,
                                          mode="raster", deadline=deadline, cancellation=cancellation)
             if cancellation is not None and cancellation.cancelled:
@@ -168,6 +169,53 @@ class Worker:
                 diagnostics.extend(reasons)
             return products
         return typeset
+
+
+class ProductionProbe:
+    """Measure the installed exchange without substituting its command or backend."""
+
+    def __init__(self):
+        self.samples = []
+        self.exchange = f6._read_worker_reply
+
+    def observe(self, process, request, deadline, cancellation):
+        started = time.perf_counter()
+        stop = threading.Event()
+        parent = psutil.Process()
+        peaks = dict(parent_rss=0, worker_rss=0, worker_private=0, worker_tree_rss=0, combined_rss=0)
+        descendants = {}
+
+        def sample():
+            while not stop.is_set():
+                try:
+                    root = psutil.Process(process.pid)
+                    children = root.children(recursive=True)
+                    descendants.update((child.pid, child) for child in children)
+                    infos = [p.memory_info() for p in (root, *children)]
+                    parent_rss = parent.memory_info().rss
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    return
+                tree = sum(info.rss for info in infos)
+                current = dict(parent_rss=parent_rss, worker_rss=max(i.peak_wset for i in infos),
+                               worker_private=max(i.peak_pagefile for i in infos),
+                               worker_tree_rss=tree, combined_rss=parent_rss + tree)
+                for name, value in current.items():
+                    peaks[name] = max(peaks[name], value)
+                stop.wait(.008)
+
+        sampler = threading.Thread(target=sample, daemon=True)
+        sampler.start()
+        try:
+            output, reason = self.exchange(process, request, deadline, cancellation)
+        finally:
+            stop.set()
+            sampler.join(timeout=.2)
+        _, alive = psutil.wait_procs(list(descendants.values()), timeout=.3)
+        assert process.poll() is not None and not alive, (process.pid, alive)
+        self.samples.append(dict(exchange_ms=(time.perf_counter() - started) * 1000,
+                                 child_exit=process.returncode, reason=reason,
+                                 wire_bytes=len(output or b""), **peaks))
+        return output, reason
 
 
 def coverage(assets, documents, standalone, negative):
@@ -205,7 +253,44 @@ def wait(qt, condition):
     raise TimeoutError("native reader did not settle")
 
 
-def native(assets, documents, standalone, dpr, output):
+def long_conversation(app, worker):
+    view = transcript.create_transcript()
+    view.resize(700, 620)
+    view.show()
+    count = 144
+    peak_rows = peak_decoded = peak_encoded = 0
+    start = len(worker.samples)
+    try:
+        with patch.object(f6, "_read_worker_reply", worker.observe):
+            for index in range(count):
+                view.append_turn(f"long-{index}", "assistant", f"Estimate {index}\n\n$C_{{{index}}}=Q/V$")
+            wait(app, lambda: len(view.offsets) == count + 1)
+            first_key = None
+            for index in (0, 22, 44, 66, 88, 110, 132, 143, 0):
+                view.verticalScrollBar().setValue(view.offsets[index])
+                wait(app, lambda index=index: index in view.rows and view.rows[index].stamp[1] and view.job is None
+                     and not view.layout_timer.isActive())
+                row = view.rows[index]
+                assert row.browser._answer_resources and view.copy_turn(index) == view.model.turns[index].markdown
+                if index == 0 and first_key is None:
+                    first_key = row.stamp[0]
+                if index == 143:
+                    assert first_key not in view.cache
+                peak_rows = max(peak_rows, len(view.pool))
+                peak_decoded = max(peak_decoded, sum(item.browser._answer_image_bytes for item in view.pool))
+                peak_encoded = max(peak_encoded, view.cache_image_bytes())
+                assert len(view.cache) <= transcript.MAX_CACHE and peak_encoded <= transcript.MAX_CACHED_IMAGE_BYTES
+                assert peak_rows <= transcript.MAX_ROWS
+                assert peak_decoded <= transcript.MAX_ROWS * f6.MAX_WINDOW_IMAGE_BYTES
+    finally:
+        view.clear()
+        view.close()
+        app.processEvents()
+    emit("LONG", dict(turns=count, launches=len(worker.samples) - start, peak_rows=peak_rows,
+                      peak_decoded=peak_decoded, peak_encoded=peak_encoded, evicted_first=True))
+
+
+def native(assets, documents, standalone, dpr, output, *, production=False):
     from PySide6.QtCore import Qt, QTimer, QUrl
     from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPalette, QTextDocument
     from PySide6.QtTest import QTest
@@ -214,7 +299,7 @@ def native(assets, documents, standalone, dpr, output):
     app = QApplication([])
     app.setFont(QFont("Segoe UI", 10))
     assert app.platformName() == "windows"
-    worker = Worker(assets / "mathjax.bundle.js")
+    worker = ProductionProbe() if production else Worker(assets / "mathjax.bundle.js")
     queue = ["laplace-22", "replay-33", "mixed-markdown"]
     if dpr == 1.25:
         # Exercise the production 64-slot and decoded-byte limits with a
@@ -237,6 +322,15 @@ def native(assets, documents, standalone, dpr, output):
         assert len(cases) == len(standalone)
         documents["extended"] = source, cases
         queue.extend(("author-five", "extended"))
+        if production:
+            extra = json.loads((FIXTURES / "assistant_math_integration.json").read_text(encoding="utf-8"))
+            source = "\n\n".join(r"\[" + tex + r"\]" for tex in extra)
+            cases = [Case(f"new-{i}", tex, True, lo, hi)
+                     for i, (kind, lo, hi, tex) in enumerate(f6._window_parts(source, 0, len(source), direction=0))
+                     if kind == "display"]
+            assert len(cases) == len(extra)
+            documents["generalization"] = source, cases
+            queue.append("generalization")
 
     for name in queue:
         original, cases = documents[name]
@@ -262,7 +356,10 @@ def native(assets, documents, standalone, dpr, output):
                 return (0 in view.rows and view.rows[0].stamp[1] and view.job is None
                         and not view.layout_timer.isActive())
 
-            with patch.object(f6, "typeset", worker.typesetter(modes)):
+            hook = (patch.object(f6, "_read_worker_reply", worker.observe) if production
+                    else patch.object(f6, "typeset", worker.typesetter(modes)))
+            with hook:
+                laplace_captures = []
                 before = len(worker.samples)
                 begin = time.perf_counter()
                 view.append_turn(name, "assistant", original)
@@ -300,7 +397,7 @@ def native(assets, documents, standalone, dpr, output):
                                 painter = QPainter(capture)
                                 painter.drawImage(10, 10, image)
                                 painter.end()
-                                assert capture.save(str(output / f"laplace-block-{blocks.index(span) + 1}-{dpr}.png"))
+                                laplace_captures.append((blocks.index(span) + 1, capture))
                     seen.extend(answer.image_spans)
                     if answer.reading_range[1] == len(original):
                         break
@@ -351,24 +448,41 @@ def native(assets, documents, standalone, dpr, output):
                                     preview_launches=preview, launches=launch_count, pages=pages,
                                     reverse_pages=reverse_pages, return_launches=len(worker.samples) - before - launch_count,
                                     peak_document_rgba=max_qt_bytes,
+                                    cached_base64_bytes=view.cache_image_bytes(),
                                     largest_heartbeat_ms=max(
                                         ((b - a) * 1000 for a, b in zip(beats, beats[1:], strict=False)),
                                         default=0,
                                     ),
                                     ipc=worker.samples[before:]))
+                for block, capture in laplace_captures:
+                    assert capture.save(str(output / f"laplace-block-{block}-{dpr}.png"))
         finally:
             heartbeat.stop()
             view.clear()
             view.close()
             app.processEvents()
+    if production and dpr == 1.25:
+        long_conversation(app, worker)
 
 
-def negatives(assets, cases, output):
-    worker = Worker(assets / "mathjax.bundle.js")
-    value, failure = worker.invoke([case.wire() for case in cases] + [[r"C_p=\frac{A_c}{V_c}", False]],
-                                   mode="raster")
-    assert failure is None
-    products, reasons = value
+def negatives(assets, cases, output, *, production=False):
+    worker = ProductionProbe() if production else Worker(assets / "mathjax.bundle.js")
+    last = Case("adjacent-valid", r"C_p=\frac{A_c}{V_c}", False)
+    if production:
+        reasons = []
+        oversized = [case for case in cases if len(case.tex) > f6.MAX_EXPRESSION]
+        cases = [case for case in cases if len(case.tex) <= f6.MAX_EXPRESSION]
+        assert oversized and all(
+            f6.render_answer(r"\[" + case.tex + r"\]").diagnostics == ("math_resource_limit",)
+            for case in oversized
+        )
+        with patch.object(f6, "_read_worker_reply", worker.observe):
+            products = f6.typeset([f6.MathExpression(*case.wire()) for case in (*cases, last)],
+                                  dpi=120, font_size=10, diagnostics=reasons)
+    else:
+        value, failure = worker.invoke([case.wire() for case in (*cases, last)], mode="raster")
+        assert failure is None
+        products, reasons = value
     assert not any(products[:-1]) and products[-1] and reasons[-1] is None
     assert reasons[[c.id for c in cases].index("raster-limit")] == "math_resource_limit"
     ns = 'xmlns="http://www.w3.org/2000/svg"'
@@ -378,6 +492,7 @@ def negatives(assets, cases, output):
         '<path d="M0 0L1"/>' , '<path d="M0 0L1 1" fill="url(#x)"/>',
         '<g transform="matrix(1 0 0 1 0 0)"/>', '<path d="M0 0L1e309 1"/>',
         '<g transform="scale(64)"><g transform="scale(64)"><path d="M0 0L1 1"/></g></g>',
+        '<g transform="scale(40)"><path d="M0 0l20000 0l20000 0"/></g>',
         '<text>font fallback</text>', '<g><svg viewBox="0 0 -1 2"/></g>',
         '<path d="M0 0L1 1"/>' + '<g/>' * (svg_boundary.MAX_NODES + 1),
     ]
@@ -389,6 +504,32 @@ def negatives(assets, cases, output):
         except svg_boundary.SvgError:
             continue
         raise AssertionError("unsafe SVG was accepted")
+    if production:
+        token = CancellationToken()
+        cancel_time = []
+
+        def cancel():
+            cancel_time.append(time.perf_counter())
+            token.cancel()
+
+        def cancel_exchange(process, request, deadline, cancellation):
+            timer = threading.Timer(.12, cancel)
+            timer.start()
+            try:
+                return worker.observe(process, request, deadline, cancellation)
+            finally:
+                timer.cancel()
+                timer.join()
+
+        cancelled = []
+        with patch.object(f6, "_read_worker_reply", cancel_exchange):
+            result = f6.typeset([last.tex] * 64, token, diagnostics=cancelled)
+        latency = (time.perf_counter() - cancel_time[0]) * 1000
+        assert not any(result) and cancelled == ["math_cancelled"] * 64
+        emit("NEGATIVE", dict(rejections=list(zip((c.id for c in cases), reasons[:-1], strict=True)),
+                              input_limit=[case.id for case in oversized], following_valid=True,
+                              invalid_svg_count=len(attacks), cancellation_ms=latency, ipc=worker.samples))
+        return
     stub = output / "fault_worker.py"
     stub.write_text("import sys, time\nsys.stdin.buffer.read()\ntime.sleep(8)\n", encoding="utf-8")
     _, timeout = worker.invoke([["x", False]], deadline=time.monotonic() + .65, program=stub)
@@ -410,7 +551,8 @@ def negatives(assets, cases, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("coverage", "native", "negative"))
+    parser.add_argument("mode", choices=("coverage", "native", "negative", "startup"))
+    parser.add_argument("--production", action="store_true", help="Use the packaged renderer")
     parser.add_argument("--assets", type=Path, default=ROOT / "notes/agent-runs/ux2mr-js")
     parser.add_argument("--dpr", type=float, default=1.25)
     parser.add_argument("--output", type=Path, required=True)
@@ -428,12 +570,25 @@ def main():
     emit("ENV", dict(python=sys.executable, base=sys.base_prefix, core=core.__file__, f6=f6.__file__,
                      node_on_path=shutil.which("node")))
     documents, standalone, negative = corpus()
-    if args.mode == "coverage":
+    if args.mode == "startup":
+        expression = f6.MathExpression(standalone[0].tex, True)
+        lease = f6._limit_process()
+        started = time.perf_counter()
+        with f6.mathjax_layout() as layout:
+            cold_ms = (time.perf_counter() - started) * 1000
+            times = []
+            for _ in range(6):
+                before = time.perf_counter()
+                assert layout(expression).startswith("<svg")
+                times.append((time.perf_counter() - before) * 1000)
+        del lease
+        emit("STARTUP", dict(cold_ms=cold_ms, first_layout_ms=times[0], warm_layout_ms=times[1:]))
+    elif args.mode == "coverage":
         coverage(args.assets, documents, standalone, negative)
     elif args.mode == "native":
-        native(args.assets, documents, standalone, args.dpr, args.output)
+        native(args.assets, documents, standalone, args.dpr, args.output, production=args.production)
     else:
-        negatives(args.assets, negative, args.output)
+        negatives(args.assets, negative, args.output, production=args.production)
 
 
 if __name__ == "__main__":

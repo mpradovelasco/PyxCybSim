@@ -93,8 +93,8 @@ The Windows Workbench math renderer uses **MathJax 4.1.3** (Apache-2.0),
 including the direct TeX, LiteDOM, SVG, AMS and boldsymbol code. The locally
 adapted bundle and its source inventory live under
 `app/gui/pyxcybsim_workbench/resources/mathjax/` in the D1/D2 payload.
-Copyright MathJax, Inc. and contributors. That directory includes the
-Apache license and identifies the changes and bundled sources.
+That directory includes the Apache license, the upstream MathJax Consortium
+copyright notices and the details of the local adaptation.
 
 The bundle includes the **MathJax STIX Two 4.1.3** SVG outline tables. The
 table package declares Apache-2.0. The underlying STIX Two glyph outlines

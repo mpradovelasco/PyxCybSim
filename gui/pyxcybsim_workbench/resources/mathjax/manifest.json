@@ -1,9 +1,9 @@
 {
   "bundle": {
-    "bytes": 3570201,
-    "sha256": "9e12bcc67d95f0dc9d64b53faaeba568520a74a3d4ea719a444c87e339fd24dc",
-    "gzip_bytes": 1158924,
-    "gzip_sha256": "4a517f880e01cb93d7bf38add63dfbdc83626f4f440fdf78d372c036f590a903"
+    "bytes": 3571112,
+    "sha256": "0bfa3b3f08a931c6af0eb4a5d4239352846aa15d87a590d976b058e7fd28d98f",
+    "gzip_bytes": 1159322,
+    "gzip_sha256": "59be6dce3f379a0d0c7878a83fd812f7c0dc565ebfb45d1db20718feb34b0150"
   },
   "components": {
     "@mathjax/mathjax-stix2-font": {

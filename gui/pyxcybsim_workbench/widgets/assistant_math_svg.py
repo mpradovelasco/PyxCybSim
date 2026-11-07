@@ -23,7 +23,7 @@ PATH_GROUP = re.compile(r"([MLHVCSQTZmlhvcsqtz])([^MLHVCSQTZmlhvcsqtz]*)")
 TRANSFORM = re.compile(r"(translate|scale)\(([^()]*)\)")
 SEPARATORS = re.compile(r"[ \t\r\n,]*")
 METADATA = {
-    "data-mml-node", "data-mjx-texclass", "data-latex", "data-c", "data-bgcolor",
+    "data-mml-node", "data-mjx-texclass", "data-latex", "data-c", "data-bgcolor", "data-frame-styles",
 }
 ELEMENT_ATTRS = {
     "g": {"transform", "fill", "stroke", "stroke-width"},
@@ -107,11 +107,11 @@ def check_transform(value, scale, offset):
 def check_viewport(element, scale, offset):
     box = numbers(element.get("viewBox", ""), maximum=4)
     if len(box) != 4 or min(box[2:]) <= 0:
-        raise SvgError("invalid nested viewport")
+        raise SvgError("invalid viewport")
     width = finite_length(element.get("width", ""))
     height = finite_length(element.get("height", ""))
     if min(width, height) <= 0:
-        raise SvgError("invalid nested viewport size")
+        raise SvgError("invalid viewport size")
     zoom = max(width / box[2], height / box[3])
     origin = max(abs(finite_length(element.get(axis, "0"))) for axis in ("x", "y"))
     offset += scale * (origin + max(width, height) + zoom * max(map(abs, box[:2])))
@@ -170,12 +170,14 @@ def prepare_svg(source, dpi, point_size, foreground):
     descent = max(0, min(height, 2 + (top + natural_height) * scale))
     clean = ET.Element("svg", {"xmlns": NS[1:-1], "viewBox": root.attrib["viewBox"],
                                "width": str(width - 4), "height": str(height - 4)})
-    pending = [(root, clean, 0, 1, 0)]
+    viewport_scale, viewport_offset = check_viewport(clean, 1, 0)
+    # Keep the existing geometry bounds in MathJax units for a shrinking root.
+    pending = [(root, clean, 0, max(1, viewport_scale), viewport_offset, 1)]
     nodes = 0
     tokens = 0
     paths = 0
     while pending:
-        element, target, depth, scale, offset = pending.pop()
+        element, target, depth, scale, offset, stroke_width = pending.pop()
         tag = element.tag.removeprefix(NS)
         if element.tag == NS + "text":
             raise MissingGlyph("host text fallback")
@@ -185,7 +187,8 @@ def prepare_svg(source, dpi, point_size, foreground):
         nodes += 1
         if nodes > MAX_NODES or depth > MAX_DEPTH:
             raise RasterLimit("SVG tree bound")
-        if tag in {"path", "rect"}:
+        is_shape = tag in {"path", "rect"}
+        if is_shape:
             if len(element):
                 raise SvgError("unexpected shape children")
             paths += 1
@@ -221,6 +224,8 @@ def prepare_svg(source, dpi, point_size, foreground):
                     raise SvgError("negative size")
                 if tag == "rect" and offset + scale * abs(length) > MAX_COORDINATE:
                     raise RasterLimit("transformed rectangle bound")
+                if name == "stroke-width":
+                    stroke_width = length
             elif depth == 0 and name in {"role", "focusable", "style"}:
                 if name == "style" and not re.fullmatch(r"vertical-align: " + NUMBER + r"(?:ex)?;", value):
                     raise SvgError("unsupported SVG style")
@@ -229,8 +234,10 @@ def prepare_svg(source, dpi, point_size, foreground):
                 raise SvgError("unexpected viewport metadata")
             if depth:
                 target.set(name, value)
+        if is_shape and scale * stroke_width > MAX_COORDINATE:
+            raise RasterLimit("transformed stroke-width bound")
         children = [
-            (child, ET.SubElement(target, child.tag.removeprefix(NS)), depth + 1, scale, offset)
+            (child, ET.SubElement(target, child.tag.removeprefix(NS)), depth + 1, scale, offset, stroke_width)
             for child in element
         ]
         pending.extend(reversed(children))

@@ -320,6 +320,27 @@ def test_drawn_rules_and_paths_share_svg_node_limit(monkeypatch, tag, count):
         svg.prepare_svg(source, 96, 12, "#202020")
 
 
+def test_reconstructed_root_viewport_is_scale_bounded():
+    source = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {} 10"><path d="M0 0L.01 1"/></svg>'
+    assert svg.prepare_svg(source.format("0.016"), 96, 12, "#202020").width == 5
+    with pytest.raises(svg.RasterLimit, match="composed viewport bound"):
+        svg.prepare_svg(source.format("0.015"), 96, 12, "#202020")
+
+
+def test_inherited_stroke_width_uses_shape_scale(monkeypatch):
+    monkeypatch.setattr(svg, "MAX_COORDINATE", 32)
+    source = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
+        '<g stroke="currentColor" stroke-width="{}"><g transform="scale(4)">{}</g></g></svg>'
+    )
+    path = '<path d="M0 0L1 1"/>'
+    rect = '<rect x="0" y="0" width="1" height="1" stroke-width="1"/>'
+    assert svg.prepare_svg(source.format(8, path), 96, 12, "#202020").svg
+    assert svg.prepare_svg(source.format(9, rect), 96, 12, "#202020").svg
+    with pytest.raises(svg.RasterLimit, match="transformed stroke-width bound"):
+        svg.prepare_svg(source.format(9, path), 96, 12, "#202020")
+
+
 @pytest.mark.parametrize(("source", "expected"), [
     (r"$x$ $y$ \(z\)\(w\)", [("$x$", False), ("$y$", False), (r"\(z\)", False), (r"\(w\)", False)]),
     (r"$$x$$ then \[y\]", [("$$x$$", True), (r"\[y\]", True)]),

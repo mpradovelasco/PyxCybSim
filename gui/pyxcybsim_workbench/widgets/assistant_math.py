@@ -22,8 +22,8 @@ MATHJAX_VERSION = "4.1.3"
 MINI_RACER_VERSION = "0.14.1"
 V8_VERSION = "14.4.258.23"
 BUNDLE_NAME = "mathjax-svg.js.gz"
-BUNDLE_SHA256 = "9e12bcc67d95f0dc9d64b53faaeba568520a74a3d4ea719a444c87e339fd24dc"
-BUNDLE_GZIP_SHA256 = "4a517f880e01cb93d7bf38add63dfbdc83626f4f440fdf78d372c036f590a903"
+BUNDLE_SHA256 = "0bfa3b3f08a931c6af0eb4a5d4239352846aa15d87a590d976b058e7fd28d98f"
+BUNDLE_GZIP_SHA256 = "59be6dce3f379a0d0c7878a83fd812f7c0dc565ebfb45d1db20718feb34b0150"
 _MAX_BUNDLE = 8 * 1024 * 1024
 _MAX_ARCHIVE = 4 * 1024 * 1024
 _HEAP_BYTES = 144 * 1024 * 1024
@@ -33,7 +33,7 @@ _LAYOUT_SECONDS = 0.75
 _FORBIDDEN = frozenset({
     "input", "include", "includegraphics", "href", "url", "require", "autoload",
     "htmlClass", "htmlId", "htmlStyle", "htmlData", "style", "class", "cssId",
-    "def", "gdef", "edef", "xdef", "newcommand", "renewcommand", "providecommand",
+    "def", "gdef", "edef", "xdef", "newcommand", "renewcommand", "providecommand", "newcolumntype",
     "newenvironment", "renewenvironment", "let", "futurelet", "csname", "endcsname",
     "catcode", "expandafter", "noexpand", "global", "globaldefs", "DeclareMathOperator",
     "openin", "openout", "read", "write", "special", "label", "ref", "eqref", "unicode",

@@ -16957,3 +16957,37 @@ and a separate author smoke precede any publication decision. Global
 L6-UX2 acceptance remains pending.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.41 UX2-M-R offline scientific rendering architecture (2026-11-07)
+
+**Proof of concept qualified locally. Author approval required for integration.**
+The experimental branch `codex/l6-ux2-m-r-architecture` starts at independently
+reviewed F6 `65ad10ed28d42bde23de551eebdb4a55c64e4ccb`. The corpus is pinned
+at `385b4d171ba8447e59a3a72a1abca44303a5c5ff` and the benchmark at
+`2832288f777dc166863035fedb76305061bd2ffb`.
+
+The author’s reconstructed Laplace reply exposed structural limitations of
+the MathText compositor. Both MathJax 4.1.3 and KaTeX 0.19.1 accepted all
+94 positive cases in the same corpus. The recommended MathJax path embeds
+V8 in the isolated Python child, validates SVG geometry, rasterizes with
+QtSvg and returns the existing F6 PNG protocol. It rendered 22/22 Laplace
+and 33/33 F6 expressions at measured Windows DPR 1.0, 1.25 and 1.5, with
+exact original Copy. The 100-expression load used three bounded pages.
+The worker, image residency and navigation results and distribution costs
+are in the [UX2-M-R qualification report](validation/assistant_ux2_m_r_rendering_architecture.md).
+
+**Next executable phase, contingent on explicit author approval.** Start from
+the local UX2-M-R branch in an isolated worktree. Read the repository
+governance and the qualification report. Qualify the pinned embedded V8
+runtime, MathJax and outline assets, their exact licenses and notices,
+the supported Qt minimum, Windows installed and portable layouts, and
+the runtime security-update path. If those gates pass, integrate a single
+MathJax backend in the Assistant mathematical-rendering modules with
+a typed TeX and display-mode request. Preserve F6’s deadline, cancellation,
+PNG protocol, reader paging, image ownership, original Copy and provider
+boundaries. Use the corpus and monitored benchmark plus canonical focused
+GUI tests for native DPR, reader pressure, invalid input, worker lifecycle,
+image eviction and docking. Stop at a validated local candidate for review.
+Author smoke, publication, global UX2, UX3, L7 and the book remain separate.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

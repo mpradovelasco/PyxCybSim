@@ -238,7 +238,7 @@ def test_literal_magic_options_and_exact_payload(tmp_path, shell, capsys):
     assert not calls
 
 
-@pytest.mark.parametrize("prefix", ["", "pass\n", "if True:\n    "])
+@pytest.mark.parametrize("prefix", ["", "pass\n", "if True:\n    ", "assigned = "])
 @pytest.mark.parametrize("separator", [" ", "\t"])
 @pytest.mark.parametrize("question", ["?", "What is private[0]?"])
 def test_line_magic_question_mark_is_literal(tmp_path, shell, prefix, separator, question):
@@ -252,6 +252,8 @@ def test_line_magic_question_mark_is_literal(tmp_path, shell, prefix, separator,
     shell.user_ns["private"] = Private()
     shell.run_cell(f"{prefix}%pyxllm{separator}prepare {question}").raise_error()
     assert adapter.pending.preview.request.question == question
+    if prefix == "assigned = ":
+        assert "assigned" in shell.user_ns and shell.user_ns["assigned"] is None
     assert not calls
 
 
@@ -364,6 +366,8 @@ def test_extension_transform_is_owned_and_preserves_terminal_completion(tmp_path
     other = "%%other_magic\n%%pyxllm prepare\n"
     transformed_other = shell.transform_cell(other)
     help_command = shell.transform_cell("%pyxllm?")
+    foreign_assignment = "assigned = %timeit len([1, 2, 3])"
+    transformed_foreign = shell.transform_cell(foreign_assignment)
     quoted = 'text = """\n%pyxllm\tprepare What is private[0]?\n"""'
     transformed_quoted = shell.transform_cell(quoted)
     shell.run_cell("%load_ext core.llm.ipython").raise_error()
@@ -372,6 +376,7 @@ def test_extension_transform_is_owned_and_preserves_terminal_completion(tmp_path
     assert len(shell.input_transformer_manager.token_transformers) == len(tokens) + 1
     assert shell.transform_cell(other) == transformed_other
     assert shell.transform_cell("%pyxllm?") == help_command
+    assert shell.transform_cell(foreign_assignment) == transformed_foreign
     assert shell.transform_cell(quoted) == transformed_quoted
     assert shell.input_transformer_manager.check_complete("%%pyxllm prepare")[0] == "incomplete"
     indented = " \t%%pyxllm\t--profile fixture\nQuestion"

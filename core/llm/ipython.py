@@ -277,6 +277,7 @@ def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAs
     """Explicit registration on a supplied shell; refuse existing/lazy collisions."""
     from IPython.core.inputtransformer2 import (
         HelpEnd,
+        MagicAssign,
         TokenTransformBase,
         assemble_continued_line,
         find_end_of_continued_line,
@@ -353,30 +354,44 @@ def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAs
         # spelling still belongs to IPython's help syntax.
         priority = HelpEnd.priority - 1
 
+        def __init__(self, statement, magic):
+            # Compete with HelpEnd at the start of the statement. An
+            # assignment's magic starts later, after the target and '='.
+            super().__init__(statement)
+            self.magic_line, self.magic_col = magic[0] - 1, magic[1]
+
         @classmethod
         def find(cls, tokens_by_line):
             if shell.find_line_magic("pyxllm") is not pyxllm:
                 return None
             for tokens in tokens_by_line:
                 first = next((token for token in tokens if token.type not in {INDENT, DEDENT}), None)
-                if first is not None and first.string == "%":
-                    name, _ = _command_and_arguments(first.line[first.start[1]:])
-                    if name == "%pyxllm":
-                        return cls(first.start)
+                if first is None:
+                    continue
+                magic = first
+                if first.string != "%":
+                    assignment = MagicAssign.find([tokens])
+                    if assignment is None:
+                        continue
+                    location = assignment.start_line + 1, assignment.start_col
+                    magic = next(token for token in tokens if token.start == location)
+                name, _ = _command_and_arguments(magic.line[magic.start[1]:])
+                if name == "%pyxllm":
+                    return cls(first.start, magic.start)
             return None
 
         def transform(self, lines):
-            start = self.start_line, self.start_col
-            end = find_end_of_continued_line(lines, self.start_line)
+            start = self.magic_line, self.magic_col
+            end = find_end_of_continued_line(lines, self.magic_line)
             source = assemble_continued_line(lines, start, end)
             # IPython's assembly removes trailing whitespace. An escaped
             # final space in an option value is part of the header.
             last_line = lines[min(end, len(lines) - 1)].rstrip("\r\n")
             trailing = last_line[len(last_line.rstrip()):]
             _, arguments = _command_and_arguments(source + trailing)
-            indent = lines[self.start_line][:self.start_col]
-            call = f"{indent}get_ipython().run_line_magic('pyxllm', {arguments!r})\n"
-            return [*lines[:self.start_line], call, *lines[end + 1:]]
+            prefix = lines[self.magic_line][:self.magic_col]
+            call = f"{prefix}get_ipython().run_line_magic('pyxllm', {arguments!r})\n"
+            return [*lines[:self.magic_line], call, *lines[end + 1:]]
 
     # IPython's completion probe must still see the literal %% header so
     # terminal input remains open until the user enters the cell body.

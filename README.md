@@ -79,9 +79,14 @@ Explain the model assumptions.
 
 The cell body is literal input. `prepare` is optional in the cell header.
 The line form is `%pyxllm prepare --profile local-profile Explain the model`.
-Use `%pyxllm preview --exact` to inspect the serialized request. An explicit
-line Send requires the current preview hash and `--confirm-remote` for remote
-egress. `%pyxllm cancel` invalidates the pending request.
+Preparation shows the question, model, and destination. Run `%pyxllm preview`
+to review the selected context and copy the Send command for that request.
+Use its `--confirm-remote` option only if you approve sending the displayed
+request to the listed remote destinations. `%pyxllm result` shows the latest
+outcome. `%pyxllm preview --exact` opens the complete serialized request
+for audit. An empty or invalid replacement clears the pending preparation.
+`%pyxllm cancel` clears it explicitly. Try the
+[offline notebook smoke](experiments/tests/native_ipython_assistant_smoke.ipynb).
 
 Jupyter AI is an explicit upstream extension opt-in. Use
 `python -m pip install -e ".[jupyter,jupyter-ai]"` in a separate environment

@@ -10,6 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from IPython.core.error import UsageError
 from test_llm_assistance import FakeProvider, setup
 from test_llm_workflows import MATRIX, notebook, report
 
@@ -157,6 +158,10 @@ def test_line_cell_prepare_send_and_namespace_never_expanded(tmp_path, shell, ca
     assert prepared.preview.request.profile.profile_id == "fixture"
     assert prepared.supplied_context[0].text == "chosen"
     assert not calls
+    summary = capsys.readouterr().out
+    assert "No request has been sent." in summary
+    assert "Explain $private {private}" in summary
+    assert "preview hash" not in summary and "chosen" not in summary
     shell.run_line_magic("pyxllm", "preview --exact")
     assert "PREVIEW ONLY" in capsys.readouterr().out
     shell.run_line_magic("pyxllm", "send " + prepared.preview.preview_hash)
@@ -172,26 +177,44 @@ def test_line_cell_prepare_send_and_namespace_never_expanded(tmp_path, shell, ca
     assert "localai" not in shell.magics_manager.magics["line"]
 
 
-def test_collision_unload_invalid_arguments_and_explicit_remote_magic(tmp_path, shell):
+def test_collision_unload_invalid_arguments_and_explicit_remote_magic(tmp_path, shell, capsys):
     adapter, calls = native(tmp_path)
     remote_profile(adapter)
     register_magics(shell, adapter)
     with pytest.raises(AssistanceError, match="collision"):
         register_magics(shell, adapter)
-    shell.run_line_magic("pyxllm", "prepare question")
-    hash_value = adapter.pending.preview.preview_hash
-    with pytest.raises(AssistanceError, match="authorization_rejected"):
-        shell.run_line_magic("pyxllm", "send " + hash_value)
-    with pytest.raises(AssistanceError, match="stale"):
+    shell.run_cell("%pyxllm prepare Public fixture question?").raise_error()
+    prepared = adapter.pending
+    hash_value = prepared.preview.preview_hash
+    summary = capsys.readouterr().out
+    assert "Destination: Remote (fixture-cloud)" in summary
+    assert "separate remote confirmation" in summary and hash_value not in summary
+    shell.run_cell("%pyxllm preview").raise_error()
+    review = capsys.readouterr().out
+    command = next(line.strip() for line in review.splitlines() if "%pyxllm send" in line)
+    assert command == f"%pyxllm send {hash_value} --confirm-remote"
+    assert "only if you approve" in review and "https://fixture.invalid" in review
+    rejected = shell.run_cell(f"%pyxllm send {hash_value}")
+    assert isinstance(rejected.error_in_exec, UsageError)
+    assert "requires explicit confirmation" in str(rejected.error_in_exec)
+    assert "[authorization_rejected]" in str(rejected.error_in_exec)
+    captured = capsys.readouterr()
+    assert "UsageError:" in captured.err
+    assert "Traceback" not in captured.out + captured.err
+    with pytest.raises(UsageError, match="changed or was discarded"):
         shell.run_line_magic("pyxllm", "send wrong")
+    assert adapter.pending is prepared
     assert not calls
-    shell.run_line_magic("pyxllm", "send " + hash_value + " --confirm-remote")
+    shell.run_cell(command).raise_error()
     assert len(calls) == 1
+    assert capsys.readouterr().out == "PyxCybSim Assistant — answer\n  reviewable answer\n"
+    shell.run_cell("%pyxllm result").raise_error()
+    assert "reviewable answer" in capsys.readouterr().out and len(calls) == 1
     shell.run_line_magic("pyxllm", "prepare new")
-    with pytest.raises(AssistanceError):
+    with pytest.raises(UsageError, match="invalid_magic_arguments"):
         shell.run_line_magic("pyxllm", "prepare --unknown flag")
     assert adapter.pending is None
-    with pytest.raises(AssistanceError):
+    with pytest.raises(UsageError, match="cell_magic_only_prepares"):
         shell.run_cell_magic("pyxllm", "send", "not executable")
     unload_ipython_extension(shell)
     assert adapter.result is None and "pyxllm" not in shell.magics_manager.magics["line"]
@@ -238,6 +261,146 @@ def test_literal_magic_options_and_exact_payload(tmp_path, shell, capsys):
     assert not calls
 
 
+def test_three_magic_views_preserve_long_unicode_and_exact_payload(tmp_path, shell, capsys, monkeypatch):
+    adapter, calls = native(tmp_path, project=True)
+    profile, _ = adapter.service.state.selected_profile()
+    credential_name = "PYX_SYNTHETIC_CREDENTIAL_REFERENCE"
+    credential_value = "synthetic-private-value"
+    monkeypatch.setenv(credential_name, credential_value)
+    adapter.service.state.put(replace(profile, generation=replace(profile.generation,
+        credential=c.CredentialReference(c.CredentialStore.ENVIRONMENT, credential_name))))
+    unselected = "UNSELECTED_PROJECT_TEXT"
+    (tmp_path / "project" / "private.txt").write_text(unselected, encoding="utf-8")
+    register_magics(shell, adapter)
+
+    selected = "Explicit concentration notes λ²"
+    body = "What is the λ⁻¹ term in dC/dt?\n" + "Δt µg·mL⁻¹ " * 160 + "\n<literal> \x1b[31m tail\n"
+    shell.run_cell(f'%%pyxllm\t--profile "fixture" --context "{selected}"\n{body}').raise_error()
+    prepared = adapter.pending
+    assert prepared.preview.request.question == body
+    summary = capsys.readouterr().out
+    assert len(summary) < 750
+    assert "question prepared" in summary and "No request has been sent." in summary
+    assert "Profile: fixture" in summary and "Model: model" in summary and "Destination: Local (fixture)" in summary
+    assert "λ⁻¹" in summary and "Question shortened" in summary
+    assert prepared.preview.preview_hash not in summary
+
+    shell.run_cell("%pyxllm preview").raise_error()
+    review = capsys.readouterr().out
+    assert "Planned action:" in review and "requires your explicit action" in review
+    assert "Text provided with --context" in review and selected not in review
+    assert f"%pyxllm send {prepared.preview.preview_hash}\n" in review
+    assert "Δt µg·mL⁻¹" in review and "Question shortened" in review
+
+    shell.run_cell("%pyxllm preview --exact").raise_error()
+    audit = capsys.readouterr().out
+    assert "exact audit" in audit and "complete text prepared for transmission" in audit
+    assert prepared.preview.preview_hash in audit and "http://127.0.0.1:8080" in audit
+    decoded = json.loads(audit.split("Exact serialized payload (JSON-escaped): ", 1)[1])
+    assert decoded.encode("utf-8") == prepared.preview.serialized_messages.encode("utf-8")
+    assert selected in decoded and "\\u001b" in decoded
+    for output in (summary, review, audit):
+        assert not any(marker in output for marker in (unselected, credential_name, credential_value, "\x1b"))
+    assert unselected not in decoded and credential_value not in decoded
+    assert "Exact serialized payload" not in summary + review
+    assert adapter.pending is prepared and not calls
+
+
+def test_review_and_result_print_inert_multiline_text(tmp_path, shell, capsys):
+    answer = "C(t) = A e⁻ᵅᵗ\n<script>literal data</script>\x1b[31m\u202e"
+
+    class TextProvider(FakeProvider):
+        def generate(self, **kwargs):
+            self.calls.append(kwargs)
+            return LLMResponse(answer, kwargs["model"], {})
+
+    calls = []
+    adapter, _ = native(tmp_path, factory=lambda route: TextProvider(route, calls))
+    register_magics(shell, adapter)
+    shell.run_cell("%pyxllm result").raise_error()
+    assert "no result is available" in capsys.readouterr().out
+    body = "First line λ²\n!echo NEVER_RUN\n<literal>\x1b[31m\u202e\n"
+    shell.run_cell("%%pyxllm\n" + body).raise_error()
+    assert adapter.pending.preview.request.question == body
+    shell.run_cell("%pyxllm preview").raise_error()
+    output = capsys.readouterr().out
+    assert "  First line λ²\n  !echo NEVER_RUN\n  <literal>\\x1b[31m\\u202e" in output
+    assert "\x1b" not in output and "\u202e" not in output and not calls
+    command = next(line.strip() for line in output.splitlines() if "%pyxllm send" in line)
+    shell.run_cell(command).raise_error()
+    expected = "  C(t) = A e⁻ᵅᵗ\n  <script>literal data</script>\\x1b[31m\\u202e"
+    assert expected in capsys.readouterr().out
+    shell.run_cell("%pyxllm result").raise_error()
+    assert expected in capsys.readouterr().out
+    assert adapter.result.result.answer == answer and len(calls) == 1
+
+
+def test_local_primary_discloses_remote_fallback_before_send(tmp_path, shell, capsys):
+    adapter, calls = native(tmp_path)
+    state = adapter.service.state
+    profile, _ = state.selected_profile()
+    remote = c.RuntimeIdentity("remote fallback", "1", "https://fixture.invalid", c.Locality.REMOTE,
+                               "synthetic remote trust", remote_tls_verified=True)
+    state.put(replace(profile, kind=c.ProfileKind.HYBRID, allow_remote_egress=True,
+        embedding=replace(profile.embedding, runtime=remote),
+        fallback_routes=(replace(profile.generation, runtime=remote),)))
+    user = state.read(c.StateOwner.USER)
+    user["privacy"]["allow_remote"] = True
+    state.save(c.StateOwner.USER, user)
+    register_magics(shell, adapter)
+    shell.run_cell("%%pyxllm\nPublic fixture question?").raise_error()
+    summary = capsys.readouterr().out
+    assert "Destination: Local (fixture)" in summary and "separate remote confirmation" in summary
+    shell.run_cell("%pyxllm preview").raise_error()
+    review = capsys.readouterr().out
+    assert "Fallback destination: Remote (remote fallback), model model, https://fixture.invalid" in review
+    hash_value = adapter.pending.preview.preview_hash
+    assert f"%pyxllm send {hash_value} --confirm-remote" in review
+    error = shell.run_cell(f"%pyxllm send {hash_value}").error_in_exec
+    assert isinstance(error, UsageError) and "requires explicit confirmation" in str(error)
+    assert not calls
+
+
+def test_empty_cell_then_preview_explains_how_to_recover(tmp_path, shell, capsys):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    shell.run_cell("%%pyxllm\nPrevious question?").raise_error()
+    capsys.readouterr()
+    for source, phrase, code in (
+        ("%%pyxllm", "This cell is empty. Enter a question below %%pyxllm", "empty_magic_cell_body"),
+        ("%pyxllm preview --exact", "No prepared request is available", "native_stale_preparation"),
+        ("%pyxllm preview", "Prepare a new question with %%pyxllm", "native_stale_preparation"),
+        ("%pyxllm unsupported", "This command or its options are invalid",
+         "use_prepare_preview_send_result_selections_cancel_or_reset"),
+    ):
+        execution = shell.run_cell(source)
+        assert isinstance(execution.error_in_exec, UsageError)
+        captured = capsys.readouterr()
+        assert phrase in captured.err and f"[{code}]" in captured.err
+        assert "Traceback" not in captured.out + captured.err and "Exact serialized payload" not in captured.out
+        assert adapter.pending is None and not calls
+    shell.run_cell("%%pyxllm\nA new question?").raise_error()
+    assert adapter.pending is not None and not calls
+
+
+@pytest.mark.parametrize("error", [RuntimeError("unexpected test failure"), AssistanceError("unexpected_test_code")])
+def test_unexpected_magic_failure_remains_diagnosable(tmp_path, shell, capsys, monkeypatch, error):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    shell.run_cell("%%pyxllm\nPrevious question?").raise_error()
+    capsys.readouterr()
+
+    def broken(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(adapter.service, "prepare", broken)
+    execution = shell.run_cell("%%pyxllm\nNew question?")
+    captured = capsys.readouterr()
+    assert execution.error_in_exec is error
+    assert "Traceback" in captured.out + captured.err
+    assert adapter.pending is None and not calls
+
+
 @pytest.mark.parametrize("prefix", ["", "pass\n", "if True:\n    ", "assigned = "])
 @pytest.mark.parametrize("separator", [" ", "\t"])
 @pytest.mark.parametrize("question", ["?", "What is private[0]?"])
@@ -275,7 +438,7 @@ def test_unfinished_line_escape_rejects_preparation(tmp_path, shell):
     register_magics(shell, adapter)
     shell.run_cell("%pyxllm prepare Previous question").raise_error()
     error = shell.run_cell("%pyxllm prepare Question --system text\\").error_in_exec
-    assert isinstance(error, AssistanceError) and error.code == "invalid_magic_arguments"
+    assert isinstance(error, UsageError) and "[invalid_magic_arguments]" in str(error)
     assert adapter.pending is None and not calls
 
 
@@ -288,11 +451,12 @@ def test_unfinished_line_escape_rejects_preparation(tmp_path, shell):
     ("%%pyxllm --prof fixture\nQuestion", "invalid_magic_arguments"),
     ("%%pyxllm prepare --profile\nQuestion", "invalid_magic_arguments"),
     ('%%pyxllm --context "unfinished\nQuestion', "invalid_magic_arguments"),
+    ("%%pyxllm --profile missing\nQuestion", "request_state_or_selection_invalid"),
     ("%%pyxllm prepare Header question\nBody question", "cell_question_must_be_cell_body"),
     ("%%pyxllm", "empty_magic_cell_body"),
     ("%%pyxllm\t--profile fixture\n \t\n", "empty_magic_cell_body"),
 ])
-def test_invalid_literal_cell_revokes_remote_approval(tmp_path, shell, source, error):
+def test_invalid_literal_cell_revokes_remote_approval(tmp_path, shell, source, error, capsys):
     adapter, calls = native(tmp_path)
     remote_profile(adapter)
     register_magics(shell, adapter)
@@ -301,13 +465,15 @@ def test_invalid_literal_cell_revokes_remote_approval(tmp_path, shell, source, e
     approval = adapter.authorize(previous, explicit_action=True, remote_egress_confirmed=True)
 
     rejected = shell.run_cell(source).error_in_exec
-    assert isinstance(rejected, AssistanceError) and rejected.code == error
+    assert isinstance(rejected, UsageError) and f"[{error}]" in str(rejected)
+    captured = capsys.readouterr()
+    assert "Traceback" not in captured.out + captured.err
     assert adapter.pending is None
     with pytest.raises(AssistanceError, match="native_stale_preparation"):
         adapter.execute(previous, approval)
     stale = shell.run_cell(f"%pyxllm send {previous.preview.preview_hash} --confirm-remote")
-    assert isinstance(stale.error_in_exec, AssistanceError)
-    assert stale.error_in_exec.code == "native_stale_preparation"
+    assert isinstance(stale.error_in_exec, UsageError)
+    assert "changed or was discarded" in str(stale.error_in_exec)
     assert not calls
 
 
@@ -322,15 +488,14 @@ def test_cell_replacement_preserves_result_and_requires_a_fresh_hash(tmp_path, s
     first = adapter.pending
     assert first.preview.request.profile.profile_id == "other"
     assert first.supplied_context[0].text == "selected"
-    assert isinstance(shell.run_cell("%%pyxllm reset\nSame question").error_in_exec, AssistanceError)
+    assert isinstance(shell.run_cell("%%pyxllm reset\nSame question").error_in_exec, UsageError)
     assert adapter.pending is None and adapter.result is outcome
 
     shell.run_cell(source).raise_error()
     second = adapter.pending
     assert second.preview.request.question == first.preview.request.question
     assert second.preview.preview_hash != first.preview.preview_hash
-    assert isinstance(shell.run_cell(f"%pyxllm send {first.preview.preview_hash}").error_in_exec,
-                      AssistanceError)
+    assert isinstance(shell.run_cell(f"%pyxllm send {first.preview.preview_hash}").error_in_exec, UsageError)
     shell.run_cell("%%pyxllm --profile fixture --context changed\nSame question").raise_error()
     assert adapter.pending.preview.request.profile.profile_id == "fixture"
     assert adapter.pending.supplied_context[0].text == "changed"
@@ -352,7 +517,7 @@ def test_reentrant_cancel_cannot_install_a_preparation(tmp_path, shell, monkeypa
 
     monkeypatch.setattr(adapter.service, "prepare", cancel_during_prepare)
     error = shell.run_cell("%%pyxllm\nQuestion").error_in_exec
-    assert isinstance(error, AssistanceError) and error.code == "native_cancelled_or_replaced"
+    assert isinstance(error, UsageError) and "[native_cancelled_or_replaced]" in str(error)
     assert adapter.pending is None and not calls
 
 
@@ -519,7 +684,7 @@ def test_cancel_timeout_late_result(tmp_path, shell, action):
         elif action == "invalid-cell":
             register_magics(shell, adapter)
             error = shell.run_cell("%%pyxllm send\nInvalid replacement").error_in_exec
-            assert isinstance(error, AssistanceError) and error.code == "cell_magic_only_prepares"
+            assert isinstance(error, UsageError) and "[cell_magic_only_prepares]" in str(error)
             assert adapter.pending is None
         elif action != "timeout":
             getattr(adapter, action)()

@@ -14,7 +14,14 @@ from tokenize import DEDENT, INDENT
 from uuid import uuid4
 
 from . import contracts as c
-from .assistance import AssistanceError, AssistanceService, PreparedQuestion
+from ._ipython_presentation import (
+    has_remote_destination,
+    preparation_summary,
+    result_summary,
+    review_summary,
+    user_error,
+)
+from .assistance import AssistanceError, AssistanceOutcome, AssistanceService, PreparedQuestion
 from .client import CancellationToken
 from .prompts import SuppliedContext
 from .rag import PreparedEmbedding
@@ -202,12 +209,15 @@ class NativeAssistant:
                     self._pending, self._check = None, None
                     self._authorization = None
 
-    def review(self, prepared: Preparation | None = None, *, exact=False) -> str:
-        """Human disclosure; exact=True adds the complete immutable payload."""
+    def _preview_for_review(self, prepared: Preparation | None = None) -> c.PreparedAssistance:
         with self._lock:
             prepared = self._pending if prepared is None else prepared
             self._require_current(prepared)
-        p = prepared.preview
+            return prepared.preview
+
+    def review(self, prepared: Preparation | None = None, *, exact=False) -> str:
+        """Human disclosure; exact=True adds the complete immutable payload."""
+        p = self._preview_for_review(prepared)
         r = p.request
         lines = ["PREVIEW ONLY - no provider request has been sent",
             f"Action: {p.action.value}; preview hash: {p.preview_hash}",
@@ -275,6 +285,7 @@ def _magic_question(native: NativeAssistant, arguments: str, cell: str | None) -
 
 def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAssistant:
     """Explicit registration on a supplied shell; refuse existing/lazy collisions."""
+    from IPython.core.error import UsageError
     from IPython.core.inputtransformer2 import (
         HelpEnd,
         MagicAssign,
@@ -292,38 +303,58 @@ def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAs
 
     @no_var_expand
     def pyxllm(line, cell=None):
-        """Cell magic only prepares. Line send requires the preview hash and consent."""
-        if cell is not None:
-            prepared = native._prepare(lambda: _magic_question(native, line, cell))
-            print(native.review(prepared))
-            return
-        command, arguments = _command_and_arguments(line)
-        if command == "prepare":
-            prepared = native._prepare(lambda: _magic_question(native, arguments, None))
-            print(native.review(prepared))
-            return
-        arguments = arguments.rstrip()
-        if command == "send":
-            words = arguments.split()
-            if not words or len(words) > 2 or (len(words) == 2 and words[1] != "--confirm-remote"):
-                raise AssistanceError("send_requires_hash_and_optional_remote_confirmation")
-            prepared = native.pending
-            if prepared is None or words[0] != prepared.preview.preview_hash:
-                raise AssistanceError("native_stale_preparation")
-            authorization = native.authorize(prepared, explicit_action=True,
-                                               remote_egress_confirmed=len(words) == 2)
-            print(_plain(native.execute(prepared, authorization)))
-        elif command == "preview" and arguments in {"", "--exact"}:
-            print(native.review(exact=bool(arguments)))
-        elif command == "result" and not arguments:
-            print(_plain(native.result))
-        elif command == "selections" and not arguments:
-            print(_plain(native.selections()))
-        elif command in {"reset", "cancel"} and not arguments:
-            getattr(native, command)()
-            print("Cancelled; pending preview invalidated." if command == "cancel" else "Session reset.")
-        else:
-            raise AssistanceError("use_prepare_preview_send_result_selections_cancel_or_reset")
+        """Prepare a question, review it with preview, then explicitly send it.
+
+        %%pyxllm [prepare] [--profile PROFILE] takes the question from the body.
+        %pyxllm prepare QUESTION also prepares. %pyxllm preview shows the Send
+        command and any required remote confirmation. Use preview --exact for
+        the complete audit and result to read the latest outcome. Other line
+        commands are selections, cancel and reset.
+        """
+        command, arguments = ("prepare", line) if cell is not None else _command_and_arguments(line)
+        if command != "prepare":
+            arguments = arguments.rstrip()
+        remote_unconfirmed = False
+        try:
+            if command == "prepare":
+                prepared = native._prepare(lambda: _magic_question(native, arguments, cell))
+                output = preparation_summary(native._preview_for_review(prepared))
+            elif command == "send":
+                words = arguments.split()
+                if not words or len(words) > 2 or (len(words) == 2 and words[1] != "--confirm-remote"):
+                    raise AssistanceError("send_requires_hash_and_optional_remote_confirmation")
+                prepared = native.pending
+                if prepared is None or words[0] != prepared.preview.preview_hash:
+                    raise AssistanceError("native_stale_preparation")
+                confirmed = len(words) == 2
+                remote_unconfirmed = not confirmed and has_remote_destination(prepared.preview)
+                authorization = native.authorize(prepared, explicit_action=True, remote_egress_confirmed=confirmed)
+                outcome = native.execute(prepared, authorization)
+                output = result_summary(outcome) if isinstance(outcome, AssistanceOutcome) else _plain(outcome)
+            elif command == "preview" and arguments in {"", "--exact"}:
+                if arguments == "--exact":
+                    audit = native.review(exact=True)
+                    output = ("PyxCybSim Assistant — exact audit\n"
+                              "This view includes the complete text prepared for transmission.\n" + audit)
+                else:
+                    output = review_summary(native._preview_for_review())
+            elif command == "result" and not arguments:
+                outcome = native.result
+                output = (result_summary(outcome) if outcome is None or isinstance(outcome, AssistanceOutcome)
+                          else _plain(outcome))
+            elif command == "selections" and not arguments:
+                output = _plain(native.selections())
+            elif command in {"reset", "cancel"} and not arguments:
+                getattr(native, command)()
+                output = "Cancelled; pending preview invalidated." if command == "cancel" else "Session reset."
+            else:
+                raise AssistanceError("use_prepare_preview_send_result_selections_cancel_or_reset")
+        except AssistanceError as exc:
+            message = user_error(exc.code, command, remote_unconfirmed=remote_unconfirmed)
+            if message is None:
+                raise
+            raise UsageError(f"PyxCybSim Assistant — {message} [{exc.code}]") from None
+        print(output)
 
     def normalize_cell_header(lines):
         if shell.find_cell_magic("pyxllm") is not pyxllm:

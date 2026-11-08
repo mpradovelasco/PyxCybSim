@@ -17386,3 +17386,34 @@ notices, V8 security servicing, distributed worker security, installed product
 lifecycle and clean-host acceptance.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.49 L6-UX3-2 local provider qualification and credential operations (2026-11-08)
+
+**UX3-2 — PARTIAL / OPENAI AUTHOR ACTION REQUIRED.**
+
+The dedicated local branch starts from verified published main
+`3cfc11d360f4d34eaaa84f544d6c9da0a358d43a`. The implementation at
+`0d53d7dbf7105422298326045d9992e27cf0bbb4` passed independent review with
+one corrective cycle. USER profiles were visible in both checkouts in the
+ordinary Windows context. Restricted launch redirected `LOCALAPPDATA` and
+failed at USER profile lookup. The existing `smoke-openai` profile prepared
+against the official Responses route. The saved environment reference is
+`OPENAI_API_KEY`, and that name was absent from the executing process.
+Cloud qualification requires the author's existing credential and approval
+of the exact route, calls, token and cost ceilings. Cloud requests sent 0.
+
+On Ollama 0.40.7, the installed `phi4:latest` model completed plain generation
+on the configured compatibility endpoint. Direct JSON object and schema
+fixtures passed. The product's prompt-only structured workflow failed
+validation. Local truncation now produces an incomplete result with usage
+and endpoint attempts. `phi4-mini` was unavailable.
+
+See the [qualification and validation report](validation/l6_ux3_2_provider_qualification.md)
+and [provider credential guide](../gui/pyxcybsim_workbench/resources/help/provider-credentials-worktrees.md)
+for exact route evidence, author actions and continuation gates.
+
+UX3-WEB, the deferred Jupyter AI ACP/MCP adapter and subsequent agentic
+phases retain separate scope. L7 distribution and clean-host gates remain
+active.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

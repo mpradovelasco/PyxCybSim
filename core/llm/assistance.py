@@ -925,12 +925,18 @@ class AssistanceService:
             return "not_dispatched", ()
         if provenance.actual is None or status not in {c.CompletionStatus.COMPLETED, c.CompletionStatus.INCOMPLETE}:
             return "dispatch_unknown", ()
+        response_only = "provider_response;other_attempts_unknown;delivery_not_attested", ()
         if not prepared.sources:
-            return "provider_response;other_attempts_unknown;delivery_not_attested", ()
+            return response_only
         route = provenance.actual
-        projection, rule = next((p, r) for p, r in zip(
+        projections = ((p, r) for p, r in zip(
             prepared.preview.message_projections, prepared.message_rules, strict=True)
             if p.route_hash == c.contract_hash(route))
+        projection, rule = next(projections)
+        if status is c.CompletionStatus.INCOMPLETE and next(projections, None) is not None:
+            # A response on a route with several endpoint projections does not
+            # by itself identify the reviewed payload for the incomplete reply.
+            return response_only
         payload_hash = hashlib.sha256(messages.body(prepared.message_plan, projection, rule)).hexdigest()
         transmissions = tuple((s.fact.target.handle, TransmissionEvidence(s.fact.content.identity,
             s.fragments, prepared.preview.preview_hash, c.contract_hash(authorization), route,

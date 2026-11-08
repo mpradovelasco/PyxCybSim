@@ -565,6 +565,53 @@ def test_unqualified_serializer_gives_profile_guidance(tmp_path, shell, usage_er
         adapter.prepare(adapter.request("Question"))
 
 
+def test_visible_profile_with_missing_credential_previews_but_cannot_send(tmp_path, shell, capsys, monkeypatch):
+    from core.llm import providers
+
+    service, _ = setup(tmp_path)
+    adapter = NativeAssistant(AssistanceService(state=service.state, config=service.config))
+    profile, _ = service.state.selected_profile()
+    ref = c.CredentialReference(c.CredentialStore.ENVIRONMENT, "PYX_UX3_2_SYNTHETIC_MISSING")
+    monkeypatch.delenv(ref.name, raising=False)
+    service.state.put(replace(profile, generation=replace(profile.generation, credential=ref)))
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("missing credential must not construct the provider")
+
+    monkeypatch.setattr(providers, "LocalHTTPProvider", unexpected)
+    register_magics(shell, adapter)
+    assert profile.profile_id in adapter.selections()["profiles"]
+    shell.run_cell("%pyxllm prepare Question").raise_error()
+    prepared = adapter.pending
+    assert ref == prepared.preview.routes[0].credential
+    shell.run_cell("%pyxllm preview").raise_error()
+    capsys.readouterr()
+    shell.run_cell(f"%pyxllm send {prepared.preview.preview_hash}").raise_error()
+    output = capsys.readouterr().out
+    assert "credential_missing" in output and "availability to this kernel" in output
+    assert "Traceback" not in output and adapter.pending is None
+    assert adapter.result.diagnostics == ("credential_missing",)
+    assert adapter.result.result.provenance.actual is None
+
+
+def test_native_incomplete_summary_reports_output_limit_without_partial_text(tmp_path, shell, capsys):
+    from core.llm.providers.base import IncompleteGeneration
+
+    class Truncated(FakeProvider):
+        def generate(self, **kwargs):
+            raise IncompleteGeneration(reason="max_output_tokens", usage=c.Usage(output_tokens=8),
+                                       visible_text="partial fixture")
+
+    adapter, _ = native(tmp_path, factory=lambda route: Truncated(route, []))
+    register_magics(shell, adapter)
+    shell.run_cell("%pyxllm prepare Question").raise_error()
+    capsys.readouterr()
+    shell.run_cell(f"%pyxllm send {adapter.pending.preview.preview_hash}").raise_error()
+    output = capsys.readouterr().out
+    assert "incomplete answer" in output and "reached the output-token limit" in output
+    assert "partial fixture" not in output and adapter.pending is None
+
+
 def test_send_refuses_shared_stale_preparation_before_dispatch(tmp_path, shell, usage_error, capsys):
     adapter, calls = native(tmp_path)
     register_magics(shell, adapter)

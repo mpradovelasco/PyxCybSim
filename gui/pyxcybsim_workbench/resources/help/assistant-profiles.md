@@ -70,22 +70,15 @@ enables High. Real route/model qualification belongs to UX3.
 
 ## Credentials without configuration secrets
 
-Enter a **lookup name**, never an API key, in Credential reference. Environment
-references use variables already available to the Workbench process. Set missing
-variables externally and restart Workbench. Presence of a name does not prove its
-value is valid. No secret is read while the editor is open.
+Enter the symbolic lookup name in **Credential reference**. On Windows select
+`os_store`, then open **Credentials → Save / update Windows credential**.
+Enter the secret in the masked control and click **Save credential**. Click
+**Save** separately to persist the profile reference.
 
-On Windows, choose **os_store** and a symbolic name, then open **Credentials →
-Save / update Windows credential**. Enter the value in the masked control and
-deliberately Save credential. It is stored for the signed-in Windows user in
-Credential Manager under `PyxCybSim/LLM/<name>`; it is not roamed by this adapter.
-The limit is 2,560 UTF-8 bytes. The value is never displayed after storing.
-This is a separate write: cancelling the profile form does not undo it. Profile
-JSON and exports contain references only. Removing a reference or profile leaves
-the external credential intact. Use Windows Credential Manager to remove it
-deliberately if needed. Other platforms report OS store unavailable; there is no
-file-based fallback. `approved_store` references require an application-supplied
-resolver and are not configured by ordinary Workbench controls.
+In the main Workbench Help window, open **Reference → Provider credentials
+across worktrees**. The [provider credential guide](provider-credentials-worktrees.md)
+covers USER and PROJECT selection, Windows and environment setup, rotation
+and removal, the approved resolver extension point and connection troubleshooting.
 
 Credentials are resolved only when an authorized operation needs authentication.
 Windows/native temporary buffers are cleared and freed, but Python and provider

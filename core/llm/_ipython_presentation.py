@@ -190,6 +190,10 @@ def result_summary(outcome: AssistanceOutcome | None) -> str:
         lines.append(indent(_text(result.answer, multiline=True), "  "))
     elif result.status is c.CompletionStatus.COMPLETED:
         lines.append("The result contains no answer text.")
+    if outcome.incomplete is not None and outcome.incomplete.reason == "max_output_tokens":
+        lines.append("The provider reached the output-token limit. Prepare a new request to change the limit.")
+    if "credential_missing" in outcome.diagnostics:
+        lines.append("Check the profile's credential reference and its availability to this kernel, then prepare again.")
     if outcome.diagnostics:
         lines.append("Details: " + ", ".join(_text(code) for code in outcome.diagnostics))
     return "\n".join(lines)

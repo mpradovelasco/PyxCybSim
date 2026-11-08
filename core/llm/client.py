@@ -568,6 +568,7 @@ class LLMClient:
                         return text, model, meta, c.RouteProvenance(tuple(attempted), route)
                     except IncompleteGeneration as exc:
                         attempt_times.append(time.monotonic() - t0)
+                        endpoints.extend(endpoint_history(getattr(exc, "endpoint_attempts", ())))
                         terminal = LLMExecutionError("incomplete_generation_response", c.RouteProvenance(tuple(attempted), route))
                         terminal.incomplete = exc.diagnostic
                         raise terminal from exc

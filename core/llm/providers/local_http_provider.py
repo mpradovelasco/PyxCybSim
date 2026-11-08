@@ -4,8 +4,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import time
 from urllib.parse import urlsplit, unquote
-from .base import LLMResponse, ProviderDiagnostic, capabilities, indexed_vectors, usage_metadata, validate_parameters
+from .base import IncompleteGeneration, LLMResponse, ProviderDiagnostic, capabilities, indexed_vectors, usage_metadata, validate_parameters
 from .base import model_list
+from ..contracts import Usage
 from ..profiles import reject_secrets
 
 
@@ -172,15 +173,18 @@ class LocalHTTPProvider:
                 raise
             try:
                 condition = "text"
+                finish_reason = None
                 if flavor == "responses":
                     text, condition = self._responses_text(data)
                 else:
                     choices = data.get("choices")
                     if not isinstance(choices, list) or not choices:
                         raise ValueError("missing generation choices")
-                    if choices[0].get("finish_reason") not in (None, "stop"):
-                        raise ValueError("incomplete generation")
-                    text = choices[0].get("message", {}).get("content") if flavor == "chat" else choices[0].get("text")
+                    choice = choices[0]
+                    finish_reason = choice.get("finish_reason")
+                    if finish_reason not in (None, "stop", "length"):
+                        raise ValueError("unexpected generation finish reason")
+                    text = choice.get("message", {}).get("content") if flavor == "chat" else choice.get("text")
                 if not isinstance(text, str):
                     raise ValueError("malformed generation text")
             except (ValueError, TypeError, KeyError, AttributeError) as exc:
@@ -188,6 +192,14 @@ class LocalHTTPProvider:
                 error.endpoint_attempts = tuple(attempts)
                 raise error from exc
             meta = usage_metadata(data.get("usage"))
+            if finish_reason == "length":
+                # The provider returned a token-limited reply. Preserve usage
+                # without publishing an unvalidated partial answer.
+                error = IncompleteGeneration(reason="max_output_tokens",
+                    usage=Usage(input_tokens=meta["input_tokens"], output_tokens=meta["output_tokens"]),
+                    visible_text="")
+                error.endpoint_attempts = tuple(attempts)
+                raise error
             meta.update(endpoint_attempts=attempts, actual_endpoint=flavor, response_condition=condition)
             return LLMResponse(text, data.get("model") or model, meta)
         raise RuntimeError("no configured endpoint")

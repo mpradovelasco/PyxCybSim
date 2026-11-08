@@ -49,6 +49,9 @@ Sources distinguishes local selection, actual consultation and independently rec
 Next: return to Conversation, or correct inputs and prepare again. Never reuse consent from an older result.
 
 ## Settings
+
+See [Provider credentials across worktrees](provider-credentials-worktrees.md)
+for profile selection, kernel configuration and authorized connection checks.
 Purpose: configure the next request and choose workflows without changing scientific sources.
 
 Additional request text is pasted context incorporated into the next payload.

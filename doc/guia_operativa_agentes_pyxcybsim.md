@@ -170,6 +170,16 @@ Reglas:
 - si el test usa FMU/OpenModelica, usar preflight `modelica fmu` o scope `modelica`;
 - si el test usa LLM local/remoto, usar preflight `llm`.
 
+La [guía de perfiles y credenciales](../gui/pyxcybsim_workbench/resources/help/provider-credentials-worktrees.md)
+describe los ámbitos USER y PROJECT, la selección del kernel y las pruebas
+de conexión con consentimiento. El preflight LLM inspecciona la configuración
+sin tráfico de proveedor. Indicar `--llm-profile` y, si corresponde, los
+ámbitos explícitos con `--llm-user-root` y `--llm-project-root`. Verificar
+por separado el origen de importación, el perfil seleccionado y la referencia
+disponible en el proceso. Para validar un worktree sin cambiar el binding de
+`om_env`, usar el instalador canónico desde un entorno aislado y comprobar el
+origen en el intérprete que ejecutará las pruebas o el kernel.
+
 ### 5.3 `run_tests.py`
 
 Wrapper canónico de pytest. Sustituye a comandos manuales equivalentes:

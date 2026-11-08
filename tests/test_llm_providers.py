@@ -114,6 +114,42 @@ def test_local_nulls_no_cleanup_no_discovery_and_close():
     assert provider._client.is_closed
 
 
+@pytest.mark.parametrize("content, expected", [
+    ("synthetic-partial-body", "incomplete_generation_response"),
+    ({"unexpected": "shape"}, "provider_invalid_response"),
+])
+def test_local_length_preserves_attempts_without_publishing_or_retrying(tmp_path, content, expected):
+    from core.llm import LLMClient, LLMConfig
+    from core.llm.client import LLMExecutionError
+
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": content}, "finish_reason": "length"}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 1},
+        })
+
+    provider = local(handler, endpoint_fallbacks=("completions",))
+    cfg = LLMConfig(provider="local", model="fixture", cache_dir=tmp_path, max_retries=2)
+    with LLMClient(cfg, provider=provider) as client:
+        with pytest.raises(LLMExecutionError, match=expected) as caught:
+            client.ask("q", max_output_tokens=1)
+        error = caught.value
+        assert calls == ["/v1/chat/completions"]
+        assert error.meta["endpoint_attempts"] == ["chat"]
+        assert not client.cache.path.exists()
+        if expected == "incomplete_generation_response":
+            assert error.incomplete.reason == "max_output_tokens"
+            assert error.incomplete.usage.input_tokens == 12
+            assert error.incomplete.usage.output_tokens == 1
+            assert not error.incomplete.visible_text
+            assert error.provenance.actual == error.provenance.attempted[0]
+        else:
+            assert error.provenance.actual is None
+
+
 @pytest.mark.parametrize("status", [401,403,429,500,404,501])
 def test_local_no_silent_fallback(status):
     calls = []

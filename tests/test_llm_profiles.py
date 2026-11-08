@@ -109,6 +109,54 @@ def test_project_selection_and_restrictive_privacy(tmp_path):
     assert value == cloud and scope is c.SelectionScope.PROJECT
 
 
+def test_worktrees_share_user_profiles_but_keep_project_selections_and_policy(tmp_path, monkeypatch):
+    from core.llm.ipython import NativeAssistant
+    from gui.pyxcybsim_workbench.services.llm_profile_service import ProfileConfiguration
+
+    primary, feature = tmp_path / "primary", tmp_path / "feature"
+    primary.mkdir()
+    feature.mkdir()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local-app-data"))
+    author = NativeAssistant(project_root=primary)
+    state = author.service.state
+    state.put(profile(profile_id="local-default"))
+    cloud = profile(True, True, profile_id="author-cloud")
+    state.put(cloud)
+    user = state.read(c.StateOwner.USER)
+    user["defaults"]["profile"] = "local-default"
+    user["privacy"]["allow_remote"] = True
+    state.save(c.StateOwner.USER, user)
+    project = state.read(c.StateOwner.PROJECT)
+    project["selection"]["profile"] = "author-cloud"
+    state.save(c.StateOwner.PROJECT, project)
+
+    monkeypatch.chdir(feature)
+    candidate = NativeAssistant(project_root=feature)
+    other = candidate.service.state
+    assert other.locations.user == state.locations.user
+    assert other.locations.project == feature / ".pyxcybsim" / "llm"
+    assert state.selected_profile() == (cloud, c.SelectionScope.PROJECT)
+    assert other.selected_profile()[0].profile_id == "local-default"
+    assert other.selected_profile("author-cloud") == (cloud, c.SelectionScope.REQUEST)
+    assert set(ProfileConfiguration(candidate.service).names) == {"local-default", "author-cloud"}
+    assert not other.locations.project.exists()
+    project["context_policy"]["allow_remote"] = False
+    state.save(c.StateOwner.PROJECT, project)
+    with pytest.raises(ValueError, match="remote_egress_disabled"):
+        state.selected_profile("author-cloud")
+    assert other.selected_profile("author-cloud")[0] == cloud
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "restricted-launch"))
+    restricted = NativeAssistant(project_root=feature)
+    assert not restricted.selections()["profiles"]
+    with pytest.raises(StateError, match="selected_profile_missing"):
+        restricted.service.state.selected_profile("author-cloud")
+    explicit = NativeAssistant(user_root=state.locations.user, project_root=feature)
+    assert explicit.selections()["profiles"] == candidate.selections()["profiles"]
+    assert explicit.service.state.selected_profile("author-cloud")[0] == cloud
+    assert not restricted.service.state.locations.user.exists()
+
+
 def test_migration_is_explicit_recoverable_and_newer_schema_blocks(tmp_path):
     loc = locations(tmp_path)
     store = StateStore(loc)

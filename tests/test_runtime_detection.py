@@ -41,6 +41,35 @@ def test_llm_preview_reports_missing_sdk_credential_without_values():
     assert all("SYNTHETIC_KEY" not in check.detail for check in checks)
 
 
+def test_llm_preflight_distinguishes_environment_name_from_unknown_os_store(monkeypatch):
+    from dataclasses import replace
+    from test_llm_profiles import profile
+    from core.llm import contracts as c
+    from core.llm import credentials
+
+    def denied(*args, **kwargs):
+        pytest.fail("Offline preflight must never resolve credentials")
+
+    monkeypatch.setattr(credentials, "resolve_credential", denied)
+    monkeypatch.setattr(credentials, "WindowsCredentialStore", denied)
+    monkeypatch.setattr(credentials.sys, "platform", "win32")
+    name = "PYX_SYNTHETIC_TEST_KEY"
+    value = profile()
+    value = replace(value, generation=replace(value.generation,
+        credential=c.CredentialReference(c.CredentialStore.ENVIRONMENT, name)),
+        embedding=replace(value.embedding, credential=c.CredentialReference(c.CredentialStore.OS_STORE, "fixture")))
+    monkeypatch.delenv(name, raising=False)
+    checks = {check.name: check for check in rd.check_llm(value, package_version=lambda name: "fixture")}
+    assert not checks["llm:generation:credential"].ok
+    assert "missing in this process" in checks["llm:generation:credential"].detail
+    assert "presence unknown" in checks["llm:embedding:credential"].detail
+    monkeypatch.setenv(name, "synthetic-value")
+    checks = {check.name: check for check in rd.check_llm(value, package_version=lambda name: "fixture")}
+    assert checks["llm:generation:credential"].ok
+    assert "name present" in checks["llm:generation:credential"].detail
+    assert all("synthetic-value" not in check.detail for check in checks.values())
+
+
 def test_llm_cli_only_adapts_shared_state_selection(tmp_path, monkeypatch):
     from test_llm_profiles import profile
     from core.llm.state import StateLocations, StateStore

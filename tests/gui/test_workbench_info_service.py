@@ -42,6 +42,7 @@ REQUIRED_TOPICS = (
     "external-modelica-fmu",
     "r-pknca",
     "assistant-profiles",
+    "provider-credentials-worktrees",
     "assistant-workflows",
     "diagnostics-logs",
     "command-reference",

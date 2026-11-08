@@ -1,4 +1,5 @@
 """Synthetic references, fake resolver boundaries and exact native test targets."""
+import ctypes
 import sys
 from dataclasses import replace
 from types import SimpleNamespace
@@ -76,6 +77,58 @@ def test_store_write_failure_safe_and_buffer_cleared():
         store.write(reference, "synthetic-value")
     # The native function's buffer is scrubbed even on failure.
     assert bytes(observed[0][:15]) == b"\x00" * 15
+
+
+def test_mocked_windows_rotation_and_explicit_removal_are_independent_of_profile(tmp_path, monkeypatch):
+    from core.llm import credentials
+    from gui.pyxcybsim_workbench.services.llm_profile_service import ProfileConfiguration
+
+    entries = {}
+    target = "PyxCybSim/LLM/tests/ux3-rotation"
+
+    def write(pointer, flags):
+        record = pointer._obj
+        assert (record.TargetName, record.Type, record.Persist, flags) == (target, 1, 2, 0)
+        entries[target] = ctypes.string_at(record.CredentialBlob, record.CredentialBlobSize)
+        return True
+
+    def read(name, kind, flags, pointer):
+        assert (name, kind, flags) == (target, 1, 0)
+        if name not in entries:
+            return False
+        blob = (ctypes.c_ubyte * len(entries[name])).from_buffer_copy(entries[name])
+        pointer._obj.contents = credentials._Credential(CredentialBlob=blob, CredentialBlobSize=len(blob))
+        return True
+
+    def delete(name, kind, flags):
+        assert (name, kind, flags) == (target, 1, 0)
+        return entries.pop(name, None) is not None
+
+    store = object.__new__(WindowsCredentialStore)
+    store._api = SimpleNamespace(CredWriteW=write, CredReadW=read, CredDeleteW=delete, CredFree=lambda _: None)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 1168, raising=False)
+    reference = c.CredentialReference(c.CredentialStore.OS_STORE, "tests/ux3-rotation")
+    store.write(reference, "synthetic-previous")
+    assert store.read(reference) == "synthetic-previous"
+    store.write(reference, "synthetic-rotated")
+    assert store.read(reference) == "synthetic-rotated"
+
+    adapter, _ = setup(tmp_path)
+    service = adapter.service
+    primary, _ = service.state.selected_profile()
+    disposable = replace(primary, profile_id="disposable",
+        generation=replace(primary.generation, credential=reference))
+    service.state.put(disposable)
+    config = ProfileConfiguration(service)
+    config.delete(disposable.profile_id, confirmed=True)
+    assert disposable.profile_id not in config.names
+    assert store.read(reference) == "synthetic-rotated"
+    with pytest.raises(CredentialError, match="confirmation_required"):
+        store.delete(reference, confirmed_name="wrong")
+    assert store.read(reference) == "synthetic-rotated"
+    store.delete(reference, confirmed_name=reference.name)
+    with pytest.raises(CredentialError, match="^credential_missing$"):
+        store.read(reference)
 
 
 def test_resolver_only_after_authorization_no_secret_in_state_payload_result(tmp_path, monkeypatch, caplog):

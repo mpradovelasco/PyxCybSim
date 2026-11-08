@@ -65,6 +65,41 @@ def test_exact_normalized_fragments_manifest_payload_and_dispatch(tmp_path):
         prepared.preview.message_projections[0], prepared.message_rules[0])).hexdigest()
 
 
+def test_truncated_local_endpoint_fallback_does_not_attest_the_wrong_source_payload(tmp_path):
+    import httpx
+
+    from core.llm.providers.local_http_provider import LocalHTTPConfig, LocalHTTPProvider
+
+    paths = []
+
+    def handle(request):
+        paths.append(request.url.path)
+        if request.url.path == "/v1/responses":
+            return httpx.Response(404)
+        return httpx.Response(200, json={
+            "choices": [{"finish_reason": "length", "message": {"content": "partial"}}],
+        })
+
+    def factory(route):
+        provider = LocalHTTPProvider(LocalHTTPConfig(route.runtime.endpoint,
+            use_responses=True, endpoint_fallbacks=("chat",)),
+            client=httpx.Client(transport=httpx.MockTransport(handle), trust_env=False, follow_redirects=False))
+        provider.route_identity = route
+        return provider
+
+    service, _ = setup(tmp_path, factory=factory)
+    service.config = replace(service.config, local_use_responses=True, local_endpoint_fallbacks=("chat",))
+    prepared = prepare(service, (selection(),))
+    assert [p.api_flavor for p in prepared.preview.message_projections] == ["responses", "chat"]
+    outcome = service.execute(prepared, service.authorize(prepared, explicit_action=True),
+                              consistency_check=lambda: None)
+    assert outcome.result.status is c.CompletionStatus.INCOMPLETE
+    assert paths == ["/v1/responses", "/v1/chat/completions"]
+    assert outcome.endpoint_attempts == ("responses", "chat")
+    assert outcome.source_dispatch == "provider_response;other_attempts_unknown;delivery_not_attested"
+    assert not outcome.source_transmissions
+
+
 def test_unselected_and_reference_only_content_never_admitted(tmp_path):
     service, calls = setup(tmp_path)
     selected = selection(b"import core.unselected\n")

@@ -292,6 +292,7 @@ def check_llm(profile=None, *, package_version=None, credential_present=None) ->
     """
     from importlib.metadata import version, PackageNotFoundError
     from core.llm import contracts as c
+    from core.llm.credentials import credential_availability
     from core.llm.profiles import SDK_PACKAGES, validate_profile_routes
 
     if profile is None:
@@ -319,10 +320,17 @@ def check_llm(profile=None, *, package_version=None, credential_present=None) ->
             "" if present else "Install the selected optional SDK into the product runtime."))
         reference = route.credential
         if reference is not None:
-            has_key = (bool(credential_present(reference)) if credential_present else
-                       bool(os.environ.get(reference.name)) if reference.store is c.CredentialStore.ENVIRONMENT else False)
-            checks.append(RuntimeCheck(name + ":credential", has_key,
-                                       "Credential present." if has_key else "Credential unavailable."))
+            if credential_present is not None:
+                available = bool(credential_present(reference))
+                detail = "Credential present." if available else "Credential unavailable."
+            elif reference.store is c.CredentialStore.ENVIRONMENT:
+                available = reference.name in os.environ
+                detail = ("Environment name present in this process. Value checked on authorized use."
+                          if available else "Environment name missing in this process. Check the launcher or kernel.")
+            else:
+                available = False  # An offline check cannot establish presence in these stores.
+                detail = credential_availability(reference)
+            checks.append(RuntimeCheck(name + ":credential", available, detail))
         elif route.provider.adapter != "local":
             checks.append(RuntimeCheck(name + ":credential", False, "Explicit credential reference required."))
         checks.append(_ok(name + ":model", "Explicit model selected; capability evidence is configuration-only, not a live probe."))

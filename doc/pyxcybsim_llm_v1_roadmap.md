@@ -17248,3 +17248,37 @@ smokes with verified import and dependency provenance.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
 L7 distribution, MathJax/V8 security and licensing, future agentic A/B/E and
 Book Phase 10 retain their independent phase gates.
+
+### 37.46 L6-UX3-1 native IPython and Jupyter qualification (2026-11-08)
+
+**L6-UX3-1 — IMPLEMENTED / VALIDATED LOCALLY / INDEPENDENTLY REVIEWED.**
+The author separately authorized UX3-1 on P0
+`e2e468a7c5391a67e655f397e3dd0ad2c735fd8e`. The local implementation branch
+preserves the published UX2 and P0 decisions. See the
+[UX3-1 report](validation/l6_ux3_1_native_ipython.md) for the exact grammar,
+command receipts, review findings and short author smoke.
+
+`%%pyxllm` prepares a literal body with implicit or explicit `prepare`.
+The native grammar accepts spaces and tabs and preserves quoted and escaped
+option values. A rejected cell replacement invalidates the pending preview
+and approval before parsing can fail. Completed results stay available until
+explicit reset or unload. Explicit line Send retains the current preview hash
+and remote-egress requirements. Two corrective cycles protect both ordinary
+and assigned line questions from unintended IPython help evaluation and
+qualify mixed-cell tabs and indented cell completion. The final technical
+candidate `dad28b8fdf75c5884a822908e7835149b1c67706` passed independent shell
+and kernel re-review, 413 focal core tests and 33 Workbench regressions.
+
+The actual isolated IPython and ipykernel paths use native PyxCybSim services.
+The beta is absent from standard dependency declarations. Stable
+`jupyter-ai==3.2.0` is qualified for install and JupyterLab extension discovery
+in the tested disposable environment and is an explicit `jupyter-ai` extra.
+The dated generated requirements snapshot is historical. Real Jupyter AI/Groq
+behavior remains unqualified. The adapter disposition is
+**OPTIONAL / DEFERRED — POST-L7 AGENTIC CANDIDATE** for a later ACP/MCP decision.
+
+Publication and UX3-2 require separate author authorization. UX3-WEB stays
+planned and disabled by default. L7 distribution, MathJax/V8 security and
+licensing, and agentic A/B/E retain their independent gates.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

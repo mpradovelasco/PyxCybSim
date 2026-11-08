@@ -323,19 +323,21 @@ def test_three_magic_views_preserve_long_unicode_and_exact_payload(tmp_path, she
     assert adapter.pending is prepared and not calls
 
 
-@pytest.mark.parametrize(("path", "display_suffix"), [
-    ("/v1/chat/completions", "/prefix/v1/chat/completions"),
-    ("/v1/chat/completions?api_key=synthetic-query-secret#synthetic-fragment", "/prefix/v1/chat/completions"),
-    ("/v1/password%3Dsynthetic-path-secret/chat", ""),
-], ids=["projected-url", "redacted-query", "redacted-path"])
+@pytest.mark.parametrize(("base_path", "path", "display_suffixes"), [
+    ("/prefix", "/v1/chat/completions", ("/prefix", "/prefix/v1/chat/completions", "/prefix/v1/completions")),
+    ("/prefix", "/v1/chat/completions?api_key=synthetic-query-secret#synthetic-fragment",
+     ("/prefix", "/prefix/v1/chat/completions", "/prefix/v1/completions")),
+    ("/prefix", "/v1/password%3Dsynthetic-path-secret/chat", ("/prefix", "", "/prefix/v1/completions")),
+    ("/prefix/password%3Dsynthetic-configured-secret", "/v1/chat/completions", ("", "", "")),
+], ids=["projected-url", "redacted-query", "redacted-path", "redacted-configured-base"])
 def test_readable_preview_and_exact_http_projections(tmp_path, shell, usage_error, capsys, monkeypatch,
-                                                      path, display_suffix):
+                                                      base_path, path, display_suffixes):
     adapter, calls = native(tmp_path)
     remote_profile(adapter)
     state = adapter.service.state
     profile, _ = state.selected_profile()
     origin = "https://fixture.invalid"
-    endpoint = origin + "/prefix"
+    endpoint = origin + base_path
     route = replace(profile.generation, runtime=replace(profile.generation.runtime, endpoint=endpoint))
     state.put(replace(profile, generation=route))
     config = replace(adapter.service.config, local_endpoint_fallbacks=("completions",),
@@ -353,20 +355,21 @@ def test_readable_preview_and_exact_http_projections(tmp_path, shell, usage_erro
     preview = prepared.preview
     hash_value = preview.preview_hash
     python_audit = adapter.review(exact=True)
-    capsys.readouterr()
+    summary = capsys.readouterr().out
 
     shell.run_cell("%pyxllm preview").raise_error()
     review = capsys.readouterr().out
     shell.run_cell("%pyxllm preview --exact").raise_error()
     audit = capsys.readouterr().out
     assert f"%pyxllm send {hash_value} --confirm-remote" in review
+    assert f"preview hash: {hash_value}" in audit
     assert f"Context manifest SHA-256: {preview.context_hash}" in audit
     assert f"Prompt SHA-256 hashes: {json.dumps(preview.prompt_hashes)}" in audit
     assert f"Persona source: {preview.request.persona.provenance.source}" in audit
     assert "λ-dependent source" not in review
     projection_lines = [line.split(": ", 1)[1] for line in audit.splitlines()
                         if line.startswith("  Projected HTTP body (JSON-escaped): ")]
-    expected = (origin + display_suffix, endpoint + "/v1/completions")
+    configured_display, *expected = (origin + suffix for suffix in display_suffixes)
     assert len(projection_lines) == len(preview.message_projections) == len(expected)
     for display_endpoint, projection, rule, line in zip(
             expected, preview.message_projections, prepared.message_rules, projection_lines, strict=True):
@@ -377,12 +380,20 @@ def test_readable_preview_and_exact_http_projections(tmp_path, shell, usage_erro
         assert raw == messages.body(prepared.message_plan, projection, rule)
         assert len(raw) == projection.wire_bytes and sha256(raw).hexdigest() == projection.wire_sha256
         assert f"Byte count: {len(raw)} | SHA-256: {sha256(raw).hexdigest()}" in audit
+    assert preview.routes[0].runtime.endpoint == endpoint
     assert preview.message_projections[0].endpoint == endpoint + path
     redaction = " [URL details redacted]" if expected[0] != endpoint + path else ""
     assert f"Primary endpoint: {expected[0]}{redaction} (projected HTTP endpoint)" in review
     assert f"Projection 1 endpoint: {expected[0]}{redaction}\n" in audit
-    for marker in ("api_key", "synthetic-query-secret", "synthetic-fragment", "synthetic-path-secret"):
-        assert marker not in review + audit
+    magic_routes = next(line for line in audit.splitlines() if line.startswith("Routes: "))
+    python_routes = next(line for line in python_audit.splitlines() if line.startswith("Routes: "))
+    if configured_display != endpoint:
+        configured_display += " [URL details redacted]"
+    assert json.loads(magic_routes.removeprefix("Routes: "))[0]["endpoint"] == configured_display
+    assert json.loads(python_routes.removeprefix("Routes: "))[0]["endpoint"] == endpoint
+    for marker in ("api_key", "synthetic-query-secret", "synthetic-fragment", "synthetic-path-secret",
+                   "synthetic-configured-secret"):
+        assert marker not in summary + review + audit
     semantic_line = audit.splitlines()[-1]
     assert semantic_line == python_audit.splitlines()[-1]
     semantic = json.loads(semantic_line.split(": ", 1)[1])

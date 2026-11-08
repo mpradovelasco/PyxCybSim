@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from . import contracts as c
 from ._ipython_presentation import (
+    _endpoint,
     exact_audit,
     has_remote_destination,
     preparation_summary,
@@ -221,6 +222,9 @@ class NativeAssistant:
 
     def review(self, prepared: Preparation | None = None, *, exact=False) -> str:
         """Human disclosure; exact=True adds the complete immutable payload."""
+        return self._format_review(prepared, exact=exact)
+
+    def _format_review(self, prepared: Preparation | None, *, exact=False, redact_endpoints=False) -> str:
         p = self._preview_for_review(prepared)
         r = p.request
         lines = ["PREVIEW ONLY - no provider request has been sent",
@@ -233,7 +237,8 @@ class NativeAssistant:
                 route.runtime.locality is c.Locality.REMOTE for route in p.routes) else
                 "NO - subject to declared runtime trust"),
             "Routes: " + _plain([dict(provider=x.provider.adapter, version=x.provider.version,
-                endpoint=x.runtime.endpoint, locality=x.runtime.locality.value,
+                endpoint=_endpoint(x.runtime.endpoint) if redact_endpoints else x.runtime.endpoint,
+                locality=x.runtime.locality.value,
                 model=x.model.requested) for x in p.routes]),
             "Context: " + _plain([dict(handle=x.handle, locator=x.locator, hash=x.content_hash,
                 role=x.role, truncated=x.truncated) for x in p.context.items]),
@@ -344,7 +349,7 @@ def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAs
             elif command == "preview" and arguments in {"", "--exact"}:
                 if arguments == "--exact":
                     prepared = native._prepared_for_review()
-                    output = exact_audit(prepared, native.review(prepared))
+                    output = exact_audit(prepared, native._format_review(prepared, redact_endpoints=True))
                 else:
                     output = review_summary(native._preview_for_review())
             elif command == "result" and not arguments:

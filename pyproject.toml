@@ -46,14 +46,16 @@ excel = ["openpyxl"]
 # Optional Workbench runtime. QtSvg Tiny-mode controls require Qt 6.7.
 gui = ["PySide6>=6.7", "mini-racer==0.14.1; sys_platform == 'win32' and platform_machine == 'AMD64'"]
 
-# Matches your om_env.yml pip section (note google-genai naming + jupyter-ai beta pin).
-# llm = ["openai", "google-genai", "groq", "jupyter-ai[all]==3.0.0b9"]
-llm = ["openai", "google-genai", "groq", "jupyter-ai==3.0.0b9"]
+# Legacy provider SDK extra for developer workflows.
+llm = ["openai", "google-genai", "groq"]
 
 # L1 selected native product subset; L7 owns exact D1/D2 payload integration.
 # The historical llm/all extras remain developer graphs, not shipping manifests.
 llm-native = ["httpx>=0.28.1,<0.29", "ipython>=9.17.1,<10"]
 llm-providers = ["openai>=2.44,<3", "google-genai>=2.10,<3", "groq>=1.5,<2"]
+
+# Upstream JupyterLab extension for explicit opt-in. The native Assistant is independent.
+jupyter-ai = ["jupyter-ai==3.2.0"]
 
 # Not in om_env.yml, but commonly needed for OpenModelica integration.
 om = ["OMPython", "pyzmq"]
@@ -90,7 +92,6 @@ all = [
   "openai",
   "google-genai",
   "groq",
-  "jupyter-ai==3.0.0b9",
   # om
   "OMPython",
   "pyzmq",

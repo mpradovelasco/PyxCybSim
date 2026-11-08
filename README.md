@@ -65,6 +65,33 @@ cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PyxCybSim
 python -m pip install -e ".[all]"
 ```
 
+### Native notebook Assistant
+
+Use `python -m pip install -e ".[llm-native,jupyter]"` for the native Assistant
+and Jupyter tooling. The `llm-providers` extra selects the supported cloud SDKs
+when needed. In a kernel with PyxCybSim installed, run
+`%load_ext core.llm.ipython`. Use a configured profile ID in the example.
+
+```ipython
+%%pyxllm --profile local-profile
+Explain the model assumptions.
+```
+
+The cell body is literal input. `prepare` is optional in the cell header.
+The line form is `%pyxllm prepare --profile local-profile Explain the model`.
+Use `%pyxllm preview --exact` to inspect the serialized request. An explicit
+line Send requires the current preview hash and `--confirm-remote` for remote
+egress. `%pyxllm cancel` invalidates the pending request.
+
+Jupyter AI is an explicit upstream extension opt-in. Use
+`python -m pip install -e ".[jupyter,jupyter-ai]"` in a separate environment
+to select Jupyter AI 3.2.0. PyxCybSim's ACP/MCP adapter is deferred to the
+post-L7 agentic program.
+
+Use `pyproject.toml` and the selected Conda YAML for current dependencies.
+`requirements.txt` is a dated `uv pip compile` snapshot, including its
+historical Jupyter AI beta entry. It is non-authoritative for installation.
+
 ### Configure `nbstripout` and optional `nbdime`
 
 `nbstripout` is used to avoid tracking notebook output changes. It should be configured from PowerShell, inside the PyxCybSim repository (**preferred default)**:

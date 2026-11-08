@@ -51,6 +51,3 @@ dependencies:
       - openai>=2.44,<3
       - google-genai>=2.10,<3
       - groq>=1.5,<2
-
-      # Jupyter AI
-      - "jupyter-ai[all]==3.0.0b9"

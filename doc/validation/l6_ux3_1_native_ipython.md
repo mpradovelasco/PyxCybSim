@@ -336,3 +336,11 @@ owners. UX3-2, UX3-WEB, L7 and post-L7 agentic implementation remain separate.
 UX3-WEB retains default-off, separately scoped research permissions.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## UX3-1R presentation follow-up
+
+The author confirmed the grammar in a manual notebook smoke and requested
+shorter output and recovery messages. The [UX3-1R report](l6_ux3_1r_ipython_usability.md)
+records the revised presentation, saved smoke and independent validation.
+Use its smoke for the current output. The grammar, invalidation and Send
+contracts in this report still apply.

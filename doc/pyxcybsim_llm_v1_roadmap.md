@@ -17282,3 +17282,27 @@ planned and disabled by default. L7 distribution, MathJax/V8 security and
 licensing, and agentic A/B/E retain their independent gates.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.47 L6-UX3-1R human-readable native notebook Assistant (2026-11-08)
+
+**L6-UX3-1R — IMPLEMENTED / VALIDATED LOCALLY / INDEPENDENTLY REVIEWED.**
+The author confirmed the UX3-1 grammar and requested a clearer notebook
+experience. The magic now gives a short preparation summary, a readable
+Preview with an explicit Send command, and an exact audit with the complete
+semantic payload and frozen route bodies. Expected input and stale-request
+errors explain how to recover. An invalid replacement still revokes its
+predecessor before parsing can fail. Send uses the current preparation and
+requires separate remote confirmation where applicable.
+
+The final technical candidate `603d4914324ec2a2fac0628e597ab7e986f42bf8`
+passed independent re-review after two focal corrective cycles, 434 core
+tests and 33 Workbench checks. Terminal IPython, real ipykernel and the saved
+offline notebook used deterministic providers. See the
+[UX3-1R validation report](validation/l6_ux3_1r_ipython_usability.md).
+
+Publication and UX3-2 retain their separate author gates. UX3-WEB stays
+planned and disabled by default with separate Internet permission. L7
+distribution, MathJax/V8 obligations and post-L7 agentic work retain their
+independent gates.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

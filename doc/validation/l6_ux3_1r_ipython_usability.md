@@ -232,3 +232,28 @@ and disabled by default. The source, scientific execution and provenance
 contracts retain their existing owners.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Joint author acceptance (2026-11-08)
+
+**UX3-1R — AUTHOR TECHNICALLY APPROVED / SOURCE PUBLICATION AUTHORIZED.**
+
+**UX3-1 + UX3-1R — AUTHOR SMOKE PASS.**
+
+The author confirmed successful completion of the native notebook smoke and
+accepted the short preparation summary, readable Preview, full Exact Preview,
+current copyable Send command, concise usage and stale-preview errors, and
+completed-result lifecycle at `be9e3e47440304c3ce870732f8e1ad81553146a8`.
+The independent verdict at `603d4914324ec2a2fac0628e597ab7e986f42bf8`
+stands after two corrective cycles. Only these validation records and the
+roadmap changed between that reviewed implementation and the accepted tip.
+The 434 core and 33 Workbench passes, terminal IPython, real ipykernel, saved
+notebook, Ruff, documentation lifecycle and Git integrity receipts support
+acceptance. The runtime dispatch evidence uses deterministic fake providers.
+
+This documentation-only successor records the decision and the authorized
+atomic publication to `main` and `codex/l6-ux3-1-accepted`. Provider and
+model qualification remains pending for UX3-2. UX3-WEB and the deferred
+post-L7 Jupyter AI ACP/MCP adapter retain separate implementation gates.
+[Joint roadmap decision and UX3-2 handoff](../pyxcybsim_llm_v1_roadmap.md#3748-joint-ux3-1-and-ux3-1r-author-acceptance-2026-11-08)
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

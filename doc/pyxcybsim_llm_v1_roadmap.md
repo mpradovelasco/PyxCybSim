@@ -17306,3 +17306,83 @@ distribution, MathJax/V8 obligations and post-L7 agentic work retain their
 independent gates.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.48 Joint UX3-1 and UX3-1R author acceptance (2026-11-08)
+
+**UX3-1 — AUTHOR TECHNICALLY APPROVED / SOURCE PUBLICATION AUTHORIZED.**
+
+**UX3-1R — AUTHOR TECHNICALLY APPROVED / SOURCE PUBLICATION AUTHORIZED.**
+
+**UX3-1 + UX3-1R — AUTHOR SMOKE PASS.**
+
+The author accepts the native notebook interface and authorizes publication
+of the complete source lineage from published baseline
+`d9fa7e176a3b286e4278c106de9e7efd233b5bc8` through the exact accepted
+implementation candidate `be9e3e47440304c3ce870732f8e1ad81553146a8`.
+The UX3-1 candidate is `6dd7eec836ae009f0db78507d7d5ef1103c9b642`.
+UX3-1R independently passed at `603d4914324ec2a2fac0628e597ab7e986f42bf8`
+after two corrective cycles. The difference from that review to the accepted
+candidate consists exclusively of roadmap and validation documentation.
+The author's successful native notebook smoke supplies the functional
+acceptance. [UX3-1 validation](validation/l6_ux3_1_native_ipython.md) ·
+[UX3-1R validation and independent review](validation/l6_ux3_1r_ipython_usability.md)
+
+Acceptance covers line and cell magic parsing, optional cell-header
+`prepare`, spaces, tabs, quoted options, scientific Unicode and trailing
+question marks. Cell text remains literal and preparation neither evaluates
+IPython expressions nor dispatches provider requests. Preparation summaries,
+readable Preview, complete Exact Preview, current copyable Send instructions
+and actionable usage errors are accepted. Stale or rejected replacements
+invalidate pending preparation and approval. Explicit Send, separate remote
+egress confirmation, frozen payload identity and completed-result lifecycle
+follow the existing contracts.
+
+The final receipts record 434 core tests, 33 Workbench checks, actual
+ipykernel, terminal IPython, saved notebook execution, Ruff, documentation
+lifecycle and Git integrity, all passing. Provider dispatch in these receipts
+used deterministic fixtures. Real Ollama, Groq and other cloud generation
+remain in the provider qualification scope.
+
+**Jupyter AI — OPTIONAL / DEFERRED.** The explicit `jupyter-ai` extra
+selects the qualified stable `jupyter-ai==3.2.0` pin. Native Jupyter and
+`llm-native` work without it. `llm-providers` remains a separate provider SDK
+extra. Active general declarations exclude the historical beta. The beta entry
+in `requirements.txt` belongs to the non-authoritative generated snapshot.
+Installation and extension discovery qualify the recorded stable package
+tuple. Real Groq compatibility remains unqualified.
+
+**Jupyter AI ACP/MCP adapter — OPTIONAL / DEFERRED — POST-L7 AGENTIC CANDIDATE.**
+Any future adapter must use the existing scientific-source, execution,
+consent and provenance boundaries.
+
+The author authorizes one atomic, non-forced push of this documentation-only
+acceptance successor to `refs/heads/main` and
+`refs/heads/codex/l6-ux3-1-accepted`. The verified refs and the publication
+receipt identify the exact successor SHA.
+
+**UX3-2 — Provider and model qualification pending.** Begin a separately
+authorized campaign with a pinned Ollama/local route and explicit request and
+model identities. Record adapter, SDK and runtime versions and the model tag
+and digest, then use bounded non-project fixtures to qualify JSON and schema
+enforcement, malformed-output handling, timeouts, cancellation and retries.
+Extend to named cloud routes after obtaining explicit egress authorization and
+request, token and cost budgets. Record Reasoning Effort and tool-calling
+behavior per route and model, with evidence for supported, rejected and
+unverified capabilities. SDK parameter availability alone provides no runtime
+qualification. [UX3-P0 characterization](validation/l6_ux3_p0_characterization.md)
+
+**UX3-WEB — PLANNED / NOT IMPLEMENTED.** The registered design retains
+default-off Internet access, operation-specific permission, optional revocable
+session scope, exact query and destination review, separate approval for
+project-source disclosure, UX2-E consent, bounded retrieval and citation
+provenance. Retrieved content is untrusted data.
+[UX3-WEB design](#ux3-web--permission-controlled-internet-research)
+
+L6-UX2 global acceptance and its scientific-source, consent, context, History,
+Memory, renderer and Workbench contracts remain in force. L7 retains D1
+portable and D2 installed qualification, exact dependency and binary licensing,
+Qt/PySide6 compliance and replaceability, MathJax/V8/ICU/STIX Two provenance and
+notices, V8 security servicing, distributed worker security, installed product
+lifecycle and clean-host acceptance.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

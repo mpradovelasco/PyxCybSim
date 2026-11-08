@@ -344,3 +344,27 @@ shorter output and recovery messages. The [UX3-1R report](l6_ux3_1r_ipython_usab
 records the revised presentation, saved smoke and independent validation.
 Use its smoke for the current output. The grammar, invalidation and Send
 contracts in this report still apply.
+
+## Joint author acceptance (2026-11-08)
+
+**UX3-1 — AUTHOR TECHNICALLY APPROVED / SOURCE PUBLICATION AUTHORIZED.**
+
+**UX3-1 + UX3-1R — AUTHOR SMOKE PASS.**
+
+The author confirmed the native notebook smoke and accepted the UX3-1
+grammar, literal cell handling and preview invalidation in the joint source
+candidate `be9e3e47440304c3ce870732f8e1ad81553146a8`, which includes the
+UX3-1 closeout `6dd7eec836ae009f0db78507d7d5ef1103c9b642`. Explicit Send
+and independent remote consent remain part of the accepted interface.
+
+**Jupyter AI — OPTIONAL / DEFERRED.** The declared `jupyter-ai` extra pins
+`jupyter-ai==3.2.0`. The installation and discovery evidence above
+qualifies that dependency contract. Native notebook assistance and provider
+SDK selection are independent. The beta entry in the generated
+`requirements.txt` is historical. Real Groq compatibility remains
+unqualified. **Jupyter AI ACP/MCP adapter — OPTIONAL / DEFERRED — POST-L7
+AGENTIC CANDIDATE.** See the
+[joint decision](../pyxcybsim_llm_v1_roadmap.md#3748-joint-ux3-1-and-ux3-1r-author-acceptance-2026-11-08)
+and [final validation](l6_ux3_1r_ipython_usability.md#joint-author-acceptance-2026-11-08).
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

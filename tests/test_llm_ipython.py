@@ -1,4 +1,4 @@
-"""L6 deterministic native/synthetic-shell evidence, never real qualification."""
+"""Native Assistant contract tests using an isolated IPython shell and fake providers."""
 from __future__ import annotations
 
 import json
@@ -197,6 +197,156 @@ def test_collision_unload_invalid_arguments_and_explicit_remote_magic(tmp_path, 
     assert adapter.result is None and "pyxllm" not in shell.magics_manager.magics["line"]
 
 
+@pytest.mark.parametrize("header", [
+    "%%pyxllm",
+    "%%pyxllm prepare",
+    "%%pyxllm prepare\t--profile fixture",
+    "%%pyxllm --profile fixture",
+    "\n \t%%pyxllm\tprepare\t--profile\tfixture \t",
+])
+def test_literal_cell_headers_preserve_the_body(tmp_path, shell, header):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    body = "  raise RuntimeError('literal')\n \t \n!echo NEVER_RUN\n$private {private} λ⁻¹\n"
+    shell.run_cell(f"{header}\n{body}").raise_error()
+    assert adapter.pending.preview.request.question == body
+    assert adapter.pending.preview.request.profile.profile_id == "fixture"
+    assert not calls
+
+
+def test_literal_magic_options_and_exact_payload(tmp_path, shell, capsys):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+
+    class Private:
+        def __str__(self):
+            pytest.fail("expanded a kernel variable")
+
+    shell.user_ns["private"] = Private()
+    shell.run_cell('%pyxllm\tprepare\t--profile fixture Explain $private {private}').raise_error()
+    assert adapter.pending.preview.request.question == "Explain $private {private}"
+    body = "Explain the λ² term and `{private}`.\n"
+    shell.run_cell('%%pyxllm\t--system "Say \\"λ²\\" $private" '
+                   '--context selected\\ {private}\n' + body).raise_error()
+    assert adapter.pending.preview.request.question == body
+    assert adapter.pending.preview.request.custom_system == 'Say "λ²" $private'
+    assert adapter.pending.supplied_context[0].text == "selected {private}"
+    capsys.readouterr()
+    shell.run_cell("%pyxllm\tpreview\t--exact").raise_error()
+    exact = capsys.readouterr().out.split("Exact serialized payload (JSON-escaped): ")[1]
+    assert json.loads(exact) == adapter.pending.preview.serialized_messages
+    assert not calls
+
+
+@pytest.mark.parametrize(("source", "error"), [
+    ("%%pyxllm send\nQuestion", "cell_magic_only_prepares"),
+    ("%%pyxllm execute\nQuestion", "cell_magic_only_prepares"),
+    ("%%pyxllm authorize\nQuestion", "cell_magic_only_prepares"),
+    ("%%pyxllm unknown-command\nQuestion", "cell_magic_only_prepares"),
+    ("%%pyxllm --unknown\nQuestion", "invalid_magic_arguments"),
+    ("%%pyxllm --prof fixture\nQuestion", "invalid_magic_arguments"),
+    ("%%pyxllm prepare --profile\nQuestion", "invalid_magic_arguments"),
+    ('%%pyxllm --context "unfinished\nQuestion', "invalid_magic_arguments"),
+    ("%%pyxllm prepare Header question\nBody question", "cell_question_must_be_cell_body"),
+    ("%%pyxllm", "empty_magic_cell_body"),
+    ("%%pyxllm\t--profile fixture\n \t\n", "empty_magic_cell_body"),
+])
+def test_invalid_literal_cell_revokes_remote_approval(tmp_path, shell, source, error):
+    adapter, calls = native(tmp_path)
+    remote_profile(adapter)
+    register_magics(shell, adapter)
+    shell.run_cell("%%pyxllm\nPrior question").raise_error()
+    previous = adapter.pending
+    approval = adapter.authorize(previous, explicit_action=True, remote_egress_confirmed=True)
+
+    rejected = shell.run_cell(source).error_in_exec
+    assert isinstance(rejected, AssistanceError) and rejected.code == error
+    assert adapter.pending is None
+    with pytest.raises(AssistanceError, match="native_stale_preparation"):
+        adapter.execute(previous, approval)
+    stale = shell.run_cell(f"%pyxllm send {previous.preview.preview_hash} --confirm-remote")
+    assert isinstance(stale.error_in_exec, AssistanceError)
+    assert stale.error_in_exec.code == "native_stale_preparation"
+    assert not calls
+
+
+def test_cell_replacement_preserves_result_and_requires_a_fresh_hash(tmp_path, shell):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    outcome = send(adapter, adapter.prepare(adapter.request("Completed question")))
+    profile, _ = adapter.service.state.selected_profile()
+    adapter.service.state.put(replace(profile, profile_id="other"))
+    source = "%%pyxllm --profile other --context selected\nSame question"
+    shell.run_cell(source).raise_error()
+    first = adapter.pending
+    assert first.preview.request.profile.profile_id == "other"
+    assert first.supplied_context[0].text == "selected"
+    assert isinstance(shell.run_cell("%%pyxllm reset\nSame question").error_in_exec, AssistanceError)
+    assert adapter.pending is None and adapter.result is outcome
+
+    shell.run_cell(source).raise_error()
+    second = adapter.pending
+    assert second.preview.request.question == first.preview.request.question
+    assert second.preview.preview_hash != first.preview.preview_hash
+    assert isinstance(shell.run_cell(f"%pyxllm send {first.preview.preview_hash}").error_in_exec,
+                      AssistanceError)
+    shell.run_cell("%%pyxllm --profile fixture --context changed\nSame question").raise_error()
+    assert adapter.pending.preview.request.profile.profile_id == "fixture"
+    assert adapter.pending.supplied_context[0].text == "changed"
+    assert adapter.pending.preview.preview_hash != second.preview.preview_hash
+    shell.run_cell("%pyxllm cancel").raise_error()
+    assert adapter.pending is None and adapter.result is outcome
+    shell.run_cell("%pyxllm reset").raise_error()
+    assert adapter.result is None and len(calls) == 1
+
+
+def test_reentrant_cancel_cannot_install_a_preparation(tmp_path, shell, monkeypatch):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    prepare = adapter.service.prepare
+
+    def cancel_during_prepare(*args, **kwargs):
+        adapter.cancel()
+        return prepare(*args, **kwargs)
+
+    monkeypatch.setattr(adapter.service, "prepare", cancel_during_prepare)
+    error = shell.run_cell("%%pyxllm\nQuestion").error_in_exec
+    assert isinstance(error, AssistanceError) and error.code == "native_cancelled_or_replaced"
+    assert adapter.pending is None and not calls
+
+
+def test_extension_transform_is_owned_and_preserves_terminal_completion(tmp_path, shell, monkeypatch):
+    from core.llm import ipython
+
+    adapter, calls = native(tmp_path)
+    monkeypatch.setattr(ipython, "NativeAssistant", lambda: adapter)
+    cleanup = list(shell.input_transformers_cleanup)
+    other = "%%other_magic\n%%pyxllm prepare\n"
+    transformed_other = shell.transform_cell(other)
+    shell.run_cell("%load_ext core.llm.ipython").raise_error()
+    assert shell.find_line_magic("pyxllm") is shell.find_cell_magic("pyxllm")
+    assert len(shell.input_transformers_cleanup) == len(cleanup) + 1
+    assert shell.transform_cell(other) == transformed_other
+    assert shell.input_transformer_manager.check_complete("%%pyxllm prepare")[0] == "incomplete"
+    shell.run_cell("%%pyxllm\nQuestion").raise_error()
+
+    def foreign(line, cell=None):
+        return line, cell
+
+    shell.register_magic_function(foreign, magic_kind="line_cell", magic_name="pyxllm")
+    shell.run_cell("%unload_ext core.llm.ipython").raise_error()
+    assert adapter.pending is None and shell.input_transformers_cleanup == cleanup
+    assert shell.find_line_magic("pyxllm") is shell.find_cell_magic("pyxllm") is foreign
+    for kind in ("line", "cell"):
+        shell.magics_manager.magics[kind].pop("pyxllm")
+    shell.run_cell("%load_ext core.llm.ipython").raise_error()
+    shell.run_cell("%%pyxllm\t--profile fixture\nQuestion").raise_error()
+    shell.run_cell("%unload_ext core.llm.ipython").raise_error()
+    assert shell.input_transformers_cleanup == cleanup
+    assert shell.find_line_magic("pyxllm") is shell.find_cell_magic("pyxllm") is None
+    assert not calls
+
+
 @pytest.mark.parametrize("remote", [False, True])
 def test_rag_three_distinct_native_stages(tmp_path, remote):
     calls = []
@@ -284,8 +434,8 @@ def test_workflow_ownership_freshness_and_notebook_candidate_is_data(tmp_path):
         adapter.prepare_workflow(request, source=notebook(), consistency_check=None)
 
 
-@pytest.mark.parametrize("action", ["cancel", "reset", "replace", "timeout"])
-def test_cancel_timeout_late_result(tmp_path, action):
+@pytest.mark.parametrize("action", ["cancel", "reset", "replace", "invalid-cell", "timeout"])
+def test_cancel_timeout_late_result(tmp_path, shell, action):
     started, release, finished = threading.Event(), threading.Event(), threading.Event()
     class Provider(FakeProvider):
         def generate(self, **kwargs):
@@ -310,6 +460,11 @@ def test_cancel_timeout_late_result(tmp_path, action):
     try:
         if action == "replace":
             adapter.prepare(adapter.request("replacement"))
+        elif action == "invalid-cell":
+            register_magics(shell, adapter)
+            error = shell.run_cell("%%pyxllm send\nInvalid replacement").error_in_exec
+            assert isinstance(error, AssistanceError) and error.code == "cell_magic_only_prepares"
+            assert adapter.pending is None
         elif action != "timeout":
             getattr(adapter, action)()
         worker.join(2)

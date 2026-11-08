@@ -90,21 +90,27 @@ class NativeAssistant:
 
     def _prepare(self, builder, *, consistency_check=None):
         with self._lock:
-            self.reset()
+            self.cancel()
+            epoch = self._epoch
             if consistency_check is not None:
                 consistency_check()
             prepared = builder()
+            if self._epoch != epoch:
+                raise AssistanceError("native_cancelled_or_replaced")
             self._pending, self._check = prepared, consistency_check
             return prepared
 
     def prepare(self, request: c.AssistanceRequest, *, context=(), family=None,
                 evidence=None, model_budget=None) -> PreparedQuestion:
         """Prepare Q&A only; supplied text is data, never discovered from a shell."""
-        if request.intent is not c.Intent.QUESTION:
-            self.cancel()
-            raise AssistanceError("use_prepare_workflow_for_workflow_intent")
-        return self._prepare(lambda: self.service.prepare(request, context=context,
+        return self._prepare(lambda: self._build_question(request, context=context,
             family=family, evidence=evidence, model_budget=model_budget))
+
+    def _build_question(self, request, *, context=(), family=None, evidence=None, model_budget=None):
+        if request.intent is not c.Intent.QUESTION:
+            raise AssistanceError("use_prepare_workflow_for_workflow_intent")
+        return self.service.prepare(request, context=context,
+            family=family, evidence=evidence, model_budget=model_budget)
 
     def prepare_workflow(self, request: c.AssistanceRequest, *, source: str | None,
                          consistency_check: Callable[[], None], context=(), family=None,
@@ -231,42 +237,63 @@ class _Parser(argparse.ArgumentParser):
         raise AssistanceError("invalid_magic_arguments")
 
 
+def _command_and_arguments(line: str) -> tuple[str, str]:
+    words = line.strip().split(maxsplit=1)
+    if not words:
+        return "", ""
+    return words[0], words[1] if len(words) == 2 else ""
+
+
+def _magic_question(native: NativeAssistant, arguments: str, cell: str | None) -> PreparedQuestion:
+    if cell is not None:
+        command, options = _command_and_arguments(arguments)
+        if command == "prepare":
+            arguments = options
+        elif command and not command.startswith("-"):
+            raise AssistanceError("cell_magic_only_prepares")
+    parser = _Parser(add_help=False, allow_abbrev=False)
+    for option in ("profile", "persona", "system", "context"):
+        parser.add_argument("--" + option)
+    parser.add_argument("question", nargs="*")
+    try:
+        tokens = shlex.split(arguments)
+    except ValueError:
+        raise AssistanceError("invalid_magic_arguments") from None
+    args = parser.parse_args(tokens)
+    if cell is not None:
+        if args.question:
+            raise AssistanceError("cell_question_must_be_cell_body")
+        if not cell.strip():
+            raise AssistanceError("empty_magic_cell_body")
+    context = () if args.context is None else (SuppliedContext("explicit_context", args.context),)
+    request = native.request(cell if cell is not None else " ".join(args.question),
+        profile_id=args.profile, persona_id=args.persona, custom_system=args.system or "",
+        context_handles=tuple(item.handle for item in context))
+    return native._build_question(request, context=context)
+
+
 def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAssistant:
     """Explicit registration on a supplied shell; refuse existing/lazy collisions."""
+    from IPython.core.inputtransformer2 import cell_magic
     from IPython.core.magic import no_var_expand
 
-    if any("pyxllm" in shell.magics_manager.magics[kind] for kind in ("line", "cell")) or (
-            "pyxllm" in shell.magics_manager.lazy_magics):
+    if (getattr(shell, "_pyxllm_magic", None) is not None
+            or any("pyxllm" in shell.magics_manager.magics[kind] for kind in ("line", "cell"))
+            or "pyxllm" in shell.magics_manager.lazy_magics):
         raise AssistanceError("native_magic_name_collision")
     native = assistant or NativeAssistant()
 
     @no_var_expand
     def pyxllm(line, cell=None):
-        """Prepare by default; send requires an exact preview hash and egress consent."""
-        command, _, arguments = line.strip().partition(" ")
+        """Cell magic only prepares. Line send requires the preview hash and consent."""
         if cell is not None:
-            if command not in {"", "prepare"}:
-                raise AssistanceError("cell_magic_only_prepares")
-            arguments = arguments if command else ""
-            command = "prepare"
+            prepared = native._prepare(lambda: _magic_question(native, line, cell))
+            print(native.review(prepared))
+            return
+        command, arguments = _command_and_arguments(line)
         if command == "prepare":
-            native.reset()  # Even an invalid replacement cannot retain old consent.
-            parser = _Parser(add_help=False)
-            for option in ("profile", "persona", "system", "context"):
-                parser.add_argument("--" + option)
-            parser.add_argument("question", nargs="*")
-            try:
-                args = parser.parse_args(shlex.split(arguments))
-            except ValueError:
-                raise AssistanceError("invalid_magic_arguments") from None
-            if cell is not None and args.question:
-                raise AssistanceError("cell_question_must_be_cell_body")
-            context = () if args.context is None else (SuppliedContext("explicit_context", args.context),)
-            request = native.request(cell if cell is not None else " ".join(args.question),
-                profile_id=args.profile, persona_id=args.persona, custom_system=args.system or "",
-                context_handles=tuple(item.handle for item in context))
-            native.prepare(request, context=context)
-            print(native.review())
+            prepared = native._prepare(lambda: _magic_question(native, arguments, None))
+            print(native.review(prepared))
         elif command == "send":
             words = arguments.split()
             if not words or len(words) > 2 or (len(words) == 2 and words[1] != "--confirm-remote"):
@@ -289,8 +316,31 @@ def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAs
         else:
             raise AssistanceError("use_prepare_preview_send_result_selections_cancel_or_reset")
 
+    def transform_input(lines):
+        for index, source in enumerate(lines):
+            if not source.strip():
+                continue
+            name, arguments = _command_and_arguments(source)
+            if name == "%%pyxllm" and shell.find_cell_magic("pyxllm") is pyxllm:
+                # Capture literal body before IPython's dedent. A blank line
+                # lets the callback invalidate consent for an empty input.
+                body = lines[index + 1:] or ["\n"]
+                return cell_magic([f"%%pyxllm {arguments}\n", *body])
+            if (source.lstrip(" \t").startswith("%pyxllm\t")
+                    and shell.find_line_magic("pyxllm") is pyxllm):
+                source = source.replace("%pyxllm\t", "%pyxllm ", 1)
+                return [*lines[:index], source, *lines[index + 1:]]
+            break
+        return lines
+
+    # IPython's completion probe must still see the literal %% header so
+    # terminal input remains open until the user enters the cell body.
+    transform_input.has_side_effects = True
     pyxllm.native_assistant = native
+    pyxllm.input_transform = transform_input
     shell.register_magic_function(pyxllm, magic_kind="line_cell", magic_name="pyxllm")
+    shell.input_transformers_cleanup.insert(0, transform_input)
+    shell._pyxllm_magic = pyxllm
     return native
 
 
@@ -299,9 +349,14 @@ def load_ipython_extension(ipython):
 
 
 def unload_ipython_extension(ipython):
-    # Do not remove a replacement registered by another extension.
+    magic = getattr(ipython, "_pyxllm_magic", None)
+    if magic is None:
+        return
+    magic.native_assistant.reset()
+    if magic.input_transform in ipython.input_transformers_cleanup:
+        ipython.input_transformers_cleanup.remove(magic.input_transform)
     for kind in ("line", "cell"):
-        magic = ipython.magics_manager.magics[kind].get("pyxllm")
-        if magic is not None and magic.__module__ == __name__:
-            magic.native_assistant.reset()
-            ipython.magics_manager.magics[kind].pop("pyxllm")
+        magics = ipython.magics_manager.magics[kind]
+        if magics.get("pyxllm") is magic:
+            magics.pop("pyxllm")
+    del ipython._pyxllm_magic

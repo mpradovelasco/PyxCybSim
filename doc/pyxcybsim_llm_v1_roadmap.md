@@ -17210,3 +17210,41 @@ historical Jupyter AI compatibility before any dependency decision. Registered
 [UX3-WEB](#ux3-web--permission-controlled-internet-research) retains the
 default-off, user-controlled authorization and source/provenance boundaries.
 L7, LLM Code Readiness and Book Phase 10 retain their separate gates.
+
+### 37.45 L6-UX3 P0 characterization and planning authorization (2026-11-08)
+
+**L6-UX3-P0 — CHARACTERIZED / PLANNING COMPLETE.**
+The author separately authorized S0 and P0 at the published UX2 acceptance
+baseline `d9fa7e176a3b286e4278c106de9e7efd233b5bc8`. The primary local `main`
+fast-forwarded to that exact SHA after the distinct untracked reconciliation
+original was archived and verified. Section 37.44 and its published acceptance
+remain the historical decision. UX3 production implementation and publication
+require separate authorization.
+
+The [P0 report](validation/l6_ux3_p0_characterization.md) records the isolated
+planning worktree, byte and environment preservation evidence, exact commands
+and incremental plan. Real IPython cell transformation and an isolated Jupyter
+kernel both prepared the documented `%%pyxllm` syntax with zero provider
+dispatch. A tab between `prepare` and its options reproduced an adapter parsing
+failure before prior-preview invalidation. Options without `prepare` were
+rejected by the current grammar. The original incident remains unattributed
+without its cell, traceback and runtime identity.
+
+Provider capability evidence distinguishes upstream documentation, adapter
+support, installed SDK serialization and real-route qualification. Real
+`phi4`/`phi4-mini` identity, rejection and structured-output behavior remain
+unverified. Native magics cover the mandatory notebook entry point. The
+historical Jupyter AI beta remains optional and deferred for integration.
+
+The provisional sequence remains UX3-1 native parsing, UX3-2 exact provider
+capabilities, UX3-3 registered [UX3-WEB](#ux3-web--permission-controlled-internet-research),
+UX3-4 optional Jupyter AI decision, and UX3-5 integrated technical and author
+qualification. UX3-WEB extends shared UX2-E authorization with default-off,
+exact query and destination review and independent approval of project
+disclosure. Tool advertisement alone does not qualify a native search route.
+`OPS-UX3-SMOKE-01` is a proposed `tools/agent` follow-up for isolated source
+smokes with verified import and dependency provenance.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+L7 distribution, MathJax/V8 security and licensing, future agentic A/B/E and
+Book Phase 10 retain their independent phase gates.

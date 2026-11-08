@@ -238,6 +238,45 @@ def test_literal_magic_options_and_exact_payload(tmp_path, shell, capsys):
     assert not calls
 
 
+@pytest.mark.parametrize("prefix", ["", "pass\n", "if True:\n    "])
+@pytest.mark.parametrize("separator", [" ", "\t"])
+@pytest.mark.parametrize("question", ["?", "What is private[0]?"])
+def test_line_magic_question_mark_is_literal(tmp_path, shell, prefix, separator, question):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+
+    class Private:
+        def __getitem__(self, index):
+            pytest.fail("IPython introspection evaluated a kernel variable")
+
+    shell.user_ns["private"] = Private()
+    shell.run_cell(f"{prefix}%pyxllm{separator}prepare {question}").raise_error()
+    assert adapter.pending.preview.request.question == question
+    assert not calls
+
+
+@pytest.mark.parametrize("source", [
+    "%pyxllm prepare Question --system text\\ ",
+    "%%pyxllm --system text\\ \nQuestion",
+    '%%pyxllm --system "text " \t\nQuestion',
+])
+def test_literal_header_preserves_trailing_option_space(tmp_path, shell, source):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    shell.run_cell(source).raise_error()
+    assert adapter.pending.preview.request.custom_system == "text "
+    assert not calls
+
+
+def test_unfinished_line_escape_rejects_preparation(tmp_path, shell):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    shell.run_cell("%pyxllm prepare Previous question").raise_error()
+    error = shell.run_cell("%pyxllm prepare Question --system text\\").error_in_exec
+    assert isinstance(error, AssistanceError) and error.code == "invalid_magic_arguments"
+    assert adapter.pending is None and not calls
+
+
 @pytest.mark.parametrize(("source", "error"), [
     ("%%pyxllm send\nQuestion", "cell_magic_only_prepares"),
     ("%%pyxllm execute\nQuestion", "cell_magic_only_prepares"),
@@ -321,13 +360,23 @@ def test_extension_transform_is_owned_and_preserves_terminal_completion(tmp_path
     adapter, calls = native(tmp_path)
     monkeypatch.setattr(ipython, "NativeAssistant", lambda: adapter)
     cleanup = list(shell.input_transformers_cleanup)
+    tokens = list(shell.input_transformer_manager.token_transformers)
     other = "%%other_magic\n%%pyxllm prepare\n"
     transformed_other = shell.transform_cell(other)
+    help_command = shell.transform_cell("%pyxllm?")
+    quoted = 'text = """\n%pyxllm\tprepare What is private[0]?\n"""'
+    transformed_quoted = shell.transform_cell(quoted)
     shell.run_cell("%load_ext core.llm.ipython").raise_error()
     assert shell.find_line_magic("pyxllm") is shell.find_cell_magic("pyxllm")
-    assert len(shell.input_transformers_cleanup) == len(cleanup) + 1
+    assert len(shell.input_transformers_cleanup) == len(cleanup) + 2
+    assert len(shell.input_transformer_manager.token_transformers) == len(tokens) + 1
     assert shell.transform_cell(other) == transformed_other
+    assert shell.transform_cell("%pyxllm?") == help_command
+    assert shell.transform_cell(quoted) == transformed_quoted
     assert shell.input_transformer_manager.check_complete("%%pyxllm prepare")[0] == "incomplete"
+    indented = " \t%%pyxllm\t--profile fixture\nQuestion"
+    assert shell.input_transformer_manager.check_complete(indented)[0] == "incomplete"
+    assert shell.input_transformer_manager.check_complete(indented + "\n\n")[0] == "complete"
     shell.run_cell("%%pyxllm\nQuestion").raise_error()
 
     def foreign(line, cell=None):
@@ -336,6 +385,7 @@ def test_extension_transform_is_owned_and_preserves_terminal_completion(tmp_path
     shell.register_magic_function(foreign, magic_kind="line_cell", magic_name="pyxllm")
     shell.run_cell("%unload_ext core.llm.ipython").raise_error()
     assert adapter.pending is None and shell.input_transformers_cleanup == cleanup
+    assert shell.input_transformer_manager.token_transformers == tokens
     assert shell.find_line_magic("pyxllm") is shell.find_cell_magic("pyxllm") is foreign
     for kind in ("line", "cell"):
         shell.magics_manager.magics[kind].pop("pyxllm")
@@ -343,6 +393,7 @@ def test_extension_transform_is_owned_and_preserves_terminal_completion(tmp_path
     shell.run_cell("%%pyxllm\t--profile fixture\nQuestion").raise_error()
     shell.run_cell("%unload_ext core.llm.ipython").raise_error()
     assert shell.input_transformers_cleanup == cleanup
+    assert shell.input_transformer_manager.token_transformers == tokens
     assert shell.find_line_magic("pyxllm") is shell.find_cell_magic("pyxllm") is None
     assert not calls
 

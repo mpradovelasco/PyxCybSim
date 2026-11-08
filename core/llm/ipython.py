@@ -10,6 +10,7 @@ import json
 import shlex
 import threading
 from collections.abc import Callable
+from tokenize import DEDENT, INDENT
 from uuid import uuid4
 
 from . import contracts as c
@@ -238,7 +239,7 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _command_and_arguments(line: str) -> tuple[str, str]:
-    words = line.strip().split(maxsplit=1)
+    words = line.split(maxsplit=1)
     if not words:
         return "", ""
     return words[0], words[1] if len(words) == 2 else ""
@@ -274,7 +275,12 @@ def _magic_question(native: NativeAssistant, arguments: str, cell: str | None) -
 
 def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAssistant:
     """Explicit registration on a supplied shell; refuse existing/lazy collisions."""
-    from IPython.core.inputtransformer2 import cell_magic
+    from IPython.core.inputtransformer2 import (
+        HelpEnd,
+        TokenTransformBase,
+        assemble_continued_line,
+        find_end_of_continued_line,
+    )
     from IPython.core.magic import no_var_expand
 
     if (getattr(shell, "_pyxllm_magic", None) is not None
@@ -294,7 +300,9 @@ def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAs
         if command == "prepare":
             prepared = native._prepare(lambda: _magic_question(native, arguments, None))
             print(native.review(prepared))
-        elif command == "send":
+            return
+        arguments = arguments.rstrip()
+        if command == "send":
             words = arguments.split()
             if not words or len(words) > 2 or (len(words) == 2 and words[1] != "--confirm-remote"):
                 raise AssistanceError("send_requires_hash_and_optional_remote_confirmation")
@@ -316,30 +324,69 @@ def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAs
         else:
             raise AssistanceError("use_prepare_preview_send_result_selections_cancel_or_reset")
 
-    def transform_input(lines):
+    def normalize_cell_header(lines):
+        if shell.find_cell_magic("pyxllm") is not pyxllm:
+            return lines
         for index, source in enumerate(lines):
             if not source.strip():
                 continue
-            name, arguments = _command_and_arguments(source)
-            if name == "%%pyxllm" and shell.find_cell_magic("pyxllm") is pyxllm:
-                # Capture literal body before IPython's dedent. A blank line
-                # lets the callback invalidate consent for an empty input.
-                body = lines[index + 1:] or ["\n"]
-                return cell_magic([f"%%pyxllm {arguments}\n", *body])
-            if (source.lstrip(" \t").startswith("%pyxllm\t")
-                    and shell.find_line_magic("pyxllm") is pyxllm):
-                source = source.replace("%pyxllm\t", "%pyxllm ", 1)
-                return [*lines[:index], source, *lines[index + 1:]]
+            name, _ = _command_and_arguments(source)
+            if name == "%%pyxllm":
+                return [source.lstrip(" \t"), *lines[index + 1:]]
             break
         return lines
 
+    def transform_cell_input(lines):
+        if not lines or shell.find_cell_magic("pyxllm") is not pyxllm:
+            return lines
+        name, arguments = _command_and_arguments(lines[0].rstrip("\r\n"))
+        if name != "%%pyxllm":
+            return lines
+        # Preserve the header and body before IPython strips trailing header
+        # whitespace and dedents the body. A blank body still reaches the
+        # callback, which invalidates consent before rejecting it.
+        body = "".join(lines[1:]) or "\n"
+        return [f"get_ipython().run_cell_magic('pyxllm', {arguments!r}, {body!r})\n"]
+
+    class PyxllmLine(TokenTransformBase):
+        # A question ending in '?' is data, while the exact '%pyxllm?'
+        # spelling still belongs to IPython's help syntax.
+        priority = HelpEnd.priority - 1
+
+        @classmethod
+        def find(cls, tokens_by_line):
+            if shell.find_line_magic("pyxllm") is not pyxllm:
+                return None
+            for tokens in tokens_by_line:
+                first = next((token for token in tokens if token.type not in {INDENT, DEDENT}), None)
+                if first is not None and first.string == "%":
+                    name, _ = _command_and_arguments(first.line[first.start[1]:])
+                    if name == "%pyxllm":
+                        return cls(first.start)
+            return None
+
+        def transform(self, lines):
+            start = self.start_line, self.start_col
+            end = find_end_of_continued_line(lines, self.start_line)
+            source = assemble_continued_line(lines, start, end)
+            # IPython's assembly removes trailing whitespace. An escaped
+            # final space in an option value is part of the header.
+            last_line = lines[min(end, len(lines) - 1)].rstrip("\r\n")
+            trailing = last_line[len(last_line.rstrip()):]
+            _, arguments = _command_and_arguments(source + trailing)
+            indent = lines[self.start_line][:self.start_col]
+            call = f"{indent}get_ipython().run_line_magic('pyxllm', {arguments!r})\n"
+            return [*lines[:self.start_line], call, *lines[end + 1:]]
+
     # IPython's completion probe must still see the literal %% header so
     # terminal input remains open until the user enters the cell body.
-    transform_input.has_side_effects = True
+    transform_cell_input.has_side_effects = True
     pyxllm.native_assistant = native
-    pyxllm.input_transform = transform_input
+    pyxllm.input_transforms = (normalize_cell_header, transform_cell_input)
+    pyxllm.line_transform = PyxllmLine
     shell.register_magic_function(pyxllm, magic_kind="line_cell", magic_name="pyxllm")
-    shell.input_transformers_cleanup.insert(0, transform_input)
+    shell.input_transformers_cleanup[:0] = pyxllm.input_transforms
+    shell.input_transformer_manager.token_transformers.append(PyxllmLine)
     shell._pyxllm_magic = pyxllm
     return native
 
@@ -353,8 +400,12 @@ def unload_ipython_extension(ipython):
     if magic is None:
         return
     magic.native_assistant.reset()
-    if magic.input_transform in ipython.input_transformers_cleanup:
-        ipython.input_transformers_cleanup.remove(magic.input_transform)
+    for transform in magic.input_transforms:
+        if transform in ipython.input_transformers_cleanup:
+            ipython.input_transformers_cleanup.remove(transform)
+    transforms = ipython.input_transformer_manager.token_transformers
+    if magic.line_transform in transforms:
+        transforms.remove(magic.line_transform)
     for kind in ("line", "cell"):
         magics = ipython.magics_manager.magics[kind]
         if magics.get("pyxllm") is magic:

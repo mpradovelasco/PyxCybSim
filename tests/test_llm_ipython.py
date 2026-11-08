@@ -7,15 +7,17 @@ import subprocess
 import sys
 import threading
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
-from IPython.core.error import UsageError
 from test_llm_assistance import FakeProvider, setup
 from test_llm_workflows import MATRIX, notebook, report
 
+from core.llm import assistance, messages
 from core.llm import contracts as c
-from core.llm.assistance import DEFAULT_PERSONA, AssistanceError
+from core.llm.assistance import DEFAULT_PERSONA, AssistanceError, AssistanceService
+from core.llm.client import LLMClient, LLMExecutionError
 from core.llm.context import ModelBudget
 from core.llm.ipython import NativeAssistant, register_magics, unload_ipython_extension
 from core.llm.prompts import SuppliedContext
@@ -135,14 +137,23 @@ def test_remote_egress_requires_current_stage_confirmation(tmp_path):
 
 @pytest.fixture
 def shell(tmp_path):
+    pytest.importorskip("IPython")
     from IPython.core.interactiveshell import InteractiveShell
     from traitlets.config import Config
+
     config = Config()
     config.HistoryManager.enabled = False
     shell = InteractiveShell(config=config, ipython_dir=str(tmp_path / "ipython"))
     yield shell
     unload_ipython_extension(shell)
     shell.history_manager.end_session()
+
+
+@pytest.fixture
+def usage_error(shell):
+    from IPython.core.error import UsageError
+
+    return UsageError
 
 
 def test_line_cell_prepare_send_and_namespace_never_expanded(tmp_path, shell, capsys):
@@ -177,7 +188,7 @@ def test_line_cell_prepare_send_and_namespace_never_expanded(tmp_path, shell, ca
     assert "localai" not in shell.magics_manager.magics["line"]
 
 
-def test_collision_unload_invalid_arguments_and_explicit_remote_magic(tmp_path, shell, capsys):
+def test_collision_unload_invalid_arguments_and_explicit_remote_magic(tmp_path, shell, usage_error, capsys):
     adapter, calls = native(tmp_path)
     remote_profile(adapter)
     register_magics(shell, adapter)
@@ -195,13 +206,13 @@ def test_collision_unload_invalid_arguments_and_explicit_remote_magic(tmp_path, 
     assert command == f"%pyxllm send {hash_value} --confirm-remote"
     assert "only if you approve" in review and "https://fixture.invalid" in review
     rejected = shell.run_cell(f"%pyxllm send {hash_value}")
-    assert isinstance(rejected.error_in_exec, UsageError)
+    assert isinstance(rejected.error_in_exec, usage_error)
     assert "requires explicit confirmation" in str(rejected.error_in_exec)
     assert "[authorization_rejected]" in str(rejected.error_in_exec)
     captured = capsys.readouterr()
     assert "UsageError:" in captured.err
     assert "Traceback" not in captured.out + captured.err
-    with pytest.raises(UsageError, match="changed or was discarded"):
+    with pytest.raises(usage_error, match="changed or was discarded"):
         shell.run_line_magic("pyxllm", "send wrong")
     assert adapter.pending is prepared
     assert not calls
@@ -211,10 +222,10 @@ def test_collision_unload_invalid_arguments_and_explicit_remote_magic(tmp_path, 
     shell.run_cell("%pyxllm result").raise_error()
     assert "reviewable answer" in capsys.readouterr().out and len(calls) == 1
     shell.run_line_magic("pyxllm", "prepare new")
-    with pytest.raises(UsageError, match="invalid_magic_arguments"):
+    with pytest.raises(usage_error, match="invalid_magic_arguments"):
         shell.run_line_magic("pyxllm", "prepare --unknown flag")
     assert adapter.pending is None
-    with pytest.raises(UsageError, match="cell_magic_only_prepares"):
+    with pytest.raises(usage_error, match="cell_magic_only_prepares"):
         shell.run_cell_magic("pyxllm", "send", "not executable")
     unload_ipython_extension(shell)
     assert adapter.result is None and "pyxllm" not in shell.magics_manager.magics["line"]
@@ -289,6 +300,7 @@ def test_three_magic_views_preserve_long_unicode_and_exact_payload(tmp_path, she
     review = capsys.readouterr().out
     assert "Planned action:" in review and "requires your explicit action" in review
     assert "Text provided with --context" in review and selected not in review
+    assert "projected endpoint for adapter input" in review
     assert f"%pyxllm send {prepared.preview.preview_hash}\n" in review
     assert "Δt µg·mL⁻¹" in review and "Question shortened" in review
 
@@ -298,12 +310,118 @@ def test_three_magic_views_preserve_long_unicode_and_exact_payload(tmp_path, she
     assert prepared.preview.preview_hash in audit and "http://127.0.0.1:8080" in audit
     decoded = json.loads(audit.split("Exact serialized payload (JSON-escaped): ", 1)[1])
     assert decoded.encode("utf-8") == prepared.preview.serialized_messages.encode("utf-8")
+    assert "Scope: adapter_input" in audit and "Projected HTTP body" not in audit
+    line = next(line for line in audit.splitlines() if "Projected adapter input (JSON-escaped): " in line)
+    projected = json.loads(line.split(": ", 1)[1]).encode("utf-8")
+    assert projected == messages.body(prepared.message_plan, prepared.preview.message_projections[0],
+        prepared.message_rules[0])
     assert selected in decoded and "\\u001b" in decoded
     for output in (summary, review, audit):
         assert not any(marker in output for marker in (unselected, credential_name, credential_value, "\x1b"))
     assert unselected not in decoded and credential_value not in decoded
     assert "Exact serialized payload" not in summary + review
     assert adapter.pending is prepared and not calls
+
+
+@pytest.mark.parametrize(("path", "display_suffix"), [
+    ("/v1/chat/completions", "/prefix/v1/chat/completions"),
+    ("/v1/chat/completions?api_key=synthetic-query-secret#synthetic-fragment", "/prefix/v1/chat/completions"),
+    ("/v1/password%3Dsynthetic-path-secret/chat", ""),
+], ids=["projected-url", "redacted-query", "redacted-path"])
+def test_readable_preview_and_exact_http_projections(tmp_path, shell, usage_error, capsys, monkeypatch,
+                                                      path, display_suffix):
+    adapter, calls = native(tmp_path)
+    remote_profile(adapter)
+    state = adapter.service.state
+    profile, _ = state.selected_profile()
+    origin = "https://fixture.invalid"
+    endpoint = origin + "/prefix"
+    route = replace(profile.generation, runtime=replace(profile.generation.runtime, endpoint=endpoint))
+    state.put(replace(profile, generation=route))
+    config = replace(adapter.service.config, local_endpoint_fallbacks=("completions",),
+                     local_chat_completions_path=path)
+    adapter = NativeAssistant(AssistanceService(state=state, config=config))
+    monkeypatch.setattr(assistance, "installed_transport_versions", lambda: (("httpx", "0.28.1"),))
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("provider construction or dispatch during review")
+
+    monkeypatch.setattr(LLMClient, "_make_provider", forbidden)
+    register_magics(shell, adapter)
+    shell.run_cell('%%pyxllm --context "λ-dependent source"\nHow does λ change C(t)?').raise_error()
+    prepared = adapter.pending
+    preview = prepared.preview
+    hash_value = preview.preview_hash
+    python_audit = adapter.review(exact=True)
+    capsys.readouterr()
+
+    shell.run_cell("%pyxllm preview").raise_error()
+    review = capsys.readouterr().out
+    shell.run_cell("%pyxllm preview --exact").raise_error()
+    audit = capsys.readouterr().out
+    assert f"%pyxllm send {hash_value} --confirm-remote" in review
+    assert f"Context manifest SHA-256: {preview.context_hash}" in audit
+    assert f"Prompt SHA-256 hashes: {json.dumps(preview.prompt_hashes)}" in audit
+    assert f"Persona source: {preview.request.persona.provenance.source}" in audit
+    assert "λ-dependent source" not in review
+    projection_lines = [line.split(": ", 1)[1] for line in audit.splitlines()
+                        if line.startswith("  Projected HTTP body (JSON-escaped): ")]
+    expected = (origin + display_suffix, endpoint + "/v1/completions")
+    assert len(projection_lines) == len(preview.message_projections) == len(expected)
+    for display_endpoint, projection, rule, line in zip(
+            expected, preview.message_projections, prepared.message_rules, projection_lines, strict=True):
+        assert display_endpoint in review and display_endpoint in audit
+        assert projection.wire_scope == "http_body"
+        assert f"Mode: {projection.mode} | Scope: http_body" in audit
+        raw = json.loads(line).encode("utf-8")
+        assert raw == messages.body(prepared.message_plan, projection, rule)
+        assert len(raw) == projection.wire_bytes and sha256(raw).hexdigest() == projection.wire_sha256
+        assert f"Byte count: {len(raw)} | SHA-256: {sha256(raw).hexdigest()}" in audit
+    assert preview.message_projections[0].endpoint == endpoint + path
+    redaction = " [URL details redacted]" if expected[0] != endpoint + path else ""
+    assert f"Primary endpoint: {expected[0]}{redaction} (projected HTTP endpoint)" in review
+    assert f"Projection 1 endpoint: {expected[0]}{redaction}\n" in audit
+    for marker in ("api_key", "synthetic-query-secret", "synthetic-fragment", "synthetic-path-secret"):
+        assert marker not in review + audit
+    semantic_line = audit.splitlines()[-1]
+    assert semantic_line == python_audit.splitlines()[-1]
+    semantic = json.loads(semantic_line.split(": ", 1)[1])
+    assert semantic == preview.serialized_messages and "λ-dependent source" in semantic
+    assert "Projected HTTP body" not in python_audit
+    assert adapter.review(exact=True) == python_audit
+
+    execution = shell.run_cell(f"%pyxllm send {hash_value}")
+    assert isinstance(execution.error_in_exec, usage_error)
+    assert "requires explicit confirmation" in capsys.readouterr().err
+    assert adapter.pending is prepared and not calls
+
+
+def test_magic_audit_for_explicit_workflow_and_embedding(tmp_path, shell, capsys):
+    adapter, calls = native(tmp_path, project=True)
+    register_magics(shell, adapter)
+    target = c.ArtifactTarget("chosen.py", c.ArtifactKind.PYTHON, c.ArtifactOwnership.USER)
+    request = adapter.request("Explain", target=target, intent=c.Intent.EXPLAIN)
+    workflow = adapter.prepare_workflow(request, source="x = 1", consistency_check=lambda: None)
+    shell.run_cell("%pyxllm preview --exact").raise_error()
+    audit = capsys.readouterr().out
+    projected_line = next(line for line in audit.splitlines() if "Projected adapter input (JSON-escaped): " in line)
+    projected = json.loads(projected_line.split(": ", 1)[1]).encode("utf-8")
+    assert projected == messages.body(workflow.shared.message_plan, workflow.preview.message_projections[0],
+        workflow.shared.message_rules[0])
+
+    root = tmp_path / "project"
+    (root / "evidence.md").write_text("Explicit selected evidence", encoding="utf-8")
+    corpus = collect((SourceSelection(str(root), "chosen", str(root), "evidence.md", approved_document=True),))
+    embedding = adapter.prepare_index(adapter.request("Question", rag_requested=True), corpus,
+                                      recipe=EmbeddingRecipe(2))
+    shell.run_cell("%pyxllm preview").raise_error()
+    assert "Primary endpoint: http://127.0.0.1:8080 (configured endpoint)" in capsys.readouterr().out
+    shell.run_cell("%pyxllm preview --exact").raise_error()
+    audit = capsys.readouterr().out
+    assert "Projection 1 endpoint:" not in audit
+    assert json.loads(audit.split("Exact serialized payload (JSON-escaped): ", 1)[1]) == (
+        embedding.preview.serialized_messages)
+    assert not calls
 
 
 def test_review_and_result_print_inert_multiline_text(tmp_path, shell, capsys):
@@ -335,7 +453,7 @@ def test_review_and_result_print_inert_multiline_text(tmp_path, shell, capsys):
     assert adapter.result.result.answer == answer and len(calls) == 1
 
 
-def test_local_primary_discloses_remote_fallback_before_send(tmp_path, shell, capsys):
+def test_local_primary_discloses_remote_fallback_before_send(tmp_path, shell, usage_error, capsys):
     adapter, calls = native(tmp_path)
     state = adapter.service.state
     profile, _ = state.selected_profile()
@@ -357,11 +475,11 @@ def test_local_primary_discloses_remote_fallback_before_send(tmp_path, shell, ca
     hash_value = adapter.pending.preview.preview_hash
     assert f"%pyxllm send {hash_value} --confirm-remote" in review
     error = shell.run_cell(f"%pyxllm send {hash_value}").error_in_exec
-    assert isinstance(error, UsageError) and "requires explicit confirmation" in str(error)
+    assert isinstance(error, usage_error) and "requires explicit confirmation" in str(error)
     assert not calls
 
 
-def test_empty_cell_then_preview_explains_how_to_recover(tmp_path, shell, capsys):
+def test_empty_cell_then_preview_explains_how_to_recover(tmp_path, shell, usage_error, capsys):
     adapter, calls = native(tmp_path)
     register_magics(shell, adapter)
     shell.run_cell("%%pyxllm\nPrevious question?").raise_error()
@@ -374,13 +492,106 @@ def test_empty_cell_then_preview_explains_how_to_recover(tmp_path, shell, capsys
          "use_prepare_preview_send_result_selections_cancel_or_reset"),
     ):
         execution = shell.run_cell(source)
-        assert isinstance(execution.error_in_exec, UsageError)
+        assert isinstance(execution.error_in_exec, usage_error)
         captured = capsys.readouterr()
         assert phrase in captured.err and f"[{code}]" in captured.err
         assert "Traceback" not in captured.out + captured.err and "Exact serialized payload" not in captured.out
         assert adapter.pending is None and not calls
     shell.run_cell("%%pyxllm\nA new question?").raise_error()
     assert adapter.pending is not None and not calls
+
+
+_REJECTED_INPUT = "synthetic-private-marker"
+
+
+@pytest.mark.parametrize(("source", "code", "guidance"), [
+    ("%pyxllm prepare", "empty_magic_line_question", "Enter a question after %pyxllm prepare"),
+    ('%pyxllm prepare --profile missing "  "', "empty_magic_line_question", "Enter a question"),
+    ("%pyxllm prepare --profile embedding-only Question", "generation_route_required",
+     "choose a profile with a generation route"),
+    ("%%pyxllm\n" + "x" * 160_001, "complete_prompt_exceeds_input_budget", "Shorten the question"),
+    ('%%pyxllm --context "' + "x" * 12_001 + '"\nQuestion', "supplied_context_budget_or_identity",
+     "Shorten or remove the text supplied with --context"),
+    ("%pyxllm prepare Explain token=" + _REJECTED_INPUT, "preparation_state_policy_or_input_invalid",
+     "Remove any credentials"),
+], ids=["empty-line", "blank-question", "embedding-only", "input-budget", "context-budget", "rejected-input"])
+def test_prepare_rejections_give_safe_guidance_and_invalidate(tmp_path, shell, usage_error, capsys,
+                                                            source, code, guidance):
+    adapter, calls = native(tmp_path)
+    remote_profile(adapter)
+    state = adapter.service.state
+    profile, _ = state.selected_profile()
+    state.put(replace(profile, profile_id="embedding-only", generation=None))
+    register_magics(shell, adapter)
+    shell.run_cell("%pyxllm prepare Previous question").raise_error()
+    previous = adapter.pending
+    approval = adapter.authorize(previous, explicit_action=True, remote_egress_confirmed=True)
+    capsys.readouterr()
+
+    execution = shell.run_cell(source)
+    assert isinstance(execution.error_in_exec, usage_error) and not execution.success
+    captured = capsys.readouterr()
+    assert guidance in captured.err and f"[{code}]" in captured.err
+    assert "Traceback" not in captured.out + captured.err
+    assert _REJECTED_INPUT not in captured.out + captured.err
+    assert adapter.pending is None and not calls
+    with pytest.raises(AssistanceError, match="^native_stale_preparation$"):
+        adapter.execute(previous, approval)
+
+
+def test_unqualified_serializer_gives_profile_guidance(tmp_path, shell, usage_error, capsys, monkeypatch):
+    service, _ = setup(tmp_path)
+    adapter = NativeAssistant(AssistanceService(state=service.state, config=service.config))
+    monkeypatch.setattr(assistance, "installed_transport_versions", tuple)
+    register_magics(shell, adapter)
+    execution = shell.run_cell("%pyxllm prepare Question")
+    assert isinstance(execution.error_in_exec, usage_error)
+    captured = capsys.readouterr()
+    assert "choose a profile supported by this installation" in captured.err
+    assert "[message_serializer_unqualified]" in captured.err
+    assert "Traceback" not in captured.out + captured.err and adapter.pending is None
+    with pytest.raises(AssistanceError, match="^message_serializer_unqualified$"):
+        adapter.prepare(adapter.request("Question"))
+
+
+def test_send_refuses_shared_stale_preparation_before_dispatch(tmp_path, shell, usage_error, capsys):
+    adapter, calls = native(tmp_path)
+    register_magics(shell, adapter)
+    shell.run_cell("%pyxllm prepare Question").raise_error()
+    prepared = adapter.pending
+    state = adapter.service.state
+    user = state.read(c.StateOwner.USER)
+    user["privacy"]["allow_remote"] = True
+    state.save(c.StateOwner.USER, user)
+    capsys.readouterr()
+
+    execution = shell.run_cell(f"%pyxllm send {prepared.preview.preview_hash}")
+    assert isinstance(execution.error_in_exec, usage_error) and not execution.success
+    captured = capsys.readouterr()
+    assert "Prepare the question again" in captured.err and "[stale_preparation]" in captured.err
+    assert "Traceback" not in captured.out + captured.err
+    outcome = adapter.result
+    assert outcome.result.status is c.CompletionStatus.FAILED
+    assert outcome.diagnostics == ("stale_preparation",) and outcome.source_dispatch == "not_dispatched"
+    assert adapter.pending is None and not calls
+    shell.run_cell("%pyxllm result").raise_error()
+    assert "request failed" in capsys.readouterr().out
+
+
+def test_send_displays_failure_with_the_same_code_after_dispatch(tmp_path, shell, capsys):
+    class StaleProvider(FakeProvider):
+        def generate(self, **kwargs):
+            self.calls.append(kwargs)
+            raise LLMExecutionError("stale_preparation")
+
+    calls = []
+    adapter, _ = native(tmp_path, factory=lambda route: StaleProvider(route, calls))
+    register_magics(shell, adapter)
+    shell.run_cell("%pyxllm prepare Question").raise_error()
+    capsys.readouterr()
+    shell.run_cell(f"%pyxllm send {adapter.pending.preview.preview_hash}").raise_error()
+    assert "request failed\nDetails: stale_preparation" in capsys.readouterr().out
+    assert adapter.result.result.provenance.attempted and len(calls) == 1
 
 
 @pytest.mark.parametrize("error", [RuntimeError("unexpected test failure"), AssistanceError("unexpected_test_code")])
@@ -433,12 +644,12 @@ def test_literal_header_preserves_trailing_option_space(tmp_path, shell, source)
     assert not calls
 
 
-def test_unfinished_line_escape_rejects_preparation(tmp_path, shell):
+def test_unfinished_line_escape_rejects_preparation(tmp_path, shell, usage_error):
     adapter, calls = native(tmp_path)
     register_magics(shell, adapter)
     shell.run_cell("%pyxllm prepare Previous question").raise_error()
     error = shell.run_cell("%pyxllm prepare Question --system text\\").error_in_exec
-    assert isinstance(error, UsageError) and "[invalid_magic_arguments]" in str(error)
+    assert isinstance(error, usage_error) and "[invalid_magic_arguments]" in str(error)
     assert adapter.pending is None and not calls
 
 
@@ -456,7 +667,7 @@ def test_unfinished_line_escape_rejects_preparation(tmp_path, shell):
     ("%%pyxllm", "empty_magic_cell_body"),
     ("%%pyxllm\t--profile fixture\n \t\n", "empty_magic_cell_body"),
 ])
-def test_invalid_literal_cell_revokes_remote_approval(tmp_path, shell, source, error, capsys):
+def test_invalid_literal_cell_revokes_remote_approval(tmp_path, shell, usage_error, source, error, capsys):
     adapter, calls = native(tmp_path)
     remote_profile(adapter)
     register_magics(shell, adapter)
@@ -465,19 +676,19 @@ def test_invalid_literal_cell_revokes_remote_approval(tmp_path, shell, source, e
     approval = adapter.authorize(previous, explicit_action=True, remote_egress_confirmed=True)
 
     rejected = shell.run_cell(source).error_in_exec
-    assert isinstance(rejected, UsageError) and f"[{error}]" in str(rejected)
+    assert isinstance(rejected, usage_error) and f"[{error}]" in str(rejected)
     captured = capsys.readouterr()
     assert "Traceback" not in captured.out + captured.err
     assert adapter.pending is None
     with pytest.raises(AssistanceError, match="native_stale_preparation"):
         adapter.execute(previous, approval)
     stale = shell.run_cell(f"%pyxllm send {previous.preview.preview_hash} --confirm-remote")
-    assert isinstance(stale.error_in_exec, UsageError)
+    assert isinstance(stale.error_in_exec, usage_error)
     assert "changed or was discarded" in str(stale.error_in_exec)
     assert not calls
 
 
-def test_cell_replacement_preserves_result_and_requires_a_fresh_hash(tmp_path, shell):
+def test_cell_replacement_preserves_result_and_requires_a_fresh_hash(tmp_path, shell, usage_error):
     adapter, calls = native(tmp_path)
     register_magics(shell, adapter)
     outcome = send(adapter, adapter.prepare(adapter.request("Completed question")))
@@ -488,14 +699,14 @@ def test_cell_replacement_preserves_result_and_requires_a_fresh_hash(tmp_path, s
     first = adapter.pending
     assert first.preview.request.profile.profile_id == "other"
     assert first.supplied_context[0].text == "selected"
-    assert isinstance(shell.run_cell("%%pyxllm reset\nSame question").error_in_exec, UsageError)
+    assert isinstance(shell.run_cell("%%pyxllm reset\nSame question").error_in_exec, usage_error)
     assert adapter.pending is None and adapter.result is outcome
 
     shell.run_cell(source).raise_error()
     second = adapter.pending
     assert second.preview.request.question == first.preview.request.question
     assert second.preview.preview_hash != first.preview.preview_hash
-    assert isinstance(shell.run_cell(f"%pyxllm send {first.preview.preview_hash}").error_in_exec, UsageError)
+    assert isinstance(shell.run_cell(f"%pyxllm send {first.preview.preview_hash}").error_in_exec, usage_error)
     shell.run_cell("%%pyxllm --profile fixture --context changed\nSame question").raise_error()
     assert adapter.pending.preview.request.profile.profile_id == "fixture"
     assert adapter.pending.supplied_context[0].text == "changed"
@@ -506,7 +717,7 @@ def test_cell_replacement_preserves_result_and_requires_a_fresh_hash(tmp_path, s
     assert adapter.result is None and len(calls) == 1
 
 
-def test_reentrant_cancel_cannot_install_a_preparation(tmp_path, shell, monkeypatch):
+def test_reentrant_cancel_cannot_install_a_preparation(tmp_path, shell, usage_error, monkeypatch):
     adapter, calls = native(tmp_path)
     register_magics(shell, adapter)
     prepare = adapter.service.prepare
@@ -517,7 +728,7 @@ def test_reentrant_cancel_cannot_install_a_preparation(tmp_path, shell, monkeypa
 
     monkeypatch.setattr(adapter.service, "prepare", cancel_during_prepare)
     error = shell.run_cell("%%pyxllm\nQuestion").error_in_exec
-    assert isinstance(error, UsageError) and "[native_cancelled_or_replaced]" in str(error)
+    assert isinstance(error, usage_error) and "[native_cancelled_or_replaced]" in str(error)
     assert adapter.pending is None and not calls
 
 
@@ -656,7 +867,10 @@ def test_workflow_ownership_freshness_and_notebook_candidate_is_data(tmp_path):
 
 
 @pytest.mark.parametrize("action", ["cancel", "reset", "replace", "invalid-cell", "timeout"])
-def test_cancel_timeout_late_result(tmp_path, shell, action):
+def test_cancel_timeout_late_result(tmp_path, request, action):
+    if action == "invalid-cell":
+        shell = request.getfixturevalue("shell")
+        usage_error = request.getfixturevalue("usage_error")
     started, release, finished = threading.Event(), threading.Event(), threading.Event()
     class Provider(FakeProvider):
         def generate(self, **kwargs):
@@ -684,7 +898,7 @@ def test_cancel_timeout_late_result(tmp_path, shell, action):
         elif action == "invalid-cell":
             register_magics(shell, adapter)
             error = shell.run_cell("%%pyxllm send\nInvalid replacement").error_in_exec
-            assert isinstance(error, UsageError) and "[cell_magic_only_prepares]" in str(error)
+            assert isinstance(error, usage_error) and "[cell_magic_only_prepares]" in str(error)
             assert adapter.pending is None
         elif action != "timeout":
             getattr(adapter, action)()

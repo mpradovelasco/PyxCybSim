@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from . import contracts as c
 from ._ipython_presentation import (
+    exact_audit,
     has_remote_destination,
     preparation_summary,
     result_summary,
@@ -209,11 +210,14 @@ class NativeAssistant:
                     self._pending, self._check = None, None
                     self._authorization = None
 
-    def _preview_for_review(self, prepared: Preparation | None = None) -> c.PreparedAssistance:
+    def _prepared_for_review(self, prepared: Preparation | None = None) -> Preparation:
         with self._lock:
             prepared = self._pending if prepared is None else prepared
             self._require_current(prepared)
-            return prepared.preview
+            return prepared
+
+    def _preview_for_review(self, prepared: Preparation | None = None) -> c.PreparedAssistance:
+        return self._prepared_for_review(prepared).preview
 
     def review(self, prepared: Preparation | None = None, *, exact=False) -> str:
         """Human disclosure; exact=True adds the complete immutable payload."""
@@ -271,13 +275,13 @@ def _magic_question(native: NativeAssistant, arguments: str, cell: str | None) -
     except ValueError:
         raise AssistanceError("invalid_magic_arguments") from None
     args = parser.parse_args(tokens)
-    if cell is not None:
-        if args.question:
-            raise AssistanceError("cell_question_must_be_cell_body")
-        if not cell.strip():
-            raise AssistanceError("empty_magic_cell_body")
+    if cell is not None and args.question:
+        raise AssistanceError("cell_question_must_be_cell_body")
+    question = cell if cell is not None else " ".join(args.question)
+    if not question.strip():
+        raise AssistanceError("empty_magic_cell_body" if cell is not None else "empty_magic_line_question")
     context = () if args.context is None else (SuppliedContext("explicit_context", args.context),)
-    request = native.request(cell if cell is not None else " ".join(args.question),
+    request = native.request(question,
         profile_id=args.profile, persona_id=args.persona, custom_system=args.system or "",
         context_handles=tuple(item.handle for item in context))
     return native._build_question(request, context=context)
@@ -330,12 +334,17 @@ def register_magics(shell, assistant: NativeAssistant | None = None) -> NativeAs
                 remote_unconfirmed = not confirmed and has_remote_destination(prepared.preview)
                 authorization = native.authorize(prepared, explicit_action=True, remote_egress_confirmed=confirmed)
                 outcome = native.execute(prepared, authorization)
+                if (isinstance(outcome, AssistanceOutcome)
+                        and outcome.result.status is c.CompletionStatus.FAILED
+                        and outcome.diagnostics == ("stale_preparation",)
+                        and outcome.source_dispatch == "not_dispatched"
+                        and not outcome.result.provenance.attempted):
+                    raise AssistanceError("stale_preparation")
                 output = result_summary(outcome) if isinstance(outcome, AssistanceOutcome) else _plain(outcome)
             elif command == "preview" and arguments in {"", "--exact"}:
                 if arguments == "--exact":
-                    audit = native.review(exact=True)
-                    output = ("PyxCybSim Assistant — exact audit\n"
-                              "This view includes the complete text prepared for transmission.\n" + audit)
+                    prepared = native._prepared_for_review()
+                    output = exact_audit(prepared, native.review(prepared))
                 else:
                     output = review_summary(native._preview_for_review())
             elif command == "result" and not arguments:

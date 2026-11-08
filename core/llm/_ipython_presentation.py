@@ -1,10 +1,16 @@
 """Plain-text notebook presentation for the native Assistant."""
 
+import json
 from textwrap import indent
 from unicodedata import category
+from urllib.parse import unquote, urlsplit
 
 from . import contracts as c
-from .assistance import AssistanceOutcome
+from . import messages
+from .assistance import AssistanceOutcome, PreparedQuestion
+from .profiles import reject_secrets
+from .rag import PreparedEmbedding
+from .workflows import PreparedWorkflow
 
 
 def _text(value: str, *, multiline: bool = False) -> str:
@@ -35,6 +41,22 @@ def _destination(route: c.RouteIdentity) -> str:
         c.Locality.UNKNOWN: "Locality unknown",
     }[route.runtime.locality]
     return f"{locality} ({_text(route.runtime.runtime)})"
+
+
+def _endpoint(value: str) -> str:
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return "[Malformed URL redacted]"
+    path = parts.path
+    try:
+        reject_secrets(unquote(path))
+    except ValueError:
+        path = ""
+    if "@" not in parts.netloc and "?" not in value and "#" not in value and path == parts.path:
+        return _text(value)
+    safe = parts._replace(netloc=parts.netloc.rsplit("@", 1)[-1], path=path, query="", fragment="").geturl()
+    return f"{_text(safe)} [URL details redacted]"
 
 
 def has_remote_destination(preview: c.PreparedAssistance) -> bool:
@@ -82,7 +104,15 @@ def review_summary(preview: c.PreparedAssistance) -> str:
     for index, route in enumerate(preview.routes):
         label = "Primary endpoint" if index == 0 else "Fallback destination"
         detail = "" if index == 0 else f"{_destination(route)}, model {_text(route.model.requested)}, "
-        lines.append(f"{label}: {detail}{_text(route.runtime.endpoint)}")
+        route_hash = c.contract_hash(route)
+        projections = tuple(p for p in preview.message_projections if p.route_hash == route_hash)
+        if not projections:
+            lines.append(f"{label}: {detail}{_endpoint(route.runtime.endpoint)} (configured endpoint)")
+        for projection_index, projection in enumerate(projections):
+            endpoint_label = label if projection_index == 0 else "Alternate endpoint"
+            scope = ("projected HTTP endpoint" if projection.wire_scope == "http_body"
+                     else "projected endpoint for adapter input")
+            lines.append(f"{endpoint_label}: {detail}{_endpoint(projection.endpoint)} ({scope})")
     lines.extend(_question(preview.request.question, chars=1200, rows=16, more="%pyxllm preview --exact"))
     lines.append(f"Assistant instructions: PyxCybSim guidance and the {_text(preview.request.persona.persona_id)} persona.")
     if preview.request.custom_system:
@@ -120,6 +150,27 @@ def review_summary(preview: c.PreparedAssistance) -> str:
     return "\n".join(lines)
 
 
+def exact_audit(prepared: PreparedQuestion | PreparedWorkflow | PreparedEmbedding, review: str) -> str:
+    preview = prepared.preview
+    question = prepared.shared if isinstance(prepared, PreparedWorkflow) else prepared
+    lines = ["PyxCybSim Assistant — exact audit",
+             "This view includes the complete text prepared for transmission.", review,
+             f"Context manifest SHA-256: {preview.context_hash}",
+             f"Prompt SHA-256 hashes: {json.dumps(preview.prompt_hashes)}",
+             f"Persona source: {_text(preview.request.persona.provenance.source)}"]
+    for index, projection in enumerate(preview.message_projections):
+        lines.extend((f"Projection {index + 1} endpoint: {_endpoint(projection.endpoint)}",
+                      f"  Mode: {projection.mode} | Scope: {projection.wire_scope}",
+                      f"  Byte count: {projection.wire_bytes} | SHA-256: {projection.wire_sha256}"))
+        if (isinstance(question, PreparedQuestion) and question.message_plan is not None
+                and index < len(question.message_rules)):
+            raw = messages.body(question.message_plan, projection, question.message_rules[index])
+            label = "HTTP body" if projection.wire_scope == "http_body" else "adapter input"
+            lines.append(f"  Projected {label} (JSON-escaped): {json.dumps(raw.decode('utf-8'))}")
+    lines.append(f"Exact serialized payload (JSON-escaped): {json.dumps(preview.serialized_messages)}")
+    return "\n".join(lines)
+
+
 def result_summary(outcome: AssistanceOutcome | None) -> str:
     if outcome is None:
         return ("PyxCybSim Assistant — no result is available. Prepare a question, "
@@ -148,6 +199,9 @@ _USER_ERRORS = {
     "empty_magic_cell_body": (
         "This cell is empty. Enter a question below %%pyxllm and run the cell again. "
         "Any previous preparation was discarded."),
+    "empty_magic_line_question": (
+        "Enter a question after %pyxllm prepare and run the command again. "
+        "Any previous preparation was discarded."),
     "invalid_magic_arguments": (
         "The arguments are invalid. For example, use %%pyxllm --profile PROFILE above the question, "
         "or %pyxllm prepare --profile PROFILE Your question. Quote option values that contain spaces."),
@@ -160,6 +214,17 @@ _USER_ERRORS = {
         "and prepare again with a configured profile."),
     "selected_persona_missing": (
         "The selected persona is unavailable. Run %pyxllm selections and prepare again with an available persona."),
+    "generation_route_required": (
+        "This profile cannot generate answers. Run %pyxllm selections and choose a profile with a generation route."),
+    "message_serializer_unqualified": (
+        "The provider integration for this profile is unavailable or unsupported. "
+        "Run %pyxllm selections and choose a profile supported by this installation."),
+    "complete_prompt_exceeds_input_budget": (
+        "The complete request exceeds the input budget. Shorten the question, custom instructions or supplied context."),
+    "supplied_context_budget_or_identity": (
+        "The supplied context could not be included. Shorten or remove the text supplied with --context and try again."),
+    "preparation_state_policy_or_input_invalid": (
+        "The request could not be prepared. Remove any credentials or other sensitive text and check the profile settings."),
     "send_requires_hash_and_optional_remote_confirmation": (
         "Send needs the current preview hash. Run %pyxllm preview and copy its Send command."),
     "use_prepare_preview_send_result_selections_cancel_or_reset": (
@@ -171,6 +236,8 @@ _USER_ERRORS = {
 
 
 def user_error(code: str, command: str, *, remote_unconfirmed: bool) -> str | None:
+    if code == "stale_preparation" and command == "send":
+        return "This preview expired before sending. Prepare the question again and run %pyxllm preview."
     if code == "native_stale_preparation":
         if command == "send":
             return ("This Send command refers to a request that changed or was discarded. "

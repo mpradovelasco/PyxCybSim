@@ -17417,3 +17417,32 @@ phases retain separate scope. L7 distribution and clean-host gates remain
 active.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.50 L6-UX3-2 authorized OpenAI qualification and local closeout (2026-11-09)
+
+**UX3-2 — IMPLEMENTED / QUALIFIED LOCALLY / INDEPENDENTLY REVIEWED.**
+
+The author approved the bounded existing-account campaign and made the
+`smoke-openai` environment reference available to the author-launched
+PowerShell process. The reviewed launcher qualified the exact official
+OpenAI Responses generation route for `gpt-6-luna` at
+`1a1ec50de150484936272e2286113602008364ff` with OpenAI SDK 2.44.0 and
+httpx 0.28.1. Six distinct requests returned HTTP 200. The provider
+reported 1,180 input and 162 output tokens. Standard list-rate estimate
+US$0.000199, within the approved US$0.05 maximum estimated spend.
+
+Native product text, a prompt-JSON fixture and output-limit handling
+have real evidence. Direct SDK JSON object mode, strict schema and
+explicit `none` and `low` have separate route evidence. Provider-enforced
+formats remain unwired in the product. The saved `openai-api` profile
+keeps Default reasoning in the product. The installed Ollama
+`phi4:latest` route retains its local text and direct format results
+and the documented prompt-only workflow failure.
+
+The shared environment, operative profile state and publication baseline
+matched the preservation audit. See the [qualification report](validation/l6_ux3_2_provider_qualification.md)
+for the test receipts, exact tuples, credential operations and limitations.
+UX3-WEB, the deferred Jupyter AI ACP/MCP adapter, agentic work and L7
+retain their separate gates.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

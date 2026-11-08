@@ -1,13 +1,14 @@
 # L6 UX3-2 provider qualification
 
-**UX3-2 — PARTIAL / OPENAI AUTHOR ACTION REQUIRED.**
+**UX3-2 — IMPLEMENTED / QUALIFIED LOCALLY / INDEPENDENTLY REVIEWED.**
 
-2026-11-08, Europe/Madrid
+2026-11-08–09, Europe/Madrid
 
 The local candidate distinguishes provider truncation from malformed responses
 and documents cross-worktree credential operations. The existing OpenAI route
-awaits a credential in the executing process and separate egress and spend
-approval. The Ollama prompt-only structured workflow failed the tested fixtures.
+completed the authorized live Responses matrix. Ollama plain generation and
+direct format controls have real route evidence. Its product prompt-only
+structured workflow failed the tested fixtures.
 
 ## Baseline and provenance
 
@@ -73,7 +74,11 @@ PROJECT policy, key rotation and deletion, diagnostics and deliberate
 connection tests. The cross-worktree fix uses launch configuration and the
 existing USER root.
 
-## Route capability matrix
+## Initial route capability matrix (2026-11-08)
+
+The OpenAI column records the offline gate before author approval. See
+[OpenAI live qualification](#openai-live-qualification-2026-11-09) for the
+subsequent route evidence.
 
 | Capability | Ollama `phi4`, loopback Chat Completions | OpenAI `gpt-6-luna`, official Responses |
 | --- | --- | --- |
@@ -123,31 +128,84 @@ invocation each. Daemon cancellation after disconnect is unverified.
   envelope still fails independently. With multiple endpoint projections,
   incomplete source-bearing results keep the provider-response marker and
   attempt history and omit an ambiguous payload-specific receipt.
-- `phi4-mini` was absent from the server inventory. Its installation and
-  reproduction await separate approval. The historical original trace was
-  unavailable. The measured `phi4` prompt-only failures are reproduced
-  here and remain distinct from direct schema success.
+- `phi4-mini` was absent from the server inventory. The author selected the
+  installed `phi4:latest` route for this closeout. The historical original
+  trace was unavailable. The measured `phi4` prompt-only failures are
+  reproduced here and remain distinct from direct schema success.
 
-## OpenAI author gate
+## OpenAI author gate (2026-11-08)
 
-Make the existing `smoke-openai` account/project credential available to the
-qualifying process through the secure launcher, or deliberately associate
-that same account with a Windows Credential Manager reference through the
-masked Workbench control. Confirm the launcher or symbolic reference only.
 Offline credential preflight exited 1 for the absent environment name.
+The available operating routes were a credential inherited by the
+qualifying process or the masked Workbench control with a symbolic
+Windows Credential Manager reference.
 
-Proposed scope awaiting approval is the existing profile, `gpt-6-luna`,
+The proposed scope was the existing profile, `gpt-6-luna`,
 `POST https://api.openai.com/v1/responses`, at most six calls, at most 256
 output tokens per call and 1,536 total, up to 4,096 estimated input tokens
 per call and US$0.05 maximum estimated cost. Inputs are fixed synthetic PK
 questions and reviewed product instructions for the Native Assistant case.
-Retries, fallback, tools and search are disabled. Product-path and direct SDK
-format/effort cases would have separate evidence on the same API. Authentication,
-permission and timeout failures use offline fixtures. At documented standard
+The scope excluded retries, fallback, tools and search. Product-path and direct
+SDK format/effort cases had separate evidence on the same API. Authentication,
+permission and timeout failures used offline fixtures. At documented standard
 short-context rates, these ceilings give about US$0.00323 before taxes or
 account-specific charges. [OpenAI pricing](https://developers.openai.com/api/docs/pricing)
 
-**OpenAI calls sent 0.** Provider usage and billing receipts are unavailable.
+## OpenAI live qualification (2026-11-09)
+
+The author explicitly approved that scope and supplied the existing
+`OPENAI_API_KEY` reference in a dedicated Windows PowerShell process via
+masked input. The author launched the reviewed one-shot fixture from that
+session. The canonical metadata preflight exited 0 with the environment
+name present, and the successful Responses calls establish authentication
+and generation access for the credential supplied by the author.
+
+The live source was `1a1ec50de150484936272e2286113602008364ff`, the
+documentation successor of the reviewed implementation. The disposable
+Python 3.12.13 interpreter and candidate import origin were checked before
+dispatch. The same `smoke-openai` generation profile used `OpenAIProvider`
+`l1-1`, runtime declaration `openai-api`, OpenAI SDK 2.44.0 and httpx 0.28.1
+at `POST https://api.openai.com/v1/responses`. The receipt recorded
+`gpt-6-luna` for the five completed cases. The native incomplete result
+carries usage and a termination reason, with no returned model field. The
+immutable model revision and service version were unreported.
+
+All cases used fixed synthetic PK questions. The three product cases used
+Native Assistant preparation, Exact Preview and explicit authorization with
+the built-in policy and scientific persona and the product's synthetic-test
+catalog. The normal full question catalog was characterized offline. The three
+direct SDK cases used their own synthetic input and the same approved route.
+The checked wire bodies carried `store=False` and no project context, history,
+tools or search. The environment reference resolved only at authorized use.
+
+| Case | Path | HTTP and terminal evidence | Input | Output | Reasoning |
+| --- | --- | --- | ---: | ---: | ---: |
+| Plain PK text | Native Assistant | 200, completed with text | 343 | 23 | 0 |
+| Prompt-directed JSON | Native Assistant | 200, completed. The parsed object passed local schema validation. | 354 | 33 | 14 |
+| JSON object mode | Direct SDK, `text.format=json_object` and effort `none` | 200, completed. The object passed local schema validation. Provider reported `none`. | 36 | 20 | 0 |
+| Strict JSON schema | Direct SDK, `text.format=json_schema` with `strict=true` and effort `none` | 200, completed. The object satisfied the required numeric `k` and string `unit`, with `h^-1` and no extra fields, despite a prose instruction. Provider reported `none`. | 73 | 22 | 0 |
+| Explicit effort | Direct SDK, `reasoning.effort=low` | 200, completed. Provider reported `low`. | 41 | 32 | 0 |
+| Output limit | Native Assistant, cap 32 | 200, terminal `INCOMPLETE` with reason `max_output_tokens` and no completed answer. | 333 | 32 | 32 |
+| **Total** | | **Six distinct POST attempts** | **1,180** | **162** | **46** |
+
+The live results qualify plain generation, prompt-only JSON for this fixture
+and terminal output-limit handling in the product. The provider format
+mechanisms and explicit `none`/`low` are qualified for the tested direct SDK
+cases. Product JSON and schema enforcement remain unwired. The saved
+`openai-api` declaration still uses Default in the product, and the direct
+SDK effort receipt establishes provider acceptance only. The native parser,
+scientific validation and the observed reasoning-token counts answer separate
+questions. Negative provider, refusal, incompatible sampling, timeout and
+cancellation behavior retain their offline evidence.
+
+The guard recorded one transport attempt for each of the six cases and one
+HTTP 200 per attempt. No retry or fallback was observed. The largest
+conservative input estimate was 2,143. The summed estimate was 8,194 and the
+reserved output ceiling was 1,312, within the approved limits. Reported usage
+at standard short-context list rates gives **US$0.000199**. This is a price
+estimate from measured usage, with no billing receipt or service tier
+recorded. [OpenAI model and pricing](https://developers.openai.com/api/docs/models/gpt-6-luna)
+
 The [author smoke instructions](../../gui/pyxcybsim_workbench/resources/help/provider-credentials-worktrees.md#author-smoke-checks)
 separate native Ollama, native OpenAI and Workbench connection checks.
 
@@ -174,6 +232,13 @@ logs retain full expanded arguments, durations, exit and watchdog status.
 | Workbench / Help | `$P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_profile_editor.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_budgeting.py tests/gui/test_workbench_info_service.py --timeout 200 --capture --tb no -- -p no:cacheprovider -k "not test_reasoning_help_explains_the_exact_runtime_qualification and not test_help_scope_excludes_theory_and_local_book_paths"`. Exit 0, **138 passed, 2 deselected**. | `pytest_sandbox_tests_gui_test_workbench_llm_profile_editor.py_tests_gui_test_workbench_llm_execution.py_tests__220418.log`. |
 | Saved native notebook cells through ipykernel | `$P -I -B tools/agent/run_tests.py --scope notebook --paths tests/test_llm_ipython_kernel.py --timeout 110 -- -p no:cacheprovider`. Exit 0, **1 passed** with fake provider and actual kernel, saved notebook unchanged. | `pytest_notebook_tests_test_llm_ipython_kernel.py_215743.log`. |
 | Static and Git | `M(ux3_2_lifecycle, 45) $P -I -B tools/agent/check_notes_lifecycle.py` and `M(ux3_2_git_integrity, 90) git fsck --no-dangling`, both exit 0. `git diff --check` exit 0. | `ux3_2_lifecycle_220856.log` and `ux3_2_git_integrity_220940.log`. |
+
+The following receipts use `notes/agent-runs/2026-11-09/` in the candidate.
+
+| Check | Command and result | Log |
+| --- | --- | --- |
+| OpenAI launcher offline | `M(ux3_2_openai_launcher_offline_final, 50) $P -I -B notes/agent-runs/2026-11-09/ux3_2_openai_qualify.py --offline`. Exit 0. Six SDK/adapter requests exercised by mock transport. The initial launcher used an unavailable isolated import for the developer tool, exited 2 and was corrected to invoke the canonical preflight script. | `ux3_2_openai_launcher_offline_final_001926.log` and initial `ux3_2_openai_launcher_offline_001808.log`. |
+| OpenAI live | `$P -I -B tools/agent/run_monitored.py --label ux3_2_openai_live --review-after 60 --hard-timeout 285 -- $P -I -B notes/agent-runs/2026-11-09/ux3_2_openai_qualify.py --live`. Exit 0, 12.281 s. Metadata preflight exit 0, six unique POST attempts, six HTTP 200 responses. The author executed the same launcher file verified offline and pinned its file SHA-256 at launch. | `ux3_2_openai_live_002124.log` and `ux3_2_openai_live_receipt.jsonl`. |
 
 The native Windows credential round trip was intentionally deselected to
 keep credential tests mock-only. The notebook marker ran in its own scope.
@@ -208,7 +273,10 @@ own validation.
 Independent static review passed after one corrective cycle. The cycle
 addressed an ambiguous incomplete fallback receipt, F1 Help navigation and
 the ordinary Preview step needed to display the current Send command after
-Exact Preview.
+Exact Preview. A separate preflight review passed for the live launcher,
+including credential boundaries, exact wire and budget checks and its
+exclusive durable receipt. Live qualification and closeout used the
+existing implementation.
 
 Inspected `AGENTS.md`, Copilot and operational instructions, UX3-P0,
 UX3-1 and UX3-1R reports, UX2-S1 historical route evidence, roadmap,

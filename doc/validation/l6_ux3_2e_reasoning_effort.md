@@ -248,3 +248,44 @@ outside the passing scopes above. The Windows Credential Manager round-trip
 is deselected to keep credential validation mock-only. The campaign used
 static candidate validators and fake-first runtime-detection tests for
 scientific paths. No Modelica, FMU, R or PKNCA runtime was invoked.
+
+## Joint author acceptance and publication authorization
+
+**UX3-2E — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+**UX3-2E — AUTHOR SMOKE PASS.**
+
+The author confirmed the final joint smoke on
+`c4fda0701bfed76d8a6753317c76a5ba09807023`. The two-cycle independent
+technical review passed `5ff64c6b88303dfbbe36e4c9a36bfb4322fa5cd6`.
+Closure review at `0756a434beb6423b21035ba2957d66aa77f7e619` covered the
+test-only Reasoning Help fixture adjustment and documentation closeout.
+R1 independent review and regression evidence confirm preservation of the
+Reasoning path. [Structured output and R1 acceptance](l6_ux3_2s_structured_outputs.md#joint-author-acceptance-and-publication-authorization)
+
+Acceptance covers the saved `openai-api` identity on the narrowly qualified
+official Responses route and preservation of the stored profile. Workbench
+derives available efforts from the effective model, adapter, route and every
+configured fallback. Default omits explicit effort. Explicit `none` is
+distinct and remains subject to the route's sampling rules. Incompatible
+effort and sampling combinations are blocked during preparation. Changes to
+request identity expire Preview and consent, and the control and its Help
+reflect the effective capability evidence.
+
+Provider documentation, SDK serialization, historical live acceptance and
+observed behavior retain separate scopes. All six explicit efforts were
+verified by offline serialization. Only `none` and `low` have real OpenAI
+acceptance within the historical receipt scope. The zero reported reasoning
+tokens for `low` leave the effect of that setting undetermined.
+
+The original qualification retained 1,789 Core, 193 Workbench, and 296
+Context/History passes, one real ipykernel test with a deterministic fake
+provider, and the separate pinned loopback Ollama probes. Counts are scoped
+to their receipts and can overlap with R1. UX3-2S/2E made no cloud generation
+requests. The optional MiniRacer environment limitation, deselected real
+Windows credential round trip, and reproduced GUI, Help and Ruff baseline
+findings remain classified above.
+
+The author authorizes the joint documentation-only successor for one atomic,
+non-forced publication to `main` and `codex/l6-ux3-2s-2e-accepted`.
+[Joint decision and remaining gates](../pyxcybsim_llm_v1_roadmap.md#3756-joint-ux3-2s-ux3-2e-and-ux3-2s-r1-author-acceptance-2026-11-09)

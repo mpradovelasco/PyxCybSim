@@ -17636,3 +17636,56 @@ smoke. [Validation, known baseline issue and smoke checklist](validation/l6_ux3_
 **C3-POLICY-01 — AUTHOR-APPROVED DESIGN POLICY / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.56 Joint UX3-2S, UX3-2E and UX3-2S-R1 author acceptance (2026-11-09)
+
+**UX3-2S — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+**UX3-2E — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+**UX3-2S-R1 — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+**UX3-2S + UX3-2E + UX3-2S-R1 — AUTHOR SMOKE PASS / PUBLICATION AUTHORIZED.**
+
+The author reported a successful final manual smoke on
+`c4fda0701bfed76d8a6753317c76a5ba09807023`. UX3-2S and UX3-2E passed
+independent technical review at `5ff64c6b88303dfbbe36e4c9a36bfb4322fa5cd6`
+after two corrective cycles, with closure reviewed at
+`0756a434beb6423b21035ba2957d66aa77f7e619`. R1 passed independent review at
+`499f04bf43dbd75ab5105d945d467d10c93d9795` after one corrective cycle.
+The author-approved R1 successor changes only the roadmap and structured-output
+validation report relative to the reviewed R1 source.
+
+UX3-2S accepts route-qualified native JSON object and JSON Schema, explicit
+prompt-only JSON, ordinary Question text, exact format binding through Preview,
+authorization and dispatch, and independent workflow and static validation.
+UX3-2E accepts the saved `openai-api` compatibility rule, effort choices that
+account for the route and fallbacks, Default omission, explicit `none`,
+sampling checks, and Preview and consent freshness. R1 accepts the explicit
+source picker and local recovery for Explain, the separate Create destination,
+format and schema disclosure, and shared wheel protection for Assistant forms.
+[Structured output and R1 evidence](validation/l6_ux3_2s_structured_outputs.md#joint-author-acceptance-and-publication-authorization)
+· [Reasoning evidence and limits](validation/l6_ux3_2e_reasoning_effort.md#joint-author-acceptance-and-publication-authorization)
+
+The author authorizes this documentation-only successor for one atomic,
+non-forced fast-forward to `main` and creation of
+`codex/l6-ux3-2s-2e-accepted` from the same exact commit. The published
+baseline for this operation is `7270ef3559d98f4625e4785232cb5db443ce40bb`.
+The existing `codex/l6-ux3-2-accepted` archive retains that baseline.
+
+The author confirms [C3-POLICY-01](#3753-c3-policy-01--nonblocking-incremental-scientific-result-provenance),
+registered at `71508ed8f2651d154f1880a9ba28b06adb5b9f30`, as the normative
+design for incremental scientific result provenance. Justified analysis can
+proceed with incomplete provenance, with uncertainty and evidence classes
+explicit. C3 implementation requires separate authorization after UX3-FINAL.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+The next phase is [UX3-WEB — Permission-controlled Internet research](#ux3-web--permission-controlled-internet-research).
+The handoff carries forward the registered design and its separate implementation
+gate. The planned sequence continues through UX3-GUI Professional Finish,
+UX3-FINAL, C3-P0 and separately authorized scientific work, relevant L7
+qualification, then the post-L7 agentic program. Jupyter AI remains optional.
+Its ACP/MCP adapter is a future agentic candidate.

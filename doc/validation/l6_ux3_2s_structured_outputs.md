@@ -252,3 +252,52 @@ leaves the revised manual smoke to the author.
    keyboard and restore the original level.
 6. Check that the previously accepted Reasoning options and Default behavior
    are available on the same qualified profile. End the smoke at Preview.
+
+## Joint author acceptance and publication authorization
+
+**UX3-2S — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+**UX3-2S-R1 — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+The author reported the final joint UX3-2S, UX3-2E and UX3-2S-R1 manual smoke
+as PASS on `c4fda0701bfed76d8a6753317c76a5ba09807023`. The original
+technical review passed `5ff64c6b88303dfbbe36e4c9a36bfb4322fa5cd6` after two
+corrective cycles. R1 passed independent review after one corrective cycle at
+`499f04bf43dbd75ab5105d945d467d10c93d9795`. The latter tree and the approved
+smoke candidate differ only in this report and the roadmap.
+
+The accepted contract covers provider-native JSON object and versioned JSON
+Schema, explicit lower-assurance prompt-only JSON and ordinary Question text.
+Every configured route must qualify for the requested native format.
+Review/Audit retains the full format identity bound to Preview, authorization
+and dispatch. Native requests are never silently downgraded. Invalid,
+incomplete and contradictory responses retain their distinct diagnostics.
+Workflow parsing and static validation remain active. Scientific correctness
+requires its own evidence.
+
+R1 acceptance covers the explicit existing-source selector, visible target,
+and actionable local feedback for a missing Explain target. Auxiliary context
+stays separate. Create retains its new-destination semantics. Source authority
+and ownership are preserved, and selection neither executes source nor sends
+a request. Settings and the prepared summary disclose the format and applicable
+schema, and a format change expires the prior Preview and authorization.
+The shared `safe_wheel.py` control guards preserve form scrolling and deliberate
+keyboard and popup selection. Compaction level and remote compaction consent
+are protected from unintended changes, including permission and grant changes.
+
+Pinned Ollama 0.40.7 and the recorded `phi4` digest retain their real
+loopback qualification for the two native formats. Explicit prompt-only JSON
+remains available on compatible unqualified routes. The official OpenAI
+Responses route retains its exact model, endpoint, adapter, runtime identity
+and SDK scope. Full workflow-schema evidence on that route is offline. The
+historical direct probes retain their separate, narrower scope. The R1
+regression scopes above passed 260, 16, 119 and 97 cases respectively.
+Scopes can overlap. The oversized-attachment assertion reproduced on the
+earlier candidate, the offscreen docking skip, the test-only Qt warning and
+the separate Profile Manager scope remain recorded. No new provider requests
+were made for R1 or acceptance.
+
+The author authorizes one atomic, non-forced publication of the documentation
+successor to `main` and `codex/l6-ux3-2s-2e-accepted`. The joint roadmap
+record also confirms the registered C3 design policy and the separate UX3-WEB
+gate. [Joint decision](../pyxcybsim_llm_v1_roadmap.md#3756-joint-ux3-2s-ux3-2e-and-ux3-2s-r1-author-acceptance-2026-11-09)

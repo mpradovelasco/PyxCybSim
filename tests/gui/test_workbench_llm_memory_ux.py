@@ -64,6 +64,7 @@ def test_context_recovery_model_family_is_in_conversation(case, qt):
     path = adapter.project / 'selected.modelspec'
     path.write_bytes(b'model scientific_context\r\n')
     ui.intent.setCurrentIndex(ui.intent.findData('explain'))
+    ui.workflow_format.setCurrentText("Prompt-only JSON")
     ui.target.setText(str(path))
     ui.question.setPlainText('Explain my model source.')
     send_to_consent(qt, ui)
@@ -125,6 +126,7 @@ def test_context_recovery_model_task_switch_remove_and_exact_wire(case, qt, fami
     path.write_bytes(raw)
     ui.question.setPlainText('Discuss the selected source.')
     ui.intent.setCurrentIndex(ui.intent.findData('explain'))
+    ui.workflow_format.setCurrentText("Prompt-only JSON")
     ui.target.setText(str(path))
     ui.family.setCurrentText(family)
     for intent in ('explain', 'question', 'explain'):
@@ -799,6 +801,7 @@ def test_r1_native_consent_counts_selected_workflow_and_attachments(case, qt, mo
     if workflow:
         ui.mode.setCurrentText('advanced')
         ui.intent.setCurrentIndex(ui.intent.findData('explain'))
+        ui.workflow_format.setCurrentText("Prompt-only JSON")
         ui.target.setText(str(source))
     ui.question.setPlainText('Explain the explicitly selected source.')
     send_to_consent(qt, ui)

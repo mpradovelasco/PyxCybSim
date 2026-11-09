@@ -214,20 +214,25 @@ class LocalHTTPProvider:
                 if flavor == "responses":
                     text, condition = self._responses_text(data)
                 else:
+                    if format_options and data.get("error") is not None:
+                        raise ValueError("invalid Chat success envelope")
                     choices = data.get("choices")
                     if not isinstance(choices, list) or not choices:
                         raise ValueError("missing generation choices")
                     choice = choices[0]
                     finish_reason = choice.get("finish_reason")
                     message = choice.get("message", {})
-                    if format_options and (finish_reason == "content_filter" or message.get("refusal")):
+                    if format_options and not isinstance(choice.get("message"), dict):
+                        raise ValueError("invalid generation message")
+                    if (format_options and finish_reason != "length"
+                            and (finish_reason == "content_filter" or message.get("refusal"))):
                         error = ProviderDiagnostic("provider_refusal")
                         error.endpoint_attempts = tuple(attempts)
                         raise error
                     if finish_reason not in (None, "stop", "length") or (format_options and finish_reason is None):
                         raise ValueError("unexpected generation finish reason")
                     text = message.get("content") if flavor == "chat" else choice.get("text")
-                if not isinstance(text, str):
+                if not isinstance(text, str) and not (format_options and finish_reason == "length" and text is None):
                     raise ValueError("malformed generation text")
             except (ValueError, TypeError, KeyError, AttributeError) as exc:
                 error = ProviderDiagnostic("provider_invalid_response")

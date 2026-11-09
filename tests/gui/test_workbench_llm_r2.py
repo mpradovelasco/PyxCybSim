@@ -75,6 +75,7 @@ def test_readonly_task_preserves_crlf_without_ownership_or_settings(qt, tmp_path
     ui = panel.execution
     try:
         ui.intent.setCurrentText('Explain')
+        ui.workflow_format.setCurrentText("Prompt-only JSON")
         monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *a, **k: (str(path), ''))
         ui.choose_artifact()
         ui.question.setPlainText('Explain this inert source')

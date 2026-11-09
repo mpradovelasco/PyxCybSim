@@ -27,7 +27,7 @@ def structured_report(candidate=None):
         unsupported_claims=[], citations=["workflow_source"])
 
 
-def structured_workbench(tmp_path, adapter, *, raw=None, condition="complete"):
+def structured_workbench(tmp_path, adapter, *, raw=None, condition="complete", edit_envelope=None):
     calls, made = [], []
     remote = adapter == "openai"
     text = json.dumps(structured_report()) if raw is None else raw
@@ -38,10 +38,10 @@ def structured_workbench(tmp_path, adapter, *, raw=None, condition="complete"):
         provider = c.ProviderIdentity("openai", "l1-1", "responses")
         model = c.ModelIdentity("gpt-6-luna")
     else:
-        runtime = c.RuntimeIdentity("ollama", None, "http://127.0.0.1:11434", c.Locality.LOCAL,
+        runtime = c.RuntimeIdentity("ollama", "0.40.7", "http://127.0.0.1:11434", c.Locality.LOCAL,
             "offline fixture", no_cloud_forwarding=True)
         provider = c.ProviderIdentity("local", "ollama-smoke-1", "chat/completions")
-        model = c.ModelIdentity("phi4")
+        model = c.ModelIdentity("phi4", revision=messages.OLLAMA_PHI4_DIGEST)
 
     def handler(request):
         calls.append((str(request.url), request.content))
@@ -54,16 +54,20 @@ def structured_workbench(tmp_path, adapter, *, raw=None, condition="complete"):
         if remote:
             part = ({"type": "refusal", "refusal": "synthetic private diagnostic"} if refusal else
                     {"type": "output_text", "text": text, "annotations": []})
-            return httpx.Response(200, json=dict(id="offline", object="response", created_at=0,
+            envelope = dict(id="offline", object="response", created_at=0,
                 status="incomplete" if incomplete else "completed", model=model.requested,
                 output=[dict(id="message", type="message", role="assistant", content=[part],
                     status="incomplete" if incomplete else "completed")],
                 incomplete_details={"reason": "max_output_tokens"} if incomplete else None,
-                usage={"input_tokens": 13, "output_tokens": 21, "total_tokens": 34}))
-        return httpx.Response(200, json=dict(model=model.requested,
-            choices=[{"finish_reason": "length" if incomplete else "content_filter" if refusal else "stop",
-                      "message": {"content": text}}],
-            usage={"prompt_tokens": 13, "completion_tokens": 21}))
+                usage={"input_tokens": 13, "output_tokens": 21, "total_tokens": 34})
+        else:
+            envelope = dict(model=model.requested,
+                choices=[{"finish_reason": "length" if incomplete else "content_filter" if refusal else "stop",
+                          "message": {"content": text}}],
+                usage={"prompt_tokens": 13, "completion_tokens": 21})
+        if edit_envelope is not None:
+            edit_envelope(envelope)
+        return httpx.Response(200, json=envelope)
 
     def factory(route):
         made.append(route)
@@ -155,6 +159,64 @@ def test_native_format_provider_failures_are_terminal(tmp_path, adapter, conditi
     assert "synthetic private diagnostic" not in repr(outcome)
     if status is c.CompletionStatus.INCOMPLETE:
         assert outcome.assistance.incomplete.reason == "max_output_tokens"
+        assert not outcome.assistance.incomplete.visible_text
+
+
+@pytest.mark.parametrize("status", ["failed", "cancelled", "queued", "in_progress", "unknown", "missing"])
+def test_openai_native_format_rejects_unusable_status(tmp_path, status):
+    def edit_envelope(envelope):
+        if status == "missing":
+            del envelope["status"]
+        else:
+            envelope["status"] = status
+
+    workbench, inputs, calls, _ = structured_workbench(tmp_path, "openai", edit_envelope=edit_envelope)
+    outcome = execute(workbench, workbench.prepare(inputs), remote=True)
+    assert outcome.result.status is c.CompletionStatus.FAILED
+    assert outcome.diagnostics == ("provider_invalid_response",) and len(calls) == 1
+    assert outcome.assistance.incomplete is None and not outcome.result.answer
+
+
+@pytest.mark.parametrize("adapter", ["local", "openai"])
+def test_native_format_rejects_error_envelope_with_success_output(tmp_path, adapter):
+    def edit_envelope(envelope):
+        envelope["error"] = {"code": "server_error", "message": "synthetic private diagnostic"}
+
+    workbench, inputs, calls, _ = structured_workbench(tmp_path, adapter, edit_envelope=edit_envelope)
+    outcome = execute(workbench, workbench.prepare(inputs), remote=adapter == "openai")
+    assert outcome.result.status is c.CompletionStatus.FAILED
+    assert outcome.diagnostics == ("provider_invalid_response",) and len(calls) == 1
+    assert outcome.assistance.incomplete is None and not outcome.result.answer
+    assert "synthetic private diagnostic" not in repr(outcome)
+
+
+@pytest.mark.parametrize("message_status", ["incomplete", "in_progress"])
+def test_openai_native_completed_response_rejects_unfinished_message(tmp_path, message_status):
+    def edit_envelope(envelope):
+        envelope["output"][0]["status"] = message_status
+
+    workbench, inputs, calls, _ = structured_workbench(tmp_path, "openai", edit_envelope=edit_envelope)
+    outcome = execute(workbench, workbench.prepare(inputs), remote=True)
+    assert outcome.result.status is c.CompletionStatus.FAILED
+    assert outcome.diagnostics == ("provider_invalid_response",) and len(calls) == 1
+    assert outcome.assistance.incomplete is None and not outcome.result.answer
+
+
+@pytest.mark.parametrize("refusal", [None, "synthetic private diagnostic"])
+def test_local_native_length_with_null_content_preserves_incomplete(tmp_path, refusal):
+    def edit_envelope(envelope):
+        envelope["choices"][0]["message"] = {"content": None, "refusal": refusal}
+
+    workbench, inputs, calls, _ = structured_workbench(tmp_path, "local",
+        condition="incomplete", edit_envelope=edit_envelope)
+    outcome = execute(workbench, workbench.prepare(inputs))
+    assert outcome.result.status is c.CompletionStatus.INCOMPLETE
+    assert not outcome.result.answer and outcome.result.candidate is None and len(calls) == 1
+    assert outcome.assistance.endpoint_attempts == ("chat",)
+    incomplete = outcome.assistance.incomplete
+    assert incomplete.reason == "max_output_tokens" and not incomplete.visible_text
+    assert incomplete.usage.input_tokens == 13 and incomplete.usage.output_tokens == 21
+    assert "synthetic private diagnostic" not in repr(outcome)
 
 
 @pytest.mark.parametrize("raw", [
@@ -170,6 +232,31 @@ def test_native_schema_is_independently_validated(tmp_path, raw):
     result = execute(workbench, workbench.prepare(inputs))
     assert result.result.status is c.CompletionStatus.FAILED and result.result.candidate is None
     assert result.diagnostics == ("malformed_workflow_response",) and len(calls) == 1
+
+
+@pytest.mark.parametrize("field", ["answer", "candidate", *workflows.REPORT_ARRAY_FIELDS])
+def test_native_schema_rejects_non_utf8_decoded_report_strings(tmp_path, field):
+    report = structured_report()
+    report[field] = ["\ud800"] if field in workflows.REPORT_ARRAY_FIELDS else "\ud800"
+    workbench, inputs, calls, _ = structured_workbench(tmp_path, "local", raw=json.dumps(report))
+    if field == "candidate":
+        inputs = replace(inputs, intent=c.Intent.REFINE, mode=c.Mode.ADVANCED, user_owned=True)
+    outcome = execute(workbench, workbench.prepare(inputs))
+    assert outcome.result.status is c.CompletionStatus.FAILED and outcome.result.candidate is None
+    assert outcome.diagnostics == ("malformed_workflow_response",) and len(calls) == 1
+    assert "\\ud800" in outcome.result.answer
+
+
+def test_native_schema_preserves_valid_utf8_in_candidate(tmp_path):
+    candidate = "measurement = 'µg/mL 🧪'\n"
+    workbench, inputs, calls, _ = structured_workbench(
+        tmp_path, "local", raw=json.dumps(structured_report(candidate)))
+    inputs = replace(inputs, intent=c.Intent.REFINE, mode=c.Mode.ADVANCED, user_owned=True)
+    outcome = execute(workbench, workbench.prepare(inputs))
+    assert outcome.result.status is c.CompletionStatus.COMPLETED and len(calls) == 1
+    assert outcome.result.candidate.text == candidate
+    assert outcome.candidate_hash == hashlib.sha256(candidate.encode("utf-8")).hexdigest()
+    assert outcome.validation[0].status is c.ValidationStatus.PASS
 
 
 def test_ipython_schema_mode_changes_invalidate_authorization_and_source(tmp_path, monkeypatch):
@@ -215,6 +302,8 @@ def test_ipython_schema_mode_changes_invalidate_authorization_and_source(tmp_pat
 @pytest.mark.parametrize("mismatch,diagnostic", [
     ("model", "structured_output_route_unqualified"),
     ("revision", "structured_output_route_unqualified"),
+    ("missing_runtime_version", "structured_output_route_unqualified"),
+    ("missing_model_revision", "structured_output_route_unqualified"),
     ("endpoint_fallback", "structured_output_route_unqualified"),
     ("transport", "structured_output_transport_unverified"),
     ("stop_sequences", "structured_output_stop_sequences_incompatible"),
@@ -231,6 +320,10 @@ def test_unqualified_native_format_stops_before_provider_construction(tmp_path, 
         inputs = replace(inputs, model_id="other-model")
     elif mismatch == "revision":
         service.state.put(replace(profile, generation=replace(route, model=replace(route.model, revision="other"))))
+    elif mismatch == "missing_runtime_version":
+        service.state.put(replace(profile, generation=replace(route, runtime=replace(route.runtime, version=None))))
+    elif mismatch == "missing_model_revision":
+        service.state.put(replace(profile, generation=replace(route, model=replace(route.model, revision=None))))
     elif mismatch == "endpoint_fallback":
         service.config = replace(service.config, local_endpoint_fallbacks=("responses",))
     elif mismatch == "transport":
@@ -253,6 +346,22 @@ def test_unqualified_native_format_stops_before_provider_construction(tmp_path, 
     with pytest.raises(AssistanceError, match=diagnostic):
         workbench.prepare(inputs)
     assert not calls and not made
+
+
+@pytest.mark.parametrize("intent,mode", [(c.Intent.QUESTION, c.OutputMode.TEXT),
+                                         (c.Intent.EXPLAIN, c.OutputMode.PROMPT_ONLY_JSON)])
+def test_unpinned_ollama_route_accepts_explicit_compatible_formats(tmp_path, intent, mode):
+    workbench, inputs, calls, _ = structured_workbench(tmp_path, "local")
+    service = workbench.service
+    profile, _ = service.state.selected_profile()
+    route = profile.generation
+    service.state.put(replace(profile, generation=replace(route,
+        runtime=replace(route.runtime, version=None), model=replace(route.model, revision=None))))
+    prepared = workbench.prepare(replace(inputs, intent=intent,
+        output_mode=None if intent is c.Intent.QUESTION else mode))
+    assert prepared.preview.output_format.mode is mode and not calls
+    assert execute(workbench, prepared).result.status is c.CompletionStatus.COMPLETED
+    assert len(calls) == 1 and "response_format" not in json.loads(calls[0][1])
 
 
 def test_question_and_cancellation_do_not_dispatch_a_structured_format(tmp_path):

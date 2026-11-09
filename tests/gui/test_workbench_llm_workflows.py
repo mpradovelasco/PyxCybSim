@@ -32,16 +32,24 @@ def test_workbench_format_selector_reprepares_native_workflow(qt, tmp_path):
 
     adapter, inputs, calls, _ = structured_workbench(tmp_path, "local")
     panel = widget(adapter)
+    panel.show()
     ui = panel.execution
     try:
-        assert ui.format_controls.isHidden()
+        label = ui.settings_form.labelForField(ui.workflow_format)
+        assert label.text() == "Response format"
+        assert not ui.settings_form.isRowVisible(ui.workflow_format)
+        assert not ui.workflow_controls.isAncestorOf(ui.workflow_format)
         ui.intent.setCurrentText("Explain")
         ui.target.setText(str(inputs.target_path))
         ui.question.setPlainText(inputs.question)
-        assert not ui.format_controls.isHidden()
+        assert ui.settings_form.isRowVisible(ui.workflow_format)
         strict = preview(qt, ui)
         assert strict.preview.output_format.mode is c.OutputMode.JSON_SCHEMA and not calls
         assert "response_format" in ui.preview.toPlainText()
+        assert "Response format in Settings" in ui.review_summary.text()
+        ui.navigate(1)
+        qt.processEvents()
+        assert ui.tabs.currentWidget() is ui.settings_scroll and label.isVisible() and ui.workflow_format.isVisible()
         ui.workflow_format.setCurrentText("Provider JSON object")
         assert ui.prepared is None and not ui.send_button.isEnabled() and not calls
         prepared = preview(qt, ui)
@@ -50,6 +58,8 @@ def test_workbench_format_selector_reprepares_native_workflow(qt, tmp_path):
         assert len(calls) == 1
         assert json.loads(calls[0][1])["response_format"] == {"type": "json_object"}
         assert "Synthetic café report" in ui.result.toPlainText()
+        ui.intent.setCurrentText("Question")
+        assert not ui.settings_form.isRowVisible(ui.workflow_format)
     finally:
         panel.close()
 

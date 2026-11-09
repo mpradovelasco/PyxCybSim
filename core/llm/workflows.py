@@ -220,20 +220,28 @@ def interpret_workflow(prepared: PreparedWorkflow, outcome: AssistanceOutcome) -
             raise ValueError("report_fields")
         if not isinstance(data["answer"], str):
             raise ValueError("answer_type")
+        # JSON escapes can decode to isolated surrogates.
+        data["answer"].encode("utf-8")
         for name in REPORT_ARRAY_FIELDS:
-            if (not isinstance(data[name], list) or len(data[name]) > MAX_REPORT_ITEMS
-                    or any(not isinstance(x, str) or len(x) > MAX_REPORT_ITEM_CHARS for x in data[name])):
+            items = data[name]
+            if not isinstance(items, list) or len(items) > MAX_REPORT_ITEMS:
                 raise ValueError("report_array")
+            for item in items:
+                if not isinstance(item, str) or len(item) > MAX_REPORT_ITEM_CHARS:
+                    raise ValueError("report_array")
+                item.encode("utf-8")
         creating = p.request.intent in CANDIDATE_INTENTS
         if creating:
             if not isinstance(data["candidate"], str) or not data["candidate"].strip():
                 raise ValueError("candidate_required")
+            data["candidate"].encode("utf-8")
         elif data["candidate"] is not None:
             raise ValueError("report_cannot_propose_candidate")
     except (ValueError, TypeError, RecursionError):
         # Preserve bounded raw text for inspection; it never becomes a candidate.
+        raw = outcome.result.answer[:MAX_RESPONSE_CHARS].encode("utf-8", errors="backslashreplace").decode("utf-8")
         failed = replace(outcome, result=replace(outcome.result, status=c.CompletionStatus.FAILED,
-                         answer=outcome.result.answer[:MAX_RESPONSE_CHARS]))
+                         answer=raw[:MAX_RESPONSE_CHARS]))
         return _envelope(prepared, failed, diagnostics=("malformed_workflow_response",))
     known = {item.handle: item for item in p.context.items}
     citations = tuple(known[handle] for handle in dict.fromkeys(data["citations"]) if handle in known)

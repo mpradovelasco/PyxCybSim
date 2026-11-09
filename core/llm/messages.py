@@ -330,11 +330,11 @@ def structured_format_evidence(support, output_format):
     if (adapter.adapter == "local" and adapter.version == "ollama-smoke-1"
             and adapter.api_flavor == "chat/completions" and support.api_flavor == "chat"
             and support.endpoint == "http://127.0.0.1:11434/v1/chat/completions"
-            and runtime.runtime == "ollama" and runtime.version in {None, "0.40.7"}
+            and runtime.runtime == "ollama" and runtime.version == "0.40.7"
             and runtime.locality is c.Locality.LOCAL and runtime.no_cloud_forwarding
             and route.credential is None and support.sdk_version == "0.28.1"
             and model.requested in {"phi4", "phi4:latest"} and model.resolved in {None, "phi4", "phi4:latest"}
-            and model.revision in {None, OLLAMA_PHI4_DIGEST}):
+            and model.revision == OLLAMA_PHI4_DIGEST):
         return "ux3-2s-ollama0407-chat-phi4-httpx0281-v1"
     raise MessagePlanError("structured_output_route_unqualified")
 

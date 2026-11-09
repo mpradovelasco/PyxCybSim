@@ -97,23 +97,37 @@ class OpenAIProvider:
                 raise ValueError("native_message_binding_mismatch")
             kwargs.update(provider_format_options(self.name, output_format))
             response = self._native_create(kwargs, timeout_s, message_transport)
+        status = getattr(response, "status", None if structured else "completed")
+        if structured and (status not in ("completed", "incomplete")
+                           or getattr(response, "error", None) is not None):
+            raise ProviderDiagnostic("provider_invalid_response")
         usage = usage_metadata(getattr(response, "usage", None))
         details = getattr(getattr(response, "usage", None), "output_tokens_details", None)
         reasoning = getattr(details, "reasoning_tokens", None)
         if (type(reasoning) is int and reasoning >= 0 and type(usage["output_tokens"]) is int
                 and reasoning <= usage["output_tokens"]):
             usage["reasoning_tokens"] = reasoning
-        if getattr(response, "status", "completed") != "completed":
+        if status != "completed":
             reason = getattr(getattr(response, "incomplete_details", None), "reason", None)
+            if structured and not isinstance(reason, str):
+                reason = None
             raise IncompleteGeneration(reason=reason,
                 usage=c.Usage(input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"],
                               reasoning_tokens=usage.get("reasoning_tokens")),
-                visible_text=getattr(response, "output_text", ""))
-        if structured and any(getattr(part, "type", None) == "refusal"
-                for item in (getattr(response, "output", None) or ())
-                for part in (getattr(item, "content", None) or ())):
-            raise ProviderDiagnostic("provider_refusal")
-        text = response.output_text
+                visible_text="" if structured else getattr(response, "output_text", ""))
+        if structured:
+            try:
+                output = response.output
+                if not isinstance(output, list) or any(
+                        item.type == "message" and item.status != "completed" for item in output):
+                    raise ProviderDiagnostic("provider_invalid_response")
+                if any(part.type == "refusal" for item in output if item.type == "message" for part in item.content):
+                    raise ProviderDiagnostic("provider_refusal")
+                text = response.output_text
+            except (AttributeError, TypeError):
+                raise ProviderDiagnostic("provider_invalid_response") from None
+        else:
+            text = response.output_text
         if not isinstance(text, str):
             raise ValueError("provider returned malformed generation")
         return LLMResponse(text, getattr(response, "model", None) or model, usage)

@@ -1229,6 +1229,19 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.effort_reason.setToolTip("Inspect capability evidence and restrictions for the current model, adapter and routes. Unknown support is not verified support; inspection sends nothing.")
             choose.clicked.connect(self.choose_artifact)
             form.addRow(choose)
+            formats = (
+                ("Provider JSON Schema", c.OutputMode.JSON_SCHEMA),
+                ("Provider JSON object", c.OutputMode.JSON_OBJECT),
+                ("Prompt-only JSON", c.OutputMode.PROMPT_ONLY_JSON),
+            )
+            self.workflow_format = combo("workflow_format", [label for label, _ in formats])
+            self.workflow_format.setAccessibleName("Workflow response format")
+            for index, (_, output_mode) in enumerate(formats):
+                self.workflow_format.setItemData(index, output_mode.value)
+            self.workflow_format.setToolTip("Native formats require a qualified provider, model and endpoint. "
+                "Prompt-only JSON requests a report without provider enforcement and has lower assurance. "
+                "Every response still undergoes workflow validation.")
+            form.addRow("Response format", self.workflow_format)
             self.rag = QCheckBox("Use only the explicitly selected evidence below")
             self.rag.setObjectName("llm_rag")
             self.rag.toggled.connect(self.invalidate)
@@ -1592,26 +1605,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             family_layout.addWidget(self.family_label)
             family_layout.addWidget(self.family, 1)
             workflow_layout.addWidget(self.family_controls)
-            self.format_controls = QWidget()
-            format_layout = QHBoxLayout(self.format_controls)
-            format_layout.setContentsMargins(0, 0, 0, 0)
-            format_label = QLabel("Response format")
-            formats = (
-                ("Provider JSON Schema", c.OutputMode.JSON_SCHEMA),
-                ("Provider JSON object", c.OutputMode.JSON_OBJECT),
-                ("Prompt-only JSON", c.OutputMode.PROMPT_ONLY_JSON),
-            )
-            self.workflow_format = combo("workflow_format", [label for label, _ in formats])
-            self.workflow_format.setAccessibleName("Workflow response format")
-            format_label.setBuddy(self.workflow_format)
-            for index, (_, output_mode) in enumerate(formats):
-                self.workflow_format.setItemData(index, output_mode.value)
-            self.workflow_format.setToolTip("Native formats require a qualified provider, model and endpoint. "
-                "Prompt-only JSON requests a report without provider enforcement and has lower assurance. "
-                "Every response still undergoes workflow validation.")
-            format_layout.addWidget(format_label)
-            format_layout.addWidget(self.workflow_format, 1)
-            workflow_layout.addWidget(self.format_controls)
             chat_layout.addWidget(self.workflow_controls)
             self.target.textChanged.connect(self.refresh_source_controls)
             self.intent.currentIndexChanged.connect(self.refresh_source_controls)
@@ -2423,7 +2416,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.workflow_controls.setVisible(selected or workflow)
             self.remove_source_button.setVisible(selected)
             self.family_controls.setVisible(model_source)
-            self.format_controls.setVisible(workflow)
+            self.settings_form.setRowVisible(self.workflow_format, workflow)
             self.family_label.setText(
                 "Model family" if model_source else "Prompt family")
             self.family.setToolTip("Choose modelspec_linear or modelspec_nonlinear explicitly for a selected model source. Remove source to ask a general question.")
@@ -2709,12 +2702,13 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "selected_artifact_exceeds_context_budget": "The selected source exceeds the selected file limit. Choose Full files or an explicit excerpt; nothing was sent.",
                 "reasoning_effort_unavailable": "The requested effort is not supported by every configured route. Review the capability explanation in Settings; no parameter was silently removed.",
                 "reasoning_effort_sampling_conflict": "The requested reasoning behavior conflicts with temperature or top-p. Review the effective settings before preparing again.",
-                "structured_output_route_unqualified": "This response format is unqualified for the selected route or a fallback. Choose a qualified route or explicitly select Prompt-only JSON.",
-                "structured_output_adapter_unsupported": "The selected provider or a fallback has no native response format integration. Choose a qualified route or explicitly select Prompt-only JSON.",
-                "structured_output_transport_unverified": "The provider transport for the selected format could not be verified. Review the integration or explicitly select Prompt-only JSON.",
+                "structured_output_route_unqualified": "The selected route or a fallback is unqualified for this format. Choose a qualified route or select Prompt-only JSON under Response format in Settings.",
+                "structured_output_adapter_unsupported": "The selected provider or a fallback has no native format integration. Choose a qualified route or select Prompt-only JSON under Response format in Settings.",
+                "structured_output_transport_unverified": "The transport could not be verified. Review the integration or select Prompt-only JSON under Response format in Settings.",
                 "structured_output_route_restricted": "The selected route or a fallback restricts native response formats. Review the profile before preparing again.",
                 "structured_output_stop_sequences_incompatible": "Provider JSON formats in this workflow require omitted stop sequences. Review the profile before preparing again.",
-                "structured_schema_not_supported": "The provider schema uses unsupported features. Prepare with a supported format to continue.",
+                "structured_schema_not_supported": "The provider schema uses unsupported features. Choose a supported response format in Settings and prepare again.",
+                "provider_invalid_response": "The provider returned an invalid response. Open Review / Audit for the diagnostic.",
                 "provider_refusal": "The provider declined the request. No workflow candidate was created.",
             }
             key = code.split(";", 1)[0]
@@ -3458,6 +3452,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     f"{value.inputs.intent.value.replace('_', ' ')}\n{routes}\n"
                     + ordinary_context_summary(context_view)
                     + "\nPreparation grants no transmission permission. Memory approval is not scientific validation. Exact Preview contains the complete payload and omissions.")
+                if value.preview.action is c.Action.SEND and value.workflow is not None:
+                    index = self.workflow_format.findData(value.preview.output_format.mode.value)
+                    review += f"\nResponse format in Settings · {self.workflow_format.itemText(index)}."
                 self.compact_summary.setText(review)
                 self.review_summary.setText(review)
                 self._memory_state = "Prepared for this request"

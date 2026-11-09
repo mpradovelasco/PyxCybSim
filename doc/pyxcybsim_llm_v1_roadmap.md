@@ -17509,10 +17509,59 @@ interface campaign and applicable UX P3 findings.
 
 **UX3-FINAL — PENDING.**
 
+After UX3-FINAL, follow [C3-POLICY-01 and the C3-P0 gate](#3753-c3-policy-01--nonblocking-incremental-scientific-result-provenance) before authorizing C3 implementation and qualification.
+
 Jupyter AI remains optional. Its ACP/MCP adapter belongs to the post-L7
 agentic program. L7 owns portable and installed qualification, exact
 distribution artifacts, dependency and binary licensing, Qt/PySide6
 obligations, MathJax/V8/ICU/STIX Two provenance and security, worker
 containment and clean-host lifecycle validation.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+
+### 37.53 C3-POLICY-01 — Nonblocking, Incremental Scientific Result Provenance
+
+**AUTHOR-APPROVED DESIGN POLICY / REGISTERED IN UX3-2S/2E S0 (2026-11-09).**
+
+> Scientific result provenance supports interpretation, reproducibility and causal investigation. Missing or incomplete provenance must not, by itself, prevent analysis of scientifically interpretable results. The system shall expose relevant uncertainty, distinguish established evidence from author-supplied knowledge and inference, and allow the author to progressively improve the interpretation without reconstructing unavailable historical records.
+
+This policy governs future C3 design. Results may originate from native
+`.experimentspec` experiments, Python scripts, Jupyter notebooks, external
+Modelica/OpenModelica executions, FMU executions, or imported and standalone
+scientific datasets with incomplete or unknown origins. Each route retains its
+actual source and execution authority.
+
+Proceed with operations justified by the available observations and supplied
+information. Describe interpretable trajectories, compute metrics with defined
+semantics and sufficient numeric data, qualify comparisons with partly known
+conditions, and label possible mechanisms as hypotheses. Insufficient data,
+undefined metrics, missing essential units, and incompatible observations can
+limit particular claims. Identify the limitation and continue with the valid
+parts of the analysis. Missing provenance alone creates no requirement to
+recover historical sources or every parameter, reconstruct a manifest, replay
+the run, or delay an unrelated valid analysis.
+
+Distinguish verified recorded evidence, explicit author declaration, supported
+inference, and unknown or unavailable information. Let author declarations refine
+interpretation while keeping conflicts with recorded data visible. Preserve
+uncertainty about hypotheses and accurately identify the evidence consulted or
+transmitted. Informative partial dependency information is sufficient where
+complete discovery is impractical.
+
+The historical RDX-3 C3 scope and producer ownership in §36.42.4 and §36.43.1
+remain recorded. Execution and dataset-export maintainers own producer metadata,
+with metric and external-runtime owners coordinating their respective records.
+Reuse existing records and improve future metadata where practical while keeping
+existing datasets usable. C3 adds no mandatory execution or analysis gate.
+The design should avoid a compulsory universal run manifest, a new database or
+graph, an agent framework, a repository-wide scanner, and multi-stage approval.
+
+**Sequencing:** UX3-FINAL → C3-P0 → authorized C3 implementation and
+qualification → relevant L7 readiness gates. C3-P0 must characterize actual
+available metadata, design the smallest useful analysis/provenance integration,
+and define acceptance cases with complete, partial, and unknown provenance.
+The present campaign registers the policy. C3 production work requires its own
+authorization.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

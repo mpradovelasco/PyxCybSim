@@ -190,6 +190,21 @@ def test_native_format_rejects_error_envelope_with_success_output(tmp_path, adap
     assert "synthetic private diagnostic" not in repr(outcome)
 
 
+@pytest.mark.parametrize("mode,status,diagnostics", [
+    (c.OutputMode.JSON_SCHEMA, c.CompletionStatus.FAILED, ("provider_invalid_response",)),
+    (c.OutputMode.PROMPT_ONLY_JSON, c.CompletionStatus.COMPLETED, ()),
+])
+def test_openai_completed_response_with_incomplete_details(tmp_path, mode, status, diagnostics):
+    def edit_envelope(envelope):
+        envelope["incomplete_details"] = {"reason": "max_output_tokens"}
+
+    workbench, inputs, calls, _ = structured_workbench(tmp_path, "openai", edit_envelope=edit_envelope)
+    outcome = execute(workbench, workbench.prepare(replace(inputs, output_mode=mode)), remote=True)
+    assert outcome.result.status is status and outcome.diagnostics == diagnostics
+    assert len(calls) == 1 and outcome.assistance.incomplete is None
+    assert outcome.result.answer == (structured_report()["answer"] if status is c.CompletionStatus.COMPLETED else "")
+
+
 @pytest.mark.parametrize("message_status", ["incomplete", "in_progress"])
 def test_openai_native_completed_response_rejects_unfinished_message(tmp_path, message_status):
     def edit_envelope(envelope):

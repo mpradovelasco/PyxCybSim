@@ -99,7 +99,9 @@ class OpenAIProvider:
             response = self._native_create(kwargs, timeout_s, message_transport)
         status = getattr(response, "status", None if structured else "completed")
         if structured and (status not in ("completed", "incomplete")
-                           or getattr(response, "error", None) is not None):
+                           or getattr(response, "error", None) is not None
+                           or (status == "completed"
+                               and getattr(response, "incomplete_details", None) is not None)):
             raise ProviderDiagnostic("provider_invalid_response")
         usage = usage_metadata(getattr(response, "usage", None))
         details = getattr(getattr(response, "usage", None), "output_tokens_details", None)

@@ -160,12 +160,12 @@ def test_remote_profile_refresh_decline_and_cancel_never_commit(qt, tmp_path, mo
 @pytest.mark.parametrize("change, cause", [
     ("model", "not evidenced"), ("adapter", "cannot set reasoning"),
     ("flavor", "must be Responses"), ("fallback", "not evidenced"),
-    ("supported", ""), ("sampling", "sampling defaults conflict"),
+    ("supported", ""), ("sampling", "Temperature/top-p conflicts"),
 ])
 def test_effort_cause_matches_profile_manager(qt, tmp_path, change, cause):
     from dataclasses import replace
 
-    from PySide6.QtWidgets import QLabel
+    from PySide6.QtWidgets import QPlainTextEdit
 
     from tests.test_llm_capabilities import luna
     route = luna()
@@ -192,8 +192,8 @@ def test_effort_cause_matches_profile_manager(qt, tmp_path, change, cause):
             ui.effort_help.click()
             qt.processEvents()
             dialog = ui.reasoning_help_dialog
-            explanation = dialog.findChild(QLabel, "llm_reasoning_explanation")
-            assert explanation.isVisible() and cause in explanation.text()
+            explanation = dialog.findChild(QPlainTextEdit, "llm_reasoning_explanation")
+            assert explanation.isReadOnly() and explanation.isVisible() and cause in explanation.toPlainText()
             assert ui.request_details_dialog is None
             dialog.close()
             qt.processEvents()

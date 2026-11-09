@@ -5,10 +5,10 @@ import socket
 import pytest
 from test_workbench_llm_execution import until
 from test_workbench_llm_ux1 import workbench
-from test_workbench_llm_workflows import qt as qt
 
 from core.llm import contracts as c
 from core.llm.client import CancellationToken
+from tests.gui.test_workbench_sources_ux1 import qt as qt
 
 pytestmark = pytest.mark.sandbox
 
@@ -237,7 +237,7 @@ def test_combined_native_geometry_accessibility_and_details(case, qt, monkeypatc
     from PySide6.QtCore import QCoreApplication, QEvent, Qt
     from PySide6.QtGui import QAccessible, QFont
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QDialog, QFileDialog, QPushButton
+    from PySide6.QtWidgets import QDialog, QFileDialog
     window, ui, adapter, calls = case
     # Match the independent Windows measurements, rather than the inherited 9pt fixture.
     qt.setFont(QFont("Segoe UI", 10))
@@ -253,8 +253,8 @@ def test_combined_native_geometry_accessibility_and_details(case, qt, monkeypatc
     source = adapter.project / "reading.py"
     source.write_bytes(b"x = 1\r\n")
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(source), ""))
-    browse = next(button for button in ui.findChildren(QPushButton) if button.text() == "Choose source / destination…")
-    click(browse)
+    assert ui.workflow_picker.text() == "Select source file…"
+    click(ui.workflow_picker)
     bad = adapter.project / "required.modelspec"
     bad.write_bytes(b"#" * 96001)
     draft = f"{intent.title()} the selected source"
@@ -265,7 +265,7 @@ def test_combined_native_geometry_accessibility_and_details(case, qt, monkeypatc
         control = getattr(ui, name)
         assert QAccessible.queryAccessibleInterface(control).text(QAccessible.Text.Name)
     for control in (ui.profile, ui.model, ui.intent, ui.effort, ui.output_preset, ui.output_mode,
-                    ui.selection_envelope, ui.excerpt_button, browse, ui.target,
+                    ui.selection_envelope, ui.excerpt_button, ui.workflow_picker, ui.target,
                     ui.dismiss_context_button, ui.normal_send_button, ui.cancel_button):
         assert control.isVisible()
         assert control.height() >= control.minimumSizeHint().height(), control.objectName() or control.text()

@@ -968,6 +968,73 @@ def test_fully_covered_near_limit_admitted_question_continues(qt, tmp_path, monk
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
+def test_ux3_2s_r1_settings_wheel_preserves_compaction_policy_and_grant(case, qt, theme):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QAction
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QCheckBox, QDialogButtonBox
+
+    window, ui, adapter, calls = case
+    window.findChild(QAction, "action_theme_" + theme).trigger()
+    ui.automatic_compaction.setChecked(True)
+    until(qt, lambda: ui._job is None)
+    ui.continuity_consent_dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+    owner = ui._continuity_consent
+    assert owner.has_grant and ui.automatic_compaction.isChecked()
+    preference = adapter.service.state.compaction_confirmation()
+    saved_state = adapter.service.state.read(c.StateOwner.USER)
+    summary = ui._continuity_summary
+    ui.navigate(1)
+    scroll = ui.settings_scroll
+    top = ui.window()
+    QApplication.setActiveWindow(top)
+    advanced = next(box for box in scroll.findChildren(QCheckBox) if "advanced context" in box.text())
+    advanced.setChecked(True)
+    qt.processEvents()
+
+    for control in (ui.compaction_level, ui.compaction_confirmation, ui.dimension):
+        value = control.value if control is ui.dimension else control.currentIndex
+        before = value()
+        for focused in (False, True):
+            (control if focused else ui.project).setFocus()
+            scroll.ensureWidgetVisible(control, 0, 24)
+            qt.processEvents()
+            assert control.hasFocus() is focused
+            bar = scroll.verticalScrollBar()
+            position = bar.value()
+            # Up would decrease a focused combo's current index. At zero, down
+            # exercises the numeric field's ability to scroll instead of edit.
+            delta = 120 if control is not ui.dimension else -120
+            QTest.wheelEvent(top.windowHandle(), control.mapTo(top, control.rect().center()), QPoint(0, delta))
+            qt.processEvents()
+            assert value() == before and bar.value() != position
+
+    assert adapter.service.state.read(c.StateOwner.USER) == saved_state
+    assert adapter.service.state.compaction_confirmation() is preference
+    assert ui.automatic_compaction.isChecked() and owner.has_grant
+    assert ui._continuity_summary is summary and ui._job is None and not calls
+
+    ui.dimension.setFocus()
+    QTest.keyClick(ui.dimension, Qt.Key.Key_Up)
+    assert ui.dimension.value() == 1
+    level = ui.compaction_level
+    level.setFocus()
+    original = level.currentIndex()
+    QTest.keyClick(level, Qt.Key.Key_Down)
+    assert level.currentIndex() == original + 1
+    consent = ui.compaction_confirmation
+    consent.showPopup()
+    until(qt, consent.view().isVisible)
+    other = consent.findData(c.CompactionConfirmation.EACH)
+    index = consent.model().index(other, 0)
+    QTest.mouseClick(consent.view().viewport(), Qt.MouseButton.LeftButton,
+                     pos=consent.view().visualRect(index).center())
+    assert consent.currentIndex() == other
+    assert adapter.service.state.compaction_confirmation() is c.CompactionConfirmation.EACH
+    assert not owner.has_grant and not ui.automatic_compaction.isChecked() and not calls
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
 @pytest.mark.parametrize("floating", [False, True])
 def test_native_continuity_controls_keyboard_summary_and_originals(case, qt, tmp_path, theme, floating):
     from PySide6.QtCore import Qt

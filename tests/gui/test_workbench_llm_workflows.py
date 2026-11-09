@@ -46,7 +46,7 @@ def test_workbench_format_selector_reprepares_native_workflow(qt, tmp_path):
         strict = preview(qt, ui)
         assert strict.preview.output_format.mode is c.OutputMode.JSON_SCHEMA and not calls
         assert "response_format" in ui.preview.toPlainText()
-        assert "Response format in Settings" in ui.review_summary.text()
+        assert "Response format · Provider JSON Schema" in ui.review_summary.text()
         ui.navigate(1)
         qt.processEvents()
         assert ui.tabs.currentWidget() is ui.settings_scroll and label.isVisible() and ui.workflow_format.isVisible()
@@ -62,6 +62,102 @@ def test_workbench_format_selector_reprepares_native_workflow(qt, tmp_path):
         assert not ui.settings_form.isRowVisible(ui.workflow_format)
     finally:
         panel.close()
+
+
+def test_ux3_2s_r1_explain_picker_format_and_remote_consent(qt, tmp_path, monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QFileDialog, QPushButton
+
+    from tests.test_llm_structured_outputs import structured_workbench
+
+    adapter, inputs, calls, made = structured_workbench(tmp_path, "openai")
+    extra = adapter.project / "background.py"
+    extra.write_text("# Optional context\n", encoding="utf-8")
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *args, **kwargs: ([str(extra)], ""))
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        assert "Text. Ordinary text generation." in ui.workflow_format_details.text()
+        ui.intent.setCurrentText("Explain")
+        ui.question.setPlainText(inputs.question)
+        attach = next(button for button in ui.findChildren(QPushButton) if button.text() == "Attach…")
+        QTest.mouseClick(attach, Qt.MouseButton.LeftButton)
+        until(qt, lambda: ui._job is None)
+        assert len(ui._attachments) == 1 and ui.inputs().target_path is None
+        ui.prepare_button.click()
+        assert ui._job is None and ui.prepared is None and not ui.preview.toPlainText()
+        assert "Select a source file to explain" in ui.notice.text()
+        assert "Optional context" in ui.notice.text() and "Nothing was sent" in ui.status.text()
+        assert ui.workflow_target_recovery.isVisible() and ui.workflow_target_recovery.text() == "Select source file…"
+        assert not calls and not made
+
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(inputs.target_path), ""))
+        QTest.mouseClick(ui.workflow_target_recovery, Qt.MouseButton.LeftButton)
+        assert ui.inputs().target_path == inputs.target_path and ui.workflow_target_recovery.isHidden()
+        assert "review.py" in ui.settings_workflow_target.text()
+        assert ui.settings_workflow_target.toolTip() == str(inputs.target_path)
+        strict = preview(qt, ui)
+        schema_name = strict.preview.output_format.schema_name
+        assert schema_name == "pyxcybsim_workflow_report_v1"
+        assert strict.preview.request.target.handle == str(inputs.target_path)
+        assert any(item.handle == "workflow_source" for item in strict.preview.context.items)
+        assert any(item.role == "explicit_attachment" for item in strict.preview.context.items)
+        assert schema_name in ui.workflow_format_details.text()
+        assert schema_name in ui.compact_summary.text() and "asked to enforce" in ui.review_summary.text()
+        assert "has not been sent" in ui.review_summary.text()
+        audit = ui.preview.toPlainText()
+        exact = json.loads("{" + audit.split("\n\nEXACT SERIALIZED PAYLOAD", 1)[0].split("\n{", 1)[1])
+        wire = json.loads(audit.split("\n\nEXACT NATIVE PROVIDER BODY", 1)[1].split("\n", 1)[1])
+        assert exact["output_format"]["schema_name"] == wire["text"]["format"]["name"] == schema_name
+        assert wire["text"]["format"]["type"] == "json_schema"
+        assert not calls and not made
+
+        ui.confirm_and_send()
+        assert ui._consent_prepared is strict and not calls and not made
+        ui.workflow_format.setCurrentText("Provider JSON object")
+        assert ui.prepared is None and ui._consent_prepared is None and ui.consent.isHidden()
+        assert not ui.preview.toPlainText() and not ui.send_button.isEnabled()
+        assert "asked for a JSON object" in ui.workflow_format_details.text()
+        json_object = preview(qt, ui)
+        assert json_object.preview.output_format.mode is c.OutputMode.JSON_OBJECT
+        assert schema_name not in ui.review_summary.text()
+        ui.workflow_format.setCurrentText("Prompt-only JSON")
+        assert ui.prepared is None and "without provider enforcement" in ui.workflow_format_details.text()
+        assert preview(qt, ui).preview.output_format.mode is c.OutputMode.PROMPT_ONLY_JSON
+        assert "without provider enforcement" in ui.review_summary.text()
+        assert not calls and not made
+    finally:
+        panel.close()
+
+
+def test_ux3_2s_r1_create_uses_new_destination_picker(qt, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    adapter, _, calls = workflow_setup(tmp_path)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        ui.mode.setCurrentText("advanced")
+        ui.intent.setCurrentText("Create")
+        ui.question.setPlainText("Propose a new file.")
+        ui.workflow_format.setCurrentText("Prompt-only JSON")
+        assert ui.workflow_picker.text() == ui.settings_workflow_picker.text() == "Choose new destination…"
+        ui.prepare_button.click()
+        assert ui.prepared is None and "Choose a new destination" in ui.notice.text()
+        target = adapter.project / "new.py"
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args, **kwargs: (str(target), ""))
+        ui.workflow_target_recovery.click()
+        assert ui.inputs().target_path == target and "New destination · new.py" in ui.settings_workflow_target.text()
+        assert not ui.user_owned.isChecked()
+        ui.user_owned.setChecked(True)
+        assert preview(qt, ui).workflow.original_source is None
+        assert not target.exists() and not calls
+    finally:
+        panel.close()
+
 
 pytestmark = pytest.mark.sandbox
 

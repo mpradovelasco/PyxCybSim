@@ -2,6 +2,8 @@
 from core.llm import compaction
 from core.llm.state import eligible_completed_pairs
 
+from .safe_wheel import form_control_classes
+
 
 class ManualHistory:
     def update_compaction_advice(self):
@@ -36,7 +38,6 @@ class ManualHistory:
             QListWidgetItem,
             QPlainTextEdit,
             QPushButton,
-            QSpinBox,
             QVBoxLayout,
         )
 
@@ -83,7 +84,8 @@ class ManualHistory:
         dialog.explicit.setEnabled(bool(self._history_selection))
         box.addWidget(dialog.explicit)
         selections = self._history_selection
-        dialog.ceiling = QSpinBox()
+        _, FormSpinBox = form_control_classes()
+        dialog.ceiling = FormSpinBox()
         dialog.ceiling.setRange(1, 100_000)
         profile, _ = adapter.service.state.selected_profile(self.profile.currentText() if self.profile.currentIndex() else None)
         dialog.ceiling.setValue(self.output.value() if self._output_override else
@@ -386,7 +388,6 @@ class ManualHistory:
             QLabel,
             QListWidget,
             QPushButton,
-            QSpinBox,
             QVBoxLayout,
         )
 
@@ -412,7 +413,8 @@ class ManualHistory:
         box.addWidget(dialog.turns)
         dialog.original = self._history_original_factory()
         box.addWidget(dialog.original, 1)
-        page = QSpinBox()
+        _, FormSpinBox = form_control_classes()
+        page = FormSpinBox()
         page.setAccessibleName("Original character page start")
         page.setSingleStep(4000)
         box.addWidget(page)
@@ -464,7 +466,6 @@ class ManualHistory:
     def create_manual_compaction(self):
         from PySide6.QtWidgets import (
             QCheckBox,
-            QComboBox,
             QDialog,
             QLabel,
             QPlainTextEdit,
@@ -489,7 +490,8 @@ class ManualHistory:
             "saving History does not save it. Creation does not select it for Send.")
         info.setWordWrap(True)
         box.addWidget(info)
-        dialog.method = QComboBox()
+        FormComboBox, _ = form_control_classes()
+        dialog.method = FormComboBox()
         dialog.method.addItems(("Exact extracts", "User-authored synthesis"))
         dialog.method.setAccessibleName("Manual compaction method")
         box.addWidget(dialog.method)

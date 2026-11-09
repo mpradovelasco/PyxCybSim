@@ -28,11 +28,17 @@ Select Profile default to inherit again. Exact Preview shows the effective outpu
 budget, including reasoning where counted; visible answer length is not guaranteed.
 
 For Explain, reviews, Create and Refine, use **Response format** in Settings.
+For Explain, reviews and Refine, use **Select source file…** to identify the
+saved file the task will work on. Optional context and attachments stay separate.
+Create uses **Choose new destination…** to select a path for the proposal.
+Prepare / Review checks these inputs locally.
 Provider JSON Schema is the default and requires a qualified route. Provider
 JSON object enforces JSON object generation. Explicit Prompt-only JSON requests
 the same report with lower assurance. If a route or fallback is unqualified,
-preparation stops and shows the reason. Review / Audit shows the format,
-schema identity and exact provider payload. Workflow responses still undergo
+preparation stops and shows the reason. Settings and the prepared summary show
+the format and applicable schema name. Changing the format expires the Preview
+and its consent. Review / Audit preserves the complete schema identity and exact
+provider payload. Workflow responses still undergo
 local validation, with scientific interpretation kept separate from format
 and static checks. Ordinary Question uses text.
 

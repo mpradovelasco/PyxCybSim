@@ -43,12 +43,15 @@ class ConversationalContinuity:
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import (
             QCheckBox,
-            QComboBox,
             QHBoxLayout,
             QSizePolicy,
             QToolButton,
             QWidget,
         )
+
+        from .safe_wheel import form_control_classes
+
+        FormComboBox, _ = form_control_classes()
         self.continuity_controls = QWidget()
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
@@ -84,7 +87,7 @@ class ConversationalContinuity:
         self.context_usage.setFixedHeight(2 * self.question.fontMetrics().lineSpacing())
         self.context_usage.setTextFormat(Qt.TextFormat.PlainText)
         self.context_usage.setAccessibleName("Model-context estimate and historical text reduction")
-        self.compaction_level = QComboBox()
+        self.compaction_level = FormComboBox()
         self.compaction_level.addItems(tuple(continuity.LEVELS))
         self.compaction_level.setCurrentText("Normal")
         self.compaction_level.setAccessibleName("Conversation compaction level")
@@ -94,7 +97,7 @@ class ConversationalContinuity:
         self.compaction_level.currentTextChanged.connect(self.continuity_level_changed)
         form.addRow("Compaction level", self.compaction_level)
         form.addRow(self.settings_automatic_compaction)
-        self.compaction_confirmation = QComboBox()
+        self.compaction_confirmation = FormComboBox()
         self.compaction_confirmation.addItem("Ask each time", CompactionConfirmation.EACH)
         self.compaction_confirmation.addItem("Offer session approval", CompactionConfirmation.SESSION)
         self.compaction_confirmation.setAccessibleName("Remote compaction consent preference")

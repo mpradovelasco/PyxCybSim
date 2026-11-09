@@ -209,6 +209,18 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
     from .safe_wheel import form_control_classes
 
     QComboBox, QSpinBox = form_control_classes()
+    response_formats = {
+        c.OutputMode.JSON_SCHEMA: ("Provider JSON Schema", "The provider is asked to enforce this workflow schema."),
+        c.OutputMode.JSON_OBJECT: ("Provider JSON object", "The provider is asked for a JSON object. The Assistant validates the workflow report locally."),
+        c.OutputMode.PROMPT_ONLY_JSON: ("Prompt-only JSON", "The prompt asks for JSON without provider enforcement."),
+        c.OutputMode.TEXT: ("Text", "Ordinary text generation."),
+    }
+
+    def response_format_text(output):
+        label, explanation = response_formats[output.mode]
+        if output.schema_name:
+            label += f" · {output.schema_name}"
+        return f"{label}. {explanation}"
 
     factory = service_factory or create_assistance_service
 
@@ -1223,25 +1235,31 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 ("Capability details", self.effort_reason)):
                 form.addRow(label, control)
             self.workflow_row = form.rowCount()
-            choose = QPushButton("Select artifact…")
-            choose.setToolTip("Identify the explicit source or destination file for analysis or proposal workflows, according to mode and ownership. Selection does not execute or modify the file; review the prepared context before authorizing transmission.")
+            self.settings_workflow_picker = QPushButton()
             self.persona.setToolTip("Choose the assistance persona for the next request. Its instructions affect the prepared prompt; changing it invalidates the previous Preview and grants no permissions.")
             self.effort_reason.setToolTip("Inspect capability evidence and restrictions for the current model, adapter and routes. Unknown support is not verified support; inspection sends nothing.")
-            choose.clicked.connect(self.choose_artifact)
-            form.addRow(choose)
-            formats = (
-                ("Provider JSON Schema", c.OutputMode.JSON_SCHEMA),
-                ("Provider JSON object", c.OutputMode.JSON_OBJECT),
-                ("Prompt-only JSON", c.OutputMode.PROMPT_ONLY_JSON),
-            )
-            self.workflow_format = combo("workflow_format", [label for label, _ in formats])
+            self.settings_workflow_picker.clicked.connect(self.choose_artifact)
+            form.addRow(self.settings_workflow_picker)
+            self.settings_workflow_target = QLabel()
+            self.settings_workflow_target.setTextFormat(Qt.TextFormat.PlainText)
+            self.settings_workflow_target.setWordWrap(True)
+            self.settings_workflow_target.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            form.addRow(self.settings_workflow_target)
+            formats = (c.OutputMode.JSON_SCHEMA, c.OutputMode.JSON_OBJECT, c.OutputMode.PROMPT_ONLY_JSON)
+            self.workflow_format = combo("workflow_format", [response_formats[mode][0] for mode in formats])
             self.workflow_format.setAccessibleName("Workflow response format")
-            for index, (_, output_mode) in enumerate(formats):
+            for index, output_mode in enumerate(formats):
                 self.workflow_format.setItemData(index, output_mode.value)
             self.workflow_format.setToolTip("Native formats require a qualified provider, model and endpoint. "
                 "Prompt-only JSON requests a report without provider enforcement and has lower assurance. "
                 "Every response still undergoes workflow validation.")
             form.addRow("Response format", self.workflow_format)
+            self.workflow_format_details = QLabel()
+            self.workflow_format_details.setTextFormat(Qt.TextFormat.PlainText)
+            self.workflow_format_details.setWordWrap(True)
+            self.workflow_format_details.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            form.addRow(self.workflow_format_details)
+            self.workflow_format.currentIndexChanged.connect(self.refresh_workflow_format)
             self.rag = QCheckBox("Use only the explicitly selected evidence below")
             self.rag.setObjectName("llm_rag")
             self.rag.toggled.connect(self.invalidate)
@@ -1584,17 +1602,15 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             workflow_layout.setContentsMargins(0, 0, 0, 0)
             controls.addWidget(self.target, 0, 0)
             workflow_layout.addLayout(controls)
-            browse_target = QPushButton("Choose source / destination…")
-            browse_target.setAccessibleName("Choose source / destination")
-            browse_target.clicked.connect(self.choose_artifact)
-            browse_target.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            controls.addWidget(browse_target, 0, 1)
+            self.workflow_picker = QPushButton()
+            self.workflow_picker.clicked.connect(self.choose_artifact)
+            self.workflow_picker.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            controls.addWidget(self.workflow_picker, 0, 1)
             self.remove_source_button = QPushButton("Remove source")
             self.remove_source_button.setAutoDefault(False)
             self.remove_source_button.clicked.connect(self.remove_selected_source)
             controls.addWidget(self.remove_source_button, 0, 2)
             controls.setColumnStretch(0, 1)
-            browse_target.setToolTip("Source is read from disk. Selection never sends. CREATE needs a new destination.")
             self.target.setAccessibleName("Workflow source or new destination")
             self.family_controls = QWidget()
             family_layout = QHBoxLayout(self.family_controls)
@@ -1608,7 +1624,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             chat_layout.addWidget(self.workflow_controls)
             self.target.textChanged.connect(self.refresh_source_controls)
             self.intent.currentIndexChanged.connect(self.refresh_source_controls)
+            self.intent.currentIndexChanged.connect(self.refresh_workflow_format)
             self.refresh_source_controls()
+            self.refresh_workflow_format()
             chat_layout.addWidget(self.question)
             self.source_context_bar = QWidget()
             source_context_layout = QHBoxLayout(self.source_context_bar)
@@ -1678,6 +1696,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.notice.setObjectName("llm_request_notice")
             self.notice.hide()
             layout.addWidget(self.notice)
+            self.workflow_target_recovery = QPushButton()
+            self.workflow_target_recovery.clicked.connect(self.choose_artifact)
+            self.workflow_target_recovery.hide()
+            layout.addWidget(self.workflow_target_recovery)
             self.create_context_recovery(layout)
             self._blocking_memory_id = None
             self.blocker_controls = QWidget()
@@ -2410,24 +2432,66 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.ownership_requirement.setVisible(relevant and not valid)
 
         def refresh_source_controls(self, *_):
-            selected = bool(self.target.text())
-            model_source = Path(self.target.text()).suffix.lower() == '.modelspec' if selected else False
-            workflow = self.intent.currentData() != 'question'
-            self.workflow_controls.setVisible(selected or workflow)
-            self.remove_source_button.setVisible(selected)
+            path = self.target.text()
+            model_source = bool(path) and Path(path).suffix.lower() == ".modelspec"
+            intent = c.Intent(self.intent.currentData())
+            workflow = intent is not c.Intent.QUESTION
+            destination = intent is c.Intent.CREATE
+            role = "New destination" if destination else "Workflow source" if workflow else "Selected artifact"
+            if destination:
+                action = "Choose new destination…"
+                help_text = "Choose a path for a new proposal. Selection creates no file and sends nothing."
+            elif workflow:
+                action = "Select source file…"
+                help_text = "Choose the saved file this task will work on. Optional context and attachments are separate."
+            else:
+                action = "Select artifact…"
+                help_text = "Select an explicit artifact for this question. Selection sends nothing."
+            for picker in (self.workflow_picker, self.settings_workflow_picker):
+                picker.setText(action)
+                picker.setToolTip(help_text)
+            self.target.setPlaceholderText(f"{role} (absolute path)")
+            self.target.setAccessibleName(role)
+            target_label = f"{role} · none selected"
+            if path:
+                selected = Path(path)
+                target_label = f"{role} · {selected.name or path}"
+                if selected.parent.name:
+                    target_label += f" · in {selected.parent.name}"
+            if workflow and not destination:
+                target_label += ". Optional context and attachments are separate."
+            self.settings_workflow_target.setText(target_label)
+            self.settings_workflow_target.setToolTip(path)
+            self.settings_form.setRowVisible(self.settings_workflow_target, bool(path) or workflow)
+            self.workflow_controls.setVisible(bool(path) or workflow)
+            self.current_button.setVisible(not destination)
+            self.remove_source_button.setText("Clear destination" if destination else "Remove source")
+            self.remove_source_button.setVisible(bool(path))
             self.family_controls.setVisible(model_source)
-            self.settings_form.setRowVisible(self.workflow_format, workflow)
             self.family_label.setText(
                 "Model family" if model_source else "Prompt family")
             self.family.setToolTip("Choose modelspec_linear or modelspec_nonlinear explicitly for a selected model source. Remove source to ask a general question.")
             self.workflow_controls.setMinimumHeight(self.workflow_controls.minimumSizeHint().height())
-            self.target.setToolTip(self.target.text())
+            self.target.setToolTip(path)
+
+        def refresh_workflow_format(self, *_):
+            from core.llm.workflows import workflow_output_format
+
+            intent = c.Intent(self.intent.currentData())
+            workflow = intent is not c.Intent.QUESTION
+            output = (workflow_output_format(intent, c.OutputMode(self.workflow_format.currentData()))
+                      if workflow else c.TEXT_OUTPUT_FORMAT)
+            self.settings_form.setRowVisible(self.workflow_format, workflow)
+            self.workflow_format_details.setText(response_format_text(output) if workflow else
+                                                 f"Response format · {response_format_text(output)}")
 
         def remove_selected_source(self):
+            destination = self.intent.currentData() == c.Intent.CREATE
             self._bound_selection = None
             self.target.clear()
             self.refresh_source_controls()
-            self.status.setText("Selected source removed from this request. Memory and attachments remain selected; prepare again.")
+            self.status.setText(("Destination cleared." if destination else "Selected source removed from this request.")
+                                + " Memory and attachments remain selected; prepare again.")
             self.question.setFocus()
 
         def focus_model_family(self):
@@ -2535,6 +2599,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if hasattr(self, 'blocker_controls'):
                 self.blocker_controls.hide()
                 self._blocking_memory_id = None
+            if hasattr(self, "workflow_target_recovery") and not self.workflow_target_recovery.isHidden():
+                self.workflow_target_recovery.hide()
+                self.notice.hide()
             self.close_effective_context()
             self._memory_state = "Expired—prepare again" if self._context_view is not None else "Not prepared"
             self._context_view = None
@@ -2681,7 +2748,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "selected_artifact_unavailable_or_unreadable": "The selected source is missing or unreadable. Select it again; nothing was sent.",
                 "selected_sources_must_be_consulted": "Open Sources and consult every checked source before preparing. Checking a name grants no transmission permission.",
                 "selected_sources_changed_consult_again": "Saved Sources changed since consultation. Consult them again, then prepare and review the new content.",
-                "explicit_workflow_target_required": "This workflow needs an explicitly selected source or destination. Nothing was sent.",
                 "advanced_user_owned_target_required": "To propose Python/notebook changes, select Advanced mode and confirm source ownership in Settings. For read-only discussion, choose Explain or Review. Nothing was sent or changed.",
                 "explicit_model_family_required": "Select the linear or nonlinear model family in Settings for this .modelspec workflow, then Send again. Ordinary attachments do not require a family selection.",
                 "generated_artifact_redirect_to_source": "This is a generated artifact. Select its authoritative declaration for this workflow; use Question with an inert attachment for read-only discussion.",
@@ -2712,7 +2778,19 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "provider_refusal": "The provider declined the request. No workflow candidate was created.",
             }
             key = code.split(";", 1)[0]
-            if "attachment" in key:
+            self.workflow_target_recovery.hide()
+            if key == "explicit_workflow_target_required":
+                intent = c.Intent(self.intent.currentData())
+                if intent is c.Intent.CREATE:
+                    message = "Choose a new destination for this proposal."
+                elif intent is c.Intent.EXPLAIN:
+                    message = "Select a source file to explain. Optional context does not select the workflow source."
+                else:
+                    message = "Select an existing source file for this task. Optional context does not select the workflow source."
+                self.status.setText("Preparation blocked. Nothing was sent.")
+                self.workflow_target_recovery.setText(self.workflow_picker.text())
+                self.workflow_target_recovery.show()
+            elif "attachment" in key:
                 values = dict(part.split("=", 1) for part in code.split(";")[1:] if "=" in part)
                 for item in self._attachments:
                     if item.selection.identity == values.get("selection"):
@@ -3244,6 +3322,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._automatic_send = False
                 self.notice.show()
                 return
+            if self.intent.currentData() != c.Intent.QUESTION and not self.target.text():
+                self.invalidate()
+                self.show_error("explicit_workflow_target_required")
+                return
             try:
                 inputs, adapter = self.inputs(), self.backend()
                 previous, outcome = self.previous, self.stage_outcome
@@ -3451,10 +3533,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 review = (f"Prepared {value.preview.action.value.replace('_', ' ')} stage · "
                     f"{value.inputs.intent.value.replace('_', ' ')}\n{routes}\n"
                     + ordinary_context_summary(context_view)
-                    + "\nPreparation grants no transmission permission. Memory approval is not scientific validation. Exact Preview contains the complete payload and omissions.")
-                if value.preview.action is c.Action.SEND and value.workflow is not None:
-                    index = self.workflow_format.findData(value.preview.output_format.mode.value)
-                    review += f"\nResponse format in Settings · {self.workflow_format.itemText(index)}."
+                    + "\nThis prepared stage has not been sent. Exact Preview contains the complete payload and omissions. Memory approval is not scientific validation.")
+                if value.preview.action is c.Action.SEND:
+                    review += f"\nResponse format · {response_format_text(value.preview.output_format)}"
                 self.compact_summary.setText(review)
                 self.review_summary.setText(review)
                 self._memory_state = "Prepared for this request"
@@ -3634,9 +3715,21 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.send()
 
         def choose_artifact(self):
-            path, _ = QFileDialog.getOpenFileName(self, "Select explicit artifact")
+            intent = c.Intent(self.intent.currentData())
+            if intent is c.Intent.CREATE:
+                path, _ = QFileDialog.getSaveFileName(self, "Choose new destination",
+                    options=QFileDialog.Option.DontConfirmOverwrite)
+            else:
+                path, _ = QFileDialog.getOpenFileName(self, self.workflow_picker.text())
             if path:
+                rebound = self._bound_selection is not None
+                self._bound_selection = None
+                if rebound and self.target.text() == path:
+                    self.invalidate()
                 self.target.setText(path)
+                if intent is not c.Intent.QUESTION:
+                    role = "Destination" if intent is c.Intent.CREATE else "Source file"
+                    self.status.setText(f"{role} selected. Use Prepare / Review to inspect the request. Nothing was sent.")
 
         def choose_evidence(self):
             paths, _ = QFileDialog.getOpenFileNames(self, "Select explicit evidence files")

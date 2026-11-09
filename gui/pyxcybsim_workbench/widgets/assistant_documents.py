@@ -10,7 +10,6 @@ def show_document_strategies(ui):
     from pathlib import Path
 
     from PySide6.QtWidgets import (
-        QComboBox,
         QDialog,
         QFileDialog,
         QLabel,
@@ -19,9 +18,11 @@ def show_document_strategies(ui):
     )
 
     from ..viewmodels.llm_assist import replace_attachment_snapshots
+    from .safe_wheel import form_control_classes
 
     if ui._job is not None:
         return
+    FormComboBox, _ = form_control_classes()
     dialog = QDialog(ui)
     dialog.setWindowTitle("Document context options")
     dialog.setModal(False)
@@ -31,7 +32,7 @@ def show_document_strategies(ui):
         "Staged reading covers one explicit range per question; partial results are not an exhaustive analysis.")
     text.setWordWrap(True)
     layout.addWidget(text)
-    path = QComboBox()
+    path = FormComboBox()
     path.setAccessibleName("Explicit document")
     paths = list(dict.fromkeys([s.selected_path for s in ui._attachments] +
         [r.selection.selected_path for r in ui._attachment_rejections.values()]))
@@ -71,13 +72,13 @@ def show_document_strategies(ui):
         ui.show_request_details()
     retrieval.clicked.connect(use_retrieval)
     layout.addWidget(retrieval)
-    size = QComboBox()
+    size = FormComboBox()
     for number in (32_000, 64_000, 131_072, 256_000):
         size.addItem(f"{number:,} characters per stage", number)
     size.setCurrentIndex(2)
     size.setAccessibleName("Document stage size")
     layout.addWidget(size)
-    stages = QComboBox()
+    stages = FormComboBox()
     stages.setAccessibleName("Explicit document stage")
     layout.addWidget(stages)
     status = QLabel("Plan locally, then select one range. Each Send is independently prepared and authorized. "

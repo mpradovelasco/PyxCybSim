@@ -1990,7 +1990,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.refresh_session_selector()
             self.compact_review.setVisible(self.prepared is not None and self._job is None)
             self.compact_send.setEnabled(self.prepared is not None and not self.prepared.preview.diagnostics)
-            self.audit_state.setText("Awaiting exact remote confirmation; viewing never authorizes." if self._consent_prepared else
+            self.audit_state.setText("Authorized operation active. Execution outcome pending."
+                if self._job is not None and self._job_kind == "execute" else
+                "Awaiting exact remote confirmation; viewing never authorizes." if self._consent_prepared else
                 "Current prepared stage: " + self.prepared.preview.action.value if self.prepared else
                 "Request activity in progress." if self._job is not None else
                 "No current prepared request. Last result retains its original request identity.")
@@ -2447,9 +2449,19 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             else:
                 action = "Select artifact…"
                 help_text = "Select an explicit artifact for this question. Selection sends nothing."
-            for picker in (self.workflow_picker, self.settings_workflow_picker):
-                picker.setText(action)
-                picker.setToolTip(help_text)
+            clear_action = "Clear destination" if destination else "Remove source"
+            clear_help = ("Clear the path selected for the proposal." if destination else
+                          "Remove the source selected for this request.")
+            for button, label, guidance in (
+                (self.workflow_picker, action, help_text),
+                (self.settings_workflow_picker, action, help_text),
+                (self.remove_source_button, clear_action, clear_help + " Prepare again after changing the selection."),
+            ):
+                button.setText(label)
+                button.setToolTip(guidance)
+                button.setAccessibleName(label)
+                button.setAccessibleDescription(guidance)
+                button.setProperty("assistant_tooltip", guidance)
             self.target.setPlaceholderText(f"{role} (absolute path)")
             self.target.setAccessibleName(role)
             target_label = f"{role} · none selected"
@@ -2465,7 +2477,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.settings_form.setRowVisible(self.settings_workflow_target, bool(path) or workflow)
             self.workflow_controls.setVisible(bool(path) or workflow)
             self.current_button.setVisible(not destination)
-            self.remove_source_button.setText("Clear destination" if destination else "Remove source")
             self.remove_source_button.setVisible(bool(path))
             self.family_controls.setVisible(model_source)
             self.family_label.setText(
@@ -3533,7 +3544,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 review = (f"Prepared {value.preview.action.value.replace('_', ' ')} stage · "
                     f"{value.inputs.intent.value.replace('_', ' ')}\n{routes}\n"
                     + ordinary_context_summary(context_view)
-                    + "\nThis prepared stage has not been sent. Exact Preview contains the complete payload and omissions. Memory approval is not scientific validation.")
+                    + "\nPreparing this stage sent nothing. Exact Preview contains the complete payload and omissions. Memory approval is not scientific validation.")
                 if value.preview.action is c.Action.SEND:
                     review += f"\nResponse format · {response_format_text(value.preview.output_format)}"
                 self.compact_summary.setText(review)
@@ -3727,9 +3738,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if rebound and self.target.text() == path:
                     self.invalidate()
                 self.target.setText(path)
-                if intent is not c.Intent.QUESTION:
+                if intent is not c.Intent.QUESTION and self._job is None:
                     role = "Destination" if intent is c.Intent.CREATE else "Source file"
-                    self.status.setText(f"{role} selected. Use Prepare / Review to inspect the request. Nothing was sent.")
+                    self.status.setText(f"{role} selected locally. Use Prepare / Review to inspect the request.")
 
         def choose_evidence(self):
             paths, _ = QFileDialog.getOpenFileNames(self, "Select explicit evidence files")

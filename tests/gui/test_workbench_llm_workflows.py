@@ -98,6 +98,7 @@ def test_ux3_2s_r1_explain_picker_format_and_remote_consent(qt, tmp_path, monkey
         assert ui.inputs().target_path == inputs.target_path and ui.workflow_target_recovery.isHidden()
         assert "review.py" in ui.settings_workflow_target.text()
         assert ui.settings_workflow_target.toolTip() == str(inputs.target_path)
+        assert "Source file selected locally." in ui.status.text()
         strict = preview(qt, ui)
         schema_name = strict.preview.output_format.schema_name
         assert schema_name == "pyxcybsim_workflow_report_v1"
@@ -106,7 +107,7 @@ def test_ux3_2s_r1_explain_picker_format_and_remote_consent(qt, tmp_path, monkey
         assert any(item.role == "explicit_attachment" for item in strict.preview.context.items)
         assert schema_name in ui.workflow_format_details.text()
         assert schema_name in ui.compact_summary.text() and "asked to enforce" in ui.review_summary.text()
-        assert "has not been sent" in ui.review_summary.text()
+        assert "Preparing this stage sent nothing." in ui.review_summary.text()
         audit = ui.preview.toPlainText()
         exact = json.loads("{" + audit.split("\n\nEXACT SERIALIZED PAYLOAD", 1)[0].split("\n{", 1)[1])
         wire = json.loads(audit.split("\n\nEXACT NATIVE PROVIDER BODY", 1)[1].split("\n", 1)[1])
@@ -155,6 +156,83 @@ def test_ux3_2s_r1_create_uses_new_destination_picker(qt, tmp_path, monkeypatch)
         ui.user_owned.setChecked(True)
         assert preview(qt, ui).workflow.original_source is None
         assert not target.exists() and not calls
+    finally:
+        panel.close()
+
+
+def test_ux3_2s_r1_audit_describes_active_workflow_dispatch(qt, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    from tests.test_llm_structured_outputs import structured_workbench
+
+    entered, release = threading.Event(), threading.Event()
+
+    def hold_response(_):
+        entered.set()
+        assert release.wait(10)
+
+    adapter, inputs, calls, _ = structured_workbench(tmp_path, "local", edit_envelope=hold_response)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(inputs.target_path), ""))
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        ui.intent.setCurrentText("Explain")
+        ui.target.setText(str(inputs.target_path))
+        ui.question.setPlainText(inputs.question)
+        prepared = preview(qt, ui)
+        assert not calls and "Current prepared stage" in ui.audit_state.text()
+
+        ui.send_button.click()
+        until(qt, entered.is_set)
+        assert len(calls) == 1 and ui.property("execution_active")
+        ui.navigate(2)
+        qt.processEvents()
+        assert ui.audit_state.isVisible() and "Authorized operation active" in ui.audit_state.text()
+        assert ui.review_summary.isVisible() and "Preparing this stage sent nothing." in ui.review_summary.text()
+        assert "has not been sent" not in ui.review_summary.text()
+
+        ui.navigate(1)
+        execution_status = ui.status.text()
+        ui.settings_workflow_picker.click()
+        assert ui.prepared is prepared and ui.property("execution_active")
+        assert ui.status.text() == execution_status
+
+        release.set()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert len(calls) == 1 and "Synthetic café report" in ui.result.toPlainText()
+        assert "No current prepared request" in ui.audit_state.text()
+    finally:
+        release.set()
+        panel.close()
+
+
+def test_ux3_2s_r1_source_action_accessibility_tracks_task(qt, tmp_path):
+    from PySide6.QtGui import QAccessible
+
+    adapter, inputs, calls = workflow_setup(tmp_path)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        ui.target.setText(str(inputs.target_path))
+        for task, pick_label, pick_help, clear_label, clear_help in (
+            ("Question", "Select artifact…", "explicit artifact", "Remove source", "source selected"),
+            ("Explain", "Select source file…", "saved file", "Remove source", "source selected"),
+            ("Create", "Choose new destination…", "new proposal", "Clear destination", "path selected for the proposal"),
+            ("Question", "Select artifact…", "explicit artifact", "Remove source", "source selected"),
+        ):
+            ui.intent.setCurrentText(task)
+            for button, name, help_text in (
+                (ui.workflow_picker, pick_label, pick_help),
+                (ui.settings_workflow_picker, pick_label, pick_help),
+                (ui.remove_source_button, clear_label, clear_help),
+            ):
+                interface = QAccessible.queryAccessibleInterface(button)
+                assert interface.text(QAccessible.Text.Name) == button.text() == name
+                description = interface.text(QAccessible.Text.Description)
+                assert description == button.toolTip() and help_text in description
+        assert not calls
     finally:
         panel.close()
 

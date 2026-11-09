@@ -17446,3 +17446,17 @@ UX3-WEB, the deferred Jupyter AI ACP/MCP adapter, agentic work and L7
 retain their separate gates.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.51 L6-UX3-2 Workbench connection smoke follow-up (2026-11-09)
+
+The author passed the ordinary generation truncation and remote Preview
+consent checks. Ollama `phi4:latest` reproduced the connection check's
+output-limit result. Workbench now verifies connectivity for this result
+and explains that the answer was incomplete. The dialog shows destinations
+and any required remote consent with the exact synthetic payload collapsed
+by default. Three real local Workbench checks and focused offline regression
+tests passed. Independent review passed after one corrective cycle.
+The author's repeat of the connection check is pending.
+[Qualification report](validation/l6_ux3_2_provider_qualification.md#author-workbench-smoke-follow-up-2026-11-09)
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

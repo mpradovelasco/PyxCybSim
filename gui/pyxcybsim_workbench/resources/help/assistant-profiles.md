@@ -123,7 +123,8 @@ add or infer alternative destinations. Authorization covers the displayed routes
 ## Deliberate connection tests and recovery
 
 Save the form, choose **generation** or **embedding**, then **Test connection**.
-Review the exact synthetic payload, model and destinations, including fallback.
+Review the model and destinations, including fallback. Open **Show exact
+payload** to inspect the synthetic request when needed.
 Generation sends fixed test text plus the shared product instructions; embeddings
 send one fixed string. Your draft, Conversation and Sources are not included.
 Cache is disabled. Confirm any remote transmission, then choose **Run connection
@@ -131,7 +132,9 @@ test**. Authentication uses the configured reference. No paid provider or real
 model qualification is implied by automated tests.
 
 **Cancel / close** cancels the test and discards late results; a request already
-sent cannot be recalled. Success establishes connectivity only. Missing credentials,
+sent cannot be recalled. Success establishes connectivity only. If generation
+reaches the test's output limit, the result confirms the connection and reports
+that the answer was incomplete. Missing credentials,
 denied access, wrong model, unreachable server or changed settings require fixing
 the named configuration and reviewing a new test. Nothing automatically retries
 with another account or installs a runtime.

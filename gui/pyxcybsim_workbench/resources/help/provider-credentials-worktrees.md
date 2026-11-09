@@ -129,10 +129,11 @@ for this store. Choose this method only when your host already provides it.
 ## Review before any connection test
 
 Select the saved profile and the generation or embedding operation in
-Workbench, then click **Test connection**. Review the fixed synthetic
-payload, endpoint, explicit model, destination scope and any listed
-fallback. The form and Preview work offline. Remote connection tests and
-model listing require separate confirmation for the displayed operation.
+Workbench, then click **Test connection**. Review the endpoint, model,
+destination scope and any listed fallback. **Show exact payload** reveals
+the fixed synthetic request on demand. The form and Preview work offline.
+Remote connection tests and model listing require separate confirmation for
+the displayed operation.
 Remote generation and embedding can incur charges. A request already
 transmitted may still be processed or billed after cancellation.
 
@@ -183,9 +184,10 @@ the underlying condition.
   to `assistant.request(...)` before preparing.
 - **Workbench.** Open the intended project and inspect the same profile ID,
   generation and embedding references, and **Privacy / capabilities**.
-  Prepare **Test connection** and inspect the exact fixture without running
-  it. Run the reviewed local test when ready. Approve any separate remote
-  test deliberately, including its destination and potential charges.
+  Prepare **Test connection** and check the destination. Use **Show exact
+  payload** if you want to inspect the fixture. Run the reviewed local test
+  when ready. Approve any separate remote test deliberately, including its
+  destination and potential charges.
 
 ## Further reading
 

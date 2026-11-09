@@ -754,6 +754,10 @@ class AssistanceService:
             outcome = probe.execute(prepared.generation, authorization, cancellation=cancellation,
                 consistency_check=current)
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
+                if (outcome.result.provenance.actual is not None and outcome.incomplete is not None
+                        and outcome.incomplete.reason == "max_output_tokens"):
+                    return ("Connection verified. The model reached the test's output limit "
+                            "before completing its answer.")
                 # Diagnostics in result are bounded by the existing client/service.
                 return _connection_failure(outcome.diagnostics)
         else:

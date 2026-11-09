@@ -294,5 +294,49 @@ round trip deselected. The canonical test wrappers verified the native
 QSettings guard. Environments, fixtures and logs are in ignored scratch paths.
 The primary checkout and existing worktree refs matched the opening audit.
 
+## Author Workbench smoke follow-up (2026-11-09)
+
+The author passed the ordinary generation truncation and remote Preview
+consent checks. The Workbench connection check on `smoke-ollama` displayed
+an incomplete response and opened with the full synthetic payload visible.
+The follow-up started at `fc180f3b45d569d77b47db207480e8b426980b9f`.
+
+The candidate interpreter `<candidate>/notes/ux3-2-venv/Scripts/python.exe`
+resolved the Assistant and Workbench modules in the candidate. The real
+check used the existing USER profile, no credential, Ollama 0.40.7 and
+`phi4:latest` at `http://127.0.0.1:11434/v1/chat/completions`. The model
+digest was `ac896e5b8b34a1f4efa7b14d7520725140d5512484457fab45d2a4ea14c69dba`.
+Three checks with the original 32-token fixture yielded two `stop` responses
+and one `length` response at 32 output tokens that reproduced the author's
+message. A temporary 128-token trial still hit `length` once, so the
+fixture retained its original cap.
+
+A recognized output-limit response with actual route provenance now verifies
+connectivity and explicitly reports that the answer was incomplete. Ordinary
+generation still reports truncation as incomplete. The Workbench dialog shows
+the configured destinations and any required remote consent, with the exact
+synthetic payload available under **Show exact payload**. Three final
+offscreen Workbench runs returned `length` at 32 tokens and displayed
+**Connection verified** with the output-limit explanation. Each issued one
+loopback generation request. The initial dialog measured 219 px high in the
+offscreen run, and the checkbox displayed the exact prepared payload.
+
+All receipts below are under `notes/agent-runs/2026-11-09/` in the candidate.
+
+| Check | Command and result | Log |
+| --- | --- | --- |
+| Connection preflight | `M(ux3_2_connection_preflight, 30) $P -I -B tools/agent/preflight_runtime.py llm --llm-profile smoke-ollama --llm-user-root <USER> --llm-project-root <candidate>`, exit 0. | `ux3_2_connection_preflight_093338.log` |
+| Original and experimental fixtures | `M(<label>, 80) $P -I -B notes/agent-runs/2026-11-09/ux3_2_workbench_connection.py` with case arguments recorded in each log. Original observation runs exited 0. The 128-token trial exited 0 for the complete response and 1 for the response that reached the cap while requiring completion. | `ux3_2_connection_before_093339.log`, `ux3_2_connection_before_2_093456.log`, `ux3_2_connection_before_3_093458.log`, `ux3_2_connection_after_1_093720.log`, `ux3_2_connection_after_2_093724.log` |
+| Final real Workbench check | `M(ux3_2_connection_verified_<trial>, 80) $P -I -B notes/agent-runs/2026-11-09/ux3_2_workbench_connection.py --workbench --require-connectivity` with `QT_QPA_PLATFORM=offscreen`, all three exits 0. | `ux3_2_connection_verified_1_094236.log`, `ux3_2_connection_verified_2_094244.log`, `ux3_2_connection_verified_3_094247.log` |
+| Offline connection regressions | `$P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_connection.py tests/gui/test_workbench_llm_profile_editor.py --timeout 130 -- -p no:cacheprovider`, exit 0, 40 passed. The restricted Windows QSettings snapshot was denied during the initial trial. Managed execution passed with the QSettings guard unchanged. | `pytest_sandbox_tests_test_llm_connection.py_tests_gui_test_workbench_llm_profile_editor.py_094243.log` |
+| Packaged Help navigation | `$P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_info_service.py --timeout 60 -- -p no:cacheprovider -k "test_help_index_lists_every_topic_file_and_nothing_is_orphaned or test_help_cross_links_resolve_and_every_page_is_linked"`, exit 0, 2 passed. | `pytest_sandbox_tests_gui_test_workbench_info_service.py_094325.log` |
+
+The follow-up affected the shared connection check, its Workbench dialog,
+the two focal test suites and the profile and credential Help topics.
+Independent review passed after one corrective cycle. The eight generation
+attempts were local. Cloud requests for this follow-up total zero. The
+author can reopen the same editable Workbench launcher and rerun the
+generation connection check on `smoke-ollama`. The author rerun is pending.
+
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
 L7 distribution and clean-host gates retain their existing scope.

@@ -8,7 +8,7 @@ import pytest
 from core.llm import contracts as c
 from core.llm.client import CancellationToken
 from core.llm.prompts import PromptResource
-from core.llm.providers.base import ProviderDiagnostic
+from core.llm.providers.base import IncompleteGeneration, ProviderDiagnostic
 from core.llm.state import StateError
 from tests.gui.test_workbench_llm_execution import FakeProvider, setup
 
@@ -150,8 +150,36 @@ def test_probe_consent_independent_routes_and_no_persistence(tmp_path, remote, o
     assert "test completed" in result, result
     assert "unqualified" in result
     assert [call[0] for call in calls] == [operation]
+    if operation == "generation":
+        assert json.loads(prepared.preview.serialized_messages)["parameters"]["max_output_tokens"] == 32
+        assert calls[0][1]["max_output_tokens"] == 32
     assert service.state.export(c.StateOwner.USER) == before
     assert not service.state.cache_root().exists()
+
+
+@pytest.mark.parametrize("reason, expected", [
+    ("max_output_tokens", "Connection verified."),
+    ("content_filter", "Connection test did not complete."),
+    ("unspecified", "Connection test did not complete."),
+])
+def test_probe_output_limit_distinguishes_response_from_completion(tmp_path, reason, expected):
+    calls = []
+
+    class Truncated(FakeProvider):
+        def generate(self, **kwargs):
+            calls.append(kwargs)
+            raise IncompleteGeneration(reason=reason,
+                usage=c.Usage(output_tokens=kwargs["max_output_tokens"]), visible_text="Synthetic partial answer")
+
+    adapter, _ = setup(tmp_path, factory=lambda route: Truncated(route, calls))
+    service = adapter.service
+    prepared = service.prepare_connection("fixture", "generation")
+    result = service.execute_connection(prepared, service.authorize(prepared, explicit_action=True))
+    assert result.startswith(expected)
+    if reason == "max_output_tokens":
+        assert "output limit" in result and "before completing" in result
+    assert "Synthetic partial answer" not in result
+    assert len(calls) == 1 and calls[0]["max_output_tokens"] == 32
 
 
 @pytest.mark.parametrize("operation", ["generation", "embedding"])

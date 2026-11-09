@@ -104,8 +104,11 @@ def test_new_form_save_and_validation(qt, tmp_path):  # noqa: F811
 
 
 @pytest.mark.parametrize("operation", ["generation", "embedding"])
-def test_connection_preview_consent_and_success(qt, tmp_path, operation):  # noqa: F811
-    adapter, calls = setup(tmp_path, remote=True)
+@pytest.mark.parametrize("remote", [False, True])
+def test_connection_preview_consent_and_success(qt, tmp_path, operation, remote):  # noqa: F811
+    from PySide6.QtWidgets import QCheckBox, QPlainTextEdit
+
+    adapter, calls = setup(tmp_path, remote=remote)
     panel = widget(adapter)
     ui = panel.execution
     ui.question.setPlainText("PRIVATE_DRAFT_NOT_FOR_TEST")
@@ -115,10 +118,28 @@ def test_connection_preview_consent_and_success(qt, tmp_path, operation):  # noq
         editor = ui.profile_editor
         editor.test_operation.setCurrentText(operation)
         editor.test_connection()
-        assert editor.test_dialog is not None and not editor.test_run.isEnabled()
+        dialog = editor.test_dialog
+        assert dialog is not None and editor.test_run.isEnabled() is not remote
         assert calls == []
-        assert "PRIVATE_DRAFT" not in editor._test_prepared.preview.serialized_messages
-        editor.test_consent.setChecked(True)
+        preview = editor._test_prepared.preview
+        route = preview.routes[0]
+        destinations = dialog.findChild(QPlainTextEdit, "llm_connection_destinations")
+        assert not destinations.isHidden()
+        assert all(text in destinations.toPlainText()
+                   for text in (operation, route.model.requested, route.runtime.endpoint, route.runtime.locality.value))
+        assert "PRIVATE_DRAFT" not in preview.serialized_messages
+        payload = dialog.findChild(QPlainTextEdit, "llm_connection_payload")
+        toggle = dialog.findChild(QCheckBox, "llm_connection_show_payload")
+        assert payload.isHidden() and not toggle.isChecked()
+        toggle.setChecked(True)
+        assert not payload.isHidden() and payload.toPlainText() == preview.serialized_messages
+        assert not destinations.isHidden()
+        toggle.setChecked(False)
+        assert payload.isHidden()
+        assert not editor.test_consent.isChecked() and editor.test_run.isEnabled() is not remote
+        assert calls == []
+        if remote:
+            editor.test_consent.setChecked(True)
         editor.test_run.click()
         until(qt, lambda: editor._worker is None)
         assert "test completed" in editor.test_result.text(), editor.test_result.text()

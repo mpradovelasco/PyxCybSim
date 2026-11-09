@@ -506,19 +506,37 @@ class ProfileEditor(QDialog):
         dialog.setWindowTitle("Review connection test")
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
         layout = QVBoxLayout(dialog)
-        summary = QLabel("This deliberate test sends fixed synthetic text plus product instructions (generation) or one "
-            "synthetic string (embeddings). No Conversation, draft, Sources or credentials are included in the payload. "
-            "Authentication uses the configured reference only when Run is authorized. Cache is off. "
-            "Remote service retention is controlled by that service. Connectivity does not qualify a model.")
+        remote = any(r.runtime.locality is c.Locality.REMOTE for r in prepared.preview.routes)
+        summary = QLabel("This test sends fixed synthetic input to check connectivity. Your draft and sources stay local."
+                         + (" Remote requests may incur charges." if remote else ""))
         summary.setWordWrap(True)
         layout.addWidget(summary)
+
+        destinations = QPlainTextEdit()
+        destinations.setObjectName("llm_connection_destinations")
+        destinations.setAccessibleName("Connection test destinations")
+        destinations.setReadOnly(True)
+        destinations.setFixedHeight(3 * destinations.fontMetrics().lineSpacing() + 16)
+        destinations.setPlainText("\n".join(
+            f"{'Primary' if index == 0 else 'Fallback'}: {route.operation.value} / "
+            f"{route.provider.adapter} / {route.model.requested} / "
+            f"{route.runtime.endpoint} ({route.runtime.locality.value})"
+            for index, route in enumerate(prepared.preview.routes)
+        ))
+        layout.addWidget(destinations)
+
+        show_exact = QCheckBox("Show exact payload")
+        show_exact.setObjectName("llm_connection_show_payload")
+        layout.addWidget(show_exact)
         exact = QPlainTextEdit()
+        exact.setObjectName("llm_connection_payload")
+        exact.setAccessibleName("Exact synthetic connection test payload")
         exact.setReadOnly(True)
-        exact.setPlainText("\n".join(f"{r.operation.value}: {r.provider.adapter} / {r.model.requested} / "
-            f"{r.runtime.endpoint} ({r.runtime.locality.value})" for r in prepared.preview.routes)
-            + "\nFallback is limited to the routes above.\nExact synthetic payload:\n" + prepared.preview.serialized_messages)
+        exact.setPlainText(prepared.preview.serialized_messages)
+        exact.hide()
+        show_exact.toggled.connect(exact.setVisible)
         layout.addWidget(exact)
-        remote = any(r.runtime.locality is c.Locality.REMOTE for r in prepared.preview.routes)
+
         consent = QCheckBox("I authorize this test's remote destinations and synthetic payload")
         consent.setVisible(remote)
         layout.addWidget(consent)
@@ -563,7 +581,7 @@ class ProfileEditor(QDialog):
         run.clicked.connect(start)
         cancel.clicked.connect(dialog.reject)
         dialog.finished.connect(close)
-        dialog.resize(min(620, self.width()), min(580, self.height()))
+        dialog.resize(min(620, self.width()), dialog.sizeHint().height())
         dialog.show()
 
     def poll_test(self):

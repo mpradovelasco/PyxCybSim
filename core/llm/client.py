@@ -1,7 +1,7 @@
 """Lazy dual routing with bounded execution and preview-bound product requests."""
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 import hashlib
@@ -663,6 +663,11 @@ class LLMClient:
         caching = self.cfg.use_cache if cache is None else cache
         caching = bool(caching and (self.cfg.profile is None or self.cfg.profile.persistent_payloads))
         payload = {"system": system_, "user": user, "model": model_, "parameters": params, "cache": caching}
+        output_format = c.OutputFormat() if preview is None else preview.output_format
+        if output_format.mode is not c.OutputMode.TEXT:
+            if message_plan is None or preview.request.intent is c.Intent.QUESTION:
+                raise LLMExecutionError("structured_output_requires_workflow_contract")
+            payload["output_format"] = asdict(output_format)
         message_rules = ()
         if message_plan is not None:
             from . import messages
@@ -701,7 +706,8 @@ class LLMClient:
                         sdk_versions=dict(installed_transport_versions()), review_date=date.today().isoformat(),
                         adapter_protocols=protocols)
                     message_rules = messages.prepare_rules(supports, parameters=params,
-                        ceiling=params["max_output_tokens"] if prepared_budget is None else prepared_budget.output_ceiling)
+                        ceiling=params["max_output_tokens"] if prepared_budget is None else prepared_budget.output_ceiling,
+                        output_format=output_format)
                     projections = messages.project_plan(message_plan, message_rules,
                         effective_output=params["max_output_tokens"])
                     if projections != preview.message_projections:
@@ -747,13 +753,14 @@ class LLMClient:
                     raise ValueError("unsupported model parameter")
             extra = {}
             if message_plan is not None:
-                native = [(projection, rule) for projection, rule in zip(
+                guarded = [(projection, rule) for projection, rule in zip(
                     preview.message_projections, message_rules, strict=True)
-                    if projection.route_hash == c.contract_hash(route) and projection.mode == "native_messages"]
-                if native:
-                    if len(native) != 1 or getattr(provider, "message_transport_version", None) != messages.PROTOCOL:
+                    if projection.route_hash == c.contract_hash(route)
+                    and (projection.mode == "native_messages" or output_format.native)]
+                if guarded:
+                    if len(guarded) != 1 or getattr(provider, "message_transport_version", None) != messages.PROTOCOL:
                         raise LLMExecutionError("native_adapter_contract_mismatch")
-                    projection, rule = native[0]
+                    projection, rule = guarded[0]
                     extra["message_transport"] = messages.MessageTransport(message_plan, projection, rule)
             generate = provider.generate
             # Invocation is now committed: no cancellation/freshness gate between

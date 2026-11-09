@@ -197,7 +197,7 @@ def test_s4_main_window_accessible_sources_error_recovery_and_reopen(qt, tmp_pat
 def test_s4_smoke_fake_supports_explain_review_and_cross_channel_refusal(tmp_path, intent):
     adapter = fixture_adapter(tmp_path)
     inputs = replace(inputs_for(adapter, "core/original.py"), intent=intent,
-        target_path=adapter.project / "core/target.py")
+        target_path=adapter.project / "core/target.py", output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     outcome = execute(adapter, adapter.prepare(inputs), remote=True)
     assert outcome.result.status is c.CompletionStatus.COMPLETED
     from gui.pyxcybsim_workbench.services.llm_assist_service import workflow_sections

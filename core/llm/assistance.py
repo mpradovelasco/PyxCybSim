@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
@@ -259,8 +259,14 @@ class AssistanceService:
 
     def prepare(self, request: c.AssistanceRequest, *, family=None, context=(),
                 evidence=None, model_budget=None, response_contract="", conversation=None, memory=None,
-                sources=()) -> PreparedQuestion:
+                sources=(), output_format=c.OutputFormat()) -> PreparedQuestion:
         try:
+            if (type(output_format) is not c.OutputFormat
+                    or (output_format.mode is not c.OutputMode.TEXT
+                        and (not response_contract or request.intent is c.Intent.QUESTION))):
+                raise AssistanceError("structured_output_requires_workflow_contract")
+            if output_format.schema_json is not None:
+                reject_secrets(json.loads(output_format.schema_json))
             context = tuple(context)
             source_entries = selected_source_context(sources)
             if tuple(x for x in context if x.role == "selected_source" or x.handle.startswith("sources:")) != source_entries:
@@ -302,17 +308,20 @@ class AssistanceService:
             supports = messages.resolve_transports(assessments,
                 sdk_versions=dict(installed_transport_versions()), review_date=date.today().isoformat(),
                 adapter_protocols=messages.factory_protocols(assessments, self._route_factory))
-            rules = messages.prepare_rules(supports, parameters=params, ceiling=effective.max_output_tokens)
+            rules = messages.prepare_rules(supports, parameters=params, ceiling=effective.max_output_tokens,
+                output_format=output_format)
             memory_parts = (None if memory is None else MemoryComponents(memory, conversation, context,
                 require_ascii=messages.rules_require_ascii(rules)))
             # Every digest has fixed width, so suffix admission never hashes or
             # duplicates source text just to measure application metadata.
             placeholder_binding = {"plan_hash": "0" * 64, "projection_hashes": ["0" * 64 for _ in rules]}
+            format_field = ({} if output_format.mode is c.OutputMode.TEXT else
+                            {"output_format": asdict(output_format)})
             def serialize(composition, output, transport=None):
                 return serialized_payload(c.Operation.GENERATION, dict(system=composition.system,
                     user=composition.user, model=effective.profile.generation.model.requested,
                     parameters={**params, "max_output_tokens": output}, cache=caching,
-                    transport=placeholder_binding if transport is None else transport))
+                    transport=placeholder_binding if transport is None else transport, **format_field))
             planning_policy = (rag_budget_policy(effective, assessments, model_budget=model_budget)
                                if request.rag_requested else effective.budget_policy)
             route_output_limits = tuple(rule.output_limit for rule in rules)
@@ -539,7 +548,7 @@ class AssistanceService:
                 digest(self._state_snapshot()), client.cache_plan(c.Operation.GENERATION, caching),
                 token_estimate=max(r.estimated_input_units for r in assessment.routes),
                 diagnostics=tuple(diagnostics), effective_capabilities=assessments, budget_assessment=assessment,
-                message_plan_hash=plan.identity, message_projections=projections)
+                message_plan_hash=plan.identity, message_projections=projections, output_format=output_format)
             return PreparedQuestion(preview, composition, context, family, evidence, model_budget,
                                     bounded, response_contract, conversation, conversation_selection, plan, rules, memory, sources)
         except AssistanceError:
@@ -855,7 +864,7 @@ class AssistanceService:
             current = self.prepare(p.request, family=prepared.family, context=prepared.supplied_context,
                                    evidence=prepared.evidence, model_budget=prepared.model_budget,
                                    response_contract=prepared.response_contract, conversation=prepared.conversation,
-                                   sources=prepared.sources,
+                                   sources=prepared.sources, output_format=p.output_format,
                                    **({} if prepared.memory is None else {"memory": prepared.memory}))
             if current != prepared:
                 raise AssistanceError("stale_preparation")

@@ -46,6 +46,7 @@ class LocalHTTPConfig:
 class LocalHTTPProvider:
     name = "local"
     capabilities = capabilities(name)
+    message_transport_version = "c2-a2-messages-v1"
 
     def __init__(self, cfg: LocalHTTPConfig, *, client=None):
         self._cfg = cfg
@@ -94,8 +95,21 @@ class LocalHTTPProvider:
             path = path[3:]
         return base + path
 
-    def _post_json(self, path, payload, *, timeout_s):
-        response = self._client.post(self._url(path), json=payload, timeout=timeout_s)
+    def _post_json(self, path, payload, *, timeout_s, expected_body=None):
+        url = self._url(path)
+        if expected_body is None:
+            response = self._client.post(url, json=payload, timeout=timeout_s)
+        else:
+            request = self._client.build_request("POST", url, json=payload, timeout=timeout_s)
+            if (request.method != "POST" or str(request.url) != url or request.content != expected_body
+                    or request.headers.get("content-type") != "application/json"
+                    or request.headers.get("content-length") != str(len(expected_body))
+                    or request.headers.get("host") != urlsplit(url).netloc
+                    or request.headers.get("transfer-encoding") is not None
+                    or request.headers.get("content-encoding") is not None
+                    or request.headers.get("authorization") is not None):
+                raise ValueError("structured_wire_projection_mismatch")
+            response = self._client.send(request, auth=None, follow_redirects=False)
         response.raise_for_status()
         try:
             data = response.json()
@@ -132,7 +146,7 @@ class LocalHTTPProvider:
         return text, "refusal" if refusals else "text" if text else "empty"
 
     def generate(self, *, model, system, user, max_output_tokens, temperature,
-                 top_p, stop_sequences, timeout_s, reasoning_effort=None):
+                 top_p, stop_sequences, timeout_s, reasoning_effort=None, message_transport=None):
         if reasoning_effort is not None:
             raise ValueError("reasoning_effort_unsupported_by_adapter")
         validate_parameters(max_output_tokens=max_output_tokens, temperature=temperature,
@@ -140,6 +154,28 @@ class LocalHTTPProvider:
         flavors = ("responses" if self._cfg.use_responses else "chat",) + self._cfg.endpoint_fallbacks
         if "responses" in flavors and stop_sequences is not None:
             raise ValueError("Responses stop_sequences unsupported")
+        format_options, wire = {}, {}
+        if message_transport is not None:
+            import httpx
+            from ..messages import (
+                MessageTransport, provider_format_options, structured_format_evidence, validate_format_schema,
+            )
+            if (not isinstance(message_transport, MessageTransport)
+                    or flavors != ("chat",) or stop_sequences is not None or self._cfg.api_key is not None
+                    or httpx.__version__ != "0.28.1" or not isinstance(self._client, httpx.Client)
+                    or self._client.trust_env or self._client.follow_redirects or self._client.event_hooks["request"]
+                    or message_transport.projection.mode != "legacy_text"
+                    or message_transport.plan.system != system or message_transport.plan.legacy_user != user
+                    or message_transport.projection.endpoint != self._url(self._cfg.chat_completions_path)):
+                raise ValueError("structured_transport_binding_mismatch")
+            rule = message_transport.rule
+            validate_format_schema(rule.output_format)
+            if (not rule.output_format.native or rule.support.route.provider.adapter != self.name
+                    or rule.support.route.model.requested != model
+                    or structured_format_evidence(rule.support, rule.output_format) != rule.format_evidence):
+                raise ValueError("structured_route_evidence_changed")
+            format_options = provider_format_options(self.name, rule.output_format)
+            wire["expected_body"] = message_transport.body()
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]
         deadline = time.monotonic() + timeout_s
         attempts = []
@@ -162,9 +198,10 @@ class LocalHTTPProvider:
             for key, value in (("temperature", temperature), ("top_p", top_p), ("stop", stop_sequences)):
                 if value is not None:
                     payload[key] = list(value) if key == "stop" else value
+            payload.update(format_options)
             attempts.append(flavor)
             try:
-                data = self._post_json(path, payload, timeout_s=left)
+                data = self._post_json(path, payload, timeout_s=left, **wire)
             except Exception as exc:
                 exc.endpoint_attempts = tuple(attempts)
                 status = getattr(getattr(exc, "response", None), "status_code", None)
@@ -182,9 +219,14 @@ class LocalHTTPProvider:
                         raise ValueError("missing generation choices")
                     choice = choices[0]
                     finish_reason = choice.get("finish_reason")
-                    if finish_reason not in (None, "stop", "length"):
+                    message = choice.get("message", {})
+                    if format_options and (finish_reason == "content_filter" or message.get("refusal")):
+                        error = ProviderDiagnostic("provider_refusal")
+                        error.endpoint_attempts = tuple(attempts)
+                        raise error
+                    if finish_reason not in (None, "stop", "length") or (format_options and finish_reason is None):
                         raise ValueError("unexpected generation finish reason")
-                    text = choice.get("message", {}).get("content") if flavor == "chat" else choice.get("text")
+                    text = message.get("content") if flavor == "chat" else choice.get("text")
                 if not isinstance(text, str):
                     raise ValueError("malformed generation text")
             except (ValueError, TypeError, KeyError, AttributeError) as exc:

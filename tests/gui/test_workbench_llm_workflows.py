@@ -26,6 +26,33 @@ from core.llm.client import CancellationToken
 from core.llm.providers.base import LLMResponse
 from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
 
+
+def test_workbench_format_selector_reprepares_native_workflow(qt, tmp_path):
+    from tests.test_llm_structured_outputs import structured_workbench
+
+    adapter, inputs, calls, _ = structured_workbench(tmp_path, "local")
+    panel = widget(adapter)
+    ui = panel.execution
+    try:
+        assert ui.format_controls.isHidden()
+        ui.intent.setCurrentText("Explain")
+        ui.target.setText(str(inputs.target_path))
+        ui.question.setPlainText(inputs.question)
+        assert not ui.format_controls.isHidden()
+        strict = preview(qt, ui)
+        assert strict.preview.output_format.mode is c.OutputMode.JSON_SCHEMA and not calls
+        assert "response_format" in ui.preview.toPlainText()
+        ui.workflow_format.setCurrentText("Provider JSON object")
+        assert ui.prepared is None and not ui.send_button.isEnabled() and not calls
+        prepared = preview(qt, ui)
+        assert prepared.preview.preview_hash != strict.preview.preview_hash
+        send(qt, ui)
+        assert len(calls) == 1
+        assert json.loads(calls[0][1])["response_format"] == {"type": "json_object"}
+        assert "Synthetic café report" in ui.result.toPlainText()
+    finally:
+        panel.close()
+
 pytestmark = pytest.mark.sandbox
 
 
@@ -60,6 +87,7 @@ def test_r1_completed_refine_card_marks_changed_source(qt, tmp_path):
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
+    ui.workflow_format.setCurrentText("Prompt-only JSON")
     ui.target.setText(str(inputs.target_path))
     ui.user_owned.setChecked(True)
     ui.question.setPlainText(inputs.question)
@@ -96,7 +124,7 @@ def workflow_setup(tmp_path, *, remote=False, persistent=False):
     source.parent.mkdir(parents=True)
     source.write_text("x = 1\n", encoding="utf-8")
     inputs = LlmQuestionInput("Refine source", c.Mode.ADVANCED, target_path=source,
-                              intent=c.Intent.REFINE, user_owned=True)
+                              intent=c.Intent.REFINE, user_owned=True, output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     return adapter, inputs, calls
 
 
@@ -112,6 +140,7 @@ def test_u2_u3_u4_u6_u7_u8_u9_repeated_session_with_automatic_untrusted_dialogue
     assert "Settings" in ui.tabs.tabText(1)
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
+    ui.workflow_format.setCurrentText("Prompt-only JSON")
     ui.target.setText(str(inputs.target_path))
     ui.user_owned.setChecked(True)
     ui.question.setPlainText(inputs.question)
@@ -180,7 +209,7 @@ def test_workflow_remote_rag_stages_exact_authority(tmp_path):
     evidence = adapter.project / "evidence.md"
     evidence.write_text("Explicit evidence", encoding="utf-8")
     inputs = replace(rag_inputs(adapter, evidence), intent=inputs.intent, mode=inputs.mode,
-                     target_path=inputs.target_path, user_owned=True)
+                     target_path=inputs.target_path, user_owned=True, output_mode=inputs.output_mode)
     documents = adapter.prepare(inputs)
     with pytest.raises(AssistanceError):
         adapter.service.authorize(documents.shared, explicit_action=True)
@@ -267,6 +296,7 @@ def test_u10_late_workflow_result_is_detached(qt, tmp_path, ending):
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Create")
+    ui.workflow_format.setCurrentText("Prompt-only JSON")
     ui.target.setText(str(adapter.project / "new.py"))
     ui.user_owned.setChecked(True)
     ui.question.setPlainText("Create")
@@ -311,6 +341,7 @@ def test_workflow_validation_runs_off_gui_thread(qt, tmp_path, monkeypatch):
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
+    ui.workflow_format.setCurrentText("Prompt-only JSON")
     ui.target.setText(str(inputs.target_path))
     ui.user_owned.setChecked(True)
     ui.question.setPlainText(inputs.question)
@@ -345,7 +376,8 @@ def test_workflow_timeout_and_project_change(qt, tmp_path):
     adapter, _ = setup(tmp_path, factory=lambda route: Blocking(route, []))
     adapter.service.config = replace(adapter.service.config, timeout_s=.05, deadline_s=.15)
     inputs = LlmQuestionInput("Create", mode=c.Mode.ADVANCED, intent=c.Intent.CREATE,
-                              user_owned=True, target_path=adapter.project / "new.py")
+                              user_owned=True, target_path=adapter.project / "new.py",
+                              output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     try:
         result = execute(adapter, adapter.prepare(inputs))
         assert result.result.status is c.CompletionStatus.FAILED
@@ -388,6 +420,7 @@ def test_offscreen_visual_evidence(qt, tmp_path, monkeypatch):
     ui = window._llm_assist_panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
+    ui.workflow_format.setCurrentText("Prompt-only JSON")
     ui.target.setText(str(inputs.target_path))
     ui.user_owned.setChecked(True)
     ui.question.setPlainText("Explain the proposed change and provide a reviewable candidate.")
@@ -414,6 +447,7 @@ def _expand_sections(widget):
 def _r1_complete(qt, ui, inputs):
     ui.mode.setCurrentText(inputs.mode.value)
     ui.intent.setCurrentIndex(ui.intent.findData(inputs.intent.value))
+    ui.workflow_format.setCurrentText("Prompt-only JSON")
     ui.target.setText(str(inputs.target_path))
     ui.user_owned.setChecked(inputs.user_owned)
     ui.question.setPlainText(inputs.question)
@@ -528,6 +562,7 @@ def test_r1_late_validated_result_delivery_rechecks_source(qt, tmp_path):
     ui = panel.execution
     ui.mode.setCurrentText("advanced")
     ui.intent.setCurrentText("Refine")
+    ui.workflow_format.setCurrentText("Prompt-only JSON")
     ui.target.setText(str(inputs.target_path))
     ui.user_owned.setChecked(True)
     ui.question.setPlainText(inputs.question)

@@ -79,6 +79,7 @@ def test_extended_ceiling_effective_output_and_fake_payload_are_distinct(tmp_pat
     adapter, _ = setup(tmp_path, factory=lambda route: Provider(route, calls))
     path = write_source(adapter, body="# Inert synthetic text; units mg/h\n")
     inputs = LlmQuestionInput("Explain selected text", target_path=path, intent=intent,
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON,
         max_output_tokens=8192, budget_policy=policy(adapter, 64000, output_mode=mode))
     prepared = adapter.prepare(inputs)
     a = prepared.preview.budget_assessment

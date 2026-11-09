@@ -79,17 +79,23 @@ class OpenAIProvider:
             kwargs["temperature"] = temperature
         if top_p is not None:
             kwargs["top_p"] = top_p
+        structured = False
         if message_transport is None:
             response = self._client.responses.create(**kwargs, timeout=timeout_s)
         else:
-            from ..messages import MessageTransport, native_messages
+            from ..messages import MessageTransport, native_messages, provider_format_options
             if (not isinstance(message_transport, MessageTransport)
-                    or message_transport.projection.mode != "native_messages"
                     or message_transport.plan.system != system
                     or message_transport.plan.legacy_user != user
                     or message_transport.rule.support.route.model.requested != model):
                 raise ValueError("native_message_binding_mismatch")
-            kwargs["input"] = native_messages(message_transport.plan)
+            output_format = message_transport.rule.output_format
+            structured = output_format.native
+            if message_transport.projection.mode == "native_messages":
+                kwargs["input"] = native_messages(message_transport.plan)
+            elif not structured:
+                raise ValueError("native_message_binding_mismatch")
+            kwargs.update(provider_format_options(self.name, output_format))
             response = self._native_create(kwargs, timeout_s, message_transport)
         usage = usage_metadata(getattr(response, "usage", None))
         details = getattr(getattr(response, "usage", None), "output_tokens_details", None)
@@ -103,6 +109,10 @@ class OpenAIProvider:
                 usage=c.Usage(input_tokens=usage["input_tokens"], output_tokens=usage["output_tokens"],
                               reasoning_tokens=usage.get("reasoning_tokens")),
                 visible_text=getattr(response, "output_text", ""))
+        if structured and any(getattr(part, "type", None) == "refusal"
+                for item in (getattr(response, "output", None) or ())
+                for part in (getattr(item, "content", None) or ())):
+            raise ProviderDiagnostic("provider_refusal")
         text = response.output_text
         if not isinstance(text, str):
             raise ValueError("provider returned malformed generation")
@@ -113,7 +123,7 @@ class OpenAIProvider:
         import httpx
         import openai
 
-        from ..messages import resolve_transports
+        from ..messages import resolve_transports, structured_format_evidence, validate_format_schema
 
         client = self._client
         http = getattr(client, "_client", None)
@@ -126,7 +136,11 @@ class OpenAIProvider:
         current = resolve_transports((c.EffectiveCapabilities(support.route, support.declared_endpoint,
             support.api_flavor),), sdk_versions={"openai": openai.__version__, "httpx": httpx.__version__},
             review_date=date.today().isoformat())[0]
-        if current.support is not c.Support.SUPPORTED or current != support:
+        rule = transport.rule
+        validate_format_schema(rule.output_format)
+        if (current != support
+                or (transport.projection.mode == "native_messages" and current.support is not c.Support.SUPPORTED)
+                or structured_format_evidence(current, rule.output_format) != rule.format_evidence):
             raise ValueError("native_route_evidence_changed")
         expected = transport.body()
         marker, count, rejected = object(), 0, False

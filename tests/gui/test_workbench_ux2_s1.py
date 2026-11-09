@@ -125,7 +125,8 @@ def test_false_model_reference_never_creates_transmission_evidence(qt, tmp_path)
     adapter, _ = setup(tmp_path, factory=lambda r: Provider(r, calls))
     target = adapter.project / "chosen.py"
     target.write_text("# Only selected target\n", encoding="utf-8")
-    prepared = adapter.prepare(LlmQuestionInput("Review this", target_path=target, intent=c.Intent.TECHNICAL_REVIEW))
+    prepared = adapter.prepare(LlmQuestionInput("Review this", target_path=target, intent=c.Intent.TECHNICAL_REVIEW,
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON))
     preview = adapter.preview_text(prepared)
     assert "Persona provenance" in preview and "not a selected or read file" in preview
     outcome = execute(adapter, prepared)

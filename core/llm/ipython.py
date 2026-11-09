@@ -124,7 +124,8 @@ class NativeAssistant:
 
     def prepare_workflow(self, request: c.AssistanceRequest, *, source: str | None,
                          consistency_check: Callable[[], None], context=(), family=None,
-                         evidence=None, model_budget=None) -> PreparedWorkflow:
+                         evidence=None, model_budget=None,
+                         output_mode=c.OutputMode.JSON_SCHEMA) -> PreparedWorkflow:
         """Trusted host integration for L5 workflows, with mandatory freshness.
 
         The host supplies authoritative target ownership and exact source, and a
@@ -137,7 +138,8 @@ class NativeAssistant:
             self.cancel()
             raise AssistanceError("trusted_workflow_consistency_check_required")
         return self._prepare(lambda: self._workflows.prepare(request, source=source,
-            context=context, family=family, evidence=evidence, model_budget=model_budget),
+            context=context, family=family, evidence=evidence, model_budget=model_budget,
+            output_mode=output_mode),
             consistency_check=consistency_check)
 
     def prepare_index(self, request, corpus, *, recipe, persist_index_metadata=False):
@@ -225,7 +227,8 @@ class NativeAssistant:
         return self._format_review(prepared, exact=exact)
 
     def _format_review(self, prepared: Preparation | None, *, exact=False, redact_endpoints=False) -> str:
-        p = self._preview_for_review(prepared)
+        prepared = self._prepared_for_review(prepared)
+        p = prepared.preview
         r = p.request
         lines = ["PREVIEW ONLY - no provider request has been sent",
             f"Action: {p.action.value}; preview hash: {p.preview_hash}",
@@ -233,6 +236,7 @@ class NativeAssistant:
             f"Project: {_plain(r.project)}; intent: {r.intent.value}; mode: {r.mode.value}",
             f"Question: {_plain(r.question)}; custom system: {_plain(r.custom_system)}",
             f"Target: {_plain(r.target)}",
+            f"Response format: {p.output_format.review_label}",
             "Remote egress: " + ("YES - separate confirmation required" if any(
                 route.runtime.locality is c.Locality.REMOTE for route in p.routes) else
                 "NO - subject to declared runtime trust"),
@@ -249,6 +253,12 @@ class NativeAssistant:
             "Authorize explicitly before execute; cache hits also require authorization."]
         if exact:
             lines.append("Exact serialized payload (JSON-escaped): " + _plain(p.serialized_messages))
+            if isinstance(prepared, PreparedWorkflow) and p.output_format.native:
+                from .messages import body
+                for projection, rule in zip(p.message_projections, prepared.shared.message_rules, strict=True):
+                    endpoint = _endpoint(projection.endpoint) if redact_endpoints else projection.endpoint
+                    lines.append(f"Exact provider body for {endpoint}: "
+                                 + _plain(body(prepared.shared.message_plan, projection, rule).decode("utf-8")))
         return "\n".join(lines)
 
 

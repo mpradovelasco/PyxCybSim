@@ -224,7 +224,7 @@ def assess_generation_parameters(routes, cfg, *, reasoning_effort, temperature, 
 class ProviderDiagnostic(RuntimeError):
     """Safe adapter diagnostic; vendor exception remains available only as cause."""
     CODES = {"provider_sdk_unavailable", "credential_missing", "provider_configuration_invalid",
-             "provider_invalid_response"}
+             "provider_invalid_response", "provider_refusal"}
 
     def __init__(self, code):
         if code not in self.CODES:

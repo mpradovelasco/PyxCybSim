@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, fields
 from enum import StrEnum
 from functools import lru_cache
@@ -76,6 +77,50 @@ class Intent(StrEnum):
     TECHNICAL_REVIEW = "technical_review"
     SCIENTIFIC_REVIEW = "scientific_review"
     EXPLAIN = "explain"
+
+
+class OutputMode(StrEnum):
+    TEXT = "text"
+    JSON_OBJECT = "json_object"
+    JSON_SCHEMA = "json_schema"
+    PROMPT_ONLY_JSON = "prompt_only_json"
+
+
+@dataclass(frozen=True, slots=True)
+class OutputFormat(_Value):
+    """Versioned schema name and exact immutable JSON for a prepared response."""
+
+    mode: OutputMode = OutputMode.TEXT
+    schema_name: str | None = None
+    schema_json: str | None = None
+
+    def __post_init__(self):
+        super(OutputFormat, self).__post_init__()
+        if self.mode is not OutputMode.JSON_SCHEMA:
+            if self.schema_name is not None or self.schema_json is not None:
+                raise ValueError("schema_requires_json_schema_mode")
+            return
+        if (self.schema_name is None or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", self.schema_name)
+                or self.schema_json is None):
+            raise ValueError("structured_schema_identity_required")
+        schema = json.loads(self.schema_json)
+        if not isinstance(schema, dict) or self.schema_json != json.dumps(
+                schema, ensure_ascii=False, separators=(",", ":"), allow_nan=False):
+            raise ValueError("invalid_structured_schema_json")
+
+    @property
+    def native(self) -> bool:
+        return self.mode in {OutputMode.JSON_OBJECT, OutputMode.JSON_SCHEMA}
+
+    @property
+    def review_label(self) -> str:
+        if self.mode is OutputMode.JSON_SCHEMA:
+            return f"Provider JSON Schema · {self.schema_name} · {contract_hash(self)}"
+        return {
+            OutputMode.TEXT: "Text",
+            OutputMode.JSON_OBJECT: "Provider JSON object",
+            OutputMode.PROMPT_ONLY_JSON: "Prompt-only JSON · lower assurance",
+        }[self.mode]
 
 
 class ArtifactKind(StrEnum):
@@ -576,6 +621,7 @@ class RouteMessageProjection(_Value):
     route_support: Support = Support.UNKNOWN
     real_provider_qualification: Support = Support.UNKNOWN
     documented_output_limit: int | None = None
+    format_evidence: str | None = None
 
     def __post_init__(self):
         super(RouteMessageProjection, self).__post_init__()
@@ -612,6 +658,7 @@ class PreparedAssistance(_Value):
     budget_assessment: BudgetAssessment | None = None
     message_plan_hash: str = ""
     message_projections: tuple[RouteMessageProjection, ...] = ()
+    output_format: OutputFormat = OutputFormat()
 
     @property
     def preview_hash(self) -> str:

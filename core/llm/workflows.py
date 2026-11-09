@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import difflib
 import json
+import math
 import re
 from dataclasses import dataclass, replace
 
@@ -19,6 +20,13 @@ from .prompts import SuppliedContext, text_hash, validate_prompt_compatibility
 
 MAX_RESPONSE_CHARS = 200_000
 WORKFLOW_INTENTS = tuple(intent for intent in c.Intent if intent is not c.Intent.QUESTION)
+CANDIDATE_INTENTS = frozenset({c.Intent.CREATE, c.Intent.REFINE})
+REPORT_FINDINGS = {"technical_findings": c.FindingKind.TECHNICAL,
+                   "scientific_findings": c.FindingKind.SCIENTIFIC,
+                   "assumptions": c.FindingKind.ASSUMPTION, "scientific_questions": c.FindingKind.QUESTION}
+REPORT_ARRAY_FIELDS = (*REPORT_FINDINGS, "unsupported_claims", "citations")
+MAX_REPORT_ITEMS = 100
+MAX_REPORT_ITEM_CHARS = 12000
 RESPONSE_CONTRACT = """Return one JSON object, without markdown fences, with exactly:
 answer: string; candidate: full source string or null;
 technical_findings, scientific_findings, assumptions, scientific_questions,
@@ -33,6 +41,24 @@ change only cell source. Clear outputs and execution_count for changed code cell
 retain unchanged outputs exactly. CREATE requires empty outputs and null execution_count.
 No fabricated outputs. Cell additions/reordering require a later bounded design.
 """
+
+
+def workflow_output_format(intent, mode):
+    if not isinstance(mode, c.OutputMode) or mode is c.OutputMode.TEXT:
+        raise AssistanceError("workflow_json_format_required")
+    if mode is not c.OutputMode.JSON_SCHEMA:
+        return c.OutputFormat(mode)
+    candidate = intent in CANDIDATE_INTENTS
+    properties = {
+        "answer": {"type": "string"},
+        "candidate": {"type": "string" if candidate else "null"},
+        **{name: {"type": "array", "items": {"type": "string"}, "maxItems": MAX_REPORT_ITEMS}
+           for name in REPORT_ARRAY_FIELDS},
+    }
+    schema = dict(type="object", properties=properties, required=list(properties),
+                  additionalProperties=False)
+    name = "pyxcybsim_workflow_candidate_v1" if candidate else "pyxcybsim_workflow_report_v1"
+    return c.OutputFormat(mode, name, json.dumps(schema, ensure_ascii=False, separators=(",", ":")))
 
 
 @dataclass(frozen=True)
@@ -111,7 +137,8 @@ class WorkflowService:
         self.assistance = assistance
 
     def prepare(self, request, *, source=None, context=(), family=None,
-                evidence=None, model_budget=None, conversation=None, memory=None, sources=()) -> PreparedWorkflow:
+                evidence=None, model_budget=None, conversation=None, memory=None, sources=(),
+                output_mode=c.OutputMode.JSON_SCHEMA) -> PreparedWorkflow:
         family = check_workflow(request, source, family=family)
         # The source used for comparison must be the source actually sent.
         context = tuple(context)
@@ -122,6 +149,7 @@ class WorkflowService:
         request = replace(request, context_handles=tuple(item.handle for item in context))
         shared = self.assistance.prepare(request, family=family, context=context,
             evidence=evidence, model_budget=model_budget, response_contract=RESPONSE_CONTRACT,
+            output_format=workflow_output_format(request.intent, output_mode),
             conversation=conversation, **({} if memory is None else {"memory": memory}),
             **({} if not sources else {"sources": sources}))
         return PreparedWorkflow(shared, source)
@@ -134,7 +162,8 @@ class WorkflowService:
         if ((prepared.original_source is None and source_items)
                 or (prepared.original_source is not None and (
                     len(source_items) != 1 or source_items[0].text != prepared.original_source))
-                or prepared.shared.response_contract != RESPONSE_CONTRACT):
+                or prepared.shared.response_contract != RESPONSE_CONTRACT
+                or p.output_format != workflow_output_format(p.request.intent, p.output_format.mode)):
             raise AssistanceError("workflow_snapshot_mismatch")
         check_workflow(p.request, prepared.original_source, family=prepared.shared.family)
         outcome = self.assistance.execute(prepared.shared, authorization,
@@ -165,8 +194,14 @@ def _json_object(text):
                 raise ValueError("duplicate_json_key")
             result[key] = value
         return result
-    value = json.loads(text, object_pairs_hook=pairs,
-                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite_json")))
+    def nonfinite(_):
+        raise ValueError("nonfinite_json")
+
+    def finite_float(token):
+        value = float(token)
+        return value if math.isfinite(value) else nonfinite(token)
+
+    value = json.loads(text, object_pairs_hook=pairs, parse_constant=nonfinite, parse_float=finite_float)
     if not isinstance(value, dict):
         raise ValueError("json_object_required")
     return value
@@ -177,22 +212,19 @@ def interpret_workflow(prepared: PreparedWorkflow, outcome: AssistanceOutcome) -
     if outcome.result.status is not c.CompletionStatus.COMPLETED:
         return _envelope(prepared, outcome, diagnostics=outcome.diagnostics)
     p = prepared.preview
-    arrays = {"technical_findings": c.FindingKind.TECHNICAL,
-              "scientific_findings": c.FindingKind.SCIENTIFIC,
-              "assumptions": c.FindingKind.ASSUMPTION, "scientific_questions": c.FindingKind.QUESTION}
     try:
         if len(outcome.result.answer) > MAX_RESPONSE_CHARS:
             raise ValueError("response_limit")
         data = _json_object(outcome.result.answer)
-        if set(data) != {"answer", "candidate", "unsupported_claims", "citations", *arrays}:
+        if set(data) != {"answer", "candidate", *REPORT_ARRAY_FIELDS}:
             raise ValueError("report_fields")
         if not isinstance(data["answer"], str):
             raise ValueError("answer_type")
-        for name in (*arrays, "unsupported_claims", "citations"):
-            if (not isinstance(data[name], list) or len(data[name]) > 100
-                    or any(not isinstance(x, str) or len(x) > 12000 for x in data[name])):
+        for name in REPORT_ARRAY_FIELDS:
+            if (not isinstance(data[name], list) or len(data[name]) > MAX_REPORT_ITEMS
+                    or any(not isinstance(x, str) or len(x) > MAX_REPORT_ITEM_CHARS for x in data[name])):
                 raise ValueError("report_array")
-        creating = p.request.intent in {c.Intent.CREATE, c.Intent.REFINE}
+        creating = p.request.intent in CANDIDATE_INTENTS
         if creating:
             if not isinstance(data["candidate"], str) or not data["candidate"].strip():
                 raise ValueError("candidate_required")
@@ -208,7 +240,7 @@ def interpret_workflow(prepared: PreparedWorkflow, outcome: AssistanceOutcome) -
     diagnostics = list(outcome.diagnostics)
     if any(handle not in known for handle in data["citations"]):
         diagnostics.append("unknown_or_unsupplied_citation")
-    findings = tuple(c.Finding(kind, text) for name, kind in arrays.items() for text in data[name])
+    findings = tuple(c.Finding(kind, text) for name, kind in REPORT_FINDINGS.items() for text in data[name])
     candidate = None if not creating else c.Candidate(p.request.target, data["candidate"])
     checks = () if candidate is None else validate_candidate(
         candidate.target.kind, candidate.text, original=prepared.original_source,

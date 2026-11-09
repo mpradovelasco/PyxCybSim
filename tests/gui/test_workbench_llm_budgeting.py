@@ -442,7 +442,7 @@ def test_review_r1_incomplete_audit_preserves_sanitized_terminal_facts(
     path = adapter.project / "synthetic.py"
     path.write_text("amount_mg = 1\n", encoding="utf-8")
     inputs = LlmQuestionInput("Explain the selected source", intent=intent, mode=c.Mode.ADVANCED,
-                              target_path=path, user_owned=True)
+                              target_path=path, user_owned=True, output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     if intent is c.Intent.EXPLAIN and reason == "max_output_tokens":
         inputs = replace(inputs, max_output_tokens=8192, budget_policy=policy(adapter, output_mode="auto"))
     prepared = adapter.prepare(inputs)

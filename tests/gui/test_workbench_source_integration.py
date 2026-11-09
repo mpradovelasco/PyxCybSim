@@ -228,7 +228,8 @@ def test_workflow_response_rejection_preserves_source_operation_evidence(tmp_pat
     write_source(adapter)
     target = adapter.project / "target.py"
     target.write_text("x = 1", encoding="utf-8")
-    inputs = replace(source_inputs(adapter), intent=c.Intent.EXPLAIN, target_path=target)
+    inputs = replace(source_inputs(adapter), intent=c.Intent.EXPLAIN, target_path=target,
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     p = adapter.prepare(inputs)
     assert p.shared.sources == inputs.source_selections
     outcome = execute(adapter, p)
@@ -373,7 +374,8 @@ def test_s3r1_original_sources_channel_duplicate_rejected(tmp_path, channel):
     adapter, calls = setup(tmp_path)
     path = write_source(adapter, body="# duplicate selected source\n")
     inputs = source_inputs(adapter)
-    inputs = (replace(inputs, target_path=path, intent=c.Intent.EXPLAIN) if channel == "target" else
+    inputs = (replace(inputs, target_path=path, intent=c.Intent.EXPLAIN,
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON) if channel == "target" else
               replace(inputs, attachments=(adapter.attachment(path),)))
     try:
         prepared = adapter.prepare(inputs)
@@ -402,7 +404,8 @@ def s3r1_workflow(tmp_path, *, persistent=False, fail=False):
     write_source(adapter, body="# RAW_CAPTURE_NOT_FOR_AUDIT café\n")
     target = adapter.project / "target.py"
     target.write_text("x = 1\n", encoding="utf-8")
-    return adapter, calls, replace(source_inputs(adapter), intent=c.Intent.EXPLAIN, target_path=target)
+    return adapter, calls, replace(source_inputs(adapter), intent=c.Intent.EXPLAIN, target_path=target,
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON)
 
 
 def test_s3r1_original_workflow_audit_projection(tmp_path):
@@ -449,7 +452,8 @@ def test_s3r1_distinct_files_with_identical_text_are_not_duplicates(tmp_path, ch
         path.write_text(body, encoding="utf-8", newline="")
     inputs = source_inputs(adapter)
     if channel in {"target", "both"}:
-        inputs = replace(inputs, target_path=target, intent=c.Intent.EXPLAIN)
+        inputs = replace(inputs, target_path=target, intent=c.Intent.EXPLAIN,
+            output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     if channel in {"attachment", "both"}:
         inputs = replace(inputs, attachments=(adapter.attachment(attached),))
     prepared = adapter.prepare(inputs)
@@ -618,6 +622,7 @@ def test_s3r1_gui_workflow_both_visible_audits_show_existing_evidence(qt, tmp_pa
     ui, page = panel.execution, panel.execution.sources_page
     try:
         ui.intent.setCurrentText("Explain")
+        ui.workflow_format.setCurrentText("Prompt-only JSON")
         ui.target.setText(str(inputs.target_path))
         ui.question.setPlainText(inputs.question)
         page.set_discovery(inputs.source_discovery)

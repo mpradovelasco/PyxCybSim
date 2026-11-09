@@ -18,6 +18,7 @@ _OFFICIAL = {"openai": "https://api.openai.com/v1", "groq": "https://api.groq.co
              "gemini": "https://generativelanguage.googleapis.com"}
 _PACKAGES = {"openai": "openai", "groq": "groq", "gemini": "google-genai", "local": "httpx"}
 _VERSIONS = {"openai": "2.44.0", "groq": "1.5.0", "gemini": "2.10.0", "local": "0.28.1"}
+OLLAMA_PHI4_DIGEST = "ac896e5b8b34a1f4efa7b14d7520725140d5512484457fab45d2a4ea14c69dba"
 
 
 class MessagePlanError(ValueError):
@@ -268,9 +269,12 @@ class MessageRule:
     ceiling: int
     empty_body_bytes: int
     system_body_bytes: int
+    output_format: c.OutputFormat = c.OutputFormat()
+    format_evidence: str | None = None
 
     def __post_init__(self):
         if (type(self.support) is not TransportSupport or type(self.parameters_json) is not str
+                or type(self.output_format) is not c.OutputFormat
                 or any(type(value) is not int or value < 0 for value in
                        (self.ceiling, self.empty_body_bytes, self.system_body_bytes)) or not self.ceiling):
             raise MessagePlanError("invalid_message_rule")
@@ -278,6 +282,75 @@ class MessageRule:
     @property
     def output_limit(self):
         return self.support.output_limit
+
+
+def validate_format_schema(output_format):
+    """Admit the closed, flat structural subset shared by the reviewed APIs."""
+    if output_format.schema_json is None:
+        return
+    schema = json.loads(output_format.schema_json)
+    fields = schema.get("properties")
+    required = schema.get("required")
+    if (set(schema) != {"type", "properties", "required", "additionalProperties"}
+            or schema["type"] != "object" or schema["additionalProperties"] is not False
+            or not isinstance(fields, dict) or not fields or not isinstance(required, list)
+            or any(not isinstance(name, str) for name in required)
+            or sorted(required) != sorted(fields)):
+        raise MessagePlanError("structured_schema_not_supported")
+    for field in fields.values():
+        if field in ({"type": "string"}, {"type": "null"}):
+            continue
+        if (not isinstance(field, dict) or set(field) != {"type", "items", "maxItems"}
+                or field["type"] != "array" or field["items"] != {"type": "string"}
+                or type(field["maxItems"]) is not int or field["maxItems"] < 0):
+            raise MessagePlanError("structured_schema_not_supported")
+
+
+def structured_format_evidence(support, output_format):
+    """Evidence is for the declared tuple and never probes a live runtime."""
+    if not output_format.native:
+        return None
+    route = support.route
+    adapter, runtime, model = route.provider, route.runtime, route.model
+    if adapter.adapter not in {"openai", "local"}:
+        raise MessagePlanError("structured_output_adapter_unsupported")
+    if support.wire_scope != "http_body":
+        raise MessagePlanError("structured_output_transport_unverified")
+    if (route.operation is not c.Operation.GENERATION
+            or route.capabilities.generation is not c.Support.SUPPORTED
+            or "output_format:unsupported" in route.capabilities.parameter_constraints):
+        raise MessagePlanError("structured_output_route_restricted")
+    if (adapter.adapter == "openai" and adapter.version == "l1-1"
+            and adapter.api_flavor == support.api_flavor == "responses"
+            and support.endpoint == "https://api.openai.com/v1/responses"
+            and runtime.runtime in {"openai", "openai-api"} and runtime.version is None
+            and runtime.locality is c.Locality.REMOTE and support.sdk_version == "2.44.0"
+            and model.requested == "gpt-6-luna" and model.resolved in {None, "gpt-6-luna"}
+            and model.revision is None):
+        return "ux3-2s-openai-responses-luna-sdk2440-v1"
+    if (adapter.adapter == "local" and adapter.version == "ollama-smoke-1"
+            and adapter.api_flavor == "chat/completions" and support.api_flavor == "chat"
+            and support.endpoint == "http://127.0.0.1:11434/v1/chat/completions"
+            and runtime.runtime == "ollama" and runtime.version in {None, "0.40.7"}
+            and runtime.locality is c.Locality.LOCAL and runtime.no_cloud_forwarding
+            and route.credential is None and support.sdk_version == "0.28.1"
+            and model.requested in {"phi4", "phi4:latest"} and model.resolved in {None, "phi4", "phi4:latest"}
+            and model.revision in {None, OLLAMA_PHI4_DIGEST}):
+        return "ux3-2s-ollama0407-chat-phi4-httpx0281-v1"
+    raise MessagePlanError("structured_output_route_unqualified")
+
+
+def provider_format_options(adapter, output_format):
+    if not output_format.native:
+        return {}
+    mode = output_format.mode.value
+    schema = (None if output_format.schema_json is None else
+        dict(name=output_format.schema_name, schema=json.loads(output_format.schema_json), strict=True))
+    if adapter == "openai":
+        return {"text": {"format": {"type": mode, **(schema or {})}}}
+    if adapter == "local":
+        return {"response_format": {"type": mode, **({} if schema is None else {"json_schema": schema})}}
+    raise MessagePlanError("structured_output_adapter_unsupported")
 
 
 def _payload(rule, system, user, output, messages=None):
@@ -295,6 +368,12 @@ def _payload(rule, system, user, output, messages=None):
         if parameters.get("reasoning_effort") is not None:
             payload["reasoning"] = {"effort": parameters["reasoning_effort"]}
         payload["store"] = False
+        if parameters.get("temperature") is not None:
+            payload["temperature"] = parameters["temperature"]
+        payload.update(provider_format_options(adapter, rule.output_format))
+        if parameters.get("top_p") is not None:
+            payload["top_p"] = parameters["top_p"]
+        return payload
     elif adapter == "groq":
         payload = dict(messages=scalar_messages, model=model, max_tokens=output)
         if parameters.get("stop_sequences") is not None:
@@ -328,6 +407,7 @@ def _payload(rule, system, user, output, messages=None):
             payload[name] = parameters[name]
     if adapter == "local" and parameters.get("stop_sequences") is not None:
         payload["stop"] = parameters["stop_sequences"]
+    payload.update(provider_format_options(adapter, rule.output_format))
     return payload
 
 
@@ -337,22 +417,26 @@ def _encode(rule, payload):
     return _json(payload).encode("utf-8")
 
 
-def prepare_rules(supports, *, parameters, ceiling):
+def prepare_rules(supports, *, parameters, ceiling, output_format=c.OutputFormat()):
     if type(ceiling) is not int or ceiling <= 0:
         raise MessagePlanError("invalid_message_output_ceiling")
     if not set(parameters) <= {"max_output_tokens", "temperature", "top_p", "stop_sequences", "reasoning_effort"}:
         raise MessagePlanError("invalid_message_parameters")
     result = []
     parameter_json = _json(parameters)
+    validate_format_schema(output_format)
+    if output_format.native and parameters.get("stop_sequences") is not None:
+        raise MessagePlanError("structured_output_stop_sequences_incompatible")
     for support in supports:
         if support.support is c.Support.SUPPORTED and (parameters.get("reasoning_effort") is not None
                                                        or parameters.get("stop_sequences") is not None):
             raise MessagePlanError("native_text_only_parameters_required")
-        rule = MessageRule(support, parameter_json, ceiling, 0, 0)
+        evidence = structured_format_evidence(support, output_format)
+        rule = MessageRule(support, parameter_json, ceiling, 0, 0, output_format, evidence)
         empty = len(_encode(rule, _payload(rule, "", "", ceiling)))
         # One sentinel preserves LocalHTTP's conditional system envelope.
         system = len(_encode(rule, _payload(rule, "x", "", ceiling))) - 1
-        result.append(MessageRule(support, parameter_json, ceiling, empty, system))
+        result.append(MessageRule(support, parameter_json, ceiling, empty, system, output_format, evidence))
     return tuple(result)
 
 
@@ -397,8 +481,9 @@ def numeric_costs(rules, *, input_cost):
             characters -= 13 + commas
             input_bytes = escaped + 56 + count - commas + extra
             body_bytes += extra - 15 + count - commas
+        schema = rule.output_format.schema_json or ""
         result.append(RouteMessageCost("native_messages" if native else "legacy_text",
-            characters, input_bytes, body_bytes, rule.ceiling))
+            characters + len(schema), input_bytes + len(schema.encode("utf-8")), body_bytes, rule.ceiling))
     return tuple(result)
 
 
@@ -413,8 +498,9 @@ def _materialize(plan, rule, output):
     else:
         characters = len(plan.system) + len(plan.legacy_user)
         input_bytes = len(plan.system.encode("utf-8")) + len(plan.legacy_user.encode("utf-8"))
-    return raw, RouteMessageCost("native_messages" if native else "legacy_text", characters,
-                                input_bytes, len(raw), output)
+    schema = rule.output_format.schema_json or ""
+    return raw, RouteMessageCost("native_messages" if native else "legacy_text", characters + len(schema),
+                                input_bytes + len(schema.encode("utf-8")), len(raw), output)
 
 
 def measure_plan(plan, rules):
@@ -432,7 +518,7 @@ def _projection(plan, rule, output):
         PROTOCOL, support.sdk_version, support.serializer_version, support.evidence_id,
         support.review_until, plan.identity, output, cost.input_characters, cost.input_utf8_bytes,
         len(raw), _sha(raw), support.wire_scope, support.adapter_support, support.documented_support,
-        support.route_support, c.Support.UNKNOWN, support.output_limit)
+        support.route_support, c.Support.UNKNOWN, support.output_limit, rule.format_evidence)
     return projection, raw
 
 

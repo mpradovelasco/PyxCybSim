@@ -412,7 +412,8 @@ def test_magic_audit_for_explicit_workflow_and_embedding(tmp_path, shell, capsys
     register_magics(shell, adapter)
     target = c.ArtifactTarget("chosen.py", c.ArtifactKind.PYTHON, c.ArtifactOwnership.USER)
     request = adapter.request("Explain", target=target, intent=c.Intent.EXPLAIN)
-    workflow = adapter.prepare_workflow(request, source="x = 1", consistency_check=lambda: None)
+    workflow = adapter.prepare_workflow(request, source="x = 1", consistency_check=lambda: None,
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     shell.run_cell("%pyxllm preview --exact").raise_error()
     audit = capsys.readouterr().out
     projected_line = next(line for line in audit.splitlines() if "Projected adapter input (JSON-escaped): " in line)
@@ -885,7 +886,7 @@ def test_native_reuses_l5_matrix_no_apply_or_execute(tmp_path, kind, family, tex
     checks = []
     before = {p: p.read_bytes() for p in tmp_path.rglob('*') if p.is_file()}
     prepared = adapter.prepare_workflow(request, source=None if intent is c.Intent.CREATE else text,
-        consistency_check=lambda: checks.append(True), family=family)
+        consistency_check=lambda: checks.append(True), family=family, output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     outcome = send(adapter, prepared)
     assert outcome.result.status is c.CompletionStatus.COMPLETED and len(checks) >= 3
     assert not outcome.result.granted_actions
@@ -907,10 +908,12 @@ def test_workflow_ownership_freshness_and_notebook_candidate_is_data(tmp_path):
     def guard():
         if stale:
             raise ValueError("host_source_changed")
-    prepared = adapter.prepare_workflow(request, source=notebook(), consistency_check=guard)
+    prepared = adapter.prepare_workflow(request, source=notebook(), consistency_check=guard,
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     outcome = send(adapter, prepared)
     assert outcome.result.candidate.text == payload and not sentinel.exists()
-    prepared = adapter.prepare_workflow(request, source=notebook(), consistency_check=guard)
+    prepared = adapter.prepare_workflow(request, source=notebook(), consistency_check=guard,
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     auth = adapter.authorize(prepared, explicit_action=True)
     stale.append(True)
     assert adapter.execute(prepared, auth).result.status is c.CompletionStatus.FAILED
@@ -1047,7 +1050,8 @@ def test_host_freshness_reaches_l1_checkpoints(tmp_path, monkeypatch, transition
         if stale:
             raise ValueError("private host error")
     def prepare():
-        return adapter.prepare_workflow(request, source="x = 1", consistency_check=check)
+        return adapter.prepare_workflow(request, source="x = 1", consistency_check=check,
+            output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     if transition == "cache":
         assert send(adapter, prepare()).result.status is c.CompletionStatus.COMPLETED
         calls.clear()

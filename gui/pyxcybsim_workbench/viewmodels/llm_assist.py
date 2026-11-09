@@ -15,7 +15,7 @@ from core.llm import scientific_memory as memory
 from core.llm.compaction import Compaction
 from core.llm.context import ModelBudget
 from core.llm.continuity import Summary
-from core.llm.contracts import ArtifactOwnership, BudgetPolicy, Intent, Mode
+from core.llm.contracts import ArtifactOwnership, BudgetPolicy, Intent, Mode, OutputMode
 from core.llm.document_context import DocumentSelectionPlan
 from core.llm.rag import EmbeddingRecipe, SourceSelection
 from core.llm.source_context import SourceContextSelection, SourceFact
@@ -314,6 +314,7 @@ class LlmQuestionInput:
     source_selections: tuple[SourceContextSelection, ...] = ()
     compactions: tuple[Compaction, ...] = ()
     continuity: Summary | None = None
+    output_mode: OutputMode | None = None
 
 
 class LlmProviderPlanStatus(StrEnum):

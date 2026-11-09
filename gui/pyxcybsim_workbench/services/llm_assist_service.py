@@ -1053,6 +1053,7 @@ class WorkbenchAssistance:
         explicit = tuple(item for item in context if item.handle != "selected_artifact")
         workflow = WorkflowService(self.service).prepare(request, source=source, context=explicit,
             family=inputs.family, evidence=evidence, model_budget=budget, conversation=conversation,
+            output_mode=c.OutputMode.JSON_SCHEMA if inputs.output_mode is None else inputs.output_mode,
             **({} if inputs.memory is None else {"memory": inputs.memory}),
             **({} if not inputs.source_selections else {"sources": inputs.source_selections}))
         return workflow.shared, workflow
@@ -1237,6 +1238,7 @@ class WorkbenchAssistance:
             "Target: " + ("none — direct question" if request.target is None else request.target.handle),
             f"Profile: {request.profile.profile_id} · Persona: {request.persona.display_name}",
             f"Mode: {request.mode.value}",
+            *([f"Response format: {p.output_format.review_label}"] if p.action is c.Action.SEND else []),
             *[f"Route: {r.provider.adapter} / {r.model.requested} / {r.runtime.locality.value} / {r.runtime.endpoint}"
               for r in p.routes],
             *[f"Transport: {'native conversation messages' if item.mode == 'native_messages' else 'compatible text'}"
@@ -1366,6 +1368,7 @@ class WorkbenchAssistance:
             conversation_selection=(asdict(prepared.shared.conversation_selection)
                 if isinstance(prepared.shared, PreparedQuestion) and prepared.shared.conversation_selection else None),
             capability_evidence=[asdict(item) for item in p.effective_capabilities],
+            output_format=asdict(p.output_format),
             message_plan_hash=p.message_plan_hash,
             message_transports=[asdict(item) for item in p.message_projections],
             budget_assessment=None if p.budget_assessment is None else asdict(p.budget_assessment),
@@ -1376,21 +1379,20 @@ class WorkbenchAssistance:
                               else p.budget_assessment.effective_output_tokens),
             bounded_evidence=(asdict(prepared.shared.bounded_evidence)
                 if isinstance(prepared.shared, PreparedQuestion) and prepared.shared.bounded_evidence else None))
-        native_payload = ""
+        native_payloads = []
         if isinstance(prepared.shared, PreparedQuestion) and prepared.shared.message_plan is not None:
             from core.llm.messages import body
             for projection, rule in zip(p.message_projections, prepared.shared.message_rules, strict=True):
-                if projection.mode == "native_messages":
-                    native_payload = ("\n\nEXACT NATIVE PROVIDER BODY — " + projection.endpoint + "\n"
+                if projection.mode == "native_messages" or p.output_format.native:
+                    native_payloads.append("\n\nEXACT NATIVE PROVIDER BODY — " + projection.endpoint + "\n"
                         + body(prepared.shared.message_plan, projection, rule).decode("utf-8"))
-                    break
         return ("Review this exact stage. Null usage/budget values mean unknown.\n"
                 "Persona provenance identifies the authoring source of instructions, not a selected or read file. "
                 "For example core/llm/assistance.py defines the shipped Scientific assistant persona.\n"
                 "Selected Sources and exact fragments appear below; preparation is not transmission.\n"
                 "LLM output and retrieval scores are not scientific validation.\n"
                 + json.dumps(details, ensure_ascii=False, indent=2)
-                + "\n\nEXACT SERIALIZED PAYLOAD\n" + p.serialized_messages + native_payload)
+                + "\n\nEXACT SERIALIZED PAYLOAD\n" + p.serialized_messages + "".join(native_payloads))
 
 
 def format_assistance_outcome(outcome):

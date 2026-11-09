@@ -25,6 +25,7 @@ from core.llm.workflows import (
 )
 
 pytestmark = pytest.mark.sandbox
+PROMPT_JSON = c.OutputMode.PROMPT_ONLY_JSON
 
 
 def notebook(source="x = 1\n"):
@@ -56,7 +57,7 @@ def workflow(tmp_path, kind=c.ArtifactKind.PYTHON, intent=c.Intent.REFINE, *, so
     request = service.request("Propose or review", request_id="workflow", intent=intent, mode=mode,
         target=c.ArtifactTarget("explicit-target", kind, owner))
     engine = WorkflowService(service)
-    prepared = engine.prepare(request, source=source, family=family)
+    prepared = engine.prepare(request, source=source, family=family, output_mode=PROMPT_JSON)
     return engine, prepared, calls
 
 
@@ -77,7 +78,7 @@ def test_readonly_workflow_does_not_grant_source_ownership(tmp_path, intent):
     service = engine.assistance
     target = c.ArtifactTarget("explicit.py", c.ArtifactKind.PYTHON, c.ArtifactOwnership.UNKNOWN)
     request = replace(original.preview.request, target=target)
-    prepared = engine.prepare(request, source="x = 1\r\n")
+    prepared = engine.prepare(request, source="x = 1\r\n", output_mode=PROMPT_JSON)
     assert prepared.preview.request.target.ownership is c.ArtifactOwnership.UNKNOWN
     assert not c.request_policy(request).diagnostics and not calls
     for mutation in (c.Intent.CREATE, c.Intent.REFINE):
@@ -207,7 +208,7 @@ def test_changed_input_never_reuses_consent(tmp_path, change):
         with pytest.raises(AssistanceError, match="advanced"):
             engine.prepare(request, source=source)
     else:
-        new = engine.prepare(request, source=source, context=context)
+        new = engine.prepare(request, source=source, context=context, output_mode=PROMPT_JSON)
         assert engine.execute(new, auth).result.status is c.CompletionStatus.FAILED
     assert not calls
 
@@ -224,7 +225,7 @@ def test_ownership_and_mode_boundaries(tmp_path, owner, mode, intent):
             engine.prepare(request, source=None if intent is c.Intent.CREATE else "source")
     else:
         # R2 aligns read-only workflows with request_policy, without granting ownership.
-        readonly = engine.prepare(request, source="source")
+        readonly = engine.prepare(request, source="source", output_mode=PROMPT_JSON)
         assert readonly.preview.request.target.ownership is owner
         assert readonly.preview.request.mode is mode
         assert readonly.original_source == "source"

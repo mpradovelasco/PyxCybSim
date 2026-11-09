@@ -739,7 +739,8 @@ def test_r1_selected_target_actual_sdk_body_and_summary_agree(tmp_path, target, 
     inputs = LlmQuestionInput('Explain the selected source.', target_path=source if target else None,
         attachments=tuple(snapshots))
     if workflow:
-        inputs = replace(inputs, mode=c.Mode.ADVANCED, intent=c.Intent.EXPLAIN)
+        inputs = replace(inputs, mode=c.Mode.ADVANCED, intent=c.Intent.EXPLAIN,
+            output_mode=c.OutputMode.PROMPT_ONLY_JSON)
     prepared = adapter.prepare(inputs)
     frozen = prepared.preview.serialized_messages
     projection = effective_context_view(None, prepared)

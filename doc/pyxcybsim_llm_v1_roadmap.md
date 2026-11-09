@@ -17565,3 +17565,46 @@ The present campaign registers the policy. C3 production work requires its own
 authorization.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.54 L6-UX3-2S and UX3-2E local qualification (2026-11-09)
+
+**UX3-2S + UX3-2E — IMPLEMENTED / VALIDATED LOCALLY / INDEPENDENTLY REVIEWED.**
+
+The local branch `codex/l6-ux3-2s-2e-structured-effort` starts from
+`7270ef3559d98f4625e4785232cb5db443ce40bb`, the verified published
+`main` and `codex/l6-ux3-2-accepted` baseline. S0 registered
+C3-POLICY-01 in documentation-only commit
+`71508ed8f2651d154f1880a9ba28b06adb5b9f30`. The independent reviewer
+approved technical candidate `5ff64c6b88303dfbbe36e4c9a36bfb4322fa5cd6`
+after two bounded corrective cycles by a separate implementation agent.
+The subsequent test-fixture and documentation closeout preserve that
+reviewed production code. Author smokes and publication remain separate gates.
+
+Explain, reviews, Create and Refine prepare a versioned, exact report
+format through the existing Preview and consent path. Provider JSON
+Schema is the workflow default on qualified routes. JSON object and
+explicit lower-assurance prompt-only JSON remain separate choices.
+Every native-format fallback must qualify before preparation. The workflow
+parser and static candidate checks retain their own evidence, separate from
+scientific validity. Both pinned Ollama formats passed real local synthetic
+workflow smokes. OpenAI format evidence in this campaign is offline SDK
+serialization and validation. [UX3-2S qualification and author smoke](validation/l6_ux3_2s_structured_outputs.md)
+
+Reasoning recognizes the saved `openai-api` declaration on the exact
+official Luna Responses transport and preserves its stored identity.
+Default omits the parameter. The selector derives compatible choices from
+all destinations and keeps sampling conflicts visible. Historical real
+acceptance of `none` and `low` remains distinct from documentation,
+offline serialization and behavioral evidence.
+[UX3-2E qualification and author smoke](validation/l6_ux3_2e_reasoning_effort.md)
+
+The next planned program gate is UX3-WEB. Its design remains separately gated
+and retains default-off research, explicit operation permissions, exact outbound
+query and destination review, bounded retrieval, citations, untrusted-content
+handling and the existing UX2-E consent boundary. Continue through
+UX3-GUI Professional Finish, UX3-FINAL, C3-P0 and separately authorized C3
+work before the relevant L7 completion and post-L7 agentic gates.
+
+**C3-POLICY-01 — AUTHOR-APPROVED DESIGN POLICY / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -27,14 +27,14 @@ Choose a preset/Custom for a Conversation override; Custom stays on this page.
 Select Profile default to inherit again. Exact Preview shows the effective output
 budget, including reasoning where counted; visible answer length is not guaranteed.
 
-Explain, reviews, Create and Refine offer a Response format for the selected
-source or destination. Provider JSON Schema is the default and requires a
-qualified route. Provider JSON object enforces the object shape. Explicit
-Prompt-only JSON requests the same report with lower assurance. If a route or
-fallback is unqualified, preparation stops and shows the reason. Review /
-Audit shows the format, schema identity and exact provider payload. Workflow
-responses still undergo local validation, with scientific interpretation kept
-separate from format and static checks. Ordinary Question uses text.
+For Explain, reviews, Create and Refine, use **Response format** in Settings.
+Provider JSON Schema is the default and requires a qualified route. Provider
+JSON object enforces JSON object generation. Explicit Prompt-only JSON requests
+the same report with lower assurance. If a route or fallback is unqualified,
+preparation stops and shows the reason. Review / Audit shows the format,
+schema identity and exact provider payload. Workflow responses still undergo
+local validation, with scientific interpretation kept separate from format
+and static checks. Ordinary Question uses text.
 
 ## Action hierarchy
 Action hierarchy on every Assistant page: primary actions have bold text and a

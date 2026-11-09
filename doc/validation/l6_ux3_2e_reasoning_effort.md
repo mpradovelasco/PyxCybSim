@@ -42,3 +42,209 @@ route invalidates prior Preview and consent.
 [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna) ·
 [GPT-6 sampling and effort](https://developers.openai.com/api/docs/guides/latest-model) ·
 [Historical acceptance](l6_ux3_2_provider_qualification.md).
+
+## Author smoke
+
+Use the implementation worktree's `notes/ux3-2se-venv/Scripts/python.exe`.
+Verify that `core`, `core.llm.ipython` and `gui.pyxcybsim_workbench` import
+from that worktree with `-I -B`. The saved notebook cells were also tested
+in a real ipykernel started by that interpreter with a deterministic
+provider. [Structured format smoke and interpreter check](l6_ux3_2s_structured_outputs.md#author-smoke)
+
+1. In Workbench, select the configured `smoke-openai` profile and
+   `gpt-6-luna`. Open the Reasoning help and compare the Default, documented
+   options, offline serialization and historical acceptance explanations.
+2. Enter a synthetic question and use Prepare / Review. Under Default,
+   `reasoning_effort` is absent from the serialized parameters. Select
+   `none`, confirm the prior Preview expires, then prepare again and inspect
+   the explicit value. The offline wire test checks the corresponding
+   Responses field. Leave remote confirmation clear and use Preview only.
+3. Select an unqualified favorite or enter a temporary model identifier.
+   Check that explicit choices disappear and the unavailable explanation
+   names the model or route restriction. Return to `gpt-6-luna` and check
+   the choices again. Selection alone causes zero provider requests.
+
+The recorded offline saved-profile check uses the supported USER path
+and blocks provider construction. It can be repeated from the worktree.
+
+```powershell
+$P = 'notes/ux3-2se-venv/Scripts/python.exe'
+& $P -I -B notes/agent-runs/2026-11-09/ux3_2se_openai_profile_metadata.py
+```
+
+The evidence review window still ends on 2026-11-17. A changed transport,
+model revision or expired review needs its own evidence. Existing USER
+configuration, credential references and project privacy stay in effect.
+
+## Saved-file regression commands
+
+Run from the implementation worktree with the isolated interpreter. These
+scopes are disjoint. The notebook test launches an actual kernel with a fake
+provider. The Workbench runs use offscreen Qt and guard native QSettings.
+
+```powershell
+$P = 'notes/ux3-2se-venv/Scripts/python.exe'
+$core = @(rg --files tests -g 'test_llm_*.py' |
+    Where-Object { $_ -match '^tests[\\/]test_llm_' -and $_ -notmatch 'test_llm_ipython_kernel\.py$' } |
+    Sort-Object) + @('tests/test_runtime_detection.py')
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths $core --timeout 350 --capture --maxfail 12 -- -p no:cacheprovider -k 'not native_windows_synthetic_roundtrip_and_cleanup'
+& $P -I -B tools/agent/run_tests.py --scope notebook --paths tests/test_llm_ipython_kernel.py --timeout 110 --capture -- -p no:cacheprovider
+
+$env:QT_QPA_PLATFORM = 'offscreen'
+$workbench = @(
+    'tests/gui/test_workbench_llm_budgeting.py'
+    'tests/gui/test_workbench_llm_workflows.py'
+    'tests/gui/test_workbench_llm_profile_editor.py'
+    'tests/gui/test_workbench_llm_execution.py'
+    'tests/gui/test_workbench_llm_r2.py'
+    'tests/gui/test_workbench_info_service.py'
+)
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths $workbench --timeout 350 --capture --maxfail 12 -- -p no:cacheprovider -k 'not (test_help_scope_excludes_theory_and_local_book_paths or test_precise_oversize_error_excerpt_and_failed_selection_blocks_send)'
+
+$context = @(
+    'tests/gui/test_assistant_document_workflow.py'
+    'tests/gui/test_assistant_context_recovery.py'
+    'tests/gui/test_workbench_llm_memory_ux.py'
+    'tests/gui/test_workbench_llm_continuity.py'
+    'tests/gui/test_workbench_llm_sessions.py'
+    'tests/gui/test_workbench_llm_semantic_history.py'
+    'tests/gui/test_workbench_source_integration.py'
+    'tests/gui/test_workbench_source_qualification.py'
+    'tests/gui/test_workbench_budget_diagnosis.py'
+    'tests/gui/test_workbench_llm_attachment_recovery.py'
+    'tests/gui/test_workbench_ux2_s1.py'
+    'tests/gui/test_workbench_ux2_s2.py'
+)
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths $context --timeout 450 --capture --maxfail 12 -- -p no:cacheprovider -k 'not (test_long_route_combined_state_retains_readable_conversation or test_context_overview_unknown_capacity_then_exact_preparation)'
+```
+
+| Scope | Result | Log under `notes/agent-runs/2026-11-09/` |
+| --- | --- | --- |
+| Core, including transport, capability, RAG, History, workflows, Native IPython and runtime detection | Exit 0. 1,789 passed, one deselected | `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_cache.py_tests_test_llm_capabilities.py_tests_test__125602.log` |
+| Workbench Reasoning, structured workflows, profiles, execution, connection and Help | Exit 0. 193 passed, two deselected | `pytest_sandbox_tests_gui_test_workbench_llm_budgeting.py_tests_gui_test_workbench_llm_workflows.py_tests_gui_t_125601.log` |
+| Workbench Context, Memory, History, source recovery, consent and related UX2 controls | Exit 0. 296 passed, seven deselected | `pytest_sandbox_tests_gui_test_assistant_document_workflow.py_tests_gui_test_assistant_context_recovery.py_test_125904.log` |
+| Saved Native IPython notebook cells | Exit 0. One passed through real ipykernel with a fake provider | `pytest_notebook_tests_test_llm_ipython_kernel.py_125603.log` |
+
+The final scope counts exclude all overlapping focal checks. Workbench tests
+verify the real Qt controls in the offscreen harness. Author visual and
+functional smoke remains a separate gate.
+The saved-cell test used
+`experiments/tests/native_ipython_assistant_smoke.ipynb` without changing
+the notebook. Its Windows ZeroMQ event-loop warning was non-failing.
+
+The before and after saved-profile command was
+`$P -I -B notes/agent-runs/2026-11-09/ux3_2se_openai_profile_metadata.py`
+under the monitored wrapper. Both exited 0. Before E2, Default prepared and
+explicit `none` and `low` were rejected. After E2, all three prepared. The
+USER settings hashes matched. Receipts are `ux3_2se_e1_saved_profile_122642.log`
+and `ux3_2se_e2_saved_profile_123303.log`. This operation constructed no
+generation provider.
+
+## Source chain and independent review
+
+| Local checkpoint | Exact SHA |
+| --- | --- |
+| Published `main` and `codex/l6-ux3-2-accepted` | `7270ef3559d98f4625e4785232cb5db443ce40bb` |
+| S0 policy registration, documentation only | `71508ed8f2651d154f1880a9ba28b06adb5b9f30` |
+| S2 structured output implementation | `5ea32b0f13c1d9680869d051ae0e180cd57b2a24` |
+| E2 Reasoning Effort implementation | `8ef38f4f41bde6df0fd3ec41ea2f0307398fa7d7` |
+| Integration fixtures and lint | `4775eec24417e372cffe6f7b1ce00549efda253f` |
+| Corrective cycle 1 | `2e32af25ed34006b7cc1def70a765be14aec1917` |
+| Corrective cycle 2 and reviewed technical candidate | `5ff64c6b88303dfbbe36e4c9a36bfb4322fa5cd6` |
+| Reasoning help regression fixture only | `55090cb351b124b22ed88f313962b75e11b4a236` |
+
+The independent reviewer inspected the published-to-candidate diff and
+reproduced the initial findings using in-memory SDK/httpx transports.
+A separate implementation agent made both corrective cycles. In cycle 1,
+the native Ollama route began requiring both declared pins, native adapters
+rejected error/success contradictions and kept genuine incomplete responses,
+and report parsing rejected unpaired Unicode surrogates. The new Response
+format control moved into Settings to preserve space in Conversation, and
+its compact review label reads the frozen Preview mode. The native
+incomplete paths preserve status and usage with partial JSON withheld.
+
+The first re-review confirmed those corrections and reproduced one
+additional contradiction in a native OpenAI envelope. Cycle 2 rejected
+completed status with non-null incomplete details. The independent reviewer
+approved the exact technical SHA above, with no unresolved findings. The
+final in-memory probe confirmed exact single-send HTTP body bytes for
+both native formats, rejection of the contradiction, genuine INCOMPLETE,
+and preserved prompt-only behavior. Git ancestry and diff checks passed.
+These are independent offline findings. Qt and live Ollama have separate
+validation receipts.
+
+The corrective implementation agent ran the canonical wrapper with the
+commands below. The cycle 1 default-sandbox attempt stopped before pytest
+with Windows registry access denied during the QSettings snapshot.
+Managed escalation completed both cycles. QSettings guards were unchanged.
+
+```powershell
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_structured_outputs.py tests/test_llm_providers.py tests/test_llm_workflows.py tests/gui/test_workbench_llm_workflows.py --maxfail 4 --timeout 180 --capture
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_structured_outputs.py --timeout 90 --capture
+```
+
+Cycle 1 exited 0 with 229 passes in
+`pytest_sandbox_tests_test_llm_structured_outputs.py_tests_test_llm_providers.py_tests_test_llm_workflows.py_te_125046.log`.
+Cycle 2 exited 0 with 64 passes in
+`pytest_sandbox_tests_test_llm_structured_outputs.py_125434.log`.
+
+The branch is `codex/l6-ux3-2s-2e-structured-effort` in the isolated
+`notes/worktrees/ux3-2s-2e-structured-effort`. The editable venv uses
+Python 3.12.13 with inherited SDK 2.44.0, httpx 0.28.1, PySide6 6.11.2,
+IPython 9.17.1 and ipykernel 7.3.0. Isolated imports of `core`,
+`core.llm.ipython`, and Workbench resolve to the candidate. The editable
+metadata in shared `om_env` still points to the previously accepted
+`ux3-1r-ipython-usability` worktree.
+
+The isolated binding used `python -I -B -m venv --system-site-packages
+notes/ux3-2se-venv` from the shared interpreter, then the candidate's
+`$P -I -B tools/agent/install_editable.py --no-deps --extras ""` with
+package indexes and build isolation disabled. Both exited 0
+(`ux3_2se_venv_121015.log`, `install_editable_121021.log`).
+The monitored `$P -I -B tools/agent/env_check.py` exited 0
+(`ux3_2se_env_check_122335.log`). S0's
+`tools/agent/check_notes_lifecycle.py`, `git diff --check` and
+`git fsck --no-dangling` exited 0 before the documentation-only commit.
+S0 receipts include `ux3-2s-2e-s0-lifecycle.log` and
+`ux3-2s-2e-s0-git-integrity.log`.
+
+The final review inspected the campaign attachment, repository instructions
+and workflow prompts, the canonical roadmap and accepted qualification
+report, shared assistance and message contracts, providers, profiles,
+Workflows, Native IPython, Workbench services/viewmodels/widgets/help, and
+the regression tests above. The Git preservation receipt lists the complete
+changed-file inventory. Production changes are in Assistant request
+preparation, provider transport and Workbench presentation. The
+scientific model, experiment, units, time, solver, dataset and metrics
+contracts remain in their existing layers. No generated sources or
+scientific artifacts changed.
+
+The final `$P -I -B tools/agent/check_notes_lifecycle.py`,
+`git diff --check` and `git fsck --no-dangling` checks are recorded in
+`ux3-2se-closeout-lifecycle.log`, `ux3-2se-closeout-git-integrity.log`,
+and `ux3-2se-final-preservation.log`. The final receipt also compares the
+published refs, seven pre-existing worktree heads, profile hashes and
+isolated import origins. The guarded Qt snapshots match. The campaign
+used no operative LLM credential changes and sent no cloud requests.
+
+## Baseline exceptions
+
+The detached control `notes/worktrees/ux3-2se-baseline-check` was run at
+`7270ef3559d98f4625e4785232cb5db443ce40bb`. The following failures reproduced
+there. They are separate from the Reasoning help change exercised in Light
+and Dark, and remain for their owning campaigns.
+
+| Baseline check | Result and detached-worktree log in `notes/agent-runs/2026-11-09/` |
+| --- | --- |
+| Matrix renderer and Help scope | Exit 1. Six renderer cases reported `math_renderer_unavailable` and Help scope flagged existing dollar-delimited content. `pytest_sandbox_tests_gui_test_assistant_matrix_rendering.py_tests_gui_test_workbench_info_service.py_123651.log` |
+| Long-route continuity tooltip | Exit 1. Six variants expected the model name in the budget tooltip. `pytest_sandbox_tests_gui_test_workbench_llm_continuity.py_124207.log` |
+| Oversized attachment notice | Exit 1. The notice omitted the numeric limits expected by the assertion. `pytest_sandbox_tests_gui_test_workbench_llm_r2.py_125452.log` |
+| Context overview | Exit 1. The overview says the draft has no budget assessment, while the assertion expects older capacity wording. `pytest_sandbox_tests_gui_test_workbench_ux2_s1.py_125816.log` |
+| Scoped Ruff | Exit 1 on baseline and candidate. All five diagnostics match by file, code and message. `ux3_2se_ruff_baseline_final_125303.log` and candidate `ux3_2se_ruff_closeout_125905.log` |
+
+The isolated interpreter lacks the optional MiniRacer runtime. The
+renderer-dependent GUI cases and the documented baseline assertions sit
+outside the passing scopes above. The Windows Credential Manager round-trip
+is deselected to keep credential validation mock-only. The campaign used
+static candidate validators and fake-first runtime-detection tests for
+scientific paths. No Modelica, FMU, R or PKNCA runtime was invoked.

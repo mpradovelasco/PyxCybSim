@@ -21,11 +21,20 @@ Next: ask a follow-up or inspect Context details. Tooltips describe individual c
 Models / favorites in Profiles saves a short list for this profile's generation
 route. Conversation selection changes only the next request. Refresh remains
 explicit; availability/capabilities may be unknown. Reasoning's explanation gives
-the effective model/adapter/API/fallback restriction; Default is not a hidden High.
+the effective model, adapter, API and fallback restrictions. Default omits effort.
 Response defaults to the profile maximum, or the legacy 800 for older profiles.
 Choose a preset/Custom for a Conversation override; Custom stays on this page.
 Select Profile default to inherit again. Exact Preview shows the effective output
 budget, including reasoning where counted; visible answer length is not guaranteed.
+
+Explain, reviews, Create and Refine offer a Response format for the selected
+source or destination. Provider JSON Schema is the default and requires a
+qualified route. Provider JSON object enforces the object shape. Explicit
+Prompt-only JSON requests the same report with lower assurance. If a route or
+fallback is unqualified, preparation stops and shows the reason. Review /
+Audit shows the format, schema identity and exact provider payload. Workflow
+responses still undergo local validation, with scientific interpretation kept
+separate from format and static checks. Ordinary Question uses text.
 
 ## Action hierarchy
 Action hierarchy on every Assistant page: primary actions have bold text and a

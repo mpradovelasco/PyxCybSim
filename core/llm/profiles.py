@@ -142,8 +142,11 @@ def validate_profile_routes(profile):
         routes = tuple(r for r in (profile.generation, *profile.fallback_routes)
                        if r is not None and r.operation is c.Operation.GENERATION)
         if routes:
+            # Saving sampling defaults does not select a request's effort.
+            # Preparation still rejects an incompatible omission or choice.
             assess_generation_parameters(routes, cfg, reasoning_effort=None,
-                temperature=cfg.temperature, top_p=cfg.top_p, stop_sequences=cfg.stop_sequences)
+                temperature=cfg.temperature, top_p=cfg.top_p, stop_sequences=cfg.stop_sequences,
+                use_provider_default=False)
 
 
 def route_from_config(cfg, operation, *, injected=None, injection_id=None):

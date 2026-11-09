@@ -61,12 +61,19 @@ labelled compatible profile choices still select their entire profile. Listing
 or favoriting establishes no model capability, output capacity or qualification.
 
 If Reasoning shows only Default, inspect the explanation beside the selector and
-Privacy / capabilities. The existing evidence requires the exact documented
-model, official API flavor/endpoint, reviewed adapter/runtime versions and
-offline SDK serialization; every fallback must support it. Local/Groq/Gemini
-adapters currently cannot set effort. Unknown models/revisions stay unknown.
-Sampling defaults can conflict with active reasoning. No name-based heuristic
-enables High. Real route/model qualification belongs to UX3.
+Privacy / capabilities. Every configured fallback must support an explicit
+choice. The reviewed GPT-6 Luna route uses the official OpenAI Responses
+endpoint and supports the existing `openai-api` runtime declaration for that
+exact transport. LocalHTTP, Groq and Gemini have no explicit effort control.
+
+Default omits the parameter. The documented Luna default is `medium`.
+Explicit `none` is a transmitted setting. Temperature and top-p conflict
+with the Luna default and with active effort. With sampling configured, the
+selector offers only a compatible explicit choice and Preview checks every
+route. Changing the profile, favorite or effort expires the previous Preview
+and consent. The Reasoning help separates documented support, offline SDK
+serialization, historical acceptance of `none` and `low`, and behavioral
+evidence. Selecting a value sends no request.
 
 ## Credentials without configuration secrets
 

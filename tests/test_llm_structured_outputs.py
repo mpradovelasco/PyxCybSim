@@ -12,7 +12,7 @@ from core.llm import messages, workflows
 from core.llm.assistance import AssistanceError
 from core.llm.client import CancellationToken
 from core.llm.ipython import NativeAssistant
-from core.llm.providers.base import capabilities
+from core.llm.providers.base import LUNA_EFFORTS, capabilities
 from core.llm.providers.local_http_provider import LocalHTTPConfig, LocalHTTPProvider
 from core.llm.providers.openai_provider import OpenAIProvider
 from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
@@ -222,7 +222,7 @@ def test_ipython_schema_mode_changes_invalidate_authorization_and_source(tmp_pat
     ("unsupported_schema", "structured_schema_not_supported"),
 ])
 def test_unqualified_native_format_stops_before_provider_construction(tmp_path, monkeypatch, mismatch, diagnostic):
-    adapter = "openai" if mismatch == "unsupported_adapter" else "local"
+    adapter = "openai" if mismatch in {"unsupported_adapter", "unsupported_schema"} else "local"
     workbench, inputs, calls, made = structured_workbench(tmp_path, adapter)
     service = workbench.service
     profile, _ = service.state.selected_profile()
@@ -242,6 +242,7 @@ def test_unqualified_native_format_stops_before_provider_construction(tmp_path, 
             runtime=replace(route.runtime, endpoint="https://api.groq.com/openai/v1"), capabilities=capabilities("groq"))
         service.state.put(replace(profile, fallback_routes=(fallback,)))
     else:
+        inputs = replace(inputs, reasoning_effort="low")
         original = workflows.workflow_output_format
         def unsupported(intent, mode):
             fmt = original(intent, mode)
@@ -268,3 +269,49 @@ def test_question_and_cancellation_do_not_dispatch_a_structured_format(tmp_path)
     token.cancel()
     outcome = workflows.WorkflowService(workbench.service).execute(p.workflow, auth, cancellation=token)
     assert outcome.result.status is c.CompletionStatus.CANCELLED and not calls and not made
+
+
+@pytest.mark.parametrize("effort", [None, *LUNA_EFFORTS])
+def test_openai_effort_and_schema_share_one_exact_reviewed_body(tmp_path, effort):
+    workbench, inputs, calls, _ = structured_workbench(tmp_path, "openai")
+    # Product Default omits effort even with a legacy client default in config.
+    workbench.service.config = replace(workbench.service.config, reasoning_effort="high")
+    if effort == "none":
+        workbench.service.config = replace(workbench.service.config, temperature=0, top_p=.8)
+    prepared = workbench.prepare(replace(inputs, reasoning_effort=effort))
+    p = prepared.preview
+    rule, = prepared.shared.message_rules
+    projection, = p.message_projections
+    expected = messages.body(prepared.shared.message_plan, projection, rule)
+    assert not calls and p.request.reasoning_effort == effort
+    assert execute(workbench, prepared, remote=True).result.status is c.CompletionStatus.COMPLETED
+    assert calls == [(projection.endpoint, expected)]
+    payload = json.loads(expected)
+    assert payload["text"]["format"]["name"] == p.output_format.schema_name
+    if effort is None:
+        assert "reasoning" not in payload
+    else:
+        assert payload["reasoning"] == {"effort": effort}
+    if effort == "none":
+        assert payload["temperature"] == 0 and payload["top_p"] == .8
+
+
+def test_changed_reasoning_and_fallback_never_reuse_remote_consent(tmp_path):
+    workbench, inputs, calls, made = structured_workbench(tmp_path, "openai")
+    service = workbench.service
+    p = workbench.prepare(replace(inputs, reasoning_effort="low"))
+    authorization = service.authorize(p.shared, explicit_action=True, remote_egress_confirmed=True)
+    changed = workbench.prepare(replace(inputs, reasoning_effort="high"))
+    result = workbench.execute(changed, authorization, cancellation=CancellationToken())
+    assert result.result.status is c.CompletionStatus.FAILED and not made and not calls
+    assert result.diagnostics == ("authorization_rejected",)
+
+    profile, _ = service.state.selected_profile()
+    route = profile.generation
+    fallback = replace(route, model=c.ModelIdentity("unverified-fallback"))
+    service.state.put(replace(profile, fallback_routes=(fallback,)))
+    with pytest.raises(AssistanceError, match="reasoning_effort_unavailable"):
+        workbench.prepare(replace(inputs, reasoning_effort="low"))
+    with pytest.raises(AssistanceError, match="structured_output_route_unqualified"):
+        workbench.prepare(inputs)
+    assert not made and not calls

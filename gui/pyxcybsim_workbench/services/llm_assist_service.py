@@ -1239,6 +1239,8 @@ class WorkbenchAssistance:
             f"Profile: {request.profile.profile_id} · Persona: {request.persona.display_name}",
             f"Mode: {request.mode.value}",
             *([f"Response format: {p.output_format.review_label}"] if p.action is c.Action.SEND else []),
+            *([f"Reasoning effort: {request.reasoning_effort or 'Default (omitted)'}"]
+              if p.action is c.Action.SEND else []),
             *[f"Route: {r.provider.adapter} / {r.model.requested} / {r.runtime.locality.value} / {r.runtime.endpoint}"
               for r in p.routes],
             *[f"Transport: {'native conversation messages' if item.mode == 'native_messages' else 'compatible text'}"

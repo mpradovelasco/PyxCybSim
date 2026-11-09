@@ -12,7 +12,8 @@ from ..contracts import ProviderCapabilities, Support
 from .. import contracts as c
 
 LUNA_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
-CAPABILITY_CONTRACT = "rdx2-r2-capabilities-v2"
+LUNA_DEFAULT_EFFORT = "medium"
+CAPABILITY_CONTRACT = "ux3-2e-reasoning-effort-v1"
 EVIDENCE_REVIEW_UNTIL = "2026-11-17"
 
 
@@ -139,6 +140,17 @@ def transport_projections(route, cfg=None):
                   flavor) for path, flavor in choices)
 
 
+def official_openai_responses(route, endpoint, flavor):
+    """The declaration used by the accepted UX3-2 Responses transport."""
+    runtime = route.runtime
+    return (route.operation is c.Operation.GENERATION
+            and route.provider == c.ProviderIdentity("openai", "l1-1", "responses")
+            and flavor == "responses" and endpoint == "https://api.openai.com/v1/responses"
+            and runtime.endpoint.rstrip("/") == "https://api.openai.com/v1"
+            and runtime.runtime in {"openai", "openai-api"} and runtime.version is None
+            and runtime.locality is c.Locality.REMOTE and runtime.remote_tls_verified)
+
+
 def effective_capabilities(route, cfg=None):
     """Offline facts, distinct from real-provider/account qualification.
 
@@ -154,12 +166,14 @@ def effective_capabilities(route, cfg=None):
         reason = "adapter_effort_not_implemented" if adapter_support is Support.UNSUPPORTED else "model_route_not_verified"
         evidence = None
         documented = route_support = Support.UNKNOWN
+        official = official_openai_responses(route, endpoint, flavor)
+        compatible_runtime = route.runtime.runtime.lower() == "openai" or official
         checks = ((route.operation is c.Operation.GENERATION, "generation_operation_required"),
             (adapter == "openai", "official_openai_adapter_required"),
             (route.provider.version in (None, "1", "l1-1"), "adapter_contract_version_not_verified"),
             (route.provider.api_flavor.lower() == "responses", "profile_api_flavor_must_be_responses"),
             (endpoint == "https://api.openai.com/v1/responses", "official_openai_endpoint_required"),
-            (route.runtime.runtime.lower() == "openai", "runtime_identity_must_be_openai"),
+            (compatible_runtime, "runtime_identity_not_verified"),
             (route.runtime.version in (None, "1"), "runtime_version_not_verified"),
             (route.model.requested == "gpt-6-luna", "model_effort_not_documented"),
             (route.model.resolved in (None, "gpt-6-luna") and route.model.revision is None,
@@ -168,21 +182,27 @@ def effective_capabilities(route, cfg=None):
         if adapter_support is Support.SUPPORTED and not exact:
             reason = next(message for valid, message in checks if not valid)
         if exact:
+            documented = Support.SUPPORTED
             sdk = installed_openai_version()
-            if not openai_serialization_compatible(sdk):
+            if (sdk != "2.44.0" or dict(installed_transport_versions()).get("httpx") != "0.28.1"
+                    or not openai_serialization_compatible(sdk)):
                 reason = "sdk_serialization_not_verified"
             elif date.today().isoformat() > EVIDENCE_REVIEW_UNTIL:
                 reason = "capability_evidence_review_expired"
             else:
                 evidence = c.CapabilityEvidence(route, endpoint, flavor, CAPABILITY_CONTRACT, sdk,
                     ("https://developers.openai.com/api/docs/models/gpt-6-luna",
-                     "https://developers.openai.com/api/docs/guides/deployment-checklist"),
-                    "2026-10-18", EVIDENCE_REVIEW_UNTIL, "documented-and-offline-tested",
-                    LUNA_EFFORTS, "medium", 1_050_000, 128_000)
-                documented = Support.SUPPORTED
+                     "https://developers.openai.com/api/docs/guides/latest-model"),
+                    "2026-11-09", EVIDENCE_REVIEW_UNTIL, "documented-and-offline-tested",
+                    LUNA_EFFORTS, LUNA_DEFAULT_EFFORT, 1_050_000, 128_000,
+                    historically_accepted_efforts=("none", "low") if official else ())
                 route_support = route.capabilities.generation
-                reason = ("offline_tested_not_provider_qualified" if route_support is Support.SUPPORTED
-                          else "stored_route_restricts_support")
+                if route_support is not Support.SUPPORTED:
+                    reason = "stored_route_restricts_support"
+                elif official:
+                    reason = "offline_tested_with_historical_acceptance"
+                else:
+                    reason = "offline_tested_not_provider_qualified"
         if adapter_support is Support.UNSUPPORTED:
             route_support = Support.UNSUPPORTED
         result.append(c.EffectiveCapabilities(route, endpoint, flavor, adapter_support,
@@ -199,23 +219,42 @@ class GenerationParameterError(ValueError):
         super().__init__(code)
 
 
+def reasoning_effort_issue(item, effort, *, temperature, top_p, use_provider_default=True):
+    if effort is not None:
+        if (item.route_effort is not Support.SUPPORTED or item.evidence is None
+                or effort not in item.evidence.effort_values):
+            return "reasoning_effort_unavailable"
+        if "reasoning_effort:unsupported" in item.route.capabilities.parameter_constraints:
+            return "unsupported_model_parameter:reasoning_effort"
+    elif use_provider_default and item.documented_effort is Support.SUPPORTED:
+        effort = LUNA_DEFAULT_EFFORT if item.evidence is None else item.evidence.default_effort
+    if effort not in (None, "none") and (temperature is not None or top_p is not None):
+        return "reasoning_effort_sampling_conflict"
+    return None
+
+
+def explicit_effort_options(assessments, *, temperature=None, top_p=None):
+    """Intersect evidenced, executable choices across all reviewed destinations."""
+    if not assessments or assessments[0].evidence is None:
+        return ()
+    return tuple(effort for effort in assessments[0].evidence.effort_values
+        if all(reasoning_effort_issue(item, effort, temperature=temperature, top_p=top_p) is None
+               for item in assessments))
+
+
 def assess_generation_parameters(routes, cfg, *, reasoning_effort, temperature, top_p,
-                                 stop_sequences):
+                                 stop_sequences, use_provider_default=True):
     effort = normalize_effort(reasoning_effort)
     assessments = tuple(item for route in routes for item in effective_capabilities(route, cfg))
     for item in assessments:
-        if effort is not None and (item.route_effort is not Support.SUPPORTED
-                or item.evidence is None or effort not in item.evidence.effort_values):
-            raise GenerationParameterError("reasoning_effort_unavailable", item)
-        effective_effort = effort if effort is not None else (
-            None if item.evidence is None else item.evidence.default_effort)
-        if effective_effort not in (None, "none") and (temperature is not None or top_p is not None):
-            raise GenerationParameterError("reasoning_effort_sampling_conflict", item)
+        issue = reasoning_effort_issue(item, effort, temperature=temperature, top_p=top_p,
+                                      use_provider_default=use_provider_default)
+        if issue is not None:
+            raise GenerationParameterError(issue, item)
         if stop_sequences is not None and (item.route.provider.adapter == "openai"
                 or item.api_flavor == "responses"):
             raise GenerationParameterError("Responses stop_sequences unsupported", item)
-        for name, value in (("reasoning_effort", effort), ("temperature", temperature),
-                            ("top_p", top_p), ("stop_sequences", stop_sequences)):
+        for name, value in (("temperature", temperature), ("top_p", top_p), ("stop_sequences", stop_sequences)):
             if value is not None and f"{name}:unsupported" in item.route.capabilities.parameter_constraints:
                 raise GenerationParameterError("unsupported_model_parameter:" + name, item)
     return effort, assessments

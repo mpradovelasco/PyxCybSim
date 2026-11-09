@@ -23,14 +23,15 @@ def effort_reason_text(code):
         "model_effort_not_documented": "Reasoning effort is not evidenced for this model; use Default or a compatible model.",
         "profile_api_flavor_must_be_responses": "The profile API flavor must be Responses for this effort control.",
         "official_openai_endpoint_required": "Reasoning evidence applies only to the official OpenAI endpoint.",
-        "runtime_identity_must_be_openai": "Explicit effort requires the runtime identifier ‘openai’ on the reviewed OpenAI Responses route.",
+        "runtime_identity_not_verified": "The runtime declaration does not match a qualified official OpenAI Responses route.",
         "adapter_contract_version_not_verified": "The profile declares an unreviewed adapter version. Use Default or review the profile.",
         "runtime_version_not_verified": "The profile declares an unreviewed runtime version. Use Default or review the profile.",
-        "sdk_serialization_not_verified": "The installed OpenAI SDK could not serialize the evidenced effort contract. Use Default.",
+        "sdk_serialization_not_verified": "The installed SDK and HTTP transport have no verified effort serialization for this route.",
         "capability_evidence_review_expired": "Reasoning evidence needs review before explicit effort can be used. Default remains available.",
         "model_revision_not_verified": "This model revision has not been reviewed for explicit effort. Use Default.",
         "stored_route_restricts_support": "This profile restricts generation support. Select an enabled profile.",
         "offline_tested_not_provider_qualified": "Documented model/API and offline adapter serialization support effort; real-provider qualification remains unknown.",
+        "offline_tested_with_historical_acceptance": "Documented model/API and offline adapter serialization support effort. UX3-2 recorded acceptance for none and low.",
     }.get(code, "Reasoning unavailable for this route; use Default and review route evidence.")
 
 

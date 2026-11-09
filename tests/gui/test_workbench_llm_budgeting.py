@@ -33,35 +33,51 @@ def install_luna(adapter, *, runtime="openai"):
     adapter.service.state.save(c.StateOwner.USER, user)
 
 
-def test_reasoning_help_explains_the_exact_runtime_qualification(qt, tmp_path):
-    from PySide6.QtWidgets import QLabel
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_reasoning_help_explains_the_exact_runtime_qualification(qt, tmp_path, monkeypatch, theme):
+    from PySide6.QtGui import QAction, QTextCursor
+    from PySide6.QtWidgets import QPlainTextEdit
+
+    from gui.pyxcybsim_workbench.app import create_workbench_window
+    from gui.pyxcybsim_workbench.services import llm_assist_service
 
     adapter, calls = setup(tmp_path)
     install_luna(adapter, runtime="openai-api")
-    panel = widget(adapter)
-    ui = panel.execution
+    monkeypatch.setattr(llm_assist_service, "create_assistance_service", lambda root: adapter.service)
+    window = create_workbench_window(project_root=adapter.project)
+    window.show()
     try:
+        window.findChild(QAction, "action_theme_" + theme).trigger()
+        window.findChild(QAction, "action_llm_assist").trigger()
+        ui = window._llm_assist_panel.execution
         ui.profile.setCurrentText("luna")
         ui.question.setPlainText("Keep this draft")
+        assert ui.effort.toolTip() == ui.effort_help.toolTip()
+        assert "Default omits the effort parameter" in ui.effort.toolTip()
         ui.effort_help.click()
         dialog = ui.reasoning_help_dialog
         assert dialog.windowTitle() == "Reasoning effort"
-        explanation = dialog.findChild(QLabel, "llm_reasoning_explanation")
+        dialog.resize(285, 200)
+        explanation = dialog.findChild(QPlainTextEdit, "llm_reasoning_explanation")
         qt.processEvents()
-        assert explanation.height() >= explanation.heightForWidth(explanation.width())
-        assert "Response maximum" in explanation.text() and "output allowance in tokens" in explanation.text()
-        assert "Default is the only available choice" in explanation.text()
-        assert "‘openai-api’" in explanation.text() and "runtime identifier ‘openai’" in explanation.text()
-        assert "Default leaves the effort choice to the provider" in explanation.text()
-        assert all(word not in explanation.text() for word in ("Memory", "History", "Attachments"))
-        assert ui.effort.count() == 1 and not ui.effort.isEnabled()
-        assert "runtime_identity_must_be_openai" in ui.effort_reason.text()
+        explanation.moveCursor(QTextCursor.MoveOperation.End)
+        explanation.ensureCursorVisible()
+        qt.processEvents()
+        assert explanation.isReadOnly() and explanation.horizontalScrollBar().maximum() == 0
+        assert explanation.viewport().rect().contains(explanation.cursorRect().center())
+        text = explanation.toPlainText()
+        assert "Response maximum" in text and "output allowance in tokens" in text
+        assert "Default omits the effort parameter" in text and "default for the qualified route is medium" in text
+        assert "offline serialization verified" in text and "Real provider accepted none, low" in text
+        assert "behavioral effects are unverified" in text
+        assert all(word not in text for word in ("Memory", "History", "Attachments"))
+        assert ui.effort.count() == 7 and ui.effort.isEnabled()
         assert ui.request_details_dialog is None and ui.prepared is None and not calls
         assert ui.question.toPlainText() == "Keep this draft"
         dialog.reject()
         assert ui.reasoning_help_dialog is None
     finally:
-        panel.close()
+        window.close()
 
 
 def test_unknown_controls_reason_and_changed_ceiling_preserve_draft(qt, tmp_path):
@@ -86,28 +102,69 @@ def test_unknown_controls_reason_and_changed_ceiling_preserve_draft(qt, tmp_path
 
 
 def test_evidenced_effort_preview_consent_and_profile_switch(qt, tmp_path):
+    from PySide6.QtCore import Qt
+
+    from core.llm.profiles import with_favorite_models
+
     adapter, calls = setup(tmp_path)
-    install_luna(adapter)
+    install_luna(adapter, runtime="openai-api")
+    state = adapter.service.state
+    state.put(with_favorite_models(state.selected_profile("luna")[0], ("unqualified-favorite",)))
     panel = widget(adapter)
     ui = panel.execution
     try:
         ui.profile.setCurrentText("luna")
         ui.question.setPlainText("Question")
         assert all(ui.effort.model().item(i).isEnabled() for i in range(1, 7))
+        assert "accepted" in ui.effort.itemData(ui.effort.findText("low"), Qt.ItemDataRole.ToolTipRole)
+        assert "unverified" in ui.effort.itemData(ui.effort.findText("max"), Qt.ItemDataRole.ToolTipRole)
         ui.effort.setCurrentText("max")
         prepared = preview(qt, ui)
         payload = json.loads(prepared.preview.serialized_messages)
         assert payload["parameters"]["reasoning_effort"] == "max"
-        assert "real-provider qualification UNKNOWN" in ui.effort_reason.text()
+        assert "offline serialization verified" in ui.effort_reason.text()
         with pytest.raises(AssistanceError, match="authorization_rejected"):
             adapter.service.authorize(prepared.shared, explicit_action=True)
         assert execute(adapter, prepared, remote=True).result.status is c.CompletionStatus.COMPLETED
         assert calls[-1][1]["reasoning_effort"] == "max"
+        ui.refresh_capability_controls()
+        assert ui.effort.currentText() == "max"
+        ui.model.setCurrentIndex(ui.model.findText("unqualified-favorite"))
+        assert ui.prepared is None and ui.effort.count() == 1 and ui.effort.currentText() == "Default"
+        assert "not evidenced for this model" in ui.effort.toolTip()
+        ui.model.setCurrentIndex(0)
+        assert ui.effort.count() == 7 and ui.effort.currentText() == "Default"
+        ui.effort.setCurrentText("low")
         ui.profile.setCurrentText("fixture")
         assert ui.prepared is None and ui.question.toPlainText() == "Question"
-        assert ui.effort.currentText() == "max"  # Never silently remove a requested parameter.
-        ui.effort.setCurrentIndex(0)
-        assert ui.inputs().reasoning_effort is None
+        assert ui.effort.currentText() == "Default" and ui.inputs().reasoning_effort is None
+        assert len(calls) == 1
+    finally:
+        panel.close()
+
+
+def test_saved_sampling_options_require_explicit_none(qt, tmp_path):
+    adapter, calls = setup(tmp_path)
+    install_luna(adapter, runtime="openai-api")
+    state = adapter.service.state
+    profile, _ = state.selected_profile("luna")
+    sampling = c.ProfileParameters(temperature=.3, top_p=.8)
+    state.put(replace(profile, parameters=sampling))
+    panel = widget(adapter)
+    ui = panel.execution
+    try:
+        ui.profile.setCurrentText("luna")
+        ui.question.setPlainText("Question")
+        assert [ui.effort.itemText(i) for i in range(ui.effort.count())] == ["Default", "none"]
+        assert not ui.effort.model().item(0).isEnabled() and ui.inputs().reasoning_effort is None
+        assert "Temperature/top-p conflicts" in ui.effort_help.toolTip()
+        with pytest.raises(AssistanceError, match="reasoning_effort_sampling_conflict"):
+            adapter.prepare(ui.inputs())
+        ui.effort.setCurrentText("none")
+        p = preview(qt, ui)
+        parameters = json.loads(p.preview.serialized_messages)["parameters"]
+        assert (parameters["reasoning_effort"], parameters["temperature"], parameters["top_p"]) == ("none", .3, .8)
+        assert not calls and state.selected_profile("luna")[0].parameters == sampling
     finally:
         panel.close()
 

@@ -243,8 +243,7 @@ class AssistanceService:
         profile, _ = self.state.resolve(shipped=request.profile, request=request.profile)
         cfg = replace(profile_config(profile, self.config), profile=None, max_output_tokens=(request.max_output_tokens
                       if budget_assessment is None else budget_assessment.effective_output_tokens),
-                      reasoning_effort=(self.config.reasoning_effort if request.reasoning_effort is None
-                                        else request.reasoning_effort), generation_plan_hash="")
+                      reasoning_effort=request.reasoning_effort, generation_plan_hash="")
         routes = tuple(r for r in (profile.generation, *profile.fallback_routes)
                        if r is not None and r.operation is c.Operation.GENERATION)
         effort, assessments = assess_generation_parameters(routes, cfg,

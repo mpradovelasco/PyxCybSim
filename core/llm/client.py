@@ -654,7 +654,8 @@ class LLMClient:
         routes = ((primary, *(r for r in self.cfg.profile.fallback_routes
                               if r.operation is c.Operation.GENERATION)) if self.cfg.profile else
                   (replace(primary, model=c.ModelIdentity(model_)),))
-        effort = normalize_effort(self.cfg.reasoning_effort if reasoning_effort is None else reasoning_effort)
+        effort = normalize_effort(self.cfg.reasoning_effort
+                                  if preview is None and reasoning_effort is None else reasoning_effort)
         if effort is not None:
             params["reasoning_effort"] = effort
         system_ = self.cfg.system if system is None else system

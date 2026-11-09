@@ -317,6 +317,7 @@ class CapabilityEvidence(_Value):
     default_effort: str | None = None
     context_window: int | None = None
     output_limit: int | None = None
+    historically_accepted_efforts: tuple[str, ...] = ()
 
     @property
     def identity(self) -> str:

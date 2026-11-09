@@ -1197,7 +1197,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.output.setRange(1, PRODUCT_OUTPUT_LIMIT)
             self.output.setValue(800)
             self.output.valueChanged.connect(self.invalidate)
-            self.effort = combo("reasoning_effort", ["Default", "none", "low", "medium", "high", "xhigh", "max"])
+            self.effort = combo("reasoning_effort", ["Default"])
             self.effort_reason = QLabel("Capability evidence unavailable")
             self.effort_reason.setWordWrap(True)
             self.effort_reason.setTextFormat(Qt.TextFormat.PlainText)
@@ -1393,8 +1393,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.model.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             self.model.setAccessibleName("Model for the next request")
             self.model.currentIndexChanged.connect(self.select_model)
-            self.model.lineEdit().textEdited.connect(self.invalidate)
-            self.model.lineEdit().editingFinished.connect(self.refresh_capability_controls)
+            self.model.currentTextChanged.connect(self.model_text_changed)
             compact.addWidget(self.model, 1)
             self.quick_profiles = QPushButton("Profiles…")
             self.quick_profiles.clicked.connect(self.manage_profiles)
@@ -2297,18 +2296,19 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             dialog.setWindowTitle("Reasoning effort")
             layout = QVBoxLayout(dialog)
-            text = QLabel("Reasoning effort guides how much work a supported model spends thinking through a response. "
+            text = QPlainTextEdit("Reasoning effort guides how much work a supported model spends thinking through a response. "
                 "Response maximum sets the total output allowance in tokens, including reasoning tokens where the provider counts them.\n\n"
                 + self._reasoning_explanation)
             text.setObjectName("llm_reasoning_explanation")
-            text.setTextFormat(Qt.TextFormat.PlainText)
-            text.setWordWrap(True)
+            text.setAccessibleName("Reasoning effort and route evidence")
+            text.setReadOnly(True)
+            text.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
             layout.addWidget(text)
             close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
             close.rejected.connect(dialog.reject)
             layout.addWidget(close)
             dialog.finished.connect(lambda *_: setattr(self, "reasoning_help_dialog", None))
-            dialog.resize(440, dialog.sizeHint().height())
+            dialog.resize(440, 300)
             dialog.open()
 
         def show_request_details(self):
@@ -3850,7 +3850,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def refresh_capability_controls(self):
             from core.llm.context import route_windows
             from core.llm.profiles import profile_config, with_session_model
-            from core.llm.providers.base import LUNA_EFFORTS, effective_capabilities
+            from core.llm.providers.base import effective_capabilities
 
             if not hasattr(self, "model"):
                 return
@@ -3862,39 +3862,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 caps = tuple(item for destination in (route, *profile.fallback_routes)
                     if destination is not None and destination.operation is c.Operation.GENERATION
                     for item in effective_capabilities(destination, effective_config))
-                supported = bool(caps) and all(item.route_effort is c.Support.SUPPORTED for item in caps)
-                requested = self.effort.currentText() if self.effort.currentIndex() > 0 else None
-                configured_effort = self.backend().service.config.reasoning_effort
-                with QSignalBlocker(self.effort):
-                    self.effort.clear()
-                    self.effort.addItem("Default" if configured_effort is None else f"Default ({configured_effort})")
-                    if supported:
-                        self.effort.addItems(LUNA_EFFORTS)
-                    elif requested:
-                        self.effort.addItem(requested)
-                        self.effort.model().item(1).setEnabled(False)
-                    if requested:
-                        self.effort.setCurrentText(requested)
-                self.effort.setEnabled(supported or requested is not None)
-                reason = ("SUPPORTED by documented API/model and offline SDK tests; real-provider qualification UNKNOWN."
-                    if supported else "UNSUPPORTED by this adapter; underlying model support is not established."
-                    if any(item.adapter_effort is c.Support.UNSUPPORTED for item in caps) else
-                    "UNKNOWN: " + "; ".join(dict.fromkeys(item.reason for item in caps)) + ".")
-                remedy = ("" if supported else " Choose Default to use ordinary generation. "
-                    "For explicit effort, use the official OpenAI Responses route and an evidenced model.")
-                self.effort_reason.setText(reason)
-                self.effort.setToolTip(reason + remedy + " Default uses configured effort, omitted when unset; none explicitly disables it.")
-                from ..services.llm_profile_service import effort_reason_text
-                self.effort_hint.setText(("Selected effort is unavailable; choose Default. " if requested and not supported else "") +
-                    " ".join(dict.fromkeys(effort_reason_text(item.reason)
-                        for item in caps if item.route_effort is not c.Support.SUPPORTED)))
-                self.effort_hint.setVisible(not supported)
-                if supported and (effective_config.temperature is not None or effective_config.top_p is not None):
-                    self.effort_hint.setText("Profile sampling defaults conflict with active reasoning. "
-                        "Choose none or remove temperature/top-p in Profiles. Default may also conflict. All fallbacks must support effort.")
-                    self.effort_hint.show()
-                self._reasoning_explanation = self.reasoning_explanation(caps, supported, configured_effort)
-                self.effort.setAccessibleDescription(self.effort_hint.text() or reason)
+                self.update_reasoning_controls(caps, temperature=effective_config.temperature,
+                                               top_p=effective_config.top_p)
                 try:
                     windows = route_windows(caps, self.budget_policy())
                     complete = bool(windows) and all(window is not None for _, window, _, _ in windows)
@@ -3909,38 +3878,93 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.output_mode.setToolTip("Fixed max keeps your ceiling. Automatic targets 800 tokens for Question, 2,048 for Explain and 4,096 for other tasks, bounded by your ceiling and route headroom. Output includes reasoning; a larger ceiling alone does not increase the Automatic target.")
                 self.selection_envelope.setToolTip(self.capacity_status.toolTip())
                 self.selection_envelope.setAccessibleDescription(self.capacity_status.text())
-                self.route_details.setText(reason + remedy + ("" if route is None else
+                self.route_details.setText(self.effort_reason.text() + ("" if route is None else
                     f" Model: {route.model.requested}; runtime: {route.runtime.runtime}; endpoint: {route.runtime.endpoint}"))
             except Exception:
                 self.route_details.setText("No verified generation route. Select a configured profile and valid model.")
-                self.effort_reason.setText("UNKNOWN: no verified generation route.")
-                self.effort_hint.setText("Select a configured profile and a valid model identifier. No model request has been sent.")
-                self.effort_hint.show()
-                self._reasoning_explanation = self.effort_hint.text()
-                self.effort.setEnabled(False)
-            self.effort_help.setToolTip(self.effort_hint.text() or
-                "What Reasoning effort controls and which settings this route offers.")
-            self.effort_help.setAccessibleDescription(self.effort_help.toolTip())
+                self.update_reasoning_controls(())
 
-        def reasoning_explanation(self, caps, supported, configured):
+        def update_reasoning_controls(self, caps, *, temperature=None, top_p=None):
+            from core.llm.providers.base import explicit_effort_options, reasoning_effort_issue
             from ..services.llm_profile_service import effort_reason_text
 
-            if supported:
-                return ("This route offers explicit effort settings. "
-                    "Every configured fallback must support the chosen setting. " + self.effort_hint.text())
-            reasons = tuple(dict.fromkeys(
-                (f"The profile declares ‘{cap.route.runtime.runtime}’. " if cap.reason == "runtime_identity_must_be_openai" else "")
-                + effort_reason_text(cap.reason) for cap in caps if cap.route_effort is not c.Support.SUPPORTED))
-            default = ("Default leaves the effort choice to the provider." if configured is None else
-                f"Default uses the configured effort ‘{configured}’. Choose a compatible route in Profiles if this route rejects it.")
-            return ("Default is the only available choice for this route. " + " ".join(reasons)
-                + "\n\n" + default if reasons else "Select a configured profile and model to see the available effort settings.")
+            requested = self.effort.currentData()
+            documented = explicit_effort_options(caps)
+            available = explicit_effort_options(caps, temperature=temperature, top_p=top_p)
+            default_ok = all(reasoning_effort_issue(item, None, temperature=temperature, top_p=top_p) is None
+                             for item in caps)
+            default = "Default omits the effort parameter."
+            defaults = tuple(dict.fromkeys(item.evidence.default_effort for item in caps
+                if item.evidence is not None and item.evidence.default_effort is not None))
+            if defaults:
+                default += " Documented provider default for the qualified route is " + ", ".join(defaults) + "."
+            accepted = tuple(value for value in documented
+                if all(value in item.evidence.historically_accepted_efforts for item in caps))
+            verification = ""
+            if documented:
+                reason = "Documented and offline serialization verified for the selected routes."
+                if accepted:
+                    verification = ("Real provider accepted " + ", ".join(accepted)
+                        + " in the recorded UX3-2 requests. ")
+                verification += "Current account acceptance and behavioral effects are unverified."
+                hint = ""
+            elif not caps:
+                reason = "UNKNOWN: no verified generation route."
+                hint = "Select a configured profile and a valid model identifier."
+            else:
+                reason = ("UNSUPPORTED by this adapter or a configured fallback."
+                    if any(item.adapter_effort is c.Support.UNSUPPORTED for item in caps)
+                    else "UNKNOWN: explicit effort is unavailable on the selected route or a fallback.")
+                hint = " ".join(dict.fromkeys(effort_reason_text(item.reason)
+                    for item in caps if item.route_effort is not c.Support.SUPPORTED))
+                if not hint:
+                    hint = "The profile restricts explicit effort."
+            if not default_ok:
+                hint = ("Temperature/top-p conflicts with the provider default and active reasoning. "
+                        + ("Select explicit none or change sampling in Profiles." if available else
+                           "Review sampling and fallback routes in Profiles."))
+
+            with QSignalBlocker(self.effort):
+                self.effort.clear()
+                self.effort.addItem("Default")
+                self.effort.model().item(0).setEnabled(default_ok)
+                self.effort.setItemData(0, default, Qt.ItemDataRole.ToolTipRole)
+                for value in available:
+                    self.effort.addItem(value, value)
+                    detail = "Documented and serialized offline."
+                    if value in accepted:
+                        detail += " Real provider accepted this value in UX3-2."
+                    else:
+                        detail += " Real provider acceptance is unverified."
+                    self.effort.setItemData(self.effort.count() - 1, detail, Qt.ItemDataRole.ToolTipRole)
+                self.effort.setCurrentIndex(self.effort.findData(requested) if requested in available else 0)
+            self.effort.setEnabled(bool(available))
+            self.effort_reason.setText(reason)
+            self.effort_hint.setText(hint)
+            self.effort_hint.setVisible(bool(hint))
+            tooltip = " ".join(part for part in (default, hint or reason) if part)
+            for control in (self.effort, self.effort_help):
+                control.setToolTip(tooltip)
+                control.setAccessibleDescription(tooltip)
+            self._reasoning_explanation = "\n\n".join(part for part in (
+                default + " Explicit none sends a provider parameter.",
+                reason + (" " + verification if verification else ""), hint,
+                "Every configured fallback must support the chosen effort.") if part)
+
+            identity = (tuple(item.identity for item in caps), temperature, top_p)
+            previous = getattr(self, "_reasoning_route_identity", None)
+            self._reasoning_route_identity = identity
+            if ((requested is not None and requested not in available)
+                    or (self.prepared is not None and previous is not None and previous != identity)):
+                self.invalidate()
 
         def select_model(self, index):
             identity = self.model.itemData(index)
-            self.invalidate()
             if isinstance(identity, str) and self.profile.findText(identity) >= 0:
                 self.profile.setCurrentText(identity)
+
+        def model_text_changed(self, *_):
+            self.invalidate()
             self.refresh_capability_controls()
 
         def show_document_strategies(self):

@@ -237,6 +237,7 @@ class NativeAssistant:
             f"Question: {_plain(r.question)}; custom system: {_plain(r.custom_system)}",
             f"Target: {_plain(r.target)}",
             f"Response format: {p.output_format.review_label}",
+            *([f"Reasoning effort: {r.reasoning_effort or 'Default (omitted)'}"] if p.action is c.Action.SEND else []),
             "Remote egress: " + ("YES - separate confirmation required" if any(
                 route.runtime.locality is c.Locality.REMOTE for route in p.routes) else
                 "NO - subject to declared runtime trust"),

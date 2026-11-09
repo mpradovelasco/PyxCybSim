@@ -49,6 +49,51 @@ def test_supported_evidence_is_exact_stable_and_unqualified():
     assert first.evidence.output_limit == 128_000
 
 
+def test_saved_openai_api_runtime_is_evidenced_with_original_identity():
+    original = luna()
+    saved = replace(original, runtime=replace(original.runtime, runtime="openai-api"))
+    item, = base.effective_capabilities(saved)
+    assert item.route_effort is c.Support.SUPPORTED and item.qualification is c.Support.UNKNOWN
+    assert item.evidence.route == saved and item.identity != base.effective_capabilities(original)[0].identity
+    assert item.evidence.historically_accepted_efforts == ("none", "low")
+    assert item.evidence.effort_values == base.LUNA_EFFORTS and item.evidence.default_effort == "medium"
+    for other in (
+        replace(saved, provider=replace(saved.provider, version="1")),
+        replace(saved, provider=replace(saved.provider, api_flavor="chat/completions")),
+        replace(saved, runtime=replace(saved.runtime, runtime="OpenAI-API")),
+        replace(saved, runtime=replace(saved.runtime, version="1")),
+        replace(saved, runtime=replace(saved.runtime, endpoint="https://proxy.invalid/v1")),
+        replace(saved, runtime=replace(saved.runtime, remote_tls_verified=False)),
+        replace(saved, model=c.ModelIdentity("gpt-6-luna", revision="unknown")),
+    ):
+        result, = base.effective_capabilities(other)
+        assert result.route_effort is c.Support.UNKNOWN and result.evidence is None
+
+
+@pytest.mark.parametrize("sdk", [None, "unreviewed"])
+def test_openai_api_sdk_absent_or_unreviewed_is_not_selectable(monkeypatch, sdk):
+    monkeypatch.setattr(base, "installed_openai_version", lambda: sdk)
+    route = luna()
+    saved = replace(route, runtime=replace(route.runtime, runtime="openai-api"))
+    result, = base.effective_capabilities(saved)
+    assert result.documented_effort is c.Support.SUPPORTED and result.route_effort is c.Support.UNKNOWN
+    assert result.reason == "sdk_serialization_not_verified"
+    assert base.explicit_effort_options((result,)) == ()
+
+
+@pytest.mark.parametrize("settings", [{"temperature": .4}, {"top_p": .7}, {"temperature": 0, "top_p": 1}])
+def test_default_medium_sampling_conflict_and_explicit_none(settings):
+    route = luna()
+    sampling = dict(temperature=None, top_p=None) | settings
+    for effort in (None, "low", "medium", "high", "xhigh", "max"):
+        with pytest.raises(base.GenerationParameterError, match="reasoning_effort_sampling_conflict"):
+            base.assess_generation_parameters((route,), LLMConfig(), reasoning_effort=effort,
+                stop_sequences=None, **sampling)
+    effort, evidence = base.assess_generation_parameters((route,), LLMConfig(), reasoning_effort="none",
+        stop_sequences=None, **sampling)
+    assert effort == "none" and base.explicit_effort_options(evidence, **sampling) == ("none",)
+
+
 @pytest.mark.parametrize("change", ["model", "resolved", "revision", "adapter_version",
     "flavor", "endpoint", "runtime", "runtime_version", "operation", "sdk", "expired"])
 def test_mismatch_never_promotes_support(change, monkeypatch):

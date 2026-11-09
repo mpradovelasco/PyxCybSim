@@ -310,6 +310,8 @@ def structured_format_evidence(support, output_format):
     """Evidence is for the declared tuple and never probes a live runtime."""
     if not output_format.native:
         return None
+    from .providers.base import official_openai_responses
+
     route = support.route
     adapter, runtime, model = route.provider, route.runtime, route.model
     if adapter.adapter not in {"openai", "local"}:
@@ -320,11 +322,8 @@ def structured_format_evidence(support, output_format):
             or route.capabilities.generation is not c.Support.SUPPORTED
             or "output_format:unsupported" in route.capabilities.parameter_constraints):
         raise MessagePlanError("structured_output_route_restricted")
-    if (adapter.adapter == "openai" and adapter.version == "l1-1"
-            and adapter.api_flavor == support.api_flavor == "responses"
-            and support.endpoint == "https://api.openai.com/v1/responses"
-            and runtime.runtime in {"openai", "openai-api"} and runtime.version is None
-            and runtime.locality is c.Locality.REMOTE and support.sdk_version == "2.44.0"
+    if (official_openai_responses(route, support.endpoint, support.api_flavor)
+            and support.sdk_version == "2.44.0"
             and model.requested == "gpt-6-luna" and model.resolved in {None, "gpt-6-luna"}
             and model.revision is None):
         return "ux3-2s-openai-responses-luna-sdk2440-v1"

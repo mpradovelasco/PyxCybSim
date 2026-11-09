@@ -17608,3 +17608,31 @@ work before the relevant L7 completion and post-L7 agentic gates.
 **C3-POLICY-01 — AUTHOR-APPROVED DESIGN POLICY / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.55 UX3-2S-R1 Workbench author-smoke remediation (2026-11-09)
+
+**UX3-2S-R1 — IMPLEMENTED / VALIDATED LOCALLY / INDEPENDENTLY REVIEWED.**
+
+The author smoke identified three Workbench issues. Explain blocked on a
+missing explicit source while displaying a generic failure. The response
+format controls did not disclose the versioned schema name or explain
+enforcement. The wheel changed Compaction level while scrolling. UX3-2E
+passed the author smoke.
+
+Explain, reviews and Refine now label and show their explicit source. A
+missing source offers the existing picker before preparation. Create keeps
+its new-destination and ownership checks. Settings and the prepared summary
+explain the format and show the schema name from the workflow contract.
+Exact Preview retains the full identity and the existing consent expires
+with format changes. Assistant forms reuse the shared wheel guards.
+
+Independent review passed final source
+`499f04bf43dbd75ab5105d945d467d10c93d9795` after one bounded correction for
+Audit status during authorized execution and task-specific accessible action
+names. The correction is limited to Workbench presentation, help and GUI
+regressions. The author decides acceptance after the revised Preview-only
+smoke. [Validation, known baseline issue and smoke checklist](validation/l6_ux3_2s_structured_outputs.md#ux3-2s-r1-workbench-author-smoke-remediation)
+
+**C3-POLICY-01 — AUTHOR-APPROVED DESIGN POLICY / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -133,3 +133,122 @@ notebook, select the same worktree interpreter as the kernel and verify
 Use `NativeAssistant.prepare_workflow(..., output_mode=...)` with a trusted
 read-only consistency callback, then inspect `review(exact=True)` before
 authorizing. Ordinary Native IPython questions retain the text path.
+
+## UX3-2S-R1 Workbench author-smoke remediation
+
+The author prepared Explain with one context item and no explicit target.
+Preparation correctly stopped locally, but the generic failure status obscured
+the required selection. Settings exposed the response-mode choice without
+showing the schema name or the difference in provider enforcement. The author
+also observed the wheel changing Compaction level while scrolling the form.
+Compaction level and Remote compaction consent bypassed the existing form
+controls. UX3-2E passed the author smoke.
+
+The Workbench now exposes **Select source file…** for Explain, reviews and
+Refine. It shows the selected filename and parent, with the path available
+in the tooltip and Conversation field. A missing target is an actionable
+local blocker and leaves the draft and optional context available. Create
+uses **Choose new destination…**, with the existing destination and ownership
+checks applied on preparation. The service still owns source validation
+and freshness, and only an explicit target selection supplies the workflow
+source. Accessible action names and descriptions follow the selected task.
+
+Settings describes the draft format and derives the versioned schema name
+from the workflow contract. The prepared summary uses the frozen response
+format and explains that preparation sent nothing. Audit distinguishes that
+step from an authorized execution with a pending outcome. Exact Preview
+retains the complete format and body, including
+`output_format.schema_name` and OpenAI Responses `text.format.name` when
+applicable. The existing invalidation path clears the prior Preview and its
+consent on a format change. Route qualification, fallback checks and workflow
+report validation retain their original scope.
+
+The continuity, document strategy and History forms now use the shared
+guarded combos and spin boxes wherever they previously used raw Qt form
+controls. The guard passes the wheel through closed controls, preserves
+open popup behavior and leaves deliberate keyboard and numeric edits
+available. The standalone Profile Manager is outside this Assistant form
+change.
+
+### Local regression procedure
+
+Use the campaign interpreter from the worktree root. The test fixtures isolate
+profiles and the wrapper checks the native Qt settings fingerprint before and
+after each run. The structured-output tests use mock transports.
+
+```powershell
+$P = 'notes/ux3-2se-venv/Scripts/python.exe'
+$Gui = @(
+    'tests/gui/test_workbench_llm_workflows.py'
+    'tests/gui/test_workbench_llm_attachment_recovery.py'
+    'tests/gui/test_workbench_llm_execution.py'
+    'tests/gui/test_workbench_llm_ux1.py'
+    'tests/gui/test_workbench_context_continuity.py'
+    'tests/gui/test_workbench_llm_budgeting.py'
+    'tests/gui/test_workbench_llm_r2.py'
+)
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths @Gui --timeout 280 -- -p no:cacheprovider -rs -k 'not test_precise_oversize_error_excerpt_and_failed_selection_blocks_send'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_structured_outputs.py tests/test_llm_capabilities.py --timeout 200 -- -p no:cacheprovider
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_assistant_document_workflow.py tests/gui/test_workbench_continuity_smoke_recovery.py tests/gui/test_workbench_source_integration.py tests/gui/test_workbench_sources_ux1.py --timeout 220 -- -p no:cacheprovider
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_r2.py tests/gui/test_workbench_llm_budgeting.py --timeout 150 -- -p no:cacheprovider -k 'reasoning or effort or model_change_expires_consent'
+$env:PYXCYBSIM_S3_QT_PLATFORM = 'windows'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_context_continuity.py tests/gui/test_workbench_llm_attachment_recovery.py --timeout 220 -- -p no:cacheprovider -k 'ux3_2s_r1 or test_native_continuity_controls_keyboard_summary_and_originals or test_native_settings_collapse_and_recovery_actions or test_combined_native_geometry_accessibility_and_details'
+Remove-Item Env:PYXCYBSIM_S3_QT_PLATFORM
+```
+
+The unfiltered GUI run hit a pre-existing assertion on the exact character
+counts in the oversize attachment notice. The same assertion failed on
+`0756a434beb6423b21035ba2957d66aa77f7e619` with the Workbench and Core
+imports verified in the baseline checkout. Both runs exited 1. The original
+GUI log ends in `193426.log` and the isolated baseline log is
+`pytest_sandbox_tests_gui_test_workbench_llm_r2.py_193729.log`. The focused
+remediation leaves this separate attachment wording issue open.
+
+| Final-source validation | Result | Log suffix |
+| --- | --- | --- |
+| Workbench workflows, attachment recovery, execution, UX1, continuity, budgeting and R2 | 260 passed, 1 skipped, 1 baseline test deselected | `194244.log` |
+| Native Windows Qt, including Light and Dark wheel and consent checks | 16 passed | `194245.log` |
+| Structured Outputs and capability regressions | 119 passed | `194326.log` |
+| Document strategy, History recovery and Sources | 97 passed | `194329.log` |
+| Changed-file Ruff against `0756a434` | No new diagnostics | `ux3_2s_r1_ruff_final_194241.log` |
+
+The listed runs exited 0. Test logs and matching before/after QSettings
+snapshots are under `notes/agent-runs/2026-11-09/`. The offscreen GUI run
+skipped one native-only dock width test. The wheel cases emitted a Qt
+deprecation warning for the test fixture's explicit active-window setup.
+The focused Reasoning GUI run also passed seven tests before the review
+correction, with the same tests exercised in the final Workbench run.
+
+Independent review passed the final source
+`499f04bf43dbd75ab5105d945d467d10c93d9795` from a separate detached worktree.
+One correction cycle addressed stale status during authorized execution and
+stale accessible names after task changes. The Workbench workflow file passed
+all 35 tests in that cycle, including Audit navigation after a held mock
+dispatch and Qt accessibility queries across task changes. Its log ends in
+`194133.log`. Core and Workbench service files match the starting candidate
+exactly. The original qualification remains associated with its recorded
+commits and runtime receipts. R1 used only local fixtures and mocks and
+leaves the revised manual smoke to the author.
+
+### Revised Workbench author smoke
+
+1. Select **Explain** and attach one small test context file. Leave the
+   workflow source blank and use **Prepare / Review**. The Assistant should
+   say to select a source file to explain, provide the selector and report
+   that nothing was sent.
+2. Use the offered action to select a different saved test `.py` file.
+   Check the filename under Settings and its path in Conversation or the
+   Settings tooltip. Prepare the request and inspect **Exact Preview**.
+3. With **Provider JSON Schema** on a qualified route, check for
+   `pyxcybsim_workflow_report_v1` in Settings and the prepared summary. The
+   same name should appear in `output_format.schema_name` and, with OpenAI
+   Responses, `text.format.name` in the exact body.
+4. Choose another response format in Settings. Verify the previous Preview
+   and its consent are cleared, then prepare again and check that the
+   summary describes the new mode.
+5. Scroll across closed **Compaction level** and **Remote compaction consent**
+   with and without keyboard focus. The form should scroll with both values
+   stable. Open the level menu to select an option, then change it with the
+   keyboard and restore the original level.
+6. Check that the previously accepted Reasoning options and Default behavior
+   are available on the same qualified profile. End the smoke at Preview.

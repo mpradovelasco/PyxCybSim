@@ -17460,3 +17460,59 @@ The author's repeat of the connection check is pending.
 [Qualification report](validation/l6_ux3_2_provider_qualification.md#author-workbench-smoke-follow-up-2026-11-09)
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.52 Joint UX3-2 and UX3-2R author acceptance (2026-11-09)
+
+**UX3-2 — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+**UX3-2R — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+**UX3-2 + UX3-2R — AUTHOR SMOKE PASS / PUBLICATION AUTHORIZED.**
+
+The author confirmed the final functional smoke, including the corrected
+Ollama connection dialog, at implementation candidate
+`14e602bb5acddde301ea6ebd32a562ac2306d555`. The exact correction matched
+its independent review and retained 42 focal passes and three real dialog
+executions. This documentation-only successor records the joint decision
+and authorization to publish atomically to `main` and
+`codex/l6-ux3-2-accepted`.
+[Joint qualification and acceptance record](validation/l6_ux3_2_provider_qualification.md#joint-author-acceptance-and-publication-authorization-2026-11-09)
+
+The accepted route scope includes Ollama 0.40.7 with installed `phi4:latest`
+and the existing `smoke-openai` Responses profile with `gpt-6-luna`.
+Direct provider format and effort receipts retain their separate scope
+from Native Assistant behavior. Workbench reports connectivity on a valid
+output-limit response and makes the exact connection payload optional.
+
+**UX3-2S — PENDING / NOT IMPLEMENTED.** Start from the accepted native
+workflow parser and the two direct format receipts. Route JSON object and
+schema enforcement by exact provider, endpoint, API and model capability
+through the existing preparation, Preview and consent path. Retain schema
+and semantic post-validation. Report unsupported or unknown format controls
+before dispatch. A change to prompt-only JSON, model or provider requires
+explicit authorization.
+
+**UX3-2E — PENDING / NOT IMPLEMENTED.** Reconcile the saved `openai-api`
+declaration with the exact Responses route and the `none` and `low` direct
+SDK receipts. Keep Default and unsupported combinations clear in the GUI.
+Test sampling incompatibilities and the exact reviewed wire separately
+from any later authorized real-route checks. Record declarations, offline
+serialization, real acceptance and observed behavior separately.
+
+**UX3-WEB — PLANNED / NOT IMPLEMENTED.** Retain default-off research,
+operation-level and optional revocable session grants, exact outbound-query
+and destination disclosure, bounded retrieval, citations, untrusted-content
+handling and UX2-E consent.
+
+**UX3-GUI — PROFESSIONAL FINISH / PLANNED.** Retain the post-WEB integrated
+interface campaign and applicable UX P3 findings.
+
+**UX3-FINAL — PENDING.**
+
+Jupyter AI remains optional. Its ACP/MCP adapter belongs to the post-L7
+agentic program. L7 owns portable and installed qualification, exact
+distribution artifacts, dependency and binary licensing, Qt/PySide6
+obligations, MathJax/V8/ICU/STIX Two provenance and security, worker
+containment and clean-host lifecycle validation.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -340,3 +340,116 @@ generation connection check on `smoke-ollama`. The author rerun is pending.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
 L7 distribution and clean-host gates retain their existing scope.
+
+## Joint author acceptance and publication authorization (2026-11-09)
+
+**UX3-2 — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+**UX3-2R — AUTHOR TECHNICALLY AND FUNCTIONALLY APPROVED.**
+
+**UX3-2 + UX3-2R — AUTHOR SMOKE PASS / PUBLICATION AUTHORIZED.**
+
+The author confirmed the final functional smoke, including the corrected
+Ollama **Test connection** dialog, and accepted
+`14e602bb5acddde301ea6ebd32a562ac2306d555`. The smoke verdict is the
+author's. The acceptance audit checked the existing receipts and sent
+zero provider requests.
+
+The following commits form the fast-forward chain from the verified
+published baseline.
+
+| Commit | Disposition |
+| --- | --- |
+| `3cfc11d360f4d34eaaa84f544d6c9da0a358d43a` | Published `main` and accepted UX3-1/UX3-1R baseline. |
+| `0d53d7dbf7105422298326045d9992e27cf0bbb4` | UX3-2 implementation after the independent corrective review. |
+| `1a1ec50de150484936272e2286113602008364ff` | Documentation successor and exact source SHA of the OpenAI live campaign. |
+| `fc180f3b45d569d77b47db207480e8b426980b9f` | Documentation successor recording the completed UX3-2 campaign. |
+| `14e602bb5acddde301ea6ebd32a562ac2306d555` | UX3-2R correction and joint accepted implementation. |
+
+The independent reviewer corroborated the final corrective review against
+the exact `fc180f3…14e602b` range. The production blobs were
+`b61d690` for `core/llm/assistance.py` and `72f9f88` for
+`llm_profile_editor.py`. The two focal test blobs `296e6f5` and `b62b52e`
+and the packaged Help blobs `f030dd6` and `f836f07` also matched.
+The range contains those six paths and the two additive documentation
+records. The independent review found no blocking issue.
+
+### Accepted route evidence
+
+| Route | Real Native Assistant or Workbench evidence | Direct API evidence and boundaries |
+| --- | --- | --- |
+| OpenAI `smoke-openai`, `gpt-6-luna`, `POST https://api.openai.com/v1/responses`, OpenAI Python 2.44.0, httpx 0.28.1 | Plain text and the tested prompt-JSON case completed. A 32-token allowance yielded terminal `INCOMPLETE` with `max_output_tokens`. The saved `openai-api` declaration used Default reasoning. | Direct SDK JSON object and strict schema requests completed and passed local shape validation. The provider reported the requested `none` and `low` effort in the tested requests. The `low` case reported zero reasoning tokens. That count leaves the behavioral effect undetermined. Provider-native formatting is unwired in the Assistant. |
+| Ollama `smoke-ollama`, Ollama 0.40.7, `phi4:latest`, digest `ac896e5b8b34a1f4efa7b14d7520725140d5512484457fab45d2a4ea14c69dba`, `POST http://127.0.0.1:11434/v1/chat/completions`, httpx 0.28.1 | Native text completed. Prompt-only JSON and Technical Review failed the recorded fixtures. Native truncation preserves the incomplete status and attempt evidence. Three corrected Workbench dialog executions verified connectivity at the 32-token cap. | Direct object and strict schema fixtures succeeded. The invalid schema returned HTTP 400. The native structured workflow still uses prompt-directed JSON and local validation. Client timeout and cancellation each began one send and returned no answer. Daemon processing after disconnect is unverified. Malformed-envelope handling and retry bounds have deterministic offline evidence. |
+
+The retained OpenAI execution log and JSONL receipt reconcile to six
+authenticated HTTP 200 responses and one attempt per case, with zero
+automatic retries and zero fallback. The provider reported 1,180 input
+tokens and 162 output tokens, including 46 reasoning tokens. The
+standard-rate estimate from that usage is **US$0.000199** against the
+author-approved **US$0.05** ceiling. Invoiced cost was unobserved.
+
+Offline SDK serialization, fake-provider behavior, real local requests,
+authenticated cloud requests and native application integration are
+separate evidence classes. Scientific assumptions, units, equations and
+results require independent PK/PD validation.
+
+### Accepted connection dialog and credential operation
+
+The original 32-token generation probe reproduced the incomplete-response
+message. A 128-token experiment also hit its cap. The accepted probe retains
+32 tokens. **Connection test completed** reports a completed test generation.
+**Connection verified** reports a valid response from the actual route that
+stopped at the output limit, with an explicit incomplete-answer explanation.
+Other incomplete reasons and provider failures keep their own diagnostics.
+This distinction qualifies connectivity. Authentication, completed generation
+and scientific validity each retain their own evidence.
+
+The dialog displays destinations and any required remote consent.
+**Show exact payload** reveals the synthetic payload on request. The
+generation fixture uses fixed text and product instructions, and the
+embedding fixture uses a fixed string. Draft, Conversation, Sources and
+other unselected content stay local. Authorized transport authentication
+resolves the configured credential reference separately from the payload.
+The three real Ollama dialog receipts and 42 focal passes support the
+correction. UX3-2R sent zero OpenAI requests.
+
+In the reproduced worktree discrepancy, redirected `LOCALAPPDATA` led to a
+different USER root and failed at `selected_profile_missing`. The author's
+original Workbench or kernel process was unavailable for comparison. The
+ordinary Windows context or explicit existing `user_root` restored
+`smoke-openai` while retaining each actual PROJECT root. The supported
+precedence is REQUEST > PROJECT > USER > SHIPPED. Launch and kernel checks
+separately verify the interpreter, editable origin, state roots and
+credential-reference availability. The campaign used the existing symbolic
+`environment` reference in an author-launched process and persisted no key in
+a worktree.
+
+The canonical guide covers Windows Credential Manager, environment references,
+application-supplied `approved_store` resolvers, independent route
+association, rotation and deliberate deletion, and process inheritance.
+It is linked from Workbench Help and the developer operational guide.
+[Provider credential guide](../../gui/pyxcybsim_workbench/resources/help/provider-credentials-worktrees.md)
+[Developer operations](../guia_operativa_agentes_pyxcybsim.md)
+
+### Acceptance checks and retained exceptions
+
+The validation receipts above establish 1,716 core passes, 138 Workbench
+passes, one actual ipykernel validation with a fake provider, and the
+UX3-2R focal runs of 40 connection/Workbench and two Help passes. These
+invocations overlap in scope. The two Workbench exceptions reproduced on
+published main remain baseline findings. They are
+`test_reasoning_help_explains_the_exact_runtime_qualification` (128 px
+against 144 px) and `test_help_scope_excludes_theory_and_local_book_paths`
+(existing dollar-delimited content in `assistant-workflows.md`).
+The six retained Ruff findings match the baseline and both Ruff runs exited
+1. The connection correction and acceptance audit retain the original
+failure receipts.
+
+The documentation-only acceptance successor is authorized for one atomic,
+non-forced fast-forward to `main` and `codex/l6-ux3-2-accepted`. The
+accepted source and test candidate remains the direct parent of that
+successor. The published ref, object and local synchronization receipts
+belong in the operational audit.
+[Joint roadmap decision and UX3-2S/UX3-2E handoff](../pyxcybsim_llm_v1_roadmap.md#3752-joint-ux3-2-and-ux3-2r-author-acceptance-2026-11-09)
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

@@ -269,7 +269,7 @@ class MessageRule:
     ceiling: int
     empty_body_bytes: int
     system_body_bytes: int
-    output_format: c.OutputFormat = c.OutputFormat()
+    output_format: c.OutputFormat = c.TEXT_OUTPUT_FORMAT
     format_evidence: str | None = None
 
     def __post_init__(self):
@@ -297,12 +297,12 @@ def validate_format_schema(output_format):
             or any(not isinstance(name, str) for name in required)
             or sorted(required) != sorted(fields)):
         raise MessagePlanError("structured_schema_not_supported")
-    for field in fields.values():
-        if field in ({"type": "string"}, {"type": "null"}):
+    for property_schema in fields.values():
+        if property_schema in ({"type": "string"}, {"type": "null"}):
             continue
-        if (not isinstance(field, dict) or set(field) != {"type", "items", "maxItems"}
-                or field["type"] != "array" or field["items"] != {"type": "string"}
-                or type(field["maxItems"]) is not int or field["maxItems"] < 0):
+        if (not isinstance(property_schema, dict) or set(property_schema) != {"type", "items", "maxItems"}
+                or property_schema["type"] != "array" or property_schema["items"] != {"type": "string"}
+                or type(property_schema["maxItems"]) is not int or property_schema["maxItems"] < 0):
             raise MessagePlanError("structured_schema_not_supported")
 
 
@@ -416,7 +416,7 @@ def _encode(rule, payload):
     return _json(payload).encode("utf-8")
 
 
-def prepare_rules(supports, *, parameters, ceiling, output_format=c.OutputFormat()):
+def prepare_rules(supports, *, parameters, ceiling, output_format=c.TEXT_OUTPUT_FORMAT):
     if type(ceiling) is not int or ceiling <= 0:
         raise MessagePlanError("invalid_message_output_ceiling")
     if not set(parameters) <= {"max_output_tokens", "temperature", "top_p", "stop_sequences", "reasoning_effort"}:

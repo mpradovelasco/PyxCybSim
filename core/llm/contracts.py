@@ -123,6 +123,9 @@ class OutputFormat(_Value):
         }[self.mode]
 
 
+TEXT_OUTPUT_FORMAT = OutputFormat()
+
+
 class ArtifactKind(StrEnum):
     MODELSPEC = "modelspec"
     EXPERIMENTSPEC = "experimentspec"
@@ -659,7 +662,7 @@ class PreparedAssistance(_Value):
     budget_assessment: BudgetAssessment | None = None
     message_plan_hash: str = ""
     message_projections: tuple[RouteMessageProjection, ...] = ()
-    output_format: OutputFormat = OutputFormat()
+    output_format: OutputFormat = TEXT_OUTPUT_FORMAT
 
     @property
     def preview_hash(self) -> str:

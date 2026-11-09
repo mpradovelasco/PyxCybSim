@@ -244,7 +244,8 @@ def test_b1_existing_explain_workflow_forwards_memory_and_protects_source(tmp_pa
     raw=b'# Exact selected model convention; amount mg; time h.\r\n'
     source.write_bytes(raw)
     prepared=adapter.prepare(LlmQuestionInput('Explain only',intent=c.Intent.EXPLAIN,target_path=source,
-        family='modelspec_linear',conversation=record,memory=m.MemoryRequest(session,view,required=('convention',))))
+        family='modelspec_linear',conversation=record,memory=m.MemoryRequest(session,view,required=('convention',)),
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON))
     actual=prepared.shared
     assert actual.memory.required==('convention',)
     assert any(x.role=='scientific_working_memory' for x in actual.composition.entries)
@@ -252,7 +253,7 @@ def test_b1_existing_explain_workflow_forwards_memory_and_protects_source(tmp_pa
         patch.setattr(assistance,'bound_conversation',memory_reference_selector)
         expected=adapter.service.prepare(actual.preview.request,family=actual.family,
             context=actual.supplied_context,response_contract=actual.response_contract,
-            conversation=actual.conversation,memory=actual.memory)
+            conversation=actual.conversation,memory=actual.memory,output_format=actual.preview.output_format)
     assert actual==expected and source.read_bytes()==raw and not calls
 
 
@@ -352,7 +353,7 @@ def assert_reference(service, prepared, monkeypatch):
         expected = service.prepare(prepared.preview.request, family=prepared.family,
             context=prepared.supplied_context, evidence=prepared.evidence,
             model_budget=prepared.model_budget, response_contract=prepared.response_contract,
-            conversation=prepared.conversation)
+            conversation=prepared.conversation, output_format=prepared.preview.output_format)
     assert prepared == expected
     assert prepared.preview.serialized_messages == expected.preview.serialized_messages
     assert prepared.preview.preview_hash == expected.preview.preview_hash
@@ -496,7 +497,8 @@ def test_source_envelopes_and_workflow_authority_are_unchanged(tmp_path, monkeyp
     source = adapter.project / "model.modelspec"
     source.write_bytes(b"# Exact declarative authority\r\n")
     prepared = adapter.prepare(LlmQuestionInput("Explain", intent=c.Intent.EXPLAIN,
-        target_path=source, family="modelspec_linear", conversation=conversation(adapter, 15)))
+        target_path=source, family="modelspec_linear", conversation=conversation(adapter, 15),
+        output_mode=c.OutputMode.PROMPT_ONLY_JSON))
     assert_reference(adapter.service, prepared.shared, monkeypatch)
     assert len(prepared.shared.conversation_selection.included_turns) == 30
     mandatory = tuple(SuppliedContext(str(i), str(i)) for i in range(17))

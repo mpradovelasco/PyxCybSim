@@ -258,7 +258,7 @@ class AssistanceService:
 
     def prepare(self, request: c.AssistanceRequest, *, family=None, context=(),
                 evidence=None, model_budget=None, response_contract="", conversation=None, memory=None,
-                sources=(), output_format=c.OutputFormat()) -> PreparedQuestion:
+                sources=(), output_format=c.TEXT_OUTPUT_FORMAT) -> PreparedQuestion:
         try:
             if (type(output_format) is not c.OutputFormat
                     or (output_format.mode is not c.OutputMode.TEXT

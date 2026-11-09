@@ -344,7 +344,8 @@ def test_workflow_and_rag_propagate_frozen_history_without_embedding_it(tmp_path
     record = conversation(adapter, 1)
     path = adapter.project / "source.py"
     path.write_bytes(b"x = 1\r\n")
-    workflow = adapter.prepare(LlmQuestionInput("Explain", target_path=path, intent=c.Intent.EXPLAIN, conversation=record))
+    workflow = adapter.prepare(LlmQuestionInput("Explain", target_path=path, intent=c.Intent.EXPLAIN,
+        conversation=record, output_mode=c.OutputMode.PROMPT_ONLY_JSON))
     assert len(dialogue(workflow)) == 2 and workflow.source_context[0].text == "x = 1\r\n"
     evidence = adapter.project / "evidence.md"
     evidence.write_text("# Synthetic units\nUnits are mg/h.\n", encoding="utf-8")

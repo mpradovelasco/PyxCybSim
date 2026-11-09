@@ -664,7 +664,7 @@ class LLMClient:
         caching = self.cfg.use_cache if cache is None else cache
         caching = bool(caching and (self.cfg.profile is None or self.cfg.profile.persistent_payloads))
         payload = {"system": system_, "user": user, "model": model_, "parameters": params, "cache": caching}
-        output_format = c.OutputFormat() if preview is None else preview.output_format
+        output_format = c.TEXT_OUTPUT_FORMAT if preview is None else preview.output_format
         if output_format.mode is not c.OutputMode.TEXT:
             if message_plan is None or preview.request.intent is c.Intent.QUESTION:
                 raise LLMExecutionError("structured_output_requires_workflow_contract")

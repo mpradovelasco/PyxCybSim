@@ -851,17 +851,19 @@ request. Europe PMC is the research destination and Question Send still needs
 its own approval.
 
 The existing permission intersection and denial code remain the authority.
-Offline Core and Workbench tests verified each blocking scope, local recovery
-and exact Preview after selecting a permitted profile. The suite passed 142
-tests with exit 0 and `QT_SETTINGS_GUARD=UNCHANGED`. Scoped Ruff also exited 0.
+Independent review found that a successful permission save could leave a stale
+notice visible. The correction clears the notice on save and keeps the query
+for a fresh explicit Review. Independent re-review passed. The offline Core,
+Research and Profile editor suite passed 158 tests with exit 0 and
+`QT_SETTINGS_GUARD=UNCHANGED`. Scoped Ruff also exited 0.
 
 ```powershell
 $P = './notes/ux3-web-venv/Scripts/python.exe'
 $env:QT_QPA_PLATFORM = 'offscreen'
-& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_research.py tests/gui/test_workbench_llm_research.py --timeout 150 --capture --maxfail 3 -- -p no:cacheprovider
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_research.py tests/gui/test_workbench_llm_research.py tests/gui/test_workbench_llm_profile_editor.py --timeout 150 --capture --maxfail 3 -- -p no:cacheprovider
 & $P -I -B tools/agent/run_monitored.py --label ux3_web_permission_notice_ruff --review-after 15 --hard-timeout 60 -- $P -I -B -m ruff check core/llm/research.py gui/pyxcybsim_workbench/widgets/assistant_research.py tests/gui/test_workbench_llm_research.py
 ```
 
 Logs under `notes/agent-runs/2026-11-10/` are
-`pytest_sandbox_tests_test_llm_research.py_tests_gui_test_workbench_llm_research.py_110815.log`
-and `ux3_web_permission_notice_ruff_110814.log`.
+`pytest_sandbox_tests_test_llm_research.py_tests_gui_test_workbench_llm_research.py_tests_gui_test_workbench_ll_111139.log`
+and `ux3_web_permission_notice_ruff_111138.log`.

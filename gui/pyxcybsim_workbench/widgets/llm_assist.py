@@ -4596,6 +4596,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.refresh_selections()
                 self.refresh_models()
             dialog.changed.connect(changed)
+            dialog.changed.connect(self.research_page.clear_permission_blocker)
             dialog.use_profile.connect(self.profile.setCurrentText)
             def closed(*_):
                 self.profile_editor = None

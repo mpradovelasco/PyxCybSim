@@ -103,7 +103,15 @@ def test_blocked_research_identifies_permission_and_offers_local_recovery(qt, tm
             assert page.send.isVisible() and TARGET_QUERY in page.preview.toPlainText()
         else:
             assert ui.profile_editor.isVisible()
+            if blocker == "user":
+                ui.profile_editor.user_remote.setChecked(True)
+                ui.profile_editor.save_button.click()
+                assert state.read(c.StateOwner.USER)["privacy"]["allow_remote"]
+                assert not page.permission_fix.isVisible() and page.query.text() == TARGET_QUERY
             ui.profile_editor.close()
+            if blocker == "user":
+                page.search.click()
+                assert page.send.isVisible() and TARGET_QUERY in page.preview.toPlainText()
         assert not fixture.calls and not generated
     finally:
         panel.close()

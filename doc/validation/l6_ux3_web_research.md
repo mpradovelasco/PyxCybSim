@@ -2,9 +2,10 @@
 
 **IMPLEMENTED / OFFLINE VALIDATED / INDEPENDENTLY REVIEWED.**
 
-**LIVE QUALIFICATION OPEN FOR THE CORRECTED EUROPE PMC PATH.**
-The original authorized run stopped after one GET returned HTTP 404.
-The path correction and its separate live verification gate are recorded below.
+**EUROPE PMC `rest-v3` SEARCH — LIVE VERIFIED.**
+One authorized GET on the corrected path returned HTTP 200 JSON. The
+original `rest-v2` HTTP 404 remains in the audit record. Live abstract
+retrieval and citation verification remain separate.
 
 ## WEB-0 architecture decision
 
@@ -278,25 +279,58 @@ $P = (Resolve-Path $P).Path
 Independent static review passed the two-line production delta and
 regression fixtures. The reviewer confirmed the old receipt and
 qualification driver hashes, checked exact path and route-revision
-freshness, and verified that the evidence leaves the live cause
-unresolved. The corrected route remains live-unqualified.
+freshness, and verified that the evidence then left the live cause
+unresolved. The corrected route awaited live verification at the close
+of the offline investigation.
 
-### Proposed single-request verification
+### Authorized single-request verification
 
-With renewed author approval, submit one GET through `rest-v3` with the
-same search terms, parameter encoding, result type and page size as the
-recorded 404. This isolates the configured path change at the client
-boundary. Record the live peer, status, content type and result metadata
-and stop after that request.
+On 2026-11-10 the author approved one GET through `rest-v3` with the
+same search terms, parameter encoding, result type and page size as
+the recorded 404. The offline preflight matched the complete wire
+request and limits on candidate `a5d821cf5433460ee6362c73457741ef37a4a142`
+and exited 0 with zero requests. This exact GET was displayed before
+dispatch:
 
 ```text
 GET https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%22initial+sequencing+and+analysis+of+the+human+genome%22+AND+SRC%3AMED&format=json&resultType=lite&pageSize=8
 ```
 
-The request would carry public search terms on the anonymous route with
-a US$0 ceiling and the existing transport limits. This proposal covers
-SEARCH only. Live abstract retrieval and readable citation verification
-remain separate.
+| Evidence | Observed |
+| --- | --- |
+| Attempt | One anonymous GET. The send guard crossed at `2026-11-10T08:34:53.678Z`. Request SHA-256 `d7f797bdd9d81177c38ab2f3a8193c19a6a4addd8bfab9187f38b318848ae06b`. |
+| Response | HTTP 200, `application/json`, at `2026-11-10T08:34:53.963Z`. TLS 1.3 to the same checked IPv4 `193.62.193.80` as the original run. |
+| Bounds | Search completed in 0.531 s. The body was 6,951 bytes and the transport read 7,390 HTTP bytes including framing. Both were within the original bounds of 262,144 and 327,680 bytes respectively. The deadline remained 12 s. |
+| Discovery | Europe PMC reported 179 hits. The bounded page yielded eight records with source metadata and zero abstract excerpts. The selection gate rejected discovered metadata as evidence. PMID `11237011` was outside the eight returned records. |
+| Scope | Zero redirects, retries, fallbacks, retrievals, generation calls and credential or private-context transfers. The request used the public route without a billing account. |
+
+The recorded request lines differ only in the case of the fixed path,
+and the verified HTTP headers and peer match. The HTTP 200 confirms that
+the corrected path works with PyxCybSim's original query encoding and
+discovery parameters. The comparison supports the path mismatch as the
+explanation for the earlier failure. The two attempts occurred at
+different times, so an external change between them remains unobserved.
+The result qualifies SEARCH for this route and query. Live RETRIEVE and
+answer citation validation require separate evidence.
+
+The driver used the existing isolated interpreter and a temporary
+synthetic USER profile. It records a one-shot ledger before dispatch.
+
+```powershell
+$P = (Resolve-Path './notes/ux3-web-venv/Scripts/python.exe').Path
+$driver = 'notes/agent-runs/2026-11-10/ux3_web_epmc_rest_v3_search.py'
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_epmc_rest_v3_verify --review-after 30 --hard-timeout 60 -- $P -I -B $driver --verify-only
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_epmc_rest_v3_live --review-after 30 --hard-timeout 45 -- $P -I -B $driver --execute-approved
+```
+
+Both commands exited 0. The logs in the candidate's dated receipt
+directory are `ux3_web_epmc_rest_v3_verify_093427.log` and
+`ux3_web_epmc_rest_v3_live_093453.log`. The ledger
+`ux3_web_epmc_rest_v3_search_authorized.jsonl` retains the recorded
+request, response metadata and source provenance. Its SHA-256 is
+`ef5c235be85577d8c91472549e9cb2b64508c560a7430e0e630a045dbf6ca4af`.
+The driver SHA-256 at verification and dispatch was
+`0fb35db27f1b103d81e6e8700d22826efe7794d1bc3cca19438a5af903af2c3a`.
 
 ## Independent review
 
@@ -467,10 +501,9 @@ metrics contracts retain their existing owners. The authority checks in
 
 ## Handoff
 
-Europe PMC live qualification remains open for the corrected lowercase
-path after the original approved search returned HTTP 404. The proposed
-single-request verification needs renewed author authorization. General
-web service selection remains a separate increment.
+Europe PMC SEARCH is live-verified for the corrected lowercase path and
+the authorized query. Live abstract retrieval and citation verification
+remain open. General web service selection remains a separate increment.
 A separately authorized UX3-GUI Professional Finish
 can review Research in docked and floating Light/Dark layouts, keyboard
 navigation, long query and excerpt readability, and attribution/Audit

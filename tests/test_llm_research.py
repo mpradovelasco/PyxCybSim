@@ -455,6 +455,18 @@ def test_exact_pmid_discovery_does_not_admit_wrong_or_ambiguous_records(
     assert len(fake.calls) == 1
 
 
+@pytest.mark.parametrize(("operation", "value"), [
+    (ResearchOperation.SEARCH, TARGET_QUERY), (ResearchOperation.RETRIEVE, TARGET_ARTICLE),
+])
+def test_exact_pmid_requires_the_reported_total_to_establish_uniqueness(research, operation, value):
+    _, session, fake, _ = research
+    session.enable(True)
+    fake.response = json.dumps({"resultList": {"result": [TARGET_CORE]}}).encode()
+    result = send(session, operation, value)
+    assert result.receipt.diagnostic == "research_malformed_results"
+    assert not result.sources and len(fake.calls) == 1
+
+
 @pytest.mark.parametrize(("raw", "diagnostic"), [
     (result_bytes(TARGET_CORE, hit_count=2), "research_ambiguous_publication"),
     (result_bytes(TARGET_CORE, TARGET_CORE), "research_ambiguous_publication"),

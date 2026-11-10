@@ -450,7 +450,8 @@ class EuropePMC:
             results = payload["resultList"]["result"]
             if type(results) is not list or len(results) > preview.route.limits.results:
                 raise ValueError
-            hit_count = payload.get("hitCount", len(results))
+            # A page capped at one row cannot establish uniqueness on its own.
+            hit_count = payload.get("hitCount", len(results) if pmid is None else None)
             if type(hit_count) is not int or hit_count < len(results):
                 raise ValueError
         except (ValueError, TypeError, KeyError, RecursionError):

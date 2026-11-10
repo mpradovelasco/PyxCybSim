@@ -838,3 +838,30 @@ The [Workbench author smoke](#workbench-author-smoke) is pending. An
 interactive live smoke requires the author's own two exact Research
 approvals and stops at the ordinary Question Preview. Overall UX3-WEB
 acceptance and UX3-WEB-G are separate decisions.
+
+### Author smoke follow-up on permission guidance
+
+The author encountered a blocked search with the local-only default profile.
+The original message grouped user, project and profile restrictions and
+appeared above the form. Workbench now shows the blocking permission next to
+**Review search** and offers a shortcut to the relevant Assistant controls.
+For a profile block, select an already permitted profile in the Assistant
+dropdown, then review the same query again. That selection is scoped to the
+request. Europe PMC is the research destination and Question Send still needs
+its own approval.
+
+The existing permission intersection and denial code remain the authority.
+Offline Core and Workbench tests verified each blocking scope, local recovery
+and exact Preview after selecting a permitted profile. The suite passed 142
+tests with exit 0 and `QT_SETTINGS_GUARD=UNCHANGED`. Scoped Ruff also exited 0.
+
+```powershell
+$P = './notes/ux3-web-venv/Scripts/python.exe'
+$env:QT_QPA_PLATFORM = 'offscreen'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_research.py tests/gui/test_workbench_llm_research.py --timeout 150 --capture --maxfail 3 -- -p no:cacheprovider
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_permission_notice_ruff --review-after 15 --hard-timeout 60 -- $P -I -B -m ruff check core/llm/research.py gui/pyxcybsim_workbench/widgets/assistant_research.py tests/gui/test_workbench_llm_research.py
+```
+
+Logs under `notes/agent-runs/2026-11-10/` are
+`pytest_sandbox_tests_test_llm_research.py_tests_gui_test_workbench_llm_research.py_110815.log`
+and `ux3_web_permission_notice_ruff_110814.log`.

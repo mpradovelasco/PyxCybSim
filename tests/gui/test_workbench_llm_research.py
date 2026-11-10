@@ -1,11 +1,13 @@
 """Offscreen Workbench research controls and independent Send consent."""
 import json
 import threading
+from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from test_workbench_llm_execution import preview, qt, setup, until, widget  # noqa: F401
 
+from core.llm import contracts as c
 from core.llm.providers.base import LLMResponse
 from core.llm.research import GRANT_SECONDS, ResearchStatus
 from core.llm.research_europe_pmc import ARTICLE, EuropePMC
@@ -55,6 +57,56 @@ def open_research(ui, qapp):
 def run_research(page, ui, qapp):
     page.send.click()
     until(qapp, lambda: not ui.property("execution_active"))
+
+
+@pytest.mark.parametrize(("blocker", "notice"), [
+    ("user", "Your user settings disallow remote operations"),
+    ("project", "This project disallows remote operations"),
+    ("profile", "Profile fixture disallows remote operations"),
+])
+def test_blocked_research_identifies_permission_and_offers_local_recovery(qt, tmp_path, blocker, notice):  # noqa: F811
+    adapter, generated = setup(tmp_path, remote=blocker != "profile")
+    state = adapter.service.state
+    user = state.read(c.StateOwner.USER)
+    user["privacy"]["allow_remote"] = blocker != "user"
+    state.save(c.StateOwner.USER, user)
+    if blocker == "project":
+        project = state.read(c.StateOwner.PROJECT)
+        project["context_policy"]["allow_remote"] = False
+        state.save(c.StateOwner.PROJECT, project)
+    if blocker == "profile":
+        profile, _ = state.selected_profile()
+        state.put(replace(profile, profile_id="allowed", allow_remote_egress=True))
+
+    fixture = FakeLiterature()
+    adapter.service._research_backend = EuropePMC(fixture=fixture)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        page = open_research(ui, qt)
+        page.enabled.click()
+        page.query.setText(TARGET_QUERY)
+        page.search.click()
+        assert page.status.text().startswith("Search blocked.") and notice in page.status.text()
+        assert page.permission_fix.isVisible() and not page.send.isVisible()
+        assert not page.session().receipts and not fixture.calls and not generated
+        page.permission_fix.click()
+        if blocker == "profile":
+            assert ui.profile.isVisible()
+            ui.profile.setCurrentText("allowed")
+            ui.navigate(0)
+            page = open_research(ui, qt)
+            assert not page.permission_fix.isVisible() and page.query.text() == TARGET_QUERY
+            assert "Assistant profile changed" in page.status.text()
+            page.search.click()
+            assert page.send.isVisible() and TARGET_QUERY in page.preview.toPlainText()
+        else:
+            assert ui.profile_editor.isVisible()
+            ui.profile_editor.close()
+        assert not fixture.calls and not generated
+    finally:
+        panel.close()
 
 
 def test_search_retrieve_and_answer_use_distinct_permissions(qt, tmp_path, monkeypatch):  # noqa: F811

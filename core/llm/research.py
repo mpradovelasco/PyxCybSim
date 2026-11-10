@@ -36,6 +36,14 @@ class ResearchError(ValueError):
         super().__init__(code)
 
 
+class ResearchPermissionError(ResearchError):
+    """The first remote-permission gate that blocked preparation."""
+    def __init__(self, scope: str, profile_id: str | None = None):
+        super().__init__("research_permission_denied")
+        self.scope = scope
+        self.profile_id = profile_id
+
+
 class ResearchOperation(StrEnum):
     SEARCH = "search"
     RETRIEVE = "retrieve"
@@ -420,17 +428,18 @@ class ResearchSession:
     def _policy(self, profile_id):
         try:
             user, project = self._snapshot()
-            if (not user["privacy"]["allow_remote"]
-                    or (project is not None and not project["context_policy"].get("allow_remote", True))):
-                raise ResearchError("research_permission_denied")
+            if not user["privacy"]["allow_remote"]:
+                raise ResearchPermissionError("user")
+            if project is not None and not project["context_policy"].get("allow_remote", True):
+                raise ResearchPermissionError("project")
             try:
                 profile, _ = self._state.selected_profile(profile_id)
             except ValueError as exc:
                 if "remote_egress_disabled" in str(exc):
-                    raise ResearchError("research_permission_denied") from None
+                    raise ResearchPermissionError("profile", profile_id) from None
                 raise
             if not profile.allow_remote_egress:
-                raise ResearchError("research_permission_denied")
+                raise ResearchPermissionError("profile", profile.profile_id)
             revision = digest((user, project))
             if revision != digest(self._snapshot()):
                 raise ResearchError("research_settings_changed")

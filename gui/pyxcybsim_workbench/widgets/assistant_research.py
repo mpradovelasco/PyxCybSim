@@ -10,6 +10,7 @@ from core.llm.research import (
     Disclosure,
     ResearchError,
     ResearchOperation,
+    ResearchPermissionError,
     ResearchStatus,
     SourceStatus,
 )
@@ -109,6 +110,7 @@ def create_research_page(assistant):
             self._rendered_approval = None
             self._selected = ()
             self._busy = False
+            self._permission_scope = None
             body = QWidget()
             self.setWidget(body)
             layout = QVBoxLayout(body)
@@ -116,8 +118,6 @@ def create_research_page(assistant):
             self.enabled.toggled.connect(self.toggle)
             layout.addWidget(self.enabled)
             self.backend = self.label(layout)
-            self.status = self.label(layout)
-            self.status.setAccessibleName("Research status")
             self.label(layout, "Europe PMC covers biomedical and life-science literature. Full text, PDF and general web search are unavailable here.")
             form = QFormLayout()
             form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -146,6 +146,13 @@ def create_research_page(assistant):
             layout.addLayout(controls)
             self.search = self.button(controls, 0, 0, "Review search", self.prepare_search)
             self.retrieve_url = self.button(controls, 0, 1, "Review URL", self.prepare_url)
+            self.status = self.label(layout)
+            self.status.setAccessibleName("Research status")
+            self.permission_fix = QPushButton("Open permission settings…")
+            self.permission_fix.setAutoDefault(False)
+            self.permission_fix.clicked.connect(self.open_permission_settings)
+            layout.addWidget(self.permission_fix)
+            self.permission_fix.hide()
             self.preview = QPlainTextEdit()
             self.preview.setReadOnly(True)
             self.preview.setAccessibleName("Exact research Preview")
@@ -237,6 +244,7 @@ def create_research_page(assistant):
             super().hideEvent(event)
 
         def toggle(self, enabled):
+            self.clear_permission_blocker()
             try:
                 self.session().enable(enabled)
                 self._preview = None
@@ -250,6 +258,7 @@ def create_research_page(assistant):
             self.clear_preview()
 
         def clear_preview(self, *_):
+            self.clear_permission_blocker()
             self.discard_preview("Input changed. Review the current request again.")
             self.refresh()
 
@@ -280,12 +289,40 @@ def create_research_page(assistant):
                 self.abstracts.clear()
                 self.results.clear()
             self.excerpt.clear()
+            self.clear_permission_blocker()
             self.status.clear()
             self.refresh()
 
         def profile_changed(self, *_):
             if self._session is not None and self._session.enabled:
-                self.revoke_scope()
+                self.revoke_scope(message="Assistant profile changed. Review the research request again.")
+
+        def clear_permission_blocker(self):
+            if self._permission_scope is not None:
+                self._permission_scope = None
+                self.permission_fix.hide()
+                self.status.clear()
+
+        def show_permission_blocker(self, operation, error):
+            self._permission_scope = error.scope
+            self.permission_fix.setText("Choose Assistant profile…" if error.scope == "profile" else
+                                        "Open permission settings…")
+            if error.scope == "profile":
+                profile = f"Profile {error.profile_id}" if error.profile_id else "The selected Assistant profile"
+                detail = f"{profile} disallows remote operations. Choose a profile that allows them."
+            elif error.scope == "user":
+                detail = "Your user settings disallow remote operations. In Profile, review Allow remote operations in user settings."
+            else:
+                detail = "This project disallows remote operations. Review the inherited restriction under Privacy / capabilities."
+            self.status.setText(f"{operation.value.title()} blocked. {detail}")
+            self.permission_fix.show()
+
+        def open_permission_settings(self):
+            if self._permission_scope == "profile":
+                assistant.navigate(1)
+                assistant.profile.setFocus()
+            else:
+                assistant.manage_profiles()
 
         def prepare_search(self):
             self.prepare(ResearchOperation.SEARCH, self.query.text())
@@ -299,6 +336,7 @@ def create_research_page(assistant):
                 self.prepare(ResearchOperation.RETRIEVE, item.data(key))
 
         def prepare(self, operation, value):
+            self.clear_permission_blocker()
             if not assistant.local_action_allowed():
                 self.status.setText("Finish or cancel the current Assistant request first.")
                 return
@@ -308,6 +346,8 @@ def create_research_page(assistant):
                 self._preview = self.session().prepare(operation, value,
                     disclosure=Disclosure(self.disclosure.currentData()), profile_id=profile_id)
                 self.status.setText("Review the exact request below. Preparation sends nothing.")
+            except ResearchPermissionError as exc:
+                self.show_permission_blocker(operation, exc)
             except ValueError as exc:
                 self.status.setText(research_message(str(exc)))
             self.refresh()
@@ -323,14 +363,16 @@ def create_research_page(assistant):
                 self.status.setText(research_message(exc.code))
             self.refresh()
 
-        def revoke_scope(self):
+        def revoke_scope(self, *, message="Research permission revoked. A transmitted request may still be processed."):
+            self.clear_permission_blocker()
             if self._session is not None:
                 self._session.revoke()
             self._preview = None
-            self.status.setText("Research permission revoked. A transmitted request may still be processed.")
+            self.status.setText(message)
             self.refresh()
 
         def cancel_operation(self):
+            self.clear_permission_blocker()
             if self._session is not None:
                 self._session.cancel()
             self._preview = None

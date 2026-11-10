@@ -531,7 +531,7 @@ def install_wire(monkeypatch, response, *, resolver=None):
 
     class Wire:
         def __init__(self):
-            self.response = io.BytesIO(response)
+            self.response = io.BytesIO(b"" if callable(response) else response)
 
         def __enter__(self):
             return self
@@ -550,6 +550,8 @@ def install_wire(monkeypatch, response, *, resolver=None):
 
         def sendall(self, data):
             calls.append(("write", data))
+            if callable(response):
+                self.response = io.BytesIO(response(data))
 
         def recv_into(self, buffer, nbytes=0):
             return self.response.readinto(memoryview(buffer)[:nbytes or len(buffer)])
@@ -577,10 +579,82 @@ def install_wire(monkeypatch, response, *, resolver=None):
     return calls
 
 
+def test_production_wire_uses_observed_europe_pmc_path(monkeypatch, research):
+    """Model the observed lowercase route while holding query parameters fixed."""
+    service, _, _, _ = research
+    query = '"initial sequencing and analysis of the human genome" AND SRC:MED'
+    search_line = (
+        b"GET /europepmc/webservices/rest/search?query=%22initial+sequencing+and+analysis+of+the+"
+        b"human+genome%22+AND+SRC%3AMED&format=json&resultType=lite&pageSize=8 HTTP/1.1"
+    )
+    retrieve_line = (
+        b"GET /europepmc/webservices/rest/search?query=EXT_ID%3A11237011+AND+SRC%3AMED"
+        b"&format=json&resultType=core&pageSize=1 HTTP/1.1"
+    )
+    record = dict(MED, id="11237011", pmid="11237011", title="Synthetic genome record")
+    responses = {
+        search_line: result_bytes(record),
+        retrieve_line: result_bytes(dict(record, abstractText="Synthetic abstract.")),
+    }
+
+    def response_for(request):
+        line = request.split(b"\r\n", 1)[0]
+        if line not in responses:
+            return b"HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\n\r\n"
+        return b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + responses[line]
+
+    wire = install_wire(monkeypatch, response_for, resolver=lambda: dns_rows("193.62.193.80"))
+    session = ResearchSession(service.state, epmc.EuropePMC())
+    session.enable(True)
+    found = send(session, ResearchOperation.SEARCH, query)
+    assert found.receipt.diagnostic == ""
+    discovered, = found.sources
+    assert discovered.status is SourceStatus.DISCOVERED and discovered.pmid == "11237011"
+    assert not discovered.excerpt
+    read = send(session, ResearchOperation.RETRIEVE, discovered)
+    assert read.receipt.diagnostic == ""
+    abstract, = read.sources
+    assert abstract.status is SourceStatus.ABSTRACT and abstract.excerpt == "Synthetic abstract."
+    assert abstract.pmid == discovered.pmid and abstract.search_query == query
+    requests = [call[1].split(b"\r\n") for call in wire if call[0] == "write"]
+    assert [(request[0], request[1]) for request in requests] == [
+        (search_line, b"Host: www.ebi.ac.uk"), (retrieve_line, b"Host: www.ebi.ac.uk")]
+    assert [call for call in wire if call[0] == "resolve"] == [("resolve", "www.ebi.ac.uk", 443)] * 2
+    assert [call for call in wire if call[0] == "connect"] == [("connect", ("193.62.193.80", 443))] * 2
+    assert [call for call in wire if call[0] == "tls_hostname"] == [("tls_hostname", "www.ebi.ac.uk")] * 2
+
+
+def test_europe_pmc_route_revision_expires_old_preview_and_public_grant(monkeypatch, research):
+    service, _, fake, _ = research
+    backend = epmc.EuropePMC(fixture=fake)
+    session = ResearchSession(service.state, backend)
+    session.enable(True)
+    assert backend.route.revision == "rest-v3"
+    with monkeypatch.context() as old:
+        old_path = "/EuropePMC/webservices/rest/search"
+        old.setattr(epmc, "PATH", old_path)
+        old.setattr(epmc, "ENDPOINT", "https://www.ebi.ac.uk" + old_path)
+        old.setattr(backend, "_route", replace(backend.route, revision="rest-v2"))
+        preview = session.prepare(ResearchOperation.SEARCH, "public fixture", disclosure=Disclosure.PUBLIC)
+        session.grant(preview, explicit=True)
+        authorization = session.authorize(preview, explicit=True, use_grant=True)
+
+    stale = session.execute(preview, authorization)
+    assert stale.receipt.status is ResearchStatus.STALE
+    assert stale.receipt.diagnostic == "research_settings_changed" and stale.receipt.attempted_at is None
+    assert session.grant_status is None
+    current = session.prepare(ResearchOperation.SEARCH, "public fixture", disclosure=Disclosure.PUBLIC)
+    assert urlsplit(current.target.outbound_url).path == "/europepmc/webservices/rest/search"
+    with pytest.raises(ResearchError, match="research_current_approval_required"):
+        session.execute(current, authorization)
+    assert not fake.calls
+
+
 @pytest.mark.parametrize(("status_headers", "body", "diagnostic"), [
     (b"200 OK\r\nContent-Type: application/json\r\n", result_bytes(MED), ""),
     (b"302 Found\r\nLocation: https://evil.invalid/\r\n", b"", "research_redirect_forbidden"),
     (b"302 Found\r\nLocation: https://www.ebi.ac.uk/other\r\n", b"", "research_redirect_forbidden"),
+    (b"404 Not Found\r\nContent-Type: text/html\r\n", b"<html>not found</html>", "research_http_rejected"),
     (b"429 Too Many Requests\r\n", b"", "research_quota_or_rate_limit"),
     (b"200 OK\r\nContent-Type: text/html\r\n", b"<html>remote</html>", "research_content_type_unsupported"),
     (b"200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\n", b"compressed", "research_content_type_unsupported"),
@@ -651,11 +725,14 @@ def test_rate_limit_releases_after_window():
 
 
 @pytest.mark.parametrize("url", [
-    "https://localhost/EuropePMC/webservices/rest/search?query=x",
-    "https://user@www.ebi.ac.uk/EuropePMC/webservices/rest/search?query=x",
-    "https://www.ebi.ac.uk/EuropePMC/webservices/rest/search?query=x#fragment",
+    "https://localhost/europepmc/webservices/rest/search?query=x",
+    "https://193.62.193.80/europepmc/webservices/rest/search?query=x",
+    "https://user@www.ebi.ac.uk/europepmc/webservices/rest/search?query=x",
+    "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=x#fragment",
     "https://www.ebi.ac.uk/other?query=x",
-    "https://www.ebi.ac.uk/EuropePMC/webservices/rest/search?query=x\r\nHost:other",
+    "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=x\r\nHost:other",
+    pytest.param("https://www.ebi.ac.uk/EuropePMC/webservices/rest/search?query=x",
+                 id="superseded-path"),
 ])
 def test_wire_only_allows_the_fixed_exact_endpoint(url):
     with pytest.raises(ResearchError, match="research_forbidden_endpoint"):

@@ -29,14 +29,14 @@ from .research import (
 
 HOST = "www.ebi.ac.uk"
 DESTINATION = f"https://{HOST}"
-PATH = "/EuropePMC/webservices/rest/search"
+PATH = "/europepmc/webservices/rest/search"
 ENDPOINT = DESTINATION + PATH
 ARTICLE = "https://europepmc.org/article/"
 _PMID = r"[1-9][0-9]{0,11}"
 _MED_URL = re.compile(r"(?i:https://europepmc\.org)/article/MED/(" + _PMID + r")")
 _SPECIAL_NETWORKS = tuple(map(ipaddress.IPv4Network, ("192.0.0.0/24", "192.88.99.0/24")))
 
-_ROUTE = ResearchRoute("europe-pmc", "Europe PMC · biomedical literature", DESTINATION, "rest-v2",
+_ROUTE = ResearchRoute("europe-pmc", "Europe PMC · biomedical literature", DESTINATION, "rest-v3",
                        (ResearchOperation.SEARCH, ResearchOperation.RETRIEVE))
 
 

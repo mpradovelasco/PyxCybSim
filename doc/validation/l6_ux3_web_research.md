@@ -2,9 +2,9 @@
 
 **IMPLEMENTED / OFFLINE VALIDATED / INDEPENDENTLY REVIEWED.**
 
-**LIVE QUALIFICATION FAILED AT THE APPROVED SEARCH — HTTP 404.**
-The authorized run stopped after one GET. Abstract retrieval and
-citation projection remain fixture-validated only.
+**LIVE QUALIFICATION OPEN FOR THE CORRECTED EUROPE PMC PATH.**
+The original authorized run stopped after one GET returned HTTP 404.
+The path correction and its separate live verification gate are recorded below.
 
 ## WEB-0 architecture decision
 
@@ -191,6 +191,113 @@ at verification and dispatch. Receipts under the candidate's
 `ux3_web_europe_pmc_11237011_authorized.jsonl` (one guarded attempt and
 one HTTP response).
 
+## HTTP 404 investigation and path correction
+
+On 2026-11-10 the author reported three PowerShell 7 HTTP 200 JSON
+responses from the same Windows host. The reported hit counts were
+427,337 for `p53`, 179 for the quoted genome search, and one for
+`EXT_ID:11237011 AND SRC:MED`. The supplied command used
+`Invoke-WebRequest` with the default GET, `-TimeoutSec 15`,
+`-MaximumRedirection 0`, and no explicit proxy override.
+
+The exact genome-search URLs, reconstructed from the supplied PowerShell
+command and extracted from the original agent receipt, are:
+
+```text
+PowerShell (author, HTTP 200)
+https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%22initial%20sequencing%20and%20analysis%20of%20the%20human%20genome%22%20AND%20SRC%3AMED&format=json&resultType=core&pageSize=1
+
+PyxCybSim (rest-v2, HTTP 404)
+https://www.ebi.ac.uk/EuropePMC/webservices/rest/search?query=%22initial+sequencing+and+analysis+of+the+human+genome%22+AND+SRC%3AMED&format=json&resultType=lite&pageSize=8
+```
+
+| Evidence | Comparison |
+| --- | --- |
+| Request path | PowerShell used `/europepmc/webservices/rest/search`. The original production request used `/EuropePMC/webservices/rest/search`. The fixed path is a case-sensitive allowlist and wire component. |
+| Method and query | The retained wire line was GET over HTTP/1.1. The two encodings use `%20` and `+` for spaces and decode locally to the same search text under query-parameter decoding. PowerShell used `core` with page size 1. The Assistant used `lite` with page size 8 for discovery. |
+| Host and TLS | Both URLs name `www.ebi.ac.uk`. The original implementation explicitly set that Host header and TLS SNI and verified the certificate and hostname before the send guard. The retained peer was `193.62.193.80` over TLS 1.3. PowerShell peer and TLS metadata were unavailable. |
+| DNS and proxy | PyxCybSim resolves only the fixed host to IPv4, validates every answer against its public-address policy, and connects to a checked numeric address without an application proxy. PowerShell did not override its proxy policy. The successful request's proxy use and DNS selection were unobserved. |
+| HTTP result | The approved agent request received HTTP 404 `text/html` at `2026-11-10T08:09:02.624Z`. Both clients disallowed redirects. The author reported HTTP 200 JSON for the lowercase path. |
+
+The confirmed integration mismatch is the case of the configured REST
+path. The prior fixture derived its expected path from the implementation
+constant, so it could not detect this mismatch. The new fake origin maps
+the lowercase request lines to bounded JSON and returns HTTP 404 for the
+old spelling. The pre-change fixture failed as expected. It also showed
+that the old allowlist still accepted the superseded path. Those results
+isolate path behavior locally. The live 404's sole cause remains
+unproven because the author run also differed in encoding, result
+projection, and page size, and did not capture peer or intermediary data.
+A transient response also remains possible.
+
+The adapter now uses the author-verified lowercase path for both
+Preview and wire serialization, and identifies it as `rest-v3`.
+The exact endpoint gate rejects the previous spelling and literal-IP
+URLs. Search encoding and retrieval selection retain their existing
+contracts. The correction retains DNS and SSRF checks, TLS hostname
+verification, matching Host and SNI, direct transport, no redirects or
+retries, response limits, cancellation, and separate exact consent. A
+new route identity and the new request target require fresh approval.
+
+The failed live candidate stays pinned at
+`1f558ffe167ea73cae6fc6f3fe7a1ab72e2d3595`.
+The original JSONL receipt and monitored log were preserved byte for
+byte. Their SHA-256 hashes are
+`a7b068071e5f4b9012ffc534ca45e2f98ea692494e4088386fe9bf69899ba20a`
+and `b8c27cc9d0b87897e0c6565f436d1b2b39a730a2ca12c73648146e1c0c89f3ea`,
+respectively. The investigation made zero live requests.
+
+### Offline validation and independent review
+
+The path-sensitive wire fixture and the superseded-path rejection
+both failed before the production change. The final suite exercises
+the corrected SEARCH and RETRIEVE lines, fixed Host and SNI, DNS
+pinning, a terminal 404, forbidden URLs, and existing response,
+cancellation, and research consent behavior. A focused regression
+also verifies that a `rest-v2` Preview and public grant expire with
+zero sends and cannot authorize a new `rest-v3` Preview.
+
+Run from the candidate worktree with the existing isolated interpreter.
+The first command records the pre-change reproduction.
+
+```powershell
+$P = './notes/ux3-web-venv/Scripts/python.exe'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_research.py --timeout 90 --capture --maxfail 2 -- -p no:cacheprovider -k 'test_production_wire_uses_observed_europe_pmc_path or superseded-path'
+$env:QT_QPA_PLATFORM = 'offscreen'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_research.py tests/gui/test_workbench_llm_research.py tests/test_llm_ipython.py tests/test_llm_assistance.py tests/test_llm_contracts.py tests/test_llm_connection.py tests/test_llm_source_integration.py --timeout 180 --capture --maxfail 4 -- -p no:cacheprovider
+$P = (Resolve-Path $P).Path
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_epmc_path_ruff --review-after 30 --hard-timeout 60 -- $P -I -B -m ruff check core/llm/research_europe_pmc.py tests/test_llm_research.py
+```
+
+| Check | Result | Log under candidate `notes/agent-runs/2026-11-10/` |
+| --- | --- | --- |
+| Pre-change path reproduction | Exit 1, two expected failures. | `pytest_sandbox_tests_test_llm_research.py_092517.log` |
+| Final offline regression | Exit 0, 509 passed. Native QSettings snapshots matched. | `pytest_sandbox_tests_test_llm_research.py_tests_gui_test_workbench_llm_research.py_tests_test_llm_ipython.py_t_092830.log` |
+| Scoped Ruff | Exit 0. | `ux3_web_epmc_path_ruff_092829.log` |
+
+Independent static review passed the two-line production delta and
+regression fixtures. The reviewer confirmed the old receipt and
+qualification driver hashes, checked exact path and route-revision
+freshness, and verified that the evidence leaves the live cause
+unresolved. The corrected route remains live-unqualified.
+
+### Proposed single-request verification
+
+With renewed author approval, submit one GET through `rest-v3` with the
+same search terms, parameter encoding, result type and page size as the
+recorded 404. This isolates the configured path change at the client
+boundary. Record the live peer, status, content type and result metadata
+and stop after that request.
+
+```text
+GET https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=%22initial+sequencing+and+analysis+of+the+human+genome%22+AND+SRC%3AMED&format=json&resultType=lite&pageSize=8
+```
+
+The request would carry public search terms on the anonymous route with
+a US$0 ceiling and the existing transport limits. This proposal covers
+SEARCH only. Live abstract retrieval and readable citation verification
+remain separate.
+
 ## Independent review
 
 The initial read-only reviewer worked in a separate agent context against
@@ -360,9 +467,10 @@ metrics contracts retain their existing owners. The authority checks in
 
 ## Handoff
 
-Europe PMC live qualification is open after the approved search returned
-HTTP 404. Any further endpoint investigation or execution needs separate
-authorization. General web service selection remains an author gate.
+Europe PMC live qualification remains open for the corrected lowercase
+path after the original approved search returned HTTP 404. The proposed
+single-request verification needs renewed author authorization. General
+web service selection remains a separate increment.
 A separately authorized UX3-GUI Professional Finish
 can review Research in docked and floating Light/Dark layouts, keyboard
 navigation, long query and excerpt readability, and attribution/Audit

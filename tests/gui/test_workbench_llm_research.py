@@ -464,6 +464,15 @@ def test_pending_public_request_cannot_send_after_draft_edit(qt, tmp_path):  # n
         ui.normal_send_button.click()
         assert "single explicit public" in page.chat_status.text()
         assert not fixture.calls and not generated
+        for instruction in ("without network access", "offline"):
+            ui.question.setPlainText(f"Search publications about CYP3A4 {instruction}.")
+            ui.normal_send_button.click()
+            assert "single explicit public" in page.chat_status.text()
+            assert not fixture.calls and not generated
+        ui.question.setPlainText("Read article PMID 11237011.")
+        ui.normal_send_button.click()
+        assert "Choose abstract only or full text" in page.chat_status.text()
+        assert not ui.property("execution_active") and not fixture.calls and not generated
     finally:
         panel.close()
 
@@ -491,6 +500,61 @@ def test_full_text_second_stage_requires_remaining_permission(qt, tmp_path):  # 
         page.chat_grant.click()
         until(qt, lambda: not ui.property("execution_active"))
         assert len(fixture.calls) == 5 and len(fixture.xml_calls) == 1
+    finally:
+        panel.close()
+
+
+def test_effective_request_returns_to_view_when_conversation_reader_is_scrolled(qt, tmp_path):  # noqa: F811
+    adapter, generated = setup(tmp_path, remote=True)
+    fixture = FakeLiterature()
+    adapter.service._research_backend = EuropePMC(fixture=fixture)
+    panel = widget(adapter)
+    panel.resize(360, 630)
+    panel.show()
+    ui, page = panel.execution, panel.execution.research_page
+    try:
+        page.chat_grant.click()
+        ui.question.setPlainText("Search publications about " + "public topic " * 56)
+        ui.normal_send_button.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        page.chat_records.setCurrentIndex(1)
+        qt.processEvents()
+        bar = page.chat_reader.verticalScrollBar()
+        assert bar.maximum() > 0
+        bar.setValue(bar.maximum())
+        assert bar.value() > 0
+        page.chat_abstract.click()
+        assert bar.value() == 0 and TARGET_QUERY in page.chat_status.text()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert len(fixture.calls) == 2 and not fixture.xml_calls and not generated
+    finally:
+        panel.close()
+
+
+def test_typed_followup_uses_displayed_capture_for_full_text_eligibility(qt, tmp_path):  # noqa: F811
+    adapter, generated = setup(tmp_path, remote=True)
+    fixture = FakeLiterature()
+    adapter.service._research_backend = EuropePMC(fixture=fixture)
+    panel = widget(adapter)
+    panel.show()
+    ui, page = panel.execution, panel.execution.research_page
+    try:
+        page.chat_grant.click()
+        ui.question.setPlainText("Busca el artículo PMID 11237011.")
+        ui.normal_send_button.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        page.chat_records.setCurrentIndex(1)
+        assert page.chat_records.currentData().publication.full_text_eligible
+        fixture.open_access = False
+        ui.question.setPlainText("Please retrieve the abstract of PMID 11237011.")
+        ui.normal_send_button.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert "Limited evidence." in page.chat_excerpt.toPlainText()
+        assert page.chat_records.currentIndex() == 1
+        ui.question.setPlainText("Get full text.")
+        ui.normal_send_button.click()
+        assert "Full text is unavailable" in page.chat_status.text()
+        assert len(fixture.calls) == 2 and not fixture.xml_calls and not generated
     finally:
         panel.close()
 

@@ -11,13 +11,22 @@ _SEARCH = re.compile(
     r"^(?:(?:search|find) (?:for )?(?:publications|papers|articles|literature) (?:about|on|for)"
     r"|(?:busca|buscar) (?:publicaciones|artículos|literatura) (?:sobre|acerca de)"
     r"|search (?:in )?europe pmc for|busca en europe pmc(?: por)?)\s+(.+)$", re.I)
+_POLITE = re.compile(r"^(?:(?:please|por favor)[, ]+|(?:can|could|would) you(?: please)? +|"
+                     r"¿?(?:puedes|podrías) +)", re.I)
 _ACTION = re.compile(
     r"^(?:search|find|look up|get|retrieve|read|show|consult|explain|summari[sz]e|analy[sz]e|"
-    r"busca|buscar|encuentra|obtén|recupera|lee|muestra|consulta|explica|resume|analiza)\b", re.I)
-_DISCOVER = re.compile(r"^(?:search|find|look up|busca|buscar|encuentra)\b", re.I)
+    r"busca|buscar|encuentra|encontrar|obtén|obtener|recupera|recuperar|lee|leer|muestra|mostrar|"
+    r"consulta|consultar|explica|explicar|resume|resumir|analiza|analizar)\b", re.I)
+_DISCOVER = re.compile(r"^(?:search|find|look up|busca|buscar|encuentra|encontrar)\b", re.I)
+_RETRIEVAL = re.compile(
+    r"^(?:get|retrieve|read|show|consult|summari[sz]e|obtén|obtener|recupera|recuperar|lee|leer|"
+    r"muestra|mostrar|consulta|consultar|resume|resumir)\b", re.I)
 _ABSTRACT = re.compile(r"\b(?:abstract|resumen)\b", re.I)
 _FULL_TEXT = re.compile(r"\b(?:full (?:text|article|paper)|texto completo|artículo completo)\b", re.I)
-_ANSWER = re.compile(r"\b(?:explain|summari[sz]e|analy[sz]e|explica|resume|analiza)\b", re.I)
+_CONTENT_REFERENCE = re.compile(
+    r"\b(?:abstract|resumen|full (?:text|article|paper)|texto completo|artículo completo)"
+    r"(?: +only\b| +(?:of|for|de|del)\b|[.?!]?$)", re.I)
+_ANSWER = re.compile(r"\b(?:explain|summari[sz]e|analy[sz]e|explica|explicar|resume|resumir|analiza|analizar)\b", re.I)
 _RECORD = re.compile(r"\b(?:publications?|papers?|articles?|literature|publicaciones?|artículos?|literatura)\b", re.I)
 _IDENTIFIER = re.compile(
     r"\bPMID[ \t]*[:#]?[ \t]*([0-9]+)\b|https://europepmc\.org/article/MED/([0-9]+)\b", re.I)
@@ -26,12 +35,17 @@ _PRIVATE = re.compile(
     r"(?:project|repository|repo|notebook|attachment|file|dataset|data|results|model|proyecto|"
     r"repositorio|archivo|cuaderno|datos|resultados|modelo)|"
     r"(?:private|confidential|attached|patient records|workspace|confidencial|adjunt[oa]s?)|"
-    r"(?:using|based on|from|with|usando|según|a partir de)\s+(?:the|this|our|my|above|earlier|"
-    r"estos|estas|nuestro|mis|lo anterior))\b", re.I)
+    r"(?:using|based on|from|with|usando|según|a partir de)\s+(?:our|my|above|earlier|nuestro|mis|lo anterior|"
+    r"(?:the|this|estos|estas)\s+(?:local|attached|project|notebook|records|files|dataset|"
+    r"proyecto|cuaderno|archivos|datos)))\b", re.I)
 _CONSTRAINT = re.compile(
-    r"\b(?:without (?:sending|searching|browsing|accessing|using europe pmc)|"
+    r"\b(?:offline|local[- ]only|on[- ]device|air[- ]gapped|localmente|"
+    r"without (?:sending|searching|browsing|accessing|connecting|network|internet|web|a network|"
+    r"an internet connection|a connection|using europe pmc)|"
     r"(?:do not|don't) (?:send|search|browse|access|use)|"
-    r"offline only|sin (?:enviar|buscar|consultar|acceder|usar europe pmc)|no (?:envíes|busques|consultes|uses)|"
+    r"(?:no|zero) (?:network|internet|web|outbound|external) (?:access|requests?|calls?|traffic)|"
+    r"sin (?:enviar|buscar|consultar|acceder|usar|conexión|red|internet|acceso)|"
+    r"no (?:envíes|busques|consultes|uses)|"
     r"(?:and|then|y|luego) (?:send|upload|email|forward|open|envía|sube|reenvía|abre))\b", re.I)
 _WEB = re.compile(r"^(?:search|find|busca|buscar) (?:in |en )?(?:the web|the internet|internet|la web|"
                   r"google|brave|searxng|pubmed|google scholar)\b", re.I)
@@ -62,29 +76,33 @@ class ResearchRequest:
 
 
 def _check_public_input(text):
-    if not text.isprintable() or _CONSTRAINT.search(text):
+    terms = " ".join(text.split())
+    if not text.isprintable() or _CONSTRAINT.search(terms):
         raise ResearchError("research_explicit_public_request_required")
-    if _PRIVATE.search(text):
+    if _PRIVATE.search(terms):
         raise ResearchError("research_project_disclosure_required")
 
 
 def interpret_research(text: str) -> ResearchRequest | None:
     """Read the current draft only. Ambiguity blocks dispatch and model fallback."""
     text = text.strip()
-    action = _ACTION.match(text)
-    if action is None:
+    command = _POLITE.sub("", text, count=1)
+    if not _ACTION.match(command):
         return None
-    search = _SEARCH.fullmatch(text)
-    abstracts, full_text = _ABSTRACT.search(text), _FULL_TEXT.search(text)
-    ids = {left or right for left, right in _IDENTIFIER.findall(text)}
-    answer = _ANSWER.search(text) is not None
-    if answer and not ids and not full_text and abstracts and not re.search(
-            r"\b(?:abstract (?:of|for)|resumen de|article|artículo)\b", text, re.I):
+    search = _SEARCH.fullmatch(command)
+    abstracts, full_text = _ABSTRACT.search(command), _FULL_TEXT.search(command)
+    ids = {left or right for left, right in _IDENTIFIER.findall(command)}
+    answer = _ANSWER.search(command) is not None
+    record = _RECORD.search(command)
+    if ((abstracts or full_text) and not ids and not search and not record
+            and not _CONTENT_REFERENCE.search(command)):
         return None
-    discover = _DISCOVER.match(text) is not None
-    if not (search or abstracts or full_text or ids or (discover and _RECORD.search(text)) or _WEB.match(text)):
+    discover = _DISCOVER.match(command) is not None
+    retrieve = _RETRIEVAL.match(command) is not None
+    if not (search or abstracts or full_text or ids
+            or ((discover or retrieve) and record) or _WEB.match(command)):
         return None
-    if _WEB.match(text):
+    if _WEB.match(command):
         raise ResearchError("research_destination_not_permitted")
     _check_public_input(text)
     if abstracts and full_text and not search:
@@ -95,6 +113,8 @@ def interpret_research(text: str) -> ResearchRequest | None:
     if search is not None:
         return ResearchRequest(ResearchOperation.SEARCH, search[1].strip())
     if not (abstracts or full_text):
+        if retrieve:
+            raise ResearchError("research_content_choice_required")
         if not discover:
             return None
         if pmid is None:

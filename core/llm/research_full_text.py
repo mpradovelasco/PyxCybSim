@@ -13,7 +13,7 @@ MAX_DEPTH = 48
 MAX_ELEMENTS = 24_000
 _XLINK = "{http://www.w3.org/1999/xlink}href"
 _LICENSE = re.compile(
-    r"https?://creativecommons\.org/(?:licenses/(?:by|by-sa)/(?:[1-4]\.0)|publicdomain/zero/1\.0)/?")
+    r"https?://creativecommons\.org/(?:licenses/(?:by|by-sa)/(?:[1-4]\.0|2\.5)|publicdomain/zero/1\.0)/?")
 _INERT_BLOCKS = {"p", "list", "disp-quote", "statement", "def-list"}
 _SKIP = {"script", "style", "graphic", "inline-graphic", "media", "supplementary-material",
          "table-wrap", "fig", "alternatives", "inline-formula", "disp-formula"}
@@ -122,7 +122,14 @@ def parse_full_text(raw, *, pmid, pmcid, excerpt_limit, cancelled):
         raise ResearchError("research_record_identity_mismatch")
     if "doi" in ids and not DOI_PATTERN.fullmatch(ids["doi"]):
         raise ResearchError("research_record_identity_mismatch")
-    licenses = {item.get(_XLINK, "") for item in metadata.findall("permissions/license")}
+    licenses = set()
+    for item in metadata.findall("permissions/license"):
+        if url := item.get(_XLINK):
+            licenses.add(url)
+        else:
+            # Some JATS publishers put the license URI inside the license statement.
+            urls = {link.get(_XLINK) for link in item.iter("ext-link") if link.get(_XLINK)}
+            licenses.update(urls or {""})
     if len(licenses) != 1 or not _LICENSE.fullmatch(license_url := next(iter(licenses))):
         raise ResearchError("research_full_text_license_unconfirmed")
     body = root.find("body")

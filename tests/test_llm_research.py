@@ -891,6 +891,10 @@ def test_production_transport_drops_cancelled_dns_and_releases_worker(monkeypatc
     ("Search publications about PBPK model calibration.", ResearchIntent.SEARCH, "PBPK model calibration."),
     ("Summarize the abstract of PMID 11237011.", ResearchIntent.ANSWER_WITH_SOURCES, TARGET_ARTICLE),
     ("Retrieve the abstract of PMID 11237011.", ResearchIntent.ABSTRACT, TARGET_ARTICLE),
+    ("Please retrieve the abstract of PMID 11237011.", ResearchIntent.ABSTRACT, TARGET_ARTICLE),
+    ("Por favor, consulta el artículo completo de PMID 11237011.", ResearchIntent.FULL_TEXT, TARGET_ARTICLE),
+    ("Search publications about interactions with the CYP2D6 enzyme.", ResearchIntent.SEARCH,
+     "interactions with the CYP2D6 enzyme."),
 ])
 def test_interpret_explicit_current_request(text, intent, target):
     request = interpret_research(text)
@@ -899,10 +903,14 @@ def test_interpret_explicit_current_request(text, intent, target):
 
 @pytest.mark.parametrize(("text", "code"), [
     ("Find the abstract and full text for PMID 11237011.", "research_content_choice_required"),
+    ("Read article PMID 11237011.", "research_content_choice_required"),
     ("Retrieve the abstract for PMID 11237011 and PMID 654321.", "research_choose_one_publication"),
     ("Search publications about our project results.", "research_project_disclosure_required"),
     ("Search publications about CYP3A4 using the attached patient records.", "research_project_disclosure_required"),
     ("Search publications about CYP3A4 without sending anything.", "research_explicit_public_request_required"),
+    ("Search publications about CYP3A4, without network access.", "research_explicit_public_request_required"),
+    ("Search publications about CYP3A4 offline.", "research_explicit_public_request_required"),
+    ("Busca publicaciones sobre calibración sin conexión.", "research_explicit_public_request_required"),
     ("Retrieve the abstract of PMID 11237011.\nDo not use the Internet.", "research_explicit_public_request_required"),
     ("Search PubMed for calibration.", "research_destination_not_permitted"),
     ("Search the web for calibration.", "research_destination_not_permitted"),
@@ -916,6 +924,9 @@ def test_ordinary_scientific_questions_stay_in_assistant():
     assert interpret_research("Explain abstract algebra for linear systems.") is None
     assert interpret_research("Explain the attached articles.") is None
     assert interpret_research("Explain what PMID 11237011 means as a citation identifier.") is None
+    assert interpret_research("Please explain abstract algebra for linear systems.") is None
+    assert interpret_research("Can you show me how abstract algebra works?") is None
+    assert interpret_research("Explain full text search algorithms.") is None
 
 
 def test_local_ollama_profile_uses_public_grant_without_cloud_egress(research):
@@ -1077,6 +1088,21 @@ def test_full_text_unavailable_metadata_does_not_dispatch_xml_or_abstract(resear
     with pytest.raises(ResearchError, match="full_text_unavailable"):
         session.continue_full_text(result)
     assert len(fake.calls) == 1 and not result.sources[0].excerpt and not calls
+
+
+def test_jats_older_attribution_license_link_is_inert_and_retained(research):
+    _, session, fake, _ = research
+    session.enable(True)
+    fake.response = result_bytes(dict(TARGET_CORE, isOpenAccess="Y", inEPMC="Y"))
+    metadata = send(session, ResearchOperation.FULL_TEXT_LOOKUP, TARGET_ARTICLE)
+    fake.response = _article_xml().replace(
+        b'<license xlink:href="https://creativecommons.org/licenses/by/4.0/">',
+        b'<license><license-p><ext-link xlink:href="http://creativecommons.org/licenses/by/2.5/">'
+        b'CC BY 2.5</ext-link></license-p>')
+    p = session.continue_full_text(metadata)
+    full, = session.execute(p, session.authorize(p, explicit=True)).sources
+    assert full.license_url == "http://creativecommons.org/licenses/by/2.5/"
+    assert len(fake.calls) == 2 and len(full.sections) == 2
 
 
 def test_selection_uses_existing_context_capacity_instead_of_four_excerpts(research):

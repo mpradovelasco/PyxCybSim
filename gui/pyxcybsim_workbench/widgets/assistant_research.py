@@ -100,7 +100,7 @@ def research_attribution(sources):
     if not sources:
         return "Research attribution\nThe answer used no recognized citation markers."
     citations = (f"[{source.handle}] · {citation_text(source)}\n"
-                 + (f"Retrieved full-text section · {source.section_heading}" if source.section is not None
+                 + (f"Retrieved full-text section · {source.section_heading}\nLicense {source.license_url}" if source.section is not None
                     else "Retrieved abstract") for source in sources)
     return "Attributed research sources\n\n" + "\n\n".join(citations)
 
@@ -405,7 +405,7 @@ def create_research_page(assistant):
                 return True
             if request is None:
                 return False
-            source = self.chat_records.currentData() if request.target is None else None
+            source = self._chat_source if request.target is None and self.chat_records.currentData() else None
             self.start_public(_PublicAction(request, source, text))
             return True
 
@@ -561,8 +561,14 @@ def create_research_page(assistant):
             self.status.setText("Request queued. Waiting for Europe PMC.")
             self.refresh()
             # Publish the effective selector on the visible surface before the worker can dispatch.
-            self.operation_activity.repaint()
-            self.chat_status.repaint()
+            if self.isVisible():
+                self.widget().layout().activate()
+                self.ensureWidgetVisible(self.operation_activity, 0, 0)
+                self.operation_activity.repaint()
+            if self.chat_reader.isVisible():
+                self.chat_reader.widget().layout().activate()
+                self.chat_reader.verticalScrollBar().setValue(0)
+                self.chat_status.repaint()
             assistant.start_job("research", lambda token: session.execute(preview, authorization,
                 cancellation=token, defer_publication=True), self.deliver, activity="Research request in progress…")
 

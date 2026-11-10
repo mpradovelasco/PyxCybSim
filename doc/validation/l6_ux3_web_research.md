@@ -1,7 +1,10 @@
 # L6 UX3-WEB permission-controlled research
 
 **IMPLEMENTED / OFFLINE VALIDATED / INDEPENDENTLY REVIEWED.**
-Live-route qualification awaits separate author approval.
+
+**LIVE QUALIFICATION FAILED AT THE APPROVED SEARCH — HTTP 404.**
+The authorized run stopped after one GET. Abstract retrieval and
+citation projection remain fixture-validated only.
 
 ## WEB-0 architecture decision
 
@@ -114,7 +117,7 @@ or recall. Cancellation and revoked or stale queued results withhold evidence.
    revocation supplies no excerpt. Leave the ordinary provider profile,
    environment and credentials untouched.
 
-### Proposed live qualification, awaiting author approval
+### Author-approved live qualification plan
 
 Use the read-only public Europe PMC route under the same worktree and
 transport. Review the service's current permitted use, API rate guidance
@@ -142,6 +145,51 @@ general-web API. Evaluate a direct-query service with public-data retention
 terms, fixed endpoint, bounded results and an explicit quota/cost ceiling
 before adding credentials or calls. A biomedical index remains useful on
 its own.
+
+## Live qualification evidence
+
+On 2026-11-10 the author authorized the two exact GETs above with a
+US$0 ceiling. The qualification used candidate
+`1f558ffe167ea73cae6fc6f3fe7a1ab72e2d3595`, the existing isolated
+editable interpreter, a temporary synthetic USER profile, and the
+production `rest-v2` route. The offline preflight matched both decoded
+queries, encoded request URLs, HTTP request lines and headers, and the
+approved limits. It exited 0 with zero network requests. Both URLs and
+queries were displayed before dispatch.
+
+| Evidence | Observed |
+| --- | --- |
+| Requests | One GET, the exact SEARCH in the approved plan. Send guard crossed at `2026-11-10T08:09:02.582Z`. Request SHA-256 `333b2bf8434baa7174f1a5c83c92560aa2decb93b189af21ca476b110f06e558`. |
+| Transport | TLS 1.3 to the checked public IPv4 `193.62.193.80` with hostname verification for `www.ebi.ac.uk`. |
+| Response | HTTP 404 with `text/html` headers at `2026-11-10T08:09:02.624Z`. The production status check rejected it as `research_http_rejected`. Search finished in 0.391 s. |
+| Bounds | The 12 s deadline, 262,144-byte body limit, 327,680-byte HTTP framing limit and zero redirects were in effect. The 404 was rejected before body admission. No JSON or source text was accepted. |
+| Source evidence | Zero discovered records were admitted. No RETRIEVE was attempted, so the run has no live PMID match, abstract timestamp, excerpt, or citation attribution. |
+| Other activity | Zero retries, fallbacks, generation calls, credential disclosures or private context transfers. The GET used the anonymous public route without a billing account. |
+
+The status establishes that the approved host answered this request over
+TLS. The cause of the 404 is undetermined. The driver stopped at the first
+failure and made no further requests. The successful end-to-end
+Workbench author smoke remains gated on live search and retrieval.
+
+The qualification used these monitored commands in the candidate.
+`$P` resolves to the existing isolated Python. The driver is retained
+with the receipts and refuses a second live run once the ledger exists.
+
+```powershell
+$P = (Resolve-Path './notes/ux3-web-venv/Scripts/python.exe').Path
+$driver = 'notes/agent-runs/2026-11-10/ux3_web_europe_pmc_qualification.py'
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_europe_pmc_verify --review-after 30 --hard-timeout 60 -- $P -I -B $driver --verify-only
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_europe_pmc_live --review-after 30 --hard-timeout 65 -- $P -I -B $driver --execute-approved
+```
+
+The driver SHA-256 was
+`e70f9f0cdd7ba777ba6d5d8fb728ad645ff26fbb2a7402eb82989f90d5011b68`
+at verification and dispatch. Receipts under the candidate's
+`notes/agent-runs/2026-11-10/` are
+`ux3_web_europe_pmc_verify_090821.log` (exit 0),
+`ux3_web_europe_pmc_live_090901.log` (exit 1), and
+`ux3_web_europe_pmc_11237011_authorized.jsonl` (one guarded attempt and
+one HTTP response).
 
 ## Independent review
 
@@ -312,8 +360,10 @@ metrics contracts retain their existing owners. The authority checks in
 
 ## Handoff
 
-Real Europe PMC qualification and general web service selection remain
-author gates. The next separately authorized UX3-GUI Professional Finish
+Europe PMC live qualification is open after the approved search returned
+HTTP 404. Any further endpoint investigation or execution needs separate
+authorization. General web service selection remains an author gate.
+A separately authorized UX3-GUI Professional Finish
 can review Research in docked and floating Light/Dark layouts, keyboard
 navigation, long query and excerpt readability, and attribution/Audit
 discoverability. Publication, scientific result-producer work, L7 and

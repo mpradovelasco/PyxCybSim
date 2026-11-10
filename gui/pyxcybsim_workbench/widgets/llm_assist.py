@@ -3759,12 +3759,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None:
                 return
             draft = self.question.toPlainText()
-            if self.research_page.has_selection() and not draft.strip():
-                self.status.setText("Write a question about the attached evidence, then choose Send answer.")
-                self.question.setFocus()
+            if self.research_page.has_selection():
+                if draft.strip():
+                    self.send_draft()
+                else:
+                    self.status.setText("Write a question about the attached evidence, then choose Send answer.")
+                    self.question.setFocus()
                 return
             if (self.prepared is None and self.intent.currentData() == c.Intent.QUESTION
-                    and not self.research_page.is_research_answer_draft(draft)
                     and self.research_page.handle_chat_request(draft)):
                 return
             self.send_draft()

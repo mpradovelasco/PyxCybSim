@@ -120,7 +120,8 @@ research with model remote egress off.
    cannot be reached, the failed question returns to the editor if it is
    empty. Choose **Send answer** again when the server is reachable.
    Europe PMC permission applies to new retrievals. Attached evidence
-   stays available after the grant ends.
+   stays available after the grant ends. Choose **Remove evidence** to
+   return the question box to research mode for a new typed request.
 4. Open **Research…** for detailed selection. Check abstracts or body sections
    to stage multiple excerpts. The selection summary estimates context usage
    and shows when the prepared Question admits the evidence. Choose

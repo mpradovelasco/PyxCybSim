@@ -827,11 +827,6 @@ def create_research_page(assistant):
             assistant.status.setText("Evidence attached. Write or edit your question, then choose Send answer.")
             self.refresh()
 
-        def is_research_answer_draft(self, draft):
-            """A deliberate selection can turn the original retrieval ask into an answer."""
-            return bool(self._answer_question and draft == self._answer_question and any(
-                (source.document_revision or source.identity) == self._answer_capture for source in self._selected))
-
         def remove_answer_evidence(self):
             if assistant.local_action_allowed():
                 self.clear_selection()

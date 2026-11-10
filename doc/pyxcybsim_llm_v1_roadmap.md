@@ -17766,3 +17766,31 @@ remain separate author decisions.
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.60 UX3-WEB-UX-POLICY-01 — Conversation-first, minimally intrusive authorized research
+
+**AUTHOR APPROVED / REGISTERED.** Research starts off in each conversation.
+After explicit activation of a bounded public Europe PMC grant, an explicit
+request to search or retrieve public information can use the grant directly.
+The configured route and operations, exact effective query or record,
+conversation, quota, expiry and revocation bind every dispatch. Conversation
+activity exposes the service and effective query before dispatch. Details
+retain the exact request and receipt.
+
+This supersedes the mandatory visible Review and Authorize sequence for
+ordinary public operations under that grant, including the per-operation
+click requirement in UX3-WEB and UX3-WEB-EPMC-R. Historical acceptance and
+qualification retain their original policy and evidence. Exact one-operation
+review remains available for explicit project/private disclosure. USER and
+PROJECT outbound restrictions apply to research. Model egress remains a
+separate purpose, with exact Send authorization for remote transmission of
+selected evidence. Query interpretation uses only the current explicit input
+and any deliberately selected publication identity.
+
+UX3-WEB-EPMC-UX is authorized for local design and implementation. Live
+qualification and publication have separate author gates. UX3-WEB-G remains
+the next independent increment.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

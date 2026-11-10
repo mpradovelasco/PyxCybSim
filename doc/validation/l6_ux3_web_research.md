@@ -4,8 +4,10 @@
 
 **EUROPE PMC `rest-v3` SEARCH — LIVE VERIFIED.**
 One authorized GET on the corrected path returned HTTP 200 JSON. The
-original `rest-v2` HTTP 404 remains in the audit record. Live abstract
-retrieval and citation verification remain separate.
+original `rest-v2` HTTP 404 remains in the audit record.
+
+**UX3-WEB-EPMC-R — LIVE RETRIEVAL AND CITATION QUALIFIED / AUTHOR SMOKE PENDING.**
+[Exact PMID live evidence](#authorized-live-qualification-for-pmid-11237011)
 
 ## WEB-0 architecture decision
 
@@ -515,6 +517,7 @@ post-L7 candidate.
 
 ## UX3-WEB-EPMC-R — PMID discovery, abstract retrieval and citations
 
+Offline checkpoint before live approval.
 **UX3-WEB-EPMC-R — OFFLINE READY / LIVE AUTHORIZATION REQUIRED.**
 
 The focal campaign opened on `codex/l6-ux3-web-research` at
@@ -535,9 +538,9 @@ admitted eight discovery records. The method, query parameters, headers
 and reported IPv4 peer matched, with different path capitalization. This
 supports the path-case explanation. The broad response did not contain
 PMID `11237011` in its bounded page. The author's separate PowerShell
-request by PMID returned one match. The focal campaign used zero live GETs
-and zero real model requests. Selected abstract and citation evidence for
-this PMID is currently deterministic fixture evidence.
+request by PMID returned one match. The focal offline checkpoint used zero
+live GETs and zero real model requests. At that checkpoint, the selected
+abstract and citation evidence for this PMID came from deterministic fixtures.
 
 | Retained ledger under `notes/agent-runs/2026-11-10/` | SHA-256 |
 | --- | --- |
@@ -723,10 +726,115 @@ start off. From the candidate worktree, the isolated launcher is
 ### Focal handoff
 
 Europe PMC is scoped to biomedical discovery and MED abstract excerpts.
-Live PMID discovery, abstract and citation qualification, and the
-interactive author smoke require their own author gates. UX3-WEB-G
-general-Web service selection and qualification are a separate increment.
+The exact PMID live qualification below and the interactive author smoke
+have separate request budgets. UX3-WEB-G general-Web service selection
+and qualification are a separate increment.
 
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## Authorized live qualification for PMID 11237011
+
+**UX3-WEB-EPMC-R — LIVE RETRIEVAL AND CITATION QUALIFIED / AUTHOR SMOKE PENDING.**
+
+On 2026-11-10 the author replied “Si, autorizo esos GETs.” to the two
+exact GETs in the [focal plan](#proposed-live-qualification-and-approval-gate).
+The authorization covered one `lite` discovery GET and, conditional on
+the matching MED result, one selected `core` GET. The public query
+`EXT_ID:11237011 AND SRC:MED` and displayed API options went to the
+fixed host `www.ebi.ac.uk` only. The anonymous run used US$0, zero
+redirects, retries or fallbacks, and zero real generation calls. It used
+synthetic profile state and transmitted no credentials, project sources
+or private conversation history. Each operation had its own Preview and
+one-operation authorization.
+
+```text
+GET https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A11237011+AND+SRC%3AMED&format=json&resultType=lite&pageSize=8
+GET https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A11237011+AND+SRC%3AMED&format=json&resultType=core&pageSize=1
+```
+
+The candidate was `85a6bab44dd31210a834aa0ff5a6f9cf50b21ed5`, with the
+production and test bytes independently reviewed at
+`575b2161353ced8580a054f2d04428ac3665fcb8`. Offline preflight used two
+fixture responses and zero live requests. The live runner opened its
+receipt ledger exclusively, verified the exact wire bytes before dispatch
+and recorded two send-guard crossings. Both connections
+used verified HTTPS with TLS 1.3 and checked IPv4 peer `193.62.193.80`.
+
+| Operation | Attempt and response headers in UTC | Outcome | Bounds |
+| --- | --- | --- | --- |
+| Discovery `lite` | `09:38:15.643Z`, `09:38:15.722Z` | HTTP 200 `application/json`. `hitCount=1`. One MED `11237011` discovery record, zero abstract characters. Completed at `09:38:15.730Z`. | 0.484 s, 3,857 body bytes, 4,295 HTTP bytes. |
+| Selected retrieval `core` | `09:38:15.874Z`, `09:38:15.924Z` | HTTP 200 `application/json`. `hitCount=1`. One matching abstract, observed at `09:38:15.978Z`. | 0.234 s, 34,075 body bytes, 34,567 HTTP bytes. |
+
+The 12-second deadline, 262,144-byte body limit and 327,680-byte HTTP
+limit applied per operation. The wire SHA-256 values from live dispatch
+matched offline preflight for both exact requests.
+
+| Operation | Wire SHA-256 | Response body SHA-256 |
+| --- | --- | --- |
+| Discovery | `ffcd26ce34da3939af62fd8e98c04d3441d96a85a022045ddaecee617eb1e801` | `e20e0eaa39d41a78052c8008483a80309c0f68d5dc0bf2884632946d987a0d71` |
+| Retrieval | `13ca866dd44cb843160b5c3b482070c1a3fd4c45572c4e76c6e42c07541ef47b` | `63c3974c3512eee44e45d97b66db9e259eed03ec6930adf86633612df6e0fcb1` |
+
+### Publication and citation evidence
+
+The selected record was **Initial sequencing and analysis of the human
+genome.** The index reported PMID `11237011`, source and record ID
+`MED/11237011`, DOI `10.1038/35057062`, the indexed date `2001-02-01`,
+and *Nature* 409(6822), pages 860–921. The indexed author list begins
+with Lander ES, Linton LM and Birren B. The 512-character author field
+was truncated and flagged. PMCID was unavailable. The admitted
+abstract had 377 characters and 377 UTF-8 bytes, below its 4,000-character
+cap. Its SHA-256 was
+`47546b62605a5e9ffb8b782233e21037179f2970150ec6305fc91226e46d7338`.
+The ledger retains that excerpt and the `abstract_only` omission flag.
+[Europe PMC publication record](https://europepmc.org/article/MED/11237011)
+
+The discovery record was ineligible for evidence selection. Retrieval
+bound the selected discovery capture to the core Preview. The ordinary
+NativeAssistant Preview then contained exactly the selected excerpt
+and its indexed provenance. A research authorization was rejected as
+Send consent, and a separate explicit Send with synthetic remote-egress
+confirmation invoked one in-memory model call. The answer's
+`[research:PMID-11237011]` marker resolved to the exact retained capture.
+The Workbench citation formatter rendered the title, PMID, indexed DOI,
+journal details, canonical article link and **Retrieved abstract** label.
+Qualification matched the citation to the MED identifier in both API
+responses. The request budget covered the API only. The citation page
+and the interactive Workbench author smoke were outside this run.
+
+### Execution receipts and closeout
+
+From the candidate worktree, these monitored commands each exited 0.
+The live command used the preflight-verified driver SHA-256 and an
+exclusive ledger to prevent replay.
+
+```powershell
+$P = (Resolve-Path './notes/ux3-web-venv/Scripts/python.exe').Path
+$driver = 'notes/agent-runs/2026-11-10/ux3_web_epmc_r_11237011.py'
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_epmc_r_11237011_verify --review-after 15 --hard-timeout 60 -- $P -I -B $driver --verify-only
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_epmc_r_11237011_live --review-after 15 --hard-timeout 45 -- $P -I -B $driver --execute-approved
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_epmc_r_live_notes --review-after 15 --hard-timeout 60 -- $P -I -B tools/agent/check_notes_lifecycle.py --today 2026-11-10
+```
+
+| Evidence under `notes/agent-runs/2026-11-10/` | SHA-256 |
+| --- | --- |
+| `ux3_web_epmc_r_11237011.py` | `add4f94b44090b85b29d8a106bf10111171df4f7a99b873855b8d50d0225ba68` |
+| `ux3_web_epmc_r_11237011_verify_103719.log` | `e67c308be8755882bdd5644232cfffc164d1bc4c03a33ef9183a019bb8e0e8b1` |
+| `ux3_web_epmc_r_11237011_live_103814.log` | `744c5e3c16309e0026e5794d866311485097fbb8bddee21ac9686fc4e60cab9f` |
+| `ux3_web_epmc_r_11237011_authorized.jsonl` | `2c3deb5981663c3b7b66188aaaf353694cb15d79776a18a2dc8948dc4498634d` |
+
+The historical 404 and broad-search ledger hashes matched their earlier
+records. The notes lifecycle check exited 0 in
+`ux3_web_epmc_r_live_notes_104128.log`. Core and Workbench imports resolved to the candidate. The
+operative `om_env` continued to resolve to
+`notes/worktrees/ux3-2s-2e-structured-effort`. Local `main` and the cached
+published acceptance refs resolve to
+`0530e647bfc3a8eeb471769573a333f0deb75f15`. This run used the prior
+independent review and offline test evidence on identical production
+and test bytes. Its repository changes are confined to documentation.
+
+The [Workbench author smoke](#workbench-author-smoke) is pending. An
+interactive live smoke requires the author's own two exact Research
+approvals and stops at the ordinary Question Preview. Overall UX3-WEB
+acceptance and UX3-WEB-G are separate decisions.

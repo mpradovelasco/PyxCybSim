@@ -17745,3 +17745,24 @@ separate general-Web increment. [Focal validation](validation/l6_ux3_web_researc
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.59 UX3-WEB-EPMC-R live retrieval and citation qualification (2026-11-10)
+
+**UX3-WEB-EPMC-R — LIVE RETRIEVAL AND CITATION QUALIFIED / AUTHOR SMOKE PENDING.**
+
+The author approved two exact Europe PMC REST GETs for PMID `11237011`.
+Both returned HTTP 200 JSON with one matching MED record. The first
+admitted discovery metadata. The selected retrieval admitted a
+377-character abstract, with source identity, timestamps and hashes
+retained. The selected evidence appeared in the ordinary Assistant
+Preview and produced a matching readable citation through an in-memory
+model with separate Send consent. The run used exactly two GETs and zero
+real generation requests. The original 404 and successful broad-search
+receipts are retained. [Live qualification evidence](validation/l6_ux3_web_research.md#authorized-live-qualification-for-pmid-11237011)
+
+Interactive Workbench smoke, overall UX3-WEB acceptance and UX3-WEB-G
+remain separate author decisions.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

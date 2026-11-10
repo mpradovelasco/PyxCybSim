@@ -17,16 +17,17 @@ from uuid import uuid4
 from . import contracts as c
 from .client import CancellationToken
 from .profiles import digest, reject_secrets
-from .prompts import SuppliedContext, text_hash
+from .prompts import ContextBudget, PromptError, SuppliedContext, text_hash, validate_context
 from .state import StateError, StateStore
 
 MAX_QUERY_BYTES = 800
 MAX_EXCERPT_CHARS = 4000
-MAX_SELECTED = 4
+MAX_RETAINED_SOURCES = 48
 EVIDENCE_ROLE = "external_research_excerpt"
 HANDLE_PREFIX = "research:"
 GRANT_SECONDS = 600
 GRANT_REQUESTS = 5
+DOI_PATTERN = re.compile(r"10\.[0-9]{4,9}/[-A-Za-z0-9._;()/+:]{1,200}")
 
 
 class ResearchError(ValueError):
@@ -37,16 +38,17 @@ class ResearchError(ValueError):
 
 
 class ResearchPermissionError(ResearchError):
-    """The first remote-permission gate that blocked preparation."""
-    def __init__(self, scope: str, profile_id: str | None = None):
-        super().__init__("research_permission_denied")
+    """The outbound policy that blocked public research."""
+    def __init__(self, scope: str):
+        super().__init__(f"research_{scope}_policy_blocks_external_access")
         self.scope = scope
-        self.profile_id = profile_id
 
 
 class ResearchOperation(StrEnum):
     SEARCH = "search"
     RETRIEVE = "retrieve"
+    FULL_TEXT_LOOKUP = "check full text availability"
+    FULL_TEXT = "retrieve full text"
 
 
 class Disclosure(StrEnum):
@@ -67,6 +69,7 @@ class SourceStatus(StrEnum):
     DISCOVERED = "discovered metadata"
     ABSTRACT = "retrieved abstract excerpt"
     MISSING = "record retrieved without abstract"
+    FULL_TEXT = "retrieved full text"
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +92,12 @@ class ResearchRoute(c._Value):
     operations: tuple[ResearchOperation, ...]
     fixture: bool = False
     limits: ResearchLimits = ResearchLimits()
+    full_text_limits: ResearchLimits | None = None
+
+    def limits_for(self, operation):
+        if operation is ResearchOperation.FULL_TEXT and self.full_text_limits is not None:
+            return self.full_text_limits
+        return self.limits
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +105,8 @@ class ResearchTarget(c._Value):
     value: str
     outbound_url: str
     source_revision: str = ""
+    effective_query: str | None = None
+    pmcid: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,8 +118,6 @@ class ResearchPreview(c._Value):
     route: ResearchRoute
     target: ResearchTarget
     disclosure: Disclosure
-    profile_id: str | None
-    effective_profile: str
     policy_revision: str
     preview_id: str
 
@@ -116,8 +125,15 @@ class ResearchPreview(c._Value):
     def identity(self):
         return c.contract_hash(self)
 
+    def activity(self):
+        operation = "Retrieve abstract" if self.operation is ResearchOperation.RETRIEVE else self.operation.value.capitalize()
+        target = self.target
+        selector = (f"Query {target.effective_query}" if target.effective_query is not None else
+                    f"PMCID {target.pmcid}" if target.pmcid else f"Record {target.value}")
+        return f"{operation} · {self.route.label}\n{selector}"
+
     def review(self, *, audit=False):
-        route, limits = self.route, self.route.limits
+        route, limits = self.route, self.route.limits_for(self.operation)
         lines = [
             f"{self.operation.value.title()} via {route.label}",
             f"Recipient {route.destination} · {'offline fixture' if route.fixture else 'remote HTTPS'}",
@@ -135,6 +151,10 @@ class ResearchPreview(c._Value):
             lines.extend((f"Preview {self.identity}", f"Policy {self.policy_revision}",
                           f"Route revision {route.revision}",
                           f"Source revision {self.target.source_revision or 'none'}"))
+            if self.target.effective_query is not None:
+                lines.append(f"Effective query {self.target.effective_query}")
+            if self.target.pmcid is not None:
+                lines.append(f"PMCID {self.target.pmcid}")
         return "\n".join(lines)
 
 
@@ -151,18 +171,16 @@ class ResearchGrant(c._Value):
     owner_id: str
     conversation_id: str
     project: str | None
-    operation: ResearchOperation
+    operations: tuple[ResearchOperation, ...]
     route: ResearchRoute
-    profile_id: str | None
     policy_revision: str
     expires_at: float
     remaining: int
 
     def matches(self, preview):
-        return (self.owner_id, self.conversation_id, self.project, self.operation, self.route,
-                self.profile_id, self.policy_revision) == (
-                    preview.owner_id, preview.conversation_id, preview.project, preview.operation,
-                    preview.route, preview.profile_id, preview.policy_revision)
+        return preview.operation in self.operations and (
+            self.owner_id, self.conversation_id, self.project, self.route, self.policy_revision
+        ) == (preview.owner_id, preview.conversation_id, preview.project, preview.route, preview.policy_revision)
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,6 +195,19 @@ class PublicationMetadata(c._Value):
     volume: str | None = None
     issue: str | None = None
     pages: str | None = None
+    is_open_access: bool | None = None
+    in_europe_pmc: bool | None = None
+
+    @property
+    def full_text_eligible(self):
+        return bool(self.pmcid and self.is_open_access is True and self.in_europe_pmc is True)
+
+
+@dataclass(frozen=True, slots=True)
+class ResearchSection(c._Value):
+    heading: str
+    text: str
+    truncated: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +225,11 @@ class ResearchSource(c._Value):
     observed_at: str = ""
     receipt_id: str = ""
     publication: PublicationMetadata | None = None
+    license_url: str | None = None
+    sections: tuple[ResearchSection, ...] = ()
+    section: int | None = None
+    section_heading: str | None = None
+    document_revision: str = ""
 
     @property
     def excerpt_hash(self):
@@ -206,8 +242,26 @@ class ResearchSource(c._Value):
     @property
     def handle(self):
         if self.pmid is not None:
-            return f"{HANDLE_PREFIX}PMID-{self.pmid}"
+            handle = f"{HANDLE_PREFIX}PMID-{self.pmid}"
+            return handle if self.section is None else f"{handle}-S{self.section}"
         return HANDLE_PREFIX + self.identity[:16]
+
+    @property
+    def selectable(self):
+        return bool(self.excerpt) and (
+            self.status is SourceStatus.ABSTRACT
+            or (self.status is SourceStatus.FULL_TEXT and self.section is not None))
+
+    def section_capture(self, number: int):
+        """Select one exact, numbered section from a retained document."""
+        if self.status is not SourceStatus.FULL_TEXT or type(number) is not int or not 1 <= number <= len(self.sections):
+            raise ResearchError("research_select_current_evidence")
+        section = self.sections[number - 1]
+        omissions = (*self.omissions, "selected_section_only")
+        if section.truncated:
+            omissions += ("excerpt_truncated",)
+        return replace(self, excerpt=section.text, omissions=omissions, sections=(), section=number,
+                       section_heading=section.heading, document_revision=self.identity)
 
     def matches_publication(self, other: ResearchSource) -> bool:
         if (self.canonical_url, self.pmid) != (other.canonical_url, other.pmid):
@@ -221,8 +275,8 @@ class ResearchSource(c._Value):
                 and (left.pmcid is None or right.pmcid is None or left.pmcid == right.pmcid))
 
     def context(self):
-        if self.status is not SourceStatus.ABSTRACT or not self.excerpt:
-            raise ResearchError("research_abstract_required")
+        if not self.selectable:
+            raise ResearchError("research_select_current_evidence")
         evidence = {
             "citation": f"[{self.handle}]", "title": self.title, "url": self.canonical_url,
             "pmid": self.pmid, "doi_reported_by_index": self.doi,
@@ -232,6 +286,9 @@ class ResearchSource(c._Value):
         if self.publication is not None:
             evidence["publication_reported_by_index"] = {
                 key: value for key, value in asdict(self.publication).items() if value is not None}
+        if self.section is not None:
+            evidence.update(section=self.section_heading, license=self.license_url,
+                            document_capture=self.document_revision)
         return SuppliedContext(self.handle, json.dumps(evidence, ensure_ascii=False), self.canonical_url, EVIDENCE_ROLE,
                                "excerpt_truncated" in self.omissions)
 
@@ -245,12 +302,16 @@ class ResearchReceipt(c._Value):
     diagnostic: str = ""
     response_received: bool = False
     grant_used: bool = False
+    authorization_id: str = ""
+    grant_id: str | None = None
 
     def audit(self):
         attempt = self.attempted_at or "not attempted"
         return (f"{self.preview.review(audit=True)}\nStatus {self.status.value}\n"
                 f"Dispatch {attempt}\nHTTP response received {self.response_received}\n"
                 f"Completed {self.completed_at}\nSession permission used {self.grant_used}"
+                f"\nAuthorization {self.authorization_id or 'none'}"
+                f"\nSession permission ID {self.grant_id or 'none'}"
                 + (f"\nDiagnostic {self.diagnostic}" if self.diagnostic else ""))
 
 
@@ -269,6 +330,10 @@ class ResearchSelection:
     @property
     def manifest_hash(self):
         return digest((EVIDENCE_ROLE, tuple(source.identity for source in self.sources)))
+
+    @property
+    def context_characters(self):
+        return sum(len(source.context().text) for source in self.sources)
 
     def context(self, state: StateStore, *, session: ResearchSession, conversation_id: str):
         session.check_selection(self, state, conversation_id)
@@ -290,7 +355,7 @@ class ResearchBackend(Protocol):
     """Trusted host adapter. Preparation is pure and dispatch is guarded once."""
     route: ResearchRoute
 
-    def target(self, operation: ResearchOperation, value: str) -> ResearchTarget: ...
+    def target(self, operation: ResearchOperation, value: str, *, pmcid: str | None = None) -> ResearchTarget: ...
 
     def execute(self, preview: ResearchPreview, *, cancelled: Callable[[], bool],
                 before_send: Callable[[], None], on_response: Callable[[], None]
@@ -303,6 +368,7 @@ class _Operation:
     backend: ResearchBackend
     token: CancellationToken
     caller_token: CancellationToken | None
+    authorization_id: str
     grant_id: str | None
     defer_publication: bool
     attempted_at: str | None = None
@@ -365,6 +431,11 @@ class ResearchSession:
         with self._lock:
             return tuple(self._audit)
 
+    @property
+    def dispatch_started(self):
+        with self._lock:
+            return self._active is not None and self._active.attempted_at is not None
+
     def receipt_sources(self, receipt: ResearchReceipt):
         with self._lock:
             return tuple(source for source in self._evidence.values()
@@ -381,7 +452,7 @@ class ResearchSession:
             grant = self._grant
             if grant is not None and self._clock() < grant.expires_at and grant.remaining:
                 try:
-                    revision, _ = self._policy(grant.profile_id)
+                    revision = self._policy()
                     if revision == grant.policy_revision and self.route == grant.route:
                         return grant
                 except ResearchError:
@@ -425,29 +496,27 @@ class ResearchSession:
         return (self._state.read(c.StateOwner.USER),
                 None if project is None else self._state.read(c.StateOwner.PROJECT))
 
-    def _policy(self, profile_id):
+    def _policy(self):
         try:
             user, project = self._snapshot()
             if not user["privacy"]["allow_remote"]:
                 raise ResearchPermissionError("user")
             if project is not None and not project["context_policy"].get("allow_remote", True):
                 raise ResearchPermissionError("project")
-            try:
-                profile, _ = self._state.selected_profile(profile_id)
-            except ValueError as exc:
-                if "remote_egress_disabled" in str(exc):
-                    raise ResearchPermissionError("profile", profile_id) from None
-                raise
-            if not profile.allow_remote_egress:
-                raise ResearchPermissionError("profile", profile.profile_id)
+            # Bind the shared state revision, including its ABA protection.
+            # Generation profile locality and egress are evaluated by Send.
             revision = digest((user, project))
             if revision != digest(self._snapshot()):
                 raise ResearchError("research_settings_changed")
-            return revision, profile.profile_id
+            return revision
         except ResearchError:
             raise
         except (StateError, ValueError, TypeError):
-            raise ResearchError("research_profile_unavailable") from None
+            raise ResearchError("research_policy_unavailable") from None
+
+    def _project(self):
+        root = self._state.locations.project
+        return None if root is None else str(root.parent.parent)
 
     def _available(self):
         if not self._enabled:
@@ -457,7 +526,7 @@ class ResearchSession:
 
     def prepare(self, operation: ResearchOperation, value: str | ResearchSource, *,
                 disclosure: Disclosure = Disclosure.REVIEW_EACH, profile_id=None) -> ResearchPreview:
-        """Prepare only the supplied text or exact selected source. Zero transport."""
+        """Bind supplied text or a selected source locally. profile_id is a legacy host argument."""
         with self._lock:
             self.cancel()
             self._available()
@@ -467,31 +536,44 @@ class ResearchSession:
                 raise ResearchError("research_invalid_disclosure")
             source = value if type(value) is ResearchSource else None
             if source is not None:
-                if operation is not ResearchOperation.RETRIEVE or not self._has_source(source):
+                if operation is ResearchOperation.SEARCH or not self._has_source(source):
                     raise ResearchError("research_source_not_current")
                 value = source.canonical_url
             _validate_value(value, operation)
-            revision, effective = self._policy(profile_id)
-            target = self._backend.target(operation, value)
+            revision = self._policy()
+            if operation is ResearchOperation.FULL_TEXT:
+                if source is None or source.publication is None or not source.publication.full_text_eligible:
+                    raise ResearchError("research_full_text_unavailable")
+                target = self._backend.target(operation, value, pmcid=source.publication.pmcid)
+            else:
+                target = self._backend.target(operation, value)
             if source is not None:
                 target = replace(target, source_revision=source.identity)
-            project_root = self._state.locations.project
-            project = None if project_root is None else str(project_root.parent.parent)
-            preview = ResearchPreview(self._owner, self._conversation, project, operation,
-                self.route, target, disclosure, profile_id, effective, revision, uuid4().hex)
+            preview = ResearchPreview(self._owner, self._conversation, self._project(), operation,
+                self.route, target, disclosure, revision, uuid4().hex)
             grant = self._grant
-            if grant is not None and (grant.profile_id != profile_id
-                                      or grant.policy_revision != revision or grant.route != self.route):
+            if grant is not None and (grant.policy_revision != revision or grant.route != self.route):
                 self._grant = None
             self._pending = preview
             return preview
 
     def _check_current(self, preview):
         self._available()
-        revision, effective = self._policy(preview.profile_id)
-        if (revision != preview.policy_revision or effective != preview.effective_profile
-                or self.route != preview.route):
+        if self.route.destination != preview.route.destination:
+            raise ResearchError("research_destination_not_permitted")
+        if self._policy() != preview.policy_revision or self.route != preview.route:
             raise ResearchError("research_settings_changed")
+
+    def continue_full_text(self, result: ResearchResult) -> ResearchPreview:
+        """Bind the optional XML GET to the just-delivered metadata result."""
+        with self._lock:
+            if (self._completed is not result or self._pending_publication is not None
+                    or result.receipt.preview.operation is not ResearchOperation.FULL_TEXT_LOOKUP
+                    or len(result.sources) != 1):
+                raise ResearchError("research_source_not_current")
+            self._check_current(result.receipt.preview)
+            return self.prepare(ResearchOperation.FULL_TEXT, result.sources[0],
+                                disclosure=result.receipt.preview.disclosure)
 
     def _reviewed(self, preview):
         if preview is None or preview is not self._pending:
@@ -499,18 +581,33 @@ class ResearchSession:
         self._check_current(preview)
 
     def grant(self, preview: ResearchPreview, *, explicit: bool = False) -> ResearchGrant:
+        """Retain a single-operation public grant for hosts that choose that scope."""
         with self._lock:
             self._reviewed(preview)
             if explicit is not True or preview.disclosure is not Disclosure.PUBLIC:
                 raise ResearchError("research_explicit_public_grant_required")
-            if self._active is not None:
-                raise ResearchError("research_busy")
-            self._authorization = None
-            grant = ResearchGrant(uuid4().hex, self._owner, self._conversation, preview.project,
-                preview.operation, preview.route, preview.profile_id, preview.policy_revision,
-                self._clock() + GRANT_SECONDS, GRANT_REQUESTS)
-            self._grant = grant
+            return self._grant_for((preview.operation,), preview.policy_revision)
+
+    def grant_public(self, *, explicit: bool = False) -> ResearchGrant:
+        """Activate all configured public research operations in this conversation."""
+        with self._lock:
+            if explicit is not True:
+                raise ResearchError("research_explicit_public_grant_required")
+            if self._closed:
+                raise ResearchError("research_session_closed")
+            if self.route is None:
+                raise ResearchError("research_backend_unavailable")
+            grant = self._grant_for(self.route.operations, self._policy())
+            self._enabled = True
             return grant
+
+    def _grant_for(self, operations, revision):
+        if self._active is not None:
+            raise ResearchError("research_busy")
+        self._authorization = None
+        self._grant = ResearchGrant(uuid4().hex, self._owner, self._conversation, self._project(),
+            operations, self.route, revision, self._clock() + GRANT_SECONDS, GRANT_REQUESTS)
+        return self._grant
 
     def _check_grant(self, preview, grant_id, *, dispatched=False):
         grant = self._grant
@@ -555,7 +652,8 @@ class ResearchSession:
             if self._active is not None:
                 raise ResearchError("research_busy")
             self._active = run = _Operation(preview, self._backend, CancellationToken(),
-                                            cancellation, authorization.grant_id, defer_publication)
+                                            cancellation, authorization.decision_id,
+                                            authorization.grant_id, defer_publication)
             self._pending = self._authorization = None
 
         def before_send():
@@ -620,12 +718,16 @@ class ResearchSession:
             }.get(error, ResearchStatus.FAILED if error else
                   (ResearchStatus.COMPLETED if sources else ResearchStatus.EMPTY))
             receipt = ResearchReceipt(preview, status, run.attempted_at, completed,
-                                      error, run.response_received, run.grant_id is not None)
+                                      error, run.response_received, run.grant_id is not None,
+                                      run.authorization_id, run.grant_id)
             if sources:
                 if preview.operation is ResearchOperation.SEARCH:
                     query = preview.target.value
                 else:
                     query = None if origin is None else origin.search_query
+                if preview.operation is ResearchOperation.FULL_TEXT and origin is not None:
+                    sources = (replace(sources[0], title=origin.title, doi=origin.doi,
+                                       publication=origin.publication),)
                 sources = tuple(replace(source, provider=preview.route.backend_id,
                     final_url=preview.target.outbound_url, search_query=query,
                     observed_at=completed, receipt_id=preview.preview_id) for source in sources)
@@ -642,7 +744,7 @@ class ResearchSession:
     def _retain(self, sources):
         for source in sources:
             self._evidence[source.identity] = source
-        while len(self._evidence) > 48:
+        while len(self._evidence) > MAX_RETAINED_SOURCES:
             del self._evidence[next(iter(self._evidence))]
 
     def publish(self, result: ResearchResult) -> bool:
@@ -675,11 +777,20 @@ class ResearchSession:
             return True
 
     def _has_source(self, source):
+        if source.section is not None:
+            parent = self._evidence.get(source.document_revision)
+            return bool(parent and type(source.section) is int and 1 <= source.section <= len(parent.sections)
+                        and parent.section_capture(source.section) == source)
         return self._evidence.get(source.identity) == source
 
-    def select(self, sources: tuple[ResearchSource, ...]) -> ResearchSelection:
+    def select(self, sources: tuple[ResearchSource, ...], *,
+               budget: ContextBudget | None = None) -> ResearchSelection:
         selection = ResearchSelection(self, tuple(sources))
         self.check_selection(selection, self._state, self._conversation)
+        try:
+            validate_context(tuple(source.context() for source in selection.sources), budget or ContextBudget())
+        except PromptError:
+            raise ResearchError("research_selection_over_budget") from None
         return selection
 
     def check_selection(self, selection, state, conversation_id):
@@ -688,10 +799,10 @@ class ResearchSession:
             if (self._closed or selection.owner is not self or state is not self._state
                     or self._conversation != conversation_id):
                 raise ResearchError("research_evidence_scope_changed")
-            if (type(sources) is not tuple or not 1 <= len(sources) <= MAX_SELECTED or
+            if (type(sources) is not tuple or not 1 <= len(sources) <= MAX_RETAINED_SOURCES or
                     any(type(source) is not ResearchSource for source in sources) or
-                    any(not self._has_source(source) or source.status is not SourceStatus.ABSTRACT
+                    any(not self._has_source(source) or not source.selectable
                         or not 0 < len(source.excerpt) <= MAX_EXCERPT_CHARS for source in sources)):
-                raise ResearchError("research_select_current_abstracts")
+                raise ResearchError("research_select_current_evidence")
             if len({source.handle for source in sources}) != len(sources):
                 raise ResearchError("research_duplicate_citation_marker")

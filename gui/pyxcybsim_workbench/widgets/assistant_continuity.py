@@ -690,7 +690,8 @@ class ConversationalContinuity:
         status = continuity.budget_status(prepared)
         self._continuity_budget = status
         self.refresh_continuity_controls()
-        if not prepared.inputs.include_previous or not status.needs_compaction:
+        if (prepared.inputs.research is not None or not prepared.inputs.include_previous
+                or not status.needs_compaction):
             return False
         selection = getattr(prepared.shared, "conversation_selection", None)
         recent_blocked = bool(self._continuity_summary is not None and selection
@@ -732,7 +733,7 @@ class ConversationalContinuity:
         capacity_errors = {"complete_prompt_exceeds_input_budget", "canonical_serialized_request_limit",
             "mandatory_prompt_and_output_exceed_model_budget", "auto_output_below_floor"}
         code = diagnostic.split(";", 1)[0]
-        if (code not in capacity_errors or self._continuity_summary is None
+        if (self.research_page.has_selection() or code not in capacity_errors or self._continuity_summary is None
                 or not self._automatic_send or not self._continuity_automatic
                 or not self.include_previous_action.isChecked()):
             return False

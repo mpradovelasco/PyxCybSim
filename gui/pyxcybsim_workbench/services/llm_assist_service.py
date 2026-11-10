@@ -1296,7 +1296,7 @@ class WorkbenchAssistance:
         if request.target and request.target.source_handle:
             lines.append("Authoritative source: " + request.target.source_handle)
         if prepared.inputs.research is not None:
-            lines.append(f"Internet research: {len(prepared.inputs.research.sources)} selected abstract excerpts. "
+            lines.append(f"Internet research: {len(prepared.inputs.research.sources)} admitted abstracts or sections. "
                          "The exact excerpts are in this Send Preview. Research approval is separate.")
         lines.append(self.budget_summary(prepared))
         presentation = effective_context_view(prepared.inputs.memory, prepared)

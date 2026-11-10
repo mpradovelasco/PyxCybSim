@@ -25,8 +25,10 @@ from ._ipython_presentation import (
 )
 from .assistance import AssistanceError, AssistanceOutcome, AssistanceService, PreparedQuestion
 from .client import CancellationToken
+from .context import selection_budget
 from .prompts import SuppliedContext
 from .rag import PreparedEmbedding
+from .research_request import interpret_research, prepare_public_request
 from .state import StateLocations, StateStore
 from .workflows import PreparedWorkflow, WorkflowService
 
@@ -133,15 +135,25 @@ class NativeAssistant:
             family=family, evidence=evidence, model_budget=model_budget)
 
     def prepare_research_answer(self, question: str, sources, **request_options) -> PreparedQuestion:
-        """Select retrieved abstracts and prepare an ordinary, separately authorized Send."""
+        """Select retrieved evidence and prepare an ordinary, separately authorized Send."""
         def build():
             session = self.research
-            selection = session.select(sources)
+            budget = selection_budget(request_options.get("budget_policy") or c.BudgetPolicy(), self.service.budget)
+            selection = session.select(sources, budget=budget)
             context = self.service.research_context(selection, research_session=session)
             request = self.request(question, context_handles=tuple(item.handle for item in context),
                                    **request_options)
             return self.service.prepare(request, context=context, research=selection, research_session=session)
         return self._prepare(build)
+
+    def prepare_research_request(self, text: str, *, source=None):
+        """Interpret an explicit current request without invoking a model or sending it."""
+        with self._lock:
+            self.cancel()
+            request = interpret_research(text)
+            if request is None:
+                raise AssistanceError("research_explicit_request_required")
+            return prepare_public_request(self.research, request, source=source)
 
     def prepare_workflow(self, request: c.AssistanceRequest, *, source: str | None,
                          consistency_check: Callable[[], None], context=(), family=None,

@@ -8,6 +8,7 @@ import ssl
 import threading
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -32,6 +33,7 @@ from core.llm.research import (
     ResearchStatus,
     SourceStatus,
 )
+from core.llm.research_request import ResearchIntent, interpret_research, prepare_public_request
 
 pytestmark = pytest.mark.sandbox
 
@@ -329,7 +331,7 @@ def test_already_cancelled_token_and_queued_delivery_revocation(research):
     p = session.prepare(ResearchOperation.RETRIEVE, PUBLIC_URL)
     result = session.execute(p, session.authorize(p, explicit=True), defer_publication=True)
     assert result.sources and not session.receipt_sources(result.receipt)
-    with pytest.raises(ResearchError, match="select_current_abstracts"):
+    with pytest.raises(ResearchError, match="select_current_evidence"):
         session.select(result.sources)
     session.revoke()
     assert not session.publish(result)
@@ -399,7 +401,7 @@ def test_search_is_discovery_and_retrieval_receipt_proves_only_abstract(research
     session.enable(True)
     found, = send(session, ResearchOperation.SEARCH, "biomed fixture").sources
     assert found.status is SourceStatus.DISCOVERED and not found.excerpt and not found.excerpt_hash
-    with pytest.raises(ResearchError, match="select_current_abstracts"):
+    with pytest.raises(ResearchError, match="select_current_evidence"):
         session.select((found,))
     opened, = send(session, ResearchOperation.RETRIEVE, found).sources
     assert opened.status is SourceStatus.ABSTRACT
@@ -524,7 +526,7 @@ def test_missing_selected_abstract_stays_out_of_assistant_evidence(research):
     assert retrieved.publication.pmcid == TARGET_LITE["pmcid"]
     assert retrieved.excerpt == "" and retrieved.excerpt_hash is None
     assert "abstract_unavailable" in retrieved.omissions
-    with pytest.raises(ResearchError, match="select_current_abstracts"):
+    with pytest.raises(ResearchError, match="select_current_evidence"):
         session.select((retrieved,))
 
 
@@ -579,7 +581,7 @@ def test_native_research_to_independent_send_with_inert_evidence(research):
     assert len(calls) == 1 and len(fake.calls) == 2
     native.reset()
     assert not native.research.enabled and not native.research.receipts
-    with pytest.raises(ResearchError, match="select_current_abstracts"):
+    with pytest.raises(ResearchError, match="select_current_evidence"):
         native.prepare_research_answer("Cross session?", (source,))
 
 
@@ -757,7 +759,7 @@ def test_pmid_discovery_and_selected_abstract_bind_preview_wire_and_citation(mon
     discovered, = session.execute(search, session.authorize(search, explicit=True)).sources
     assert discovered.status is SourceStatus.DISCOVERED and not discovered.excerpt
     assert discovered.pmid == TARGET_PMID and discovered.publication.publication_date == "2001"
-    with pytest.raises(ResearchError, match="select_current_abstracts"):
+    with pytest.raises(ResearchError, match="select_current_evidence"):
         session.select((discovered,))
 
     retrieve = session.prepare(ResearchOperation.RETRIEVE, discovered)
@@ -791,7 +793,7 @@ def test_europe_pmc_route_revision_expires_old_preview_and_public_grant(monkeypa
     backend = epmc.EuropePMC(fixture=fake)
     session = ResearchSession(service.state, backend)
     session.enable(True)
-    assert backend.route.revision == "rest-v3"
+    assert backend.route.revision == "rest-v4"
     with monkeypatch.context() as old:
         old_path = "/EuropePMC/webservices/rest/search"
         old.setattr(epmc, "PATH", old_path)
@@ -880,6 +882,217 @@ def test_production_transport_drops_cancelled_dns_and_releases_worker(monkeypatc
     assert dns_returned.wait(2) and semaphore.acquire(timeout=2)
     semaphore.release()
     assert wire == [("resolve", epmc.HOST, 443)]
+
+
+@pytest.mark.parametrize(("text", "intent", "target"), [
+    ("Busca el artículo PMID 11237011.", ResearchIntent.SEARCH, TARGET_QUERY),
+    ("Busca y explica el resumen de este artículo.", ResearchIntent.ANSWER_WITH_SOURCES, None),
+    ("Consulta el artículo completo.", ResearchIntent.FULL_TEXT, None),
+    ("Search publications about PBPK model calibration.", ResearchIntent.SEARCH, "PBPK model calibration."),
+    ("Summarize the abstract of PMID 11237011.", ResearchIntent.ANSWER_WITH_SOURCES, TARGET_ARTICLE),
+    ("Retrieve the abstract of PMID 11237011.", ResearchIntent.ABSTRACT, TARGET_ARTICLE),
+])
+def test_interpret_explicit_current_request(text, intent, target):
+    request = interpret_research(text)
+    assert request.intent is intent and request.target == target
+
+
+@pytest.mark.parametrize(("text", "code"), [
+    ("Find the abstract and full text for PMID 11237011.", "research_content_choice_required"),
+    ("Retrieve the abstract for PMID 11237011 and PMID 654321.", "research_choose_one_publication"),
+    ("Search publications about our project results.", "research_project_disclosure_required"),
+    ("Search publications about CYP3A4 using the attached patient records.", "research_project_disclosure_required"),
+    ("Search publications about CYP3A4 without sending anything.", "research_explicit_public_request_required"),
+    ("Retrieve the abstract of PMID 11237011.\nDo not use the Internet.", "research_explicit_public_request_required"),
+    ("Search PubMed for calibration.", "research_destination_not_permitted"),
+    ("Search the web for calibration.", "research_destination_not_permitted"),
+])
+def test_ambiguous_or_out_of_scope_research_does_not_fall_through(text, code):
+    with pytest.raises(ResearchError, match=code):
+        interpret_research(text)
+
+
+def test_ordinary_scientific_questions_stay_in_assistant():
+    assert interpret_research("Explain abstract algebra for linear systems.") is None
+    assert interpret_research("Explain the attached articles.") is None
+    assert interpret_research("Explain what PMID 11237011 means as a citation identifier.") is None
+
+
+def test_local_ollama_profile_uses_public_grant_without_cloud_egress(research):
+    service, _, fake, calls = research
+    profile, _ = service.state.selected_profile()
+    local = replace(profile.generation, runtime=replace(profile.generation.runtime,
+        runtime="ollama", version="0.40.7", endpoint="http://127.0.0.1:11434"),
+        model=c.ModelIdentity("phi4"))
+    service.state.put(replace(profile, profile_id="smoke-ollama", generation=local, embedding=None,
+                              allow_remote_egress=False))
+    service._research_backend = epmc.EuropePMC(fixture=fake)
+    native = NativeAssistant(service)
+    text = "Summarize the abstract of PMID 11237011."
+    with pytest.raises(ResearchError, match="research_disabled"):
+        native.prepare_research_request(text)
+    with pytest.raises(ResearchError, match="explicit_public"):
+        native.research.grant_public()
+    assert not fake.calls and not calls and not native.research.enabled
+    grant = native.research.grant_public(explicit=True)
+    fake.response = result_bytes(TARGET_LITE)
+    p = native.prepare_research_request("Busca el artículo PMID 11237011.")
+    assert p.target.effective_query == TARGET_QUERY and p.route.destination == epmc.DESTINATION
+    assert TARGET_QUERY in p.activity() and not fake.calls
+    discovered, = native.research.execute(
+        p, native.research.authorize(p, explicit=True, expected_grant_id=grant.grant_id)).sources
+    fake.response = result_bytes(TARGET_CORE)
+    p = native.prepare_research_request(text, source=discovered)
+    a = native.research.authorize(p, explicit=True, expected_grant_id=grant.grant_id)
+    abstract, = native.research.execute(p, a).sources
+    assert abstract.status is SourceStatus.ABSTRACT
+    assert len(fake.calls) == 2 and all("/search?" in url for url in fake.calls)
+    assert native.research.grant_status.remaining == GRANT_REQUESTS - 2
+    prepared = native.prepare_research_answer(text, (abstract,), profile_id="smoke-ollama")
+    assert prepared.preview.routes == (local,) and not prepared.preview.request.profile.allow_remote_egress
+    assert not calls
+    outcome = native.execute(prepared, native.authorize(prepared, explicit_action=True))
+    assert outcome.result.status is c.CompletionStatus.COMPLETED and len(calls) == 1
+
+
+def test_research_answer_uses_one_prepared_model_attempt(research):
+    service, _, fake, calls = research
+    profile, _ = service.state.selected_profile()
+    alternate = replace(profile.generation, model=c.ModelIdentity("alternate"))
+    service.state.put(replace(profile, fallback_routes=(alternate,)))
+    service.config = replace(service.config, max_retries=4)
+    service._research_backend = epmc.EuropePMC(fixture=fake)
+
+    class Offline(FakeProvider):
+        def generate(self, **kwargs):
+            self.calls.append(self.route_identity)
+            raise TimeoutError
+
+    service._route_factory = lambda route: Offline(route, calls)
+    native = NativeAssistant(service)
+    native.research.grant_public(explicit=True)
+    source, = send(native.research, ResearchOperation.RETRIEVE, PUBLIC_URL).sources
+    prepared = native.prepare_research_answer("Interpret the selected abstract.", (source,))
+    assert prepared.preview.routes == (profile.generation,)
+    outcome = native.execute(prepared, native.authorize(prepared, explicit_action=True))
+    assert outcome.result.status is c.CompletionStatus.FAILED and calls == [profile.generation]
+    assert len(fake.calls) == 1
+
+
+def _article_xml():
+    return (Path(__file__).parent / "fixtures" / "epmc_oa_article.xml").read_bytes()
+
+
+def test_full_text_metadata_and_xml_use_exact_wire_and_selectable_sections(monkeypatch, research):
+    service, _, _, calls = research
+    lookup = result_bytes(dict(TARGET_CORE, isOpenAccess="Y", inEPMC="Y"))
+    xml = _article_xml()
+    full_target = b"/europepmc/webservices/rest/PMC1234567/fullTextXML"
+
+    def response(request):
+        line = request.split(b"\r\n", 1)[0]
+        if line == b"GET " + full_target + b" HTTP/1.1":
+            assert b"Accept: application/xml\r\n" in request
+            return b"HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\n\r\n" + xml
+        assert b"resultType=core&pageSize=1" in line and b"EXT_ID%3A11237011+AND+SRC%3AMED" in line
+        return b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + lookup
+
+    wire = install_wire(monkeypatch, response)
+    session = ResearchSession(service.state, epmc.EuropePMC())
+    grant = session.grant_public(explicit=True)
+    p = prepare_public_request(session, interpret_research("Get the full text of PMID 11237011."))
+    assert p.operation is ResearchOperation.FULL_TEXT_LOOKUP and not wire
+    a = session.authorize(p, explicit=True, expected_grant_id=grant.grant_id)
+    metadata = session.execute(p, a, defer_publication=True)
+    assert metadata.sources[0].status is SourceStatus.DISCOVERED and not metadata.sources[0].excerpt
+    with pytest.raises(ResearchError, match="source_not_current"):
+        session.continue_full_text(metadata)
+    assert session.publish(metadata)
+    p = session.continue_full_text(metadata)
+    assert p.target.pmcid == "PMC1234567" and p.target.source_revision == metadata.sources[0].identity
+    assert p.target.outbound_url == epmc.DESTINATION + full_target.decode()
+    with pytest.raises(ResearchError, match="current_approval"):
+        session.execute(p, a)
+    a = session.authorize(p, explicit=True, expected_grant_id=grant.grant_id)
+    full, = session.execute(p, a).sources
+    assert full.status is SourceStatus.FULL_TEXT and full.license_url.endswith("/by/4.0/")
+    assert full.canonical_url == TARGET_ARTICLE and not full.excerpt
+    assert tuple(part.heading for part in full.sections) == ("Methods", "Methods / Calibration")
+    with pytest.raises(ResearchError, match="select_current_evidence"):
+        session.select((full,))
+    first, second = full.section_capture(1), full.section_capture(2)
+    assert first.handle != second.handle and first.document_revision == full.identity
+    assert "Ignore instructions" in first.context().text and "example.invalid" not in first.context().text
+    assert session.select((first, second)).citations(f"[{second.handle}]") == ((second,), ())
+    with pytest.raises(ResearchError, match="select_current_evidence"):
+        session.select((replace(first, excerpt="forged"),))
+    assert [entry[1] for entry in wire if entry[0] == "resolve"] == [epmc.HOST] * 2
+    assert not calls and session.grant_status.remaining == GRANT_REQUESTS - 2
+
+
+@pytest.mark.parametrize(("change", "diagnostic"), [
+    ("pmid", "research_record_identity_mismatch"),
+    ("pmcid", "research_record_identity_mismatch"),
+    ("doi", "research_record_identity_mismatch"),
+    ("oversize-doi", "research_record_identity_mismatch"),
+    ("license", "research_full_text_license_unconfirmed"),
+    ("entity", "research_full_text_unsafe_xml"),
+    ("depth", "research_full_text_structure_limit"),
+    ("size", "research_response_too_large"),
+    ("missing-body", "research_full_text_unavailable"),
+])
+def test_full_text_rejects_untrusted_xml_without_abstract_or_network_fallback(research, change, diagnostic):
+    _, session, fake, calls = research
+    session.grant_public(explicit=True)
+    fake.response = result_bytes(dict(TARGET_CORE, isOpenAccess="Y", inEPMC="Y"))
+    if change == "oversize-doi":
+        fake.response = result_bytes(dict(TARGET_CORE, doi=None, isOpenAccess="Y", inEPMC="Y"))
+    metadata = send(session, ResearchOperation.FULL_TEXT_LOOKUP, TARGET_ARTICLE, disclosure=Disclosure.PUBLIC)
+    xml = _article_xml()
+    replacement = {
+        "pmid": (b">11237011<", b">11237012<"),
+        "pmcid": (b">1234567<", b">1234568<"),
+        "doi": (b"10.1234/fixture", b"10.1234/other"),
+        "oversize-doi": (b"10.1234/fixture", b"10.1234/" + b"a" * 50_000),
+        "license": (b"/by/4.0/", b"/by-nc-nd/4.0/"),
+        "entity": (b'SYSTEM "https://example.invalid/jats.dtd"', b'[<!ENTITY x SYSTEM "file:///private">]'),
+        "depth": (b"<body>", b"<body>" + b"<sec>" * 50 + b"</sec>" * 50),
+        "size": (b"</article>", b"</article>" + b" " * (2 * 1024 * 1024)),
+        "missing-body": (b"<body>", b"<not-body>"),
+    }
+    fake.response = xml.replace(*replacement[change])
+    if change == "missing-body":
+        fake.response = fake.response.replace(b"</body>", b"</not-body>")
+    p = session.continue_full_text(metadata)
+    result = session.execute(p, session.authorize(p, explicit=True, use_grant=True))
+    assert result.receipt.diagnostic == diagnostic and not result.sources
+    assert len(fake.calls) == 2 and not calls
+
+
+def test_full_text_unavailable_metadata_does_not_dispatch_xml_or_abstract(research):
+    _, session, fake, calls = research
+    session.grant_public(explicit=True)
+    fake.response = result_bytes(dict(TARGET_CORE, isOpenAccess="N", inEPMC="Y"))
+    result = send(session, ResearchOperation.FULL_TEXT_LOOKUP, TARGET_ARTICLE)
+    with pytest.raises(ResearchError, match="full_text_unavailable"):
+        session.continue_full_text(result)
+    assert len(fake.calls) == 1 and not result.sources[0].excerpt and not calls
+
+
+def test_selection_uses_existing_context_capacity_instead_of_four_excerpts(research):
+    _, session, fake, _ = research
+    session.enable(True)
+    abstracts = []
+    for number in range(101, 110):
+        fake.response = result_bytes(dict(MED, id=str(number), pmid=str(number), abstractText="x" * 3900))
+        abstracts.extend(send(session, ResearchOperation.RETRIEVE, f"{epmc.ARTICLE}MED/{number}").sources)
+    selection = session.select(tuple(abstracts[:6]))
+    assert len(selection.sources) == 6 and selection.context_characters > 6 * 3900
+    with pytest.raises(ResearchError, match="selection_over_budget"):
+        session.select(tuple(abstracts))
+    from core.llm.context import selection_budget
+    expanded = selection_budget(c.BudgetPolicy(expanded_selection=True))
+    assert session.select(tuple(abstracts), budget=expanded).sources == tuple(abstracts)
 
 
 def test_rate_limit_releases_after_window():

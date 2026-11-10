@@ -139,7 +139,6 @@ def create_llm_assist_widget(
     research_index = execution.tabs.addTab(execution.research_page, "Research")
     execution.more_menu.addAction("Internet research…", lambda: execution.navigate(research_index))
     execution.research_button.clicked.connect(lambda: execution.navigate(research_index))
-    execution.profile.currentTextChanged.connect(execution.research_page.profile_changed)
     execution.install_action_guidance()
     execution.update_context_status()
     preview.setPlaceholderText("Static offline plan; not the current authorized provider request.")
@@ -190,6 +189,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
     from core.llm import contracts as c
     from core.llm import scientific_memory as memory
     from core.llm.rag import EmbeddingRecipe
+    from core.llm.research import ResearchError
     from core.llm.state import Conversation, HistoryTurn, StateError
     from core.llm.workflows import WorkflowOutcome
 
@@ -1826,7 +1826,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             global_actions.addWidget(self.context_summary_button, 1)
             self.research_button = QPushButton("Research…")
             self.research_button.setAutoDefault(False)
-            self.research_button.setToolTip("Review a search or abstract request. Internet research is off by default.")
+            self.research_button.setToolTip("Open detailed Europe PMC results, evidence selection and audit.")
             self.update_research_badge(0)
             global_actions.addWidget(self.research_button)
             self.response_available = QPushButton("Response available — return to Conversation")
@@ -2797,6 +2797,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "continuity_covered_turn_changed_or_deleted": "Messages covered by the accumulated summary changed or were deleted. Inspect Context status, discard the stale summary and compact again. Originals and your question are preserved.",
                 "continuity_duplicates_explicit_history": "An explicit History selection overlaps the accumulated summary. Remove that selection or discard the summary in Context status before preparing.",
                 "complete_prompt_exceeds_input_budget": "The complete composed input exceeds the selected application resource limit, including instructions and escaped metadata. Choose smaller explicit excerpts or review the document preset; nothing was sent.",
+                "supplied_context_budget_or_identity": "The selected evidence and other explicit context exceed capacity or have duplicate identities. Review your selections before sending.",
+                "model_remote_egress_disabled": "Model remote egress disabled. Review the model profile and USER / PROJECT policies before sending.",
                 "capacity_declaration_route_mismatch": "A session capacity declaration belongs to a previous model or destination. Review or remove it in Advanced settings, then Send again; nothing was sent.",
                 "selected_artifact_exceeds_context_budget": "The selected source exceeds the selected file limit. Choose Full files or an explicit excerpt; nothing was sent.",
                 "reasoning_effort_unavailable": "The requested effort is not supported by every configured route. Review the capability explanation in Settings; no parameter was silently removed.",
@@ -3156,7 +3158,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def update_research_badge(self, count):
             self.research_button.setText(f"Research ({count})" if count else "Research…")
-            selected = f"{count} abstract excerpts selected for the next question" if count else "No abstracts selected"
+            selected = f"{count} research excerpts selected for the next Question" if count else "No evidence selected"
             self.research_button.setAccessibleName("Open Internet research. " + selected + ".")
 
         def source_inputs(self):
@@ -3397,6 +3399,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._context_view = None
                 self.update_memory_presentation()
                 self.status.setText("Preparing selected input; no provider activity.")
+            except ResearchError as exc:
+                self.invalidate()
+                self.show_error(exc.code)
             except Exception:
                 self.invalidate()
                 self.status.setText("Invalid question/state/RAG configuration. Review explicit inputs.")
@@ -3575,6 +3580,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 value, review_text, summary, saving, context_view = value
                 self._history_saving_at_preview = saving
                 self.prepared = value
+                if value.inputs.research is not None:
+                    self.research_page.refresh()
                 self.update_output_summary()
                 self.sources_page.record_prepared(value)
                 self._context_view = context_view
@@ -3732,6 +3739,17 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def chat_send(self):
             if self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None:
                 return
+            if (self.prepared is None and self.intent.currentData() == c.Intent.QUESTION
+                    and self.research_page.handle_chat_request(self.question.toPlainText())):
+                return
+            self.send_draft()
+
+        def send_research_answer(self):
+            """The evidence action uses the same prepare/authorize/execute path."""
+            if self.research_page.has_selection():
+                self.send_draft()
+
+        def send_draft(self):
             if self.prepared is not None:
                 self.confirm_and_send()
             else:
@@ -3756,8 +3774,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     f"Selected context: {len(prepared.preview.context.items)} items. "
                     + ("Includes the configured fallback destinations above." if len(prepared.preview.routes) > 1 else "No additional fallback destination."))
                 if prepared.inputs.research is not None:
-                    summary += (f"\nIncludes {len(prepared.inputs.research.sources)} selected research abstracts. "
-                                "This provider receives the excerpts only with this separate Send approval.")
+                    from .assistant_research import citation_text
+                    sources = prepared.inputs.research.sources
+                    summary += (f"\nIncludes {len(sources)} selected research excerpts. "
+                                "Approve this Send to transmit the exact prepared content to the model destination above.\n"
+                                + "\n".join(f"[{s.handle}] {citation_text(s)}"
+                                            + (f" · {s.section_heading}" if s.section_heading else "") for s in sources))
                 cache = json.loads(prepared.preview.serialized_messages)["cache"]
                 privacy = (
                     f"Explicit history: {len(prepared.inputs.history)} selections"

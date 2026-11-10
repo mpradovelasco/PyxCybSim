@@ -1,4 +1,4 @@
-"""Europe PMC bibliographic discovery and fixed-host abstract retrieval."""
+"""Europe PMC discovery and fixed-host abstract and open-access XML retrieval."""
 from __future__ import annotations
 
 import http.client
@@ -20,27 +20,33 @@ from unicodedata import category
 from urllib.parse import urlencode, urlsplit
 
 from .research import (
+    DOI_PATTERN,
     PublicationMetadata,
     ResearchError,
+    ResearchLimits,
     ResearchOperation,
     ResearchRoute,
     ResearchSource,
     ResearchTarget,
     SourceStatus,
 )
+from .research_full_text import parse_full_text
 
 HOST = "www.ebi.ac.uk"
 DESTINATION = f"https://{HOST}"
-PATH = "/europepmc/webservices/rest/search"
+REST_PATH = "/europepmc/webservices/rest"
+PATH = REST_PATH + "/search"
 ENDPOINT = DESTINATION + PATH
 ARTICLE = "https://europepmc.org/article/"
 _PMID = r"[1-9][0-9]{0,11}"
 _MED_URL = re.compile(r"(?i:https://europepmc\.org)/article/MED/(" + _PMID + r")")
 _EXACT_MED_QUERY = re.compile(r"EXT_ID:(" + _PMID + r") AND SRC:MED")
+_FULL_TEXT_PATH = re.compile(REST_PATH + r"/PMC" + _PMID + r"/fullTextXML")
 _SPECIAL_NETWORKS = tuple(map(ipaddress.IPv4Network, ("192.0.0.0/24", "192.88.99.0/24")))
 
-_ROUTE = ResearchRoute("europe-pmc", "Europe PMC · biomedical literature", DESTINATION, "rest-v3",
-                       (ResearchOperation.SEARCH, ResearchOperation.RETRIEVE))
+_ROUTE = ResearchRoute("europe-pmc", "Europe PMC · biomedical literature", DESTINATION, "rest-v4",
+                       tuple(ResearchOperation), full_text_limits=ResearchLimits(
+                           response_bytes=2 * 1024 * 1024, http_bytes=2112 * 1024, results=1))
 
 
 class _RateLimit:
@@ -80,13 +86,17 @@ def _numeric_address(resolver):
 
 def _request_bytes(url):
     parsed = urlsplit(url)
-    if (parsed.scheme != "https" or parsed.netloc != HOST or parsed.path != PATH
-            or parsed.fragment or not parsed.query or not parsed.query.isascii()
-            or re.search(r"[^A-Za-z0-9&=+%_.~*-]", parsed.query)
-            or url != f"{ENDPOINT}?{parsed.query}"):
+    if (parsed.path == PATH and parsed.query and parsed.query.isascii()
+            and not re.search(r"[^A-Za-z0-9&=+%_.~*-]", parsed.query)):
+        target, accept = f"{PATH}?{parsed.query}", "application/json"
+    elif _FULL_TEXT_PATH.fullmatch(parsed.path):
+        target, accept = parsed.path, "application/xml"
+    else:
         raise ResearchError("research_forbidden_endpoint")
-    return (f"GET {PATH}?{parsed.query} HTTP/1.1\r\n"
-            f"Host: {HOST}\r\nAccept: application/json\r\nAccept-Encoding: identity\r\n"
+    if url != f"{DESTINATION}{target}":
+        raise ResearchError("research_forbidden_endpoint")
+    return (f"GET {target} HTTP/1.1\r\n"
+            f"Host: {HOST}\r\nAccept: {accept}\r\nAccept-Encoding: identity\r\n"
             "Connection: close\r\nUser-Agent: PyxCybSim-Research/1\r\n\r\n").encode("ascii")
 
 
@@ -162,6 +172,7 @@ class _HTTPS:
     """Direct socket transport. Resolver results are checked before numeric connect."""
     def get(self, url, limits, *, cancelled, before_send, on_response):
         request = _request_bytes(url)
+        xml = bool(_FULL_TEXT_PATH.fullmatch(urlsplit(url).path))
         deadline = _Deadline(limits.seconds, cancelled)
         deadline.remaining()
         if not _WORKERS.acquire(blocking=False):
@@ -170,7 +181,7 @@ class _HTTPS:
 
         def run():
             try:
-                payload = self._exchange(request, limits, deadline, before_send, on_response)
+                payload = self._exchange(request, limits, deadline, before_send, on_response, xml=xml)
                 result.put_nowait((payload, None))
             except ResearchError as exc:
                 result.put_nowait((None, exc.code))
@@ -206,7 +217,7 @@ class _HTTPS:
             deadline.abort()
 
     @staticmethod
-    def _exchange(request, limits, deadline, before_send, on_response):
+    def _exchange(request, limits, deadline, before_send, on_response, *, xml=False):
         deadline.remaining()
         address = _numeric_address(socket.getaddrinfo)
         deadline.remaining()
@@ -223,15 +234,17 @@ class _HTTPS:
                 with http.client.HTTPResponse(stream, method="GET") as response:
                     response.begin()
                     on_response()
-                    return _read_response(response, limits.response_bytes, deadline)
+                    return _read_response(response, limits.response_bytes, deadline, xml=xml)
 
 
-def _read_response(response, limit, deadline):
+def _read_response(response, limit, deadline, *, xml=False):
     status = response.status
     if 300 <= status < 400:
         raise ResearchError("research_redirect_forbidden")
     if status == 429:
         raise ResearchError("research_quota_or_rate_limit")
+    if xml and status in {403, 404, 410}:
+        raise ResearchError("research_full_text_unavailable")
     if status != 200:
         raise ResearchError("research_http_rejected")
 
@@ -240,7 +253,8 @@ def _read_response(response, limit, deadline):
     encoding = headers.get_all("Content-Encoding") or []
     lengths = headers.get_all("Content-Length") or []
     transfers = headers.get_all("Transfer-Encoding") or []
-    if (len(media) != 1 or headers.get_content_type() != "application/json"
+    accepted = {"application/xml", "text/xml"} if xml else {"application/json"}
+    if (len(media) != 1 or headers.get_content_type() not in accepted
             or headers.get_content_charset() not in {None, "utf-8"}
             or [item.lower() for item in encoding] not in ([], ["identity"])):
         raise ResearchError("research_content_type_unsupported")
@@ -357,7 +371,9 @@ def _publication(value, source, identity, omissions):
         publication_date=_publication_date(value, omissions),
         volume=_optional_text(journal_info.get("volume"), "volume", 48, omissions),
         issue=_optional_text(journal_info.get("issue"), "issue", 48, omissions),
-        pages=_optional_text(value.get("pageInfo"), "pages", 80, omissions))
+        pages=_optional_text(value.get("pageInfo"), "pages", 80, omissions),
+        is_open_access={"Y": True, "N": False}.get(str(value.get("isOpenAccess"))),
+        in_europe_pmc={"Y": True, "N": False}.get(str(value.get("inEPMC"))))
 
 
 def _record(value, *, expected_pmid, retrieve, excerpt_limit):
@@ -379,7 +395,7 @@ def _record(value, *, expected_pmid, retrieve, excerpt_limit):
     if len(title) > 320:
         omissions.append("title_truncated")
     doi = value.get("doi")
-    if type(doi) is not str or not re.fullmatch(r"10\.[0-9]{4,9}/[-A-Za-z0-9._;()/+:]{1,200}", doi):
+    if type(doi) is not str or not DOI_PATTERN.fullmatch(doi):
         if doi is not None and doi != "":
             omissions.append("doi_unverified")
         doi = None
@@ -419,32 +435,45 @@ class EuropePMC:
     def route(self):
         return self._route
 
-    def target(self, operation, value):
+    def target(self, operation, value, *, pmcid=None):
         if operation is ResearchOperation.SEARCH:
             query, kind, size = value, "lite", self.route.limits.results
-        elif operation is ResearchOperation.RETRIEVE:
+        elif operation in {ResearchOperation.RETRIEVE, ResearchOperation.FULL_TEXT_LOOKUP, ResearchOperation.FULL_TEXT}:
             match = _MED_URL.fullmatch(value)
             if not match:
                 raise ResearchError("research_unsupported_retrieval_url")
             pmid = match[1]
             value = f"{ARTICLE}MED/{pmid}"
+            if operation is ResearchOperation.FULL_TEXT:
+                if not isinstance(pmcid, str) or not re.fullmatch("PMC" + _PMID, pmcid):
+                    raise ResearchError("research_full_text_unavailable")
+                return ResearchTarget(value, f"{DESTINATION}{REST_PATH}/{pmcid}/fullTextXML", pmcid=pmcid)
             query, kind, size = f"EXT_ID:{pmid} AND SRC:MED", "core", 1
         else:
             raise ResearchError("research_operation_unsupported")
         params = urlencode(dict(query=query, format="json", resultType=kind, pageSize=size))
-        return ResearchTarget(value, f"{ENDPOINT}?{params}")
+        return ResearchTarget(value, f"{ENDPOINT}?{params}", effective_query=query)
 
     def execute(self, preview, *, cancelled, before_send, on_response):
-        target = self.target(preview.operation, preview.target.value)
-        if preview.route != self.route or target.outbound_url != preview.target.outbound_url:
+        target = self.target(preview.operation, preview.target.value, pmcid=preview.target.pmcid)
+        if preview.route != self.route or replace(target, source_revision=preview.target.source_revision) != preview.target:
             raise ResearchError("research_target_changed")
-        raw = self._http.get(target.outbound_url, preview.route.limits, cancelled=cancelled,
+        limits = preview.route.limits_for(preview.operation)
+        raw = self._http.get(target.outbound_url, limits, cancelled=cancelled,
                              before_send=before_send, on_response=on_response)
-        if type(raw) is not bytes or len(raw) > preview.route.limits.response_bytes:
+        if type(raw) is not bytes or len(raw) > limits.response_bytes:
             raise ResearchError("research_response_too_large")
+        if preview.operation is ResearchOperation.FULL_TEXT:
+            pmid = target.value.rsplit("/", 1)[-1]
+            sections, license_url, doi, omissions = parse_full_text(
+                raw, pmid=pmid, pmcid=target.pmcid, excerpt_limit=limits.excerpt_characters, cancelled=cancelled)
+            return (ResearchSource("Europe PMC full text", target.value, SourceStatus.FULL_TEXT,
+                doi, pmid, omissions=omissions, publication=PublicationMetadata("MED", pmid, target.pmcid),
+                license_url=license_url, sections=sections),)
         retrieve = preview.operation is ResearchOperation.RETRIEVE
         exact_query = _EXACT_MED_QUERY.fullmatch(target.value)
-        pmid = target.value.rsplit("/", 1)[-1] if retrieve else (exact_query[1] if exact_query else None)
+        pmid = (exact_query[1] if exact_query else None) if preview.operation is ResearchOperation.SEARCH else (
+            target.value.rsplit("/", 1)[-1])
         try:
             payload = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
             results = payload["resultList"]["result"]

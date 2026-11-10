@@ -111,7 +111,7 @@ def test_floating_research_controls_follow_live_theme_and_show_staged_context(qt
         for theme in ("light", "dark", "light", "dark"):
             window.findChild(QAction, f"action_theme_{theme}").trigger()
             dark = theme == "dark"
-            until(qt, lambda: all(
+            until(qt, lambda dark=dark: all(
                 (control.palette().color(QPalette.ColorRole.WindowText).lightness() > 127) is dark
                 for control in (page.details, page.enabled, advanced)
             ))

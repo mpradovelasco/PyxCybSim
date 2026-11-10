@@ -63,6 +63,8 @@ class ConversationSessions:
             output=self.output.value(), output_preset=self.output_preset.currentIndex(),
             dimension=self.dimension.value(), model=self.selected_model_id(),
             sources=self.sources_page.session_snapshot() if hasattr(self, "sources_page") else None,
+            research_attribution={turn.identity: turn.research_attribution
+                                  for turn in self.session.model.turns if turn.research_attribution},
             audit=tuple(self._audit_records), status=self.status.text(), notice=self.notice.text())
 
     def session_transition_allowed(self, *, adding=False):
@@ -153,8 +155,10 @@ class ConversationSessions:
             self.refresh_capability_controls()
         if snapshot["sources"] is not None:
             self.sources_page.restore_session(snapshot["sources"])
+        attribution = snapshot["research_attribution"]
         for turn in record.turns:
-            self.session.append_turn(turn.turn_id, turn.role, turn.text)
+            self.session.append_turn(turn.turn_id, turn.role, turn.text,
+                                     research_attribution=attribution.get(turn.turn_id, ""))
         for title, sections, workflow in snapshot["audit"]:
             self.add_card(title, sections, workflow=workflow)
         self.restore_draft_button.setVisible(bool(self._recoverable_draft))

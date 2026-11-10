@@ -1,0 +1,323 @@
+# L6 UX3-WEB permission-controlled research
+
+**IMPLEMENTED / OFFLINE VALIDATED / INDEPENDENTLY REVIEWED.**
+Live-route qualification awaits separate author approval.
+
+## WEB-0 architecture decision
+
+Implementation campaign at baseline `0530e647bfc3a8eeb471769573a333f0deb75f15`.
+The locally cached `origin/main` and `origin/codex/l6-ux3-2s-2e-accepted`
+both resolve to that commit. The acceptance references were inspected offline.
+
+- **Ownership.** Extend `core.llm.AssistanceService` with a research session
+  scoped to one active Assistant owner/conversation/project. Use the existing
+  state store's USER, PROJECT and selected profile intersection, state
+  revisions, immutable identities and cancellation token. The operation and
+  authorization types are research-specific. Provider Send, RAG, compaction,
+  scientific source authority and the generic tool prohibition retain their
+  existing entry points. No model, numerical, time, unit, solver, dataset or
+  metrics contracts are involved.
+- **Preparation.** Default to off for each session. Prepare SEARCH from typed
+  terms and RETRIEVE from a selected result or a supported pasted URL. Freeze
+  the decoded query, encoded request target, declared origin, effective
+  settings, exact route and limits. Pasted project text is explicit query input.
+  No ambient sources participate. Exact per-operation approval is the default.
+  An explicitly created public-data grant is bounded by operation, recipient,
+  session, settings, count and time. Each use still requires a visible Preview
+  and deliberate dispatch with an explicit public-data declaration. A project
+  disclosure requires its own approval. Revocation invalidates pending and
+  running research and suppresses late results.
+- **Backend.** Configure Europe PMC as a named discovery route independent of
+  interpretation. Search uses a bounded bibliographic API response. Retrieve
+  uses the same fixed HTTPS API host for a selected PubMed record's abstract.
+  Support canonical Europe PMC MED article URLs. Scope covers biomedical and
+  life-science references indexed by Europe PMC. Coverage includes metadata
+  without available abstracts. General web, arbitrary destinations, HTML pages,
+  full text and PDF have no route in this increment.
+- **Transport.** Send one reviewed GET, without redirects, retries, proxies,
+  credentials, cookies or automatic asset requests. Resolve the fixed host
+  under a bounded wait, reject non-public IPv4 answers and connect to the
+  checked numeric address with TLS hostname and certificate verification.
+  Bound concurrent I/O, the total time, response bytes and rate. Record the
+  request attempt at the send boundary and discard results after cancellation,
+  policy changes or revocation.
+- **Evidence.** Keep immutable in-memory receipts, discovery metadata and
+  abstract excerpts with distinct statuses. Bind selected text, bibliographic
+  metadata and provenance into the ordinary Assistant context, subject to its
+  budget and independent Send consent. Treat remote content as inert untrusted
+  data. Validate citation markers against exactly those excerpts. Qualify
+  attribution separately from interpretation and scientific validation.
+- **Interfaces and validation.** Add a compact Research page in the existing
+  Workbench Assistant and expose the shared session via `NativeAssistant`.
+  Exercise authorization, HTTP behavior, evidence and adapters with deterministic
+  fixtures, then run focused Assistant regressions and independent review.
+  Use the canonical wrappers in a disposable editable interpreter derived from
+  the installed environment. Source files, tests, Help, the roadmap and the
+  notebook's documentation cells are editable. Durable command logs are
+  derived evidence under the candidate's ignored `notes/agent-runs/`.
+
+### Offline capability assessment
+
+| Route | Evidence and disposition |
+| --- | --- |
+| OpenAI Responses web search | The accepted P0 record and installed OpenAI 2.44.0 WebSearchTool schema expose tool options. The returned search action can report queries after dispatch. The available tool input does not fix the query and sequence ahead of time. Disabled. |
+| Groq Browser Search | The installed Groq 1.5.0 SDK advertises a built-in tool type. P0 describes provider-side search driven by a generation request. No pre-dispatch contract for an exact query or all downstream requests was established. Disabled. |
+| Gemini Google Search grounding | Installed Google GenAI 2.10.0 schemas expose Google Search and grounding metadata. Model-selected queries and post-call evidence do not establish prior exact-query approval. Disabled. |
+| Europe PMC REST | The P0 design points to the published REST contract for search. One client-controlled request and bounded parsing can be exercised offline. Use a credential-free public bibliographic route with no new dependencies. Search terms reach Europe PMC over TLS. Review its current service terms, rate guidance and privacy notice before any live trial. |
+| General web search | A candidate needs an explicit query API, fixed recipient, documented data handling, permitted use, quota/cost and a bounded response schema. Service selection, credentials and any commercial terms remain author decisions. |
+
+Sources for the offline assessment are the [P0 characterization](l6_ux3_p0_characterization.md#d-ux3-web-shared-architecture),
+the [registered design](../pyxcybsim_llm_v1_roadmap.md#ux3-web--permission-controlled-internet-research),
+the accepted UX3-2/2S/2E reports and locally installed SDK declarations.
+The upstream [Europe PMC REST reference](https://europepmc.org/RestfulWebService),
+[terms](https://europepmc.org/terms) and provider documentation links in P0
+are references for the separately gated live review. Current remote
+documentation, terms and service operation have not been independently
+rechecked during this offline campaign.
+
+## Local operation and evidence
+
+| Stage | Local contract |
+| --- | --- |
+| Research Preview | Review decoded search terms and the exact encoded GET. The recipient, disclosure category, profile selection, policy revision and request limits belong to that Preview. Selected results carry their discovery revision. Preparation performs no DNS, provider construction or source acquisition. |
+| Authorization | Internet starts disabled. Enable it for the active conversation and satisfy the existing USER, PROJECT and selected profile intersection. Approve the exact operation. Pasted project terms can be approved explicitly without transferring the selected file or any ambient context. The existing conservative credential scanner rejects recognized credential-shaped input. |
+| Public-data permission | One operation and backend route, at most five dispatch attempts in ten minutes. The grant is in-memory, owner- and conversation-bound, and expires with policy or profile changes. Declare each new exact input public to use it. Revoke or disable research to cancel ongoing operations and expire pending approvals. A transmitted request may still be processed. |
+| Controlled route | Europe PMC receives one GET for the reviewed operation. Search forwards the typed terms with fixed format, page size and result fields. Retrieval accepts canonical Europe PMC MED article URLs and requests the corresponding PubMed record via the same API host. It verifies the returned PMID against the request. |
+| Transport | Direct HTTPS/443 uses one checked public IPv4 address and verifies the certificate against the fixed API hostname. The limit is 256 KiB of body and 320 KiB of HTTP response including headers and framing. Zero redirects and retries. No proxy, TLS key logging or credential resolution. The 12-second deadline covers resolver wait, connect, TLS and reading. At most four transport workers and 20 locally admitted attempts per minute per process. Blocking OS resolver calls may retain one worker slot until they return. |
+| Source record | Discovery metadata and retrieved abstract or missing-abstract statuses remain separate. Store canonical and actual API URLs, observed UTC time, original search provenance when available, receipt, truncation/omission markers and excerpt digest. PMID identity is checked against the indexed record. A DOI is syntactically checked, index-reported metadata. |
+| Answer | Select up to four retrieved excerpts for Question. The context is data under the existing product policy and input budget. The ordinary Send Preview and authorization govern any transmission to the generation provider. Readable PMID citation markers bind to the supplied excerpts. Attribution presents the title and URL separately from generated Markdown and leaves scientific entailment unverified. Evidence and interpretation carry no source, simulation or scientific validation authority. |
+| Retention | Research operations and grants use RAM, with 32 recent receipts and 48 retained source observations per active session. Discovery and retrieval never enter generation on their own. Research-grounded generation disables local prompt caching. Existing opt-in Conversation History can retain the question, model answer and context provenance, including quotes in model text. |
+
+An expired Preview, rejected input, denied policy or missing backend fails
+before query dispatch. Redirect, quota, timeout, transport, body-size,
+content-type and provider schema failures stop the operation. An empty search
+and a retrieved record without an abstract are ordinary distinct states.
+Audit records when an attempt crossed the send guard and whether response
+headers were received. The attempt timestamp cannot prove server receipt
+or recall. Cancellation and revoked or stale queued results withhold evidence.
+
+### Author smoke
+
+1. Use the isolated candidate. Open **Research…** in Workbench and check
+   that it starts off. With an authorized USER, PROJECT and profile
+   intersection, enable the Europe PMC route, type a public query and
+   choose **Review search**. Confirm the encoded GET matches the
+   decoded text. Edit a character and verify the Preview expires. Use
+   **Decline** to complete a live-route Preview-only smoke.
+2. To exercise the rest of the flow offline, run the Workbench fake tests
+   below or use the manually runnable fake example in the
+   [native Assistant smoke notebook](../../experiments/tests/native_ipython_assistant_smoke.ipynb).
+   Check the discovered versus retrieved labels. Select an abstract, verify
+   the independent Send Preview, then inspect attributed sources and Audit.
+3. In the fixture, create and revoke a public permission, confirm that it
+   expires on a new conversation, and verify that a delayed response after
+   revocation supplies no excerpt. Leave the ordinary provider profile,
+   environment and credentials untouched.
+
+### Proposed live qualification, awaiting author approval
+
+Use the read-only public Europe PMC route under the same worktree and
+transport. Review the service's current permitted use, API rate guidance
+and privacy terms before running the trial. This plan assumes the public
+anonymous endpoint needs no account, key or billable route. The approved
+cost ceiling would be zero. If any account, payment or terms acceptance
+is required, stop for an explicit decision.
+
+| Order | Exact operation | Expected receipt |
+| --- | --- | --- |
+| 1 | SEARCH with `"initial sequencing and analysis of the human genome" AND SRC:MED` | One GET to `https://www.ebi.ac.uk/EuropePMC/webservices/rest/search?query=%22initial+sequencing+and+analysis+of+the+human+genome%22+AND+SRC%3AMED&format=json&resultType=lite&pageSize=8`. Expect bounded JSON metadata including the record with PMID 11237011. |
+| 2 | RETRIEVE selected `https://europepmc.org/article/MED/11237011` | One GET to `https://www.ebi.ac.uk/EuropePMC/webservices/rest/search?query=EXT_ID%3A11237011+AND+SRC%3AMED&format=json&resultType=core&pageSize=1`. Expect the same PMID and an inert bounded abstract or explicit missing-abstract status. |
+
+At most two GETs, zero redirects or retries, one explicit approval each.
+The service receives the public query or PMID selector, ordinary transport
+metadata and client network address. No project material or interpretation
+provider call is in this plan. Stop after a cancel, policy change, unexpected
+destination, rate/terms concern, response rejection or absence of the
+selected PMID in the discovery results. Do not substitute an unreviewed
+record or provider. Record timings, attempt outcomes, observed bibliographic
+identifiers and omissions. A fixture pass leaves this live trial unqualified.
+
+The only broader coverage decision is whether to select a separate
+general-web API. Evaluate a direct-query service with public-data retention
+terms, fixed endpoint, bounded results and an explicit quota/cost ceiling
+before adding credentials or calls. A biomedical index remains useful on
+its own.
+
+## Independent review
+
+The initial read-only reviewer worked in a separate agent context against
+the candidate worktree. They traced Research Preview through transport
+and queued delivery, inspected the existing authority and rendering paths,
+and checked the relevant documentation and fixtures. Their static verdict
+was **changes required**.
+
+| Severity | Initial finding |
+| --- | --- |
+| P1 | The research query bypassed the ordinary Assistant's recognized-secret check. |
+| P1 | Unscoped shared generation could accept another research owner's excerpt selection when both owners shared a state store. |
+| P2 | The default TLS context could honor an ambient key log setting. |
+| P2 | The byte counter covered the response body and left HTTP framing, interim responses and trailers outside the reviewed cap. |
+| P2 | Changing the discovered row could leave the earlier record's retrieval Preview actionable. |
+| P2 | Revoked queued responses could still expose source metadata through Audit or the evidence registry. |
+| P2 | Workbench could retain abstract rows after the shared store evicted them, leaving unbounded stale selections. |
+| P2 | An unclosed model Markdown fence could absorb the locally attributed citations. Copy and restored conversation presentation could differ. |
+
+These findings were assigned to a distinct implementation agent for
+corrective cycle 1. The reviewer evaluated source and policy boundaries
+without executing tests, launching a notebook or accessing the Internet.
+The first re-review closed all eight findings. It found a P2 edge when the
+displayed **Use permission** action outlived the grant and a P3 stale-list
+issue after a valid empty search. Cycle 2 binds the action to the rendered
+grant identity, expires the associated Preview on loss of permission and
+clears old discovery rows after a published empty result. It also uses
+PMID citation markers in ordinary presentation and fits Research into the
+existing Conversation action row.
+
+The second independent static review passed. It confirmed exact grant ID
+binding through dispatch and deferred publication, fail-closed expiry,
+current empty-result handling, and selected PMID markers tied to the
+exact capture manifest. Workbench keeps attribution separate from
+provider Markdown and restores it with the owning turn in RAM.
+`git diff --check` exited 0 in review. This closes two corrective cycles.
+
+## Validation and preservation
+
+The exact cached baseline is `0530e647bfc3a8eeb471769573a333f0deb75f15`.
+The implementation uses `codex/l6-ux3-web-research` in
+`notes/worktrees/ux3-web-research`. A detached `ux3-web-baseline-check`
+worktree reproduces the prior Workbench exceptions. The source review
+covers shared research and Europe PMC transport, AssistanceService,
+the native adapter and the Workbench service, worker, research page and
+conversation display. The inspection included the AGENTS and Copilot
+instructions, operational guide, module/notebook prompts, roadmap,
+UX3-P0 and accepted UX3-2/2S/2E reports, UX2-E and RDX3 source-context
+contracts, installed provider SDK schemas and the adjacent regression tests.
+
+Editable installation and import verification used a worktree-local
+virtual environment derived from installed Python 3.12.13. The initial
+restricted Conda invocation failed before project execution. A managed
+candidate-only install with indexes disabled first failed when pip
+requested isolated build dependencies (`install_editable_003157.log`,
+exit 1). Using the already installed build tools passed
+(`install_editable_003244.log`, exit 0). The operative `om_env` binding
+resolved to `ux3-2s-2e-structured-effort` at opening and closeout. Both
+`core` and `gui` resolved to the candidate in its isolated interpreter.
+
+### Commands
+
+Run the following in the candidate worktree. The canonical wrapper
+selects `sandbox and not slow` and records the expanded child command.
+The fixtures make no Internet or real-provider calls. The Windows
+credential-store round trip and saved-notebook execution were excluded.
+
+```powershell
+$P = './notes/ux3-web-venv/Scripts/python.exe'
+& $P -I -B tools/agent/env_check.py
+$core = @(rg --files tests -g 'test_llm_*.py' |
+    Where-Object { $_ -match '^tests[\\/]test_llm_' -and $_ -notmatch 'test_llm_ipython_kernel\.py$' } |
+    Sort-Object) + @('tests/test_runtime_detection.py')
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths $core --timeout 300 --capture --maxfail 8 -- -p no:cacheprovider -k 'not native_windows_synthetic_roundtrip_and_cleanup'
+
+$env:QT_QPA_PLATFORM = 'offscreen'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_research.py tests/gui/test_workbench_llm_research.py --timeout 150 --capture --maxfail 6 -- -p no:cacheprovider
+$gui = @(
+    'tests/gui/test_workbench_llm_budgeting.py'
+    'tests/gui/test_workbench_llm_workflows.py'
+    'tests/gui/test_workbench_llm_profile_editor.py'
+    'tests/gui/test_workbench_llm_execution.py'
+    'tests/gui/test_workbench_llm_r2.py'
+    'tests/gui/test_workbench_info_service.py'
+    'tests/gui/test_workbench_llm_sessions.py'
+    'tests/gui/test_workbench_llm_semantic_history.py'
+    'tests/gui/test_workbench_source_integration.py'
+    'tests/gui/test_workbench_source_qualification.py'
+    'tests/gui/test_workbench_llm_continuity.py'
+    'tests/gui/test_assistant_context_recovery.py'
+    'tests/gui/test_assistant_document_workflow.py'
+    'tests/gui/test_workbench_llm_memory_ux.py'
+    'tests/gui/test_workbench_llm_research.py'
+)
+$exceptions = 'test_precise_oversize_error_excerpt_and_failed_selection_blocks_send or test_help_scope_excludes_theory_and_local_book_paths or test_long_route_combined_state_retains_readable_conversation'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths $gui --timeout 350 --capture --maxfail 12 -- -p no:cacheprovider -k "not ($exceptions)"
+
+& $P -I -B tools/agent/inspect_notebook.py experiments/tests/native_ipython_assistant_smoke.ipynb --errors --large-outputs
+& $P -I -B tools/agent/check_notebook_portability.py experiments/tests/native_ipython_assistant_smoke.ipynb
+& $P -I -B tools/agent/check_notes_lifecycle.py --today 2026-11-10
+git diff --check
+```
+
+The baseline comparison ran in the detached checkout at the same commit
+with `QT_QPA_PLATFORM=offscreen` and the separate offline editable
+interpreter. This is the exact failing-case selection.
+
+```powershell
+$P = './notes/ux3-web-baseline-venv/Scripts/python.exe'
+$exceptions = 'test_precise_oversize_error_excerpt_and_failed_selection_blocks_send or test_help_scope_excludes_theory_and_local_book_paths or test_long_route_combined_state_retains_readable_conversation'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_r2.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_llm_continuity.py --timeout 180 --capture --maxfail 12 -- -p no:cacheprovider -k $exceptions
+```
+
+That comparison reproduced all eight pre-existing assertions (exit 1,
+79 deselected). They concern the oversize attachment wording, existing
+math delimiter text in Help, and six long-route tooltip cases. The
+unfiltered cycle 1 candidate run recorded those same failures and 412
+passes. The underlying baseline issues remain in their owning layers.
+Keep the unfiltered receipts when interpreting the final scoped result.
+
+Baseline log `pytest_sandbox_tests_gui_test_workbench_llm_r2.py_tests_gui_test_workbench_info_service.py_tests_gui_test_work_010459.log`
+under the detached checkout's `notes/agent-runs/2026-11-10/`.
+Candidate unfiltered log `pytest_sandbox_tests_gui_test_workbench_llm_budgeting.py_tests_gui_test_workbench_llm_workflows.py_tests_gui_t_010033.log`
+under the candidate's dated log directory.
+
+### Final saved-source results
+
+| Scope | Outcome | Log under candidate `notes/agent-runs/2026-11-10/` |
+| --- | --- | --- |
+| Shared Assistant, profiles, providers, structured workflows, IPython, RAG, Sources and History | Exit 0. 1,879 passed, one native credential-store case deselected. | `pytest_sandbox_tests_test_llm_assistance.py_tests_test_llm_cache.py_tests_test_llm_capabilities.py_tests_test__010726.log` |
+| Workbench offscreen, including UX3-2R connection behavior, 2S/2E, shared consent and new Research controls | Exit 0. 416 passed, eight baseline cases deselected. | `pytest_sandbox_tests_gui_test_workbench_llm_budgeting.py_tests_gui_test_workbench_llm_workflows.py_tests_gui_t_010726.log` |
+| Focal research, including mocked DNS, numeric connection, TLS, HTTP framing and exact query serialization | Exit 0. 94 passed. These overlap the two regression scopes above. | `pytest_sandbox_tests_test_llm_research.py_tests_gui_test_workbench_llm_research.py_011051.log` |
+
+Each run reported unchanged native QSettings. The initial focused core run
+hit the Windows environment-variable length limit because pytest used
+oversized fixture bodies as test IDs (72 passed, four setup/teardown
+errors, exit 1, log ending `004922.log`). Short explicit IDs resolved
+it. The initial GUI run exposed a case-sensitive expectation for a
+status label (one passed, one failed, exit 1, log ending `005113.log`).
+The fixture now compares the label case-insensitively.
+
+Monitored `ruff check --output-format concise` over all changed Python
+files reported one existing `I001` in a pre-existing Workbench reasoning
+import block (exit 1, `ux3_web_ruff_final_011025.log`). The baseline check
+on `gui/pyxcybsim_workbench/widgets/llm_assist.py` reported the same
+diagnostic (exit 1, `ux3_web_ruff_baseline_010906.log` in the detached
+checkout). The final candidate adds zero lint findings. The reviewed
+Python files and their SHA-256 hashes are recorded in
+`ux3_web_reviewed_python.sha256.txt`.
+
+The notebook change adds one Markdown example and leaves the nine saved
+code cells and outputs intact. Inspection found 14 cells, zero saved
+errors and zero output bytes. Portability found zero findings. The code
+in the Markdown example is user-run. The independent native Python
+fixtures exercise the shared service without executing the notebook.
+
+The edited implementation files are `core/llm/{research,research_europe_pmc,assistance,ipython}.py`
+and the Workbench `llm_assist_service`, `llm_assist` viewmodel,
+`assistant_research`, `assistant_transcript`, `assistant_sessions`,
+`llm_assist` widget and `llm_execution_worker`. The two new fixture files,
+packaged Assistant Help, saved notebook example, this report and the
+additive roadmap entry accompany those sources. Source declarations,
+scientific execution, time, units, solver, ZOH, observable, dataset and
+metrics contracts retain their existing owners. The authority checks in
+`contracts`, `client`, `state`, `workflows`, `source_context` and
+`compaction_consent` retain their accepted implementation.
+
+## Handoff
+
+Real Europe PMC qualification and general web service selection remain
+author gates. The next separately authorized UX3-GUI Professional Finish
+can review Research in docked and floating Light/Dark layouts, keyboard
+navigation, long query and excerpt readability, and attribution/Audit
+discoverability. Publication, scientific result-producer work, L7 and
+Jupyter AI ACP/MCP are separate phases. Jupyter AI remains an optional
+post-L7 candidate.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

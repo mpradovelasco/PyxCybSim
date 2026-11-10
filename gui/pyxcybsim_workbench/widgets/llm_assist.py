@@ -83,6 +83,7 @@ def create_llm_assist_widget(
         def shutdown(self, *, closing=False):
             self.execution.cancel()
             if closing:
+                self.execution.research_page.reset()
                 self.execution.revoke_all_continuity_permissions()
 
         def hideEvent(self, event):  # noqa: N802
@@ -133,6 +134,12 @@ def create_llm_assist_widget(
     execution.update_source_context_notice()
     execution._local_buttons.extend((execution.sources_page.discover, execution.sources_page.consult,
                                     execution.sources_page.check, execution.sources_page.add_suggestion))
+    from .assistant_research import create_research_page
+    execution.research_page = create_research_page(execution)
+    research_index = execution.tabs.addTab(execution.research_page, "Research")
+    execution.more_menu.addAction("Internet research…", lambda: execution.navigate(research_index))
+    execution.research_button.clicked.connect(lambda: execution.navigate(research_index))
+    execution.profile.currentTextChanged.connect(execution.research_page.profile_changed)
     execution.install_action_guidance()
     execution.update_context_status()
     preview.setPlaceholderText("Static offline plan; not the current authorized provider request.")
@@ -1066,7 +1073,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._session_cards = []
             self._audit_records = []
             self._current_preview_heading = None
-            self._lifetime = {"job": None}
+            self._lifetime = {"job": None, "research": None}
             self._automatic_send = False
             self._history_saving_at_preview = False
             self._attachments = ()
@@ -1107,7 +1114,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._local_buttons = []
             # The destruction callback captures no widget, including when the parent dies.
             lifetime = self._lifetime
-            self.destroyed.connect(lambda *_: lifetime["job"].cancel() if lifetime["job"] else None)
+            def dispose(*_):
+                if lifetime["job"] is not None:
+                    lifetime["job"].cancel()
+                if lifetime["research"] is not None:
+                    lifetime["research"].close()
+            self.destroyed.connect(dispose)
             layout = QVBoxLayout(self)
             layout.setSpacing(1)
             layout.setContentsMargins(2, 0, 2, 0)
@@ -1812,6 +1824,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.request_details_button = self.context_summary_button
             self.context_summary_button.clicked.connect(self.show_request_details)
             global_actions.addWidget(self.context_summary_button, 1)
+            self.research_button = QPushButton("Research…")
+            self.research_button.setAutoDefault(False)
+            self.research_button.setToolTip("Review a search or abstract request. Internet research is off by default.")
+            self.update_research_badge(0)
+            global_actions.addWidget(self.research_button)
             self.response_available = QPushButton("Response available — return to Conversation")
             self.response_available.clicked.connect(lambda: self.navigate(0))
             self.response_available.hide()
@@ -1859,7 +1876,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def show_context_help(self):
             pages = ("Conversation", "Settings", "Review / Audit", "Local state management",
-                     "History", "Context", "Offline prompt plan", "Sources")
+                     "History", "Context", "Offline prompt plan", "Sources", "Research")
             self.show_workflow_page_help(pages[self.tabs.currentIndex()])
 
         def show_workflow_page_help(self, page):
@@ -1932,14 +1949,16 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def page_changed(self, index):
             titles = ("Conversation", "Assistant settings", "Review / Audit", "Local state management",
-                      "Conversation history", "Context for this request", "Offline prompt plan", "Sources")
+                      "Conversation history", "Context for this request", "Offline prompt plan", "Sources",
+                      "Internet research")
             descriptions = ("", "Settings affect this request. Scientific source permissions are separate from diagnostics.",
                 "Exact preview is current preparation; Last result belongs to its recorded request, profile and route.",
                 "Expert tools: export/import reference settings or review an exact local deletion scope.",
                 "Active conversations stay in memory until closed. Saved History is separate; Open sends nothing.",
                 "Selected locally is not authorized for transmission. Opening this page sends nothing.",
                 "Static planning bundle, not the current provider payload or execution authorization.",
-                "Select files, read locally, then review in your question. Preview and Send use the existing request flow.")
+                "Select files, read locally, then review in your question. Preview and Send use the existing request flow.",
+                "Discover biomedical references and review selected abstract excerpts. Answering uses separate Send consent.")
             self.page_title.setText(titles[index])
             self.page_title.setAccessibleName(titles[index])
             self.page_description.setText(descriptions[index])
@@ -1948,6 +1967,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.chat_button.setText("Conversation" if index == 0 else "← Conversation")
             self.chat_controls.setVisible(index == 0)
             self.normal_send_button.setVisible(index == 0)
+            self.research_button.setVisible(index == 0)
             self.profile_controls.setVisible(index in (0, 1))
             self.route_status.setVisible(index == 1)
             self.continuity_controls.setVisible(index == 0)
@@ -2373,6 +2393,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if not confirmed and not self.confirm_replace():
                 return
             self.invalidate()
+            if hasattr(self, "research_page"):
+                self.research_page.reset()
             if hasattr(self, "sources_page"):
                 self.sources_page.reset()
             for card in self._session_cards:
@@ -2789,6 +2811,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "provider_refusal": "The provider declined the request. No workflow candidate was created.",
             }
             key = code.split(";", 1)[0]
+            if key.startswith("research_"):
+                from .assistant_research import research_message
+                messages[key] = research_message(key)
             self.workflow_target_recovery.hide()
             if key == "explicit_workflow_target_required":
                 intent = c.Intent(self.intent.currentData())
@@ -2871,18 +2896,24 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def shutdown(self):
             job = self._job
+            if self._job_kind == "research":
+                self.research_page.detached()
             self.release_job(job)
             if job is not None:
                 job.cancel()
 
         def closeEvent(self, event):  # noqa: N802
             self.shutdown()
+            if hasattr(self, "research_page"):
+                self.research_page.reset()
             self.cancel_continuity()
             self.revoke_all_continuity_permissions()
             super().closeEvent(event)
 
         def cancel(self):
             self.invalidate()
+            if hasattr(self, "research_page"):
+                self.research_page.clear_preview()
             self.cancel_continuity()
             self.session.cancel_render()
             self._history_selection = ()
@@ -3120,7 +3151,13 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.budget_policy(), self.selected_model_id(), self.conversation,
                 self.include_previous_action.isChecked(), self.memory_request(), *self.source_inputs(),
                 self._compaction_selection, self._continuity_summary,
-                None if self.intent.currentData() == "question" else c.OutputMode(self.workflow_format.currentData()))
+                None if self.intent.currentData() == "question" else c.OutputMode(self.workflow_format.currentData()),
+                self.research_page.selection())
+
+        def update_research_badge(self, count):
+            self.research_button.setText(f"Research ({count})" if count else "Research…")
+            selected = f"{count} abstract excerpts selected for the next question" if count else "No abstracts selected"
+            self.research_button.setAccessibleName("Open Internet research. " + selected + ".")
 
         def source_inputs(self):
             from core.llm.assistance import AssistanceError
@@ -3506,6 +3543,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.release_job(job)
             ok, value = message
             if not ok:
+                if kind == "research":
+                    self.research_page.failed(value)
+                    return
                 if kind.startswith("continuity_"):
                     self.continuity_failed(value)
                     return
@@ -3608,7 +3648,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 delivery_failed = False
                 if hasattr(value, "result") and value.result.status is c.CompletionStatus.COMPLETED:
                     try:
-                        self.present_answer(value.result)
+                        if self.prepared.inputs.research is None:
+                            self.present_answer(value.result)
+                        else:
+                            self.present_answer(value.result, citations=assistance.research_citations)
                     except Exception:
                         delivery_failed = True
                         self.show_error("delivery_failed")
@@ -3666,14 +3709,20 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.egress.setEnabled(False)
                 self.refresh_privacy_display()
 
-        def present_answer(self, result):
+        def present_answer(self, result, *, citations=None):
             """Project a committed logical turn; Qt row residency is not authority."""
             turns = [t for t in self.conversation.turns
                      if t.request_id == result.request_id and t.role == "assistant"]
             if len(turns) != 1 or not result.answer.strip() or turns[0].text != result.answer:
                 raise ValueError("answer_delivery_identity_invalid")
             turn = turns[0]
-            self.session.append_turn(turn.turn_id, turn.role, turn.text)
+            if citations is None:
+                self.session.append_turn(turn.turn_id, turn.role, turn.text)
+            else:
+                from .assistant_research import research_attribution
+                self.session.append_turn(turn.turn_id, turn.role, turn.text,
+                                         research_attribution=research_attribution(citations))
+                self.research_page.clear_selection()
             self.history_current.setText(self.current_history_text())
             if self.tabs.currentWidget() is self.session:
                 self.question.setFocus()
@@ -3706,6 +3755,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     f"Profile: {prepared.preview.request.profile.profile_id}\n{routes}\n"
                     f"Selected context: {len(prepared.preview.context.items)} items. "
                     + ("Includes the configured fallback destinations above." if len(prepared.preview.routes) > 1 else "No additional fallback destination."))
+                if prepared.inputs.research is not None:
+                    summary += (f"\nIncludes {len(prepared.inputs.research.sources)} selected research abstracts. "
+                                "This provider receives the excerpts only with this separate Send approval.")
                 cache = json.loads(prepared.preview.serialized_messages)["cache"]
                 privacy = (
                     f"Explicit history: {len(prepared.inputs.history)} selections"
@@ -3855,6 +3907,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def scope_changed(self):
             prior_identity = self.conversation.conversation_id
             self._continuity_consent.revoke()
+            if hasattr(self, "research_page"):
+                self.research_page.reset()
             if hasattr(self, "sources_page"):
                 self.sources_page.reset()
             self.project_edit.setText(self.project.text())

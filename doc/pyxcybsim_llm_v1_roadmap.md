@@ -17689,3 +17689,36 @@ gate. The planned sequence continues through UX3-GUI Professional Finish,
 UX3-FINAL, C3-P0 and separately authorized scientific work, relevant L7
 qualification, then the post-L7 agentic program. Jupyter AI remains optional.
 Its ACP/MCP adapter is a future agentic candidate.
+
+### 37.57 UX3-WEB local implementation and independent review (2026-11-10)
+
+**UX3-WEB — IMPLEMENTED / OFFLINE VALIDATED / INDEPENDENTLY REVIEWED.**
+
+The local candidate on `codex/l6-ux3-web-research` descends from the
+published acceptance baseline `0530e647bfc3a8eeb471769573a333f0deb75f15`.
+The existing Assistant owns default-off, exact operation Research
+Preview, policy checks and bounded public-data session permission.
+Workbench and Native IPython share the same service. Europe PMC
+discovery and supported PubMed abstract retrieval passed offline
+fixtures. Selected excerpts go through ordinary Assistant Send consent.
+PMID attribution points to exact retrieved captures and is separate
+from the interpretation and scientific validation.
+
+The final offline receipts record 1,879 Core and 416 Workbench passes,
+with 94 focused research passes within those scopes. The exact baseline
+reproduced the eight deselected Workbench cases. Independent review
+passed after two focused corrective cycles. The report records the
+capability matrix, safe transport, author smoke, logs and proposed
+two-request live qualification. [UX3-WEB validation](validation/l6_ux3_web_research.md)
+
+**Real-route qualification — AWAITING SEPARATE AUTHOR AUTHORIZATION.**
+General-web provider selection remains a separate decision. UX3-GUI
+Professional Finish has its own authorization and can review research
+docking, keyboard use, attribution and readable compact layouts.
+Publication and UX3-FINAL remain separate author gates.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+Jupyter AI remains **OPTIONAL / DEFERRED — POST-L7 AGENTIC CANDIDATE**.

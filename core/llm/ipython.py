@@ -47,12 +47,14 @@ class NativeAssistant:
     """
 
     def __init__(self, service: AssistanceService | None = None, *,
-                 user_root=None, project_root=None):
-        if service is not None and (user_root is not None or project_root is not None):
+                 user_root=None, project_root=None, research_backend=None):
+        if service is not None and any(v is not None for v in (user_root, project_root, research_backend)):
             raise AssistanceError("service_or_explicit_roots_required")
         self._service = service or AssistanceService(state=StateStore(
-            StateLocations.resolve(user_root=user_root, project_root=project_root)))
+            StateLocations.resolve(user_root=user_root, project_root=project_root)),
+            research_backend=research_backend)
         self._workflows = WorkflowService(self._service)
+        self._research = self._service.research_session()
         self._lock = threading.RLock()
         self._pending: Preparation | None = None
         self._authorization = None
@@ -64,6 +66,11 @@ class NativeAssistant:
     @property
     def service(self):
         return self._service
+
+    @property
+    def research(self):
+        """The shared research session. Preparation and review are local."""
+        return self._research
 
     @property
     def pending(self):
@@ -87,6 +94,7 @@ class NativeAssistant:
         """Invalidate consent and signal shared cancellation, without waiting."""
         with self._lock:
             self._epoch += 1
+            self._research.cancel()
             if self._active is not None:
                 self._active.cancel()
             self._pending = None
@@ -96,6 +104,8 @@ class NativeAssistant:
     def reset(self):
         with self._lock:
             self.cancel()
+            self._research.close()
+            self._research = self.service.research_session()
             self._result = None
 
     def _prepare(self, builder, *, consistency_check=None):
@@ -121,6 +131,17 @@ class NativeAssistant:
             raise AssistanceError("use_prepare_workflow_for_workflow_intent")
         return self.service.prepare(request, context=context,
             family=family, evidence=evidence, model_budget=model_budget)
+
+    def prepare_research_answer(self, question: str, sources, **request_options) -> PreparedQuestion:
+        """Select retrieved abstracts and prepare an ordinary, separately authorized Send."""
+        def build():
+            session = self.research
+            selection = session.select(sources)
+            context = self.service.research_context(selection, research_session=session)
+            request = self.request(question, context_handles=tuple(item.handle for item in context),
+                                   **request_options)
+            return self.service.prepare(request, context=context, research=selection, research_session=session)
+        return self._prepare(build)
 
     def prepare_workflow(self, request: c.AssistanceRequest, *, source: str | None,
                          consistency_check: Callable[[], None], context=(), family=None,
@@ -178,6 +199,8 @@ class NativeAssistant:
             token = CancellationToken()
             self._active = token
             epoch, check = self._epoch, self._check
+            research = ({"research_session": self._research}
+                        if isinstance(prepared, PreparedQuestion) and prepared.research is not None else {})
 
         def guard():
             with self._lock:
@@ -192,7 +215,7 @@ class NativeAssistant:
             else:
                 service = self._workflows if isinstance(prepared, PreparedWorkflow) else self.service
                 outcome = service.execute(prepared, authorization, cancellation=token,
-                                          consistency_check=guard)
+                                          consistency_check=guard, **research)
             with self._lock:
                 if epoch != self._epoch or token.cancelled:
                     raise AssistanceError("native_cancelled_or_replaced")

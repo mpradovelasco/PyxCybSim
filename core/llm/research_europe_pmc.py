@@ -1,0 +1,387 @@
+"""Europe PMC bibliographic discovery and fixed-host abstract retrieval."""
+from __future__ import annotations
+
+import http.client
+import io
+import ipaddress
+import json
+import re
+import socket
+import ssl
+from collections import deque
+from contextlib import suppress
+from dataclasses import replace
+from html.parser import HTMLParser
+from queue import Empty, Queue
+from threading import BoundedSemaphore, Event, Lock, Thread
+from time import monotonic
+from unicodedata import category
+from urllib.parse import urlencode, urlsplit
+
+from .research import (
+    ResearchError,
+    ResearchOperation,
+    ResearchRoute,
+    ResearchSource,
+    ResearchTarget,
+    SourceStatus,
+)
+
+HOST = "www.ebi.ac.uk"
+DESTINATION = f"https://{HOST}"
+PATH = "/EuropePMC/webservices/rest/search"
+ENDPOINT = DESTINATION + PATH
+ARTICLE = "https://europepmc.org/article/"
+_PMID = r"[1-9][0-9]{0,11}"
+_MED_URL = re.compile(r"(?i:https://europepmc\.org)/article/MED/(" + _PMID + r")")
+_SPECIAL_NETWORKS = tuple(map(ipaddress.IPv4Network, ("192.0.0.0/24", "192.88.99.0/24")))
+
+_ROUTE = ResearchRoute("europe-pmc", "Europe PMC · biomedical literature", DESTINATION, "rest-v2",
+                       (ResearchOperation.SEARCH, ResearchOperation.RETRIEVE))
+
+
+class _RateLimit:
+    def __init__(self, clock=monotonic):
+        self.clock = clock
+        self._requests = deque()
+        self._lock = Lock()
+
+    def claim(self):
+        with self._lock:
+            now = self.clock()
+            while self._requests and now - self._requests[0] >= 60:
+                self._requests.popleft()
+            if len(self._requests) >= 20:
+                raise ResearchError("research_rate_limited")
+            self._requests.append(now)
+
+
+_RATE = _RateLimit()
+_WORKERS = BoundedSemaphore(4)
+
+
+def _numeric_address(resolver):
+    answers = resolver(HOST, 443, socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP)
+    if not 1 <= len(answers) <= 16:
+        raise ResearchError("research_dns_invalid")
+    for family, kind, protocol, _, address in answers:
+        if (family, kind, protocol) != (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP):
+            raise ResearchError("research_dns_invalid")
+        ip = ipaddress.IPv4Address(address[0])
+        if (address[1] != 443 or not ip.is_global or ip.is_reserved or ip.is_multicast
+                or any(ip in network for network in _SPECIAL_NETWORKS)):
+            raise ResearchError("research_forbidden_address")
+    # One checked address, no resolver call or alternate destination on failure.
+    return answers[0][4]
+
+
+def _request_bytes(url):
+    parsed = urlsplit(url)
+    if (parsed.scheme != "https" or parsed.netloc != HOST or parsed.path != PATH
+            or parsed.fragment or not parsed.query or not parsed.query.isascii()
+            or re.search(r"[^A-Za-z0-9&=+%_.~*-]", parsed.query)
+            or url != f"{ENDPOINT}?{parsed.query}"):
+        raise ResearchError("research_forbidden_endpoint")
+    return (f"GET {PATH}?{parsed.query} HTTP/1.1\r\n"
+            f"Host: {HOST}\r\nAccept: application/json\r\nAccept-Encoding: identity\r\n"
+            "Connection: close\r\nUser-Agent: PyxCybSim-Research/1\r\n\r\n").encode("ascii")
+
+
+class _Deadline:
+    """One absolute deadline, with shutdown to interrupt blocking socket reads."""
+    def __init__(self, seconds, cancelled):
+        self.end = monotonic() + seconds
+        self.cancelled = cancelled
+        self._stopped = Event()
+        self._socket = None
+        self._lock = Lock()
+
+    def remaining(self):
+        if self._stopped.is_set() or self.cancelled():
+            raise ResearchError("research_cancelled")
+        left = self.end - monotonic()
+        if left <= 0:
+            raise ResearchError("research_timeout")
+        return left
+
+    def attach(self, sock):
+        with self._lock:
+            sock.settimeout(self.remaining())
+            self._socket = sock
+
+    def secure(self, raw):
+        # SSLContext does not enable key logging from SSLKEYLOGFILE.
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.check_hostname = True
+        context.load_default_certs(ssl.Purpose.SERVER_AUTH)
+        with self._lock:
+            raw.settimeout(self.remaining())
+            tls = context.wrap_socket(raw, server_hostname=HOST, do_handshake_on_connect=False)
+            self._socket = tls
+        return tls
+
+    def abort(self):
+        self._stopped.set()
+        with self._lock:
+            if self._socket is not None:
+                with suppress(OSError):
+                    self._socket.shutdown(socket.SHUT_RDWR)
+
+
+class _HTTPStream(io.RawIOBase):
+    """Bound all HTTP response bytes before the buffered parser sees them."""
+    def __init__(self, tls, limit, deadline):
+        super().__init__()
+        self._tls = tls
+        self._remaining = limit
+        self._deadline = deadline
+
+    def makefile(self, _mode):
+        return io.BufferedReader(self)
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        if not buffer:
+            return 0
+        self._tls.settimeout(self._deadline.remaining())
+        received = self._tls.recv_into(buffer, min(len(buffer), self._remaining + 1))
+        self._deadline.remaining()
+        if received > self._remaining:
+            raise ResearchError("research_http_response_too_large")
+        self._remaining -= received
+        return received
+
+
+class _HTTPS:
+    """Direct socket transport. Resolver results are checked before numeric connect."""
+    def get(self, url, limits, *, cancelled, before_send, on_response):
+        request = _request_bytes(url)
+        deadline = _Deadline(limits.seconds, cancelled)
+        deadline.remaining()
+        if not _WORKERS.acquire(blocking=False):
+            raise ResearchError("research_transport_busy")
+        result = Queue(maxsize=1)
+
+        def run():
+            try:
+                payload = self._exchange(request, limits, deadline, before_send, on_response)
+                result.put_nowait((payload, None))
+            except ResearchError as exc:
+                result.put_nowait((None, exc.code))
+            except TimeoutError:
+                result.put_nowait((None, "research_timeout"))
+            except (ValueError, http.client.HTTPException):
+                result.put_nowait((None, "research_invalid_http_response"))
+            except OSError:
+                result.put_nowait((None, "research_network_unavailable"))
+            except Exception:
+                result.put_nowait((None, "research_transport_failed"))
+            finally:
+                _WORKERS.release()
+
+        try:
+            _RATE.claim()
+            Thread(target=run, name="pyx-research-https", daemon=True).start()
+        except BaseException:
+            _WORKERS.release()
+            raise
+        try:
+            while True:
+                wait = min(deadline.remaining(), 0.025)
+                try:
+                    body, error = result.get(timeout=wait)
+                except Empty:
+                    continue
+                deadline.remaining()
+                if error:
+                    raise ResearchError(error)
+                return body
+        finally:
+            deadline.abort()
+
+    @staticmethod
+    def _exchange(request, limits, deadline, before_send, on_response):
+        deadline.remaining()
+        address = _numeric_address(socket.getaddrinfo)
+        deadline.remaining()
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP) as raw:
+            deadline.attach(raw)
+            raw.connect(address)
+            with deadline.secure(raw) as tls:
+                tls.do_handshake()
+                deadline.remaining()
+                before_send()
+                tls.settimeout(deadline.remaining())
+                tls.sendall(request)
+                stream = _HTTPStream(tls, limits.http_bytes, deadline)
+                with http.client.HTTPResponse(stream, method="GET") as response:
+                    response.begin()
+                    on_response()
+                    return _read_response(response, limits.response_bytes, deadline)
+
+
+def _read_response(response, limit, deadline):
+    status = response.status
+    if 300 <= status < 400:
+        raise ResearchError("research_redirect_forbidden")
+    if status == 429:
+        raise ResearchError("research_quota_or_rate_limit")
+    if status != 200:
+        raise ResearchError("research_http_rejected")
+
+    headers = response.headers
+    media = headers.get_all("Content-Type") or []
+    encoding = headers.get_all("Content-Encoding") or []
+    lengths = headers.get_all("Content-Length") or []
+    transfers = headers.get_all("Transfer-Encoding") or []
+    if (len(media) != 1 or headers.get_content_type() != "application/json"
+            or headers.get_content_charset() not in {None, "utf-8"}
+            or [item.lower() for item in encoding] not in ([], ["identity"])):
+        raise ResearchError("research_content_type_unsupported")
+    if (len(lengths) > 1 or (lengths and not re.fullmatch(r"[0-9]{1,16}", lengths[0]))
+            or [item.lower() for item in transfers] not in ([], ["chunked"])
+            or (lengths and transfers)):
+        raise ResearchError("research_invalid_http_response")
+    length = int(lengths[0]) if lengths else None
+    if length is not None and length > limit:
+        raise ResearchError("research_response_too_large")
+
+    body = bytearray()
+    while True:
+        deadline.remaining()
+        part = response.read1(min(8192, limit + 1 - len(body)))
+        if not part:
+            break
+        body.extend(part)
+        if len(body) > limit:
+            raise ResearchError("research_response_too_large")
+    if length is not None and len(body) != length:
+        raise ResearchError("research_invalid_http_response")
+    return bytes(body)
+
+
+class _InertText(HTMLParser):
+    """Extract text from API fields without interpreting URLs or loading resources."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.hidden = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style", "template", "noscript"}:
+            self.hidden.append(tag)
+        elif tag in {"p", "br", "li", "div", "section"} and not self.hidden:
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if self.hidden and self.hidden[-1] == tag:
+            self.hidden.pop()
+        elif tag in {"p", "li", "div", "section"} and not self.hidden:
+            self.parts.append(" ")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        self.handle_endtag(tag)
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(data)
+
+
+def _text(value):
+    if type(value) is not str:
+        raise ResearchError("research_malformed_results")
+    parser = _InertText()
+    parser.feed(value)
+    parser.close()
+    return " ".join("".join(char for char in "".join(parser.parts)
+                            if category(char) not in {"Cf", "Cs"} and
+                            (category(char) != "Cc" or char.isspace())).split())
+
+
+def _record(value, *, expected_pmid, excerpt_limit):
+    if type(value) is not dict:
+        raise ResearchError("research_malformed_results")
+    source, identity = value.get("source"), value.get("id")
+    if (type(source) is not str or not re.fullmatch(r"[A-Z]{2,5}", source)
+            or type(identity) is not str or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", identity)):
+        raise ResearchError("research_malformed_results")
+    pmid = identity if source == "MED" and re.fullmatch(_PMID, identity) else None
+    if expected_pmid is not None and (pmid != expected_pmid or value.get("pmid", pmid) != pmid):
+        raise ResearchError("research_record_identity_mismatch")
+    title = _text(value.get("title"))
+    if not title:
+        raise ResearchError("research_malformed_results")
+    omissions = []
+    if len(title) > 320:
+        omissions.append("title_truncated")
+    doi = value.get("doi")
+    if type(doi) is not str or not re.fullmatch(r"10\.[0-9]{4,9}/[-A-Za-z0-9._;()/+:]{1,200}", doi):
+        if doi:
+            omissions.append("doi_unverified")
+        doi = None
+
+    excerpt = ""
+    status = SourceStatus.DISCOVERED
+    if expected_pmid is None:
+        omissions.append("metadata_only")
+        if pmid is None:
+            omissions.append("retrieval_unsupported_for_record")
+    else:
+        abstract = value.get("abstractText")
+        excerpt = "" if abstract is None else _text(abstract)
+        status = SourceStatus.ABSTRACT if excerpt else SourceStatus.MISSING
+        omissions.append("abstract_only" if excerpt else "abstract_unavailable")
+        if len(excerpt) > excerpt_limit:
+            omissions.append("excerpt_truncated")
+    return ResearchSource(title[:320], f"{ARTICLE}{source}/{identity}", status, doi,
+                          pmid, excerpt[:excerpt_limit], tuple(omissions))
+
+
+class EuropePMC:
+    """Bounded Europe PMC REST route. A trusted host can supply an offline fixture."""
+    def __init__(self, *, fixture=None):
+        self._http = _HTTPS() if fixture is None else fixture
+        self._route = replace(_ROUTE, fixture=fixture is not None)
+
+    @property
+    def route(self):
+        return self._route
+
+    def target(self, operation, value):
+        if operation is ResearchOperation.SEARCH:
+            query, kind, size = value, "lite", self.route.limits.results
+        elif operation is ResearchOperation.RETRIEVE:
+            match = _MED_URL.fullmatch(value)
+            if not match:
+                raise ResearchError("research_unsupported_retrieval_url")
+            pmid = match[1]
+            value = f"{ARTICLE}MED/{pmid}"
+            query, kind, size = f"EXT_ID:{pmid} AND SRC:MED", "core", 1
+        else:
+            raise ResearchError("research_operation_unsupported")
+        params = urlencode(dict(query=query, format="json", resultType=kind, pageSize=size))
+        return ResearchTarget(value, f"{ENDPOINT}?{params}")
+
+    def execute(self, preview, *, cancelled, before_send, on_response):
+        target = self.target(preview.operation, preview.target.value)
+        if preview.route != self.route or target.outbound_url != preview.target.outbound_url:
+            raise ResearchError("research_target_changed")
+        raw = self._http.get(target.outbound_url, preview.route.limits, cancelled=cancelled,
+                             before_send=before_send, on_response=on_response)
+        if type(raw) is not bytes or len(raw) > preview.route.limits.response_bytes:
+            raise ResearchError("research_response_too_large")
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+            results = payload["resultList"]["result"]
+            search = preview.operation is ResearchOperation.SEARCH
+            if type(results) is not list or len(results) > (preview.route.limits.results if search else 1):
+                raise ValueError
+        except (ValueError, TypeError, KeyError, RecursionError):
+            raise ResearchError("research_malformed_results") from None
+        pmid = None if search else target.value.rsplit("/", 1)[-1]
+        return tuple(_record(item, expected_pmid=pmid, excerpt_limit=preview.route.limits.excerpt_characters)
+                     for item in results)

@@ -57,6 +57,7 @@ class TranscriptTurn:
     identity: str
     role: str
     markdown: str
+    research_attribution: str = ""
 
 
 def text_page(text, start=0):
@@ -165,6 +166,7 @@ def create_transcript(parent=None):
         QLabel,
         QMenu,
         QMessageBox,
+        QPlainTextEdit,
         QPushButton,
         QScrollBar,
         QVBoxLayout,
@@ -249,6 +251,21 @@ def create_transcript(parent=None):
             self.more.setAutoDefault(False)
             self.more.clicked.connect(self.toggle_expanded)
             box.addWidget(self.more)
+            self.research_attribution = None
+
+        def show_research_attribution(self, text):
+            if text and self.research_attribution is None:
+                card = QPlainTextEdit()
+                card.setReadOnly(True)
+                card.setFixedHeight(115)
+                card.setAccessibleName("Research attribution for this answer")
+                self.layout().addWidget(card)
+                self.research_attribution = card
+            card = self.research_attribution
+            if card is not None:
+                if card.toPlainText() != text:
+                    card.setPlainText(text)
+                card.setVisible(bool(text))
 
         def copy_menu(self):
             # Freeze originals before the menu's nested event loop: resize,
@@ -312,6 +329,7 @@ def create_transcript(parent=None):
                     local.value() / max(1, local.maximum()), self.browser.horizontalScrollBar().value(),
                 )
             clear_answer_browser(self.browser)
+            self.show_research_attribution("")
             self.index, self.stamp = -1, None
             self.request_key = None
             self._details = (), None
@@ -413,6 +431,7 @@ def create_transcript(parent=None):
                 self.role.setText("You" if turn.role == "user" else "Assistant")
                 self.role.setStyleSheet(f"font-weight: 600; color: {key[2][0]};")
                 self.browser.setAccessibleName(f"{self.role.text()} message {index + 1}")
+                self.show_research_attribution(turn.research_attribution)
                 self._reading_range = start, end
                 self._image_edges = end, start
                 self._details = (), None
@@ -489,6 +508,8 @@ def create_transcript(parent=None):
                 self._content_height = height + 64 + (32 if not self.more.isHidden() else 0) + (
                     self.render_notice.heightForWidth(max(1, available)) + 8 if paused or wide else 0) + (
                     self.position.sizeHint().height() if expanded else 0)
+                if turn.research_attribution:
+                    self._content_height += self.research_attribution.height() + self.layout().spacing()
                 self._measurement = measurement
             return max(self.view.minimum_row(), self._content_height)
 
@@ -560,16 +581,17 @@ def create_transcript(parent=None):
             self._active_style = style
             return style
 
-        def append_turn(self, identity, role, markdown):
+        def append_turn(self, identity, role, markdown, *, research_attribution=""):
+            turn = TranscriptTurn(identity, role, markdown, research_attribution)
             if identity in self.identities:
                 existing = self.model.turns[self.identities[identity]]
-                if existing.role != role or existing.markdown != markdown:
+                if existing != turn:
                     raise ValueError("transcript_identity_conflict")
                 return
             self._paused_style = None  # New content is a legitimate render trigger.
             at = len(self.model.turns)
             self.model.beginInsertRows(QModelIndex(), at, at)
-            self.model.turns.append(TranscriptTurn(identity, role, markdown))
+            self.model.turns.append(turn)
             self.identities[identity] = at
             self.model.endInsertRows()
             self.heights.append(180)

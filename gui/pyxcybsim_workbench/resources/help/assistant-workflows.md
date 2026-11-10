@@ -93,6 +93,65 @@ Selected locally, read locally, in current Preview and transmitted are different
 
 Next: return to Conversation, write your question, prepare/review and authorize. If a file changed, read it again before preparing.
 
+## Research
+
+Open **Research…** in Conversation. The page starts off for each active
+conversation. Enable it deliberately to use **Europe PMC**, a biomedical
+and life-science literature index. Research uses the existing USER, PROJECT
+and selected profile remote-access settings. The generation profile still
+determines who answers your question.
+
+1. Enter search terms and choose **Review search**. Read the exact query and
+   recipient before choosing **Authorize search** or **Decline**. For a
+   deliberately pasted project excerpt or project-derived query, choose
+   **Includes project-derived or confidential text** and explicitly approve
+   the displayed disclosure. Conversation, Sources, attachments and notebook
+   state contribute no automatic search terms.
+2. Select a discovered title and choose **Review selected abstract**. You
+   can also paste a canonical Europe PMC article URL of the form
+   `https://europepmc.org/article/MED/<PMID>`. Approve the retrieval after
+   checking its Preview. Search shows bibliographic metadata. Retrieval
+   may return a bounded abstract or report that the record has no abstract.
+3. Review the text and check up to four retrieved excerpts. Return to
+   **Question**, write what you want to know, and prepare or Send. The
+   ordinary Preview shows the selected excerpts. Remote generation asks
+   for separate consent for its own destination. Research permission
+   applies only to research.
+4. Read the interpretation alongside its attributed research sources.
+   The source links identify the cited abstracts. **Open record in
+   default browser…** hands the selected public link to your browser by explicit
+   action. Audit shows the recipient, observed time, identifiers and
+   recorded attempt. A bibliographic DOI is supplied by the index.
+
+For repeated searches, declare that the exact input is public, review it
+and choose **Allow 5 public requests for 10 min**. The permission applies
+to the reviewed operation and destination in the current conversation.
+Each use still displays its exact Preview and requires a deliberate
+dispatch. A changed query requires a fresh public-data declaration.
+**Revoke research permission**, turning research off or leaving the
+active conversation clears permission. **Cancel research** discards late
+results. The recipient may still process a request that already left the
+application.
+
+The research page works with Europe PMC metadata and PubMed abstracts.
+General web search, arbitrary URLs, full text and PDF are unavailable.
+Provider-native search tools are disabled. The app reads bounded inert
+text and fetches no page assets. Treat abstracts and generated
+interpretations as external evidence with their own limitations. They
+carry no scientific validation or authority over PyxCybSim sources and
+simulation results.
+
+Research receipts and selected excerpts stay in RAM. Generation with
+research excerpts skips the local prompt cache. If Conversation History
+is enabled, its existing policy applies to the question and model's
+answer, including any material quoted by the answer. Research grants
+and excerpts are never restored from saved History.
+
+Native IPython exposes the same workflow through `NativeAssistant.research`
+and `prepare_research_answer`. Configure the backend explicitly when
+constructing the Assistant. The repository's native Assistant smoke
+notebook contains a manually runnable offline fixture.
+
 ## History
 Purpose: manage saved conversations and explicitly choose original messages or spans for a new question.
 

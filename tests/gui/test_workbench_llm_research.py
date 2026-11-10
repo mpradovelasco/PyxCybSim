@@ -1,0 +1,223 @@
+"""Offscreen Workbench research controls and independent Send consent."""
+import json
+import threading
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from test_workbench_llm_execution import preview, qt, setup, until, widget  # noqa: F401
+
+from core.llm.providers.base import LLMResponse
+from core.llm.research import GRANT_SECONDS, ResearchStatus
+from core.llm.research_europe_pmc import ARTICLE, EuropePMC
+
+pytestmark = pytest.mark.sandbox
+
+
+class FakeLiterature:
+    def __init__(self, pause=None):
+        self.pause = pause
+        self.calls = []
+        self.empty = False
+
+    def get(self, url, limits, *, cancelled, before_send, on_response):
+        before_send()
+        query = parse_qs(urlsplit(url).query)
+        self.calls.append(query)
+        if self.pause:
+            self.pause()
+        on_response()
+        records = [dict(source="MED", id="123456", title="<b>Fixture &amp; inference</b>"),
+                   dict(source="MED", id="654321", title="Second record")]
+        if query["resultType"] == ["core"]:
+            records = [dict(records[0], abstractText="<p>Limited evidence.</p>"
+                '<script>secret tag</script><img src="https://fixture.invalid/pixel">')]
+        if self.empty:
+            records = []
+        return json.dumps({"resultList": {"result": records}}).encode()
+
+
+def open_research(ui, qapp):
+    ui.research_button.click()
+    qapp.processEvents()
+    assert ui.tabs.currentWidget() is ui.research_page
+    return ui.research_page
+
+
+def run_research(page, ui, qapp):
+    page.send.click()
+    until(qapp, lambda: not ui.property("execution_active"))
+
+
+def test_search_retrieve_and_answer_use_distinct_permissions(qt, tmp_path, monkeypatch):  # noqa: F811
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QDesktopServices
+
+    generated = []
+    opened = []
+
+    class Interpretation:
+        def __init__(self, route):
+            self.route_identity = route
+
+        def generate(self, **kwargs):
+            generated.append(kwargs)
+            item, = json.loads(kwargs["user"])["context"]
+            return LLMResponse("A limited inference [" + item["handle"] + "]\n\n```broken fence",
+                               kwargs["model"], {})
+
+    monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    adapter, _ = setup(tmp_path, remote=True, factory=Interpretation)
+    fixture = FakeLiterature()
+    adapter.service._research_backend = EuropePMC(fixture=fixture)
+    panel = widget(adapter)
+    panel.resize(560, 740)
+    panel.show()
+    ui = panel.execution
+    try:
+        page = open_research(ui, qt)
+        assert not page.enabled.isChecked() and not page.search.isEnabled()
+        page.enabled.click()
+        page.query.setText("beta blockers & selectivity")
+        page.search.click()
+        assert "Exact GET https://www.ebi.ac.uk" in page.preview.toPlainText()
+        assert "beta blockers & selectivity" in page.preview.toPlainText()
+        assert not fixture.calls and not opened and not generated
+        page.decline.click()
+        assert not page.send.isVisible() and not fixture.calls
+        page.search.click()
+        run_research(page, ui, qt)
+        assert fixture.calls[0]["query"] == ["beta blockers & selectivity"]
+        assert page.results.count() == 2 and page.abstracts.count() == 0
+        assert "discovered metadata" in page.excerpt.toPlainText().lower()
+        page.retrieve.click()
+        assert "/MED/123456" in page.preview.toPlainText() and len(fixture.calls) == 1
+        page.results.setCurrentRow(1)
+        assert page._preview is None and not page.send.isVisible() and len(fixture.calls) == 1
+        page.results.setCurrentRow(0)
+        page.retrieve.click()
+        run_research(page, ui, qt)
+        assert page.abstracts.count() == 1 and len(fixture.calls) == 2
+        assert "Limited evidence." in page.excerpt.toPlainText()
+        assert "secret tag" not in page.excerpt.toPlainText()
+        assert "pixel" not in page.excerpt.toPlainText()
+        assert not opened
+        page.open_source.click()
+        assert opened == [ARTICLE + "MED/123456"]
+        page.abstracts.item(0).setCheckState(Qt.CheckState.Checked)
+        page.answer.click()
+        ui.question.setPlainText("What does the evidence establish?")
+        prepared = preview(qt, ui)
+        assert prepared.shared.research and "Limited evidence." in ui.preview.toPlainText()
+        assert len(fixture.calls) == 2 and not generated
+        ui.confirm_and_send()
+        assert "1 selected research abstracts" in ui.consent_summary.text()
+        assert not generated
+        ui.consent_accept.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert len(generated) == 1 and len(fixture.calls) == 2
+        assert "A limited inference" in ui.result.toPlainText()
+        assert "europepmc.org/article/MED/123456" in ui.result.toPlainText()
+        turn = ui.session.model.turns[-1]
+        assert turn.markdown == ui.conversation.turns[-1].text
+        assert "[research:PMID-123456]" in turn.markdown
+        assert "Attributed research sources" in turn.research_attribution
+        assert "Fixture & inference" in turn.research_attribution
+        assert "[research:PMID-123456]" in turn.research_attribution
+        assert not page.selection()
+        answered = ui.conversation.conversation_id
+        assert ui.clear_session(confirmed=True)
+        assert not page.enabled.isChecked() and page.results.count() == page.abstracts.count() == 0
+        ui.switch_session(ui.session_selector.findData(answered))
+        assert ui.session.model.turns[-1].research_attribution == turn.research_attribution
+        assert not page.enabled.isChecked() and not page.selection()
+    finally:
+        panel.close()
+
+
+def test_revoke_held_search_and_reset_grant_in_workbench(qt, tmp_path):  # noqa: F811
+    adapter, _ = setup(tmp_path, remote=True)
+    dispatched, release = threading.Event(), threading.Event()
+
+    def pause():
+        dispatched.set()
+        assert release.wait(4)
+
+    fixture = FakeLiterature(pause)
+    adapter.service._research_backend = EuropePMC(fixture=fixture)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        page = open_research(ui, qt)
+        page.enabled.click()
+        page.query.setText("public ligand fixture")
+        page.disclosure.setCurrentIndex(1)
+        page.search.click()
+        page.grant.click()
+        assert "5 left" in page.permission.text()
+        assert "Use permission" in page.send.text()
+        page.send.click()
+        assert dispatched.wait(3)
+        page.revoke.click()
+        assert "Session permission off" in page.permission.text()
+        release.set()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert page.results.count() == 0 and len(fixture.calls) == 1
+        result, = page.session().receipts
+        assert result.status is ResearchStatus.CANCELLED and result.attempted_at
+        page.audit.click()
+        assert ui.tabs.currentIndex() == 2
+        assert ui.audit_details.currentWidget() is ui.audit_session
+    finally:
+        release.set()
+        panel.close()
+
+
+def test_expired_rendered_permission_cannot_become_one_operation_approval(qt, tmp_path):  # noqa: F811
+    adapter, _ = setup(tmp_path, remote=True)
+    fixture = FakeLiterature()
+    adapter.service._research_backend = EuropePMC(fixture=fixture)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        page = open_research(ui, qt)
+        ticks = [0.0]
+        page.session()._clock = lambda: ticks[0]
+        page.enabled.click()
+        page.query.setText("public fixture")
+        page.disclosure.setCurrentIndex(1)
+        page.search.click()
+        page.grant.click()
+        assert "Use permission" in page.send.text()
+        # Advance without processing the timer or re-rendering the button.
+        ticks[0] += GRANT_SECONDS
+        page.send.click()
+        assert not fixture.calls and not ui.property("execution_active")
+        assert page._preview is None and "expired" in page.status.text().lower()
+    finally:
+        panel.close()
+
+
+def test_empty_search_clears_the_preceding_results(qt, tmp_path):  # noqa: F811
+    adapter, _ = setup(tmp_path, remote=True)
+    fixture = FakeLiterature()
+    adapter.service._research_backend = EuropePMC(fixture=fixture)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        page = open_research(ui, qt)
+        page.enabled.click()
+        page.query.setText("first")
+        page.search.click()
+        run_research(page, ui, qt)
+        assert page.results.count() == 2
+        fixture.empty = True
+        page.query.setText("empty")
+        page.search.click()
+        run_research(page, ui, qt)
+        assert "No matching records" in page.status.text()
+        assert not page.results.count()
+    finally:
+        panel.close()

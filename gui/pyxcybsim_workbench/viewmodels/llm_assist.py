@@ -18,6 +18,7 @@ from core.llm.continuity import Summary
 from core.llm.contracts import ArtifactOwnership, BudgetPolicy, Intent, Mode, OutputMode
 from core.llm.document_context import DocumentSelectionPlan
 from core.llm.rag import EmbeddingRecipe, SourceSelection
+from core.llm.research import ResearchSelection
 from core.llm.source_context import SourceContextSelection, SourceFact
 from core.llm.source_relationships import RelationshipAnalysis
 from core.llm.state import Conversation, StateError
@@ -315,6 +316,7 @@ class LlmQuestionInput:
     compactions: tuple[Compaction, ...] = ()
     continuity: Summary | None = None
     output_mode: OutputMode | None = None
+    research: ResearchSelection | None = None
 
 
 class LlmProviderPlanStatus(StrEnum):

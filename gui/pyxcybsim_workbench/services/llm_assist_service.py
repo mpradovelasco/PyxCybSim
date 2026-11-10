@@ -51,6 +51,7 @@ from core.llm.rag import (
     collect,
     retrieve,
 )
+from core.llm.research_europe_pmc import EuropePMC
 from core.llm.source_context import selected_source_context
 from core.llm.source_relationships import ReferenceBinding, RelationshipScope, analyze_relationships
 from core.llm.state import StateLocations, StateStore, eligible_completed_pairs
@@ -438,7 +439,8 @@ def effective_context_view(request, prepared=None, *, state="Not prepared", diag
 
 def create_assistance_service(project_root=None):
     """Explicit scope only; reads never create user/project state."""
-    return AssistanceService(state=StateStore(StateLocations.resolve(project_root=project_root)))
+    return AssistanceService(state=StateStore(StateLocations.resolve(project_root=project_root)),
+                             research_backend=EuropePMC())
 
 
 class WorkbenchAssistance:
@@ -452,6 +454,16 @@ class WorkbenchAssistance:
     def __init__(self, service: AssistanceService):
         self.service = service
         self.memory_owner = None
+        self._research = None
+
+    def new_research_session(self, *, conversation_id: str):
+        """Bind research to this adapter and its current Conversation."""
+        if not conversation_id:
+            raise AssistanceError("research_evidence_scope_changed")
+        if self._research is not None:
+            self._research.close()
+        self._research = self.service.research_session(conversation_id=conversation_id)
+        return self._research
 
     effective_context_view = staticmethod(effective_context_view)
 
@@ -861,7 +873,13 @@ class WorkbenchAssistance:
             if owner is not None:
                 current = owner.resolve(current.project, current.conversation_id)
             derived.append(continuity.supplied(inputs.continuity, current))
-        return (*result, *sources, *derived)
+        research = ()
+        if inputs.research is not None:
+            if inputs.conversation is None:
+                raise AssistanceError("research_evidence_scope_changed")
+            research = self.service.research_context(inputs.research, research_session=self._research,
+                                                     conversation=inputs.conversation)
+        return (*result, *sources, *derived, *research)
 
     def resolve_history_reference(self, ref):
         if ref.persisted:
@@ -986,6 +1004,8 @@ class WorkbenchAssistance:
         return target, tuple(context)
 
     def _request(self, inputs, request_id, *, cancellation=None):
+        if inputs.research is not None and (inputs.intent is not c.Intent.QUESTION or inputs.rag_requested):
+            raise AssistanceError("research_excerpts_require_question_without_rag")
         target, context = self._source(inputs)
         context += self.explicit_context(inputs, cancellation=cancellation)
         other_context = tuple(x for x in context if x.handle != "selected_artifact"
@@ -1026,6 +1046,8 @@ class WorkbenchAssistance:
             def prepare_question(candidate, selected, dialogue):
                 return self.service.prepare(candidate, family=inputs.family, context=selected,
                     evidence=evidence, model_budget=budget, conversation=dialogue,
+                    **({} if inputs.research is None else {
+                        "research": inputs.research, "research_session": self._research}),
                     **({} if inputs.memory is None else {"memory": inputs.memory}),
                     **({} if not inputs.source_selections else {"sources": inputs.source_selections}))
             try:
@@ -1212,8 +1234,10 @@ class WorkbenchAssistance:
                 authorization, cancellation=cancellation,
                 consistency_check=(None if not (prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
                                                or prepared.inputs.memory is not None or prepared.inputs.source_selections
-                                               or prepared.inputs.compactions or prepared.inputs.continuity) else
+                                               or prepared.inputs.compactions or prepared.inputs.continuity
+                                               or prepared.inputs.research is not None) else
                                    lambda: self.ensure_source_current(prepared, cancellation=cancellation)),
+                **({} if prepared.inputs.research is None else {"research_session": self._research}),
                 **({"on_dispatch": on_dispatch} if prepared.workflow is None and on_dispatch is not None else {}))
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
                 # Preserve L1's sanitized terminal failure instead of masking it
@@ -1271,6 +1295,9 @@ class WorkbenchAssistance:
             "Preview identity: " + p.preview_hash]
         if request.target and request.target.source_handle:
             lines.append("Authoritative source: " + request.target.source_handle)
+        if prepared.inputs.research is not None:
+            lines.append(f"Internet research: {len(prepared.inputs.research.sources)} selected abstract excerpts. "
+                         "The exact excerpts are in this Send Preview. Research approval is separate.")
         lines.append(self.budget_summary(prepared))
         presentation = effective_context_view(prepared.inputs.memory, prepared)
         lines.extend((presentation.summary, *presentation.details))

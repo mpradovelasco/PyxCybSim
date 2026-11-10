@@ -2672,7 +2672,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.status.setText("Inputs changed. Prepare and review again.")
                 self.update_output_summary()
                 self.normal_send_button.setEnabled(True)
-                self.normal_send_button.setText("Send")
+                self.update_question_send_label()
                 if hasattr(self, "page_title"):
                     self.update_secondary_actions()
             self.update_memory_presentation()
@@ -3160,6 +3160,13 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.research_button.setText(f"Research ({count})" if count else "Research…")
             selected = f"{count} research excerpts selected for the next Question" if count else "No evidence selected"
             self.research_button.setAccessibleName("Open Internet research. " + selected + ".")
+            if self.normal_send_button.text() in ("Send", "Send answer"):
+                self.update_question_send_label()
+
+        def update_question_send_label(self):
+            selected = hasattr(self, "research_page") and self.research_page.has_selection()
+            self.normal_send_button.setText("Send answer" if selected else "Send")
+            self.question.setPlaceholderText("Ask about the attached evidence…" if selected else "Ask a question…")
 
         def source_inputs(self):
             from core.llm.assistance import AssistanceError
@@ -3378,6 +3385,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 return
             try:
                 inputs, adapter = self.inputs(), self.backend()
+                if inputs.research is not None:
+                    self.notice.hide()
                 previous, outcome = self.previous, self.stage_outcome
                 continuity_update = inputs.continuity if self._continuity_resume else None
                 self._continuity_resume = False
@@ -3680,7 +3689,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                                         + ". A new preparation is required for another request.")
                     if status is not c.CompletionStatus.COMPLETED:
                         diagnostics = getattr(value, "diagnostics", ())
-                        self.show_error(diagnostics[0] if diagnostics else "execution_failed")
+                        code = diagnostics[0] if diagnostics else "execution_failed"
+                        self.show_error(code)
                         assistance = value.assistance if isinstance(value, WorkflowOutcome) else value
                         incomplete = getattr(assistance, "incomplete", None)
                         if incomplete is not None:
@@ -3692,12 +3702,21 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                                 f"(reasoning subset: {usage.reasoning_tokens if usage.reasoning_tokens is not None else 'unknown'}). "
                                 "No answer was accepted. Change the question or explicitly select a different response maximum before trying again.")
                         self.restore_draft_button.setVisible(bool(self._recoverable_draft))
+                        if code == "connection_unavailable" and self.prepared.inputs.research is not None:
+                            if not self.question.toPlainText() and self._recoverable_draft:
+                                self.question.setPlainText(self._recoverable_draft)
+                                self.restore_draft_button.hide()
+                            route = self.prepared.preview.routes[0]
+                            server = "Ollama" if route.runtime.runtime.casefold() == "ollama" else "The model server"
+                            self.notice.setText(f"{server} could not be reached. Your evidence is still attached. "
+                                                "Choose Send answer when the server is available.")
+                            self.status.setText("Answer failed · Evidence attached")
                     else:
                         self._recoverable_draft = ""
                         self.restore_draft_button.hide()
                     self._active_inputs = None
                     self._active_user_id = None
-                    self.normal_send_button.setText("Send")
+                    self.update_question_send_label()
                 if diagnostic:
                     self._saving_result = diagnostic
                     self.status.setText(self.status.text() + " " + diagnostic.split(" [", 1)[0])
@@ -3739,15 +3758,16 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def chat_send(self):
             if self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None:
                 return
+            draft = self.question.toPlainText()
+            if self.research_page.has_selection() and not draft.strip():
+                self.status.setText("Write a question about the attached evidence, then choose Send answer.")
+                self.question.setFocus()
+                return
             if (self.prepared is None and self.intent.currentData() == c.Intent.QUESTION
-                    and self.research_page.handle_chat_request(self.question.toPlainText())):
+                    and not self.research_page.is_research_answer_draft(draft)
+                    and self.research_page.handle_chat_request(draft)):
                 return
             self.send_draft()
-
-        def send_research_answer(self):
-            """The evidence action uses the same prepare/authorize/execute path."""
-            if self.research_page.has_selection():
-                self.send_draft()
 
         def send_draft(self):
             if self.prepared is not None:

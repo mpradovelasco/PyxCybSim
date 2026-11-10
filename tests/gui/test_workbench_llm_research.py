@@ -180,6 +180,9 @@ def test_search_retrieve_and_answer_use_distinct_permissions(qt, tmp_path, monke
         page.abstracts.item(0).setCheckState(Qt.CheckState.Checked)
         ui.question.setPlainText("What does the evidence establish?")
         page.answer.click()
+        assert ui.question.toPlainText() == "What does the evidence establish?"
+        assert not ui.property("execution_active") and not ui.consent.isVisible() and not generated
+        ui.normal_send_button.click()
         until(qt, lambda: ui.consent.isVisible())
         prepared = ui.prepared
         selected, = prepared.shared.research.sources
@@ -334,6 +337,8 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
 
         def generate(self, **kwargs):
             generated.append((self.route_identity, kwargs))
+            if len(generated) == 1:
+                raise ConnectionError("fixture Ollama server unavailable")
             item, = json.loads(kwargs["user"])["context"]
             return LLMResponse(f"Fixture interpretation [{item['handle']}]", kwargs["model"], {})
 
@@ -356,6 +361,9 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         ui.profile.setCurrentText("smoke-ollama")
         ui.navigate(0)
         assert "research off" in page.chat_permission.text() and not page.session().enabled
+        assert not page.chat_grant.isVisible()
+        ticks = [0.0]
+        page.session()._clock = lambda: ticks[0]
         ui.question.setPlainText("Busca y explica el resumen del artículo PMID 11237011.")
         ui.normal_send_button.click()
         assert "permission disabled" in page.chat_status.text() and page.chat_grant.isVisible()
@@ -366,6 +374,7 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         assert len(fixture.calls) == 1 and fixture.calls[0]["resultType"] == ["core"]
         assert "Limited evidence." in page.chat_excerpt.toPlainText()
         assert TARGET_ARTICLE in page.chat_excerpt.toPlainText()
+        assert not ui.question.toPlainText()
         assert not generated and not fixture.xml_calls and not page.send.isVisible()
         assert "4 left" in page.chat_permission.text()
 
@@ -380,7 +389,8 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         assert len(fixture.calls) == 2
         assert fixture.calls[-1]["query"] == ["PBPK model calibration."]
         assert page.chat_records.currentData() is None and page.chat_records.count() == 3
-        ui.question.setPlainText("Busca y explica el resumen de este artículo.")
+        question = "Busca y explica el resumen de este artículo."
+        ui.question.setPlainText(question)
         ui.normal_send_button.click()
         assert "Choose a publication" in page.chat_status.text()
         assert len(fixture.calls) == 2 and not generated
@@ -390,14 +400,28 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         assert len(fixture.calls) == 3 and fixture.calls[-1]["query"] == ["EXT_ID:654321 AND SRC:MED"]
         assert "PMID 654321" in page.chat_excerpt.toPlainText()
         page.chat_answer.click()
+        assert ui.question.toPlainText() == question and ui.normal_send_button.text() == "Send answer"
+        assert not generated and not ui.property("execution_active") and page.has_selection()
+        ui.normal_send_button.click()
         until(qt, lambda: len(generated) == 1 and not ui.property("execution_active"))
-        route, payload = generated[0]
+        assert "Ollama could not be reached" in ui.notice.text()
+        assert ui.question.toPlainText() == question and page.has_selection()
+        assert not ui.restore_draft_button.isVisible()
+        ticks[0] += GRANT_SECONDS
+        page.refresh()
+        assert "research off" in page.chat_permission.text() and not page.chat_grant.isVisible()
+        assert ui.normal_send_button.text() == "Send answer"
+        ui.normal_send_button.click()
+        until(qt, lambda: len(generated) == 2 and not ui.property("execution_active"))
+        assert len(fixture.calls) == 3
+        route, payload = generated[-1]
         assert route == generation and route.runtime.locality is c.Locality.LOCAL
         evidence, = json.loads(payload["user"])["context"]
         assert json.loads(evidence["text"])["pmid"] == "654321"
         assert not ui.consent.isVisible() and not fixture.xml_calls
         assert "[research:PMID-654321]" in ui.session.model.turns[-1].research_attribution
         assert not page.has_selection()
+        assert not ui.notice.isVisible()
         page = open_research(ui, qt)
         assert not page.details.isChecked() and not page.preview.isVisible()
         page.details.setChecked(True)
@@ -418,9 +442,9 @@ def test_conversation_full_text_is_deliberate_and_separate(qt, tmp_path, open_ac
     panel.show()
     ui, page = panel.execution, panel.execution.research_page
     try:
-        page.chat_grant.click()
         ui.question.setPlainText("Consulta el artículo completo PMID 11237011.")
         ui.normal_send_button.click()
+        page.chat_grant.click()
         until(qt, lambda: not ui.property("execution_active"))
         assert len(fixture.calls) == 1 and fixture.calls[0]["resultType"] == ["core"]
         assert len(fixture.xml_calls) == int(open_access) and not generated
@@ -431,6 +455,12 @@ def test_conversation_full_text_is_deliberate_and_separate(qt, tmp_path, open_ac
             page.chat_sections.setCurrentIndex(2)
             assert "Independent fixture section." in page.chat_excerpt.toPlainText()
             page.chat_answer.click()
+            assert not ui.property("execution_active") and not ui.consent.isVisible() and not generated
+            assert not ui.question.toPlainText()
+            ui.normal_send_button.click()
+            assert "Write a question" in ui.status.text() and not ui.property("execution_active")
+            ui.question.setPlainText("What evidence does the selected section contain?")
+            ui.normal_send_button.click()
             until(qt, lambda: ui.consent.isVisible())
             assert not generated
             assert "[research:PMID-11237011-S2]" in ui.consent_summary.text()
@@ -439,6 +469,7 @@ def test_conversation_full_text_is_deliberate_and_separate(qt, tmp_path, open_ac
         else:
             assert "Full text is unavailable" in page.chat_status.text()
             assert page.chat_abstract.isVisible() and page.chat_publisher.isVisible()
+            assert not page.chat_full.isVisible()
             assert not page.abstracts.count()
     finally:
         panel.close()
@@ -455,7 +486,7 @@ def test_pending_public_request_cannot_send_after_draft_edit(qt, tmp_path):  # n
         ui.question.setPlainText("Search publications about first public query.")
         ui.normal_send_button.click()
         ui.question.setPlainText("Search publications about CYP3A4 using the attached patient records.")
-        page.chat_grant.click()
+        assert not page.chat_grant.isVisible()
         assert not fixture.calls and not generated
         ui.normal_send_button.click()
         assert "requires specific approval" in page.chat_status.text()
@@ -485,10 +516,11 @@ def test_full_text_second_stage_requires_remaining_permission(qt, tmp_path):  # 
     panel.show()
     ui, page = panel.execution, panel.execution.research_page
     try:
-        page.chat_grant.click()
         for number in range(4):
             ui.question.setPlainText(f"Search publications about fixture {number}.")
             ui.normal_send_button.click()
+            if number == 0:
+                page.chat_grant.click()
             until(qt, lambda: not ui.property("execution_active"))
         assert "1 left" in page.chat_permission.text()
         ui.question.setPlainText("Get full text of PMID 11237011.")
@@ -513,9 +545,9 @@ def test_effective_request_returns_to_view_when_conversation_reader_is_scrolled(
     panel.show()
     ui, page = panel.execution, panel.execution.research_page
     try:
-        page.chat_grant.click()
         ui.question.setPlainText("Search publications about " + "public topic " * 56)
         ui.normal_send_button.click()
+        page.chat_grant.click()
         until(qt, lambda: not ui.property("execution_active"))
         page.chat_records.setCurrentIndex(1)
         qt.processEvents()
@@ -539,9 +571,9 @@ def test_typed_followup_uses_displayed_capture_for_full_text_eligibility(qt, tmp
     panel.show()
     ui, page = panel.execution, panel.execution.research_page
     try:
-        page.chat_grant.click()
         ui.question.setPlainText("Busca el artículo PMID 11237011.")
         ui.normal_send_button.click()
+        page.chat_grant.click()
         until(qt, lambda: not ui.property("execution_active"))
         page.chat_records.setCurrentIndex(1)
         assert page.chat_records.currentData().publication.full_text_eligible
@@ -551,6 +583,7 @@ def test_typed_followup_uses_displayed_capture_for_full_text_eligibility(qt, tmp
         until(qt, lambda: not ui.property("execution_active"))
         assert "Limited evidence." in page.chat_excerpt.toPlainText()
         assert page.chat_records.currentIndex() == 1
+        assert not page.chat_full.isVisible() and page.chat_availability.isVisible()
         ui.question.setPlainText("Get full text.")
         ui.normal_send_button.click()
         assert "Full text is unavailable" in page.chat_status.text()

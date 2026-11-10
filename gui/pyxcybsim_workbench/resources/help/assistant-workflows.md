@@ -95,10 +95,12 @@ Next: return to Conversation, write your question, prepare/review and authorize.
 
 ## Research
 
-Research starts off in each conversation. Use **Allow Europe PMC** to permit
-up to five public research requests for ten minutes in the active
-conversation. USER and PROJECT outbound policies apply. A local Ollama
-profile can use permitted Europe PMC research with model remote egress off.
+Research starts off in each conversation. When you request a public search
+or retrieval, **Allow Europe PMC and search** or **Allow Europe PMC and
+retrieve** sends that request and permits up to five public research
+requests for ten minutes in the active conversation. USER and PROJECT
+outbound policies apply. A local Ollama profile can use permitted Europe PMC
+research with model remote egress off.
 
 1. Ask in **Conversation**, for example “Search publications about PBPK model
    calibration” or “Summarize the abstract of PMID 11237011.” Only the public
@@ -110,14 +112,19 @@ profile can use permitted Europe PMC research with model remote egress off.
    open-access XML. The reader shows bounded body sections and their license.
    If full text is unavailable, choose **Get abstract** or an available
    publisher link. Opening a link uses your browser.
-3. Read the capture and citation in Conversation. Choose **Use in answer** to
-   prepare the Question with selected evidence. A local model can answer from
-   that action. For a remote model, inspect the exact prepared content and
-   authorize its Send separately. The answer identifies recognized citations
-   alongside the model's interpretation.
+3. Read the capture and citation in Conversation. Choose **Add abstract to
+   question** or **Add section to question**, edit the draft, then choose
+   **Send answer**. For a remote model, inspect the exact prepared content
+   and authorize its Send separately. The answer identifies recognized
+   citations alongside the model's interpretation. If the model server
+   cannot be reached, the failed question returns to the editor if it is
+   empty. Choose **Send answer** again when the server is reachable.
+   Europe PMC permission applies to new retrievals. Attached evidence
+   stays available after the grant ends.
 4. Open **Research…** for detailed selection. Check abstracts or body sections
    to stage multiple excerpts. The selection summary estimates context usage
-   and shows when the prepared Question admits the evidence. The normal
+   and shows when the prepared Question admits the evidence. Choose
+   **Add selected evidence to question** to return to Conversation. The normal
    Question budget also accounts for other selected context and model limits.
    **Details / Audit** shows exact queries, requests, identifiers and receipts.
 

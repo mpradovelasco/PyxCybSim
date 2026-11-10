@@ -171,8 +171,8 @@ def test_f1_tracks_visible_page_with_different_focused_controls(case, qt, focus_
 def test_context_overview_unknown_capacity_then_exact_preparation(case, qt):
     from test_workbench_llm_attachment_recovery import send_to_consent
     _, ui, _, calls = case
-    assert "No Preview prepared" in ui.context_summary_button.label.text()
-    assert "capacity is unverified" in ui.request_context_summary.text()
+    assert "No Preview prepared" in ui.context_summary_button.toolTip()
+    assert "no budget assessment" in ui.request_context_summary.text()
     assert "RAM-only" in ui.request_context_summary.text()
     ui.question.setPlainText("Question with optional context")
     ui.context.setPlainText("An explicit local note")
@@ -222,11 +222,11 @@ def test_context_state_never_says_not_sent_during_authorized_dispatch(qt, tmp_pa
         ui.question.setPlainText("Explicitly dispatched question")
         ui.chat_send()
         until(qt, entered.is_set)
-        assert "Authorized operation active" in ui.context_summary_button.label.text()
+        assert "Authorized operation active" in ui.context_summary_button.toolTip()
         assert "Preview ready; not sent" not in ui.request_context_summary.text()
         release.set()
         until(qt, lambda: ui._job is None)
-        assert "No Preview prepared" in ui.context_summary_button.label.text()
+        assert "No Preview prepared" in ui.context_summary_button.toolTip()
     finally:
         release.set()
         panel.close()

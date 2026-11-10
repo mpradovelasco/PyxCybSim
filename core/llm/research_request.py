@@ -176,7 +176,8 @@ def prepare_public_request(session, request: ResearchRequest, *, source: Researc
     if source is not None and (value is None or value == source.canonical_url):
         value = source
     if value is None:
-        raise ResearchError("research_choose_one_publication")
+        raise ResearchError("research_choose_one_document" if request.operation is ResearchOperation.DOCUMENT
+                            else "research_choose_one_publication")
     operation = request.operation
     if operation is ResearchOperation.SEARCH:
         if not isinstance(value, str) or not value:

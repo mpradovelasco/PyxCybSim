@@ -141,7 +141,7 @@ class FixtureModel:
         self.fixtures.call("Generation", self.route_identity.runtime.endpoint, research_sources=len(evidence))
         if evidence:
             answer = "Synthetic answer based on the attached source. " + " ".join(
-                f"[evidence:{handle}]" for handle in evidence)
+                f"[{handle}]" for handle in evidence)
         else:
             answer = "Synthetic follow-up answer. No source was attached to this request."
         return LLMResponse(answer, kwargs["model"], {})
@@ -205,8 +205,8 @@ def check_fixtures(service):
         raise RuntimeError(f"Europe PMC fixture did not return its abstract: {abstract.receipt.diagnostic}")
     prepared = assistant.prepare_research_answer("What was the principal result?", abstract.sources)
     answer = assistant.execute(prepared, assistant.authorize(prepared, explicit_action=True))
-    if answer is None:
-        raise RuntimeError("Generation fixture did not return an answer.")
+    if answer.research_citations != abstract.sources:
+        raise RuntimeError("Generation fixture did not cite the selected source.")
     service.state.set_research_settings(ResearchSettings(general_backend="searxng", scholarly_backend="pubmed",
         searxng_instance=WEB_INSTANCE, searxng_engine=WEB_ENGINE))
     try:

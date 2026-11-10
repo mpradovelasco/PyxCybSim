@@ -1073,8 +1073,9 @@ def test_native_continuity_controls_keyboard_summary_and_originals(case, qt, tmp
     foreground = ui.automatic_compaction.palette().color(QPalette.ColorRole.WindowText)
     background = ui.question.palette().color(QPalette.ColorRole.Base)
     assert abs(foreground.lightness() - background.lightness()) > 90
-    assert "1 summary" in ui.context_summary_button.label.text()
-    assert "4 recent" in ui.context_summary_button.label.text()
+    context_details = ui.context_summary_button.toolTip()
+    assert "Accumulated summary: 6 old exchanges represented" in context_details
+    assert "Recent conversation: 4 eligible completed messages" in context_details
     for control in (ui.context_status_button, ui.automatic_compaction, ui.compact_now_button):
         assert control.isVisible()
         assert control.geometry().left() >= 0 and control.geometry().right() <= ui.chat_controls.width()

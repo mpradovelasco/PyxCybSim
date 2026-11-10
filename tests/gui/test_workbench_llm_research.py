@@ -33,6 +33,8 @@ class FakeLiterature:
         self.calls = []
         self.empty = False
         self.abstract_unavailable = False
+        self.abstract_text = ("<p>Limited evidence.</p>"
+                              '<script>secret tag</script><img src="https://fixture.invalid/pixel">')
         self.open_access = True
         self.before = None
         self.xml_calls = []
@@ -62,8 +64,7 @@ class FakeLiterature:
         if query["resultType"] == ["core"]:
             target["journalInfo"] = {"journal": {"title": "Fixture Journal"}}
             if not self.abstract_unavailable:
-                target["abstractText"] = ("<p>Limited evidence.</p>"
-                    '<script>secret tag</script><img src="https://fixture.invalid/pixel">')
+                target["abstractText"] = self.abstract_text
         if self.empty:
             records = []
         return json.dumps({"hitCount": len(records), "resultList": {"result": records}}).encode()
@@ -388,8 +389,8 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         assert TARGET_QUERY in page.chat_status.text()
         until(qt, lambda: not ui.property("execution_active"))
         assert len(fixture.calls) == 1 and fixture.calls[0]["resultType"] == ["core"]
-        assert "Limited evidence." in page.chat_excerpt.toPlainText()
-        assert TARGET_ARTICLE in page.chat_excerpt.toPlainText()
+        assert "Limited evidence." in page.chat_excerpt.text()
+        assert TARGET_ARTICLE in page.chat_excerpt.text()
         assert page.chat_view_sources.isVisible() and not page.chat_excerpt.isVisible()
         assert "Abstract ready" in page.chat_permission.text()
         assert not ui.question.toPlainText()
@@ -417,9 +418,12 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         ui.normal_send_button.click()
         until(qt, lambda: not ui.property("execution_active"))
         assert len(fixture.calls) == 3 and fixture.calls[-1]["query"] == [TARGET_QUERY]
-        assert "PMID 11237011" in page.chat_excerpt.toPlainText()
+        assert "PMID 11237011" in page.chat_excerpt.text()
         page.chat_answer.click()
         assert ui.question.toPlainText() == question and ui.normal_send_button.text() == "Send answer"
+        assert ui.context_summary_button.label.text() == "Context (1)"
+        assert "1 from research" in ui.context_summary_button.toolTip()
+        assert "Context (1)" in ui.context_summary_button.accessibleName()
         assert not page.chat_excerpt.isVisible()
         assert not generated and not ui.property("execution_active") and page.has_selection()
         edited = question + " ¿Qué limitaciones tiene?"
@@ -444,6 +448,7 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         assert "[research:PMID-11237011]" in ui.session.model.turns[-1].research_attribution
         assert not page.has_selection()
         assert not ui.question.toPlainText() and ui.normal_send_button.text() == "Send"
+        assert ui.context_summary_button.label.text() == "Context"
         assert "1 source used" in page.chat_permission.text()
         assert not page.chat_answer.isVisible() and not page.chat_excerpt.isVisible()
         assert not ui.notice.isVisible()
@@ -523,10 +528,10 @@ def test_conversation_full_text_is_deliberate_and_separate(qt, tmp_path, open_ac
         page.chat_view_sources.click()
         if open_access:
             assert "Full-text XML received" in page.chat_status.text()
-            assert "Bounded body prose" in page.chat_excerpt.toPlainText()
-            assert "Limited evidence." not in page.chat_excerpt.toPlainText()
+            assert "Bounded body prose" in page.chat_excerpt.text()
+            assert "Limited evidence." not in page.chat_excerpt.text()
             page.chat_sections.setCurrentIndex(2)
-            assert "Independent fixture section." in page.chat_excerpt.toPlainText()
+            assert "Independent fixture section." in page.chat_excerpt.text()
             page.chat_answer.click()
             assert not ui.property("execution_active") and not ui.consent.isVisible() and not generated
             assert not ui.question.toPlainText()
@@ -658,13 +663,58 @@ def test_typed_followup_uses_displayed_capture_for_full_text_eligibility(qt, tmp
         ui.question.setPlainText("Please retrieve the abstract of PMID 11237011.")
         ui.normal_send_button.click()
         until(qt, lambda: not ui.property("execution_active"))
-        assert "Limited evidence." in page.chat_excerpt.toPlainText()
+        assert "Limited evidence." in page.chat_excerpt.text()
         assert page.chat_records.currentIndex() == 1
         assert not page.chat_full.isVisible() and page.chat_availability.isVisible()
         ui.question.setPlainText("Get full text.")
         ui.normal_send_button.click()
         assert "Europe PMC full-text XML is unavailable" in page.chat_status.text()
         assert len(fixture.calls) == 2 and not fixture.xml_calls and not generated
+    finally:
+        panel.close()
+
+
+def test_conversation_excerpt_uses_one_scroll_area_and_keyboard_copy(qt, tmp_path):  # noqa: F811
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QAbstractScrollArea, QApplication
+
+    adapter, generated = setup(tmp_path, remote=True)
+    fixture = FakeLiterature()
+    fixture.abstract_text = "<p>" + "A longer fixture abstract with reviewable evidence. " * 35 + "</p>"
+    adapter.service._research_backend = EuropePMC(fixture=fixture)
+    panel = widget(adapter)
+    panel.resize(380, 660)
+    panel.show()
+    ui, page = panel.execution, panel.execution.research_page
+    try:
+        ui.question.setPlainText("Get the abstract of PMID 11237011.")
+        ui.normal_send_button.click()
+        page.chat_grant.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        page.chat_view_sources.click()
+        qt.processEvents()
+
+        excerpt, outer = page.chat_excerpt, page.chat_reader
+        bar = outer.verticalScrollBar()
+        assert excerpt.isVisible() and excerpt.textFormat() is Qt.TextFormat.PlainText
+        assert not outer.findChildren(QAbstractScrollArea)
+        assert bar.maximum() > 0
+        bar.setValue(0)
+        position = QPoint(4, 4)
+        wheel = QWheelEvent(QPointF(position), QPointF(excerpt.mapToGlobal(position)),
+            QPoint(), QPoint(0, -120), Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase, False)
+        QApplication.sendEvent(excerpt, wheel)
+        assert bar.value() > 0
+        excerpt.setFocus()
+        assert excerpt.hasFocus()
+        QTest.keyClick(excerpt, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(excerpt, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+        assert TARGET_ARTICLE in qt.clipboard().text()
+        assert "A longer fixture abstract" in qt.clipboard().text()
+        assert len(fixture.calls) == 1 and not generated
     finally:
         panel.close()
 

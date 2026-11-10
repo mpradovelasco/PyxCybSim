@@ -615,6 +615,8 @@ class ResearchSession:
             if provider_id is not None and provider_id != route.backend_id:
                 raise ResearchError("research_destination_not_permitted")
             if operation not in route.operations:
+                if operation in {ResearchOperation.FULL_TEXT, ResearchOperation.FULL_TEXT_LOOKUP}:
+                    raise ResearchError("research_full_text_provider_unsupported")
                 raise ResearchError("research_operation_unsupported")
             if (operation in {ResearchOperation.RETRIEVE, ResearchOperation.FULL_TEXT_LOOKUP}
                     and route.backend_id == "europe-pmc" and re.fullmatch(r"[1-9][0-9]{0,11}", value)):

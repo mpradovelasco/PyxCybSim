@@ -504,7 +504,7 @@ def create_context_summary(parent=None, *, reference=None):
             self.label.setText(summary)
             self.fit_summary()
             self.setAccessibleName(summary + '. Open context details')
-            self.setAccessibleDescription('R: Required; O: Optional; X: Excluded. Open details for provenance and Audit.')
+            self.setAccessibleDescription('Review selected material, context budget and omissions.')
             self.setToolTip(details or summary + '\nClick for inclusion, omissions and exact payload access.')
 
     button = ContextSummary(parent)

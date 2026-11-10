@@ -191,21 +191,24 @@ def context_overview(ui, view):
     requested = [row for row in view.items if row.requested != "Excluded"]
     approved = sum(row.approval == "approved_for_context" for row in requested)
     files = selected + len(ui._attachments) + bool(ui.target.text().strip())
+    research = ui.research_page.staged_source_count() if hasattr(ui, "research_page") else 0
     if ui.prepared:
         files = len({item.handle for item in ui.prepared.preview.context.items
             if item.role in {"explicit_attachment", "selected_source"}
             or item.handle in {"selected_artifact", "workflow_source"}})
+        selection = ui.prepared.inputs.research
+        research = len({source.canonical_url for source in selection.sources}) if selection is not None else 0
     state = ("Authorized operation active; dispatch outcome pending" if ui._job and ui._job_kind == "execute" else
         "Preparing" if ui._job and ui._job_kind == "prepare" else
         ui.activity.text().rstrip("…") if ui._job and ui._job_kind.startswith("continuity_") else
         "Local/listing operation active" if ui._job else
         "Waiting for compaction approval" if getattr(ui, "continuity_consent_dialog", None) is not None else
         "Preview ready; not sent" if ui.prepared else "No Preview prepared")
-    summaries = ("1 summary · " if accumulated is not None else "")
-    summaries += (f"{len(ui._compaction_selection)} legacy compactions · " if ui._compaction_selection else "")
-    short = (f"Context: {files} sources · {recent} recent · {len(ui._history_selection)} History\n"
-        f"{summaries}{approved} approved Memory · {state}")
+    source_count = files + research
+    short = f"Context ({source_count})" if source_count else "Context"
+    scope = "prepared" if ui.prepared else "selected"
     details = [state + ". Previous results remain separate in Review / Audit.",
+        f"Context has {source_count} {scope} sources, including {research} from research.",
         f"Sources: {selected} selected; {read} selected files read locally. Attachments: {len(ui._attachments)}; "
         f"{sum(len(item.text) for item in ui._attachments):,} selected characters. Pasted text: {len(ui.context.toPlainText()):,} characters.",
         f"Recent conversation: {recent} eligible completed messages; "

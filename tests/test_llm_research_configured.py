@@ -59,6 +59,10 @@ def test_native_selected_routes_and_exact_page_authorization(tmp_path, monkeypat
         native.prepare_research_request("Search Europe PMC for PBPK and analyze their abstracts", review_disabled=True)
     named = native.prepare_research_request("Search PubMed for PBPK", review_disabled=True)
     assert named.route.backend_id == "pubmed"
+    with pytest.raises(ResearchError, match="research_full_text_provider_unsupported"):
+        native.prepare_research_request("Get the full text of PMID 11237011", review_disabled=True)
+    with pytest.raises(ResearchError, match="research_choose_one_document"):
+        native.prepare_research_request("Localiza esta página y resume su contenido.", review_disabled=True)
 
     preview = native.prepare_research_request("Busca documentación sobre la API de OpenModelica.",
                                               review_disabled=True)

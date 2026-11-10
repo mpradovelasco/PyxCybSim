@@ -5,7 +5,14 @@ import pytest
 from test_workbench_llm_execution import qt, until, widget  # noqa: F401
 
 from gui.pyxcybsim_workbench.services.llm_assist_service import WorkbenchAssistance
-from tools.agent.ux3_web_research_smoke import PAGE, PDF, WEB_ENGINE, WEB_INSTANCE, OfflineFixtures, make_service
+from tools.agent.ux3_web_research_smoke import (
+    PAGE,
+    PDF,
+    WEB_ENGINE,
+    WEB_INSTANCE,
+    OfflineFixtures,
+    make_service,
+)
 
 pytestmark = pytest.mark.sandbox
 
@@ -41,14 +48,14 @@ def test_general_conversation_search_document_and_settings(qt, tmp_path):  # noq
         assert fixtures.counts == {"SearXNG search": 1}
         page.chat_view_sources.click()
         page.chat_records.setCurrentIndex(1)
-        assert "Search snippet" in page.chat_excerpt.toPlainText()
+        assert "Search snippet" in page.chat_excerpt.text()
         assert not page.chat_answer.isVisible()
         page.chat_abstract.click()
         assert not fixtures.counts["Public HTML"] and PAGE in page.chat_status.text()
         approve()
         assert fixtures.counts["Public HTML"] == 1
-        assert "OMCSessionZMQ" in page.chat_excerpt.toPlainText()
-        assert "unexpected.invalid" not in page.chat_excerpt.toPlainText()
+        assert "OMCSessionZMQ" in page.chat_excerpt.text()
+        assert "unexpected.invalid" not in page.chat_excerpt.text()
         page.chat_answer.click()
         ask("How do I inspect the version?")
         assert fixtures.counts["Generation"] == 1
@@ -64,7 +71,7 @@ def test_general_conversation_search_document_and_settings(qt, tmp_path):  # noq
         ask("Get the abstract of PMID 11237011.")
         approve()
         assert fixtures.counts["PubMed abstract"] == 1
-        assert "Synthetic PubMed record" in page.chat_excerpt.toPlainText()
+        assert "Synthetic PubMed record" in page.chat_excerpt.text()
 
         ui.research_button.click()
         page.settings.click()

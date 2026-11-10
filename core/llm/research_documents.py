@@ -155,7 +155,8 @@ class PublicDocument:
             raise ResearchError("research_invalid_document_limits")
         host = urlsplit(self._url).hostname
         self.route = ResearchRoute("public-document", "Public document", f"https://{host}",
-            "inert-text-v1", (ResearchOperation.DOCUMENT,), fixture=fixture is not None, limits=limits)
+            "inert-text-v1", (ResearchOperation.DOCUMENT,), fixture=fixture is not None, limits=limits,
+            recipient_note="Read only URLs whose access rules permit retrieval. Redirects are blocked.")
 
     def target(self, operation, value, *, pmcid=None):
         if operation is not ResearchOperation.DOCUMENT:

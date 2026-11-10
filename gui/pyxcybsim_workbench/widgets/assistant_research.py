@@ -66,6 +66,7 @@ _MESSAGES = {
     "research_evidence_scope_changed": "The selected evidence belongs to a previous research session.",
     "research_excerpts_require_question_without_rag": "Use research excerpts with Question. Clear research selection to use other workflows or RAG.",
     "research_full_text_unavailable": "Eligible Europe PMC full-text XML is unavailable for this record. Check the publisher link when available.",
+    "research_full_text_provider_unsupported": "The selected scientific provider does not retrieve full text. Check the DOI / publisher link when available.",
     "research_choose_one_document": "Choose one public result or provide its exact HTTPS URL.",
     "research_pdf_extraction_unsupported": "The source returned a PDF. Safe PDF text extraction is unavailable here. The original link is still available.",
     "research_searxng_configuration_required": "Set the SearXNG instance and one engine in Research settings.",
@@ -142,10 +143,11 @@ def create_research_page(assistant):
         QWidget,
     )
 
-    from .safe_wheel import embedded_reader_class, form_control_classes
+    from .safe_wheel import embedded_reader_class, form_control_classes, form_text_label_class
 
     Combo, _ = form_control_classes()
     Reader = embedded_reader_class()
+    FormTextLabel = form_text_label_class()
     key = Qt.ItemDataRole.UserRole
     checked = Qt.CheckState.Checked
 
@@ -255,9 +257,9 @@ def create_research_page(assistant):
             self.publisher = self.button(records, 1, 1, "Open DOI / publisher…", lambda: self.open_publisher(self._displayed))
             self.open_source.setToolTip("Open the displayed source in your default browser. "
                                         "The browser makes its own request using its settings.")
-            self.evidence_label = self.label(layout, "Retrieved evidence · check abstracts or sections to use")
+            self.evidence_label = self.label(layout, "Retrieved evidence · check abstracts, sections or page excerpts")
             self.abstracts = QListWidget()
-            self.abstracts.setAccessibleName("Select retrieved abstracts or sections for the next Question")
+            self.abstracts.setAccessibleName("Select retrieved abstracts, sections or page excerpts for the next Question")
             self.abstracts.setMaximumHeight(105)
             self.abstracts.currentItemChanged.connect(self.show_source)
             self.abstracts.itemChanged.connect(self.selected_changed)
@@ -345,10 +347,14 @@ def create_research_page(assistant):
             reading_layout.addWidget(self.chat_sections)
             for combo in (self.chat_records, self.chat_sections):
                 combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-            self.chat_excerpt = Reader()
+            self.chat_excerpt = FormTextLabel()
+            self.chat_excerpt.setTextFormat(Qt.TextFormat.PlainText)
+            self.chat_excerpt.setWordWrap(True)
             self.chat_excerpt.setAccessibleName("Research citation and content in Conversation")
-            self.chat_excerpt.setReadOnly(True)
-            self.chat_excerpt.setMaximumHeight(115)
+            self.chat_excerpt.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse | Qt.TextInteractionFlag.TextSelectableByKeyboard)
+            self.chat_excerpt.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            self.chat_excerpt.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             reading_layout.addWidget(self.chat_excerpt)
             choices = QGridLayout()
             layout.addLayout(choices)
@@ -464,6 +470,13 @@ def create_research_page(assistant):
             if request is None:
                 return False
             source = self._chat_source if request.target is None else None
+            if request.operation is ResearchOperation.DOCUMENT and request.target is None:
+                if not self.chat_view_sources.isChecked() or source is None or source.pmid is not None:
+                    source = None
+                elif source.status is SourceStatus.DOCUMENT:
+                    self.status.setText("This page is already available. Add or reuse its excerpt in View sources.")
+                    self.refresh()
+                    return True
             self.start_public(_PublicAction(request, source, text))
             return True
 
@@ -850,7 +863,7 @@ def create_research_page(assistant):
 
         def show_chat_source(self):
             source = self.chat_evidence()
-            self.chat_excerpt.setPlainText("" if source is None else self.source_content(source))
+            self.chat_excerpt.setText("" if source is None else self.source_content(source))
             self.refresh_conversation(None if self._session is None else self._session.grant_status)
 
         def resize_chat_reader(self):
@@ -858,7 +871,10 @@ def create_research_page(assistant):
                           (self.chat_status, self.chat_records, self.chat_sections, self.chat_excerpt))
             self.chat_reader.setVisible(visible)
             if visible:
-                height = self.chat_reader.widget().layout().sizeHint().height()
+                reading = self.chat_reader.widget().layout()
+                height = reading.heightForWidth(self.chat_reader.viewport().width())
+                if height < 0:
+                    height = reading.sizeHint().height()
                 self.chat_reader.setFixedHeight(min(160, max(42, height)))
 
         @staticmethod
@@ -1100,7 +1116,11 @@ def create_research_page(assistant):
                 self.preview.clear()
             self.send.setVisible(pending)
             self.decline.setVisible(pending)
-            self.grant.setVisible((grant is None or self._pending_public is not None) and not self._busy)
+            self.grant.setVisible(not self._busy and (self._pending_public is not None
+                                  or (grant is None and route is not None
+                                      and self.channel.currentData() == ResearchChannel.SCHOLARLY)))
+            self.grant.setText("Approve this request" if self._pending_public is not None else
+                               f"Allow {route.label.split(' · ')[0]}" if route is not None else "Allow public research")
             self.revoke.setVisible(grant is not None or self._busy)
             self.cancel.setVisible(self._busy or pending or self._pending_public is not None)
             self.audit.setEnabled(preview is not None or (session is not None and bool(session.receipts)))
@@ -1212,7 +1232,7 @@ def create_research_page(assistant):
             self.chat_status.setText("\n".join(line for line in
                 (self._activity if expanded or transient else "", status) if line))
             warning = bool(status) and not status.startswith(
-                ("Public research enabled", "Abstract retrieved.", "Full-text XML received",
+                ("Public research enabled", "Research settings saved.", "Abstract retrieved.", "Full-text XML received",
                  "Record retrieved.", "Public page retrieved.", f"{self.results.count()} records found."))
             self.chat_status.setVisible(bool(self.chat_status.text()) and (expanded or transient or warning))
             awaiting = self._pending_public is not None and not self._busy
@@ -1274,10 +1294,13 @@ def create_research_page(assistant):
                 return "Europe PMC full-text XML unavailable. Publisher access is separate."
             if metadata and metadata.is_open_access is False:
                 return "Europe PMC did not report open-access eligibility for XML retrieval. Publisher access is separate."
+            if metadata and metadata.full_text_eligible:
+                return "Europe PMC lists open-access coverage. The XML has not been read."
             return ""
 
-        @staticmethod
-        def supports_europe_pmc_xml(source):
-            return source is not None and source.pmid is not None and source.provider == "europe-pmc"
+        def supports_europe_pmc_xml(self, source):
+            route = None if self._session is None else self._session.route
+            return (source is not None and source.pmid is not None and source.provider == "europe-pmc"
+                    and route is not None and ResearchOperation.FULL_TEXT in route.operations)
 
     return Page()

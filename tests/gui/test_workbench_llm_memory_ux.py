@@ -813,7 +813,9 @@ def test_r1_native_consent_counts_selected_workflow_and_attachments(case, qt, mo
     expected = source_count_text(int(workflow), attachments)
     summary = ui._context_view.summary
     assert expected in summary
-    assert f"Context: {int(workflow) + attachments} sources" in ui.context_summary_button.label.text()
+    count = int(workflow) + attachments
+    assert ui.context_summary_button.label.text() == (f"Context ({count})" if count else "Context")
+    assert f"Context has {count} prepared sources" in ui.context_summary_button.toolTip()
     assert summary in ui.request_context_summary.text()
     assert summary in ui.consent_summary.text()
     assert len([item for item in prepared.preview.context.items

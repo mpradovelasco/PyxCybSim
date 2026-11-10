@@ -1836,16 +1836,17 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.context_summary_button = create_context_summary(self, reference=self.normal_send_button)
             self.request_details_button = self.context_summary_button
             self.context_summary_button.clicked.connect(self.show_request_details)
-            global_actions.addWidget(self.context_summary_button, 1)
+            global_actions.addWidget(self.context_summary_button)
             self.research_button = QPushButton("Research…")
             self.research_button.setAutoDefault(False)
-            self.research_button.setToolTip("Open detailed Europe PMC results, evidence selection and audit.")
+            self.research_button.setToolTip("Open literature and Web results, retrieved evidence and Audit.")
             self.update_research_badge(0)
             global_actions.addWidget(self.research_button)
             self.response_available = QPushButton("Response available — return to Conversation")
             self.response_available.clicked.connect(lambda: self.navigate(0))
             self.response_available.hide()
             global_actions.addWidget(self.response_available, 1)
+            global_actions.addStretch()
             global_actions.addWidget(self.cancel_button)
             layout.addLayout(global_actions)
             self.status = QLabel("Ready")
@@ -1971,7 +1972,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "Selected locally is not authorized for transmission. Opening this page sends nothing.",
                 "Static planning bundle, not the current provider payload or execution authorization.",
                 "Select files, read locally, then review in your question. Preview and Send use the existing request flow.",
-                "Discover biomedical references and review selected abstract excerpts. Answering uses separate Send consent.")
+                "Search literature and the public Web, then review abstracts, full-text sections or selected pages. "
+                "Answering uses separate Send consent.")
             self.page_title.setText(titles[index])
             self.page_title.setAccessibleName(titles[index])
             self.page_description.setText(descriptions[index])

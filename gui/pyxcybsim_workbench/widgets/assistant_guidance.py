@@ -35,6 +35,13 @@ def follow_text_palette(control, reference):
     control._text_palette = TextPalette()
 
 
+def follow_checkbox_palette(control, reference):
+    """Match checkbox text and its unchecked border to a themed input."""
+    control.setStyleSheet("QCheckBox::indicator:unchecked { border: 1px solid palette(window-text); "
+                          "border-radius: 3px; background: transparent; }")
+    follow_text_palette(control, reference)
+
+
 def compact_tooltip(text, widget):
     """Escape inert text and wrap in native Qt rich text, in logical DPI units."""
     from html import escape

@@ -84,3 +84,59 @@ def test_general_conversation_search_document_and_settings(qt, tmp_path):  # noq
         page._settings_dialog.close()
     finally:
         panel.close()
+
+
+def test_floating_research_controls_follow_live_theme_and_show_staged_context(qt, tmp_path, monkeypatch):  # noqa: F811
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QAction, QPalette
+    from PySide6.QtWidgets import QCheckBox, QWidget
+    from test_workbench_llm_ux1 import workbench
+
+    window, adapter, model_calls = workbench(tmp_path, monkeypatch, remote=True)
+    fixtures = OfflineFixtures()
+    adapter.service._research_backend_factory = fixtures.backend
+    window.resize(1150, 850)
+    window.show()
+    window._toggle_assistant(True)
+    dock = window._assistant_dock
+    dock.setFloating(True)
+    dock.resize(475, 800)
+    ui = window._llm_assist_panel.execution
+    page = ui.research_page
+    try:
+        ui.research_button.click()
+        page.details.setChecked(True)
+        page.settings.click()
+        advanced, = page._settings_dialog.findChildren(QCheckBox)
+        for theme in ("light", "dark", "light", "dark"):
+            window.findChild(QAction, f"action_theme_{theme}").trigger()
+            dark = theme == "dark"
+            until(qt, lambda: all(
+                (control.palette().color(QPalette.ColorRole.WindowText).lightness() > 127) is dark
+                for control in (page.details, page.enabled, advanced)
+            ))
+        page._settings_dialog.close()
+        ui.navigate(0)
+        ui.question.setPlainText("Get the abstract of PMID 11237011.")
+        ui.normal_send_button.click()
+        assert page.chat_grant.isVisible()
+        page.chat_grant.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        page.chat_view_sources.click()
+        page.chat_answer.click()
+        qt.processEvents()
+
+        context = ui.context_summary_button
+        assert context.text() == "Context (1)" and context.isVisible()
+        assert context.width() >= context.minimumSizeHint().width()
+        assert not context.visibleRegion().isEmpty()
+        surface = ui.findChild(QWidget, "conversation_research")
+        point = surface.mapTo(ui, QPoint(2, 2))
+        image = ui.grab().toImage()
+        ratio = image.devicePixelRatio()
+        background = image.pixelColor(round(point.x() * ratio), round(point.y() * ratio))
+        assert background.lightness() < 90
+        assert page.chat_permission.palette().color(QPalette.ColorRole.WindowText).lightness() > 170
+        assert fixtures.counts == {"Europe PMC record": 1} and not model_calls
+    finally:
+        window.close()

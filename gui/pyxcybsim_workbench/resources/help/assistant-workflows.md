@@ -167,8 +167,10 @@ terms. Saved settings changes can expire the grant. **Revoke research**
 ends it and discards late research results. A request that already left the
 app may still be processed by the recipient.
 
-Click the reader or Tab to it to scroll within the text. Moving away returns
-wheel scrolling to the form. Copying and scrollbar dragging remain available.
+In **Conversation**, the source details share one scrollbar. Tab to the
+excerpt or select text with the mouse to copy it. In **Research**, click
+the reader or Tab to it to scroll within the text. Moving away returns
+wheel scrolling to the form.
 Europe PMC covers biomedical literature. Captures contain inert text and
 omit figures, supplements and other assets. Treat them as external evidence
 with their own limitations. Scientific validation remains a separate step.

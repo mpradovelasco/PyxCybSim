@@ -143,6 +143,7 @@ def create_research_page(assistant):
         QWidget,
     )
 
+    from .assistant_guidance import follow_checkbox_palette
     from .safe_wheel import embedded_reader_class, form_control_classes, form_text_label_class
 
     Combo, _ = form_control_classes()
@@ -219,6 +220,7 @@ def create_research_page(assistant):
             self.permission_fix.hide()
             self.details = QCheckBox("Details / Audit")
             self.details.setAccessibleName("Expand research details and audit")
+            follow_checkbox_palette(self.details, self.query)
             self.details.toggled.connect(self.refresh)
             self.details_box = QWidget()
             details_layout = QVBoxLayout(self.details_box)
@@ -226,6 +228,7 @@ def create_research_page(assistant):
             details_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
             details_layout.addLayout(details_form)
             self.enabled = QCheckBox("Enable individually reviewed research")
+            follow_checkbox_palette(self.enabled, self.query)
             self.enabled.toggled.connect(self.toggle)
             details_layout.addWidget(self.enabled)
             details_form.addRow("Source &URL", self.url)
@@ -300,8 +303,7 @@ def create_research_page(assistant):
             return button
 
         def build_conversation(self):
-            box = QFrame(assistant.chat_controls)
-            box.setFrameShape(QFrame.Shape.StyledPanel)
+            box = QWidget(assistant.chat_controls)
             box.setObjectName("conversation_research")
             layout = QVBoxLayout(box)
             layout.setContentsMargins(8, 6, 8, 6)

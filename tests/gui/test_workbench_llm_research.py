@@ -421,7 +421,7 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         assert "PMID 11237011" in page.chat_excerpt.text()
         page.chat_answer.click()
         assert ui.question.toPlainText() == question and ui.normal_send_button.text() == "Send answer"
-        assert ui.context_summary_button.label.text() == "Context (1)"
+        assert ui.context_summary_button.text() == "Context (1)"
         assert "1 from research" in ui.context_summary_button.toolTip()
         assert "Context (1)" in ui.context_summary_button.accessibleName()
         assert not page.chat_excerpt.isVisible()
@@ -448,7 +448,7 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         assert "[research:PMID-11237011]" in ui.session.model.turns[-1].research_attribution
         assert not page.has_selection()
         assert not ui.question.toPlainText() and ui.normal_send_button.text() == "Send"
-        assert ui.context_summary_button.label.text() == "Context"
+        assert ui.context_summary_button.text() == "Context"
         assert "1 source used" in page.chat_permission.text()
         assert not page.chat_answer.isVisible() and not page.chat_excerpt.isVisible()
         assert not ui.notice.isVisible()

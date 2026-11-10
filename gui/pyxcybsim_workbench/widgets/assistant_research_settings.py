@@ -31,6 +31,7 @@ def show_research_settings(parent, store, *, permission_summary, revoke, saved):
         QVBoxLayout,
     )
 
+    from .assistant_guidance import follow_checkbox_palette
     from .safe_wheel import form_control_classes
 
     Combo, Spin = form_control_classes()
@@ -96,6 +97,7 @@ def show_research_settings(parent, store, *, permission_summary, revoke, saved):
     revoke_button.clicked.connect(revoke_now)
     advanced = QCheckBox("Advanced details")
     layout.addWidget(advanced)
+    follow_checkbox_palette(advanced, instance)
     details = note("Europe PMC and PubMed use their own literature APIs. SearXNG sends one HTTPS request "
                    "to the configured instance and asks for the named engine. The instance operator controls "
                    "upstream routing. DDGS is unavailable because its recipients have not been qualified. "

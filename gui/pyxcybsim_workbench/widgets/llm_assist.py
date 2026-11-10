@@ -1833,7 +1833,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             chat_layout.addLayout(buttons)
             global_actions = QHBoxLayout()
             global_actions.addWidget(self.normal_send_button)
-            self.context_summary_button = create_context_summary(self, reference=self.normal_send_button)
+            self.context_summary_button = create_context_summary(self)
             self.request_details_button = self.context_summary_button
             self.context_summary_button.clicked.connect(self.show_request_details)
             global_actions.addWidget(self.context_summary_button)

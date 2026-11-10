@@ -203,7 +203,7 @@ def test_context_recovery_native_blocker_painted_actions(case, qt, geometry, blo
         qt.processEvents()
         assert ui.grab().save(str(path))
         path.with_suffix('.json').write_text(json.dumps(dict(qpa=qt.platformName(),
-            notice=ui.notice.text(), summary=ui.context_summary_button.label.text(),
+            notice=ui.notice.text(), summary=ui.context_summary_button.text(),
             size=[ui.width(), ui.height()], memory_id=ui._blocking_memory_id,
             family_visible=ui.family.isVisible(), source_visible=ui.target.isVisible()), indent=2), encoding='utf-8')
 
@@ -459,14 +459,14 @@ def test_recovery_expanded_scientific_fields_keep_native_minimum_height(case, qt
     assert d.provenance.visibleRegion().boundingRect().height() > 0
 
 
-def test_recovery_send_summary_wraps_without_clipped_lines(case, qt):
+def test_recovery_context_button_stays_visible_at_narrow_width(case, qt):
     window, ui, adapter, _ = case
     mixed(ui, adapter)
     window._assistant_dock.resize(420, 640)
     ui.update_memory_presentation()
     qt.processEvents()
-    label = ui.context_summary_button.label
-    assert label.height() >= label.heightForWidth(label.width())
+    button = ui.context_summary_button
+    assert button.isVisible() and button.width() >= button.minimumSizeHint().width()
 
 
 def test_recovery_review_tab_order_does_not_edit_statement(case, qt):
@@ -814,7 +814,7 @@ def test_r1_native_consent_counts_selected_workflow_and_attachments(case, qt, mo
     summary = ui._context_view.summary
     assert expected in summary
     count = int(workflow) + attachments
-    assert ui.context_summary_button.label.text() == (f"Context ({count})" if count else "Context")
+    assert ui.context_summary_button.text() == (f"Context ({count})" if count else "Context")
     assert f"Context has {count} prepared sources" in ui.context_summary_button.toolTip()
     assert summary in ui.request_context_summary.text()
     assert summary in ui.consent_summary.text()
@@ -829,8 +829,8 @@ def test_r1_native_consent_counts_selected_workflow_and_attachments(case, qt, mo
     qt.processEvents()
     ui.navigate(0)
     qt.processEvents()
-    label = ui.context_summary_button.label
-    assert label.height() >= label.heightForWidth(label.width())
+    button = ui.context_summary_button
+    assert button.isVisible() and button.width() >= button.minimumSizeHint().width()
     assert ui.normal_send_button.isVisible()
     folder = os.environ.get('B1_VISUAL_OUT')
     if folder:
@@ -843,7 +843,7 @@ def test_r1_native_consent_counts_selected_workflow_and_attachments(case, qt, mo
         assert ui.grab().save(str(stem.with_name(stem.name + '-confirmation').with_suffix('.png')))
         stem.with_suffix('.json').write_text(json.dumps(dict(qpa=qt.platformName(),
             summary=summary, consent=ui.consent_summary.text(), dpr=ui.devicePixelRatioF(),
-            label=[label.width(), label.height(), label.heightForWidth(label.width())],
+            context_button=[button.width(), button.height(), button.minimumSizeHint().width()],
             source_text=source.read_bytes().decode()), indent=2), encoding='utf-8')
     ui.decline_remote()
     assert not calls and ui._consent_prepared is None

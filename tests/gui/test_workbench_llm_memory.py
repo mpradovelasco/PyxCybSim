@@ -195,7 +195,7 @@ def test_native_review_edit_withdraw_supersede_restore_delete_and_required_block
     ui.notice.setVisible(initial_notice[1])
     qt.processEvents()
     print('UXR1_CLOSED_LAYOUT=' + json.dumps(dict(before=before_layout, after=layout_facts(),
-        summary=ui.context_summary_button.label.text())))
+        summary=ui.context_summary_button.text())))
     assert before==(ui.session.viewport().width(),ui.session.viewport().height())
 
 

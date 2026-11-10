@@ -473,51 +473,20 @@ def create_sources_inventory(parent=None):
     return Sources(parent)
 
 
-def create_context_summary(parent=None, *, reference=None):
-    from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QLabel, QSizePolicy, QToolButton, QVBoxLayout
+def create_context_summary(parent=None):
+    from PySide6.QtWidgets import QPushButton
 
-    class ContextSummary(QToolButton):
-        def resizeEvent(self, event):  # noqa: N802
-            super().resizeEvent(event)
-            if hasattr(self, 'view'):
-                self.fit_summary()
-
-        def fit_summary(self):
-            baseline = reference.sizeHint().height() if reference is not None else self.fontMetrics().height() + 10
-            height = baseline
-            height = max(height, self.label.heightForWidth(max(1, self.width() - 12)) + 6)
-            if self.minimumHeight() != height or self.maximumHeight() != height:
-                self.setFixedHeight(height)
-
-        def showEvent(self, event):  # noqa: N802
-            super().showEvent(event)
-            if reference is not None:
-                reference.ensurePolished()
-            if hasattr(self, 'view'):
-                self.fit_summary()
-
+    class ContextSummary(QPushButton):
         def set_view(self, view, *, summary=None, details=None):
             self.view = view
-            compact = 'Expired' if view.state.startswith('Expired') else view.state
-            summary = summary or (ordinary_context_summary(view) if view.items or view.preview_hash else compact + ' · Memory: 0…')
-            self.label.setText(summary)
-            self.fit_summary()
+            summary = summary or 'Context'
+            self.setText(summary)
             self.setAccessibleName(summary + '. Open context details')
             self.setAccessibleDescription('Review selected material, context budget and omissions.')
             self.setToolTip(details or summary + '\nClick for inclusion, omissions and exact payload access.')
 
-    button = ContextSummary(parent)
-    layout = QVBoxLayout(button)
-    layout.setContentsMargins(6, 3, 6, 3)
-    button.label = QLabel(button)
-    button.label.setTextFormat(Qt.TextFormat.PlainText)
-    button.label.setWordWrap(True)
-    button.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-    button.label.setMinimumWidth(0)
-    layout.addWidget(button.label)
-    button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-    button.setMinimumWidth(85)
+    button = ContextSummary('Context', parent)
+    button.setAutoDefault(False)
     return button
 
 

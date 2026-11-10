@@ -12,13 +12,14 @@ import re
 import tempfile
 from collections import Counter
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, fields, replace
+from dataclasses import asdict, dataclass, fields, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from . import contracts as c
 from .profiles import decode_contract, encode_contract, reject_secrets
+from .research_settings import ResearchSettings, ResearchSettingsError
 
 SCHEMA = 2
 HISTORY_SCHEMA = 3
@@ -440,6 +441,12 @@ class StateStore:
             if type(revision) is not int or revision < 0:
                 raise StateError("invalid_compaction_policy_revision")
             fields.remove(_COMPACTION_POLICY_REVISION)
+        if owner is c.StateOwner.USER and "research" in fields:
+            try:
+                ResearchSettings.from_settings(data)
+            except ResearchSettingsError as exc:
+                raise StateError(str(exc)) from None
+            fields.remove("research")
         if fields != set(expected) or data["schema_version"] not in (
                 {SCHEMA, HISTORY_SCHEMA} if owner is c.StateOwner.USER else {SCHEMA}):
             raise StateError("invalid_state_schema")
@@ -511,13 +518,21 @@ class StateStore:
         return (defaults.get("compaction_confirmation", c.CompactionConfirmation.SESSION),
             defaults.get("profile"), data["profiles"], data["privacy"], data["references"])
 
-    def _write_settings(self, owner, path, data):
+    def _write_settings(self, owner, path, data, *, research_settings=None):
         """Commit under the owner's write lock, deriving revision from disk only."""
         self._validate(owner, data)
         current = self.read(owner)
         if path.exists() and current["schema_version"] != data["schema_version"]:
             raise StateError("explicit_migration_required")
         data = dict(data)
+        if owner is c.StateOwner.USER:
+            stored, research_revision = ResearchSettings.from_settings(current)
+            if research_settings is not None and research_settings != stored:
+                data["research"] = {"revision": research_revision + 1, "preferences": asdict(research_settings)}
+            elif research_revision:
+                data["research"] = current["research"]
+            else:
+                data.pop("research", None)
         revision = current.get(_COMPACTION_POLICY_REVISION, 0)
         if self._compaction_policy_inputs(owner, data) != self._compaction_policy_inputs(owner, current):
             revision += 1
@@ -527,6 +542,28 @@ class StateStore:
             data.pop(_COMPACTION_POLICY_REVISION, None)
         self._write(path, data)
         return data
+
+    def research_configuration(self) -> tuple[ResearchSettings, int]:
+        """Read USER preferences and their revision. PROJECT policy remains separate."""
+        return ResearchSettings.from_settings(self.read(c.StateOwner.USER))
+
+    def research_settings(self) -> ResearchSettings:
+        return self.research_configuration()[0]
+
+    def set_research_settings(self, value: ResearchSettings, *, expected=None) -> bool:
+        """Save preferences under the existing USER lock, without creating a grant."""
+        if type(value) is not ResearchSettings:
+            raise StateError("invalid_research_settings")
+        reject_secrets(asdict(value))
+        with self._locked(c.StateOwner.USER) as path:
+            data = self.read(c.StateOwner.USER)
+            current = ResearchSettings.from_settings(data)
+            if expected is not None and expected != current:
+                raise StateError("research_settings_changed")
+            if current[0] == value:
+                return False
+            self._write_settings(c.StateOwner.USER, path, data, research_settings=value)
+            return True
 
     def put(self, value, *, known_secrets=()):
         encoded = encode_contract(value, known_secrets=known_secrets)
@@ -716,7 +753,13 @@ class StateStore:
             if self.read(owner)["schema_version"] != HISTORY_SCHEMA:
                 raise StateError("explicit_migration_required")
             data["history_policy"] = _history_policy()
-        self.save(owner, data)
+        if owner is c.StateOwner.USER and "research" in data:
+            self._validate(owner, data)
+            value, _ = ResearchSettings.from_settings(data)
+            with self._locked(owner) as path:
+                self._write_settings(owner, path, data, research_settings=value)
+        else:
+            self.save(owner, data)
 
     def delete(self, scope: c.DeletionScope, *, confirmed_scope_hash):
         if not c.deletion_policy(scope, confirmed_scope_hash=confirmed_scope_hash).allowed:

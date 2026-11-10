@@ -51,7 +51,6 @@ from core.llm.rag import (
     collect,
     retrieve,
 )
-from core.llm.research_europe_pmc import EuropePMC
 from core.llm.source_context import selected_source_context
 from core.llm.source_relationships import ReferenceBinding, RelationshipScope, analyze_relationships
 from core.llm.state import StateLocations, StateStore, eligible_completed_pairs
@@ -439,8 +438,10 @@ def effective_context_view(request, prepared=None, *, state="Not prepared", diag
 
 def create_assistance_service(project_root=None):
     """Explicit scope only; reads never create user/project state."""
+    from core.llm.research import configured_backend
+
     return AssistanceService(state=StateStore(StateLocations.resolve(project_root=project_root)),
-                             research_backend=EuropePMC())
+                             research_backend_factory=configured_backend)
 
 
 class WorkbenchAssistance:

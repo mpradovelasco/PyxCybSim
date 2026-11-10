@@ -9,7 +9,6 @@ from core.llm.research_settings import (
 )
 from core.llm.state import StateError
 
-
 _SAVE_ERRORS = {
     "invalid_searxng_instance": "Enter an HTTPS instance address such as https://search.example.org.",
     "invalid_searxng_engine": "Enter one named SearXNG engine in lowercase, such as duckduckgo.",

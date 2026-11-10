@@ -96,38 +96,67 @@ Next: return to Conversation, write your question, prepare/review and authorize.
 ## Research
 
 Research starts off in each conversation. When you request a public search
-or retrieval, **Allow Europe PMC and search** or **Allow Europe PMC and
-retrieve** sends that request and permits up to five public research
-requests for ten minutes in the active conversation. USER and PROJECT
-outbound policies apply. A local Ollama profile can use permitted Europe PMC
-research with model remote egress off.
+or retrieval, Workbench shows the provider, destination and effective input.
+Approve it to send and allow up to five public requests to that search
+provider for ten minutes in the active conversation. A public page takes its
+own approval for one exact URL. USER and PROJECT outbound policies apply.
+A local Ollama profile can use approved research with model remote egress off.
 
 1. Ask in **Conversation**, for example “Search publications about PBPK model
-   calibration” or “Summarize the abstract of PMID 11237011.” Only the public
-   terms or publication identifier you enter go to Europe PMC. If more than
+   calibration”, “Summarize the abstract of PMID 11237011” or “Busca
+   documentación sobre la API de OpenModelica.” The selected provider
+   receives the search terms or publication identifier you enter. If more than
    one article could match, choose a publication or specify one PMID.
-2. Choose **Get abstract** or **Get full text** for the displayed record.
+2. Choose **View sources**, select a publication if needed, then choose
+   **Get abstract**, **Get full text** or **Read public page** for the displayed result.
    An abstract request retrieves the bibliographic record and abstract. A
    full-text request checks the indexed availability and may retrieve eligible
    open-access XML. The reader shows bounded body sections and their license.
-   If full text is unavailable, choose **Get abstract** or an available
-   publisher link. Opening a link uses your browser.
-3. Read the capture and citation in Conversation. Choose **Add abstract to
-   question** or **Add section to question**, edit the draft, then choose
+   Europe PMC's XML coverage and publisher access are separate. A DOI link
+   may lead to the publisher. Its presence does not establish access or
+   confirm that a PDF was read. Opening a link uses your browser.
+3. Open **View sources** to read the capture and citation. Choose **Add abstract to
+   question**, **Add section to question** or **Add page excerpt to question**,
+   edit the draft, then choose
    **Send answer**. For a remote model, inspect the exact prepared content
    and authorize its Send separately. The answer identifies recognized
    citations alongside the model's interpretation. If the model server
    cannot be reached, the failed question returns to the editor if it is
    empty. Choose **Send answer** again when the server is reachable.
-   Europe PMC permission applies to new retrievals. Attached evidence
+   The provider permission applies to new retrievals. Attached evidence
    stays available after the grant ends. Choose **Remove evidence** to
    return the question box to research mode for a new typed request.
-4. Open **Research…** for detailed selection. Check abstracts or body sections
+4. After a completed answer, Conversation shows a compact sources-used
+   summary and retains attribution on the answer. The next question
+   uses the ordinary Conversation history policy. To include a capture again,
+   open **View sources** and choose **Reuse source**, or select it in
+   **Research…**.
+5. Open **Research…** for detailed selection. Check abstracts, body sections or page excerpts
    to stage multiple excerpts. The selection summary estimates context usage
    and shows when the prepared Question admits the evidence. Choose
    **Add selected evidence to question** to return to Conversation. The normal
    Question budget also accounts for other selected context and model limits.
    **Details / Audit** shows exact queries, requests, identifiers and receipts.
+
+Open **Research settings…** from Research to select Europe PMC or PubMed
+for scientific search. To enable general Web search, provide a trusted
+SearXNG HTTPS instance with JSON search enabled and choose one engine.
+The instance operator can forward the query upstream. Its behavior is
+outside Workbench's control. Provider choices and result preferences are
+saved in USER settings. A save cancels pending research and revokes its grant.
+
+General search snippets describe discovery results. To read the page,
+select it and approve the URL. Workbench reads bounded UTF-8 HTML or text
+without executing scripts or loading page resources. Redirects require a
+fresh URL selection. PDFs can be linked. Safe PDF text extraction is
+unavailable in this version.
+
+The context control beside **Send** summarizes the active model, selected
+files and research sources, and important capacity or permission notices.
+Open **Advanced context and budget** for History, Scientific Memory, context
+budget and exact context inspection. To select an open Workbench artifact,
+use **Select open artifact as source** in **Settings / workflows** when one
+is available.
 
 Use public terms with the session grant. For a deliberately pasted project
 excerpt or project-derived query, expand **Details / Audit**, enable

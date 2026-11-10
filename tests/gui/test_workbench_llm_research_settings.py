@@ -10,7 +10,14 @@ pytestmark = pytest.mark.sandbox
 
 
 def test_settings_dialog_saves_and_reopens_configuration(qt, tmp_path):  # noqa: F811
-    from PySide6.QtWidgets import QComboBox, QDialogButtonBox, QLabel, QLineEdit, QPushButton, QSpinBox
+    from PySide6.QtWidgets import (
+        QComboBox,
+        QDialogButtonBox,
+        QLabel,
+        QLineEdit,
+        QPushButton,
+        QSpinBox,
+    )
 
     store = StateStore(StateLocations.resolve(user_root=tmp_path / "user"))
     activity = []

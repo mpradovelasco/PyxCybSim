@@ -1252,6 +1252,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.effort_reason.setToolTip("Inspect capability evidence and restrictions for the current model, adapter and routes. Unknown support is not verified support; inspection sends nothing.")
             self.settings_workflow_picker.clicked.connect(self.choose_artifact)
             form.addRow(self.settings_workflow_picker)
+            self.current_button = QPushButton("Select open artifact as source")
+            self.current_button.clicked.connect(self.use_current_artifact)
+            form.addRow(self.current_button)
             self.settings_workflow_target = QLabel()
             self.settings_workflow_target.setTextFormat(Qt.TextFormat.PlainText)
             self.settings_workflow_target.setWordWrap(True)
@@ -1463,14 +1466,28 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.request_details_body = QWidget(self)
             self.request_details_body.hide()
             details = QVBoxLayout(self.request_details_body)
+            self.request_context_quick_summary = QLabel()
+            self.request_context_quick_summary.setTextFormat(Qt.TextFormat.PlainText)
+            self.request_context_quick_summary.setWordWrap(True)
+            details.addWidget(self.request_context_quick_summary)
+            self.request_advanced_toggle = QPushButton("Advanced context and budget")
+            self.request_advanced_toggle.setCheckable(True)
+            self.request_advanced_toggle.setAutoDefault(False)
+            details.addWidget(self.request_advanced_toggle)
+            self.request_advanced = QWidget()
+            advanced_details = QVBoxLayout(self.request_advanced)
+            advanced_details.setContentsMargins(0, 0, 0, 0)
             self.request_context_summary = QLabel()
             self.request_context_summary.setTextFormat(Qt.TextFormat.PlainText)
             self.request_context_summary.setWordWrap(True)
-            details.addWidget(self.request_context_summary)
+            advanced_details.addWidget(self.request_context_summary)
             context_details = QPushButton('Inspect prepared context and memory details…')
             context_details.setAutoDefault(False)
             context_details.clicked.connect(self.show_effective_context)
-            details.addWidget(context_details)
+            advanced_details.addWidget(context_details)
+            self.request_advanced_toggle.toggled.connect(self.request_advanced.setVisible)
+            self.request_advanced.hide()
+            details.addWidget(self.request_advanced)
             details.setAlignment(Qt.AlignmentFlag.AlignTop)
             request_options = QGridLayout()
             request_options.setContentsMargins(0, 0, 0, 0)
@@ -1582,7 +1599,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "Documents preset: 512,000 selected chars total, 640,000 composed chars, 4 MiB wire; "
                 "8 MiB/file, 16 MiB acquired collection. Every effective route must admit the request. "
                 "These are resource limits, not verified model capacity. Output includes reasoning.")
-            details.addWidget(self.capacity_status)
+            advanced_details.addWidget(self.capacity_status)
             self.listing_status = QLabel("Models from saved profiles. Refresh queries this account/server only when requested.")
             self.listing_status.setWordWrap(True)
             self.listing_status.setTextFormat(Qt.TextFormat.PlainText)
@@ -1602,12 +1619,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.context_status = QLabel("Previous completed messages are included automatically in this conversation.")
             self.context_status.setTextFormat(Qt.TextFormat.PlainText)
             self.context_status.setWordWrap(True)
-            details.addWidget(self.context_status)
+            advanced_details.addWidget(self.context_status)
             controls = QGridLayout()
-            self.current_button = QPushButton("Use current artifact")
-            self.current_button.setEnabled(current_artifact is not None)
-            self.current_button.clicked.connect(self.use_current_artifact)
-            details.addWidget(self.current_button)
             self.workflow_controls = QWidget()
             self.workflow_controls.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
             workflow_layout = QVBoxLayout(self.workflow_controls)
@@ -1984,6 +1997,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.update_context_summary()
             if index in (1, 4):
                 self.refresh_privacy_display()
+            if index == 1:
+                self.refresh_source_controls()
             self.update_secondary_actions()
 
         def secondary_busy(self):
@@ -2360,6 +2375,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             from .assistant_guidance import bind_dialog_help
             bind_dialog_help(dialog, "Context")
             self.update_memory_presentation()
+            self.request_advanced_toggle.setChecked(False)
             dialog.resize(440, 360)
             layout = QVBoxLayout(dialog)
             scroll = QScrollArea()
@@ -2498,7 +2514,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.settings_workflow_target.setToolTip(path)
             self.settings_form.setRowVisible(self.settings_workflow_target, bool(path) or workflow)
             self.workflow_controls.setVisible(bool(path) or workflow)
-            self.current_button.setVisible(not destination)
+            self.settings_form.setRowVisible(
+                self.current_button, not destination and current_artifact is not None and bool(current_artifact()))
             self.remove_source_button.setVisible(bool(path))
             self.family_controls.setVisible(model_source)
             self.family_label.setText(
@@ -3031,10 +3048,34 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 from .assistant_guidance import context_overview
                 short, detail = context_overview(self, view)
                 self.context_summary_button.set_view(view, summary=short, details=detail)
+                self.request_context_quick_summary.setText(self.request_context_overview())
                 self.request_context_summary.setText(detail)
                 self.context_summary.setText(detail)
             if self.memory_dialog is not None and self.memory_dialog.isVisible():
                 self.memory_dialog.inventory.set_rows(view.items)
+
+        def request_context_overview(self):
+            lines = [f"Model · {self.model.currentText().strip() or 'Unavailable'}"]
+            research = getattr(self, "research_page", None)
+            attached = 0 if research is None else research.staged_source_count()
+            sources = getattr(self, "sources_page", None)
+            files = len(self._attachments) + bool(self.target.text().strip())
+            if sources is not None:
+                files += sources.counts()[0]
+            lines.append(f"Selected context · {files} file selections · {attached} research sources")
+            if self.prepared is None:
+                lines.append("Prepare a question to estimate context use.")
+            else:
+                context = self.prepared.preview.context
+                omissions = sum(not item.startswith("memory_selection:") for item in context.omissions)
+                if omissions:
+                    lines.append(f"{omissions} context omissions · see Advanced for details.")
+                lines.append(self.capacity_status.text())
+                if self.prepared.preview.diagnostics:
+                    lines.append("Preparation needs attention · see Review / Audit.")
+                if any(route.runtime.locality is c.Locality.REMOTE for route in self.prepared.preview.routes):
+                    lines.append("This request requires separate remote Send approval.")
+            return "\n\n".join(lines)
 
         def show_effective_context(self):
             self.close_effective_context()
@@ -3663,14 +3704,18 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                               workflow=value if isinstance(value, WorkflowOutcome) else None, rendered=rendered)
                 delivery_failed = False
                 if hasattr(value, "result") and value.result.status is c.CompletionStatus.COMPLETED:
+                    research = self.prepared.inputs.research
                     try:
-                        if self.prepared.inputs.research is None:
+                        if research is None:
                             self.present_answer(value.result)
                         else:
-                            self.present_answer(value.result, citations=assistance.research_citations)
+                            self.present_answer(value.result, citations=assistance.research_citations,
+                                                supplied_research=research.sources)
                     except Exception:
                         delivery_failed = True
                         self.show_error("delivery_failed")
+                    if research is not None:
+                        self.research_page.complete_answer(research.sources)
                 if self._current_preview_heading is not None:
                     self._current_preview_heading.setText("Authorized stage — finished")
                     self._current_preview_heading = None
@@ -3735,7 +3780,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.egress.setEnabled(False)
                 self.refresh_privacy_display()
 
-        def present_answer(self, result, *, citations=None):
+        def present_answer(self, result, *, citations=None, supplied_research=()):
             """Project a committed logical turn; Qt row residency is not authority."""
             turns = [t for t in self.conversation.turns
                      if t.request_id == result.request_id and t.role == "assistant"]
@@ -3747,8 +3792,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             else:
                 from .assistant_research import research_attribution
                 self.session.append_turn(turn.turn_id, turn.role, turn.text,
-                                         research_attribution=research_attribution(citations))
-                self.research_page.clear_selection()
+                                         research_attribution=research_attribution(citations, supplied=supplied_research))
             self.history_current.setText(self.current_history_text())
             if self.tabs.currentWidget() is self.session:
                 self.question.setFocus()

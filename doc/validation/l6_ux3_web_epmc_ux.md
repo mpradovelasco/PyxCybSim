@@ -393,10 +393,42 @@ request and marks them as used. The completed answer retains its
 attribution, while eligible captures remain available inside the
 source details for deliberate reuse. An ordinary follow-up includes
 the eligible earlier exchange under the existing History policy.
-The earlier excerpt is selected again only by an explicit action.
+It can refer to authors or other information stated in the earlier
+answer. Use **Reuse source** for source material beyond the earlier
+exchange. The attribution distinguishes sources cited by the model
+from other admitted evidence supplied with that question.
 
 The ordinary context disclosure shows the model, selected material,
 and significant capacity or permission messages. Advanced disclosure
 retains the previous History, Memory, budget and exact context views.
 **Select open artifact as source** is available in Assistant settings
 when the Workbench exposes a current artifact.
+
+### Workbench fixture validation
+
+The GUI tests use an in-process literature transport and fake model
+generation. The literature suite rejects use of the live transport.
+The PMID 11237011 test covers a failed Send, preserved draft and
+selection, retry after research grant expiry, an author follow-up with
+ordinary dialogue context, deliberate reuse, source attribution and
+isolation in a new conversation.
+
+```powershell
+$env:QT_QPA_PLATFORM = 'offscreen'
+$PyxCandidate = './notes/ux3-web-ux2-venv/Scripts/python.exe'
+& $PyxCandidate -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_research.py tests/gui/test_workbench_llm_details_focus.py tests/gui/test_assistant_context_recovery.py tests/gui/test_workbench_llm_memory_ux.py --timeout 165 --capture --maxfail 6 -- -p no:cacheprovider
+& $PyxCandidate -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_research.py tests/gui/test_workbench_llm_details_focus.py tests/gui/test_workbench_llm_workflows.py tests/gui/test_workbench_llm_ux1.py --timeout 165 --capture --maxfail 5 -- -p no:cacheprovider
+& $PyxCandidate -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_research.py --timeout 120 --capture --maxfail 4 -- -p no:cacheprovider
+```
+
+Logs are under `notes/agent-runs/2026-11-10/` in the campaign worktree.
+
+| Group | Result | Log |
+| --- | --- | --- |
+| Research, disclosure focus, context recovery and Memory | Exit 0, 129 passed | `pytest_sandbox_tests_gui_test_workbench_llm_research.py_tests_gui_test_workbench_llm_details_focus.py_tests_gu_210933.log` |
+| Research, disclosure focus, workflows and UX | Exit 0, 100 passed, 1 skipped | `pytest_sandbox_tests_gui_test_workbench_llm_research.py_tests_gui_test_workbench_llm_details_focus.py_tests_gu_211108.log` |
+| Focused research and Conversation | Exit 0, 17 passed | `pytest_sandbox_tests_gui_test_workbench_llm_research.py_211238.log` |
+
+All three wrappers reported `QT_SETTINGS_GUARD=UNCHANGED`. The skip
+requires native Windows docking and the group used offscreen Qt.
+Native desktop inspection is a separate campaign gate.

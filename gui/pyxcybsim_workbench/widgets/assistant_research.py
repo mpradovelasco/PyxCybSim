@@ -1,9 +1,7 @@
 """Research controls within the existing Assistant. Shared core owns authorization."""
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
-from urllib.parse import quote
 
 from core.llm import contracts as c
 from core.llm.context import selection_budget
@@ -11,6 +9,7 @@ from core.llm.research import (
     GRANT_REQUESTS,
     GRANT_SECONDS,
     Disclosure,
+    ResearchChannel,
     ResearchError,
     ResearchOperation,
     ResearchPermissionError,
@@ -34,11 +33,12 @@ _MESSAGES = {
     "research_operation_unsupported": "This backend does not support the selected operation.",
     "research_invalid_query": "Enter a nonempty query of at most 800 UTF-8 bytes without control characters.",
     "research_possible_secret": "Remove possible credentials or sensitive URLs from the query and review it again.",
-    "research_invalid_url": "Enter a canonical Europe PMC article URL.",
-    "research_unsupported_retrieval_url": "Abstract retrieval supports https://europepmc.org/article/MED/<PMID>.",
+    "research_invalid_url": "Enter a valid public HTTPS source or publication URL.",
+    "research_unsupported_retrieval_url": "Enter a publication URL supported by the selected scientific provider.",
     "research_user_policy_blocks_external_access": "Your user settings disallow remote operations. Review the USER outbound setting in Profile.",
     "research_project_policy_blocks_external_access": "This project disallows remote operations. Review the PROJECT policy under Privacy / capabilities.",
-    "research_destination_not_permitted": "Research destination not permitted. This conversation supports Europe PMC literature.",
+    "research_destination_not_permitted": "Research destination not permitted. Choose a provider in Research settings.",
+    "research_general_backend_unavailable": "Configure a general Web provider in Research settings.",
     "research_project_disclosure_required": "Project-derived disclosure requires specific approval. Use Details / Audit in Research to review the exact input.",
     "research_policy_unavailable": "Research policy is unavailable. Review your USER and PROJECT settings.",
     "research_settings_changed": "Research settings changed. Prepare the current request again.",
@@ -58,21 +58,27 @@ _MESSAGES = {
     "research_cancelled": "Cancelled. An already transmitted request may still be processed by the service.",
     "research_choose_one_publication": "Choose a publication below or give one PMID in your request.",
     "research_content_choice_required": "Choose abstract only or full text for this request.",
-    "research_explicit_public_request_required": "Give a single explicit public Europe PMC request when you want to send a query.",
+    "research_explicit_public_request_required": "Give a single explicit request with public terms or a selected public source.",
     "research_search_terms_required": "Give one PMID or use “Search publications about …” with public search terms.",
     "research_select_current_evidence": "Select current retrieved abstracts or full-text sections.",
     "research_duplicate_citation_marker": "Choose one capture of each abstract or section.",
     "research_selection_over_budget": "This excerpt would exceed the existing context capacity and was left out. Deselect evidence to make room.",
     "research_evidence_scope_changed": "The selected evidence belongs to a previous research session.",
     "research_excerpts_require_question_without_rag": "Use research excerpts with Question. Clear research selection to use other workflows or RAG.",
-    "research_full_text_unavailable": "Full text is unavailable through Europe PMC for this record. You can request the abstract or open the publisher link when available.",
+    "research_full_text_unavailable": "Eligible Europe PMC full-text XML is unavailable for this record. Check the publisher link when available.",
+    "research_choose_one_document": "Choose one public result or provide its exact HTTPS URL.",
+    "research_pdf_extraction_unsupported": "The source returned a PDF. Safe PDF text extraction is unavailable here. The original link is still available.",
+    "research_searxng_configuration_required": "Set the SearXNG instance and one engine in Research settings.",
+    "research_searxng_json_unavailable": "The configured SearXNG instance did not provide usable search JSON.",
+    "research_searxng_engine_mismatch": "The instance reported a different engine. The results were discarded.",
+    "research_searxng_engine_unavailable": "The selected search engine did not respond.",
+    "research_searxng_query_control_unsupported": "Remove exclamation marks from the query. SearXNG can use them to change the search route.",
     "research_full_text_license_unconfirmed": "Full text was received, but its license could not be confirmed for this workflow. You can request the abstract.",
     "research_full_text_structure_limit": "The full-text XML exceeded the supported structure limits.",
     "research_full_text_unsafe_xml": "The full-text XML contained unsupported entity declarations.",
     "research_full_text_malformed": "The service returned unsupported or malformed full-text XML.",
     "research_source_not_current": "This capture expired. Select a current record.",
 }
-_ARTICLE = re.compile(r"https://europepmc\.org/article/[A-Z]{2,5}/[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
 def research_message(code):
@@ -96,13 +102,24 @@ def citation_text(source):
     return "\n".join(line for line in lines if line)
 
 
-def research_attribution(sources):
-    if not sources:
-        return "Research attribution\nThe answer used no recognized citation markers."
-    citations = (f"[{source.handle}] · {citation_text(source)}\n"
-                 + (f"Retrieved full-text section · {source.section_heading}\nLicense {source.license_url}" if source.section is not None
-                    else "Retrieved abstract") for source in sources)
-    return "Attributed research sources\n\n" + "\n\n".join(citations)
+def research_attribution(sources, *, supplied):
+    def describe(source):
+        if source.section is not None:
+            content = f"Retrieved full-text section · {source.section_heading}\nLicense {source.license_url}"
+        elif source.status is SourceStatus.DOCUMENT:
+            content = "Retrieved public page excerpt"
+        else:
+            content = "Retrieved abstract"
+        return f"[{source.handle}] · {citation_text(source)}\n{content}"
+
+    groups = []
+    if sources:
+        groups.append("Attributed research sources\n\n" + "\n\n".join(map(describe, sources)))
+    cited = {source.identity for source in sources}
+    other = [describe(source) for source in supplied if source.identity not in cited]
+    if other:
+        groups.append("Research evidence supplied with the question\n\n" + "\n\n".join(other))
+    return "\n\n".join(groups)
 
 
 def create_research_page(assistant):
@@ -142,8 +159,12 @@ def create_research_page(assistant):
             self._running_grant_id = None
             self._activity = ""
             self._research_draft = self._answer_question = ""
+            self._discovery_question = ""
             self._answer_capture = None
             self._selected = ()
+            self._used_sources = set()
+            self._last_answer_source_count = 0
+            self._last_answer_provider = ""
             self._busy = False
             self._permission_scope = None
             body = QWidget()
@@ -157,8 +178,8 @@ def create_research_page(assistant):
             self.query.setAccessibleName("Exact research query")
             self.query.setPlaceholderText("Public search terms")
             self.url = QLineEdit()
-            self.url.setAccessibleName("Europe PMC article URL")
-            self.url.setPlaceholderText("https://europepmc.org/article/MED/…")
+            self.url.setAccessibleName("Publication or public page URL")
+            self.url.setPlaceholderText("https://…")
             self.disclosure = Combo()
             self.disclosure.setAccessibleName("Research query disclosure")
             for value, label in (
@@ -169,6 +190,11 @@ def create_research_page(assistant):
                 self.disclosure.addItem(label, value)
             self.disclosure.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             form.addRow("&Search terms", self.query)
+            self.channel = Combo()
+            self.channel.addItem("Scientific", ResearchChannel.SCHOLARLY)
+            self.channel.addItem("General Web", ResearchChannel.WEB)
+            self.channel.currentIndexChanged.connect(self.clear_preview)
+            form.addRow("Search &type", self.channel)
             self.query.textChanged.connect(self.input_changed)
             self.url.textChanged.connect(self.input_changed)
             self.disclosure.currentIndexChanged.connect(self.clear_preview)
@@ -177,6 +203,8 @@ def create_research_page(assistant):
             self.search = self.button(controls, 0, 0, "Search", self.prepare_search)
             self.grant = self.button(controls, 0, 1, "Allow public research", self.grant_scope)
             self.revoke = self.button(controls, 0, 2, "Revoke", self.revoke_scope)
+            self.settings = self.button(controls, 1, 2, "Research settings…", self.open_settings)
+            self._settings_dialog = None
             self.permission = self.label(layout)
             self.operation_activity = self.label(layout)
             self.operation_activity.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -198,7 +226,7 @@ def create_research_page(assistant):
             self.enabled = QCheckBox("Enable individually reviewed research")
             self.enabled.toggled.connect(self.toggle)
             details_layout.addWidget(self.enabled)
-            details_form.addRow("Article &URL", self.url)
+            details_form.addRow("Source &URL", self.url)
             details_form.addRow("&Disclosure", self.disclosure)
             self.preview = Reader()
             self.preview.setReadOnly(True)
@@ -212,9 +240,10 @@ def create_research_page(assistant):
             self.decline = self.button(actions, 0, 1, "Decline", self.deny)
             self.retrieve_url = self.button(actions, 1, 0, "Get abstract by URL", self.prepare_url)
             self.audit = self.button(actions, 1, 1, "Research records", self.show_audit)
+            self.document_url = self.button(actions, 2, 0, "Read public page by URL", self.prepare_document_url)
             self.cancel = self.button(controls, 1, 0, "Cancel research", self.cancel_operation)
             self.results = QListWidget()
-            self.results.setAccessibleName("Discovered literature records")
+            self.results.setAccessibleName("Search results")
             self.results.setMaximumHeight(120)
             self.results.currentItemChanged.connect(self.discovery_changed)
             layout.addWidget(self.results)
@@ -223,8 +252,8 @@ def create_research_page(assistant):
             self.retrieve = self.button(records, 0, 0, "Get abstract", self.prepare_selected)
             self.full_text = self.button(records, 0, 1, "Get full text", self.prepare_full_text)
             self.open_source = self.button(records, 1, 0, "Open source…", self.open_record)
-            self.publisher = self.button(records, 1, 1, "Open publisher…", lambda: self.open_publisher(self._displayed))
-            self.open_source.setToolTip("Open the displayed Europe PMC record in your default browser. "
+            self.publisher = self.button(records, 1, 1, "Open DOI / publisher…", lambda: self.open_publisher(self._displayed))
+            self.open_source.setToolTip("Open the displayed source in your default browser. "
                                         "The browser makes its own request using its settings.")
             self.evidence_label = self.label(layout, "Retrieved evidence · check abstracts or sections to use")
             self.abstracts = QListWidget()
@@ -281,11 +310,11 @@ def create_research_page(assistant):
             font = self.chat_permission.font()
             font.setBold(True)
             self.chat_permission.setFont(font)
-            heading.addStretch()
-            self.chat_revoke = QPushButton("Revoke access")
-            self.chat_revoke.setAutoDefault(False)
-            self.chat_revoke.clicked.connect(self.revoke_scope)
-            heading.addWidget(self.chat_revoke)
+            self.chat_view_sources = QPushButton("View sources")
+            self.chat_view_sources.setAutoDefault(False)
+            self.chat_view_sources.setCheckable(True)
+            self.chat_view_sources.toggled.connect(self.refresh)
+            heading.addWidget(self.chat_view_sources)
             controls = QGridLayout()
             layout.addLayout(controls)
             self.chat_grant = self.button(controls, 0, 0, "Allow Europe PMC", self.grant_scope)
@@ -332,7 +361,7 @@ def create_research_page(assistant):
             self.chat_publisher = self.button(choices, 1, 1, "Publisher…", lambda: self.open_publisher(self._chat_source))
             selection = QHBoxLayout()
             layout.addLayout(selection)
-            self.chat_selection = self.label(selection)
+            selection.addStretch()
             self.chat_remove = QPushButton("Remove evidence")
             self.chat_remove.setAutoDefault(False)
             self.chat_remove.clicked.connect(self.remove_answer_evidence)
@@ -391,11 +420,16 @@ def create_research_page(assistant):
                 self._session.close()
             self._session = self._scope = self._preview = self._displayed = None
             self._pending_public = self._running_public = self._chat_source = None
-            self._research_draft = self._answer_question = self._activity = ""
+            self._research_draft = self._answer_question = self._discovery_question = self._activity = ""
             self._answer_capture = None
             assistant._lifetime["research"] = None
             self._busy = False
             self._selected = ()
+            self._used_sources.clear()
+            self._last_answer_source_count = 0
+            self._last_answer_provider = ""
+            with QSignalBlocker(self.chat_view_sources):
+                self.chat_view_sources.setChecked(False)
             with QSignalBlocker(self.enabled), QSignalBlocker(self.disclosure), QSignalBlocker(self.query), QSignalBlocker(self.url):
                 self.enabled.setChecked(False)
                 self.disclosure.setCurrentIndex(0)
@@ -414,7 +448,7 @@ def create_research_page(assistant):
         def chat_draft_changed(self):
             pending = self._pending_public
             if pending is not None and pending.draft is not None:
-                self._pending_public = None
+                self.discard_preview("")
                 self._activity = ""
                 self.status.clear()
                 self.refresh()
@@ -429,7 +463,7 @@ def create_research_page(assistant):
                 return True
             if request is None:
                 return False
-            source = self._chat_source if request.target is None and self.chat_records.currentData() else None
+            source = self._chat_source if request.target is None else None
             self.start_public(_PublicAction(request, source, text))
             return True
 
@@ -450,25 +484,48 @@ def create_research_page(assistant):
         def open_permission_settings(self):
             assistant.manage_profiles()
 
+        def open_settings(self):
+            from .assistant_research_settings import show_research_settings
+
+            if self._settings_dialog is not None and self._settings_dialog.isVisible():
+                self._settings_dialog.raise_()
+                return
+            self._settings_dialog = show_research_settings(
+                self, assistant.backend().service.state, permission_summary=lambda: self.permission.text(),
+                revoke=self.revoke_scope, saved=self.settings_changed)
+            self._settings_dialog.destroyed.connect(self.clear_settings_dialog)
+
+        def clear_settings_dialog(self):
+            self._settings_dialog = None
+
+        def settings_changed(self):
+            self.revoke_scope(message="Research settings saved. Review any pending request again.")
+            assistant.invalidate()
+
         def prepare_search(self):
-            self.prepare(ResearchOperation.SEARCH, self.query.text())
+            self.prepare(ResearchOperation.SEARCH, self.query.text(), channel=ResearchChannel(self.channel.currentData()))
 
         def prepare_url(self):
             self.prepare(ResearchOperation.RETRIEVE, self.url.text())
 
+        def prepare_document_url(self):
+            self.prepare(ResearchOperation.DOCUMENT, self.url.text(), channel=ResearchChannel.WEB)
+
         def prepare_selected(self):
             if self._displayed is not None:
-                self.prepare(ResearchOperation.RETRIEVE, self._displayed)
+                operation, channel = self.source_operation(self._displayed)
+                self.prepare(operation, self._displayed, channel=channel)
 
         def prepare_full_text(self):
             if self._displayed is not None:
                 self.start_public(_PublicAction(ResearchRequest(ResearchOperation.FULL_TEXT, None), self._displayed))
 
-        def prepare(self, operation, value):
+        def prepare(self, operation, value, *, channel=ResearchChannel.SCHOLARLY):
             disclosure = Disclosure(self.disclosure.currentData())
             if disclosure is Disclosure.PUBLIC:
                 source = value if isinstance(value, ResearchSource) else None
-                self.start_public(_PublicAction(ResearchRequest(operation, None if source else value), source))
+                self.start_public(_PublicAction(ResearchRequest(operation, None if source else value,
+                                                               channel=channel), source))
                 return
             self.clear_permission_blocker()
             if not assistant.local_action_allowed():
@@ -477,7 +534,7 @@ def create_research_page(assistant):
             self._preview = None
             try:
                 self._pending_public = None
-                self._preview = self.session().prepare(operation, value, disclosure=disclosure)
+                self._preview = self.session().prepare(operation, value, disclosure=disclosure, channel=channel)
                 self._activity = self._preview.activity()
                 self.status.setText("Review the exact request below. Preparation sends nothing.")
                 self.details.setChecked(True)
@@ -501,16 +558,19 @@ def create_research_page(assistant):
                 return
             self.clear_permission_blocker()
             try:
-                self.session().grant_public(explicit=True)
+                session = self.session()
+                preview = self._preview if action is not None else None
+                grant = session.grant_public(explicit=True, preview=preview)
+                if action is not None:
+                    self._pending_public = None
+                    self.dispatch(preview, grant_id=grant.grant_id, action=action)
+                else:
+                    self.status.setText(f"Public research enabled for {grant.route.label}.")
             except ResearchPermissionError as exc:
                 operation = ResearchOperation.SEARCH if action is None else action.request.operation
                 self.show_permission_blocker(operation, exc)
             except ResearchError as exc:
                 self.status.setText(research_message(exc.code))
-            else:
-                self.status.setText("Public Europe PMC research is enabled for this conversation.")
-                if action is not None:
-                    self.start_public(action)
             self.refresh()
 
         def start_public(self, action):
@@ -522,18 +582,16 @@ def create_research_page(assistant):
             try:
                 session = self.session()
                 request = action.request
-                value = request.target if action.source is None else action.source.canonical_url
-                if value is None:
-                    raise ResearchError("research_choose_one_publication")
                 grant = session.grant_status
-                if grant is None:
-                    if session.route is None:
-                        raise ResearchError("research_backend_unavailable")
+                preview = prepare_public_request(session, request, source=action.source, review_disabled=True)
+                if grant is None or not grant.matches(preview):
+                    self._preview = preview
                     self._pending_public = action
-                    self._activity = f"{request.intent.value.capitalize()} · {session.route.label}\n{value}"
-                    self.status.setText("Research permission disabled. Allow Europe PMC to send this request.")
+                    self._activity = preview.activity()
+                    note = preview.route.recipient_note
+                    destination = preview.route.destination
+                    self.status.setText(f"Approve this request to {destination}." + (f" {note}" if note else ""))
                 else:
-                    preview = prepare_public_request(session, request, source=action.source)
                     self.dispatch(preview, grant_id=grant.grant_id, action=action)
             except ResearchPermissionError as exc:
                 self.show_permission_blocker(action.request.operation, exc)
@@ -582,7 +640,7 @@ def create_research_page(assistant):
             self._running_public = action
             self._running_grant_id = grant_id
             self._activity = preview.activity()
-            self.status.setText("Request queued. Waiting for Europe PMC.")
+            self.status.setText(f"Request queued. Waiting for {preview.route.label}.")
             self.refresh()
             # Publish the effective selector on the visible surface before the worker can dispatch.
             if self.isVisible():
@@ -617,18 +675,24 @@ def create_research_page(assistant):
                     self.show_discovered(())
                     self.status.setText("No matching records returned.")
                 else:
-                    self.status.setText("No record was returned for this PMID.")
+                    self.status.setText("No content was returned for this source.")
             else:
                 self.prune_sources()
+                self._last_answer_source_count = 0
                 if action is not None and action.draft is not None:
                     self._research_draft = action.draft
                     self._answer_question = action.request.answer_question
                 if operation is ResearchOperation.SEARCH:
+                    self._discovery_question = "" if action is None else action.request.answer_question
                     self.show_discovered(result.sources)
-                    self.status.setText(f"{len(result.sources)} records found. Choose one to get its abstract or full text.")
+                    next_action = ("Choose one to read its public page." if receipt.preview.channel is ResearchChannel.WEB
+                                   else "Choose one to get its abstract or full text.")
+                    self.status.setText(f"{len(result.sources)} records found. {next_action}")
                 else:
                     source = result.sources[0]
-                    if action is not None and action.request.answer_question:
+                    if action is not None:
+                        self._answer_question = action.request.answer_question
+                    if self._answer_question:
                         self._answer_capture = source.identity
                     else:
                         self._answer_capture = None
@@ -644,6 +708,10 @@ def create_research_page(assistant):
                         self.add_source(self.abstracts, source, selectable=True)
                         self.abstracts.setCurrentRow(self.abstracts.count() - 1)
                         self.status.setText("Abstract retrieved.")
+                    elif source.status is SourceStatus.DOCUMENT:
+                        self.add_source(self.abstracts, source, selectable=True)
+                        self.abstracts.setCurrentRow(self.abstracts.count() - 1)
+                        self.status.setText("Public page retrieved. Select its excerpt to use in an answer.")
                     else:
                         self.status.setText("Record retrieved. This entry has no abstract to select.")
                 if (action is not None and action.draft is not None
@@ -667,6 +735,7 @@ def create_research_page(assistant):
                 if grant is None or grant.grant_id != self._running_grant_id:
                     if action is not None:
                         self._pending_public = _PublicAction(action.request, source, action.draft)
+                        self._preview = preview
                     self.status.setText("Full text is eligible. Renew public permission for the XML request.")
                     return
                 self.dispatch(preview, grant_id=grant.grant_id, action=action)
@@ -682,7 +751,7 @@ def create_research_page(assistant):
             with QSignalBlocker(self.chat_records):
                 self.chat_records.clear()
                 if sources:
-                    self.chat_records.addItem("Choose a publication…", None)
+                    self.chat_records.addItem("Choose a publication…" if sources[0].pmid else "Choose a page…", None)
                     for source in sources:
                         self.chat_records.addItem(self.source_label(source), source)
             self.set_chat_source(None)
@@ -729,6 +798,17 @@ def create_research_page(assistant):
         @staticmethod
         def source_content(source):
             detail = f"{source.status.value.title()}\n{citation_text(source)}"
+            availability = Page.full_text_message(source)
+            if availability:
+                detail += "\n" + availability
+            if source.publisher_url:
+                detail += f"\nDOI / publisher link {source.publisher_url}"
+            if source.publisher_pdf_url:
+                detail += f"\nPublisher PDF link {source.publisher_pdf_url} · retrieval not verified by this record"
+            if source.content_type:
+                detail += f"\n{source.content_type} · {source.content_bytes:,} bytes captured"
+            if source.status is SourceStatus.DISCOVERED and source.excerpt:
+                detail += "\nSearch snippet · the page has not been retrieved."
             if source.license_url:
                 detail += f"\nLicense {source.license_url}\nBounded body prose. Figures, tables, formulas, supplements and references are omitted."
             if source.sections:
@@ -771,12 +851,7 @@ def create_research_page(assistant):
         def show_chat_source(self):
             source = self.chat_evidence()
             self.chat_excerpt.setPlainText("" if source is None else self.source_content(source))
-            self.chat_excerpt.setVisible(source is not None)
-            self.chat_sections.setVisible(self.chat_sections.count() > 0)
-            if source is not None and source.selectable:
-                self.chat_answer.setText("Add abstract to question" if source.section is None else "Add section to question")
-            self.chat_answer.setVisible(source is not None and source.selectable and source not in self._selected)
-            self.resize_chat_reader()
+            self.refresh_conversation(None if self._session is None else self._session.grant_status)
 
         def resize_chat_reader(self):
             visible = any(not widget.isHidden() for widget in
@@ -786,9 +861,18 @@ def create_research_page(assistant):
                 height = self.chat_reader.widget().layout().sizeHint().height()
                 self.chat_reader.setFixedHeight(min(160, max(42, height)))
 
+        @staticmethod
+        def source_operation(source):
+            return ((ResearchOperation.DOCUMENT, ResearchChannel.WEB) if source.pmid is None
+                    else (ResearchOperation.RETRIEVE, ResearchChannel.SCHOLARLY))
+
         def chat_get(self, operation):
             if self._chat_source is not None:
-                self.start_public(_PublicAction(ResearchRequest(operation, None), self._chat_source))
+                channel = ResearchChannel.SCHOLARLY
+                if operation is ResearchOperation.RETRIEVE:
+                    operation, channel = self.source_operation(self._chat_source)
+                question = self._discovery_question if operation is ResearchOperation.RETRIEVE else ""
+                self.start_public(_PublicAction(ResearchRequest(operation, None, question, channel), self._chat_source))
 
         def use_chat_source(self):
             source = self.chat_evidence()
@@ -822,6 +906,10 @@ def create_research_page(assistant):
                 use_question = any((source.document_revision or source.identity) == self._answer_capture
                                    for source in self._selected)
                 assistant.question.setPlainText(self._answer_question if use_question else "")
+            self._answer_capture = None
+            self._answer_question = ""
+            with QSignalBlocker(self.chat_view_sources):
+                self.chat_view_sources.setChecked(False)
             assistant.navigate(0)
             assistant.question.setFocus()
             assistant.status.setText("Evidence attached. Write or edit your question, then choose Send answer.")
@@ -839,13 +927,15 @@ def create_research_page(assistant):
 
         @staticmethod
         def open_source_record(source):
-            if source is not None and _ARTICLE.fullmatch(source.canonical_url):
-                QDesktopServices.openUrl(QUrl(source.canonical_url))
+            if source is not None:
+                url = QUrl(source.canonical_url, QUrl.ParsingMode.StrictMode)
+                if url.isValid() and url.scheme() == "https" and url.host() and not url.userInfo():
+                    QDesktopServices.openUrl(url)
 
         @staticmethod
         def open_publisher(source):
-            if source is not None and source.doi:
-                QDesktopServices.openUrl(QUrl(f"https://doi.org/{quote(source.doi, safe='/')}"))
+            if source is not None and source.publisher_url:
+                QDesktopServices.openUrl(QUrl(source.publisher_url))
 
         def checked_sources(self):
             sources = []
@@ -868,6 +958,8 @@ def create_research_page(assistant):
                     for index in reversed(range(widget.count())):
                         if not current(widget.item(index).data(key)):
                             widget.takeItem(index)
+            self._used_sources.intersection_update(
+                self.abstracts.item(index).data(key).identity for index in range(self.abstracts.count()))
             with QSignalBlocker(self.chat_records):
                 for index in reversed(range(1, self.chat_records.count())):
                     if not current(self.chat_records.itemData(index)):
@@ -883,6 +975,10 @@ def create_research_page(assistant):
                 self.status.setText("A selected capture expired. Review the remaining evidence before preparing.")
 
         def selected_changed(self, item):
+            if assistant._job is not None:
+                with QSignalBlocker(self.abstracts):
+                    item.setCheckState(checked if item.data(key) in self._selected else Qt.CheckState.Unchecked)
+                return
             sources = self.checked_sources()
             if item.checkState() == checked:
                 try:
@@ -907,12 +1003,41 @@ def create_research_page(assistant):
         def has_selection(self):
             return bool(self._selected)
 
+        def staged_source_count(self):
+            return len({source.canonical_url for source in self._selected})
+
         def clear_selection(self):
             with QSignalBlocker(self.abstracts):
                 for index in range(self.abstracts.count()):
                     self.abstracts.item(index).setCheckState(Qt.CheckState.Unchecked)
             self._selected = ()
             self.refresh()
+
+        def complete_answer(self, sources):
+            self._last_answer_source_count = len({source.canonical_url for source in sources})
+            self._last_answer_provider = self.capture_provider(sources)
+            consumed = {source.identity for source in sources}
+            self._used_sources.update(consumed)
+            self._answer_capture = None
+            self._answer_question = ""
+            with QSignalBlocker(self.abstracts), QSignalBlocker(self.chat_view_sources):
+                for index in range(self.abstracts.count()):
+                    item = self.abstracts.item(index)
+                    source = item.data(key)
+                    if source.identity in consumed:
+                        item.setCheckState(Qt.CheckState.Unchecked)
+                        item.setText(self.source_label(source) + " · Used")
+                self.chat_view_sources.setChecked(False)
+            self._selected = self.checked_sources()
+            self.refresh()
+
+        def capture_provider(self, sources):
+            if self._session is None:
+                return ""
+            receipt_labels = {receipt.preview.preview_id: receipt.preview.route.label.partition(" · ")[0]
+                              for receipt in self._session.receipts}
+            labels = {receipt_labels[source.receipt_id] for source in sources if source.receipt_id in receipt_labels}
+            return "Multiple providers" if len(labels) > 1 else next(iter(labels), "")
 
         def show_audit(self):
             receipts = () if self._session is None else self._session.receipts
@@ -924,7 +1049,7 @@ def create_research_page(assistant):
                     sections.append((receipt.preview.operation.value.title(), receipt.audit()))
                     for source in self._session.receipt_sources(receipt):
                         details = [citation_text(source), f"Observed {source.observed_at}",
-                                   f"Final API URL {source.final_url}", f"Capture hash {source.identity}",
+                                   f"Effective URL {source.final_url}", f"Capture hash {source.identity}",
                                    f"Excerpt hash {source.excerpt_hash or 'none'}",
                                    "Limits " + ", ".join(source.omissions)]
                         if source.publication is not None:
@@ -933,6 +1058,10 @@ def create_research_page(assistant):
                             details.extend((f"License {source.license_url}", f"Captured sections {len(source.sections)}"))
                         if source.search_query is not None:
                             details.append(f"Discovery query {source.search_query}")
+                        if source.content_type:
+                            details.extend((f"Content {source.content_type} · {source.content_bytes} bytes",
+                                            f"Content SHA-256 {source.content_sha256}",
+                                            f"Redirects {', '.join(source.redirects) or 'none'}"))
                         sections.append((source.status.value, "\n".join(details)))
             if sections:
                 assistant.add_card("Internet research · session records", tuple(sections))
@@ -941,15 +1070,14 @@ def create_research_page(assistant):
         def refresh(self):
             self.prune_sources()
             session = self._session
-            route = None if session is None else session.route
+            route = self.search_route()
             self.backend.setText("Research is off by default." if session is None else (
                 research_message("research_backend_unavailable") if route is None else
                 f"{route.label} · {route.destination}" + (" · offline fixture" if route.fixture else "")))
             grant = None if session is None else session.grant_status
-            permission = ("Europe PMC research off" if grant is None else
-                          f"Europe PMC research active · {grant.remaining} left")
-            self.permission.setText(f"{permission} · {GRANT_REQUESTS} public requests / {GRANT_SECONDS // 60} min")
-            self.chat_permission.setText(self.permission.text() if self._pending_public is not None else permission)
+            permission = ("Public research permission off" if grant is None else
+                          f"{grant.route.label} · {grant.remaining} public requests left")
+            self.permission.setText(permission)
             self.operation_activity.setText(self._activity)
             self.operation_activity.setVisible(bool(self._activity))
             if grant is not None or self._busy:
@@ -972,26 +1100,30 @@ def create_research_page(assistant):
                 self.preview.clear()
             self.send.setVisible(pending)
             self.decline.setVisible(pending)
-            self.grant.setVisible(grant is None and not self._busy)
+            self.grant.setVisible((grant is None or self._pending_public is not None) and not self._busy)
             self.revoke.setVisible(grant is not None or self._busy)
             self.cancel.setVisible(self._busy or pending or self._pending_public is not None)
             self.audit.setEnabled(preview is not None or (session is not None and bool(session.receipts)))
             usable = self.disclosure.currentData() == Disclosure.PUBLIC or self.enabled.isChecked()
-            for control in (self.query, self.url, self.disclosure, self.search, self.retrieve_url):
+            for control in (self.query, self.url, self.disclosure, self.channel):
                 control.setEnabled(not self._busy)
             self.search.setEnabled(usable and not self._busy)
             self.retrieve_url.setEnabled(usable and not self._busy)
+            self.document_url.setEnabled(usable and not self._busy)
             self.results.setVisible(bool(self.results.count()))
             self.results.setEnabled(not self._busy)
             source = self._displayed
             has_record = source is not None and source.pmid is not None
-            self.retrieve.setVisible(has_record and source.status is not SourceStatus.ABSTRACT)
+            self.retrieve.setText("Get abstract" if has_record else "Read public page")
+            self.retrieve.setVisible(source is not None and (source.status is SourceStatus.DISCOVERED
+                                     or (has_record and source.status is SourceStatus.MISSING)))
             self.retrieve.setEnabled(usable and not self._busy)
-            self.full_text.setVisible(has_record and source.status is not SourceStatus.FULL_TEXT
+            self.full_text.setVisible(has_record and self.supports_europe_pmc_xml(source)
+                                      and source.status is not SourceStatus.FULL_TEXT
                                       and not self.full_text_unavailable(source))
             self.full_text.setEnabled(not self._busy)
             self.open_source.setVisible(self._displayed is not None)
-            self.publisher.setVisible(bool(self._displayed and self._displayed.doi))
+            self.publisher.setVisible(bool(self._displayed and self._displayed.publisher_url))
             self.excerpt.setVisible(self._displayed is not None)
             self.evidence_label.setVisible(bool(self.abstracts.count()))
             self.abstracts.setVisible(bool(self.abstracts.count()))
@@ -999,14 +1131,20 @@ def create_research_page(assistant):
             count = len(self._selected)
             self.selection_status.setVisible(bool(self.abstracts.count()))
             self.selection_status.setText(self.selection_summary())
-            self.chat_selection.setText(f"Evidence attached · {count} excerpt{'s' if count != 1 else ''}" if count else "")
-            self.chat_selection.setVisible(bool(count))
             self.chat_remove.setVisible(bool(count))
             self.chat_remove.setEnabled(not self._busy)
             self.answer.setVisible(bool(count))
             self.answer.setEnabled(bool(count) and not self._busy)
             assistant.update_research_badge(count)
             self.refresh_conversation(grant)
+
+        def search_route(self):
+            if self._session is None:
+                return None
+            try:
+                return self._session.route_for(ResearchChannel(self.channel.currentData()))
+            except ResearchError:
+                return None
 
         def selection_summary(self):
             if not self._selected:
@@ -1028,47 +1166,118 @@ def create_research_page(assistant):
                     f"{omitted}")
 
         def refresh_conversation(self, grant):
+            expanded = self.chat_view_sources.isChecked()
+            source = self._chat_source
+            has_sources = source is not None or self.chat_records.count() > 1
+            self.chat_view_sources.setVisible(has_sources)
+            self.chat_view_sources.setText("Hide sources" if expanded else "View sources")
+            route = (self._preview.route if self._preview is not None else
+                     grant.route if grant is not None else
+                     self._session.route if self._session is not None else None)
+            provider = "" if route is None else route.label.partition(" · ")[0]
+            if self._busy:
+                state = "Research in progress"
+            elif self._pending_public is not None:
+                state = "Permission needed"
+            elif self._selected:
+                provider = self.capture_provider(self._selected)
+                count = self.staged_source_count()
+                state = f"{count} source{'s' if count != 1 else ''} attached"
+            elif self._last_answer_source_count:
+                provider = self._last_answer_provider
+                count = self._last_answer_source_count
+                state = f"{count} source{'s' if count != 1 else ''} used"
+            elif has_sources:
+                first = source if source is not None else self.chat_records.itemData(1)
+                provider = self.capture_provider((first,))
+                if source is not None and source.status is not SourceStatus.DISCOVERED:
+                    state = {
+                        SourceStatus.ABSTRACT: "Abstract ready",
+                        SourceStatus.FULL_TEXT: "Full-text sections ready",
+                        SourceStatus.DOCUMENT: "Page excerpt ready",
+                    }.get(source.status, "Publication record ready")
+                else:
+                    count = max(1, self.chat_records.count() - 1)
+                    state = f"{count} result{'s' if count != 1 else ''}"
+            else:
+                state = "research off" if grant is None else "research active"
+            remaining = (f"{grant.remaining} left" if grant is not None
+                         and grant.route.label.partition(" · ")[0] == provider else
+                         "research off" if grant is None and self._selected else "")
+            self.chat_permission.setText(" · ".join(part for part in (provider, state, remaining) if part))
             status = self.status.text()
             if self._busy and self._session is not None and self._session.dispatch_started:
-                status = "Request dispatched. Waiting for Europe PMC."
-            self.chat_status.setText("\n".join(line for line in (self._activity, status) if line))
-            self.chat_status.setVisible(bool(self.chat_status.text()))
-            awaiting = grant is None and self._pending_public is not None and not self._busy
+                status = f"Request dispatched. Waiting for {provider}."
+            transient = self._busy or self._pending_public is not None
+            self.chat_status.setText("\n".join(line for line in
+                (self._activity if expanded or transient else "", status) if line))
+            warning = bool(status) and not status.startswith(
+                ("Public research enabled", "Abstract retrieved.", "Full-text XML received",
+                 "Record retrieved.", "Public page retrieved.", f"{self.results.count()} records found."))
+            self.chat_status.setVisible(bool(self.chat_status.text()) and (expanded or transient or warning))
+            awaiting = self._pending_public is not None and not self._busy
             self.chat_grant.setVisible(awaiting)
             if awaiting:
-                verb = "search" if self._pending_public.request.operation is ResearchOperation.SEARCH else "retrieve"
-                self.chat_grant.setText(f"Allow Europe PMC and {verb}")
-                self.chat_grant.setToolTip(f"Send this request. Allow up to {GRANT_REQUESTS} public requests "
-                                           f"over {GRANT_SECONDS // 60} minutes in this conversation.")
-            self.chat_revoke.setVisible(grant is not None or self._busy)
+                operation = self._pending_public.request.operation
+                if operation is ResearchOperation.DOCUMENT:
+                    self.chat_grant.setText("Allow and read this page")
+                    self.chat_grant.setToolTip("Allow one request for this exact URL.")
+                else:
+                    verb = "search" if operation is ResearchOperation.SEARCH else "retrieve"
+                    self.chat_grant.setText(f"Allow {provider} and {verb}")
+                    self.chat_grant.setToolTip(f"Allow up to {GRANT_REQUESTS} public requests "
+                                               f"over {GRANT_SECONDS // 60} minutes in this conversation.")
             self.chat_cancel.setVisible(self._busy or self._pending_public is not None)
             self.chat_fix.setVisible(self._permission_scope is not None)
-            self.chat_records.setVisible(self.chat_records.count() > 1)
+            self.chat_records.setVisible(expanded and self.chat_records.count() > 1)
             self.chat_records.setEnabled(not self._busy)
+            self.chat_sections.setVisible(expanded and self.chat_sections.count() > 0)
             self.chat_sections.setEnabled(not self._busy)
             self.chat_answer.setEnabled(not self._busy)
-            source = self._chat_source
             evidence = self.chat_evidence()
-            self.chat_answer.setVisible(bool(evidence and evidence.selectable and evidence not in self._selected))
-            self.chat_source_heading.setVisible(source is not None)
+            self.chat_excerpt.setVisible(expanded and evidence is not None)
+            if evidence is not None and evidence.selectable:
+                self.chat_answer.setText("Reuse source" if evidence.identity in self._used_sources else
+                    "Add page excerpt to question" if evidence.status is SourceStatus.DOCUMENT else
+                    "Add abstract to question" if evidence.section is None else "Add section to question")
+            self.chat_answer.setVisible(bool(expanded and evidence and evidence.selectable and evidence not in self._selected))
+            self.chat_source_heading.setVisible(expanded and source is not None)
             self.chat_source_heading.setText("" if source is None else
                 f"{source.status.value.capitalize()} · PMID {source.pmid}" if source.pmid else source.status.value.capitalize())
             unavailable = self.full_text_unavailable(source)
-            self.chat_availability.setText("Full text unavailable through Europe PMC." if unavailable else "")
-            self.chat_availability.setVisible(unavailable)
-            self.chat_abstract.setVisible(bool(source and source.pmid and source.status is not SourceStatus.ABSTRACT))
-            self.chat_full.setVisible(bool(source and source.pmid and source.status is not SourceStatus.FULL_TEXT
-                                           and not unavailable))
+            availability = self.full_text_message(source)
+            self.chat_availability.setText(availability)
+            self.chat_availability.setVisible(expanded and bool(availability))
+            self.chat_abstract.setText("Read public page" if source is not None and source.pmid is None else "Get abstract")
+            self.chat_abstract.setVisible(bool(expanded and source and source.status in
+                                              {SourceStatus.DISCOVERED, SourceStatus.MISSING}))
+            self.chat_full.setVisible(bool(expanded and self.supports_europe_pmc_xml(source)
+                                           and source.status is not SourceStatus.FULL_TEXT and not unavailable))
             self.chat_abstract.setEnabled(not self._busy)
             self.chat_full.setEnabled(not self._busy)
-            publisher = unavailable and source.doi is not None
-            self.chat_open.setVisible(source is not None and not publisher)
-            self.chat_publisher.setVisible(publisher)
+            publisher = bool(source and source.publisher_url)
+            self.chat_open.setVisible(expanded and source is not None and not publisher)
+            self.chat_publisher.setVisible(expanded and publisher)
             self.resize_chat_reader()
 
         @staticmethod
         def full_text_unavailable(source):
             metadata = None if source is None else source.publication
             return metadata is not None and (metadata.is_open_access is False or metadata.in_europe_pmc is False)
+
+        @staticmethod
+        def full_text_message(source):
+            if source is None or source.provider != "europe-pmc" or source.status is SourceStatus.FULL_TEXT:
+                return ""
+            metadata = source.publication
+            if metadata and metadata.in_europe_pmc is False:
+                return "Europe PMC full-text XML unavailable. Publisher access is separate."
+            if metadata and metadata.is_open_access is False:
+                return "Europe PMC did not report open-access eligibility for XML retrieval. Publisher access is separate."
+            return ""
+
+        @staticmethod
+        def supports_europe_pmc_xml(source):
+            return source is not None and source.pmid is not None and source.provider == "europe-pmc"
 
     return Page()

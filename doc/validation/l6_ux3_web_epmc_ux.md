@@ -303,6 +303,54 @@ $PyxBaseline = './notes/ux3-web-baseline-venv/Scripts/python.exe'
 **UX3-WEB-EPMC-UX — LOCAL IMPLEMENTATION / FIXTURE VALIDATION / INDEPENDENT REVIEW COMPLETE.**
 UX3-WEB-G remains the next independent increment.
 
+## Author smoke follow-up
+
+The author retrieved PMID 11237011's abstract through Conversation and
+reported that the completed retrieval draft, research permission and model
+actions were hard to distinguish. The screenshots show the retained abstract
+and a separate configured-model connection failure after **Use in answer**.
+The revised flow clears a completed retrieval draft and labels the result in
+its own research panel. Known full-text unavailability appears alongside the
+record. The public approval button appears when there is a pending research
+request.
+
+**Add abstract to question** or **Add section to question** attaches evidence.
+An explicit interpretation request can become the editable draft. For a
+retrieval-only request, the user writes the question in the cleared editor.
+With evidence attached, **Send answer** always prepares the ordinary model
+request, including when the edited question mentions retrieval. **Remove
+evidence** returns the editor to typed research requests. Remote model
+consent still covers the exact prepared payload separately.
+
+If the model server is unreachable, the evidence stays attached. The
+failed question returns to an empty editor so **Send answer** can retry.
+A newer draft stays in place. The failed question remains recoverable
+through the existing Restore action. Grant expiry affects new Europe PMC
+requests. The model retry uses the retained capture.
+
+The follow-up edits the Workbench research and Assistant widgets, Assistant
+Help, and `tests/gui/test_workbench_llm_research.py`. The initial correction
+is `ea82e42119bc92d1014abc9e08a142ce7645180d`. Independent review found
+that an edited draft could still enter public retrieval under **Send answer**.
+The reviewer passed the corrected production, Help and test bytes at
+`6f903e3e9bb1b2518aa48e0e775bed91e84ef100`. The newer-draft guard was
+checked by inspection. The fixture covers an unavailable local model, an
+expired research grant, successful retry using the same evidence, and
+separate remote confirmation after editing.
+
+```powershell
+$env:QT_QPA_PLATFORM = 'offscreen'
+$PyxCandidate = './notes/ux3-web-venv/Scripts/python.exe'
+& $PyxCandidate -I -B tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_research.py tests/gui/test_workbench_llm_execution.py tests/gui/test_workbench_llm_sessions.py tests/test_llm_research.py --timeout 180 --capture --maxfail 5 -- -p no:cacheprovider
+```
+
+The final run passed 251 tests with exit 0 and
+`QT_SETTINGS_GUARD=UNCHANGED`. The log is
+`notes/agent-runs/2026-11-10/pytest_sandbox_tests_gui_test_workbench_llm_research.py_tests_gui_test_workbench_llm_execution.py_tests_gui_te_181154.log`.
+Scoped Ruff and `git diff --check` exited 0. All follow-up execution
+used deterministic fixtures. The updated visual smoke and live model
+connectivity remain for the author.
+
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

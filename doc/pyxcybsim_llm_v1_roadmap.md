@@ -17817,3 +17817,27 @@ author acceptance, live trials and publication retain separate gates.
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.62 UX3-WEB-UX2 and UX3-WEB-G local candidate (2026-11-10)
+
+Conversation presents a compact research summary, clears evidence consumed
+by a completed answer and retains source attribution in that turn. Follow-up
+questions use ordinary conversation context. Reusing a captured excerpt is
+explicit. Research and Advanced context keep the technical details available.
+
+The local candidate supports Europe PMC and PubMed for scientific search
+and a user-configured SearXNG instance with one explicit engine for general
+Web search. Selecting a page leads to an exact-URL approval and bounded
+inert text extraction. PDF extraction and DDGS are unqualified. USER
+preferences persist separately from transient grants. PROJECT restrictions
+and separate remote-model approval still apply.
+
+The [validation and author smoke](validation/l6_ux3_web_general_research.md)
+record candidate commits, fixture validation, independent review, native
+Windows inspection, and the separately gated live-route plan. Author
+acceptance and publication retain separate gates. UX3-GUI Professional
+Finish and UX3-FINAL remain subsequent phases.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

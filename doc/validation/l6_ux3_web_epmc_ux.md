@@ -1,5 +1,8 @@
 # UX3-WEB-EPMC-UX Conversation-first Europe PMC research
 
+The follow-up campaign's native inspection, final candidate and reproduction
+commands are recorded in [the UX3-WEB-UX2 and UX3-WEB-G report](l6_ux3_web_general_research.md).
+
 ## Baseline and ownership
 
 The correction branch `codex/l6-ux3-web-epmc-ux` starts at

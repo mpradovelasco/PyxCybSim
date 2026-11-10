@@ -11,6 +11,7 @@ import ssl
 from collections import deque
 from contextlib import suppress
 from dataclasses import replace
+from datetime import date
 from html.parser import HTMLParser
 from queue import Empty, Queue
 from threading import BoundedSemaphore, Event, Lock, Thread
@@ -19,6 +20,7 @@ from unicodedata import category
 from urllib.parse import urlencode, urlsplit
 
 from .research import (
+    PublicationMetadata,
     ResearchError,
     ResearchOperation,
     ResearchRoute,
@@ -34,6 +36,7 @@ ENDPOINT = DESTINATION + PATH
 ARTICLE = "https://europepmc.org/article/"
 _PMID = r"[1-9][0-9]{0,11}"
 _MED_URL = re.compile(r"(?i:https://europepmc\.org)/article/MED/(" + _PMID + r")")
+_EXACT_MED_QUERY = re.compile(r"EXT_ID:(" + _PMID + r") AND SRC:MED")
 _SPECIAL_NETWORKS = tuple(map(ipaddress.IPv4Network, ("192.0.0.0/24", "192.88.99.0/24")))
 
 _ROUTE = ResearchRoute("europe-pmc", "Europe PMC · biomedical literature", DESTINATION, "rest-v3",
@@ -302,7 +305,62 @@ def _text(value):
                             (category(char) != "Cc" or char.isspace())).split())
 
 
-def _record(value, *, expected_pmid, excerpt_limit):
+def _optional_text(value, field, limit, omissions):
+    if value is None or value == "":
+        return None
+    if type(value) is not str:
+        omissions.append(f"{field}_unverified")
+        return None
+    value = _text(value)
+    if len(value) > limit:
+        omissions.append(f"{field}_truncated")
+    return value[:limit] or None
+
+
+def _publication_date(value, omissions):
+    stamp = value.get("firstPublicationDate")
+    if stamp is not None and stamp != "":
+        if type(stamp) is str and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", stamp):
+            try:
+                return date.fromisoformat(stamp).isoformat()
+            except ValueError:
+                pass
+        omissions.append("publication_date_unverified")
+    year = value.get("pubYear")
+    if year is None or year == "":
+        return None
+    if type(year) is str and re.fullmatch(r"[1-9][0-9]{3}", year):
+        return year
+    omissions.append("publication_year_unverified")
+    return None
+
+
+def _publication(value, source, identity, omissions):
+    pmcid = value.get("pmcid")
+    if type(pmcid) is not str or not re.fullmatch("PMC" + _PMID, pmcid):
+        if pmcid is not None and pmcid != "":
+            omissions.append("pmcid_unverified")
+        pmcid = None
+    journal_info = value.get("journalInfo")
+    if type(journal_info) is not dict:
+        if journal_info is not None:
+            omissions.append("journal_metadata_unverified")
+        journal_info = {}
+    journal = journal_info.get("journal")
+    journal_title = journal.get("title") if type(journal) is dict else None
+    if journal is not None and type(journal) is not dict:
+        omissions.append("journal_unverified")
+    return PublicationMetadata(source, identity, pmcid=pmcid,
+        authors=_optional_text(value.get("authorString"), "authors", 512, omissions),
+        journal=(_optional_text(journal_title, "journal", 192, omissions)
+                 or _optional_text(value.get("journalTitle"), "journal", 192, omissions)),
+        publication_date=_publication_date(value, omissions),
+        volume=_optional_text(journal_info.get("volume"), "volume", 48, omissions),
+        issue=_optional_text(journal_info.get("issue"), "issue", 48, omissions),
+        pages=_optional_text(value.get("pageInfo"), "pages", 80, omissions))
+
+
+def _record(value, *, expected_pmid, retrieve, excerpt_limit):
     if type(value) is not dict:
         raise ResearchError("research_malformed_results")
     source, identity = value.get("source"), value.get("id")
@@ -310,7 +368,9 @@ def _record(value, *, expected_pmid, excerpt_limit):
             or type(identity) is not str or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", identity)):
         raise ResearchError("research_malformed_results")
     pmid = identity if source == "MED" and re.fullmatch(_PMID, identity) else None
-    if expected_pmid is not None and (pmid != expected_pmid or value.get("pmid", pmid) != pmid):
+    reported_pmid = value.get("pmid")
+    if ((source == "MED" and (pmid is None or reported_pmid not in (None, "", pmid)))
+            or (expected_pmid is not None and pmid != expected_pmid)):
         raise ResearchError("research_record_identity_mismatch")
     title = _text(value.get("title"))
     if not title:
@@ -320,13 +380,14 @@ def _record(value, *, expected_pmid, excerpt_limit):
         omissions.append("title_truncated")
     doi = value.get("doi")
     if type(doi) is not str or not re.fullmatch(r"10\.[0-9]{4,9}/[-A-Za-z0-9._;()/+:]{1,200}", doi):
-        if doi:
+        if doi is not None and doi != "":
             omissions.append("doi_unverified")
         doi = None
+    publication = _publication(value, source, identity, omissions)
 
     excerpt = ""
     status = SourceStatus.DISCOVERED
-    if expected_pmid is None:
+    if not retrieve:
         omissions.append("metadata_only")
         if pmid is None:
             omissions.append("retrieval_unsupported_for_record")
@@ -338,7 +399,14 @@ def _record(value, *, expected_pmid, excerpt_limit):
         if len(excerpt) > excerpt_limit:
             omissions.append("excerpt_truncated")
     return ResearchSource(title[:320], f"{ARTICLE}{source}/{identity}", status, doi,
-                          pmid, excerpt[:excerpt_limit], tuple(omissions))
+                          pmid, excerpt[:excerpt_limit], tuple(omissions), publication=publication)
+
+
+def _unique_json_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return result
 
 
 class EuropePMC:
@@ -374,14 +442,26 @@ class EuropePMC:
                              before_send=before_send, on_response=on_response)
         if type(raw) is not bytes or len(raw) > preview.route.limits.response_bytes:
             raise ResearchError("research_response_too_large")
+        retrieve = preview.operation is ResearchOperation.RETRIEVE
+        exact_query = _EXACT_MED_QUERY.fullmatch(target.value)
+        pmid = target.value.rsplit("/", 1)[-1] if retrieve else (exact_query[1] if exact_query else None)
         try:
-            payload = json.loads(raw.decode("utf-8"))
+            payload = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
             results = payload["resultList"]["result"]
-            search = preview.operation is ResearchOperation.SEARCH
-            if type(results) is not list or len(results) > (preview.route.limits.results if search else 1):
+            if type(results) is not list or len(results) > preview.route.limits.results:
+                raise ValueError
+            hit_count = payload.get("hitCount", len(results))
+            if type(hit_count) is not int or hit_count < len(results):
                 raise ValueError
         except (ValueError, TypeError, KeyError, RecursionError):
             raise ResearchError("research_malformed_results") from None
-        pmid = None if search else target.value.rsplit("/", 1)[-1]
-        return tuple(_record(item, expected_pmid=pmid, excerpt_limit=preview.route.limits.excerpt_characters)
-                     for item in results)
+        if pmid is not None:
+            if hit_count > 1:
+                raise ResearchError("research_ambiguous_publication")
+            if hit_count != len(results):
+                raise ResearchError("research_malformed_results")
+        sources = tuple(_record(item, expected_pmid=pmid, retrieve=retrieve,
+                        excerpt_limit=preview.route.limits.excerpt_characters) for item in results)
+        if len({source.canonical_url for source in sources}) != len(sources):
+            raise ResearchError("research_ambiguous_publication")
+        return sources

@@ -5,7 +5,7 @@ import json
 import re
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
@@ -158,6 +158,20 @@ class ResearchGrant(c._Value):
 
 
 @dataclass(frozen=True, slots=True)
+class PublicationMetadata(c._Value):
+    """Bounded bibliographic fields reported by the index."""
+    source: str
+    record_id: str
+    pmcid: str | None = None
+    authors: str | None = None
+    journal: str | None = None
+    publication_date: str | None = None
+    volume: str | None = None
+    issue: str | None = None
+    pages: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ResearchSource(c._Value):
     title: str
     canonical_url: str
@@ -171,6 +185,7 @@ class ResearchSource(c._Value):
     final_url: str | None = None
     observed_at: str = ""
     receipt_id: str = ""
+    publication: PublicationMetadata | None = None
 
     @property
     def excerpt_hash(self):
@@ -186,16 +201,30 @@ class ResearchSource(c._Value):
             return f"{HANDLE_PREFIX}PMID-{self.pmid}"
         return HANDLE_PREFIX + self.identity[:16]
 
+    def matches_publication(self, other: ResearchSource) -> bool:
+        if (self.canonical_url, self.pmid) != (other.canonical_url, other.pmid):
+            return False
+        if self.doi and other.doi and self.doi.casefold() != other.doi.casefold():
+            return False
+        left, right = self.publication, other.publication
+        if left is None or right is None:
+            return True
+        return ((left.source, left.record_id) == (right.source, right.record_id)
+                and (left.pmcid is None or right.pmcid is None or left.pmcid == right.pmcid))
+
     def context(self):
         if self.status is not SourceStatus.ABSTRACT or not self.excerpt:
             raise ResearchError("research_abstract_required")
-        text = json.dumps({
+        evidence = {
             "citation": f"[{self.handle}]", "title": self.title, "url": self.canonical_url,
             "pmid": self.pmid, "doi_reported_by_index": self.doi,
             "evidence": self.status.value, "observed_at": self.observed_at,
             "limitations": self.omissions, "excerpt": self.excerpt,
-        }, ensure_ascii=False)
-        return SuppliedContext(self.handle, text, self.canonical_url, EVIDENCE_ROLE,
+        }
+        if self.publication is not None:
+            evidence["publication_reported_by_index"] = {
+                key: value for key, value in asdict(self.publication).items() if value is not None}
+        return SuppliedContext(self.handle, json.dumps(evidence, ensure_ascii=False), self.canonical_url, EVIDENCE_ROLE,
                                "excerpt_truncated" in self.omissions)
 
 
@@ -570,6 +599,10 @@ class ResearchSession:
                 self._check_operation(run)
             except ResearchError as exc:
                 sources, error = (), exc.code
+            origin = self._evidence.get(preview.target.source_revision)
+            if (sources and preview.target.source_revision
+                    and (origin is None or not sources[0].matches_publication(origin))):
+                sources, error = (), "research_record_identity_mismatch"
             completed = _now()
             status = {
                 "research_cancelled": ResearchStatus.CANCELLED,
@@ -583,7 +616,6 @@ class ResearchSession:
                 if preview.operation is ResearchOperation.SEARCH:
                     query = preview.target.value
                 else:
-                    origin = self._evidence.get(preview.target.source_revision)
                     query = None if origin is None else origin.search_query
                 sources = tuple(replace(source, provider=preview.route.backend_id,
                     final_url=preview.target.outbound_url, search_query=query,

@@ -11,6 +11,9 @@ from core.llm.research import GRANT_SECONDS, ResearchStatus
 from core.llm.research_europe_pmc import ARTICLE, EuropePMC
 
 pytestmark = pytest.mark.sandbox
+TARGET_PMID = "11237011"
+TARGET_QUERY = f"EXT_ID:{TARGET_PMID} AND SRC:MED"
+TARGET_ARTICLE = f"{ARTICLE}MED/{TARGET_PMID}"
 
 
 class FakeLiterature:
@@ -18,6 +21,7 @@ class FakeLiterature:
         self.pause = pause
         self.calls = []
         self.empty = False
+        self.abstract_unavailable = False
 
     def get(self, url, limits, *, cancelled, before_send, on_response):
         before_send()
@@ -26,14 +30,19 @@ class FakeLiterature:
         if self.pause:
             self.pause()
         on_response()
-        records = [dict(source="MED", id="123456", title="<b>Fixture &amp; inference</b>"),
-                   dict(source="MED", id="654321", title="Second record")]
+        target = dict(source="MED", id=TARGET_PMID, pmid=TARGET_PMID, title="<b>Fixture &amp; inference</b>",
+                      pmcid="PMC1234567", doi="10.1234/fixture", authorString="Example AB", pubYear="2001")
+        records = [target]
+        if query["query"] != [TARGET_QUERY]:
+            records.append(dict(source="MED", id="654321", title="Second record"))
         if query["resultType"] == ["core"]:
-            records = [dict(records[0], abstractText="<p>Limited evidence.</p>"
-                '<script>secret tag</script><img src="https://fixture.invalid/pixel">')]
+            target["journalInfo"] = {"journal": {"title": "Fixture Journal"}}
+            if not self.abstract_unavailable:
+                target["abstractText"] = ("<p>Limited evidence.</p>"
+                    '<script>secret tag</script><img src="https://fixture.invalid/pixel">')
         if self.empty:
             records = []
-        return json.dumps({"resultList": {"result": records}}).encode()
+        return json.dumps({"hitCount": len(records), "resultList": {"result": records}}).encode()
 
 
 def open_research(ui, qapp):
@@ -90,24 +99,31 @@ def test_search_retrieve_and_answer_use_distinct_permissions(qt, tmp_path, monke
         assert page.results.count() == 2 and page.abstracts.count() == 0
         assert "discovered metadata" in page.excerpt.toPlainText().lower()
         page.retrieve.click()
-        assert "/MED/123456" in page.preview.toPlainText() and len(fixture.calls) == 1
+        assert TARGET_ARTICLE in page.preview.toPlainText() and len(fixture.calls) == 1
         page.results.setCurrentRow(1)
         assert page._preview is None and not page.send.isVisible() and len(fixture.calls) == 1
         page.results.setCurrentRow(0)
         page.retrieve.click()
         run_research(page, ui, qt)
         assert page.abstracts.count() == 1 and len(fixture.calls) == 2
+        assert fixture.calls[1]["query"] == [TARGET_QUERY]
         assert "Limited evidence." in page.excerpt.toPlainText()
+        assert f"PMID {TARGET_PMID}" in page.excerpt.toPlainText()
+        assert "Fixture Journal · 2001" in page.excerpt.toPlainText()
         assert "secret tag" not in page.excerpt.toPlainText()
         assert "pixel" not in page.excerpt.toPlainText()
         assert not opened
         page.open_source.click()
-        assert opened == [ARTICLE + "MED/123456"]
+        assert opened == [TARGET_ARTICLE]
         page.abstracts.item(0).setCheckState(Qt.CheckState.Checked)
         page.answer.click()
         ui.question.setPlainText("What does the evidence establish?")
         prepared = preview(qt, ui)
-        assert prepared.shared.research and "Limited evidence." in ui.preview.toPlainText()
+        selected, = prepared.shared.research.sources
+        assert selected.pmid == TARGET_PMID and selected.canonical_url == TARGET_ARTICLE
+        preview_text = ui.preview.toPlainText()
+        assert "Limited evidence." in preview_text and "Fixture Journal" in preview_text
+        assert "Second record" not in preview_text
         assert len(fixture.calls) == 2 and not generated
         ui.confirm_and_send()
         assert "1 selected research abstracts" in ui.consent_summary.text()
@@ -115,14 +131,17 @@ def test_search_retrieve_and_answer_use_distinct_permissions(qt, tmp_path, monke
         ui.consent_accept.click()
         until(qt, lambda: not ui.property("execution_active"))
         assert len(generated) == 1 and len(fixture.calls) == 2
+        context, = json.loads(generated[0]["user"])["context"]
+        assert json.loads(context["text"])["pmid"] == TARGET_PMID
         assert "A limited inference" in ui.result.toPlainText()
-        assert "europepmc.org/article/MED/123456" in ui.result.toPlainText()
+        assert TARGET_ARTICLE in ui.result.toPlainText()
         turn = ui.session.model.turns[-1]
         assert turn.markdown == ui.conversation.turns[-1].text
-        assert "[research:PMID-123456]" in turn.markdown
+        assert f"[research:PMID-{TARGET_PMID}]" in turn.markdown
         assert "Attributed research sources" in turn.research_attribution
         assert "Fixture & inference" in turn.research_attribution
-        assert "[research:PMID-123456]" in turn.research_attribution
+        assert f"[research:PMID-{TARGET_PMID}]" in turn.research_attribution
+        assert "Example AB" in turn.research_attribution and "PMCID PMC1234567" in turn.research_attribution
         assert not page.selection()
         answered = ui.conversation.conversation_id
         assert ui.clear_session(confirmed=True)
@@ -130,6 +149,34 @@ def test_search_retrieve_and_answer_use_distinct_permissions(qt, tmp_path, monke
         ui.switch_session(ui.session_selector.findData(answered))
         assert ui.session.model.turns[-1].research_attribution == turn.research_attribution
         assert not page.enabled.isChecked() and not page.selection()
+    finally:
+        panel.close()
+
+
+def test_pmid_discovery_and_missing_abstract_remain_separate_in_workbench(qt, tmp_path):  # noqa: F811
+    adapter, generated = setup(tmp_path, remote=True)
+    fixture = FakeLiterature()
+    fixture.abstract_unavailable = True
+    adapter.service._research_backend = EuropePMC(fixture=fixture)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    try:
+        page = open_research(ui, qt)
+        page.enabled.click()
+        page.query.setText(TARGET_QUERY)
+        page.search.click()
+        assert "resultType=lite" in page.preview.toPlainText() and not fixture.calls
+        run_research(page, ui, qt)
+        assert page.results.count() == 1 and page.abstracts.count() == 0
+        assert "Discovered Metadata" in page.excerpt.toPlainText()
+        page.retrieve.click()
+        assert "resultType=core" in page.preview.toPlainText() and len(fixture.calls) == 1
+        run_research(page, ui, qt)
+        assert "no abstract to select" in page.status.text()
+        assert f"PMID {TARGET_PMID}" in page.excerpt.toPlainText()
+        assert page.abstracts.count() == 0 and not page.answer.isEnabled()
+        assert not generated and len(fixture.calls) == 2
     finally:
         panel.close()
 

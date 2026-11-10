@@ -34,7 +34,8 @@ _MESSAGES = {
     "research_http_response_too_large": "The response exceeded the HTTP byte limit, which includes framing.",
     "research_content_type_unsupported": "The service returned an unsupported content type.",
     "research_malformed_results": "The service returned malformed bibliographic results.",
-    "research_record_identity_mismatch": "The returned record did not match the selected PMID.",
+    "research_record_identity_mismatch": "The returned publication identifiers conflict with the requested record. No evidence was added.",
+    "research_ambiguous_publication": "The service returned duplicate or ambiguous records. No evidence was added.",
     "research_network_unavailable": "The approved HTTPS service was unreachable or TLS verification failed.",
     "research_forbidden_address": "The service resolved to a forbidden network address.",
     "research_cancelled": "Cancelled. An already transmitted request may still be processed by the service.",
@@ -51,10 +52,20 @@ def research_message(code):
 
 
 def citation_text(source):
+    publication = source.publication
     identity = " · ".join(part for part in (
         f"PMID {source.pmid}" if source.pmid else "",
+        f"PMCID {publication.pmcid}" if publication and publication.pmcid else "",
         f"DOI {source.doi} (indexed)" if source.doi else "") if part)
-    return f"{source.title}\n{source.canonical_url}" + (f"\n{identity}" if identity else "")
+    lines = [source.title, source.canonical_url, identity]
+    if publication is not None:
+        journal = " · ".join(part for part in (
+            publication.journal, publication.publication_date,
+            f"vol. {publication.volume}" if publication.volume else None,
+            f"issue {publication.issue}" if publication.issue else None,
+            f"pages {publication.pages}" if publication.pages else None) if part)
+        lines.extend((publication.authors, journal))
+    return "\n".join(line for line in lines if line)
 
 
 def research_attribution(sources):
@@ -498,11 +509,15 @@ def create_research_page(assistant):
                 for receipt in receipts[-8:]:
                     sections.append((receipt.preview.operation.value.title(), receipt.audit()))
                     for source in self._session.receipt_sources(receipt):
-                        sections.append((source.status.value, citation_text(source)
-                            + f"\nObserved {source.observed_at}\nFinal API URL {source.final_url}"
-                            + f"\nCapture hash {source.identity}"
-                            + f"\nExcerpt hash {source.excerpt_hash or 'none'}"
-                            + "\nLimits " + ", ".join(source.omissions)))
+                        details = [citation_text(source), f"Observed {source.observed_at}",
+                                   f"Final API URL {source.final_url}", f"Capture hash {source.identity}",
+                                   f"Excerpt hash {source.excerpt_hash or 'none'}",
+                                   "Limits " + ", ".join(source.omissions)]
+                        if source.publication is not None:
+                            details.append(f"Index record {source.publication.source}/{source.publication.record_id}")
+                        if source.search_query is not None:
+                            details.append(f"Discovery query {source.search_query}")
+                        sections.append((source.status.value, "\n".join(details)))
                 assistant.add_card("Internet research · session records", tuple(sections))
                 assistant.show_audit_records()
 

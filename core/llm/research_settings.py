@@ -22,7 +22,9 @@ def searxng_instance_url(value: str) -> str:
     if not match or len(match[1]) > 253:
         raise ResearchSettingsError("invalid_searxng_instance")
     host = match[1]
-    if host.endswith((".localhost", ".local", ".internal", ".home.arpa")):
+    if host.endswith((".localhost", ".local", ".internal", ".lan", ".home", ".onion")):
+        raise ResearchSettingsError("invalid_searxng_instance")
+    if host == "home.arpa" or host.endswith(".home.arpa"):
         raise ResearchSettingsError("invalid_searxng_instance")
     return f"https://{host}"
 

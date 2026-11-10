@@ -190,7 +190,7 @@ def _connection_failure(codes):
 class AssistanceService:
     def __init__(self, *, state: StateStore | None = None, config: LLMConfig | None = None,
                  catalog: PromptCatalog | None = None, budget: ContextBudget = _DEFAULT_CONTEXT_BUDGET,
-                 route_factory=None, credential_resolver=None, research_backend=None):
+                 route_factory=None, credential_resolver=None, research_backend=None, research_backend_factory=None):
         self.state = state or StateStore(StateLocations.resolve())
         self.config = config or LLMConfig(use_cache=False, use_embed_cache=False)
         self.catalog = catalog or PromptCatalog()
@@ -198,9 +198,12 @@ class AssistanceService:
         self._route_factory = route_factory
         self._credential_resolver = credential_resolver
         self._research_backend = research_backend
+        self._research_backend_factory = research_backend_factory
 
     def research_session(self, *, conversation_id=None):
-        return ResearchSession(self.state, self._research_backend, conversation_id=conversation_id)
+        return ResearchSession(self.state, self._research_backend, conversation_id=conversation_id,
+                               backend_factory=None if self._research_backend is not None
+                               else self._research_backend_factory)
 
     def research_context(self, research, *, research_session: ResearchSession | None, conversation=None):
         if type(research) is not ResearchSelection:

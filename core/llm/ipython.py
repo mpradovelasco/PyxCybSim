@@ -28,6 +28,7 @@ from .client import CancellationToken
 from .context import selection_budget
 from .prompts import SuppliedContext
 from .rag import PreparedEmbedding
+from .research import configured_backend
 from .research_request import interpret_research, prepare_public_request
 from .state import StateLocations, StateStore
 from .workflows import PreparedWorkflow, WorkflowService
@@ -54,7 +55,8 @@ class NativeAssistant:
             raise AssistanceError("service_or_explicit_roots_required")
         self._service = service or AssistanceService(state=StateStore(
             StateLocations.resolve(user_root=user_root, project_root=project_root)),
-            research_backend=research_backend)
+            research_backend=research_backend,
+            research_backend_factory=configured_backend if research_backend is None else None)
         self._workflows = WorkflowService(self._service)
         self._research = self._service.research_session()
         self._lock = threading.RLock()
@@ -146,14 +148,14 @@ class NativeAssistant:
             return self.service.prepare(request, context=context, research=selection, research_session=session)
         return self._prepare(build)
 
-    def prepare_research_request(self, text: str, *, source=None):
-        """Interpret an explicit current request without invoking a model or sending it."""
+    def prepare_research_request(self, text: str, *, source=None, review_disabled=False):
+        """Prepare a local Preview. A host may request review before enabling research."""
         with self._lock:
             self.cancel()
             request = interpret_research(text)
             if request is None:
                 raise AssistanceError("research_explicit_request_required")
-            return prepare_public_request(self.research, request, source=source)
+            return prepare_public_request(self.research, request, source=source, review_disabled=review_disabled)
 
     def prepare_workflow(self, request: c.AssistanceRequest, *, source: str | None,
                          consistency_check: Callable[[], None], context=(), family=None,

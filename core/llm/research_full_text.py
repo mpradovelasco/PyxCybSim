@@ -20,7 +20,7 @@ _SKIP = {"script", "style", "graphic", "inline-graphic", "media", "supplementary
          "table-wrap", "fig", "alternatives", "inline-formula", "disp-formula"}
 
 
-def _tree(raw: bytes, cancelled):
+def _tree(raw: bytes, cancelled, *, expected_doctype="article", diagnostic="full_text"):
     builder = TreeBuilder()
     parser = expat.ParserCreate("UTF-8", namespace_separator="}")
     depth = elements = 0
@@ -30,7 +30,7 @@ def _tree(raw: bytes, cancelled):
         depth += 1
         elements += 1
         if depth > MAX_DEPTH or elements > MAX_ELEMENTS:
-            raise ResearchError("research_full_text_structure_limit")
+            raise ResearchError(f"research_{diagnostic}_structure_limit")
         # Retain qualified names. Only the JATS elements at expected locations count.
         builder.start(tag, {f"{{{key}" if "}" in key else key: val for key, val in attrs.items()})
 
@@ -40,11 +40,11 @@ def _tree(raw: bytes, cancelled):
         depth -= 1
 
     def forbidden(*_):
-        raise ResearchError("research_full_text_unsafe_xml")
+        raise ResearchError(f"research_{diagnostic}_unsafe_xml")
 
     def doctype(name, _system_id, _public_id, internal):
-        # Standard JATS can declare an external DTD. Its identifier is inert.
-        if name != "article" or internal:
+        # Standard records may name an external DTD. Its identifier is inert.
+        if name != expected_doctype or internal:
             forbidden()
 
     parser.StartElementHandler, parser.EndElementHandler = start, end
@@ -62,7 +62,7 @@ def _tree(raw: bytes, cancelled):
     except ResearchError:
         raise
     except (expat.ExpatError, UnicodeError, ValueError):
-        raise ResearchError("research_full_text_malformed") from None
+        raise ResearchError(f"research_{diagnostic}_malformed") from None
 
 
 def _parts(element):

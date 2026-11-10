@@ -17,6 +17,7 @@ from test_llm_assistance import FakeProvider, setup
 
 from core.llm import contracts as c
 from core.llm import research_europe_pmc as epmc
+from core.llm import research_http
 from core.llm.assistance import AssistanceError, AssistanceService
 from core.llm.client import CancellationToken
 from core.llm.ipython import NativeAssistant
@@ -865,7 +866,7 @@ def test_production_transport_drops_cancelled_dns_and_releases_worker(monkeypatc
         return dns_rows("8.8.8.8")
     wire = install_wire(monkeypatch, b"", resolver=resolver)
     semaphore = threading.BoundedSemaphore(1)
-    monkeypatch.setattr(epmc, "_WORKERS", semaphore)
+    monkeypatch.setattr(research_http, "_WORKERS", semaphore)
     session = ResearchSession(service.state, epmc.EuropePMC())
     session.enable(True)
     results = []
@@ -912,8 +913,7 @@ def test_interpret_explicit_current_request(text, intent, target):
     ("Search publications about CYP3A4 offline.", "research_explicit_public_request_required"),
     ("Busca publicaciones sobre calibración sin conexión.", "research_explicit_public_request_required"),
     ("Retrieve the abstract of PMID 11237011.\nDo not use the Internet.", "research_explicit_public_request_required"),
-    ("Search PubMed for calibration.", "research_destination_not_permitted"),
-    ("Search the web for calibration.", "research_destination_not_permitted"),
+    ("Search Google Scholar for calibration.", "research_destination_not_permitted"),
 ])
 def test_ambiguous_or_out_of_scope_research_does_not_fall_through(text, code):
     with pytest.raises(ResearchError, match=code):
@@ -1170,9 +1170,9 @@ def test_production_transport_has_absolute_dns_deadline(monkeypatch, research, o
         return dns_rows("8.8.8.8")
 
     wire = install_wire(monkeypatch, b"", resolver=resolver)
-    monkeypatch.setattr(epmc, "monotonic", lambda: ticks[0])
+    monkeypatch.setattr(research_http, "monotonic", lambda: ticks[0])
     semaphore = threading.BoundedSemaphore(1)
-    monkeypatch.setattr(epmc, "_WORKERS", semaphore)
+    monkeypatch.setattr(research_http, "_WORKERS", semaphore)
     session = ResearchSession(service.state, epmc.EuropePMC())
     session.enable(True)
     results = []

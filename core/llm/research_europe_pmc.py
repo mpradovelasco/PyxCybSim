@@ -1,23 +1,15 @@
 """Europe PMC discovery and fixed-host abstract and open-access XML retrieval."""
 from __future__ import annotations
 
-import http.client
-import io
-import ipaddress
 import json
 import re
 import socket
 import ssl
-from collections import deque
-from contextlib import suppress
 from dataclasses import replace
 from datetime import date
 from html.parser import HTMLParser
-from queue import Empty, Queue
-from threading import BoundedSemaphore, Event, Lock, Thread
-from time import monotonic
 from unicodedata import category
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from .research import (
     DOI_PATTERN,
@@ -31,6 +23,8 @@ from .research import (
     SourceStatus,
 )
 from .research_full_text import parse_full_text
+from .research_http import RateLimit as _RateLimit
+from .research_http import approved_target, exchange, numeric_address, request_bytes
 
 HOST = "www.ebi.ac.uk"
 DESTINATION = f"https://{HOST}"
@@ -42,46 +36,18 @@ _PMID = r"[1-9][0-9]{0,11}"
 _MED_URL = re.compile(r"(?i:https://europepmc\.org)/article/MED/(" + _PMID + r")")
 _EXACT_MED_QUERY = re.compile(r"EXT_ID:(" + _PMID + r") AND SRC:MED")
 _FULL_TEXT_PATH = re.compile(REST_PATH + r"/PMC" + _PMID + r"/fullTextXML")
-_SPECIAL_NETWORKS = tuple(map(ipaddress.IPv4Network, ("192.0.0.0/24", "192.88.99.0/24")))
-
 _ROUTE = ResearchRoute("europe-pmc", "Europe PMC · biomedical literature", DESTINATION, "rest-v4",
-                       tuple(ResearchOperation), full_text_limits=ResearchLimits(
+                       (ResearchOperation.SEARCH, ResearchOperation.RETRIEVE,
+                        ResearchOperation.FULL_TEXT_LOOKUP, ResearchOperation.FULL_TEXT),
+                       full_text_limits=ResearchLimits(
                            response_bytes=2 * 1024 * 1024, http_bytes=2112 * 1024, results=1))
 
 
-class _RateLimit:
-    def __init__(self, clock=monotonic):
-        self.clock = clock
-        self._requests = deque()
-        self._lock = Lock()
-
-    def claim(self):
-        with self._lock:
-            now = self.clock()
-            while self._requests and now - self._requests[0] >= 60:
-                self._requests.popleft()
-            if len(self._requests) >= 20:
-                raise ResearchError("research_rate_limited")
-            self._requests.append(now)
-
-
 _RATE = _RateLimit()
-_WORKERS = BoundedSemaphore(4)
 
 
 def _numeric_address(resolver):
-    answers = resolver(HOST, 443, socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP)
-    if not 1 <= len(answers) <= 16:
-        raise ResearchError("research_dns_invalid")
-    for family, kind, protocol, _, address in answers:
-        if (family, kind, protocol) != (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP):
-            raise ResearchError("research_dns_invalid")
-        ip = ipaddress.IPv4Address(address[0])
-        if (address[1] != 443 or not ip.is_global or ip.is_reserved or ip.is_multicast
-                or any(ip in network for network in _SPECIAL_NETWORKS)):
-            raise ResearchError("research_forbidden_address")
-    # One checked address, no resolver call or alternate destination on failure.
-    return answers[0][4]
+    return numeric_address(HOST, resolver, socket)
 
 
 def _request_bytes(url):
@@ -95,189 +61,19 @@ def _request_bytes(url):
         raise ResearchError("research_forbidden_endpoint")
     if url != f"{DESTINATION}{target}":
         raise ResearchError("research_forbidden_endpoint")
-    return (f"GET {target} HTTP/1.1\r\n"
-            f"Host: {HOST}\r\nAccept: {accept}\r\nAccept-Encoding: identity\r\n"
-            "Connection: close\r\nUser-Agent: PyxCybSim-Research/1\r\n\r\n").encode("ascii")
-
-
-class _Deadline:
-    """One absolute deadline, with shutdown to interrupt blocking socket reads."""
-    def __init__(self, seconds, cancelled):
-        self.end = monotonic() + seconds
-        self.cancelled = cancelled
-        self._stopped = Event()
-        self._socket = None
-        self._lock = Lock()
-
-    def remaining(self):
-        if self._stopped.is_set() or self.cancelled():
-            raise ResearchError("research_cancelled")
-        left = self.end - monotonic()
-        if left <= 0:
-            raise ResearchError("research_timeout")
-        return left
-
-    def attach(self, sock):
-        with self._lock:
-            sock.settimeout(self.remaining())
-            self._socket = sock
-
-    def secure(self, raw):
-        # SSLContext does not enable key logging from SSLKEYLOGFILE.
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        context.verify_mode = ssl.CERT_REQUIRED
-        context.check_hostname = True
-        context.load_default_certs(ssl.Purpose.SERVER_AUTH)
-        with self._lock:
-            raw.settimeout(self.remaining())
-            tls = context.wrap_socket(raw, server_hostname=HOST, do_handshake_on_connect=False)
-            self._socket = tls
-        return tls
-
-    def abort(self):
-        self._stopped.set()
-        with self._lock:
-            if self._socket is not None:
-                with suppress(OSError):
-                    self._socket.shutdown(socket.SHUT_RDWR)
-
-
-class _HTTPStream(io.RawIOBase):
-    """Bound all HTTP response bytes before the buffered parser sees them."""
-    def __init__(self, tls, limit, deadline):
-        super().__init__()
-        self._tls = tls
-        self._remaining = limit
-        self._deadline = deadline
-
-    def makefile(self, _mode):
-        return io.BufferedReader(self)
-
-    def readable(self):
-        return True
-
-    def readinto(self, buffer):
-        if not buffer:
-            return 0
-        self._tls.settimeout(self._deadline.remaining())
-        received = self._tls.recv_into(buffer, min(len(buffer), self._remaining + 1))
-        self._deadline.remaining()
-        if received > self._remaining:
-            raise ResearchError("research_http_response_too_large")
-        self._remaining -= received
-        return received
+    return request_bytes(HOST, target, accept)
 
 
 class _HTTPS:
-    """Direct socket transport. Resolver results are checked before numeric connect."""
+    """Fixed Europe PMC endpoint and content policy."""
     def get(self, url, limits, *, cancelled, before_send, on_response):
         request = _request_bytes(url)
         xml = bool(_FULL_TEXT_PATH.fullmatch(urlsplit(url).path))
-        deadline = _Deadline(limits.seconds, cancelled)
-        deadline.remaining()
-        if not _WORKERS.acquire(blocking=False):
-            raise ResearchError("research_transport_busy")
-        result = Queue(maxsize=1)
-
-        def run():
-            try:
-                payload = self._exchange(request, limits, deadline, before_send, on_response, xml=xml)
-                result.put_nowait((payload, None))
-            except ResearchError as exc:
-                result.put_nowait((None, exc.code))
-            except TimeoutError:
-                result.put_nowait((None, "research_timeout"))
-            except (ValueError, http.client.HTTPException):
-                result.put_nowait((None, "research_invalid_http_response"))
-            except OSError:
-                result.put_nowait((None, "research_network_unavailable"))
-            except Exception:
-                result.put_nowait((None, "research_transport_failed"))
-            finally:
-                _WORKERS.release()
-
-        try:
-            _RATE.claim()
-            Thread(target=run, name="pyx-research-https", daemon=True).start()
-        except BaseException:
-            _WORKERS.release()
-            raise
-        try:
-            while True:
-                wait = min(deadline.remaining(), 0.025)
-                try:
-                    body, error = result.get(timeout=wait)
-                except Empty:
-                    continue
-                deadline.remaining()
-                if error:
-                    raise ResearchError(error)
-                return body
-        finally:
-            deadline.abort()
-
-    @staticmethod
-    def _exchange(request, limits, deadline, before_send, on_response, *, xml=False):
-        deadline.remaining()
-        address = _numeric_address(socket.getaddrinfo)
-        deadline.remaining()
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP) as raw:
-            deadline.attach(raw)
-            raw.connect(address)
-            with deadline.secure(raw) as tls:
-                tls.do_handshake()
-                deadline.remaining()
-                before_send()
-                tls.settimeout(deadline.remaining())
-                tls.sendall(request)
-                stream = _HTTPStream(tls, limits.http_bytes, deadline)
-                with http.client.HTTPResponse(stream, method="GET") as response:
-                    response.begin()
-                    on_response()
-                    return _read_response(response, limits.response_bytes, deadline, xml=xml)
-
-
-def _read_response(response, limit, deadline, *, xml=False):
-    status = response.status
-    if 300 <= status < 400:
-        raise ResearchError("research_redirect_forbidden")
-    if status == 429:
-        raise ResearchError("research_quota_or_rate_limit")
-    if xml and status in {403, 404, 410}:
-        raise ResearchError("research_full_text_unavailable")
-    if status != 200:
-        raise ResearchError("research_http_rejected")
-
-    headers = response.headers
-    media = headers.get_all("Content-Type") or []
-    encoding = headers.get_all("Content-Encoding") or []
-    lengths = headers.get_all("Content-Length") or []
-    transfers = headers.get_all("Transfer-Encoding") or []
-    accepted = {"application/xml", "text/xml"} if xml else {"application/json"}
-    if (len(media) != 1 or headers.get_content_type() not in accepted
-            or headers.get_content_charset() not in {None, "utf-8"}
-            or [item.lower() for item in encoding] not in ([], ["identity"])):
-        raise ResearchError("research_content_type_unsupported")
-    if (len(lengths) > 1 or (lengths and not re.fullmatch(r"[0-9]{1,16}", lengths[0]))
-            or [item.lower() for item in transfers] not in ([], ["chunked"])
-            or (lengths and transfers)):
-        raise ResearchError("research_invalid_http_response")
-    length = int(lengths[0]) if lengths else None
-    if length is not None and length > limit:
-        raise ResearchError("research_response_too_large")
-
-    body = bytearray()
-    while True:
-        deadline.remaining()
-        part = response.read1(min(8192, limit + 1 - len(body)))
-        if not part:
-            break
-        body.extend(part)
-        if len(body) > limit:
-            raise ResearchError("research_response_too_large")
-    if length is not None and len(body) != length:
-        raise ResearchError("research_invalid_http_response")
-    return bytes(body)
+        accepted = {"application/xml", "text/xml"} if xml else {"application/json"}
+        rejected = dict.fromkeys((403, 404, 410), "research_full_text_unavailable") if xml else None
+        return exchange(HOST, request, limits, cancelled=cancelled, before_send=before_send,
+                        on_response=on_response, rate=_RATE, accepted=accepted, rejected=rejected,
+                        sockets=socket, tls_api=ssl).body
 
 
 class _InertText(HTMLParser):
@@ -415,7 +211,13 @@ def _record(value, *, expected_pmid, retrieve, excerpt_limit):
         if len(excerpt) > excerpt_limit:
             omissions.append("excerpt_truncated")
     return ResearchSource(title[:320], f"{ARTICLE}{source}/{identity}", status, doi,
-                          pmid, excerpt[:excerpt_limit], tuple(omissions), publication=publication)
+                          pmid, excerpt[:excerpt_limit], tuple(omissions), publication=publication,
+                          publisher_url=doi_link(doi))
+
+
+def doi_link(doi):
+    """A syntactically verified DOI resolver link. Publisher access is still unknown."""
+    return f"https://doi.org/{quote(doi, safe='/')}" if doi else None
 
 
 def _unique_json_object(pairs):
@@ -427,9 +229,11 @@ def _unique_json_object(pairs):
 
 class EuropePMC:
     """Bounded Europe PMC REST route. A trusted host can supply an offline fixture."""
-    def __init__(self, *, fixture=None):
+    def __init__(self, *, fixture=None, results=8):
+        if type(results) is not int or not 1 <= results <= 8:
+            raise ResearchError("research_invalid_result_limit")
         self._http = _HTTPS() if fixture is None else fixture
-        self._route = replace(_ROUTE, fixture=fixture is not None)
+        self._route = replace(_ROUTE, fixture=fixture is not None, limits=replace(_ROUTE.limits, results=results))
 
     @property
     def route(self):
@@ -455,9 +259,7 @@ class EuropePMC:
         return ResearchTarget(value, f"{ENDPOINT}?{params}", effective_query=query)
 
     def execute(self, preview, *, cancelled, before_send, on_response):
-        target = self.target(preview.operation, preview.target.value, pmcid=preview.target.pmcid)
-        if preview.route != self.route or replace(target, source_revision=preview.target.source_revision) != preview.target:
-            raise ResearchError("research_target_changed")
+        target = approved_target(self, preview)
         limits = preview.route.limits_for(preview.operation)
         raw = self._http.get(target.outbound_url, limits, cancelled=cancelled,
                              before_send=before_send, on_response=on_response)

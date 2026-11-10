@@ -17722,3 +17722,26 @@ Publication and UX3-FINAL remain separate author gates.
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
 
 Jupyter AI remains **OPTIONAL / DEFERRED — POST-L7 AGENTIC CANDIDATE**.
+
+### 37.58 UX3-WEB-EPMC-R focal offline qualification (2026-11-10)
+
+**UX3-WEB-EPMC-R — OFFLINE READY / LIVE AUTHORIZATION REQUIRED.**
+
+The prior authorized lowercase-route broad search returned HTTP 200 JSON.
+The original HTTP 404 receipt and that search receipt are retained. The
+focal candidate independently passed review at
+`575b2161353ced8580a054f2d04428ac3665fcb8` after one corrective cycle.
+Exact PMID discovery and selected abstract retrieval enforce the MED
+identity and reported hit count. Selected excerpts carry bounded indexed
+bibliography through the ordinary Assistant Preview and separate UX2-E
+Send consent. The 831 offline regression passes include 139 focal Core
+and Workbench cases.
+
+The report records the two exact proposed GETs for PMID `11237011`, the
+receipt and citation checks, and the Workbench smoke. Live discovery and
+selected retrieval require fresh authorization. UX3-WEB-G remains a
+separate general-Web increment. [Focal validation](validation/l6_ux3_web_research.md#ux3-web-epmc-r--pmid-discovery-abstract-retrieval-and-citations)
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

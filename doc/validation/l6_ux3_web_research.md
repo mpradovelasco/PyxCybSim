@@ -512,3 +512,221 @@ Jupyter AI ACP/MCP are separate phases. Jupyter AI remains an optional
 post-L7 candidate.
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## UX3-WEB-EPMC-R — PMID discovery, abstract retrieval and citations
+
+**UX3-WEB-EPMC-R — OFFLINE READY / LIVE AUTHORIZATION REQUIRED.**
+
+The focal campaign opened on `codex/l6-ux3-web-research` at
+`782430be1506a5aac9024322e367e19a5ad368c8` in
+`notes/worktrees/ux3-web-research`. The original reviewed implementation
+`1f558ffe167ea73cae6fc6f3fe7a1ab72e2d3595`, 404 investigation record
+`3f245e71d24f0a263028679ff917b4b6556dc3c3` and lowercase route correction
+`a5d821cf5433460ee6362c73457741ef37a4a142` are ancestors. The published
+baseline is `0530e647bfc3a8eeb471769573a333f0deb75f15`.
+
+### Retained live evidence
+
+The [historical 404](#http-404-investigation-and-path-correction) and the
+[authorized broad search](#authorized-single-request-verification) stay in
+their original ledgers. The first returned HTML HTTP 404. The lowercase
+`rest-v3` route returned JSON HTTP 200 in 0.531 s, reported 179 matches and
+admitted eight discovery records. The method, query parameters, headers
+and reported IPv4 peer matched, with different path capitalization. This
+supports the path-case explanation. The broad response did not contain
+PMID `11237011` in its bounded page. The author's separate PowerShell
+request by PMID returned one match. The focal campaign used zero live GETs
+and zero real model requests. Selected abstract and citation evidence for
+this PMID is currently deterministic fixture evidence.
+
+| Retained ledger under `notes/agent-runs/2026-11-10/` | SHA-256 |
+| --- | --- |
+| `ux3_web_europe_pmc_11237011_authorized.jsonl` | `a7b068071e5f4b9012ffc534ca45e2f98ea692494e4088386fe9bf69899ba20a` |
+| `ux3_web_epmc_rest_v3_search_authorized.jsonl` | `ef5c235be85577d8c91472549e9cb2b64508c560a7430e0e630a045dbf6ca4af` |
+
+### Selected publication contract
+
+- Discovery uses `resultType=lite` on the existing lowercase REST search
+  route. An exact `EXT_ID:<PMID> AND SRC:MED` query expects one matching MED
+  record or an empty result. Discovery records carry metadata only, even if
+  a response includes an abstract field.
+- Selected retrieval prepares the same endpoint with `resultType=core` and
+  `pageSize=1`. The Preview binds the selected source capture and exact GET.
+  The response must agree with the requested MED identifier. A reported
+  hit count is required for exact PMID discovery and retrieval. A missing
+  or inconsistent count, multiple matches, duplicate records, duplicate
+  JSON keys or conflicting identifiers prevent admission. General queries
+  can still display returned discovery records when the count is absent.
+- `ResearchSource` retains the canonical article link, source and record ID,
+  PMID, API URL, originating query when present, UTC observation time,
+  status, excerpt hash and limitations. `PublicationMetadata` adds the
+  index-reported PMCID and bibliographic details. The adapter reads
+  `authorString`, `journalInfo.journal.title` or `journalTitle`, indexed
+  `firstPublicationDate` or `pubYear`, journal volume and issue, and
+  `pageInfo`. DOI and PMCID are index assertions. When both captures carry
+  either identifier, a conflict blocks admission. Missing optional fields
+  stay absent. Bibliographic text is inert and bounded, with omissions for
+  invalid or truncated fields. The excerpt has a 4,000-character cap.
+- An abstract that is empty or unavailable leaves the record visible with
+  its availability status and no selectable excerpt. Citations for admitted
+  evidence bind the exact selected capture to its MED article. Workbench
+  shows indexed bibliographic details in the source and answer views, with
+  exact destinations, index identity and hashes in Research records.
+- Workbench and `NativeAssistant` use the same retained captures for an
+  ordinary Assistant Question. Preview shows the selected excerpt and
+  indexed provenance under the existing context budget. The fake model
+  fixtures prove that only that reviewed evidence reaches the model after
+  independent UX2-E Send consent. Research approval applies to the research
+  operation, and the interpretation is separate from source evidence and
+  scientific validation.
+
+### Focal validation
+
+The change touches `core/llm/research_europe_pmc.py`, the shared source
+record and retention check in `core/llm/research.py`, and the Workbench
+research citation and Audit projection in `assistant_research.py`. The
+permanent tests are `tests/test_llm_research.py` and
+`tests/gui/test_workbench_llm_research.py`. One Markdown fixture line in
+`experiments/tests/native_ipython_assistant_smoke.ipynb` supplies the
+reported hit count. The scope uses the existing Assistant, state,
+authorization and native notebook contracts, including UX2-E, and leaves
+simulation and metrics outside the research path.
+
+Run these commands from the candidate worktree. The canonical wrappers
+record their expanded commands and exit codes under the dated agent-run
+directory. The candidate interpreter resolves both Core and Workbench to
+this worktree. The operative `om_env` resolves its editable package to
+`notes/worktrees/ux3-2s-2e-structured-effort`.
+
+```powershell
+$P = './notes/ux3-web-venv/Scripts/python.exe'
+& $P -I -B tools/agent/env_check.py
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_research.py --timeout 120 --capture --maxfail 4 -- -p no:cacheprovider -k 'exact_pmid_discovery or selected_retrieval_rejects or optional_bibliography or missing_selected_abstract or bind_preview_wire_and_citation'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_research.py --timeout 90 --capture --maxfail 2 -- -p no:cacheprovider -k 'requires_the_reported_total'
+
+$env:QT_QPA_PLATFORM = 'offscreen'
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_research.py tests/gui/test_workbench_llm_research.py --timeout 150 --capture --maxfail 5 -- -p no:cacheprovider
+$paths = @(
+    'tests/test_llm_research.py'
+    'tests/test_llm_assistance.py'
+    'tests/test_llm_contracts.py'
+    'tests/test_llm_ipython.py'
+    'tests/test_llm_connection.py'
+    'tests/test_llm_source_integration.py'
+    'tests/test_llm_workflows.py'
+    'tests/test_llm_structured_outputs.py'
+    'tests/test_llm_capabilities.py'
+    'tests/gui/test_workbench_llm_research.py'
+    'tests/gui/test_workbench_llm_workflows.py'
+    'tests/gui/test_workbench_llm_budgeting.py'
+)
+& $P -I -B tools/agent/run_tests.py --scope sandbox --paths $paths --timeout 240 --capture --maxfail 4 -- -p no:cacheprovider
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_epmc_r_ruff --review-after 30 --hard-timeout 60 -- $P -I -B -m ruff check core/llm/research.py core/llm/research_europe_pmc.py gui/pyxcybsim_workbench/widgets/assistant_research.py tests/test_llm_research.py tests/gui/test_workbench_llm_research.py
+$nb = 'experiments/tests/native_ipython_assistant_smoke.ipynb'
+& $P -I -B tools/agent/inspect_notebook.py $nb --errors --large-outputs
+& $P -I -B tools/agent/check_notebook_portability.py $nb
+& $P -I -B tools/agent/run_monitored.py --label ux3_web_epmc_r_notes --review-after 30 --hard-timeout 60 -- $P -I -B tools/agent/check_notes_lifecycle.py --today 2026-11-10
+git diff --check
+```
+
+The two `-k` commands record the expected failures before the corresponding
+parser corrections. The other commands describe validation of the reviewed
+candidate. Static notebook inspection and portability each exited 0.
+The saved notebook has 14 cells, nine code cells, zero saved errors and
+zero output bytes. Notebook execution was skipped for the Markdown-only
+edit. NativeAssistant behavior was exercised from the saved Python tests.
+
+| Scope | Result | Log under `notes/agent-runs/2026-11-10/` |
+| --- | --- | --- |
+| Initial exact-record regressions on the opening parser | Exit 1, four expected failures before `--maxfail` | `pytest_sandbox_tests_test_llm_research.py_095315.log` |
+| Missing-count regression before the review correction | Exit 1, two expected failures | `pytest_sandbox_tests_test_llm_research.py_100238.log` |
+| Final Core research and offscreen Workbench | Exit 0, 139 passed | `pytest_sandbox_tests_test_llm_research.py_tests_gui_test_workbench_llm_research.py_100332.log` |
+| Final Assistant regressions including NativeAssistant, UX2-E, connection, source integration, structured outputs and Reasoning | Exit 0, 831 passed including the focal cases | `pytest_sandbox_tests_test_llm_research.py_tests_test_llm_assistance.py_tests_test_llm_contracts.py_tests_test__100437.log` |
+| Scoped Ruff and notes lifecycle | Both exit 0 | `ux3_web_epmc_r_ruff_100331.log`, `ux3_web_epmc_r_notes_100604.log` |
+
+The environment check exited 0 with zero required failures and an
+optional Conda-hint warning for the isolated venv. Both final test
+wrappers report `QT_SETTINGS_GUARD=UNCHANGED`. Candidate and operative
+import provenance checks exited 0. The fixtures used synthetic profile
+state. The local `main`, cached `origin/main` and cached UX3-2S/2E
+acceptance archive resolve to `0530e647bfc3a8eeb471769573a333f0deb75f15`.
+
+### Independent review
+
+The separate reviewer examined the focal source and tests at
+`b40bfecfb83a60c88730b7792bf91ff15280cddc`. They reported one P2. A core
+response with `pageSize=1` and no `hitCount` could make its single visible
+row selectable without establishing uniqueness. Both exact-operation
+regressions reproduced the gap. One corrective cycle required an explicit
+total for exact PMID operations and adjusted the notebook fixture. The
+independent re-review **passed** exact source and test commit
+`575b2161353ced8580a054f2d04428ac3665fcb8` with no actionable findings.
+The reviewer checked fixed request identity, MED provenance, bounded inert
+evidence, Workbench and NativeAssistant selection, separate Send consent,
+transport bounds and cancellation. The final test logs cover those same
+production and test bytes.
+
+### Proposed live qualification and approval gate
+
+Both operations disclose the public query `EXT_ID:11237011 AND SRC:MED`
+and the shown response options to `www.ebi.ac.uk` at
+`/europepmc/webservices/rest/search`. Use the fixed-host `rest-v3` transport
+and approve each exact Preview separately. The second GET is conditional
+on one usable discovery record for MED `11237011`.
+
+```text
+GET https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A11237011+AND+SRC%3AMED&format=json&resultType=lite&pageSize=8
+GET https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID%3A11237011+AND+SRC%3AMED&format=json&resultType=core&pageSize=1
+```
+
+The maximum budget is two anonymous HTTPS GETs and US$0. Each request has
+a 12-second deadline, a 262,144-byte body limit and a 327,680-byte total
+HTTP response limit. Expect HTTP 200 JSON with one MED discovery record
+and then its indexed abstract where available. No credentials, project
+sources, private conversation history or model generation enter this run.
+There are zero redirects, automatic retries and fallbacks. Stop on a failed
+or ambiguous discovery, changed request identity, limit, cancellation or
+failed retrieval. Report a missing abstract as such.
+
+Retain an attempt ledger with the displayed and actual request identities,
+attempt count and times, HTTP status and media type, checked peer and TLS,
+response bounds, returned MED/PMID and reported bibliographic fields, UTC
+retrieval time, excerpt hash and omission flags. Verify that the admitted
+excerpt and citation point to the same captured publication and exercise
+evidence selection with a fake model. The citation URL is
+`https://europepmc.org/article/MED/11237011`. The plan covers API requests
+only. Opening the public article page would be a separate browser request.
+
+### Workbench author smoke
+
+Run the two live research steps only with their own authorized scope as
+listed above. Use a fresh conversation so Research and session permission
+start off. From the candidate worktree, the isolated launcher is
+`./notes/ux3-web-venv/Scripts/pyxcybsim-workbench.exe`.
+
+1. In Assistant, open **Research…**. Verify that Research starts disabled,
+   then check **Enable Internet research for this conversation** and check
+   that the backend says **Europe PMC**.
+2. Enter `EXT_ID:11237011 AND SRC:MED` and choose **Review search**.
+   Match the displayed URL to the first GET, choose **Authorize search**,
+   and confirm the result appears as discovered metadata.
+3. Select the record, choose **Review selected abstract**, compare with the
+   second GET and choose **Authorize retrieve**. Verify that the retrieved
+   excerpt and the readable citation show PMID `11237011`. **Research records**
+   shows the API request and provenance if needed.
+4. Check the retrieved excerpt and choose **Back to Question with selected
+   excerpts**. Enter a question and prepare its ordinary Assistant Preview.
+   Confirm the selected excerpt, its PMID and the model destination in
+   Preview. Stop at Preview and confirm a separate Send decision would be
+   required. This smoke uses no model request or article-page GET.
+
+### Focal handoff
+
+Europe PMC is scoped to biomedical discovery and MED abstract excerpts.
+Live PMID discovery, abstract and citation qualification, and the
+interactive author smoke require their own author gates. UX3-WEB-G
+general-Web service selection and qualification are a separate increment.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

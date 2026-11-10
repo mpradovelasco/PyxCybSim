@@ -354,3 +354,49 @@ connectivity remain for the author.
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+## UX3-WEB-UX2 preliminary interaction contract
+
+The author reported that research remained expanded beneath the editor
+after a completed answer, that the consumed abstract still looked ready
+to attach, and that the context disclosure opened at full technical
+detail. The campaign attachment and the historical follow-up above
+describe the screenshots. The original author screenshots are absent
+from the supplied attachment and the inspected validation evidence.
+
+| State | Primary action | Conversation | Draft and evidence |
+| --- | --- | --- | --- |
+| No research active | Send a question, or Search when the question explicitly requests research | Editor and a Research entry point | Ordinary draft and context policy apply |
+| Explicit research awaiting permission | Allow and search or retrieve | Provider and requested action, with Cancel and detailed review available | Keep the draft and keep existing captures available |
+| Research permission active | Search for the explicitly requested public material | Selected provider and concise permission state | A grant authorizes only eligible public research |
+| Searching or retrieving | Cancel | Short progress indicator, with exact input and destination in Research | Keep the draft until a result is published |
+| Results available | View sources | Source count and content type, with a source reader available on request | Clear the completed retrieval text only if it still matches the draft |
+| Evidence staged | Send answer | Attached source and excerpt counts, with removal and source review available | Keep the editable question and include only the selected captures |
+| Preparing or sending an answer | Review and send if model consent is required | Existing preparation and consent surfaces | Keep the recoverable question and exact staged evidence |
+| Answer completed | Ask a follow-up | Compact sources-used summary and attribution on the completed turn | Clear consumed selection, retain captures for deliberate reuse and apply ordinary History policy |
+| New question in the same conversation | Send the question | Editor and compact summary, with source reuse inside Research details | Send no new research excerpts unless the user explicitly stages them |
+| Research unavailable, cancelled or revoked | Continue the question or review the permission issue | Short status with diagnostics on request | Preserve current draft and eligible captures; discard late results from stale work |
+
+Context opens with the model, context status, selected evidence and
+important warnings. Advanced disclosure retains route, History, Memory,
+capacity and audit details. Current-artifact selection belongs to an
+applicable source workflow. The research reader and source controls are
+available on demand and the Conversation editor keeps its ordinary
+space when they are closed.
+
+### Implemented Conversation behavior
+
+**View sources** reveals available records and captured excerpts. Staging
+evidence returns focus to the editable question and closes the reader.
+A completed generation consumes the capture identities in the prepared
+request and marks them as used. The completed answer retains its
+attribution, while eligible captures remain available inside the
+source details for deliberate reuse. An ordinary follow-up includes
+the eligible earlier exchange under the existing History policy.
+The earlier excerpt is selected again only by an explicit action.
+
+The ordinary context disclosure shows the model, selected material,
+and significant capacity or permission messages. Advanced disclosure
+retains the previous History, Memory, budget and exact context views.
+**Select open artifact as source** is available in Assistant settings
+when the Workbench exposes a current artifact.

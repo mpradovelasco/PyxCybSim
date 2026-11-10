@@ -14,6 +14,7 @@ MAX_ELEMENTS = 24_000
 _XLINK = "{http://www.w3.org/1999/xlink}href"
 _LICENSE = re.compile(
     r"https?://creativecommons\.org/(?:licenses/(?:by|by-sa)/(?:[1-4]\.0|2\.5)|publicdomain/zero/1\.0)/?")
+_OPEN_ACCESS = {"open-access", "open access"}
 _INERT_BLOCKS = {"p", "list", "disp-quote", "statement", "def-list"}
 _SKIP = {"script", "style", "graphic", "inline-graphic", "media", "supplementary-material",
          "table-wrap", "fig", "alternatives", "inline-formula", "disp-formula"}
@@ -101,6 +102,25 @@ def _sections(node, heading="Article body"):
         yield heading, "\n\n".join(paragraphs)
 
 
+def _license_url(metadata):
+    licenses = set()
+    for declaration in metadata.findall("permissions/license"):
+        kind = declaration.get("license-type", "").strip().casefold()
+        if kind and kind not in _OPEN_ACCESS:
+            raise ResearchError("research_full_text_license_unconfirmed")
+        if url := declaration.get(_XLINK):
+            licenses.add(url)
+        elif kind in _OPEN_ACCESS:
+            # The nested URI is accepted only inside a declared OA license statement.
+            urls = {link.get(_XLINK) for link in declaration.findall("license-p/ext-link") if link.get(_XLINK)}
+            licenses.update(urls or {""})
+        else:
+            raise ResearchError("research_full_text_license_unconfirmed")
+    if len(licenses) != 1 or not _LICENSE.fullmatch(url := next(iter(licenses))):
+        raise ResearchError("research_full_text_license_unconfirmed")
+    return url
+
+
 def parse_full_text(raw, *, pmid, pmcid, excerpt_limit, cancelled):
     """Admit explicitly licensed prose after checking the indexed identifiers."""
     root = _tree(raw, cancelled)
@@ -122,16 +142,7 @@ def parse_full_text(raw, *, pmid, pmcid, excerpt_limit, cancelled):
         raise ResearchError("research_record_identity_mismatch")
     if "doi" in ids and not DOI_PATTERN.fullmatch(ids["doi"]):
         raise ResearchError("research_record_identity_mismatch")
-    licenses = set()
-    for item in metadata.findall("permissions/license"):
-        if url := item.get(_XLINK):
-            licenses.add(url)
-        else:
-            # Some JATS publishers put the license URI inside the license statement.
-            urls = {link.get(_XLINK) for link in item.iter("ext-link") if link.get(_XLINK)}
-            licenses.update(urls or {""})
-    if len(licenses) != 1 or not _LICENSE.fullmatch(license_url := next(iter(licenses))):
-        raise ResearchError("research_full_text_license_unconfirmed")
+    license_url = _license_url(metadata)
     body = root.find("body")
     if body is None:
         raise ResearchError("research_full_text_unavailable")

@@ -927,6 +927,8 @@ def test_ordinary_scientific_questions_stay_in_assistant():
     assert interpret_research("Please explain abstract algebra for linear systems.") is None
     assert interpret_research("Can you show me how abstract algebra works?") is None
     assert interpret_research("Explain full text search algorithms.") is None
+    assert interpret_research("Summarize these papers on PBPK calibration.") is None
+    assert interpret_research("Read the attached article and summarize it.") is None
 
 
 def test_local_ollama_profile_uses_public_grant_without_cloud_egress(research):
@@ -1047,6 +1049,8 @@ def test_full_text_metadata_and_xml_use_exact_wire_and_selectable_sections(monke
     ("doi", "research_record_identity_mismatch"),
     ("oversize-doi", "research_record_identity_mismatch"),
     ("license", "research_full_text_license_unconfirmed"),
+    ("restricted", "research_full_text_license_unconfirmed"),
+    ("restricted-link", "research_full_text_license_unconfirmed"),
     ("entity", "research_full_text_unsafe_xml"),
     ("depth", "research_full_text_structure_limit"),
     ("size", "research_response_too_large"),
@@ -1066,6 +1070,10 @@ def test_full_text_rejects_untrusted_xml_without_abstract_or_network_fallback(re
         "doi": (b"10.1234/fixture", b"10.1234/other"),
         "oversize-doi": (b"10.1234/fixture", b"10.1234/" + b"a" * 50_000),
         "license": (b"/by/4.0/", b"/by-nc-nd/4.0/"),
+        "restricted": (b"<license xlink:href", b'<license license-type="restricted" xlink:href'),
+        "restricted-link": (b'<license xlink:href="https://creativecommons.org/licenses/by/4.0/">',
+            b'<license license-type="restricted"><license-p><ext-link '
+            b'xlink:href="http://creativecommons.org/licenses/by/2.5/">Related license</ext-link></license-p>'),
         "entity": (b'SYSTEM "https://example.invalid/jats.dtd"', b'[<!ENTITY x SYSTEM "file:///private">]'),
         "depth": (b"<body>", b"<body>" + b"<sec>" * 50 + b"</sec>" * 50),
         "size": (b"</article>", b"</article>" + b" " * (2 * 1024 * 1024)),
@@ -1097,7 +1105,8 @@ def test_jats_older_attribution_license_link_is_inert_and_retained(research):
     metadata = send(session, ResearchOperation.FULL_TEXT_LOOKUP, TARGET_ARTICLE)
     fake.response = _article_xml().replace(
         b'<license xlink:href="https://creativecommons.org/licenses/by/4.0/">',
-        b'<license><license-p><ext-link xlink:href="http://creativecommons.org/licenses/by/2.5/">'
+        b'<license license-type="open-access"><license-p><ext-link '
+        b'xlink:href="http://creativecommons.org/licenses/by/2.5/">'
         b'CC BY 2.5</ext-link></license-p>')
     p = session.continue_full_text(metadata)
     full, = session.execute(p, session.authorize(p, explicit=True)).sources

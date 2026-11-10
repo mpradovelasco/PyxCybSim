@@ -100,7 +100,7 @@ def interpret_research(text: str) -> ResearchRequest | None:
     discover = _DISCOVER.match(command) is not None
     retrieve = _RETRIEVAL.match(command) is not None
     if not (search or abstracts or full_text or ids
-            or ((discover or retrieve) and record) or _WEB.match(command)):
+            or (discover and record) or _WEB.match(command)):
         return None
     if _WEB.match(command):
         raise ResearchError("research_destination_not_permitted")
@@ -113,7 +113,7 @@ def interpret_research(text: str) -> ResearchRequest | None:
     if search is not None:
         return ResearchRequest(ResearchOperation.SEARCH, search[1].strip())
     if not (abstracts or full_text):
-        if retrieve:
+        if retrieve and ids:
             raise ResearchError("research_content_choice_required")
         if not discover:
             return None

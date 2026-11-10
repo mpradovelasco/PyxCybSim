@@ -867,3 +867,28 @@ $env:QT_QPA_PLATFORM = 'offscreen'
 Logs under `notes/agent-runs/2026-11-10/` are
 `pytest_sandbox_tests_test_llm_research.py_tests_gui_test_workbench_llm_research.py_tests_gui_test_workbench_ll_111139.log`
 and `ux3_web_permission_notice_ruff_111138.log`.
+
+## UX3-WEB-EPMC-UX conversation-first correction
+
+The author completed the interactive search, abstract, citation and
+separate Send smoke. The follow-up requested fewer research approval
+steps, an independent research permission decision, deliberate evidence
+selection and parent-form wheel scrolling for inactive readers.
+
+[UX3-WEB-UX-POLICY-01](../pyxcybsim_llm_v1_roadmap.md#3760-ux3-web-ux-policy-01--conversation-first-minimally-intrusive-authorized-research)
+revises the mandatory per-operation click sequence for ordinary public
+research. Exact request binding, USER and PROJECT restrictions,
+revocation and separate model Send remain in the shared authority.
+The local correction started from `a1ad9db220ecaef126bf16844cb1a28596d5cfa6`.
+The reviewer passed the production and test bytes at
+`079630b39696587c6c956fc5b8023d6ed3ec1139`.
+
+The [focal validation and author smoke](l6_ux3_web_epmc_ux.md) record
+fixture-based discovery, abstract and full-text behavior, Qt interaction,
+authorization regressions, scoped test results and the proposed exact
+live plan. The historical records above retain their original evidence
+and scope. New live qualification and author acceptance remain separate.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

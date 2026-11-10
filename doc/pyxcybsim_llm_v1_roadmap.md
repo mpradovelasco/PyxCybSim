@@ -17794,3 +17794,26 @@ the next independent increment.
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.61 UX3-WEB-EPMC-UX local reviewed closeout (2026-11-10)
+
+**UX3-WEB-EPMC-UX — LOCAL IMPLEMENTATION / FIXTURE VALIDATION / INDEPENDENT REVIEW COMPLETE.**
+The reviewed source and test commit is
+`079630b39696587c6c956fc5b8023d6ed3ec1139`. Conversation supports Europe PMC
+discovery, abstract retrieval, and eligible full-text XML under one bounded
+public grant. The optional Research page retains exact disclosure review,
+evidence selection and Audit. Ordinary model Send owns interpretation
+consent. A LOCAL Ollama profile can use public research within USER and
+PROJECT policy while model remote egress remains off.
+
+The [focal report](validation/l6_ux3_web_epmc_ux.md) records the fixture
+smoke, Qt wheel behavior, independent review, exact validation receipts
+and a separately scoped live qualification plan. Historical live
+qualification covers the prior search and abstract behavior. The new
+Conversation and XML behaviors have offline qualification. Interactive
+author acceptance, live trials and publication retain separate gates.
+**UX3-WEB-G** is the next independent increment.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

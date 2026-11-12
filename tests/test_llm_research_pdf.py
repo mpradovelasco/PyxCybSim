@@ -159,6 +159,34 @@ def _write(writer):
     return output.getvalue()
 
 
+def test_pdf_embedded_unicode_map_in_fresh_worker(pypdf):
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    writer = pypdf.PdfWriter()
+    page = writer.add_blank_page(200, 200)
+    cmap = DecodedStreamObject()
+    cmap.set_data(b"1 beginbfchar\n<41> <03B1>\nendbfchar\n")
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({
+            NameObject("/F1"): DictionaryObject({
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+                NameObject("/Encoding"): NameObject("/WinAnsiEncoding"),
+                NameObject("/ToUnicode"): writer._add_object(cmap),
+            }),
+        }),
+    })
+    content = DecodedStreamObject()
+    content.set_data(b"BT /F1 12 Tf 20 20 Td (A) Tj ET")
+    page[NameObject("/Contents")] = writer._add_object(content)
+
+    capture = _extract(_write(writer))
+    section, = capture.sections
+    assert section.heading == "PDF page 1"
+    assert section.text == "\u03b1"
+
+
 def test_pdf_scanned_page_has_identity_and_no_admissible_evidence(pypdf):
     from pypdf.generic import DecodedStreamObject, NameObject
 

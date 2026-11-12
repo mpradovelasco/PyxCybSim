@@ -1,6 +1,7 @@
 """Private stdin/stdout worker for bounded, text-only public PDF extraction."""
 from __future__ import annotations
 
+import codecs
 import json
 import os
 import sys
@@ -125,6 +126,10 @@ def _extract(body):
         jbig2dec_binary=None,
         disable_legacy_handling=True,
     )
+    # The pinned parser lazily loads these standard codecs for embedded
+    # ToUnicode maps. Load them before blocking all document-driven I/O.
+    codecs.lookup("utf-16-be")
+    codecs.lookup("charmap")
     sys.addaudithook(_deny_external_io)
     try:
         with apply_configuration(limits):

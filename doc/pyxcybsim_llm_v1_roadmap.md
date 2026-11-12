@@ -17864,3 +17864,50 @@ Author smoke, publication, UX3-GUI and UX3-FINAL retain separate gates.
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.64 UX3-WEB bounded live qualification attempt (2026-11-12)
+
+**UX3-WEB — LIVE ACCEPTANCE GATE FAILED / NOT PUBLISHED.**
+
+The single authorized Marginalia GET used the reviewed production route,
+verified the intended HTTPS recipient and returned HTTP 429 without
+results or citations. No retry was made. The specified publisher PDF
+remains blocked before dispatch: the historical citation establishes its
+DOI, but the available evidence does not establish public PDF access and
+compatibility with the current 512 KiB body cap. The publisher request
+was not used.
+
+The [live qualification attempt](validation/l6_ux3_web_live_qualification.md)
+records the request, transport and receipt, native Windows consent
+inspection, fixture-only verification and independent verdict. No OpenAI
+requests were made. GitHub main remains at
+`0530e647bfc3a8eeb471769573a333f0deb75f15`. UX3-GUI Professional
+Finish remains gated on acceptance and verified remote publication.
+UX3-FINAL, C3 implementation and L7 remain outside this campaign.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.65 UX3-WEB resumed qualification (2026-11-13)
+
+**UX3-WEB — PUBLIC PDF QUALIFIED / LIVE WEB SEARCH GATE UNMET / NOT PUBLISHED.**
+
+Nature returned a redirect to its identity service. The approved JOSS
+alternative delivered the same identified public PDF from two official
+URLs. The live capture exposed a parser initialization defect. The
+focal correction in f952be5fa1f0f2e4e7434b5db4557b693753ccd5 passed
+76 saved-file checks and independent review. Windows Workbench replay of
+the retained bytes verified physical-page extraction, explicit admission,
+citation and separate model consent.
+
+Both additional Marginalia requests returned HTTP 429. No eligible
+SearXNG instance was established under the authorized conditions. The
+[qualification report](validation/l6_ux3_web_live_qualification.md#resumed-qualification-2026-11-13)
+retains the receipts and the conditions for resuming. GitHub main remains at
+0530e647bfc3a8eeb471769573a333f0deb75f15. UX3-GUI Professional Finish
+remains gated on verified UX3-WEB publication.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

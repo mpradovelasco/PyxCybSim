@@ -326,3 +326,10 @@ The candidate is ready for the separate author smoke. Live qualification
 remains pending by route. Publication, UX3-GUI Professional Finish and
 UX3-FINAL retain their own gates. C3-POLICY-01 remains registered and
 C3/RDX3-RESULT-PROVENANCE-01 remains open.
+
+## UX3-WEB-QF follow-up
+
+The [QF local qualification and author smoke](l6_ux3_web_qf.md) cover the
+new keyless Marginalia route, selected public PDF text, permission reuse
+and the focal Assistant corrections. The historical scope and receipts
+above apply to the earlier candidate.

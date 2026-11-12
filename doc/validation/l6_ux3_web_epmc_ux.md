@@ -435,3 +435,10 @@ Logs are under `notes/agent-runs/2026-11-10/` in the campaign worktree.
 All three wrappers reported `QT_SETTINGS_GUARD=UNCHANGED`. The skip
 requires native Windows docking and the group used offscreen Qt.
 Native desktop inspection is a separate campaign gate.
+
+## Selected public PDF follow-up
+
+The [UX3-WEB-QF report](l6_ux3_web_qf.md) records fixture-qualified
+selected public PDF retrieval and page extraction. The historical PMID
+`11237011` abstract and Europe PMC XML observations retain their original
+scope. Exact publisher PDF qualification remains a separate live gate.

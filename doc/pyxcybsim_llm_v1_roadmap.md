@@ -17841,3 +17841,26 @@ Finish and UX3-FINAL remain subsequent phases.
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.63 UX3-WEB-QF local closeout (2026-11-12)
+
+**UX3-WEB-QF — IMPLEMENTED / VALIDATED LOCALLY / INDEPENDENTLY REVIEWED /
+COMPUTER USE INSPECTED.**
+
+The reviewed source commit is `cbfeece68d82e33aac47f9b2cf290b88fc1176f6`.
+Marginalia public search and public PDF extraction have fixture
+qualification. Live qualification remains pending separate exact-request
+approval. General Web permission covers deliberate reads of links returned
+under the same grant. Public-page retrieval and ordinary remote model
+generation retain separate scopes. The distinct remote-generation permission
+is deliberately approved, in memory, and limited to eligible public
+questions. The Workbench inspection covered request counts, combo controls,
+Advanced context, conversation selection, and native floating close.
+
+The [QF validation and author smoke](validation/l6_ux3_web_qf.md) record
+the source inventory, exact receipts, native evidence and live plans.
+Author smoke, publication, UX3-GUI and UX3-FINAL retain separate gates.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

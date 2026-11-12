@@ -5,6 +5,14 @@ from dataclasses import replace
 import pytest
 
 from core.llm import contracts as c
+from core.llm.research import (
+    ResearchChannel,
+    ResearchError,
+    ResearchSession,
+    ResearchStatus,
+    configured_backend,
+)
+from core.llm.research_request import interpret_research, prepare_public_request
 from core.llm.research_settings import ResearchSettings, ResearchSettingsError
 from core.llm.state import HISTORY_SCHEMA, StateError, StateLocations, StateStore
 
@@ -44,6 +52,46 @@ def test_legacy_settings_and_project_policy_stay_separate(store):
     }
     with pytest.raises(StateError, match="invalid_state_schema"):
         store.save(c.StateOwner.PROJECT, dict(project, research=saved_user["research"]))
+
+
+def test_marginalia_persists_one_effective_engine_without_enabling_research(store):
+    with pytest.raises(ResearchError, match="research_general_backend_unavailable"):
+        configured_backend(store.research_settings(), ResearchChannel.WEB)
+    preferences = ResearchSettings(general_backend="marginalia", max_results=5)
+    store.set_research_settings(preferences)
+    reopened = StateStore(store.locations)
+    assert reopened.research_configuration() == (preferences, 1)
+    assert not reopened.read(c.StateOwner.USER)["privacy"]["allow_remote"]
+    route = configured_backend(reopened.research_settings(), ResearchChannel.WEB).route
+    assert route.backend_id == "marginalia" and route.limits.results == 5
+    assert route.destination == "https://api2.marginalia-search.com"
+    assert configured_backend(reopened.research_settings(), ResearchChannel.SCHOLARLY).route.backend_id == "europe-pmc"
+
+
+def test_named_marginalia_preview_and_grant_are_stale_after_route_change(store):
+    user = store.read(c.StateOwner.USER)
+    user["privacy"]["allow_remote"] = True
+    store.save(c.StateOwner.USER, user)
+    alternatives = ResearchSettings(general_backend="searxng",
+                                    searxng_instance="https://search.example.org", searxng_engine="brave")
+    store.set_research_settings(alternatives)
+    session = ResearchSession(store, backend_factory=configured_backend)
+    request = interpret_research("Search Marginalia for OpenModelica")
+    with pytest.raises(ResearchError, match="research_destination_not_permitted"):
+        prepare_public_request(session, request, review_disabled=True)
+    with pytest.raises(ResearchError, match="research_destination_not_permitted"):
+        interpret_research("Search DDGS for OpenModelica")
+
+    store.set_research_settings(ResearchSettings(general_backend="marginalia"))
+    preview = prepare_public_request(session, request, review_disabled=True)
+    assert preview.route.backend_id == "marginalia"
+    grant = session.grant_public(explicit=True, preview=preview)
+    authorization = session.authorize(preview, explicit=True, expected_grant_id=grant.grant_id)
+    store.set_research_settings(alternatives)
+    result = session.execute(preview, authorization)
+    assert result.receipt.status is ResearchStatus.STALE
+    assert result.receipt.attempted_at is None
+    assert session.grant_status is None
 
 
 def test_revision_survives_aba_generic_save_and_history_migration(store):
@@ -87,7 +135,8 @@ def test_noncanonical_or_private_instance_settings_are_rejected(url):
 
 @pytest.mark.parametrize("change", [
     {"schema_version": True}, {"max_results": True}, {"max_results": 9},
-    {"general_backend": "ddgs"}, {"search_language": "en-us"},
+    {"general_backend": "ddgs"}, {"general_backend": "auto"}, {"general_backend": "marginalia,searxng"},
+    {"search_language": "en-us"},
     {"searxng_engine": "auto"}, {"searxng_engine": "bing,google"}, {"searxng_engine": "bing  google"},
 ])
 def test_unqualified_settings_are_rejected(change):

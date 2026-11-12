@@ -97,9 +97,12 @@ Next: return to Conversation, write your question, prepare/review and authorize.
 
 Research starts off in each conversation. When you request a public search
 or retrieval, Workbench shows the provider, destination and effective input.
-Approve it to send and allow up to five public requests to that search
-provider for ten minutes in the active conversation. A public page takes its
-own approval for one exact URL. USER and PROJECT outbound policies apply.
+Approve it to allow up to five research requests over ten minutes in the active
+conversation. A general Web grant covers search and deliberate reads of
+selected public links returned under that permission. A pasted URL or a
+publisher PDF link outside that scope asks for approval of the exact URL.
+The counter counts research requests. The permission tooltip shows expiry.
+USER and PROJECT outbound policies apply.
 A local Ollama profile can use approved research with model remote egress off.
 
 1. Ask in **Conversation**, for example “Search publications about PBPK model
@@ -108,15 +111,18 @@ A local Ollama profile can use approved research with model remote egress off.
    receives the search terms or publication identifier you enter. If more than
    one article could match, choose a publication or specify one PMID.
 2. Choose **View sources**, select a publication if needed, then choose
-   **Get abstract**, **Get full text** or **Read public page** for the displayed result.
+   **Get abstract**, **Get full text**, **Read public page** or **Read public PDF**
+   for the displayed result.
    An abstract request retrieves the bibliographic record and abstract. A
    full-text request checks the indexed availability and may retrieve eligible
    open-access XML. The reader shows bounded body sections and their license.
    Europe PMC's XML coverage and publisher access are separate. A DOI link
    may lead to the publisher. Its presence does not establish access or
-   confirm that a PDF was read. Opening a link uses your browser.
+   confirm that a PDF was read. Opening a link uses your browser. If the index
+   reports a public publisher PDF, **Read publisher PDF** requests its exact URL.
 3. Open **View sources** to read the capture and citation. Choose **Add abstract to
-   question**, **Add section to question** or **Add page excerpt to question**,
+   question**, **Add section to question**, **Add page excerpt to question** or
+   **Add PDF page to question**,
    edit the draft, then choose
    **Send answer**. For a remote model, inspect the exact prepared content
    and authorize its Send separately. The answer identifies recognized
@@ -139,17 +145,22 @@ A local Ollama profile can use approved research with model remote egress off.
    **Details / Audit** shows exact queries, requests, identifiers and receipts.
 
 Open **Research settings…** from Research to select Europe PMC or PubMed
-for scientific search. To enable general Web search, provide a trusted
-SearXNG HTTPS instance with JSON search enabled and choose one engine.
+for scientific search. For general Web search, select **Marginalia (public API)**
+or configure a trusted SearXNG HTTPS instance with JSON enabled and one engine.
+Marginalia uses its own index and shared non-commercial public test access.
+Its live qualification is pending, and the shared quota can limit availability.
 The instance operator can forward the query upstream. Its behavior is
 outside Workbench's control. Provider choices and result preferences are
 saved in USER settings. A save cancels pending research and revokes its grant.
 
-General search snippets describe discovery results. To read the page,
-select it and approve the URL. Workbench reads bounded UTF-8 HTML or text
-without executing scripts or loading page resources. Redirects require a
-fresh URL selection. PDFs can be linked. Safe PDF text extraction is
-unavailable in this version.
+General search snippets describe discovery results. Select a result and use
+its read action. Workbench reads bounded UTF-8 HTML or text without executing
+scripts or loading page resources. Redirects require a fresh URL selection.
+Public PDF extraction requires the optional `pdf-research` dependency.
+Workbench reports link discovery, download, readable PDF text, and selected
+evidence separately. Choose a page to stage its bounded text excerpt. Image-only,
+encrypted and unsupported files can leave only the public link. Research Audit
+retains retrieval URLs, timestamps, document hashes and coverage limits.
 
 The context control beside **Send** summarizes the active model, selected
 files and research sources, and important capacity or permission notices.

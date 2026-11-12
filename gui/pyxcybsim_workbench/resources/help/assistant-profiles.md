@@ -127,6 +127,20 @@ Existing explicitly configured fallback routes are shown with their destinations
 Keep or disable them when editing. New profiles have none; this editor does not
 add or infer alternative destinations. Authorization covers the displayed routes.
 
+## Remote model confirmation
+
+In **Settings / workflows**, **Remote model confirmation** defaults to
+**Ask for every request**. **Allow approved requests during this conversation**
+offers a separate affirmative choice on an eligible remote Send. That choice
+allows up to five deliberate public questions within fifteen minutes for the
+approved conversation, project, profile, model and endpoint. The composer shows
+the remaining model requests and **Revoke**. The grant lives in memory.
+
+Use **Send public question** for a question you are willing to disclose. A new
+attachment, private source, research excerpt, protected context or unapproved
+recipient requires a fresh review of the exact payload. A LOCAL model uses its
+ordinary Send flow. Research and remote compaction have separate permissions.
+
 ## Deliberate connection tests and recovery
 
 Save the form, choose **generation** or **embedding**, then **Test connection**.

@@ -5,7 +5,11 @@ import re
 from dataclasses import dataclass, fields
 
 MAX_SEARCH_RESULTS = 8
-GENERAL_BACKENDS = {"disabled": "Disabled", "searxng": "SearXNG"}
+GENERAL_BACKENDS = {
+    "disabled": "Disabled",
+    "marginalia": "Marginalia (public API)",
+    "searxng": "SearXNG",
+}
 SCHOLARLY_BACKENDS = {"europe-pmc": "Europe PMC", "pubmed": "PubMed"}
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 _ORIGIN = re.compile(rf"https://(({_LABEL}\.)+[a-z](?:[a-z0-9-]{{0,61}}[a-z0-9])?)/?", re.ASCII)

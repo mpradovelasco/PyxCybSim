@@ -272,7 +272,7 @@ def test_revoke_held_search_and_reset_grant_in_workbench(qt, tmp_path):  # noqa:
         page = open_research(ui, qt)
         page.grant.click()
         page.query.setText("public ligand fixture")
-        assert "5 public requests left" in page.permission.text()
+        assert "5 research requests left" in page.permission.text()
         page.search.click()
         assert dispatched.wait(3)
         page.revoke.click()
@@ -377,7 +377,7 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
     try:
         ui.profile.setCurrentText("smoke-ollama")
         ui.navigate(0)
-        assert "research off" in page.chat_permission.text() and not page.session().enabled
+        assert "Research off" in page.chat_permission.text() and not page.session().enabled
         assert not page.chat_grant.isVisible()
         ticks = [0.0]
         page.session()._clock = lambda: ticks[0]
@@ -395,7 +395,7 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         assert "Abstract ready" in page.chat_permission.text()
         assert not ui.question.toPlainText()
         assert not generated and not fixture.xml_calls and not page.send.isVisible()
-        assert "4 left" in page.chat_permission.text()
+        assert "4 research requests left" in page.chat_permission.text()
 
         # A transient generation profile choice leaves the research grant active.
         grant_id = page.session().grant_status.grant_id
@@ -435,7 +435,7 @@ def test_conversation_public_research_and_local_answer_smoke(qt, tmp_path):  # n
         assert not ui.restore_draft_button.isVisible()
         ticks[0] += GRANT_SECONDS
         page.refresh()
-        assert "research off" in page.chat_permission.text() and not page.chat_grant.isVisible()
+        assert "Research permission expired" in page.chat_permission.text() and not page.chat_grant.isVisible()
         assert ui.normal_send_button.text() == "Send answer"
         ui.normal_send_button.click()
         until(qt, lambda: len(generated) == 2 and not ui.property("execution_active"))
@@ -602,7 +602,7 @@ def test_full_text_second_stage_requires_remaining_permission(qt, tmp_path):  # 
             if number == 0:
                 page.chat_grant.click()
             until(qt, lambda: not ui.property("execution_active"))
-        assert "1 left" in page.chat_permission.text()
+        assert "1 research request left" in page.chat_permission.text()
         ui.question.setPlainText("Get full text of PMID 11237011.")
         ui.normal_send_button.click()
         until(qt, lambda: not ui.property("execution_active"))

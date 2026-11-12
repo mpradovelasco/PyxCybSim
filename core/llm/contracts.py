@@ -698,6 +698,13 @@ class CompactionConfirmation(StrEnum):
     SESSION = "session"
 
 
+class RemoteGenerationConfirmation(StrEnum):
+    """USER interaction preference for ordinary remote model requests."""
+
+    EACH = "each"
+    SESSION = "session"
+
+
 @dataclass(frozen=True, slots=True)
 class CompactionPolicyRevisions(_Value):
     user: int

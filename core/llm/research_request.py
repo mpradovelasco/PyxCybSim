@@ -49,13 +49,17 @@ _CONSTRAINT = re.compile(
     r"no (?:envíes|busques|consultes|uses)|"
     r"(?:and|then|y|luego) (?:send|upload|email|forward|open|envía|sube|reenvía|abre))\b", re.I)
 _UNSELECTED_PROVIDER = re.compile(
-    r"^(?:search|find|busca|buscar) (?:in |en )?(?:google|brave|searxng|pubmed|google scholar)\b", re.I)
+    r"^(?:search|find|busca|buscar) (?:in |en )?"
+    r"(?:google|brave|searxng|pubmed|duckduckgo|ddgs|marginalia)\b", re.I)
+_MARGINALIA_SEARCH = re.compile(
+    r"^(?:search (?:in )?marginalia for|busca en marginalia (?:por|sobre))\s+(.+)$", re.I)
 _WEB = re.compile(
     r"^(?:(?:search|find|look up) (?:the web|the internet) (?:for|about)"
     r"|(?:busca|buscar|encuentra) (?:en (?:internet|la web) (?:sobre|por)"
     r"|(?:documentación|información)(?: actual)? (?:sobre|acerca de))"
     r"|(?:find|look up|search for) (?:current )?(?:documentation|information) (?:about|on))\s+(.+)$", re.I)
 _PAGE = re.compile(r"\b(?:web ?page|public page|this page|página(?: web)?|documento público)\b", re.I)
+_PDF_OBJECT = re.compile(r"^\s+(?:(?:this|the|a|el|este|un)\s+)?(?:public\s+)?pdf\b", re.I)
 _URL = re.compile(r"https?://[^\s<>\[\]\x22]+", re.I)
 _SEARCH_AND_ABSTRACT = re.compile(
     r"\s+(?:and (?:analyse|analyze|summari[sz]e) (?:their|the) abstracts"
@@ -78,6 +82,7 @@ class ResearchRequest:
     channel: ResearchChannel = ResearchChannel.SCHOLARLY
     provider_id: str | None = None
     bare_pmid: str | None = None
+    expect_pdf: bool = False
 
     @property
     def intent(self):
@@ -109,15 +114,25 @@ def interpret_research(text: str) -> ResearchRequest | None:
     if web is not None:
         _check_public_input(text)
         return ResearchRequest(ResearchOperation.SEARCH, web[1].strip(), channel=ResearchChannel.WEB)
+    marginalia = _MARGINALIA_SEARCH.fullmatch(command)
+    if marginalia is not None:
+        _check_public_input(text)
+        return ResearchRequest(ResearchOperation.SEARCH, marginalia[1].strip(),
+                               channel=ResearchChannel.WEB, provider_id="marginalia")
     urls = _URL.findall(command)
-    if (_RETRIEVAL.match(command) and not _IDENTIFIER.search(command)
-            and (_PAGE.search(command) or urls)):
+    retrieval = _RETRIEVAL.match(command)
+    identifier = _IDENTIFIER.search(command)
+    expect_pdf = retrieval is not None and _PDF_OBJECT.match(command[retrieval.end():]) is not None
+    if (retrieval and (expect_pdf or not identifier)
+            and (expect_pdf or _PAGE.search(command) or urls)):
         _check_public_input(text)
         if len(urls) > 1:
             raise ResearchError("research_choose_one_document")
+        if expect_pdf and identifier and not urls:
+            raise ResearchError("research_choose_one_document")
         url = urls[0] if urls else None
         return ResearchRequest(ResearchOperation.DOCUMENT, url,
-                               text if _ANSWER.search(command) else "", ResearchChannel.WEB)
+                               text if _ANSWER.search(command) else "", ResearchChannel.WEB, expect_pdf=expect_pdf)
     search = _SEARCH.fullmatch(command)
     abstracts, full_text = _ABSTRACT.search(command), _FULL_TEXT.search(command)
     identifiers = _IDENTIFIER.findall(command)
@@ -173,6 +188,9 @@ def prepare_public_request(session, request: ResearchRequest, *, source: Researc
                            review_disabled=False):
     """Bind a typed query or deliberately selected record. This performs no I/O to the backend."""
     value = request.target
+    if (request.operation is ResearchOperation.DOCUMENT and request.expect_pdf
+            and source is not None and source.pmid is not None and value is None):
+        value, source = source.publisher_pdf_url, None
     if source is not None and (value is None or value == source.canonical_url):
         value = source
     if value is None:
@@ -192,4 +210,5 @@ def prepare_public_request(session, request: ResearchRequest, *, source: Researc
     if isinstance(value, str) and request.bare_pmid is not None:
         value = request.bare_pmid
     return session.prepare(operation, value, disclosure=Disclosure.PUBLIC, channel=request.channel,
-                           review_disabled=review_disabled, provider_id=request.provider_id)
+                           review_disabled=review_disabled, provider_id=request.provider_id,
+                           expect_pdf=request.expect_pdf)

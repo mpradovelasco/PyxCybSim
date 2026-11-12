@@ -8,11 +8,19 @@ import pytest
 
 from core.llm import contracts as c
 from core.llm.ipython import NativeAssistant
-from core.llm.research import ResearchChannel, ResearchError, ResearchStatus, SourceStatus
+from core.llm.research import (
+    Disclosure,
+    ResearchChannel,
+    ResearchError,
+    ResearchOperation,
+    ResearchStatus,
+    SourceStatus,
+)
 from core.llm.research_documents import PublicDocument
 from core.llm.research_europe_pmc import EuropePMC
 from core.llm.research_http import HTTPPayload
 from core.llm.research_providers import PubMed, SearXNG
+from core.llm.research_request import interpret_research
 from core.llm.research_settings import ResearchSettings
 
 pytestmark = pytest.mark.sandbox
@@ -71,25 +79,44 @@ def test_native_selected_routes_and_exact_page_authorization(tmp_path, monkeypat
     assert not search.calls
     with pytest.raises(ResearchError, match="research_disabled"):
         session.authorize(preview, explicit=True)
-    web_grant = session.grant_public(explicit=True, preview=preview)
+    default_grant = session.grant_public(explicit=True, preview=preview)
+    assert not default_grant.allow_selected_documents
+    web_grant = session.grant_public(explicit=True, preview=preview, allow_selected_documents=True)
     result = session.execute(preview, session.authorize(preview, explicit=True, use_grant=True))
     assert result.sources[0].status is SourceStatus.DISCOVERED
     assert not result.sources[0].selectable
     assert parse_qs(urlsplit(search.calls[0]).query)["engines"] == ["brave"]
 
-    preview = native.prepare_research_request("Localiza esta página y resume su contenido.", source=result.sources[0])
+    discovered = result.sources[0]
+    preview = native.prepare_research_request(f"Read {url}")
     assert not web_grant.matches(preview)
     with pytest.raises(ResearchError, match="grant_unavailable"):
         session.authorize(preview, explicit=True, use_grant=True)
-    page_grant = session.grant_public(explicit=True, preview=preview)
-    assert (page_grant.target_url, page_grant.remaining) == (url, 1)
+    preview = session.prepare(ResearchOperation.DOCUMENT, discovered,
+                              disclosure=Disclosure.PROJECT, channel=ResearchChannel.WEB)
+    assert not web_grant.matches(preview)
+    with pytest.raises(ResearchError, match="project_disclosure_required"):
+        session.authorize(preview, explicit=True)
+
+    preview = native.prepare_research_request("Localiza esta página y resume su contenido.", source=discovered)
+    assert web_grant.matches(preview)
     result = session.execute(preview, session.authorize(preview, explicit=True, use_grant=True))
     assert page.calls == [url]
+    assert session.grant_status.remaining == 3
+    assert result.receipt.grant_id == web_grant.grant_id
+    assert f"Exact GET {url}" in result.receipt.audit() and result.receipt.attempted_at
     assert result.sources[0].selectable and "do not load" not in result.sources[0].excerpt
     assert session.select(result.sources).citations(f"[{result.sources[0].handle}]")[0] == result.sources
     first_capture = result.sources[0]
+    preview = native.prepare_research_request("Read this page", source=discovered)
+    auth = session.authorize(preview, explicit=True, use_grant=True)
+    session.revoke()
+    with pytest.raises(ResearchError, match="current_approval_required"):
+        session.execute(preview, auth)
+    assert page.calls == [url]
     preview = native.prepare_research_request(f"Read {url}")
-    session.grant_public(explicit=True, preview=preview)
+    page_grant = session.grant_public(explicit=True, preview=preview)
+    assert (page_grant.target_url, page_grant.remaining) == (url, 1)
     repeated = session.execute(preview, session.authorize(preview, explicit=True, use_grant=True))
     assert repeated.sources[0].identity != first_capture.identity
     with pytest.raises(ResearchError, match="duplicate_citation_marker"):
@@ -97,6 +124,13 @@ def test_native_selected_routes_and_exact_page_authorization(tmp_path, monkeypat
 
     preview = native.prepare_research_request("Read https://docs.example.org/wiki/Modelica_(language)")
     assert preview.target.outbound_url.endswith("/wiki/Modelica_(language)")
+    preview = native.prepare_research_request("Read the PDF at https://docs.example.org/download")
+    assert preview.expect_pdf and preview.target.outbound_url == "https://docs.example.org/download"
+    with pytest.raises(ResearchError, match="research_choose_one_document"):
+        native.prepare_research_request("Read this PDF")
+    with pytest.raises(ResearchError, match="research_choose_one_document"):
+        native.prepare_research_request("Read the PDF for PMID 11237011", source=discovered)
+    assert interpret_research("Show me how to create a PDF") is None
 
     preview = native.prepare_research_request("Find the article PMID 11237011")
     assert preview.route.backend_id == "pubmed"

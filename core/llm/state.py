@@ -24,6 +24,8 @@ from .research_settings import ResearchSettings, ResearchSettingsError
 SCHEMA = 2
 HISTORY_SCHEMA = 3
 _COMPACTION_POLICY_REVISION = "compaction_policy_revision"
+_GENERATION_PREFERENCE_REVISION = "remote_generation_confirmation_revision"
+_GENERATION_PREFERENCE = "remote_generation_confirmation"
 HISTORY_LIMITS = dict(retention_days=30, conversations=100, total_bytes=32 * 1024 * 1024,
                       record_bytes=1024 * 1024)
 HISTORY_INVENTORY_LIMIT = 400
@@ -441,6 +443,11 @@ class StateStore:
             if type(revision) is not int or revision < 0:
                 raise StateError("invalid_compaction_policy_revision")
             fields.remove(_COMPACTION_POLICY_REVISION)
+        if owner is c.StateOwner.USER and _GENERATION_PREFERENCE_REVISION in fields:
+            revision = data[_GENERATION_PREFERENCE_REVISION]
+            if type(revision) is not int or revision < 1:
+                raise StateError("invalid_remote_generation_confirmation_revision")
+            fields.remove(_GENERATION_PREFERENCE_REVISION)
         if owner is c.StateOwner.USER and "research" in fields:
             try:
                 ResearchSettings.from_settings(data)
@@ -459,9 +466,10 @@ class StateStore:
                         raise StateError("invalid_state_identity")
                     decode_contract(cls, value)
             defaults = data["defaults"]
-            if (set(defaults) - {"profile", "persona", "compaction_confirmation"}
+            if (set(defaults) - {"profile", "persona", "compaction_confirmation", _GENERATION_PREFERENCE}
                     or any(not isinstance(v, str) for v in defaults.values())
-                    or defaults.get("compaction_confirmation", c.CompactionConfirmation.SESSION) not in c.CompactionConfirmation):
+                    or defaults.get("compaction_confirmation", c.CompactionConfirmation.SESSION) not in c.CompactionConfirmation
+                    or StateStore._remote_generation_confirmation(data) not in c.RemoteGenerationConfirmation):
                 raise StateError("invalid_defaults")
             if set(data["privacy"]) != {"allow_remote", "persistent_payloads"} or any(type(v) is not bool for v in data["privacy"].values()):
                 raise StateError("invalid_privacy_policy")
@@ -533,6 +541,13 @@ class StateStore:
                 data["research"] = current["research"]
             else:
                 data.pop("research", None)
+            revision = current.get(_GENERATION_PREFERENCE_REVISION, 0)
+            if self._remote_generation_confirmation(data) != self._remote_generation_confirmation(current):
+                revision += 1
+            if revision:
+                data[_GENERATION_PREFERENCE_REVISION] = revision
+            else:
+                data.pop(_GENERATION_PREFERENCE_REVISION, None)
         revision = current.get(_COMPACTION_POLICY_REVISION, 0)
         if self._compaction_policy_inputs(owner, data) != self._compaction_policy_inputs(owner, current):
             revision += 1
@@ -583,6 +598,23 @@ class StateStore:
 
     def compaction_confirmation(self):
         return self.compaction_policy()[0]
+
+    @staticmethod
+    def _remote_generation_confirmation(data):
+        return data["defaults"].get(_GENERATION_PREFERENCE, c.RemoteGenerationConfirmation.EACH)
+
+    def remote_generation_confirmation(self):
+        return c.RemoteGenerationConfirmation(self._remote_generation_confirmation(self.read(c.StateOwner.USER)))
+
+    def set_remote_generation_confirmation(self, preference: c.RemoteGenerationConfirmation):
+        """Save how to ask. No permission is recorded in persistent state."""
+        if not isinstance(preference, c.RemoteGenerationConfirmation):
+            raise StateError("invalid_remote_generation_confirmation")
+        with self._locked(c.StateOwner.USER) as path:
+            data = self.read(c.StateOwner.USER)
+            if self._remote_generation_confirmation(data) != preference:
+                data["defaults"][_GENERATION_PREFERENCE] = preference.value
+                self._write_settings(c.StateOwner.USER, path, data)
 
     def compaction_policy(self) -> tuple[c.CompactionConfirmation, int]:
         """Read mode and durable revision from one authoritative USER snapshot."""

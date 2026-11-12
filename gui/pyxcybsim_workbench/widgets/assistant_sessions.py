@@ -1,6 +1,6 @@
 """Bounded RAM sessions projected through one existing Assistant surface.
 
-The session keeps its own compaction consent owner and Scientific Memory owner.
+The session keeps its own compaction and generation consent owners and Scientific Memory owner.
 Prepared requests, per-operation authorization, workers and Qt documents expire.
 """
 from dataclasses import fields, is_dataclass
@@ -20,6 +20,7 @@ PRIVATE_FIELDS = (
     "_continuity_summary", "_continuity_consent", "_continuity_recovery",
     "_continuity_failed", "_continuity_automatic", "_continuity_budget", "_continuity_text_bytes", "_continuity_state",
     "_last_continuity_diagnostic",
+    "_generation_consent",
     "_output_override", "_ownership_target",
 )
 TEXT_CONTROLS = ("question", "context", "custom", "sources", "result")
@@ -170,6 +171,7 @@ class ConversationSessions:
         self._history_page = 0
         self.update_memory_presentation()
         self.update_context_status()
+        self.refresh_generation_permission()
         self.refresh_source_controls()
         self.refresh_ownership_control()
         self.refresh_session_selector()
@@ -183,6 +185,7 @@ class ConversationSessions:
             return False
         key = self.conversation.conversation_id
         self._continuity_consent.revoke()
+        self._generation_consent.revoke()
         del self._sessions[key]
         if self._sessions:
             # Close must remain possible even above the admission limit.

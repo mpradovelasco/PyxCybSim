@@ -1,4 +1,4 @@
-"""Single-recipient adapters for NCBI PubMed and an explicitly configured SearXNG instance."""
+"""Single-recipient PubMed, Marginalia and configured SearXNG adapters."""
 from __future__ import annotations
 
 import json
@@ -40,6 +40,10 @@ _JSON = frozenset({"application/json"})
 _XML = frozenset({"application/xml", "text/xml"})
 _PUBMED_RATE = RateLimit(requests=3, window_seconds=1)
 _SEARXNG_RATE = RateLimit()
+MARGINALIA_HOST = "api2.marginalia-search.com"
+MARGINALIA_DESTINATION = f"https://{MARGINALIA_HOST}"
+MARGINALIA_PATH = "/search"
+_MARGINALIA_RATE = RateLimit(requests=5, window_seconds=60)
 
 
 def _limits(results):
@@ -48,7 +52,8 @@ def _limits(results):
     return ResearchLimits(results=results)
 
 
-def _fetch(backend, preview, accepted, rate, *, cancelled, before_send, on_response):
+def _fetch(backend, preview, accepted, rate, *, cancelled, before_send, on_response,
+           fixed_header=b"", rejected=None):
     target = approved_target(backend, preview)
     limits = preview.route.limits_for(preview.operation)
     if backend._fixture is None:
@@ -57,8 +62,10 @@ def _fetch(backend, preview, accepted, rate, *, cancelled, before_send, on_respo
             raise ResearchError("research_forbidden_endpoint")
         request = request_bytes(host, target.outbound_url[len(backend.route.destination):],
                                 ", ".join(sorted(accepted)))
+        if fixed_header:
+            request = request[:-2] + fixed_header + b"\r\n"
         raw = exchange(host, request, limits, cancelled=cancelled, before_send=before_send,
-                       on_response=on_response, rate=rate, accepted=accepted).body
+                       on_response=on_response, rate=rate, accepted=accepted, rejected=rejected).body
     else:
         raw = backend._fixture.get(target.outbound_url, limits, cancelled=cancelled,
                                    before_send=before_send, on_response=on_response)
@@ -203,6 +210,23 @@ class PubMed:
         return _pubmed_article(raw, pmid, self.route.limits.excerpt_characters, cancelled)
 
 
+def _web_source(url, title, snippet, *, pdf_link=False):
+    try:
+        url = public_document_url(url)
+    except ResearchError:
+        return None
+    if type(title) is not str or not (title := _html_text(title)):
+        return None
+    snippet = _html_text(snippet) if type(snippet) is str else ""
+    omissions = ("search_snippet_only", "document_not_retrieved") if snippet else ("metadata_only",)
+    if len(title) > 320:
+        omissions += ("title_truncated",)
+    if len(snippet) > 512:
+        omissions += ("snippet_truncated",)
+    return ResearchSource(title[:320], url, SourceStatus.DISCOVERED, excerpt=snippet[:512],
+                          omissions=omissions, publisher_pdf_url=url if pdf_link else None)
+
+
 def _web_hits(raw, engine, limit):
     payload = _json(raw)
     rows = payload.get("results")
@@ -219,23 +243,10 @@ def _web_hits(raw, engine, limit):
         if type(row) is not dict or row.get("engine") != engine or row.get("engines") != [engine]:
             # A configured server can make additional requests. Reject reported other engines.
             raise ResearchError("research_searxng_engine_mismatch")
-        try:
-            url = public_document_url(row.get("url"))
-        except ResearchError:
-            continue
-        title = row.get("title")
-        if type(title) is not str or not (title := _html_text(title)):
-            continue
-        snippet = row.get("content")
-        snippet = _html_text(snippet) if type(snippet) is str else ""
-        omissions = ("search_snippet_only", "document_not_retrieved") if snippet else ("metadata_only",)
-        if len(title) > 320:
-            omissions += ("title_truncated",)
-        if len(snippet) > 512:
-            omissions += ("snippet_truncated",)
         if len(sources) < limit:
-            sources.setdefault(url, ResearchSource(title[:320], url, SourceStatus.DISCOVERED,
-                                                   excerpt=snippet[:512], omissions=omissions))
+            source = _web_source(row.get("url"), row.get("title"), row.get("content"))
+            if source is not None:
+                sources.setdefault(source.canonical_url, source)
     return tuple(sources.values())
 
 
@@ -276,3 +287,48 @@ class SearXNG:
                 raise ResearchError("research_searxng_json_unavailable") from None
             raise
         return _web_hits(raw, self._engine, self.route.limits.results)
+
+
+class Marginalia:
+    """Search one public Web index using its documented shared test key."""
+
+    def __init__(self, *, fixture=None, results=8):
+        self._fixture = fixture
+        self.route = ResearchRoute(
+            "marginalia", "Marginalia · public Web index", MARGINALIA_DESTINATION,
+            "api-v2-public-v1", (ResearchOperation.SEARCH,),
+            fixture=fixture is not None, limits=_limits(results),
+            recipient_note=("One request to Marginalia's index with its shared API-Key: public. "
+                            "This is non-commercial test access with a shared quota."))
+
+    def target(self, operation, value, *, pmcid=None):
+        if operation is not ResearchOperation.SEARCH:
+            raise ResearchError("research_operation_unsupported")
+        params = urlencode(dict(query=value, count=self.route.limits.results))
+        url = f"{MARGINALIA_DESTINATION}{MARGINALIA_PATH}?{params}"
+        return ResearchTarget(value, url, effective_query=value)
+
+    def execute(self, preview, *, cancelled, before_send, on_response):
+        raw = _fetch(self, preview, _JSON, _MARGINALIA_RATE, cancelled=cancelled,
+                     before_send=before_send, on_response=on_response,
+                     fixed_header=b"API-Key: public\r\n",
+                     rejected=dict.fromkeys((401, 403, 503), "research_marginalia_unavailable"))
+        payload = _json(raw)
+        if payload.get("query") != preview.target.effective_query:
+            raise ResearchError("research_result_query_mismatch")
+        rows, license_text = payload.get("results"), payload.get("license")
+        if (type(rows) is not list or len(rows) > self.route.limits.results
+                or type(license_text) is not str or not 0 < len(license_text) <= 256
+                or not license_text.isprintable()):
+            raise ResearchError("research_malformed_results")
+        sources = {}
+        for row in rows:
+            if cancelled():
+                raise ResearchError("research_cancelled")
+            if type(row) is not dict:
+                raise ResearchError("research_malformed_results")
+            source = _web_source(row.get("url"), row.get("title"), row.get("description"),
+                                 pdf_link=row.get("format") == "pdf")
+            if source is not None:
+                sources.setdefault(source.canonical_url, source)
+        return tuple(sources.values())

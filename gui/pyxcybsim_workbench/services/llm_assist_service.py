@@ -18,6 +18,7 @@ from core.llm.assistance import (
     AssistanceService,
     PreparedQuestion,
 )
+from core.llm.client import LLMExecutionError
 from core.llm.context import (
     BudgetError,
     ConversationInput,
@@ -27,7 +28,7 @@ from core.llm.context import (
     rag_budget_policy,
     selection_budget,
 )
-from core.llm.profiles import reject_secrets
+from core.llm.profiles import digest, reject_secrets
 from core.llm.prompts import (
     PRODUCT_POLICY,
     ContextBudget,
@@ -1223,23 +1224,42 @@ class WorkbenchAssistance:
         if current != shared:
             raise AssistanceError("stale_preparation")
 
-    def execute(self, prepared, authorization, *, cancellation, on_dispatch=None):
+    def execute(self, prepared, authorization, *, cancellation, on_dispatch=None, generation_permission=None):
+        if generation_permission is not None and (prepared.preview.action is not c.Action.SEND
+                or prepared.workflow is not None):
+            raise AssistanceError("remote_generation_session_permission_required")
         selection = getattr(prepared.shared, "conversation_selection", None)
         if (prepared.inputs.continuity is not None and prepared.inputs.include_previous and selection
                 and selection.eligible_pairs - selection.omitted_pairs < min(2, selection.eligible_pairs)):
             raise AssistanceError("continuity_recent_exchanges_need_space")
         self.ensure_current(prepared, cancellation=cancellation)
         if prepared.preview.action is c.Action.SEND:
+            def check_consistency():
+                if generation_permission is not None:
+                    owner, permit = generation_permission
+                    owner.check(permit, prepared.shared, epoch=digest(self.service.state.profile_configuration()))
+                if source_check:
+                    self.ensure_source_current(prepared, cancellation=cancellation)
+            def report_dispatch(route):
+                if generation_permission is not None:
+                    owner, permit = generation_permission
+                    try:
+                        owner.commit_dispatch(permit, prepared.shared,
+                            epoch=digest(self.service.state.profile_configuration()), route=route)
+                    except AssistanceError as exc:
+                        raise LLMExecutionError(exc.code) from None
+                if on_dispatch is not None:
+                    on_dispatch(route)
+            source_check = bool(prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
+                or prepared.inputs.memory is not None or prepared.inputs.source_selections
+                or prepared.inputs.compactions or prepared.inputs.continuity or prepared.inputs.research is not None)
             executor = self.service if prepared.workflow is None else WorkflowService(self.service)
             outcome = executor.execute(prepared.shared if prepared.workflow is None else prepared.workflow,
                 authorization, cancellation=cancellation,
-                consistency_check=(None if not (prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
-                                               or prepared.inputs.memory is not None or prepared.inputs.source_selections
-                                               or prepared.inputs.compactions or prepared.inputs.continuity
-                                               or prepared.inputs.research is not None) else
-                                   lambda: self.ensure_source_current(prepared, cancellation=cancellation)),
+                consistency_check=check_consistency if source_check or generation_permission is not None else None,
                 **({} if prepared.inputs.research is None else {"research_session": self._research}),
-                **({"on_dispatch": on_dispatch} if prepared.workflow is None and on_dispatch is not None else {}))
+                **({"on_dispatch": report_dispatch} if prepared.workflow is None
+                    and (on_dispatch is not None or generation_permission is not None) else {}))
             if outcome.result.status is not c.CompletionStatus.COMPLETED:
                 # Preserve L1's sanitized terminal failure instead of masking it
                 # with a post-execution source/preparation diagnostic.

@@ -4,12 +4,11 @@ from dataclasses import replace
 import pytest
 from test_workbench_llm_execution import qt, until, widget  # noqa: F401
 
+from core.llm.research_pdf import pdf_parser_available
 from gui.pyxcybsim_workbench.services.llm_assist_service import WorkbenchAssistance
 from tools.agent.ux3_web_research_smoke import (
     PAGE,
     PDF,
-    WEB_ENGINE,
-    WEB_INSTANCE,
     OfflineFixtures,
     make_service,
 )
@@ -22,8 +21,7 @@ def test_general_conversation_search_document_and_settings(qt, tmp_path):  # noq
 
     fixtures = OfflineFixtures()
     _, service = make_service(tmp_path, fixtures, seed=True)
-    prefs = replace(service.state.research_settings(), general_backend="searxng",
-                    searxng_instance=WEB_INSTANCE, searxng_engine=WEB_ENGINE, scholarly_backend="pubmed")
+    prefs = replace(service.state.research_settings(), general_backend="marginalia", scholarly_backend="pubmed")
     service.state.set_research_settings(prefs)
     panel = widget(WorkbenchAssistance(service))
     panel.resize(620, 740)
@@ -43,30 +41,50 @@ def test_general_conversation_search_document_and_settings(qt, tmp_path):  # noq
     try:
         ui.navigate(0)
         ask("Search the web for OpenModelica API")
-        assert not fixtures.counts and "operator may forward" in page.chat_status.text()
+        assert not fixtures.counts and "public links from searches under this permission" in page.chat_status.text()
         approve()
-        assert fixtures.counts == {"SearXNG search": 1}
+        assert fixtures.counts == {"Marginalia search": 1}
+        assert "4 research requests left" in page.chat_permission.text()
         page.chat_view_sources.click()
         page.chat_records.setCurrentIndex(1)
         assert "Search snippet" in page.chat_excerpt.text()
         assert not page.chat_answer.isVisible()
         page.chat_abstract.click()
-        assert not fixtures.counts["Public HTML"] and PAGE in page.chat_status.text()
-        approve()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert not page.chat_grant.isVisible() and PAGE in page.chat_status.text()
         assert fixtures.counts["Public HTML"] == 1
         assert "OMCSessionZMQ" in page.chat_excerpt.text()
         assert "unexpected.invalid" not in page.chat_excerpt.text()
         page.chat_answer.click()
         ask("How do I inspect the version?")
         assert fixtures.counts["Generation"] == 1
-        assert not page.has_selection() and "1 source used" in page.chat_permission.text()
+        assert not page.has_selection() and "1 source used · 3 research requests left" in page.chat_permission.text()
         assert PAGE in ui.session.model.turns[-1].research_attribution
 
-        ask(f"Read {PDF}")
-        approve()
+        if not page.chat_view_sources.isChecked():
+            page.chat_view_sources.click()
+        page.chat_records.setCurrentIndex(2)
+        assert "PDF link found" in page.chat_excerpt.text()
+        assert page.chat_abstract.text() == "Read public PDF"
+        page.chat_abstract.click()
+        until(qt, lambda: not ui.property("execution_active"))
         assert fixtures.counts["Public PDF"] == 1
-        assert "Safe PDF text extraction is unavailable" in page.chat_status.text()
+        assert "2 research requests left" in page.chat_permission.text()
         assert not page.has_selection()
+        if pdf_parser_available():
+            assert "Text extracted" in page.chat_status.text()
+            page.chat_sections.setCurrentIndex(1)
+            assert page.chat_answer.text() == "Add PDF page to question"
+            page.chat_answer.click()
+            ask("Which setting does the manual describe?")
+            assert "PDF page 1" in ui.session.model.turns[-1].research_attribution
+            assert PDF in ui.session.model.turns[-1].research_attribution
+            ask("What else should I remember?")
+            assert fixtures.counts["Generation"] == 3
+            assert not page.has_selection()
+        else:
+            assert "PDF text extraction is unavailable" in page.chat_status.text()
+            assert not page.chat_sections.count()
 
         ask("Get the abstract of PMID 11237011.")
         approve()

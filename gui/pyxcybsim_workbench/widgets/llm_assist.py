@@ -85,6 +85,7 @@ def create_llm_assist_widget(
             if closing:
                 self.execution.research_page.reset()
                 self.execution.revoke_all_continuity_permissions()
+                self.execution.revoke_all_generation_permissions()
 
         def hideEvent(self, event):  # noqa: N802
             if cancel_on_hide:
@@ -1056,11 +1057,13 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.refresh()
 
     from .assistant_continuity import ConversationalContinuity
+    from .assistant_generation_consent import RemoteGenerationConsent
     from .assistant_history import ManualHistory
     from .assistant_recovery import AssistedContextRecovery
     from .assistant_sessions import ConversationSessions
 
-    class ExecutionWidget(AssistedContextRecovery, ConversationalContinuity, ManualHistory, ConversationSessions, QWidget):
+    class ExecutionWidget(AssistedContextRecovery, ConversationalContinuity, RemoteGenerationConsent,
+                          ManualHistory, ConversationSessions, QWidget):
         def __init__(self):
             super().__init__()
             self.setObjectName("llm_execution")
@@ -1075,6 +1078,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._current_preview_heading = None
             self._lifetime = {"job": None, "research": None}
             self._automatic_send = False
+            self._public_generation_send = False
             self._history_saving_at_preview = False
             self._attachments = ()
             self._history_selection = ()
@@ -1085,6 +1089,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._history_original_factory = OriginalSpanEdit
             self.conversation = Conversation.new(project_root)
             self._sessions = {self.conversation.conversation_id: None}
+            self.reset_generation_owner()
             self._memory_owner = ScientificMemoryOwner(memory.MemorySession(uuid4().hex,
                 self.conversation.conversation_id, self.conversation.project), memory.OriginView(self.conversation))
             self._memory_required, self._memory_excluded, self._memory_optional = (), (), True
@@ -1124,6 +1129,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             layout.setSpacing(1)
             layout.setContentsMargins(2, 0, 2, 0)
             self.session_selector = QComboBox()
+            self.session_selector.setObjectName("llm_active_conversation")
+            self.session_selector.setProperty("elideCurrentText", True)
             self.session_selector.setAccessibleName("Active conversation in memory")
             self.session_selector.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             self.session_selector.setMinimumWidth(80)
@@ -1466,6 +1473,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.request_details_body = QWidget(self)
             self.request_details_body.hide()
             details = QVBoxLayout(self.request_details_body)
+            details.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
             self.request_context_quick_summary = QLabel()
             self.request_context_quick_summary.setTextFormat(Qt.TextFormat.PlainText)
             self.request_context_quick_summary.setWordWrap(True)
@@ -1477,9 +1485,27 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.request_advanced = QWidget()
             advanced_details = QVBoxLayout(self.request_advanced)
             advanced_details.setContentsMargins(0, 0, 0, 0)
-            self.request_context_summary = QLabel()
+            class ContextSummaryLabel(QLabel):
+                def resizeEvent(self, event):  # noqa: N802
+                    super().resizeEvent(event)
+                    if event.size().width() != event.oldSize().width():
+                        self.fit_text()
+
+                def setText(self, text):  # noqa: N802
+                    super().setText(text)
+                    if self.isVisible():
+                        self.fit_text()
+
+                def fit_text(self):
+                    self.setMinimumHeight(self.heightForWidth(self.width()))
+
+            self.request_context_summary = ContextSummaryLabel()
             self.request_context_summary.setTextFormat(Qt.TextFormat.PlainText)
             self.request_context_summary.setWordWrap(True)
+            self.request_context_summary.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeading)
+            summary_policy = self.request_context_summary.sizePolicy()
+            summary_policy.setVerticalPolicy(QSizePolicy.Policy.Minimum)
+            self.request_context_summary.setSizePolicy(summary_policy)
             advanced_details.addWidget(self.request_context_summary)
             context_details = QPushButton('Inspect prepared context and memory details…')
             context_details.setAutoDefault(False)
@@ -1798,7 +1824,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.normal_send_button = QPushButton("Send")
             self.normal_send_button.setObjectName("llm_chat_send")
             self.normal_send_button.clicked.connect(self.chat_send)
-            self.normal_send_button.setToolTip("Prepare the current question. Remote stages require explicit confirmation of the exact request and destinations.")
+            self.normal_send_button.setToolTip("Send the current question. Remote stages require exact approval or an active conversation permission for this public question.")
             self.normal_send_button.setStyleSheet("font-weight: 600;")
             self.consent_accept.setStyleSheet("font-weight: 600;")
             self.consent_accept.setToolTip("Authorize only this prepared stage and its displayed destinations. Changed input requires a new Preview and confirmation.")
@@ -1853,6 +1879,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.status.setTextFormat(Qt.TextFormat.PlainText)
             self.status.setObjectName("llm_status")
             self.status.setWordWrap(True)
+            self.create_generation_controls(form, layout, consent_layout)
+            self.profile.currentTextChanged.connect(self.generation_route_changed)
+            self.model.currentTextChanged.connect(self.generation_route_changed)
             layout.addWidget(self.status)
             self.prepare_button.clicked.connect(self.prepare_request)
             self.send_button.clicked.connect(self.send)
@@ -1875,9 +1904,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.freshness_timer = QTimer(self)
             self.freshness_timer.setInterval(5000)
             self.freshness_timer.timeout.connect(self.refresh_retained_cards)
+            self.freshness_timer.timeout.connect(self.refresh_generation_permission)
             self.refresh_selections()
             self.refresh_models()
             self.update_context_status()
+            self.refresh_generation_permission()
             self._palette_timer = QTimer(self)
             self._palette_timer.setSingleShot(True)
             self._palette_timer.timeout.connect(self.sync_surface_palette)
@@ -1920,7 +1951,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def install_action_guidance(self):
             from .assistant_guidance import button_guidance
             descriptions = (
-                (self.normal_send_button, "primary", "Prepare your question and selected context. Inspect and explicitly confirm each remote stage before transmission."),
+                (self.normal_send_button, "primary", "Prepare your question and selected context. Review remote transmission when needed. An approved public-question permission applies to eligible Sends."),
                 (self.prepare_button, "primary", "Prepare the current stage locally for review. No provider call or Send permission is granted."),
                 (self.compact_send, "primary", "Continue through the existing authorization path for this current Preview; remote destinations require confirmation."),
                 (self.send_button, "primary", "Authorize only the current reviewed stage when its required confirmation is present."),
@@ -2025,7 +2056,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.session_selector.setEnabled(not busy)
             self.close_session_button.setEnabled(not busy)
             self.refresh_session_selector()
-            self.compact_review.setVisible(self.prepared is not None and self._job is None)
+            self.compact_review.setVisible(self.prepared is not None and self._job is None
+                                           and self._consent_prepared is None)
             self.compact_send.setEnabled(self.prepared is not None and not self.prepared.preview.diagnostics)
             self.audit_state.setText("Authorized operation active. Execution outcome pending."
                 if self._job is not None and self._job_kind == "execute" else
@@ -2249,6 +2281,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def showEvent(self, event):  # noqa: N802
             super().showEvent(event)
             self.refresh_retained_cards()
+            self.refresh_generation_permission()
             self.freshness_timer.start()
 
         @property
@@ -2385,6 +2418,21 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             scroll.setWidget(self.request_details_body)
             self.request_details_body.show()
             layout.addWidget(scroll)
+
+            def reveal_advanced_start(checked):
+                if not checked:
+                    return
+
+                def reveal():
+                    self.request_context_summary.fit_text()
+                    self.request_details_body.layout().activate()
+                    summary = self.request_context_summary
+                    top = summary.mapTo(self.request_details_body, summary.rect().topLeft()).y()
+                    scroll.ensureVisible(0, top + summary.fontMetrics().lineSpacing(), 0, 0)
+
+                QTimer.singleShot(0, dialog, reveal)
+
+            self.request_advanced_toggle.toggled.connect(reveal_advanced_start)
             close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
             close.rejected.connect(dialog.reject)
             layout.addWidget(close)
@@ -2397,6 +2445,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.request_details_button.setFocus()
 
             def finished():
+                self.request_advanced_toggle.toggled.disconnect(reveal_advanced_start)
                 scroll.takeWidget()
                 self.request_details_body.setParent(self)
                 self.request_details_body.hide()
@@ -2431,6 +2480,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._attachment_rejections = {}
             self.dismiss_context_button.hide()
             self.conversation = Conversation.new(self.project.text().strip() or None)
+            self.reset_generation_owner()
             self._memory_owner = ScientificMemoryOwner(memory.MemorySession(uuid4().hex,
                 self.conversation.conversation_id, self.conversation.project), memory.OriginView(self.conversation))
             # Reset request modes with their new owner before control signals
@@ -2454,6 +2504,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.reset_memory()
             self.reset_conversation_context()
             self.update_context_status()
+            self.refresh_generation_permission()
             self.navigate(0)
             self.status.setText("New conversation. Follow-ups will include its completed messages automatically.")
 
@@ -2671,6 +2722,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.clear_consent()
             self.shutdown()
             self._automatic_send = False
+            self._public_generation_send = False
             self.cancel_continuity()
             if self._current_preview_heading is not None:
                 self._current_preview_heading.setText("Previous preview — expired")
@@ -2880,6 +2932,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if hasattr(self, "consent"):
                 self.consent.hide()
                 self.consent_escape.setEnabled(False)
+            if hasattr(self, "generation_offer"):
+                self.generation_offer.hide()
 
         def show_exact_preview(self):
             self.navigate(2)
@@ -2904,6 +2958,11 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             """Detach only the worker whose result was consumed or cancelled."""
             if self._job is not job:
                 return
+            generation_job = getattr(self, "_generation_job", None)
+            if generation_job is not None and generation_job[0] is job:
+                _, owner, permit = generation_job
+                owner.finish(permit)
+                self._generation_job = None
             if hasattr(self, "timer"):
                 self.timer.stop()
             if hasattr(self, "activity_timer"):
@@ -2929,6 +2988,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.research_page.reset()
             self.cancel_continuity()
             self.revoke_all_continuity_permissions()
+            self.revoke_all_generation_permissions()
             super().closeEvent(event)
 
         def cancel(self):
@@ -3203,12 +3263,16 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.research_button.setText(f"Research ({count})" if count else "Research…")
             selected = f"{count} research excerpts selected for the next Question" if count else "No evidence selected"
             self.research_button.setAccessibleName("Open Internet research. " + selected + ".")
-            if self.normal_send_button.text() in ("Send", "Send answer"):
+            if self.normal_send_button.text() in ("Send", "Send answer", "Send public question"):
                 self.update_question_send_label()
 
         def update_question_send_label(self):
             selected = hasattr(self, "research_page") and self.research_page.has_selection()
-            self.normal_send_button.setText("Send answer" if selected else "Send")
+            if selected:
+                label = "Send answer"
+            else:
+                label = "Send public question" if self.can_label_public_send() else "Send"
+            self.normal_send_button.setText(label)
             self.question.setPlaceholderText("Ask about the attached evidence…" if selected else "Ask a question…")
 
         def source_inputs(self):
@@ -3459,16 +3523,20 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.status.setText("Invalid question/state/RAG configuration. Review explicit inputs.")
                 self.show_error("invalid_preparation")
 
-        def send(self):
+        def send(self, checked=False, *, generation_choice=None):
             if self.prepared is None or self._job is not None or self._context_rejection:
                 self.status.setText("Prepare and review a current request first. Resolve rejected inputs before sending." if self._job is None else "An operation is active. Wait or cancel before sending again.")
                 return
+            generation_permission = None
             try:
                 adapter, prepared = self.backend(), self.prepared
                 if self.inputs() != prepared.inputs or not self.selection_is_current():
                     raise ValueError("changed inputs")
                 authorization = adapter.service.authorize(prepared.shared, explicit_action=True,
-                    remote_egress_confirmed=self.egress.isChecked())
+                    remote_egress_confirmed=self.egress.isChecked() or generation_choice is not None)
+                if generation_choice is not None:
+                    generation_permission = self.begin_generation_permission(prepared, generation_choice)
+                    self.present_generation_permission_use(prepared, generation_choice)
                 self._last_context_view = self._context_view
                 conversation, writes = self.conversation, self._history_writes
                 user_id = self._active_user_id or str(uuid4())
@@ -3480,6 +3548,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     emit = self._answer_dispatch_bridge.notice.emit
                     request_id = prepared.preview.request.request_id
                     dispatch["on_dispatch"] = lambda route: emit(request_id)
+                if generation_permission is not None:
+                    dispatch["generation_permission"] = generation_permission
                 def execute(token):
                     diagnostic = ""
                     saved = writes.revision
@@ -3521,6 +3591,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                             # current-source label; new explicit selections still
                             # need their freshness check after bounded rendering.
                             adapter.explicit_context(prepared.inputs)
+                            if (generation_permission is not None and assistance.cached is False
+                                    and actual == prepared.preview.routes[0]):
+                                owner, permit = generation_permission
+                                owner.remember_exchange(permit, user, answer)
                         if saved is not None:
                             try:
                                 saved = writes.save(adapter.service.state, updated,
@@ -3534,6 +3608,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if prepared.inputs.source_selections:
                     self.sources_page.record_pending()
                 self.start_job("execute", execute, activity="Checking prepared request before provider dispatch…" if dispatch else None)
+                if generation_permission is not None:
+                    self._generation_job = (self._job, *generation_permission)
                 if self._active_inputs is None:
                     self._active_inputs = prepared.inputs
                     self._active_user_id = user_id
@@ -3548,6 +3624,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.question.setFocus()
                 self.status.setText("Request authorized. Cancel remains available.")
             except Exception:
+                if generation_permission is not None:
+                    owner, permit = generation_permission
+                    owner.finish(permit)
                 self.invalidate()
                 self.status.setText("Authorization rejected. Prepare and confirm the current preview.")
                 self.show_error("authorization_rejected")
@@ -3582,6 +3661,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.update_secondary_actions()
                 if job is not self._job:
                     self.update_memory_presentation()
+                    self.refresh_generation_permission()
 
         def poll_result(self):
             self.check_selection()
@@ -3804,6 +3884,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def chat_send(self):
             if self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None:
                 return
+            self._public_generation_send = False
             draft = self.question.toPlainText()
             if self.research_page.has_selection():
                 if draft.strip():
@@ -3815,6 +3896,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if (self.prepared is None and self.intent.currentData() == c.Intent.QUESTION
                     and self.research_page.handle_chat_request(draft)):
                 return
+            self._public_generation_send = self.normal_send_button.text() == "Send public question"
             self.send_draft()
 
         def send_draft(self):
@@ -3834,7 +3916,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if self.maybe_compact_prepared(prepared):
                 return
             self._automatic_send = False
+            public_send, self._public_generation_send = self._public_generation_send, False
             if any(route.runtime.locality is c.Locality.REMOTE for route in prepared.preview.routes):
+                generation_choice = self.generation_choice(prepared)
+                if generation_choice == "reuse" and public_send:
+                    self.send(generation_choice=generation_choice)
+                    return
                 routes = "\n".join(f"{route.provider.adapter} · {route.model.requested} · {route.runtime.locality.value} · {route.runtime.endpoint}"
                     for route in prepared.preview.routes)
                 summary = (f"Confirm this prepared remote {prepared.preview.action.value} request. "
@@ -3858,7 +3945,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.egress.setChecked(False)
                 self.consent_summary.setText(summary + "\n" + self.capacity_status.text() + "\n"
                     + (self._context_view.summary if self._context_view is not None else "Prepared context details are in Audit.")
-                    + "\n" + self.backend().conversation_summary(prepared) + "\n" + privacy)
+                    + "\n" + self.backend().conversation_summary(prepared) + "\n" + privacy
+                    + ("\n" + self.generation_offer_text(prepared) if generation_choice == "offer" else ""))
+                self.generation_offer.setVisible(generation_choice == "offer")
+                self.compact_review.hide()
                 self.consent.show()
                 self.consent_escape.setEnabled(True)
                 self.consent_decline.setFocus()
@@ -3997,6 +4087,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def scope_changed(self):
             prior_identity = self.conversation.conversation_id
             self._continuity_consent.revoke()
+            self._generation_consent.revoke()
             if hasattr(self, "research_page"):
                 self.research_page.reset()
             if hasattr(self, "sources_page"):
@@ -4028,12 +4119,14 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.conversation = Conversation.new(self.project.text().strip() or None)
             except Exception:
                 self.conversation = Conversation.new()
+            self.reset_generation_owner()
             self._sessions.pop(prior_identity, None)
             self._sessions[self.conversation.conversation_id] = None
             self.reset_memory()
             self.reset_conversation_context()
             self.update_context_status()
             self.refresh_models()
+            self.refresh_generation_permission()
 
         def refresh_models(self):
             if not hasattr(self, "model"):
@@ -4611,6 +4704,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._sessions.pop(self.conversation.conversation_id, None)
                 self.conversation = record
                 self._sessions[record.conversation_id] = None
+                self.reset_generation_owner()
                 self.reset_memory()
                 self._history_writes = ConversationWrites(record)
                 self.refresh_session_selector()

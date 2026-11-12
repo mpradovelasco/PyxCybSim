@@ -1,5 +1,6 @@
 """RDX-5 RAM sessions, isolated synthetic providers and native-capable Qt."""
 import threading
+from dataclasses import replace
 
 import pytest
 from test_workbench_llm_attachment_recovery import case as case
@@ -120,6 +121,9 @@ def test_native_capable_session_keyboard_theme_focus_and_dock(case, qt, tmp_path
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction, QPalette
     from PySide6.QtTest import QTest
+
+    from gui.pyxcybsim_workbench.viewmodels.llm_assist import ConversationWrites
+
     window, ui, _, calls = case
     window.findChild(QAction, "action_theme_" + theme).trigger()
     dock = window._assistant_dock
@@ -127,13 +131,20 @@ def test_native_capable_session_keyboard_theme_focus_and_dock(case, qt, tmp_path
     if floating:
         dock.resize(480, 740)
     first = ui.conversation.conversation_id
+    long_title = "Saved " + "public research and scientific context " * 4
+    ui.conversation = replace(ui.conversation, title=long_title)
+    ui._history_writes = ConversationWrites(ui.conversation)
     ui.question.setPlainText("First keyboard draft")
     ui.clear_session()
+    assert "unsaved" in ui.session_selector.currentText()
     ui.question.setPlainText("Second keyboard draft")
     ui.session_selector.setFocus()
     QTest.keyClick(ui.session_selector, Qt.Key.Key_Up)
     qt.processEvents()
     assert ui.conversation.conversation_id == first and ui.question.toPlainText() == "First keyboard draft"
+    assert "saved · " + long_title in ui.session_selector.currentText()
+    assert long_title in ui.session_selector.accessibleName()
+    assert long_title in ui.session_selector.toolTip()
     assert ui.session_selector.isVisible() and ui.session_selector.focusPolicy() != Qt.FocusPolicy.NoFocus
     assert ui.session_selector.width() >= 80
     assert ui.session_selector.visibleRegion().boundingRect().width() >= 80

@@ -24,7 +24,13 @@ from .research import (
 )
 from .research_full_text import parse_full_text
 from .research_http import RateLimit as _RateLimit
-from .research_http import approved_target, exchange, numeric_address, request_bytes
+from .research_http import (
+    approved_target,
+    exchange,
+    numeric_address,
+    public_document_url,
+    request_bytes,
+)
 
 HOST = "www.ebi.ac.uk"
 DESTINATION = f"https://{HOST}"
@@ -172,6 +178,32 @@ def _publication(value, source, identity, omissions):
         in_europe_pmc={"Y": True, "N": False}.get(str(value.get("inEPMC"))))
 
 
+def _public_pdf_link(record, omissions):
+    """Retain one explicit public PDF link reported by the index."""
+    links = record.get("fullTextUrlList")
+    if type(links) is not dict or type(rows := links.get("fullTextUrl")) is not list:
+        return None
+    if len(rows) > 32:
+        omissions.append("indexed_pdf_link_unverified")
+        return None
+    candidates = set()
+    for row in rows:
+        if type(row) is not dict or str(row.get("documentStyle")).casefold() != "pdf":
+            continue
+        if str(row.get("availability")).casefold() not in {"free", "open access", "openaccess"}:
+            continue
+        try:
+            candidates.add(public_document_url(row.get("url")))
+        except ResearchError:
+            omissions.append("indexed_pdf_link_unverified")
+    if len(candidates) == 1:
+        omissions.append("indexed_pdf_link_not_retrieved")
+        return next(iter(candidates))
+    if candidates:
+        omissions.append("multiple_indexed_pdf_links")
+    return None
+
+
 def _record(value, *, expected_pmid, retrieve, excerpt_limit):
     if type(value) is not dict:
         raise ResearchError("research_malformed_results")
@@ -210,9 +242,10 @@ def _record(value, *, expected_pmid, retrieve, excerpt_limit):
         omissions.append("abstract_only" if excerpt else "abstract_unavailable")
         if len(excerpt) > excerpt_limit:
             omissions.append("excerpt_truncated")
+    pdf = _public_pdf_link(value, omissions)
     return ResearchSource(title[:320], f"{ARTICLE}{source}/{identity}", status, doi,
                           pmid, excerpt[:excerpt_limit], tuple(omissions), publication=publication,
-                          publisher_url=doi_link(doi))
+                          publisher_url=doi_link(doi), publisher_pdf_url=pdf)
 
 
 def doi_link(doi):

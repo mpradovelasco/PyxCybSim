@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from hashlib import sha256
 from html.parser import HTMLParser
+from time import monotonic
 from unicodedata import category
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from .research import (
     ResearchError,
@@ -23,9 +24,10 @@ from .research_http import (
     public_document_url,
     request_bytes,
 )
+from .research_pdf import PDF_BYTES, PDF_MEDIA, extract_pdf
 
 _RATE = RateLimit()
-_MEDIA = frozenset({"text/html", "text/plain", "text/markdown", "application/json"})
+_MEDIA = frozenset({"text/html", "text/plain", "text/markdown", "application/json", PDF_MEDIA})
 _HIDDEN = {"script", "style", "template", "noscript", "svg", "iframe", "object", "textarea", "nav",
            "footer", "aside"}
 _BLOCK = {"p", "br", "li", "div", "section", "main", "article", "pre", "blockquote", "tr", "td", "th"}
@@ -92,13 +94,26 @@ class _DocumentHTML(HTMLParser):
                 self.heading.append(data)
 
 
-def extract_document(payload, *, url, limits, cancelled):
+def extract_document(payload, *, url, limits, cancelled, deadline=None, expect_pdf=False):
     if type(payload) is not HTTPPayload or type(payload.body) is not bytes:
         raise ResearchError("research_invalid_backend_result")
     if len(payload.body) > limits.response_bytes:
         raise ResearchError("research_response_too_large")
-    if payload.media_type == "application/pdf" or b"%PDF-" in payload.body[:1024]:
-        raise ResearchError("research_pdf_extraction_unsupported")
+    if expect_pdf and payload.media_type != PDF_MEDIA:
+        raise ResearchError("research_pdf_expected")
+    if payload.media_type == PDF_MEDIA:
+        sections, omissions = extract_pdf(
+            payload.body, excerpt_limit=limits.excerpt_characters, cancelled=cancelled,
+            deadline=monotonic() + limits.seconds if deadline is None else deadline,
+        )
+        filename = _clean(unquote(urlsplit(url).path.rsplit("/", 1)[-1])) or url
+        return ResearchSource(
+            filename[:320], url, SourceStatus.DOCUMENT, omissions=omissions, final_url=url,
+            sections=sections, content_type=PDF_MEDIA, content_sha256=sha256(payload.body).hexdigest(),
+            content_bytes=len(payload.body),
+        )
+    if b"%PDF-" in payload.body[:1024]:
+        raise ResearchError("research_pdf_mime_mismatch")
     if payload.media_type not in _MEDIA:
         raise ResearchError("research_content_type_unsupported")
     if cancelled():
@@ -147,16 +162,18 @@ class PublicDocument:
     def __init__(self, url, *, fixture=None, limits: ResearchLimits | None = None):
         self._url = public_document_url(url)
         self._fixture = fixture
-        limits = ResearchLimits(results=1) if limits is None else limits
+        limits = ResearchLimits(results=1, response_bytes=PDF_BYTES,
+                                http_bytes=PDF_BYTES + 64 * 1024) if limits is None else limits
         if (type(limits) is not ResearchLimits or limits.requests != 1 or limits.redirects != 0
-                or not 0 < limits.seconds <= 12 or not 0 < limits.response_bytes <= 512 * 1024
-                or not limits.response_bytes <= limits.http_bytes <= 576 * 1024
+                or not 0 < limits.seconds <= 12 or not 0 < limits.response_bytes <= PDF_BYTES
+                or not limits.response_bytes <= limits.http_bytes <= PDF_BYTES + 64 * 1024
                 or not 0 < limits.excerpt_characters <= 4000 or limits.results != 1):
             raise ResearchError("research_invalid_document_limits")
         host = urlsplit(self._url).hostname
         self.route = ResearchRoute("public-document", "Public document", f"https://{host}",
-            "inert-text-v1", (ResearchOperation.DOCUMENT,), fixture=fixture is not None, limits=limits,
-            recipient_note="Read only URLs whose access rules permit retrieval. Redirects are blocked.")
+            "inert-document-v2", (ResearchOperation.DOCUMENT,), fixture=fixture is not None, limits=limits,
+            recipient_note="Read only URLs whose access rules permit retrieval. Redirects are blocked. "
+                           "PDF text extraction is limited to the first 12 pages and 4 seconds.")
 
     def target(self, operation, value, *, pmcid=None):
         if operation is not ResearchOperation.DOCUMENT:
@@ -169,13 +186,16 @@ class PublicDocument:
     def execute(self, preview, *, cancelled, before_send, on_response):
         target = approved_target(self, preview)
         limits = self.route.limits
+        deadline = monotonic() + limits.seconds
         if self._fixture is None:
             url = urlsplit(target.outbound_url)
             request = request_bytes(url.hostname, url.path, ", ".join(sorted(_MEDIA)))
             payload = exchange(url.hostname, request, limits, cancelled=cancelled,
                                before_send=before_send, on_response=on_response, rate=_RATE, accepted=_MEDIA,
-                               unsupported_media={"application/pdf": "research_pdf_extraction_unsupported"})
+                               rejected={401: "research_document_access_restricted",
+                                         403: "research_document_access_restricted"})
         else:
             payload = self._fixture.get(target.outbound_url, limits, cancelled=cancelled,
                                         before_send=before_send, on_response=on_response)
-        return (extract_document(payload, url=target.value, limits=limits, cancelled=cancelled),)
+        return (extract_document(payload, url=target.value, limits=limits, cancelled=cancelled,
+                                 deadline=deadline, expect_pdf=preview.expect_pdf),)

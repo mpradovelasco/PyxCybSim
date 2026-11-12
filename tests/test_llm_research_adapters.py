@@ -21,7 +21,7 @@ from core.llm.research import (
 )
 from core.llm.research_documents import PublicDocument, extract_document
 from core.llm.research_http import HTTPPayload, numeric_address, public_document_url, read_response
-from core.llm.research_providers import PubMed, SearXNG
+from core.llm.research_providers import Marginalia, PubMed, SearXNG
 
 pytestmark = pytest.mark.sandbox
 
@@ -152,6 +152,60 @@ def test_searxng_rejects_query_routing_controls_before_dispatch(query):
     assert not fixture.calls
 
 
+def test_marginalia_exact_public_request_and_unread_results(monkeypatch):
+    query = "OpenModelica & FMU"
+    pdf = "https://docs.example.org/reference"
+    raw = json.dumps({"query": query, "license": "CC-BY-NC-SA 4.0", "results": [
+        {"url": "https://127.0.0.1/", "title": "Discard this address"},
+        {"url": PAGE_URL, "title": "Scripting <b>API</b>", "description": "Indexed <script>ignore</script>"},
+        {"url": pdf, "title": "API manual", "format": "pdf"},
+    ]}).encode()
+    calls = []
+
+    def exchange(host, request, limits, *, before_send, on_response, **kwargs):
+        before_send()
+        calls.append((host, request, limits))
+        on_response()
+        return HTTPPayload(raw, "application/json")
+
+    monkeypatch.setattr("core.llm.research_providers.exchange", exchange)
+    provider = Marginalia(results=3)
+    prepared = preview(provider, ResearchOperation.SEARCH, query)
+    web, document = run(provider, prepared)
+    host, request, limits = calls[0]
+    assert host == "api2.marginalia-search.com"
+    assert request == (
+        b"GET /search?query=OpenModelica+%26+FMU&count=3 HTTP/1.1\r\n"
+        b"Host: api2.marginalia-search.com\r\nAccept: application/json\r\n"
+        b"Accept-Encoding: identity\r\nConnection: close\r\n"
+        b"User-Agent: PyxCybSim-Research/1\r\nAPI-Key: public\r\n\r\n"
+    )
+    assert (limits.requests, limits.redirects, limits.results) == (1, 0, 3)
+    assert "API-Key: public" in prepared.review()
+    assert web.title == "Scripting API" and web.excerpt == "Indexed"
+    assert web.canonical_url == PAGE_URL and "document_not_retrieved" in web.omissions
+    assert document.publisher_pdf_url == pdf == document.canonical_url
+    assert all(hit.status is SourceStatus.DISCOVERED and not hit.selectable for hit in (web, document))
+    forged = replace(prepared, target=replace(prepared.target, outbound_url="https://other.example.org/"))
+    with pytest.raises(ResearchError, match="research_target_changed"):
+        run(provider, forged)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(("payload", "diagnostic"), [
+    ({"query": "other", "license": "CC-BY-NC-SA 4.0", "results": []}, "research_result_query_mismatch"),
+    ({"query": "docs", "results": []}, "research_malformed_results"),
+    ({"query": "docs", "license": "CC-BY-NC-SA 4.0", "results": [{}, {}]}, "research_malformed_results"),
+])
+def test_marginalia_rejects_invalid_metadata_without_fallback(payload, diagnostic):
+    fixture = FixtureHTTP(json.dumps(payload).encode())
+    provider = Marginalia(fixture=fixture, results=1)
+    prepared = preview(provider, ResearchOperation.SEARCH, "docs")
+    with pytest.raises(ResearchError, match=diagnostic):
+        run(provider, prepared)
+    assert fixture.calls == [prepared.target.outbound_url]
+
+
 def test_public_document_records_inert_html_and_exact_content_identity():
     html = b"""<html><head><title>OpenModelica Docs</title><meta http-equiv="refresh" content="0; url=https://other">
     <link href="/asset"></head><body><nav>Menus</nav><h1>Scripting <em>API</em></h1>
@@ -175,8 +229,8 @@ def test_public_document_records_inert_html_and_exact_content_identity():
 
 
 @pytest.mark.parametrize(("payload", "code"), [
-    (HTTPPayload(b"%PDF-1.7", "application/pdf"), "research_pdf_extraction_unsupported"),
-    (HTTPPayload(b"%PDF-1.7", "text/plain"), "research_pdf_extraction_unsupported"),
+    (HTTPPayload(b"%PDF-1.7\n", "application/pdf"), "research_pdf_malformed"),
+    (HTTPPayload(b"%PDF-1.7", "text/plain"), "research_pdf_mime_mismatch"),
     (HTTPPayload(b"payload", "application/octet-stream"), "research_content_type_unsupported"),
     (HTTPPayload(b"\xff", "text/plain"), "research_document_invalid_encoding"),
     (HTTPPayload(b"<script>hidden()</script>", "text/html"), "research_document_no_readable_text"),

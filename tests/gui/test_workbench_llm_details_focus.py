@@ -76,3 +76,26 @@ def test_background_details_close_does_not_steal_another_window_focus(case, qt):
     finally:
         foreign.close()
         qt.processEvents()
+
+
+def test_advanced_summary_starts_below_toggle_and_inside_viewport(case, qt):
+    from PySide6.QtWidgets import QScrollArea
+
+    _, ui, _, calls = case
+    click(ui.request_details_button)
+    dialog = ui.request_details_dialog
+    try:
+        dialog.resize(340, 260)
+        click(ui.request_advanced_toggle)
+        qt.processEvents()
+        summary = ui.request_context_summary
+        viewport = dialog.findChild(QScrollArea).viewport()
+        top = summary.mapTo(viewport, summary.rect().topLeft()).y()
+        toggle_bottom = ui.request_advanced_toggle.mapTo(viewport,
+            ui.request_advanced_toggle.rect().bottomLeft()).y()
+        assert 0 <= top < viewport.height() - summary.fontMetrics().lineSpacing()
+        assert top > toggle_bottom
+        assert summary.height() >= summary.heightForWidth(summary.width())
+        assert not calls
+    finally:
+        dialog.close()

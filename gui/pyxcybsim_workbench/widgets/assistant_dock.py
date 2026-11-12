@@ -101,7 +101,8 @@ def create_assistant_dock(window):
             try:
                 flags = self.windowFlags()
                 flags &= ~(Qt.WindowType.WindowType_Mask | Qt.WindowType.WindowStaysOnTopHint)
-                flags |= Qt.WindowType.Window
+                flags |= (Qt.WindowType.Window | Qt.WindowType.WindowSystemMenuHint
+                          | Qt.WindowType.WindowCloseButtonHint)
                 flags_changed = flags != self.windowFlags()
                 if flags_changed:
                     visible, geometry = not self.isHidden(), self.geometry()

@@ -53,6 +53,7 @@ llm = ["openai", "google-genai", "groq"]
 # The historical llm/all extras remain developer graphs, not shipping manifests.
 llm-native = ["httpx>=0.28.1,<0.29", "ipython>=9.17.1,<10"]
 llm-providers = ["openai>=2.44,<3", "google-genai>=2.10,<3", "groq>=1.5,<2"]
+pdf-research = ["pypdf==6.21.4"]
 
 # Upstream JupyterLab extension for explicit opt-in. The native Assistant is independent.
 jupyter-ai = ["jupyter-ai==3.2.0"]

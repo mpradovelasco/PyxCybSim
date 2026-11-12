@@ -54,7 +54,7 @@ class OfflineFixtures:
         from core.llm.research import ResearchError
         from core.llm.research_europe_pmc import HOST, PATH, REST_PATH
         from core.llm.research_http import HTTPPayload
-        from core.llm.research_providers import PUBMED_HOST
+        from core.llm.research_providers import MARGINALIA_HOST, MARGINALIA_PATH, PUBMED_HOST
 
         parsed = urlsplit(url)
         query = parse_qs(parsed.query)
@@ -85,6 +85,13 @@ class OfflineFixtures:
                 "The synthetic result was a 20 percent reduction in model error."
                 "</AbstractText></Abstract><AuthorList><Author><LastName>Example</LastName>"
                 "</Author></AuthorList></Article></MedlineCitation></PubmedArticle></PubmedArticleSet>").encode()
+        elif parsed.hostname == MARGINALIA_HOST and parsed.path == MARGINALIA_PATH:
+            operation = "Marginalia search"
+            value = json.dumps({"query": query["query"][0], "license": "CC-BY-NC-SA 4.0", "results": [
+                {"url": PAGE, "title": "OpenModelica API · HTML fixture", "description": "Search snippet only"},
+                {"url": PDF, "title": "OpenModelica manual · PDF fixture", "description": "PDF link only",
+                 "format": "pdf"},
+            ][:limits.results]}).encode()
         elif parsed.hostname == urlsplit(WEB_INSTANCE).hostname and parsed.path == "/search":
             if query.get("engines") != [WEB_ENGINE] or query.get("format") != ["json"]:
                 raise ResearchError("research_searxng_engine_mismatch")
@@ -102,7 +109,7 @@ class OfflineFixtures:
                 b"session and call getVersion.</p><img src='https://unexpected.invalid/pixel'></main>", "text/html")
         elif url == PDF:
             operation = "Public PDF"
-            value = HTTPPayload(b"%PDF-1.7\nSynthetic unsupported PDF fixture", "application/pdf")
+            value = HTTPPayload((ROOT / "tests" / "fixtures" / "research_manual.pdf").read_bytes(), "application/pdf")
         else:
             emit(event="blocked_fixture_url", host=parsed.hostname, path=parsed.path)
             raise ResearchError("research_destination_not_permitted")
@@ -115,11 +122,13 @@ class OfflineFixtures:
         from core.llm.research import ResearchChannel, ResearchError
         from core.llm.research_documents import PublicDocument
         from core.llm.research_europe_pmc import EuropePMC
-        from core.llm.research_providers import PubMed, SearXNG
+        from core.llm.research_providers import Marginalia, PubMed, SearXNG
 
         if document_url is not None:
             return PublicDocument(document_url, fixture=self)
         if channel is ResearchChannel.WEB:
+            if settings.general_backend == "marginalia":
+                return Marginalia(results=settings.max_results, fixture=self)
             if settings.general_backend != "searxng":
                 raise ResearchError("research_general_backend_unavailable")
             return SearXNG(settings.searxng_instance, settings.searxng_engine, results=settings.max_results,
@@ -194,9 +203,11 @@ def check_fixtures(service):
 
     assistant = NativeAssistant(service)
 
-    def dispatch(question):
-        preview = assistant.prepare_research_request(question, review_disabled=True)
-        grant = assistant.research.grant_public(explicit=True, preview=preview)
+    def dispatch(question, *, source=None):
+        preview = assistant.prepare_research_request(question, source=source, review_disabled=True)
+        grant = assistant.research.grant_status
+        if grant is None or not grant.matches(preview):
+            grant = assistant.research.grant_public(explicit=True, preview=preview, allow_selected_documents=True)
         approval = assistant.research.authorize(preview, explicit=True, expected_grant_id=grant.grant_id)
         return assistant.research.execute(preview, approval)
 
@@ -207,15 +218,20 @@ def check_fixtures(service):
     answer = assistant.execute(prepared, assistant.authorize(prepared, explicit_action=True))
     if answer.research_citations != abstract.sources:
         raise RuntimeError("Generation fixture did not cite the selected source.")
-    service.state.set_research_settings(ResearchSettings(general_backend="searxng", scholarly_backend="pubmed",
-        searxng_instance=WEB_INSTANCE, searxng_engine=WEB_ENGINE))
+    service.state.set_research_settings(ResearchSettings(general_backend="marginalia", scholarly_backend="pubmed"))
     try:
-        for question in (f"Get the abstract of PMID {PMID}", "Find documentation about OpenModelica", f"Read {PAGE}"):
-            result = dispatch(question)
-            if result.receipt.status is not ResearchStatus.COMPLETED:
-                raise RuntimeError(f"Fixture did not complete: {result.receipt.diagnostic}")
-        if dispatch(f"Read {PDF}").receipt.diagnostic != "research_pdf_extraction_unsupported":
-            raise RuntimeError("The PDF fixture did not report its extraction limit.")
+        record = dispatch(f"Get the abstract of PMID {PMID}")
+        if record.receipt.status is not ResearchStatus.COMPLETED:
+            raise RuntimeError(f"PubMed fixture did not complete: {record.receipt.diagnostic}")
+        search = dispatch("Search the web for OpenModelica Scripting API")
+        if len(search.sources) != 2:
+            raise RuntimeError(f"General-search fixture did not complete: {search.receipt.diagnostic}")
+        for result in search.sources:
+            capture = dispatch("Read this page", source=result)
+            if capture.receipt.status is not ResearchStatus.COMPLETED:
+                raise RuntimeError(f"Document fixture did not complete: {capture.receipt.diagnostic}")
+        if not capture.sources[0].sections or assistant.research.grant_status.remaining != 2:
+            raise RuntimeError("Expected page-level PDF text and one shared research request budget.")
     finally:
         service.state.set_research_settings(ResearchSettings())
 
@@ -266,6 +282,8 @@ def main():
     research = service.state.research_settings()
     emit(event="start", python=sys.executable, core=core.__file__, qt=PySide6.__version__,
          pid=os.getpid(), platform=platform, state_dir=str(root), reopened=args.reopen,
+         device_pixel_ratio=app.primaryScreen().devicePixelRatio(),
+         logical_dpi=app.primaryScreen().logicalDotsPerInch(),
          scholarly_backend=research.scholarly_backend, general_backend=research.general_backend)
 
     def block_browser(_url):

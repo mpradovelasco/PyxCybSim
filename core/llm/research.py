@@ -12,6 +12,7 @@ from threading import RLock
 from time import monotonic
 from typing import Protocol
 from unicodedata import category
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from . import contracts as c
@@ -129,6 +130,8 @@ class ResearchPreview(c._Value):
     policy_revision: str
     preview_id: str
     channel: ResearchChannel = ResearchChannel.SCHOLARLY
+    discovery_grant_id: str | None = None
+    expect_pdf: bool = False
 
     @property
     def identity(self):
@@ -139,7 +142,8 @@ class ResearchPreview(c._Value):
         target = self.target
         selector = (f"Query {target.effective_query}" if target.effective_query is not None else
                     f"PMCID {target.pmcid}" if target.pmcid else target.value)
-        return f"{operation} · {self.route.label}\n{selector}"
+        destination = f"\nRecipient {self.route.destination}" if self.operation is ResearchOperation.DOCUMENT else ""
+        return f"{operation} · {self.route.label}\n{selector}{destination}"
 
     def review(self, *, audit=False):
         route, limits = self.route, self.route.limits_for(self.operation)
@@ -158,6 +162,8 @@ class ResearchPreview(c._Value):
         ]
         if route.recipient_note:
             lines.insert(2, route.recipient_note)
+        if self.expect_pdf:
+            lines.append("Expected media type application/pdf.")
         if audit:
             lines.extend((f"Preview {self.identity}", f"Policy {self.policy_revision}",
                           f"Route revision {route.revision}",
@@ -166,6 +172,8 @@ class ResearchPreview(c._Value):
                 lines.append(f"Effective query {self.target.effective_query}")
             if self.target.pmcid is not None:
                 lines.append(f"PMCID {self.target.pmcid}")
+            if self.discovery_grant_id is not None:
+                lines.append(f"Discovery session permission ID {self.discovery_grant_id}")
         return "\n".join(lines)
 
 
@@ -189,12 +197,18 @@ class ResearchGrant(c._Value):
     remaining: int
     target_url: str = ""
     channel: ResearchChannel = ResearchChannel.SCHOLARLY
+    allow_selected_documents: bool = False
 
     def matches(self, preview):
-        return (preview.operation in self.operations and self.channel is preview.channel
-                and (not self.target_url or self.target_url == preview.target.outbound_url) and (
-            self.owner_id, self.conversation_id, self.project, self.route, self.policy_revision
-        ) == (preview.owner_id, preview.conversation_id, preview.project, preview.route, preview.policy_revision))
+        if preview.disclosure is not Disclosure.PUBLIC or (
+                self.owner_id, self.conversation_id, self.project, self.channel, self.policy_revision) != (
+                preview.owner_id, preview.conversation_id, preview.project, preview.channel, preview.policy_revision):
+            return False
+        if self.allow_selected_documents and preview.operation is ResearchOperation.DOCUMENT:
+            return (preview.route.backend_id == "public-document"
+                    and preview.discovery_grant_id == self.grant_id)
+        return (preview.operation in self.operations and self.route == preview.route
+                and (not self.target_url or self.target_url == preview.target.outbound_url))
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,7 +279,8 @@ class ResearchSource(c._Value):
             handle = f"{HANDLE_PREFIX}PMID-{self.pmid}"
             return handle if self.section is None else f"{handle}-S{self.section}"
         if self.status is SourceStatus.DOCUMENT:
-            return HANDLE_PREFIX + digest((self.canonical_url, self.content_sha256))[:16]
+            handle = HANDLE_PREFIX + digest((self.canonical_url, self.content_sha256))[:16]
+            return handle if self.section is None else f"{handle}-S{self.section}"
         return HANDLE_PREFIX + self.identity[:16]
 
     @property
@@ -276,10 +291,12 @@ class ResearchSource(c._Value):
 
     def section_capture(self, number: int):
         """Select one exact, numbered section from a retained document."""
-        if self.status is not SourceStatus.FULL_TEXT or type(number) is not int or not 1 <= number <= len(self.sections):
+        if (self.status not in {SourceStatus.FULL_TEXT, SourceStatus.DOCUMENT}
+                or type(number) is not int or not 1 <= number <= len(self.sections)):
             raise ResearchError("research_select_current_evidence")
         section = self.sections[number - 1]
-        omissions = (*self.omissions, "selected_section_only")
+        selection = "selected_page_only" if self.status is SourceStatus.DOCUMENT else "selected_section_only"
+        omissions = (*self.omissions, selection)
         if section.truncated:
             omissions += ("excerpt_truncated",)
         return replace(self, excerpt=section.text, omissions=omissions, sections=(), section=number,
@@ -314,6 +331,8 @@ class ResearchSource(c._Value):
         if self.status is SourceStatus.DOCUMENT:
             evidence.update(section=self.section_heading, content_type=self.content_type,
                             content_sha256=self.content_sha256, content_bytes=self.content_bytes)
+            if self.section is not None:
+                evidence["final_url"] = self.final_url
         return SuppliedContext(self.handle, json.dumps(evidence, ensure_ascii=False), self.canonical_url, EVIDENCE_ROLE,
                                "excerpt_truncated" in self.omissions)
 
@@ -425,11 +444,13 @@ def configured_backend(settings, channel, document_url=None):
     """Resolve an explicit route without making a network request."""
     from .research_documents import PublicDocument
     from .research_europe_pmc import EuropePMC
-    from .research_providers import PubMed, SearXNG
+    from .research_providers import Marginalia, PubMed, SearXNG
 
     if document_url is not None:
         return PublicDocument(document_url)
     if channel is ResearchChannel.WEB:
+        if settings.general_backend == "marginalia":
+            return Marginalia(results=settings.max_results)
         if settings.general_backend != "searxng":
             raise ResearchError("research_general_backend_unavailable")
         return SearXNG(settings.searxng_instance, settings.searxng_engine,
@@ -527,6 +548,22 @@ class ResearchSession:
                 self.revoke()
             return None
 
+    def grant_seconds_remaining(self, grant: ResearchGrant):
+        with self._lock:
+            return max(0, int(grant.expires_at - self._clock() + 0.999))
+
+    @property
+    def grant_end_reason(self):
+        with self._lock:
+            grant = self._grant
+            if grant is None:
+                return ""
+            if self._clock() >= grant.expires_at:
+                return "Research permission expired"
+            if not grant.remaining:
+                return "Research request limit reached"
+            return ""
+
     def enable(self, enabled: bool):
         with self._lock:
             if self._closed:
@@ -593,7 +630,8 @@ class ResearchSession:
 
     def prepare(self, operation: ResearchOperation, value: str | ResearchSource, *,
                 disclosure: Disclosure = Disclosure.REVIEW_EACH, profile_id=None,
-                channel=ResearchChannel.SCHOLARLY, review_disabled=False, provider_id=None) -> ResearchPreview:
+                channel=ResearchChannel.SCHOLARLY, review_disabled=False, provider_id=None,
+                expect_pdf=False) -> ResearchPreview:
         """Bind supplied text or a selected source locally. profile_id is a legacy host argument."""
         with self._lock:
             self.cancel()
@@ -631,8 +669,20 @@ class ResearchSession:
                 raise ResearchError("research_settings_changed")
             if source is not None:
                 target = replace(target, source_revision=source.identity)
+            discovery_grant_id = None
+            if (operation is ResearchOperation.DOCUMENT and source is not None
+                    and source.status is SourceStatus.DISCOVERED and disclosure is Disclosure.PUBLIC):
+                discovery_grant_id = next((receipt.grant_id for receipt in reversed(self._audit)
+                    if receipt.preview.preview_id == source.receipt_id
+                    and receipt.preview.operation is ResearchOperation.SEARCH
+                    and receipt.preview.channel is ResearchChannel.WEB
+                    and receipt.preview.policy_revision == revision
+                    and receipt.status is ResearchStatus.COMPLETED), None)
+            pdf = operation is ResearchOperation.DOCUMENT and (
+                expect_pdf is True or urlsplit(target.outbound_url).path.lower().endswith(".pdf")
+                or (source is not None and source.publisher_pdf_url == target.outbound_url))
             preview = ResearchPreview(self._owner, self._conversation, self._project(), operation,
-                route, target, disclosure, revision, uuid4().hex, channel)
+                route, target, disclosure, revision, uuid4().hex, channel, discovery_grant_id, pdf)
             if self._grant is not None and self._grant.policy_revision != revision:
                 self._grant = None
             self._pending, self._pending_backend = preview, backend
@@ -675,8 +725,8 @@ class ResearchSession:
             return self._grant_for(preview.route, (preview.operation,), preview.policy_revision,
                                    preview.channel, self._grant_target(preview))
 
-    def grant_public(self, *, explicit: bool = False, preview=None) -> ResearchGrant:
-        """Activate all configured public research operations in this conversation."""
+    def grant_public(self, *, explicit: bool = False, preview=None, allow_selected_documents=False) -> ResearchGrant:
+        """Activate the route. Hosts may explicitly approve reads of its selected Web results."""
         with self._lock:
             if explicit is not True:
                 raise ResearchError("research_explicit_public_grant_required")
@@ -691,7 +741,9 @@ class ResearchSession:
                 self._check_current(preview, review_disabled=True)
                 route, revision = preview.route, preview.policy_revision
                 channel, target_url = preview.channel, self._grant_target(preview)
-            grant = self._grant_for(route, route.operations, revision, channel, target_url)
+            grant = self._grant_for(route, route.operations, revision, channel, target_url,
+                allow_selected_documents=(allow_selected_documents is True and channel is ResearchChannel.WEB
+                                          and ResearchOperation.SEARCH in route.operations and not target_url))
             self._enabled = True
             return grant
 
@@ -699,13 +751,13 @@ class ResearchSession:
     def _grant_target(preview):
         return preview.target.outbound_url if preview.operation is ResearchOperation.DOCUMENT else ""
 
-    def _grant_for(self, route, operations, revision, channel, target_url):
+    def _grant_for(self, route, operations, revision, channel, target_url, *, allow_selected_documents=False):
         if self._active is not None:
             raise ResearchError("research_busy")
         self._authorization = None
         self._grant = ResearchGrant(uuid4().hex, self._owner, self._conversation, self._project(),
             operations, route, revision, self._clock() + GRANT_SECONDS,
-            1 if target_url else GRANT_REQUESTS, target_url, channel)
+            1 if target_url else GRANT_REQUESTS, target_url, channel, allow_selected_documents)
         return self._grant
 
     def _check_grant(self, preview, grant_id, *, dispatched=False):
@@ -713,6 +765,9 @@ class ResearchSession:
         if (grant is None or grant.grant_id != grant_id or not grant.matches(preview)
                 or self._clock() >= grant.expires_at or (not dispatched and not grant.remaining)
                 or preview.disclosure is not Disclosure.PUBLIC):
+            raise ResearchError("research_grant_unavailable_or_expired")
+        if (preview.discovery_grant_id is not None and grant.allow_selected_documents
+                and self._backend_for(grant.channel).route != grant.route):
             raise ResearchError("research_grant_unavailable_or_expired")
         return grant
 

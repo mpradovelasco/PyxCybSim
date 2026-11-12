@@ -3,10 +3,44 @@ from __future__ import annotations
 
 
 def form_control_classes():
-    """Keep Qt optional at import time; popup/keyboard/click behavior stays native."""
-    from PySide6.QtWidgets import QComboBox, QSpinBox
+    """Keep popup, keyboard and click behavior native to Qt."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QPalette, QPen
+    from PySide6.QtWidgets import QComboBox, QSpinBox, QStyle, QStyleOptionComboBox, QStylePainter
 
     class FormComboBox(QComboBox):
+        def paintEvent(self, _event):  # noqa: N802
+            painter = QStylePainter(self)
+            option = QStyleOptionComboBox()
+            self.initStyleOption(option)
+            style = self.style()
+            arrow = style.subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                         QStyle.SubControl.SC_ComboBoxArrow, self)
+            painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+            if self.property("elideCurrentText"):
+                label = style.subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                             QStyle.SubControl.SC_ComboBoxEditField, self)
+                label = label.adjusted(4, 0, -4, 0)
+                text = option.fontMetrics.elidedText(option.currentText, Qt.TextElideMode.ElideRight, label.width())
+                alignment = QStyle.visualAlignment(option.direction,
+                    Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter)
+                painter.drawItemText(label, alignment, option.palette, self.isEnabled(), text, QPalette.ColorRole.Text)
+            else:
+                painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
+            if not arrow.isValid():
+                return
+            group = option.palette.currentColorGroup() if self.isEnabled() else QPalette.ColorGroup.Disabled
+            active = self.isEnabled() and (self.hasFocus() or self.underMouse())
+            role = QPalette.ColorRole.Highlight if active else QPalette.ColorRole.Text
+            pen = QPen(option.palette.color(group, role))
+            pen.setWidthF(1.5)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            painter.setRenderHint(QStylePainter.RenderHint.Antialiasing)
+            center = QPointF(arrow.center())
+            painter.drawLine(center + QPointF(-3.5, -1.5), center + QPointF(0, 2))
+            painter.drawLine(center + QPointF(0, 2), center + QPointF(3.5, -1.5))
+
         def wheelEvent(self, event):  # noqa: N802
             if self.view().isVisible():
                 super().wheelEvent(event)

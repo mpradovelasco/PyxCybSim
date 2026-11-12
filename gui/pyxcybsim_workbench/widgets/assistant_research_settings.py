@@ -84,6 +84,11 @@ def show_research_settings(parent, store, *, permission_summary, revoke, saved):
     form.addRow("Maximum &results", results)
     forwarding = note("Choose an instance you trust. Its operator receives your search terms and may "
                       "forward them to upstream search engines. The instance must support JSON results.")
+    marginalia_status = note("Marginalia Web index · English (provider default). "
+                            "Non-commercial public test access with a shared quota. "
+                            "Validated with fixtures. Live qualification pending.")
+    marginalia_status.setObjectName("research_marginalia_availability")
+    marginalia_status.setAccessibleName("Marginalia engine and availability")
     permission = note(permission_summary())
     permission.setAccessibleName("Current research permission")
     revoke_button = QPushButton("Revoke research permission")
@@ -98,10 +103,9 @@ def show_research_settings(parent, store, *, permission_summary, revoke, saved):
     advanced = QCheckBox("Advanced details")
     layout.addWidget(advanced)
     follow_checkbox_palette(advanced, instance)
-    details = note("Europe PMC and PubMed use their own literature APIs. SearXNG sends one HTTPS request "
-                   "to the configured instance and asks for the named engine. The instance operator controls "
-                   "upstream routing. DDGS is unavailable because its recipients have not been qualified. "
-                   "Document retrieval has fixed safety limits. Saving choices grants no research permission.")
+    details = note("Europe PMC and PubMed use their own literature APIs. Marginalia uses its own public "
+                   "index with the provider's shared test key. SearXNG asks the configured instance for one "
+                   "engine. Its operator controls upstream routing. Saving choices grants no research permission.")
     details.hide()
     advanced.toggled.connect(details.setVisible)
     status = note("")
@@ -110,11 +114,13 @@ def show_research_settings(parent, store, *, permission_summary, revoke, saved):
     layout.addWidget(buttons)
 
     def show_general_fields():
-        show = general.currentData() == "searxng"
+        selected = general.currentData()
+        show = selected == "searxng"
         for widget in (instance, engine, language):
             form.labelForField(widget).setVisible(show)
             widget.setVisible(show)
         forwarding.setVisible(show)
+        marginalia_status.setVisible(selected == "marginalia")
 
     general.currentIndexChanged.connect(show_general_fields)
     show_general_fields()

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from core.llm import contracts as c
 from core.llm.context import selection_budget
@@ -39,6 +40,8 @@ _MESSAGES = {
     "research_project_policy_blocks_external_access": "This project disallows remote operations. Review the PROJECT policy under Privacy / capabilities.",
     "research_destination_not_permitted": "Research destination not permitted. Choose a provider in Research settings.",
     "research_general_backend_unavailable": "Configure a general Web provider in Research settings.",
+    "research_marginalia_unavailable": "Marginalia’s shared public search is unavailable. Review your provider in Research settings.",
+    "research_result_query_mismatch": "The search service returned results for a different query. The results were discarded.",
     "research_project_disclosure_required": "Project-derived disclosure requires specific approval. Use Details / Audit in Research to review the exact input.",
     "research_policy_unavailable": "Research policy is unavailable. Review your USER and PROJECT settings.",
     "research_settings_changed": "Research settings changed. Prepare the current request again.",
@@ -60,15 +63,25 @@ _MESSAGES = {
     "research_content_choice_required": "Choose abstract only or full text for this request.",
     "research_explicit_public_request_required": "Give a single explicit request with public terms or a selected public source.",
     "research_search_terms_required": "Give one PMID or use “Search publications about …” with public search terms.",
-    "research_select_current_evidence": "Select current retrieved abstracts or full-text sections.",
-    "research_duplicate_citation_marker": "Choose one capture of each abstract or section.",
+    "research_select_current_evidence": "Select a current retrieved excerpt.",
+    "research_duplicate_citation_marker": "Choose one capture of each excerpt.",
     "research_selection_over_budget": "This excerpt would exceed the existing context capacity and was left out. Deselect evidence to make room.",
     "research_evidence_scope_changed": "The selected evidence belongs to a previous research session.",
     "research_excerpts_require_question_without_rag": "Use research excerpts with Question. Clear research selection to use other workflows or RAG.",
     "research_full_text_unavailable": "Eligible Europe PMC full-text XML is unavailable for this record. Check the publisher link when available.",
     "research_full_text_provider_unsupported": "The selected scientific provider does not retrieve full text. Check the DOI / publisher link when available.",
     "research_choose_one_document": "Choose one public result or provide its exact HTTPS URL.",
-    "research_pdf_extraction_unsupported": "The source returned a PDF. Safe PDF text extraction is unavailable here. The original link is still available.",
+    "research_pdf_mime_mismatch": "The response’s media type and PDF signature disagree. The source was not read.",
+    "research_pdf_expected": "The selected link returned a different media type. No PDF text was extracted.",
+    "research_document_access_restricted": "The site refused public retrieval. The original link is still available.",
+    "research_pdf_signature_invalid": "The response did not contain a valid PDF header. The source was not read.",
+    "research_pdf_malformed": "The PDF was downloaded but is incomplete or malformed. The source was not read.",
+    "research_pdf_encrypted": "The PDF is encrypted. Open the source link if you have access.",
+    "research_pdf_external_content_blocked": "The PDF parser blocked an attempt to load external content.",
+    "research_pdf_parser_unavailable": "PDF text extraction is unavailable in this installation. The source link is still available.",
+    "research_pdf_resource_limit": "PDF text extraction stopped at its resource limit.",
+    "research_pdf_timeout": "PDF text extraction timed out.",
+    "research_pdf_parser_failed": "The PDF was downloaded but text extraction failed. The source link is still available.",
     "research_searxng_configuration_required": "Set the SearXNG instance and one engine in Research settings.",
     "research_searxng_json_unavailable": "The configured SearXNG instance did not provide usable search JSON.",
     "research_searxng_engine_mismatch": "The instance reported a different engine. The results were discarded.",
@@ -84,6 +97,21 @@ _MESSAGES = {
 
 def research_message(code):
     return _MESSAGES.get(code, "Research stopped. Review the current input and the research records in Audit.")
+
+
+def pdf_link(source):
+    if source is None:
+        return None
+    return source.publisher_pdf_url or (
+        source.canonical_url if urlsplit(source.canonical_url).path.lower().endswith(".pdf") else None)
+
+
+def is_pdf(source):
+    return source is not None and source.content_type == "application/pdf"
+
+
+def research_requests_left(remaining):
+    return f"{remaining} research request{'s' if remaining != 1 else ''} left"
 
 
 def citation_text(source):
@@ -105,7 +133,9 @@ def citation_text(source):
 
 def research_attribution(sources, *, supplied):
     def describe(source):
-        if source.section is not None:
+        if is_pdf(source):
+            content = f"Extracted PDF text · {source.section_heading}"
+        elif source.section is not None:
             content = f"Retrieved full-text section · {source.section_heading}\nLicense {source.license_url}"
         elif source.status is SourceStatus.DOCUMENT:
             content = "Retrieved public page excerpt"
@@ -258,6 +288,7 @@ def create_research_page(assistant):
             self.full_text = self.button(records, 0, 1, "Get full text", self.prepare_full_text)
             self.open_source = self.button(records, 1, 0, "Open source…", self.open_record)
             self.publisher = self.button(records, 1, 1, "Open DOI / publisher…", lambda: self.open_publisher(self._displayed))
+            self.publisher_pdf = self.button(records, 2, 0, "Read publisher PDF", lambda: self.read_pdf_link(self._displayed))
             self.open_source.setToolTip("Open the displayed source in your default browser. "
                                         "The browser makes its own request using its settings.")
             self.evidence_label = self.label(layout, "Retrieved evidence · check abstracts, sections or page excerpts")
@@ -314,6 +345,7 @@ def create_research_page(assistant):
             font = self.chat_permission.font()
             font.setBold(True)
             self.chat_permission.setFont(font)
+            heading.setStretchFactor(self.chat_permission, 1)
             self.chat_view_sources = QPushButton("View sources")
             self.chat_view_sources.setAutoDefault(False)
             self.chat_view_sources.setCheckable(True)
@@ -331,22 +363,23 @@ def create_research_page(assistant):
             self.chat_reader = QScrollArea()
             self.chat_reader.setFrameShape(QFrame.Shape.NoFrame)
             self.chat_reader.setWidgetResizable(True)
+            self.chat_reader.setMinimumHeight(42)
             reading = QWidget()
             self.chat_reader.setWidget(reading)
             reading_layout = QVBoxLayout(reading)
             reading_layout.setContentsMargins(0, 0, 0, 0)
-            layout.addWidget(self.chat_reader)
             self.chat_status = self.label(reading_layout)
             self.chat_status.setAccessibleName("Conversation research activity")
             self.chat_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             self.chat_records = Combo()
-            self.chat_records.setAccessibleName("Choose a discovered publication")
+            self.chat_records.setAccessibleName("Choose a search result")
             self.chat_records.currentIndexChanged.connect(self.choose_chat_record)
-            reading_layout.addWidget(self.chat_records)
+            layout.addWidget(self.chat_records)
             self.chat_sections = Combo()
             self.chat_sections.setAccessibleName("Choose a full-text section")
             self.chat_sections.currentIndexChanged.connect(self.show_chat_source)
-            reading_layout.addWidget(self.chat_sections)
+            layout.addWidget(self.chat_sections)
+            layout.addWidget(self.chat_reader)
             for combo in (self.chat_records, self.chat_sections):
                 combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             self.chat_excerpt = FormTextLabel()
@@ -367,6 +400,7 @@ def create_research_page(assistant):
             self.chat_answer.setToolTip("Attach the displayed evidence to an editable question. Send answer starts preparation.")
             self.chat_open = self.button(choices, 1, 1, "Open source…", lambda: self.open_source_record(self._chat_source))
             self.chat_publisher = self.button(choices, 1, 1, "Publisher…", lambda: self.open_publisher(self._chat_source))
+            self.chat_pdf = self.button(choices, 2, 0, "Read publisher PDF", lambda: self.read_pdf_link(self._chat_source))
             selection = QHBoxLayout()
             layout.addLayout(selection)
             selection.addStretch()
@@ -535,6 +569,12 @@ def create_research_page(assistant):
             if self._displayed is not None:
                 self.start_public(_PublicAction(ResearchRequest(ResearchOperation.FULL_TEXT, None), self._displayed))
 
+        def read_pdf_link(self, source):
+            url = pdf_link(source)
+            if url is not None:
+                self.start_public(_PublicAction(ResearchRequest(ResearchOperation.DOCUMENT, url,
+                                                               channel=ResearchChannel.WEB, expect_pdf=True)))
+
         def prepare(self, operation, value, *, channel=ResearchChannel.SCHOLARLY):
             disclosure = Disclosure(self.disclosure.currentData())
             if disclosure is Disclosure.PUBLIC:
@@ -575,7 +615,13 @@ def create_research_page(assistant):
             try:
                 session = self.session()
                 preview = self._preview if action is not None else None
-                grant = session.grant_public(explicit=True, preview=preview)
+                if preview is not None and preview.operation is ResearchOperation.DOCUMENT and session.enabled:
+                    # This click approves the exact URL independently of a search grant.
+                    self._pending_public = None
+                    self.dispatch(preview, action=action)
+                    self.refresh()
+                    return
+                grant = session.grant_public(explicit=True, preview=preview, allow_selected_documents=True)
                 if action is not None:
                     self._pending_public = None
                     self.dispatch(preview, grant_id=grant.grant_id, action=action)
@@ -605,7 +651,10 @@ def create_research_page(assistant):
                     self._activity = preview.activity()
                     note = preview.route.recipient_note
                     destination = preview.route.destination
-                    self.status.setText(f"Approve this request to {destination}." + (f" {note}" if note else ""))
+                    scope = (" The grant also covers deliberate reads of public links from searches under this permission."
+                             if preview.channel is ResearchChannel.WEB and preview.operation is ResearchOperation.SEARCH
+                             else "")
+                    self.status.setText(f"Approve this request to {destination}." + scope + (f" {note}" if note else ""))
                 else:
                     self.dispatch(preview, grant_id=grant.grant_id, action=action)
             except ResearchPermissionError as exc:
@@ -700,7 +749,7 @@ def create_research_page(assistant):
                 if operation is ResearchOperation.SEARCH:
                     self._discovery_question = "" if action is None else action.request.answer_question
                     self.show_discovered(result.sources)
-                    next_action = ("Choose one to read its public page." if receipt.preview.channel is ResearchChannel.WEB
+                    next_action = ("Choose a result to read its page or PDF." if receipt.preview.channel is ResearchChannel.WEB
                                    else "Choose one to get its abstract or full text.")
                     self.status.setText(f"{len(result.sources)} records found. {next_action}")
                 else:
@@ -723,6 +772,12 @@ def create_research_page(assistant):
                         self.add_source(self.abstracts, source, selectable=True)
                         self.abstracts.setCurrentRow(self.abstracts.count() - 1)
                         self.status.setText("Abstract retrieved.")
+                    elif is_pdf(source):
+                        for number in range(1, len(source.sections) + 1):
+                            self.add_source(self.abstracts, source.section_capture(number), selectable=True)
+                        self.status.setText(
+                            "PDF downloaded. Text extracted. Choose a page excerpt to use as evidence."
+                            if source.sections else "PDF downloaded. No readable text was extracted.")
                     elif source.status is SourceStatus.DOCUMENT:
                         self.add_source(self.abstracts, source, selectable=True)
                         self.abstracts.setCurrentRow(self.abstracts.count() - 1)
@@ -789,7 +844,8 @@ def create_research_page(assistant):
         def source_label(source):
             identity = f" · PMID {source.pmid}" if source.pmid else ""
             section = f" · {source.section_heading}" if source.section is not None else ""
-            return source.title + identity + section
+            found = " · PDF link" if source.status is SourceStatus.DISCOVERED and pdf_link(source) else ""
+            return source.title + identity + section + found
 
         def show_source(self, item, _previous):
             if item is not None:
@@ -818,7 +874,9 @@ def create_research_page(assistant):
                 detail += "\n" + availability
             if source.publisher_url:
                 detail += f"\nDOI / publisher link {source.publisher_url}"
-            if source.publisher_pdf_url:
+            if pdf_link(source) and source.status is SourceStatus.DISCOVERED:
+                detail += "\nPDF link found. The file has not been downloaded."
+            if source.publisher_pdf_url and source.publisher_pdf_url != source.canonical_url:
                 detail += f"\nPublisher PDF link {source.publisher_pdf_url} · retrieval not verified by this record"
             if source.content_type:
                 detail += f"\n{source.content_type} · {source.content_bytes:,} bytes captured"
@@ -826,7 +884,11 @@ def create_research_page(assistant):
                 detail += "\nSearch snippet · the page has not been retrieved."
             if source.license_url:
                 detail += f"\nLicense {source.license_url}\nBounded body prose. Figures, tables, formulas, supplements and references are omitted."
-            if source.sections:
+            if is_pdf(source) and source.section is None:
+                detail += (f"\nPDF downloaded. Text extracted from {len(source.sections)} pages."
+                           if source.sections else "\nPDF downloaded. No readable text was extracted.")
+                detail += "\nOnly selected page excerpts can be used in an answer."
+            elif source.sections:
                 detail += f"\n{len(source.sections)} captured body sections."
                 if "additional_sections_omitted" in source.omissions:
                     detail += " Additional sections omitted at the capture limit."
@@ -853,7 +915,10 @@ def create_research_page(assistant):
             with QSignalBlocker(self.chat_sections):
                 self.chat_sections.clear()
                 if source is not None and source.sections:
-                    self.chat_sections.addItem("Choose a full-text section…", None)
+                    self.chat_sections.addItem("Choose a PDF page…" if is_pdf(source) else
+                                               "Choose a full-text section…", None)
+                    self.chat_sections.setAccessibleName("Choose a PDF page" if is_pdf(source) else
+                                                         "Choose a full-text section")
                     for number, section in enumerate(source.sections, 1):
                         self.chat_sections.addItem(f"{number}. {section.heading}", number)
             self.show_chat_source()
@@ -869,15 +934,14 @@ def create_research_page(assistant):
             self.refresh_conversation(None if self._session is None else self._session.grant_status)
 
         def resize_chat_reader(self):
-            visible = any(not widget.isHidden() for widget in
-                          (self.chat_status, self.chat_records, self.chat_sections, self.chat_excerpt))
+            visible = any(not widget.isHidden() for widget in (self.chat_status, self.chat_excerpt))
             self.chat_reader.setVisible(visible)
             if visible:
                 reading = self.chat_reader.widget().layout()
                 height = reading.heightForWidth(self.chat_reader.viewport().width())
                 if height < 0:
                     height = reading.sizeHint().height()
-                self.chat_reader.setFixedHeight(min(160, max(42, height)))
+                self.chat_reader.setMaximumHeight(min(160, max(42, height)))
 
         @staticmethod
         def source_operation(source):
@@ -1070,6 +1134,8 @@ def create_research_page(assistant):
                                    f"Effective URL {source.final_url}", f"Capture hash {source.identity}",
                                    f"Excerpt hash {source.excerpt_hash or 'none'}",
                                    "Limits " + ", ".join(source.omissions)]
+                        if source.sections and is_pdf(source):
+                            details.append("Extracted pages " + ", ".join(section.heading for section in source.sections))
                         if source.publication is not None:
                             details.append(f"Index record {source.publication.source}/{source.publication.record_id}")
                         if source.license_url:
@@ -1093,9 +1159,19 @@ def create_research_page(assistant):
                 research_message("research_backend_unavailable") if route is None else
                 f"{route.label} · {route.destination}" + (" · offline fixture" if route.fixture else "")))
             grant = None if session is None else session.grant_status
-            permission = ("Public research permission off" if grant is None else
-                          f"{grant.route.label} · {grant.remaining} public requests left")
+            end_reason = "" if session is None else session.grant_end_reason
+            permission = ((end_reason or "Public research permission off") if grant is None else
+                          f"{grant.route.label} · {research_requests_left(grant.remaining)}")
             self.permission.setText(permission)
+            if grant is None:
+                expiration = ""
+            else:
+                minutes, seconds = divmod(session.grant_seconds_remaining(grant), 60)
+                expiration = f"Public research permission expires in {minutes}:{seconds:02d}."
+                if grant.allow_selected_documents:
+                    expiration += " Covers public links from searches made under this permission."
+            self.permission.setToolTip(expiration)
+            self.permission.setAccessibleDescription(expiration)
             self.operation_activity.setText(self._activity)
             self.operation_activity.setVisible(bool(self._activity))
             if grant is not None or self._busy:
@@ -1123,6 +1199,7 @@ def create_research_page(assistant):
                                       and self.channel.currentData() == ResearchChannel.SCHOLARLY)))
             self.grant.setText("Approve this request" if self._pending_public is not None else
                                f"Allow {route.label.split(' · ')[0]}" if route is not None else "Allow public research")
+            self.grant.setAccessibleName(self.grant.text())
             self.revoke.setVisible(grant is not None or self._busy)
             self.cancel.setVisible(self._busy or pending or self._pending_public is not None)
             self.audit.setEnabled(preview is not None or (session is not None and bool(session.receipts)))
@@ -1136,7 +1213,9 @@ def create_research_page(assistant):
             self.results.setEnabled(not self._busy)
             source = self._displayed
             has_record = source is not None and source.pmid is not None
-            self.retrieve.setText("Get abstract" if has_record else "Read public page")
+            self.retrieve.setText("Get abstract" if has_record else
+                                  "Read public PDF" if pdf_link(source) else "Read public page")
+            self.retrieve.setAccessibleName(self.retrieve.text())
             self.retrieve.setVisible(source is not None and (source.status is SourceStatus.DISCOVERED
                                      or (has_record and source.status is SourceStatus.MISSING)))
             self.retrieve.setEnabled(usable and not self._busy)
@@ -1146,6 +1225,8 @@ def create_research_page(assistant):
             self.full_text.setEnabled(not self._busy)
             self.open_source.setVisible(self._displayed is not None)
             self.publisher.setVisible(bool(self._displayed and self._displayed.publisher_url))
+            self.publisher_pdf.setVisible(bool(has_record and pdf_link(source)))
+            self.publisher_pdf.setEnabled(not self._busy)
             self.excerpt.setVisible(self._displayed is not None)
             self.evidence_label.setVisible(bool(self.abstracts.count()))
             self.abstracts.setVisible(bool(self.abstracts.count()))
@@ -1193,6 +1274,7 @@ def create_research_page(assistant):
             has_sources = source is not None or self.chat_records.count() > 1
             self.chat_view_sources.setVisible(has_sources)
             self.chat_view_sources.setText("Hide sources" if expanded else "View sources")
+            self.chat_view_sources.setAccessibleName(self.chat_view_sources.text())
             route = (self._preview.route if self._preview is not None else
                      grant.route if grant is not None else
                      self._session.route if self._session is not None else None)
@@ -1212,7 +1294,9 @@ def create_research_page(assistant):
             elif has_sources:
                 first = source if source is not None else self.chat_records.itemData(1)
                 provider = self.capture_provider((first,))
-                if source is not None and source.status is not SourceStatus.DISCOVERED:
+                if is_pdf(source):
+                    state = "PDF text ready" if source.sections else "PDF downloaded · no readable text"
+                elif source is not None and source.status is not SourceStatus.DISCOVERED:
                     state = {
                         SourceStatus.ABSTRACT: "Abstract ready",
                         SourceStatus.FULL_TEXT: "Full-text sections ready",
@@ -1222,11 +1306,14 @@ def create_research_page(assistant):
                     count = max(1, self.chat_records.count() - 1)
                     state = f"{count} result{'s' if count != 1 else ''}"
             else:
-                state = "research off" if grant is None else "research active"
-            remaining = (f"{grant.remaining} left" if grant is not None
-                         and grant.route.label.partition(" · ")[0] == provider else
-                         "research off" if grant is None and self._selected else "")
+                state = "Research active" if grant is not None else "Research off"
+            remaining = (research_requests_left(grant.remaining) if grant is not None else
+                         "" if self._session is None else self._session.grant_end_reason)
+            if state == "Research off" and remaining:
+                state, remaining = remaining, ""
             self.chat_permission.setText(" · ".join(part for part in (provider, state, remaining) if part))
+            self.chat_permission.setToolTip(self.permission.toolTip())
+            self.chat_permission.setAccessibleDescription(self.permission.accessibleDescription())
             status = self.status.text()
             if self._busy and self._session is not None and self._session.dispatch_started:
                 status = f"Request dispatched. Waiting for {provider}."
@@ -1235,8 +1322,9 @@ def create_research_page(assistant):
                 (self._activity if expanded or transient else "", status) if line))
             warning = bool(status) and not status.startswith(
                 ("Public research enabled", "Research settings saved.", "Abstract retrieved.", "Full-text XML received",
-                 "Record retrieved.", "Public page retrieved.", f"{self.results.count()} records found."))
-            self.chat_status.setVisible(bool(self.chat_status.text()) and (expanded or transient or warning))
+                 "Record retrieved.", "Public page retrieved.", "PDF downloaded. Text extracted.",
+                 f"{self.results.count()} records found."))
+            self.chat_status.setVisible(bool(self.chat_status.text()) and (transient or warning))
             awaiting = self._pending_public is not None and not self._busy
             self.chat_grant.setVisible(awaiting)
             if awaiting:
@@ -1247,8 +1335,11 @@ def create_research_page(assistant):
                 else:
                     verb = "search" if operation is ResearchOperation.SEARCH else "retrieve"
                     self.chat_grant.setText(f"Allow {provider} and {verb}")
+                    scope = (" Includes selected public links from searches under this permission."
+                             if self._pending_public.request.channel is ResearchChannel.WEB else "")
                     self.chat_grant.setToolTip(f"Allow up to {GRANT_REQUESTS} public requests "
-                                               f"over {GRANT_SECONDS // 60} minutes in this conversation.")
+                                               f"over {GRANT_SECONDS // 60} minutes in this conversation." + scope)
+                self.chat_grant.setAccessibleName(self.chat_grant.text())
             self.chat_cancel.setVisible(self._busy or self._pending_public is not None)
             self.chat_fix.setVisible(self._permission_scope is not None)
             self.chat_records.setVisible(expanded and self.chat_records.count() > 1)
@@ -1260,8 +1351,10 @@ def create_research_page(assistant):
             self.chat_excerpt.setVisible(expanded and evidence is not None)
             if evidence is not None and evidence.selectable:
                 self.chat_answer.setText("Reuse source" if evidence.identity in self._used_sources else
+                    "Add PDF page to question" if is_pdf(evidence) else
                     "Add page excerpt to question" if evidence.status is SourceStatus.DOCUMENT else
                     "Add abstract to question" if evidence.section is None else "Add section to question")
+                self.chat_answer.setAccessibleName(self.chat_answer.text())
             self.chat_answer.setVisible(bool(expanded and evidence and evidence.selectable and evidence not in self._selected))
             self.chat_source_heading.setVisible(expanded and source is not None)
             self.chat_source_heading.setText("" if source is None else
@@ -1270,7 +1363,9 @@ def create_research_page(assistant):
             availability = self.full_text_message(source)
             self.chat_availability.setText(availability)
             self.chat_availability.setVisible(expanded and bool(availability))
-            self.chat_abstract.setText("Read public page" if source is not None and source.pmid is None else "Get abstract")
+            self.chat_abstract.setText(("Read public PDF" if pdf_link(source) else "Read public page")
+                                       if source is not None and source.pmid is None else "Get abstract")
+            self.chat_abstract.setAccessibleName(self.chat_abstract.text())
             self.chat_abstract.setVisible(bool(expanded and source and source.status in
                                               {SourceStatus.DISCOVERED, SourceStatus.MISSING}))
             self.chat_full.setVisible(bool(expanded and self.supports_europe_pmc_xml(source)
@@ -1280,6 +1375,8 @@ def create_research_page(assistant):
             publisher = bool(source and source.publisher_url)
             self.chat_open.setVisible(expanded and source is not None and not publisher)
             self.chat_publisher.setVisible(expanded and publisher)
+            self.chat_pdf.setVisible(bool(expanded and source and source.pmid and pdf_link(source)))
+            self.chat_pdf.setEnabled(not self._busy)
             self.resize_chat_reader()
 
         @staticmethod

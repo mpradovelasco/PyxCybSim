@@ -304,6 +304,11 @@ suplementarios quedan registrados como pendientes fuera de la puerta
 funcional de UX3. Las dos variantes del diálogo que dejó de informar
 progreso en la prueba ampliada pasaron aisladas en
 `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_134450.log`.
+La ampliación original quedó detenida en ese diálogo. El supervisor
+terminó el árbol al límite de 900 s con código 124
+(`pytest_sandbox_tests_gui_test_assistant_context_recovery.py_tests_gui_test_assistant_document_workflow.py_test_133405.log`).
+Las comprobaciones por módulo y el alcance integrado usaron procesos
+nuevos y completaron la cobertura funcional de la puerta UX3.
 
 ### Alcance y limitaciones
 
@@ -358,9 +363,19 @@ cero reglas adicionales para esa rama. El registro de protección es
 `ux3_final_github_rules_134431.log` (código 0). El código, la ayuda y
 las pruebas de UX3-FINAL están en
 `756c911af7e8878ee9e7896acee77edb19d5ebed`, descendiente directo
-del candidato inicial. La publicación actualiza
-`main` y conserva `codex/l6-ux3-gui-professional` como referencia
-trazable en GitHub. El cierre se registra tras cotejar ambas referencias.
+del candidato inicial.
+
+**UX3-FINAL — PASS / CERRADO Y PUBLICADO.** El avance rápido atómico
+publicó el candidato integrado y sus documentos en
+`67cf6cccd5faadd7df72b288d1a2d4f9c759090f`, desde la base
+`06126e5b3b3f393113f93e508735b8f7ba73785b`. GitHub aplicó la excepción
+administrativa existente. La consulta posterior confirmó ese SHA en
+`HEAD`, `refs/heads/main` y `refs/heads/codex/l6-ux3-gui-professional`.
+El registro de publicación es `ux3_final_publish_134959.log`, código 0.
+Este recibo posterior añade el cierre documental. El commit que lo
+contiene se identifica desde las referencias remotas, ya que un commit
+no puede inscribir su propio SHA. El informe de entrega registra ese
+SHA final explícitamente.
 
 El checkout principal local sigue en `0530e647`, limpio. El hash
 SHA-256 de la edición del autor en el worktree WEB conserva el valor

@@ -17964,7 +17964,15 @@ registra la aceptación anterior, la verificación de la corrección por el
 agente y la revisión independiente. Se conservan los límites documentados
 de extracción PDF y el pendiente de runtime positivo de MathJax.
 
-**UX3-FINAL — CIERRE PENDIENTE DE PUBLICACIÓN VERIFICADA.**
+**UX3-FINAL — PASS / CERRADO Y PUBLICADO.**
+
+GitHub verificó el avance rápido desde
+`06126e5b3b3f393113f93e508735b8f7ba73785b` hasta el candidato integrado
+`67cf6cccd5faadd7df72b288d1a2d4f9c759090f`, con la implementación y
+pruebas finales en `756c911af7e8878ee9e7896acee77edb19d5ebed`.
+El avance conserva la rama `codex/l6-ux3-gui-professional`.
+El commit documental posterior registra este cierre. Su SHA de publicación
+se verifica en `refs/heads/main` y en la rama de aceptación.
 
 #### Secuencia posterior y autorizaciones
 

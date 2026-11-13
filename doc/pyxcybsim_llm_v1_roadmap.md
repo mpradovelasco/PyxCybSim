@@ -17951,3 +17951,54 @@ La publicación de UX3-GUI requiere una decisión posterior del autor.
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.68 UX3-FINAL — Aceptación integrada (2026-11-13)
+
+**AUTHOR SMOKE PASS WITH MINOR FINDING — CONTEXT PREVIEW IMPROVEMENT AUTHORIZED.**
+El autor aprobó el smoke de UX3-GUI y autorizó la corrección y la publicación
+condicionada a la aceptación integrada. **Context Preview** permite leer
+la evidencia admitida, las páginas excluidas y la procedencia antes de enviar.
+La vista normal y Exact Preview comparten la identidad de la solicitud.
+La [conciliación y calificación de UX3-FINAL](validation/l6_ux3_final.md)
+registra la aceptación anterior, la verificación de la corrección por el
+agente y la revisión independiente. Se conservan los límites documentados
+de extracción PDF y el pendiente de runtime positivo de MathJax.
+
+**UX3-FINAL — CIERRE PENDIENTE DE PUBLICACIÓN VERIFICADA.**
+
+#### Secuencia posterior y autorizaciones
+
+1. **C3-P0 — Planificación y caracterización de la procedencia científica.**
+   Inventariar metadatos y evidencia disponibles en resultados nativos y
+   externos, incluidos casos parciales y de origen desconocido. Aplicar
+   [C3-POLICY-01](#3753-c3-policy-01--nonblocking-incremental-scientific-result-provenance).
+   La procedencia incompleta, por sí sola, permite continuar un análisis
+   científicamente justificado. Distinguir evidencia registrada,
+   declaraciones explícitas del autor, inferencias respaldadas e incógnitas.
+   Proponer la arquitectura mínima, la propiedad de los datos y casos de
+   aceptación para procedencia completa, parcial y desconocida. La siguiente
+   fase es de caracterización y diseño.
+2. **C3 — Implementación y calificación.** Requiere autorización separada
+   tras la aceptación del diseño C3-P0. El alcance candidato abarca
+   simulaciones, datasets y métricas, con las responsabilidades existentes
+   de productores, exportación y runtimes externos.
+3. **Actualización del roadmap agéntico.** Planificación separada para
+   reconciliar las fases diferidas con UX3 y C3. Definir acceso y ejecución
+   de herramientas, acciones del modelo y del usuario, asistencia al flujo
+   científico, lectura y mutación, permisos y confirmación, auditoría y
+   procedencia, aislamiento y cancelación. Evaluar ACP/MCP y Jupyter AI como
+   integraciones opcionales y explicitar las dependencias de producto instalado.
+4. **L7 — Distribución y runtime instalado.** Puerta independiente de
+   ingeniería de release. Calificar producto portátil e instalado en host
+   limpio sin checkout ni Conda, licencias precisas de paquetes y binarios
+   (Qt/PySide6 y MathJax/V8/ICU/STIX Two), seguridad y contención de workers,
+   ayuda instalada, paquetes y ciclo de vida.
+5. **Programa agéntico posterior a L7.** Depende de aceptación del roadmap
+   actualizado, puertas instaladas aplicables y autorización separada. Las
+   fases e integraciones diferidas siguen como candidatas. El libro, la
+   ejecución editorial y las decisiones de preparación de código LLM
+   conservan sus puertas propias.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — ABIERTO / SIN IMPLEMENTAR / SIN EXENCIÓN.**
+Este cierre de UX3 documenta la secuencia. Cada fase posterior mantiene su
+propia decisión de inicio.

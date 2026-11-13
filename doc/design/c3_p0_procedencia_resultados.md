@@ -297,6 +297,40 @@ indicadas. La prueba de aceptación no obliga a reejecutar simulaciones antiguas
 | **C3-3 — Presentar evidencia seleccionada en Assistant**. Después de C3-1; C3-2 sólo para calificar el caso de exportación enlazada; autorización de consumo y presentación. | Servicios de contexto y Preview ya existentes (ruta G); no abrir otro canal de envío. Entrada: registro o contenido seleccionado, estados de evidencia, declaraciones y conflictos; salida: interpretación preparada y delimitada, con referencias y omisiones visibles. Ningún solver, análisis paralelo, escáner o adquisición implícita. | `run_tests.py --scope sandbox --paths` con los archivos focales de Sources/Preview del inventario G y fixture de procedencia parcial/ausente. Casos 3, 5–7: selección, vigencia, permiso y continuidad; sin llamadas reales a proveedores en las pruebas de contrato. Riesgo: mezclar identidad de la solicitud con procedencia científica o enviar localizadores que no se seleccionaron. Mantener el contrato y presupuesto compartidos; no migrar historial. |
 | **C3-X — Extensión externa sólo si una afirmación queda sin evidencia**. Puede calificarse con registros actuales en paralelo; cualquier cambio requiere autorización del propietario de runtime y prueba de la brecha. | `core/models_mo/` y puentes/export actuales del backend afectado. Entrada: solicitud y observación del productor; salida: extensión opcional de metadatos sólo si hace falta distinguir fake/real, hecho efectivo o identidad de archivo no propagados. No generalizar de OM a FMU, guardar binarios, añadir exportación obligatoria o reinterpretar aliases/unidades. | Caso 4; `run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_execution.py tests/test_external_dataset_bridge.py tests/test_external_exports.py` y, si aplica, `run_external_tutorials.py --mode fake-first`. Evidencia real separada: `preflight_runtime.py modelica fmu` antes de `run_external_tutorials.py --mode real-runtime`, sólo con modelos/runtimes disponibles y alcance autorizado. Los exports previos siguen válidos con hechos desconocidos. |
 
+### Decisión C3-2
+
+**DEFERRED — NOT REQUIRED FOR INITIAL C3 ACCEPTANCE.** [Monitor](../../gui/pyxcybsim_workbench/widgets/monitor_workspace.py)
+conserva el resultado nativo en memoria y permite seleccionar sus tablas.
+El [exportador](../../gui/pyxcybsim_workbench/services/result_artifact_service.py)
+ya escribe archivos para inspección. El CSV separado conserva observaciones
+y columnas. El lector de adjuntos de Assistant permite seleccionar datos
+históricos con origen y método desconocidos. Los casos iniciales se cubren
+con la selección explícita y con declaraciones optativas. Una asociación
+durable sólo se reconsidera si un flujo necesita demostrar que un archivo
+separado contiene las observaciones efectivas de una corrida o métrica.
+
+### Contrato de interfaz de C3-3
+
+| Superficie | Control y comportamiento |
+| --- | --- |
+| Monitor → Sources | La tabla elegida en **Datasets** o **Metrics** tiene una acción explícita para añadir una captura a Sources. Sources muestra el nombre y una descripción breve de lo registrado, lo declarado, lo inferido y las incógnitas relevantes. Se pueden excluir capturas y declarar de forma optativa la unidad de la variable a la que afecta una discrepancia. La adquisición de CSV/TSV y de registros productores externos usa el lector de adjuntos explícito existente. |
+| Context Preview | Muestra las entradas admitidas por la preparación compartida, su alcance y las omisiones o límites. La captura permanece local hasta usar **Send** y, cuando corresponda, confirmar el destino. |
+| Conversation | El borrador y **Send** siguen el flujo de UX3. El contexto aporta observaciones y sus límites a una pregunta normal. |
+| Review/Audit | **Exact Preview** conserva la misma identidad y texto preparado, presupuesto, ruta y estado de envío. Las fuentes de archivo conservan la revisión de bytes y los permisos existentes. |
+| Settings | Se aplican las políticas, permisos y presupuestos USER/PROJECT existentes. |
+
+El adaptador Workbench toma sólo la tabla materializada que el usuario elige,
+acota la captura y proyecta metadatos de su productor. `llm_assist` ofrece la
+captura como contexto explícito a `WorkbenchAssistance`. El mismo conjunto de
+entradas admitidas alimenta Preview, Exact Preview y Send. Selección,
+declaraciones y reelección invalidan la preparación previa. Las capturas en
+memoria representan el instante de selección. Para incluir otro resultado se
+elige su tabla. El lector de adjuntos conserva los controles de vigencia y
+permisos de archivos hasta el envío. Las pruebas cubren un resultado nativo,
+un CSV histórico, declaraciones y discrepancias de unidad, evidencia externa
+fake-first, límites y coherencia de preparación, consentimiento y recorrido
+Windows con etiquetas largas.
+
 La calificación integrada de C3 se decide sobre los escenarios y el perímetro
 aceptados, separando evidencia estática, fixtures/fake-first y runtime real.
 Registrar pendientes y aceptación explícita en el roadmap. Para un incremento

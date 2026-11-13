@@ -17985,7 +17985,10 @@ se verifica en `refs/heads/main` y en la rama de aceptación.
    declaraciones explícitas del autor, inferencias respaldadas e incógnitas.
    Proponer la arquitectura mínima, la propiedad de los datos y casos de
    aceptación para procedencia completa, parcial y desconocida. La siguiente
-   fase es de caracterización y diseño.
+   fase es de caracterización y diseño. La
+   [caracterización C3-P0 y propuesta mínima](design/c3_p0_procedencia_resultados.md)
+   está documentada para revisión del autor. No califica C3 ni autoriza
+   C3-1; se requiere aceptación del diseño y autorización explícita de inicio.
 2. **C3 — Implementación y calificación.** Requiere autorización separada
    tras la aceptación del diseño C3-P0. El alcance candidato abarca
    simulaciones, datasets y métricas, con las responsabilidades existentes

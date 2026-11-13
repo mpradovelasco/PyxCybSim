@@ -49,6 +49,23 @@ def view(qt):
     QCoreApplication.sendPostedEvents(view, QEvent.Type.DeferredDelete)
 
 
+def test_literal_math_is_explained_in_the_visible_transcript(qt, view, monkeypatch):
+    def fallback(*_args, **_kwargs):
+        return renderer.RenderedAnswer(
+            "<p>Original formula: <code>$x$</code></p>",
+            diagnostics=("math_renderer_unavailable",),
+            math_fallback=("math_renderer_unavailable", "$x$"),
+        )
+
+    monkeypatch.setattr(transcript, "render_answer", fallback)
+    view.append_turn("literal-math", "assistant", "Original formula: $x$")
+    until(qt, lambda: 0 in view.rows and view.rows[0].render_notice.isVisible())
+    row = view.rows[0]
+    assert "original notation" in row.render_notice.text()
+    assert row.resume.isVisible()
+    assert "$x$" in row.browser.toPlainText()
+
+
 def _image_positions(browser):
     document = browser.document()
     cursor = document.find("\ufffc")

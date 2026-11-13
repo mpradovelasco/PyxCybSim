@@ -6,7 +6,7 @@ For the surrounding project workflow, see [Start here](start-here.md) and
 Use [Assistant page workflows](assistant-workflows.md) for F1 guidance on Conversation,
 Review / Audit, Sources, History, Context and manual compaction.
 
-Open **Assistant → Details / settings → Settings / workflows → Manage LLM profiles**.
+Open **Assistant → Details / settings → Assistant settings → Models and providers → Manage LLM profiles**.
 You can configure providers in Standard or Advanced mode; scientific source permissions
 remain separate. Opening the editor, typing, saving and selecting never contact a provider.
 
@@ -129,7 +129,7 @@ add or infer alternative destinations. Authorization covers the displayed routes
 
 ## Remote model confirmation
 
-In **Settings / workflows**, **Remote model confirmation** defaults to
+In **Assistant settings → Privacy and permissions**, **Remote model confirmation** defaults to
 **Ask for every request**. **Allow approved requests during this conversation**
 offers a separate affirmative choice on an eligible remote Send. That choice
 allows up to five deliberate public questions within fifteen minutes for the

@@ -8,6 +8,7 @@ import sys
 from collections import Counter
 from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
+from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
@@ -442,7 +443,7 @@ def create_assistance_service(project_root=None):
     from core.llm.research import configured_backend
 
     return AssistanceService(state=StateStore(StateLocations.resolve(project_root=project_root)),
-                             research_backend_factory=configured_backend)
+                             research_backend_factory=partial(configured_backend, defer_pdf=True))
 
 
 class WorkbenchAssistance:

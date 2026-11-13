@@ -26,9 +26,9 @@ class RemoteGenerationConsent:
         record = self.conversation
         self._generation_consent = GenerationConsent(record.conversation_id, record.project)
 
-    def create_generation_controls(self, form, layout, consent_layout):
+    def create_generation_preference(self, form):
         from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
+        from PySide6.QtWidgets import QComboBox, QLabel, QSizePolicy
 
         from .safe_wheel import form_control_classes
 
@@ -42,13 +42,18 @@ class RemoteGenerationConsent:
                                              c.RemoteGenerationConfirmation.SESSION)
         self.generation_confirmation.setAccessibleName("Remote model confirmation")
         self.generation_confirmation.activated.connect(self.save_generation_confirmation)
-        form.addRow("Remote model confirmation", self.generation_confirmation)
+        form.addRow("&Remote model confirmation", self.generation_confirmation)
 
         self.generation_settings_status = QLabel()
         self.generation_settings_status.setTextFormat(Qt.TextFormat.PlainText)
         self.generation_settings_status.setWordWrap(True)
         self.generation_settings_status.setAccessibleName("Remote-generation permission status and scope")
+        self.generation_settings_status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         form.addRow(self.generation_settings_status)
+
+    def create_generation_controls(self, layout, consent_layout):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
         self.generation_offer = QPushButton("Allow public questions and send")
         self.generation_offer.setObjectName("llm_allow_remote_generation_session")

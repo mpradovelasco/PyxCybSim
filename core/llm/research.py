@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from threading import RLock
 from time import monotonic
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 from unicodedata import category
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -21,9 +21,14 @@ from .profiles import digest, reject_secrets
 from .prompts import ContextBudget, PromptError, SuppliedContext, text_hash, validate_context
 from .state import StateError, StateStore
 
+if TYPE_CHECKING:
+    from .research_documents import _DownloadedPDF
+    from .research_pdf import PDFExtraction
+
 MAX_QUERY_BYTES = 800
 MAX_EXCERPT_CHARS = 4000
 MAX_RETAINED_SOURCES = 48
+MAX_RETAINED_PDFS = 2
 EVIDENCE_ROLE = "external_research_excerpt"
 HANDLE_PREFIX = "research:"
 GRANT_SECONDS = 600
@@ -102,10 +107,13 @@ class ResearchRoute(c._Value):
     limits: ResearchLimits = ResearchLimits()
     full_text_limits: ResearchLimits | None = None
     recipient_note: str = ""
+    pdf_download_limits: ResearchLimits | None = None
 
-    def limits_for(self, operation):
+    def limits_for(self, operation, *, expect_pdf=False):
         if operation is ResearchOperation.FULL_TEXT and self.full_text_limits is not None:
             return self.full_text_limits
+        if operation is ResearchOperation.DOCUMENT and expect_pdf and self.pdf_download_limits is not None:
+            return self.pdf_download_limits
         return self.limits
 
 
@@ -139,6 +147,8 @@ class ResearchPreview(c._Value):
 
     def activity(self):
         operation = "Retrieve abstract" if self.operation is ResearchOperation.RETRIEVE else self.operation.value.capitalize()
+        if self.expect_pdf and self.route.pdf_download_limits is not None:
+            operation = "Download PDF"
         target = self.target
         selector = (f"Query {target.effective_query}" if target.effective_query is not None else
                     f"PMCID {target.pmcid}" if target.pmcid else target.value)
@@ -146,9 +156,11 @@ class ResearchPreview(c._Value):
         return f"{operation} · {self.route.label}\n{selector}{destination}"
 
     def review(self, *, audit=False):
-        route, limits = self.route, self.route.limits_for(self.operation)
+        route = self.route
+        limits = route.limits_for(self.operation, expect_pdf=self.expect_pdf)
+        operation = "Download PDF" if self.expect_pdf and route.pdf_download_limits is not None else self.operation.value.title()
         lines = [
-            f"{self.operation.value.title()} via {route.label}",
+            f"{operation} via {route.label}",
             f"Recipient {route.destination} · {'offline fixture' if route.fixture else 'remote HTTPS'}",
             ("Query " if self.operation is ResearchOperation.SEARCH else "Selected record ")
             + json.dumps(self.target.value, ensure_ascii=False),
@@ -264,6 +276,9 @@ class ResearchSource(c._Value):
     redirects: tuple[str, ...] = ()
     publisher_url: str | None = None
     publisher_pdf_url: str | None = None
+    pdf_page_count: int | None = None
+    pdf_selected_range: tuple[int, int] | None = None
+    pdf_selection_revision: str = ""
 
     @property
     def excerpt_hash(self):
@@ -275,6 +290,8 @@ class ResearchSource(c._Value):
 
     @property
     def handle(self):
+        if self.pdf_selected_range is not None:
+            return HANDLE_PREFIX + digest((self.canonical_url, self.content_sha256))[:16] + f"-S{self.section}"
         if self.pmid is not None:
             handle = f"{HANDLE_PREFIX}PMID-{self.pmid}"
             return handle if self.section is None else f"{handle}-S{self.section}"
@@ -333,6 +350,10 @@ class ResearchSource(c._Value):
                             content_sha256=self.content_sha256, content_bytes=self.content_bytes)
             if self.section is not None:
                 evidence["final_url"] = self.final_url
+        if self.pdf_selected_range is not None:
+            evidence.update(pdf_page=self.section, pdf_page_count=self.pdf_page_count,
+                            pdf_selected_range=self.pdf_selected_range, retrieval_receipt=self.receipt_id,
+                            extraction_origin="embedded PDF text layer")
         return SuppliedContext(self.handle, json.dumps(evidence, ensure_ascii=False), self.canonical_url, EVIDENCE_ROLE,
                                "excerpt_truncated" in self.omissions)
 
@@ -403,7 +424,7 @@ class ResearchBackend(Protocol):
 
     def execute(self, preview: ResearchPreview, *, cancelled: Callable[[], bool],
                 before_send: Callable[[], None], on_response: Callable[[], None]
-                ) -> tuple[ResearchSource, ...]: ...
+                ) -> tuple[ResearchSource, ...] | _DownloadedPDF: ...
 
 
 @dataclass(slots=True)
@@ -423,6 +444,15 @@ class _Operation:
             self.caller_token is not None and self.caller_token.cancelled)
 
 
+@dataclass(slots=True)
+class _RetainedPDF:
+    body: bytes
+    extraction: PDFExtraction | None = None
+    revision: str = ""
+    pdf_revision: int | None = None
+    staged: tuple[ResearchSource, ...] = ()
+
+
 def _now():
     return datetime.now(UTC).isoformat(timespec="milliseconds")
 
@@ -440,13 +470,15 @@ def _validate_value(value, operation):
             raise ResearchError("research_possible_secret") from None
 
 
-def configured_backend(settings, channel, document_url=None):
+def configured_backend(settings, channel, document_url=None, *, defer_pdf=False):
     """Resolve an explicit route without making a network request."""
     from .research_documents import PublicDocument
     from .research_europe_pmc import EuropePMC
     from .research_providers import Marginalia, Mwmbl, PubMed, SearXNG
 
     if document_url is not None:
+        if defer_pdf:
+            return PublicDocument(document_url, defer_pdf=True, pdf_limits=settings.pdf_limits)
         return PublicDocument(document_url)
     if channel is ResearchChannel.WEB:
         if settings.general_backend == "marginalia":
@@ -478,6 +510,7 @@ class ResearchSession:
         self._completed = self._pending_publication = None
         self._audit = deque(maxlen=32)
         self._evidence: dict[str, ResearchSource] = {}
+        self._pdfs: dict[str, _RetainedPDF] = {}
 
     @property
     def enabled(self):
@@ -596,6 +629,7 @@ class ResearchSession:
             self.revoke()
             self._audit.clear()
             self._evidence.clear()
+            self._pdfs.clear()
 
     def _snapshot(self):
         project = self._state.locations.project
@@ -633,7 +667,7 @@ class ResearchSession:
     def prepare(self, operation: ResearchOperation, value: str | ResearchSource, *,
                 disclosure: Disclosure = Disclosure.REVIEW_EACH, profile_id=None,
                 channel=ResearchChannel.SCHOLARLY, review_disabled=False, provider_id=None,
-                expect_pdf=False) -> ResearchPreview:
+                expect_pdf=False, publisher_pdf_source: ResearchSource | None = None) -> ResearchPreview:
         """Bind supplied text or a selected source locally. profile_id is a legacy host argument."""
         with self._lock:
             self.cancel()
@@ -644,10 +678,18 @@ class ResearchSession:
             if type(operation) is not ResearchOperation:
                 raise ResearchError("research_operation_unsupported")
             source = value if type(value) is ResearchSource else None
+            if publisher_pdf_source is not None:
+                if (source is not None or operation is not ResearchOperation.DOCUMENT or not expect_pdf
+                        or type(publisher_pdf_source) is not ResearchSource
+                        or value != publisher_pdf_source.publisher_pdf_url
+                        or not self._has_source(publisher_pdf_source)):
+                    raise ResearchError("research_source_not_current")
+                source = publisher_pdf_source
             if source is not None:
                 if operation is ResearchOperation.SEARCH or not self._has_source(source):
                     raise ResearchError("research_source_not_current")
-                value = source.canonical_url
+                if publisher_pdf_source is None:
+                    value = source.canonical_url
             _validate_value(value, operation)
             revision = self._policy()
             backend = self._backend_for(channel, value if operation is ResearchOperation.DOCUMENT else None)
@@ -832,6 +874,17 @@ class ResearchSession:
                 self._check_operation(run)
             sources = run.backend.execute(preview, cancelled=run.cancelled, before_send=before_send,
                                           on_response=on_response)
+            from .research_documents import _DownloadedPDF
+
+            pdf_body = None
+            if type(sources) is _DownloadedPDF:
+                pdf_body, sources = sources.body, (sources.source,)
+                if (preview.operation is not ResearchOperation.DOCUMENT
+                        or preview.route.pdf_download_limits is None or type(pdf_body) is not bytes
+                        or type(sources[0]) is not ResearchSource
+                        or sources[0].content_bytes != len(pdf_body)
+                        or sources[0].pdf_page_count is None):
+                    raise ResearchError("research_invalid_backend_result")
             if (run.attempted_at is None or type(sources) is not tuple
                     or len(sources) > (preview.route.limits.results if
                         preview.operation is ResearchOperation.SEARCH else 1)
@@ -839,14 +892,14 @@ class ResearchSession:
                 raise ResearchError("research_invalid_backend_result")
             error = ""
         except ResearchError as exc:
-            sources, error = (), exc.code
+            sources, error, pdf_body = (), exc.code, None
         except (KeyboardInterrupt, SystemExit):
             run.token.cancel()
             self._finish(run, (), "research_cancelled")
             raise
         except Exception:
-            sources, error = (), "research_backend_failed"
-        return self._finish(run, sources, error)
+            sources, error, pdf_body = (), "research_backend_failed", None
+        return self._finish(run, sources, error, pdf_body)
 
     def _check_operation(self, run):
         if run.cancelled():
@@ -855,7 +908,7 @@ class ResearchSession:
         if run.grant_id is not None:
             self._check_grant(run.preview, run.grant_id, dispatched=run.attempted_at is not None)
 
-    def _finish(self, run, sources, error):
+    def _finish(self, run, sources, error, pdf_body=None):
         with self._lock:
             preview = run.preview
             try:
@@ -863,8 +916,10 @@ class ResearchSession:
             except ResearchError as exc:
                 sources, error = (), exc.code
             origin = self._evidence.get(preview.target.source_revision)
+            indexed_pdf = (preview.expect_pdf and origin is not None
+                           and origin.publisher_pdf_url == preview.target.outbound_url)
             if (sources and preview.target.source_revision
-                    and (origin is None or not sources[0].matches_publication(origin))):
+                    and (origin is None or (not indexed_pdf and not sources[0].matches_publication(origin)))):
                 sources, error = (), "research_record_identity_mismatch"
             completed = _now()
             status = {
@@ -885,24 +940,36 @@ class ResearchSession:
                     sources = (replace(sources[0], title=origin.title, doi=origin.doi,
                                        publication=origin.publication, publisher_url=origin.publisher_url,
                                        publisher_pdf_url=origin.publisher_pdf_url),)
+                if pdf_body is not None and origin is not None:
+                    sources = (replace(sources[0], title=origin.title, doi=origin.doi, pmid=origin.pmid,
+                                       publication=origin.publication,
+                                       publisher_url=origin.publisher_url),)
                 sources = tuple(replace(source, provider=preview.route.backend_id,
                     final_url=preview.target.outbound_url, search_query=query,
                     observed_at=completed, receipt_id=preview.preview_id) for source in sources)
                 if not run.defer_publication:
-                    self._retain(sources)
+                    self._retain(sources, pdf_body)
             if not self._closed:
                 self._audit.append(receipt)
             self._active = None
             result = ResearchResult(receipt, sources)
             self._completed = result if not error else None
-            self._pending_publication = (result, run) if run.defer_publication and not error else None
+            self._pending_publication = (result, run, pdf_body) if run.defer_publication and not error else None
             return result
 
-    def _retain(self, sources):
+    def _retain(self, sources, pdf_body=None):
         for source in sources:
             self._evidence[source.identity] = source
+        if pdf_body is not None:
+            self._pdfs[sources[0].identity] = _RetainedPDF(pdf_body)
+        while len(self._pdfs) > MAX_RETAINED_PDFS:
+            discarded = next(iter(self._pdfs))
+            del self._pdfs[discarded]
+            self._evidence.pop(discarded, None)
         while len(self._evidence) > MAX_RETAINED_SOURCES:
-            del self._evidence[next(iter(self._evidence))]
+            discarded = next(iter(self._evidence))
+            del self._evidence[discarded]
+            self._pdfs.pop(discarded, None)
 
     def publish(self, result: ResearchResult) -> bool:
         """Release queued sources once, only while the operation is current."""
@@ -915,7 +982,7 @@ class ResearchSession:
             if not current:
                 self._completed = None
                 return False
-            self._retain(result.sources)
+            self._retain(result.sources, pending[2])
             return True
 
     def presentable(self, result: ResearchResult):
@@ -933,12 +1000,118 @@ class ResearchSession:
                 return False
             return True
 
+    def _retained_pdf(self, source: ResearchSource) -> _RetainedPDF:
+        if (self._closed or type(source) is not ResearchSource or source.pdf_page_count is None
+                or source.pdf_selected_range is not None):
+            raise ResearchError("research_pdf_source_not_current")
+        identity = source.identity
+        capture = self._pdfs.get(identity)
+        if capture is None or self._evidence.get(identity) != source:
+            raise ResearchError("research_pdf_source_not_current")
+        return capture
+
+    def pdf_bytes(self, source: ResearchSource) -> bytes:
+        """Get an exact current PDF's immutable bytes for the isolated viewer."""
+        with self._lock:
+            return self._retained_pdf(source).body
+
+    def _pdf_configuration(self):
+        try:
+            return self._state.pdf_configuration()
+        except StateError:
+            raise ResearchError("research_policy_unavailable") from None
+
+    def invalidate_pdf_selection(self, source: ResearchSource):
+        """Invalidate uncommitted review and staged evidence for a changed page range."""
+        with self._lock:
+            capture = self._retained_pdf(source)
+            capture.extraction = None
+            capture.revision = ""
+            capture.pdf_revision = None
+            capture.staged = ()
+
+    def extract_pdf_selection(self, source: ResearchSource, first_page: int, last_page: int,
+                              *, cancelled=lambda: False) -> PDFExtraction:
+        """Review local text for a selected inclusive range. This never stages evidence."""
+        from .research_pdf import extract_pdf_range
+
+        with self._lock:
+            capture = self._retained_pdf(source)
+            limits, pdf_revision = self._pdf_configuration()
+            revision = uuid4().hex
+            capture.extraction, capture.revision, capture.staged = None, revision, ()
+
+        def stale():
+            with self._lock:
+                return (self._pdfs.get(source.identity) is not capture or capture.revision != revision)
+
+        extraction = extract_pdf_range(capture.body, source, first_page, last_page, limits=limits,
+                                       cancelled=lambda: cancelled() or stale())
+        with self._lock:
+            if stale() or cancelled() or self._pdf_configuration()[1] != pdf_revision:
+                raise ResearchError("research_pdf_selection_stale")
+            capture.extraction = extraction
+            capture.pdf_revision = pdf_revision
+        return extraction
+
+    def stage_pdf_selection(self, extraction: PDFExtraction, *, pages: tuple[int, ...] | None = None
+                            ) -> tuple[ResearchSource, ...]:
+        """Explicitly stage reviewed physical pages. Model admission is a separate step."""
+        from .research_pdf import PDFExtraction
+
+        with self._lock:
+            if type(extraction) is not PDFExtraction:
+                raise ResearchError("research_pdf_selection_stale")
+            source = extraction.source
+            capture = self._retained_pdf(source)
+            if capture.extraction is not extraction or capture.pdf_revision != self._pdf_configuration()[1]:
+                raise ResearchError("research_pdf_selection_stale")
+            readable = {page.page_number: page for page in extraction.pages if page.text}
+            if pages is None:
+                pages = tuple(readable)
+            if (type(pages) is not tuple or not pages or any(type(page) is not int for page in pages)
+                    or len(set(pages)) != len(pages) or any(page not in readable for page in pages)):
+                raise ResearchError("research_select_current_evidence")
+            captured = []
+            for number in sorted(pages):
+                page = readable[number]
+                omissions = extraction.omissions + (("excerpt_truncated",) if page.truncated else ())
+                captured.append(replace(source, excerpt=page.text, omissions=omissions, section=number,
+                    section_heading=f"PDF page {number}", document_revision=source.identity,
+                    pdf_selected_range=(extraction.first_page, extraction.last_page),
+                    pdf_selection_revision=capture.revision))
+            sources = tuple(captured)
+            self._check_pdf_evidence_budget(sources)
+            try:
+                validate_context(tuple(page.context() for page in sources), ContextBudget())
+            except PromptError:
+                raise ResearchError("research_pdf_evidence_over_budget") from None
+            capture.staged = sources
+            return sources
+
+    def _check_pdf_evidence_budget(self, sources):
+        selected = tuple(source for source in sources if source.pdf_selected_range is not None)
+        if selected and sum(len(source.excerpt) for source in selected) > self._pdf_configuration()[0].max_evidence_characters:
+            raise ResearchError("research_pdf_evidence_over_budget")
+
     def _has_source(self, source):
+        if source.pdf_selected_range is not None:
+            capture = self._pdfs.get(source.document_revision)
+            return (capture is not None and source.pdf_selection_revision == capture.revision
+                    and source in capture.staged and capture.pdf_revision == self._pdf_configuration()[1])
         if source.section is not None:
             parent = self._evidence.get(source.document_revision)
             return bool(parent and type(source.section) is int and 1 <= source.section <= len(parent.sections)
                         and parent.section_capture(source.section) == source)
         return self._evidence.get(source.identity) == source
+
+    def has_source(self, source: ResearchSource) -> bool:
+        """Check whether a retrieved record or staged page is still current."""
+        with self._lock:
+            try:
+                return not self._closed and type(source) is ResearchSource and self._has_source(source)
+            except ResearchError:
+                return False
 
     def select(self, sources: tuple[ResearchSource, ...], *,
                budget: ContextBudget | None = None) -> ResearchSelection:
@@ -963,3 +1136,4 @@ class ResearchSession:
                 raise ResearchError("research_select_current_evidence")
             if len({source.handle for source in sources}) != len(sources):
                 raise ResearchError("research_duplicate_citation_marker")
+            self._check_pdf_evidence_budget(sources)

@@ -287,3 +287,53 @@ def test_stale_binding_requires_new_remote_approval(tmp_path, changed):
         with pytest.raises(AssistanceError, match="stale_preparation"):
             adapter.execute(first, auth, cancellation=CancellationToken(), generation_permission=(owner, permit))
     assert not calls
+
+
+def test_settings_privacy_navigation_reaches_remote_confirmation(qt, tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QToolButton
+
+    adapter, calls = setup(tmp_path, remote=True)
+    panel = widget(adapter)
+    panel.resize(420, 620)
+    panel.show()
+    ui = panel.execution
+    try:
+        settings = next(action for action in ui.more_menu.actions() if action.text() == "Assistant settings")
+        settings.trigger()
+        qt.processEvents()
+        navigator = ui.settings_page.findChild(QToolButton, "llm_settings_section_navigation")
+        actions = navigator.menu().actions()
+        assert [action.text() for action in actions] == [
+            "Models and providers", "Privacy and permissions", "Research and documents",
+            "Workflows and sources", "Context and memory", "Conversation and History",
+        ]
+        actions[1].trigger()
+        qt.processEvents()
+        heading = QApplication.focusWidget()
+        assert heading.accessibleName() == "Privacy and permissions"
+        assert ui.settings_scroll.viewport().isAncestorOf(heading)
+        remote_label = ui.settings_form.labelForField(ui.generation_confirmation)
+        assert remote_label.buddy() is ui.generation_confirmation
+        assert ui.settings_form.getWidgetPosition(heading)[0] + 2 == (
+            ui.settings_form.getWidgetPosition(ui.generation_confirmation)[0]
+        )
+        QTest.keyClick(heading, Qt.Key.Key_Tab)
+        assert ui.generation_confirmation.hasFocus()
+        assert ui.generation_confirmation.currentData() == c.RemoteGenerationConfirmation.EACH.value
+        assert ui._generation_consent.status() is None and not calls
+        assert ui.settings_scroll.horizontalScrollBar().maximum() == 0
+
+        actions[2].trigger()
+        ui.research_settings_button.click()
+        research = ui.research_page._settings_dialog
+        assert research.isVisible() and research.windowTitle() == "Research Settings"
+        research.reject()
+        ui.pdf_settings_button.click()
+        pdf = ui.research_page._pdf_settings_dialog
+        assert pdf.isVisible() and pdf.windowTitle() == "Documents and PDF limits"
+        pdf.reject()
+        assert not calls and ui._generation_consent.status() is None
+    finally:
+        panel.close()

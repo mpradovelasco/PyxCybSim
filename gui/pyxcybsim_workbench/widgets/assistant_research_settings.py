@@ -1,11 +1,12 @@
 """Local provider preferences and session permission controls for Assistant Research."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 from core.llm.research_settings import (
     GENERAL_BACKENDS,
     MAX_SEARCH_RESULTS,
     SCHOLARLY_BACKENDS,
-    ResearchSettings,
 )
 from core.llm.state import StateError
 
@@ -148,7 +149,7 @@ def show_research_settings(parent, store, *, permission_summary, revoke, saved):
         if configuration is None:
             return
         try:
-            preferences = ResearchSettings(
+            preferences = replace(configuration[0],
                 general_backend=general.currentData(), scholarly_backend=scholarly.currentData(),
                 searxng_instance=instance.text().strip(), searxng_engine=engine.text().strip(),
                 search_language=language.text().strip(), max_results=results.value(),

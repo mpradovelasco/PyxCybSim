@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 from dataclasses import replace
+from email.message import Message
 from hashlib import sha256
 from pathlib import Path
 from threading import Event
@@ -21,7 +22,7 @@ from test_llm_research import (
 )
 from test_llm_research_adapters import preview, run
 
-from core.llm import research_pdf
+from core.llm import research_documents, research_pdf
 from core.llm.prompts import ContextBudget
 from core.llm.research import (
     Disclosure,
@@ -35,7 +36,10 @@ from core.llm.research import (
 )
 from core.llm.research_documents import PublicDocument, extract_document
 from core.llm.research_europe_pmc import EuropePMC
-from core.llm.research_http import HTTPPayload
+from core.llm.research_http import HTTPPayload, read_response
+from core.llm.research_providers import Mwmbl
+from core.llm.research_request import ResearchRequest, prepare_public_request
+from core.llm.research_settings import PDFLimits
 
 pytestmark = pytest.mark.sandbox
 PDF = "https://docs.example.org/openmodelica/manual.pdf"
@@ -157,6 +161,165 @@ def _write(writer):
     output = io.BytesIO()
     writer.write(output)
     return output.getvalue()
+
+
+def _workbench_pdf(url, fixture, settings):
+    return PublicDocument(url, fixture=fixture, defer_pdf=True, pdf_limits=settings.pdf_limits)
+
+
+def test_workbench_pdf_download_range_and_evidence_are_separate(tmp_path, pypdf):
+    service, model_calls = setup(tmp_path)
+    set_remote(service.state)
+    fixture = FixtureHTTP(HTTPPayload(MANUAL, PDF_MEDIA))
+    session = ResearchSession(service.state, backend_factory=lambda settings, _channel, url:
+        _workbench_pdf(url, fixture, settings))
+    session.enable(True)
+    prepared = session.prepare(ResearchOperation.DOCUMENT, PDF, channel=ResearchChannel.WEB)
+    assert prepared.route.limits_for(prepared.operation, expect_pdf=True).response_bytes == PDFLimits().download_bytes
+    approval = session.authorize(prepared, explicit=True)
+    result = session.execute(prepared, approval, defer_publication=True)
+    source, = result.sources
+    assert source.pdf_page_count == 2 and not source.sections and not source.selectable
+    with pytest.raises(ResearchError, match="research_pdf_source_not_current"):
+        session.pdf_bytes(source)
+    assert session.publish(result) and session.pdf_bytes(source) == MANUAL
+    with pytest.raises(ResearchError, match="research_pdf_source_not_current"):
+        session.pdf_bytes(replace(source, receipt_id="other"))
+
+    extraction = session.extract_pdf_selection(source, 2, 2)
+    assert extraction.complete and not extraction.blank_pages and not extraction.omitted_pages
+    page, = extraction.pages
+    assert page.page_number == 2 and "getVersion()" in page.text and "1e-6" not in page.text
+    assert session.retained_sources == (source,)
+    evidence, = session.stage_pdf_selection(extraction)
+    selected = session.select((evidence,))
+    context = json.loads(evidence.context().text)
+    assert context["pdf_page"] == 2 and context["pdf_selected_range"] == [2, 2]
+    assert context["content_sha256"] == sha256(MANUAL).hexdigest()
+    assert context["retrieval_receipt"] == prepared.preview_id and context["excerpt"] == page.text
+    assert fixture.calls == [PDF] and not model_calls
+    settings = service.state.research_settings()
+    service.state.set_research_settings(replace(settings, max_results=settings.max_results - 1))
+    assert session.has_source(evidence)
+    service.state.set_research_settings(replace(settings, pdf_limits=PDFLimits(max_pages=23)))
+    assert not session.has_source(evidence)
+    with pytest.raises(ResearchError, match="research_select_current_evidence"):
+        session.check_selection(selected, service.state, session.conversation_id)
+    with pytest.raises(ResearchError, match="research_pdf_selection_stale"):
+        session.stage_pdf_selection(extraction)
+    service.state.set_research_settings(settings)
+    assert not session.has_source(evidence)
+
+    session.invalidate_pdf_selection(source)
+    with pytest.raises(ResearchError, match="research_select_current_evidence"):
+        session.check_selection(selected, service.state, session.conversation_id)
+    with pytest.raises(ResearchError, match="research_pdf_selection_stale"):
+        session.stage_pdf_selection(extraction)
+    session.close()
+    with pytest.raises(ResearchError, match="research_pdf_source_not_current"):
+        session.pdf_bytes(source)
+
+
+def test_workbench_pdf_limits_report_omissions_and_block_evidence(tmp_path, pypdf):
+    from pypdf.generic import DecodedStreamObject, NameObject
+
+    writer = pypdf.PdfWriter()
+    original = pypdf.PdfReader(io.BytesIO(MANUAL))
+    writer.add_blank_page(200, 200)
+    for _ in range(4):
+        writer.add_page(original.pages[0])
+    # Put text above the admission limit on a single page without exceeding extraction bounds.
+    page = writer.pages[1]
+    content = DecodedStreamObject()
+    content.set_data(b"BT /F1 10 Tf 20 100 Td (" + b"q" * 1400 + b") Tj ET")
+    page[NameObject("/Contents")] = writer._add_object(content)
+    body = _write(writer)
+    service, _ = setup(tmp_path)
+    set_remote(service.state)
+    settings = service.state.research_settings()
+    service.state.set_research_settings(replace(settings, pdf_limits=PDFLimits(max_pages=3,
+        max_characters=256_000, max_evidence_characters=1000)))
+    fixture = FixtureHTTP(HTTPPayload(body, PDF_MEDIA))
+    session = ResearchSession(service.state, backend_factory=lambda prefs, _channel, url:
+        _workbench_pdf(url, fixture, prefs))
+    session.enable(True)
+    result = send(session, ResearchOperation.DOCUMENT, PDF, channel=ResearchChannel.WEB)
+    source, = result.sources
+    assert source.pdf_page_count == 5
+    extraction = session.extract_pdf_selection(source, 1, 5)
+    assert not extraction.complete
+    assert extraction.blank_pages == (1,) and extraction.omitted_pages == (4, 5)
+    assert "pdf_page_limit_reached" in extraction.omissions
+    assert "pdf_pages_without_text" in extraction.omissions
+    with pytest.raises(ResearchError, match="research_pdf_evidence_over_budget"):
+        session.stage_pdf_selection(extraction)
+    pages = session.stage_pdf_selection(extraction, pages=(3,))
+    assert tuple(page.section for page in pages) == (3,)
+    with pytest.raises(ResearchError, match="research_pdf_range_invalid"):
+        session.extract_pdf_selection(source, 5, 6)
+
+
+def test_indexed_workbench_pdf_retains_bibliographic_origin(tmp_path, pypdf):
+    service, _ = setup(tmp_path)
+    set_remote(service.state)
+    record = dict(TARGET_CORE, fullTextUrlList={"fullTextUrl": [
+        {"availability": "Free", "documentStyle": "pdf", "url": PDF}]})
+    fixture = FixtureHTTP(result_bytes(record))
+    pdf_fixture = FixtureHTTP(HTTPPayload(MANUAL, PDF_MEDIA))
+    session = ResearchSession(service.state, backend_factory=lambda settings, _channel, url:
+        EuropePMC(fixture=fixture) if url is None else _workbench_pdf(url, pdf_fixture, settings))
+    session.enable(True)
+    source, = send(session, ResearchOperation.RETRIEVE, TARGET_ARTICLE).sources
+    request = ResearchRequest(ResearchOperation.DOCUMENT, PDF, channel=ResearchChannel.WEB, expect_pdf=True)
+    prepared = prepare_public_request(session, request, source=source)
+    assert prepared.target.source_revision == source.identity and prepared.discovery_grant_id is None
+    result = session.execute(prepared, session.authorize(prepared, explicit=True))
+    document, = result.sources
+    assert document.canonical_url == document.final_url == PDF
+    assert document.pmid == source.pmid and document.doi == source.doi
+    assert document.title == source.title and document.publication == source.publication
+    evidence, = session.stage_pdf_selection(session.extract_pdf_selection(document, 2, 2))
+    assert evidence.handle.endswith("-S2") and "PMID" not in evidence.handle
+
+
+def test_search_result_license_is_not_inherited_by_downloaded_pdf(tmp_path, pypdf):
+    service, _ = setup(tmp_path)
+    set_remote(service.state)
+    search = FixtureHTTP(json.dumps({"query": "OpenModelica", "number_of_results": 1,
+        "results": [{"url": PDF, "title": "Manual", "content": "Discovery metadata"}]}).encode())
+    pdf_fixture = FixtureHTTP(HTTPPayload(MANUAL, PDF_MEDIA))
+    session = ResearchSession(service.state, backend_factory=lambda settings, _channel, url:
+        Mwmbl(fixture=search) if url is None else _workbench_pdf(url, pdf_fixture, settings))
+    session.enable(True)
+    discovered, = send(session, ResearchOperation.SEARCH, "OpenModelica", channel=ResearchChannel.WEB).sources
+    assert discovered.license_url is not None
+    document, = send(session, ResearchOperation.DOCUMENT, discovered, channel=ResearchChannel.WEB).sources
+    assert document.title == discovered.title and document.license_url is None
+    evidence, = session.stage_pdf_selection(session.extract_pdf_selection(document, 2, 2))
+    assert json.loads(evidence.context().text)["license"] is None
+
+
+def test_unexpected_pdf_mime_refused_before_body_read(monkeypatch):
+    class Response:
+        status = 200
+        headers = Message()
+
+        def read1(self, _amount):
+            pytest.fail("unexpected PDF body must not be read")
+
+    response = Response()
+    response.headers["Content-Type"] = PDF_MEDIA
+    response.headers["Content-Length"] = "100000"
+
+    def exchange(_host, _request, limits, *, accepted, rejected, unsupported_media, **_callbacks):
+        return read_response(response, limits.response_bytes, None, accepted, rejected, unsupported_media)
+
+    monkeypatch.setattr(research_documents, "exchange", exchange)
+    url = "https://docs.example.org/download"
+    backend = PublicDocument(url, defer_pdf=True, pdf_limits=PDFLimits(download_bytes=64 * 1024))
+    prepared = preview(backend, ResearchOperation.DOCUMENT, url)
+    with pytest.raises(ResearchError, match="research_pdf_explicit_download_required"):
+        run(backend, prepared)
 
 
 def test_pdf_embedded_unicode_map_in_fresh_worker(pypdf):

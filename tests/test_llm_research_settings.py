@@ -8,12 +8,13 @@ from core.llm import contracts as c
 from core.llm.research import (
     ResearchChannel,
     ResearchError,
+    ResearchOperation,
     ResearchSession,
     ResearchStatus,
     configured_backend,
 )
 from core.llm.research_request import interpret_research, prepare_public_request
-from core.llm.research_settings import ResearchSettings, ResearchSettingsError
+from core.llm.research_settings import PDFLimits, ResearchSettings, ResearchSettingsError
 from core.llm.state import HISTORY_SCHEMA, StateError, StateLocations, StateStore
 
 pytestmark = pytest.mark.sandbox
@@ -70,6 +71,28 @@ def test_public_web_provider_persists_without_enabling_research(store, provider,
     assert route.backend_id == provider and route.limits.results == 5
     assert route.destination == destination
     assert configured_backend(reopened.research_settings(), ResearchChannel.SCHOLARLY).route.backend_id == "europe-pmc"
+
+
+def test_user_pdf_limits_persist_and_legacy_documents_keep_legacy_bounds(store):
+    original = store.research_configuration()
+    assert original[0].pdf_limits == PDFLimits()
+    limits = PDFLimits(download_bytes=4 * 1024 * 1024, max_pages=55, max_characters=90_000,
+                       extraction_seconds=7, max_evidence_characters=8_000)
+    updated = replace(original[0], pdf_limits=limits)
+    assert store.set_research_settings(updated, expected=original)
+    reopened = StateStore(store.locations)
+    assert reopened.research_configuration() == (updated, 1)
+    assert reopened.pdf_configuration() == (limits, 1)
+    route = configured_backend(updated, ResearchChannel.WEB, "https://example.org/paper.pdf", defer_pdf=True).route
+    assert route.limits_for(ResearchOperation.DOCUMENT, expect_pdf=True).response_bytes == limits.download_bytes
+    assert route.limits_for(ResearchOperation.DOCUMENT).response_bytes == 512 * 1024
+    legacy = configured_backend(updated, ResearchChannel.WEB, "https://example.org/paper.pdf").route
+    assert legacy.limits_for(ResearchOperation.DOCUMENT, expect_pdf=True).response_bytes == 512 * 1024
+    with pytest.raises(ResearchSettingsError, match="invalid_pdf_download_bytes"):
+        PDFLimits(download_bytes=8 * 1024 * 1024 + 1)
+    assert reopened.set_research_settings(original[0], expected=(updated, 1))
+    assert reopened.research_configuration() == (original[0], 2)
+    assert reopened.pdf_configuration() == (original[0].pdf_limits, 2)
 
 
 def test_named_marginalia_preview_and_grant_are_stale_after_route_change(store):

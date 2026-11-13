@@ -73,6 +73,7 @@ _MESSAGES = {
     "research_choose_one_document": "Choose one public result or provide its exact HTTPS URL.",
     "research_pdf_mime_mismatch": "The response’s media type and PDF signature disagree. The source was not read.",
     "research_pdf_expected": "The selected link returned a different media type. No PDF text was extracted.",
+    "research_pdf_explicit_download_required": "This link serves a PDF. Use “Read PDF at” with the exact URL to apply the PDF limits.",
     "research_document_access_restricted": "The site refused public retrieval. The original link is still available.",
     "research_pdf_signature_invalid": "The response did not contain a valid PDF header. The source was not read.",
     "research_pdf_malformed": "The PDF was downloaded but is incomplete or malformed. The source was not read.",
@@ -82,6 +83,13 @@ _MESSAGES = {
     "research_pdf_resource_limit": "PDF text extraction stopped at its resource limit.",
     "research_pdf_timeout": "PDF text extraction timed out.",
     "research_pdf_parser_failed": "The PDF was downloaded but text extraction failed. The source link is still available.",
+    "research_pdf_viewer_unavailable": "The PDF viewer is unavailable. Install the optional pdf-viewer extra.",
+    "research_pdf_viewer_failed": "This page could not be displayed. You can still extract readable text.",
+    "research_pdf_viewer_busy": "The viewer is still finishing a page. Choose a page again in a moment.",
+    "research_pdf_range_invalid": "Choose an inclusive page range within the physical document.",
+    "research_pdf_selection_stale": "This PDF selection changed. Extract the current interval again.",
+    "research_pdf_source_not_current": "This download expired. Download the PDF again to inspect it.",
+    "research_pdf_evidence_over_budget": "The selected text exceeds the PDF evidence limit. Uncheck pages or review the PDF and context limits.",
     "research_searxng_configuration_required": "Set the SearXNG instance and one engine in Research settings.",
     "research_searxng_json_unavailable": "The configured SearXNG instance did not provide usable search JSON.",
     "research_searxng_engine_mismatch": "The instance reported a different engine. The results were discarded.",
@@ -108,6 +116,10 @@ def pdf_link(source):
 
 def is_pdf(source):
     return source is not None and source.content_type == "application/pdf"
+
+
+def is_downloaded_pdf(source):
+    return is_pdf(source) and getattr(source, "pdf_page_count", None) is not None and source.section is None
 
 
 def research_requests_left(remaining):
@@ -200,6 +212,7 @@ def create_research_page(assistant):
             self._last_answer_provider = ""
             self._busy = False
             self._permission_scope = None
+            self._pdf_dialog = self._pdf_settings_dialog = None
             body = QWidget()
             self.setWidget(body)
             layout = QVBoxLayout(body)
@@ -289,6 +302,9 @@ def create_research_page(assistant):
             self.open_source = self.button(records, 1, 0, "Open source…", self.open_record)
             self.publisher = self.button(records, 1, 1, "Open DOI / publisher…", lambda: self.open_publisher(self._displayed))
             self.publisher_pdf = self.button(records, 2, 0, "Read publisher PDF", lambda: self.read_pdf_link(self._displayed))
+            self.pdf_viewer = self.button(records, 2, 1, "Open downloaded PDF",
+                                          lambda: self.open_downloaded_pdf(self._displayed))
+            self.pdf_library = self.button(records, 3, 0, "Downloaded PDFs…", self.choose_downloaded_pdf)
             self.open_source.setToolTip("Open the displayed source in your default browser. "
                                         "The browser makes its own request using its settings.")
             self.evidence_label = self.label(layout, "Retrieved evidence · check abstracts, sections or page excerpts")
@@ -401,6 +417,9 @@ def create_research_page(assistant):
             self.chat_open = self.button(choices, 1, 1, "Open source…", lambda: self.open_source_record(self._chat_source))
             self.chat_publisher = self.button(choices, 1, 1, "Publisher…", lambda: self.open_publisher(self._chat_source))
             self.chat_pdf = self.button(choices, 2, 0, "Read publisher PDF", lambda: self.read_pdf_link(self._chat_source))
+            self.chat_pdf_viewer = self.button(choices, 1, 0, "Open downloaded PDF",
+                                               lambda: self.open_downloaded_pdf(self._chat_source))
+            self.chat_pdf_library = self.button(choices, 3, 0, "Downloaded PDFs…", self.choose_downloaded_pdf)
             selection = QHBoxLayout()
             layout.addLayout(selection)
             selection.addStretch()
@@ -458,6 +477,8 @@ def create_research_page(assistant):
             self._pending_public = None
 
         def reset(self):
+            if self._pdf_dialog is not None:
+                self._pdf_dialog.reject()
             if self._session is not None:
                 self._session.close()
             self._session = self._scope = self._preview = self._displayed = None
@@ -547,6 +568,19 @@ def create_research_page(assistant):
         def clear_settings_dialog(self):
             self._settings_dialog = None
 
+        def open_pdf_settings(self):
+            from .assistant_pdf_settings import show_pdf_settings
+
+            if self._pdf_settings_dialog is not None and self._pdf_settings_dialog.isVisible():
+                self._pdf_settings_dialog.raise_()
+                return
+            self._pdf_settings_dialog = show_pdf_settings(
+                self, assistant.backend().service.state, saved=self.settings_changed)
+            self._pdf_settings_dialog.finished.connect(self.clear_pdf_settings_dialog)
+
+        def clear_pdf_settings_dialog(self, _result):
+            self._pdf_settings_dialog = None
+
         def settings_changed(self):
             self.revoke_scope(message="Research settings saved. Review any pending request again.")
             assistant.invalidate()
@@ -573,7 +607,87 @@ def create_research_page(assistant):
             url = pdf_link(source)
             if url is not None:
                 self.start_public(_PublicAction(ResearchRequest(ResearchOperation.DOCUMENT, url,
-                                                               channel=ResearchChannel.WEB, expect_pdf=True)))
+                                                               channel=ResearchChannel.WEB, expect_pdf=True), source))
+
+        def open_downloaded_pdf(self, source):
+            if not is_downloaded_pdf(source) or not assistant.local_action_allowed():
+                return
+            if self._pdf_dialog is not None and self._pdf_dialog.isVisible():
+                self._pdf_dialog.raise_()
+                return
+            from .assistant_pdf_viewer import open_pdf_viewer
+
+            session = self.session()
+            try:
+                session.pdf_bytes(source)
+            except ResearchError as exc:
+                self.status.setText(research_message(exc.code))
+                self.refresh()
+                return
+            self._pdf_dialog = open_pdf_viewer(
+                self, session, source,
+                invalidate=lambda: self.invalidate_pdf_range(session, source),
+                add_to_question=lambda pages: self.add_pdf_pages(session, pages),
+                message=research_message)
+            self._pdf_dialog.finished.connect(self.clear_pdf_dialog)
+
+        def downloaded_pdfs(self):
+            if self._session is None:
+                return ()
+            return tuple(source for source in self._session.retained_sources if is_downloaded_pdf(source))
+
+        def choose_downloaded_pdf(self):
+            from PySide6.QtWidgets import QInputDialog
+
+            downloads = self.downloaded_pdfs()
+            if not downloads or not assistant.local_action_allowed():
+                return
+            if len(downloads) == 1:
+                self.open_downloaded_pdf(downloads[0])
+                return
+            labels = tuple(f"{index}. {source.title} · {source.pdf_page_count} pages"
+                           for index, source in enumerate(downloads, 1))
+            chosen, accepted = QInputDialog.getItem(self, "Downloaded PDFs", "Open a retained document",
+                                                    labels, 0, False)
+            if accepted:
+                self.open_downloaded_pdf(downloads[labels.index(chosen)])
+
+        def clear_pdf_dialog(self, _result):
+            self._pdf_dialog = None
+
+        def invalidate_pdf_range(self, session, source):
+            if session is not self._session:
+                raise ResearchError("research_pdf_selection_stale")
+            session.invalidate_pdf_selection(source)
+            with QSignalBlocker(self.abstracts):
+                for index in reversed(range(self.abstracts.count())):
+                    item = self.abstracts.item(index)
+                    if item.data(key).document_revision == source.identity:
+                        self.abstracts.takeItem(index)
+            self._selected = self.checked_sources()
+            assistant.invalidate()
+            self.refresh()
+
+        def add_pdf_pages(self, session, pages):
+            if session is not self._session or not assistant.local_action_allowed():
+                raise ResearchError("research_pdf_selection_stale")
+            if assistant.intent.currentData() != c.Intent.QUESTION or assistant.rag.isChecked():
+                raise ResearchError("research_excerpts_require_question_without_rag")
+            chosen = (*self._selected, *(page for page in pages if page not in self._selected))
+            session.select(chosen, budget=self.context_budget())
+            with QSignalBlocker(self.abstracts):
+                for page in pages:
+                    for index in range(self.abstracts.count()):
+                        item = self.abstracts.item(index)
+                        if item.data(key) == page:
+                            break
+                    else:
+                        self.add_source(self.abstracts, page, selectable=True)
+                        item = self.abstracts.item(self.abstracts.count() - 1)
+                    item.setCheckState(checked)
+            self._selected = self.checked_sources()
+            assistant.invalidate()
+            self.answer_selected()
 
         def prepare(self, operation, value, *, channel=ResearchChannel.SCHOLARLY):
             disclosure = Disclosure(self.disclosure.currentData())
@@ -772,6 +886,8 @@ def create_research_page(assistant):
                         self.add_source(self.abstracts, source, selectable=True)
                         self.abstracts.setCurrentRow(self.abstracts.count() - 1)
                         self.status.setText("Abstract retrieved.")
+                    elif is_downloaded_pdf(source):
+                        self.status.setText("PDF downloaded. Open it to inspect pages and choose what to extract.")
                     elif is_pdf(source):
                         for number in range(1, len(source.sections) + 1):
                             self.add_source(self.abstracts, source.section_capture(number), selectable=True)
@@ -887,7 +1003,10 @@ def create_research_page(assistant):
                 detail += f"\n{label} {source.license_url}"
                 if source.status is SourceStatus.FULL_TEXT:
                     detail += "\nBounded body prose. Figures, tables, formulas, supplements and references are omitted."
-            if is_pdf(source) and source.section is None:
+            if is_downloaded_pdf(source):
+                detail += f"\nPDF downloaded · {source.pdf_page_count} physical pages."
+                detail += "\nOpen the PDF to inspect its pages and extract a selection."
+            elif is_pdf(source) and source.section is None:
                 detail += (f"\nPDF downloaded. Text extracted from {len(source.sections)} pages."
                            if source.sections else "\nPDF downloaded. No readable text was extracted.")
                 detail += "\nOnly selected page excerpts can be used in an answer."
@@ -1036,6 +1155,8 @@ def create_research_page(assistant):
             retained = {source.identity for source in self._session.retained_sources}
 
             def current(source):
+                if getattr(source, "pdf_selected_range", None) is not None:
+                    return self._session.has_source(source)
                 return (source.document_revision or source.identity) in retained
 
             for widget in (self.results, self.abstracts):
@@ -1221,7 +1342,7 @@ def create_research_page(assistant):
             source = self._displayed
             has_record = source is not None and source.pmid is not None
             self.retrieve.setText("Get abstract" if has_record else
-                                  "Read public PDF" if pdf_link(source) else "Read public page")
+                                  "Download public PDF" if pdf_link(source) else "Read public page")
             self.retrieve.setAccessibleName(self.retrieve.text())
             self.retrieve.setVisible(source is not None and (source.status is SourceStatus.DISCOVERED
                                      or (has_record and source.status is SourceStatus.MISSING)))
@@ -1234,6 +1355,11 @@ def create_research_page(assistant):
             self.publisher.setVisible(bool(self._displayed and self._displayed.publisher_url))
             self.publisher_pdf.setVisible(bool(has_record and pdf_link(source)))
             self.publisher_pdf.setEnabled(not self._busy)
+            self.publisher_pdf.setText("Download publisher PDF")
+            self.pdf_viewer.setVisible(is_downloaded_pdf(source))
+            self.pdf_viewer.setEnabled(not self._busy)
+            self.pdf_library.setVisible(bool(self.downloaded_pdfs()))
+            self.pdf_library.setEnabled(not self._busy)
             self.excerpt.setVisible(self._displayed is not None)
             self.evidence_label.setVisible(bool(self.abstracts.count()))
             self.abstracts.setVisible(bool(self.abstracts.count()))
@@ -1278,7 +1404,9 @@ def create_research_page(assistant):
         def refresh_conversation(self, grant):
             expanded = self.chat_view_sources.isChecked()
             source = self._chat_source
-            has_sources = source is not None or self.chat_records.count() > 1
+            downloads = self.downloaded_pdfs()
+            has_downloads = bool(downloads)
+            has_sources = source is not None or self.chat_records.count() > 1 or has_downloads
             self.chat_view_sources.setVisible(has_sources)
             self.chat_view_sources.setText("Hide sources" if expanded else "View sources")
             self.chat_view_sources.setAccessibleName(self.chat_view_sources.text())
@@ -1298,10 +1426,12 @@ def create_research_page(assistant):
                 provider = self._last_answer_provider
                 count = self._last_answer_source_count
                 state = f"{count} source{'s' if count != 1 else ''} used"
-            elif has_sources:
+            elif source is not None or self.chat_records.count() > 1:
                 first = source if source is not None else self.chat_records.itemData(1)
                 provider = self.capture_provider((first,))
-                if is_pdf(source):
+                if is_downloaded_pdf(source):
+                    state = f"PDF downloaded · {source.pdf_page_count} pages"
+                elif is_pdf(source):
                     state = "PDF text ready" if source.sections else "PDF downloaded · no readable text"
                 elif source is not None and source.status is not SourceStatus.DISCOVERED:
                     state = {
@@ -1312,6 +1442,9 @@ def create_research_page(assistant):
                 else:
                     count = max(1, self.chat_records.count() - 1)
                     state = f"{count} result{'s' if count != 1 else ''}"
+            elif has_downloads:
+                provider = "Public document"
+                state = f"{len(downloads)} downloaded PDF{'s' if len(downloads) != 1 else ''}"
             else:
                 state = "Research active" if grant is not None else "Research off"
             remaining = (research_requests_left(grant.remaining) if grant is not None else
@@ -1337,7 +1470,8 @@ def create_research_page(assistant):
             if awaiting:
                 operation = self._pending_public.request.operation
                 if operation is ResearchOperation.DOCUMENT:
-                    self.chat_grant.setText("Allow and read this page")
+                    self.chat_grant.setText("Allow and download PDF" if self._preview.expect_pdf else
+                                            "Allow and read this page")
                     self.chat_grant.setToolTip("Allow one request for this exact URL.")
                 else:
                     verb = "search" if operation is ResearchOperation.SEARCH else "retrieve"
@@ -1370,7 +1504,7 @@ def create_research_page(assistant):
             availability = self.full_text_message(source)
             self.chat_availability.setText(availability)
             self.chat_availability.setVisible(expanded and bool(availability))
-            self.chat_abstract.setText(("Read public PDF" if pdf_link(source) else "Read public page")
+            self.chat_abstract.setText(("Download public PDF" if pdf_link(source) else "Read public page")
                                        if source is not None and source.pmid is None else "Get abstract")
             self.chat_abstract.setAccessibleName(self.chat_abstract.text())
             self.chat_abstract.setVisible(bool(expanded and source and source.status in
@@ -1384,6 +1518,11 @@ def create_research_page(assistant):
             self.chat_publisher.setVisible(expanded and publisher)
             self.chat_pdf.setVisible(bool(expanded and source and source.pmid and pdf_link(source)))
             self.chat_pdf.setEnabled(not self._busy)
+            self.chat_pdf.setText("Download publisher PDF")
+            self.chat_pdf_viewer.setVisible(expanded and is_downloaded_pdf(source))
+            self.chat_pdf_viewer.setEnabled(not self._busy)
+            self.chat_pdf_library.setVisible(expanded and has_downloads and not is_downloaded_pdf(source))
+            self.chat_pdf_library.setEnabled(not self._busy)
             self.resize_chat_reader()
 
         @staticmethod

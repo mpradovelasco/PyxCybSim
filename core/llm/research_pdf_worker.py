@@ -8,11 +8,19 @@ import sys
 from io import BytesIO
 from unicodedata import category
 
+from .research_settings import PDF_LIMIT_BOUNDS
+
 PARSER_VERSION = "6.21.4"
 PDF_BYTES = 512 * 1024
 PAGE_LIMIT = 12
 PAGE_CHARACTERS = 4_000
 REPLY_BYTES = PAGE_LIMIT * (PAGE_CHARACTERS * 4 + 64) + 256
+PDF_MAX_BYTES = PDF_LIMIT_BOUNDS["download_bytes"][1]
+PDF_MAX_PAGES = 256
+PDF_MAX_EXTRACTION_PAGES = PDF_LIMIT_BOUNDS["max_pages"][1]
+PDF_MAX_CHARACTERS = PDF_LIMIT_BOUNDS["max_characters"][1]
+# JSON also escapes quotes, backslashes and control characters.
+PDF_MAX_REPLY_BYTES = PDF_MAX_CHARACTERS * 6 + PDF_MAX_PAGES * 64 + 256
 PROCESS_BYTES = 128 * 1024 * 1024
 CPU_SECONDS = 3
 
@@ -92,7 +100,7 @@ def _page_text(text):
     return "\n".join(line for raw in safe.splitlines() if (line := " ".join(raw.split())))
 
 
-def _extract(body):
+def _extract(body, *, selection=None, inspect_only=False):
     try:
         from pypdf import Configuration, PdfReader, __version__, apply_configuration
         from pypdf.errors import LimitReachedError, PyPdfError
@@ -108,7 +116,7 @@ def _extract(body):
             raise _ProtectedPDF
 
     limits = Configuration(
-        maximum_declared_stream_length=PDF_BYTES,
+        maximum_declared_stream_length=PDF_BYTES if selection is None and not inspect_only else PDF_MAX_BYTES,
         array_based_stream_maximum_output_length=2 * 1024 * 1024,
         array_maximum_element_count=10_000,
         dictionary_maximum_element_count=10_000,
@@ -135,6 +143,15 @@ def _extract(body):
         with apply_configuration(limits):
             reader = UnencryptedReader(BytesIO(body), strict=True, xref_stream_maximum_entries=20_000)
             total = len(reader.pages)
+            if not 1 <= total <= PDF_MAX_PAGES:
+                return {"error": "research_pdf_resource_limit"}
+            if inspect_only:
+                return {"total": total}
+            if selection is not None:
+                first, last, max_pages, max_characters = selection
+                if not 1 <= first <= last <= total:
+                    return {"error": "research_pdf_range_invalid"}
+                return _extract_range(reader, total, first, last, max_pages, max_characters)
             pages = []
             for index in range(min(total, PAGE_LIMIT)):
                 text = _page_text(reader.pages[index].extract_text())
@@ -151,14 +168,46 @@ def _extract(body):
     return {"total": total, "pages": pages}
 
 
+def _extract_range(reader, total, first, last, max_pages, max_characters):
+    pages = []
+    remaining = max_characters
+    for page in range(first, min(last + 1, first + max_pages)):
+        if not remaining:
+            break
+        text = _page_text(reader.pages[page - 1].extract_text())
+        count = min(len(text), PAGE_CHARACTERS, remaining)
+        pages.append((page, text[:count], count < len(text)))
+        remaining -= count
+    return {"total": total, "pages": pages}
+
+
+def _request(args):
+    if not args:
+        return PDF_BYTES, None, False
+    if args == ["inspect"]:
+        return PDF_MAX_BYTES, None, True
+    if len(args) == 5 and args[0] == "extract":
+        first, last, max_pages, max_characters = map(int, args[1:])
+        if (1 <= first <= last <= PDF_MAX_PAGES and 1 <= max_pages <= PDF_MAX_EXTRACTION_PAGES
+                and 1 <= max_characters <= PDF_MAX_CHARACTERS):
+            return PDF_MAX_BYTES, (first, last, max_pages, max_characters), False
+    raise ValueError("Invalid private PDF worker request")
+
+
 def main():
     try:
         _limit_process()
     except (ImportError, OSError, ValueError):
         result = {"error": "research_pdf_resource_limit"}
     else:
-        body = sys.stdin.buffer.read(PDF_BYTES + 1)
-        result = ({"error": "research_response_too_large"} if len(body) > PDF_BYTES else _extract(body))
+        try:
+            limit, selection, inspect_only = _request(sys.argv[1:])
+        except ValueError:
+            result = {"error": "research_pdf_range_invalid"}
+        else:
+            body = sys.stdin.buffer.read(limit + 1)
+            result = ({"error": "research_response_too_large"} if len(body) > limit else
+                      _extract(body, selection=selection, inspect_only=inspect_only))
     sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))
 
 

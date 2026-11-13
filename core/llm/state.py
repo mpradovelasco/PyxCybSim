@@ -536,7 +536,13 @@ class StateStore:
         if owner is c.StateOwner.USER:
             stored, research_revision = ResearchSettings.from_settings(current)
             if research_settings is not None and research_settings != stored:
-                data["research"] = {"revision": research_revision + 1, "preferences": asdict(research_settings)}
+                research = {"revision": research_revision + 1, "preferences": research_settings.preferences()}
+                pdf_revision = current.get("research", {}).get("pdf_revision", 0)
+                if research_settings.pdf_limits != stored.pdf_limits:
+                    pdf_revision += 1
+                if pdf_revision:
+                    research["pdf_revision"] = pdf_revision
+                data["research"] = research
             elif research_revision:
                 data["research"] = current["research"]
             else:
@@ -564,6 +570,12 @@ class StateStore:
 
     def research_settings(self) -> ResearchSettings:
         return self.research_configuration()[0]
+
+    def pdf_configuration(self):
+        """Read PDF preferences and the revision of PDF-specific changes."""
+        data = self.read(c.StateOwner.USER)
+        settings, _ = ResearchSettings.from_settings(data)
+        return settings.pdf_limits, data.get("research", {}).get("pdf_revision", 0)
 
     def set_research_settings(self, value: ResearchSettings, *, expected=None) -> bool:
         """Save preferences under the existing USER lock, without creating a grant."""

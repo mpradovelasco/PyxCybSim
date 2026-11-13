@@ -429,7 +429,18 @@ def create_transcript(parent=None):
                 self._scroll_edge = 0
                 self._measurement = None
                 self.role.setText("You" if turn.role == "user" else "Assistant")
-                self.role.setStyleSheet(f"font-weight: 600; color: {key[2][0]};")
+                foreground, background = key[2][:2]
+                self.role.setStyleSheet(f"font-weight: 600; color: {foreground};")
+                colors = foreground, background
+                if getattr(self, "_scroll_colors", None) != colors:
+                    horizontal.setStyleSheet(
+                        f"QScrollBar:horizontal {{ background: {background}; }}"
+                        f"QScrollBar::handle:horizontal {{ background: {foreground}; min-width: 24px; }}"
+                        "QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed "
+                        "{ background: palette(highlight); }"
+                        "QScrollBar:horizontal:focus { border: 1px solid palette(highlight); }"
+                    )
+                    self._scroll_colors = colors
                 self.browser.setAccessibleName(f"{self.role.text()} message {index + 1}")
                 self.show_research_attribution(turn.research_attribution)
                 self._reading_range = start, end
@@ -463,6 +474,7 @@ def create_transcript(parent=None):
             self.position.setVisible(expanded)
             self.position.setText(f"Characters {shown_start + 1:,}–{shown_end:,} of {len(turn.markdown):,} · original available in Copy")
             fallback = bool(self._details[0])
+            literal_math = self._details[1] is not None or "math_image_decode_failed" in self._details[0]
             self.resume.setVisible(paused or fallback)
             self.resume.setText("Resume display" if paused else "Display details…")
             self.more.setText("Show less" if expanded else "Show more")
@@ -502,11 +514,17 @@ def create_transcript(parent=None):
                     local.setValue(round(ratio * local.maximum()))
                     self.browser.horizontalScrollBar().setValue(left)
                     del self._restore_scroll
-                self.render_notice.setText("Display paused. Original text and Copy remain available." if paused
-                    else "Scroll horizontally to read the full message.")
-                self.render_notice.setVisible(paused or wide)
+                notices = []
+                if paused:
+                    notices.append("Display paused. Original text and Copy remain available.")
+                elif literal_math:
+                    notices.append("Some formulas are shown in their original notation. See Display details for the reason.")
+                if wide:
+                    notices.append("Scroll horizontally to read the full message.")
+                self.render_notice.setText("\n".join(notices))
+                self.render_notice.setVisible(bool(notices))
                 self._content_height = height + 64 + (32 if not self.more.isHidden() else 0) + (
-                    self.render_notice.heightForWidth(max(1, available)) + 8 if paused or wide else 0) + (
+                    self.render_notice.heightForWidth(max(1, available)) + 8 if notices else 0) + (
                     self.position.sizeHint().height() if expanded else 0)
                 if turn.research_attribution:
                     self._content_height += self.research_attribution.height() + self.layout().spacing()

@@ -1162,9 +1162,24 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.scroll_timer = QTimer(self)
             self.scroll_timer.setSingleShot(True)
             self.scroll_timer.timeout.connect(self.scroll_to_latest)
+            from .assistant_settings import settings_page, settings_section
+
             form_widget = QWidget()
             form = QFormLayout(form_widget)
             form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+
+            sections = []
+
+            def section(title, summary):
+                sections.append(settings_section(form, title, summary))
+
+            def settings_action(label, action, tip):
+                button = QPushButton(label)
+                button.setAutoDefault(False)
+                button.setToolTip(tip)
+                button.clicked.connect(action)
+                form.addRow(button)
+                return button
 
             def line(name, value=""):
                 control = QLineEdit(value)
@@ -1231,6 +1246,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.effort = combo("reasoning_effort", ["Default"])
             self.effort_reason = QLabel("Capability evidence unavailable")
             self.effort_reason.setWordWrap(True)
+            self.effort_reason.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             self.effort_reason.setTextFormat(Qt.TextFormat.PlainText)
             self.output_preset = combo("output_preset", ["Brief · 800", "Balanced · 2,048", "Detailed · 4,096", "Extended · 8,192", "Custom maximum…"])
             self.output_preset.addItem("Profile default · 800")
@@ -1247,13 +1263,37 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.capacity_status = QLabel("Model window unverified; fit is not established.")
             self.capacity_status.setWordWrap(True)
             self.capacity_status.setTextFormat(Qt.TextFormat.PlainText)
-            for label, control in (("Project association (absolute path; blank = no project)", project_box),
-                ("Scientific source mode", self.mode), ("Persona", self.persona),
-                ("Advanced source ownership", self.user_owned),
-                ("Additional request text", self.context),
-                ("Capability details", self.effort_reason)):
-                form.addRow(label, control)
-            self.workflow_row = form.rowCount()
+            section("Models and providers",
+                "Choose the profile, model and reasoning for your next request in the controls above.")
+            form.addRow("Persona", self.persona)
+            form.addRow("Reasoning capability", self.effort_reason)
+            self.manage_profiles_button = settings_action("Manage LLM profiles…", self.manage_profiles,
+                "Manage provider routes, profile defaults and model preferences.")
+            self.profile_summary = QLabel()
+            self.profile_summary.setWordWrap(True)
+            self.profile_summary.setTextFormat(Qt.TextFormat.PlainText)
+            self.profile_summary.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            self.profile_summary.setAccessibleName("Active profile, generation and embedding status")
+            form.addRow(self.profile_summary)
+            self._local_buttons.append(self.manage_profiles_button)
+
+            section("Privacy and permissions",
+                "Choose how to confirm remote model requests. Changing this preference grants no permission.")
+            self.create_generation_preference(form)
+            section("Research and documents",
+                "Choose public research providers or review how the Assistant handles PDF documents.")
+            self.research_settings_button = settings_action("Research settings…",
+                lambda: self.research_page.open_settings(),
+                "Choose literature and Web providers and review research permission.")
+            self.pdf_settings_button = settings_action("PDF processing limits…",
+                lambda: self.research_page.open_pdf_settings(),
+                "Set local PDF processing and evidence limits. Opening settings does not download a document.")
+
+            section("Workflows and sources",
+                "Select the source or destination and response format for this request.")
+            form.addRow("Project association (absolute path; blank = no project)", project_box)
+            form.addRow("Scientific source mode", self.mode)
+            form.addRow("Advanced source ownership", self.user_owned)
             self.settings_workflow_picker = QPushButton()
             self.persona.setToolTip("Choose the assistance persona for the next request. Its instructions affect the prepared prompt; changing it invalidates the previous Preview and grants no permissions.")
             self.effort_reason.setToolTip("Inspect capability evidence and restrictions for the current model, adapter and routes. Unknown support is not verified support; inspection sends nothing.")
@@ -1282,6 +1322,17 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.workflow_format_details.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             form.addRow(self.workflow_format_details)
             self.workflow_format.currentIndexChanged.connect(self.refresh_workflow_format)
+            self.ownership_requirement = QLabel("Advanced Create/Refine needs a concrete Python/notebook target before ownership can be confirmed.")
+            self.ownership_requirement.setWordWrap(True)
+            self.ownership_requirement.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            form.addRow(self.ownership_requirement)
+
+            section("Context and memory", "Choose additional context and how older messages are summarized.")
+            form.addRow("Additional request text", self.context)
+            settings_action("Scientific working memory…", self.show_memory,
+                "Inspect and select reviewed scientific memory for this conversation.")
+            settings_action("Budget and model details…", self.show_request_details,
+                "Inspect context usage, model capacity and the response ceiling for this request.")
             self.rag = QCheckBox("Use only the explicitly selected evidence below")
             self.rag.setObjectName("llm_rag")
             self.rag.toggled.connect(self.invalidate)
@@ -1324,9 +1375,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.context.setToolTip("Additional text incorporated into this request. Inspect it in Exact Preview; "
                 "sending requires the corresponding authorization. Pasting text grants no consent.")
             self.context.setAccessibleName("Additional request text")
-            self.ownership_requirement = QLabel("Advanced Create/Refine needs a concrete Python/notebook target before ownership can be confirmed.")
-            self.ownership_requirement.setWordWrap(True)
-            form.addRow(self.ownership_requirement)
             self._ownership_target = None
             for signal in (self.target.textChanged, self.mode.currentTextChanged, self.intent.currentTextChanged):
                 signal.connect(self.refresh_ownership_control)
@@ -1336,7 +1384,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.settings_scroll = QScrollArea()
             self.settings_scroll.setWidgetResizable(True)
             self.settings_scroll.setWidget(form_widget)
-            self.tabs.addTab(self.settings_scroll, "Settings")
+            self.settings_page, add_section = settings_page(self.settings_scroll)
+            self.tabs.addTab(self.settings_page, "Settings")
             self.preview = ExactPreview()
             self.preview.setObjectName("llm_execution_preview")
             self.preview.setReadOnly(True)
@@ -1419,7 +1468,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.more_button.setText("Details / settings")
             self.more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             self.more_menu = QMenu(self.more_button)
-            for index, title in ((4, "History"), (1, "Settings / workflows"), (5, "Context"), (2, "Review / Audit")):
+            for index, title in ((4, "History"), (1, "Assistant settings"), (5, "Context"), (2, "Review / Audit")):
                 self.more_menu.addAction(title, lambda checked=False, index=index: self.navigate(index))
             self.diagnostics_menu = self.more_menu.addMenu("Diagnostic tools")
             self.diagnostics_menu.addAction("State management", lambda: self.navigate(3))
@@ -1569,6 +1618,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             # Legacy advice/dialogs remain under Advanced History only.
             self.compaction_notice.hide()
             self.create_continuity_controls(chat_layout, form)
+            section("Conversation and History",
+                "Review local saving and retention. Saving a conversation does not select it as request context.")
+            for heading in sections:
+                add_section(heading)
             form.addRow(self.history_storage_toggle)
             form.addRow(self.history_storage_settings)
             self.profile.currentTextChanged.connect(self.continuity_route_changed)
@@ -1879,7 +1932,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.status.setTextFormat(Qt.TextFormat.PlainText)
             self.status.setObjectName("llm_status")
             self.status.setWordWrap(True)
-            self.create_generation_controls(form, layout, consent_layout)
+            self.create_generation_controls(layout, consent_layout)
             self.profile.currentTextChanged.connect(self.generation_route_changed)
             self.model.currentTextChanged.connect(self.generation_route_changed)
             layout.addWidget(self.status)
@@ -1961,7 +2014,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 (self.consent_decline, "cancel", self.consent_decline.toolTip()),
                 (self.history_open, "primary", "Open the selected saved conversation locally. Selection and Open never send content."),
                 (self.history_delete_selected, "destructive", "Review and confirm deletion of the selected saved record. Active RAM content is separate."),
-                (self.manage_profiles_button, "primary", "Inspect or edit profiles in the existing Profile Manager. Inspection starts no provider and reads no credentials."),
+                (self.manage_profiles_button, "secondary", "Inspect or edit profiles in the existing Profile Manager. Inspection starts no provider and reads no credentials."),
                 (self.sources_page.discover, "primary", "Discover saved source names in the explicit project. Does not read file bodies or contact a provider."),
                 (self.sources_page.consult, "primary", "Read checked saved sources locally. Requires a checked file; does not send or approve Memory."),
                 (self.sources_page.review, "primary", self.sources_page.review.toolTip() or "Prepare checked, locally consulted sources for review in your question; no transmission yet."),
@@ -1996,7 +2049,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             titles = ("Conversation", "Assistant settings", "Review / Audit", "Local state management",
                       "Conversation history", "Context for this request", "Offline prompt plan", "Sources",
                       "Internet research")
-            descriptions = ("", "Settings affect this request. Scientific source permissions are separate from diagnostics.",
+            descriptions = ("", "Choose request options and review your privacy, research and local storage preferences.",
                 "Exact preview is current preparation; Last result belongs to its recorded request, profile and route.",
                 "Expert tools: export/import reference settings or review an exact local deletion scope.",
                 "Active conversations stay in memory until closed. Saved History is separate; Open sends nothing.",
@@ -4224,6 +4277,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def update_reasoning_controls(self, caps, *, temperature=None, top_p=None):
             from core.llm.providers.base import explicit_effort_options, reasoning_effort_issue
+
             from ..services.llm_profile_service import effort_reason_text
 
             requested = self.effort.currentData()
@@ -4486,16 +4540,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             privacy.clicked.connect(self.show_history_storage_settings)
             box.addWidget(privacy)
             self.tabs.addTab(tab, "History")
-            self.manage_profiles_button = QPushButton("Manage LLM profiles…")
-            self.manage_profiles_button.clicked.connect(self.manage_profiles)
-            self.settings_form.insertRow(0, QLabel("LLM provider profiles"))
-            self.settings_form.insertRow(1, self.manage_profiles_button)
-            self.profile_summary = QLabel()
-            self.profile_summary.setWordWrap(True)
-            self.profile_summary.setTextFormat(Qt.TextFormat.PlainText)
-            self.profile_summary.setAccessibleName("Active profile, generation and embedding status")
-            self.settings_form.insertRow(2, self.profile_summary)
-            self._local_buttons.append(self.manage_profiles_button)
+
             self.history_storage_toggle = QToolButton()
             self.history_storage_toggle.setText("Advanced History storage")
             self.history_storage_toggle.setCheckable(True)

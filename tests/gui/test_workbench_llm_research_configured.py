@@ -16,6 +16,66 @@ from tools.agent.ux3_web_research_smoke import (
 pytestmark = pytest.mark.sandbox
 
 
+def test_pdf_reader_changes_range_before_explicit_add(qt, tmp_path, monkeypatch):  # noqa: F811
+    from PySide6.QtWidgets import QComboBox, QLabel, QPushButton, QSpinBox
+
+    from core.llm.research_documents import PublicDocument
+    from gui.pyxcybsim_workbench.widgets import assistant_pdf_render
+
+    if not pdf_parser_available():
+        pytest.skip("Optional PDF parser is not installed")
+    monkeypatch.setattr(assistant_pdf_render, "render_pdf_page",
+                        lambda *_args, **_kwargs: (2, 2, b"\xff" * 12))
+
+    class Fixtures(OfflineFixtures):
+        def backend(self, settings, channel, document_url):
+            if document_url is not None:
+                return PublicDocument(document_url, fixture=self, defer_pdf=True, pdf_limits=settings.pdf_limits)
+            return super().backend(settings, channel, document_url)
+
+    fixtures = Fixtures()
+    _, service = make_service(tmp_path, fixtures, seed=True)
+    panel = widget(WorkbenchAssistance(service))
+    panel.resize(630, 740)
+    panel.show()
+    ui, page = panel.execution, panel.execution.research_page
+    try:
+        ui.question.setPlainText(f"Read this PDF {PDF}")
+        ui.normal_send_button.click()
+        assert page.chat_grant.isVisible() and not fixtures.counts
+        page.chat_grant.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert fixtures.counts == {"Public PDF": 1}
+        assert not page.has_selection() and not page._chat_source.sections
+        if not page.chat_view_sources.isChecked():
+            page.chat_view_sources.click()
+        page.chat_pdf_viewer.click()
+        reader = page._pdf_dialog
+        assert reader.isVisible()
+        assert not page.has_selection()
+        assert any("2 physical pages" in label.text() for label in reader.findChildren(QLabel))
+        extract = reader.findChild(QPushButton, "assistant_pdf_extract")
+        add = reader.findChild(QPushButton, "assistant_pdf_add")
+        assert not add.isEnabled()
+        extract.click()
+        until(qt, add.isEnabled)
+        assert not page.has_selection() and fixtures.counts == {"Public PDF": 1}
+        reader.findChild(QComboBox, "assistant_pdf_range_mode").setCurrentIndex(1)
+        reader.findChild(QSpinBox, "assistant_pdf_range_first").setValue(2)
+        assert not add.isEnabled()
+        extract.click()
+        until(qt, add.isEnabled)
+        add.click()
+        assert page.has_selection()
+        source, = page.selection().sources
+        assert source.section_heading == "PDF page 2" and source.pdf_selected_range == (2, 2)
+        assert fixtures.counts == {"Public PDF": 1}
+    finally:
+        if page._pdf_dialog is not None:
+            page._pdf_dialog.reject()
+        panel.close()
+
+
 def test_general_conversation_search_document_and_settings(qt, tmp_path):  # noqa: F811
     from PySide6.QtCore import QCoreApplication, QEvent
 
@@ -65,7 +125,7 @@ def test_general_conversation_search_document_and_settings(qt, tmp_path):  # noq
             page.chat_view_sources.click()
         page.chat_records.setCurrentIndex(2)
         assert "PDF link found" in page.chat_excerpt.text()
-        assert page.chat_abstract.text() == "Read public PDF"
+        assert page.chat_abstract.text() == "Download public PDF"
         page.chat_abstract.click()
         until(qt, lambda: not ui.property("execution_active"))
         assert fixtures.counts["Public PDF"] == 1

@@ -111,7 +111,7 @@ A local Ollama profile can use approved research with model remote egress off.
    receives the search terms or publication identifier you enter. If more than
    one article could match, choose a publication or specify one PMID.
 2. Choose **View sources**, select a publication if needed, then choose
-   **Get abstract**, **Get full text**, **Read public page** or **Read public PDF**
+   **Get abstract**, **Get full text**, **Read public page** or **Download public PDF**
    for the displayed result.
    An abstract request retrieves the bibliographic record and abstract. A
    full-text request checks the indexed availability and may retrieve eligible
@@ -119,10 +119,10 @@ A local Ollama profile can use approved research with model remote egress off.
    Europe PMC's XML coverage and publisher access are separate. A DOI link
    may lead to the publisher. Its presence does not establish access or
    confirm that a PDF was read. Opening a link uses your browser. If the index
-   reports a public publisher PDF, **Read publisher PDF** requests its exact URL.
+   reports a public publisher PDF, **Download publisher PDF** requests its exact URL.
 3. Open **View sources** to read the capture and citation. Choose **Add abstract to
-   question**, **Add section to question**, **Add page excerpt to question** or
-   **Add PDF page to question**,
+   question**, **Add section to question** or **Add page excerpt to question**.
+   For a PDF, follow the reader procedure below. Then
    edit the draft, then choose
    **Send answer**. For a remote model, inspect the exact prepared content
    and authorize its Send separately. The answer identifies recognized
@@ -159,17 +159,29 @@ saved in USER settings. A save cancels pending research and revokes its grant.
 General search snippets describe discovery results. Select a result and use
 its read action. Workbench reads bounded UTF-8 HTML or text without executing
 scripts or loading page resources. Redirects require a fresh URL selection.
-Public PDF extraction requires the optional `pdf-research` dependency.
-Workbench reports link discovery, download, readable PDF text, and selected
-evidence separately. Choose a page to stage its bounded text excerpt. Image-only,
-encrypted and unsupported files can leave only the public link. Research Audit
-retains retrieval URLs, timestamps, document hashes and coverage limits.
+The Workbench PDF reader uses the optional `pdf-viewer` extra. **Download**
+validates the file and enumerates its physical pages. **Open downloaded PDF**
+displays the document and allows page navigation and zoom. Choose
+**Entire document** or an inclusive, one-based **Page range**, then
+**Extract selected pages**. Review the readable text and uncheck any pages
+you want to leave out. **Add selected text to Conversation** stages only the
+checked text for the next question. Opening, viewing and extracting do not
+stage evidence. Changing the interval invalidates its previous extraction
+and staged evidence. **Send answer** remains a separate action.
+
+**Assistant settings → Research and documents → PDF processing limits…**
+sets USER download, page, character, time and evidence limits. PROJECT
+permission still governs Internet access. The question's context budget
+applies independently of local extraction. Review any notices about
+shortened or omitted pages. Image-only pages can be visible without
+extractable text. The reader performs no OCR. Research Audit retains
+retrieval URLs, timestamps, document hashes and coverage limits.
 
 The context control beside **Send** summarizes the active model, selected
 files and research sources, and important capacity or permission notices.
 Open **Advanced context and budget** for History, Scientific Memory, context
 budget and exact context inspection. To select an open Workbench artifact,
-use **Select open artifact as source** in **Settings / workflows** when one
+use **Select open artifact as source** in **Assistant settings** when one
 is available.
 
 Use public terms with the session grant. For a deliberately pasted project
@@ -297,7 +309,7 @@ summarized under conversational compaction permission.
 
 Purpose: preserve conversation continuity while recovering request context space.
 
-If compaction stops, the recovery message distinguishes provider/incomplete output, summary format/length, missing numeric values or units, and insufficient old history. Audit retains the exact diagnostic and finish evidence. Try Light in Settings for a dense scientific summary, then Compact now; this is a fresh explicit attempt, including recompression of an existing summary when all old exchanges are already covered. An unchanged failed request does not retry automatically. Changing explicit selections allows one new automatic attempt; repeated failures remain bounded. A complete fitting ordinary context can continue without repeating a failed proactive compaction. Originals, the previous valid summary and the pending draft are retained on failure.
+If compaction stops, the recovery message distinguishes provider/incomplete output, summary format/length, missing numeric values or units, and insufficient old history. Audit retains the exact diagnostic and finish evidence. Choose Light under Assistant settings → Context and memory for a more detailed summary, then choose Compact now; this is a fresh explicit attempt, including recompression of an existing summary when all old exchanges are already covered. An unchanged failed request does not retry automatically. Changing explicit selections allows one new automatic attempt; repeated failures remain bounded. A complete fitting ordinary context can continue without repeating a failed proactive compaction. Originals, the previous valid summary and the pending draft are retained on failure.
 
 Use Compact now, or enable Automatic compaction to recover space before a pending question continues. The Conversation activity and status lines track the operation. **Context status** opens the optional **Conversation context summary** inspector. The RAM summary condenses eligible older completed exchanges. Recent exchanges stay intact and separate, and original messages remain available in Conversation and any opt-in saved History.
 

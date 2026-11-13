@@ -188,9 +188,12 @@ def prepare_public_request(session, request: ResearchRequest, *, source: Researc
                            review_disabled=False):
     """Bind a typed query or deliberately selected record. This performs no I/O to the backend."""
     value = request.target
+    publisher_pdf_source = None
     if (request.operation is ResearchOperation.DOCUMENT and request.expect_pdf
-            and source is not None and source.pmid is not None and value is None):
-        value, source = source.publisher_pdf_url, None
+            and source is not None and source.pmid is not None
+            and (value is None or value == source.publisher_pdf_url)):
+        value = source.publisher_pdf_url
+        publisher_pdf_source, source = source, None
     if source is not None and (value is None or value == source.canonical_url):
         value = source
     if value is None:
@@ -211,4 +214,4 @@ def prepare_public_request(session, request: ResearchRequest, *, source: Researc
         value = request.bare_pmid
     return session.prepare(operation, value, disclosure=Disclosure.PUBLIC, channel=request.channel,
                            review_disabled=review_disabled, provider_id=request.provider_id,
-                           expect_pdf=request.expect_pdf)
+                           expect_pdf=request.expect_pdf, publisher_pdf_source=publisher_pdf_source)

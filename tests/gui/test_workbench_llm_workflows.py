@@ -49,7 +49,7 @@ def test_workbench_format_selector_reprepares_native_workflow(qt, tmp_path):
         assert "Response format · Provider JSON Schema" in ui.review_summary.text()
         ui.navigate(1)
         qt.processEvents()
-        assert ui.tabs.currentWidget() is ui.settings_scroll and label.isVisible() and ui.workflow_format.isVisible()
+        assert ui.tabs.currentWidget() is ui.settings_page and label.isVisible() and ui.workflow_format.isVisible()
         ui.workflow_format.setCurrentText("Provider JSON object")
         assert ui.prepared is None and not ui.send_button.isEnabled() and not calls
         prepared = preview(qt, ui)

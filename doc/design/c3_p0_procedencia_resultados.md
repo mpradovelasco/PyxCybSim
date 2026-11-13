@@ -313,7 +313,7 @@ separado contiene las observaciones efectivas de una corrida o métrica.
 
 | Superficie | Control y comportamiento |
 | --- | --- |
-| Monitor → Sources | La tabla elegida en **Datasets** o **Metrics** tiene una acción explícita para añadir una captura a Sources. Sources muestra el nombre y una descripción breve de lo registrado, lo declarado, lo inferido y las incógnitas relevantes. Se pueden excluir capturas y declarar de forma optativa la unidad de la variable a la que afecta una discrepancia. La adquisición de CSV/TSV y de registros productores externos usa el lector de adjuntos explícito existente. |
+| Monitor → Sources | **Add to Assistant Sources** añade una captura de la tabla elegida en **Datasets**, **Metrics** o **Summaries**. Sources muestra su identidad y el estado de la evidencia. **Remove** excluye la selección. **Declare unit…** permite aportar una unidad para una captura de una sola variable. **Attach dataset…** usa el lector de adjuntos existente para CSV, TSV y registros productores externos. |
 | Context Preview | Muestra las entradas admitidas por la preparación compartida, su alcance y las omisiones o límites. La captura permanece local hasta usar **Send** y, cuando corresponda, confirmar el destino. |
 | Conversation | El borrador y **Send** siguen el flujo de UX3. El contexto aporta observaciones y sus límites a una pregunta normal. |
 | Review/Audit | **Exact Preview** conserva la misma identidad y texto preparado, presupuesto, ruta y estado de envío. Las fuentes de archivo conservan la revisión de bytes y los permisos existentes. |
@@ -331,6 +331,30 @@ un CSV histórico, declaraciones y discrepancias de unidad, evidencia externa
 fake-first, límites y coherencia de preparación, consentimiento y recorrido
 Windows con etiquetas largas.
 
+### Decisión C3-X
+
+El [exportador externo](../../core/models_mo/external_exports.py) escribe
+`external_long.csv` y `external_metadata.json`. El usuario puede elegir ambos
+en **Attach dataset…**. Assistant conserva el backend, el mapeo y las unidades
+que figuran en el registro seleccionado. La marca de fake-first sólo se
+muestra cuando consta explícitamente. El nombre del backend por sí solo deja
+desconocida la verificación del runtime. La asociación entre un registro y
+filas de otro archivo queda sin verificar. La captura no sigue rutas del JSON.
+**Extensión C3-X innecesaria para la aceptación inicial.**
+
+### Smoke de usuario
+
+1. En Monitor, seleccione una tabla de un experimento ya ejecutado y pulse
+   **Add to Assistant Sources**. Para un CSV/TSV histórico, use **Attach dataset…**.
+2. En Sources, lea el resumen. Puede aportar una unidad para una captura de
+   una sola variable. Si las etiquetas difieren, se muestran ambas y los
+   valores conservan su escala.
+3. Vuelva a Conversation y escriba una pregunta. Abra **Context Preview →
+   Prepare / Review** y compruebe el contenido admitido y sus omisiones.
+   **Exact Preview** permite inspeccionar el detalle técnico.
+4. Use **Send** para consultar al modelo. Con un destino remoto, pruebe
+   **Do not send** y compruebe que se conserva el borrador.
+
 La calificación integrada de C3 se decide sobre los escenarios y el perímetro
 aceptados, separando evidencia estática, fixtures/fake-first y runtime real.
 Registrar pendientes y aceptación explícita en el roadmap. Para un incremento
@@ -341,12 +365,8 @@ UX3 ni métodos científicos.
 
 - El autor acepta C3-P0 y autoriza los incrementos definidos y su publicación
   condicionada a calificación, revisión independiente y reglas del repositorio.
-- Antes de C3-2, decidir si el flujo usuario necesita conservar el vínculo
-  fuera de memoria y qué información puede persistir junto al CSV. Elegir
-  representación sólo para ese flujo y con los límites de datos acordados.
-  Antes de C3-3, decidir la superficie UX inicial de esa selección y la
-  persistencia de declaraciones; por defecto quedan en el contexto de trabajo,
-  sin nuevo almacenamiento ni migración.
+- Las declaraciones quedan en la selección de la conversación en memoria.
+  Un cambio relevante caduca la preparación efectiva.
 - Fuera del alcance adicional de C3: notebooks, artefactos generados, declaraciones
   científicas, modelos, nuevas dependencias, bases de datos, manifiestos
   universales, escaneo del repositorio, recuperación exhaustiva histórica,
@@ -389,3 +409,66 @@ La calificación verifica el candidato, decide los incrementos opcionales,
 prueba el recorrido en Windows nativo y obtiene revisión independiente.
 La publicación sigue el flujo habitual del repositorio y depende de esas
 comprobaciones.
+
+## Calificación integrada
+
+Base verificada `aa940034147992e826a383ccfcd73959dbdb87c6`. C3-P0 quedó
+registrado en `cd938a7c467b280317f387d5704e9f2fe555acc0`, con aclaración
+normativa en `8ca321bfc574617437907cf6ee52ae9e7cb500d1` y contrato de interfaz
+en `b4dffb3bff8324c5540316bf523f2e8b40227da8`. C3-1 corresponde a
+`8ebadaf7824616c17f58b3dd5f62fa6ae304be1a`, C3-3 a
+`422be29312bf03a3884b988cb394877ae51168c3`. La corrección de metadatos del
+notebook pertenece a la base. La verificación de orígenes cargó `core` y
+Workbench del candidato.
+
+| Caso | Evidencia |
+| --- | --- |
+| A — Resultado nativo | Se ejecutó el tutorial LTI guardado. Context Preview mostró un resultado y la métrica Cmax con experimento, modelo, variable, método, unidad, intervalo declarado y filas admitidas. La revisión histórica y el solver se mantuvieron como incógnitas. |
+| B — Datos históricos | CSV/TSV con observaciones utilizables y metadatos incompletos. El contexto conserva el texto elegido y advierte si la selección es un extracto. Se comprobó la distinción de tablas homónimas por carpeta. |
+| C y D — Declaración y conflicto | La unidad declarada en Sources conserva su propio estado. La discrepancia textual entre `mg/L` y `µg/L` se muestra junto al registro original. Cambiar la declaración caduca ambas vistas y deja intactas las observaciones. |
+| E — Resultado externo | El fixture de FMU pasó por el exportador existente. El registro preparado conservó backend, alias, nombre externo, unidad y marca explícita fake-first. Los archivos se capturaron independientemente. El cambio posterior de un mapeo invalidó la preparación del registro. |
+| F — Preparación y envío | Context Preview y Exact Preview verificaron el mismo contenido y huella. Se comprobó la invalidación por cambios de selección, declaración y archivo. El flujo existente exige autorización de envío y confirmación remota. |
+| G — Recorrido de usuario | Se comprobó el recorrido desde Monitor y desde Sources en la aplicación Windows. La inspección y la pregunta se realizan en las superficies existentes. |
+
+Los registros se conservan localmente en `notes/agent-runs/2026-11-13/`
+del worktree. Los logs incluyen los comandos completos y sus códigos de salida.
+
+| Validación | Resultado guardado |
+| --- | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/install_editable.py --no-deps` | 0, `install_editable_205347.log`. |
+| `run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py` | C3-1, 0, 109 pruebas en `pytest_sandbox_tests_test_experiment_spec_metrics.py_203350.log`; 103 en la base `203019`. El foco dinámico `-k dynamic_profile_metric` pasó 3 en `pytest_sandbox_tests_test_experiment_spec_nonlinear_hybrid.py_203438.log`. |
+| `run_tests.py --scope sandbox --paths tests/gui/test_workbench_scientific_results.py` | 0, 5 pruebas en `pytest_sandbox_tests_gui_test_workbench_scientific_results.py_211010.log`. |
+| `run_tests.py --scope sandbox --paths` en ocho módulos GUI de selección, preparación, ejecución y continuidad | 0, 147 pruebas y dos casos PDF omitidos por falta de `pypdf`, `pytest_sandbox_tests_gui_test_workbench_scientific_results.py_tests_gui_test_workbench_result_artifacts.py_tes_211205.log`. |
+| `run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_context_preview.py` con el entorno aislado de UX3 | 0, 3 pruebas incluidos ambos casos PDF, `pytest_sandbox_tests_gui_test_workbench_llm_context_preview.py_211312.log`. |
+| `run_monitored.py --label c3_closeout_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py --today 2026-11-13` | 0, `c3_closeout_lifecycle_211513.log`. |
+| `run_monitored.py --label c3_native_windows_100 --review-after 120 --hard-timeout 900 -- <python de om_env> -I -B -X utf8 notes/c3_native_smoke.py --state-dir <directorio desechable>` | 0, `c3_native_windows_100_210420.log`. Qt `windows`, DPR 1,0. |
+| El mismo lanzador con `QT_SCALE_FACTOR=1.25` y `--label c3_native_windows_125` | 0, `c3_native_windows_125_211040.log`. Qt `windows`, DPR 1,25. |
+
+Computer Use verificó en Windows al 100 % el recorrido Light acoplado con el
+tutorial nativo, CSV histórico y exportación FMU fake-first. Context Preview
+y Exact Preview compartieron identidad. Una respuesta del proveedor simulado
+local completó Conversation. **Do not send** conservó pregunta y respuesta
+previa, con cero solicitudes remotas. Al 125 %, se comprobó Light acoplado y
+Dark flotante a 601 píxeles físicos, invalidación de las dos vistas tras cambiar
+la unidad o adjuntar un CSV, foco en el archivo recién añadido, etiquetas largas,+ajuste de línea, rueda, Page Down, Alt+Left, Escape, cierre flotante y regreso a
+Workbench. Se conservaron el borrador y las selecciones durante la reapertura.
+La lista compacta abrevia el nombre largo a ese ancho y su tooltip y Context
+Preview muestran el nombre completo. El smoke lo ejecutó el agente con estado
+aislado y cero llamadas externas.
+
+La revisión independiente con GPT-6 Astra a esfuerzo `ultra` dio **PASS
+estático**, sin P1/P2 abiertos. Corrigió la identidad visible de archivos
+homónimos en Sources y Context Preview. La regresión corrigió además una
+aserción UX1 que dependía de la posición de Sources en el menú, obsoleta en
+la base publicada. Ruff y `git diff --check` pasaron. La guarda de pruebas
+verificó que la configuración nativa de Qt permaneció intacta.
+
+La calificación externa fue fake-first con proveedor de conversación local
+simulado. El flujo normal utiliza las etiquetas de Sources y Context Preview.
+Los registros técnicos quedan disponibles en Review/Audit. Las capturas
+nativas son por selección y viven en la conversación, los CSV/TSV requieren
+selección UTF-8 explícita y los registros externos separados no prueban por
+sí mismos el vínculo con una simulación original. Las etiquetas de unidad que
+difieren no se convierten de forma implícita. C3 conserva los cálculos, las
+unidades, las mallas temporales, los saltos de estado, las convenciones de
+observación y exportación y los límites de runtime y consentimiento.

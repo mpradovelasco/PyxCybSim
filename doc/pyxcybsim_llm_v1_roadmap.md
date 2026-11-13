@@ -18053,3 +18053,28 @@ La secuencia aprobada comprende la calificación de C3-1 y C3-3 y las
 decisiones condicionales C3-2 (persistencia) y C3-X (metadatos externos).
 La publicación exige validación pertinente, revisión independiente y las
 reglas del repositorio. **C3 / RDX3-RESULT-PROVENANCE-01 sigue abierto.**
+
+### 37.71 Calificación y publicación de C3 (2026-11-13)
+
+- **C3-1:** metadatos efectivos de AUC, AUMC, Cmax, Tmax y Clast en
+  `8ebadaf7824616c17f58b3dd5f62fa6ae304be1a`.
+- **C3-2:** **DEFERRED — NOT REQUIRED FOR INITIAL C3 ACCEPTANCE.**
+  Basta la selección del resultado en memoria o del archivo separado para
+  los casos iniciales. Se conserva visible el alcance de cada evidencia.
+- **C3-3:** selección explícita de tablas en Monitor y archivos en Sources,
+  declaración opcional y procedencia legible en la preparación compartida.
+  Implementación en `422be29312bf03a3884b988cb394877ae51168c3`.
+- **C3-X:** extensión innecesaria para el alcance inicial. Se verificaron
+  los metadatos productores existentes con un fixture de FMU fake-first.
+
+El [diseño y calificación de C3](design/c3_p0_procedencia_resultados.md)
+registra el recorrido nativo Windows, las pruebas y el dictamen independiente.
+La base publicada verificada es `aa940034147992e826a383ccfcd73959dbdb87c6`.
+La integración en `main` requiere la aprobación del propietario de código
+mediante pull request. **C3 / RDX3-RESULT-PROVENANCE-01 sigue abierto hasta
+la integración verificada.**
+
+La siguiente actividad es actualizar el roadmap agéntico con flujos
+científicos guiados por prompt files, herramientas existentes, permisos
+del usuario y auditoría. Después corresponde L7 para el producto portátil e
+instalado. La implementación agéntica tiene autorización independiente.

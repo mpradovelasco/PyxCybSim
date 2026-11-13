@@ -15260,6 +15260,9 @@ reported and separately authorized before editing. Merely displaying missing
 metadata does not establish complete C3 provenance. This ownership registration
 grants no producer-layer or RDX-3 execution permission.
 
+Este registro conserva la asignación histórica. El [cierre de C3](#3771-calificación-y-aceptación-final-de-c3-2026-11-13)
+distingue el alcance inicial aceptado del contrato de productores pendiente.
+
 #### 36.43.2 Accepted candidate, evidence and retained findings
 
 The author accepts the identified unpublished RDX-2 candidate in §36.42.1, its
@@ -17526,7 +17529,7 @@ containment and clean-host lifecycle validation.
 
 > Scientific result provenance supports interpretation, reproducibility and causal investigation. Missing or incomplete provenance must not, by itself, prevent analysis of scientifically interpretable results. The system shall expose relevant uncertainty, distinguish established evidence from author-supplied knowledge and inference, and allow the author to progressively improve the interpretation without reconstructing unavailable historical records.
 
-This policy governs future C3 design. Results may originate from native
+This policy governs C3 design and use. Results may originate from native
 `.experimentspec` experiments, Python scripts, Jupyter notebooks, external
 Modelica/OpenModelica executions, FMU executions, or imported and standalone
 scientific datasets with incomplete or unknown origins. Each route retains its
@@ -17557,14 +17560,11 @@ existing datasets usable. C3 adds no mandatory execution or analysis gate.
 The design should avoid a compulsory universal run manifest, a new database or
 graph, an agent framework, a repository-wide scanner, and multi-stage approval.
 
-**Sequencing:** UX3-FINAL → C3-P0 → authorized C3 implementation and
-qualification → relevant L7 readiness gates. C3-P0 must characterize actual
-available metadata, design the smallest useful analysis/provenance integration,
-and define acceptance cases with complete, partial, and unknown provenance.
-The present campaign registers the policy. C3 production work requires its own
-authorization.
-
-**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+**Estado vigente.** UX3-FINAL precedió a la caracterización C3-P0 y a la
+implementación y calificación del alcance inicial. La [aceptación final de C3](#3771-calificación-y-aceptación-final-de-c3-2026-11-13)
+registra el resultado, el saldo de `RDX3-RESULT-PROVENANCE-01` y la secuencia
+posterior. Los registros históricos de UX3 describen el estado anterior a
+esta aceptación.
 
 ### 37.54 L6-UX3-2S and UX3-2E local qualification (2026-11-09)
 
@@ -18027,7 +18027,7 @@ dinámicos (3 pruebas). Las comparaciones exactas conservaron los valores,
 las unidades declaradas y el esquema de los DataFrames de perfil. La revisión
 técnica y científica independiente con GPT-6 Astra (`ultra`) fue favorable.
 
-Candidato local `8ebadaf7824616c17f58b3dd5f62fa6ae304be1a`, sobre el diseño
+Implementación `8ebadaf7824616c17f58b3dd5f62fa6ae304be1a`, sobre el diseño
 `cd938a7c467b280317f387d5704e9f2fe555acc0` y la base publicada `aa940034147992e826a383ccfcd73959dbdb87c6`.
 
 ### 37.70 Alcance definitivo de C3 (2026-11-13)
@@ -18049,32 +18049,88 @@ quedan fuera de C3. El próximo roadmap agéntico definirá esos flujos y sus
 permisos. Después corresponde L7 y, con autorización independiente, la
 implementación agéntica.
 
-La secuencia aprobada comprende la calificación de C3-1 y C3-3 y las
-decisiones condicionales C3-2 (persistencia) y C3-X (metadatos externos).
-La publicación exige validación pertinente, revisión independiente y las
-reglas del repositorio. **C3 / RDX3-RESULT-PROVENANCE-01 sigue abierto.**
+La calificación de C3-1 y C3-3, las decisiones sobre C3-2 y C3-X y la
+obligación residual de productores se registran en el cierre siguiente.
 
-### 37.71 Calificación y publicación de C3 (2026-11-13)
+### 37.71 Calificación y aceptación final de C3 (2026-11-13)
 
+**C3, alcance inicial aprobado — PASS / ACEPTADO POR EL AUTOR / PUBLICADO.**
+El autor acepta el alcance calificado y publicado a partir de las pruebas
+canónicas, la verificación nativa realizada por el agente y la revisión
+independiente. No se ha comunicado un smoke manual adicional del autor tras
+la publicación.
+
+- **C3-P0:** caracterización y arquitectura mínima de procedencia en
+  `cd938a7c467b280317f387d5704e9f2fe555acc0`, con el alcance de §37.70.
 - **C3-1:** metadatos efectivos de AUC, AUMC, Cmax, Tmax y Clast en
   `8ebadaf7824616c17f58b3dd5f62fa6ae304be1a`.
-- **C3-2:** **DEFERRED — NOT REQUIRED FOR INITIAL C3 ACCEPTANCE.**
-  Basta la selección del resultado en memoria o del archivo separado para
-  los casos iniciales. Se conserva visible el alcance de cada evidencia.
 - **C3-3:** selección explícita de tablas en Monitor y archivos en Sources,
   declaración opcional y procedencia legible en la preparación compartida.
   Implementación en `422be29312bf03a3884b988cb394877ae51168c3`.
+- **C3-2:** aplazado. Los casos iniciales se cubren con resultados en memoria
+  y archivos seleccionados. El vínculo durable entre una exportación separada
+  y las observaciones exactas de una ejecución o métrica sigue sin verificarse.
 - **C3-X:** extensión innecesaria para el alcance inicial. Se verificaron
-  los metadatos productores existentes con un fixture de FMU fake-first.
+  los metadatos existentes con un fixture de FMU fake-first. La ejecución
+  real y la vinculación entre un registro externo y filas de otro archivo
+  quedan sin acreditar en esa calificación.
 
 El [diseño y calificación de C3](design/c3_p0_procedencia_resultados.md)
-registra el recorrido nativo Windows, las pruebas y el dictamen independiente.
-La base publicada verificada es `aa940034147992e826a383ccfcd73959dbdb87c6`.
-La integración en `main` requiere la aprobación del propietario de código
-mediante pull request. **C3 / RDX3-RESULT-PROVENANCE-01 sigue abierto hasta
-la integración verificada.**
+registra 109 pruebas focales de métricas y 3 de perfiles dinámicos, así como
+la regresión inicial de Workbench y UX3, incluidos los casos PDF verificados
+aparte. El agente comprobó Windows nativo al 100 % y 125 %, la coherencia de
+Context Preview con Exact Preview, el consentimiento remoto y **Do not send**.
+La revisión científica, técnica y de UX independiente de GPT-6 Astra a
+esfuerzo `ultra` fue favorable.
 
-La siguiente actividad es actualizar el roadmap agéntico con flujos
-científicos guiados por prompt files, herramientas existentes, permisos
-del usuario y auditoría. Después corresponde L7 para el producto portátil e
-instalado. La implementación agéntica tiene autorización independiente.
+El [PR #8](https://github.com/mpradovelasco/PyxCybSim/pull/8) quedó integrado
+y sus dos hilos resueltos. Se corrigieron la [identidad duplicada al reseleccionar con otro presupuesto](https://github.com/mpradovelasco/PyxCybSim/pull/8#discussion_r4568250370)
+y el [inventario obsoleto tras retirar adjuntos](https://github.com/mpradovelasco/PyxCybSim/pull/8#discussion_r4568250463).
+El parche pasó 8 pruebas focales y 120 de Workbench y UX3, una verificación
+nativa adicional al 100 % y revisión independiente de GPT-6 Astra `ultra`
+sin P1/P2 abiertos. GitHub confirmó el avance rápido desde
+`aa940034147992e826a383ccfcd73959dbdb87c6` hasta
+`af51652a0ba9840792ac6de98f452b3090dfc97b` en `main`, coincidente con
+`codex/c3-p0` en ese punto. La excepción administrativa autorizada para C3
+se usó con la protección de rama vigente.
+
+#### RDX3-RESULT-PROVENANCE-01 — Obligación residual de productores
+
+**Abierta y de propiedad separada.** C3 satisface el consumo explícito de
+metadatos existentes, la explicación de los insumos efectivos de métricas
+nativas y la exposición de incógnitas. Mantiene diferenciados hechos
+registrados, declaraciones del usuario, inferencias respaldadas e incógnitas.
+La procedencia histórica incompleta, por sí sola, no invalida resultados
+científicamente interpretables.
+
+Sigue pendiente el contrato de productor para identificar de forma verificable
+la ejecución y la revisión de fuente que originaron un resultado cuando esos
+datos faltan. En esos casos quedan sin acreditar la revisión histórica, el
+modelo o solver efectivos, o la relación exacta entre entradas, observaciones,
+métrica y exportación. Una captura o el hash del archivo leído acreditan el
+contenido consultado. Para atribuirlo a una ejecución hace falta evidencia
+del productor. Este saldo no bloquea la aceptación inicial, que se limita al
+contexto y la procedencia disponibles. Los responsables de ejecución científica
+y exportación de datasets conservan la propiedad y coordinan a los responsables
+de definiciones de métricas y runtimes externos, según §§36.42.4 y 36.43.1.
+Cualquier cambio en productores requiere autorización científica separada
+del autor sobre alcance, contrato y calificación.
+
+#### Secuencia posterior
+
+1. Caracterizar y planificar el roadmap agéntico. Definirá la interpretación
+   científica guiada por archivos de instrucciones y la selección de herramientas
+   científicas existentes, con permisos, contexto, procedencia, auditoría y
+   ejecución acotada. C3 aporta procedencia y contexto a Assistant. Los módulos
+   científicos de PyxCybSim conservan los cálculos. ACP/MCP y Jupyter AI son
+   opciones sujetas a diseño y autorización posteriores.
+2. Calificar el producto portátil e instalado en L7.
+3. Autorizar por separado la implementación agéntica después de superar las
+   condiciones de L7 que le correspondan.
+
+La planificación agéntica incluye registrar la política de publicación y
+revisión. Se preverá el avance rápido directo y verificado para trabajo
+autorizado, con PR opcional para revisión Copilot en campañas complejas.
+Las pruebas canónicas y la revisión independiente local serán la evidencia
+principal, con ciclos Copilot acotados. La excepción administrativa requerirá
+autorización expresa del autor para la campaña y permisos vigentes en GitHub.

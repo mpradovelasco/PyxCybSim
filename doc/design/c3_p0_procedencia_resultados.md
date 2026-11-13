@@ -1,8 +1,9 @@
 # C3-P0 — Caracterización y arquitectura mínima de procedencia científica
 
 **2026-11-13 · Diseño y alcance aceptados por el autor.** El inventario
-describe la base de C3-P0. La calificación de cada incremento se registra
-por separado. **C3 / RDX3-RESULT-PROVENANCE-01 sigue abierto.**
+describe la base de C3-P0. El [cierre del roadmap](../pyxcybsim_llm_v1_roadmap.md#3771-calificación-y-aceptación-final-de-c3-2026-11-13)
+registra el PASS del alcance inicial aceptado y publicado, y mantiene abierta
+la obligación residual de productores `RDX3-RESULT-PROVENANCE-01`.
 
 ## Resumen ejecutivo
 
@@ -450,7 +451,8 @@ y Exact Preview compartieron identidad. Una respuesta del proveedor simulado
 local completó Conversation. **Do not send** conservó pregunta y respuesta
 previa, con cero solicitudes remotas. Al 125 %, se comprobó Light acoplado y
 Dark flotante a 601 píxeles físicos, invalidación de las dos vistas tras cambiar
-la unidad o adjuntar un CSV, foco en el archivo recién añadido, etiquetas largas,+ajuste de línea, rueda, Page Down, Alt+Left, Escape, cierre flotante y regreso a
+la unidad o adjuntar un CSV, foco en el archivo recién añadido, etiquetas largas,
+ajuste de línea, rueda, Page Down, Alt+Left, Escape, cierre flotante y regreso a
 Workbench. Se conservaron el borrador y las selecciones durante la reapertura.
 La lista compacta abrevia el nombre largo a ese ancho y su tooltip y Context
 Preview muestran el nombre completo. El smoke lo ejecutó el agente con estado

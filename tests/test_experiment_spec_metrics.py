@@ -989,30 +989,113 @@ def test_model_matrix_metric_bound_validation_accepts_extended_depot_input() -> 
 
 
 @pytest.mark.parametrize(
-    ("kind", "expected"),
+    ("kind", "values", "method"),
     [
-        ("auc", {"IV": 3.0, "EV": 4.0}),
-        ("aumc", {"IV": 4.0, "EV": 6.0}),
-        ("cmax", {"IV": 2.0, "EV": 3.0}),
-        ("tmax", {"IV": 1.0, "EV": 2.0}),
-        ("clast", {"IV": 2.0, "EV": 3.0}),
+        ("auc", [3.0, 4.0], "trapezoid_observed_values"),
+        ("aumc", [4.0, 6.0], "trapezoid_observed_time_weighted_values"),
+        ("cmax", [2.0, 3.0], "maximum_sampled_value"),
+        ("tmax", [1.0, 2.0], "earliest_time_of_maximum_sampled_value"),
+        ("clast", [2.0, 3.0], "last_finite_value_in_time_order"),
     ],
 )
 def test_dataset_profile_metric_computation_from_in_memory_dataframe(
-    kind: str, expected: dict[str, float]
+    kind: str, values: list[float], method: str
 ) -> None:
-    result = build_experiment_metrics((_metric_spec(kind),), _metric_artifacts())[f"{kind}_cp"]
+    # These inputs have no recorded model or solver provenance.
+    metric = _metric_spec(kind)
+    datasets = _metric_artifacts()
+    artifact = build_experiment_metric_artifacts((metric,), datasets)[metric.name]
+    expected = pd.DataFrame(
+        {
+            "arm": ["IV", "EV"],
+            "metric": [metric.name] * 2,
+            "kind": [kind] * 2,
+            "value": values,
+            "unit": ["unit"] * 2,
+        }
+    )
+    pd.testing.assert_frame_equal(artifact.data, expected, check_exact=True)
+    pd.testing.assert_frame_equal(
+        build_experiment_metrics((metric,), datasets)[metric.name], expected, check_exact=True
+    )
 
-    assert tuple(result.columns) == ("arm", "metric", "kind", "value", "unit")
-    assert result.set_index("arm")["value"].to_dict() == expected
-    assert result["unit"].unique().tolist() == ["unit"]
+    metadata = artifact.metadata
+    assert metadata["metric_name"] == metric.name
+    assert metadata["metric_kind"] == kind
+    assert metadata["source_type"] == "dataset"
+    assert metadata["source_name"] == "observations"
+    assert metadata["group_by"] == ("arm",)
+    assert metadata["declared_input_options"] == {"variable": "Cp"}
+    assert metadata["effective_options"] == {
+        "variable": "Cp",
+        "time_col": "TIME",
+        "value_col": "VALUE",
+        "id_col": "ID",
+    }
+    assert metadata["variable_column"] == "VAR"
+    assert metadata["id_role"] == "required_column"
+    assert metadata["unit"] == "unit"
+    assert metadata["unit_status"] == "declared"
+    assert metadata["calculation_method"] == method
+    assert metadata["observation_rules"] == (
+        "select_variable",
+        "retain_finite_numeric_time_value_pairs",
+        "sort_by_time_ascending",
+        "reject_duplicate_finite_times_within_group",
+    )
+
+
+def test_profile_metric_records_explicit_columns_and_uses_only_finite_selected_points() -> None:
+    options = {"time_col": "clock", "value_col": "reading", "id_col": "subject"}
+    metric = replace(_metric_spec("auc", **options), group_by=(), unit="h*ug/L")
+    table = pd.DataFrame(
+        {
+            "clock": [2.0, 1.0, 0.0, 1.0, 5.0, "invalid", 7.0],
+            "reading": [2.0, 4.0, 0.0, float("nan"), 100.0, 100.0, float("inf")],
+            "subject": [1, 2, 3, 1, 1, 1, 1],
+            "VAR": ["Cp", "Cp", "Cp", "Cp", "Other", "Cp", "Cp"],
+            "UNIT": ["mg/L"] * 7,
+        }
+    )
+
+    artifact = build_experiment_metric_artifacts((metric,), _metric_artifacts(table))[metric.name]
+
+    # Across the selected points (0, 0), (1, 4), (2, 2), the areas are 2 + 3.
+    # UNIT in the dataset does not cause conversion to the declared result unit.
+    pd.testing.assert_frame_equal(
+        artifact.data,
+        pd.DataFrame(
+            {"metric": ["auc_cp"], "kind": ["auc"], "value": [5.0], "unit": ["h*ug/L"]}
+        ),
+        check_exact=True,
+    )
+    assert artifact.metadata["declared_input_options"] == {"variable": "Cp", **options}
+    assert artifact.metadata["effective_options"] == {"variable": "Cp", **options}
+    assert artifact.metadata["group_by"] == ()
+    assert artifact.metadata["id_role"] == "required_column"
+    assert artifact.metadata["unit"] == "h*ug/L"
+    assert artifact.metadata["unit_status"] == "declared"
 
 
 def test_tmax_uses_earliest_time_when_cmax_ties() -> None:
-    metric = _metric_spec("tmax", time_col="TIME", value_col="VALUE", id_col="ID")
-    result = build_experiment_metrics((metric,), _metric_artifacts())["tmax_cp"]
+    metric = replace(_metric_spec("tmax", time_col="TIME", value_col=" "), unit=None)
+    artifact = build_experiment_metric_artifacts((metric,), _metric_artifacts())[metric.name]
 
+    result = artifact.data
     assert result.loc[result["arm"] == "IV", "value"].iloc[0] == 1.0
+    assert artifact.metadata["declared_input_options"] == {
+        "variable": "Cp",
+        "time_col": "TIME",
+        "value_col": " ",
+    }
+    assert artifact.metadata["effective_options"] == {
+        "variable": "Cp",
+        "time_col": "TIME",
+        "value_col": "VALUE",
+        "id_col": "ID",
+    }
+    assert artifact.metadata["unit"] is None
+    assert artifact.metadata["unit_status"] == "unknown"
 
 
 @pytest.mark.parametrize("kind", ["auc", "aumc"])
@@ -1028,14 +1111,36 @@ def test_auc_and_aumc_require_two_finite_points(kind: str) -> None:
         }
     )
 
-    with pytest.raises(ExperimentSpecMetricError, match="at least two finite observations"):
+    with pytest.raises(ExperimentSpecMetricError) as error:
         build_experiment_metrics((_metric_spec(kind),), _metric_artifacts(table))
+    assert str(error.value) == (
+        f"Metric '{kind}_cp' kind '{kind}' requires at least two finite observations per group."
+    )
+
+
+def test_cmax_requires_a_finite_observation() -> None:
+    table = _metric_table().assign(VALUE=float("inf"))
+    with pytest.raises(ExperimentSpecMetricError) as error:
+        build_experiment_metrics((_metric_spec("cmax"),), _metric_artifacts(table))
+    assert str(error.value) == (
+        "Metric 'cmax_cp' kind 'cmax' requires at least one finite observation per group."
+    )
+
+
+def test_grouped_profile_metric_with_no_matching_rows_records_no_calculation_method() -> None:
+    metric = _metric_spec("cmax", variable="unobserved")
+    artifact = build_experiment_metric_artifacts((metric,), _metric_artifacts())[metric.name]
+
+    assert artifact.data.empty
+    assert tuple(artifact.data.columns) == ("arm", "metric", "kind", "value", "unit")
+    assert artifact.metadata["effective_options"]["variable"] == "unobserved"
+    assert "calculation_method" not in artifact.metadata
 
 
 def test_dataset_profile_metric_execution_rejects_duplicate_times() -> None:
     table = pd.DataFrame(
         {
-            "ID": [1, 1],
+            "ID": [1, 2],
             "TIME": [0.0, 0.0],
             "VAR": ["Cp", "Cp"],
             "VALUE": [1.0, 2.0],
@@ -1044,15 +1149,24 @@ def test_dataset_profile_metric_execution_rejects_duplicate_times() -> None:
         }
     )
 
-    with pytest.raises(ExperimentSpecMetricError, match="duplicate finite time"):
+    with pytest.raises(ExperimentSpecMetricError) as error:
         build_experiment_metrics((_metric_spec("clast"),), _metric_artifacts(table))
+    assert str(error.value) == (
+        "Metric 'clast_cp' kind 'clast' on dataset 'observations' variable 'Cp' "
+        "has duplicate finite time 0.0 within one group."
+    )
 
 
-def test_dataset_profile_metric_execution_rejects_missing_columns() -> None:
-    table = _metric_table().drop(columns=["VALUE"])
+@pytest.mark.parametrize("column", ["VALUE", "ID", "arm"])
+def test_dataset_profile_metric_execution_rejects_missing_columns(column: str) -> None:
+    table = _metric_table().drop(columns=[column])
 
-    with pytest.raises(ExperimentSpecMetricError, match="missing column"):
+    with pytest.raises(ExperimentSpecMetricError) as error:
         build_experiment_metrics((_metric_spec("cmax"),), _metric_artifacts(table))
+    assert str(error.value) == (
+        "Metric 'cmax_cp' kind 'cmax' on dataset 'observations' "
+        f"requires missing column(s): {column}."
+    )
 
 
 def test_matrix_metric_predicate_accepts_model_lti_metrics() -> None:
@@ -1420,6 +1534,33 @@ def test_run_experiment_spec_executes_supported_dataset_profile_metrics(
     )
     assert auc["value"].iloc[0] == pytest.approx(expected_auc)
     assert result.metric_artifacts["auc_cp"].metadata["source_name"] == "observations"
+
+
+def test_profile_source_reference_resolves_within_its_own_native_result() -> None:
+    text = _spec_text(EXECUTABLE_METRICS_BLOCK)
+    first_result = run_experiment_spec(text)
+    second_result = run_experiment_spec(text.replace("amt=10 mg", "amt=20 mg"))
+    tables = []
+    values = []
+
+    for result in (first_result, second_result):
+        artifact = result.metric_artifacts["cmax_cp"]
+        ref = artifact.metadata["source_reference"]
+        assert ref == {
+            "scope": "owning_result",
+            "reference_kind": "nominal",
+            "dataset_name": "observations",
+            "table_key": "data",
+        }
+        profile = result.dataset_artifacts[ref["dataset_name"]].tables[ref["table_key"]]
+        assert profile is result.datasets["observations"]
+        value = artifact.data["value"].iloc[0]
+        assert value == pytest.approx(profile.loc[profile["VAR"] == "Cp", "VALUE"].max())
+        tables.append(profile)
+        values.append(value)
+
+    assert tables[0] is not tables[1]
+    assert values[0] != pytest.approx(values[1])
 
 
 def test_pure_cl_moments_uses_declared_single_dose_artifact() -> None:
@@ -1890,6 +2031,10 @@ metric vss_iv:
 
     assert {"cl_mom", "vss_mom", "auc_cp", "vss_iv"} <= set(result.metrics)
     assert all(dataframe["value"].iloc[0] > 0 for dataframe in result.metrics.values())
+    assert "source_reference" in result.metric_artifacts["auc_cp"].metadata
+    for name in ("cl_mom", "vss_mom", "vss_iv"):
+        assert "source_reference" not in result.metric_artifacts[name].metadata
+        assert "effective_options" not in result.metric_artifacts[name].metadata
 
 
 def test_matrix_metrics_are_case_specific_for_population_overrides() -> None:

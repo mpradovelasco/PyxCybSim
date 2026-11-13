@@ -18013,3 +18013,27 @@ se verifica en `refs/heads/main` y en la rama de aceptación.
 **C3 / RDX3-RESULT-PROVENANCE-01 — ABIERTO / SIN IMPLEMENTAR / SIN EXENCIÓN.**
 Este cierre de UX3 documenta la secuencia. Cada fase posterior mantiene su
 propia decisión de inicio.
+
+### 37.69 C3-1 — Métricas nativas de perfil (2026-11-13)
+
+**C3-P0 — DISEÑO ACEPTADO POR EL AUTOR.** El autor autorizó implementar y
+calificar únicamente C3-1 conforme al [diseño C3-P0](design/c3_p0_procedencia_resultados.md).
+
+**C3-1 — IMPLEMENTADO, VALIDADO Y REVISADO LOCALMENTE.** Los artefactos de
+`auc`, `aumc`, `cmax`, `tmax` y `clast` conservan las opciones de entrada
+declaradas y efectivas, la agrupación efectiva, las reglas del perfil y
+el método aplicado. `id_col` se exige como columna y la agrupación se toma de
+`group_by`. La unidad tiene estado declarado o desconocido. La referencia
+nominal resuelve el dataset y la tabla en el resultado propietario. La
+identidad exacta de las observaciones queda sin establecer.
+
+La validación canónica en `om_env` pasó con código 0 en el foco de métricas
+(103 pruebas en la base y 109 en el candidato) y en el foco de perfiles
+dinámicos (3 pruebas). Las comparaciones exactas conservaron los valores,
+las unidades declaradas y el esquema de los DataFrames de perfil. La revisión
+técnica y científica independiente con GPT-6 Astra (`ultra`) fue favorable.
+
+Candidato local. La publicación requiere una decisión posterior del autor.
+C3-2, C3-3 y C3-X conservan sus puertas de autorización.
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

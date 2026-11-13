@@ -101,7 +101,8 @@ def _build_dataset_metric_artifact(
     dataset_artifacts: Mapping[str, ExperimentDatasetArtifact],
 ) -> ExperimentMetricArtifact:
     dataset_name = metric.source_name
-    dataset_artifact = dataset_artifacts.get(str(dataset_name))
+    dataset_key = str(dataset_name)
+    dataset_artifact = dataset_artifacts.get(dataset_key)
     if dataset_artifact is None:
         raise ExperimentSpecMetricError(
             f"Metric {metric.name!r} kind {metric.kind!r} references dataset "
@@ -112,12 +113,13 @@ def _build_dataset_metric_artifact(
             f"Metric {metric.name!r} kind {metric.kind!r} references dataset "
             f"{dataset_name!r} of kind {dataset_artifact.kind!r}; expected kind 'long'."
         )
-    if "data" not in dataset_artifact.tables:
+    table_key = "data"
+    if table_key not in dataset_artifact.tables:
         raise ExperimentSpecMetricError(
             f"Metric {metric.name!r} kind {metric.kind!r} references dataset "
             f"{dataset_name!r}, but the built artifact has no 'data' table."
         )
-    table = _compute_dataset_metric(metric, dataset_artifact.tables["data"])
+    table, profile_metadata = _compute_dataset_metric(metric, dataset_artifact.tables[table_key])
     return ExperimentMetricArtifact(
         name=metric.name,
         kind=metric.kind,
@@ -129,6 +131,15 @@ def _build_dataset_metric_artifact(
             "source_name": metric.source_name,
             "unit": metric.unit,
             "group_by": metric.group_by,
+            # These are keys in the owning result, with no snapshot of the input rows.
+            "source_reference": MappingProxyType({
+                "scope": "owning_result",
+                "reference_kind": "nominal",
+                "dataset_name": dataset_key,
+                "table_key": table_key,
+            }),
+            "unit_status": "declared" if metric.unit is not None else "unknown",
+            **profile_metadata,
         },
     )
 
@@ -470,7 +481,9 @@ def _matrix_metric_cases(
     return tuple(cases)
 
 
-def _compute_dataset_metric(metric: LoweredMetricSpec, table: Any) -> Any:
+def _compute_dataset_metric(
+    metric: LoweredMetricSpec, table: Any
+) -> tuple[Any, dict[str, Any]]:
     pandas = importlib.import_module("pandas")
     variable = _option_string(metric, "variable")
     if variable is None:
@@ -480,7 +493,8 @@ def _compute_dataset_metric(metric: LoweredMetricSpec, table: Any) -> Any:
     time_col = _option_string(metric, "time_col") or "TIME"
     value_col = _option_string(metric, "value_col") or "VALUE"
     id_col = _option_string(metric, "id_col") or "ID"
-    required = ("VAR", time_col, value_col, id_col, *metric.group_by)
+    variable_column = "VAR"
+    required = (variable_column, time_col, value_col, id_col, *metric.group_by)
     missing = tuple(column for column in required if column not in table.columns)
     if missing:
         raise ExperimentSpecMetricError(
@@ -488,19 +502,43 @@ def _compute_dataset_metric(metric: LoweredMetricSpec, table: Any) -> Any:
             f"requires missing column(s): {', '.join(missing)}."
         )
 
-    filtered = table[table["VAR"] == variable]
+    filtered = table[table[variable_column] == variable]
     groups = _iter_groups(filtered, metric.group_by)
     rows: list[dict[str, Any]] = []
+    method = None
     for group_values, group_table in groups:
         points = _finite_profile_points(metric, group_table, time_col=time_col, value_col=value_col)
-        value = _metric_value(metric, points)
+        value, method = _metric_value(metric, points)
         row = dict(group_values)
         row.update(
             {"metric": metric.name, "kind": metric.kind, "value": value, "unit": metric.unit}
         )
         rows.append(row)
     columns = [*metric.group_by, "metric", "kind", "value", "unit"]
-    return pandas.DataFrame.from_records(rows, columns=columns)
+    result = pandas.DataFrame.from_records(rows, columns=columns)
+    effective_options = {
+        "variable": variable,
+        "time_col": time_col,
+        "value_col": value_col,
+        "id_col": id_col,
+    }
+    metadata = {
+        "declared_input_options": MappingProxyType({
+            name: metric.options[name] for name in effective_options if name in metric.options
+        }),
+        "effective_options": MappingProxyType(effective_options),
+        "variable_column": variable_column,
+        "id_role": "required_column",
+        "observation_rules": (
+            "select_variable",
+            "retain_finite_numeric_time_value_pairs",
+            "sort_by_time_ascending",
+            "reject_duplicate_finite_times_within_group",
+        ),
+    }
+    if method is not None:
+        metadata["calculation_method"] = method
+    return result, metadata
 
 
 def _iter_groups(table: Any, group_by: tuple[str, ...]) -> tuple[tuple[dict[str, Any], Any], ...]:
@@ -541,7 +579,9 @@ def _finite_profile_points(
     return tuple(points)
 
 
-def _metric_value(metric: LoweredMetricSpec, points: tuple[tuple[float, float], ...]) -> float:
+def _metric_value(
+    metric: LoweredMetricSpec, points: tuple[tuple[float, float], ...]
+) -> tuple[float, str]:
     if metric.kind in {"auc", "aumc"}:
         if len(points) < 2:
             raise ExperimentSpecMetricError(
@@ -549,26 +589,29 @@ def _metric_value(metric: LoweredMetricSpec, points: tuple[tuple[float, float], 
                 "finite observations per group."
             )
         if metric.kind == "auc":
-            return sum(
+            value = sum(
                 0.5 * (left[1] + right[1]) * (right[0] - left[0])
                 for left, right in zip(points, points[1:], strict=False)
             )
-        return sum(
+            return value, "trapezoid_observed_values"
+        value = sum(
             0.5 * (left[0] * left[1] + right[0] * right[1]) * (right[0] - left[0])
             for left, right in zip(points, points[1:], strict=False)
         )
+        return value, "trapezoid_observed_time_weighted_values"
     if not points:
         raise ExperimentSpecMetricError(
             f"Metric {metric.name!r} kind {metric.kind!r} requires at least one finite "
             "observation per group."
         )
     if metric.kind == "cmax":
-        return max(value for _, value in points)
+        return max(value for _, value in points), "maximum_sampled_value"
     if metric.kind == "tmax":
         maximum = max(value for _, value in points)
-        return next(time for time, value in points if value == maximum)
+        time = next(time for time, value in points if value == maximum)
+        return time, "earliest_time_of_maximum_sampled_value"
     if metric.kind == "clast":
-        return points[-1][1]
+        return points[-1][1], "last_finite_value_in_time_order"
     raise ExperimentSpecMetricError(
         f"Metric {metric.name!r} kind {metric.kind!r} is not an executable dataset/profile metric."
     )

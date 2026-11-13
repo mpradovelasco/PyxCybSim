@@ -17984,19 +17984,15 @@ se verifica en `refs/heads/main` y en la rama de aceptación.
    científicamente justificado. Distinguir evidencia registrada,
    declaraciones explícitas del autor, inferencias respaldadas e incógnitas.
    Proponer la arquitectura mínima, la propiedad de los datos y casos de
-   aceptación para procedencia completa, parcial y desconocida. La siguiente
-   fase es de caracterización y diseño. La
-   [caracterización C3-P0 y propuesta mínima](design/c3_p0_procedencia_resultados.md)
-   está documentada para revisión del autor. No califica C3 ni autoriza
-   C3-1; se requiere aceptación del diseño y autorización explícita de inicio.
-2. **C3 — Implementación y calificación.** Requiere autorización separada
-   tras la aceptación del diseño C3-P0. El alcance candidato abarca
-   simulaciones, datasets y métricas, con las responsabilidades existentes
-   de productores, exportación y runtimes externos.
+   aceptación para procedencia completa, parcial y desconocida. El autor
+   aceptó la [caracterización y diseño C3-P0](design/c3_p0_procedencia_resultados.md).
+2. **C3 — Implementación y calificación.** El alcance aprobado incorpora
+   resultados seleccionados y su procedencia a Assistant con las
+   responsabilidades existentes de productores, exportación y runtimes.
 3. **Actualización del roadmap agéntico.** Planificación separada para
    reconciliar las fases diferidas con UX3 y C3. Definir acceso y ejecución
    de herramientas, acciones del modelo y del usuario, asistencia al flujo
-   científico, lectura y mutación, permisos y confirmación, auditoría y
+   científico orientada por prompt files, lectura y mutación, permisos y confirmación, auditoría y
    procedencia, aislamiento y cancelación. Evaluar ACP/MCP y Jupyter AI como
    integraciones opcionales y explicitar las dependencias de producto instalado.
 4. **L7 — Distribución y runtime instalado.** Puerta independiente de
@@ -18010,14 +18006,12 @@ se verifica en `refs/heads/main` y en la rama de aceptación.
    ejecución editorial y las decisiones de preparación de código LLM
    conservan sus puertas propias.
 
-**C3 / RDX3-RESULT-PROVENANCE-01 — ABIERTO / SIN IMPLEMENTAR / SIN EXENCIÓN.**
-Este cierre de UX3 documenta la secuencia. Cada fase posterior mantiene su
-propia decisión de inicio.
+El estado vigente de C3 se registra en los apartados siguientes.
 
 ### 37.69 C3-1 — Métricas nativas de perfil (2026-11-13)
 
-**C3-P0 — DISEÑO ACEPTADO POR EL AUTOR.** El autor autorizó implementar y
-calificar únicamente C3-1 conforme al [diseño C3-P0](design/c3_p0_procedencia_resultados.md).
+**C3-P0 — DISEÑO ACEPTADO POR EL AUTOR.** La primera autorización cubrió
+C3-1 conforme al [diseño C3-P0](design/c3_p0_procedencia_resultados.md).
 
 **C3-1 — IMPLEMENTADO, VALIDADO Y REVISADO LOCALMENTE.** Los artefactos de
 `auc`, `aumc`, `cmax`, `tmax` y `clast` conservan las opciones de entrada
@@ -18033,7 +18027,29 @@ dinámicos (3 pruebas). Las comparaciones exactas conservaron los valores,
 las unidades declaradas y el esquema de los DataFrames de perfil. La revisión
 técnica y científica independiente con GPT-6 Astra (`ultra`) fue favorable.
 
-Candidato local. La publicación requiere una decisión posterior del autor.
-C3-2, C3-3 y C3-X conservan sus puertas de autorización.
+Candidato local `8ebadaf7824616c17f58b3dd5f62fa6ae304be1a`, sobre el diseño
+`cd938a7c467b280317f387d5704e9f2fe555acc0` y la base publicada `aa940034147992e826a383ccfcd73959dbdb87c6`.
 
-**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+### 37.70 Alcance definitivo de C3 (2026-11-13)
+
+C3 incorpora procedencia y contexto científico incremental a Assistant. El
+usuario puede seleccionar resultados y distinguir qué observaciones y
+metadatos están disponibles y cuáles se incluyen en la solicitud preparada.
+[C3-POLICY-01](#3753-c3-policy-01--nonblocking-incremental-scientific-result-provenance)
+mantiene la utilidad de resultados con origen incompleto. Evidencia registrada,
+declaración del usuario, inferencia justificada e información desconocida
+conservan su alcance. Una referencia de fuente o una declaración identificada
+sólo acredita el hecho que registra. Los desacuerdos se conservan visibles.
+
+C3-3 integra exclusivamente contexto y procedencia en las superficies UX3
+existentes. Se descarta la subfase de análisis determinista. Los métodos
+científicos existentes conservan la autoridad numérica. Los motores nuevos,
+la ejecución autónoma y los flujos de análisis orientados por prompt files
+quedan fuera de C3. El próximo roadmap agéntico definirá esos flujos y sus
+permisos. Después corresponde L7 y, con autorización independiente, la
+implementación agéntica.
+
+La secuencia aprobada comprende la calificación de C3-1 y C3-3 y las
+decisiones condicionales C3-2 (persistencia) y C3-X (metadatos externos).
+La publicación exige validación pertinente, revisión independiente y las
+reglas del repositorio. **C3 / RDX3-RESULT-PROVENANCE-01 sigue abierto.**

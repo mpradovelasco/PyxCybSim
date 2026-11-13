@@ -1,8 +1,8 @@
 # C3-P0 — Caracterización y arquitectura mínima de procedencia científica
 
-**2026-11-13 · Propuesta para revisión del autor.** Planificación y
-caracterización, sin implementación ni calificación de C3.
-**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+**2026-11-13 · Diseño y alcance aceptados por el autor.** El inventario
+describe la base de C3-P0. La calificación de cada incremento se registra
+por separado. **C3 / RDX3-RESULT-PROVENANCE-01 sigue abierto.**
 
 ## Resumen ejecutivo
 
@@ -14,21 +14,20 @@ separada del resultado pierde parte de su contexto, una métrica de perfil
 no conserva todas las decisiones efectivas sobre su entrada, y una captura
 de Sources sólo acredita el contenido que se leyó o preparó para enviar.
 
-Se propone empezar por registrar, en el artefacto de una métrica de perfil
-ya ejecutada, qué tabla, variable, columnas, agrupación y definición utilizó.
-Las extensiones posteriores se limitan a un enlace opcional en una exportación
-nativa concreta y una proyección de evidencia explícitamente seleccionada
-hacia Assistant. Los productores externos conservan sus contratos; sólo se
-justifica ampliarlos si falta un hecho necesario para una afirmación concreta.
-Un resultado histórico utilizable no necesita recuperar su modelo, solver o
-revisión para calcular un resumen compatible con sus observaciones.
+C3-1 registra qué tabla, variable, columnas, agrupación y método utilizó una
+métrica nativa de perfil ya calculada. C3-3 incorpora en Assistant la evidencia
+explícitamente seleccionada. Una asociación durable de exportación (C3-2) o
+una extensión de metadatos externos (C3-X) requiere un caso que dependa de ella.
 
 ## Autoridad y alcance
 
 Base de `mpradovelasco/PyxCybSim`: [commit publicado de UX3-FINAL](https://github.com/mpradovelasco/PyxCybSim/commit/925ff561eba7d10f6a7492df45e2100e572c10f9)
 (`925ff561eba7d10f6a7492df45e2100e572c10f9`). Verificado en GitHub consultando
 `main` y por `git ls-remote --exit-code origin refs/heads/main`; coincidió
-con el `HEAD` inicial de la rama local `codex/c3-p0`. Worktree aislado
+con el `HEAD` inicial de la rama local `codex/c3-p0`. La base de
+integración, verificada contra `refs/heads/main`, es
+`aa940034147992e826a383ccfcd73959dbdb87c6`, que contiene la corrección de
+metadatos del notebook y es ancestro de C3-P0 y C3-1. Worktree aislado
 `notes/worktrees/c3-p0`; ni el checkout principal ni las referencias retenidas
 de UX3 son destinos de edición.
 
@@ -48,15 +47,34 @@ distingue explícitamente su procedencia operativa de la científica. Las notas
 sobre overrides, tablas y wrappers. Ninguno sustituye código, declaraciones
 guardadas y pruebas como evidencia de comportamiento.
 
-### Política normativa aprobada: C3-POLICY-01
+### Alcance normativo de C3
+
+C3 proporciona procedencia y contexto científico de forma incremental.
+Assistant recibe la selección explícita de resultados, sus variables y
+observaciones, y la información científica y de ejecución sustentada por
+las fuentes seleccionadas. Las incógnitas forman parte del contexto.
+
+Quedan fuera los motores de análisis científico, los métodos deterministas
+nuevos, PK/PD, PBPK y NCA, las interpretaciones mecanísticas automáticas,
+la estadística, optimización, sensibilidad e incertidumbre automatizadas,
+el análisis general de datasets y la ejecución autónoma. Los módulos
+científicos existentes son la autoridad numérica. Un resultado numérico
+requiere el método existente correspondiente o una ejecución autorizada
+por separado. El programa agéntico posterior definirá los flujos orientados
+por prompt files, el uso de herramientas y sus permisos explícitos.
+
+### Política C3-POLICY-01
 
 Aplicar [§37.53](../pyxcybsim_llm_v1_roadmap.md#3753-c3-policy-01--nonblocking-incremental-scientific-result-provenance):
 la procedencia es incremental. Su ausencia no impide por sí sola el análisis.
-La decisión se toma por operación o afirmación: si faltan unidades esenciales,
+La decisión se toma por operación o afirmación. Si faltan unidades esenciales,
 semántica de observación, tiempos, dosis u otras premisas, indicar qué no se
 puede sostener y continuar con lo independiente. Una hipótesis causal sigue
 siendo hipótesis. Las declaraciones del autor pueden precisar la interpretación
-y se conservan junto a los datos registrados si existe desacuerdo.
+y se conservan junto a los datos registrados si existe desacuerdo. Una
+referencia de modelo, archivo o runtime acredita su alcance documentado.
+Atribuirle observaciones concretas requiere evidencia de la ejecución.
+Se conservan como desconocidos los hechos históricos que no se registraron.
 
 | Estado | Qué permite afirmar |
 | --- | --- |
@@ -265,8 +283,8 @@ diseñados para fixtures, no resultados obtenidos en C3-P0.
 
 ## Propuesta de implementación y calificación
 
-Las fases requieren autorización del autor. Los nombres de módulos indican
-límites candidatos, no un compromiso de nuevas APIs. Se preservan consumidores
+El autor autorizó ejecutar y calificar la secuencia C3 dentro de este
+perímetro. Los nombres de módulos indican límites candidatos. Se preservan consumidores
 que ignoran campos aditivos y lecturas de artefactos anteriores sin esos
 campos. Validación futura: usar el prefijo
 `conda run --no-capture-output -n om_env python tools/agent/` para las órdenes
@@ -274,7 +292,7 @@ indicadas. La prueba de aceptación no obliga a reejecutar simulaciones antiguas
 
 | Incremento / dependencia | Alcance, entrada y salida | Validación, compatibilidad y riesgos |
 | --- | --- | --- |
-| **C3-1 — Explicar una métrica nativa de perfil**. Primera autorización, independiente de runtime externo y Assistant. | `core/scenarios/experiment_specs/metrics.py` y su prueba focal. A partir de `LoweredMetricSpec` y la tabla real en `ExperimentDatasetArtifact`, conservar en `ExperimentMetricArtifact.metadata` vínculo nominal acotado al resultado, roles de entrada efectivos, variable/grupos, definición y reglas usadas, sin cambiar valor/columnas ni tratar unidad declarada como verificada. Los datos y opciones ausentes permanecen ausentes. Fuera: métricas de matrices/momentos, importación nueva, persistencia y GUI. | `run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py` (foco en perfil si se justifica estrechar). Casos 1 en memoria, 2 y 6: opciones por defecto y explícitas, ausencia de procedencia, orden/filtros y negativos existentes; comparar resultados y columnas anteriores. Riesgo: duplicar resolución de opciones o presentar procedencia nominal como durable; tomar hechos de la misma ruta de cálculo y explicitar alcance. Sin migración. |
+| **C3-1 — Explicar una métrica nativa de perfil**. Implementado y validado localmente en `8ebadaf7824616c17f58b3dd5f62fa6ae304be1a`. | `core/scenarios/experiment_specs/metrics.py` documenta los insumos efectivos de AUC, AUMC, Cmax, Tmax y Clast. El vínculo nominal resuelve una tabla dentro del resultado propietario. Las unidades de salida mantienen su estado declarado o desconocido. | `run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py`. La validación previa comparó valores, columnas y unidades y cubrió opciones, orden y filtros. La revisión independiente confirmó la compatibilidad de las cinco métricas. |
 | **C3-2 — Conservar el enlace de una exportación CSV nativa**. Después de C3-1; autorización del límite de persistencia. | `core/scenarios/datasets.py` y, sólo si hace falta para transferir el contexto ya presente, `core/scenarios/experiment_specs/datasets.py` / `execution.py`. Entrada: tabla/artefacto y asociación explícita con el resultado; salida: CSV existente y acompañamiento optativo que identifique archivo, tabla, unidades/muestreo disponibles y enlace a registros productores o métricas seleccionadas. Para afirmar correspondencia con una métrica, comprobar la identidad de sus observaciones desde el límite de cómputo (captura o huella acotada) y el archivo escrito desde el límite de exportación. Si sólo está disponible un nombre, el vínculo exacto sigue desconocido. No escribir nuevos hechos en un CSV antiguo ni modificar el CSV por defecto. Sin catálogo ni auditoría universal. | `run_tests.py --scope sandbox --paths tests/test_experiment_spec_datasets.py tests/test_experiment_spec_metrics.py` más el caso focal de exportación/relectura. Casos 1 y 3: asociación correcta y copia alterada/homónima, ausencia o lectura separada del acompañamiento, integridad de columnas, tratamiento de errores/escritura parcial. Riesgos: coerción al exportar y rutas sensibles; ligar el archivo que se escribió, explicitar transformaciones y minimizar datos. Sin migración obligatoria. |
 | **C3-3 — Presentar evidencia seleccionada en Assistant**. Después de C3-1; C3-2 sólo para calificar el caso de exportación enlazada; autorización de consumo y presentación. | Servicios de contexto y Preview ya existentes (ruta G); no abrir otro canal de envío. Entrada: registro o contenido seleccionado, estados de evidencia, declaraciones y conflictos; salida: interpretación preparada y delimitada, con referencias y omisiones visibles. Ningún solver, análisis paralelo, escáner o adquisición implícita. | `run_tests.py --scope sandbox --paths` con los archivos focales de Sources/Preview del inventario G y fixture de procedencia parcial/ausente. Casos 3, 5–7: selección, vigencia, permiso y continuidad; sin llamadas reales a proveedores en las pruebas de contrato. Riesgo: mezclar identidad de la solicitud con procedencia científica o enviar localizadores que no se seleccionaron. Mantener el contrato y presupuesto compartidos; no migrar historial. |
 | **C3-X — Extensión externa sólo si una afirmación queda sin evidencia**. Puede calificarse con registros actuales en paralelo; cualquier cambio requiere autorización del propietario de runtime y prueba de la brecha. | `core/models_mo/` y puentes/export actuales del backend afectado. Entrada: solicitud y observación del productor; salida: extensión opcional de metadatos sólo si hace falta distinguir fake/real, hecho efectivo o identidad de archivo no propagados. No generalizar de OM a FMU, guardar binarios, añadir exportación obligatoria o reinterpretar aliases/unidades. | Caso 4; `run_tests.py --scope sandbox --paths tests/test_experiment_spec_external_execution.py tests/test_external_dataset_bridge.py tests/test_external_exports.py` y, si aplica, `run_external_tutorials.py --mode fake-first`. Evidencia real separada: `preflight_runtime.py modelica fmu` antes de `run_external_tutorials.py --mode real-runtime`, sólo con modelos/runtimes disponibles y alcance autorizado. Los exports previos siguen válidos con hechos desconocidos. |
@@ -287,16 +305,15 @@ UX3 ni métodos científicos.
 
 ## Decisiones del autor y exclusiones
 
-- **Puerta inmediata:** aceptar o ajustar el diseño de C3-P0 y autorizar de forma
-  explícita sólo C3-1. Cualquier autorización de publicación/merge del commit
-  documental se decide por separado.
+- El autor acepta C3-P0 y autoriza los incrementos definidos y su publicación
+  condicionada a calificación, revisión independiente y reglas del repositorio.
 - Antes de C3-2, decidir si el flujo usuario necesita conservar el vínculo
   fuera de memoria y qué información puede persistir junto al CSV. Elegir
   representación sólo para ese flujo y con los límites de datos acordados.
   Antes de C3-3, decidir la superficie UX inicial de esa selección y la
   persistencia de declaraciones; por defecto quedan en el contexto de trabajo,
-  sin nuevo almacenamiento ni migración. Estas decisiones no bloquean C3-1.
-- Fuera de C3-P0: código, tests, notebooks, artefactos generados, declaraciones
+  sin nuevo almacenamiento ni migración.
+- Fuera del alcance adicional de C3: notebooks, artefactos generados, declaraciones
   científicas, modelos, nuevas dependencias, bases de datos, manifiestos
   universales, escaneo del repositorio, recuperación exhaustiva histórica,
   nuevos preflights obligatorios o ejecución de simulaciones para crear
@@ -330,47 +347,11 @@ entre observaciones al calcular una métrica y bytes al exportar un CSV.
 Este dictamen revisa la propuesta; no constituye aceptación del autor ni
 calificación científica o de runtime.
 
-## Roadmap execution handoff
+## Ejecución autorizada
 
-Usar [el ejecutor de fases](../../.github/prompts/action-execute-roadmap-phases.prompt.md)
-sólo con autorización explícita del autor. Este documento de planificación no
-autoriza implementación. Modo por defecto `stop_after_each_phase`; la
-continuación automática exige el ejecutor y una instrucción explícita
-`ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`, además de las puertas
-del autor. No usar continuación automática para iniciar C3.
-
-Prompt listo para usar tras aceptar el diseño:
-
-```text
-ROADMAP_EXECUTION_MODE = stop_after_each_phase
-
-Acepto el diseño C3-P0 y autorizo únicamente C3-1, «Explicar una métrica
-nativa de perfil», conforme a doc/design/c3_p0_procedencia_resultados.md
-y a doc/pyxcybsim_llm_v1_roadmap.md. Aplica AGENTS.md,
-.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
-.github/prompts/action-execute-roadmap-phases.prompt.md,
-.github/prompts/flow-datasets.prompt.md y .github/prompts/flow-metrics-lti.prompt.md.
-
-Editables: core/scenarios/experiment_specs/metrics.py,
-tests/test_experiment_spec_metrics.py y, sólo para el cierre, este diseño
-y la referencia C3 del roadmap. Contexto de sólo lectura:
-core/scenarios/experiment_specs/{ir,lowering,execution,datasets}.py,
-core/scenarios/datasets.py y tests/test_experiment_spec_datasets.py.
-
-En las métricas nativas de perfil ya admitidas, registra aditivamente
-en el artefacto existente los insumos y las decisiones efectivas que
-permiten explicar su valor (véase C3-1). Usa el mismo camino que resuelve
-y calcula la métrica. Conserva API, filas, columnas, unidades, agrupación,
-malla, reglas numéricas y errores existentes. No atribuyas identidad
-durable al nombre local ni exijas procedencia del modelo o solver para
-calcular. Prueba vínculo en memoria, configuración explícita y por
-defecto, y continuidad con origen parcial. No cambies ejecución,
-persistencia, algoritmos, specs, notebooks, runtimes ni Assistant.
-
-Valida con:
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py
-Aplica la comprobación canónica de origen y, si editas el cierre documental,
-check_notes_lifecycle.py y git diff --check. Reporta códigos, logs y
-limitaciones. Detente tras C3-1: sin publicar, fusionar, declarar C3
-aceptado ni iniciar otra fase sin autorización.
-```
+Aplicar el [ejecutor de fases](../../.github/prompts/action-execute-roadmap-phases.prompt.md)
+con `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked` dentro de C3.
+La calificación verifica el candidato, decide los incrementos opcionales,
+prueba el recorrido en Windows nativo y obtiene revisión independiente.
+La publicación sigue el flujo habitual del repositorio y depende de esas
+comprobaciones.

@@ -17911,3 +17911,22 @@ remains gated on verified UX3-WEB publication.
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.66 UX3-WEB live Web recovery and technical acceptance (2026-11-13)
+
+**UX3-WEB — TECHNICALLY ACCEPTED WITH MWMBL AND JOSS PDF.**
+
+The opt-in Mwmbl adapter completed a real anonymous HTTPS search for
+OpenModelica Scripting API. It returned the official OpenModelica
+documentation first and displayed discovery metadata without staging it
+as evidence. Native Windows replay and independent review passed.
+Marginalia's previous quota failures remain on record. The existing JOSS
+PDF qualification was retained without a new retrieval. The author
+authorized direct fast-forward publication after these gates.
+The [qualification report](validation/l6_ux3_web_live_qualification.md#general-web-recovery-2026-11-13)
+records the exact source commit, live receipt, consent, tests and costs.
+UX3-GUI starts from the verified remote publication SHA.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

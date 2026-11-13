@@ -296,3 +296,81 @@ is separate. No branch was pushed, no PR was opened, and UX3-GUI did not
 start. To resume general Web qualification, provide an eligible HTTPS
 SearXNG origin with the operator's automated JSON allowance and one enabled
 engine, or authorize a revised search route.
+
+## General Web recovery (2026-11-13)
+
+**Technical acceptance passed with Mwmbl and the previously qualified JOSS PDF.**
+
+Starting source was the local qualification closeout
+bb214812d688e154984a3da45a9d75dd8c78d81f. The tested optional Mwmbl
+adapter, USER preference, Workbench, Help and tests are
+8fce0e1d03e0c171b67e2b1cd8b72da3a041e690. The original author-owned
+edit to the general research report remains unstaged and excluded. Core
+and Workbench were imported from this worktree by the isolated Windows
+Python 3.12.16 interpreter under notes/ux3-web-qf-venv, with PySide6 6.11.3
+and pypdf 6.21.4.
+
+The [official developer API](https://developer.mwmbl.org/) documents one
+anonymous GET with the q parameter, 1 request per second and 1,000 per month
+per IP. No credential or payment method is needed. Its [terms](https://developer.mwmbl.org/terms/)
+identify CC BY-NC-SA 4.0 for API result metadata, subject to original rights.
+The [privacy policy](https://mwmbl.org/privacy) describes possible forwarding
+to external sources and keyword indexing. This is disclosed before consent.
+The preference remains opt-in. No automatic provider fallback is added.
+
+One actual production request was sent under a freshly bound, explicit
+application authorization. The persisted one-attempt marker and raw
+receipt give this evidence:
+
+| Field | Value |
+| --- | --- |
+| Exact GET | https://api.mwmbl.org/api/v2/search/?q=OpenModelica%20Scripting%20API |
+| Application route | mwmbl / api-v2-anonymous-v1 |
+| Preview / request ID | d499a17abf80044c35cfaa497bb83b6c1d9b65f0bdb2d09cfebaa5ef16b0462a / 9ea23d60d7ee4e4daada0a8ac6ad4395 |
+| Authorization | 64c0e5d88d9940a495c584f5d6621d54 |
+| Exact wire SHA-256 | a04e0ae4f7c02f84e9e3b59fe71e02ce903f84bb4781e4d904386051f5e8d879 |
+| Transport | Pinned 185.34.32.175:443, TLS 1.3, certificate and hostname verified, no redirect or retry |
+| HTTP | 200, application/json, 8,561 body bytes, 9,173 bytes with framing, 0.688 s |
+| Response SHA-256 | 0d6209e0f51f4834a90b580089970e45527bf999b4e69d83408998a0932fa5be |
+| Result | 21 provider-reported rows, five normalized distinct HTTPS discoveries. First is the exact official OpenModelica Scripting API guide. |
+
+The [top result](https://openmodelica.org/doc/OpenModelicaUsersGuide/latest/scripting_api.html)
+was displayed as discovered metadata. Source records preserve URL,
+title, provider, query, receipt ID and snippet-only omissions. Four other
+displayed results shared general scripting terminology. The search did not
+download any linked page. Result metadata licensing is labeled separately
+from any target page's terms. The anonymous response did not report a
+remaining quota. No credentials, paid requests, further searches, new
+PDF requests or OpenAI calls were used. Search usage in this recovery
+is 1 of 20 requests, US$0.00. The cumulative OpenAI total is zero
+requests, zero tokens and US$0.00.
+
+The actual Windows Workbench at 125% scale replayed the hash-verified
+JSON offline. Computer Use confirmed the provider/query approval, five
+results, the official URL and the distinction between discovery and evidence.
+After independent review, a fresh process verified the final disclosure
+about possible forwarding and indexing. The paired offscreen probe also
+replayed the previously qualified PDF and bound physical page 2 and its
+3,648 characters to the expected source digest and Preview without a model
+call. The preceding native PDF qualification already exercised explicit
+add, follow-up, reuse and separate remote consent. No PDF was downloaded
+again. All captures and fixtures used for replay remained under ignored notes.
+
+| Saved validation | Exit and result | Log under notes/agent-runs/2026-11-13/ |
+| --- | --- | --- |
+| run_monitored.py with live_search.py mwmbl 1, no dispatch | 0 | ux3_web_recovery_mwmbl_preflight_091740.log |
+| run_monitored.py with live_search.py mwmbl 1 --dispatch | 0, one real HTTP 200 | ux3_web_recovery_mwmbl_live_091805.log |
+| run_tests.py --scope sandbox, shared research, adapters, settings and native fixture paths | 0, 249 passed, QSettings unchanged | pytest_sandbox_tests_test_llm_research.py_tests_test_llm_research_adapters.py_tests_test_llm_research_settings_091813.log |
+| run_tests.py --scope sandbox, adapters and USER/Workbench settings after disclosure correction | 0, 92 passed, QSettings unchanged | pytest_sandbox_tests_test_llm_research_adapters.py_tests_test_llm_research_settings.py_tests_gui_test_workbenc_092055.log |
+| run_monitored.py with replay_workbench.py --check | 0, paired capture replay | ux3_web_recovery_replay_probe_092054.log |
+| run_monitored.py with replay_workbench.py on native Windows | 0, initial results and final consent | ux3_web_recovery_mwmbl_native_092020.log and ux3_web_recovery_mwmbl_final_native_092148.log |
+| Scoped Ruff | 0 | ux3_web_mwmbl_final_ruff_092054.log |
+
+Tests overlap. The receipts contain complete interpreter paths, options
+and source provenance. Independent review passed the adapter, the live
+receipt, the native verification and the revised disclosure and license
+attribution. The author then explicitly authorized a direct fast-forward
+push to main. GitHub's existing administrator exemption permits this
+route. The pre-publication main and merge base were
+0530e647bfc3a8eeb471769573a333f0deb75f15. Publication requires subsequent
+verification of the remote ref against this acceptance commit.

@@ -186,3 +186,114 @@ def test_attach_dataset_focuses_its_source_receipt(qt, tmp_path, monkeypatch):
         assert not calls
     finally:
         panel.close()
+
+
+def test_reselecting_identical_monitor_result_after_budget_change_keeps_declaration(qt, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog, QPushButton, QTabWidget
+
+    from gui.pyxcybsim_workbench.services.experiment_execution_service import (
+        run_internal_experiment_spec,
+    )
+    from gui.pyxcybsim_workbench.viewmodels.execution import ExperimentExecutionRequest
+    from gui.pyxcybsim_workbench.widgets.monitor_workspace import (
+        create_monitor_workspace,
+        populate_monitor_with_execution_result,
+    )
+
+    adapter, calls = setup(tmp_path)
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    page = ui.sources_page
+    monitor = create_monitor_workspace(on_result_selected=ui.add_monitor_result)
+    try:
+        run = run_internal_experiment_spec(ExperimentExecutionRequest(NATIVE_SPEC))
+        assert run.ok, run.message
+        populate_monitor_with_execution_result(monitor, run)
+        metrics = monitor.findChild(QTabWidget, "monitor_metrics_table_tabs")
+        index = next(i for i in range(metrics.count()) if metrics.tabText(i).startswith("cmax_cp:"))
+        add = metrics.widget(index).findChild(QPushButton, "monitor_add_assistant_result")
+
+        ui.selection_envelope.setCurrentIndex(0)  # Compact
+        add.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("µg/L", True))
+        page.declare_result_unit.click()
+        declared = page.result_choices.currentData()
+        assert declared.declared_unit == "µg/L"
+
+        ui.selection_envelope.setCurrentIndex(1)  # Full files
+        add.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert page.result_choices.count() == 1
+        assert page.result_choices.currentData().key == declared.key
+        assert "User-supplied value unit (unverified): µg/L" in page.result_summary.toPlainText()
+
+        ui.question.setPlainText("How was this maximum measured?")
+        prepared = prepare(qt, ui)
+        result_entries = [item for item in prepared.preview.context.items if item.role == "scientific_result"]
+        assert [item.handle for item in result_entries] == [declared.key]
+        assert "User-supplied value unit (unverified): µg/L" in ui.prepared_context_text.toPlainText()
+        assert not calls
+    finally:
+        monitor.close()
+        panel.close()
+
+
+@pytest.mark.parametrize("remove_all", [False, True], ids=["single", "all"])
+def test_removing_scientific_attachments_updates_sources_and_revokes_consent(qt, tmp_path, monkeypatch, remove_all):
+    from PySide6.QtWidgets import QFileDialog, QInputDialog
+
+    adapter, calls = setup(tmp_path, remote=True)
+    path = tmp_path / "historical.csv"
+    companion = tmp_path / "observations.tsv"
+    path.write_text("TIME,VALUE\n0,1\n", encoding="utf-8")
+    companion.write_text("TIME\tVALUE\n0\t2\n", encoding="utf-8")
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *a, **k: ([str(path), str(companion)], ""))
+    panel = widget(adapter)
+    panel.show()
+    ui = panel.execution
+    page = ui.sources_page
+    try:
+        ui.tabs.setCurrentWidget(page)
+        page.attach_dataset.click()
+        until(qt, lambda: not ui.property("execution_active"))
+        assert page.result_choices.count() == 2
+
+        draft = "What observations do the selected files contain?"
+        ui.question.setPlainText(draft)
+        previous = prepare(qt, ui)
+        assert all(name in ui.prepared_context_text.toPlainText() for name in (path.name, companion.name))
+        ui.chat_button.click()
+        ui.normal_send_button.click()
+        until(qt, lambda: ui._consent_prepared is previous)
+        assert ui.consent_decline.isVisible()
+
+        if remove_all:
+            monkeypatch.setattr(QInputDialog, "getItem", lambda *a, **k: ("All attachments", True))
+            ui.remove_attachment()
+        else:
+            menu_action = next(action for action in ui.attachment_menu.actions()
+                               if action.text().startswith(f"Remove {path.name} ·"))
+            menu_action.trigger()
+
+        assert ui.prepared is None and ui._consent_prepared is None
+        assert not ui.consent_decline.isVisible() and not ui.prepared_context_exact.isEnabled()
+        assert previous.preview.preview_hash not in ui.prepared_context_text.toPlainText()
+        assert not ui.preview.toPlainText()
+        assert ui.question.toPlainText() == draft and not calls
+        assert page.result_choices.count() == (0 if remove_all else 1)
+        if remove_all:
+            assert page.result_summary.toPlainText() == "" and ui.source_context_bar.isHidden()
+        else:
+            assert companion.name in page.result_choices.currentText()
+
+        current = prepare(qt, ui)
+        names = [Path(item.resolved_path).name for item in current.inputs.attachments]
+        assert names == ([] if remove_all else [companion.name])
+        preview_text = ui.prepared_context_text.toPlainText()
+        assert path.name not in preview_text
+        assert (companion.name in preview_text) is (not remove_all)
+        assert not calls
+    finally:
+        panel.close()

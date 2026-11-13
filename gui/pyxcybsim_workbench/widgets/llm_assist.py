@@ -2915,10 +2915,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if not ok:
                     return
                 chosen = rejected[labels.index(label)]
-            self.invalidate()
             identity = chosen.selection.identity
             self._attachment_rejections.pop(identity)
             self._attachments = tuple(item for item in self._attachments if item.selection.identity != identity)
+            self.invalidate()
             self.add_card("Attachment omitted explicitly", (("Selection", chosen.selection.selected_path +
                 f"; chars={chosen.selection.start}:{chosen.selection.end}"),))
             self.update_context_status()
@@ -4230,9 +4230,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.attachment_menu.addAction("Inspect actual selected text", self.inspect_context)
 
         def remove_snapshot(self, item):
-            self.invalidate()
             self._attachments = tuple(value for value in self._attachments if value != item)
             self._attachment_rejections.pop(item.selection.identity, None)
+            self.invalidate()
             self.update_context_status()
             self.refresh_attachment_rejections()
 
@@ -4521,9 +4521,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.status.setText("Invalid excerpt: use start:end character offsets.")
 
         def clear_attachments(self):
-            self.invalidate()
             self._attachments = ()
             self._attachment_rejections.clear()
+            self.invalidate()
             self.update_context_status()
             self.refresh_attachment_rejections()
 
@@ -4573,8 +4573,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def add_scientific_result(self, result):
             if not self.scientific_selection_editable():
                 return False
-            capture = result.with_declared_unit("")
-            existing = next((item for item in self._scientific_results if item.with_declared_unit("") == capture), None)
+            capture_key = result.with_declared_unit("").key
+            existing = next((item for item in self._scientific_results
+                             if item.with_declared_unit("").key == capture_key), None)
             if existing is None:
                 budget = selection_budget(self.budget_policy(), self.backend().service.budget)
                 if len(self._scientific_results) >= budget.max_items:

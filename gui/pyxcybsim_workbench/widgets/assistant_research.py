@@ -53,7 +53,7 @@ _MESSAGES = {
     "research_response_too_large": "The response exceeded the byte limit.",
     "research_http_response_too_large": "The response exceeded the HTTP byte limit, which includes framing.",
     "research_content_type_unsupported": "The service returned an unsupported content type.",
-    "research_malformed_results": "The service returned malformed bibliographic results.",
+    "research_malformed_results": "The service returned malformed search or publication results.",
     "research_record_identity_mismatch": "The returned publication identifiers conflict with the requested record. No evidence was added.",
     "research_ambiguous_publication": "The service returned duplicate or ambiguous records. No evidence was added.",
     "research_network_unavailable": "The approved HTTPS service was unreachable or TLS verification failed.",
@@ -883,7 +883,10 @@ def create_research_page(assistant):
             if source.status is SourceStatus.DISCOVERED and source.excerpt:
                 detail += "\nSearch snippet · the page has not been retrieved."
             if source.license_url:
-                detail += f"\nLicense {source.license_url}\nBounded body prose. Figures, tables, formulas, supplements and references are omitted."
+                label = "Search result metadata license" if source.status is SourceStatus.DISCOVERED else "License"
+                detail += f"\n{label} {source.license_url}"
+                if source.status is SourceStatus.FULL_TEXT:
+                    detail += "\nBounded body prose. Figures, tables, formulas, supplements and references are omitted."
             if is_pdf(source) and source.section is None:
                 detail += (f"\nPDF downloaded. Text extracted from {len(source.sections)} pages."
                            if source.sections else "\nPDF downloaded. No readable text was extracted.")
@@ -1139,7 +1142,11 @@ def create_research_page(assistant):
                         if source.publication is not None:
                             details.append(f"Index record {source.publication.source}/{source.publication.record_id}")
                         if source.license_url:
-                            details.extend((f"License {source.license_url}", f"Captured sections {len(source.sections)}"))
+                            label = ("Search result metadata license" if source.status is SourceStatus.DISCOVERED
+                                     else "License")
+                            details.append(f"{label} {source.license_url}")
+                            if source.status is SourceStatus.FULL_TEXT:
+                                details.append(f"Captured sections {len(source.sections)}")
                         if source.search_query is not None:
                             details.append(f"Discovery query {source.search_query}")
                         if source.content_type:

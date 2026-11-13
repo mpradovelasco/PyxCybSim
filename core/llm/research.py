@@ -444,13 +444,15 @@ def configured_backend(settings, channel, document_url=None):
     """Resolve an explicit route without making a network request."""
     from .research_documents import PublicDocument
     from .research_europe_pmc import EuropePMC
-    from .research_providers import Marginalia, PubMed, SearXNG
+    from .research_providers import Marginalia, Mwmbl, PubMed, SearXNG
 
     if document_url is not None:
         return PublicDocument(document_url)
     if channel is ResearchChannel.WEB:
         if settings.general_backend == "marginalia":
             return Marginalia(results=settings.max_results)
+        if settings.general_backend == "mwmbl":
+            return Mwmbl(results=settings.max_results)
         if settings.general_backend != "searxng":
             raise ResearchError("research_general_backend_unavailable")
         return SearXNG(settings.searxng_instance, settings.searxng_engine,

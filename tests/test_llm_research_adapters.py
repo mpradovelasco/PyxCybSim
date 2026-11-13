@@ -21,7 +21,7 @@ from core.llm.research import (
 )
 from core.llm.research_documents import PublicDocument, extract_document
 from core.llm.research_http import HTTPPayload, numeric_address, public_document_url, read_response
-from core.llm.research_providers import Marginalia, PubMed, SearXNG
+from core.llm.research_providers import Marginalia, Mwmbl, PubMed, SearXNG
 
 pytestmark = pytest.mark.sandbox
 
@@ -200,6 +200,61 @@ def test_marginalia_exact_public_request_and_unread_results(monkeypatch):
 def test_marginalia_rejects_invalid_metadata_without_fallback(payload, diagnostic):
     fixture = FixtureHTTP(json.dumps(payload).encode())
     provider = Marginalia(fixture=fixture, results=1)
+    prepared = preview(provider, ResearchOperation.SEARCH, "docs")
+    with pytest.raises(ResearchError, match=diagnostic):
+        run(provider, prepared)
+    assert fixture.calls == [prepared.target.outbound_url]
+
+
+def test_mwmbl_exact_anonymous_request_and_bounded_discovery(monkeypatch):
+    query = "OpenModelica & FMU"
+    rows = [
+        {"url": "https://127.0.0.1/", "title": "Discard this address", "content": ""},
+        {"url": PAGE_URL, "title": "Scripting <b>API</b>", "content": "Indexed snippet", "engine": "mwmbl"},
+        {"url": PAGE_URL, "title": "Duplicate", "content": "", "engine": "user"},
+        {"url": "https://en.wikipedia.org/wiki/Modelica", "title": "Modelica", "content": "", "engine": "wikipedia"},
+        {"url": "https://example.org/omc", "title": "Extra result", "content": ""},
+    ]
+    raw = json.dumps({"query": query, "number_of_results": len(rows), "results": rows,
+                      "images": [{"thumbnail_url": "https://example.org/never-fetch"}],
+                      "monthly_usage": None, "monthly_limit": None}).encode()
+    calls = []
+
+    def exchange(host, request, limits, *, before_send, on_response, **_kwargs):
+        before_send()
+        calls.append((host, request, limits))
+        on_response()
+        return HTTPPayload(raw, "application/json")
+
+    monkeypatch.setattr("core.llm.research_providers.exchange", exchange)
+    provider = Mwmbl(results=2)
+    prepared = preview(provider, ResearchOperation.SEARCH, query)
+    web, reference = run(provider, prepared)
+    host, request, limits = calls[0]
+    assert host == "api.mwmbl.org"
+    assert request == (
+        b"GET /api/v2/search/?q=OpenModelica%20%26%20FMU HTTP/1.1\r\n"
+        b"Host: api.mwmbl.org\r\nAccept: application/json\r\n"
+        b"Accept-Encoding: identity\r\nConnection: close\r\nUser-Agent: PyxCybSim-Research/1\r\n\r\n"
+    )
+    assert (limits.requests, limits.redirects, limits.results) == (1, 0, 2)
+    assert "Wikipedia" in prepared.review()
+    assert web.canonical_url == PAGE_URL and web.title == "Scripting API"
+    assert web.excerpt == "Indexed snippet" and "document_not_retrieved" in web.omissions
+    assert reference.canonical_url == "https://en.wikipedia.org/wiki/Modelica"
+    assert all(hit.status is SourceStatus.DISCOVERED and not hit.selectable for hit in (web, reference))
+    assert web.license_url == "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(("payload", "diagnostic"), [
+    ({"query": "other", "number_of_results": 0, "results": []}, "research_result_query_mismatch"),
+    ({"query": "docs", "number_of_results": 1, "results": []}, "research_malformed_results"),
+    ({"query": "docs", "number_of_results": 1, "results": [{}]}, "research_malformed_results"),
+])
+def test_mwmbl_rejects_inconsistent_metadata_without_fallback(payload, diagnostic):
+    fixture = FixtureHTTP(json.dumps(payload).encode())
+    provider = Mwmbl(fixture=fixture, results=1)
     prepared = preview(provider, ResearchOperation.SEARCH, "docs")
     with pytest.raises(ResearchError, match=diagnostic):
         run(provider, prepared)

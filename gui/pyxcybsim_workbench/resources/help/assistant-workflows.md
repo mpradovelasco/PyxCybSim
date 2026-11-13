@@ -145,11 +145,14 @@ A local Ollama profile can use approved research with model remote egress off.
    **Details / Audit** shows exact queries, requests, identifiers and receipts.
 
 Open **Research settings…** from Research to select Europe PMC or PubMed
-for scientific search. For general Web search, select **Marginalia (public API)**
-or configure a trusted SearXNG HTTPS instance with JSON enabled and one engine.
+for scientific search. For general Web search, select **Marginalia (public API)**,
+**Mwmbl (public API)**, or a trusted SearXNG HTTPS instance with JSON enabled and one engine.
 Marginalia uses its own index and shared non-commercial public test access.
-Its live qualification is pending, and the shared quota can limit availability.
-The instance operator can forward the query upstream. Its behavior is
+Repeated live checks hit the shared quota. A refusal stops the search.
+Mwmbl has an anonymous quota per IP address and may forward query text to sources
+such as Wikipedia and index results with matching keywords. Its search result
+metadata is subject to CC BY-NC-SA 4.0. [Mwmbl privacy policy](https://mwmbl.org/privacy)
+The SearXNG instance operator can forward the query upstream. Its behavior is
 outside Workbench's control. Provider choices and result preferences are
 saved in USER settings. A save cancels pending research and revokes its grant.
 

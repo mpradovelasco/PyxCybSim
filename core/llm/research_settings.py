@@ -8,6 +8,7 @@ MAX_SEARCH_RESULTS = 8
 GENERAL_BACKENDS = {
     "disabled": "Disabled",
     "marginalia": "Marginalia (public API)",
+    "mwmbl": "Mwmbl (public API)",
     "searxng": "SearXNG",
 }
 SCHOLARLY_BACKENDS = {"europe-pmc": "Europe PMC", "pubmed": "PubMed"}

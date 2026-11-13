@@ -54,17 +54,21 @@ def test_legacy_settings_and_project_policy_stay_separate(store):
         store.save(c.StateOwner.PROJECT, dict(project, research=saved_user["research"]))
 
 
-def test_marginalia_persists_one_effective_engine_without_enabling_research(store):
+@pytest.mark.parametrize(("provider", "destination"), [
+    ("marginalia", "https://api2.marginalia-search.com"),
+    ("mwmbl", "https://api.mwmbl.org"),
+])
+def test_public_web_provider_persists_without_enabling_research(store, provider, destination):
     with pytest.raises(ResearchError, match="research_general_backend_unavailable"):
         configured_backend(store.research_settings(), ResearchChannel.WEB)
-    preferences = ResearchSettings(general_backend="marginalia", max_results=5)
+    preferences = ResearchSettings(general_backend=provider, max_results=5)
     store.set_research_settings(preferences)
     reopened = StateStore(store.locations)
     assert reopened.research_configuration() == (preferences, 1)
     assert not reopened.read(c.StateOwner.USER)["privacy"]["allow_remote"]
     route = configured_backend(reopened.research_settings(), ResearchChannel.WEB).route
-    assert route.backend_id == "marginalia" and route.limits.results == 5
-    assert route.destination == "https://api2.marginalia-search.com"
+    assert route.backend_id == provider and route.limits.results == 5
+    assert route.destination == destination
     assert configured_backend(reopened.research_settings(), ResearchChannel.SCHOLARLY).route.backend_id == "europe-pmc"
 
 
@@ -77,8 +81,12 @@ def test_named_marginalia_preview_and_grant_are_stale_after_route_change(store):
     store.set_research_settings(alternatives)
     session = ResearchSession(store, backend_factory=configured_backend)
     request = interpret_research("Search Marginalia for OpenModelica")
+    named_mwmbl = interpret_research("Busca en Mwmbl sobre OpenModelica")
+    assert named_mwmbl.provider_id == "mwmbl" and named_mwmbl.target == "OpenModelica"
     with pytest.raises(ResearchError, match="research_destination_not_permitted"):
         prepare_public_request(session, request, review_disabled=True)
+    with pytest.raises(ResearchError, match="research_destination_not_permitted"):
+        prepare_public_request(session, named_mwmbl, review_disabled=True)
     with pytest.raises(ResearchError, match="research_destination_not_permitted"):
         interpret_research("Search DDGS for OpenModelica")
 
@@ -92,6 +100,11 @@ def test_named_marginalia_preview_and_grant_are_stale_after_route_change(store):
     assert result.receipt.status is ResearchStatus.STALE
     assert result.receipt.attempted_at is None
     assert session.grant_status is None
+
+    store.set_research_settings(ResearchSettings(general_backend="mwmbl"))
+    preview = prepare_public_request(session, named_mwmbl, review_disabled=True)
+    assert preview.route.backend_id == "mwmbl"
+    assert preview.target.outbound_url == "https://api.mwmbl.org/api/v2/search/?q=OpenModelica"
 
 
 def test_revision_survives_aba_generic_save_and_history_migration(store):

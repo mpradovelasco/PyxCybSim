@@ -1,10 +1,11 @@
-"""Single-recipient PubMed, Marginalia and configured SearXNG adapters."""
+"""Single-recipient PubMed and general Web search adapters."""
 from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from unicodedata import normalize
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from .research import (
     DOI_PATTERN,
@@ -44,6 +45,11 @@ MARGINALIA_HOST = "api2.marginalia-search.com"
 MARGINALIA_DESTINATION = f"https://{MARGINALIA_HOST}"
 MARGINALIA_PATH = "/search"
 _MARGINALIA_RATE = RateLimit(requests=5, window_seconds=60)
+MWMBL_HOST = "api.mwmbl.org"
+MWMBL_DESTINATION = f"https://{MWMBL_HOST}"
+MWMBL_PATH = "/api/v2/search/"
+_MWMBL_RATE = RateLimit(requests=1, window_seconds=1)
+_MWMBL_RESULTS_LICENSE = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
 
 
 def _limits(results):
@@ -331,4 +337,45 @@ class Marginalia:
                                  pdf_link=row.get("format") == "pdf")
             if source is not None:
                 sources.setdefault(source.canonical_url, source)
+        return tuple(sources.values())
+
+
+class Mwmbl:
+    """Search the anonymous Mwmbl v2 Web API with one bounded GET."""
+
+    def __init__(self, *, fixture=None, results=8):
+        self._fixture = fixture
+        self.route = ResearchRoute(
+            "mwmbl", "Mwmbl · public Web index", MWMBL_DESTINATION,
+            "api-v2-anonymous-v1", (ResearchOperation.SEARCH,),
+            fixture=fixture is not None, limits=_limits(results),
+            recipient_note=("Mwmbl may forward query text to sources such as Wikipedia and may index results "
+                            "with matching keywords. Anonymous access has a quota per IP address. "
+                            "Search result metadata is licensed CC BY-NC-SA 4.0."))
+
+    def target(self, operation, value, *, pmcid=None):
+        if operation is not ResearchOperation.SEARCH:
+            raise ResearchError("research_operation_unsupported")
+        params = urlencode({"q": value}, quote_via=quote)
+        return ResearchTarget(value, f"{MWMBL_DESTINATION}{MWMBL_PATH}?{params}", effective_query=value)
+
+    def execute(self, preview, *, cancelled, before_send, on_response):
+        raw = _fetch(self, preview, _JSON, _MWMBL_RATE, cancelled=cancelled,
+                     before_send=before_send, on_response=on_response)
+        payload = _json(raw)
+        if payload.get("query") != preview.target.effective_query:
+            raise ResearchError("research_result_query_mismatch")
+        rows, total = payload.get("results"), payload.get("number_of_results")
+        if type(rows) is not list or type(total) is not int or total != len(rows):
+            raise ResearchError("research_malformed_results")
+        sources = {}
+        for row in rows:
+            if cancelled():
+                raise ResearchError("research_cancelled")
+            if type(row) is not dict or any(type(row.get(key)) is not str for key in ("url", "title", "content")):
+                raise ResearchError("research_malformed_results")
+            if len(sources) < self.route.limits.results:
+                source = _web_source(row["url"], row["title"], row["content"])
+                if source is not None:
+                    sources.setdefault(source.canonical_url, replace(source, license_url=_MWMBL_RESULTS_LICENSE))
         return tuple(sources.values())

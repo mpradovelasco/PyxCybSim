@@ -89,9 +89,30 @@ def test_settings_explains_marginalia_engine_and_status(qt, tmp_path):  # noqa: 
         language = dialog.findChild(QLineEdit, "research_search_language")
         assert availability.isHidden()
         general.setCurrentIndex(general.findData("marginalia"))
-        assert availability.isVisible() and "Live qualification pending" in availability.text()
+        assert availability.isVisible() and "live checks hit the shared quota" in availability.text()
         assert "provider default" in availability.text() and language.isHidden()
         dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
         assert store.research_settings().general_backend == "marginalia"
+    finally:
+        dialog.close()
+
+
+def test_settings_discloses_mwmbl_upstream_and_saves_provider(qt, tmp_path):  # noqa: F811
+    from PySide6.QtWidgets import QComboBox, QDialogButtonBox, QLabel, QLineEdit
+
+    store = StateStore(StateLocations.resolve(user_root=tmp_path / "user"))
+    dialog = show_research_settings(None, store, permission_summary=lambda: "Research permission off",
+                                    revoke=lambda: None, saved=lambda: None)
+    try:
+        general = dialog.findChild(QComboBox, "research_general_backend")
+        notice = dialog.findChild(QLabel, "research_mwmbl_availability")
+        language = dialog.findChild(QLineEdit, "research_search_language")
+        assert notice.isHidden()
+        general.setCurrentIndex(general.findData("mwmbl"))
+        assert notice.isVisible() and language.isHidden()
+        assert "Wikipedia" in notice.text() and "matching keywords" in notice.text()
+        assert "CC BY-NC-SA 4.0" in notice.text()
+        dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
+        assert store.research_settings().general_backend == "mwmbl"
     finally:
         dialog.close()

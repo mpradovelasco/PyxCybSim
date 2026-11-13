@@ -86,9 +86,14 @@ def show_research_settings(parent, store, *, permission_summary, revoke, saved):
                       "forward them to upstream search engines. The instance must support JSON results.")
     marginalia_status = note("Marginalia Web index · English (provider default). "
                             "Non-commercial public test access with a shared quota. "
-                            "Validated with fixtures. Live qualification pending.")
+                            "Repeated live checks hit the shared quota. A refused search stops here.")
     marginalia_status.setObjectName("research_marginalia_availability")
     marginalia_status.setAccessibleName("Marginalia engine and availability")
+    mwmbl_status = note("Mwmbl offers anonymous search with a quota per IP address. It may forward query text "
+                        "to sources such as Wikipedia and index results with matching keywords. "
+                        "Search result metadata is licensed CC BY-NC-SA 4.0.")
+    mwmbl_status.setObjectName("research_mwmbl_availability")
+    mwmbl_status.setAccessibleName("Mwmbl access and license")
     permission = note(permission_summary())
     permission.setAccessibleName("Current research permission")
     revoke_button = QPushButton("Revoke research permission")
@@ -103,9 +108,9 @@ def show_research_settings(parent, store, *, permission_summary, revoke, saved):
     advanced = QCheckBox("Advanced details")
     layout.addWidget(advanced)
     follow_checkbox_palette(advanced, instance)
-    details = note("Europe PMC and PubMed use their own literature APIs. Marginalia uses its own public "
-                   "index with the provider's shared test key. SearXNG asks the configured instance for one "
-                   "engine. Its operator controls upstream routing. Saving choices grants no research permission.")
+    details = note("Europe PMC and PubMed use their own literature APIs. SearXNG asks the configured "
+                   "instance for one engine. Its operator controls upstream routing. "
+                   "Saving choices grants no research permission.")
     details.hide()
     advanced.toggled.connect(details.setVisible)
     status = note("")
@@ -121,6 +126,7 @@ def show_research_settings(parent, store, *, permission_summary, revoke, saved):
             widget.setVisible(show)
         forwarding.setVisible(show)
         marginalia_status.setVisible(selected == "marginalia")
+        mwmbl_status.setVisible(selected == "mwmbl")
 
     general.currentIndexChanged.connect(show_general_fields)
     show_general_fields()

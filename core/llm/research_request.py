@@ -50,9 +50,9 @@ _CONSTRAINT = re.compile(
     r"(?:and|then|y|luego) (?:send|upload|email|forward|open|envía|sube|reenvía|abre))\b", re.I)
 _UNSELECTED_PROVIDER = re.compile(
     r"^(?:search|find|busca|buscar) (?:in |en )?"
-    r"(?:google|brave|searxng|pubmed|duckduckgo|ddgs|marginalia)\b", re.I)
-_MARGINALIA_SEARCH = re.compile(
-    r"^(?:search (?:in )?marginalia for|busca en marginalia (?:por|sobre))\s+(.+)$", re.I)
+    r"(?:google|brave|searxng|pubmed|duckduckgo|ddgs|marginalia|mwmbl)\b", re.I)
+_NAMED_WEB_SEARCH = re.compile(
+    r"^(?:search (?:in )?(marginalia|mwmbl) for|busca en (marginalia|mwmbl) (?:por|sobre))\s+(.+)$", re.I)
 _WEB = re.compile(
     r"^(?:(?:search|find|look up) (?:the web|the internet) (?:for|about)"
     r"|(?:busca|buscar|encuentra) (?:en (?:internet|la web) (?:sobre|por)"
@@ -114,11 +114,11 @@ def interpret_research(text: str) -> ResearchRequest | None:
     if web is not None:
         _check_public_input(text)
         return ResearchRequest(ResearchOperation.SEARCH, web[1].strip(), channel=ResearchChannel.WEB)
-    marginalia = _MARGINALIA_SEARCH.fullmatch(command)
-    if marginalia is not None:
+    named_web = _NAMED_WEB_SEARCH.fullmatch(command)
+    if named_web is not None:
         _check_public_input(text)
-        return ResearchRequest(ResearchOperation.SEARCH, marginalia[1].strip(),
-                               channel=ResearchChannel.WEB, provider_id="marginalia")
+        return ResearchRequest(ResearchOperation.SEARCH, named_web[3].strip(),
+                               channel=ResearchChannel.WEB, provider_id=(named_web[1] or named_web[2]).lower())
     urls = _URL.findall(command)
     retrieval = _RETRIEVAL.match(command)
     identifier = _IDENTIFIER.search(command)

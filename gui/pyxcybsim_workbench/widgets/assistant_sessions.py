@@ -11,7 +11,7 @@ MAX_SESSIONS = 8
 MAX_RESIDENT_BYTES = 32 * 1024 * 1024
 
 PRIVATE_FIELDS = (
-    "conversation", "_history_writes", "_history_selection", "_attachments",
+    "conversation", "_history_writes", "_history_selection", "_attachments", "_scientific_results",
     "_attachment_rejections", "_recoverable_draft", "_saving_result",
     "_history_error_operation", "_memory_owner", "_memory_required",
     "_memory_excluded", "_memory_optional", "_bound_selection", "_last_context_view",

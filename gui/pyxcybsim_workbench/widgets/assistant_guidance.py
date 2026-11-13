@@ -187,6 +187,8 @@ def button_guidance(button, role, description):
 def context_overview(ui, view):
     """Project existing selections only; no eligibility assessment or inclusion changes."""
     from core.llm.state import eligible_completed_pairs
+
+    from ..services.scientific_file_context import ATTACHMENT_ROLES
     selected, read, _, _ = ui.sources_page.counts() if hasattr(ui, "sources_page") else (0, 0, 0, 0)
     if getattr(ui, "_overview_conversation", None) is not ui.conversation:
         ui._overview_conversation = ui.conversation
@@ -198,11 +200,13 @@ def context_overview(ui, view):
     requested = [row for row in view.items if row.requested != "Excluded"]
     approved = sum(row.approval == "approved_for_context" for row in requested)
     files = selected + len(ui._attachments) + bool(ui.target.text().strip())
+    results = len(ui._scientific_results)
     research = ui.research_page.staged_source_count() if hasattr(ui, "research_page") else 0
     if ui.prepared:
         files = len({item.handle for item in ui.prepared.preview.context.items
-            if item.role in {"explicit_attachment", "selected_source"}
+            if item.role in ATTACHMENT_ROLES or item.role == "selected_source"
             or item.handle in {"selected_artifact", "workflow_source"}})
+        results = sum(item.role == "scientific_result" for item in ui.prepared.preview.context.items)
         selection = ui.prepared.inputs.research
         research = len({source.canonical_url for source in selection.sources}) if selection is not None else 0
     state = ("Authorized operation active; dispatch outcome pending" if ui._job and ui._job_kind == "execute" else
@@ -211,7 +215,7 @@ def context_overview(ui, view):
         "Local/listing operation active" if ui._job else
         "Waiting for compaction approval" if getattr(ui, "continuity_consent_dialog", None) is not None else
         "Preview ready; not sent" if ui.prepared else "No Preview prepared")
-    source_count = files + research
+    source_count = files + research + results
     short = f"Context ({source_count})" if source_count else "Context"
     scope = "prepared" if ui.prepared else "selected"
     details = [state + ". Previous results remain separate in Review / Audit.",

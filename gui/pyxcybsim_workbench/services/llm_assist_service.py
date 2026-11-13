@@ -80,6 +80,7 @@ from ..viewmodels.llm_assist import (
     SourceObservation,
 )
 from .artifact_registry import IGNORED_DIR_NAMES, SOURCE_RELEVANT_ROOTS
+from .scientific_file_context import ATTACHMENT_ROLES, scientific_file_context
 from .source_status import SourceStatus, classify_source_status
 
 SYSTEM_PROMPT = PRODUCT_POLICY
@@ -273,6 +274,10 @@ class WorkbenchPreparation:
         return self.initial_generation_admission
 
 
+def attachment_context_handle(item):
+    return "attachment:" + text_hash(item.resolved_path) + f":{item.start}:{item.end}"
+
+
 def _prepared_file_sources(prepared):
     """Project file selections, joined by the existing captured manifest identity.
 
@@ -284,7 +289,7 @@ def _prepared_file_sources(prepared):
     def category(item):
         if item.handle in {"selected_artifact", "workflow_source"} and item.role == "source":
             return "workflow/target"
-        if item.role == "explicit_attachment":
+        if item.role in ATTACHMENT_ROLES:
             return "attachments"
         if item.role == "selected_source":
             return "Sources fragments"
@@ -845,14 +850,18 @@ class WorkbenchAssistance:
             if inputs.target_path and str(inputs.target_path.resolve()) == item.resolved_path:
                 raise AssistanceError("attachment_duplicates_workflow_target")
             self._context_range(spans, item.resolved_path, item.start, item.end)
-            key = "attachment:" + text_hash(item.resolved_path) + f":{item.start}:{item.end}"
+            key = attachment_context_handle(item)
             locator = (f"{item.resolved_path}; {item.scope}; raw={item.raw_hash}; utf8_text={item.text_hash}; "
                        f"chars={item.start}:{item.end}/{item.total_chars}; losses={','.join(item.losses) or 'none'}")
             if item.stage_plan is not None:
                 locator += (f"; explicit document stage {item.stage_index + 1}/{len(item.stage_plan.ranges)}; "
                     "partial analysis only; other stages are not included or analyzed by this request")
-            result.append(SuppliedContext(key, item.text, locator, "explicit_attachment",
-                item.start != 0 or item.end != item.total_chars))
+            result.append(scientific_file_context(item, key=key, locator=locator) or SuppliedContext(
+                key, item.text, locator, "explicit_attachment", item.start != 0 or item.end != item.total_chars))
+        try:
+            result.extend(item.as_supplied_context() for item in inputs.scientific_results)
+        except ValueError as exc:
+            raise AssistanceError(str(exc)) from None
         sources = self.sources_context(inputs)
         self._check_source_channel_overlap(inputs)
         from core.llm import compaction
@@ -1014,7 +1023,8 @@ class WorkbenchAssistance:
         target, context = self._source(inputs)
         context += self.explicit_context(inputs, cancellation=cancellation)
         other_context = tuple(x for x in context if x.handle != "selected_artifact"
-                              and x.role not in {"selected_source", "explicit_attachment"})
+                              and x.role not in ATTACHMENT_ROLES
+                              and x.role not in {"selected_source", "scientific_result"})
         if len({x.text for x in other_context}) != len(other_context):
             raise AssistanceError("duplicate_explicit_context_choose_one")
         budget = selection_budget(inputs.budget_policy, self.service.budget)
@@ -1257,7 +1267,8 @@ class WorkbenchAssistance:
                     on_dispatch(route)
             source_check = bool(prepared.inputs.target_path or prepared.inputs.attachments or prepared.inputs.history
                 or prepared.inputs.memory is not None or prepared.inputs.source_selections
-                or prepared.inputs.compactions or prepared.inputs.continuity or prepared.inputs.research is not None)
+                or prepared.inputs.compactions or prepared.inputs.continuity or prepared.inputs.research is not None
+                or prepared.inputs.scientific_results)
             executor = self.service if prepared.workflow is None else WorkflowService(self.service)
             outcome = executor.execute(prepared.shared if prepared.workflow is None else prepared.workflow,
                 authorization, cancellation=cancellation,

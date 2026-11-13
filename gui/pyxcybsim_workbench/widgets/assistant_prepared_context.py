@@ -10,7 +10,7 @@ from core.llm.research import EVIDENCE_ROLE
 
 EMPTY_CONTEXT_PREVIEW = (
     "No current prepared request. Write a question in Conversation and select any evidence you want "
-    "to use. For a PDF, extract the chosen pages and add their text to Conversation. "
+    "to use. Use Sources to inspect selected results. For a PDF, extract the chosen pages and add their text to Conversation. "
     "Then choose Prepare / Review here to see the included text before sending. "
     "Previous messages are in Conversation. Check Review / Audit for previous execution details."
 )
@@ -20,6 +20,9 @@ _ENTRY_TITLES = {
     "user": "Previous user message",
     "explicit_attachment": "Text attachment",
     "selected_source": "Selected project source",
+    "scientific_result": "Scientific result",
+    "scientific_result_file": "Scientific dataset",
+    "scientific_result_record": "External result metadata",
     "scientific_working_memory": "Scientific Memory",
     "embedding_document": "Embedding input",
     "embedding_query": "Embedding query",
@@ -91,7 +94,13 @@ def _text_block(item, text):
     title = _ENTRY_TITLES.get(item.role, item.role.replace("_", " ").capitalize())
     if item.handle == "explicit_context":
         title = "Pasted context"
-    locator = item.locator + (" · Shortened" if item.truncated else "")
+    locator = item.locator
+    if item.role in {"scientific_result", "scientific_result_file", "scientific_result_record"}:
+        locator = locator.split("\n", 1)[0]
+    if item.role == "scientific_result_record":
+        text = ("Selected metadata excerpt included." if item.truncated else "Full selected metadata record included.")
+        text += " Exact Preview shows the underlying record."
+    locator += " · Shortened" if item.truncated else ""
     return f"{title} · {locator}\n\n{text}"
 
 

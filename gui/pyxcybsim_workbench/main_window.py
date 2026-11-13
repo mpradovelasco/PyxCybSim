@@ -154,7 +154,11 @@ def create_main_window(
     center_splitter.setStretchFactor(1, 0)
     center_splitter.setMinimumWidth(420)
 
-    monitor_workspace = create_monitor_workspace()
+    def add_monitor_result(result, table):
+        window._toggle_assistant(True)
+        window._llm_assist_panel.execution.add_monitor_result(result, table)
+
+    monitor_workspace = create_monitor_workspace(on_result_selected=add_monitor_result)
     monitor_workspace.setProperty(
         "monitor_export_root",
         str(Path(project_root or Path.cwd()).resolve() / ".pyxcybsim" / "workbench_exports"),

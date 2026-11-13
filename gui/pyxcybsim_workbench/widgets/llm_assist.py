@@ -80,6 +80,10 @@ def create_llm_assist_widget(
         )
 
     class AssistancePanel(QWidget):
+        def add_scientific_result(self, result):
+            """Explicit local handoff of a materialized result to this conversation."""
+            return self.execution.add_scientific_result(result)
+
         def shutdown(self, *, closing=False):
             self.execution.cancel()
             if closing:
@@ -132,6 +136,9 @@ def create_llm_assist_widget(
     execution.sources_page.selectionChanged.connect(execution.invalidate)
     execution.sources_page.reviewRequested.connect(execution.review_sources_in_question)
     execution.sources_page.presentationChanged.connect(execution.update_source_context_notice)
+    execution.sources_page.datasetRequested.connect(lambda: execution.choose_attachment(scientific=True))
+    execution.sources_page.resultRemovalRequested.connect(execution.remove_scientific_result)
+    execution.sources_page.resultDeclarationRequested.connect(execution.declare_scientific_result_unit)
     execution.update_source_context_notice()
     execution._local_buttons.extend((execution.sources_page.discover, execution.sources_page.consult,
                                     execution.sources_page.check, execution.sources_page.add_suggestion))
@@ -190,6 +197,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
     from core.llm import contracts as c
     from core.llm import scientific_memory as memory
+    from core.llm.context import selection_budget
     from core.llm.rag import EmbeddingRecipe
     from core.llm.research import ResearchError
     from core.llm.state import Conversation, HistoryTurn, StateError
@@ -197,12 +205,15 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
     from ..services.llm_assist_service import (
         WorkbenchAssistance,
+        attachment_context_handle,
         create_assistance_service,
         format_assistance_outcome,
         workflow_freshness_text,
         workflow_sections,
         workflow_source_freshness,
     )
+    from ..services.scientific_file_context import scientific_file_label, scientific_file_summary
+    from ..services.scientific_result_context import ScientificResult, capture_experiment_result
     from ..viewmodels.llm_assist import (
         AttachmentRejection,
         AttachmentSelection,
@@ -1082,6 +1093,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._public_generation_send = False
             self._history_saving_at_preview = False
             self._attachments = ()
+            self._scientific_results = ()
+            self._scientific_attachment_summaries = {}
             self._history_selection = ()
             from ..viewmodels.llm_assist import SessionHistoryOwner
             self._session_history_owner = SessionHistoryOwner()
@@ -2033,7 +2046,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             control = QApplication.focusWidget()
             text = (control.whatsThis() or control.toolTip()) if control is not None else ""
             if not text:
-                text = "Choose Sources and read saved text locally, write a question, then Send. Review / Audit keeps Exact Preview and execution evidence. Alt+Left returns to Conversation. Selection, memory approval and Send consent are separate."
+                text = "Inspect selected results or read project files in Sources. Write a question and use Context Preview before sending. Review / Audit keeps exact request and execution evidence. Alt+Left returns to Conversation."
             target = control or self.normal_send_button
             QWhatsThis.showText(target.mapToGlobal(target.rect().bottomLeft()), text, target)
 
@@ -2091,7 +2104,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "Active conversations stay in memory until closed. Saved History is separate; Open sends nothing.",
                 "Selected locally is not authorized for transmission. Opening this page sends nothing.",
                 "Static planning bundle, not the current provider payload or execution authorization.",
-                "Select files, read locally, then review in your question. Preview and Send use the existing request flow.",
+                "Inspect selected results or read project files before preparing a question.",
                 "Search literature and the public Web, then review abstracts, full-text sections or selected pages. "
                 "Answering uses separate Send consent.",
                 "Inspect the evidence included in the next prepared request.")
@@ -2311,7 +2324,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             unsaved = bool(self.conversation.turns and self._history_writes.committed != self.conversation)
             draft = bool(self.question.toPlainText() or self._recoverable_draft)
             local = bool(self.context.toPlainText() or self.target.text() or self.sources.toPlainText()
-                or self._attachments or self._compactions or self._history_selection or self._compaction_selection
+                or self._attachments or self._scientific_results or self._compactions
+                or self._history_selection or self._compaction_selection
                 or self._memory_owner.snapshot()[0].heads
                 or (hasattr(self, "sources_page") and (self.sources_page.observations or self.sources_page.selections())))
             if not unsaved and not draft and not local:
@@ -2578,6 +2592,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if not confirmed and not self.confirm_replace():
                 return
             self.invalidate()
+            self._attachments = self._scientific_results = ()
             if hasattr(self, "research_page"):
                 self.research_page.reset()
             if hasattr(self, "sources_page"):
@@ -2608,7 +2623,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._saving_result = ""
             self._history_error_operation = None
             self._history_selection = ()
-            self._attachments = ()
             self._bound_selection = None
             self._compactions, self._compaction_selection = (), ()
             self.reset_continuity()
@@ -3243,7 +3257,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             files = len(self._attachments) + bool(self.target.text().strip())
             if sources is not None:
                 files += sources.counts()[0]
-            lines.append(f"Selected context · {files} file selections · {attached} research sources")
+            lines.append(f"Selected context · {files} file selections · {attached} research sources"
+                         + (f" · {len(self._scientific_results)} scientific results" if self._scientific_results else ""))
             if self.prepared is None:
                 lines.append("Prepare a question to estimate context use.")
             else:
@@ -3376,7 +3391,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.include_previous_action.isChecked(), self.memory_request(), *self.source_inputs(),
                 self._compaction_selection, self._continuity_summary,
                 None if self.intent.currentData() == "question" else c.OutputMode(self.workflow_format.currentData()),
-                self.research_page.selection())
+                self.research_page.selection(), self._scientific_results)
 
         def update_research_badge(self, count):
             self.research_button.setText(f"Research ({count})" if count else "Research…")
@@ -3411,8 +3426,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             page = getattr(self, "sources_page", None)
             if page is None:
                 return
+            result_rows = self.scientific_result_rows()
+            page.set_results(result_rows, editable=self.scientific_selection_editable())
             selected, read, prepared, _ = page.counts()
-            self.source_context_bar.setVisible(bool(selected))
+            self.source_context_bar.setVisible(bool(selected or result_rows))
             self.selected_sources_box.setVisible(bool(selected))
             current = self.selected_sources.currentData()
             with QSignalBlocker(self.selected_sources):
@@ -3423,7 +3440,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 if index >= 0:
                     self.selected_sources.setCurrentIndex(index)
             self.source_context_label.setText(f"Sources: {selected} selected · {read} read locally · {prepared} in Preview. Separate from Memory.")
-            self.source_preview_button.setText("Exact Preview" if self.prepared is not None else "Review sources")
+            if result_rows:
+                self.source_context_label.setText(
+                    f"Scientific results: {len(result_rows)} selected · {sum(row[3] for row in result_rows)} in Preview."
+                    + (f" Project sources: {selected} selected." if selected else ""))
+            self.source_preview_button.setText("Context Preview" if result_rows else
+                "Exact Preview" if self.prepared is not None else "Review sources")
             self.source_preview_button.setEnabled(self._job is None)
 
         def remove_context_source(self):
@@ -3444,6 +3466,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.status.setText("Sources read locally. Write your question, then choose Review / Preview. Reading does not add Memory or authorize Send.")
 
         def review_sources_preview(self):
+            if self.scientific_result_rows():
+                self.navigate(self.tabs.indexOf(self.prepared_context_page))
+                return
             if not self.sources_page.ready_for_review() or self._job is not None:
                 self.status.setText("Read checked Sources locally before reviewing. No request was sent." if self._job is None else "Wait for the current operation or cancel it before preparing another Preview.")
                 return
@@ -4133,8 +4158,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             discovery, observations = page.discovery, page.observations
             self.run_local(lambda token: adapter.check_sources_current(discovery, observations), page.set_observations)
 
-        def run_local(self, operation, delivery, *, history=False):
-            if not self.local_action_allowed():
+        def run_local(self, operation, delivery, *, history=False, scientific=False):
+            if not (self.scientific_selection_editable() if scientific else self.local_action_allowed()):
                 return
             self.invalidate()
             self._local_page = self.tabs.currentIndex()
@@ -4217,12 +4242,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._generation_consent.revoke()
             if hasattr(self, "research_page"):
                 self.research_page.reset()
+            self._attachments = self._scientific_results = ()
             if hasattr(self, "sources_page"):
                 self.sources_page.reset()
             self.project_edit.setText(self.project.text())
             self.project_label.setText(Path(self.project.text()).name if self.project.text().strip() else "No project")
             self._history_selection = ()
-            self._attachments = ()
             self._history_writes = ConversationWrites()
             self._compactions, self._compaction_selection = (), ()
             self.reset_continuity()
@@ -4437,9 +4462,16 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             from .assistant_documents import show_document_strategies
             return show_document_strategies(self)
 
-        def choose_attachment(self, checked=False, *, advanced=False):
-            paths, _ = QFileDialog.getOpenFileNames(self, "Explicit inert UTF-8 text attachments",
-                filter="Text (*.md *.tex *.py *.modelspec *.experimentspec *.txt *.json *.csv *.tsv)")
+        def choose_attachment(self, checked=False, *, advanced=False, scientific=False):
+            if scientific:
+                if not self.scientific_selection_editable():
+                    return
+                title = "Attach a dataset or an existing external metadata record"
+                filters = "Scientific files (*.csv *.tsv *.json)"
+            else:
+                title = "Explicit inert UTF-8 text attachments"
+                filters = "Text (*.md *.tex *.py *.modelspec *.experimentspec *.txt *.json *.csv *.tsv)"
+            paths, _ = QFileDialog.getOpenFileNames(self, title, filter=filters)
             if not paths:
                 return
             range_text = ""
@@ -4467,9 +4499,18 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                         self.show_error(rejection.diagnostic)
                     self.update_context_status()
                     self.refresh_attachment_rejections()
+                    if scientific:
+                        self.update_source_context_notice()
+                        choices = self.sources_page.result_choices
+                        for item in reversed(batch.accepted):
+                            index = choices.findData(item)
+                            if index >= 0:
+                                choices.setCurrentIndex(index)
+                                choices.setFocus()
+                                break
                     self.status.setText("Resolve rejected sources before Send." if self._context_rejection else
                         "Attachments selected locally. Remote transmission needs consent.")
-                self.run_local(snapshot, selected)
+                self.run_local(snapshot, selected, scientific=scientific)
             except (ValueError, TypeError):
                 self.invalidate()
                 for path in paths:
@@ -4485,6 +4526,103 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self._attachment_rejections.clear()
             self.update_context_status()
             self.refresh_attachment_rejections()
+
+        def scientific_selection_editable(self):
+            return (self._job is None and self._active_inputs is None and self.previous is None
+                    and self._consent_prepared is None
+                    and getattr(self, "continuity_consent_dialog", None) is None)
+
+        def scientific_result_rows(self):
+            admitted = (set() if self.prepared is None else
+                        {item.handle for item in self.prepared.preview.context.items})
+            rows = [(result.name, result, result.summary, result.key in admitted, result.can_declare_unit)
+                    for result in self._scientific_results]
+            self._scientific_attachment_summaries = {
+                item: self._scientific_attachment_summaries[item]
+                if item in self._scientific_attachment_summaries else scientific_file_summary(item)
+                for item in self._attachments
+            }
+            for item, summary in self._scientific_attachment_summaries.items():
+                if summary is not None:
+                    rows.append((scientific_file_label(item), item, summary,
+                                 attachment_context_handle(item) in admitted, False))
+            return tuple(rows)
+
+        def add_monitor_result(self, result, table):
+            if not self.scientific_selection_editable():
+                self.status.setText("Finish or cancel the pending request before adding a result.")
+                return
+            self.navigate(self.tabs.indexOf(self.sources_page))
+            budget = selection_budget(self.budget_policy(), self.backend().service.budget)
+
+            def capture(_token):
+                try:
+                    return capture_experiment_result(result.raw_result, table,
+                        source_path=result.source_path, max_chars=budget.max_item_chars)
+                except ValueError as exc:
+                    return str(exc)
+
+            def display(captured):
+                if isinstance(captured, str):
+                    self.status.setText(captured)
+                else:
+                    self.add_scientific_result(captured)
+
+            self.run_local(capture, display, scientific=True)
+
+        def add_scientific_result(self, result):
+            if not self.scientific_selection_editable():
+                return False
+            capture = result.with_declared_unit("")
+            existing = next((item for item in self._scientific_results if item.with_declared_unit("") == capture), None)
+            if existing is None:
+                budget = selection_budget(self.budget_policy(), self.backend().service.budget)
+                if len(self._scientific_results) >= budget.max_items:
+                    self.status.setText("Too many scientific results selected. Remove a result before adding another.")
+                    return False
+                self._scientific_results = (*self._scientific_results, result)
+                self.invalidate()
+            else:
+                result = existing
+            self.navigate(self.tabs.indexOf(self.sources_page))
+            self.update_source_context_notice()
+            index = self.sources_page.result_choices.findData(result)
+            self.sources_page.result_choices.setCurrentIndex(index)
+            self.sources_page.result_choices.setFocus()
+            self.status.setText("Result selected locally. Prepare a question to review its included content.")
+            return True
+
+        def remove_scientific_result(self, item):
+            if not self.scientific_selection_editable() or item is None:
+                return
+            if isinstance(item, ScientificResult):
+                self._scientific_results = tuple(result for result in self._scientific_results if result != item)
+                self.invalidate()
+                self.update_source_context_notice()
+            else:
+                self.remove_snapshot(item)
+
+        def declare_scientific_result_unit(self, item):
+            if not self.scientific_selection_editable() or item not in self._scientific_results:
+                return
+            unit, accepted = QInputDialog.getText(self, "Declare a value unit",
+                "Unit of the displayed result values. Leave blank to clear your declaration.",
+                text=item.declared_unit or "")
+            if not accepted or item not in self._scientific_results:
+                return
+            try:
+                updated = item.with_declared_unit(unit)
+            except ValueError as exc:
+                self.status.setText(str(exc))
+                return
+            if updated != item:
+                self._scientific_results = tuple(updated if result == item else result
+                                                 for result in self._scientific_results)
+                self.invalidate()
+                self.update_source_context_notice()
+                index = self.sources_page.result_choices.findData(updated)
+                self.sources_page.result_choices.setCurrentIndex(index)
+                self.sources_page.declare_result_unit.setFocus()
 
         def remove_attachment(self):
             if not self._attachments:

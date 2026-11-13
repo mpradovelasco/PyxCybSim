@@ -83,7 +83,7 @@ def plan_monitor_workspace(
     return _plan_from_result_summary(result, status_text="Execution result loaded")
 
 
-def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
+def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None, *, on_result_selected=None) -> Any:
     """Create the right-side monitor placeholder."""
 
     active_plan = plan or MonitorWorkspacePlan()
@@ -102,6 +102,7 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None) -> Any:
     widget.setObjectName("monitor_workspace")
     widget.setProperty("plot_recipe_count", active_plan.plot_recipe_count)
     widget.setProperty("monitor_export_dialog_enabled", True)
+    widget._on_result_selected = on_result_selected
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(8, 8, 8, 8)
     header = QHBoxLayout()
@@ -358,23 +359,32 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
         )
     )
     _add_text_tab(tabs, "Overview", overview)
+    on_result_selected = getattr(workspace, "_on_result_selected", None)
+    select_result = None
+    if on_result_selected is not None and result.ok:
+        def select_result(table):
+            on_result_selected(result, table)
+
     _add_artifact_table_tabs(
         tabs,
         "Datasets",
         _tables_for_category(table_data, "dataset"),
         fallback_text=_artifact_index_text(plan, category="dataset"),
+        select_result=select_result,
     )
     _add_artifact_table_tabs(
         tabs,
         "Metrics",
         _tables_for_category(table_data, "metric"),
         fallback_text=_artifact_index_text(plan, category="metric"),
+        select_result=select_result,
     )
     _add_artifact_table_tabs(
         tabs,
         "Summaries",
         _tables_for_category(table_data, "summary"),
         fallback_text=_artifact_index_text(plan, category="summary"),
+        select_result=select_result,
     )
     _add_plot_tabs(tabs, plan, table_data)
     _add_text_tab(tabs, "Provenance", _provenance_text(result))
@@ -907,6 +917,7 @@ def _add_artifact_table_tabs(
     tables: tuple[ResultArtifactTableData, ...],
     *,
     fallback_text: str,
+    select_result=None,
 ) -> None:
     if not tables:
         _add_text_tab(tabs, name, fallback_text)
@@ -917,14 +928,18 @@ def _add_artifact_table_tabs(
     container.setObjectName(f"monitor_{name.lower()}_table_tabs")
     container.setDocumentMode(True)
     for table in tables:
-        container.addTab(_table_view_widget(table), f"{table.artifact_name}:{table.table_key}")
+        container.addTab(_table_view_widget(table, select_result=select_result),
+                         f"{table.artifact_name}:{table.table_key}")
     _add_monitor_document_widget(tabs, container, name, document_id=f"monitor:tables:{name.lower()}")
 
 
-def _table_view_widget(table: ResultArtifactTableData) -> Any:
+def _table_view_widget(table: ResultArtifactTableData, *, select_result=None) -> Any:
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import (
         QAbstractItemView,
         QLabel,
+        QPushButton,
+        QSizePolicy,
         QTableWidget,
         QTableWidgetItem,
         QVBoxLayout,
@@ -939,7 +954,17 @@ def _table_view_widget(table: ResultArtifactTableData) -> Any:
         + (" (preview truncated)" if table.truncated else "")
     )
     label.setObjectName("monitor_table_view_label")
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setWordWrap(True)
+    label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
     layout.addWidget(label)
+    if select_result is not None:
+        add = QPushButton("Add to Assistant Sources")
+        add.setObjectName("monitor_add_assistant_result")
+        add.setToolTip("Select this result table for Assistant. Review the included rows before sending.")
+        add.setAutoDefault(False)
+        add.clicked.connect(lambda: select_result(table))
+        layout.addWidget(add)
     view = QTableWidget()
     view.setObjectName("monitor_table_view")
     view.setColumnCount(len(table.columns))

@@ -347,7 +347,7 @@ def test_ux1_native_capable_main_window_layout_and_question_transition(qt, tmp_p
         dock = window._assistant_dock
         dock.setFloating(True)
         dock.resize(500, 800)
-        ui.more_button.menu().actions()[-1].trigger()
+        next(action for action in ui.more_button.menu().actions() if action.text() == "Sources…").trigger()
         page = ui.sources_page
         assert page.isVisible()
         page.discover.click()

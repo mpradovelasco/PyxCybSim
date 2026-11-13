@@ -36,6 +36,7 @@ def create_sources_inventory(parent=None):
     """
     from PySide6.QtCore import QSignalBlocker, Qt, Signal
     from PySide6.QtWidgets import (
+        QComboBox,
         QHBoxLayout,
         QLabel,
         QLineEdit,
@@ -57,6 +58,9 @@ def create_sources_inventory(parent=None):
         selectionChanged = Signal()
         reviewRequested = Signal()
         presentationChanged = Signal()
+        datasetRequested = Signal()
+        resultRemovalRequested = Signal(object)
+        resultDeclarationRequested = Signal(object)
 
         def __init__(self, parent):
             super().__init__(parent)
@@ -77,6 +81,49 @@ def create_sources_inventory(parent=None):
             top.addWidget(self.info, 1)
             top.addWidget(self.discover)
             layout.addLayout(top)
+            self.attach_dataset = QPushButton("Attach dataset…")
+            self.attach_dataset.setObjectName("llm_attach_dataset")
+            self.attach_dataset.setAutoDefault(False)
+            self.attach_dataset.setToolTip("Choose a CSV or TSV dataset, or an existing external metadata record. Inspect it before Send.")
+            self.attach_dataset.clicked.connect(self.datasetRequested.emit)
+            layout.addWidget(self.attach_dataset, alignment=Qt.AlignmentFlag.AlignLeft)
+            self.result_controls = QWidget()
+            result_layout = QVBoxLayout(self.result_controls)
+            result_layout.setContentsMargins(0, 0, 0, 0)
+            result_actions = QHBoxLayout()
+            self.result_choices = QComboBox()
+            self.result_choices.setObjectName("llm_scientific_results")
+            self.result_choices.setAccessibleName("Selected scientific results")
+            self.result_choices.setMinimumWidth(65)
+            self.result_choices.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            result_actions.addWidget(self.result_choices, 1)
+            self.declare_result_unit = QPushButton("Declare unit…")
+            self.declare_result_unit.setObjectName("llm_declare_result_unit")
+            self.declare_result_unit.setAutoDefault(False)
+            self.declare_result_unit.setToolTip("Optionally record the unit you assign to these result values.")
+            self.declare_result_unit.clicked.connect(
+                lambda: self.resultDeclarationRequested.emit(self.result_choices.currentData()))
+            result_actions.addWidget(self.declare_result_unit)
+            self.remove_result = QPushButton("Remove")
+            self.remove_result.setObjectName("llm_remove_scientific_result")
+            self.remove_result.setAutoDefault(False)
+            self.remove_result.setToolTip("Remove the displayed result from the next question.")
+            self.remove_result.clicked.connect(
+                lambda: self.resultRemovalRequested.emit(self.result_choices.currentData()))
+            result_actions.addWidget(self.remove_result)
+            result_layout.addLayout(result_actions)
+            self.result_summary = QPlainTextEdit()
+            self.result_summary.setObjectName("llm_scientific_result_summary")
+            self.result_summary.setAccessibleName("Selected result status and available scientific information")
+            self.result_summary.setReadOnly(True)
+            self.result_summary.setMaximumHeight(84)
+            self.result_summary.setTabChangesFocus(True)
+            result_layout.addWidget(self.result_summary)
+            layout.addWidget(self.result_controls)
+            self.result_controls.hide()
+            self._result_rows = ()
+            self._result_editable = True
+            self.result_choices.currentIndexChanged.connect(self.show_result)
             self.selection_summary = QLabel()
             self.selection_summary.setTextFormat(Qt.TextFormat.PlainText)
             self.selection_summary.setWordWrap(True)
@@ -175,7 +222,10 @@ def create_sources_inventory(parent=None):
             self.candidates.currentRowChanged.connect(self.show_source)
             self.candidates.itemChanged.connect(self.selection_changed)
             self.filter.textChanged.connect(self.filter_names)
-            for a, b in ((self.filter, self.candidates), (self.candidates, self.consult),
+            for a, b in ((self.discover, self.attach_dataset), (self.attach_dataset, self.result_choices),
+                         (self.result_choices, self.declare_result_unit), (self.declare_result_unit, self.remove_result),
+                         (self.remove_result, self.result_summary), (self.result_summary, self.filter),
+                         (self.filter, self.candidates), (self.candidates, self.consult),
                          (self.consult, self.check), (self.check, self.review),
                          (self.review, self.source_text), (self.relations, self.add_suggestion)):
                 QWidget.setTabOrder(a, b)
@@ -286,7 +336,8 @@ def create_sources_inventory(parent=None):
                     item.setText(selection.logical_path + " [" + state + "]")
                     item.setToolTip(selection.logical_path + "\n" + state)
             selected, read, prepared, sent = self.counts()
-            self.selection_summary.setText(f"Selected: {selected} · Read: {read} · In Preview: {prepared} · Sent: {sent}")
+            self.selection_summary.setText(
+                f"Project files — Selected: {selected} · Read: {read} · In Preview: {prepared} · Sent: {sent}")
             self.selection_summary.setToolTip("Read counts selected local captures. Preview counts actual prepared source entries. Sent counts captured revisions with provider-operation evidence; full delivery is not attested. See Audit.")
             self.review.setEnabled(self.ready_for_review())
             self.review.setToolTip("Return to the question; then review the existing Preview before authorizing Send. No automatic reading or sending.")
@@ -456,6 +507,43 @@ def create_sources_inventory(parent=None):
         def set_actions_busy(self, busy):
             self._actions_busy = busy
             self.update_suggestion_action()
+            self.show_result()
+
+        def set_results(self, rows, *, editable):
+            """Present the current selection and its actual preparation receipt."""
+            self._result_editable = editable
+            if rows == self._result_rows:
+                self.show_result()
+                return
+            current = self.result_choices.currentData()
+            self._result_rows = rows
+            with QSignalBlocker(self.result_choices):
+                self.result_choices.clear()
+                for index, (name, item, _, admitted, _) in enumerate(rows):
+                    status = "In Preview" if admitted else "Selected"
+                    self.result_choices.addItem(f"{name} · {status}", item)
+                    self.result_choices.setItemData(index, name, Qt.ItemDataRole.ToolTipRole)
+                index = self.result_choices.findData(current)
+                if index >= 0:
+                    self.result_choices.setCurrentIndex(index)
+            self.result_controls.setVisible(bool(rows))
+            self.show_result()
+
+        def show_result(self, *_):
+            self.attach_dataset.setEnabled(self._result_editable)
+            index = self.result_choices.currentIndex()
+            if index < 0:
+                self.result_summary.clear()
+                return
+            name, _, summary, admitted, can_declare = self._result_rows[index]
+            state = "Included in the current Context Preview." if admitted else "Selected locally for the next question."
+            text = f"{state}\n{summary}"
+            if self.result_summary.toPlainText() != text:
+                self.result_summary.setPlainText(text)
+            self.result_choices.setToolTip(name)
+            self.declare_result_unit.setVisible(can_declare)
+            self.declare_result_unit.setEnabled(self._result_editable)
+            self.remove_result.setEnabled(self._result_editable)
 
         def select_suggestion(self):
             row = self.relations.currentItem()

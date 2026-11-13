@@ -9,7 +9,7 @@ from os.path import normcase
 from pathlib import Path
 from threading import Lock
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from core.llm import scientific_memory as memory
 from core.llm.compaction import Compaction
@@ -22,6 +22,9 @@ from core.llm.research import ResearchSelection
 from core.llm.source_context import SourceContextSelection, SourceFact
 from core.llm.source_relationships import RelationshipAnalysis
 from core.llm.state import Conversation, StateError
+
+if TYPE_CHECKING:
+    from ..services.scientific_result_context import ScientificResult
 
 
 def history_quota_advice(limits, usage=None):
@@ -317,6 +320,7 @@ class LlmQuestionInput:
     continuity: Summary | None = None
     output_mode: OutputMode | None = None
     research: ResearchSelection | None = None
+    scientific_results: tuple[ScientificResult, ...] = ()
 
 
 class LlmProviderPlanStatus(StrEnum):

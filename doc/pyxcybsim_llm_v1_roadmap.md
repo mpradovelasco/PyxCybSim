@@ -17930,3 +17930,24 @@ UX3-GUI starts from the verified remote publication SHA.
 **C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
 
 **C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+
+### 37.67 UX3-GUI Professional Finish (2026-11-13)
+
+**UX3-GUI — CANDIDATO LOCAL / SMOKE DEL AUTOR PENDIENTE.**
+
+La base publicada de UX3-WEB es
+`06126e5b3b3f393113f93e508735b8f7ba73785b`. Workbench separa
+descarga, lectura gráfica, extracción del intervalo y admisión
+explícita del texto a Conversation. Se mantienen los presupuestos
+de contexto y el consentimiento de generación independiente. Los
+límites PDF se guardan en USER y la navegación de Settings destaca
+Remote model confirmation y Research.
+
+El [informe de validación](validation/l6_ux3_gui_professional_finish.md)
+recoge el candidato, las pruebas, el recorrido Windows, la revisión
+independiente, las limitaciones y el procedimiento de smoke.
+La publicación de UX3-GUI requiere una decisión posterior del autor.
+
+**C3-POLICY-01 — AUTHOR APPROVED / REGISTERED.**
+
+**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**

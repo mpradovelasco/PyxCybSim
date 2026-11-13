@@ -201,9 +201,13 @@ def test_long_route_combined_state_retains_readable_conversation(case, qt, monke
     adapter.service.state.put(replace(profile, generation=replace(profile.generation, model=c.ModelIdentity(model))))
     ui.refresh_models()
     test_combined_native_geometry_accessibility_and_details(case, qt, monkeypatch, floating, width, height, intent)
-    assert model in ui.route_details.text() and model in ui.route_status.toolTip()
     assert ui.session.viewport().height() >= (180 if height == 640 else 210)
     assert ui.question.height() >= 95 and "not included" in ui.notice.text()
+    click(ui.request_details_button)
+    qt.processEvents()
+    assert ui.route_details.isVisible() and ui.route_details.wordWrap()
+    assert model in ui.route_details.text()
+    ui.request_details_dialog.reject()
 
 
 @pytest.mark.parametrize("failure", ["failed", "incomplete"])

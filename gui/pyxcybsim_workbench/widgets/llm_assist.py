@@ -140,6 +140,7 @@ def create_llm_assist_widget(
     research_index = execution.tabs.addTab(execution.research_page, "Research")
     execution.more_menu.addAction("Internet research…", lambda: execution.navigate(research_index))
     execution.research_button.clicked.connect(lambda: execution.navigate(research_index))
+    execution.tabs.addTab(execution.prepared_context_page, "Context Preview")
     execution.install_action_guidance()
     execution.update_context_status()
     preview.setPlaceholderText("Static offline plan; not the current authorized provider request.")
@@ -1461,6 +1462,39 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.back_shortcut = QShortcut("Alt+Left", self)
             self.back_shortcut.activated.connect(lambda: self.navigate(0))
             header.addWidget(self.chat_button)
+            self.prepared_context_button = QPushButton("Context Preview")
+            self.prepared_context_button.setObjectName("llm_open_context_preview")
+            self.prepared_context_button.setAutoDefault(False)
+            self.prepared_context_button.setToolTip("Inspect the text included in the next prepared request.")
+            self.prepared_context_button.clicked.connect(
+                lambda: self.navigate(self.tabs.indexOf(self.prepared_context_page)))
+            header.addWidget(self.prepared_context_button)
+            self.prepared_context_page = QWidget()
+            prepared_layout = QVBoxLayout(self.prepared_context_page)
+            prepared_layout.setContentsMargins(2, 2, 2, 2)
+            self.prepared_context_status = QLabel()
+            self.prepared_context_status.setWordWrap(True)
+            prepared_layout.addWidget(self.prepared_context_status)
+            self.prepared_context_text = QPlainTextEdit()
+            self.prepared_context_text.setObjectName("llm_prepared_context_text")
+            self.prepared_context_text.setAccessibleName("Text included in the prepared request")
+            self.prepared_context_text.setReadOnly(True)
+            self.prepared_context_text.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+            prepared_layout.addWidget(self.prepared_context_text, 1)
+            prepared_actions = QHBoxLayout()
+            self.prepared_context_prepare = QPushButton("Prepare / Review")
+            self.prepared_context_prepare.setAutoDefault(False)
+            self.prepared_context_prepare.clicked.connect(self.prepare_request)
+            self.prepared_context_exact = QPushButton("Exact Preview")
+            self.prepared_context_exact.setAutoDefault(False)
+            self.prepared_context_exact.clicked.connect(self.show_exact_preview)
+            prepared_actions.addWidget(self.prepared_context_prepare)
+            prepared_actions.addWidget(self.prepared_context_exact)
+            prepared_actions.addStretch()
+            prepared_layout.addLayout(prepared_actions)
+            self._shown_context_preparation = None
+            self._prepared_context_body = ""
+            self._prepared_context_dispatched = False
             self.project_label = QLabel("No project" if project_root is None else Path(project_root).name)
             self.project_label.setTextFormat(Qt.TextFormat.PlainText)
             header.addWidget(self.project_label, 1)
@@ -1893,7 +1927,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.clear_button.setObjectName("llm_clear_session")
             self.clear_button.clicked.connect(self.clear_session)
             self.send_button.setText("Authorize reviewed stage")
-            header.insertWidget(2, self.clear_button)
+            header.insertWidget(3, self.clear_button)
             header.removeWidget(self.project_label)
             self.project_label.hide()
             conversations = QHBoxLayout()
@@ -1976,7 +2010,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def show_context_help(self):
             pages = ("Conversation", "Settings", "Review / Audit", "Local state management",
-                     "History", "Context", "Offline prompt plan", "Sources", "Research")
+                     "History", "Context", "Offline prompt plan", "Sources", "Research", "Context Preview")
             self.show_workflow_page_help(pages[self.tabs.currentIndex()])
 
         def show_workflow_page_help(self, page):
@@ -1985,7 +2019,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             if prior is not None:
                 prior.close()
             availability = ("Operation active: Cancel is available; local selection changes wait until completion. Navigation and inspection remain available."
-                if self._job else "A current prepared stage exists. Inspect Exact Preview; authorize only that stage or Discard/Cancel."
+                if self._job else "A current prepared stage exists. Inspect Context Preview or Exact Preview; authorize only that stage or Discard/Cancel."
                 if self.prepared else "No request is prepared. Local selection and navigation are available; prepare before authorizing.")
             dialog = show_workflow_help(self, page, availability)
             self.workflow_help_dialog = dialog
@@ -2050,7 +2084,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def page_changed(self, index):
             titles = ("Conversation", "Assistant settings", "Review / Audit", "Local state management",
                       "Conversation history", "Context for this request", "Offline prompt plan", "Sources",
-                      "Internet research")
+                      "Internet research", "Context Preview")
             descriptions = ("", "Choose request options and review your privacy, research and local storage preferences.",
                 "Exact preview is current preparation; Last result belongs to its recorded request, profile and route.",
                 "Expert tools: export/import reference settings or review an exact local deletion scope.",
@@ -2059,7 +2093,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "Static planning bundle, not the current provider payload or execution authorization.",
                 "Select files, read locally, then review in your question. Preview and Send use the existing request flow.",
                 "Search literature and the public Web, then review abstracts, full-text sections or selected pages. "
-                "Answering uses separate Send consent.")
+                "Answering uses separate Send consent.",
+                "Inspect the evidence included in the next prepared request.")
             self.page_title.setText(titles[index])
             self.page_title.setAccessibleName(titles[index])
             self.page_description.setText(descriptions[index])
@@ -2077,6 +2112,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.response_available.hide()
                 focus = self._page_focus or self.question
                 focus.setFocus()
+            elif self.tabs.currentWidget() is self.prepared_context_page:
+                self.prepared_context_text.setFocus()
             else:
                 self.chat_button.setFocus()
             if index == 4:
@@ -2105,6 +2142,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             busy = self.secondary_busy()
             request_busy = self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None
             self.prepare_button.setEnabled(not request_busy)
+            self.prepared_context_prepare.setEnabled(not request_busy and self.prepared is None)
+            self.prepared_context_exact.setEnabled(self.prepared is not None)
+            self.update_prepared_context()
             self.normal_send_button.setEnabled(not request_busy)
             self.cancel_button.setEnabled(busy or getattr(self, "reduced_compaction_dialog", None) is not None)
             self.refresh_continuity_controls()
@@ -2140,6 +2180,27 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.history_save.setEnabled(not busy and self._history_save_permitted)
             self.history_delete.setEnabled(not busy and self._saved_revision is not None)
             self.render_saving_status()
+
+        def update_prepared_context(self):
+            from .assistant_prepared_context import EMPTY_CONTEXT_PREVIEW
+
+            if self._shown_context_preparation is not self.prepared or self.prepared_context_text.document().isEmpty():
+                text = self._prepared_context_body if self.prepared is not None else EMPTY_CONTEXT_PREVIEW
+                self.prepared_context_text.setPlainText(text)
+                self._shown_context_preparation = self.prepared
+            if self.prepared is None:
+                self._prepared_context_body = ""
+                status = "Preparing locally…" if self._job_kind == "prepare" else "No current prepared request"
+            elif self._job_kind == "execute":
+                status = ("Model request started · Waiting for the result" if self._prepared_context_dispatched
+                          else "Authorized · Sending or checking the current request")
+            elif self._consent_prepared is not None:
+                status = "Prepared · Not yet sent · Waiting for remote confirmation"
+            elif self.prepared.preview.diagnostics:
+                status = "Prepared for inspection · Sending blocked · Inspect the request diagnostic"
+            else:
+                status = "Prepared · Not yet sent"
+            self.prepared_context_status.setText(status)
 
         def history_can_save(self):
             try:
@@ -2331,6 +2392,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def record_answer_dispatch(self, request_id):
             if (self._job is not None and self._job_kind == "execute" and self.prepared is not None
                     and self.prepared.preview.request.request_id == request_id):
+                self._prepared_context_dispatched = True
+                self.update_prepared_context()
                 self.show_activity("Generating the ordinary answer…")
 
         def showEvent(self, event):  # noqa: N802
@@ -2783,6 +2846,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self._current_preview_heading.setText("Previous preview — expired")
                 self._current_preview_heading = None
             self.prepared = self.previous = self.stage_outcome = None
+            self._prepared_context_body = ""
             if hasattr(self, "sources_page"):
                 self.sources_page.clear_prepared()
             if hasattr(self, "egress"):
@@ -3553,17 +3617,21 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 continuity_update = inputs.continuity if self._continuity_resume else None
                 self._continuity_resume = False
                 self.prepared = None
+                self._prepared_context_body = ""
                 self._continuity_budget = None
                 self.sources_page.clear_prepared()
                 self.egress.setChecked(False)
                 self.egress.setEnabled(False)
                 self.preview.clear()
                 def prepare(token):
+                    from .assistant_prepared_context import prepared_context_text
+
                     value = adapter.prepare(inputs, previous=previous, outcome=outcome, cancellation=token,
                         **({} if continuity_update is None else {"continuity_update": continuity_update}))
                     saving = (adapter.service.state.history_policy(adapter.project)["enabled"]
                               and value.preview.request.profile.persistent_payloads)
-                    return value, adapter.preview_text(value), adapter.preview_summary(value), saving, adapter.effective_context_view(inputs.memory, value)
+                    return (value, adapter.preview_text(value), adapter.preview_summary(value), saving,
+                            adapter.effective_context_view(inputs.memory, value), prepared_context_text(value))
                 self.add_card("You · " + inputs.intent.value.replace("_", " "), (("Request", inputs.question),))
                 self.start_job("prepare", prepare, activity="Resuming the pending request…" if continuity_update is not None else None)
                 self._memory_state = "Preparing"
@@ -3662,6 +3730,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     return outcome, rendered, updated, saved, diagnostic
                 if prepared.inputs.source_selections:
                     self.sources_page.record_pending()
+                self._prepared_context_dispatched = False
                 self.start_job("execute", execute, activity="Checking prepared request before provider dispatch…" if dispatch else None)
                 if generation_permission is not None:
                     self._generation_job = (self._job, *generation_permission)
@@ -3764,7 +3833,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 delivery(value)
                 return
             if kind == "prepare":
-                value, review_text, summary, saving, context_view = value
+                value, review_text, summary, saving, context_view, self._prepared_context_body = value
                 self._history_saving_at_preview = saving
                 self.prepared = value
                 if value.inputs.research is not None:
@@ -3906,6 +3975,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 elif self._history_writes.committed == self.conversation:
                     self._saving_result = "Conversation saved locally; all committed messages are in the last saved revision."
                 self.prepared = None
+                self._prepared_context_body = ""
+                self.preview.clear()
                 self.sources_page.clear_prepared()
                 self.compact_summary.clear()
                 self.update_output_summary()
@@ -4009,6 +4080,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.consent_decline.setFocus()
                 self.show_activity("Waiting for remote request approval…")
                 self.status.setText("This prepared request requires remote approval before provider dispatch.")
+                self.update_prepared_context()
                 return
             self.send()
 

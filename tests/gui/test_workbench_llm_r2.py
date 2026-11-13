@@ -546,7 +546,7 @@ def test_discovered_model_change_expires_consent_without_changing_destination(qt
         panel.close()
 
 
-def test_precise_oversize_error_excerpt_and_failed_selection_blocks_send(qt, tmp_path, monkeypatch):
+def test_oversize_error_offers_excerpt_and_failed_selection_blocks_send(qt, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QFileDialog, QInputDialog
 
     adapter, calls = setup(tmp_path)
@@ -560,7 +560,9 @@ def test_precise_oversize_error_excerpt_and_failed_selection_blocks_send(qt, tmp
         ui.question.setPlainText('Keep this question')
         ui.choose_attachment()
         until(qt, lambda: not ui.property('execution_active'))
-        assert '100,001' in ui.notice.text() and '96,000' in ui.notice.text()
+        notice = ui.notice.text()
+        assert 'large.py not included' in notice and 'Selection exceeds the file limit' in notice
+        assert 'Choose Excerpt' in notice
         ui.normal_send_button.click()
         assert not calls and not ui._attachments and ui.question.toPlainText() == 'Keep this question'
         monkeypatch.setattr(QInputDialog, 'getText', lambda *a, **k: ('0:80000', True))

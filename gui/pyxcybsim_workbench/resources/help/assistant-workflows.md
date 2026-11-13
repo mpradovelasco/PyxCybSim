@@ -8,7 +8,7 @@ Purpose: ask questions and discuss explicitly chosen context in the current conv
 Usual sequence:
 1. Choose a profile and model. Refresh lists models only; remote listing asks permission. Manage profiles edits the existing configuration.
 2. Write a question and choose the task. Optionally attach saved text, select Sources or History, or review Scientific Memory.
-3. Send prepares the request. Prepare / Review and Exact Preview let you inspect content, destinations and effective output first.
+3. Open **Context Preview** and choose **Prepare / Review** to inspect the next request's evidence before sending. **Exact Preview** shows destinations and the serialized request.
 4. For a remote stage, inspect and explicitly choose Send this request. Changed inputs require a new Preview and consent.
 5. Read the answer; restore an unsent draft or inspect Review / Audit if the operation failed. Answers and scientific claims remain unvalidated.
 
@@ -62,6 +62,25 @@ Exact preview is current only while preparation remains valid. Last result detai
 Sources distinguishes local selection, actual consultation and independently recorded transmissions. Model references and citations never prove file access. Persona provenance identifies where instructions were defined, not a read source. Route provenance identifies execution/cache; technical hashes remain available in Audit.
 
 Next: return to Conversation, or correct inputs and prepare again. Never reuse consent from an older result.
+
+## Context Preview
+Inspect the evidence already included in the next Assistant request. Opening
+the page sends nothing. If no request is ready, use **Prepare / Review** after
+writing the question and choosing any evidence. Scroll to read or copy the
+prepared text.
+
+For PDFs, check the physical page range, which pages yielded text, and which
+pages will be included. The preview marks pages outside the range, textless
+pages, and pages shortened or omitted by extraction limits. It shows the
+source URL, download receipt, document hash and citation for each excerpt.
+Changing the range expires the current preparation. Extract and add the new
+pages, then prepare the question again. Mandatory evidence that exceeds the
+request budget blocks preparation. Select a smaller excerpt and prepare again.
+
+**Exact Preview** opens the technical view for the same preparation. A
+prepared or pending request still requires the applicable Send authorization.
+Conversation and History hold previous messages. Review / Audit records their
+execution separately from the next request.
 
 ## Settings
 
@@ -167,7 +186,9 @@ displays the document and allows page navigation and zoom. Choose
 you want to leave out. **Add selected text to Conversation** stages only the
 checked text for the next question. Opening, viewing and extracting do not
 stage evidence. Changing the interval invalidates its previous extraction
-and staged evidence. **Send answer** remains a separate action.
+and staged evidence. Open **Context Preview** and choose **Prepare / Review**
+to see the included pages and actual excerpts. **Send answer** remains a
+separate action.
 
 **Assistant settings → Research and documents → PDF processing limits…**
 sets USER download, page, character, time and evidence limits. PROJECT

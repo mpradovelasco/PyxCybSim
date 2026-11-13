@@ -53,6 +53,7 @@ from core.llm.rag import (
     collect,
     retrieve,
 )
+from core.llm.research_pdf import PDFExtraction
 from core.llm.source_context import selected_source_context
 from core.llm.source_relationships import ReferenceBinding, RelationshipScope, analyze_relationships
 from core.llm.state import StateLocations, StateStore, eligible_completed_pairs
@@ -259,6 +260,7 @@ class WorkbenchPreparation:
     selection_scopes: tuple[tuple[str, str], ...]
     workflow: PreparedWorkflow | None = None
     initial_generation_admission: GenerationAdmission | None = None
+    pdf_reviews: tuple[PDFExtraction, ...] = ()
 
     @property
     def preview(self):
@@ -1195,9 +1197,11 @@ class WorkbenchAssistance:
             project=None if project is None else project["selection"].get("persona"),
             user=user["defaults"].get("persona"), shipped=DEFAULT_PERSONA.persona_id,
             project_selected=project is not None).scope
+        pdf_reviews = (() if not isinstance(shared, PreparedQuestion) or shared.research is None else
+                       self._research.prepared_pdf_reviews(shared.research))
         return WorkbenchPreparation(inputs, shared, context, target,
             (("profile", profile_scope.value), ("persona", persona_scope.value)), workflow,
-            initial_generation_admission)
+            initial_generation_admission, pdf_reviews)
 
     def ensure_source_current(self, prepared, *, cancellation=None):
         """Read only the reviewed source snapshot; no prompt/provider/cache work."""

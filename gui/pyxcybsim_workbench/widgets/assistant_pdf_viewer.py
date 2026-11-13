@@ -4,7 +4,7 @@ from __future__ import annotations
 from core.llm.research import ResearchError
 
 
-def open_pdf_viewer(parent, session, source, *, invalidate, add_to_question, message):
+def open_pdf_viewer(parent, session, source, *, selected_range=None, invalidate, add_to_question, message):
     from PySide6.QtCore import Qt, QTimer
     from PySide6.QtGui import QImage, QPixmap
     from PySide6.QtWidgets import (
@@ -124,7 +124,10 @@ def open_pdf_viewer(parent, session, source, *, invalidate, add_to_question, mes
             self.last.setObjectName("assistant_pdf_range_last")
             self.first.setPrefix("From ")
             self.last.setPrefix("To ")
-            self.last.setValue(count)
+            first, last = selected_range or (1, count)
+            self.first.setValue(first)
+            self.last.setValue(last)
+            self.scope.setCurrentIndex(int((first, last) != (1, count)))
             selection.addWidget(self.first)
             selection.addWidget(self.last)
             selection.addStretch()

@@ -1015,6 +1015,14 @@ class ResearchSession:
         with self._lock:
             return self._retained_pdf(source).body
 
+    def prepared_pdf_reviews(self, selection: ResearchSelection):
+        """Return extraction reviews for the exact staged pages admitted to a request."""
+        with self._lock:
+            self.check_selection(selection, self._state, self._conversation)
+            documents = dict.fromkeys(source.document_revision for source in selection.sources
+                                      if source.pdf_selected_range is not None)
+            return tuple(self._pdfs[identity].extraction for identity in documents)
+
     def _pdf_configuration(self):
         try:
             return self._state.pdf_configuration()

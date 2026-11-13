@@ -178,7 +178,7 @@ def test_compact_review_uses_same_preparation_and_remote_consent(qt, tmp_path, c
         assert ui.compact_review.isVisible()
         assert prepared.preview.preview_hash not in ui.compact_summary.text()
         assert "fixture.invalid" in ui.compact_summary.text()
-        assert "no transmission permission" in ui.compact_summary.text()
+        assert "Preparing this stage sent nothing" in ui.compact_summary.text()
         assert not calls and not ui.egress.isChecked()
         if change == "question":
             ui.question.setPlainText("Changed question")

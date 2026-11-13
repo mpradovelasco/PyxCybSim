@@ -609,8 +609,14 @@ def create_research_page(assistant):
                 self.start_public(_PublicAction(ResearchRequest(ResearchOperation.DOCUMENT, url,
                                                                channel=ResearchChannel.WEB, expect_pdf=True), source))
 
+        def pdf_reader_available(self):
+            return (not assistant.secondary_busy() or (assistant.prepared is not None
+                    and assistant._job is None and assistant._consent_prepared is None
+                    and assistant.previous is None and assistant._active_inputs is None
+                    and getattr(assistant, "continuity_consent_dialog", None) is None))
+
         def open_downloaded_pdf(self, source):
-            if not is_downloaded_pdf(source) or not assistant.local_action_allowed():
+            if not is_downloaded_pdf(source) or not self.pdf_reader_available():
                 return
             if self._pdf_dialog is not None and self._pdf_dialog.isVisible():
                 self._pdf_dialog.raise_()
@@ -624,8 +630,11 @@ def create_research_page(assistant):
                 self.status.setText(research_message(exc.code))
                 self.refresh()
                 return
+            selected_range = next((page.pdf_selected_range for page in self._selected
+                                   if page.document_revision == source.identity), None)
             self._pdf_dialog = open_pdf_viewer(
                 self, session, source,
+                selected_range=selected_range,
                 invalidate=lambda: self.invalidate_pdf_range(session, source),
                 add_to_question=lambda pages: self.add_pdf_pages(session, pages),
                 message=research_message)
@@ -640,7 +649,7 @@ def create_research_page(assistant):
             from PySide6.QtWidgets import QInputDialog
 
             downloads = self.downloaded_pdfs()
-            if not downloads or not assistant.local_action_allowed():
+            if not downloads or not self.pdf_reader_available():
                 return
             if len(downloads) == 1:
                 self.open_downloaded_pdf(downloads[0])
@@ -656,7 +665,7 @@ def create_research_page(assistant):
             self._pdf_dialog = None
 
         def invalidate_pdf_range(self, session, source):
-            if session is not self._session:
+            if session is not self._session or not self.pdf_reader_available():
                 raise ResearchError("research_pdf_selection_stale")
             session.invalidate_pdf_selection(source)
             with QSignalBlocker(self.abstracts):
@@ -1357,9 +1366,9 @@ def create_research_page(assistant):
             self.publisher_pdf.setEnabled(not self._busy)
             self.publisher_pdf.setText("Download publisher PDF")
             self.pdf_viewer.setVisible(is_downloaded_pdf(source))
-            self.pdf_viewer.setEnabled(not self._busy)
+            self.pdf_viewer.setEnabled(not self._busy and self.pdf_reader_available())
             self.pdf_library.setVisible(bool(self.downloaded_pdfs()))
-            self.pdf_library.setEnabled(not self._busy)
+            self.pdf_library.setEnabled(not self._busy and self.pdf_reader_available())
             self.excerpt.setVisible(self._displayed is not None)
             self.evidence_label.setVisible(bool(self.abstracts.count()))
             self.abstracts.setVisible(bool(self.abstracts.count()))
@@ -1520,9 +1529,9 @@ def create_research_page(assistant):
             self.chat_pdf.setEnabled(not self._busy)
             self.chat_pdf.setText("Download publisher PDF")
             self.chat_pdf_viewer.setVisible(expanded and is_downloaded_pdf(source))
-            self.chat_pdf_viewer.setEnabled(not self._busy)
+            self.chat_pdf_viewer.setEnabled(not self._busy and self.pdf_reader_available())
             self.chat_pdf_library.setVisible(expanded and has_downloads and not is_downloaded_pdf(source))
-            self.chat_pdf_library.setEnabled(not self._busy)
+            self.chat_pdf_library.setEnabled(not self._busy and self.pdf_reader_available())
             self.resize_chat_reader()
 
         @staticmethod

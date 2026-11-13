@@ -717,6 +717,7 @@ class ConversationalContinuity:
                     user.turn_id not in covered for _, user, _ in old):
                 return False
             self.prepared = None
+            self.preview.clear()
             self.sources_page.clear_prepared()
             self.send_button.setEnabled(False)
             if isinstance(failure, continuity.Unchanged):

@@ -1858,7 +1858,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 consent_actions.addWidget(button)
             consent_layout.addLayout(consent_actions)
             self.consent.hide()
-            layout.addWidget(self.consent)
+            # Keep the decision visible even when the transcript, draft and
+            # expanded sources fill a short dock or restored window.
+            layout.insertWidget(layout.indexOf(self.tabs), self.consent)
             self.consent_escape = QShortcut("Escape", self)
             self.consent_escape.activated.connect(self.decline_remote)
             self.consent_escape.setEnabled(False)

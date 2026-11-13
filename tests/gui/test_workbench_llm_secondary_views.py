@@ -566,8 +566,11 @@ def test_active_generation_survives_history_and_delivers_without_navigation(qt, 
 
 
 def test_pending_consent_navigation_does_not_invalidate_or_authorize(qt, tmp_path):  # noqa: F811
+    from PySide6.QtCore import QPoint
+
     adapter, calls = setup(tmp_path, remote=True)
     panel = widget(adapter)
+    panel.resize(420, 620)
     panel.show()
     ui = panel.execution
     ui.question.setPlainText("Synthetic remote request")
@@ -582,6 +585,10 @@ def test_pending_consent_navigation_does_not_invalidate_or_authorize(qt, tmp_pat
         assert ui.consent.isVisible() and not ui.egress.isChecked() and not calls
     ui.show_exact_preview()
     assert ui.audit_details.currentWidget() is ui.preview
+    qt.processEvents()
+    actions_bottom = ui.consent_decline.mapTo(ui, ui.consent_decline.rect().bottomLeft()).y()
+    review_top = ui.tabs.mapTo(ui, QPoint()).y()
+    assert actions_bottom < review_top < ui.height()
     ui.decline_remote()
     assert not calls and ui.prepared is None
     panel.close()

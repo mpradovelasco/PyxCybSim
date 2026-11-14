@@ -263,7 +263,12 @@ def test_r2_preparation_rejection_keeps_draft_and_visible_reason(qt, tmp_path, r
         until(qt, lambda: not ui.property("execution_active"))
         assert not calls and not ui.conversation.turns and not ui.session.model.turns
         assert ui.question.toPlainText() == "Recoverable question" and ui.notice.isVisible()
-        assert "Nothing was sent" in ui.notice.text() or "nothing was sent" in ui.notice.text()
+        if reason == "workflow":
+            assert "Select an existing source file" in ui.notice.text()
+            assert "Nothing was sent" in ui.status.text()
+            assert ui.workflow_target_recovery.isVisible()
+        else:
+            assert "nothing was sent" in ui.notice.text().lower()
     finally:
         panel.close()
 
@@ -878,7 +883,9 @@ def test_model_selector_uses_whole_compatible_profile_without_discovery(qt, tmp_
     assert ui.profile.currentText() == "alternate"
     assert ui.prepared is None and not ui.egress.isChecked()
     assert "different-model" in ui.model.currentText()
-    assert "different-model" in ui.route_details.text() and "different-model" in ui.route_status.toolTip()
+    assert "different-model" in ui.route_details.text()
+    assert "fake-local" in ui.route_details.text()
+    assert "Context budget has not been assessed" in ui.route_status.toolTip()
     assert "UNSUPPORTED by this adapter" in ui.effort_reason.text()
     assert not calls
     panel.close()

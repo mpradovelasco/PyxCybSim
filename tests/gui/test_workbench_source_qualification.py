@@ -136,7 +136,9 @@ def test_s4_main_window_accessible_sources_error_recovery_and_reopen(qt, tmp_pat
         source_action.trigger()
         qt.processEvents()
         assert page.isVisible() and ui.page_title.text() == "Sources"
-        assert "Preview" in ui.page_description.text() and "S2" not in ui.page_description.text()
+        description = ui.page_description.text()
+        assert "selected results" in description and "read project files" in description
+        assert "S2" not in description
         page.discover.click()
         until(qt, lambda: page.discovery is not None and not ui.property("execution_active"))
         row = next(i for i in range(page.candidates.count()) if page.candidates.item(i).data(Qt.ItemDataRole.UserRole).logical_path == "core/original.py")

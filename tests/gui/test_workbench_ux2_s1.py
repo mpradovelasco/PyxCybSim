@@ -237,11 +237,12 @@ def test_action_hierarchy_tooltips_palette_and_no_default_consent(case, qt, them
     from PySide6.QtGui import QAction
     window, ui, _, calls = case
     window.findChild(QAction, "action_theme_" + theme).trigger()
-    for control in (ui.normal_send_button, ui.prepare_button, ui.history_open,
-                    ui.manage_profiles_button, ui.sources_page.consult):
+    for control in (ui.normal_send_button, ui.prepare_button, ui.history_open, ui.sources_page.consult):
         assert control.property("assistant_action_role") == "primary"
         assert "palette(highlight)" in control.styleSheet()
         assert control.toolTip() and control.accessibleDescription()
+    assert ui.manage_profiles_button.property("assistant_action_role") == "secondary"
+    assert ui.manage_profiles_button.toolTip() and ui.manage_profiles_button.accessibleDescription()
     assert ui.cancel_button.property("assistant_action_role") == "cancel"
     assert ui.history_delete_selected.property("assistant_action_role") == "destructive"
     assert not ui.consent_accept.isDefault() and not ui.consent_accept.autoDefault()

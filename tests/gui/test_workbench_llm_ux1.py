@@ -217,27 +217,26 @@ def test_form_wheel_and_deliberate_interaction(qt, tmp_path, control_name, reque
     panel.resize(550, 650)
     panel.show()
     ui = panel.execution
-    ui.tabs.setCurrentIndex(1)
-    scroll = ui.tabs.widget(1)
+    scroll = ui.settings_scroll if control_name == "persona" else None
+    ui.navigate(1 if scroll is not None else 0)
     if control_name == "output":
-        # Custom maximum is an explicit Conversation control since UX2-S2.
-        ui.navigate(0)
         ui.output_preset.setCurrentIndex(4)
     control = getattr(ui, control_name)
     is_combo = control_name != "output"
     if is_combo:
         control.addItems(["deliberate-a", "deliberate-b"])
-    if control_name == "persona":  # Profile and custom output use Conversation controls.
+    if scroll is not None:
         scroll.ensureWidgetVisible(control)
+        position = scroll.verticalScrollBar().value()
     qt.processEvents()
+    assert control.isVisible()
     control.setFocus()
     before = control.currentIndex() if is_combo else control.value()
-    position = scroll.verticalScrollBar().value()
     QTest.wheelEvent(panel.windowHandle(), control.mapTo(panel, control.rect().center()), QPoint(0, -120))
     qt.processEvents()
     after = control.currentIndex() if is_combo else control.value()
     assert before == after
-    if control_name == "persona":
+    if scroll is not None:
         assert scroll.verticalScrollBar().value() > position
         scroll.ensureWidgetVisible(control)
     control.setFocus()

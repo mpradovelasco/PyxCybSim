@@ -1,9 +1,14 @@
 """Secondary navigation over the single shared request/history authority."""
 import json
+import os
+import subprocess
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Event
 from uuid import uuid4
+from xml.etree import ElementTree
 
 import pytest
 
@@ -917,7 +922,38 @@ def test_storage_configuration_unavailable_creates_no_dialog(qt, tmp_path, monke
 
 
 @pytest.mark.parametrize("floating", [False, True])
-def test_storage_configuration_native_layout_keyboard_and_residency(qt, tmp_path, monkeypatch, floating):  # noqa: F811
+def test_storage_configuration_native_layout_keyboard_and_residency(request, tmp_path, floating):
+    """Exercise a fresh Qt process so earlier suites cannot leave live GUI state."""
+    node = request.node.nodeid
+    marker = "PYXCYBSIM_STORAGE_DIALOG_TEST_NODE"
+    if os.environ.get(marker) != node:
+        env = dict(os.environ)
+        env.pop("PYTEST_ADDOPTS", None)
+        env[marker] = node
+        report = tmp_path / "isolated-qt.xml"
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", "-v", "--capture=tee-sys",
+             "--basetemp", str(tmp_path / "isolated-qt"), "--junitxml", str(report), node],
+            cwd=Path(__file__).resolve().parents[2], env=env, capture_output=True,
+            text=True, timeout=120, check=False,
+        )
+        print(result.stdout)
+        assert result.returncode == 0, result.stdout[-6000:] + result.stderr[-3000:]
+        assert "P0_DIALOG_NATIVE=" in result.stdout
+        testcases = ElementTree.parse(report).findall(".//testcase")
+        case, = testcases
+        assert case.get("name") == node.rsplit("::", 1)[-1]
+        assert all(case.find(tag) is None for tag in ("error", "failure", "skipped"))
+        return
+
+    application = request.getfixturevalue("qt")
+    monkeypatch = request.getfixturevalue("monkeypatch")
+    _assert_storage_configuration_native_layout_keyboard_and_residency(
+        application, tmp_path, monkeypatch, floating,
+    )
+
+
+def _assert_storage_configuration_native_layout_keyboard_and_residency(qt, tmp_path, monkeypatch, floating):
     import platform
     import statistics
     import time

@@ -1,0 +1,60 @@
+"""Checkout rehearsals of the acceptance harness, never product evidence."""
+from __future__ import annotations
+
+import importlib.util
+import sys
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.sandbox
+
+
+@pytest.fixture
+def harness():
+    path = Path(__file__).resolve().parents[1] / "packaging" / "installed_llm_acceptance.py"
+    spec = importlib.util.spec_from_file_location("installed_llm_acceptance", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_guard_blocks_egress_and_nonrenderer_processes(harness):
+    attempts = []
+    command = [sys.executable, "-I", "-B", "-m",
+               "gui.pyxcybsim_workbench.widgets.assistant_rendering", "--math-child"]
+    harness.guard_operations("subprocess.Popen", (sys.executable, command, None, {}), attempts)
+    assert not attempts
+    with pytest.raises(RuntimeError, match="Unexpected transport or process"):
+        harness.guard_operations("subprocess.Popen", (sys.executable, command[:-1], None, {}), attempts)
+    with pytest.raises(RuntimeError, match="Unexpected transport or process"):
+        harness.guard_operations("socket.getaddrinfo", (), attempts)
+    assert attempts == ["subprocess.Popen", "socket.getaddrinfo"]
+
+
+def test_rehearse_installed_assistant_workflow(harness, tmp_path, monkeypatch):
+    pytest.importorskip("PySide6")
+    pytest.importorskip("IPython")
+    from PySide6.QtCore import QSettings
+
+    from gui.pyxcybsim_workbench import main_window
+    from gui.pyxcybsim_workbench.app import create_application, create_workbench_window
+    from gui.pyxcybsim_workbench.services import llm_assist_service
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setattr(main_window, "_layout_settings", lambda: QSettings(
+        str(tmp_path / "layout.ini"), QSettings.Format.IniFormat))
+    project = tmp_path / "project"
+    project.mkdir()
+    service, calls, entered, release = harness.fixture_service(project, tmp_path / "user", tmp_path / "install")
+    monkeypatch.setattr(llm_assist_service, "create_assistance_service", lambda _project: service)
+    qt = create_application(["l7-rehearsal"])
+    window = create_workbench_window(project_root=project, explicit_project_root=True)
+    try:
+        assert harness.check_workbench(qt, window, project, calls, entered, release)["remote_declined"]
+        with redirect_stdout(StringIO()):
+            assert harness.check_native_interfaces(service, calls, tmp_path)["ipython"]
+    finally:
+        window.close()

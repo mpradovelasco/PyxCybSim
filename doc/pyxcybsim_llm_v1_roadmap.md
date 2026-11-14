@@ -24,8 +24,8 @@ Initial independent FAIL/P2 and corrective evidence remain preserved in §29.
 L6: **PASS / COMPLETE / AUTHOR APPROVED** (§33); L6-R1: **NOT REQUIRED**.
 Independent technical/architecture review **PASS**; implementation history in §31;
 canonical execution authority remains §28 plus the author's L6-only authorization.
-MANUAL GUI ACCEPTANCE — **REQUIRED BEFORE L7 AUTHORIZATION / PENDING**.
-L7: **NOT READY / NOT AUTHORIZED / NOT STARTED**; saved next prompt in §32.
+L7: **PARTIAL / QUALIFICATION BLOCKED**. The current candidate and remaining
+gates are recorded in §38. Section 32 preserves the historical handoff.
 L0/L1 evidence is in §§15–17, L2 in §19;
 the complete executed L1/L2/L3 prompts remain in §§16/18/20.
 LLM CODE-READINESS: **NOT SATISFIED / NOT AUTHOR APPROVED**.
@@ -18138,3 +18138,26 @@ herramientas científicas existentes y AX difiere evaluación avanzada y autonom
 
 La [política de revisión y publicación Git](../.github/copilot-instructions.md#política-de-revisión-y-publicación-git)
 establece el contrato operativo para campañas futuras.
+
+## 38. L7 — Producto Windows instalado, 2026-11-14
+
+**L7 — PARTIAL / QUALIFICATION BLOCKED.** El autor autorizó la ejecución
+de una fase y los candidatos locales. La base publicada es
+`9186bb64c832d91c04bb79b18e7b70dc66c80660`. La revisión de producto RC4
+`d7b78e6cf1980a2235e6d37d7c65837faf4bf4d6` generó D1 y D2 localmente desde
+el mismo payload. El [cierre y ledger exacto](validation/l7_windows_release_qualification.md)
+registra artefactos, hashes, UX instalada, proveedores reales y los
+resultados de la calificación.
+
+La continuación permanece dentro de L7. Debe completar la regresión
+amplia, resolver fuentes, licencias y avisos de los binarios exactos, y
+calificar el modelo de amenaza, el aislamiento nativo y el mantenimiento
+de seguridad del renderizador y del CPython distribuido. Debe conservar
+la evidencia de host limpio y del ciclo de estado para los binarios
+que se presenten a aprobación. La [guía de build](operations/release_candidate_windows.md)
+define el procedimiento reproducible desde la revisión aprobada.
+
+**LLM CODE-READINESS — AUTHOR APPROVAL PENDING.** Publicación, ejecución
+del programa agéntico y trabajo del libro permanecen pendientes de sus
+autorizaciones independientes. La obligación residual de productores
+`RDX3-RESULT-PROVENANCE-01` conserva su alcance.

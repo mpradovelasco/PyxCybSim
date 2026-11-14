@@ -206,7 +206,7 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
     env["PATH"] = os.pathsep.join(str(windows / item) for item in ("System32", ""))
     with tempfile.TemporaryDirectory(prefix="pyxcybsim-l7-") as scratch:
         smoke = candidate.step(
-            "d1_product", [embedded, "-B", ROOT / "packaging/installed_llm_acceptance.py",
+            "d1_product", [embedded, "-I", "-B", ROOT / "packaging/installed_llm_acceptance.py",
                            "--report", output / "d1-product.json"],
             420, cwd=Path(scratch), env=env, required=False,
         )

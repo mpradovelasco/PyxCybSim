@@ -52,7 +52,7 @@ try {
     $releaseD1 = Join-Path $releaseWork 'D1'
     $releaseInstalled = Join-Path $releaseInstall 'python\python.exe'
     $releaseShortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\PyxCybSim\PyxCybSim Workbench.lnk'
-    $releaseManager = '\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}_is1'
+    $releaseManager = '\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}_is1'
 
     Invoke-GuestCheck 'clean-offline-baseline' {
         Get-ComputerInfo -Property WindowsProductName,WindowsVersion,OsBuildNumber
@@ -95,6 +95,9 @@ try {
     Invoke-GuestCheck 'd1-assistant' {
         & $releasePortable -I -B $releaseProof --report (Join-Path $releaseVerify 'd1-assistant.json')
     }
+    Invoke-GuestCheck 'd1-launcher-alternate-cwd' {
+        & (Join-Path $releaseRoots[0].FullName 'PyxCybSim-Workbench.cmd') --version
+    }
     $env:QT_SCALE_FACTOR = '1.25'
     Invoke-GuestCheck 'd1-assistant-125' {
         & $releasePortable -I -B $releaseProof --report (Join-Path $releaseVerify 'd1-assistant-125.json')
@@ -122,6 +125,9 @@ try {
     }
     Invoke-GuestCheck 'd2-installed-state' {
         & $releasePortable -I -B $releaseInstallerChecks installed-state --install-dir $releaseInstall --user-project $releaseProject --expect-version $releaseArgs.version
+    }
+    Invoke-GuestCheck 'd2-launcher-alternate-cwd' {
+        & (Join-Path $releaseInstall 'PyxCybSim-Workbench.cmd') --version
     }
     Invoke-GuestCheck 'lifecycle-upgrade-preserved' {
         & $releaseInstalled -I -B $releaseProof --report (Join-Path $releaseVerify 'lifecycle-upgrade.json') --lifecycle verify --project $releaseProject

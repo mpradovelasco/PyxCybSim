@@ -215,7 +215,8 @@ def check_rag(service, calls, project: Path) -> dict:
         assert len(calls) == count + expected_calls and prepared.preview.action is action
         approval = native.authorize(prepared, explicit_action=True)
         outcome = native.execute(prepared, approval)
-        assert outcome.status is c.CompletionStatus.COMPLETED
+        completed = outcome.result.status if action is c.Action.SEND else outcome.status
+        assert completed is c.CompletionStatus.COMPLETED
         return outcome
 
     built = send(native.prepare_index(request, corpus, recipe=EmbeddingRecipe(2)), c.Action.BUILD_INDEX, 0)
@@ -415,6 +416,7 @@ def guard_operations(event, args, attempted: list[str]):
 def run(root: Path, report: dict, scratch: Path, *, offscreen: bool) -> None:
     import core
     from PySide6.QtCore import QSettings
+    from gui.pyxcybsim_workbench import main_window
     from gui.pyxcybsim_workbench.app import create_application, create_workbench_window
 
     assert Path(core.__file__).resolve().is_relative_to(root / "app")
@@ -425,8 +427,6 @@ def run(root: Path, report: dict, scratch: Path, *, offscreen: bool) -> None:
     project = scratch / "fixture project"
     project.mkdir()
     service, calls, entered, release = fixture_service(project, scratch / "user", root)
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(scratch / "qt"))
     qt = create_application(["L7 installed acceptance", "-platform", "offscreen" if offscreen else "windows"])
     assert qt.platformName() == ("offscreen" if offscreen else "windows")
     report["qt_platform"] = qt.platformName()
@@ -437,6 +437,8 @@ def run(root: Path, report: dict, scratch: Path, *, offscreen: bool) -> None:
             return service
 
         stack.enter_context(patch.object(llm_assist_service, "create_assistance_service", injected))
+        stack.enter_context(patch.object(main_window, "_layout_settings", lambda: QSettings(
+            str(scratch / "layout.ini"), QSettings.Format.IniFormat)))
         window = create_workbench_window(project_root=project, explicit_project_root=True)
         stack.callback(window.close)
         report["workbench"] = check_workbench(qt, window, project, calls, entered, release)
@@ -457,6 +459,7 @@ def lifecycle_state(project: Path, mode: str):
     from core.llm import contracts as c
     from core.llm.assistance import DEFAULT_PERSONA
     from core.llm.cache import CacheRecord, DiskCache
+    from core.llm.providers.base import capabilities
     from core.llm.state import Conversation, HistoryTurn, StateError, StateLocations, StateStore
 
     assert os.getlogin().casefold() == "wdagutilityaccount"
@@ -476,7 +479,11 @@ def lifecycle_state(project: Path, mode: str):
     if mode == "seed":
         assert not store.locations.user.exists(), "A fresh guest user is required"
         marker.write_text("Original synthetic project source.\n", encoding="utf-8")
-        store.put(c.ResolvedProfile(selected, "1", c.ProfileKind.LOCAL, None, None, persistent_payloads=True))
+        runtime = c.RuntimeIdentity("fixture-loopback", "1", "http://127.0.0.1:17099",
+                                    c.Locality.LOCAL, "synthetic fixture", True)
+        route = c.RouteIdentity(c.Operation.GENERATION, c.ProviderIdentity("local", "1", "chat/completions"),
+                                runtime, c.ModelIdentity("fixture"), capabilities("local"))
+        store.put(c.ResolvedProfile(selected, "1", c.ProfileKind.LOCAL, route, None, persistent_payloads=True))
         store.put(replace(DEFAULT_PERSONA, persona_id=selected, system_text="Synthetic lifecycle persona."))
         store.put(c.CredentialReference(c.CredentialStore.ENVIRONMENT, reference))
         settings = store.read(user)
@@ -492,8 +499,7 @@ def lifecycle_state(project: Path, mode: str):
         history = HistoryTurn(str(uuid4()), "fixture", "user", "Synthetic fixture question", "completed")
         store.save_conversation(replace(conversation, turns=(history,)), profile_id=selected)
         record = CacheRecord("fixture", "fixture", "Synthetic cache", {})
-        write = cache.set(cache_key, record)
-        assert write is not None and cache.complete_write(write)
+        assert cache.set(cache_key, record) is not None
     assert store.locations.installation == installation_tree_root()
     assert not store.locations.user.is_relative_to(store.locations.installation)
     assert not store.locations.project.is_relative_to(store.locations.installation)

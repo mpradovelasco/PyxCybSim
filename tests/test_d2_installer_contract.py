@@ -91,7 +91,10 @@ def test_payload_is_copied_verbatim_and_stays_replaceable(iss: str) -> None:
     higher version, so an upgrade could leave a Qt or PyFMI library that is not
     the one the payload was validated with.
     """
-    files = [line for line in iss.splitlines() if line.startswith("Source:")]
+    files = [
+        line for line in iss.splitlines()
+        if line.startswith("Source:") and "dontcopy" not in line
+    ]
     assert files
     for line in files:
         assert "ignoreversion" in line, line
@@ -117,10 +120,14 @@ def test_installs_no_external_toolchain_and_no_rpy2(iss: str) -> None:
         assert "{#LauncherName}" in line or "{uninstallexe}" in line, line
 
 
-def test_uninstall_removes_only_the_installation(iss: str) -> None:
-    """Uninstall must never reach outside {app} -- user projects live outside."""
-    deletes = re.findall(r"^Type:\s*\S+;\s*Name:\s*\"([^\"]+)\"", iss, re.MULTILINE)
-    assert deletes, "leftover __pycache__ would otherwise strand the directory"
-    for target in deletes:
-        assert target.startswith("{app}"), target
-        assert ".pyxcybsim" not in target, target
+def test_uninstall_uses_inno_ownership_log(iss: str) -> None:
+    """Inno removes its files while preserving unknown files in the directory."""
+    assert "[UninstallDelete]" not in iss
+    assert "DelTree(" not in iss
+
+
+def test_upgrade_uses_only_the_verified_incoming_path_inventory(iss: str) -> None:
+    assert 'Source: "{#PayloadDir}\\D2-PAYLOAD-PATHS.txt"' in iss
+    assert "function PrepareToInstall(" in iss
+    assert "UnexpectedExistingFile(Root, '', Expected)" in iss
+    assert "FILE_ATTRIBUTE_REPARSE_POINT" in iss

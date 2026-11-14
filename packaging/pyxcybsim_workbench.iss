@@ -9,8 +9,8 @@
 ;   per-user by default, into %LOCALAPPDATA%\Programs\PyxCybSim Workbench;
 ;   payload = the D1 layout unchanged; Start Menu shortcut to the same launcher
 ;   D1 uses, so one launch path is tested; upgrades install over the previous
-;   version; the install directory holds no user state, so uninstall can remove
-;   it without ever touching a user project or its .pyxcybsim/.
+;   version when the existing files match the incoming layout. Uninstall
+;   removes only registered files and leaves user projects and other additions.
 ;
 ; Build (from the repository root), after staging the payload:
 ;   ISCC.exe /DPayloadDir=<extracted D1 dir> /DOutDir=<dir> packaging\pyxcybsim_workbench.iss
@@ -94,6 +94,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+; Extract this copy into Setup's temporary directory before any installation
+; writes. The payload copy below also installs the original file verbatim.
+Source: "{#PayloadDir}\D2-PAYLOAD-PATHS.txt"; DestName: "D2-COMPATIBILITY.txt"; Flags: dontcopy
 ; The whole accepted D1 layout, byte-for-byte. `ignoreversion` is deliberate:
 ; without it Inno would skip replacing a versioned DLL whose existing copy has
 ; an equal or higher version, which on an upgrade would silently leave a file
@@ -111,16 +114,105 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#LauncherName}"; WorkingDir:
 [Run]
 Filename: "{app}\{#LauncherName}"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
-[UninstallDelete]
-; Running the product makes Python write __pycache__ directories throughout the
-; installation. Those are generated from installed files, so the uninstaller has
-; no record of them and would otherwise leave the installation directory behind,
-; non-empty. Removing {app} itself covers them at any depth.
-;
-; This is the frozen uninstall behaviour -- "removes the install directory only"
-; -- and it is safe precisely because of the other frozen decision it depends
-; on: the install directory holds no user state. User projects and their
-; .pyxcybsim/ live outside it and are never touched. Inno processes
-; [UninstallDelete] last, after the files it installed have already been
-; removed, so this deletes leftovers rather than pre-empting the normal uninstall.
-Type: filesandordirs; Name: "{app}"
+[Code]
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' +
+    '{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}_is1';
+
+function IsUninstallerFile(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if (Length(Name) <> 12) or (Copy(Name, 1, 5) <> 'unins') then
+    Exit;
+  if (Copy(Name, 9, 4) <> '.exe') and (Copy(Name, 9, 4) <> '.dat') then
+    Exit;
+  for I := 6 to 8 do
+    if (Name[I] < '0') or (Name[I] > '9') then
+      Exit;
+  Result := True;
+end;
+
+function UnexpectedExistingFile(const Root, Prefix: String;
+  const Expected: TStringList): String;
+var
+  Entry: TFindRec;
+  Relative: String;
+begin
+  Result := '';
+  if not FindFirst(AddBackslash(Root) + Prefix + '*', Entry) then
+    Exit;
+  try
+    repeat
+      if (Entry.Name <> '.') and (Entry.Name <> '..') then begin
+        Relative := Prefix + Entry.Name;
+        if Entry.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then
+          Result := Relative
+        else if Entry.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+          Result := UnexpectedExistingFile(Root, Relative + '\', Expected)
+        else if (Expected.IndexOf(Relative) < 0) and
+                not ((Prefix = '') and IsUninstallerFile(Lowercase(Entry.Name))) then
+          Result := Relative;
+      end;
+    until (Result <> '') or not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Root, Unexpected, RegisteredRoot: String;
+  Expected: TStringList;
+  Entry: TFindRec;
+  Nonempty: Boolean;
+begin
+  Result := '';
+  Root := WizardDirValue;
+  if FindFirst(Root, Entry) then begin
+    try
+      if Entry.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then begin
+        Result := 'Choose a real directory for the installation.';
+        Exit;
+      end;
+    finally
+      FindClose(Entry);
+    end;
+  end;
+  if not DirExists(Root) then
+    Exit;
+  if not FindFirst(AddBackslash(Root) + '*', Entry) then begin
+    Result := 'Setup could not inspect the selected directory.';
+    Exit;
+  end;
+  Nonempty := False;
+  try
+    repeat
+      Nonempty := (Entry.Name <> '.') and (Entry.Name <> '..');
+    until Nonempty or not FindNext(Entry);
+  finally
+    FindClose(Entry);
+  end;
+  if not Nonempty then
+    Exit;
+  if not RegQueryStringValue(HKA, UninstallKey, 'Inno Setup: App Path', RegisteredRoot) or
+     (CompareText(RemoveBackslashUnlessRoot(Root),
+                  RemoveBackslashUnlessRoot(RegisteredRoot)) <> 0) then begin
+    Result := 'Choose an empty directory or the registered installation directory.';
+    Exit;
+  end;
+  Expected := TStringList.Create;
+  try
+    ExtractTemporaryFile('D2-COMPATIBILITY.txt');
+    Expected.LoadFromFile(ExpandConstant('{tmp}\D2-COMPATIBILITY.txt'));
+    Expected.Sort;
+    Unexpected := UnexpectedExistingFile(Root, '', Expected);
+    if Unexpected <> '' then
+      Result := 'The destination has a file outside this version: ' + Unexpected +
+        '. Preserve the existing installation and choose an empty folder, or remove ' +
+        'the previous installation after backing up its own additions.';
+  finally
+    Expected.Free;
+  end;
+end;

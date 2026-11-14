@@ -37,6 +37,7 @@ import urllib.request
 import zipfile
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from email.parser import BytesParser
 from pathlib import Path
 
 # Official python.org Windows embeddable package. Pinned deliberately: the
@@ -253,8 +254,14 @@ def resolve_runtime_wheels(requirements: Sequence[str], wheel_dir: Path) -> list
 def prepare_runtime_wheels(wheel_dir: Path, requirements: Sequence[str],
                            runtime_lock: Path | None) -> list[dict]:
     """Reuse reviewed binary inputs or resolve once and save the replay inputs."""
-    packages = (resolve_runtime_wheels(requirements, wheel_dir) if runtime_lock is None
-                else json.loads(runtime_lock.read_text(encoding="utf-8"))["wheels"])
+    schema = "pyxcybsim-runtime-wheels-v1"
+    if runtime_lock is None:
+        packages = resolve_runtime_wheels(requirements, wheel_dir)
+    else:
+        receipt = json.loads(runtime_lock.read_text(encoding="utf-8"))
+        if receipt["schema"] != schema:
+            raise ValueError("Unrecognized runtime wheel receipt schema")
+        packages = receipt["wheels"]
     runtime_dir = wheel_dir / "runtime"
     runtime_dir.mkdir()
     seen = {}
@@ -279,14 +286,37 @@ def prepare_runtime_wheels(wheel_dir: Path, requirements: Sequence[str],
                 shutil.copyfileobj(source, output)
         if sha256(target) != checksum:
             raise ValueError(f"Downloaded wheel does not match its receipt: {filename}")
+        with zipfile.ZipFile(target) as wheel:
+            (metadata_path,) = (item for item in wheel.namelist() if item.endswith(".dist-info/METADATA"))
+            metadata = BytesParser().parsebytes(wheel.read(metadata_path))
+        if (normalize_requirement_name(metadata["Name"]) != name
+                or metadata["Version"] != entry["version"]
+                or entry["replaced_by_conda"] != (name in CONDA_PYTHON_PACKAGES)):
+            raise ValueError(f"Wheel metadata does not match its receipt: {filename}")
         print(f"[portable] verified {filename}")
     if not REVIEWED_WHEEL_SHA256.keys() <= seen.keys():
         raise ValueError("Missing one or more reviewed Qt/PDFium wheels")
-    receipt = {"schema": "pyxcybsim-runtime-wheels-v1", "wheels": packages}
+    receipt = {"schema": schema, "wheels": packages}
     (wheel_dir / "runtime-wheels.json").write_text(
         json.dumps(receipt, indent=2) + "\n", encoding="utf-8",
     )
     return packages
+
+
+def verify_runtime_closure(app_dir: Path, packages: Sequence[dict], project: dict) -> None:
+    found = {
+        normalize_requirement_name(distribution.metadata["Name"]): distribution.version
+        for distribution in importlib.metadata.distributions(path=[str(app_dir)])
+    }
+    expected = {
+        normalize_requirement_name(entry["name"]): entry["version"]
+        for entry in packages
+    }
+    expected[normalize_requirement_name(project["name"])] = project["version"]
+    if found != expected:
+        missing = sorted(expected.items() - found.items())
+        unexpected = sorted(found.items() - expected.items())
+        raise ValueError(f"Runtime wheel closure differs from its receipt: {missing=}, {unexpected=}")
 
 
 def rewrite_pth_lines(lines: list[str]) -> list[str]:
@@ -751,7 +781,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
             or cache.is_relative_to(wheel_dir)):
         raise ValueError("D1 and wheel outputs must be fresh, separate paths outside the cache")
     build_tools = verify_prerequisites(repo_root, conda_prefix)
-    source = {
+    source_identity = {
         "head": git_output(repo_root, "rev-parse", "HEAD").strip(),
         "branch": git_output(repo_root, "branch", "--show-current").strip(),
         "status": git_output(repo_root, "status", "--porcelain").rstrip("\n"),
@@ -785,6 +815,8 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
     print("[portable] installing PyxCybSim and the verified wheel closure into app/")
     pip_command("install", "--no-index", "--find-links", str(wheel_dir / "runtime"),
                 "--target", str(app_dir), "--no-compile", "--ignore-installed", *requirements)
+    project = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    verify_runtime_closure(app_dir, runtime_wheels, project)
     vendor_math_runtime(cache, app_dir)
     package_resources = verify_package_resources(repo_root, wheel, app_dir)
 
@@ -845,15 +877,15 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
         newline="",
     )
 
-    if (git_output(repo_root, "rev-parse", "HEAD").strip() != source["head"]
-            or git_output(repo_root, "status", "--porcelain").rstrip("\n") != source["status"]):
+    if (git_output(repo_root, "rev-parse", "HEAD").strip() != source_identity["head"]
+            or git_output(repo_root, "status", "--porcelain").rstrip("\n") != source_identity["status"]):
         raise ValueError("Repository identity changed during the D1 build")
     provenance = {
         "built_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "artifact": "D1 portable directory",
         "conda_required": False,
         "freeze_tool": "none (embedded runtime + pip --target)",
-        "source": source,
+        "source": source_identity,
         "build_tools": build_tools,
         "project_wheel": {"name": wheel.name, "sha256": sha256(wheel), "bytes": wheel.stat().st_size},
         "project_extras": list(PRODUCT_EXTRAS),
@@ -884,6 +916,15 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
         ],
         "qt_replaceable": True,
     }
+    compatibility_name = "D2-PAYLOAD-PATHS.txt"
+    compatibility_paths = [
+        str(path.relative_to(out_dir)) for path in out_dir.rglob("*")
+        if path.is_file() and "__pycache__" not in path.relative_to(out_dir).parts
+    ]
+    compatibility_paths.extend(["BUILD-PROVENANCE.json", compatibility_name])
+    (out_dir / compatibility_name).write_text(
+        "\n".join(sorted(compatibility_paths)) + "\n", encoding="utf-8-sig",
+    )
     (out_dir / "BUILD-PROVENANCE.json").write_text(
         json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
     )

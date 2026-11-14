@@ -56,5 +56,19 @@ def test_rehearse_installed_assistant_workflow(harness, tmp_path, monkeypatch):
         assert harness.check_workbench(qt, window, project, calls, entered, release)["remote_declined"]
         with redirect_stdout(StringIO()):
             assert harness.check_native_interfaces(service, calls, tmp_path)["ipython"]
+        assert harness.check_rag(service, calls, project)["citations"]
     finally:
         window.close()
+
+
+def test_rehearse_disposable_guest_state(harness, tmp_path, monkeypatch):
+    from core.config import paths
+
+    monkeypatch.setenv("TEMP", str(tmp_path))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "LocalAppData"))
+    monkeypatch.setattr("os.getlogin", lambda: "WDAGUtilityAccount")
+    monkeypatch.setattr(paths, "installation_tree_root", lambda: tmp_path / "install")
+    project = tmp_path / "lifecycle"
+    seeded = harness.lifecycle_state(project, "seed")
+    assert harness.lifecycle_state(project, "verify") == seeded
+    assert harness.lifecycle_state(project, "delete")["scoped_deletion"]

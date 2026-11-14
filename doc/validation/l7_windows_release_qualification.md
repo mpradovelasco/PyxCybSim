@@ -272,3 +272,217 @@ producto antes de distribuirlo. Los commits posteriores a
 `d7b78e6cf1980a2235e6d37d7c65837faf4bf4d6` documentan y mejoran la
 calificación, la limpieza del alias y los fixtures. El ZIP y el EXE
 congelados conservan la revisión de producto indicada.
+
+## L7-R1 · Calificación correctiva de RC4
+
+**L7-R1 — PARTIAL / QUALIFICATION BLOCKED.** RC4 queda como referencia
+técnica. La distribución, el cierre técnico de code-readiness y la revisión
+manual del autor siguen pendientes.
+
+### Reconciliación y efecto sobre el candidato
+
+GitHub `main` devolvió `9186bb64c832d91c04bb79b18e7b70dc66c80660`
+con `git ls-remote origin refs/heads/main`, salida 0. El worktree
+`codex/l7-installed-product` empezó limpio en
+`5f6b13590f8ed36b51447abdad0ee2ef2872c628`.
+`release-candidate.json` identifica el build RC4 como
+`d7b78e6cf1980a2235e6d37d7c65837faf4bf4d6`.
+`Get-FileHash -Algorithm SHA256` confirmó las huellas exactas D1 y D2
+en la sección de artefactos. El lock `wheels/runtime-wheels.json` conserva SHA-256
+`7146059217abce45404678199dbcdc39b4969722bf134f4f953a5864b65e9647`.
+La comprobación independiente incluyó las
+81 copias de DLL Microsoft y los manifiestos, con salida 0 en
+`l7-r1-native-redistribution_192156.log`.
+
+| Cambio entre el build y el cierre inicial | Efecto |
+|---|---|
+| `4e5f6e9`: limpieza del alias temporal de compilación y de los harnesses | Orquestación y calificación posteriores al build. Los scripts modificados quedan fuera del wheel y el payload. |
+| `d0124cf`: selector de ventana de prueba y fixture de MathJax | Automatización de Sandbox y tests del repo. El test comprueba por separado la instrucción prohibida `\input` y el error de TeX con `\notallowed`. Sin cambios en renderer, recursos o instalador. |
+| `5f6b135`: roadmap y ledger | Documentación operativa excluida del wheel, D1 y D2. |
+| R1: fixture modal, herramienta de migración histórica y documentos de validación | Cambios de evidencia. No cambian los bytes del producto, el lock, el catálogo, Help, los avisos incluidos ni el instalador. El prototipo Win32 está separado de producción. |
+| Integración futura del lanzador, actualización de componentes o avisos que deban acompañar los binarios | Cambia el payload o su base de redistribución. Requiere un candidato con identidad nueva, calificación específica y D2 extraído del ZIP D1 verificado. |
+
+`PyxCybSim-1.2.0-l7-rc4-portable-win64.zip` conserva SHA-256
+`ee54a24d651838b58c565e4c484a0666a7ad0282b3b80de12625a3cb1b66df26`.
+`PyxCybSim-1.2.0-l7-rc4-installer-win64.exe` conserva SHA-256
+`eb5480405074d6aebcfe6a54aadc9ca2ddcd9d5852c97c628dc573bca7e5294f`.
+El comparador de payload leyó el ZIP D1 congelado y el directorio nuevo
+extraído para construir D2. La repetición estática R1 obtuvo salida 0 en
+`l7_r1_rc4_d2_input_equivalence_193938.log`. En el invitado Windows Sandbox
+coincidieron
+19.778 archivos del payload y se admitieron `unins000.exe` y
+`unins000.dat`, ambos propiedad del instalador. Estas comprobaciones
+establecen identidad y equivalencia del payload. El historial de builds
+en la sección inicial registra las diferencias entre compilaciones.
+
+### Regresión y nueva evidencia
+
+Los tres primeros intentos amplios se conservan en el acta. El original
+`pytest_sandbox_all_testpaths_180207.log` terminó por plazo, salida 124.
+En `184402` la suite llegó a 602 aprobadas y encontró una expectativa
+obsoleta sobre la instrucción TeX. Se corrigió el fixture en `d0124cf`
+y su prueba focal pasó. El primer intento R1 `191951` sí cargó el
+runtime de MathJax. Se interrumpió en el diálogo modal de configuración
+del almacenamiento tras más de cinco minutos sin completar un caso.
+El wrapper registró salida 1 por terminación dirigida del proceso de
+prueba, sin cambios en QSettings. El segundo intento confirmó que ambos
+casos avanzan con gran lentitud después de otras pruebas GUI. El volcado
+a 90 segundos muestra el diálogo modal activo y es diagnóstico, sin
+cancelar la prueba. El fixture ahora programa el callback
+desde la llamada modal de la instancia que abrió y la cierra si falla
+una comprobación. Las aserciones de foco, geometría, Escape, tema,
+residencia y preservación del estado se mantienen.
+
+Entorno local Windows `om_env`, Python 3.12.16. `env_check.py` salió 0 y
+confirmó el origen editable en el worktree. Recibo `l7_r1_environment_200909.log`.
+Para las regresiones se acotaron a 1 los hilos de OpenBLAS, OMP, MKL y NumExpr para esa invocación.
+La suite completa usa el marcador canónico `sandbox and not slow`.
+Los comandos se ejecutaron con `conda run --no-capture-output -n om_env`.
+Recibos bajo `notes/agent-runs/2026-11-14/`. Los logs de pytest incluyen
+la selección exacta y el guard de QSettings.
+
+La comprobación de enlaces a tutoriales lee dos capítulos externos
+que PyxCybSim ignora en Git y que el checkout primario expone mediante
+una junction. El test focal de enlaces salió 0 tras copiar al worktree
+aislado dos entradas verificadas del checkout externo limpio
+`cad0f20f7825455d9ce9c659abf77ec6ca3a34f7`. La copia se preparó antes
+de llegar a este test en el intento completo. El origen se leyó sin
+editarlo. El manifiesto de entradas está en
+`l7-r1-sandbox-link-check-inputs.json` y el resultado focal en
+`pytest_sandbox_tests_test_experimentspec_tutorial_examples.py_195444.log`.
+La excepción nativa que se observó en un hilo sin marco Python en
+el intento `180207` no se reprodujo con la importación de Core
+aislada, salida 0 en `pytest_sandbox_tests_test_llm_assistance.py_195254.log`.
+
+| Evidencia | Comando y resultado |
+|---|---|
+| Regresión amplia tras corrección modal | `python tools/agent/run_tests.py --scope sandbox --maxfail 0 --timeout 7200 --capture` con `PYTEST_ADDOPTS=-ra --durations=30 -o faulthandler_timeout=90`. Recibo `pytest_sandbox_all_testpaths_200601.log`. Salida de pytest y del wrapper 0. 6.721 aprobadas, 0 fallos, 19 omitidas, 36 deseleccionadas y 28 avisos. Pytest 1.242,71 s, ejecución monitorizada 1.361,407 s, cuatro revisiones de watchdog, QSettings intacto. |
+| Iteración R1 intermedia | El intento `193601` superó ambos diálogos modales después de los volcados diagnósticos. Las expectativas previas de UX se reprodujeron. Salida 1, 8 fallos UX, 6.713 aprobadas, 19 omitidas y 36 deseleccionadas. Los ocho casos se reprodujeron y corrigieron en los fixtures. |
+| Diagnóstico separado fuera de GUI | Mismo wrapper, `--timeout 3600 --capture` y `PYTEST_ADDOPTS=--ignore=tests/gui -ra --durations=20 -o faulthandler_timeout=90`. Salida 0, 5.229 aprobadas, 15 omitidas, 27 deseleccionadas. `pytest_sandbox_all_testpaths_195638.log`. |
+| Diálogo Win/Qt, acoplado y flotante | Mismo wrapper, `--paths tests/gui/test_workbench_llm_secondary_views.py --timeout 180`, selector `storage_configuration_native_layout_keyboard_and_residency`. Salida 0, 2 aprobadas, 71 deseleccionadas. Recibo `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_193613.log`. |
+| Aislamiento de los dos diálogos | Mismo wrapper y selector en `pytest_sandbox_tests_gui_test_workbench_llm_secondary_views.py_200549.log`. Salida 0, 2 aprobadas. Ejecutan las mismas aserciones en procesos Qt separados, con plazo de 120 s y recibo JUnit de la variante exacta. |
+| UX1, UX2, Sources y jerarquía de acciones | Los 8 casos fallaron antes de alinear fixtures y pasaron después, `...200238.log` (1) y `...200441.log` (0). Las cuatro rutas completas dieron 139 aprobadas, una omitida por plugin Windows nativo, salida 0. El nombre completo del log termina en `test_workbenc_200503.log`. El caso de dock omitido pasó con `PYXCYBSIM_S3_QT_PLATFORM=windows`, salida 0 en `pytest_sandbox_tests_gui_test_workbench_llm_ux1.py_201149.log`. |
+| Estado, prompts, packaging, instalador, Help y auditor de licencias | Wrapper sandbox con las 15 rutas explícitas del comando en `pytest_sandbox_tests_test_llm_profiles.py_tests_test_llm_history.py_tests_llm_history_codec.py_tests_test_193019.log`. Salida 0, 355 aprobadas y un aviso del plugin Dash. |
+| Proyección autoral | `python tools/agent/manage_prompt_projection.py --check`, salida 0 en `l7_r1_prompt_projection_200254.log`. Conserva `l5-1`, revisión de fuentes `31af5560b987f74aba4cde91bc50bfbb36088577`, proyección `9233b45276903f6af8a4b3028a5772e1f741d27c1f1e1adf62fb8a9e99bc8139`. |
+| Renderer actual, corpus y transporte | Wrapper sandbox con `tests/gui/test_assistant_matrix_rendering.py`, `test_assistant_scientific_rendering.py`, `test_assistant_scientific_transcript.py` y `test_assistant_progressive_rendering.py` en el mismo directorio. Salida 0, 141 aprobadas y un aviso de Dash. `pytest_sandbox_tests_gui_test_assistant_matrix_rendering.py_tests_gui_test_assistant_scientific_rendering.py_t_194209.log`. |
+| Contención Windows | [Modelo de amenaza, resultados y disposición](l7_r1_renderer_containment.md). Viabilidad en copia; la ruta instalada sigue bloqueada. |
+| Dependencias, fuentes y servicing | [Auditoría de los archivos exactos](l7_r1_native_redistribution.md). Inventario confirmado, 70 distribuciones, 906 archivos binarios y 275 textos de licencia/aviso. Puerta de distribución bloqueada. |
+
+### Migración histórica y conservación
+
+Los tags publicados `v0.1_alpha` y `v1.1.0` tienen fuentes disponibles
+y carecen de binarios adjuntos en GitHub. Los recibos de instaladores
+históricos en [el cierre anterior](../pre_metrics_distribution_book_closeout.md)
+preceden al StateStore LLM y los artefactos allí registrados no se
+encontraron en su ubicación local. El primer StateStore publicado
+localizado es L1, commit `710bcd580cb93794e0705d5001d97353383e60ff`,
+y escribe esquema 2. La inspección de la historia no encontró un
+productor publicado del esquema 1. El fixture 1.1.99 de RC4
+corresponde a un upgrade del instalador con esquema actual.
+
+`tools/agent/qualify_historical_llm_state.py` fija los hashes de tres
+módulos de L1, construye datos sintéticos con su implementación real,
+usa el intérprete embebido RC4 para migrar USER 2→3 y vuelve a abrir
+la restauración con L1. Conservó el archivo PROJECT byte por byte,
+selección de perfil y persona, permisos restrictivos y la referencia
+simbólica de credenciales. History quedó desactivado por defecto.
+Una sustitución atómica fallida preservó el original y su copia.
+Se verificaron el reintento, la restauración y la ausencia del valor
+secreto sintético en las exportaciones. Recibos
+`l7_r1_pinned_history_seed_193248.log`,
+`l7_r1_pinned_history_migration_193251.log`,
+`l7_r1_pinned_history_rollback_193253.log`, todos 0.
+`l7_r1_pinned_history_rejection_193256.log` salió 1 como se esperaba al
+usar el checkout actual como fuente histórica. El conjunto prueba la
+migración de estado real y la recuperación. Se ejecutó la API de
+StateStore del producto de forma expresa. El setup conserva los
+archivos y Workbench pide confirmación al activar History antes
+de migrar USER. La actualización in situ de
+un instalador anterior a la marca de propiedad queda fuera de la
+ruta segura del instalador RC4. Su prueba de rechazo está en el
+harness original.
+
+Una calificación focal repitió la migración con el intérprete de D2
+RC4 instalado en Windows Sandbox 26100, fuera del entorno de
+desarrollo, sin rutas por defecto. La instalación, migración y
+desinstalación salieron 0. El registro de Inno confirma la retirada
+de la instalación. Los hashes del USER migrado, la copia histórica,
+PROJECT y el archivo sintético del proyecto permanecieron iguales
+después de desinstalar. Los resultados y las huellas del invitado están
+en `l7-r1-rc4-installed-migration/log/gate.log` y sus JSON
+`installed-migration.json` y `uninstalled-historical-state.json`.
+El comando fue
+`notes/agent-runs/2026-11-14/l7-acceptance-harness/installed_history_migration.ps1 -Candidate dist/candidates/PyxCybSim-1.2.0-l7-rc4 -Fixture notes/agent-runs/2026-11-14/l7-r1-state-pinned -Output notes/agent-runs/2026-11-14/l7-r1-rc4-installed-migration`.
+
+### Reutilización y ledger exacto de la sección 11
+
+Las identidades D1 y D2 de esta sección aplican a las filas de producto.
+Los resultados de persistencia histórica comparten el intérprete exacto
+de RC4 y la procedencia L1 indicada arriba. Los casos del invitado
+integrado se documentan en
+`l7-rc4-exact-windows-sandbox/exit-codes.json`. El harness original
+registró 31 salidas 0 y dos fallos en la selección de ventana.
+`l7-rc4-native-launch-final/receipt.txt` registra las dos rutas
+nativas recuperadas, ambas con salida 0, en el mismo D2.
+
+| Puerta exacta | Estado y reutilización para RC4 |
+|---|---|
+| core contract tests PASS | **PASS.** Evidencia focal reutilizada y regresión R1 arriba. Las rutas de contrato y el código distribuido son los mismos. |
+| fake-provider deterministic tests PASS | Conserva el PASS RC4 del flujo fake instalado D1/D2 con guard de red y de ejecución científica. |
+| scientific/declarative boundaries PASS | Conserva la evidencia focal y de payload RC4, incluidas FMU real y detección de OpenModelica/R ausentes en el invitado. R1 no cambia esquemas científicos ni ejecución. |
+| privacy/data-egress contract PASS | Conserva el rechazo de transmisión, cancelación, privacidad de estado y exportaciones. La frontera de egress por compromiso nativo del renderer sigue bloqueada en su puerta específica. |
+| provenance/RAG contract PASS | Conserva la evidencia RC4 para Sources, C3, RAG y PDF. `RDX3-RESULT-PROVENANCE-01` sigue abierto, sin implementar y sin dispensa. |
+| selected provider capability qualification PASS | Conserva LOCAL generación/embeddings de Ollama 0.40.7 y CLOUD generación/embeddings de OpenAI SDK 2.44.0 opcional, más HYBRID. El recibo `l7_rc3_rc4_provider_identity_final_183434.log` salió 0 y confirma código, runtime nativo, HTTPX y proyección equivalentes. Mismos contratos en R1. Se hicieron cero llamadas pagadas nuevas. |
+| exact shipped dependency inventory PASS | Conserva el inventario exacto RC4. Auditoría estática R1 con identidades adicionales y revisión de atestaciones. |
+| licensing/distribution audit PASS | **BLOQUEADA / LEGAL REVIEW REQUIRED** en fuentes LGPL y DLL Microsoft. También falta el cierre técnico de los avisos de seguridad de los binarios exactos. |
+| third-party notices/manifests PASS | **PARCIAL**. Inventario reproducido. Falta cerrar la cobertura de Qt/PySide/Shiboken incluyendo Mesa, y la procedencia y avisos nativos detallados en R1-C. |
+| D1 portable acceptance PASS | Conserva la aceptación funcional RC4 en Windows Sandbox, incluidas Light/Dark y 100/125 %, ausencia de Conda, recursos, rutas opcionales y controles de integridad. La contención nativa exige candidato nuevo y nueva validación. |
+| D2 installer/payload-equivalence acceptance PASS | Conserva la equivalencia exacta RC4 y la evidencia de instalación, upgrade compatible, arranque nativo, rechazo legacy y desinstalación. Misma huella y configuración Inno. |
+| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | PASS funcional RC4 del Help empaquetado. Aceptación manual del autor pendiente. |
+| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | Artefactos congelados y evidencia local. Aceptación de distribución pendiente de las puertas bloqueadas y del autor. |
+| installed LLM workflow acceptance PASS | Conserva Python e IPython nativos y Workbench RC4, cambio de directorio, sin runtime de desarrollo. Mantiene el alcance separado del SDK cloud opcional. |
+| user-state lifecycle acceptance PASS | Conserva upgrade compatible, rechazo legacy y uninstall RC4. R1 añade la migración de datos del esquema publicado 2→3 y recuperación comprobada. La disponibilidad de un instalador anterior se documenta arriba. |
+| documentation/toolchain guidance PASS | Conserva README, Help y guía de toolchains de RC4. Documentación R1 añade los límites de redistribución, el [smoke manual](l7_r1_manual_smoke.md) y el procedimiento histórico. |
+
+### Repetición del candidato y pruebas antes de distribuir
+
+El [procedimiento de Windows](../operations/release_candidate_windows.md)
+describe la actualización de fuentes de prompt mediante `--report`,
+revisión del diff, `--update` con la confirmación indicada para cambios
+materiales y `--check`. El commit debe incluir fuente y proyección.
+Para el siguiente candidato se conserva la orquestación
+`build_release_candidate.py` con un nombre explícito sin usar,
+`--iscc` y el lock de ruedas correspondiente. El orquestador verifica
+D1 y extrae su ZIP para D2. Cada gate de seguridad, licencias, host
+limpio y aceptación manual debe indicar la identidad final. Se reutiliza
+la calificación de proveedores solo tras cotejar código, SDK, runtime
+y contrato de perfil.
+
+### Puertas R1 y decisión
+
+- **R1-A Regresión completa.** **PASS.** Suite canónica completa sobre las pruebas del commit `867625b03ff2a3cf0aade17981fe2adda6ee539e`, con salida 0. Las omisiones preexistentes corresponden a 15 casos PDF de entorno, dos checkouts CybSim, un proveedor real y un caso de plugin nativo. PDF y rutas reales conservan la prueba del producto y sus recibos. El caso de dock pasó con el plugin nativo. Las 36 deselecciones proceden del marcador canónico.
+- **R1-B Contención nativa. BLOQUEADA.** Estabilizar el lanzador y las
+  ACL de recursos desde D1 y D2, comprobar fallos cerrados y correr
+  la batería nativa y de red controlada. RC4 aún usa el token heredado.
+- **R1-C Redistribución y servicing. BLOQUEADA.** Completar fuentes y
+  licencias que correspondan, resolver `LEGAL REVIEW REQUIRED` con el
+  alcance de los binarios Microsoft y el mecanismo LGPL, y calificar
+  la versión corregida de los componentes afectados y los backports.
+- **R1-D Migración histórica.** PASS para el esquema L1→RC4 y
+  recuperación. Incluye D2 RC4 instalado en Windows Sandbox y conservación
+  después de desinstalar. El repositorio carece de un instalador publicado más antiguo
+  disponible y compatible para probar una actualización en sitio.
+- **R1-E Producto instalado y aceptación manual.** Se conserva el
+  PASS funcional atado a RC4. La corrección de R1-B y los cambios de
+  payload de R1-C requieren un nuevo D1/D2 y una nueva calificación.
+  Revisión manual del autor pendiente.
+- **Revisión independiente, GPT‑6 Astra, esfuerzo máximo.** Identificó
+  que la herramienta de migración podía etiquetar otro checkout como
+  histórico. Se añadieron hashes y se repitieron los casos. Confirmó
+  la validez de los resultados dentro del alcance observado y la
+  clasificación bloqueada para RC4. El dictamen no califica un
+  lanzador contenido que aún no forma parte del producto.
+
+Permanece pendiente **LLM CODE-READINESS — AUTHOR APPROVED**. La rama
+y los artefactos son locales. El alcance de R1 excluye A1, el programa
+agéntico y Book Phase 10.

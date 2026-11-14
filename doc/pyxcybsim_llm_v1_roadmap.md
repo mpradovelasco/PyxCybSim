@@ -18161,3 +18161,28 @@ define el procedimiento reproducible desde la revisión aprobada.
 del programa agéntico y trabajo del libro permanecen pendientes de sus
 autorizaciones independientes. La obligación residual de productores
 `RDX3-RESULT-PROVENANCE-01` conserva su alcance.
+
+## 39. L7-R1 — Calificación correctiva de RC4, 2026-11-14
+
+**L7-R1 — PARTIAL / QUALIFICATION BLOCKED.** El autor designó RC4
+referencia técnica. La suite sandbox completa de R1 salió 0, con
+6.721 aprobadas, 19 omitidas y 36 deseleccionadas. R1 corroboró
+la identidad de D1 y D2, su
+equivalencia de payload y la procedencia de pruebas y dependencias.
+La combinación de upgrade compatible y migración del estado publicado
+L1→RC4 tiene evidencia separada, incluida la preservación después de
+desinstalar en Windows Sandbox. La
+[calificación R1 y su ledger](validation/l7_windows_release_qualification.md#l7-r1--calificación-correctiva-de-rc4)
+conservan los resultados de las regresiones y la matriz de reutilización.
+
+Quedan abiertas la [contención nativa en el producto](validation/l7_r1_renderer_containment.md),
+la [redistribución y el servicing de los binarios exactos](validation/l7_r1_native_redistribution.md)
+y la [revisión manual del autor](validation/l7_r1_manual_smoke.md).
+Los ensayos de AppContainer y Job previos al inicio del worker informan
+el diseño de un lanzamiento contenido. RC4 conserva el lanzamiento
+original. La integración y los cambios de componentes requerirán
+un candidato nuevo y verificación del producto exacto.
+
+**LLM CODE-READINESS — AUTHOR APPROVAL PENDING.** La publicación y
+la autorización de A1 o de Book Phase 10 son decisiones independientes.
+`RDX3-RESULT-PROVENANCE-01` queda abierto con su alcance actual.

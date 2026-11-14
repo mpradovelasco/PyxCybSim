@@ -1,17 +1,24 @@
 """Reviewed source projection, installed-resource integrity and composition."""
-from dataclasses import replace
 import json
-from pathlib import Path
 import shutil
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from core.llm import contracts as c
 from core.llm.assistance import DEFAULT_PERSONA
 from core.llm.generate_prompt_projection import project
-from core.llm.prompt_manifest import SOURCES, FLOW_SOURCES
-from core.llm.prompts import (PromptCatalog, PromptError, ContextBudget, SuppliedContext,
-                              PRODUCT_POLICY, compose, text_hash)
+from core.llm.prompt_manifest import FLOW_SOURCES, SOURCES
+from core.llm.prompts import (
+    PRODUCT_POLICY,
+    ContextBudget,
+    PromptCatalog,
+    PromptError,
+    SuppliedContext,
+    compose,
+    text_hash,
+)
 
 pytestmark = pytest.mark.sandbox
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +90,22 @@ def test_complete_selected_bodies_order_persona_custom_and_context():
     assert value.user.index("CONTEXT UNIQUE") < value.user.index("TASK UNIQUE")
     assert "DYNAMIC_STATE_JUMPS" in selected[1].body
     assert "Baseline scope" in selected[2].body
+
+
+def test_source_identity_is_part_of_composed_provenance_with_unchanged_bodies():
+    selected = PromptCatalog().select("experimentspec", c.Intent.CREATE)
+    contract = selected[0]
+    different_source = replace(contract, source_hash="0" * 64)
+    args = dict(question="Same task", persona=DEFAULT_PERSONA, custom_system="")
+    current = compose(**args, prompts=selected)
+    previous = compose(**args, prompts=(different_source, *selected[1:]))
+
+    assert current.system.replace(contract.source_hash, different_source.source_hash, 1) == previous.system
+    assert current.user == previous.user
+    assert current.prompt_hashes[1] != previous.prompt_hashes[1]
+    assert current.prompt_hashes[:1] + current.prompt_hashes[2:] == (
+        previous.prompt_hashes[:1] + previous.prompt_hashes[2:]
+    )
 
 
 def test_family_intent_selection_does_not_mix_linear_nonlinear_or_workflows():

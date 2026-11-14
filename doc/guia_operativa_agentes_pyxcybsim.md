@@ -447,6 +447,61 @@ Ejemplos:
 
 Los prompt files no deben contener comandos manuales extensos de `pytest` o `nbconvert`. Deben referir el contrato central y los wrappers bajo `tools/agent/`.
 
+### 8.1 Mantener la proyección de prompts instalados
+
+Ejecutar desde la raíz del checkout activo, con el entorno `om_env` y la
+procedencia de importación comprobada según la sección 5.7. Tras editar la
+fuente de autoría, inspeccionar las huellas registradas y observadas, las
+secciones seleccionadas y el diff de los cuerpos proyectados.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --report
+```
+
+Si cambia la huella de la fuente y los cuerpos coinciden, usar la primera
+variante de actualización. Si cambia el contenido proyectado, revisar el
+diff y usar la segunda variante con el valor que el informe muestra como
+`Review SHA256`. Repetir el informe si se vuelve a editar la fuente o la
+selección. La actualización verifica la receta y genera ambos recursos.
+La receta conserva su versión y revisión base. Si la revisión base se
+actualiza, declarar explícitamente el commit de las fuentes revisadas en
+`SOURCE_REVISION`. Reservar los cambios de versión para una decisión
+explícita sobre el contrato de proyección.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --update
+# Variante para un cambio de contenido proyectado ya revisado.
+conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --update --acknowledge 'SHA256_DEL_INFORME'
+```
+
+Verificar la reproducción y el catálogo instalado, y ejecutar las pruebas
+focales. Para tareas potencialmente bloqueantes aplicar la sección 4.4.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --check
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_prompts.py tests/test_manage_prompt_projection.py --timeout 1800
+git diff --check
+```
+
+Preparar el commit de la fuente, la receta `core/llm/prompt_manifest.py` y
+los dos derivados generados, `prompt_projection.json` y
+`_prompt_projection_pin.py`. Revisar `git diff --cached` para comprobar que
+el cambio está completo. Aplicar la [política de revisión y publicación Git](../.github/copilot-instructions.md#política-de-revisión-y-publicación-git)
+para la revisión independiente y el avance rápido con autorización del autor
+para la campaña concreta.
+
+Un archivo nuevo solo se incorpora al producto por decisión explícita. Para
+registrar una familia científica, declarar la fuente y sus secciones o
+delimitadores en `SOURCES` o `FLOW_SOURCES` y la composición en `FAMILIES`.
+Revisar la compatibilidad de artefacto e intención en `core/llm/prompts.py`,
+cubrir la selección y composición con pruebas y revisar la proyección antes
+de aprobar su regeneración. Cualquier cambio de disponibilidad en una
+distribución requiere evidencia de su instalación según la fase aplicable.
+
+Si una interrupción conserva `core/llm/.prompt_projection_update/`, comprobar
+que el proceso terminó. Revisar las copias `.before` contra Git y restaurar
+los archivos afectados antes de retirar el directorio y repetir `--report`.
+
 ## 9. Configuración recomendada de aider
 
 Aider debe cargar siempre un contexto pequeño y estable:

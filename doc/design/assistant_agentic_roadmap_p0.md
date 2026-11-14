@@ -91,16 +91,14 @@ conserva identidad, versión, revisión y hashes. La política del producto tien
 precedencia. No hay lectura de `.github` en runtime, edición directa de
 proyecciones ni carga de prompts de usuario con autoridad de herramienta.
 
-La política Git nueva queda fuera de las secciones proyectadas. Aun así, la
-receta fija el hash de todo el contrato. La comprobación de A-P0 devuelve
-`authoring_source_changed:project_contract`. El candidato conserva receta y
-derivados dentro del alcance aprobado de cuatro documentos. Su publicación
-queda bloqueada hasta revisar y actualizar el hash `project_contract` de
-`prompt_manifest.py` con autorización específica, regenerar el JSON y su pin
-por la vía canónica y verificar reproducibilidad. Puede resolverse
-como corrección de publicación acotada o integrarse en el trabajo de recursos
-L7 con autorización expresa. El recurso versionado existente sigue referenciado
-por su pin original y el catálogo no consulta el Markdown del checkout.
+La política Git queda fuera de las secciones proyectadas. Como la receta fija
+el hash del contrato completo, la comprobación inicial del candidato de cuatro
+documentos devolvió `authoring_source_changed:project_contract`. El
+[mantenimiento canónico de la proyección](../guia_operativa_agentes_pyxcybsim.md#81-mantener-la-proyección-de-prompts-instalados)
+reconcilió ese hash y los recursos derivados. Los cuerpos y la selección de
+familias coinciden con la base. La publicación sigue sujeta a la aceptación y
+autorización del autor. Las puertas de distribución e instalación de L7
+siguen pendientes.
 
 | Familia | Primera entrega y límites |
 | --- | --- |

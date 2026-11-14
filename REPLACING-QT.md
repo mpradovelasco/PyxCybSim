@@ -42,7 +42,7 @@ Concretely, the artifact contains:
    into the same location:
 
    ```
-   <installation>\python\python.exe -m pip install --target <installation>\app --upgrade PySide6
+   "<installation>\python\python.exe" -m pip install --target "<installation>\app" --upgrade "PySide6-Essentials==6.11.2"
    ```
 
 4. Launch `PyxCybSim-Workbench.cmd`. If the Workbench does not start, restore the backup — a
@@ -56,9 +56,9 @@ rebuild of PyxCybSim is required.
 
 ## Scope
 
-This applies to Qt and PySide6, and equally to **PyFMI**, which is also LGPL-3.0-only and also
-ships as a discrete, replaceable component under `app/`. Everything else in the distribution
-is permissively licensed; see `THIRD_PARTY_NOTICES.md` for the full component list.
+This applies to Qt and PySide6, and equally to **PyFMI**, which is also LGPL-3.0-only and
+ships as a discrete, replaceable component under `app/`. For the remaining native
+components and their terms, see `THIRD_PARTY_NOTICES.md`.
 
 If you replace a component and intend to redistribute the result, note that PyxCybSim's own
 code remains BSD-3-Clause and that the replaced component's terms are between you and its

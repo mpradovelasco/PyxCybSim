@@ -1,9 +1,8 @@
 # Installing the external toolchains
 
-PyxCybSim ships the Python bridges to OpenModelica and R, but **not the toolchains
-themselves**. This is deliberate: they are large, platform-specific, and separately
-maintained, and bundling them would tie your installation to whichever versions we happened to
-ship.
+PyxCybSim ships the Python bridge to OpenModelica and the FMI backends. OpenModelica,
+R and the optional in-process R bridge are installed independently when a workflow
+requires them.
 
 Everything here is optional. PyxCybSim starts and runs without any of it — the workflows that
 need a missing toolchain report it and tell you what to install, rather than failing.
@@ -15,6 +14,18 @@ need a missing toolchain report it and tell you what to install, rather than fai
 | OpenModelica | the `OMPython` bridge | the **OpenModelica toolchain** (`omc`) |
 | FMI / FMU | the `FMPy` backend (primary) and `PyFMI` (alternative) | nothing — FMU workflows work out of the box |
 | R / PKNCA | nothing in-process | the **R runtime**, the **PKNCA** package, and optionally **rpy2** |
+
+## Asistente del Workbench en Windows
+
+D1 y D2 incluyen el Asistente, Python integrado, IPython nativo, HTTPX y el visor PDF.
+Abre la ayuda del Workbench y selecciona **Asistente instalado** para configurar
+un perfil LOCAL, HYBRID o CLOUD, abrir IPython y revisar qué datos se enviarán.
+
+Los servidores de inferencia y sus pesos se preparan por separado. Los servicios
+cloud requieren su propia cuenta, credenciales y el SDK que indique el perfil.
+Las rutas de generación y embeddings pueden tener requisitos distintos. El
+instalador solo copia el payload y la aplicación nunca instala un SDK ni descarga
+un modelo al activar un perfil.
 
 ## OpenModelica
 

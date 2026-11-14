@@ -17,6 +17,9 @@ Two categories are deliberately excluded, so nothing below grants rights over th
   packages** are not bundled, not vendored, and not installed by the installer. The user
   installs them independently; see `INSTALL-TOOLCHAINS.md`. PyxCybSim detects them at runtime
   and degrades clearly when they are absent.
+- **Assistant integrations.** Ollama and other compatible servers, cloud services,
+  optional cloud SDKs, model weights, Jupyter AI and agent runtimes are outside the
+  D1/D2 base payload.
 - **rpy2.** The in-process R bridge is **GPL-2.0-or-later** and is **not part of this
   product**. It is offered as an optional post-installation component the user may add to this
   installation's own Python runtime. Installing it creates a combined work on the user's
@@ -29,7 +32,7 @@ Two categories are deliberately excluded, so nothing below grants rights over th
 
 These require more than attribution and are called out individually.
 
-### Qt for Python — PySide6, PySide6-Essentials, PySide6-Addons, shiboken6
+### Qt for Python — PySide6-Essentials and shiboken6
 
 Upstream offers these under `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`, at the
 recipient's choice, plus a separate commercial Qt option. **PyxCybSim elects LGPL-3.0-only.**
@@ -37,6 +40,10 @@ recipient's choice, plus a separate commercial Qt option. **PyxCybSim elects LGP
 To honour that election, the distribution ships Qt and PySide6 as **discrete, user-replaceable
 files** — never fused into a single-file binary. Instructions for substituting your own build
 are in `REPLACING-QT.md`.
+
+The Windows release builder selects PySide6 Essentials and shiboken6 6.11.2.
+The exact file inventory and wheel hashes accompany the candidate. Qt Addons
+and QtWebEngine are outside this selection.
 
 Copyright © The Qt Company Ltd and the Qt for Python contributors.
 
@@ -144,6 +151,15 @@ installed distribution metadata, which ships with the artifact.
 Among these, **pywin32** is called out because it is a sizeable native component rather than a
 pure-Python one: it is a declared Windows dependency of FMPy and is distributed under the
 **Python Software Foundation License**. Copyright © Mark Hammond and contributors.
+
+### Native Assistant and PDF
+
+The Windows payload selects **HTTPX** (BSD-3-Clause) and **IPython** (BSD-3-Clause)
+for the shared Assistant transport and its native shell interface. **pypdf**
+(BSD-3-Clause) supplies PDF text extraction. **pypdfium2** supplies the local PDF
+viewer with a discrete **PDFium** library. Its wheel carries the pypdfium2,
+PDFium and third-party license notices. Keep those texts together with the exact
+wheel and native-file identities in the release audit.
 
 ### pip — MIT
 

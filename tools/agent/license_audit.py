@@ -13,6 +13,7 @@ and modifies no project file.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -481,6 +482,73 @@ def build_record(
     )
 
 
+def portable_inventory(root: Path) -> dict:
+    """Read distribution, native-binary and notice evidence from the exact D1 tree."""
+    root = root.resolve()
+    app = root / "app"
+    provenance = json.loads((root / "BUILD-PROVENANCE.json").read_text(encoding="utf-8"))
+    conda = provenance["conda_forge_vendored"]["packages"]
+    conda_licenses = {
+        canonical_name(item["package"]): item.get("license") or "" for item in conda
+    }
+
+    def file_record(path: Path) -> dict:
+        with path.open("rb") as stream:
+            return {
+                "path": path.relative_to(root).as_posix(),
+                "bytes": path.stat().st_size,
+                "sha256": hashlib.file_digest(stream, "sha256").hexdigest(),
+            }
+
+    native = []
+    notices = []
+    issues = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        name = path.name.lower()
+        if path.suffix.lower() in {".dll", ".pyd", ".exe", ".lib", ".so", ".fmu", ".dat"}:
+            native.append(file_record(path))
+        if path.suffix.lower() in {".gguf", ".safetensors", ".onnx"}:
+            issues.append(f"Unexpected model payload: {path.relative_to(root).as_posix()}")
+        if (any(name.startswith(word) for word in _DIST_INFO_LICENSE_KEYWORDS)
+                or "license" in name or "notice" in name or "licenses" in path.parts
+                or name.endswith(("-ofl.txt", ".spdx"))):
+            notices.append(file_record(path))
+
+    distributions = []
+    missing = {"pyxcybsim", "pyside6-essentials", "shiboken6", "mini-racer", "ipython", "httpx",
+               "pip", "pypdf", "pypdfium2", "fmpy", "ompython", "numpy", "scipy"}
+    excluded = {"rpy2", "rpy2-rinterface", "rpy2-robjects", "jupyter-ai", "jupyter-ai-magics",
+                "openai", "groq", "google-genai", "pyside6-addons", "openai-agents", "codex"}
+    names = set()
+    license_review = []
+    for dist in sorted(importlib_metadata.distributions(path=[str(app)]),
+                       key=lambda item: canonical_name(item.metadata.get("Name") or "")):
+        name = canonical_name(dist.metadata.get("Name") or "")
+        if not name or name in names:
+            issues.append(f"Missing or duplicate distribution identity: {name}")
+        names.add(name)
+        record = build_record(name, dist, conda_licenses=conda_licenses)
+        distributions.append({
+            **asdict(record), "requires": sorted(dist.requires or []),
+        })
+        if record.verdict != "PERMISSIVE" or not record.license_files_on_disk:
+            license_review.append(name)
+
+    issues.extend(f"Missing selected distribution: {name}" for name in sorted(missing - names))
+    issues.extend(f"Excluded distribution present: {name}" for name in sorted(excluded & names))
+    if not native or not notices:
+        issues.append("The native inventory or license/notice inventory is empty")
+    return {
+        "scope": "Exact D1 payload tree. D2 correspondence requires installed verification.",
+        "distributions": distributions, "native_files": native, "license_notice_files": notices,
+        "input_provenance": provenance, "inventory_issues": issues,
+        "metadata_or_license_review": sorted(set(license_review)),
+        "legal_clearance": "Requires artifact-specific review",
+    }
+
+
 def audit(
     repo_root: Path,
     *,
@@ -630,6 +698,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         ),
     )
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON.")
+    parser.add_argument("--portable", type=Path, help="Inventory the exact extracted D1 payload.")
+    parser.add_argument("--inventory", type=Path, help="Write portable inventory JSON to a new file.")
     parser.add_argument(
         "--report",
         type=Path,
@@ -638,6 +708,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Write a release-attachable Markdown attribution report to PATH.",
     )
     args = parser.parse_args(argv)
+
+    if args.portable is not None:
+        if args.inventory is None or args.selected_sets or args.allow_unresolved or args.report or args.json:
+            parser.error("--portable requires --inventory and uses its own artifact-specific scope")
+        try:
+            inventory = portable_inventory(args.portable)
+            with args.inventory.open("x", encoding="utf-8") as output:
+                json.dump(inventory, output, indent=2)
+                output.write("\n")
+        except (OSError, KeyError, ValueError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        print_kv("INVENTORY", args.inventory)
+        print_kv("DISTRIBUTIONS", len(inventory["distributions"]))
+        print_kv("NATIVE_FILES", len(inventory["native_files"]))
+        print_kv("LICENSE_NOTICE_FILES", len(inventory["license_notice_files"]))
+        print_kv("METADATA_OR_LICENSE_REVIEW", ",".join(inventory["metadata_or_license_review"]))
+        for issue in inventory["inventory_issues"]:
+            print(f"INVENTORY_ERROR: {issue}", file=sys.stderr)
+        return int(bool(inventory["inventory_issues"]))
+    if args.inventory is not None:
+        parser.error("--inventory requires --portable")
 
     try:
         repo_root = (args.repo_root or find_repo_root()).resolve()

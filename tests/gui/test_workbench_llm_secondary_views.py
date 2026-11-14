@@ -950,10 +950,9 @@ def test_storage_configuration_native_layout_keyboard_and_residency(qt, tmp_path
         for theme in ("light", "dark"):
             window.findChild(QAction, "action_theme_" + theme).trigger()
             samples, widgets = [], []
-            def inspect_and_cancel(theme=theme):
-                dialog = qt.activeModalWidget()
+            def inspect_and_cancel(dialog, theme=theme):
                 try:
-                    assert isinstance(dialog, QDialog)
+                    assert qt.activeModalWidget() is dialog
                     dialog.activateWindow()
                     assert QTest.qWaitForWindowActive(dialog, 1000), "Native dialog activation unavailable"
                     cancel = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Cancel)
@@ -977,18 +976,27 @@ def test_storage_configuration_native_layout_keyboard_and_residency(qt, tmp_path
                     until(qt, lambda: not dialog.isVisible(), timeout=.5)
                 except BaseException as exc:
                     failures.append(exc)
-                    if dialog:
-                        dialog.reject()
-            for _ in range(20):
-                # Allow the modal show event before delivering synthetic keyboard input.
-                QTimer.singleShot(20, inspect_and_cancel)
-                start = time.perf_counter()
-                ui.configure_storage()
-                QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-                qt.processEvents()
-                assert dock.isVisible(), "Dialog cancellation must not invoke the dock's Escape shortcut"
-                samples.append((time.perf_counter() - start) * 1000)
-                widgets.append(len(ui.findChildren(QWidget)))
+                    dialog.reject()
+
+            original_exec = QDialog.exec
+
+            def run_dialog(dialog):
+                if dialog.objectName() == "llm_storage_configuration":
+                    # Schedule within the actual dialog's modal entry. If Qt
+                    # has no active widget, still close the dialog we opened.
+                    QTimer.singleShot(20, lambda: inspect_and_cancel(dialog))
+                return original_exec(dialog)
+
+            with monkeypatch.context() as dialog_patch:
+                dialog_patch.setattr(QDialog, "exec", run_dialog)
+                for _ in range(20):
+                    start = time.perf_counter()
+                    ui.configure_storage()
+                    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+                    qt.processEvents()
+                    assert dock.isVisible(), "Dialog cancellation must not invoke the dock's Escape shortcut"
+                    samples.append((time.perf_counter() - start) * 1000)
+                    widgets.append(len(ui.findChildren(QWidget)))
             assert not failures, failures
             assert len(set(widgets)) == 1 and not ui.findChildren(QDialog)
             reports.append(dict(theme=theme, floating=floating, n=20, median_ms=statistics.median(samples),

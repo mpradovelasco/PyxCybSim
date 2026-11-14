@@ -6959,6 +6959,13 @@ credentials/state, cancellation/reset, optional integrations and runtime prerequ
 No source checkout, Conda or tools/agent is an installed operational prerequisite.
 Prove help index -> packaged files -> wheel/D1 -> D2 -> Help UI correspondence.
 
+Instrucciones breves en README para mantener la proyección con
+`tools/agent/manage_prompt_projection.py`, reconstruir D1 desde la revisión
+aprobada y generar D2 con ese payload D1 exacto. Registrar entradas y hashes
+de build y comprobar JSON, pin y catálogo desde el producto instalado.
+Incluir inicio portátil/instalado y enlace a la ayuda entregada. La
+calificación L7 excluye el SDK y runtime de Codex.
+
 Before any new dependency/version/payload selection, record exact component,
 A–E class, purpose/necessity/disposition, licence/notices, direct/transitive/native
 closure, size, om_env effect, D1/D2 consequence and why current selection is
@@ -18119,10 +18126,14 @@ del autor sobre alcance, contrato y calificación.
 #### Secuencia posterior
 
 Tras la aceptación y publicación de UX3 y del alcance inicial de C3, la campaña
-[A-P0](design/assistant_agentic_roadmap_p0.md) deja un diseño documental para
-revisión del autor. La siguiente puerta de programa es L7, con calificación
-del producto portátil e instalado. La implementación agéntica empezaría por
-A1, tras las puertas L7 aplicables y una autorización independiente.
+[A-P0](design/assistant_agentic_roadmap_p0.md) deja los contratos conceptuales
+antes de L7. L7 sigue como siguiente campaña de implementación y califica la
+proyección reproducible, el portátil D1, su instalador D2 y la ayuda. Incluye
+instrucciones breves en README. Con L7 aceptado,
+`LLM CODE-READINESS — AUTHOR APPROVED` y autorización propia, A1 iniciaría
+autoría supervisada con Codex y cuenta ChatGPT sin clave API obligatoria.
+A2 completa formatos y roles, incluidos notebooks. A3/A4 califican
+herramientas científicas existentes y AX difiere evaluación avanzada y autonomía.
 `RDX3-RESULT-PROVENANCE-01` conserva la propiedad y el estado indicados arriba.
 
 La [política de revisión y publicación Git](../.github/copilot-instructions.md#política-de-revisión-y-publicación-git)

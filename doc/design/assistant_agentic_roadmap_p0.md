@@ -1,19 +1,20 @@
-# A-P0 — Hoja de ruta del Asistente científico guiado por prompts
+# A-P0 — Hoja de ruta de modelado y simulación con el Asistente
 
 **Candidato documental para revisión del autor.** UX3 y el alcance inicial de
-C3 están aceptados y publicados. La siguiente puerta de programa es L7. Cada
-incremento del Asistente requiere autorización propia después de superar las
-puertas L7 aplicables. **A-P0 — PLANNING ONLY. NO AGENTIC IMPLEMENTATION AUTHORIZED OR EXECUTED.**
+C3 están aceptados y publicados. L7 es la siguiente campaña de implementación.
+La autoría supervisada y las acciones científicas requieren L7 aceptado,
+`LLM CODE-READINESS — AUTHOR APPROVED` y autorización individual por campaña.
+**A-P0 — PLANNING ONLY. NO AGENTIC IMPLEMENTATION AUTHORIZED OR EXECUTED.**
 
-El primer incremento permitiría explicar un perfil concentración-tiempo
-seleccionado por el usuario, con una guía científica instalada, referencias a
-los datos admitidos y límites explícitos. Aprovecha la conversación, la
-selección y las vistas de UX3/C3. Los métodos científicos existentes conservan
-la autoridad numérica. Una explicación del modelo de lenguaje es una
-interpretación revisable. A-P0 excluye código, herramientas ejecutables,
-automatización científica, cambios a UX3/C3, generación de recursos y trabajo de
-empaquetado L7. Quedan fuera del programa inicial los motores nuevos de PK/PD,
-PBPK, QSP, simulación, métricas, optimización y análisis autónomo.
+La primera entrega agéntica permitirá crear y modificar una fuente `.modelspec`
+del usuario con revisión humana. Su aceptación incluirá una ruta Codex con
+cuenta ChatGPT y sin clave API obligatoria. El programa completará la autoría
+de fuentes de modelo y experimento y añadirá acciones científicas sobre los
+servicios existentes. La conversación y la interpretación revisable de
+resultados aprovechan UX3/C3. La autoridad numérica permanece en los métodos
+científicos del producto y el experto acepta los supuestos y conclusiones.
+A-P0 se limita al diseño. El programa inicial reutiliza los motores y
+validadores existentes y difiere evaluación avanzada y autonomía.
 
 ## Base, autoridad y alcance de la evidencia
 
@@ -23,14 +24,16 @@ igual a la base esperada y a `origin/main` local. El intervalo posterior era
 vacío. Se inspeccionó la base desde un árbol aislado en esa revisión.
 
 La capa primaria es la asistencia compartida y su presentación en Workbench.
-Datasets/resultados son la frontera científica dominante de la planificación.
+Las fronteras son las fuentes autorizadas, su edición y las acciones sobre los
+servicios científicos propietarios.
 Rigen [AGENTS](../../AGENTS.md), las [instrucciones](../../.github/copilot-instructions.md),
 la [guía operativa](../guia_operativa_agentes_pyxcybsim.md), la [guía de prompt files](../guia_prompt_files_copilot_codex.md),
 el [ciclo documental](../documentation_lifecycle.md), la [acción de planificación](../../.github/prompts/action-plan-roadmap.prompt.md),
 el [flujo de datasets](../../.github/prompts/flow-datasets.prompt.md) y la [guía de presentación de resultados](../../.github/prompts/overlay-results.prompt.md).
 Se leyó la [acción de ejecución de fases](../../.github/prompts/action-execute-roadmap-phases.prompt.md)
-para redactar el traspaso. El alcance editable consta de este diseño, su
-referencia en el roadmap, la política Git canónica y su enlace en la guía operativa.
+para redactar el traspaso. La reconciliación documental parte de
+`8a8b4c0ffd6cf5ab69b318d1e77188700fc131cb` y modifica este diseño y las
+referencias directas del roadmap LLM.
 
 El inventario se apoya en código y aserciones guardadas. **IMPLEMENTED AND VERIFIED**
 se acota al contrato inspeccionado con evidencia previa identificada, cuando se
@@ -45,28 +48,28 @@ y [S4](../validation/rdx3_s4_integrated_qualification.md) delimitan la evidencia
 
 | Capacidad y estado | Contrato implementado | Evidencia concreta | Entrada | Capa científica | Permiso actual | Brecha | Fase |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Preparación y composición · IMPLEMENTED AND VERIFIED | `AssistanceService` separa preparar, autorizar y enviar. `Composition`, manifiesto, `MessagePlan`, payload por ruta, presupuestos y omisiones. | [assistance.py](../../core/llm/assistance.py), `context.py`, `messages.py`, `test_llm_assistance.py`, `test_llm_message_budget.py`; UX3. | Workbench, Python, IPython | Asistencia compartida | Preparar y ver son actos locales; envío deliberado, frescura y permiso por ruta. | Guía científica específica y evidencia de sus citas. | A1 |
+| Preparación y composición · IMPLEMENTED AND VERIFIED | `AssistanceService` separa preparar, autorizar y enviar. `Composition`, manifiesto, `MessagePlan`, payload por ruta, presupuestos y omisiones. | [assistance.py](../../core/llm/assistance.py), `context.py`, `messages.py`, `test_llm_assistance.py`, `test_llm_message_budget.py`; UX3. | Workbench, Python, IPython | Asistencia compartida | Preparar y ver son actos locales; envío deliberado, frescura y permiso por ruta. | Registro de la captura transmitida por ruta agéntica. | A1 |
 | Proveedor, modelo, persona y perfil · IMPLEMENTED WITH LIMITATIONS | Configuración por petición/proyecto/usuario/defaults; LOCAL/HYBRID/CLOUD, adaptadores HTTP local, OpenAI, Gemini, Groq y capacidades por ruta/modelo/transporte. Persona subordinada a política. | `core/llm/profiles.py`, `state.py`, `providers/`, `test_llm_providers.py`, [UX3-2](../validation/l6_ux3_2_provider_qualification.md). | Workbench y APIs compartidas según ruta | Asistencia/egress | Credenciales por referencia, consentimiento remoto; comprobar conexión no certifica un método científico. | Matriz instalada y calificación de rutas de L7. | L7/A1 |
 | Catálogo de prompts · IMPLEMENTED WITH LIMITATIONS | Familias de artefacto/intent, recursos verificados y composición determinista. | [prompts.py](../../core/llm/prompts.py), [prompt_manifest.py](../../core/llm/prompt_manifest.py), `test_llm_prompts.py`. | Shared y Workbench | Orientación | Precedencia de producto; contexto y respuestas carecen de autoridad. | Familia científica, prueba del recurso real instalado. | L7/A1 |
 | Conversation, Sources y vistas · IMPLEMENTED AND VERIFIED | Borrador/continuidad, selección de fuentes, Context Preview de admisión, Exact Preview del payload en Review / Audit, evidencia de intento y resultado. Sources distingue referido, consultado y transmitido. | `widgets/{llm_assist,assistant_dock,assistant_context,assistant_prepared_context}.py`, `llm_assist_service.py`, `source_context.py`, `source_relationships.py`, `test_workbench_llm_context_preview.py`; UX3/S4. | Workbench | Contexto y presentación | Lectura acotada de selección guardada; relaciones informativas; sin incorporación recursiva ni envío al abrir una vista. | Mostrar la guía y sus condiciones en las vistas existentes. | A1/A2 |
 | Resultados científicos · IMPLEMENTED AND VERIFIED | Monitor añade explícitamente tablas de dataset, métrica o resumen del resultado nativo. Captura acotada (hasta 500 filas inspeccionadas y límite de caracteres), identificada y con declaración opcional. Sources admite archivos seleccionados CSV/TSV y JSON externo reconocido. | `scientific_result_context.py`, `scientific_file_context.py`, `monitor_workspace.py`, `test_workbench_scientific_results.py`; C3 incluye reelección y retirada, y evidencia externa fake-first. | Monitor → Sources → preparación | Dataset, métrica, procedencia | Selección y presupuesto; nunca se abren rutas mencionadas en el resultado. | Captura parcial y metadatos de lectura no identifican todas las filas ni la ejecución histórica; A3 necesita un perfil completo verificable. | A1–A3 |
 | Memoria, historia, recuperación · IMPLEMENTED WITH LIMITATIONS | Memoria científica seleccionada y revisada, History local explícito, continuidad y compactación derivada con admisión y presupuesto. | `scientific_memory.py`, `continuity.py`, `compaction*.py`, `test_llm_scientific_memory.py`, `test_llm_history.py`; UX3. | Workbench y servicios compartidos | Contexto | Selección, vigencia, retirada y permiso de envío; persistencia explícita. | No promueve afirmaciones a hechos ni garantiza paridad entre entradas. | A1 reutiliza |
-| Investigación y documentos · IMPLEMENTED WITH LIMITATIONS | Capturas de texto/rangos/PDF, investigación por rutas configuradas, selección de evidencia y citas; embeddings y búsqueda con permisos propios. | `document_context.py`, `rag.py`, `ResearchSession`, `test_llm_research_pdf.py`, `test_llm_rag.py`; UX3-WEB y UX3-FINAL. | Workbench; servicios compartidos | Evidencia documental | Buscar, descargar, extraer, adjuntar y enviar tienen límites propios. Web general desactivada por defecto. | Cita admitida acredita referencia, con revisión científica del contenido aparte. Sin dependencia de red para A1. | A1 reutiliza |
-| Formato y candidatos · IMPLEMENTED WITH LIMITATIONS | `WorkflowService` produce texto/diff e informes con validación estática de Python AST, notebook, model spec y experiment spec sin binding. Salidas estructuradas sujetas a ruta y contrato; `QUESTION` es texto. | [workflows.py](../../core/llm/workflows.py), `test_llm_workflows.py`, `test_llm_structured_outputs.py`. | Workbench y Python | Declaraciones y revisión | Validación inerte y revisión humana; aplicar, importar y ejecutar están fuera del workflow. | Propuesta tipada y permisos para acciones científicas. | A2–A4 |
+| Investigación y documentos · IMPLEMENTED WITH LIMITATIONS | Capturas de texto/rangos/PDF, investigación por rutas configuradas, selección de evidencia y citas; embeddings y búsqueda con permisos propios. | `document_context.py`, `rag.py`, `ResearchSession`, `test_llm_research_pdf.py`, `test_llm_rag.py`; UX3-WEB y UX3-FINAL. | Workbench; servicios compartidos | Evidencia documental | Buscar, descargar, extraer, adjuntar y enviar tienen límites propios. Web general desactivada por defecto. | La autoría A1 no requiere búsqueda o descarga de fuentes web. | UX3 |
+| Formato y candidatos · IMPLEMENTED WITH LIMITATIONS | `WorkflowService` produce texto/diff e informes con validación estática de Python AST, notebook, model spec y experiment spec sin binding. Salidas estructuradas sujetas a ruta y contrato; `QUESTION` es texto. | [workflows.py](../../core/llm/workflows.py), `test_llm_workflows.py`, `test_llm_structured_outputs.py`. | Workbench y Python | Declaraciones y revisión | Validación inerte y revisión humana. | Aplicación supervisada y contratos de acciones. | A1–A4 |
 | Consentimiento, cancelación y auditoría operativa · IMPLEMENTED WITH LIMITATIONS | Acciones Send/listado/índice/consulta y controles separados de investigación/compactación. Preview, frescura y ruta real; `CancellationToken`, guardas de vida y entrega tardía. | `contracts.py`, `generation_consent.py`, `client.py`, `llm_execution_worker.py`, `test_workbench_llm_generation_consent.py`. | Shared/Workbench | Operación | `INVOKE_TOOL`, `EXECUTE_CODE`, `MUTATE_SOURCE` denegados por política actual. Permiso de sesión pública limitado a `question` elegible. | Cancelación/recibo científico y autorización por operación aún ausentes. | A3/A4 |
 | Python e IPython nativos · IMPLEMENTED WITH LIMITATIONS | `AssistanceService`, `NativeAssistant`, `%pyxllm` y `%%pyxllm`; texto/contexto explícitos, preparación y confirmación de envío; sin cosecha automática del kernel. | `core/llm/{assistance,ipython}.py`, `test_llm_ipython_kernel.py`, [UX3-1/1R](../validation/l6_ux3_1_native_ipython.md). | API Python, IPython/Jupyter | Asistencia | Callbacks confiables y permisos de la ruta; acceso a los datos explícitos que entrega el llamante. | Sin selección Monitor ni paridad de ventanas; mantener compatibilidad, probar interfaces obligatorias L7. | L7/A1 |
 | Frontend externo · OPTIONAL / EXPERIMENTAL | Extra `jupyter-ai==3.2.0` y evidencia previa de instalación/descubrimiento. Legacy `ai_helper.py` tiene su propio alcance. | `pyproject.toml`, roadmap §37 y código de IPython. | JupyterLab opcional | Integración | Permisos de cada frontend; falta adaptador del host PyxCybSim. | Compatibilidad funcional, seguridad y auditoría extremo a extremo. | AX |
 | Simulación LTI · IMPLEMENTED WITH LIMITATIONS | `LinModel`/`LinSystem`, `SimSpec`/`SimulationManager`; `odeint`, ZOH uniforme, híbrido de malla o constante por tramos según contrato. | `core/models_py/linmodels.py`, `core/scenarios/engines/simulation_manager.py`, `test_decimal_time_grid.py`, `test_experiment_spec_iov_lti_execution.py`. | Python/experimento; ejecución nativa Workbench | Modelo y motor LTI | Ejecución explícita de su entrada normal. | Sin adaptador ni permiso Assistant; acotar malla/solver/eventos. | A4 |
 | Simulación no lineal e híbrida · IMPLEMENTED WITH LIMITATIONS | `NonLinModel`/`NonLinSystem`, `SimulationManagerNL` con `odeint`; `HybridLinNLModel` y `SimulationManagerSplit` separan avance lineal ZOH y corrección no lineal. | `nolinmodels.py`, `hybridmodels.py`, `test_split_engine.py`, `test_experiment_spec_nonlinear_hybrid.py`. | Python/experimento nativo | Modelos y motores NL/híbridos | Ejecución explícita; cancelación de proveedor no aplica. | Aislamiento y calificación por familia. | A4 |
-| `.modelspec` · IMPLEMENTED WITH LIMITATIONS | Parser/IR, validadores lineal y no lineal/híbrido, lowering/codegen y módulo derivado. Generadores de texto en memoria y escritor diferenciado. | [core/models_py/specs](../../core/models_py/specs/), `test_model_spec_*.py`, `generate_model_from_spec.py`. | Python, Workbench, wrapper | Declaración/modelo | Texto e inspección inertes; generar/escribir y ejecutar son acciones distintas. | Exponer solo análisis estático acotado de selección; cambios en fuente autoritativa. | A2/A4 |
-| `.experimentspec`, escenarios y dosis · IMPLEMENTED WITH LIMITATIONS | Parser/IR y validación inertes; binding/lowering y `run_experiment_spec[_file]` para LTI, IOV, NL/híbrido y ramas `metrics_only`. `DoseEvent`, `InputOptions`, `compile_from_events`, `run_study`; ADDL/II, tasas, pulsos/saltos y malla explícitos. | [experiment_specs](../../core/scenarios/experiment_specs/), `input_compiler.py`, `test_input_compiler_and_state_jumps.py`, `test_experiment_spec_*.py`. | Python/Workbench nativo | Declaración, entradas, ejecución | Binding puede importar código e instanciar fábricas. Lowering/preparación con binding se trata como ejecución. El compilador no resuelve `ss`. | A2 valida texto sin binding; ejecución y efectos requieren A4. | A2/A4 |
+| `.modelspec` · IMPLEMENTED WITH LIMITATIONS | Parser/IR, validadores lineal y no lineal/híbrido, lowering/codegen y módulo derivado. Generadores de texto en memoria y escritor diferenciado. | [core/models_py/specs](../../core/models_py/specs/), `test_model_spec_*.py`, `generate_model_from_spec.py`. | Python, Workbench, wrapper | Declaración/modelo | Texto e inspección inertes. Generar/escribir y ejecutar son acciones distintas. | Autoría de la declaración, inspección y generación controlada. | A1–A4 |
+| `.experimentspec`, escenarios y dosis · IMPLEMENTED WITH LIMITATIONS | Parser/IR y validación inertes; binding/lowering y `run_experiment_spec[_file]` para LTI, IOV, NL/híbrido y ramas `metrics_only`. `DoseEvent`, `InputOptions`, `compile_from_events`, `run_study`; ADDL/II, tasas, pulsos/saltos y malla explícitos. | [experiment_specs](../../core/scenarios/experiment_specs/), `input_compiler.py`, `test_input_compiler_and_state_jumps.py`, `test_experiment_spec_*.py`. | Python/Workbench nativo | Declaración, entradas, ejecución | Binding puede importar código e instanciar fábricas. Lowering/preparación con binding se trata como ejecución. El compilador no resuelve `ss`. | A2 valida y edita la declaración. A4 requiere permiso de ejecución para binding y sus efectos. | A2–A4 |
 | Datasets y exportación · IMPLEMENTED WITH LIMITATIONS | Tablas long/observables, NONMEM, tablas PKNCA y artefactos declarativos; exportaciones CSV/XLSX/MAT en sus rutas aplicables. | `core/scenarios/datasets.py`, `experiment_specs/datasets.py`, pruebas de datasets y C3. | Python/ejecución/Monitor/export | Dataset/export | Construcción en memoria es cálculo; guardar o exportar escribe. | Inspección de selección y contrato de identidad; export suelta puede carecer de vínculo histórico. | A1–A4 |
 | Métricas · IMPLEMENTED WITH LIMITATIONS | Perfiles AUC/AUMC/Cmax/Tmax/Clast, métricas LTI y momentos con supuestos distintos. C3 registra insumos efectivos. Las métricas de series externas tienen contrato propio. | `experiment_specs/metrics.py`, `core/metrics/{moments,ltimetrics}.py`, `external_timeseries_metrics.py`, `test_experiment_spec_metrics.py`, `test_ltimetrics_observable.py`, `test_external_timeseries_metrics.py`. | Python/experimentos/Monitor | Métricas PK/PD y LTI | Cálculo determinista en la ruta científica; Assistant explica lo seleccionado. | A3 empieza por un Cmax nativo, sin sustituir PKNCA ni equiparar AUC externas/nativas. | A1/A3 |
-| OpenModelica y FMU · IMPLEMENTED WITH LIMITATIONS | Petición → `OMRunner`/`FMURunner` → `ExternalSimulationOutcome` → puente/export. `.experimentspec` externo v1.1 ejecuta un caso en su API; servicio Workbench interno tiene otro alcance. | `external_execution.py`, `core/models_mo/{external_runner,om_external_runner,external_dataset_bridge,external_exports}.py`, `test_experiment_spec_external_execution.py`, `test_external_exports.py`. | Python/wrappers y superficies de resultado compatibles | Runtime externo | Configuración y ejecución explícitas; preflight; export separada. | Interpretación parcial sin ejecutar; adaptación real por backend, nunca inferida de fixture. | A1 candidato/A4 |
-| R/PKNCA · OPTIONAL / EXPERIMENTAL | `NCARequest`/`PKNCAClient.run_tables`; ruta externa usa fake por defecto y `allow_real_execution=True` para real con R/rpy2/PKNCA. | `pknca_wrapper.py`, `external_pknca_execution.py`, `test_external_pknca_execution.py` y `test_external_pknca_execution_real_smoke.py`. | Python y wrappers | NCA/runtime externo | Preparar tablas no invoca R; instalación o descarga requiere permiso externo. | Fuera del incremento inicial; puerta real separada. | A4 candidato |
-| Notebook y wrappers · IMPLEMENTED WITH LIMITATIONS | `NotebookKernelSession.execute/interrupt`, captura seleccionada y escritura separada de manifiesto. `inspect_notebook.py` lee guardado; `run_notebook.py` ejecuta desde disco. `preflight_runtime.py`, `run_external_tutorials.py`, `run_tests.py`, `run_monitored.py` son herramientas de ingeniería. | `notebook_kernel_service.py`, `monitor_capture_service.py`, `test_workbench_notebook_kernel_service.py`, [wrappers](../../tools/agent/README.md). | Workbench/Jupyter/CLI desarrollador | Operación y captura | Kernel/ejecución y escritura explícitos; outputs guardados son evidencia de alcance limitado. | Sin acción de celdas del Assistant; wrappers de desarrollo fuera del producto. | A2/A4 candidato |
-| Flujo científico instalado · DESIGN ONLY | Se propone guía sobre datos seleccionados y recomendaciones de métodos como texto. | Diseño A1; `PRODUCT_POLICY` vigente. | Workbench | Asistencia | Política vigente de solo texto revisable. | Familia, evidencia y experiencia A1 por calificar. | A1 |
-| Herramientas científicas del Asistente · NOT IMPLEMENTED | No hay catálogo tipado ni despacho científico autorizado. | `contracts.py` y `PRODUCT_POLICY` deniegan la invocación. | Ninguna | Frontera host/ciencia | Denegación actual. | A2/A3 acotadas; A4 condicional. | A2–A4 |
+| OpenModelica y FMU · IMPLEMENTED WITH LIMITATIONS | Petición → `OMRunner`/`FMURunner` → `ExternalSimulationOutcome` → puente/export. `.experimentspec` externo v1.1 ejecuta un caso en su API; servicio Workbench interno tiene otro alcance. | `external_execution.py`, `core/models_mo/{external_runner,om_external_runner,external_dataset_bridge,external_exports}.py`, `test_experiment_spec_external_execution.py`, `test_external_exports.py`. | Python/wrappers y superficies de resultado compatibles | Runtime externo | Configuración y ejecución explícitas; preflight; export separada. | Interpretación de resultados existentes. Adaptación ejecutable por backend y con evidencia propia. | Runtime diferido |
+| R/PKNCA · OPTIONAL / EXPERIMENTAL | `NCARequest`/`PKNCAClient.run_tables`; ruta externa usa fake por defecto y `allow_real_execution=True` para real con R/rpy2/PKNCA. | `pknca_wrapper.py`, `external_pknca_execution.py`, `test_external_pknca_execution.py` y `test_external_pknca_execution_real_smoke.py`. | Python y wrappers | NCA/runtime externo | Preparar tablas no invoca R; instalación o descarga requiere permiso externo. | Calificación propia de una futura ruta real. | Runtime diferido |
+| Notebook y wrappers · IMPLEMENTED WITH LIMITATIONS | `NotebookKernelSession.execute/interrupt`, captura seleccionada y escritura separada de manifiesto. `inspect_notebook.py` lee guardado; `run_notebook.py` ejecuta desde disco. `preflight_runtime.py`, `run_external_tutorials.py`, `run_tests.py`, `run_monitored.py` son herramientas de ingeniería. | `notebook_kernel_service.py`, `monitor_capture_service.py`, `test_workbench_notebook_kernel_service.py`, [wrappers](../../tools/agent/README.md). | Workbench/Jupyter/CLI desarrollador | Operación y captura | Kernel/ejecución y escritura explícitos; outputs guardados son evidencia de alcance limitado. | Autoría mediante el editor. Ejecución agéntica y wrappers fuera de A2. | A2 |
+| Autoría y backend agéntico · DESIGN ONLY | Propuesta tipada, aplicación supervisada y adaptador Codex con cuenta ChatGPT. | Contratos conceptuales de este diseño. | Workbench | Asistencia y edición | `PRODUCT_POLICY` vigente de texto revisable. | Calidad del diff, aplicación, aislamiento y ruta real pendientes. | A1/A2 |
+| Herramientas científicas del Asistente · NOT IMPLEMENTED | Falta catálogo tipado y despacho científico autorizado. | `contracts.py` y `PRODUCT_POLICY` deniegan la invocación. | Ninguna | Frontera host/ciencia | Denegación actual. | Inspección, cálculo y ejecución por incrementos. | A3/A4 |
 | Procedencia residual de productores · DEFERRED | C3 consume lo disponible; queda pendiente el contrato completo de identidad del productor. | [Cierre C3 y obligación residual](../pyxcybsim_llm_v1_roadmap.md#rdx3-result-provenance-01--obligación-residual-de-productores). | Productores/exportaciones | Procedencia científica | Propiedad y autorización separadas. | Revisión histórica y relación exacta ejecución/observaciones sin acreditar cuando faltan registros. | Fuera de A1–AX |
 
 ## Autoría y selección de los prompts
@@ -81,10 +84,11 @@ integridad y rechaza recursos ausentes o manipulados. La prueba de carga sin
 checkout usa una copia sintética del recurso. La inspección de `pyproject.toml`
 y `packaging/` no acredita su inclusión en la rueda ni en D1/D2.
 
-**Producto.** Propuesta A1: un Markdown de autoría separado de los prompts de
-ingeniería en `core/llm/scientific_prompts/`, incorporado por la misma receta,
-generador y catálogo. La ubicación es una decisión de diseño pendiente de la
-revisión del autor y del resultado de L7. Una familia explícita se selecciona
+**Producto.** A1 reutiliza la familia instalada `modelspec_linear`. Las guías
+especializadas futuras reutilizan fuentes de autoría y selecciones revisadas de
+la receta. Si una guía nueva necesita otra ubicación, su revisión deberá acordar
+la fuente, su alta explícita y su distribución por el mismo generador y
+catálogo. Una familia explícita se selecciona
 por el usuario o se sugiere a partir de la clase de selección; el host comprueba
 compatibilidad y muestra la guía efectiva antes de enviar. El recurso instalado
 conserva identidad, versión, revisión y hashes. La política del producto tiene
@@ -102,10 +106,11 @@ siguen pendientes.
 
 | Familia | Primera entrega y límites |
 | --- | --- |
-| Interpretar perfil concentración-tiempo | **Única familia A1.** Un perfil seleccionado. Describir valores visibles, tendencias y limitaciones de muestreo. Diferenciar máximo observado de exposición, mecanismo o estimación. Si faltan unidades, semántica del observable o parte de la tabla, acotar la conclusión; no completar ni ajustar el perfil. |
+| Crear y modificar fuentes | A1 usa `modelspec_linear`. A2 amplía por familia e intención explícitas, con instrucciones de modelo y experimento aplicables. |
+| Interpretar perfil concentración-tiempo | Caso de asistencia compatible con UX3/C3 y candidato a guía específica. Describir una selección, valores visibles, tendencias y límites de muestreo. Distinguir máximo observado, exposición e inferencia. La guía puede calificarse con A3 sin retrasar la autoría. |
 | Explicar una métrica existente o sugerir un método | Capacidad secundaria en el mismo texto cuando las premisas constan. Una familia separada requiere casos distintos. A3 considera Cmax como operación propia. |
-| Comparar brazos/casos e interpretar tejido/plasma | Posterior a A1. Identidad de grupos, variable, unidades, malla, referencia y condiciones comparables; sin alineación, inferencia mecanística o normalización implícitas. |
-| Revisar una declaración | Candidato A2. Diagnósticos sobre la revisión seleccionada, binding separado. |
+| Comparar brazos/casos e interpretar tejido/plasma | Guía posterior. Requiere identidad de grupos, variable, unidades, malla, referencia y condiciones comparables. |
+| Revisar una declaración | Validación inerte de candidatos en A1/A2 e inspección explícita de una fuente guardada en A3. El binding tiene su propia puerta. |
 | Interpretar series externas | Candidato posterior a A1. Expresar identidad de backend y mapeos solo cuando constan. Una guía de lectura no necesita lanzar un runtime. |
 
 Cada Markdown declara ID, versión, propósito, modelos/datos aplicables,
@@ -113,10 +118,10 @@ contexto obligatorio y opcional, supuestos, razonamiento permitido, métodos
 existentes que se pueden proponer y acciones que requieren autorización.
 Incluye salida/evidencia esperadas, unidades y restricciones dimensionales,
 respuesta ante datos ausentes, límites, casos negativos e incertidumbre, y
-referencia al contrato científico de origen. A1 pide texto estructurado por
-observaciones, fuentes usadas, premisas e incógnitas. Mantiene el contrato
-`QUESTION` de texto revisable. Campos declarativos mínimos y Markdown bastan
-para A1. Una gramática propia queda fuera del programa inicial.
+referencia al contrato científico de origen. La interpretación mantiene
+`QUESTION` como texto revisable, con observaciones, fuentes, premisas e
+incógnitas. La autoría identifica guía, versión, revisión y hashes de fuente y
+cuerpo en la propuesta y en Audit.
 
 ## Límites del host, permisos y evidencia
 
@@ -128,7 +133,7 @@ para A1. Una gramática propia queda fuera del programa inicial.
    solicitud y reutiliza perfiles, rutas, presupuesto y vigencia. Un extracto
    permite interpretar sus observaciones, mientras que una operación sobre el
    perfil completo requiere acceso explícito y comprobado a ese perfil.
-3. **Propuesta y catálogo futuro.** Adaptadores limitados de A2/A3 referencian
+3. **Propuesta y catálogo futuro.** Adaptadores limitados de A3/A4 referencian
    métodos de su capa propietaria. Cada contrato conceptual declara ID estable
    y versión, dueño/capa, entradas tipadas con unidades y dominio, validaciones,
    precondiciones, clase de efectos y entorno/runtime aplicable. Declara límites
@@ -152,10 +157,11 @@ para A1. Una gramática propia queda fuera del programa inicial.
 
 | Acción | Alcance comprensible y control previsto |
 | --- | --- |
-| Leer e inspeccionar | Reusar la selección explícita, los límites de lectura y la vista previa. A2 limita la inspección a texto/tabla seleccionados y a validadores inertes. Una referencia a otro archivo no concede acceso. |
+| Leer e inspeccionar | Reusar la selección explícita, los límites de lectura y la vista previa. A3 limita la inspección a texto/tabla seleccionados y a validadores inertes. Una referencia a otro archivo no concede acceso. |
 | Calcular | A3. Confirmar una vez el método, perfil, variable, unidades, supuestos y salida esperada. Sin escritura ni red. Aprobación para esa operación y revisión; ante cambios se prepara de nuevo. |
-| Ejecutar | A4. Confirmar simulación, notebook o runtime externo con parámetros, recursos, salida y efectos. Un worker aislado requiere un contrato propio de interrupción y limpieza. |
-| Modificar | A4. Mostrar diff, archivos destino y efectos. Autorizar la aplicación sobre la revisión revisada; detener ante conflictos y conservar fuente declarativa, propiedad y cambios del usuario. El candidato de texto existente permanece revisable. |
+| Ejecutar | A4. Confirmar generación derivada, binding o ejecución nativa con parámetros, recursos, salida y efectos. Ejecutar notebooks o runtimes externos requiere una decisión posterior y calificación de su runtime. |
+| Crear o modificar | A1/A2. Mostrar el diff completo de un único destino y sus efectos. Aplicar solo el candidato exacto aprobado, tras comprobar propiedad, estado del editor y revisión o ausencia del destino. |
+| Conectar cuenta ChatGPT | A1. Inicio deliberado de sesión y autorización de uso del plan en el flujo oficial. La conexión de la cuenta y el consentimiento de envío de una petición son actos distintos. |
 | Operación externa | Permiso independiente de generación/embeddings, búsqueda, descarga o tercero según destino, datos y alcance. Un trabajo con ejecución y red debe cumplir ambos permisos. Sin fallback remoto implícito. |
 
 Reusar el patrón de preparación, vigencia, confirmación y auditoría de UX3.
@@ -168,6 +174,59 @@ como datos sin autoridad. Una instrucción incrustada no amplía rutas, archivos
 egress ni permisos. Quedan excluidos shell libre, ejecución arbitraria de Python
 y acceso general a APIs o filesystem. Los recibos y diagnósticos evitan copiar
 secretos y contenidos innecesarios a logs o a memoria persistente.
+
+### Contratos conceptuales antes de L7
+
+Estas interfaces fijan responsabilidades y datos. Sus firmas, módulos y
+dependencias concretas se deciden tras el handoff de L7. Partir de
+`ArtifactTarget`, `WorkflowService`, el estado de fuente/editor y los recibos de
+UX3/C3. El adaptador recibe una captura admitida por el host y devuelve
+propuestas. Solo el host resuelve referencias, autoriza y aplica operaciones.
+
+| Contrato | Datos y responsabilidad |
+| --- | --- |
+| Referencia de artefacto | Identidad de proyecto/raíz autorizada y ruta relativa canónica, familia e intención, rol modelo/experimento, propiedad y autoridad verificadas, vínculo al origen si es derivado, revisión/hash de los bytes guardados o ausencia exigida para alta, formato y estado del editor. Resolver bajo la raíz y comprobar identidad efectiva, enlaces y junctions de Windows. Una extensión, nombre o afirmación del agente no basta para acreditar propiedad. |
+| Propuesta de cambio y resultado de aplicación | ID, operación crear/reemplazar, referencia y precondición, candidato completo y su hash, diff exacto, diagnósticos y nivel de validación, efectos y procedencia de guía, contexto y backend. El recibo de un solo uso liga permiso, propuesta y destino. Resultado con estado, hash previo/posterior o ausencia, validación, efectos, estado de sincronización y respaldo o conflicto. Solo el host prepara y escribe los bytes revisados. |
+| Solicitud de herramienta científica | Operación registrada y versión, propietario, referencias y hashes de insumos, parámetros tipados y unidades, validación/preflight, runtime y política efectivos, efectos previstos y destino, cotas y plazo, identidad de cancelación y esquema de salida. Revisar datos y permisos de nuevo antes del despacho. |
+| Resultado de herramienta científica | ID del intento y recibo, estado terminal y etapa fallida, insumos, parámetros, versión y backend efectivos, referencias a datasets/métricas/derivados y sus hashes/unidades, evidencia y limitaciones, efectos reales y limpieza. Distinguir cancelación solicitada/efectiva, resultado parcial, obsoleto y entrega tardía. Revisar aparte cualquier envío remoto del resultado. |
+| Adaptador de backend agéntico | Consultar capacidades y estado de conexión sin exponer secretos, abrir/reanudar una sesión del perfil y proyecto autorizados, iniciar turno con revisión de política, contexto y prompts congelados, emitir eventos tipados de progreso/propuesta/resultado asociados a sesión y turno, tramitar solicitudes de autorización vía host, cancelar y cerrar. Registrar ruta, modelo, estado, errores y procedencia. Reanudación y reintento verifican identidad, vigencia y permisos, sin repetir efectos. Aplicar cambios y ejecutar métodos son responsabilidades del host. |
+
+La propuesta de cambio y el resultado de una herramienta son datos. El host
+construye el permiso desde sus propios contratos. Un adaptador fake debe
+ejercitar el mismo flujo sin dependencias remotas. Las rutas de L0–L7 mantienen
+su política vigente de texto revisable. Después de L7 harán falta el catálogo
+instalado, validadores existentes, servicio de aplicación/editor, workers
+acotados y, para Codex, un runtime opcional con versión y aislamiento
+calificados. La implementación de esas piezas tiene puertas propias.
+
+### Aplicación supervisada de fuentes
+
+1. El usuario inicia creación o modificación y elige destino. El host admite
+   únicamente fuentes propias del usuario en un proyecto autorizado.
+   Las declaraciones mantienen autoridad declarativa en Standard.
+   Python y notebooks propios usan Advanced. Si el destino es generado o la
+   autoridad es dudosa, se rechaza la aplicación y, si consta, se señala la
+   declaración de origen. El código interno de PyxCybSim queda fuera de alcance.
+2. Capturar revisión guardada y estado del editor. Validar el candidato de
+   forma inerte con los servicios actuales. Mostrar el diff exacto y completo
+   de los bytes que se aplicarían, más una vista por celda para notebooks.
+   Indicar validación realizada, fallos y verificaciones pendientes. Una
+   validación fallida impide aplicar. Un chequeo estático aprobado conserva
+   explícitamente sus límites científicos y de ejecución.
+3. **Crear** exige permiso de alta para esa ruta y creación exclusiva que
+   falle si apareció el archivo. **Modificar** exige aprobar el reemplazo
+   exacto, con coincidencia de revisión al escribir y respaldo recuperable.
+   En ambos casos, revalidar raíz, identidad, propiedad, ruta y sesión de
+   edición. Bloquear al detectar cambios en disco, buffer sucio, sesión
+   activa incompatible o cambio de permisos. Preparar y verificar en
+   almacenamiento temporal del destino y publicar de forma atómica para un
+   solo archivo. Rechazar o cancelar antes de aplicar conserva los originales.
+4. Actualizar árbol y editor desde disco. Si falla el guardado o la
+   sincronización, registrar el estado real y ofrecer recuperación. Restaurar
+   la revisión previa o retirar una creación solo si coincide la identidad
+   aplicada y el editor sigue compatible. Un cambio posterior se conserva
+   junto al respaldo y se presenta como conflicto. Aplicar o revertir no
+   ejecuta código, lanza regeneraciones ni fabrica resultados de ejecución.
 
 ### Autoridad científica y procedencia
 
@@ -194,61 +253,85 @@ secretos y contenidos innecesarios a logs o a memoria persistente.
 
 ## Incrementos y aceptación
 
-Los identificadores A1–AX pertenecen al programa definido aquí. La fase A-P0
-entrega este diseño y la política Git, con verificación de
-referencias, Git, ciclo documental, proyección de prompts y revisión
-independiente. El autor decide su aceptación. L7 es el siguiente programa de
-ingeniería, fuera de A-P0. Las interfaces a continuación son candidatas hasta
-revalidarlas contra la revisión aceptada de L7.
+El orden es **A-P0 → L7 → aprobación LLM Code-Readiness → A1 → A2 → A3 → A4**.
+AX queda diferida. La aceptación global UX2 (G0 del prompt original) consta
+en el [roadmap LLM, §37.44](../pyxcybsim_llm_v1_roadmap.md#3744-global-l6-ux2-author-acceptance-and-publication-authorization-2026-11-07)
+y precede a UX3 y C3. A-P0 entrega los contratos conceptuales (G1). L7
+califica el producto vigente (G2) y sus evidencias sustentan la
+[aprobación de readiness (G3)](../pyxcybsim_llm_v1_roadmap.md#11-validation-strategy-and-exact-llm-code-readiness-gate).
+Solo con ambos cierres y autorización por campaña se inicia G4. En el
+programa original, A era autoría, B ejecución científica y E el backend
+Codex. A1/A2 entregan A y A3/A4 entregan B. E se adelanta a A1 para que la
+primera experiencia de autoría sea utilizable con cuenta ChatGPT sin API
+key. L7 mantiene el producto preagéntico y sus propias dependencias.
 
-### A1 — Interpretación de un perfil seleccionado
+### A1 — Autoría declarativa supervisada con Codex
 
-**Primera implementación recomendada.** En Workbench, preguntar por un perfil
-seleccionado en Monitor/Sources, ver la guía efectiva y recibir una explicación
-con evidencia y límites. Usa selección C3, `PromptCatalog`, `AssistanceService`,
-composición, consentimiento y worker existentes. Editables candidatos: fuente
-Markdown y receta de proyección, selección/composición de pregunta, servicio y
-vistas de contexto Workbench, ayuda y pruebas focales. Capa científica y
-productores de solo lectura. Sin herramientas, métricas nuevas, ejecución,
-persistencia adicional, ampliación de egress ni paridad GUI forzada en Python/IPython.
+Primera entrega vertical en Workbench. Crear y modificar un único destino
+`.modelspec` LINEAR de propiedad del usuario con la familia instalada
+`modelspec_linear`. Reusar las propuestas de L5, la validación declarativa
+inerte y las superficies UX3/C3. Acotar futuros editables al servicio de
+asistencia y aplicación, fronteras de editor/árbol, adaptador, UI, ayuda y
+pruebas. Parsers, motores, métricas y productores se consultan desde sus
+interfaces existentes.
 
-Context Preview muestra nombre de la guía, variables/rangos, omisiones y
-fuentes; Exact Preview sigue representando la petición efectiva. Conversation
-mantiene la pregunta libre y el borrador. Review / Audit conserva la ruta y la
-identidad efectiva de la guía. Reusar límites de texto, solicitud y cancelación;
-el usuario puede rechazar el envío remoto. Pruebas deterministas de selección,
-presupuesto, guía, cita presente/ausente, contenido hostil y cero llamada a
-herramientas. Revisión científica de interpretaciones y recorrido GUI nativo
-Windows. Gate A1: decisión del autor, handoff L7 aceptado, comprobación del delta
-en D1/D2 y ayuda instalada, compatibilidad de pregunta libre y entradas nativas,
-sin nueva dependencia de runtime. El prompt final fija los comandos iniciales.
+Tras el cierre de L7/readiness y la autorización de A1, calificar primero
+el límite de conectividad y la sesión mediante un adaptador fake. Dentro
+de A1, calificar tempranamente un turno remoto mínimo con la ruta oficial
+ChatGPT en un entorno aislado, tras autorización propia de autenticación,
+instalación opcional cuando corresponda y envío de prueba. Completar después
+el recorrido de propuesta, validación, diff, Apply, sincronización y recibo.
+Codex propone contenido estructurado inerte. El usuario revisa un único
+destino y el host aplica. La primera entrega no invoca herramientas
+científicas ni ejecuta/importa código de usuario.
 
-### A2 — Inspección estática acotada
+**Aceptación.** Alta y modificación correctas con fake y recorrido
+representativo con una cuenta elegible en Windows, sin clave API heredada.
+Probar declinación, destino ocupado, revisión cambiada, buffer sucio,
+destino ajeno/derivado o fuera de raíz, cancelación, fallo y recuperación,
+propuesta hostil y ausencia de cambios colaterales. Mantener pregunta libre,
+perfiles previos e interfaces nativas. Exigir revisión independiente de
+seguridad, científica y técnica, smoke nativo y calificación del delta
+instalado en las formas D1/D2 admitidas. Fake y ruta con clave tienen
+evidencia propia. Si falla la ruta ChatGPT o su aislamiento, A1 queda
+pendiente de aceptación. Los casos y límites de autenticación se detallan en
+la sección Codex.
 
-Valor: explicar diagnósticos de **una declaración guardada seleccionada**.
-Introducir un primer contrato de inspección tipado solo si la reutilización de
-la revisión actual mejora la evidencia de esa tarea. Reusar `validate_candidate`
-y parsers/validadores de declaración, con adaptador acotado junto a los servicios
-de asistencia y presentación de diagnósticos. Contexto de solo lectura:
-`core/models_py/specs/`, `core/scenarios/experiment_specs/`, `source_context.py`.
-La guía exige revisión exacta, familia y límites de diagnóstico. Solo lectura
-inerte; sin importar/bindear/bajar un experimento, explorar dependencias,
-ejecutar o escribir. El usuario solicita la inspección de esa fuente; la
-selección por sí sola conserva su significado. Presentar el diagnóstico y su
-ubicación en Conversation, con revisión y alcance en Audit. Limitar tamaño,
-tiempo y número de diagnósticos. Descartar entregas tardías. Los validadores
-confiables del producto operan sobre texto sin importar código del proyecto.
-Gate: autoriza A2 tras A1, aprueba una familia inicial y el beneficio del
-contrato. Regresiones de parsers, selección obsoleta y fuente hostil, prueba de
-cero import de código de usuario y cero egress, revisión científica y smoke
-GUI/D1/D2 de la capacidad.
-Foco futuro: wrapper `run_tests.py --scope sandbox --paths tests/test_llm_workflows.py`
-y los `tests/test_model_spec_*` o `tests/test_experiment_spec_*` concretos de la
-familia aceptada, además del test focal del adaptador.
+### A2 — Completar autoría de modelos y experimentos
 
-### A3 — Cálculo determinista autorizado
+Tras aceptar A1 y con autorización propia, completar creación **y**
+modificación supervisadas de todas las filas. A2 se cierra al calificar
+también el incremento de notebooks. Cada fila admite un destino por
+propuesta. El alcance científico inicial por familia se acuerda con su
+responsable y conserva los formatos soportados por el producto.
 
-Valor: calcular **Cmax nativo muestreado** para un solo perfil completo. Reusar
+| Fuente de usuario | Incremento | Validación previa a Apply |
+| --- | --- | --- |
+| Modelo `.modelspec` | A1 LINEAR y extensión A2 a familias admitidas | Parser/IR y validador de la familia |
+| Experimento `.experimentspec` | A2 fuentes declarativas | Parser/IR y reglas inertes. Binding y ejecución requieren autorización científica de A4 |
+| Modelo Python `.py` | A2 fuentes Python | AST, reglas de estructura del artefacto y declaración de comprobaciones pendientes |
+| Experimento Python `.py` | A2 fuentes Python | AST y revisión de capa, sin importar ni ejecutar el módulo |
+| Notebook de modelo `.ipynb` | A2 incremento de notebooks | Estructura y diff por celdas y bytes. Creación de notebook completo y edición acotada de celdas autorizadas |
+| Notebook de experimento `.ipynb` | A2 incremento de notebooks | Misma puerta de celdas y formato, con semántica de experimento |
+
+Reusar editor y [sesiones de notebook](../../gui/pyxcybsim_workbench/services/notebook_session_service.py).
+Conservar IDs, orden, metadatos y outputs de celdas ajenas al cambio.
+Para celdas de código nuevas o modificadas, mostrar en el diff los cambios
+de estado de salida exigidos por el editor, sin fabricar resultados ni
+ejecutar el kernel. Probar edición y alta, conflicto, recuperación y
+refresco del árbol y sesión para cada rol. Validación focal futura mediante
+`run_tests.py --scope sandbox --paths` con pruebas de workflows, parser de
+familia y editor afectado, y recorridos de GUI/nativos e instalados.
+
+### A3 — Inspección y cálculo científico autorizados
+
+Tras A2, exponer el primer catálogo tipado. Empezar con inspección de una
+declaración guardada seleccionada usando parsers y validadores inertes
+existentes. Mostrar diagnóstico y ubicación, revisión y alcance. Limitar
+lectura a la selección y probar que el adaptador estático no importa módulos
+del usuario ni abre dependencias. Añadir inspección estructurada de datasets,
+métricas, resúmenes y diagnósticos admitidos. Calcular **Cmax nativo
+muestreado** para un solo perfil completo como primer cálculo. Reusar
 la lógica de perfil de `experiment_specs/metrics.py` y conservar el contrato de
 agrupación, entradas finitas, tiempo, unidad y método. Revisar su interfaz antes
 de definir la adaptación; si exige una spec ficticia o duplicar la fórmula,
@@ -259,29 +342,34 @@ recibo/presentación; la modificación de la capa de métricas requiere alcance
 expreso. Confirmación comprensible en Conversation, con cálculo y supuestos
 visibles; Audit registra método, perfil efectivo y resultado. Límite de filas y
 tiempo, cancelación y descarte tardío; cero red, escritura o recálculo implícito.
-Gate: autoriza A3 tras A2, acepta contrato y fixtures con el propietario
+Puerta: autoriza A3 tras A2, acepta contrato y fixtures con el propietario
 científico, y la calificación de su worker y de la UX en D1/D2. Pruebas de
 equivalencia numérica, unidades, datos inválidos, desfase entre propuesta y
 entrada, fallos y cancelación. Foco futuro: `run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py`
 más el test focal del adaptador/permiso y el smoke GUI de aceptación.
 
-### A4 — Acciones científicas revisables, opcional
+### A4 — Generación derivada y ejecución científica nativa supervisadas
 
-Valorar tras A3 un solo caso con demanda demostrada. Candidatos independientes:
-simulación nativa por runner, runtime externo por backend, o aplicar un cambio
-de declaración sobre diff aprobado. Notebook, R/PKNCA y Modelica/FMU requieren
-contratos y calificación de su runtime. Cada propuesta limita interfaces,
-permisos, artefactos, presupuesto, directorios y entorno. Reusar los servicios
-operativos pertinentes, sin exponer wrappers de desarrollo ni shell genérica.
+Tras A3, calificar por separado el lowering/codegen de un modelo y, para
+un flujo inicial `.experimentspec` nativo, binding, lowering y ejecución
+por los servicios propietarios. El binding puede importar código del
+usuario y exige la frontera de ejecución. Declarar los derivados y
+destinos autorizados, con confirmación explícita para materializar o
+exportar. Conservar la declaración y sus hashes. El agente propone
+operaciones de catálogo y el worker del host ejecuta con permisos acotados.
+Cada propuesta fija entradas, runtime, límites, efectos y política de
+limpieza. Los wrappers de desarrollo y el shell quedan fuera del producto.
 Conversation muestra efectos y límites; Audit identifica revisión, destino,
 runtime y fallos. Probar límites, cancelación del árbol de procesos, salida
 parcial, revocación y conflictos; comprobar ausencia de cambios fuera del
-alcance. Para externos, preflight y fake-first primero, evidencia real separada
-antes de afirmar soporte; para escritura, diffs y precondición de revisión.
-Gate: el autor decide un caso, módulos y evidencia por separado. D1/D2 deben
-probar dependencia opcional, modo sin runtime, aislamiento, servicing y ayuda.
+alcance. La aceptación compara con la ruta científica existente, separa
+preflight, resultado, validación científica y salida parcial, y prueba
+denegación y cancelación en D1/D2. El autor fija el caso, sus módulos y
+evidencia. Ejecución de notebooks y backends R/PKNCA, Modelica y FMU quedan
+para decisiones propias. Cada ruta externa exige preflight, fake-first y
+evidencia real separada antes de declarar soporte.
 
-### AX — Integraciones opcionales
+### AX — Integraciones opcionales y capacidades diferidas
 
 Solo ante un flujo y frontend aceptados y un contrato nativo que el adaptador
 pueda preservar. Acotar los editables a la frontera de integración y pruebas;
@@ -292,15 +380,20 @@ proceso, cancelación, trazabilidad, revisión visual y funcionamiento de la bas
 instalada sin el adaptador. Los comandos exactos para A4/AX se fijarán en el
 handoff del caso autorizado. Todos los focos de pruebas usan el prefijo
 `conda run --no-capture-output -n om_env python tools/agent/` en desarrollo.
+La evaluación científica avanzada (C histórico) y la iteración autónoma
+(D histórico) quedan diferidas más allá del programa inicial. Solo la
+experiencia con autoría, herramientas y backend justifica definir esos
+casos. La revisión estática y los métodos existentes siguen formando parte
+de la calificación ordinaria de cada incremento.
 
 ### Casos GUI y evidencia mínima
 
 | Fase | Recorrido en las superficies existentes | Resultado exigido |
 | --- | --- | --- |
-| A1 | Pregunta ordinaria sin selección; perfil elegido desde Monitor o Sources; preparar en Context Preview; revisar Exact Preview y contestación. | Pregunta ordinaria intacta, guía y citas identificables, recorte visible, ningún método invocado. Una unidad desconocida o histórico incompleto limita solo la conclusión afectada. Rechazar envío conserva borrador y contexto. |
-| A2 | Solicitar diagnóstico de la fuente seleccionada, luego cambiar revisión o retirar la fuente. | Se ve el alcance estático, ubicación y causa; el cambio invalida preparación y resultado anterior para la nueva revisión. Ninguna lectura/ejecución fuera de selección. |
+| A1 | Conectar ChatGPT, pedir alta y luego modificación de una declaración, inspeccionar diff, declinar envío o Apply y después probar aceptación. | Ruta y guía visibles en preview/Audit, decisión por operación, borrador conservado al declinar, editor y árbol coherentes tras Apply. Pregunta libre y lectura de perfil UX3/C3 conservadas. |
+| A2 | Repetir alta y modificación por rol, con archivo y notebook abiertos, editar en paralelo e inducir fallo de guardado. | Diff exacto, validación visible, conflicto sin sobrescritura, recuperación verificable y sincronización de editor. Ninguna ejecución o modificación incidental. |
 | A3 | Revisar propuesta de Cmax, declinar y continuar. Aceptar una propuesta vigente; repetir con cambio de datos, unidades o argumentos; cancelar, provocar error o salida inconsistente. | Un permiso comprensible por cálculo válido. Borrador intacto al declinar; propuesta obsoleta se rehace; fallo, cancelación y salida inconsistente son visibles, con entrega tardía descartada y sin dato numérico presentado como válido. |
-| A4/AX | Si se autoriza, runtime externo ausente, fallo parcial y cancelación; revisar un diff o estado externo en su caso. | Diagnóstico accionable, continuidad del análisis independiente y evidencia de los efectos reales; sin descarga, fallback, reintento o escritura implícitos. |
+| A4 | Revisar código derivado o ejecución de experimento, comprobar destinos, provocar fallo parcial y cancelar. | Recibo de efectos reales y linaje de salida. La continuación requiere una nueva decisión, sin descarga, fallback, reintento ni escritura implícitos. |
 | Cada incremento de interfaz | Nombres largos, ventana estrecha, Light/Dark, dock y flotante, teclado/foco, scroll y DPI 100/125 %. | Texto y acciones esenciales accesibles, navegación que conserva borrador y selección, detalle técnico bajo demanda. Smoke nativo con evidencia de vista y comportamiento, además de pruebas focales. |
 
 ## L7 — Traspaso del producto instalado
@@ -309,9 +402,10 @@ Rigen [L7](../pyxcybsim_llm_v1_roadmap.md#l7--packaging-end-to-end-qualification
 la [matriz D1/D2](../pyxcybsim_llm_v1_roadmap.md#d1d2-installed-product-acceptance--mandatory-l7-evidence),
 [licencias y distribución](../pyxcybsim_licensing_and_distribution.md) y las
 [puertas de binarios UX2-M-R](../validation/assistant_ux2_m_r_mathjax_integration.md#l7-binary-distribution-gates).
-D1 prepara el producto portátil desde artefactos exactos; D2 copia el payload
-D1 aceptado byte a byte, sin resolución de dependencias durante la instalación.
-`pyproject.toml` declara extras; su presencia no acredita el contenido instalado.
+D1 prepara el producto portátil desde artefactos exactos. D2 copia el payload
+D1 aceptado byte a byte, sin regenerar recursos ni resolver dependencias.
+L7 califica el producto preagéntico. El SDK, app-server y los contratos
+ejecutables futuros se califican, si se autorizan, en su propio incremento.
 Antes de A1, el handoff de L7 debe entregar:
 
 - SHA de fuente y artefactos D1/D2 aceptados, manifiestos, equivalencia y
@@ -320,6 +414,14 @@ Antes de A1, el handoff de L7 debe entregar:
   resueltos por el producto, integridad comprobada y fallo cerrado ante
   ausencia/manipulación. Identificar exactamente qué comandos y servicios están
   instalados y sus prerrequisitos.
+- Procedimiento reproducible desde una revisión aprobada. Documentar en
+  `README.md` instrucciones breves para revisar, regenerar y comprobar la
+  proyección con `manage_prompt_projection.py`, y enlazar los comandos exactos
+  de build/validación mantenidos. Fijar entradas de build y huellas de la rueda,
+  JSON, pin, payload D1 y artefactos D1/D2. Comprobar la carga real del catálogo
+  y el fallo cerrado ante recurso ausente/manipulado. Añadir la ruta breve de
+  inicio para el usuario portátil/instalado y el enlace a la ayuda entregada.
+  El README complementa la aceptación de la ayuda instalada.
 - Matriz A–E de dependencias y capacidades, Workbench/Python/IPython nativo
   obligatorios, proveedor fake determinista en ambas formas y rutas reales
   exigidas por L7 (generación y embedding LOCAL/CLOUD y recorrido HYBRID).
@@ -337,6 +439,91 @@ Antes de A1, el handoff de L7 debe entregar:
   herramientas de freeze, auditoría, equivalencia y clean host de `packaging/`
   y `tools/agent/`. El producto no depende de esas herramientas de desarrollo.
 
+## Codex con cuenta ChatGPT
+
+**Propuesta de diseño a 2026-11-14.** Codex es el backend agéntico concreto
+prioritario. La opción a calificar primero es app-server local por stdio con
+la integración oficial **Sign in with ChatGPT** para aplicaciones elegibles.
+Aborda temprano la ruta sin clave dentro de A1. El SDK Python oficial
+`openai-codex` es candidato si su versión fijada permite el mismo control de
+transporte, credenciales y permisos. El SDK documenta cliente síncrono/asíncrono,
+estado de cuenta, login con navegador/código de dispositivo, logout, sesiones,
+sandbox, streaming e interrupción. Su login gestionado y el modo experimental
+`chatgptAuthTokens` de app-server son contratos distintos del proveedor
+Responses para Sign in with ChatGPT. Mantener los proveedores LLM existentes
+y una ruta con clave elegible de forma explícita.
+[SDK oficial](https://learn.chatgpt.com/docs/codex-sdk) ·
+[Referencia Python](https://github.com/openai/codex/blob/main/sdk/python/docs/api-reference.md) ·
+[Ruta oficial para app-server](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+
+- **Cuenta y plan.** El flujo oficial OSS usa registro de la aplicación,
+  navegador y OAuth con PKCE. Obtener el permiso de uso del plan además de
+  identidad y verificar el alcance efectivamente concedido. Plus y Pro son
+  ejemplos de planes actualmente documentados para cuentas elegibles.
+  Verificar elegibilidad de aplicación, cuenta/workspace, modelo y límites,
+  así como términos vigentes antes de cada calificación. Confirmar acceso con
+  un turno completado. `model/list` puede indicar un catálogo incluido, por
+  lo que no constituye prueba de acceso. Tratar expiración, revocación,
+  cuota/créditos y ruta no disponible como estados visibles. La conexión no
+  otorga permiso de envío, aplicación ni ejecución.
+  [Integración OSS](https://developers.openai.com/siwc/token-sharing-open-source) ·
+  [Límites de preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) ·
+  [Términos](https://openai.com/policies/sign-in-with-chatgpt-terms/)
+- **Sesión y cancelación.** Fijar esquema y binario. Negociar
+  `initialize`/`initialized`, abrir o reanudar hilo, iniciar turno y recibir
+  deltas y resultado terminal. Correlacionar eventos por sesión/turno y
+  descartar los ajenos o tardíos. `turn/interrupt` solicita cancelación.
+  Confirmar el estado terminal y distinguirlo de desconexión y limpieza del
+  proceso. Conservar sesión aislada por perfil, workspace y proyecto.
+  Reanudar solo con persistencia autorizada y comprobación de vigencia.
+  Una fuente retirada o un perfil/proyecto cambiado exige preparar otro
+  contexto y aislar el hilo previo. Exact Preview identifica la entrada
+  efectiva del host, la ruta y la historia autorizada. Calificar el límite
+  de la inferencia con un transporte de prueba que permita detectar contexto
+  añadido o leído fuera del alcance antes de permitir una ruta real.
+  El estado local de Codex requiere su propia política de retención, incluso
+  con `store:false` en Responses. Una reversión del historial no modifica archivos.
+  [Protocolo app-server](https://learn.chatgpt.com/docs/app-server)
+- **Credenciales y sandbox.** Usar almacenamiento protegido del perfil y
+  el proveedor Responses de la integración oficial en
+  `https://api.openai.com/v1`. Pasar solo el token de acceso al entorno
+  dedicado del hijo. Al renovar, reiniciar el servidor y
+  aplicar la política de reanudación. Al desconectar, cerrar sesiones y
+  limpiar credenciales conforme al flujo oficial. Evitar heredarlas o
+  registrarlas en prompts, auditoría, archivos de proyecto o descendientes.
+  Usar área de trabajo aislada con solo la captura aprobada y configuración
+  propia. Bloquear herramientas, shell, red incidental, configuración
+  del proyecto heredada y accesos fuera del área. Las solicitudes de
+  aprobación de Codex llegan al host como propuestas y se deniegan por
+  defecto. La aprobación automática del SDK y las aprobaciones del sandbox
+  carecen de autoridad científica. A1 usa propuestas inertes. Las herramientas
+  dinámicas experimentales no son un prerequisito del contrato del host.
+  [Renovación](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) ·
+  [Configuración](https://learn.chatgpt.com/docs/config-file/config-reference) ·
+  [Sandbox Windows](https://learn.chatgpt.com/docs/windows/windows-sandbox)
+- **Distribución Windows.** Hay artefactos upstream y ruedas oficiales
+  `openai-codex-cli-bin` para Windows x64 y ARM64. A1 decidirá si detectar una
+  instalación opcional autorizada o distribuir un runtime separado con
+  versión y origen fijados. Verificar licencias/avisos transitivos, términos
+  aplicables y redistribución, tamaño, firma o hashes, actualizaciones,
+  arquitectura, helpers y contención efectiva en host limpio. Probar que
+  la ruta base funciona sin Codex y sin descargas automáticas. Un modo nominal
+  de solo lectura no demuestra aislamiento de lectura, red ni secretos.
+  [Ruedas oficiales](https://pypi.org/project/openai-codex-cli-bin/0.169.0/) ·
+  [Despliegue oficial](https://learn.chatgpt.com/docs/enterprise/windows-deployment)
+
+**Puerta de aceptación A1 para Codex.** Tras autorización de calificación,
+probar en perfil limpio con una cuenta elegible un turno y la propuesta
+representativa sin API key. Probar consentimiento rechazado, cuenta o
+workspace no elegibles, modelo no disponible, límites de plan, renovación,
+cambio de perfil, revocación y logout. Calificar cancelación, caída y
+reanudación, denegación de escalada, intento de lectura/escritura o red
+incidental e inyección de contenido. Revisar los recibos y la ausencia de
+secretos. Un fallo mantiene deshabilitada la ruta afectada, conserva el
+borrador y explica su causa. Cualquier ruta alternativa exige elección y
+permiso propios. La página de cuenta muestra ruta y estado de uso del plan,
+con acceso a la gestión de consumo. Esta evidencia se obtiene tras L7.
+
 ## Opciones tecnológicas y decisiones del autor
 
 Evaluación documental a 2026-11-14. La recomendación es **orquestación nativa
@@ -353,18 +540,49 @@ validación dentro de los métodos científicos existentes.
 Las licencias indicadas corresponden a proyectos directos. La clausura
 transitiva/binaria y el mantenimiento son decisiones de distribución por
 adaptador. No se identificó otro framework con valor demostrado en este alcance.
-Quedan diferidos ejecución autónoma, mutación, runtimes, optimización y
-expansión de familias; la deuda del productor mantiene su puerta propia.
+Quedan diferidos la ejecución autónoma, la evaluación avanzada, los runtimes
+externos y la optimización. La deuda del productor mantiene su puerta propia.
 
-Decisiones del autor: aceptar A-P0 y su secuencia; acordar la reconciliación
-de la proyección antes de una eventual publicación; autorizar L7 por separado
-y aceptar sus artefactos/evidencia; tras ese handoff, confirmar A1 y su familia
-única. A2–AX, eventual distribución opcional y remediaciones de productores
-requieren decisiones posteriores. La planificación conserva la prioridad de L7.
+El autor decide la aceptación del candidato A-P0 y su eventual publicación por
+separado. L7 requiere autorización propia y evidencia instalada aceptada.
+Tras G2/G3, el autor decide A1, su prueba autenticada y su vía de
+distribución. Los incrementos siguientes, otras rutas y las remediaciones
+de productores requieren autorizaciones y calificaciones separadas.
+
+## Reconciliación con el prompt original
+
+Fuente comparada: «PyxCybSim — Post-L6 Agentic Modeling and Simulation
+Roadmap», §§2–12, adjuntado por el autor. SHA-256 del adjunto
+`c70b9b20a9580a2bdecd5ddb094a3cd142e2518408c5830ec507250e51d9501c`.
+La matriz recoge los requisitos recuperados y las diferencias respecto del
+primer candidato A-P0.
+
+| Requisito original | Estado documental | Resolución |
+| --- | --- | --- |
+| §§2–3 A y §9 A. Crear y modificar fuentes de usuario | Faltaba como compromiso de entrega. La escritura figuraba como opción tardía. | A1/A2 se comprometen con `.modelspec`, `.experimentspec`, `.py` de modelo/experimento y el tramo acotado obligatorio de `.ipynb` para ambos roles. Puertas separadas de creación exclusiva y reemplazo, diff, frescura, validación, aprobación, sincronización, recuperación y procedencia. |
+| §3 B y §9 B. Acciones científicas existentes, tipadas y autorizadas | Retenido y precisado. | A3 califica inspección y cálculo. A4 califica generación derivada, binding y ejecución nativa. Cada solicitud conserva unidades, alcance, preflight, cancelación y recibo. Externos y ejecución de notebooks diferidos a autorizaciones específicas. |
+| §3 E y §§8–9 E. Backend Codex y credenciales | Revisado. Faltaba una ruta concreta y temprana. | E se adelanta a A1 tras L7/readiness. Codex es prioritario y el inicio con ChatGPT sin API key es criterio de aceptación. Proveedores existentes y alternativa con clave se preservan. SDK/runtime y distribución quedan por calificar. |
+| §3 C/D. Evaluación avanzada e iteración autónoma | Diferidos. | Fuera de A1–A4. AX conserva las opciones, sin activar ejecución autónoma. |
+| §§4 y 6. Prompts, capas científicas y autoridad | Retenidos. | Autoría revisada → receta → proyección/pin → catálogo. El permiso reside en el host. Reusar servicios y respetar fuentes generadas, unidades, eventos y procedencia. |
+| §§5 y 7. Diseño previo a L7 y orden G0–G4 | Faltaban los cinco contratos completos y la puerta G3 explícita. | A-P0 entrega el diseño conceptual. L7 sigue como siguiente campaña. La aprobación de LLM Code-Readiness y la autorización de A1 son decisiones separadas. Se revisa el orden histórico A → B → E. |
+| §§7–8. Distribución instalada y licencias | Retenido y precisado por el autor. | L7 califica rueda y D1/D2 sobre la misma proyección revisada; documenta mantenimiento, reconstrucción y arranque en README. Codex queda fuera del payload que califica L7. |
+| §10. Pausa editorial PyxCybSim hasta A/B/E | Propuesta histórica sin ratificación como regla nueva. | Rige el estado editorial vigente descrito abajo. |
+| §§11–12. Documentación, revisión, aceptación y procedencia C3 | Retenido. | Candidato local. UX3, C3 y su historial quedan como base; `RDX3-RESULT-PROVENANCE-01` sigue abierta con responsable propio. |
+
+**Estado editorial vigente.** La Fase 9 del libro PyxCybSim, P9-R1, SF-PK-01 y
+Metrics Code-Readiness cuentan con aceptación del autor. La Fase 10 está
+planificada y figura como **BLOCKED / NOT STARTED**, pendiente de confirmar
+LLM Code-Readiness y obtener autorización editorial separada. La condición
+A/B/E propuesta en el §10 del prompt histórico carece de ratificación separada
+en el registro vigente.
+El libro CybSim conserva su propio programa.
+[Cierre editorial Fase 9](../docsource_extension_external_layer.md#book-phase-9--p9-r1-author-approval-and-publication--2026-10-05) ·
+[Puerta editorial Fase 10](../docsource_extension_external_layer.md#phase-10-llm-assisted-workflows-v1-completion)
 
 ## Validación de A-P0
 
-Validación documental y estática. La base de comparación fue el árbol limpio
+**Evidencia histórica del candidato original.** Validación documental y
+estática. La base de comparación fue el árbol limpio
 de C3 en `2be5ed79d68c5006c229b7e7c74414e8a580dbb5`. Se comprobó la existencia
 de los enlaces y anclas locales nuevos y el alcance de los cuatro documentos.
 Los recibos operativos se conservan bajo `notes/agent-runs/2026-11-14/` del
@@ -387,6 +605,12 @@ Se omitieron pruebas de ejecución, simulaciones, notebooks científicos, llamad
 a proveedores, R/PKNCA, OpenModelica, FMU, pruebas de distribución e instalación
 de frameworks opcionales. Los resultados de A-P0 no califican un runtime.
 
+La reconciliación de prompts en `8a8b4c0` conserva su evidencia focal e
+independiente. La presente revisión es documental y comprueba el alcance
+respecto de ese commit, con verificación de solo lectura de su proyección.
+Las notas sobre Codex reflejan contratos públicos, sin calificación de
+instalación, autenticación ni inferencia.
+
 ## Roadmap execution handoff
 
 Ejecutor futuro [action-execute-roadmap-phases](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
@@ -394,8 +618,10 @@ Modo por defecto `ROADMAP_EXECUTION_MODE = stop_after_each_phase`. Esta
 planificación no autoriza implementar. La continuación automática exige
 invocar el ejecutor con `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`
 explícito y respetar las puertas y autorizaciones de cada fase. Este documento
-es la memoria canónica de ejecución. Tras A1, registrar aquí la evidencia y
-el prompt siguiente y esperar confirmación del autor.
+es la memoria canónica del programa agéntico. La próxima campaña usa el
+[handoff L7](../pyxcybsim_llm_v1_roadmap.md#32-complete-next-l7-prompt--not-ready--not-authorized)
+tras su autorización específica. Tras A1, registrar aquí la evidencia y el
+prompt siguiente y esperar confirmación del autor.
 
 ### Prompt de ejecución A1 para uso posterior
 
@@ -403,51 +629,32 @@ el prompt siguiente y esperar confirmación del autor.
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1
 
-Usa .github/prompts/action-execute-roadmap-phases.prompt.md para la fase A1
-de doc/design/assistant_agentic_roadmap_p0.md, sección «Prompt de ejecución
-A1 para uso posterior». Esta petición solo se activa con autorización expresa
-del autor para A1 y handoff L7 aceptado e identificado. Verifica ambos, el main
-publicado y la coherencia de este prompt con las fuentes actuales antes de editar.
+Esta petición solo se activa con L7 aceptado, LLM CODE-READINESS — AUTHOR
+APPROVED y autorización explícita de A1. Verifica esas decisiones, el main
+publicado y el alcance concreto antes de editar. Usa
+.github/prompts/action-execute-roadmap-phases.prompt.md.
 
-Lee AGENTS.md, .github/copilot-instructions.md, las guías operativa y de
-prompt files, .github/prompts/action-execute-roadmap-phases.prompt.md,
-.github/prompts/flow-datasets.prompt.md y .github/prompts/overlay-results.prompt.md.
-Contexto de solo lectura: doc/design/c3_p0_procedencia_resultados.md,
-doc/design/rdx3_traceable_scientific_source_context.md, las puertas L7 del roadmap
-LLM, su handoff aceptado, core/llm/{contracts,context,messages,generation_consent}.py,
-y los capturadores scientific_result_context.py y scientific_file_context.py
-de Workbench. Capas de modelos, ejecución, datasets y métricas de solo lectura.
+Lee AGENTS.md, las instrucciones y guías operativas,
+.github/prompts/flow-model-lti.prompt.md y
+.github/prompts/create-model-linear-spec.prompt.md. Contexto de solo lectura:
+handoff L7, UX3/C3, contratos y validadores declarativos, runners y métricas.
 
-Editables acotados: añadir un Markdown de autoría en core/llm/scientific_prompts/;
-core/llm/{prompt_manifest,generate_prompt_projection,prompts,assistance}.py;
-gui/pyxcybsim_workbench/services/llm_assist_service.py y
-gui/pyxcybsim_workbench/widgets/{llm_assist,assistant_prepared_context}.py;
-resources/help/assistant-workflows.md de Workbench; pruebas focales citadas abajo
-y esta hoja de ruta. Derivados prompt_projection.json y _prompt_projection_pin.py
-solo por generador. Usa la vía de package-data aceptada por L7. Si la revisión
-aceptada requiere otro conjunto editable, documenta y resuelve el cambio de
-alcance antes de tocarlo.
+Entrega en Workbench alta y modificación de una .modelspec LINEAR del usuario.
+Usa los contratos y puertas de A1, primero fake y luego la ruta oficial
+Codex/ChatGPT, solo con autorización de autenticación y envío de prueba.
+Congela la selección, muestra diff/validación, espera Apply y aplica en el host.
+Conserva los servicios de pregunta/revisión previos y la proyección instalada.
+No habilites shell, ejecución científica ni otro tipo de artefacto.
 
-Entrega una guía de interpretación concentración-tiempo para un perfil
-seleccionado en Monitor/Sources. Conserva la pregunta libre y el borrador.
-Selecciona la guía compatible y muéstrala con fuentes/omisiones en Context
-Preview; prueba coherencia con Exact Preview y Audit. Limita las afirmaciones a
-observaciones admitidas, unidades/condiciones disponibles y citas sustentadas.
-Mantén las incógnitas visibles. Permite sugerir métodos solo como texto, sin
-invocación, cálculo, ejecución, escritura, egress adicional, cambio numérico,
-dependencias nuevas ni ampliación de permisos. Mantén Python/IPython compatibles.
-
-Desde la raíz y con import-origin verificado, ejecuta:
-conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label a1_prompt_projection --hard-timeout 120 -- python -m core.llm.generate_prompt_projection --source-root . --check
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_prompts.py tests/test_llm_assistance.py tests/test_llm_ipython.py tests/gui/test_workbench_llm_prompt_assembly.py tests/gui/test_workbench_llm_context_preview.py tests/gui/test_workbench_llm_generation_consent.py tests/gui/test_workbench_scientific_results.py
+Confirma con el handoff L7 el conjunto editable de asistencia/adaptador, editor,
+árbol, UI, ayuda y pruebas, y cualquier delta opcional de distribución antes de
+tocarlo. Reusa el catálogo y la familia modelspec_linear. Verifica import-origin,
+añade las pruebas focales del delta a la validación y monitorea según la guía:
+conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --check
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_prompts.py tests/test_llm_workflows.py tests/test_model_spec_parser_linear.py tests/test_model_spec_validator_contract.py tests/gui/test_workbench_llm_context_preview.py tests/gui/test_workbench_llm_generation_consent.py
 git diff --check
 
-Aporta revisión científica y técnica independiente y el smoke GUI de A1 del
-roadmap (incluida pregunta libre, consentimiento/declinación, datos parciales,
-contenido hostil, ventanas estrechas, Light/Dark y dock/flotante). Repite el
-delta de recursos, ayuda y flujo fake de A1 en los artefactos D1/D2 mediante la
-ruta y comandos del handoff L7. Identifica artefactos, logs y evidencia por forma
-de producto. Si falta una puerta, informa el bloqueo y conserva el estado.
-Registra aquí el cierre y, si procede, el prompt listo de A2. Detente al final
-de A1 y espera confirmación del autor antes de otra fase o publicación.
+Califica el turno real, el aislamiento Windows, el smoke GUI y el delta
+D1/D2 con sus comandos, evidencias y revisión independiente. Registra el cierre
+y detente para aceptación y decisión sobre A2.
 ```

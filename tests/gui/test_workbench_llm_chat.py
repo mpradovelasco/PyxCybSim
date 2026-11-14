@@ -396,7 +396,8 @@ def test_transcript_scroll_anchor_and_paged_original(qt):  # noqa: F811
 
 
 @pytest.mark.parametrize(('notation', 'diagnostic'), [
-    (r'\notallowed{x}', 'math_unsupported_command'),
+    (r'\input{x}', 'math_unsupported_command'),
+    (r'\notallowed{x}', 'math_parse_failure'),
     (r'\frac{a}', 'math_parse_failure'),
     ('x' * 1900, 'math_resource_limit'),
 ])

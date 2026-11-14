@@ -67,6 +67,100 @@ function Invoke-Setup($File, $Log) {
     if (!$releaseProc.WaitForExit(300000)) { throw "Setup timed out: $File" }
     $global:LASTEXITCODE = $releaseProc.ExitCode
 }
+function Assert-ProductNativeWindow($InstallerPython, [scriptblock] $Launch) {
+    if (!('PyxL7.NativeWindow' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+namespace PyxL7 {
+    public static class NativeWindow {
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+        public static extern int GetClassName(IntPtr hwnd, StringBuilder name, int count);
+        [DllImport("user32.dll", EntryPoint="GetWindowLongW")] public static extern int GetWindowLong(IntPtr hwnd, int field);
+        [DllImport("user32.dll", SetLastError=true)]
+        public static extern bool PostMessage(IntPtr hwnd, uint message, UIntPtr w, IntPtr l);
+    }
+}
+'@
+    }
+    $previous = @(Get-Process python -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+    & $Launch
+    $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    do {
+        Start-Sleep -Milliseconds 500
+        $app = Get-Process python -ErrorAction SilentlyContinue | Where-Object {
+            $_.Id -notin $previous -and $_.Path -eq $InstallerPython -and
+            $_.MainWindowTitle -eq 'PyxCybSim Workbench' -and $_.MainWindowHandle -ne [IntPtr]::Zero -and
+            (([PyxL7.NativeWindow]::GetWindowLong($_.MainWindowHandle, -16) -band 0x00C40000) -eq 0x00C40000)
+        } | Select-Object -First 1
+    } while (!$app -and [DateTime]::UtcNow -lt $deadline)
+    if (!$app) { throw 'Launcher did not open the installed Workbench.' }
+    $handle = $app.MainWindowHandle
+    # Hold the process handle so an exited process still exposes its exit code.
+    $null = $app.Handle
+    Start-Sleep -Seconds 2
+    $app.Refresh()
+    if ($app.MainWindowHandle -ne $handle -or ![PyxL7.NativeWindow]::IsWindowVisible($handle)) {
+        throw 'Native Workbench main-window handle was unstable or hidden.'
+    }
+    $class = New-Object System.Text.StringBuilder 256
+    $null = [PyxL7.NativeWindow]::GetClassName($handle, $class, $class.Capacity)
+    if ($class.ToString() -notmatch '^Qt') { throw "Expected a Qt main window, found $class." }
+    $style = [PyxL7.NativeWindow]::GetWindowLong($handle, -16)
+    "NATIVE_TITLE=$($app.MainWindowTitle) HWND=$handle CLASS=$class STYLE=0x$($style.ToString('X8')) CWD=$releaseWork"
+    if (![PyxL7.NativeWindow]::PostMessage($handle, 0x10, [UIntPtr]::Zero, [IntPtr]::Zero)) {
+        throw "WM_CLOSE was refused. Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())."
+    }
+    if (!$app.WaitForExit(30000)) {
+        $app.Refresh()
+        "CLOSE_TIMEOUT_PID=$($app.Id) HWND=$($app.MainWindowHandle) MAIN_VISIBLE=$([PyxL7.NativeWindow]::IsWindowVisible($handle)) TITLE=$($app.MainWindowTitle)"
+        # This process was started by the isolated guest test. Retire only it
+        # so installer/uninstaller evidence remains independent of this gate.
+        Stop-Process -Id $app.Id -Force
+        $null = $app.WaitForExit(10000)
+        'CLEANUP=terminated only the disposable launcher process after failed normal close'
+        throw 'Workbench remained alive after WM_CLOSE.'
+    }
+    $global:LASTEXITCODE = $app.ExitCode
+    "NATIVE_EXIT=$LASTEXITCODE"
+}
+function Invoke-Uninstall($Install, $Log) {
+    $uninstaller = @(Get-ChildItem -LiteralPath $Install -Filter 'unins???.exe' -File)
+    if ($uninstaller.Count -ne 1) { throw 'Expected one Inno uninstaller in the guest install.' }
+    $process = Start-Process -FilePath $uninstaller[0].FullName -ArgumentList @(
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$Log`""
+    ) -WindowStyle Hidden -PassThru
+    if (!$process.WaitForExit(300000)) { throw 'Uninstall timed out.' }
+    if ($process.ExitCode -ne 0) { throw "Uninstall exited $($process.ExitCode)." }
+    $deadline = [DateTime]::UtcNow.AddSeconds(45)
+    while ((Test-Path -LiteralPath $uninstaller[0].FullName) -and [DateTime]::UtcNow -lt $deadline) {
+        Start-Sleep -Milliseconds 300
+    }
+    if (Test-Path -LiteralPath $uninstaller[0].FullName) { throw 'The uninstall executable was retained.' }
+    $global:LASTEXITCODE = 0
+}
+function Assert-MissingProjection($Label, $Root, $Interpreter, $Proof) {
+    $projection = Join-Path $Root 'app\core\llm\prompt_projection.json'
+    $backup = Join-Path $releaseWork "$Label-projection-original.json"
+    $before = (Get-FileHash -LiteralPath $projection).Hash
+    Move-Item -LiteralPath $projection -Destination $backup
+    try {
+        $report = "$Label-missing-prompt"
+        Invoke-GuestNative $Interpreter -I -B $Proof --report (Join-Path $releaseVerify "$report.json")
+        if ($LASTEXITCODE -eq 0 -or (Read-Receipt $report).error -notmatch 'prompt_resources_unavailable') {
+            throw 'Missing projection did not produce the expected safe diagnostic.'
+        }
+    } finally {
+        Move-Item -LiteralPath $backup -Destination $projection
+    }
+    if ((Get-FileHash -LiteralPath $projection).Hash -ne $before) {
+        throw 'Projection bytes were not restored.'
+    }
+    'Installed PromptCatalog rejected absent resource; the disposable file was restored.'
+    $global:LASTEXITCODE = 0
+}
 
 try {
     $releaseArgs = Get-Content -LiteralPath (Join-Path $releaseVerify 'inputs.json') -Raw | ConvertFrom-Json
@@ -152,6 +246,9 @@ try {
             throw 'Disposable D1 tree was not restored.'
         }
         'Installed PromptCatalog rejected changed bytes; the disposable file was restored.'
+    }
+    Invoke-GuestCheck 'd1-missing-prompt-rejected' {
+        Assert-MissingProjection 'd1' $releaseRoots[0].FullName $releasePortable $releaseProof
     }
 
     if (!$releaseArgs.fresh_install_only) {
@@ -241,51 +338,27 @@ try {
         }
     }
     if ($releaseCodes['d2-assistant'] -eq 0) { Invoke-ScaleChecks 'd2' $releaseInstalled $releaseProof }
+    Invoke-GuestCheck 'd2-missing-prompt-rejected' {
+        Assert-MissingProjection 'd2' $releaseInstall $releaseInstalled $releaseProof
+    }
 
     Invoke-GuestCheck 'start-menu-native-launch' {
-        $releasePrevious = @(Get-Process python -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-        Start-Process -FilePath $releaseShortcut
-        $releaseLaunchDeadline = [DateTime]::UtcNow.AddSeconds(40)
-        do {
-            Start-Sleep -Milliseconds 300
-            $releaseApp = Get-Process python -ErrorAction SilentlyContinue | Where-Object {
-                $_.Id -notin $releasePrevious -and $_.Path -eq $releaseInstalled -and $_.MainWindowTitle -match 'PyxCybSim Workbench'
-            } | Select-Object -First 1
-        } while (!$releaseApp -and [DateTime]::UtcNow -lt $releaseLaunchDeadline)
-        if (!$releaseApp) { throw 'Start Menu launch did not open the installed Workbench.' }
-        "NATIVE_TITLE=$($releaseApp.MainWindowTitle)"
-        if (!$releaseApp.CloseMainWindow() -or !$releaseApp.WaitForExit(15000)) {
-            throw 'Installed Workbench did not close cleanly.'
-        }
-        $global:LASTEXITCODE = $releaseApp.ExitCode
+        Assert-ProductNativeWindow $releaseInstalled { Start-Process -FilePath $releaseShortcut }
     }
     Invoke-GuestCheck 'alternate-cwd-native-launch' {
         $launcher = Join-Path $releaseInstall 'PyxCybSim-Workbench.cmd'
-        $releasePrevious = @(Get-Process python -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-        $process = Start-Process -FilePath $launcher -WorkingDirectory $releaseWork -WindowStyle Hidden -PassThru
-        $deadline = [DateTime]::UtcNow.AddSeconds(40)
-        do {
-            Start-Sleep -Milliseconds 300
-            $app = Get-Process python -ErrorAction SilentlyContinue | Where-Object {
-                $_.Id -notin $releasePrevious -and $_.Path -eq $releaseInstalled -and $_.MainWindowTitle -match 'PyxCybSim Workbench'
-            } | Select-Object -First 1
-        } while (!$app -and !$process.HasExited -and [DateTime]::UtcNow -lt $deadline)
-        if (!$app) { throw 'The alternate-CWD launcher did not open the installed Workbench.' }
-        "NATIVE_TITLE=$($app.MainWindowTitle) START_CWD=$releaseWork"
-        if (!$app.CloseMainWindow() -or !$app.WaitForExit(15000)) { throw 'Workbench did not close.' }
-        $global:LASTEXITCODE = $app.ExitCode
+        $alternate = Join-Path $releaseWork 'alternate-start'
+        New-Item -ItemType Directory -Path $alternate | Out-Null
+        "ALTERNATE_CWD=$alternate"
+        Assert-ProductNativeWindow $releaseInstalled {
+            Start-Process -FilePath $launcher -WorkingDirectory $alternate -WindowStyle Hidden
+        }
     }
     Invoke-GuestCheck 'd2-pre-uninstall' {
         Invoke-GuestNative $releasePortable -I -B $releaseInstallerChecks pre-uninstall --install-dir $releaseInstall --user-project $releaseProject
     }
     Invoke-GuestCheck 'd2-uninstall' {
-        $releaseUninstaller = @(Get-ChildItem -LiteralPath $releaseInstall -Filter 'unins???.exe' -File)
-        if ($releaseUninstaller.Count -ne 1) { throw 'Expected one Inno uninstaller in the guest install.' }
-        $releaseProc = Start-Process -FilePath $releaseUninstaller[0].FullName -ArgumentList @(
-            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
-        ) -WindowStyle Hidden -PassThru
-        if (!$releaseProc.WaitForExit(300000)) { throw 'Uninstall timed out.' }
-        $global:LASTEXITCODE = $releaseProc.ExitCode
+        Invoke-Uninstall $releaseInstall (Join-Path $releaseVerify 'd2-uninstall-inno.log')
     }
     Invoke-GuestCheck 'd2-post-uninstall' {
         Invoke-GuestNative $releasePortable -I -B $releaseInstallerChecks post-uninstall --install-dir $releaseInstall --user-project $releaseProject
@@ -311,13 +384,7 @@ try {
         Move-Item -LiteralPath (Join-Path $releaseWork 'synthetic-user-owned.txt') -Destination $releaseInstall
         Invoke-GuestCheck 'd2-uninstall-preserves-unknown-file' {
             $keep = (Get-FileHash -LiteralPath $releaseUnknown).Hash
-            $releaseUninstaller = @(Get-ChildItem -LiteralPath $releaseInstall -Filter 'unins???.exe' -File)
-            if ($releaseUninstaller.Count -ne 1) { throw 'Expected one Inno uninstaller.' }
-            $releaseProc = Start-Process -FilePath $releaseUninstaller[0].FullName -ArgumentList @(
-                '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
-            ) -WindowStyle Hidden -PassThru
-            if (!$releaseProc.WaitForExit(300000)) { throw 'Uninstall timed out.' }
-            if ($releaseProc.ExitCode -ne 0) { throw 'Uninstall failed.' }
+            Invoke-Uninstall $releaseInstall (Join-Path $releaseVerify 'd2-ownership-uninstall-inno.log')
             if ((Get-FileHash -LiteralPath $releaseUnknown).Hash -ne $keep) { throw 'Unknown file was altered.' }
             $remaining = @(Get-ChildItem -LiteralPath $releaseInstall -Recurse -Force -File)
             if ($remaining.Count -ne 1 -or $remaining[0].FullName -ne $releaseUnknown) {

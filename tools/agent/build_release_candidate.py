@@ -164,8 +164,21 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
     iscc = args.iscc.resolve()
     python = sys.executable
     check_build_environment(prefix)
-    compiler = candidate.step("inno_preflight", [iscc, "/?"], 60, required=False) if iscc.is_file() else None
-    candidate.receipt["compiler"] = {"path": str(iscc), "sha256": sha256(iscc)} if compiler == 0 else None
+    iss_snapshot = output / INSTALLER.name
+    iss_snapshot.write_bytes((ROOT / INSTALLER).read_bytes())
+    candidate.receipt["installer_source_sha256"] = sha256(iss_snapshot)
+    compiler = None
+    if iscc.is_file():
+        compiler = candidate.step("inno_preflight", [iscc, "/?"], 60, required=False)
+        preflight = ROOT / candidate.receipt["steps"][-1]["log"]
+        recognized = "Inno Setup 6 Command-Line Compiler" in preflight.read_text(encoding="utf-8")
+        candidate.receipt["steps"][-1]["status"] = (
+            "PASS (help banner)" if compiler in (0, 1) and recognized else "FAIL"
+        )
+        compiler = 0 if compiler in (0, 1) and recognized else 1
+    candidate.receipt["compiler"] = (
+        {"path": str(iscc), "sha256": sha256(iscc)} if compiler == 0 else None
+    )
     candidate.step("prompt_projection", [python, "tools/agent/manage_prompt_projection.py", "--check"], 180)
     builder = [
         python, "packaging/build_portable.py", "--out", build_tree, "--cache",
@@ -219,13 +232,14 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
 
     if compiler != 0:
         raise AgentToolError(f"Inno Setup 6 unavailable at {iscc}; D1 artifacts retained")
+    if source_identity() != candidate.receipt["source"]:
+        raise AgentToolError("Source changed before preparing the D2 installer")
     setup_name = candidate.name + "-installer-win64"
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     candidate.receipt["version"] = version
-    candidate.receipt["installer_source_sha256"] = sha256(ROOT / INSTALLER)
     candidate.step(
         "d2_compile", [iscc, "/Qp", f"/DPayloadDir={payload}", f"/DOutDir={output}",
-                       f"/DAppVersion={version}", f"/DOutputBase={setup_name}", ROOT / INSTALLER],
+                       f"/DAppVersion={version}", f"/DOutputBase={setup_name}", iss_snapshot],
         3600,
     )
     candidate.receipt["artifacts"]["D2"] = artifact(output / (setup_name + ".exe"))
@@ -235,7 +249,7 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
             "d2_upgrade_fixture",
             [iscc, "/Qp", f"/DPayloadDir={payload}", f"/DOutDir={output}",
              f"/DAppVersion={args.upgrade_fixture_version}", f"/DOutputBase={fixture}",
-             ROOT / INSTALLER],
+             iss_snapshot],
             3600,
         )
         candidate.receipt["artifacts"]["D2_UPGRADE_FIXTURE"] = artifact(output / (fixture + ".exe"))

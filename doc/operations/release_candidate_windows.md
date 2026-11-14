@@ -89,6 +89,11 @@ efectivamente observados.
    su estado tras la actualización y desinstalación. Comprueba la retirada
    de los archivos del producto y la persistencia del estado y de los datos de
    los proyectos. Comprueba la eliminación explícita por ámbito por separado.
+   El instalador admite actualización sobre una instalación registrada con
+   el mismo contrato de desinstalación y una lista de archivos compatible.
+   Si detecta un instalador antiguo o adiciones ajenas al nuevo payload,
+   detiene la actualización. Antes de ejecutar el desinstalador antiguo,
+   conserva cualquier adición que exista dentro de su directorio.
 4. Registra los casos GUI nativos con los temas Light/Dark, ventanas
    acopladas/flotantes y escalas de escritorio del criterio de aceptación.
    Navega a **Help → Workbench Help → Assistant → Usar el Assistant** en
@@ -107,6 +112,13 @@ cambiando la raíz portátil por la raíz instalada.
 ```powershell
 & "C:\l7-test\portable\python\python.exe" -I -B "C:\l7-test\tools\installed_llm_acceptance.py" --report "C:\l7-test\reports\d1-installed.json"
 ```
+
+Para automatizar el recorrido en Windows Sandbox sin red, construye con
+`--upgrade-fixture-version 1.1.99` y usa
+`packaging/windows_sandbox_acceptance.ps1` con los tres archivos y sus
+SHA-256 de `release-candidate.json`, y un directorio de informes nuevo.
+El fixture solo cambia la versión del instalador y permite probar una
+actualización compatible del mismo payload y la conservación del estado.
 
 Los comandos automatizados y la revisión interna preparan candidatos
 locales. La aprobación y publicación de binarios requieren una decisión

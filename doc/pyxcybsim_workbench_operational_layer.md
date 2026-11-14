@@ -394,15 +394,14 @@ Acceptance step 13 of `packaging/clean_host_acceptance.py` proves:
 | Install scope | **Per-user by default**, to `%LOCALAPPDATA%\Programs\PyxCybSim Workbench`; per-machine optional | Avoids requiring admin rights for the common case |
 | Payload | The D1 portable layout, unchanged | One artifact to build, test, and licence-clear |
 | Start Menu | Shortcut to the same `.cmd`/executable entry point | Same launch path as D1, so one code path is tested |
-| Upgrade | Install over the previous version; the install directory holds **no user state** | User state lives in the project's `.pyxcybsim/`, so upgrades cannot destroy it — this depends on the Phase 2 decision in §9 |
-| Uninstall | Removes the install directory only | **Never** touches user projects or any `.pyxcybsim/` directory |
+| Upgrade | Updates a registered compatible installation in place; the incoming D1 inventory constrains the files allowed in that tree | Setup checks the installer generation and refuses incompatible trees before writing. Project and user state live outside the installation |
+| Uninstall | Removes files owned by the installer and directories when empty | User-added files, user settings and external projects are preserved |
 | External toolchains | Installs **neither** OpenModelica **nor** R (D3) | Toolchains are excluded from every distributed artifact |
 | rpy2 | **Never auto-installed** (D4a) | It is GPL-2.0-or-later and not part of the shipped product |
 
-**Installer tooling — candidates, not selected** (licence cleared by Phase 3, O8 / U5): Inno
-Setup; NSIS; WiX Toolset; MSIX packaging. Phase 3 must establish, for each, whether it permits
-distributing the **resulting artifact** under the project's own terms — not merely whether the
-tool itself is open source.
+**Installer tooling.** Inno Setup 6 builds D2 from the verified D1 archive.
+For candidate preparation and clean-host acceptance see the
+[Windows release procedure](operations/release_candidate_windows.md).
 
 ### 8.4 Launcher convenience wrappers — **decision: not retained**
 

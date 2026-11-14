@@ -37,6 +37,9 @@
 #define AppPublisher "Manuel Prado-Velasco"
 #define AppURL "https://github.com/mpradovelasco/PyxCybSim"
 #define LauncherName "PyxCybSim-Workbench.cmd"
+#define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\{{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}_is1"
+#define SafetyName "PyxCybSimInstallerSafety"
+#define SafetyVersion "ownership-log-v1"
 
 [Setup]
 ; Stable identity. This GUID must never change: it is what lets a later
@@ -114,11 +117,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#LauncherName}"; WorkingDir:
 [Run]
 Filename: "{app}\{#LauncherName}"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
-[Code]
-const
-  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' +
-    '{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}_is1';
+[Registry]
+Root: HKA; Subkey: "{#UninstallKey}"; ValueType: string; ValueName: "{#SafetyName}"; ValueData: "{#SafetyVersion}"; Flags: uninsdeletevalue
 
+[Code]
 function IsUninstallerFile(const Name: String): Boolean;
 var
   I: Integer;
@@ -141,8 +143,10 @@ var
   Relative: String;
 begin
   Result := '';
-  if not FindFirst(AddBackslash(Root) + Prefix + '*', Entry) then
+  if not FindFirst(AddBackslash(Root) + Prefix + '*', Entry) then begin
+    Result := Prefix + ' (approval requires a readable directory)';
     Exit;
+  end;
   try
     repeat
       if (Entry.Name <> '.') and (Entry.Name <> '..') then begin
@@ -163,10 +167,10 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Root, Unexpected, RegisteredRoot: String;
+  Root, Unexpected, RegisteredRoot, SafetyVersion: String;
   Expected: TStringList;
   Entry: TFindRec;
-  Nonempty: Boolean;
+  Nonempty, Registered: Boolean;
 begin
   Result := '';
   Root := WizardDirValue;
@@ -179,6 +183,21 @@ begin
     finally
       FindClose(Entry);
     end;
+  end;
+  Registered := RegQueryStringValue(HKA, ExpandConstant('{#UninstallKey}'),
+                                     'Inno Setup: App Path', RegisteredRoot);
+  if Registered and
+     (not RegQueryStringValue(HKA, ExpandConstant('{#UninstallKey}'),
+                              '{#SafetyName}', SafetyVersion) or
+      (SafetyVersion <> '{#SafetyVersion}')) then begin
+    Result := 'A legacy installation is registered. Back up any additions in its ' +
+      'installation directory before using its uninstaller, then run Setup again.';
+    Exit;
+  end;
+  if Registered and (CompareText(RemoveBackslashUnlessRoot(Root),
+                                  RemoveBackslashUnlessRoot(RegisteredRoot)) <> 0) then begin
+    Result := 'Use the registered installation directory or uninstall the previous version first.';
+    Exit;
   end;
   if not DirExists(Root) then
     Exit;
@@ -196,9 +215,7 @@ begin
   end;
   if not Nonempty then
     Exit;
-  if not RegQueryStringValue(HKA, UninstallKey, 'Inno Setup: App Path', RegisteredRoot) or
-     (CompareText(RemoveBackslashUnlessRoot(Root),
-                  RemoveBackslashUnlessRoot(RegisteredRoot)) <> 0) then begin
+  if not Registered then begin
     Result := 'Choose an empty directory or the registered installation directory.';
     Exit;
   end;

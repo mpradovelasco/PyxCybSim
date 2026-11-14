@@ -65,11 +65,11 @@ def test_declares_no_environment_or_association_changes(iss: str) -> None:
     """D2 must not put the embedded Python on PATH or set any variable."""
     assert directive(iss, "ChangesEnvironment") == "no"
     assert directive(iss, "ChangesAssociations") == "no"
-    # No [Registry] section at all, so nothing can write to the Environment key.
-    # Matching the bare word "Environment" would be wrong: it appears inside the
-    # ChangesEnvironment directive that states the guarantee.
-    assert "[Registry]" not in iss, "D2 writes no registry entries of its own"
-    assert not re.search(r"Root:\s*HK", iss), "D2 writes no registry values"
+    registry = re.findall(r"^Root:\s*HK.*$", iss, re.MULTILINE)
+    assert registry == [
+        'Root: HKA; Subkey: "{#UninstallKey}"; ValueType: string; '
+        'ValueName: "{#SafetyName}"; ValueData: "{#SafetyVersion}"; Flags: uninsdeletevalue'
+    ]
     assert "Session Manager\\Environment" not in iss
 
 
@@ -131,3 +131,5 @@ def test_upgrade_uses_only_the_verified_incoming_path_inventory(iss: str) -> Non
     assert "function PrepareToInstall(" in iss
     assert "UnexpectedExistingFile(Root, '', Expected)" in iss
     assert "FILE_ATTRIBUTE_REPARSE_POINT" in iss
+    assert "A legacy installation is registered." in iss
+    assert "SafetyVersion <> '{#SafetyVersion}'" in iss

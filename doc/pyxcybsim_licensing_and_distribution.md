@@ -186,9 +186,17 @@ for packaging form, and the reason licensing had to precede packaging **[ENG]**:
 2. **No single-file fused binary.** If a freeze tool is used at all, `--onedir` semantics only.
 3. The artifact ships **`REPLACING-QT.md`**, documenting how a user substitutes their own Qt
    build — the practical discharge of the relinking obligation.
-4. The ~247 MB of Qt binaries (Essentials + Addons) is a **size budget Phase 4 must plan
-   for**, and a reason to check whether `PySide6-Essentials` alone suffices, which would both
-   shrink the artifact and narrow the obligation surface. Not decided here.
+4. The historical Phase 4 selection considered Essentials and Addons. L7 selects
+   the exact `PySide6-Essentials` and `shiboken6` 6.11.2 Windows wheels.
+   Their actual binary and notice hashes are in the candidate inventory.
+
+L7's exact inventory and corresponding-source obligations are separate gates.
+The upstream [Qt source archive](https://download.qt.io/archive/qt/6.11/6.11.2/single/)
+and [Qt for Python source tag](https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v6.11.2)
+are release inputs for the correspondence review. Upstream links alone do not
+establish the distributor's source offer or the binary-to-source correspondence.
+See [Qt's published LGPL obligations](https://www.qt.io/development/open-source-lgpl-obligations)
+and the [L7 Windows release procedure](operations/release_candidate_windows.md).
 
 ---
 

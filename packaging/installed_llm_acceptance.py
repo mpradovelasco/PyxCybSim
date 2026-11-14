@@ -257,6 +257,7 @@ def monitor_fixture(window, project: Path):
 def check_help_ui(window, qt):
     from PySide6.QtCore import Qt, QTimer
     from PySide6.QtGui import QAction
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QDialog, QTextBrowser, QTreeWidget, QTreeWidgetItemIterator
 
     receipt = {}
@@ -275,6 +276,10 @@ def check_help_ui(window, qt):
                     receipt["topic"] = dialog.property("help_current_topic")
                     receipt["body_chars"] = len(body.toPlainText())
                     receipt["ipython_example"] = "%pyxllm preview" in body.toPlainText()
+                    body.setFocus()
+                    qt.processEvents()
+                    QTest.keyClick(body, Qt.Key.Key_PageDown)
+                    receipt["keyboard_scroll"] = body.verticalScrollBar().value() > 0
                     break
                 iterator += 1
         finally:
@@ -286,6 +291,7 @@ def check_help_ui(window, qt):
     window.findChild(QAction, "action_help_contents").trigger()
     qt.processEvents()
     assert receipt.get("topic") == "assistant-installed" and receipt.get("ipython_example")
+    assert receipt.get("keyboard_scroll")
     return receipt
 
 
@@ -314,9 +320,22 @@ def check_workbench(qt, window, project: Path, calls, entered, release) -> dict:
         assert window.property("workbench_theme_name") == theme.lower()
         dock.setFloating(theme == "Dark")
         assert dock.isFloating() == (theme == "Dark")
-        dock.resize(480, 710)
+        if dock.isFloating():
+            dock.resize(380, 560)
+        else:
+            window.resize(1160, 740)
+            window.resizeDocks([dock], [380], Qt.Orientation.Horizontal)
         qt.processEvents()
-        sizes[theme] = [dock.width(), dock.height()]
+        narrow = [dock.width(), dock.height()]
+        if dock.isFloating():
+            dock.resize(570, 720)
+        else:
+            window.resize(1500, 820)
+            window.resizeDocks([dock], [570], Qt.Orientation.Horizontal)
+        qt.processEvents()
+        restored = [dock.width(), dock.height()]
+        assert restored[0] >= narrow[0] and ui.isVisible()
+        sizes[theme] = dict(narrow=narrow, restored=restored)
 
     result_name = monitor_fixture(window, project)
     idle(qt, ui)
@@ -401,11 +420,16 @@ def check_math() -> dict:
 
 def guard_operations(event, args, attempted: list[str]):
     if event == "subprocess.Popen":
+        from subprocess import list2cmdline
+
         executable, argv, _cwd, _env = args
-        if (Path(executable).resolve() == Path(sys.executable).resolve()
-                and isinstance(argv, (list, tuple))
-                and list(argv[1:]) == ["-I", "-B", "-m",
-                    "gui.pyxcybsim_workbench.widgets.assistant_rendering", "--math-child"]):
+        command = [sys.executable, "-I", "-B", "-m",
+                   "gui.pyxcybsim_workbench.widgets.assistant_rendering", "--math-child"]
+        # CPython on Windows emits a command-line string and may supply None
+        # as the executable when CreateProcess will resolve its first argument.
+        executable_matches = executable is None or Path(executable).resolve() == Path(sys.executable).resolve()
+        if executable_matches and (argv == list2cmdline(command)
+                                   or (isinstance(argv, (list, tuple)) and list(argv) == command)):
             return
     elif event not in {"socket.connect", "socket.getaddrinfo", "socket.sendto", "os.system", "os.startfile"}:
         return

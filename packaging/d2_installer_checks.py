@@ -25,7 +25,6 @@ import argparse
 import json
 import os
 import shutil
-import sys
 import traceback
 import winreg
 from pathlib import Path
@@ -103,9 +102,8 @@ def env_has_product_traces() -> list[str]:
                     i += 1
                     text = str(value)
                     low = text.lower()
-                    if "pyxcybsim" in low:
-                        traces.append(f"{scope}\\{subkey}\\{name} = {text}")
-                    elif name.upper() in {"PYTHONHOME", "PYTHONPATH", "CONDA_PREFIX"} and text:
+                    external = name.upper() in {"PYTHONHOME", "PYTHONPATH", "CONDA_PREFIX"} and text
+                    if "pyxcybsim" in low or external:
                         traces.append(f"{scope}\\{subkey}\\{name} = {text}")
         except OSError:
             continue

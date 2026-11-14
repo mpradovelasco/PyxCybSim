@@ -162,7 +162,7 @@ def short_compiler_input(candidate: Candidate, payload: Path):
     """Inno 6 needs a short input path when compressing deep payload members."""
     import ctypes
 
-    windows = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    windows = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"))
     subst = windows / "System32" / "subst.exe"
     occupied = ctypes.windll.kernel32.GetLogicalDrives()
     if not occupied:
@@ -173,14 +173,21 @@ def short_compiler_input(candidate: Candidate, payload: Path):
     )
     if drive is None:
         raise AgentToolError("Inno Setup needs one free temporary drive letter")
-    candidate.step("inno_short_input", [subst, drive, payload], 30)
+    alias = Path(drive + "\\")
+    marker = "D2-PAYLOAD-PATHS.txt"
+    mapped = False
     try:
-        alias = Path(drive + "\\")
-        if not os.path.samefile(alias / "D2-PAYLOAD-PATHS.txt", payload / "D2-PAYLOAD-PATHS.txt"):
+        candidate.step("inno_short_input", [subst, drive, payload], 30)
+        mapped = os.path.samefile(alias / marker, payload / marker)
+        if not mapped:
             raise AgentToolError("The short input path does not resolve to the verified D1 payload")
         yield alias
     finally:
-        candidate.step("inno_release_short_input", [subst, drive, "/D"], 30)
+        # The assignment may have succeeded before saving its command receipt.
+        if not mapped and (alias / marker).is_file():
+            mapped = os.path.samefile(alias / marker, payload / marker)
+        if mapped:
+            candidate.step("inno_release_short_input", [subst, drive, "/D"], 30)
 
 
 def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:

@@ -63,25 +63,23 @@ wheel for PyFMI, so conda-forge is the only source of a working Windows/3.12 bin
 itself is **not** part of the artifact and is **not** required to run it: the packages'
 contents are extracted into the portable layout, and no `conda.exe`, `condabin`, activation
 script or environment metadata is shipped. Exact package, build, channel URL and SHA-256 for
-every vendored component are recorded in the artifact's `VENDOR-PROVENANCE.json`.
+every vendored component are recorded in the artifact's `BUILD-PROVENANCE.json`.
 
 ### Assimulo — LGPL-3.0-only
 
-Assimulo is PyFMI's ODE/DAE solver layer and is shipped with it, as **Assimulo 3.8.0** from
+Assimulo is PyFMI's ODE/DAE solver layer and is shipped with it, as **Assimulo 3.6.0** from
 conda-forge. It is subject to the same discrete, identifiable and replaceable handling as
 PyFMI and Qt.
 
 Copyright © the Assimulo contributors.
 
-### SUNDIALS, FMI Library and the retained SuiteSparse components
+### SUNDIALS and FMI Library
 
-PyFMI's native closure carries **SUNDIALS 7.8.0** and **FMI Library 3.0.4**, both
-BSD-3-Clause, together with SuiteSparse components under **LGPL-2.1-or-later**
-(`libbtf`, `libklu`, `libcxsparse`, `libldl`) and **LGPL-2.0-or-later** (`libspex`), plus
-**MPFR** (LGPL-3.0-only) and **GMP** (offered as GPL-2.0-or-later *or* LGPL-3.0-or-later —
-**PyxCybSim elects LGPL-3.0-or-later**). The GCC runtime libraries are GPL-3.0-only **WITH
-GCC-exception-3.1**, whose exception permits their use here. All of these ship as separate,
-replaceable dynamic libraries.
+The L7 native closure carries **SUNDIALS 7.1.1** and **FMI Library 3.0.4**, both
+BSD-3-Clause. The exact Conda build metadata, notices and DLL hashes are recorded
+in `BUILD-PROVENANCE.json`. This closure uses the Microsoft UCRT and Visual C++
+runtime. Consult the bundled license texts for their terms. These libraries remain
+discrete in the distribution.
 
 **Strictly GPL components are excluded from the artifact.** The SuiteSparse libraries
 `libumfpack`, `libspqr`, `librbio` (GPL-2.0-or-later), `libparu` (GPL-3.0-or-later) and
@@ -125,8 +123,8 @@ See [Replacing the Qt libraries](REPLACING-QT.md) for replacement details.
 
 ### OMPython
 
-OMPython is offered under the recipient's choice of **BSD New (BSD-3-Clause)**, GPL v3, or the
-OSMC Public License (OSMC-PL) 1.2. **PyxCybSim elects BSD-3-Clause.**
+OMPython 4.1.0 is offered under the recipient's choice of **BSD New (BSD-3-Clause)**,
+AGPL v3, or the OSMC Public License (OSMC-PL) 1.8. **PyxCybSim elects BSD-3-Clause.**
 
 Copyright © 1998-present, Open Source Modelica Consortium (OSMC), c/o Linköpings universitet,
 Department of Computer and Information Science, SE-58183 Linköping, Sweden.

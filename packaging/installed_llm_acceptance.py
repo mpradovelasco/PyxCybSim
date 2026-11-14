@@ -54,10 +54,10 @@ def assert_origin(root: Path, name: str) -> str:
 
 
 def check_resources(root: Path) -> dict:
+    from core.llm._prompt_projection_pin import SHA256
     from core.llm.contracts import Intent
     from core.llm.prompt_manifest import FAMILIES, SOURCE_REVISION, VERSION
     from core.llm.prompts import PromptCatalog, text_hash
-    from core.llm._prompt_projection_pin import SHA256
     from gui.pyxcybsim_workbench.services.workbench_info_service import build_help_document
 
     assert not (root / "app" / ".github").exists()
@@ -235,9 +235,16 @@ def monitor_fixture(window, project: Path):
     from pandas import DataFrame
     from PySide6.QtWidgets import QPushButton
 
-    from gui.pyxcybsim_workbench.services.result_artifact_service import summarize_experiment_run_result
-    from gui.pyxcybsim_workbench.viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
-    from gui.pyxcybsim_workbench.widgets.monitor_workspace import populate_monitor_with_execution_result
+    from gui.pyxcybsim_workbench.services.result_artifact_service import (
+        summarize_experiment_run_result,
+    )
+    from gui.pyxcybsim_workbench.viewmodels.execution import (
+        ExperimentExecutionResult,
+        ExperimentExecutionStatus,
+    )
+    from gui.pyxcybsim_workbench.widgets.monitor_workspace import (
+        populate_monitor_with_execution_result,
+    )
 
     name = "fixture_metric_" + "long_result_name_" * 6
     artifact = SimpleNamespace(data=DataFrame({"time": [0, 1], "value": [1.0, 2.0]}), metadata={})
@@ -295,7 +302,7 @@ def check_help_ui(window, qt):
     return receipt
 
 
-def check_workbench(qt, window, project: Path, calls, entered, release) -> dict:
+def check_workbench(qt, window, project: Path, calls, entered, release, *, screenshots=None) -> dict:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction
     from PySide6.QtTest import QTest
@@ -336,6 +343,9 @@ def check_workbench(qt, window, project: Path, calls, entered, release) -> dict:
         restored = [dock.width(), dock.height()]
         assert restored[0] >= narrow[0] and ui.isVisible()
         sizes[theme] = dict(narrow=narrow, restored=restored)
+        if screenshots is not None:
+            target = screenshots / f"assistant-{theme.lower()}.png"
+            assert dock.grab().save(str(target)), f"Could not save {target.name}"
 
     result_name = monitor_fixture(window, project)
     idle(qt, ui)
@@ -418,18 +428,39 @@ def check_math() -> dict:
     return dict(offline=True, dpi=[96, 120], fallback=True, pre_cancel_and_expired_deadline=True)
 
 
+def check_pdf(fixture: Path) -> dict:
+    from pypdf import PdfReader
+
+    from core.llm.research_pdf import extract_pdf
+    from gui.pyxcybsim_workbench.widgets.assistant_pdf_render import render_pdf_page
+
+    body = fixture.read_bytes()
+    sections, omissions = extract_pdf(body, excerpt_limit=1200, cancelled=lambda: False,
+                                      deadline=time.monotonic() + 12)
+    assert sections and "getVersion" in " ".join(section.text for section in sections)
+    page_count = len(PdfReader(fixture).pages)
+    width, height, rgb = render_pdf_page(body, 1, page_count)
+    assert len(rgb) == width * height * 3
+    return dict(sha256=sha256(body), pages=page_count, sections=len(sections), omissions=omissions,
+                raster=[width, height])
+
+
 def guard_operations(event, args, attempted: list[str]):
     if event == "subprocess.Popen":
         from subprocess import list2cmdline
 
         executable, argv, _cwd, _env = args
-        command = [sys.executable, "-I", "-B", "-m",
-                   "gui.pyxcybsim_workbench.widgets.assistant_rendering", "--math-child"]
+        prefix = [sys.executable, "-I", "-B", "-m"]
+        commands = (
+            [*prefix, "gui.pyxcybsim_workbench.widgets.assistant_rendering", "--math-child"],
+            [*prefix, "core.llm.research_pdf_worker"],
+            [*prefix, "gui.pyxcybsim_workbench.widgets.assistant_pdf_render", "1", "2"],
+        )
         # CPython on Windows emits a command-line string and may supply None
         # as the executable when CreateProcess will resolve its first argument.
         executable_matches = executable is None or Path(executable).resolve() == Path(sys.executable).resolve()
-        if executable_matches and (argv == list2cmdline(command)
-                                   or (isinstance(argv, (list, tuple)) and list(argv) == command)):
+        if executable_matches and any(argv == list2cmdline(command)
+                or (isinstance(argv, (list, tuple)) and list(argv) == command) for command in commands):
             return
     elif event not in {"socket.connect", "socket.getaddrinfo", "socket.sendto", "os.system", "os.startfile"}:
         return
@@ -437,9 +468,10 @@ def guard_operations(event, args, attempted: list[str]):
     raise RuntimeError(f"Unexpected transport or process: {event}")
 
 
-def run(root: Path, report: dict, scratch: Path, *, offscreen: bool) -> None:
-    import core
+def run(root: Path, report: dict, scratch: Path, *, offscreen: bool, screenshots=None) -> None:
     from PySide6.QtCore import QSettings
+
+    import core
     from gui.pyxcybsim_workbench import main_window
     from gui.pyxcybsim_workbench.app import create_application, create_workbench_window
 
@@ -465,7 +497,8 @@ def run(root: Path, report: dict, scratch: Path, *, offscreen: bool) -> None:
             str(scratch / "layout.ini"), QSettings.Format.IniFormat)))
         window = create_workbench_window(project_root=project, explicit_project_root=True)
         stack.callback(window.close)
-        report["workbench"] = check_workbench(qt, window, project, calls, entered, release)
+        report["workbench"] = check_workbench(qt, window, project, calls, entered, release,
+                                              screenshots=screenshots)
     report["interfaces"] = check_native_interfaces(service, calls, scratch)
     report["rag"] = check_rag(service, calls, project)
     report["math"] = check_math()
@@ -559,11 +592,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--offscreen", action="store_true", help="limited build-stage evidence")
+    parser.add_argument("--screenshots", action="store_true", help="capture native dock evidence")
+    parser.add_argument("--pdf-fixture", type=Path, help="local repository-owned synthetic two-page PDF")
     parser.add_argument("--lifecycle", choices=("seed", "verify", "delete"))
     parser.add_argument("--project", type=Path, help="disposable guest project selected for --lifecycle")
     args = parser.parse_args()
     if bool(args.lifecycle) != bool(args.project) or (args.lifecycle and args.offscreen):
         parser.error("--lifecycle and --project require one another and exclude --offscreen")
+    if args.screenshots and (args.offscreen or args.lifecycle):
+        parser.error("--screenshots requires a native Assistant check")
     root = product_root()
     report_path = args.report.resolve()
     assert not report_path.is_relative_to(root), "Write evidence outside the product"
@@ -579,7 +616,13 @@ def main() -> int:
                 report["lifecycle"] = lifecycle_state(args.project, args.lifecycle)
             else:
                 with tempfile.TemporaryDirectory(prefix="pyxcybsim-l7-") as folder:
-                    run(root, report, Path(folder), offscreen=args.offscreen)
+                    screenshots = None
+                    if args.screenshots:
+                        screenshots = report_path.with_suffix(".screenshots")
+                        screenshots.mkdir()
+                    run(root, report, Path(folder), offscreen=args.offscreen, screenshots=screenshots)
+                    if args.pdf_fixture:
+                        report["pdf"] = check_pdf(args.pdf_fixture)
             assert not report["unexpected_operations"], report["unexpected_operations"]
             report["status"] = "PASS"
         except Exception:

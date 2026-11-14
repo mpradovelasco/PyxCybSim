@@ -38,6 +38,7 @@
 #define AppURL "https://github.com/mpradovelasco/PyxCybSim"
 #define LauncherName "PyxCybSim-Workbench.cmd"
 #define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\{{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}_is1"
+#define SafetyKey "Software\PyxCybSim\Installer"
 #define SafetyName "PyxCybSimInstallerSafety"
 #define SafetyVersion "ownership-log-v1"
 
@@ -118,7 +119,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#LauncherName}"; WorkingDir:
 Filename: "{app}\{#LauncherName}"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [Registry]
-Root: HKA; Subkey: "{#UninstallKey}"; ValueType: string; ValueName: "{#SafetyName}"; ValueData: "{#SafetyVersion}"; Flags: uninsdeletevalue
+; Inno recreates its own uninstall key during install. Keep this record in a
+; product-owned sibling key and bind it to the actual installation directory.
+Root: HKA; Subkey: "{#SafetyKey}"; ValueType: string; ValueName: "{#SafetyName}"; ValueData: "{#SafetyVersion}|{app}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 [Code]
 function IsUninstallerFile(const Name: String): Boolean;
@@ -187,9 +190,10 @@ begin
   Registered := RegQueryStringValue(HKA, ExpandConstant('{#UninstallKey}'),
                                      'Inno Setup: App Path', RegisteredRoot);
   if Registered and
-     (not RegQueryStringValue(HKA, ExpandConstant('{#UninstallKey}'),
+     (not RegQueryStringValue(HKA, '{#SafetyKey}',
                               '{#SafetyName}', SafetyVersion) or
-      (SafetyVersion <> '{#SafetyVersion}')) then begin
+      (CompareText('{#SafetyVersion}|' + RemoveBackslashUnlessRoot(RegisteredRoot),
+                   RemoveBackslashUnlessRoot(SafetyVersion)) <> 0)) then begin
     Result := 'A legacy installation is registered. Back up any additions in its ' +
       'installation directory before using its uninstaller, then run Setup again.';
     Exit;

@@ -52,6 +52,9 @@ inventario y lo verifica. Extrae el archivo congelado a un árbol nuevo y
 usa ese árbol para compilar D2 con Inno Setup. El instalador copia el
 payload local. La instalación prescinde de Conda, de la descarga de
 modelos y de la resolución de dependencias.
+Durante la compilación, el orquestador asigna una letra libre a la
+entrada para evitar límites de rutas de Inno. Retira la asignación al
+terminar y escribe la salida con su ruta real.
 
 La primera construcción puede necesitar acceso a los repositorios de
 descarga de insumos. Para repetir la selección de ruedas de un candidato,

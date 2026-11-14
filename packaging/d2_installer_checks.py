@@ -449,7 +449,7 @@ def pre_generation_into_user_project(
         raise AssertionError(f"{project} already has content; refusing to overwrite it")
     before = _install_files(install_dir)
     try:
-        proc = subprocess.run([str(exe), "-c", _GENERATION_PROBE, str(project), _GENERATION_SPEC],
+        proc = subprocess.run([str(exe), "-I", "-B", "-c", _GENERATION_PROBE, str(project), _GENERATION_SPEC],
                               capture_output=True, text=True, cwd=str(user_project),
                               timeout=GENERATION_PROBE_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as exc:
@@ -597,7 +597,7 @@ def state_product_runs(install_dir: Path) -> str:
     import subprocess
     exe = install_dir / "python" / "python.exe"
     proc = subprocess.run(
-        [str(exe), "-c",
+        [str(exe), "-I", "-B", "-c",
          "from gui.pyxcybsim_workbench.app import main; raise SystemExit(main())", "--version"],
         capture_output=True, text=True, cwd=str(install_dir.parent))
     if proc.returncode != 0:

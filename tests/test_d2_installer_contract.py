@@ -67,8 +67,8 @@ def test_declares_no_environment_or_association_changes(iss: str) -> None:
     assert directive(iss, "ChangesAssociations") == "no"
     registry = re.findall(r"^Root:\s*HK.*$", iss, re.MULTILINE)
     assert registry == [
-        'Root: HKA; Subkey: "{#UninstallKey}"; ValueType: string; '
-        'ValueName: "{#SafetyName}"; ValueData: "{#SafetyVersion}"; Flags: uninsdeletevalue'
+        'Root: HKA; Subkey: "{#SafetyKey}"; ValueType: string; ValueName: "{#SafetyName}"; '
+        'ValueData: "{#SafetyVersion}|{app}"; Flags: uninsdeletevalue uninsdeletekeyifempty'
     ]
     assert "Session Manager\\Environment" not in iss
 
@@ -132,4 +132,4 @@ def test_upgrade_uses_only_the_verified_incoming_path_inventory(iss: str) -> Non
     assert "UnexpectedExistingFile(Root, '', Expected)" in iss
     assert "FILE_ATTRIBUTE_REPARSE_POINT" in iss
     assert "A legacy installation is registered." in iss
-    assert "SafetyVersion <> '{#SafetyVersion}'" in iss
+    assert "CompareText('{#SafetyVersion}|' + RemoveBackslashUnlessRoot(RegisteredRoot)," in iss

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
@@ -156,6 +157,32 @@ def check_build_environment(prefix: Path) -> None:
             raise AgentToolError(f"Missing {name} build metadata in {metadata}")
 
 
+@contextmanager
+def short_compiler_input(candidate: Candidate, payload: Path):
+    """Inno 6 needs a short input path when compressing deep payload members."""
+    import ctypes
+
+    windows = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    subst = windows / "System32" / "subst.exe"
+    occupied = ctypes.windll.kernel32.GetLogicalDrives()
+    if not occupied:
+        raise AgentToolError("Could not inspect Windows drive assignments")
+    drive = next(
+        (f"{chr(65 + index)}:" for index in range(25, 3, -1) if not occupied & (1 << index)),
+        None,
+    )
+    if drive is None:
+        raise AgentToolError("Inno Setup needs one free temporary drive letter")
+    candidate.step("inno_short_input", [subst, drive, payload], 30)
+    try:
+        alias = Path(drive + "\\")
+        if not os.path.samefile(alias / "D2-PAYLOAD-PATHS.txt", payload / "D2-PAYLOAD-PATHS.txt"):
+            raise AgentToolError("The short input path does not resolve to the verified D1 payload")
+        yield alias
+    finally:
+        candidate.step("inno_release_short_input", [subst, drive, "/D"], 30)
+
+
 def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
     output = candidate.output
     build_tree = output / "portable-build"
@@ -237,22 +264,23 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
     setup_name = candidate.name + "-installer-win64"
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     candidate.receipt["version"] = version
-    candidate.step(
-        "d2_compile", [iscc, "/Qp", f"/DPayloadDir={payload}", f"/DOutDir={output}",
-                       f"/DAppVersion={version}", f"/DOutputBase={setup_name}", iss_snapshot],
-        3600,
-    )
-    candidate.receipt["artifacts"]["D2"] = artifact(output / (setup_name + ".exe"))
-    if args.upgrade_fixture_version:
-        fixture = candidate.name + "-upgrade-fixture-win64"
+    with short_compiler_input(candidate, payload) as alias:
         candidate.step(
-            "d2_upgrade_fixture",
-            [iscc, "/Qp", f"/DPayloadDir={payload}", f"/DOutDir={output}",
-             f"/DAppVersion={args.upgrade_fixture_version}", f"/DOutputBase={fixture}",
-             iss_snapshot],
+            "d2_compile", [iscc, f"/DPayloadDir={alias}", f"/DOutDir={output}",
+                           f"/DAppVersion={version}", f"/DOutputBase={setup_name}", iss_snapshot],
             3600,
         )
-        candidate.receipt["artifacts"]["D2_UPGRADE_FIXTURE"] = artifact(output / (fixture + ".exe"))
+        candidate.receipt["artifacts"]["D2"] = artifact(output / (setup_name + ".exe"))
+        if args.upgrade_fixture_version:
+            fixture = candidate.name + "-upgrade-fixture-win64"
+            candidate.step(
+                "d2_upgrade_fixture",
+                [iscc, f"/DPayloadDir={alias}", f"/DOutDir={output}",
+                 f"/DAppVersion={args.upgrade_fixture_version}", f"/DOutputBase={fixture}",
+                 iss_snapshot],
+                3600,
+            )
+            candidate.receipt["artifacts"]["D2_UPGRADE_FIXTURE"] = artifact(output / (fixture + ".exe"))
     candidate.step("d2_input_equivalence", verify, 1800)
     if source_identity() != candidate.receipt["source"]:
         raise AgentToolError("Source changed while preparing the release candidate")

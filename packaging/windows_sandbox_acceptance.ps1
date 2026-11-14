@@ -11,6 +11,7 @@ param(
     [Parameter(Mandatory)] [string] $UpgradeFixtureVersion,
     [Parameter(Mandatory)] [string] $AppVersion,
     [Parameter(Mandatory)] [string] $Output,
+    [switch] $FreshInstallOnly,
     [ValidateRange(120, 5400)] [int] $TimeoutSeconds = 1800
 )
 $ErrorActionPreference = 'Stop'
@@ -48,6 +49,12 @@ $releaseHarnesses = @(
 foreach ($releaseHarness in $releaseHarnesses) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $releaseHarness) -Destination $releaseEvidence
 }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../tests/fixtures/research_manual.pdf') -Destination $releaseEvidence
+$releaseHarnesses += 'research_manual.pdf'
+$releaseHarnesses | ForEach-Object {
+    $releaseSupport = Join-Path $releaseEvidence $_
+    "$((Get-FileHash -LiteralPath $releaseSupport).Hash.ToLowerInvariant())  $_"
+} | Set-Content -LiteralPath (Join-Path $releaseEvidence 'qualification-tool-hashes.txt') -Encoding ascii
 @{
     archive = $releaseArchive.Name
     archive_sha256 = $PortableSha256
@@ -57,6 +64,7 @@ foreach ($releaseHarness in $releaseHarnesses) {
     fixture_sha256 = $UpgradeFixtureSha256
     fixture_version = $UpgradeFixtureVersion
     version = $AppVersion
+    fresh_install_only = $FreshInstallOnly.IsPresent
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $releaseEvidence 'inputs.json') -Encoding UTF8
 $releaseInputsXml = [Security.SecurityElement]::Escape($releaseInputs)
 $releaseEvidenceXml = [Security.SecurityElement]::Escape($releaseEvidence)

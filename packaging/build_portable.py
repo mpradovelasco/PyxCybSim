@@ -23,11 +23,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.metadata
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
+import tempfile
+import tomllib
+import urllib.parse
 import urllib.request
 import zipfile
 from collections.abc import Sequence
@@ -58,7 +63,17 @@ SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "R
 # the user may invoke; it is emphatically not a route by which the product
 # ships rpy2, which remains absent and GPL-2.0-or-later.
 PIP_VERSION = "26.2.1"
-QT_REQUIREMENT = "PySide6>=6.7"
+# The Workbench uses Core, Gui, Widgets and Svg from the reviewed Essentials
+# wheel. Keep Addons (including QtWebEngine) outside this product closure.
+QT_REQUIREMENT = "PySide6-Essentials==6.11.2"
+# Shared message transport qualification checks this exact HTTPX serializer.
+HTTPX_REQUIREMENT = "httpx==0.28.1"
+PRODUCT_EXTRAS = ("llm-native", "pdf-viewer")
+REVIEWED_WHEEL_SHA256 = {
+    "pyside6-essentials": "c8a29def77032773a30879f7f24415b5395ad08592d147c170824ef4c735dfc1",
+    "shiboken6": "6ab0eba1c904455df621f9a6df3ca2bb896bab8670572d2bc4e37804ae91f19a",
+    "pypdfium2": "74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd",
+}
 MINI_RACER_VERSION = "0.14.1"
 MINI_RACER_WHEEL = f"mini_racer-{MINI_RACER_VERSION}-py3-none-win_amd64.whl"
 MINI_RACER_URL = (
@@ -68,6 +83,13 @@ MINI_RACER_URL = (
 )
 MINI_RACER_SHA256 = "4abd58c62c9955988dbc0cbf5a798914334fe570d2b192f8890bec20135ab6d1"
 MATH_RESOURCES = Path("gui/pyxcybsim_workbench/resources/mathjax")
+HELP_RESOURCES = Path("gui/pyxcybsim_workbench/resources/help")
+PROMPT_RESOURCES = (
+    Path("core/llm/prompt_projection.json"),
+    Path("core/llm/_prompt_projection_pin.py"),
+    Path("core/llm/prompt_manifest.py"),
+    Path("core/llm/prompts.py"),
+)
 PIP_WHEEL = f"pip-{PIP_VERSION}-py3-none-any.whl"
 PIP_WHEEL_URL = (
     "https://files.pythonhosted.org/packages/f3/6e/"
@@ -130,6 +152,141 @@ def sha256(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def git_output(repo_root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo_root), *args], check=True, capture_output=True,
+        encoding="utf-8",
+    ).stdout
+
+
+def pip_command(*args: str) -> None:
+    env = {name: value for name, value in os.environ.items() if not name.startswith("PIP_")}
+    env["PIP_CONFIG_FILE"] = os.devnull
+    subprocess.run(
+        [sys.executable, "-I", "-m", "pip", "--isolated", "--disable-pip-version-check", *args],
+        env=env, check=True, timeout=1200,
+    )
+
+
+def build_project_wheel(repo_root: Path, wheel_dir: Path, cache: Path) -> Path:
+    """Build from saved tracked sources in a clean setuptools staging area."""
+    source_paths = ("pyproject.toml", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md",
+                    "core/", "gui/", "models/")
+    tracked = git_output(repo_root, "ls-files", "-z", "--", *source_paths)
+    with tempfile.TemporaryDirectory(prefix="wheel-source-", dir=cache) as directory:
+        source = Path(directory)
+        for relative in filter(None, tracked.split("\0")):
+            path = repo_root / relative
+            if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(repo_root):
+                raise ValueError(f"Missing or linked wheel source: {relative}")
+            target = source / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+        pip_command("wheel", "--no-deps", "--no-build-isolation", "--no-index",
+                    "--wheel-dir", str(wheel_dir), str(source))
+    (wheel,) = wheel_dir.glob("*.whl")
+    return wheel
+
+
+def source_package_resources(repo_root: Path) -> list[Path]:
+    help_root = repo_root / HELP_RESOURCES
+    index = json.loads((help_root / "index.json").read_text(encoding="utf-8"))
+    files = {HELP_RESOURCES / "index.json"}
+    for group in index["groups"]:
+        for topic in group["topics"]:
+            relative = Path(topic["file"])
+            if relative.name != topic["file"]:
+                raise ValueError(f"Invalid Help resource path: {relative}")
+            files.add(HELP_RESOURCES / relative)
+    files.update(PROMPT_RESOURCES)
+    manifest = MATH_RESOURCES / "manifest.json"
+    files.add(manifest)
+    for path in (repo_root / MATH_RESOURCES).iterdir():
+        if path.suffix in {".txt", ".gz"}:
+            files.add(path.relative_to(repo_root))
+    return sorted(files)
+
+
+def verify_package_resources(repo_root: Path, wheel_path: Path, app_dir: Path | None = None) -> dict:
+    """Compare each expected installed resource against its wheel and saved source."""
+    result = {}
+    with zipfile.ZipFile(wheel_path) as wheel:
+        if any(name.startswith(".github/") for name in wheel.namelist()):
+            raise ValueError("Developer prompt sources must not be packaged")
+        for relative in source_package_resources(repo_root):
+            path = relative.as_posix()
+            source = (repo_root / relative).read_bytes()
+            if source != wheel.read(path):
+                raise ValueError(f"Wheel resource does not match its saved source: {path}")
+            if app_dir is not None and source != (app_dir / relative).read_bytes():
+                raise ValueError(f"Portable runtime resource does not match its wheel: {path}")
+            result[path] = {"sha256": hashlib.sha256(source).hexdigest(), "bytes": len(source)}
+    return result
+
+
+def normalize_requirement_name(name: str) -> str:
+    return name.lower().replace("_", "-")
+
+
+def resolve_runtime_wheels(requirements: Sequence[str], wheel_dir: Path) -> list[dict]:
+    """Resolve the selected runtime once, preserving the official artifact URLs and hashes."""
+    report = wheel_dir / "pip-resolution.json"
+    pip_command("install", "--dry-run", "--ignore-installed", "--only-binary=:all:",
+                "--index-url", "https://pypi.org/simple", "--report", str(report), *requirements)
+    packages = []
+    for entry in json.loads(report.read_text(encoding="utf-8"))["install"]:
+        origin = entry["download_info"]
+        if origin["url"].startswith("file:"):
+            continue  # The fresh local application wheel is recorded separately.
+        metadata = entry["metadata"]
+        packages.append({
+            "name": metadata["name"], "version": metadata["version"],
+            "url": origin["url"], "sha256": origin["archive_info"]["hashes"]["sha256"],
+            "requested": entry["requested"],
+            "replaced_by_conda": normalize_requirement_name(metadata["name"]) in CONDA_PYTHON_PACKAGES,
+        })
+    return sorted(packages, key=lambda package: normalize_requirement_name(package["name"]))
+
+
+def prepare_runtime_wheels(wheel_dir: Path, requirements: Sequence[str],
+                           runtime_lock: Path | None) -> list[dict]:
+    """Reuse reviewed binary inputs or resolve once and save the replay inputs."""
+    packages = (resolve_runtime_wheels(requirements, wheel_dir) if runtime_lock is None
+                else json.loads(runtime_lock.read_text(encoding="utf-8"))["wheels"])
+    runtime_dir = wheel_dir / "runtime"
+    runtime_dir.mkdir()
+    seen = {}
+    for entry in packages:
+        name = normalize_requirement_name(entry["name"])
+        url = urllib.parse.urlsplit(entry["url"])
+        filename = Path(url.path).name
+        checksum = entry["sha256"]
+        if (name in seen or url.scheme != "https" or url.netloc != "files.pythonhosted.org"
+                or url.query or url.fragment or not filename.endswith(".whl")
+                or len(checksum) != 64 or any(char not in "0123456789abcdef" for char in checksum)):
+            raise ValueError(f"Invalid runtime wheel receipt: {name}")
+        seen[name] = checksum
+        if name in REVIEWED_WHEEL_SHA256 and checksum != REVIEWED_WHEEL_SHA256[name]:
+            raise ValueError(f"Wheel does not match the reviewed payload: {name}")
+        target = runtime_dir / filename
+        previous = runtime_lock.parent / "runtime" / filename if runtime_lock else None
+        if previous is not None and previous.is_file():
+            shutil.copyfile(previous, target)
+        else:
+            with urllib.request.urlopen(entry["url"], timeout=120) as source, target.open("xb") as output:
+                shutil.copyfileobj(source, output)
+        if sha256(target) != checksum:
+            raise ValueError(f"Downloaded wheel does not match its receipt: {filename}")
+        print(f"[portable] verified {filename}")
+    if not REVIEWED_WHEEL_SHA256.keys() <= seen.keys():
+        raise ValueError("Missing one or more reviewed Qt/PDFium wheels")
+    receipt = {"schema": "pyxcybsim-runtime-wheels-v1", "wheels": packages}
+    (wheel_dir / "runtime-wheels.json").write_text(
+        json.dumps(receipt, indent=2) + "\n", encoding="utf-8",
+    )
+    return packages
 
 
 def rewrite_pth_lines(lines: list[str]) -> list[str]:
@@ -220,7 +377,7 @@ def check_thread_policy(out_dir: Path) -> str:
              "NUMEXPR_NUM_THREADS", "GOTO_NUM_THREADS")
     env = {k: v for k, v in os.environ.items() if k not in names}
     completed = subprocess.run(
-        [str(out_dir / "python" / "python.exe"), "-c",
+        [str(out_dir / "python" / "python.exe"), "-B", "-c",
          "import json, os; print(json.dumps({n: os.environ.get(n) for n in "
          f"{list(names[:4])!r}}}))"],
         env=env, capture_output=True, text=True, timeout=120, check=False,
@@ -293,6 +450,34 @@ def conda_closure(records: dict[str, dict], roots: Sequence[str]) -> list[str]:
     return sorted(order)
 
 
+def copy_conda_notices(record: dict, out_dir: Path) -> dict:
+    link_source = (record.get("link") or {}).get("source")
+    if not link_source:
+        return {"status": "No linked Conda package cache", "files": {}}
+    cache = Path(link_source)
+    receipt = cache / "info" / "repodata_record.json"
+    if not receipt.is_file():
+        return {"status": "No Conda cache receipt", "files": {}}
+    linked = json.loads(receipt.read_text(encoding="utf-8"))
+    if any(linked.get(key) != record.get(key) for key in ("name", "version", "build", "sha256")):
+        raise ValueError(f"Conda cache identity mismatch: {record['name']}")
+    license_root = cache / "info" / "licenses"
+    files = {}
+    for source in sorted(license_root.rglob("*")):
+        if source.is_symlink() or source.is_junction():
+            raise ValueError(f"Linked license in Conda cache: {record['name']}/{source.name}")
+        if not source.is_file():
+            continue
+        target = out_dir / "licenses" / "conda" / record["name"] / source.relative_to(license_root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        files[target.relative_to(out_dir).as_posix()] = {
+            "sha256": sha256(target), "bytes": target.stat().st_size,
+        }
+    return {"status": "Copied from linked package cache" if files else "No cache license files",
+            "files": files}
+
+
 def vendor_conda_closure(prefix: Path, out_dir: Path, app_dir: Path) -> list[dict]:
     """Copy PyFMI's closure out of a conda prefix into the portable layout.
 
@@ -309,6 +494,7 @@ def vendor_conda_closure(prefix: Path, out_dir: Path, app_dir: Path) -> list[dic
     for name in conda_closure(records, CONDA_VENDOR_ROOTS):
         record = records[name]
         took_py = took_dll = 0
+        native_files = {}
 
         if name in CONDA_PYTHON_PACKAGES:
             # Replace anything pip put there: PyFMI's binaries are built against
@@ -347,6 +533,9 @@ def vendor_conda_closure(prefix: Path, out_dir: Path, app_dir: Path) -> list[dic
                 if not target.exists():
                     shutil.copy2(source, target)
                     took_dll += 1
+                    native_files[target.relative_to(out_dir).as_posix()] = {
+                        "sha256": sha256(target), "bytes": target.stat().st_size,
+                    }
 
         if took_py or took_dll:
             vendored.append({
@@ -360,6 +549,8 @@ def vendor_conda_closure(prefix: Path, out_dir: Path, app_dir: Path) -> list[dic
                 "license": record.get("license"),
                 "python_files": took_py,
                 "native_dlls": took_dll,
+                "native_files": native_files,
+                "license_evidence": copy_conda_notices(record, out_dir),
             })
 
     # Windows does not search PATH for an extension module's dependencies, so
@@ -450,9 +641,8 @@ def vendor_math_runtime(cache: Path, app_dir: Path) -> None:
         raise SystemExit(f"[portable] REFUSING: {archive.name} does not match the MiniRacer pin")
     # pip relocates the verified wheel's .data/purelib paths and keeps RECORD
     # and the license files. This step can only install the local archive.
-    subprocess.run([sys.executable, "-I", "-m", "pip", "--isolated", "install", "--no-index",
-                    "--no-deps", "--no-compile", "--target", str(app_dir), str(archive)],
-                   timeout=80, check=True)
+    pip_command("install", "--no-index", "--no-deps", "--no-compile",
+                "--target", str(app_dir), str(archive))
 
 
 def check_math_renderer(out_dir: Path) -> dict:
@@ -532,9 +722,47 @@ def copy_tracked_experiments(repo_root: Path, app_dir: Path) -> dict:
             "files": files}
 
 
-def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> dict:
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
+def verify_prerequisites(repo_root: Path, conda_prefix: Path) -> dict:
+    if sys.platform != "win32" or platform.machine() != "AMD64" or sys.version_info[:2] != (3, 12):
+        raise ValueError("D1 must be built with Windows x64 Python 3.12")
+    build_tools = {name: importlib.metadata.version(name) for name in ("pip", "setuptools", "wheel")}
+    records = read_conda_records(conda_prefix)
+    required = {name for name in CONDA_PYTHON_PACKAGES if name not in records}
+    if required:
+        raise ValueError(f"Missing required Conda records: {', '.join(sorted(required))}")
+    for name in sorted(CONDA_PYTHON_PACKAGES):
+        record = records[name]
+        if "conda-forge/win-64" not in record.get("url", "") or not record.get("sha256"):
+            raise ValueError(f"Missing conda-forge win-64 artifact identity for {name}")
+    project = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    extras = project["project"]["optional-dependencies"]
+    if set(PRODUCT_EXTRAS) - extras.keys():
+        raise ValueError("Missing selected product extra in pyproject.toml")
+    git_version = git_output(repo_root, "--version").strip()
+    return {"python": platform.python_version(), "git": git_version, **build_tools}
+
+
+def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
+          wheel_dir: Path | None = None, runtime_lock: Path | None = None) -> dict:
+    if wheel_dir is None:
+        wheel_dir = out_dir.with_name(out_dir.name + "-wheels")
+    if (out_dir.exists() or wheel_dir.exists() or wheel_dir.is_relative_to(out_dir)
+            or out_dir.is_relative_to(wheel_dir) or cache.is_relative_to(out_dir)
+            or cache.is_relative_to(wheel_dir)):
+        raise ValueError("D1 and wheel outputs must be fresh, separate paths outside the cache")
+    build_tools = verify_prerequisites(repo_root, conda_prefix)
+    source = {
+        "head": git_output(repo_root, "rev-parse", "HEAD").strip(),
+        "branch": git_output(repo_root, "branch", "--show-current").strip(),
+        "status": git_output(repo_root, "status", "--porcelain").rstrip("\n"),
+    }
+    cache.mkdir(parents=True, exist_ok=True)
+    wheel_dir.mkdir(parents=True)
+    print("[portable] building a wheel from saved tracked sources")
+    wheel = build_project_wheel(repo_root, wheel_dir, cache)
+    verify_package_resources(repo_root, wheel)
+    requirements = (f"{wheel}[{','.join(PRODUCT_EXTRAS)}]", QT_REQUIREMENT, HTTPX_REQUIREMENT, *BRIDGES)
+    runtime_wheels = prepare_runtime_wheels(wheel_dir, requirements, runtime_lock)
     (out_dir / "python").mkdir(parents=True)
     app_dir = out_dir / "app"
     app_dir.mkdir()
@@ -554,36 +782,11 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
         pth.write_text("\n".join(lines) + "\n", encoding="utf-8")
         print(f"[portable] configured {pth.name}: app/ on sys.path, site enabled last")
 
-    # Two pieces of setuptools state outlive a package-data change and quietly
-    # undo it. `build/lib` is the staging tree, reused as-is. `*.egg-info` holds
-    # SOURCES.txt, the file list setuptools keeps serving: with a stale one, the
-    # OpenModelica by-products kept reaching the artifact no matter how the
-    # patterns in pyproject.toml were narrowed -- measured, not assumed. Both
-    # are regenerated from the current declaration, so purging them is safe.
-    for stale in (repo_root / "build", *repo_root.glob("*.egg-info")):
-        if stale.is_dir():
-            print(f"[portable] purging stale setuptools state: {stale.name}")
-            shutil.rmtree(stale)
-
-    # Two phases on purpose. Third-party wheels come from PyPI and may use the
-    # cache freely. The project itself must not: pip caches the wheel it builds
-    # from a local directory and keys it on the version, so an unchanged 1.2.0
-    # silently reinstalls a wheel built before a package-data change -- which is
-    # how OpenModelica by-products survived a narrowed pattern once already.
-    print("[portable] installing third-party runtime dependencies into app/")
-    subprocess.run(
-        [sys.executable, "-m", "pip", "install", "--target", str(app_dir),
-         "--no-compile", QT_REQUIREMENT, *BRIDGES],
-        check=True,
-    )
-
-    print("[portable] installing PyxCybSim into app/ (cache bypassed)")
-    subprocess.run(
-        [sys.executable, "-m", "pip", "install", "--target", str(app_dir),
-         "--no-compile", "--no-cache-dir", "--upgrade", str(repo_root)],
-        check=True,
-    )
+    print("[portable] installing PyxCybSim and the verified wheel closure into app/")
+    pip_command("install", "--no-index", "--find-links", str(wheel_dir / "runtime"),
+                "--target", str(app_dir), "--no-compile", "--ignore-installed", *requirements)
     vendor_math_runtime(cache, app_dir)
+    package_resources = verify_package_resources(repo_root, wheel, app_dir)
 
     # PEP 610 metadata recording the local build directory. It is meaningful
     # only on the machine that built the artifact, and it bakes a developer
@@ -636,20 +839,30 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
         "@echo off\r\n"
         "rem PyxCybSim Workbench portable launcher. No Conda, no system Python.\r\n"
         'set "HERE=%~dp0"\r\n'
-        '"%HERE%python\\python.exe" -c '
+        '"%HERE%python\\python.exe" -B -c '
         '"from gui.pyxcybsim_workbench.app import main; raise SystemExit(main())" %*\r\n',
         encoding="utf-8",
+        newline="",
     )
 
+    if (git_output(repo_root, "rev-parse", "HEAD").strip() != source["head"]
+            or git_output(repo_root, "status", "--porcelain").rstrip("\n") != source["status"]):
+        raise ValueError("Repository identity changed during the D1 build")
     provenance = {
         "built_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "artifact": "D1 portable directory",
         "conda_required": False,
         "freeze_tool": "none (embedded runtime + pip --target)",
+        "source": source,
+        "build_tools": build_tools,
+        "project_wheel": {"name": wheel.name, "sha256": sha256(wheel), "bytes": wheel.stat().st_size},
+        "project_extras": list(PRODUCT_EXTRAS),
+        "package_resources": package_resources,
+        "runtime_wheels": runtime_wheels,
         "python_runtime": {
             "version": CPYTHON_VERSION,
             "source": CPYTHON_URL,
-            "local_path": str(archive),
+            "artifact": archive.name,
             "sha256": runtime_sha,
         },
         "shipped_bridges": list(BRIDGES),
@@ -659,7 +872,6 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path) -> di
         "runtime_thread_policy": thread_policy,
         "conda_forge_vendored": {
             "role": "build-time binary source only; Conda is not a runtime prerequisite",
-            "source_prefix": str(conda_prefix),
             "packages": vendored,
         },
         "not_shipped": [
@@ -682,6 +894,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Build the D1 portable Workbench artifact.")
     parser.add_argument("--out", type=Path, default=Path("dist/portable"))
     parser.add_argument("--cache", type=Path, default=Path("dist/_build_cache"))
+    parser.add_argument("--wheel-dir", type=Path,
+                        help="Fresh output for the built wheel and verified dependency wheels")
+    parser.add_argument("--runtime-lock", type=Path,
+                        help="Prior runtime-wheels.json receipt with optional adjacent runtime/ wheels")
     parser.add_argument(
         "--conda-prefix",
         type=Path,
@@ -696,7 +912,9 @@ def main() -> int:
 
     repo_root = Path(__file__).resolve().parents[1]
     provenance = build(args.out.resolve(), repo_root, args.cache.resolve(),
-                       args.conda_prefix.resolve())
+                       args.conda_prefix.resolve(),
+                       args.wheel_dir.resolve() if args.wheel_dir else None,
+                       args.runtime_lock.resolve() if args.runtime_lock else None)
     print(f"[portable] built: {args.out}")
     print(f"[portable] runtime: CPython {provenance['python_runtime']['version']}")
     print(f"[portable] vendored from conda-forge: "

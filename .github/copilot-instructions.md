@@ -515,6 +515,34 @@ Do not run external-runtime scopes (`r`, `modelica`, `llm`, `external`) unless t
 - At phase or investigation closure, promote durable content, archive historical content, or explicitly retain it as operational evidence. Do not leave a canonical decision only in a session handoff.
 - Follow `doc/documentation_lifecycle.md` for authority, metadata, book-candidate, archive, and deletion rules.
 
+## Política de revisión y publicación Git
+
+- En cada campaña autorizada, preparar el cambio localmente, aplicar la
+  validación canónica, obtener revisión independiente en el host, corregir
+  hallazgos fundados y publicar mediante avance rápido verificado cuando
+  exista autorización. Las pruebas canónicas y la revisión técnica o
+  científica independiente son la evidencia principal de aceptación.
+- La revisión técnica puede realizarse sin PR. Para cambios complejos o de
+  alto riesgo, un PR temporal puede aportar una revisión inicial de Copilot
+  y hasta dos ciclos focalizados de corrección y revisión. Evaluar sus
+  sugerencias como hallazgos, evitar nuevas revisiones amplias de código
+  sin cambios o de ediciones exclusivamente documentales y acotar la espera.
+  Corregir los bloqueos fundados, documentar aplazamientos menores justificados
+  y detener la publicación si persiste un defecto crítico o mayor.
+- Preferir la publicación directa por avance rápido cuando el autor la haya
+  autorizado para la campaña concreta. Respetar la protección de ramas y las
+  reglas vigentes. El propietario o administrador puede autorizar una excepción
+  administrativa disponible para esa campaña. Cada campaña requiere su propia
+  autorización. Un PR de revisión opcional no exige otra aprobación
+  administrativa cuando ya existe autorización válida de publicación directa.
+- Antes de publicar directamente, verificar `main` remoto, la limpieza y
+  ascendencia locales, la exclusión de cambios ajenos y todas las puertas de
+  calificación. Usar la vía permitida de avance rápido con protección frente a
+  concurrencia y confirmar el SHA remoto final. Prohibidos el `force-push`
+  y la sobrescritura de trabajo concurrente. Tras una publicación directa
+  separada, se puede cerrar el PR temporal conservando sus hallazgos y su
+  resolución. Esta política no concede autorización de publicación.
+
 ## Prompt composition policy
 
 - Treat prompt composition as layered:

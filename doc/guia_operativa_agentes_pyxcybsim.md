@@ -18,6 +18,8 @@ PyxCybSim debe tener un único contrato operativo para agentes. La fuente normat
 
 Esta guía no reemplaza esas instrucciones. Su función es explicar cómo usar operativamente ese contrato desde terminal, VS Code, Codex, aider y `ai-shell`.
 
+Para el cierre de una campaña, aplicar la [política de revisión y publicación Git](../.github/copilot-instructions.md#política-de-revisión-y-publicación-git).
+
 La estructura recomendada queda:
 
 ```text

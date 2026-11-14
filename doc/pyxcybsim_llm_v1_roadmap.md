@@ -18118,19 +18118,12 @@ del autor sobre alcance, contrato y calificación.
 
 #### Secuencia posterior
 
-1. Caracterizar y planificar el roadmap agéntico. Definirá la interpretación
-   científica guiada por archivos de instrucciones y la selección de herramientas
-   científicas existentes, con permisos, contexto, procedencia, auditoría y
-   ejecución acotada. C3 aporta procedencia y contexto a Assistant. Los módulos
-   científicos de PyxCybSim conservan los cálculos. ACP/MCP y Jupyter AI son
-   opciones sujetas a diseño y autorización posteriores.
-2. Calificar el producto portátil e instalado en L7.
-3. Autorizar por separado la implementación agéntica después de superar las
-   condiciones de L7 que le correspondan.
+Tras la aceptación y publicación de UX3 y del alcance inicial de C3, la campaña
+[A-P0](design/assistant_agentic_roadmap_p0.md) deja un diseño documental para
+revisión del autor. La siguiente puerta de programa es L7, con calificación
+del producto portátil e instalado. La implementación agéntica empezaría por
+A1, tras las puertas L7 aplicables y una autorización independiente.
+`RDX3-RESULT-PROVENANCE-01` conserva la propiedad y el estado indicados arriba.
 
-La planificación agéntica incluye registrar la política de publicación y
-revisión. Se preverá el avance rápido directo y verificado para trabajo
-autorizado, con PR opcional para revisión Copilot en campañas complejas.
-Las pruebas canónicas y la revisión independiente local serán la evidencia
-principal, con ciclos Copilot acotados. La excepción administrativa requerirá
-autorización expresa del autor para la campaña y permisos vigentes en GitHub.
+La [política de revisión y publicación Git](../.github/copilot-instructions.md#política-de-revisión-y-publicación-git)
+establece el contrato operativo para campañas futuras.

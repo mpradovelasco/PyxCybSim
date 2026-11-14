@@ -1,5 +1,6 @@
 # LLM profiles
 
+For a first question and native interfaces, see [Usar el Assistant](assistant-installed.md).
 For the surrounding project workflow, see [Start here](start-here.md) and
 [Diagnostics and logs](diagnostics-logs.md).
 
@@ -82,7 +83,7 @@ Enter the symbolic lookup name in **Credential reference**. On Windows select
 Enter the secret in the masked control and click **Save credential**. Click
 **Save** separately to persist the profile reference.
 
-In the main Workbench Help window, open **Reference → Provider credentials
+In the main Workbench Help window, open **Assistant → Provider credentials
 across worktrees**. The [provider credential guide](provider-credentials-worktrees.md)
 covers USER and PROJECT selection, Windows and environment setup, rotation
 and removal, the approved resolver extension point and connection troubleshooting.

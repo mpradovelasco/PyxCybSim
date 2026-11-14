@@ -81,6 +81,15 @@
       ]
     },
     {
+      "title": "Assistant",
+      "topics": [
+        {"id": "assistant-installed", "title": "Usar el Assistant", "file": "assistant-installed.md"},
+        {"id": "assistant-workflows", "title": "Assistant page workflows (F1)", "file": "assistant-workflows.md"},
+        {"id": "assistant-profiles", "title": "LLM profiles", "file": "assistant-profiles.md"},
+        {"id": "provider-credentials-worktrees", "title": "Provider credentials across worktrees", "file": "provider-credentials-worktrees.md"}
+      ]
+    },
+    {
       "title": "External runtimes",
       "topics": [
         {
@@ -95,9 +104,6 @@
     {
       "title": "Reference",
       "topics": [
-        {"id": "assistant-profiles", "title": "LLM profiles", "file": "assistant-profiles.md"},
-        {"id": "provider-credentials-worktrees", "title": "Provider credentials across worktrees", "file": "provider-credentials-worktrees.md"},
-        {"id": "assistant-workflows", "title": "Assistant page workflows (F1)", "file": "assistant-workflows.md"},
         {"id": "diagnostics-logs", "title": "Diagnostics and logs", "file": "diagnostics-logs.md"},
         {
           "id": "command-reference",

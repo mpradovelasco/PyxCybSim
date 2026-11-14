@@ -39,11 +39,12 @@ REQUIRED_TOPICS = (
     "monitor",
     "advanced-workflow",
     "notebooks-scripts",
-    "external-modelica-fmu",
-    "r-pknca",
+    "assistant-installed",
+    "assistant-workflows",
     "assistant-profiles",
     "provider-credentials-worktrees",
-    "assistant-workflows",
+    "external-modelica-fmu",
+    "r-pknca",
     "diagnostics-logs",
     "command-reference",
 )
@@ -219,12 +220,14 @@ def test_help_scope_excludes_theory_and_local_book_paths() -> None:
 
     for topic in build_help_document(None).topics:
         text = topic.markdown
-        assert "$" not in text, topic.file_name
-        assert "\\frac" not in text and "\\(" not in text, topic.file_name
+        # Help may quote literal input delimiters when documenting the renderer.
+        prose = re.sub(r"`[^`\n]+`", "", text)
+        assert "$" not in prose, topic.file_name
+        assert "\\frac" not in prose and "\\(" not in prose, topic.file_name
         assert "book/" not in text and ".tex" not in text, topic.file_name
         headings = re.findall(r"^## (.+)$", text, flags=re.MULTILINE)
-        assert headings and headings[-1] == "Further reading", topic.file_name
-        tail = text.split("## Further reading", 1)[1]
+        assert headings and headings[-1] in {"Further reading", "Para seguir leyendo"}, topic.file_name
+        tail = text.split(f"## {headings[-1]}", 1)[1]
         assert "book" in tail.lower(), topic.file_name
 
 
@@ -640,6 +643,12 @@ def test_help_dialog_renders_markdown_and_navigates(
         assert index.currentItem().text(0) == dialog._help_document.topic(
             "advanced-workflow"
         ).title
+
+        dialog._help_show_topic("start-here")
+        text.anchorClicked.emit(QUrl("assistant-installed.md"))
+        assert dialog.property("help_current_topic") == "assistant-installed"
+        assert "Usar el Assistant" in text.toPlainText()
+        assert "%pyxllm preview" in text.toPlainText()
 
         dialog._help_show_topic("command-reference")
         assert "Reproducible command" in text.toPlainText()

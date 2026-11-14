@@ -1,6 +1,7 @@
 # Assistant page workflows
 
-Related: [LLM profiles](assistant-profiles.md), [Start here](start-here.md).
+Related: [Usar el Assistant](assistant-installed.md), [LLM profiles](assistant-profiles.md),
+[Start here](start-here.md).
 
 ## Conversation
 Purpose: ask questions and discuss explicitly chosen context in the current conversation.
@@ -77,6 +78,10 @@ Changing the range expires the current preparation. Extract and add the new
 pages, then prepare the question again. Mandatory evidence that exceeds the
 request budget blocks preparation. Select a smaller excerpt and prepare again.
 
+Scientific results show the bounded rows and fields admitted to the question,
+the evidence recorded by the producer and any unknown provenance. Review the
+actual included rows before Send. See [the Monitor](monitor.md) for selection.
+
 **Exact Preview** opens the technical view for the same preparation. A
 prepared or pending request still requires the applicable Send authorization.
 Conversation and History hold previous messages. Review / Audit records their
@@ -109,6 +114,10 @@ Purpose: discover and select saved project sources, then inspect their locally c
 Usual sequence: Discover lists candidates without reading bodies. Check names (Space), then Read locally to capture checked files. Highlight to inspect saved text, Related files or Technical details. Related-file selection does not read it. Recheck files detects stale or missing originals. Review in question prepares the selected, already consulted content in the existing request flow.
 
 Selected locally, read locally, in current Preview and transmitted are different states. Reading grants no Send consent or Memory approval. Each exact remote stage needs its own authorization. Remove a source to exclude it and invalidate old preparation. No automatic provider calls, project execution or scientific validation occurs here.
+
+Use **Attach dataset…** for supported saved result files and **Add to Assistant
+Sources** in Monitor for an in-memory result table. In Sources, **Declare unit…**
+records your declaration separately from producer evidence.
 
 Next: return to Conversation, write your question, prepare/review and authorize. If a file changed, read it again before preparing.
 
@@ -170,7 +179,8 @@ Marginalia uses its own index and shared non-commercial public test access.
 Repeated live checks hit the shared quota. A refusal stops the search.
 Mwmbl has an anonymous quota per IP address and may forward query text to sources
 such as Wikipedia and index results with matching keywords. Its search result
-metadata is subject to CC BY-NC-SA 4.0. [Mwmbl privacy policy](https://mwmbl.org/privacy)
+metadata is subject to CC BY-NC-SA 4.0. The privacy policy address is
+`https://mwmbl.org/privacy`.
 The SearXNG instance operator can forward the query upstream. Its behavior is
 outside Workbench's control. Provider choices and result preferences are
 saved in USER settings. A save cancels pending research and revokes its grant.
@@ -178,7 +188,8 @@ saved in USER settings. A save cancels pending research and revokes its grant.
 General search snippets describe discovery results. Select a result and use
 its read action. Workbench reads bounded UTF-8 HTML or text without executing
 scripts or loading page resources. Redirects require a fresh URL selection.
-The Workbench PDF reader uses the optional `pdf-viewer` extra. **Download**
+The PDF reader is included in the portable and Windows installed Workbench.
+A source installation needs the `pdf-viewer` extra. **Download**
 validates the file and enumerates its physical pages. **Open downloaded PDF**
 displays the document and allows page navigation and zoom. Choose
 **Entire document** or an inclusive, one-based **Page range**, then

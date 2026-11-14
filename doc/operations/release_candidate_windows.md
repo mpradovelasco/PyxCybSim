@@ -1,0 +1,116 @@
+# Preparar y calificar candidatos Windows de PyxCybSim
+
+Ejecuta el flujo de desarrollo desde la raíz de un checkout limpio y
+confirmado, con el entorno de construcción `om_env` de 64 bits y el
+compilador Inno Setup disponible. Comprueba el origen de importación cuando
+cambies de worktree. El usuario del producto abre Workbench con el lanzador
+del portátil o desde el menú Inicio después de instalarlo. Ambos incluyen
+su propio Python. Consulta la
+[arquitectura de distribución](../pyxcybsim_workbench_operational_layer.md#8-route-forms)
+y los [prerrequisitos de Inno Setup](../../README.md#3-inno-setup-compiler-for-the-windows-installer).
+
+## Cambiar prompts
+
+Los archivos registrados bajo `.github/` son la fuente de autoría.
+`core/llm/prompt_manifest.py` declara la selección, las familias y las
+huellas de fuente. El catálogo instalado usa `prompt_projection.json`
+y `_prompt_projection_pin.py`. Usa este procedimiento en lugar de editar
+los derivados.
+
+1. Ejecuta `conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --report`.
+   Revisa las huellas y el diff de los cuerpos.
+2. Ejecuta `--update` si los cuerpos coinciden. Para cambios de contenido,
+   ejecuta `--update --acknowledge SHA256` con el valor de **Review SHA256**
+   del informe revisado. Si vuelves a editar, genera otro informe.
+3. Ejecuta `--check` y la regresión focal. Revisa el diff y confirma los
+   cambios de fuentes, receta y derivados en el mismo commit.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --check
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_prompts.py tests/test_manage_prompt_projection.py --timeout 1800
+git diff --check
+```
+
+Consulta la
+[guía de proyección de prompts instalados](../guia_operativa_agentes_pyxcybsim.md#81-mantener-la-proyección-de-prompts-instalados)
+para revisar una nueva familia, una revisión de fuente o una actualización
+interrumpida.
+
+## Construir el candidato
+
+Selecciona un nombre explícito y libre para cada ejecución. El nombre del
+candidato identifica sus artefactos. La versión de aplicación procede de la
+declaración del proyecto.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc1 --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+```
+
+El orquestador comprueba la revisión y la proyección, prepara el portátil,
+ejecuta las comprobaciones focales disponibles, congela un ZIP con su
+inventario y lo verifica. Extrae el archivo congelado a un árbol nuevo y
+usa ese árbol para compilar D2 con Inno Setup. El instalador copia el
+payload local. La instalación prescinde de Conda, de la descarga de
+modelos y de la resolución de dependencias.
+
+La primera construcción puede necesitar acceso a los repositorios de
+descarga de insumos. Para repetir la selección de ruedas de un candidato,
+añade `--runtime-lock <ruta-a-wheels/runtime-wheels.json>` y conserva
+la instalación Conda de construcción que consta en la procedencia.
+
+Conserva juntos el ZIP, el instalador, SHA-256, `shipped-dependencies.json`,
+la procedencia y el informe de calificación en `dist/candidates/<candidato>/`.
+Los logs de desarrollo quedan en `notes/agent-runs/YYYY-MM-DD/`. Si una
+comprobación devuelve un código distinto de cero, consulta el informe y
+conserva los artefactos ya emitidos con su estado. Si cambian la fuente o
+los insumos, crea un candidato nuevo. Una huella identifica los bytes
+congelados. Las verificaciones de origen, proyección determinista y
+equivalencia del payload son independientes de la reproducibilidad binaria
+de dos compilaciones completas.
+
+## Calificar antes de distribuir
+
+Conserva las huellas de ambos archivos al trasladarlos al host limpio de
+Windows. Usa una cuenta o VM desechable, un directorio de instalación de
+pruebas y un proyecto sintético fuera de él. Registra la versión del sistema,
+el estado de Python/Conda, el directorio de inicio y los resultados
+efectivamente observados.
+
+1. Extrae D1 y arranca desde el lanzador. Comprueba recursos del catálogo,
+   ayuda, Assistant y sus interfaces nativas con el intérprete suministrado.
+   Usa el proveedor falso determinista y registra la ruta, procedencia,
+   revisión previa, rechazo remoto y cancelación.
+2. Instala D2 en ese mismo tipo de entorno y verifica el árbol instalado
+   contra el ZIP original con `packaging/verify_payload_equivalence.py`.
+   Registra por separado las excepciones documentadas para archivos del
+   instalador o regenerables. Repite las comprobaciones en el Workbench
+   instalado. Incluye inicio desde el menú Inicio y desde otro directorio.
+3. Crea estado sintético de usuario y proyecto antes de actualizar. Compara
+   su estado tras la actualización y desinstalación. Comprueba la retirada
+   de los archivos del producto y la persistencia del estado y de los datos de
+   los proyectos. Comprueba la eliminación explícita por ámbito por separado.
+4. Registra los casos GUI nativos con los temas Light/Dark, ventanas
+   acopladas/flotantes y escalas de escritorio del criterio de aceptación.
+   Navega a **Help → Workbench Help → Assistant → Usar el Assistant** en
+   los dos productos y verifica sus enlaces.
+5. Completa la matriz de proveedores reales, el análisis de licencias y
+   avisos del contenido exacto, la revisión de la procedencia de los
+   binarios nativos y las pruebas de sustitución LGPL. Registra los
+   bloqueos de revisión o de disponibilidad en la puerta correspondiente.
+   Los envíos de pago o a servicios cloud requieren autorización expresa
+   del alcance y datos a transmitir.
+
+El harness de producto se ejecuta con el Python entregado desde otro
+directorio. Usa una ruta nueva para cada informe y repite el comando
+cambiando la raíz portátil por la raíz instalada.
+
+```powershell
+& "C:\l7-test\portable\python\python.exe" -I -B "C:\l7-test\tools\installed_llm_acceptance.py" --report "C:\l7-test\reports\d1-installed.json"
+```
+
+Los comandos automatizados y la revisión interna preparan candidatos
+locales. La aprobación y publicación de binarios requieren una decisión
+expresa del autor. Consulta la
+[matriz y las puertas exactas de L7](../pyxcybsim_llm_v1_roadmap.md#11-validation-strategy-and-exact-llm-code-readiness-gate),
+la [auditoría de distribución](../pyxcybsim_licensing_and_distribution.md)
+y las [puertas del renderizador](../validation/assistant_ux2_m_r_mathjax_integration.md#l7-binary-distribution-gates).

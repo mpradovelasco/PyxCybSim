@@ -18,6 +18,8 @@ page. Pages are grouped in the order most people need them:
   [the Standard workflow](standard-workflow.md).
 - **Advanced workflow** — Python and notebook work on top of the Standard path. Begin with
   [the Advanced workflow](advanced-workflow.md).
+- **Assistant** — [ask a question or review scientific evidence](assistant-installed.md)
+  in Workbench, Python or native IPython.
 - **External runtimes** — [OpenModelica and FMUs](external-modelica-fmu.md), and
   [R and PKNCA](r-pknca.md). These toolchains are not part of PyxCybSim; the pages say what you
   need to add.
@@ -47,8 +49,8 @@ before adapting them, as explained in [projects and where files go](project-layo
    [experiment specifications](experimentspec.md) and
    [running internal simulations](internal-simulation.md).
 4. Read the results in the Monitor and save them — see [the Monitor](monitor.md).
-5. To configure optional Assistant generation and embeddings, open
-   [LLM profiles](assistant-profiles.md). Creating a profile does not contact a provider.
+5. Open the [Assistant](assistant-installed.md) to ask about the results. Choose or configure
+   an [LLM profile](assistant-profiles.md) first. Creating a profile does not contact a provider.
 
 ## Further reading
 

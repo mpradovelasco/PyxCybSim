@@ -19,6 +19,16 @@ The Monitor fills with these tabs:
 Tables show up to 500 rows. The counters at the top — *Artifacts*, *Datasets*, *Metrics*,
 *Summaries* and *Plot recipes* — tell you at a glance what the run produced.
 
+## Discuss a result with the Assistant
+
+Select a result table under **Datasets**, **Metrics** or **Summaries** and click
+**Add to Assistant Sources**. In **Sources**, inspect or remove the selected table.
+Use **Context Preview** to see the rows and fields included in your prepared
+question. The selection is bounded independently of the table viewer.
+For an existing CSV, TSV or supported external record, attach the file through
+Sources. See [Usar el Assistant](assistant-installed.md) for how to read the
+provenance and authorize a Send.
+
 ## Save the results
 
 1. Press **Save Artifacts**.

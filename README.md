@@ -7,6 +7,37 @@ Settings / workflows → Manage LLM profiles**, with explicit saves, credential
 references and deliberate connection tests. See [LLM profile help](gui/pyxcybsim_workbench/resources/help/assistant-profiles.md).
 No JSON editing or developer tool is needed for ordinary profile management.
 
+## Mantenimiento de prompts y distribución D1/D2
+
+Desde la raíz del repositorio, edita los prompts fuente registrados bajo
+`.github/` y revisa la huella y el diff que muestra el informe de proyección.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --report
+```
+
+Ejecuta el mismo comando con `--update`. Si cambian los cuerpos proyectados,
+usa `--update --acknowledge <Review-SHA256>` con la huella del diff revisado.
+Ejecuta `--check` y las pruebas focales antes de confirmar juntos los
+prompts fuente, la receta y los recursos generados.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_prompts.py tests/test_manage_prompt_projection.py --timeout 1800
+conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc1 --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+```
+
+Usa un checkout limpio y un nombre de candidato nuevo. El ZIP portable, el
+instalador, las huellas y el informe quedan en `dist/candidates/<candidato>/`.
+Los logs quedan en `notes/agent-runs/`. La publicación requiere calificar
+ambos productos en un host limpio, comprobar la equivalencia de la instalación
+y su ciclo de vida, cerrar las puertas de proveedores y redistribución y
+obtener aprobación expresa del autor.
+
+Los comandos anteriores son de desarrollo. En el producto usa **Help →
+Workbench Help → Assistant**. Consulta el
+[procedimiento de distribución](doc/operations/release_candidate_windows.md)
+y el [mantenimiento de la proyección](doc/guia_operativa_agentes_pyxcybsim.md#81-mantener-la-proyección-de-prompts-instalados).
+
 # PyxCybSim – Environment setup (Windows / Conda)
 
 This project uses **Conda environments created by prefix** (not by name). 

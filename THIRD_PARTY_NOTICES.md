@@ -120,8 +120,10 @@ separate STIX OpenType or web-font files for this renderer.
 separate under `app/py_mini_racer/` with its `.dist-info/licenses/` files.
 The renderer resource directory carries the V8 and ICU upstream license
 texts. D1 records the wheel identity and bundled file hashes for D2
-equivalence. L7 verifies the exact built DLL's full native dependency and
-notice set against the final distributable payload.
+equivalence. The release inventory identifies the delivered DLL and its
+observed accompanying notices. The exact native build configuration and
+embedded-source correspondence remain subject to the candidate's
+redistribution dossier.
 
 QtSvg is part of the existing replaceable Qt/PySide6 runtime under the
 LGPL-3.0-only distribution option. The renderer requires Qt 6.7 or later.
@@ -232,9 +234,15 @@ no separate notice; they are listed here so their status is not left ambiguous.
 
 ---
 
-## 6. Components not shipped, listed for completeness
+## 6. Certificate data and optional components
 
-The `jupyter` and `llm` optional extras are not bundled in any distributed artifact. Were they
-ever bundled, `certifi`, `orjson` and `tqdm` carry MPL-2.0 terms requiring notice retention and
-source availability for modified MPL files, and `filelock` is an Unlicense public-domain
-dedication. They are recorded here so a future packaging change does not miss them.
+The D1/D2 payload includes **certifi 2026.10.23** under MPL-2.0. Its
+copyright and license text accompany the unchanged certificate package
+at `app/certifi-2026.10.23.dist-info/licenses/LICENSE`. pip also carries
+its vendored certifi data and accompanying notices under `app/pip/_vendor/`.
+Retain those texts and review the applicable source obligations when
+modifying MPL-covered files.
+
+The full `jupyter` and `llm` optional dependency graphs are excluded from
+the base payload. Separately installed optional components retain their
+own license texts, source terms and dependency inventories.

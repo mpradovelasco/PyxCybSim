@@ -116,8 +116,10 @@ by default `%LOCALAPPDATA%\Programs\PyxCybSim Workbench`:
 You do **not** need to install Python: PyxCybSim carries its own runtime, and `pip` ships with
 it for exactly this purpose. `--target` is required, and it is what keeps the bridge local:
 rpy2 is placed in this installation's own `app` folder and nowhere else on your machine. It
-affects no other Python you may have, and **uninstalling PyxCybSim removes it along with the
-installation directory**.
+affects no other Python you may have. The uninstaller removes files owned by
+the original installation and preserves later additions, including
+user-installed optional packages. Review those remaining files before
+removing them manually.
 
 > **Why rpy2 is not shipped.** rpy2 is licensed **GPL-2.0-or-later**. PyxCybSim is
 > BSD-3-Clause, and shipping rpy2 inside the product would extend GPL terms to the distributed

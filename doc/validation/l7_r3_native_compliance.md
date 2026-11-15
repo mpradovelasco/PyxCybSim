@@ -18,7 +18,7 @@ del worker. La ejecución conservadora deja ese caso sin repetir y
 registra su evidencia anterior y su disposición aparte. La ausencia
 de nueva evidencia no cierra una puerta obligatoria.
 
-La evidencia corresponde al build `224312803c02b3e432b9766700a3c6b23b5162f2`,
+La referencia histórica corresponde al build `224312803c02b3e432b9766700a3c6b23b5162f2`,
 D1 SHA-256 `fa72d27e4dee18fdc0c442db58390bb41118f4b635e1dc1b1823115980ef3407`
 y D2 SHA-256 `717db1698aae45dd14f1d70ca1f4eff23c087c5f88ecffe6a9de08085234dcd3`.
 Las pruebas de modificación se realizaron en copias y las huellas de RC6
@@ -32,6 +32,64 @@ evidencia de RC6. La nueva
 [matriz de MathJax, V8, ICU y PDFium](l7_r3_rendering_provenance.md)
 separa origen del archivo, receta del productor, código alcanzable,
 corrección en fuente y evidencia del binario exacto.
+
+## Candidato correctivo local
+
+RC8 procede del árbol limpio
+`b406ed87fc9d966a9b79a6abd2b1882f8c10b6ae`. Conserva versión de
+producto 1.2.0. El orquestador terminó con salida 0 y creó D2 desde
+la extracción verificada del ZIP D1.
+
+| Artefacto | SHA-256 |
+| --- | --- |
+| `PyxCybSim-1.2.0-l7-rc8-portable-win64.zip` | `0cd6e012335ba164317d77e99a20b8d91f727f579670c5f1bf908b453bed782e` |
+| `PyxCybSim-1.2.0-l7-rc8-installer-win64.exe` | `c518bfdb589789c6b173aab9fc9b66ff997967aefd030d7ebf103f8f4d237c27` |
+
+El manifiesto de dependencias tiene SHA-256
+`9fb9ca9dc9e07d7fcfbe702c910ce3f6531d0f70ced77f459cd160955e536b05`.
+Sus mismas reglas de recuento producen 70 distribuciones, 857 archivos
+nativos y 288 avisos, dentro de 19.749 archivos de payload.
+El recibo `RC8-comparison.json`, SHA-256
+`741a2ca833b2f30c0a03a99ebc6ff6be43f5762263c920ff02a383872b32919c`,
+identifica 19.703 archivos iguales a RC6, 41 modificados, cinco avisos
+añadidos y 49 retirados. Los retirados son las 46 DLL del paquete UCRT,
+el Expat discreto y dos textos asociados. Las 35 copias Microsoft
+restantes conservan sus bytes y su análisis por origen.
+
+La comprobación estática del broker y la política del renderer confirma
+que conservan sus bytes. El cierre del worker incorpora los dos módulos
+CPython actualizados y un ZIP de biblioteca estándar regenerado.
+La evidencia R2 de las primitivas Windows sigue aplicando al mecanismo
+sin cambios. La calificación OS integral de los nuevos bytes queda
+**NOT VERIFIED / QUALIFICATION PENDING**. El cotejo de recursos y el
+renderizado ordinario tienen sus alcances propios.
+
+La comparación estática de `python312.zip` confirmó 599 miembros
+idénticos y diferencias del contenedor ZIP. Su recibo es
+`l7_r3_stdlib_identity_001527.log`, salida 0. Las variantes de
+`RECORD` corresponden a metadatos de instalación y entry points
+externos excluidos del producto. La revisión independiente cotejó
+esos cambios. Los dos módulos Expat actualizados conservan las
+huellas de los ensayos de compilación anteriores. Se conserva el
+alcance limitado de la prueba de reproducibilidad de esos módulos.
+
+La validación del D1 congelado `l7_r3_rc8_exact_d1_native_001010.log`,
+salida 0, verificó todos los archivos, la carga de UCRT desde System32,
+Expat 2.10.0 y la FMU de referencia con PyFMI y FMPy en ambos órdenes.
+El resultado de generación y embeddings LOCAL de Ollama con ese D1
+está en `l7_r3_rc8_local_real_001408.log`, salida 0. Ambos logs
+pertenecen a `notes/agent-runs/2026-11-16/`.
+
+Las correspondencias del build nativo están en
+`RC8-native-build-inputs.json`. Incluyen las 16 huellas finales
+de FMI/PyFMI, los dos módulos CPython, las fuentes, los parches y
+la receta. El dossier separa esa vista de entrega de la copia
+original de `BUILD-PROVENANCE.json` identificada por hash.
+
+RC7 conserva su ZIP intermedio y los recibos de preparación. Se
+interrumpió antes de D2 para corregir tres afirmaciones de los textos
+entregados sobre certifi, MiniRacer y el tratamiento de añadidos al
+desinstalar. RC8 incorpora esas correcciones.
 
 ## Reconciliación del inventario de referencia
 
@@ -77,7 +135,7 @@ aplicabilidad. Para V8, ICU, PDFium, MathJax y STIX se conserva la
 | QtXml CVE-2026-15037, 23-07-2026 | El módulo entregado incluye la serialización QDom. Se requiere inyectar texto en nodos de comentario, CDATA o instrucción de procesamiento y serializarlo. La búsqueda en la aplicación no observó esa cadena. Sigue disponible a clientes Python nativos. **OPEN / BLOCKING** para esa exposición, con ajuste de política del consumidor o Qt 6.12 pendiente. [Aviso oficial de QtXml](https://www.qt.io/blog/security-advisory-cve-2026-15037-xml-injection). |
 | OpenSSL CVE-2026-88822 y CVE-2026-95691, 10-11-2026 | Las entradas afectadas requieren QUIC. Las rutas de Assistant/Research usan HTTP sobre sockets TLS de Python, con HTTPX o urllib y sin un transporte QUIC en ese flujo. **NOT APPLICABLE — EVIDENCED** para esas rutas. La biblioteca general conserva alcance separado. [Boletín de OpenSSL](https://openssl-library.org/news/secadv/20261110.txt). |
 | OpenSSL CVE-2026-88823, CVE-2026-95692 y CVE-2026-107496, 10-11-2026 | Requieren uso explícito de AAD/IV de AES-GCM-SIV o cifrado CMS con certificado atacante. El producto usa TLS y hashing, sin una ruta que exponga esas operaciones. **NOT APPLICABLE — EVIDENCED** en esos flujos. El uso nativo opcional de las API de la biblioteca queda separado. La rama 3.5 conserva soporte y 3.5.10 está anunciada para el 1 de diciembre. [Boletín de OpenSSL](https://openssl-library.org/news/secadv/20261110.txt). |
-| libxml2 CVE-2026-6732, 16-04-2026 | La rueda lxml 6.1.3 SHA-256 `3e9a00d1c2c30936f7add097c41afc5da6556c580909104aafd382cac92a855c` informa libxml2 2.11.9 y libxslt 1.1.45. FMPy valida con XSD sobre el árbol ya analizado. El disparador publicado requiere el SAX de validación activo durante el parseo con referencias internas. No se demostró ese disparador en esta ruta. El productor de la rueda refiere backports de seguridad. Su inventario efectivo sigue **UNKNOWN / REQUIRES EVIDENCE**. El ensayo de la versión lxml equivalente de Conda con libxml2 2.15.4 pasó ambas simulaciones, pero añadiría 17 DLL y licencias. Se conserva la rueda revisada para evitar cambiar esa clausura sin una corrección exigida por evidencia. [CNA](https://access.redhat.com/security/cve/cve-2026-6732) · [Parche upstream](https://gitlab.gnome.org/GNOME/libxml2/-/merge_requests/411). |
+| libxml2 CVE-2026-6732, 16-04-2026 | La rueda lxml 6.1.3 SHA-256 `3e9a00d1c2c30936f7add097c41afc5da6556c580909104aafd382cac92a855c` informa libxml2 2.11.9 y libxslt 1.1.45. El CNA sitúa la introducción del fallo en 2.13.0. La rama base identificada precede a esa introducción. Además, FMPy valida con XSD sobre el árbol ya analizado y el aviso exige SAX de validación activo durante el parseo con referencias internas. **NOT APPLICABLE — EVIDENCED** para ese aviso y esa ruta. El productor refiere backports de seguridad cuyo inventario general sigue **UNKNOWN / REQUIRES EVIDENCE**. El ensayo alternativo de Conda con libxml2 2.15.4 pasó ambas simulaciones y añadiría 17 DLL y licencias. Se conserva la rueda identificada. [CNA](https://access.redhat.com/security/cve/cve-2026-6732) · [Parche upstream](https://gitlab.gnome.org/GNOME/libxml2/-/merge_requests/411). |
 | pypdf seguridad PR 4364, 4363 y 4361, 06-11-2026 | La rueda 7.1.0 SHA-256 `47cca6b24bdcf4c4d65b5f7b8b972535c61710a061261e737688777cfd9a7bfb` incorpora las correcciones de desplazamientos, amplificación XFA y tamaño de imágenes de 7.0.0. El worker de extracción recibe PDF seleccionado, con límites de E/S y recursos. Se conserva la rueda y se valida PDF/RAG en el producto. **FIXED AND VERIFIED** para esas correcciones del productor. [Notas del productor](https://github.com/py-pdf/pypdf/releases/tag/7.0.0). |
 
 ### Correcciones de Expat y compatibilidad FMI
@@ -294,8 +352,9 @@ distribuidor con asesoramiento cualificado. El procedimiento es manual.
    efectivas de compilación. Refresca licencias y disponibilidad de
    fuentes para la identidad resultante. Para cambios ABI y de parsers
    combina regresión focal, origen de DLL, pruebas reales de FMU en
-   ambos órdenes, corpus MathJax, PDF/RAG y rechazo de entradas no
-   válidas. Repite la suite canónica completa sin build concurrente.
+   ambos órdenes, corpus MathJax, PDF/RAG y diagnósticos de errores
+   ordinarios. Registra las verificaciones pendientes según el
+   método autorizado. Ejecuta la regresión sin build concurrente.
 5. Usa [el procedimiento D1/D2 y de dossier](../operations/release_candidate_windows.md).
    Congela D1, construye D2 desde ese ZIP exacto y califica archivos,
    contención y ciclo de estado en un invitado limpio. Verifica los

@@ -50,6 +50,33 @@ la credencial sintética en el estado. Recibo
 `dist/l7-r3-cloud/qualify-explicit.json` tiene SHA-256
 `451ea2500470a31525a49f9b56ba74fc5732469d12611511492912a3cc3af9ec`.
 
+## Repetición sobre D2 RC8 instalado
+
+El invitado limpio instaló D2 SHA-256
+`c518bfdb589789c6b173aab9fc9b66ff997967aefd030d7ebf103f8f4d237c27`.
+Antes de añadir el SDK verificó sus 19.749 archivos contra D1
+`0cd6e012335ba164317d77e99a20b8d91f727f579670c5f1bf908b453bed782e`.
+La instalación base informó correctamente la ausencia del SDK.
+En esa copia desechable se instalaron únicamente las cinco ruedas
+fijadas. La red del invitado estuvo deshabilitada.
+
+El intérprete y el SDK real proceden de la instalación de D2.
+Los seis intentos de transporte quedaron interceptados localmente.
+Se verificaron generación/embeddings CLOUD simulados, recuperación
+HYBRID sintética, credencial ausente, consentimiento y error transitorio.
+El estado de usuario y proyecto conservó sus bytes después de la prueba.
+
+`run-l7-r3-functional.ps1 -Candidate
+dist/candidates/PyxCybSim-1.2.0-l7-rc8 -Output <nuevo>
+-Mode transition-sdk` terminó con salida 0, 13/13 entradas y
+118,891 s. Recibo `l7_r3_rc8_transition_sdk_002036.log` bajo
+`notes/agent-runs/2026-11-16/`. El directorio
+`l7-r3-rc8-transition-sdk/` contiene `sdk-installed.json`,
+SHA-256 `04001805359675861c0fff97540ce276752fbfd18938d098dddcf83dceb94be1`.
+La clase de evidencia es `offline-real-sdk-mocked-http`.
+La conexión real, TLS, resultado del proveedor y coste real siguen
+pendientes de la autorización y ejecución descritas abajo.
+
 ## Solicitud real preparada y pendiente
 
 Puerta separada, pendiente de autorización específica de destino, datos

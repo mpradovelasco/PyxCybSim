@@ -7,8 +7,8 @@ de Windows, fecha, escalas de pantalla y ruta de proveedor ensayada. Marca
 cada fila como **PASS**, **FAIL** o **PENDIENTE** y enlaza las capturas o notas.
 Conserva datos sintéticos y oculta credenciales de toda evidencia.
 
-Para R2, toma los nombres y las huellas de ZIP y EXE de la
-[identificación del candidato](l7_r2_native_qualification.md#identidad-y-trazabilidad).
+Para el candidato local RC8 de R3, toma los nombres y las huellas de ZIP
+y EXE de la [identificación del candidato](l7_windows_release_qualification.md#identidad-y-fuente).
 Arranca Workbench con una cuenta estándar. Prueba el renderizado desde
 Assistant en cada producto y, si una fórmula no puede renderizarse,
 comprueba que el TeX original y el diagnóstico permanecen disponibles.
@@ -32,6 +32,15 @@ autorización, el destino, el modelo y los datos que se permite enviar.
 | Flujos revisables | En Standard examina un candidato para `.modelspec` o `.experimentspec`. En Advanced abre una propuesta sobre un archivo propio. Revisa diferencias y diagnósticos estáticos. Comprueba que el archivo generado remite a su fuente declarativa y que la revisión conserva el archivo original. | PENDIENTE | PENDIENTE |
 | Matemáticas y diagnóstico | Revisa una fórmula que incluya una fracción o matriz, otra sin soporte y el mensaje cuando no está disponible el proveedor opcional. Confirma que el fallback conserva el texto de entrada. | PENDIENTE | PENDIENTE |
 | Estado en D2 | En el invitado, crea un proyecto y estado sintéticos, conserva una copia de referencia y verifica los resultados de actualización y desinstalación. El fixture 1.1.99 prueba la actualización compatible. El instalador rechaza un registro heredado de propiedad anterior a L7 y da instrucciones para preservar archivos ajenos. | — | PENDIENTE |
+
+Para la transición real de RC6 a RC8, el inventario anterior incluye
+archivos UCRT que se retiraron de la entrega. El instalador conserva su
+regla de propiedad y rechaza sustituir una lista que dejaría archivos
+anteriores. En el entorno desechable, conserva una copia del estado,
+desinstala RC6 con su desinstalador registrado e instala RC8. Verifica
+que el proyecto y el estado externos conservan sus bytes. Los añadidos
+opcionales del usuario que no pertenecen al inventario se conservan y
+requieren revisión antes de su retirada manual.
 
 El acta separa el resultado de esta revisión manual, las pruebas automáticas
 y la decisión del autor. La revisión queda pendiente hasta que el autor

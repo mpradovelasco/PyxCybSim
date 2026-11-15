@@ -18212,3 +18212,45 @@ y los derechos sobre las copias del runtime Microsoft.
 expresa del autor y su prueba manual para aceptar el candidato. La
 publicación requiere autorización propia. A1/A2/A3/A4 y Book Phase 10
 siguen sin iniciar. `RDX3-RESULT-PROVENANCE-01` conserva su alcance.
+
+## 41. L7-R3 — Componentes nativos y dossier de redistribución, 2026-11-16
+
+**L7-R3 — PARTIAL / QUALIFICATION BLOCKED.** RC6 permanece congelado.
+Su fuente de build y el cierre R2 difieren únicamente en seis
+documentos. R3 actualiza Expat mediante fuentes y parches fijados,
+reconstruye su cierre CPython/FMI/PyFMI, corrige la extracción de rutas
+FMI y retira UCRT app-local. Añade los avisos Mesa, LLVM, Boost e
+ICU identificados y un dossier determinista asociado al candidato.
+
+RC8 procede de `b406ed87fc9d966a9b79a6abd2b1882f8c10b6ae`.
+D1 tiene SHA-256 `0cd6e012335ba164317d77e99a20b8d91f727f579670c5f1bf908b453bed782e`
+y D2 `c518bfdb589789c6b173aab9fc9b66ff997967aefd030d7ebf103f8f4d237c27`.
+El inventario cuenta 70 distribuciones, 857 archivos nativos y 288
+avisos en 19.749 archivos de payload. RC7 se conserva como
+preparación interrumpida para corregir documentación entregada,
+sin instalador ni aceptación.
+
+La nueva validación usa el método conservador autorizado por el
+autor. Conserva la evidencia OS de R2 y su aplicabilidad estática.
+El [ledger exacto de R3](validation/l7_windows_release_qualification.md#l7-r3--seguridad-nativa-y-preparación-de-redistribución)
+registra las pruebas funcionales, los límites de reuso y las puertas
+pendientes. El [dossier nativo](validation/l7_r3_native_compliance.md)
+y la [matriz de renderizado y PDF](validation/l7_r3_rendering_provenance.md)
+mantienen avisos, fuentes, versiones, derechos y mantenimiento.
+
+Permanecen pendientes los avisos y correspondencias no resueltos,
+la decisión jurídica LGPL/Microsoft, la ruta cloud/híbrida real
+desde el producto, la calificación no cubierta por los recibos
+anteriores y la revisión manual del autor. Las fuentes de prompt
+y la Ayuda conservan sus recursos aceptados. Las capas declarativas,
+las semánticas científicas y el backend Assistant se preservan.
+
+**LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
+
+**AGENTIC A1/A2/A3/A4 — NOT STARTED**.
+
+**BOOK PHASE 10 — NOT STARTED**.
+
+`RDX3-RESULT-PROVENANCE-01` sigue OPEN / UNIMPLEMENTED / NOT WAIVED.
+Se detiene el trabajo en L7-R3. Publicación y fases posteriores
+requieren sus autorizaciones independientes.

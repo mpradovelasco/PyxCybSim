@@ -552,3 +552,155 @@ Las pruebas de ruta instalada y de estado usan los recibos del
 | Migración histórica | **PASS.** USER 2→3 y PROJECT 2 con entrada L1 verificada y D2 arrancado tras instalación en invitado. El fixture de upgrade compatible queda identificado por otra huella. |
 | Revisión independiente | **REALIZADA.** GPT-6 Astra, esfuerzo máximo, valida el alcance de contención y de los recibos exactos. Mantiene el bloqueo por redistribución y componentes nativos. |
 | Aceptación manual del autor | **PENDIENTE** para los dos SHA-256 de RC6. |
+
+## L7-R3 — Seguridad nativa y preparación de redistribución
+
+**L7-R3 — PARTIAL / QUALIFICATION BLOCKED.** El método conservador
+autorizado limita la nueva evidencia a revisión estática, avisos
+oficiales, identidad de archivos y pruebas funcionales ordinarias.
+Las pruebas OS de R2 conservan sus fechas, binarios y alcance.
+Las verificaciones nuevas pendientes mantienen su condición obligatoria.
+
+### Identidad y fuente
+
+La rama comenzó limpia en
+`7bbaa77b458fe3bc20c8bb17d409911283ef9914`, con `main` remoto
+`9186bb64c832d91c04bb79b18e7b70dc66c80660` verificado. El único
+commit entre la fuente de RC6 `2243128` y el cierre `7bbaa77`
+modifica seis documentos. RC6 conserva sus bytes y los recibos de R2.
+Los cambios R3 afectan construcción, dos módulos Expat de CPython,
+FMI Library y 15 extensiones PyFMI, avisos, herramientas de auditoría
+y documentación. Las capas científicas, contratos de Assistant,
+prompts y Ayuda conservan su implementación.
+
+RC7 quedó como preparación interrumpida. Su ZIP congelado se conserva,
+con SHA-256 `24e52a3aaa6f71409c8b0f6dfa3c20cf1f1f01113b5c3294bcab6585255ce4d9`.
+La revisión encontró tres afirmaciones incorrectas en los textos
+entregados. Se corrigieron antes de RC8. El monitor de RC7 registra
+`4294967295` por interrupción intencional, sin timeout. Carece de D2.
+
+RC8 se construyó desde el árbol limpio
+`b406ed87fc9d966a9b79a6abd2b1882f8c10b6ae`. Los registros
+`release-candidate.json`, `portable-manifest.json` y
+`shipped-dependencies.json` están en
+`dist/candidates/PyxCybSim-1.2.0-l7-rc8/`.
+
+| Artefacto | SHA-256 |
+| --- | --- |
+| `PyxCybSim-1.2.0-l7-rc8-portable-win64.zip`, 254.278.810 bytes | `0cd6e012335ba164317d77e99a20b8d91f727f579670c5f1bf908b453bed782e` |
+| `PyxCybSim-1.2.0-l7-rc8-installer-win64.exe`, 176.455.985 bytes | `c518bfdb589789c6b173aab9fc9b66ff997967aefd030d7ebf103f8f4d237c27` |
+| Fixture compatible 1.1.99, exclusivamente para pruebas | `e3b3c292f7ea5c505dee2e1ac637da5a656a11f2caacf2b5c249498b7c3d1caf` |
+
+El inventario exacto cuenta 19.749 archivos, 70 distribuciones, 857
+archivos nativos y 288 avisos. Su SHA-256 es
+`9fb9ca9dc9e07d7fcfbe702c910ce3f6531d0f70ced77f459cd160955e536b05`.
+El [dossier de seguridad y fuentes](l7_r3_native_compliance.md)
+documenta versiones, huellas, avisos, actualizaciones, conservación
+de componentes y las preguntas jurídicas por resolver.
+
+### Evidencia de construcción y pruebas focales
+
+Los comandos se ejecutan en este worktree con `om_env`. Los logs
+anteriores a medianoche están en `notes/agent-runs/2026-11-15/`.
+Los siguientes recibos de producto están en `notes/agent-runs/2026-11-16/`.
+
+| Comando o puerta | Resultado y recibo |
+| --- | --- |
+| `run_monitored.py --label l7_r3_rc8_build --review-after 300 --hard-timeout 5400 -- python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc8 --iscc <ISCC.exe> --cache dist/l7-r3-build-cache --runtime-lock dist/l7-r2-runtime-lock/runtime-wheels.json --upgrade-fixture-version 1.1.99` | Salida 0. `l7_r3_rc8_build_235947.log`, 724,891 s. Todas las etapas requeridas salieron 0. El `/?` de Inno salió 1, con banner reconocido y estado PASS de preflight. El compilador tiene SHA-256 `0a8757031b33777e4c9cbffee40f11a5062b36d25cbe144c1db73b6102b80ad7`. |
+| Proyección canónica `manage_prompt_projection.py --check` | Salida 0 en el build. `release_PyxCybSim-1.2.0-l7-rc8_prompt_projection_235947.log`. Proyección `l5-1`, fuente `31af5560b987f74aba4cde91bc50bfbb36088577`, JSON y pin `9233b45276903f6af8a4b3028a5772e1f741d27c1f1e1adf62fb8a9e99bc8139`, once familias. |
+| `python packaging/installed_llm_acceptance.py --report <recibo>` con el intérprete D1 | Salida 0, `release_PyxCybSim-1.2.0-l7-rc8_d1_product_000745.log`, `d1-product.json`. Orígenes bajo `app/`, otro CWD, UI Windows, fake-provider, Help, prompts y renderizado ordinario. |
+| Cotejo estático RC6→RC8 | Salida 0, `l7_r3_rc6_rc8_identity_final_001351.log`. 19.703 archivos iguales, 41 modificados, cinco añadidos y 49 retirados. Conserva el fallo anterior del clasificador de API sets en `001219`, corregido para usar el origen UCRT registrado. |
+| Biblioteca estándar | Salida 0, `l7_r3_stdlib_identity_001527.log`. Los 599 miembros son idénticos, con contenedor ZIP diferente. |
+| `l7-r3-native-exact-d1.py <RC8>` | Salida 0, `l7_r3_rc8_exact_d1_native_001010.log`, 191,578 s. Inventario completo, Expat 2.10.0, UCRT de System32 y FMU Ryu conocida, 2.431 variables, PyFMI/FMPy en ambos órdenes y carga del DLL FMI. |
+| `l7_local_new_runtime.ps1 -Candidate PyxCybSim-1.2.0-l7-rc8` | Salida 0, `l7_r3_rc8_local_real_001408.log`. Ollama 0.40.7, Phi4 y Nomic existentes, generación, embeddings y recuperación con contenido ORION sintético. |
+| `run_tests.py --scope sandbox --maxfail 0 --timeout 600 --capture tests/test_d4a_shipped_pip_contract.py tests/test_l7_portable_resources.py` | 23 aprobadas, salida 0, `pytest_sandbox_all_testpaths_235925.log`. Se conserva el fallo `235848`, una expectativa histórica que exigía borrar rpy2 añadido. Se alineó con la conservación que implementa Inno. |
+| Entorno y origen | Salida 0, `l7_r3_environment_origin_001156.log`. CPython 3.12.16 de `om_env`, importación desde el worktree, cero fallos requeridos. Ruff opcional ausente. |
+
+### Producto Windows y alcance conservador
+
+El primer invitado limpio pasó **27/27** entradas, salida 0, en
+305 s. Comando `run-l7-r3-functional.ps1 -Candidate
+dist/candidates/PyxCybSim-1.2.0-l7-rc8 -Output <nuevo> -Mode functional`.
+El monitor `l7_r3_rc8_functional_001518.log` y el directorio
+`l7-r3-rc8-functional/` conservan cada comando, salida y recibo.
+Ambos están bajo las notas del 16 de noviembre.
+
+Incluye D1 y D2 de las huellas indicadas, cuenta de prueba Windows,
+arranque limpio, otro directorio, Inicio, cierre WM_CLOSE, Assistant,
+Help, prompts, Python/IPython, C3, RAG y PDF. El corpus ordinario
+renderizó 22 expresiones en cada producto, con Light/Dark y escalas
+100/125. Se verificaron el upgrade compatible del fixture, la
+migración histórica ordinaria 2→3 y la conservación del estado y
+proyecto externos después de desinstalar.
+
+El verificador de payload encontró **19.749/19.749 archivos iguales**.
+Los archivos del desinstalador `unins000.exe/dat` pertenecen a Inno
+y se registran aparte. Los gates anteriores de red, procesos,
+archivos, entradas manipuladas y fallos forzados están excluidos de
+esta nueva ejecución por el método autorizado. El archivo
+`qualification-omissions.json` los enumera con
+`counted_as_pass=false`.
+
+El segundo invitado terminó con **13/13** entradas, salida 0, en
+118,891 s, con el mismo driver y `-Mode transition-sdk`. El monitor
+`l7_r3_rc8_transition_sdk_002036.log` y
+`l7-r3-rc8-transition-sdk/` registran instalación de RC6, datos
+sintéticos, desinstalación normal de RC6 e instalación de RC8.
+Los cuatro recibos de hashes de usuario/proyecto antes y después son
+iguales. Se verificó la equivalencia de los 19.749 archivos
+instalados antes de extender la copia con el SDK opcional.
+
+Los SHA-256 de los dos `exit-codes.json` son
+`1b6d4fb07c4add4ff1d9d3fae65b6342483d550cd30bf7b99264511ec0776cbe`
+y `14e690cce3ba578aed220b8c32a2c646d357d96b8944411936ef31131ed2768b`.
+La lista de omisiones tiene SHA-256
+`8336e6ff7f8850eb93f9763237b7a08ac870aef7ee9983638ebf01fb7304070b`.
+La [prueba del SDK](l7_r3_embedded_provider.md) conserva el alcance
+offline de CLOUD/HYBRID y la solicitud real pendiente. Los dos
+invitados se cerraron antes de la regresión de desarrollo.
+
+### Reutilización de RC6
+
+| Alcance RC6 | Cambios y disposición R3 |
+| --- | --- |
+| AppContainer, SID/capacidades, Job previo al arranque, DACL y broker | Fuentes idénticas. Se reutiliza la evidencia del mecanismo de R2. Los módulos Expat cambiaron en el cierre del worker. **NOT VERIFIED / QUALIFICATION PENDING** para su calificación OS integral con los bytes nuevos. |
+| V8/ICU, PDFium, Qt y MathJax/STIX | Objetos y política conservan sus hashes. Se reutilizan los corpus y las pruebas pertinentes de R2. Las brechas de procedencia y los riesgos de sus avisos permanecen explícitos en la [matriz](l7_r3_rendering_provenance.md). |
+| Científico, C3, RAG y PDF | Código de producto conservado. Se repiten los recorridos funcionales en RC8 y el cierre FMI modificado con una FMU conocida. `RDX3-RESULT-PROVENANCE-01` sigue abierto, sin implementar y sin dispensa. |
+| Prompts y Help | Recursos idénticos. Se verifica carga real en ambos productos y la proyección y catálogo desde el intérprete entregado. |
+| Python/IPython y estado | Se repiten los recorridos ordinarios de producto, migración histórica y ciclo de instalación con estado desechable. |
+| Proveedores | LOCAL repetido con D1 exacto. CLOUD/HYBRID históricos conservan su alcance de desarrollo. El SDK opcional tiene evidencia offline separada. La ruta real embebida continúa pendiente de autorización y ejecución. |
+| Sustituibilidad Qt y PyFMI/Assimulo | R2 y el ensayo R3 anterior aportan reemplazos funcionales trazados. La correspondencia completa de fuentes, configuración y entrega queda sujeta a la revisión específica. |
+
+### Puertas de seguridad y decisiones externas
+
+Expat 2.10.0 y la extracción de rutas FMI tienen fuentes y builds
+locales identificados. Se mantienen **OPEN / BLOCKING** Qt Network,
+la exposición general QDom señalada y el cotejo del lector minizip.
+V8/ICU, PDFium y STIX conservan los límites de procedencia y las
+disposiciones por aviso del dossier. La ausencia de una prueba nueva
+permanece **NOT VERIFIED / QUALIFICATION PENDING** cuando corresponde.
+
+La fuente local y el archivo del proveedor se distinguen del
+corresponding source completo para todos los binarios. **LEGAL REVIEW
+REQUIRED** para modalidad de entrega LGPL, derecho habilitante de
+redistribución Microsoft, las 20 imágenes de ruedas con diferencias
+de firma y la copia renombrada de pandas. Se conserva la titularidad
+de esas decisiones en el distribuidor y su asesoramiento cualificado.
+
+Los recibos anteriores al ajuste conservador permanecen como evidencia
+histórica. La nueva ejecución excluye los experimentos OS y los
+disparadores de vulnerabilidades. La revisión independiente GPT‑6
+Astra con esfuerzo máximo encontró y cerró tres defectos de los
+documentos entregados. Mantiene las brechas técnicas y jurídicas.
+
+La [prueba manual](l7_r1_manual_smoke.md) y la aceptación del autor
+permanecen pendientes para los SHA-256 de RC8. El [procedimiento
+canónico](../operations/release_candidate_windows.md) conserva
+`--report → diff revisado → --update [--acknowledge SHA256] → --check
+→ tests → commit`, seguido de D1 verificado y D2 de ese payload.
+
+**LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
+
+**AGENTIC A1/A2/A3/A4 — NOT STARTED**.
+
+**BOOK PHASE 10 — NOT STARTED**.

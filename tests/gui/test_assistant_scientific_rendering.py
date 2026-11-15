@@ -696,13 +696,14 @@ def test_native_worker_memory_limit_and_input_egress(tmp_path):
         "from gui.pyxcybsim_workbench.widgets.assistant_math import MathExpression\n"
         f"BOXED_SYSTEM = {BOXED_SYSTEM!r}\n"
         f"{inspect.getsource(_worker_guard_probe)}\n"
-        "_worker_guard_probe(sys.argv[1])\n"
+        "try:\n    _worker_guard_probe(sys.argv[1])\n"
+        "except Exception:\n    import traceback\n    traceback.print_exc(file=sys.stdout)\n"
     )
     deadline = time.monotonic() + 30
     with _start_worker(("-c", code, str(target)), deadline) as child:
         reply, failure = renderer._read_worker_reply(child, b"", deadline, None)
     assert failure is None
-    assert b"UX2M_JOB_MEMORY_GUARD=PASS" in reply
+    assert b"UX2M_JOB_MEMORY_GUARD=PASS" in reply, reply.decode(errors="replace")
     print(reply.decode().strip())
 
 

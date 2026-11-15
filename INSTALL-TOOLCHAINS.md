@@ -27,6 +27,25 @@ Las rutas de generación y embeddings pueden tener requisitos distintos. El
 instalador solo copia el payload y la aplicación nunca instala un SDK ni descarga
 un modelo al activar un perfil.
 
+### SDK opcional de OpenAI
+
+Para una ruta OpenAI, usa Python del producto y un conjunto revisado de
+ruedas para Windows x64. El conjunto calificado sin red añade
+OpenAI 2.44.0, distro 1.9.0, jiter 0.13.0, sniffio 1.3.1 y tqdm 4.67.3.
+Se instala por separado del candidato, primero en una copia desechable.
+La carpeta de ruedas y su índice de hashes son insumos del ensayo.
+
+```powershell
+& "$product\python\python.exe" -I -B -m pip --isolated --disable-pip-version-check install --no-index --no-deps --no-compile --require-hashes --find-links "$wheelhouse" --target "$product\app" -r "$wheelLock"
+```
+
+Usa una referencia de credencial de tu entorno para el perfil. Revisa el
+destino y los datos en la vista previa antes de autorizar la transmisión.
+El SDK añadido pertenece a esa copia. Antes de actualizar D2, guarda
+tus añadidos. El instalador comprueba el contenido de la carpeta de
+destino y puede pedir una instalación limpia cuando encuentre archivos
+ajenos a la versión.
+
 ## OpenModelica
 
 Needed for: compiling Modelica models, exporting FMUs, and the direct OpenModelica execution

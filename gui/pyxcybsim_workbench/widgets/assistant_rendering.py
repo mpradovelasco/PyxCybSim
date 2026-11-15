@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 import zlib
+from contextlib import contextmanager
 from dataclasses import dataclass
 from queue import Empty, Queue
 from threading import Thread
@@ -193,44 +194,19 @@ def safe_url(value):
 
 
 def _limit_process():
-    """OS-enforced process budget, before importing the renderer runtime."""
+    """Historical benchmark budget; production containment lives in the parent."""
     if os.name == "nt":
-        import ctypes
-        from ctypes import wintypes
-        class Basic(ctypes.Structure):
-            _fields_ = [("process_time", ctypes.c_int64), ("job_time", ctypes.c_int64),
-                ("flags", wintypes.DWORD), ("min_ws", ctypes.c_size_t), ("max_ws", ctypes.c_size_t),
-                ("active", wintypes.DWORD), ("affinity", ctypes.c_size_t),
-                ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD)]
-        class IO(ctypes.Structure):
-            _fields_ = [(name, ctypes.c_uint64) for name in ("read_ops", "write_ops", "other_ops", "read_bytes", "write_bytes", "other_bytes")]
-        class Limits(ctypes.Structure):
-            _fields_ = [("basic", Basic), ("io", IO), ("process_memory", ctypes.c_size_t),
-                ("job_memory", ctypes.c_size_t), ("peak_process", ctypes.c_size_t), ("peak_job", ctypes.c_size_t)]
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.CreateJobObjectW.restype = wintypes.HANDLE
-        kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-        kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
-        kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-        kernel.GetCurrentProcess.restype = wintypes.HANDLE
-        job = kernel.CreateJobObjectW(None, None)
-        limits = Limits()
-        limits.basic.flags = 0x100 | 0x8  # PROCESS_MEMORY and ACTIVE_PROCESS
-        limits.basic.active = 1
-        limits.process_memory = PROCESS_BYTES
-        if not job or not kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)) or not kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()):
-            raise RuntimeError("math_process_memory_limit_unavailable")
-        # Keep the handle until process exit; no shared parent/notebook state.
-        return job
+        from .assistant_math_windows import limit_prototype_process
+
+        return limit_prototype_process()
     import resource
+
     resource.setrlimit(resource.RLIMIT_AS, (PROCESS_BYTES, PROCESS_BYTES))
-    return None
 
 
 def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagnostics=None):
     from .assistant_math_svg import MissingGlyph, RasterLimit, SvgError, prepare_svg, raster_png
 
-    lease = _limit_process()
     results = [None] * len(expressions)
     reasons = [source_problem(item.tex) for item in expressions]
     used = 0
@@ -261,7 +237,6 @@ def _child_render(expressions, foreground="#303030", dpi=96, font_size=12, diagn
             reasons = [reason or "math_renderer_unavailable" for reason in reasons]
     if diagnostics is not None:
         diagnostics.extend(reasons)
-    del lease
     return results
 
 
@@ -406,16 +381,17 @@ def _valid_style(foreground, dpi, font_size):
             and type(font_size) in (int, float) and 6 <= font_size <= 36)
 
 
-def _worker_environment():
-    # No provider keys, Qt overrides or developer PATH reach the child.
-    allowed = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "TEMP", "TMP"}
-    env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
-    system = os.environ.get("SYSTEMROOT")
-    paths = [os.path.dirname(sys.executable)]
-    if system:
-        paths.append(os.path.join(system, "System32"))
-    env["PATH"] = os.pathsep.join(paths)
-    return env
+@contextmanager
+def _start_math_worker(deadline, cancellation):
+    if os.name != "nt":
+        raise OSError("Windows renderer required")
+    from .assistant_math_windows import WorkerCancelled, start_worker
+
+    try:
+        with start_worker(deadline, cancellation) as process:
+            yield process
+    except WorkerCancelled:
+        raise InterruptedError("math worker startup cancelled") from None
 
 
 def typeset(
@@ -447,21 +423,24 @@ def typeset(
     # UTF-8 preserves supplementary characters within the child's six-byte
     # per-character request bound. Lone surrogates stay escaped for rejection.
     request = json.dumps(payload, ensure_ascii=False).encode("utf-8", errors="backslashreplace")
-    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     try:
-        process = subprocess.Popen([sys.executable, "-I", "-B", "-m", __name__, "--math-child"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            creationflags=flags, env=_worker_environment(), cwd=os.path.dirname(sys.executable))
-    except OSError:
+        with _start_math_worker(worker_deadline, cancellation) as process:
+            output, failure = _read_worker_reply(process, request, worker_deadline, cancellation)
+    except InterruptedError:
+        return fallback("math_cancelled")
+    except TimeoutError:
+        return fallback("math_timeout")
+    except (OSError, ImportError, KeyError):
         return fallback("math_renderer_unavailable")
+    except subprocess.TimeoutExpired:
+        return fallback("math_process_failed")
+    if cancellation is not None and cancellation.cancelled:
+        return fallback("math_cancelled")
+    if failure is not None:
+        return fallback(failure)
     try:
-        output, failure = _read_worker_reply(process, request, worker_deadline, cancellation)
-        if cancellation is not None and cancellation.cancelled:
-            return fallback("math_cancelled")
-        if failure is not None:
-            return fallback(failure)
         products, reasons = _validate_worker_reply(output, len(expressions))
-    except (OSError, ValueError, RecursionError, subprocess.TimeoutExpired):
+    except (ValueError, RecursionError):
         return fallback("math_process_failed")
     if cancellation is not None and cancellation.cancelled:
         return fallback("math_cancelled")

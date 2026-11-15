@@ -408,21 +408,26 @@ def test_math_fallback_reasons_and_original(notation, diagnostic):
     assert notation in result.markup and '[math fallback]' not in result.markup
 
 
-def test_math_timeout_is_bounded_and_reported(tmp_path, monkeypatch):
-    from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
+def test_math_timeout_is_bounded_and_reported(monkeypatch):
+    from contextlib import contextmanager
 
-    script = tmp_path / "stalled_worker.py"
-    script.write_text("import time\ntime.sleep(10)\n", encoding="utf-8")
-    real_popen = renderer.subprocess.Popen
+    from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer
+    from gui.pyxcybsim_workbench.widgets.assistant_math_windows import _start_worker
+
+    exchange = renderer._read_worker_reply
     children = []
 
-    def start(args, **kwargs):
-        child = real_popen([args[0], "-I", str(script)], **kwargs)
-        children.append(child)
-        return child
+    @contextmanager
+    def start(deadline, cancellation):
+        with _start_worker(("-c", "import time\ntime.sleep(10)\n"), deadline, cancellation) as child:
+            children.append(child)
+            yield child
 
-    monkeypatch.setattr(renderer, 'WORKER_TIMEOUT', .025)
-    monkeypatch.setattr(renderer.subprocess, 'Popen', start)
+    def short_exchange(process, request, deadline, cancellation):
+        return exchange(process, request, min(deadline, time.monotonic() + .025), cancellation)
+
+    monkeypatch.setattr(renderer, '_start_math_worker', start)
+    monkeypatch.setattr(renderer, '_read_worker_reply', short_exchange)
     result = renderer.render_answer('$x^2$')
     assert len(children) == 1 and children[0].poll() not in (None, 0)
     assert not result.images and result.diagnostics == ('math_timeout',)

@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import base64
 import html
+import inspect
 import json
 import os
 import struct
 import subprocess
 import sys
+import time
 import zlib
+from contextlib import contextmanager
 from io import BytesIO
 from threading import Timer
 
@@ -507,14 +510,17 @@ def _start_scripted_worker(tmp_path, monkeypatch, source, *, on_start=None):
     real_popen = subprocess.Popen
     children = []
 
-    def start(args, **kwargs):
-        child = real_popen([args[0], "-I", str(script)], **kwargs)
-        children.append(child)
-        if on_start is not None:
-            on_start()
-        return child
+    @contextmanager
+    def start(_deadline, _cancellation):
+        flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+        with real_popen([sys.executable, "-I", str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL, creationflags=flags) as child:
+            children.append(child)
+            if on_start is not None:
+                on_start()
+            yield child
 
-    monkeypatch.setattr(renderer.subprocess, "Popen", start)
+    monkeypatch.setattr(renderer, "_start_math_worker", start)
     return children
 
 
@@ -649,23 +655,29 @@ def test_installed_worker_ignores_project_module_shadowing(tmp_path, monkeypatch
     assert len(rendered.images) == 1 and not rendered.diagnostics
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Exercises the contained Windows worker.")
 @pytest.mark.parametrize("cancel", [False, True], ids=["deadline", "cancel"])
 def test_started_math_child_is_terminated_and_reaped(monkeypatch, cancel):
     from core.llm.client import CancellationToken
 
-    real_popen = subprocess.Popen
+    from gui.pyxcybsim_workbench.widgets.assistant_math_windows import _start_worker
+
     token = CancellationToken()
     children = []
+    read_reply = renderer._read_worker_reply
 
-    def start(*args, **kwargs):
-        child = real_popen(*args, **kwargs)
-        children.append(child)
-        if cancel:
-            token.cancel()
-        return child
+    @contextmanager
+    def start(deadline, cancellation):
+        with _start_worker(("-c", "import time; time.sleep(30)"), deadline, cancellation) as child:
+            children.append(child)
+            if cancel:
+                token.cancel()
+            yield child
 
-    monkeypatch.setattr(renderer.subprocess, "Popen", start)
-    monkeypatch.setattr(renderer, "WORKER_TIMEOUT", .025)
+    monkeypatch.setattr(renderer, "_start_math_worker", start)
+    monkeypatch.setattr(renderer, "_read_worker_reply",
+                        lambda child, request, _deadline, cancellation:
+                        read_reply(child, request, time.monotonic() + .025, cancellation))
     answer = render_answer(r"$$\boxed{" + CONCENTRATION + "}$$", token)
     assert answer.diagnostics == ("math_cancelled" if cancel else "math_timeout",)
     assert not answer.images and len(children) == 1
@@ -674,16 +686,59 @@ def test_started_math_child_is_terminated_and_reaped(monkeypatch, cancel):
 
 @pytest.mark.skipif(os.name != "nt", reason="Exercises the native Windows Job Object.")
 def test_native_worker_memory_limit_and_input_egress(tmp_path):
+    from gui.pyxcybsim_workbench.widgets.assistant_math_windows import _start_worker
+
     target = tmp_path / "private.txt"
     target.write_text("sentinel", encoding="utf-8")
-    probe = subprocess.run(
-        [sys.executable, "-I", __file__, "--worker-guard-probe", str(target)],
-        env=dict(os.environ, MPLBACKEND="agg", OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1"),
-        capture_output=True, text=True, timeout=20, check=False,
+    code = (
+        "import os, sys\n"
+        "from gui.pyxcybsim_workbench.widgets import assistant_rendering as renderer\n"
+        "from gui.pyxcybsim_workbench.widgets.assistant_math import MathExpression\n"
+        f"BOXED_SYSTEM = {BOXED_SYSTEM!r}\n"
+        f"{inspect.getsource(_worker_guard_probe)}\n"
+        "_worker_guard_probe(sys.argv[1])\n"
     )
-    assert probe.returncode == 0, probe.stdout + probe.stderr
-    assert "UX2M_JOB_MEMORY_GUARD=PASS" in probe.stdout
-    print(probe.stdout.strip())
+    deadline = time.monotonic() + 30
+    with _start_worker(("-c", code, str(target)), deadline) as child:
+        reply, failure = renderer._read_worker_reply(child, b"", deadline, None)
+    assert failure is None
+    assert b"UX2M_JOB_MEMORY_GUARD=PASS" in reply
+    print(reply.decode().strip())
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Exercises the native Windows staging and launcher.")
+@pytest.mark.parametrize(("failure", "diagnostic"), [
+    ("dacl", "math_renderer_unavailable"),
+    ("resource", "math_renderer_unavailable"),
+    ("cancel", "math_cancelled"),
+])
+def test_secure_setup_fails_closed_before_process_creation(monkeypatch, failure, diagnostic):
+    from core.llm.client import CancellationToken
+    from gui.pyxcybsim_workbench.widgets import assistant_math_windows as security
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("worker process must never start after failed setup")
+
+    token = CancellationToken()
+
+    def fail_staging(root, check):
+        assert root.is_dir()
+        if failure == "cancel":
+            token.cancel()
+            check()
+        raise FileNotFoundError("missing staged fixture")
+
+    def fail_acl(*_args):
+        raise PermissionError("staging ACL refused")
+
+    monkeypatch.setattr(security, "_spawn", unexpected)
+    monkeypatch.setattr(renderer.subprocess, "Popen", unexpected)
+    monkeypatch.setattr(security, "stage_runtime", fail_staging)
+    if failure == "dacl":
+        monkeypatch.setattr(security, "_protect_runtime", fail_acl)
+    answer = render_answer("Answer: $x^2$", token)
+    assert not answer.images and answer.diagnostics == (diagnostic,)
+    assert "$x^2$" in answer.markup
 
 
 def _worker_guard_probe(target):
@@ -723,7 +778,3 @@ def _worker_guard_probe(target):
 
     assert can_commit(4096) and not can_commit(renderer.PROCESS_BYTES + 4096)
     print("UX2M_JOB_MEMORY_GUARD=PASS; 4 KiB admitted, 512 MiB + 4 KiB denied; egress guard passed")
-
-
-if __name__ == "__main__" and sys.argv[1] == "--worker-guard-probe":
-    _worker_guard_probe(sys.argv[2])

@@ -4,9 +4,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -120,16 +120,16 @@ def test_author_replay_all_33_in_native_reader(case, qt, replay, tmp_path, monke
     ui.navigate(0)
     view = ui.session
     children, concurrency, beats = [], [], []
-    real_start = renderer.subprocess.Popen
+    real_start = renderer._start_math_worker
 
-    def start(args, **kwargs):
-        child = real_start(args, **kwargs)
-        if args[-1] == "--math-child":
+    @contextmanager
+    def start(deadline, cancellation):
+        with real_start(deadline, cancellation) as child:
             children.append(child)
             concurrency.append(sum(p.poll() is None for p in children))
-        return child
+            yield child
 
-    monkeypatch.setattr(renderer.subprocess, "Popen", start)
+    monkeypatch.setattr(renderer, "_start_math_worker", start)
     heartbeat = QTimer()
     heartbeat.timeout.connect(lambda: beats.append(time.perf_counter()))
     heartbeat.start(10)
@@ -471,29 +471,31 @@ def test_qt_decode_failure_leaves_literal_without_unresolved_image(qt, view, mon
 
 
 @pytest.mark.parametrize("close", [False, True], ids=["switch", "close"])
-def test_cancel_in_second_batch_reaps_without_stale_delivery(case, qt, replay, tmp_path, monkeypatch, close):
+def test_cancel_in_second_batch_reaps_without_stale_delivery(case, qt, replay, monkeypatch, close):
+    from gui.pyxcybsim_workbench.widgets.assistant_math_windows import _start_worker
+
     window, ui, _, calls = case
     ui.navigate(0)
     view = ui.session
     view.append_turn("reused", "assistant", replay)
     settle_transcript(qt, view)
     row = view.rows[0]
-    slow = tmp_path / "slow_math.py"
-    slow.write_text("import sys, time\nsys.stdin.buffer.read()\ntime.sleep(20)\n", encoding="utf-8")
-    real_start = renderer.subprocess.Popen
+    slow = "import sys, time\nsys.stdin.buffer.read()\ntime.sleep(20)\n"
+    real_start = renderer._start_math_worker
     children = []
 
-    def start(args, **kwargs):
-        if args[-1] != "--math-child":
-            return real_start(args, **kwargs)
+    @contextmanager
+    def start(deadline, cancellation):
         if children:
             assert children[-1].poll() == 0
-            args = [sys.executable, "-I", str(slow)]
-        child = real_start(args, **kwargs)
-        children.append(child)
-        return child
+            launch = _start_worker(("-c", slow), deadline, cancellation)
+        else:
+            launch = real_start(deadline, cancellation)
+        with launch as child:
+            children.append(child)
+            yield child
 
-    monkeypatch.setattr(renderer.subprocess, "Popen", start)
+    monkeypatch.setattr(renderer, "_start_math_worker", start)
     row.more.click()
     until(qt, lambda: len(children) == 2, timeout=20)
     token = view.job[0]

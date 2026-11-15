@@ -750,7 +750,7 @@ def test_unavailable_math_child_keeps_visible_notation_fallback(monkeypatch):
     def unavailable(*args, **kwargs):
         raise OSError("process unavailable")
 
-    monkeypatch.setattr(renderer.subprocess, "Popen", unavailable)
+    monkeypatch.setattr(renderer, "_start_math_worker", unavailable)
     rendered = render_answer("Answer: $x^2$")
     assert not rendered.images
     assert "[math fallback]" not in rendered.markup and "$x^2$" in rendered.markup
@@ -774,7 +774,6 @@ def test_math_dimensions_checked_before_raster_and_malformed_markup(monkeypatch)
         pytest.fail("oversized geometry must be rejected before raster allocation")
 
     oversized = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100000 100000"><path d="M0 0L1 1"/></svg>'
-    monkeypatch.setattr(renderer, "_limit_process", lambda: None)
     monkeypatch.setattr(renderer, "mathjax_layout", lambda: nullcontext(lambda _expression: oversized))
     monkeypatch.setattr(svg, "raster_png", reject_allocation)
     reasons = []

@@ -23,20 +23,25 @@ def save(path, data):
 def dossier(tmp_path):
     candidate = tmp_path / "candidate"
     candidate.mkdir()
-    artifacts = {}
-    for role, name in (("D1", "D1.zip"), ("D2", "D2.exe")):
-        data = role.encode("ascii")
-        (candidate / name).write_bytes(data)
-        artifacts[role] = {"file": name, **record(data)}
     native = {"path": "app/example.dll", **record(b"DLL")}
+    metadata = b"Name: Example\nVersion: 1.0\n"
+    package = {"path": "app/example-1.0.dist-info/METADATA", **record(metadata)}
+    with ZipFile(candidate / "D1.zip", "w") as archive:
+        archive.writestr("Product/" + native["path"], b"DLL")
+        archive.writestr("Product/" + package["path"], metadata)
+    (candidate / "D2.exe").write_bytes(b"D2")
+    artifacts = {role: {"file": name, **record((candidate / name).read_bytes())}
+                 for role, name in (("D1", "D1.zip"), ("D2", "D2.exe"))}
     save(candidate / "release-candidate.json", {
         "candidate": "test", "source": {"revision": "abc"}, "artifacts": artifacts,
     })
     save(candidate / "portable-manifest.json", {
-        "source_head": "abc", "sha256": artifacts["D1"]["sha256"], "files": [native],
+        "source_head": "abc", "sha256": artifacts["D1"]["sha256"],
+        "archive_root": "Product", "files": [native, package],
     })
     save(candidate / "shipped-dependencies.json", {
         "native_files": [native], "license_notice_files": [], "inventory_issues": [],
+        "distributions": [{"name": "Example", "version": "1.0"}],
         "input_provenance": {"local_path": "/developer/home"},
     })
     materials = tmp_path / "materials"
@@ -60,7 +65,7 @@ def test_dossier_repeats_exact_bytes_and_omits_build_machine_provenance(tmp_path
     with ZipFile(first) as archive:
         assert archive.read("materials/source.tar.xz") == source.read_bytes()
         assert b"/developer/home" not in archive.read("shipped-inventory.json")
-        assert json.loads(archive.read("candidate.json"))["payload_file_count"] == 1
+        assert json.loads(archive.read("candidate.json"))["payload_file_count"] == 2
 
 
 def test_dossier_preserves_prior_file_and_discards_partial_copy(tmp_path, dossier):
@@ -85,4 +90,23 @@ def test_dossier_refuses_escaping_material_name(tmp_path, dossier):
     info["files"]["../outside.txt"] = record(b"x")
     save(recipe, info)
     with pytest.raises(ValueError, match="Unsafe dossier path"):
+        build(candidate, materials, recipe, tmp_path / "dossier.zip")
+
+
+@pytest.mark.parametrize("omit_from_manifest", [True, False])
+def test_dossier_rejects_omissions_even_if_inventory_and_manifest_agree(
+        tmp_path, dossier, omit_from_manifest):
+    candidate, materials, recipe, _ = dossier
+    inventory_path = candidate / "shipped-dependencies.json"
+    inventory = json.loads(inventory_path.read_bytes())
+    inventory["native_files"] = []
+    save(inventory_path, inventory)
+    reason = "Incomplete or incorrect native_files"
+    if omit_from_manifest:
+        portable_path = candidate / "portable-manifest.json"
+        portable = json.loads(portable_path.read_bytes())
+        portable["files"] = []
+        save(portable_path, portable)
+        reason = "Portable manifest does not match"
+    with pytest.raises(ValueError, match=reason):
         build(candidate, materials, recipe, tmp_path / "dossier.zip")

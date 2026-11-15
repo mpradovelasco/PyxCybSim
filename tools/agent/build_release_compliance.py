@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import argparse
+from email.parser import BytesHeaderParser
 import hashlib
 import json
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 from zipfile import ZipFile, ZipInfo
+
+if __package__:
+    from .license_audit import canonical_name, portable_native_file, portable_notice_file
+else:
+    from license_audit import canonical_name, portable_native_file, portable_notice_file
 
 
 def sha256(path):
@@ -44,6 +50,34 @@ def artifact_identity(candidate_dir, receipt, portable):
     return {"candidate": receipt["candidate"], "source_revision": revision, "artifacts": artifacts}
 
 
+def verify_archive_files(d1, portable):
+    expected = {entry["path"]: entry for entry in portable["files"]}
+    archive_root = relative_name(portable["archive_root"])
+    if len(archive_root.parts) != 1 or len(expected) != len(portable["files"]):
+        raise ValueError("Ambiguous portable manifest")
+    actual = {}
+    distributions = []
+    with ZipFile(d1) as archive:
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            rel = relative_name(info.filename).relative_to(archive_root)
+            member = rel.as_posix()
+            if member in actual:
+                raise ValueError(f"Duplicate D1 member: {member}")
+            with archive.open(info) as content:
+                actual[member] = {"path": member, "bytes": info.file_size,
+                                  "sha256": hashlib.file_digest(content, "sha256").hexdigest()}
+            metadata_kind = rel.parent.suffix, rel.name
+            if (len(rel.parts) == 3 and rel.parts[0] == "app"
+                    and metadata_kind in {(".dist-info", "METADATA"), (".egg-info", "PKG-INFO")}):
+                metadata = BytesHeaderParser().parsebytes(archive.read(info))
+                distributions.append((canonical_name(metadata["Name"]), metadata["Version"]))
+    if actual != expected:
+        raise ValueError("Portable manifest does not match the frozen D1 members")
+    return actual, sorted(distributions)
+
+
 def zip_entry(name):
     info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
     info.create_system = 3
@@ -76,12 +110,23 @@ def build(candidate_dir, materials_dir, recipe_file, output):
         raise ValueError("Materials recipe belongs to a different release candidate")
     if not recipe["files"] or inventory["inventory_issues"]:
         raise ValueError("Use a nonempty materials recipe and an inventory with no inventory issues")
-    payload = {entry["path"]: entry for entry in portable["files"]}
-    if len(payload) != len(portable["files"]):
-        raise ValueError("Duplicate file path in the portable manifest")
-    for group in ("native_files", "license_notice_files"):
-        if any(payload.get(entry["path"]) != entry for entry in inventory[group]):
-            raise ValueError(f"Inventory group does not match the portable manifest: {group}")
+    payload, distributions = verify_archive_files(
+        candidate_dir / identity["artifacts"]["D1"]["file"], portable,
+    )
+    recorded = sorted((canonical_name(item["name"]), item["version"])
+                      for item in inventory["distributions"])
+    if recorded != distributions:
+        expected_packages, recorded_packages = set(distributions), set(recorded)
+        raise ValueError(
+            f"Distribution inventory does not match D1 ({len(recorded)}/{len(distributions)}). "
+            f"Missing {sorted(expected_packages - recorded_packages)[:8]}. "
+            f"Unexpected {sorted(recorded_packages - expected_packages)[:8]}."
+        )
+    for group, is_included in (("native_files", portable_native_file), ("license_notice_files", portable_notice_file)):
+        expected = [payload[name] for name in sorted(payload)
+                    if is_included(PurePosixPath(name))]
+        if sorted(inventory[group], key=lambda entry: entry["path"]) != expected:
+            raise ValueError(f"Incomplete or incorrect {group} inventory for D1")
     identity["inventory_sha256"] = sha256(inventory_path)
     identity["payload_file_count"] = len(payload)
     identity["classification"] = "Technical evidence for review. Redistribution clearance pending."

@@ -60,13 +60,43 @@ opcional ya verificado:
 & "$product\python\python.exe" -I -B -m IPython --quick --no-banner
 ```
 
-En una sesión de prueba, configura los perfiles mediante
-`StateStore.change_profile` como en el arnés. Antes de cada envío,
-prepara la operación con `NativeAssistant`, revisa los datos y el
-destino en `prepared.preview` y verifica la proyección del cuerpo en
-la generación. Usa solo una referencia de credencial de la cuenta
-habilitada para el ensayo. La operación individual después de la
-aprobación del autor es:
+En esa sesión, carga las constantes y la receta de perfiles del arnés.
+Selecciona una ruta nueva para datos sintéticos. Esta preparación
+no envía peticiones:
+
+```python
+from pathlib import Path
+from runpy import run_path
+from core.llm import contracts as c
+from core.llm.assistance import AssistanceService
+from core.llm.config import LLMConfig
+from core.llm.ipython import NativeAssistant
+from core.llm.state import StateLocations, StateStore
+
+fixture = Path(r"<directorio-desechable-nuevo>")
+project = fixture / "synthetic"
+project.mkdir(parents=True)
+proof = run_path(r"<checkout>\packaging\installed_cloud_acceptance.py")
+(project / "orion.md").write_text(proof["EVIDENCE"], encoding="utf-8", newline="\n")
+state = StateStore(StateLocations.resolve(user_root=fixture / "user", project_root=project))
+cloud, hybrid = [proof["profile"](kind) for kind in (c.ProfileKind.CLOUD, c.ProfileKind.HYBRID)]
+state.change_profile(state.profile_configuration(), value=cloud, allow_remote=True)
+state.change_profile(state.profile_configuration(), value=hybrid)
+native = NativeAssistant(AssistanceService(state=state, config=LLMConfig(
+    timeout_s=30, deadline_s=45, max_retries=0, use_cache=False, use_embed_cache=False,
+)))
+request = native.request(proof["QUESTION"], profile_id=cloud.profile_id, max_output_tokens=192)
+prepared = native.prepare(request)
+print(prepared.preview.serialized_messages)
+```
+
+Para embeddings usa `native.prepare_index` con el corpus explícito de
+`orion.md`. Para HYBRID utiliza `native.prepare_query` y la recuperación
+del corpus local antes de `native.prepare` con evidencia. Antes de
+cada envío, revisa el destino y la proyección de generación en
+`prepared.preview`. Usa solo una referencia de credencial de la
+cuenta habilitada para el ensayo. La operación individual después de
+la aprobación del autor es:
 
 ```python
 authorized = native.authorize(

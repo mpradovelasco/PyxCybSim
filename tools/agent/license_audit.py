@@ -482,6 +482,17 @@ def build_record(
     )
 
 
+def portable_native_file(path: Path) -> bool:
+    return path.suffix.lower() in {".dll", ".pyd", ".exe", ".lib", ".so", ".fmu", ".dat"}
+
+
+def portable_notice_file(path: Path) -> bool:
+    name = path.name.lower()
+    return (any(name.startswith(word) for word in _DIST_INFO_LICENSE_KEYWORDS)
+            or "license" in name or "notice" in name or "licenses" in path.parts
+            or name.endswith(("-ofl.txt", ".spdx")))
+
+
 def portable_inventory(root: Path) -> dict:
     """Read distribution, native-binary and notice evidence from the exact D1 tree."""
     root = root.resolve()
@@ -506,14 +517,11 @@ def portable_inventory(root: Path) -> dict:
     for path in sorted(root.rglob("*")):
         if not path.is_file():
             continue
-        name = path.name.lower()
-        if path.suffix.lower() in {".dll", ".pyd", ".exe", ".lib", ".so", ".fmu", ".dat"}:
+        if portable_native_file(path):
             native.append(file_record(path))
         if path.suffix.lower() in {".gguf", ".safetensors", ".onnx"}:
             issues.append(f"Unexpected model payload: {path.relative_to(root).as_posix()}")
-        if (any(name.startswith(word) for word in _DIST_INFO_LICENSE_KEYWORDS)
-                or "license" in name or "notice" in name or "licenses" in path.parts
-                or name.endswith(("-ofl.txt", ".spdx"))):
+        if portable_notice_file(path.relative_to(root)):
             notices.append(file_record(path))
 
     distributions = []

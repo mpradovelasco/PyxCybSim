@@ -707,6 +707,14 @@ def test_native_worker_memory_limit_and_input_egress(tmp_path):
     print(reply.decode().strip())
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Uses Windows profile lookup.")
+def test_secure_worker_does_not_depend_on_userprofile_environment(monkeypatch):
+    monkeypatch.delenv("USERPROFILE", raising=False)
+    diagnostics = []
+    assert typeset(["x^2+1"], diagnostics=diagnostics)[0]
+    assert diagnostics == [None]
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Exercises the native Windows staging and launcher.")
 @pytest.mark.parametrize(("failure", "diagnostic"), [
     ("dacl", "math_renderer_unavailable"),

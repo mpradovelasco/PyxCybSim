@@ -184,15 +184,19 @@ def _directory_acl(descriptor):
         _local_free(ct.cast(result, _PTR))
 
 
-def _local_appdata():
-    # FOLDERID_LocalAppData from KnownFolders.h.
-    folder = ct.create_string_buffer(uuid.UUID("F1B32785-6FBA-4FCF-9D55-7B8E7F157091").bytes_le)
+def _known_folder_path(identifier):
+    folder = ct.create_string_buffer(uuid.UUID(identifier).bytes_le)
     result = wt.LPWSTR()
     _hresult(_known_folder(folder, 0, None, ct.byref(result)), "SHGetKnownFolderPath")
     try:
-        local = Path(result.value)
+        return Path(result.value)
     finally:
         _task_free(ct.cast(result, _PTR))
+
+
+def _local_appdata():
+    # FOLDERID_LocalAppData from KnownFolders.h.
+    local = _known_folder_path("F1B32785-6FBA-4FCF-9D55-7B8E7F157091")
     for directory in (local, *local.parents):
         if directory.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
             raise OSError("renderer staging path contains a reparse point")
@@ -288,7 +292,8 @@ def _worker_environment(executable, local):
     # CreateProcess rewrites these profile paths for the AppContainer. The
     # caller's environment, provider settings and PATH are never inherited.
     system = os.environ["SYSTEMROOT"]
-    profile = os.environ["USERPROFILE"]
+    # FOLDERID_Profile; build and alternate launchers can omit USERPROFILE.
+    profile = str(_known_folder_path("5E6C858F-0E22-4760-9AFE-EA3317B67173"))
     temp = str(local / "Temp")
     values = {"SYSTEMROOT": system, "WINDIR": system, "USERPROFILE": profile, "LOCALAPPDATA": str(local),
               "TEMP": temp, "TMP": temp, "PATH": str(executable.parent) + os.pathsep + system + r"\System32"}

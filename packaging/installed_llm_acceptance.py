@@ -14,6 +14,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -445,14 +446,22 @@ def check_pdf(fixture: Path) -> dict:
                 raster=[width, height])
 
 
-def guard_operations(event, args, attempted: list[str]):
-    if event == "subprocess.Popen":
+def guard_operations(event, args, attempted: list[str], math_launches: list[dict]):
+    if event == "pyxcybsim.assistant.math_worker":
+        executable, command, package_sid = args
+        path = Path(executable)
+        if (command == ("-m", "gui.pyxcybsim_workbench.widgets.assistant_rendering", "--math-child")
+                and path.is_absolute() and path.name == "python.exe" and path.parent.name == "python"
+                and re.fullmatch(r"PyxCybSim\.Math\.[a-f0-9]{32}", path.parent.parent.name)
+                and re.fullmatch(r"S-1-15-2(?:-\d+){7}", package_sid)):
+            math_launches.append({"executable": executable, "package_sid": package_sid})
+            return
+    elif event == "subprocess.Popen":
         from subprocess import list2cmdline
 
         executable, argv, _cwd, _env = args
         prefix = [sys.executable, "-I", "-B", "-m"]
         commands = (
-            [*prefix, "gui.pyxcybsim_workbench.widgets.assistant_rendering", "--math-child"],
             [*prefix, "core.llm.research_pdf_worker"],
             [*prefix, "gui.pyxcybsim_workbench.widgets.assistant_pdf_render", "1", "2"],
         )
@@ -501,7 +510,9 @@ def run(root: Path, report: dict, scratch: Path, *, offscreen: bool, screenshots
                                               screenshots=screenshots)
     report["interfaces"] = check_native_interfaces(service, calls, scratch)
     report["rag"] = check_rag(service, calls, project)
+    launch_count = len(report["native_math_launches"])
     report["math"] = check_math()
+    assert len(report["native_math_launches"]) > launch_count, "No attested launch through the Windows math broker"
     assert all(not path.is_relative_to(root) for path in
                (service.state.locations.user, service.state.locations.project, service.state.cache_root()))
     assert not (Path.cwd() / ".pyxcybsim").exists()
@@ -519,7 +530,11 @@ def lifecycle_state(project: Path, mode: str):
     from core.llm.providers.base import capabilities
     from core.llm.state import Conversation, HistoryTurn, StateError, StateLocations, StateStore
 
-    assert os.getlogin().casefold() == "wdagutilityaccount"
+    user_name = os.getlogin().casefold()
+    test_profile = Path(os.environ.get("USERPROFILE", "")).name.casefold()
+    assert user_name == "wdagutilityaccount" or (
+        re.fullmatch(r"pyxr2[a-f0-9]{8}", user_name) and test_profile == user_name
+    ), "Use the disposable Windows Sandbox test account"
     guest_scratch = Path(os.environ["TEMP"]).resolve()
     project = project.resolve()
     assert project.is_relative_to(guest_scratch), "Select a new project under guest TEMP"
@@ -610,7 +625,9 @@ def main() -> int:
                       source_build_sha256=sha256((root / "BUILD-PROVENANCE.json").read_bytes()),
                       mode="offscreen" if args.offscreen else "native-windows", status="FAIL",
                       unexpected_operations=[])
-        sys.addaudithook(lambda event, values: guard_operations(event, values, report["unexpected_operations"]))
+        report["native_math_launches"] = []
+        sys.addaudithook(lambda event, values: guard_operations(
+            event, values, report["unexpected_operations"], report["native_math_launches"]))
         try:
             if args.lifecycle:
                 report["lifecycle"] = lifecycle_state(args.project, args.lifecycle)

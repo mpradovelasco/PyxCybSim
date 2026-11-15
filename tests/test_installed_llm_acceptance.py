@@ -21,17 +21,24 @@ def harness():
     return module
 
 
-def test_guard_blocks_egress_and_nonrenderer_processes(harness):
+def test_guard_blocks_egress_and_nonrenderer_processes(harness, tmp_path):
     attempts = []
-    command = [sys.executable, "-I", "-B", "-m",
-               "gui.pyxcybsim_workbench.widgets.assistant_rendering", "--math-child"]
-    harness.guard_operations("subprocess.Popen", (sys.executable, command, None, {}), attempts)
-    assert not attempts
+    launches = []
+    command = ("-m", "gui.pyxcybsim_workbench.widgets.assistant_rendering", "--math-child")
+    package_sid = "S-1-15-2-1-2-3-4-5-6-7"
+    event = "pyxcybsim.assistant.math_worker"
+    executable = str(tmp_path / ("PyxCybSim.Math." + "a" * 32) / "python" / "python.exe")
+    harness.guard_operations(event, (executable, command, package_sid), attempts, launches)
+    assert launches == [{"executable": executable, "package_sid": package_sid}]
+    assert attempts == []
     with pytest.raises(RuntimeError, match="Unexpected transport or process"):
-        harness.guard_operations("subprocess.Popen", (sys.executable, command[:-1], None, {}), attempts)
+        harness.guard_operations(event, (sys.executable, command, package_sid), attempts, launches)
     with pytest.raises(RuntimeError, match="Unexpected transport or process"):
-        harness.guard_operations("socket.getaddrinfo", (), attempts)
-    assert attempts == ["subprocess.Popen", "socket.getaddrinfo"]
+        argv = [sys.executable, "-I", "-B", *command]
+        harness.guard_operations("subprocess.Popen", (sys.executable, argv, None, {}), attempts, launches)
+    with pytest.raises(RuntimeError, match="Unexpected transport or process"):
+        harness.guard_operations("socket.getaddrinfo", (), attempts, launches)
+    assert attempts == [event, "subprocess.Popen", "socket.getaddrinfo"]
 
 
 def test_rehearse_installed_assistant_workflow(harness, tmp_path, monkeypatch):

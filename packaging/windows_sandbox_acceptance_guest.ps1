@@ -1,8 +1,100 @@
 # This runner is entered by the Windows Sandbox logon command.
+param([switch] $StandardActor)
+
 $ErrorActionPreference = 'Stop'
-$releaseIdentity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-if ($env:USERNAME -ne 'WDAGUtilityAccount' -or $releaseIdentity -notmatch '\\WDAGUtilityAccount$') {
+$releaseWindowsIdentity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$releaseIdentity = $releaseWindowsIdentity.Name
+if (!$StandardActor -and $releaseIdentity -notmatch '\\WDAGUtilityAccount$') {
     throw 'Installer lifecycle requires a disposable Windows Sandbox desktop.'
+}
+if ($StandardActor -and (
+        $PSScriptRoot -notmatch '^C:\\PyxR2-[a-f0-9]{8}\\Evidence$' -or
+        $releaseIdentity -notmatch '\\PyxR2[a-f0-9]{8}$' -or
+        [Security.Principal.WindowsPrincipal]::new($releaseWindowsIdentity).IsInRole(
+            [Security.Principal.WindowsBuiltInRole]::Administrator))) {
+    throw 'Expected a disposable standard Windows Sandbox user.'
+}
+
+function Start-StandardGuestQualification($Inputs) {
+    $parentOutput = $PSScriptRoot
+    $run = [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $scratch = New-Item -ItemType Directory -Path "C:\PyxR2-$run"
+    $actorOutput = (New-Item -ItemType Directory -Path (Join-Path $scratch 'Evidence')).FullName
+    $actorInputs = (New-Item -ItemType Directory -Path (Join-Path $scratch 'Inputs')).FullName
+    foreach ($artifact in @($Inputs.archive, $Inputs.installer, $Inputs.fixture)) {
+        $source = Join-Path (Join-Path (Split-Path -Parent $parentOutput) 'Inputs') $artifact
+        Copy-Item -LiteralPath $source -Destination $actorInputs
+    }
+    Get-ChildItem -LiteralPath $parentOutput -File | Where-Object Extension -in '.py','.ps1','.json','.pdf' |
+        Copy-Item -Destination $actorOutput
+    $name = "PyxR2$run"
+    $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'a1A!') -AsPlainText -Force
+    $account = New-LocalUser -Name $name -Password $password -Description 'Disposable renderer qualification user'
+    & icacls.exe $scratch.FullName /grant "*$($account.SID.Value):(OI)(CI)(RX)"
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to grant test input access to the standard guest.' }
+    & icacls.exe $actorOutput /grant "*$($account.SID.Value):(OI)(CI)(M)"
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to grant test evidence access to the standard guest.' }
+    $netsh = Join-Path $env:SystemRoot 'System32\netsh.exe'
+    & $netsh wfp set options netevents=on > (Join-Path $actorOutput 'wfp-collector.log')
+    $LASTEXITCODE | Set-Content -LiteralPath (Join-Path $actorOutput 'wfp-collector-exit.txt') -Encoding ascii
+    $runner = Join-Path $actorOutput 'windows_sandbox_acceptance_guest.ps1'
+    $actorOptions = @{
+        FilePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        ArgumentList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $runner, '-StandardActor')
+        Credential = [pscredential]::new(".\$name", $password)
+        LoadUserProfile = $true
+        WorkingDirectory = $scratch.FullName
+        PassThru = $true
+        RedirectStandardError = Join-Path $actorOutput 'standard-actor.stderr.log'
+        RedirectStandardOutput = Join-Path $actorOutput 'standard-actor.stdout.log'
+    }
+    $actor = Start-Process @actorOptions
+    $deadline = [DateTime]::UtcNow.AddSeconds([Math]::Max(60, $Inputs.timeout_seconds - 15))
+    $guestLog = Join-Path $actorOutput 'guest.log'
+    $lastLength = 0
+    while (!$actor.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+        foreach ($label in 'd1','d2') {
+            $pending = Join-Path $actorOutput "$label-renderer-security-pending.json"
+            $raw = Join-Path $actorOutput "$label-renderer-security-wfp.xml"
+            if ((Test-Path -LiteralPath $pending) -and !(Test-Path -LiteralPath $raw)) {
+                $temporary = Join-Path $env:TEMP "PyxR2-$run-$label-wfp.xml"
+                & $netsh wfp show netevents "file=$temporary" timewindow=120 | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    $localCopy = "$raw.tmp"
+                    Copy-Item -LiteralPath $temporary -Destination $localCopy
+                    Move-Item -LiteralPath $localCopy -Destination $raw
+                }
+            }
+        }
+        if (Test-Path -LiteralPath $guestLog) {
+            $length = (Get-Item -LiteralPath $guestLog).Length
+            if ($length -ne $lastLength) {
+                Copy-Item -LiteralPath $guestLog -Destination $parentOutput
+                $lastLength = $length
+            }
+        }
+        Start-Sleep -Milliseconds 750
+    }
+    Get-ChildItem -LiteralPath $actorOutput | Where-Object Name -ne 'exit.txt' |
+        Copy-Item -Destination $parentOutput -Recurse -Force
+    $actorReceipt = Join-Path $actorOutput 'exit.txt'
+    if (!$actor.HasExited -or !(Test-Path -LiteralPath $actorReceipt)) {
+        throw 'Standard guest did not return a qualification receipt.'
+    }
+    Copy-Item -LiteralPath $actorReceipt -Destination $parentOutput
+}
+
+$releaseArgs = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'inputs.json') -Raw | ConvertFrom-Json
+if ($releaseArgs.renderer_security -and !$StandardActor) {
+    try {
+        Start-StandardGuestQualification $releaseArgs
+    } catch {
+        "STOP $($_.Exception.Message)" | Add-Content -LiteralPath (Join-Path $PSScriptRoot 'guest.log')
+        1 | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'exit.txt') -Encoding ascii
+    } finally {
+        & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /s /t 2
+    }
+    return
 }
 $releaseVerify = $PSScriptRoot
 $releaseInput = Join-Path (Split-Path -Parent $releaseVerify) 'Inputs'
@@ -31,6 +123,30 @@ function Invoke-GuestNative($Executable) {
     # Keep monitoring those diagnostics without promoting them to a check failure.
     $ErrorActionPreference = 'Continue'
     & $Executable @args 2>&1 | ForEach-Object { "$_" }
+}
+function Invoke-RendererSecurity($Label, $Interpreter) {
+    $check = "$Label-renderer-security"
+    Invoke-GuestCheck $check {
+        $workerArgs = @(
+            '-I', '-B', (Join-Path $releaseVerify 'renderer_security_acceptance.py'),
+            '--corpus', (Join-Path $releaseVerify 'assistant_laplace_replay.json'),
+            '--report', (Join-Path $releaseVerify "$check-pending.json"), '--require-standard-user'
+        )
+        if ($releaseArgs.renderer_control_endpoint) {
+            $workerArgs += @('--non-loopback', $releaseArgs.renderer_control_endpoint)
+        }
+        Invoke-GuestNative $Interpreter @workerArgs
+        if ($LASTEXITCODE -ne 0 -or $releaseCodes['wfp-collector'] -ne 0) { return }
+        $collectorPath = Join-Path $releaseVerify "$check-wfp.xml"
+        $collectorDeadline = [DateTime]::UtcNow.AddSeconds(30)
+        while (!(Test-Path -LiteralPath $collectorPath) -and [DateTime]::UtcNow -lt $collectorDeadline) {
+            Start-Sleep -Milliseconds 500
+        }
+        if (!(Test-Path -LiteralPath $collectorPath)) { throw 'The guest WFP collector did not return evidence.' }
+        Invoke-GuestNative $Interpreter -I -B (Join-Path $releaseVerify 'renderer_security_acceptance.py') --correlate (
+            Join-Path $releaseVerify "$check-pending.json") --wfp-evidence $collectorPath --report (
+            Join-Path $releaseVerify "$check.json")
+    }
 }
 function Assert-GuestCheck($Name) {
     if ($releaseCodes[$Name] -ne 0) { throw "$Name failed. See $Name.log." }
@@ -163,7 +279,6 @@ function Assert-MissingProjection($Label, $Root, $Interpreter, $Proof) {
 }
 
 try {
-    $releaseArgs = Get-Content -LiteralPath (Join-Path $releaseVerify 'inputs.json') -Raw | ConvertFrom-Json
     $releaseArchive = Join-Path $releaseInput $releaseArgs.archive
     $releaseSetup = Join-Path $releaseInput $releaseArgs.installer
     $releaseFixture = Join-Path $releaseInput $releaseArgs.fixture
@@ -178,12 +293,16 @@ try {
     $releaseShortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\PyxCybSim\PyxCybSim Workbench.lnk'
     $releaseManager = '\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{8F3A1C42-7B6E-4D59-9E21-5A0C8D4F2B17}_is1'
     $releaseUnknown = Join-Path $releaseInstall 'synthetic-user-owned.txt'
+    $releaseNetworkOnly = [bool]$releaseArgs.renderer_control_endpoint
 
-    Invoke-GuestCheck 'clean-offline-baseline' {
+    $baselineCheck = if ($releaseNetworkOnly) { 'clean-controlled-network-baseline' } else { 'clean-offline-baseline' }
+    Invoke-GuestCheck $baselineCheck {
         Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber
         "IDENTITY=$releaseIdentity"
-        "DEFAULT_ROUTES=$(@(Get-NetRoute | Where-Object DestinationPrefix -in @('0.0.0.0/0','::/0')).Count)"
-        if (@(Get-NetRoute | Where-Object DestinationPrefix -in @('0.0.0.0/0','::/0')).Count) { throw 'Guest has a default route.' }
+        "STANDARD_ACTOR=$($StandardActor.IsPresent)"
+        $routeCount = @(Get-NetRoute | Where-Object DestinationPrefix -in @('0.0.0.0/0','::/0')).Count
+        "DEFAULT_ROUTES=$routeCount"
+        if (!$releaseNetworkOnly -and $routeCount) { throw 'Guest has a default route.' }
         if (Get-Command conda.exe,node.exe,py.exe -ErrorAction SilentlyContinue) { throw 'Unexpected external runtime.' }
         if ((Test-Path -LiteralPath $releaseInstall) -or (Test-Path -LiteralPath $releaseShortcut) -or
             (Test-Path ('HKCU:' + $releaseManager)) -or (Test-Path ('HKLM:' + $releaseManager))) {
@@ -199,7 +318,11 @@ try {
             if ($actual -ne $receipt[1]) { throw 'Guest artifact identity mismatch.' }
         }
     }
-    Assert-GuestCheck 'clean-offline-baseline'
+    Assert-GuestCheck $baselineCheck
+    if ($releaseArgs.renderer_security) {
+        $releaseCodes['wfp-collector'] = [int](Get-Content -LiteralPath (
+            Join-Path $releaseVerify 'wfp-collector-exit.txt') -TotalCount 1)
+    }
 
     Invoke-GuestCheck 'd1-extract' {
         New-Item -ItemType Directory -Path $releaseD1 | Out-Null
@@ -214,6 +337,22 @@ try {
         Invoke-GuestNative $releasePortable -I -B $releaseEquivalence $releaseArchive $releaseArgs.archive_sha256 $releaseRoots[0].FullName
     }
     Assert-GuestCheck 'd1-equivalence'
+    if ($releaseArgs.renderer_security) { Invoke-RendererSecurity 'd1' $releasePortable }
+
+    if ($releaseNetworkOnly) {
+        Invoke-GuestCheck 'd2-install-network-only' {
+            Invoke-Setup $releaseSetup (Join-Path $releaseVerify 'd2-inno.log')
+        }
+        Assert-GuestCheck 'd2-install-network-only'
+        Invoke-GuestCheck 'd2-installed-equivalence' {
+            Invoke-GuestNative $releasePortable -I -B $releaseEquivalence $releaseArchive $releaseArgs.archive_sha256 $releaseInstall --allow-extra 'unins[0-9][0-9][0-9].exe' --allow-extra 'unins[0-9][0-9][0-9].dat'
+        }
+        Assert-GuestCheck 'd2-installed-equivalence'
+        Invoke-RendererSecurity 'd2' $releaseInstalled
+        if (@($releaseCodes.Values | Where-Object { $_ -ne 0 }).Count -eq 0) { $releaseExit = 0 }
+        return
+    }
+
     Invoke-GuestCheck 'd1-clean-host' {
         Invoke-GuestNative $releasePortable -I -B (Join-Path $releaseVerify 'clean_host_acceptance.py') --auto-close 2
     }
@@ -314,6 +453,10 @@ try {
     Invoke-GuestCheck 'd2-installed-state' {
         Invoke-GuestNative $releasePortable -I -B $releaseInstallerChecks installed-state --install-dir $releaseInstall --user-project $releaseProject --expect-version $releaseArgs.version
     }
+    if ($releaseArgs.renderer_security) {
+        Assert-GuestCheck 'd2-installed-equivalence'
+        Invoke-RendererSecurity 'd2' $releaseInstalled
+    }
     Invoke-GuestCheck 'd2-launcher-alternate-cwd' {
         Invoke-GuestNative (Join-Path $releaseInstall 'PyxCybSim-Workbench.cmd') --version
     }
@@ -399,5 +542,5 @@ try {
 } finally {
     $releaseCodes | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $releaseVerify 'exit-codes.json') -Encoding utf8
     $releaseExit | Set-Content -LiteralPath (Join-Path $releaseVerify 'exit.txt') -Encoding ascii
-    & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /s /t 2
+    if (!$StandardActor) { & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /s /t 2 }
 }

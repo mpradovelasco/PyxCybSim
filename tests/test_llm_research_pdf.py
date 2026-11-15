@@ -368,11 +368,15 @@ def test_pdf_scanned_page_has_identity_and_no_admissible_evidence(pypdf):
 
 
 def test_pdf_does_not_run_actions_extract_attachments_or_inherit_secrets(tmp_path, monkeypatch, pypdf):
+    from pypdf.actions import JavaScript
+
     writer = pypdf.PdfWriter(clone_from=io.BytesIO(MANUAL))
     secret_path = tmp_path / "private-context.txt"
     secret_path.write_text("Private project text", encoding="utf-8")
     monkeypatch.setenv("PYX_TEST_PRIVATE_CONTEXT", "Fixture provider key")
-    writer.add_js(f'app.openDoc({json.dumps(str(secret_path))}); app.launchURL("https://hidden.example.org/");')
+    writer.add_open_action(JavaScript(
+        f'app.openDoc({json.dumps(str(secret_path))}); app.launchURL("https://hidden.example.org/");'
+    ))
     writer.add_attachment("private.txt", b"Synthetic attachment body")
     fixture = FixtureHTTP(HTTPPayload(_write(writer), PDF_MEDIA))
     backend = PublicDocument(PDF, fixture=fixture)

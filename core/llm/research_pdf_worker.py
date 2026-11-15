@@ -103,6 +103,8 @@ def _page_text(text):
 def _extract(body, *, selection=None, inspect_only=False):
     try:
         from pypdf import Configuration, PdfReader, __version__, apply_configuration
+        # pypdf first imports its stream decoders when a compressed page is read.
+        import pypdf.filters
         from pypdf.errors import LimitReachedError, PyPdfError
     except ImportError:
         return {"error": "research_pdf_parser_unavailable"}

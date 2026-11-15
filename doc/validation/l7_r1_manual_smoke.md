@@ -1,4 +1,4 @@
-# L7-R1 · Revisión manual de los candidatos Windows
+# L7 · Revisión manual de los candidatos Windows
 
 La realiza el autor sobre los binarios identificados en
 `dist/candidates/<candidato>/release-candidate.json`. Anota el nombre
@@ -6,6 +6,13 @@ del candidato, revisión Git, SHA-256 del ZIP D1 y del instalador D2, versión
 de Windows, fecha, escalas de pantalla y ruta de proveedor ensayada. Marca
 cada fila como **PASS**, **FAIL** o **PENDIENTE** y enlaza las capturas o notas.
 Conserva datos sintéticos y oculta credenciales de toda evidencia.
+
+Para R2, toma los nombres y las huellas de ZIP y EXE de la
+[identificación del candidato](l7_r2_native_qualification.md#identidad-y-trazabilidad).
+Arranca Workbench con una cuenta estándar. Prueba el renderizado desde
+Assistant en cada producto y, si una fórmula no puede renderizarse,
+comprueba que el TeX original y el diagnóstico permanecen disponibles.
+Anota el resultado observado junto a las huellas.
 
 Comprueba las huellas con `Get-FileHash -Algorithm SHA256`. Usa un invitado,
 una VM o una cuenta de prueba para instalar, actualizar y desinstalar.

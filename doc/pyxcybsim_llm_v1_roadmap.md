@@ -18186,3 +18186,29 @@ un candidato nuevo y verificación del producto exacto.
 **LLM CODE-READINESS — AUTHOR APPROVAL PENDING.** La publicación y
 la autorización de A1 o de Book Phase 10 son decisiones independientes.
 `RDX3-RESULT-PROVENANCE-01` queda abierto con su alcance actual.
+
+## 40. L7-R2 — Contención nativa y redistribución, 2026-11-15
+
+**L7-R2 — PARTIAL / QUALIFICATION BLOCKED.** RC6 se construyó localmente
+desde `224312803c02b3e432b9766700a3c6b23b5162f2`. D2 procede del ZIP
+D1 congelado y el instalador se verificó en un invitado limpio, con
+19.793 archivos de payload byte a byte. Se conservan RC4 y su historial.
+R2 incorpora la contención de proceso Windows y cualifica en D1/D2
+instalados el acceso a archivos, el límite de procesos, el fallo cerrado
+y la reproducción del corpus matemático. El recorrido del invitado pasó
+40 casos sin red y ocho con atribución WFP sobre el endpoint privado.
+La repetición completa de la regresión canónica salió 0 con 6.741
+aprobadas, cuatro omitidas y 36 deseleccionadas.
+
+El [ledger de L7](validation/l7_windows_release_qualification.md#l7-r2--contención-nativa-e-inventario-exacto)
+y los [recibos de RC6](validation/l7_r2_native_qualification.md)
+mantienen las huellas, fuentes, comandos y evidencias por puerta. La
+[auditoría del inventario e incidencias de redistribución](validation/l7_r2_native_redistribution.md)
+registra las actualizaciones de CPython, Qt y pypdf, los pendientes
+técnicos y `LEGAL REVIEW REQUIRED` para la modalidad de entrega LGPL
+y los derechos sobre las copias del runtime Microsoft.
+
+**LLM CODE-READINESS — AUTHOR APPROVAL PENDING**. Se requiere la decisión
+expresa del autor y su prueba manual para aceptar el candidato. La
+publicación requiere autorización propia. A1/A2/A3/A4 y Book Phase 10
+siguen sin iniciar. `RDX3-RESULT-PROVENANCE-01` conserva su alcance.

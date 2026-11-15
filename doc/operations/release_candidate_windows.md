@@ -123,6 +123,21 @@ SHA-256 de `release-candidate.json`, y un directorio de informes nuevo.
 El fixture solo cambia la versión del instalador y permite probar una
 actualización compatible del mismo payload y la conservación del estado.
 
+Para calificar el renderer usa `-RendererSecurity`. El arnés crea
+una cuenta estándar desechable dentro de Windows Sandbox y comprueba
+el token real, las ACL, los procesos hijos, la limpieza y el corpus
+a 96 y 120 DPI. El registro de Windows se lee desde el invitado.
+Para la negativa de red ejecuta por separado el arnés con
+`-RendererSecurity -RendererControlAddress <IPv4-privada-del-host>`.
+Usa un enlace privado controlado entre host e invitado. El arnés
+arranca un listener temporal del lado de construcción y conserva
+el control positivo y el filtro WFP que bloqueó el socket del worker.
+Comprueba que el proceso ordinario del invitado alcanza el listener
+antes de usar el resultado para atribuir el bloqueo a AppContainer.
+Windows Sandbox sin red y un timeout aislado aportan evidencia
+de alcance distinto.
+[Calificación nativa R2](../validation/l7_r2_native_qualification.md).
+
 Los comandos automatizados y la revisión interna preparan candidatos
 locales. La aprobación y publicación de binarios requieren una decisión
 expresa del autor. Consulta la

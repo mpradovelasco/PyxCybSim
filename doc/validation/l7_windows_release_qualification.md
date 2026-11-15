@@ -486,3 +486,69 @@ y contrato de perfil.
 Permanece pendiente **LLM CODE-READINESS — AUTHOR APPROVED**. La rama
 y los artefactos son locales. El alcance de R1 excluye A1, el programa
 agéntico y Book Phase 10.
+
+## L7-R2 — Contención nativa e inventario exacto
+
+**L7-R2 — PARTIAL / QUALIFICATION BLOCKED.** RC6 sustituye el arranque
+heredado del proceso MathJax/V8 por AppContainer sin capacidades y Job
+atómico. Actualiza CPython, Qt/PySide6/Shiboken y pypdf. El
+[informe de contención y calificación Windows](l7_r2_native_qualification.md)
+fija la identidad de los artefactos, la revisión exacta de build, la
+evidencia de Windows y la regresión. La
+[auditoría de redistribución](l7_r2_native_redistribution.md) detalla
+componentes, huellas, fuentes, reemplazo y mantenimiento.
+
+RC4 permanece como referencia congelada. Se repitieron la comprobación de
+fuentes de prompt, el build desde D1 verificado, las pruebas sobre el
+intérprete embebido, la comparación de payload y las puertas del invitado
+afectadas por los cambios. La evidencia de la rama R1 sobre la transición
+del esquema histórico sigue identificada por separado. La proyección, el
+contenido de la Ayuda y las capas científicas conservan su autoridad y
+semántica. `RDX3-RESULT-PROVENANCE-01` permanece abierto, sin implementar
+y sin dispensa.
+
+Quedan pendientes la resolución de los avisos técnicos y la procedencia
+de componentes indicados en la auditoría, la correspondencia de fuentes
+y las decisiones **LEGAL REVIEW REQUIRED** sobre entrega LGPL y DLL
+Microsoft. La [revisión manual del autor](l7_r1_manual_smoke.md) y la
+aceptación de la distribución permanecen pendientes.
+
+**LLM CODE-READINESS — AUTHOR APPROVAL PENDING**. Los commits y artefactos
+son locales. El programa agéntico y Book Phase 10 permanecen pendientes.
+
+### Ledger exacto de la sección 11 para RC6
+
+Las puertas de binarios corresponden a la fuente, SHA-256 y comandos de
+RC6 reunidos en [identidad y trazabilidad](l7_r2_native_qualification.md#identidad-y-trazabilidad).
+Las pruebas de ruta instalada y de estado usan los recibos del
+[invitado Windows](l7_r2_native_qualification.md#producto-y-contención-en-windows).
+
+| Puerta exacta | Disposición para RC6 |
+| --- | --- |
+| core contract tests PASS | **PASS.** Evidencia focal de fuente, suite completa y contratos repetidos en ambos productos. |
+| fake-provider deterministic tests PASS | **PASS.** Proveedor fake del arnés instalado con controles de red y de ejecución científica. Casos `d1-assistant` y `d2-assistant`, salida 0. |
+| scientific/declarative boundaries PASS | **PASS** en el alcance ensayado. Las capas científicas permanecen iguales. Se repitió la prueba de compatibilidad PyFMI/FMPy, con FMU real, y se verificaron las fronteras externas del producto. |
+| privacy/data-egress contract PASS | **PASS** para el contrato del Assistant. Rechazo de transmisión, cancelación, persistencia y límites de privacidad ensayados en el invitado. La contención nativa se comprueba en R2-S. |
+| provenance/RAG contract PASS | **PASS.** Sources, C3, RAG y PDF repetidos con los binarios RC6, incluido el parser pypdf actualizado. Alcance de procedencia de productores conserva la limitación anterior. |
+| selected provider capability qualification PASS | **PASS LOCAL** para generación y embeddings en D1 RC6. **PASS histórico aplicable al backend y SDK opcional** para CLOUD/HYBRID. La conexión cloud con el intérprete embebido RC6 queda sin calificar. Véase [proveedores](l7_r2_native_qualification.md#proveedores-y-reutilización). |
+| exact shipped dependency inventory PASS | **PASS** de identidad. 70 distribuciones, 904 binarios y 285 avisos con el manifiesto SHA-256 indicado en la auditoría, verificado sobre el ZIP e instalador equivalentes. |
+| licensing/distribution audit PASS | **BLOQUEADA.** Pendientes técnicos de correspondencia y derechos de redistribución reservados a revisión jurídica. |
+| third-party notices/manifests PASS | **PARCIAL.** Manifiesto exacto y avisos ampliados. Quedan avisos Mesa/LLVM, atribución ICU y procedencias según la auditoría. |
+| D1 portable acceptance PASS | **PASS funcional.** D1 exacto, cuenta estándar, Windows limpio, fuera del directorio del producto, recursos y Python embebido. |
+| D2 installer/payload-equivalence acceptance PASS | **PASS funcional.** D2 exacto, 19.793 archivos idénticos, instalación sin red, upgrade y desinstalación. |
+| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | **PASS funcional** para Help instalado en los dos productos. Aceptación del autor pendiente. |
+| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | Artefactos locales y congelados. **BLOQUEADA para distribución** por las restantes puertas. |
+| installed LLM workflow acceptance PASS | **PASS** para el flujo determinista con Workbench, Python e IPython, proyectos desechables y otro directorio. Los proveedores reales tienen su propia calificación. |
+| user-state lifecycle acceptance PASS | **PASS** para los fixtures trazables. Incluye migración de datos 2→3, fallo atómico, preservación de proyecto, upgrade compatible, uninstall y borrado explícito acotado. |
+| documentation/toolchain guidance PASS | **PASS.** Procedimiento canónico de prompt y release preservado. Se incorpora el arnés de seguridad, alcance de Windows y el [checklist manual](l7_r1_manual_smoke.md). |
+
+| Puerta de seguimiento R2 | Disposición para RC6 |
+| --- | --- |
+| Regresión sandbox completa | **PASS.** 6.741 aprobadas, cero fallos, cuatro omitidas, 36 deseleccionadas, wrapper 0 y QSettings intacto. La [regresión](l7_r2_native_qualification.md#regresión-canónica) conserva el fallo inicial y su repetición con la misma fuente. |
+| Contención nativa y mantenimiento de la semántica MathJax | **PASS** para la frontera comprobada. Prueba Win32 y WFP sobre D1/D2 exactos usando cuenta estándar. Captura de errores, recuperación, Light/Dark y 96/120 DPI con el corpus. |
+| Correspondencia de fuentes y sustitución | Qt sustitución verificada. **BLOQUEADA** la correspondencia completa, avisos de Mesa/LLVM y sustitución comparativa de PyFMI/Assimulo. |
+| Derechos de redistribución | **LEGAL REVIEW REQUIRED** para modalidad de entrega LGPL y copias de Microsoft UCRT/VC/OpenMP. |
+| Mantenimiento de seguridad nativa | **BLOQUEADA.** Remediación pendiente de Expat y Qt Network. Falta correlacionar V8/ICU y PDFium con sus builds y avisos, además de la evaluación de alcance y actualización indicada para OpenSSL. |
+| Migración histórica | **PASS.** USER 2→3 y PROJECT 2 con entrada L1 verificada y D2 arrancado tras instalación en invitado. El fixture de upgrade compatible queda identificado por otra huella. |
+| Revisión independiente | **REALIZADA.** GPT-6 Astra, esfuerzo máximo, valida el alcance de contención y de los recibos exactos. Mantiene el bloqueo por redistribución y componentes nativos. |
+| Aceptación manual del autor | **PENDIENTE** para los dos SHA-256 de RC6. |

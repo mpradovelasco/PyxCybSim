@@ -26,7 +26,8 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc1 --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 ```
 
-Usa un checkout limpio y un nombre de candidato nuevo. El ZIP portable, el
+Usa un checkout limpio, Visual Studio 2022 Build Tools con MSVC v143 y
+Windows SDK, CMake y un nombre de candidato nuevo. El ZIP portable, el
 instalador, las huellas y el informe quedan en `dist/candidates/<candidato>/`.
 Los logs quedan en `notes/agent-runs/`. La publicación requiere calificar
 ambos productos en un host limpio, comprobar la equivalencia de la instalación

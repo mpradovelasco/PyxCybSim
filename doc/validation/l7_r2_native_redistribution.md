@@ -177,3 +177,8 @@ Los logs residen en `notes/agent-runs/2026-11-15/` del worktree de ejecución.
    avisos y documentación de fuentes en el recibo de esa revisión.
 5. Califica D1 y D2 en el invitado limpio, repite la sustitución pertinente y
    completa la revisión y el registro de aceptación del autor antes de publicar.
+
+El [dossier técnico de R3](l7_r3_native_compliance.md) registra la
+remediación de Expat, el inventario Microsoft por origen y los pendientes
+que subsisten. El [informe de procedencia del renderizado](l7_r3_rendering_provenance.md)
+documenta las identidades verificadas y las brechas de build.

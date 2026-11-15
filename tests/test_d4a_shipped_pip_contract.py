@@ -110,9 +110,11 @@ def test_builder_verifies_the_pip_checksum_before_shipping_it() -> None:
 
 def test_builder_verifies_the_cpython_runtime_inputs_before_shipping(tmp_path) -> None:
     builder = runpy.run_path(str(BUILDER))
-    for component in ("SOURCE", "BUILD"):
+    for component in ("SOURCE", "BUILD", "EXPAT_PATCH"):
         assert re.fullmatch(r"[0-9a-f]{64}", builder[f"CPYTHON_{component}_SHA256"])
         assert builder[f"CPYTHON_{component}_URL"].startswith("https://")
+    assert builder["CPYTHON_EXPAT_VERSION"] == "expat_2.10.0"
+    assert set(builder["CPYTHON_EXPAT_MODULES"]) == {"pyexpat", "_elementtree"}
 
     good = b"expected contents"
     expected = hashlib.sha256(good).hexdigest()

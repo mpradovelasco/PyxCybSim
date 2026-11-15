@@ -220,3 +220,8 @@ Queda pendiente la entrega verificable del conjunto LGPL, el derecho de
 redistribución de las DLL Microsoft, el cotejo final de avisos y
 procedencia nativa, y un cierre técnico de parches y aislamiento. La
 huella de RC4 sigue siendo la autoridad de la calificación existente.
+
+El [dossier técnico de R3](l7_r3_native_compliance.md) continúa el cotejo
+con RC6 y su sucesor. Conserva la correspondencia histórica de estas
+cuatro fuentes e identifica qué materiales adicionales exige el nuevo
+payload.

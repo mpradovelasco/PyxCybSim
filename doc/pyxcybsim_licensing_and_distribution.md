@@ -1,5 +1,11 @@
 # PyxCybSim Licensing and Open-Source Distribution
 
+For unpublished L7 Windows candidates, use the
+[exact-artifact redistribution and servicing record](validation/l7_r3_native_compliance.md).
+It records the current native binary evidence, the scope of replaceability
+tests, and the decisions reserved to the distributor. The decisions and
+investigations below remain the historical record for their stated scope.
+
 **Status:** canonical. Produced by Phase 3 of
 [`pyxcybsim_operational_readiness_roadmap.md`](pyxcybsim_operational_readiness_roadmap.md).
 Analysis and recommendation only — Phase 3 changed no dependency, packaging metadata, or code.

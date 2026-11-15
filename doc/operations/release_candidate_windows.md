@@ -2,7 +2,10 @@
 
 Ejecuta el flujo de desarrollo desde la raíz de un checkout limpio y
 confirmado, con el entorno de construcción `om_env` de 64 bits y el
-compilador Inno Setup disponible. Comprueba el origen de importación cuando
+compilador Inno Setup disponible. Instala Visual Studio 2022 Build Tools
+con MSVC v143 x64, Windows SDK y CMake disponible en PATH. El constructor
+usa esas herramientas para compilar los módulos XML de CPython y el
+conjunto FMI Library/PyFMI con Expat actualizado. Comprueba el origen de importación cuando
 cambies de worktree. El usuario del producto abre Workbench con el lanzador
 del portátil o desde el menú Inicio después de instalarlo. Ambos incluyen
 su propio Python. Consulta la
@@ -60,6 +63,10 @@ La primera construcción puede necesitar acceso a los repositorios de
 descarga de insumos. Para repetir la selección de ruedas de un candidato,
 añade `--runtime-lock <ruta-a-wheels/runtime-wheels.json>` y conserva
 la instalación Conda de construcción que consta en la procedencia.
+El constructor comprueba fuentes y herramientas Cython fijadas para el
+build FMI, conserva los archivos Python y datos del paquete revisado y
+registra los hashes de las extensiones sustituidas. Repite la matriz
+PyFMI/FMPy si cambias la fuente, el compilador o las dependencias nativas.
 
 Conserva juntos el ZIP, el instalador, SHA-256, `shipped-dependencies.json`,
 la procedencia y el informe de calificación en `dist/candidates/<candidato>/`.
@@ -97,6 +104,10 @@ efectivamente observados.
    Si detecta un instalador antiguo o adiciones ajenas al nuevo payload,
    detiene la actualización. Antes de ejecutar el desinstalador antiguo,
    conserva cualquier adición que exista dentro de su directorio.
+   Cuando cambie la lista de archivos del payload, repite el ciclo con
+   el instalador predecesor exacto. Comprueba que un rechazo conserva
+   el producto y su estado, y califica la instalación limpia posterior
+   con los mismos datos desechables.
 4. Registra los casos GUI nativos con los temas Light/Dark, ventanas
    acopladas/flotantes y escalas de escritorio del criterio de aceptación.
    Navega a **Help → Workbench Help → Assistant → Usar el Assistant** en
@@ -137,6 +148,30 @@ antes de usar el resultado para atribuir el bloqueo a AppContainer.
 Windows Sandbox sin red y un timeout aislado aportan evidencia
 de alcance distinto.
 [Calificación nativa R2](../validation/l7_r2_native_qualification.md).
+
+### Preparar el dossier de redistribución
+
+Reúne materiales de fuente, recetas, avisos y comprobantes técnicos en
+un directorio de preparación fuera del candidato congelado. Revisa cada
+archivo antes de incluirlo. El índice JSON usa `candidate` y `artifacts`
+del recibo de construcción, con los registros de D1 y D2. Su objeto
+`files` enumera rutas relativas explícitas y los campos `bytes` y
+`sha256` de cada material. Conserva también su origen y función en
+el índice. Registra los componentes cuya correspondencia sigue abierta.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir <candidato> --materials <materiales> --recipe <indice.json> --out <dossier.zip>
+```
+
+El comprobador verifica las huellas de D1, D2 y los materiales. Contrasta
+cada miembro del ZIP D1 con su manifiesto y verifica el inventario
+nativo, los avisos y los metadatos de distribución dentro del ZIP. Conserva la
+identidad del inventario local y genera una vista sin rutas del host de
+construcción. Guarda el SHA-256 del ZIP del dossier junto con la calificación.
+La disponibilidad para receptores, los derechos de cada origen y la
+aprobación del candidato se deciden por separado. La política de
+[mantenimiento y redistribución R3](../validation/l7_r3_native_compliance.md)
+registra quién revisa esas puertas y cuándo repetir las pruebas.
 
 Los comandos automatizados y la revisión interna preparan candidatos
 locales. La aprobación y publicación de binarios requieren una decisión

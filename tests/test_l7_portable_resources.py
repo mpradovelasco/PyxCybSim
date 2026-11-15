@@ -20,6 +20,33 @@ def load_tool(relative):
     return module
 
 
+def test_vendored_windows_runtime_keeps_vc_without_extra_ucrt_or_expat(tmp_path, monkeypatch):
+    builder = load_tool("packaging/build_portable.py")
+    prefix = tmp_path / "conda"
+    output = tmp_path / "product"
+    (output / "app").mkdir(parents=True)
+    vc = "Library/bin/vcruntime140.dll"
+    ucrt = "Library/bin/ucrtbase.dll"
+    expat = "Library/bin/libexpat.dll"
+    for name in (vc, ucrt, expat):
+        path = prefix / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(name.encode("ascii"))
+    inputs = {
+        "vc14_runtime": {"name": "vc14_runtime", "files": [vc], "depends": ["ucrt >=10", "libexpat"]},
+        "ucrt": {"name": "ucrt", "files": [ucrt]},
+        "libexpat": {"name": "libexpat", "files": [expat]},
+    }
+    monkeypatch.setattr(builder, "read_conda_records", lambda _prefix: inputs)
+    monkeypatch.setattr(builder, "CONDA_VENDOR_ROOTS", ("vc14_runtime",))
+
+    vendored = builder.vendor_conda_closure(prefix, output, output / "app")
+    assert [item["package"] for item in vendored] == ["vc14_runtime"]
+    assert (output / "native/vcruntime140.dll").read_bytes() == (prefix / vc).read_bytes()
+    assert not (output / "native/ucrtbase.dll").exists()
+    assert not (output / "native/libexpat.dll").exists()
+
+
 def test_resources_are_checked_against_saved_wheel_and_portable_bytes(tmp_path, monkeypatch):
     builder = load_tool("packaging/build_portable.py")
     source = tmp_path / "source"

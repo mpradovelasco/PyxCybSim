@@ -62,10 +62,49 @@ CPYTHON_BUILD_URL = (
 )
 CPYTHON_BUILD_SHA256 = "355ee61b8207b91574491b1c6dc9b0ebb4408fc56bfafe498f3ef439314b52dc"
 CPYTHON_OPENSSL_VERSION = "OpenSSL 3.5.9 29 Sep 2026"
+CPYTHON_EXPAT_VERSION = "expat_2.10.0"
+# CPython security backport gh-161218, based on the change merged upstream
+# as gh-161202. Remove the overlay when the pinned cp312 runtime includes it.
+CPYTHON_EXPAT_PATCH_COMMIT = "d2d07acf6e8c38b3bdccce594a9aa3315279d9b6"
+CPYTHON_EXPAT_PATCH_NAME = f"cpython-{CPYTHON_EXPAT_PATCH_COMMIT}.patch"
+CPYTHON_EXPAT_PATCH_URL = f"https://github.com/python/cpython/commit/{CPYTHON_EXPAT_PATCH_COMMIT}.patch"
+CPYTHON_EXPAT_PATCH_SHA256 = "4573de57bdcd6d6a74f1a3190059205e326fd6e0e66a13f148fe578ef1d93c01"
+CPYTHON_EXPAT_MODULES = ("pyexpat", "_elementtree")
+
+# PyFMI's reviewed Windows package links FMI Library statically into its
+# extensions. Replacing the separate FMI DLL alone leaves that XML parser old.
+FMI_XML_INPUTS = {
+    "fmi-library-3.0.4.tar.gz": (
+        "https://github.com/modelon-community/fmi-library/archive/3.0.4.tar.gz",
+        "99bb1381f67fbc521faf8229ddeb9ae47aaa9d764989dcbc9af296ec565cd34f",
+    ),
+    "expat-2.10.0.tar.xz": (
+        "https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.xz",
+        "c624ba2998fc65df1163a49641ff3f9ab73138b11641d92c86bee0fb01b1bc7f",
+    ),
+    "PyFMI-2.22.0.tar.gz": (
+        "https://github.com/modelon-community/PyFMI/archive/PyFMI-2.22.0.tar.gz",
+        "fc4fb27e62364a7a2e9acbb93176f2e23d29f706b85247d887738862e5ad0c1f",
+    ),
+    "pyfmi-2.22.0-np2py312hb91199c_0.conda": (
+        "https://conda.anaconda.org/conda-forge/win-64/pyfmi-2.22.0-np2py312hb91199c_0.conda",
+        "d0912e77807a50d137a2074fd9389904ea0d7c9e8da1a65805c815790d2f2596",
+    ),
+    "cython-3.2.9-py312hd245ac3_0.conda": (
+        "https://conda.anaconda.org/conda-forge/win-64/cython-3.2.9-py312hd245ac3_0.conda",
+        "277887d63842d6b9d8a49f6bde1c57149fd65342c85e1f3e2aa44402125d3115",
+    ),
+}
+
+FMI_ZIP_PATCH = "packaging/patches/fmilib-3.0.4-zip-paths.patch"
+FMI_ZIP_PATCH_SHA256 = "fa5a56a7efd2b69361c8be665f0ac8934a344661f1ad34d7979a1c809f92e8c6"
 
 SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "REPLACING-QT.md")
 NATIVE_LICENSES = {
     "qt": ("GPL-3.0-only.txt", "LGPL-3.0-only.txt"),
+    "mesa-llvmpipe": ("LICENSE.Mesa-11.2.2.html", "COPYING.Mesa-11.2.2.txt",
+                      "LICENSE.LLVM-3.6.2.txt", "LICENSE.Boost-1.0.txt"),
+    "pdfium": ("ICU-78.2-LICENSE.txt",),
     "python": (
         "LICENSE.bzip2.txt", "LICENSE.cpython.txt", "LICENSE.expat.txt",
         "LICENSE.libffi.txt", "LICENSE.liblzma.txt", "LICENSE.mpdecimal.txt",
@@ -161,9 +200,11 @@ GPL_EXCLUDED_PACKAGES = frozenset({
     "libcholmod",   # LGPL-2.1-or-later AND GPL-2.0-or-later AND Apache-2.0
 })
 
-#: Supplied by the embedded CPython instead, so never taken from conda.
+#: Supplied by embedded CPython or Windows 10/11. The standalone libexpat
+#: has no product importer. The XML consumers link their own parser builds.
 CONDA_SKIP_PACKAGES = frozenset({
-    "python", "pip", "setuptools", "wheel", "tk", "tzdata", "ca-certificates", "openssl",
+    "python", "pip", "setuptools", "wheel", "tk", "tzdata", "ca-certificates",
+    "openssl", "ucrt", "libexpat",
 })
 
 
@@ -441,7 +482,7 @@ def check_thread_policy(out_dir: Path) -> str:
     return "thread policy applied at startup: " + ", ".join(f"{k}=1" for k in expected)
 
 
-def fetch_python_input(cache: Path, name: str, url: str, expected: str) -> Path:
+def fetch_python_input(cache: Path, name: str, url: str, expected: str, *, label: str = "CPython") -> Path:
     cache.mkdir(parents=True, exist_ok=True)
     archive = cache / name
     if not archive.exists():
@@ -452,22 +493,189 @@ def fetch_python_input(cache: Path, name: str, url: str, expected: str) -> Path:
                 shutil.copyfileobj(source, target)
             checksum = sha256(downloaded)
             if checksum != expected:
-                raise ValueError(f"CPython input {name} checksum mismatch: {checksum}, expected {expected}")
+                raise ValueError(f"{label} input {name} checksum mismatch: {checksum}, expected {expected}")
             downloaded.replace(archive)
     checksum = sha256(archive)
     if checksum != expected:
-        raise ValueError(f"CPython input {name} checksum mismatch: {checksum}, expected {expected}")
+        raise ValueError(f"{label} input {name} checksum mismatch: {checksum}, expected {expected}")
     print(f"[portable] verified {name} sha256={checksum}", flush=True)
     return archive
+
+
+def windows_msbuild() -> Path:
+    vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    if not vswhere.is_file():
+        raise ValueError("Visual Studio 2022 Build Tools with MSVC v143 is required for the Expat backport")
+    tool = subprocess.run(
+        [str(vswhere), "-latest", "-products", "*", "-version", "[17.0,18.0)",
+         "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+         "-find", r"MSBuild\Current\Bin\MSBuild.exe"],
+        check=True, capture_output=True, text=True, timeout=20,
+    ).stdout.strip()
+    if not tool or not Path(tool).is_file():
+        raise ValueError("Visual Studio 2022 Build Tools with MSVC v143 is required for the Expat backport")
+    return Path(tool)
+
+
+def build_expat_extensions(source: Path, runtime: Path, target: Path, patch: Path) -> None:
+    """Build the two statically linked XML modules against the pinned CPython ABI."""
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(source.parent))
+    subprocess.run(["git", "apply", "--check", str(patch)], cwd=source, env=env, check=True, timeout=30)
+    subprocess.run(["git", "apply", str(patch)], cwd=source, env=env, check=True, timeout=30)
+    msbuild = windows_msbuild()
+    pcbuild = source / "PCbuild"
+    output = pcbuild / "amd64"
+    output.mkdir()
+    shutil.copyfile(runtime / "libs" / "python312.lib", output / "python312.lib")
+    for key in ("CL", "_CL_", "LINK", "_LINK_"):
+        env.pop(key, None)
+    env["_CL_"] = f'/experimental:deterministic "/pathmap:{source}=Python-{CPYTHON_VERSION}"'
+    env["_LINK_"] = "/Brepro /PDBALTPATH:%_PDB%"
+    args = [
+        "/m:1", "/nr:false", "/p:Configuration=Release", "/p:Platform=x64",
+        "/p:BuildProjectReferences=false", "/p:PlatformToolset=v143",
+        "/p:PreferredToolArchitecture=x64", "/p:KillPython=false",
+        "/p:TrackFileAccess=false", f"/p:Py_IntDir={source.parent / 'obj'}",
+        f"/p:PythonForBuild={runtime / 'python.exe'}",
+    ]
+    for module in CPYTHON_EXPAT_MODULES:
+        subprocess.run([str(msbuild), str(pcbuild / f"{module}.vcxproj"), *args],
+                       cwd=source, env=env, check=True, timeout=180)
+        extension = output / f"{module}.pyd"
+        shutil.copyfile(extension, target / extension.name)
+
+
+def extract_build_conda(archive: Path, destination: Path, part: str) -> None:
+    """Extract one member from a checksum-verified, build-only Conda archive."""
+    destination.mkdir()
+    packed = destination / f"{part}.tar.zst"
+    with zipfile.ZipFile(archive) as bundle:
+        member, = (name for name in bundle.namelist() if name.startswith(f"{part}-") and name.endswith(".tar.zst"))
+        packed.write_bytes(bundle.read(member))
+    tar = Path(os.environ["SystemRoot"]) / "System32/tar.exe"
+    subprocess.run([str(tar), "-xf", str(packed), "-C", str(destination)], check=True, timeout=30)
+
+
+def build_fmi_xml_extensions(cache: Path, out_dir: Path, vendored: list[dict]) -> dict:
+    """Rebuild the XML parser inside PyFMI without changing FMU package data."""
+    selected = {record["package"]: record for record in vendored}
+    expected = {
+        "fmilib": "bd2448f6f704f281e2558474d8c144ec2c54bbf60f965f0ce6ac82a70f708046",
+        "pyfmi": FMI_XML_INPUTS["pyfmi-2.22.0-np2py312hb91199c_0.conda"][1],
+    }
+    for package, digest in expected.items():
+        if selected[package]["sha256"] != digest:
+            raise ValueError(f"FMI XML backport requires the reviewed Conda build of {package}")
+    numpy_version = importlib.metadata.version("numpy")
+    if numpy_version != selected["numpy"]["version"]:
+        raise ValueError("PyFMI rebuild must use the NumPy version copied into the product")
+    cmake = shutil.which("cmake")
+    if not cmake:
+        raise ValueError("CMake is required to rebuild FMI Library against Expat 2.10.0")
+    inputs = {name: fetch_python_input(cache, name, url, digest, label="FMI XML")
+              for name, (url, digest) in FMI_XML_INPUTS.items()}
+    patch = Path(__file__).resolve().parents[1] / FMI_ZIP_PATCH
+    if sha256(patch) != FMI_ZIP_PATCH_SHA256:
+        raise ValueError("FMI Library archive path patch checksum mismatch")
+    # Keep MSVC intermediates outside potentially deep cache and output paths.
+    with tempfile.TemporaryDirectory(prefix="pyx-fmi-") as folder:
+        scratch = Path(folder)
+        fmi = scratch / "fmi-library-3.0.4"
+        pyfmi = scratch / "PyFMI-PyFMI-2.22.0"
+        for name in ("fmi-library-3.0.4.tar.gz", "PyFMI-2.22.0.tar.gz"):
+            with tarfile.open(inputs[name]) as archive:
+                archive.extractall(scratch, filter="data")
+        with tarfile.open(inputs["expat-2.10.0.tar.xz"]) as archive:
+            archive.extractall(fmi / "ThirdParty/Expat", filter="data")
+        selector = fmi / "Config.cmake/fmixml.cmake"
+        config = selector.read_bytes()
+        if config.count(b"expat-2.6.4") != 1:
+            raise ValueError("Unexpected FMI Library Expat source selector")
+        selector.write_bytes(config.replace(b"expat-2.6.4", b"expat-2.10.0"))
+        environment = {name: value for name, value in os.environ.items()
+                       if name not in {"CL", "_CL_", "LINK", "_LINK_"}}
+        environment["GIT_CEILING_DIRECTORIES"] = str(scratch)
+        for arguments in (("--check",), ()):
+            subprocess.run(["git", "apply", *arguments, str(patch)], cwd=fmi,
+                           env=environment, check=True, timeout=30)
+        environment["_CL_"] = f'/experimental:deterministic "/pathmap:{scratch}=PyxCybSimFMI"'
+        environment["_LINK_"] = "/Brepro /PDBALTPATH:%_PDB%"
+        build = scratch / "b"
+        prefix = scratch / "i"
+        subprocess.run(
+            [cmake, "-S", str(fmi), "-B", str(build), "-G", "Visual Studio 17 2022", "-A", "x64",
+             "-DFMILIB_BUILD_TESTS=OFF", "-DFMILIB_EXTERNAL_LIBS=OFF"],
+            cwd=scratch, env=environment, check=True, timeout=180,
+        )
+        subprocess.run([cmake, "--build", str(build), "--config", "Release",
+                        "--target", "fmilib", "fmilib_shared", "--parallel", "2"],
+                       cwd=scratch, env=environment, check=True, timeout=480)
+        subprocess.run([cmake, "--install", str(build), "--prefix", str(prefix), "--config", "Release"],
+                       cwd=scratch, env=environment, check=True, timeout=120)
+
+        recipe = scratch / "r"
+        cython = scratch / "c"
+        extract_build_conda(inputs["pyfmi-2.22.0-np2py312hb91199c_0.conda"], recipe, "info")
+        extract_build_conda(inputs["cython-3.2.9-py312hd245ac3_0.conda"], cython, "pkg")
+        setup = pyfmi / "setup.py"
+        content = setup.read_bytes()
+        # Keep the two recipe changes exactly. The no_distutils hunk's outer
+        # context predates another import in the published PyFMI source.
+        for name, original, replacement in (
+            ("no_distutils.patch", b"    from numpy.distutils.core import setup",
+             b"    import please_drop_numpy_distutils\n    from numpy.distutils.core import setup"),
+            ("static.patch", b'ext_list[i].libraries = [fmil_name]',
+             b'ext_list[i].libraries = [fmil_name, "shlwapi"]'),
+        ):
+            patch = (recipe / "info/recipe" / name).read_bytes()
+            if content.count(original) != 1 or not all(line in patch for line in replacement.splitlines()):
+                raise ValueError(f"Unexpected source or reviewed PyFMI patch {name}")
+            content = content.replace(original, replacement)
+        setup.write_bytes(content)
+        (pyfmi / "setup.cfg").unlink(missing_ok=True)
+        environment["PYTHONPATH"] = str(cython / "Lib/site-packages")
+        wheel_dir = scratch / "w"
+        subprocess.run(
+            [sys.executable, "setup.py", "build", "--build-base", str(scratch / "p"),
+             "bdist_wheel", f"--fmil-home={prefix}", "--fmil-name=fmilib",
+             "--extra-c-flags=-DFMILIB_STATIC_LIB_ONLY", "--dist-dir", str(wheel_dir)],
+            cwd=pyfmi, env=environment, check=True, timeout=720,
+        )
+        wheel = wheel_dir / "pyfmi-2.22.0-cp312-cp312-win_amd64.whl"
+        app = out_dir / "app"
+        extensions = {path.relative_to(app).as_posix() for path in (app / "pyfmi").rglob("*.pyd")}
+        with zipfile.ZipFile(wheel) as archive:
+            compiled = {name for name in archive.namelist() if name.startswith("pyfmi/") and name.endswith(".pyd")}
+            if not extensions or compiled != extensions:
+                raise ValueError("Rebuilt PyFMI extensions differ from the reviewed package paths")
+            for name in extensions:
+                (app / name).write_bytes(archive.read(name))
+        dll_name = "native/fmilib_shared.dll"
+        shutil.copyfile(prefix / "bin/fmilib_shared.dll", out_dir / dll_name)
+        original_native = selected["fmilib"]["native_files"]
+        del original_native[dll_name]
+        selected["fmilib"]["native_dlls"] = len(original_native)
+        return {
+            "expat": "2.10.0", "fmilib": "3.0.4", "pyfmi": "2.22.0", "numpy_headers": numpy_version,
+            "inputs": {name: {"source": url, "sha256": digest} for name, (url, digest) in FMI_XML_INPUTS.items()},
+            "archive_path_patch": {"source": FMI_ZIP_PATCH, "sha256": FMI_ZIP_PATCH_SHA256},
+            "compiler": "Visual Studio 17 2022 x64", "build_recipe": "packaging/build_portable.py",
+            "outputs": {relative: sha256(out_dir / relative)
+                        for relative in [*(f"app/{name}" for name in sorted(extensions)), dll_name]},
+        }
 
 
 def fetch_runtime(cache: Path, *, output_dir: Path | None = None) -> tuple[Path, str]:
     """Assemble the official embed layout from pinned source and build inputs."""
     source = fetch_python_input(cache, CPYTHON_SOURCE_NAME, CPYTHON_SOURCE_URL, CPYTHON_SOURCE_SHA256)
     binary = fetch_python_input(cache, CPYTHON_BUILD_NAME, CPYTHON_BUILD_URL, CPYTHON_BUILD_SHA256)
+    patch = fetch_python_input(cache, CPYTHON_EXPAT_PATCH_NAME, CPYTHON_EXPAT_PATCH_URL, CPYTHON_EXPAT_PATCH_SHA256)
     output_dir = output_dir or cache
     output = output_dir / f"python-{CPYTHON_VERSION}-embed-amd64.zip"
-    with tempfile.TemporaryDirectory(prefix="python-embed-", dir=output_dir) as folder:
+    with (
+        tempfile.TemporaryDirectory(prefix="py-", dir=cache) as folder,
+        tempfile.TemporaryDirectory(prefix="python-embed-", dir=output_dir) as archive_dir,
+    ):
         temporary = Path(folder)
         with tarfile.open(source) as source_tar:
             source_tar.extractall(temporary, filter="data")
@@ -483,7 +691,8 @@ def fetch_runtime(cache: Path, *, output_dir: Path | None = None) -> tuple[Path,
         for path in (runtime / "DLLs").iterdir():
             if path.is_file():
                 shutil.copyfile(path, flat / path.name)
-        generated = temporary / output.name
+        build_expat_extensions(cpython, runtime, flat, patch.resolve())
+        generated = Path(archive_dir) / output.name
         env = dict(os.environ, SOURCE_DATE_EPOCH="1792886400")
         subprocess.run(
             [str(runtime / "python.exe"), "-I", "-B", str(cpython / "PC" / "layout"),
@@ -494,7 +703,8 @@ def fetch_runtime(cache: Path, *, output_dir: Path | None = None) -> tuple[Path,
         with zipfile.ZipFile(generated) as archive:
             names = set(archive.namelist())
             required = {"python.exe", "pythonw.exe", "python312.dll", "python3.dll",
-                        "python312._pth", "python312.zip", "LICENSE.txt", "_ssl.pyd", "pyexpat.pyd"}
+                        "python312._pth", "python312.zip", "LICENSE.txt", "_ssl.pyd",
+                        *(f"{module}.pyd" for module in CPYTHON_EXPAT_MODULES)}
             if not required <= names or any("/" in name for name in names):
                 raise ValueError("Unexpected CPython embedded layout")
         generated.replace(output)
@@ -507,6 +717,8 @@ def check_embedded_runtime(out_dir: Path) -> dict:
     completed = subprocess.run(
         [str(python), "-I", "-B", "-c",
          "import json, platform, ssl, pyexpat, sqlite3;"
+         "import _elementtree, xml.etree.ElementTree as ET;"
+         "assert ET.XMLParser is _elementtree.XMLParser and ET.fromstring('<test/>').tag == 'test';"
          "print(json.dumps(dict(version=platform.python_version(), openssl=ssl.OPENSSL_VERSION,"
          "expat=pyexpat.EXPAT_VERSION, sqlite=sqlite3.sqlite_version)))"],
         cwd=python.parent, env={"SYSTEMROOT": system, "PATH": os.path.join(system, "System32")},
@@ -514,7 +726,7 @@ def check_embedded_runtime(out_dir: Path) -> dict:
     )
     versions = json.loads(completed.stdout)
     if versions != {"version": CPYTHON_VERSION, "openssl": CPYTHON_OPENSSL_VERSION,
-                    "expat": "expat_2.9.0", "sqlite": "3.53.1"}:
+                    "expat": CPYTHON_EXPAT_VERSION, "sqlite": "3.53.1"}:
         raise ValueError(f"Unexpected embedded runtime versions: {versions}")
     return versions
 
@@ -850,7 +1062,18 @@ def verify_prerequisites(repo_root: Path, conda_prefix: Path) -> dict:
     if set(PRODUCT_EXTRAS) - extras.keys():
         raise ValueError("Missing selected product extra in pyproject.toml")
     git_version = git_output(repo_root, "--version").strip()
-    return {"python": platform.python_version(), "git": git_version, **build_tools}
+    msbuild_version = subprocess.run(
+        [str(windows_msbuild()), "-nologo", "-version"], check=True,
+        capture_output=True, text=True, timeout=20,
+    ).stdout.strip()
+    cmake = shutil.which("cmake")
+    if not cmake:
+        raise ValueError("CMake is required for the FMI XML backport")
+    cmake_version = subprocess.run(
+        [cmake, "--version"], check=True, capture_output=True, text=True, timeout=20,
+    ).stdout.splitlines()[0]
+    return {"python": platform.python_version(), "git": git_version,
+            "msbuild": msbuild_version, "cmake": cmake_version, **build_tools}
 
 
 def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
@@ -920,6 +1143,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
 
     print(f"[portable] vendoring the PyFMI closure from {conda_prefix}")
     vendored = vendor_conda_closure(conda_prefix, out_dir, app_dir)
+    fmi_xml = build_fmi_xml_extensions(cache, out_dir, vendored)
 
     # After the conda closure, so nothing later sweeps it away.
     print("[portable] vendoring pip as a shipped distribution utility")
@@ -989,6 +1213,15 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
             "source_sha256": CPYTHON_SOURCE_SHA256,
             "binary_source": CPYTHON_BUILD_URL,
             "binary_source_sha256": CPYTHON_BUILD_SHA256,
+            "expat_backport": {
+                "source": CPYTHON_EXPAT_PATCH_URL,
+                "source_sha256": CPYTHON_EXPAT_PATCH_SHA256,
+                "toolset": "MSVC v143",
+                "modules": {
+                    f"{module}.pyd": sha256(out_dir / "python" / f"{module}.pyd")
+                    for module in CPYTHON_EXPAT_MODULES
+                },
+            },
             "layout": "CPython PC/layout --preset-embed",
             "artifact": archive.name,
             "sha256": runtime_sha,
@@ -1003,6 +1236,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
             "role": "build-time binary source only; Conda is not a runtime prerequisite",
             "packages": vendored,
         },
+        "fmi_xml_backport": fmi_xml,
         "not_shipped": [
             "rpy2 (GPL-2.0-or-later, optional post-installation component -- the shipped "
             "pip is how a user may add it to their own installation; the product never "

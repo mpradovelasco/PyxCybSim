@@ -1,0 +1,340 @@
+--- a/src/ZIP/src/fmi_miniunz.c
++++ b/src/ZIP/src/fmi_miniunz.c
+@@ -15,6 +15,7 @@
+         1. Changed all uses of printf to a new function minizip_printf
+         2. Renamed file and main function to fmi_miniunz
+         3. Removed code not related to just unzipping
++        4. PyxCybSim rejects unsafe ZIP entry paths before extraction
+ */
+ 
+ #if (!defined(_WIN32)) && (!defined(WIN32)) && (!defined(__APPLE__))
+@@ -145,7 +146,7 @@
+     return ret;
+ }
+ 
+-static int makedir(const char *newdir) {
++static int makedir(const char *newdir, size_t root_length) {
+   char *buffer ;
+   char *p;
+   size_t len = strlen(newdir);
+@@ -157,7 +158,7 @@
+         if (buffer==NULL)
+         {
+                 minizip_printf("Error allocating memory\n");
+-                return UNZ_INTERNALERROR;
++                return 0;
+         }
+   strcpy(buffer,newdir);
+ 
+@@ -170,7 +171,7 @@
+       return 1;
+     }
+ 
+-  p = buffer+1;
++  p = buffer + root_length;
+   while (1)
+     {
+       char hold;
+@@ -179,7 +180,7 @@
+         p++;
+       hold = *p;
+       *p = 0;
+-      if ((mymkdir(buffer) == -1) && (errno == ENOENT))
++      if ((mymkdir(buffer) == -1) && (errno != EEXIST))
+         {
+           minizip_printf("couldn't create directory %s\n",buffer);
+           free(buffer);
+@@ -193,9 +194,64 @@
+   return 1;
+ }
+ 
+-static int do_extract_currentfile(unzFile uf, const int* popt_extract_without_path, int* popt_overwrite, const char* password) {
++/* ZIP entries use relative, slash-separated names. Check raw lengths before
++   looking at the terminator, and reject Windows namespace aliases explicitly. */
++static int safe_zip_component(const char* component, size_t length) {
++    if (length == 0 || component[length - 1] == '.' || component[length - 1] == ' ')
++        return 0;
++
++#ifdef _WIN32
++    {
++        const char* dot = memchr(component, '.', length);
++        size_t stem = dot ? (size_t)(dot - component) : length;
++        wchar_t name[8];
++        int count;
++        UINT code_page = AreFileApisANSI() ? CP_ACP : CP_OEMCP;
++        while (stem && component[stem - 1] == ' ')
++            stem--;
++        count = MultiByteToWideChar(code_page, 0, component, (int)stem, name, 7);
++        if (!count)
++            return 1;
++        name[count] = 0;
++        if (!_wcsicmp(name, L"CON") || !_wcsicmp(name, L"PRN") ||
++            !_wcsicmp(name, L"AUX") || !_wcsicmp(name, L"NUL") ||
++            !_wcsicmp(name, L"CONIN$") || !_wcsicmp(name, L"CONOUT$"))
++            return 0;
++        /* Windows also recognizes superscript 1, 2 and 3 as device digits. */
++        if (count == 4 && (!_wcsnicmp(name, L"COM", 3) || !_wcsnicmp(name, L"LPT", 3)))
++            return !((name[3] >= L'0' && name[3] <= L'9') ||
++                     name[3] == 0x00b9 || name[3] == 0x00b2 || name[3] == 0x00b3);
++    }
++#endif
++    return 1;
++}
++
++static int safe_zip_path(const char* path, size_t length) {
++    size_t component = 0;
++    size_t i;
++    if (length == 0)
++        return 0;
++    for (i = 0; i < length; i++) {
++        unsigned char c = (unsigned char)path[i];
++        if (c < 32 || c == 127 || c == '\\' || c == ':' ||
++            c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|')
++            return 0;
++        if (c == '/') {
++            if (!safe_zip_component(path + component, i - component))
++                return 0;
++            component = i + 1;
++        }
++    }
++    return component == length || safe_zip_component(path + component, length - component);
++}
++
++static int do_extract_currentfile(unzFile uf, const char* output_folder,
++                                  const int* popt_extract_without_path, int* popt_overwrite,
++                                  const char* password) {
+     char filename_inzip[256];
++    char write_filename[FILENAME_MAX + sizeof(filename_inzip) + 1];
+     char* filename_withoutpath;
++    size_t prefix_length = strlen(output_folder);
+     char* p;
+     int err=UNZ_OK;
+     FILE *fout=NULL;
+@@ -211,6 +267,14 @@
+         return err;
+     }
+ 
++    if (file_info.size_filename >= sizeof(filename_inzip) ||
++        !safe_zip_path(filename_inzip, file_info.size_filename))
++    {
++        minizip_printf("Unsafe archive entry name\n");
++        return UNZ_BADZIPFILE;
++    }
++    filename_inzip[file_info.size_filename] = '\0';
++
+     size_buf = WRITEBUFFERSIZE;
+     buf = (void*)malloc(size_buf);
+     if (buf==NULL)
+@@ -227,37 +291,24 @@
+         p++;
+     }
+ 
++    memcpy(write_filename, output_folder, prefix_length);
++    if (write_filename[prefix_length - 1] != '/' && write_filename[prefix_length - 1] != '\\')
++        write_filename[prefix_length++] = '/';
++
+     if ((*filename_withoutpath)=='\0')
+     {
+         if ((*popt_extract_without_path)==0)
+         {
+-            minizip_printf("creating directory: %s\n",filename_inzip);
+-            mymkdir(filename_inzip);
++            strcpy(write_filename + prefix_length, filename_inzip);
++            if (!makedir(write_filename, prefix_length))
++                err = UNZ_ERRNO;
+         }
+     }
+     else
+     {
+-        const char* write_filename;
+         int skip=0;
+-
+-        if ((*popt_extract_without_path)==0)
+-            write_filename = filename_inzip;
+-        else
+-            write_filename = filename_withoutpath;
+-
+-        if (write_filename[0]!='\0')
+-        {
+-            const char* relative_check = write_filename;
+-            while (relative_check[1]!='\0')
+-            {
+-                if (relative_check[0]=='.' && relative_check[1]=='.')
+-                    write_filename = relative_check;
+-                relative_check++;
+-            }
+-        }
+-
+-        while (write_filename[0]=='/' || write_filename[0]=='.')
+-            write_filename++;
++        strcpy(write_filename + prefix_length,
++               *popt_extract_without_path == 0 ? filename_inzip : filename_withoutpath);
+ 
+         err = unzOpenCurrentFilePassword(uf,password);
+         if (err!=UNZ_OK)
+@@ -282,7 +333,9 @@
+                     ret = scanf("%1s",answer);
+                     if (ret != 1)
+                     {
+-                       exit(EXIT_FAILURE);
++                       rep = 'N';
++                       err = UNZ_ERRNO;
++                       break;
+                     }
+                     rep = answer[0] ;
+                     if ((rep>='a') && (rep<='z'))
+@@ -305,16 +358,19 @@
+             if ((fout==NULL) && ((*popt_extract_without_path)==0) &&
+                                 (filename_withoutpath!=(char*)filename_inzip))
+             {
+-                char c=*(filename_withoutpath-1);
+-                *(filename_withoutpath-1)='\0';
+-                makedir(write_filename);
+-                *(filename_withoutpath-1)=c;
+-                fout=FOPEN_FUNC(write_filename,"wb");
++                char* separator = write_filename + prefix_length + (filename_withoutpath - filename_inzip) - 1;
++                *separator = '\0';
++                if (makedir(write_filename, prefix_length))
++                {
++                    *separator = '/';
++                    fout = FOPEN_FUNC(write_filename, "wb");
++                }
+             }
+ 
+             if (fout==NULL)
+             {
+                 minizip_printf("error opening %s\n",write_filename);
++                err = UNZ_ERRNO;
+             }
+         }
+ 
+@@ -364,34 +420,31 @@
+ }
+ 
+ 
+-static int do_extract(unzFile uf, int opt_extract_without_path, int opt_overwrite, const char* password) {
++static int do_extract(unzFile uf, const char* output_folder, int opt_extract_without_path,
++                      int opt_overwrite, const char* password) {
+     uLong i;
+     unz_global_info64 gi;
+     int err;
+ 
+     err = unzGetGlobalInfo64(uf,&gi);
+-    if (err!=UNZ_OK)
+-        minizip_printf("error %d with zipfile in unzGetGlobalInfo \n",err);
+-
+-    for (i=0;i<gi.number_entry;i++)
+-    {
+-        if (do_extract_currentfile(uf,&opt_extract_without_path,
+-                                      &opt_overwrite,
+-                                      password) != UNZ_OK)
+-            break;
+-
+-        if ((i+1)<gi.number_entry)
++    if (err != UNZ_OK)
++        return err;
++
++    for (i = 0; i < gi.number_entry; i++)
++    {
++        err = do_extract_currentfile(uf, output_folder, &opt_extract_without_path, &opt_overwrite, password);
++        if (err != UNZ_OK)
++            return err;
++
++        if ((i + 1) < gi.number_entry)
+         {
+             err = unzGoToNextFile(uf);
+-            if (err!=UNZ_OK)
+-            {
+-                minizip_printf("error %d with zipfile in unzGoToNextFile\n",err);
+-                break;
+-            }
+-        }
+-    }
+-
+-    return 0;
++            if (err != UNZ_OK)
++                return err;
++        }
++    }
++
++    return UNZ_OK;
+ }
+ 
+ 
+@@ -401,6 +454,19 @@
+     int ret_value=0;
+     unzFile uf=NULL;
+ 
++    if (!dirname || !*dirname || strlen(dirname) >= FILENAME_MAX)
++        return UNZ_PARAMERROR;
++
++#ifdef _WIN32
++    char output_folder[FILENAME_MAX];
++    DWORD length = GetFullPathNameA(dirname, FILENAME_MAX, output_folder, NULL);
++    if (!length || length >= FILENAME_MAX)
++        return UNZ_PARAMERROR;
++    DWORD attributes = GetFileAttributesA(output_folder);
++    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
++        return UNZ_PARAMERROR;
++    dirname = output_folder;
++#endif
+ 
+     if (zipfilename!=NULL)
+     {
+@@ -438,17 +504,7 @@
+     minizip_printf("%s opened\n",filename_try);
+ 
+ 
+-#ifdef _WIN32
+-    if (_chdir(dirname))
+-#else
+-    if (chdir(dirname))
+-#endif
+-    {
+-      minizip_printf("Error changing into %s, aborting\n", dirname);
+-      exit(-1);
+-    }
+-
+-    ret_value = do_extract(uf, 0, 1, NULL);
++    ret_value = do_extract(uf, dirname, 0, 1, NULL);
+ 
+     unzClose(uf);
+ 
+--- a/src/ZIP/src/fmi_zip_unzip.c
++++ b/src/ZIP/src/fmi_zip_unzip.c
+@@ -24,34 +24,13 @@
+ 
+ #include <JM/jm_types.h>
+ #include <JM/jm_callbacks.h>
+-#include <JM/jm_portability.h>
+ 
+ static const char* module = "FMIZIP";
+ 
+ jm_status_enu_t fmi_zip_unzip(const char* zip_file_path, const char* output_folder, jm_callbacks* callbacks)
+ {
+-    /* A call to minunz may change the current directory and therefore we must change it back */
+-    char cd[FILENAME_MAX];
+-
+-    int status;
+-
+     jm_log_verbose(callbacks, module, "Unpacking FMU into %s", output_folder);
+-
+-
+-    /* Temporary save the current directory */
+-    if (jm_portability_get_current_working_directory(cd, sizeof(cd) / sizeof(char)) == jm_status_error) {
+-        jm_log_fatal(callbacks, module, "Could not get Current Directory");
+-        return jm_status_error;
+-    }
+-
+-    /* Unzip */
+-    status = fmi_miniunz(zip_file_path, output_folder);
+-
+-    /* Reset the current directory */
+-    if (jm_portability_set_current_working_directory(cd) == jm_status_error) {
+-        jm_log_warning(callbacks, module, "Could not restore Current Directory after unpacking");
+-        return jm_status_warning;
+-    }
++    int status = fmi_miniunz(zip_file_path, output_folder);
+ 
+     /* Return error status */
+     if (status == 0) {

@@ -60,13 +60,14 @@ substituted or removed without rebuilding PyxCybSim.
 
 Copyright © Modelon AB and the PyFMI contributors.
 
-PyFMI is vendored as **PyFMI 2.22.0**, build `np2py312hb91199c_0`, obtained from the
-**conda-forge** channel (`win-64`) as a build-time binary source. PyPI carries no Python 3.12
-wheel for PyFMI, so conda-forge is the only source of a working Windows/3.12 binary. Conda
-itself is **not** part of the artifact and is **not** required to run it: the packages'
-contents are extracted into the portable layout, and no `conda.exe`, `condabin`, activation
-script or environment metadata is shipped. Exact package, build, channel URL and SHA-256 for
-every vendored component are recorded in the artifact's `BUILD-PROVENANCE.json`.
+The Python package and data of **PyFMI 2.22.0** come from conda-forge
+`win-64`, build `np2py312hb91199c_0`. The release builder recompiles
+the matching `.pyd` paths from PyFMI 2.22.0 with the two applicable
+Conda recipe changes. The extensions statically link FMI Library 3.0.4
+with Expat 2.10.0. `BUILD-PROVENANCE.json` records the original package,
+source archives, build recipe and hashes of all rebuilt native files.
+The portable layout contains the package files and runs independently
+of a Conda installation.
 
 ### Assimulo — LGPL-3.0-only
 
@@ -80,9 +81,11 @@ Copyright © the Assimulo contributors.
 
 The L7 native closure carries **SUNDIALS 7.1.1** and **FMI Library 3.0.4**, both
 BSD-3-Clause. The exact Conda build metadata, notices and DLL hashes are recorded
-in `BUILD-PROVENANCE.json`. This closure uses the Microsoft UCRT and Visual C++
-runtime. Consult the bundled license texts for their terms. These libraries remain
-discrete in the distribution.
+in `BUILD-PROVENANCE.json`. The separate FMI Library DLL is rebuilt from
+the reviewed 3.0.4 source with Expat 2.10.0. The product uses the system UCRT on Windows 10/11
+and keeps the selected Visual C++ and OpenMP runtime libraries as discrete
+files. Consult the bundled license texts and the candidate's exact-artifact
+redistribution dossier for the origins of those copies.
 
 **Strictly GPL components are excluded from the artifact.** The SuiteSparse libraries
 `libumfpack`, `libspqr`, `librbio` (GPL-2.0-or-later), `libparu` (GPL-3.0-or-later) and
@@ -124,6 +127,17 @@ QtSvg is part of the existing replaceable Qt/PySide6 runtime under the
 LGPL-3.0-only distribution option. The renderer requires Qt 6.7 or later.
 See [Replacing the Qt libraries](REPLACING-QT.md) for replacement details.
 
+The PySide6 Essentials Windows wheel includes the software OpenGL fallback
+`app/PySide6/opengl32sw.dll`, with Mesa 11.2.2 llvmpipe and LLVM 3.6.2.
+`licenses/mesa-llvmpipe/` carries Mesa's upstream MIT attribution page
+and its COPYING file, together with the versioned LLVM and Boost
+license texts. The separate PySide6 ICU data file
+`app/PySide6/resources/icudtl.dat` matches the Chromium ICU 74.2 data
+build. Its ICU text is also present at
+`app/pypdfium2-5.15.2.dist-info/licenses/BUILD_LICENSES/icu.txt`.
+The MiniRacer data file is from the ICU 77.1 build. Its corresponding
+text is in `app/gui/pyxcybsim_workbench/resources/mathjax/ICU-LICENSE.txt`.
+
 ### OMPython
 
 OMPython 4.1.0 is offered under the recipient's choice of **BSD New (BSD-3-Clause)**,
@@ -159,8 +173,10 @@ The Windows payload selects **HTTPX** (BSD-3-Clause) and **IPython** (BSD-3-Clau
 for the shared Assistant transport and its native shell interface. **pypdf**
 (BSD-3-Clause) supplies PDF text extraction. **pypdfium2** supplies the local PDF
 viewer with a discrete **PDFium** library. The builder selects pypdf 7.1.0 and pypdfium2
-5.15.2. The latter wheel carries the pypdfium2, PDFium and third-party license notices. Keep those texts together with the exact
-wheel and native-file identities in the release audit.
+5.15.2. The wheel carries the pypdfium2, PDFium and third-party license
+notices. The PDFium 8149 source pins ICU 78.2. Its corresponding notice
+is supplied at `licenses/pdfium/ICU-78.2-LICENSE.txt`. Keep these texts
+with the exact wheel and native-file identities in the release audit.
 
 ### pip — MIT
 
@@ -182,7 +198,9 @@ embed layout to the verified x86-64 Windows MSVC binaries from Astral's
 `python/LICENSE.txt` accompanies the runtime. `licenses/python/` contains the upstream
 license texts for Python and the bundled open-source native dependencies, including
 OpenSSL 3.5.9 (Apache-2.0). The build receipt records the pinned input and generated
-runtime identities. Copyright © Python Software Foundation.
+runtime identities. The Windows build compiles `pyexpat.pyd` and `_elementtree.pyd`
+with the CPython 3.12 backport of Expat 2.10.0 and records each binary and patch hash.
+Copyright © Python Software Foundation.
 
 ---
 

@@ -54,6 +54,11 @@ library from Qt 6.7 or later. Include QtSvg when replacing the Qt/PySide6 set.
 PyxCybSim loads Qt through the ordinary Python import mechanism, so no relinking step and no
 rebuild of PyxCybSim is required.
 
+Use the companion source index for the exact candidate to identify the Qt
+and Qt for Python source archives, build and patch evidence, and software
+OpenGL fallback materials. Match that index to the hashes of D1 and D2
+before preparing a replacement or corresponding-source delivery.
+
 ## Scope
 
 This applies to Qt and PySide6, and equally to **PyFMI**, which is also LGPL-3.0-only and

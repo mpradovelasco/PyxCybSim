@@ -30,6 +30,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import tomllib
 import urllib.parse
@@ -40,19 +41,37 @@ from datetime import UTC, datetime
 from email.parser import BytesParser
 from pathlib import Path
 
-# Official python.org Windows embeddable package. Pinned deliberately: the
-# runtime is a shipped component, so its identity belongs in provenance -- and,
-# like the pip wheel below, its download is checksum-enforced rather than
-# merely recorded, so a compromised or corrupted mirror fails the build instead
-# of being vendored into the artifact.
-CPYTHON_VERSION = "3.12.7"
-CPYTHON_URL = (
+# Python.org no longer supplies updated Windows 3.12 binaries. Apply its own
+# embedded layout to the matching release source and the pinned Windows x64
+# CPython build from Astral, which also carries the supported OpenSSL 3.5 LTS.
+CPYTHON_VERSION = "3.12.16"
+CPYTHON_SOURCE_NAME = f"Python-{CPYTHON_VERSION}.tar.xz"
+CPYTHON_SOURCE_URL = (
     f"https://www.python.org/ftp/python/{CPYTHON_VERSION}/"
-    f"python-{CPYTHON_VERSION}-embed-amd64.zip"
+    + CPYTHON_SOURCE_NAME
 )
-CPYTHON_ZIP_SHA256 = "0d57bb6cb078b74d23dbfe91f77d6780d45bed328911609f1f7ee2ba1606bf44"
+CPYTHON_SOURCE_SHA256 = "b5796915dc45ff745cfb4e990a7e7c93d6f546328a102ce31448d69ebc37575c"
+CPYTHON_BUILD_RELEASE = "20261110"
+CPYTHON_BUILD_NAME = (
+    f"cpython-{CPYTHON_VERSION}+{CPYTHON_BUILD_RELEASE}-x86_64-pc-windows-msvc-"
+    "install_only_stripped.tar.gz"
+)
+CPYTHON_BUILD_URL = (
+    f"https://github.com/astral-sh/python-build-standalone/releases/download/{CPYTHON_BUILD_RELEASE}/"
+    + CPYTHON_BUILD_NAME.replace("+", "%2B")
+)
+CPYTHON_BUILD_SHA256 = "355ee61b8207b91574491b1c6dc9b0ebb4408fc56bfafe498f3ef439314b52dc"
+CPYTHON_OPENSSL_VERSION = "OpenSSL 3.5.9 29 Sep 2026"
 
 SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "REPLACING-QT.md")
+NATIVE_LICENSES = {
+    "qt": ("GPL-3.0-only.txt", "LGPL-3.0-only.txt"),
+    "python": (
+        "LICENSE.bzip2.txt", "LICENSE.cpython.txt", "LICENSE.expat.txt",
+        "LICENSE.libffi.txt", "LICENSE.liblzma.txt", "LICENSE.mpdecimal.txt",
+        "LICENSE.openssl-3.txt", "LICENSE.sqlite.txt", "LICENSE.zlib.txt",
+    ),
+}
 
 # pip ships as a distribution utility, pinned and checksummed. The Windows
 # embeddable CPython provides neither `pip` nor `ensurepip`, so without this the
@@ -66,13 +85,14 @@ SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "R
 PIP_VERSION = "26.2.1"
 # The Workbench uses Core, Gui, Widgets and Svg from the reviewed Essentials
 # wheel. Keep Addons (including QtWebEngine) outside this product closure.
-QT_REQUIREMENT = "PySide6-Essentials==6.11.2"
+QT_REQUIREMENT = "PySide6-Essentials==6.11.3"
 # Shared message transport qualification checks this exact HTTPX serializer.
 HTTPX_REQUIREMENT = "httpx==0.28.1"
 PRODUCT_EXTRAS = ("llm-native", "pdf-viewer")
 REVIEWED_WHEEL_SHA256 = {
-    "pyside6-essentials": "c8a29def77032773a30879f7f24415b5395ad08592d147c170824ef4c735dfc1",
-    "shiboken6": "6ab0eba1c904455df621f9a6df3ca2bb896bab8670572d2bc4e37804ae91f19a",
+    "pyside6-essentials": "ea61687d2c27f8cc7a851c259481be1001dbffa3bebacea4491d9905e7a5d0cf",
+    "shiboken6": "1d38919492d08417b7579ad077bc81110d05183d21eb21d66316bc556140a8a3",
+    "pypdf": "47cca6b24bdcf4c4d65b5f7b8b972535c61710a061261e737688777cfd9a7bfb",
     "pypdfium2": "74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd",
 }
 MINI_RACER_VERSION = "0.14.1"
@@ -143,7 +163,7 @@ GPL_EXCLUDED_PACKAGES = frozenset({
 
 #: Supplied by the embedded CPython instead, so never taken from conda.
 CONDA_SKIP_PACKAGES = frozenset({
-    "python", "pip", "setuptools", "wheel", "tk", "tzdata", "ca-certificates",
+    "python", "pip", "setuptools", "wheel", "tk", "tzdata", "ca-certificates", "openssl",
 })
 
 
@@ -421,21 +441,82 @@ def check_thread_policy(out_dir: Path) -> str:
     return "thread policy applied at startup: " + ", ".join(f"{k}=1" for k in expected)
 
 
-def fetch_runtime(cache: Path) -> tuple[Path, str]:
+def fetch_python_input(cache: Path, name: str, url: str, expected: str) -> Path:
     cache.mkdir(parents=True, exist_ok=True)
-    archive = cache / CPYTHON_URL.rsplit("/", 1)[-1]
+    archive = cache / name
     if not archive.exists():
-        print(f"[portable] downloading {CPYTHON_URL}")
-        urllib.request.urlretrieve(CPYTHON_URL, archive)
-
+        print(f"[portable] downloading {url}", flush=True)
+        with tempfile.TemporaryDirectory(prefix="python-input-", dir=cache) as folder:
+            downloaded = Path(folder) / name
+            with urllib.request.urlopen(url, timeout=120) as source, downloaded.open("xb") as target:
+                shutil.copyfileobj(source, target)
+            checksum = sha256(downloaded)
+            if checksum != expected:
+                raise ValueError(f"CPython input {name} checksum mismatch: {checksum}, expected {expected}")
+            downloaded.replace(archive)
     checksum = sha256(archive)
-    if checksum != CPYTHON_ZIP_SHA256:
-        raise SystemExit(
-            f"[portable] REFUSING: {archive.name} sha256 {checksum} does not match the "
-            f"recorded {CPYTHON_ZIP_SHA256}"
+    if checksum != expected:
+        raise ValueError(f"CPython input {name} checksum mismatch: {checksum}, expected {expected}")
+    print(f"[portable] verified {name} sha256={checksum}", flush=True)
+    return archive
+
+
+def fetch_runtime(cache: Path, *, output_dir: Path | None = None) -> tuple[Path, str]:
+    """Assemble the official embed layout from pinned source and build inputs."""
+    source = fetch_python_input(cache, CPYTHON_SOURCE_NAME, CPYTHON_SOURCE_URL, CPYTHON_SOURCE_SHA256)
+    binary = fetch_python_input(cache, CPYTHON_BUILD_NAME, CPYTHON_BUILD_URL, CPYTHON_BUILD_SHA256)
+    output_dir = output_dir or cache
+    output = output_dir / f"python-{CPYTHON_VERSION}-embed-amd64.zip"
+    with tempfile.TemporaryDirectory(prefix="python-embed-", dir=output_dir) as folder:
+        temporary = Path(folder)
+        with tarfile.open(source) as source_tar:
+            source_tar.extractall(temporary, filter="data")
+        with tarfile.open(binary) as binary_tar:
+            binary_tar.extractall(temporary, filter="data")
+        cpython = temporary / f"Python-{CPYTHON_VERSION}"
+        runtime = temporary / "python"
+        flat = temporary / "build"
+        flat.mkdir()
+        for filename in ("python.exe", "pythonw.exe", "python312.dll", "python3.dll",
+                         "vcruntime140.dll", "vcruntime140_1.dll", "LICENSE.txt"):
+            shutil.copyfile(runtime / filename, flat / filename)
+        for path in (runtime / "DLLs").iterdir():
+            if path.is_file():
+                shutil.copyfile(path, flat / path.name)
+        generated = temporary / output.name
+        env = dict(os.environ, SOURCE_DATE_EPOCH="1792886400")
+        subprocess.run(
+            [str(runtime / "python.exe"), "-I", "-B", str(cpython / "PC" / "layout"),
+             "--source", str(cpython), "--build", str(flat), "--arch", "amd64",
+             "--preset-embed", "--zip", str(generated)],
+            cwd=temporary, env=env, check=True, timeout=180,
         )
-    print(f"[portable] runtime archive {archive.name} sha256={checksum} (verified)")
-    return archive, checksum
+        with zipfile.ZipFile(generated) as archive:
+            names = set(archive.namelist())
+            required = {"python.exe", "pythonw.exe", "python312.dll", "python3.dll",
+                        "python312._pth", "python312.zip", "LICENSE.txt", "_ssl.pyd", "pyexpat.pyd"}
+            if not required <= names or any("/" in name for name in names):
+                raise ValueError("Unexpected CPython embedded layout")
+        generated.replace(output)
+    return output, sha256(output)
+
+
+def check_embedded_runtime(out_dir: Path) -> dict:
+    python = out_dir / "python" / "python.exe"
+    system = os.environ["SYSTEMROOT"]
+    completed = subprocess.run(
+        [str(python), "-I", "-B", "-c",
+         "import json, platform, ssl, pyexpat, sqlite3;"
+         "print(json.dumps(dict(version=platform.python_version(), openssl=ssl.OPENSSL_VERSION,"
+         "expat=pyexpat.EXPAT_VERSION, sqlite=sqlite3.sqlite_version)))"],
+        cwd=python.parent, env={"SYSTEMROOT": system, "PATH": os.path.join(system, "System32")},
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    versions = json.loads(completed.stdout)
+    if versions != {"version": CPYTHON_VERSION, "openssl": CPYTHON_OPENSSL_VERSION,
+                    "expat": "expat_2.9.0", "sqlite": "3.53.1"}:
+        raise ValueError(f"Unexpected embedded runtime versions: {versions}")
+    return versions
 
 
 def read_conda_records(prefix: Path) -> dict[str, dict]:
@@ -797,7 +878,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
     app_dir = out_dir / "app"
     app_dir.mkdir()
 
-    archive, runtime_sha = fetch_runtime(cache)
+    archive, runtime_sha = fetch_runtime(cache, output_dir=wheel_dir)
     with zipfile.ZipFile(archive) as zf:
         zf.extractall(out_dir / "python")
 
@@ -852,6 +933,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
     # bounds its native thread pools before this tree can become an artifact.
     thread_policy = check_thread_policy(out_dir)
     print(f"[portable] {thread_policy}")
+    embedded_versions = check_embedded_runtime(out_dir)
     math_renderer = check_math_renderer(out_dir)
     print(f"[portable] {math_renderer['smoke']}")
 
@@ -859,6 +941,16 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
         source = repo_root / name
         if source.is_file():
             shutil.copy2(source, out_dir / name)
+
+    native_license_hashes = {}
+    for group, names in NATIVE_LICENSES.items():
+        target = out_dir / "licenses" / group
+        target.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            license_file = repo_root / "packaging" / "licenses" / group / name
+            shutil.copyfile(license_file, target / name)
+            relative = (target / name).relative_to(out_dir).as_posix()
+            native_license_hashes[relative] = sha256(target / name)
 
     # Call main() explicitly. `-m gui.pyxcybsim_workbench.app` does not work:
     # the module exposes main() for the console-script entry point and has no
@@ -892,14 +984,19 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
         "package_resources": package_resources,
         "runtime_wheels": runtime_wheels,
         "python_runtime": {
-            "version": CPYTHON_VERSION,
-            "source": CPYTHON_URL,
+            **embedded_versions,
+            "source": CPYTHON_SOURCE_URL,
+            "source_sha256": CPYTHON_SOURCE_SHA256,
+            "binary_source": CPYTHON_BUILD_URL,
+            "binary_source_sha256": CPYTHON_BUILD_SHA256,
+            "layout": "CPython PC/layout --preset-embed",
             "artifact": archive.name,
             "sha256": runtime_sha,
         },
         "shipped_bridges": list(BRIDGES),
         "shipped_pip": pip_provenance,
         "math_renderer": math_renderer,
+        "native_license_hashes": native_license_hashes,
         "shipped_experiments": experiments,
         "runtime_thread_policy": thread_policy,
         "conda_forge_vendored": {

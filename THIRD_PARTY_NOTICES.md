@@ -41,9 +41,12 @@ To honour that election, the distribution ships Qt and PySide6 as **discrete, us
 files** — never fused into a single-file binary. Instructions for substituting your own build
 are in `REPLACING-QT.md`.
 
-The Windows release builder selects PySide6 Essentials and shiboken6 6.11.2.
-The exact file inventory and wheel hashes accompany the candidate. Qt Addons
-and QtWebEngine are outside this selection.
+The Windows release builder selects PySide6 Essentials and shiboken6 6.11.3.
+The distribution includes the upstream LGPL v3 and GPL v3 texts under
+`licenses/qt/`. The matching upstream [Qt source release](https://download.qt.io/official_releases/qt/6.11/6.11.3/single/)
+and [Qt for Python source release](https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.11.3-src/)
+have distinct archive identities. The candidate records its exact wheel and file hashes.
+Qt Addons and QtWebEngine are outside this selection.
 
 Copyright © The Qt Company Ltd and the Qt for Python contributors.
 
@@ -155,8 +158,8 @@ pure-Python one: it is a declared Windows dependency of FMPy and is distributed 
 The Windows payload selects **HTTPX** (BSD-3-Clause) and **IPython** (BSD-3-Clause)
 for the shared Assistant transport and its native shell interface. **pypdf**
 (BSD-3-Clause) supplies PDF text extraction. **pypdfium2** supplies the local PDF
-viewer with a discrete **PDFium** library. Its wheel carries the pypdfium2,
-PDFium and third-party license notices. Keep those texts together with the exact
+viewer with a discrete **PDFium** library. The builder selects pypdf 7.1.0 and pypdfium2
+5.15.2. The latter wheel carries the pypdfium2, PDFium and third-party license notices. Keep those texts together with the exact
 wheel and native-file identities in the release audit.
 
 ### pip — MIT
@@ -173,7 +176,13 @@ the product invokes pip, and neither artifact downloads or installs anything at 
 ### Embedded Python runtime
 
 The portable and installed artifacts carry a CPython runtime under the **Python Software
-Foundation License (`Python-2.0`)**. Copyright © Python Software Foundation.
+Foundation License (`Python-2.0`)**. The builder applies CPython 3.12.16's Windows
+embed layout to the verified x86-64 Windows MSVC binaries from Astral's
+[20261110 release](https://github.com/astral-sh/python-build-standalone/releases/tag/20261110).
+`python/LICENSE.txt` accompanies the runtime. `licenses/python/` contains the upstream
+license texts for Python and the bundled open-source native dependencies, including
+OpenSSL 3.5.9 (Apache-2.0). The build receipt records the pinned input and generated
+runtime identities. Copyright © Python Software Foundation.
 
 ---
 

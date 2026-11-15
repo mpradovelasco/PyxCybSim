@@ -19,7 +19,9 @@ drifting away from the form the artifact actually supports.
 from __future__ import annotations
 
 import ast
+import hashlib
 import re
+import runpy
 from pathlib import Path
 
 import pytest
@@ -106,19 +108,31 @@ def test_builder_verifies_the_pip_checksum_before_shipping_it() -> None:
     )
 
 
-def test_builder_verifies_the_cpython_runtime_checksum_before_shipping_it() -> None:
-    """The embedded CPython runtime is a shipped component like the pip wheel.
+def test_builder_verifies_the_cpython_runtime_inputs_before_shipping(tmp_path) -> None:
+    builder = runpy.run_path(str(BUILDER))
+    for component in ("SOURCE", "BUILD"):
+        assert re.fullmatch(r"[0-9a-f]{64}", builder[f"CPYTHON_{component}_SHA256"])
+        assert builder[f"CPYTHON_{component}_URL"].startswith("https://")
 
-    A recorded checksum with no enforcement is provenance, not a control: an
-    unverified download would let a compromised or corrupted mirror get vendored
-    straight into the artifact.
-    """
-    source = BUILDER.read_text(encoding="utf-8")
-    assert "CPYTHON_ZIP_SHA256" in source
-    assert re.search(r"if\s+checksum\s*!=\s*CPYTHON_ZIP_SHA256", source), (
-        "the builder must refuse to vendor a CPython runtime archive whose hash "
-        "does not match the recorded CPYTHON_ZIP_SHA256"
-    )
+    good = b"expected contents"
+    expected = hashlib.sha256(good).hexdigest()
+    cached = tmp_path / "runtime.tar.xz"
+    cached.write_bytes(good)
+    check_input = builder["fetch_python_input"]
+    assert check_input(tmp_path, cached.name, "https://invalid.example/", expected) == cached
+    cached.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="CPython input runtime.tar.xz checksum mismatch"):
+        check_input(tmp_path, cached.name, "https://invalid.example/", expected)
+
+
+def test_native_redistribution_notices_are_present_in_builder_sources() -> None:
+    builder = runpy.run_path(str(BUILDER))
+    notices = builder["NATIVE_LICENSES"]
+    assert {"GPL-3.0-only.txt", "LGPL-3.0-only.txt"} <= set(notices["qt"])
+    assert "LICENSE.openssl-3.txt" in notices["python"]
+    for group, names in notices.items():
+        for name in names:
+            assert (BUILDER.parent / "licenses" / group / name).stat().st_size > 0
 
 
 def test_builder_ships_pip_into_the_existing_app_import_tree() -> None:

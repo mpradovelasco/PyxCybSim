@@ -10,7 +10,7 @@ from unicodedata import category
 
 from .research_settings import PDF_LIMIT_BOUNDS
 
-PARSER_VERSION = "6.21.4"
+PARSER_VERSION = "7.1.0"
 PDF_BYTES = 512 * 1024
 PAGE_LIMIT = 12
 PAGE_CHARACTERS = 4_000

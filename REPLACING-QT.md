@@ -42,7 +42,7 @@ Concretely, the artifact contains:
    into the same location:
 
    ```
-   "<installation>\python\python.exe" -m pip install --target "<installation>\app" --upgrade "PySide6-Essentials==6.11.2"
+   "<installation>\python\python.exe" -m pip install --target "<installation>\app" --upgrade "PySide6-Essentials==6.11.3"
    ```
 
 4. Launch `PyxCybSim-Workbench.cmd`. If the Workbench does not start, restore the backup — a

@@ -251,7 +251,7 @@ def test_documented_command_targets_the_installations_own_app_tree() -> None:
 
     The artifact's sys.path comes from the embeddable runtime's `._pth`, which
     lists `app`. Installing anywhere else would leave rpy2 unimportable, and
-    would also break the promise that uninstalling removes the bridge.
+    would place user additions outside the documented installation boundary.
     """
     command = documented_rpy2_command(INSTALL_DOC.read_text(encoding="utf-8"))
     assert "--target" in command, command
@@ -263,8 +263,8 @@ def test_documented_route_states_its_boundaries() -> None:
     lowered = text.lower()
     assert "gpl-2.0-or-later" in lowered, "the licence of the optional component must be stated"
     assert "never downloads or installs it" in lowered or "never installs it" in lowered
-    assert "uninstalling pyxcybsim removes it" in lowered, (
-        "the user must be told the bridge goes away with the installation"
+    assert "preserves later additions" in lowered and "removing them manually" in lowered, (
+        "the user must be told how optional additions survive uninstall and are removed"
     )
     assert "you do **not** need to install python" in lowered, (
         "the route must not imply a separate system Python is needed"

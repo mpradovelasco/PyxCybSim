@@ -175,12 +175,42 @@
         "bytes": 11658,
         "path": "notes/agent-runs/2026-11-16/l7-r4-msvc-redist-27-independent-review.md",
         "sha256": "2a5938974df758bdac014b8e10d7e7f62dfff501e47cc19e392a1b828b93593a"
+      },
+      {
+        "bytes": 389788,
+        "path": "dist/l7-r4-msvc-input-manifest-proposal-v2.json",
+        "sha256": "e0be884f48642b54743973013c753d1c4ccb01dc9948864e354f8521d1eac053"
+      },
+      {
+        "bytes": 13599,
+        "path": "notes/agent-runs/2026-11-17/l7-r4-msvc-resource-package-metadata.json",
+        "sha256": "54fee874b192f9dc1eb0723a0126cc8650035f47bad4af635836b40a605ac9c0"
+      },
+      {
+        "bytes": 15640,
+        "path": "notes/agent-runs/2026-11-17/l7-r4-msvc-resources-28-29-qualification.json",
+        "sha256": "b4a4106d4ecb766443ec8d832d8e3edd38937dc30530ac06a6685afce90b20d2"
+      },
+      {
+        "bytes": 34310,
+        "path": "dist/r4opc28/OBSERVATION.json",
+        "sha256": "f574fd969d8701fa37fc25699c44789857664429f9a670fb80025ed0b366baca"
+      },
+      {
+        "bytes": 34326,
+        "path": "dist/r4opc29/OBSERVATION.json",
+        "sha256": "5ce28cbdc25e3e0d7fcd1ef888a316fb59541098f7d6249b4364c37dd56c63c0"
+      },
+      {
+        "bytes": 12405,
+        "path": "notes/agent-runs/2026-11-17/l7-r4-msvc-resources-28-29-independent-review.md",
+        "sha256": "69f873b8c1ad29ea6cdef0d384e4dc85c91b6e21fc9d208134ed81ade625ce6a"
       }
     ],
     "incremental_reviewer": {
-      "bytes": 11658,
-      "path": "notes/agent-runs/2026-11-16/l7-r4-msvc-redist-27-independent-review.md",
-      "sha256": "2a5938974df758bdac014b8e10d7e7f62dfff501e47cc19e392a1b828b93593a"
+      "bytes": 12405,
+      "path": "notes/agent-runs/2026-11-17/l7-r4-msvc-resources-28-29-independent-review.md",
+      "sha256": "69f873b8c1ad29ea6cdef0d384e4dc85c91b6e21fc9d208134ed81ade625ce6a"
     },
     "policy_source": {
       "bytes": 33280,
@@ -6350,6 +6380,51 @@
       }
     },
     {
+      "bytes": 231727,
+      "members": {
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/1033/atlprovui.dll": {
+          "bytes": 35128,
+          "sha256": "941f19254d684a08f8836897a65fc83ad08242aa7c1d147b380b1c09124a2424"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/1033/bscmakeui.dll": {
+          "bytes": 18784,
+          "sha256": "0d8b14d9f2ac07208013f5fd63e228e8e3235c5428a44661af9bf3153d321952"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/1033/clui.dll": {
+          "bytes": 617312,
+          "sha256": "791ea64118970a0b934201576fa843febffb68bbb58fbf43948e4a539c673f42"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/1033/cvtresui.dll": {
+          "bytes": 15672,
+          "sha256": "35c998ba2ffa58556fabd88fa6474c8783e6304c65171ac6431e8b6bc0feb35e"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/1033/linkui.dll": {
+          "bytes": 105784,
+          "sha256": "c7f0f86fe6be4a6b48612303089163b92c08931857fdee2f1798d1601c51cc35"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/1033/mspdbcmfui.dll": {
+          "bytes": 17248,
+          "sha256": "0f9cf4024e89b6126c8ec2be396e25e7942e3b0032182c7ad451435d39ec6cfd"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/1033/mspft140ui.dll": {
+          "bytes": 83808,
+          "sha256": "d54ad02c8cbeef45644b0b51f68817f4522f8a5f5d3bdf594c7f3f73c7c9c211"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/1033/nmakeui.dll": {
+          "bytes": 24376,
+          "sha256": "6671dceca35ac08d2de310f6056cae32dc74bc08af38bca04729a16a2af19082"
+        }
+      },
+      "package": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.Res.base,version=14.44.35230,chip=x64,language=en-US/payload.vsix",
+      "sha256": "aa79883c5534acad5f506f66a6e4f40c0a1f89b6867c3733d82583c34d7f0b30",
+      "signed_manifest": {
+        "bytes": 1517,
+        "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.Res.base",
+        "sha256": "a35b581bc0f4937c46be4549fc62fcced237a6c6e37afd6272264d094f546fbc",
+        "version": "14.44.35230"
+      }
+    },
+    {
       "bytes": 26606933,
       "members": {
         "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/CppBuildInsights.dll": {
@@ -6571,6 +6646,51 @@
         "bytes": 8921,
         "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX64.base",
         "sha256": "3d0c21b3144a5772011347b591627c6bc07fc612a93c0b4e1484bd5a4b82684d",
+        "version": "14.44.35230"
+      }
+    },
+    {
+      "bytes": 231716,
+      "members": {
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x86/1033/atlprovui.dll": {
+          "bytes": 35128,
+          "sha256": "941f19254d684a08f8836897a65fc83ad08242aa7c1d147b380b1c09124a2424"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x86/1033/bscmakeui.dll": {
+          "bytes": 18784,
+          "sha256": "0d8b14d9f2ac07208013f5fd63e228e8e3235c5428a44661af9bf3153d321952"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x86/1033/clui.dll": {
+          "bytes": 617312,
+          "sha256": "c6f9ef66ac7340f94973b9bd2ed19b922671e86593a0cbe5513af25f007d4f9f"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x86/1033/cvtresui.dll": {
+          "bytes": 15672,
+          "sha256": "35c998ba2ffa58556fabd88fa6474c8783e6304c65171ac6431e8b6bc0feb35e"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x86/1033/linkui.dll": {
+          "bytes": 105784,
+          "sha256": "c7f0f86fe6be4a6b48612303089163b92c08931857fdee2f1798d1601c51cc35"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x86/1033/mspdbcmfui.dll": {
+          "bytes": 17248,
+          "sha256": "0f9cf4024e89b6126c8ec2be396e25e7942e3b0032182c7ad451435d39ec6cfd"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x86/1033/mspft140ui.dll": {
+          "bytes": 83768,
+          "sha256": "c74f8a7136768dfa9498b8fb3622da7aa708d2ee2e701ca384a627c2b94bc787"
+        },
+        "Contents/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x86/1033/nmakeui.dll": {
+          "bytes": 24376,
+          "sha256": "6671dceca35ac08d2de310f6056cae32dc74bc08af38bca04729a16a2af19082"
+        }
+      },
+      "package": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.Res.base,version=14.44.35230,chip=x64,language=en-US/payload.vsix",
+      "sha256": "bd9119445ddea31f78185691f1b55376ec99bc06fa9f04fb7bba83904ed8b377",
+      "signed_manifest": {
+        "bytes": 1517,
+        "id": "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.Res.base",
+        "sha256": "c2d3001277eea9d4bdc95d03557741ea50742bc1451a40dd4f7c2344d1f46dd4",
         "version": "14.44.35230"
       }
     },

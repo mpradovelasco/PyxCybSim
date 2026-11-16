@@ -290,6 +290,36 @@ def test_offline_build_environment_drops_credentials_and_proxy(tmp_path, monkeyp
     assert environment["LOCALAPPDATA"].startswith(environment["USERPROFILE"])
 
 
+def test_build_environment_owns_common_data_and_preserves_parent_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("SystemRoot", "D:/Windows")
+    host_data = tmp_path / "unrelated-host-state"
+    host_data.mkdir()
+    sentinel = host_data / "sentinel.txt"
+    sentinel.write_bytes(b"synthetic host state")
+    for name in ("ProgramData", "ALLUSERSPROFILE", "PUBLIC"):
+        monkeypatch.setenv(name, str(host_data))
+    monkeypatch.setenv("SystemDrive", "Z:")
+    before = dict(native.os.environ)
+    cache = tmp_path / "cache"
+    environment = native.build_environment(dummy_toolchain(tmp_path), cache)
+    assert environment["SystemDrive"] == "D:"
+    assert environment["ProgramData"] == environment["ALLUSERSPROFILE"] == str(cache / "build-program-data")
+    assert environment["PUBLIC"] == str(cache / "build-public")
+    assert all(Path(environment[name]).is_dir() for name in ("ProgramData", "ALLUSERSPROFILE", "PUBLIC"))
+    assert all(Path(environment[name]).is_relative_to(cache) for name in ("ProgramData", "ALLUSERSPROFILE", "PUBLIC"))
+    assert dict(native.os.environ) == before
+    assert {path.name: path.read_bytes() for path in host_data.iterdir()} == {"sentinel.txt": b"synthetic host state"}
+
+
+@pytest.mark.parametrize("system_root", ["", "Windows", "C:Windows", "//host/share/Windows"])
+def test_build_environment_rejects_non_drive_absolute_system_root_before_writing(tmp_path, monkeypatch, system_root):
+    monkeypatch.setenv("SystemRoot", system_root)
+    cache = tmp_path / "cache"
+    with pytest.raises(AgentToolError, match="absolute drive-based SystemRoot"):
+        native.build_environment(dummy_toolchain(tmp_path), cache)
+    assert not cache.exists()
+
+
 def test_build_calls_shared_admission_even_with_a_self_declared_status(tmp_path, monkeypatch):
     from tools.agent import provision_msvc_layout as shared
     path = tmp_path / "toolchain.json"

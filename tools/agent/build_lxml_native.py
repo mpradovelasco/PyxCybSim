@@ -286,15 +286,23 @@ def runtime_lock(provenance: dict, provenance_sha256: str) -> dict:
 def build_environment(toolchain: dict, cache: Path) -> dict[str, str]:
     """Construct only the build variables; do not export the host environment."""
     roots, directories, tools = (toolchain[name] for name in ("roots", "directories", "tools"))
+    system_root = PureWindowsPath(os.environ.get("SystemRoot", ""))
+    if not system_root.is_absolute() or not re.fullmatch(r"[A-Za-z]:", system_root.drive):
+        raise AgentToolError("Windows builds require an absolute drive-based SystemRoot.")
     required = ("SystemRoot", "WINDIR", "COMSPEC")
     environment = {key: os.environ[key] for key in required if key in os.environ}
     temporary = cache / "temp"
     temporary.mkdir(parents=True, exist_ok=True)
     profile = cache / "build-profile"
-    for directory in (profile, profile / "AppData/Local", profile / "AppData/Roaming"):
+    program_data, public = cache / "build-program-data", cache / "build-public"
+    for directory in (profile, profile / "AppData/Local", profile / "AppData/Roaming", program_data, public):
         directory.mkdir(parents=True, exist_ok=True)
     environment.update({
         "TEMP": str(temporary), "TMP": str(temporary),
+        # Some Windows Known Folder APIs still resolve token/OS paths. These
+        # variables own environment-based outputs; they do not isolate the token.
+        "SystemDrive": system_root.drive, "ProgramData": str(program_data),
+        "ALLUSERSPROFILE": str(program_data), "PUBLIC": str(public),
         "USERPROFILE": str(profile), "HOMEDRIVE": profile.drive,
         "HOMEPATH": str(profile)[len(profile.drive):],
         "LOCALAPPDATA": str(profile / "AppData/Local"), "APPDATA": str(profile / "AppData/Roaming"),

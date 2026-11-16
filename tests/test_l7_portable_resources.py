@@ -1,6 +1,8 @@
 """Required release resources and immutable candidate receipts."""
 
 import hashlib
+import base64
+import csv
 import importlib.util
 import json
 import os
@@ -116,6 +118,67 @@ def test_qt_product_selection_removes_unused_runtime_closure_and_updates_record(
     assert all(not (qt / relative).exists() for relative in excluded)
     assert set(record.read_text().splitlines()) == {f"PySide6/{relative},," for relative in retained}
     assert (metadata / "LICENSE.txt").read_text() == "unchanged upstream license"
+
+
+@pytest.fixture
+def math_native_overlay(tmp_path, monkeypatch):
+    builder = load_tool("packaging/build_portable.py")
+    overlay = tmp_path / "native-build"
+    files = {"mini_racer.dll": b"reviewed native build", "icudtl.dat": b"reviewed ICU data",
+             "licenses/LICENSE": b"Native upstream copyright and license"}
+    identities = {}
+    for name, data in files.items():
+        path = overlay / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        identities[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    build = {"schema": "pyxcybsim.math-native-build.v1", "frontend": {"version": "0.14.1"},
+             "v8": {"version": "fixture", "revision": "source-v8"},
+             "icu": {"version": "fixture", "revision": "source-icu"},
+             "artifacts": {name: identities[name] for name in ("mini_racer.dll", "icudtl.dat")},
+             "license_files": {"licenses/LICENSE": identities["licenses/LICENSE"]}}
+    provenance = overlay / "BUILD-PROVENANCE.json"
+    provenance.write_text(json.dumps(build), encoding="utf-8")
+    lock = tmp_path / "runtime-lock.json"
+    lock.write_text(json.dumps({"schema": "pyxcybsim.math-native-runtime.v1", "v8": build["v8"],
+        "icu": build["icu"], "build_provenance_sha256": builder.sha256(provenance), "files": identities}))
+    monkeypatch.setattr(builder, "MATH_NATIVE_LOCK", lock)
+    app = tmp_path / "app"
+    (app / "py_mini_racer").mkdir(parents=True)
+    for name in ("mini_racer.dll", "icudtl.dat"):
+        (app / "py_mini_racer" / name).write_bytes(b"original frontend wheel native bytes")
+    metadata = app / "mini_racer-0.14.1.dist-info"
+    metadata.mkdir()
+    (metadata / "METADATA").write_text("Name: mini-racer\nVersion: 0.14.1\n")
+    (metadata / "RECORD").write_text("mini_racer-0.14.1.dist-info/RECORD,,\n")
+    return builder, overlay, app
+
+
+def test_native_overlay_keeps_complete_notices_and_truthful_record(math_native_overlay):
+    builder, overlay, app = math_native_overlay
+    # Another environment's hardlink must retain the original wheel bytes.
+    original = app.parent / "shared-runtime.dll"
+    os.link(app / "py_mini_racer/mini_racer.dll", original)
+    receipt = builder.apply_math_native_overlay(overlay, app)
+    assert original.read_bytes() == b"original frontend wheel native bytes"
+    assert (app / "py_mini_racer/mini_racer.dll").read_bytes() == b"reviewed native build"
+    assert (app / "py_mini_racer/licenses/LICENSE").read_bytes() == (overlay / "licenses/LICENSE").read_bytes()
+    assert (app / "py_mini_racer/NATIVE-BUILD.json").read_bytes() == (overlay / "BUILD-PROVENANCE.json").read_bytes()
+    with (app / "mini_racer-0.14.1.dist-info/RECORD").open(newline="") as stream:
+        rows = {row[0]: row for row in csv.reader(stream)}
+    for name, digest in receipt["files"].items():
+        assert rows[name][1] == "sha256=" + base64.urlsafe_b64encode(bytes.fromhex(digest)).rstrip(b"=").decode()
+        assert int(rows[name][2]) == (app / name).stat().st_size
+
+
+@pytest.mark.parametrize("changed", ["mini_racer.dll", "licenses/LICENSE", "BUILD-PROVENANCE.json"])
+def test_native_overlay_rejects_changed_inputs_before_mutating_frontend(math_native_overlay, changed):
+    builder, overlay, app = math_native_overlay
+    (overlay / changed).write_bytes(b"unreviewed input")
+    with pytest.raises(ValueError, match="mismatch"):
+        builder.apply_math_native_overlay(overlay, app)
+    assert (app / "py_mini_racer/mini_racer.dll").read_bytes() == b"original frontend wheel native bytes"
+    assert not (app / "py_mini_racer/licenses").exists()
 
 
 @pytest.fixture

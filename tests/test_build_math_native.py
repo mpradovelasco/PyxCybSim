@@ -1,0 +1,169 @@
+"""Offline checks for the fixed-input Windows native build preparation."""
+import json
+from zipfile import ZipFile
+
+import pytest
+
+from tools.agent._common import AgentToolError
+from tools.agent.build_math_native import (
+    Builder, checked_input, collect_license_files, extract_sdk,
+    parse_pdb_contributions, sha256, verify_sdk,
+)
+
+pytestmark = pytest.mark.sandbox
+
+
+def test_split_sdk_packages_form_a_usable_windows_sdk_layout(tmp_path):
+    headers = tmp_path / "sdk-cpp.nupkg"
+    libraries = tmp_path / "sdk-cpp-x64.nupkg"
+    with ZipFile(headers, "w") as archive:
+        archive.writestr("c/Include/10.0.28000.0/um/Windows.h", b"header")
+        archive.writestr("c/bin/10.0.28000.0/x64/rc.exe", b"resource compiler")
+        archive.writestr("build/native/sdk.props", b"NuGet metadata")
+    with ZipFile(libraries, "w") as archive:
+        archive.writestr("c/um/x64/kernel32.Lib", b"import library")
+        archive.writestr("c/ucrt/x64/ucrt.lib", b"C runtime import library")
+
+    sdk = tmp_path / "sdk"
+    assert extract_sdk([headers, libraries], sdk) == 4
+    assert (sdk / "Include/10.0.28000.0/um/Windows.h").read_bytes() == b"header"
+    assert (sdk / "Lib/10.0.28000.0/um/x64/kernel32.Lib").read_bytes() == b"import library"
+    assert (sdk / "Lib/10.0.28000.0/ucrt/x64/ucrt.lib").read_bytes() == b"C runtime import library"
+    assert not (sdk / "build").exists()
+
+
+def test_existing_cache_must_match_the_pinned_input(tmp_path):
+    cached = tmp_path / "native-input"
+    cached.write_bytes(b"verified source")
+    expected = sha256(cached)
+    assert checked_input(cached, expected) == cached
+    cached.write_bytes(b"different source")
+    with pytest.raises(AgentToolError, match="SHA-256 mismatch"):
+        checked_input(cached, expected)
+
+
+def test_sdk_merge_does_not_replace_a_conflicting_library(tmp_path):
+    package = tmp_path / "sdk.nupkg"
+    with ZipFile(package, "w") as archive:
+        archive.writestr("c/um/x64/kernel32.Lib", b"new library")
+    sdk = tmp_path / "sdk"
+    library = sdk / "Lib/10.0.28000.0/um/x64/kernel32.Lib"
+    library.parent.mkdir(parents=True)
+    library.write_bytes(b"existing library")
+    with pytest.raises(AgentToolError, match="Conflicting SDK files"):
+        extract_sdk([package], sdk)
+    assert library.read_bytes() == b"existing library"
+
+
+def test_reused_sdk_is_checked_against_its_package_bytes(tmp_path):
+    package = tmp_path / "sdk.nupkg"
+    with ZipFile(package, "w") as archive:
+        archive.writestr("c/Include/10.0.28000.0/um/Windows.h", b"pinned header")
+    sdk = tmp_path / "sdk"
+    extract_sdk([package], sdk)
+    assert len(verify_sdk([package], sdk)) == 1
+    (sdk / "Include/10.0.28000.0/um/Windows.h").write_bytes(b"edited header")
+    with pytest.raises(AgentToolError, match="SHA-256 mismatch"):
+        verify_sdk([package], sdk)
+
+
+def test_license_closure_follows_vendor_ancestry_and_declared_cross_directory_license(tmp_path):
+    vendor = tmp_path / "third_party/rust/vendor/example/src"
+    vendor.mkdir(parents=True)
+    (vendor / "lib.rs").write_text("pub fn example() {}")
+    (vendor.parent / "LICENSE-MIT").write_text("MIT text")
+    declaration = tmp_path / "third_party/rust/example/v1"
+    declaration.mkdir(parents=True)
+    (declaration / "README.chromium").write_text("License File: //third_party/shared/COPYING\n")
+    shared = tmp_path / "third_party/shared"
+    shared.mkdir()
+    (shared / "COPYING").write_text("Declared license text")
+    unused = tmp_path / "third_party/unused"
+    unused.mkdir()
+    (unused / "LICENSE").write_text("Unused license")
+    records = collect_license_files(tmp_path, {"//third_party/rust/example/v1:lib": {
+        "sources": ["//third_party/rust/vendor/example/src/lib.rs"]}})
+    assert "third_party/rust/vendor/example/LICENSE-MIT" in records
+    assert "third_party/rust/example/v1/README.chromium" in records
+    assert "third_party/shared/COPYING" in records
+    assert "third_party/unused/LICENSE" not in records
+
+
+def test_pdb_modules_are_separate_from_positive_final_section_contributions():
+    text = """Mod 0000 | `producer\\one.obj`:
+Obj: `C:\\VS\\libcmt.lib`:
+SC[.text] | mod = 0, 0001:0000, size = 0, data crc = 0,
+Mod 0001 | `producer\\two.obj`:
+Obj: `C:\\SDK\\libucrt.lib`:
+Section Contributions
+SC[.text] | mod = 0, 0001:0010, size = 0, data crc = 0,
+SC[.text] | mod = 1, 0001:0020, size = 42, data crc = 0,
+SC[.debug] | mod = 0, 0002:0000, size = 88, data crc = 0,
+"""
+    modules = parse_pdb_contributions(text)
+    assert modules[0]["member"] == "one.obj"
+    assert modules[0]["contributions"] == []
+    assert modules[1]["object_or_library"] == "C:\\SDK\\libucrt.lib"
+    assert modules[1]["contributions"] == [{"section_name": ".text", "section_index": 1,
+                                              "offset": 20, "reported_bytes": 42}]
+
+
+def test_export_recovers_the_visual_studio_installation_used_by_the_cached_build(tmp_path):
+    cache, output = tmp_path / "cache", tmp_path / "overlay"
+    vs = tmp_path / "recorded-vs"
+    vs.mkdir()
+    builder = Builder(cache, output, 2, vs)
+    builder.state["visual_studio"] = str(vs)
+    builder.state["completed_steps"] = ["ninja"]
+    builder.save()
+    recovered = Builder(cache, output, 2)
+    assert recovered.vs == vs
+    assert recovered.environment()["vs2022_install"] == str(vs)
+    other = tmp_path / "other-vs"
+    other.mkdir()
+    with pytest.raises(AgentToolError, match="recorded by the build"):
+        Builder(cache, output, 2, other)
+
+
+def test_gn_inventory_checks_a_rust_source_outside_git_before_export(tmp_path):
+    builder = Builder(tmp_path / "cache", tmp_path / "overlay", 2)
+    source = builder.workspace / "v8/third_party/rust-toolchain/library/core/lib.rs"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"exact std source")
+    records = {"//third_party/rust-toolchain/library/core/lib.rs": {
+        "file": "lib.rs", "bytes": source.stat().st_size, "sha256": sha256(source)}}
+    inventory = builder.cache / "description/GN-SOURCE-IDENTITIES.json"
+    inventory.parent.mkdir()
+    inventory.write_text(json.dumps(records), encoding="utf-8")
+    builder.state["source_inventory_sha256"] = sha256(inventory)
+    builder.verify_source_inventory()
+    source.write_bytes(b"edited std source")
+    with pytest.raises(AgentToolError, match="SHA-256 mismatch"):
+        builder.verify_source_inventory()
+
+
+def test_original_frontend_cache_transition_requires_a_saved_failed_ninja(tmp_path):
+    cache = tmp_path / "cache"
+    builder = Builder(cache, tmp_path / "overlay", 2)
+    builder.state["configuration"].pop("frontend_patch_sha256")
+    builder.state["completed_steps"] = ["frontend", "gn"]
+    builder.save()
+    with pytest.raises(AgentToolError, match="configuration changed"):
+        Builder(cache, tmp_path / "overlay", 2)
+
+
+def test_failed_original_frontend_transition_preserves_source_bytes_and_core_cache(tmp_path):
+    cache = tmp_path / "cache"
+    builder = Builder(cache, tmp_path / "overlay", 2)
+    source = builder.workspace / "original-source.cc"
+    source.write_bytes(b"original source still verified before any adaptation")
+    builder.state["configuration"].pop("frontend_patch_sha256")
+    builder.state["completed_steps"] = ["frontend", "gn"]
+    builder.state["logs"] = [{"step": "ninja", "exit_code": 1, "log": "notes/original-failure.log"}]
+    builder.save()
+    transitioned = Builder(cache, tmp_path / "overlay", 2)
+    assert source.read_bytes() == b"original source still verified before any adaptation"
+    assert transitioned.state["completed_steps"] == ["frontend"]
+    transition = transitioned.state["frontend_cache_transition"]
+    assert transition["failed_ninja_log"] == "notes/original-failure.log"
+    assert transition["invalidated_steps"] == ["frontend-derived-file-verification", "gn", "ninja"]

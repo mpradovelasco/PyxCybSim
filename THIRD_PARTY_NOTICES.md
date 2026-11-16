@@ -96,10 +96,14 @@ National Laboratory.
 The L7 native closure carries **SUNDIALS 7.1.1** and **FMI Library 3.0.4**, both
 BSD-3-Clause. The exact Conda build metadata, notices and DLL hashes are recorded
 in `BUILD-PROVENANCE.json`. The separate FMI Library DLL is rebuilt from
-the reviewed 3.0.4 source with Expat 2.10.0. The product uses the system UCRT on Windows 10/11
-and keeps the selected Visual C++ and OpenMP runtime libraries as discrete
-files. Consult the bundled license texts and the candidate's exact-artifact
-redistribution dossier for the origins of those copies.
+the reviewed 3.0.4 source with Expat 2.10.0 and the recorded minizip reader
+and path-handling patches. The selected FMI/Python closure uses the system
+UCRT on Windows 10/11 and retains its selected Visual C++ and OpenMP runtime
+libraries as discrete files. The rebuilt MiniRacer DLL separately incorporates
+static MSVC/SDK runtime members and LLVM compiler-rt builtins, identified by
+the actual link and PDB contribution records. Updating a system redistributable
+does not update that static code. Consult the bundled license texts and the
+candidate's exact-artifact redistribution dossier for those origins and terms.
 
 **Strictly GPL components are excluded from the artifact.** The SuiteSparse libraries
 `libumfpack`, `libspqr`, `librbio` (GPL-2.0-or-later), `libparu` (GPL-3.0-or-later) and
@@ -128,16 +132,24 @@ The bundle is distributed with the upstream OFL text and its attribution.
 The geometry comes from the pinned outline package. D1/D2 carry no
 separate STIX OpenType or web-font files for this renderer.
 
-**MiniRacer 0.14.1** (ISC, copyright Sqreen and contributors) provides
-**V8 14.4.258.23** (BSD-3-Clause with third-party terms) and ICU data
-(Unicode-3.0 and accompanying notices). The Windows x64 wheel remains
-separate under `app/py_mini_racer/` with its `.dist-info/licenses/` files.
-The renderer resource directory carries the V8 and ICU upstream license
-texts. D1 records the wheel identity and bundled file hashes for D2
-equivalence. The release inventory identifies the delivered DLL and its
-observed accompanying notices. The exact native build configuration and
-embedded-source correspondence remain subject to the candidate's
-redistribution dossier.
+**MiniRacer 0.14.1** (ISC, copyright Sqreen and contributors) supplies the
+Python frontend. PyxCybSim rebuilds its discrete native DLL with
+**V8 15.7.112.43**, revision `307108153d1e35e6e74528ee55f97b0cd59bf182`
+(BSD-3-Clause with third-party terms), and **ICU 78.2**, revision
+`c670d124c9b6aa92c0b492cf543808300e0e6103` (Unicode-3.0 and accompanying
+notices). Three frontend C++ files have the recorded compatibility adaptation;
+the Python modules retain their upstream source identity. This DLL and its
+ICU data are not the original wheel's native payload. The original frontend
+ISC license remains under `.dist-info/licenses/`; the rebuilt native closure's
+151 accompanying notice/source-material files are under
+`app/py_mini_racer/licenses/` (a conservative superset, not 151 distinct licenses).
+`app/py_mini_racer/NATIVE-BUILD.json` identifies sources, patches, build
+configuration, toolchain, exact DLL/data and accompanying materials. The
+reviewed lock is `packaging/math_native_runtime.json` in the source delivery.
+The renderer resource directory also carries the exact V8 and ICU license
+texts. D1 records these identities and D2 preserves its bytes. Source delivery,
+static support libraries and remaining entitlement interpretations are detailed
+in the candidate's companion redistribution dossier.
 
 QtSvg is part of the existing replaceable Qt/PySide6 runtime under the
 LGPL-3.0-only distribution option. The renderer requires Qt 6.7 or later.
@@ -149,7 +161,7 @@ graphics for Workbench. Mesa/LLVM source and provenance records retained
 for earlier candidates are historical materials, not a runtime component
 of this selected payload. The unused ICU data file from the original PySide6 wheel
 is excluded from the selected Qt payload. The MiniRacer data file is
-from the ICU 77.1 build. Its corresponding
+from the ICU 78.2 build. Its corresponding
 text is in `app/gui/pyxcybsim_workbench/resources/mathjax/ICU-LICENSE.txt`.
 
 ### OMPython

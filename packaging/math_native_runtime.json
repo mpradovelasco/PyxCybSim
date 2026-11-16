@@ -1,0 +1,626 @@
+{
+  "schema": "pyxcybsim.math-native-runtime.v1",
+  "v8": {
+    "version": "15.7.112.43",
+    "revision": "307108153d1e35e6e74528ee55f97b0cd59bf182"
+  },
+  "icu": {
+    "version": "78.2",
+    "revision": "c670d124c9b6aa92c0b492cf543808300e0e6103"
+  },
+  "build_provenance_sha256": "8c1b6ed49b39598cccc9804713543bf088bb54a8c88460a20883c5267aacf1ab",
+  "files": {
+    "mini_racer.dll": {
+      "bytes": 33726464,
+      "sha256": "0200fafda0192af995cf03a1913fadd5f203d8649b73e627eabc63dbc670d607"
+    },
+    "icudtl.dat": {
+      "bytes": 10824576,
+      "sha256": "e1ed8f674bb8449731b79cae956042da59f9ecbd37c8d3f86586a22b4836e5b2"
+    },
+    "licenses/LICENSE": {
+      "bytes": 3093,
+      "sha256": "6ab33af8774a0f396ee3aeeb761e3229057682d6f9fa7f572e390c2cb3a6e509"
+    },
+    "licenses/LICENSE.fdlibm": {
+      "bytes": 250,
+      "sha256": "e7115e18444dae09d17f361ddc365fb1d342640fe500796209c63f7c80dfae10"
+    },
+    "licenses/LICENSE.strongtalk": {
+      "bytes": 1482,
+      "sha256": "6a585a9f466654abc8fc0829d56b1bc987e3a073d31faa03bba37d33640a23cd"
+    },
+    "licenses/LICENSE.v8": {
+      "bytes": 1527,
+      "sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca"
+    },
+    "licenses/src/compiler/turboshaft/copying-phase.cc": {
+      "bytes": 650,
+      "sha256": "8050804c21e9547da764741ae0aa9b8a3fb8df1f7a24c8ba5f94e7fa7e3564d9"
+    },
+    "licenses/src/compiler/turboshaft/copying-phase.h": {
+      "bytes": 47555,
+      "sha256": "c490132c100558fabfa06e785a0c87dad35bc864e7bee4c6e2e05af5d41879dc"
+    },
+    "licenses/third_party/abseil-cpp/LICENSE": {
+      "bytes": 11361,
+      "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747"
+    },
+    "licenses/third_party/abseil-cpp/README.chromium": {
+      "bytes": 2316,
+      "sha256": "36cf98b8a713c44ee942df24eb60c234602e79acda092bedc052ad9fb5d5010c"
+    },
+    "licenses/third_party/fp16/LICENSE": {
+      "bytes": 1158,
+      "sha256": "c91377adafa2f498211a4fe017788e20c38892124673860f068f2919c289193d"
+    },
+    "licenses/third_party/highway/LICENSE": {
+      "bytes": 11356,
+      "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+    },
+    "licenses/third_party/highway/README.chromium": {
+      "bytes": 575,
+      "sha256": "3327667763ebb6dce776f212e4cae2ca49ce870c6c5859a9caa2c8fe03c51b91"
+    },
+    "licenses/third_party/highway/src/LICENSE": {
+      "bytes": 20785,
+      "sha256": "e340270d4f64384569a91d546acb5b094d69ce47f0c015db77abb74dc6f815af"
+    },
+    "licenses/third_party/icu/LICENSE": {
+      "bytes": 27718,
+      "sha256": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af"
+    },
+    "licenses/third_party/icu/README.chromium": {
+      "bytes": 11638,
+      "sha256": "eb3a223c976e3e64c9d5d17b1b767c95390fadd083823eb39d09a15beb6bd065"
+    },
+    "licenses/third_party/icu/license.html": {
+      "bytes": 622,
+      "sha256": "c62d7697c03979f5056d28b338fafc7a1152820f7b379adf4a9d88cd37160f96"
+    },
+    "licenses/third_party/inspector_protocol/LICENSE": {
+      "bytes": 1537,
+      "sha256": "450ebb9e9e50c2809d9ca581931fc8946d8d5aa0c8c35aae9ac471342fe4a88e"
+    },
+    "licenses/third_party/libc++/src/LICENSE.TXT": {
+      "bytes": 16703,
+      "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b"
+    },
+    "licenses/third_party/rapidhash-v8/LICENSE": {
+      "bytes": 1705,
+      "sha256": "db672df7faf793fbe28b8074fdd10822363e1525816b45c9627754885de842b0"
+    },
+    "licenses/third_party/rapidhash-v8/README.chromium": {
+      "bytes": 676,
+      "sha256": "269f50799e6b794a9892da57198fcea8694af5fa5a17c0614b86da354a06b46a"
+    },
+    "licenses/third_party/rust-toolchain/lib/rustlib/src/rust/library/compiler-builtins/LICENSE.txt": {
+      "bytes": 15078,
+      "sha256": "ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b"
+    },
+    "licenses/third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/cfg-if-1.0.4/LICENSE-APACHE": {
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    },
+    "licenses/third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/cfg-if-1.0.4/LICENSE-MIT": {
+      "bytes": 1057,
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+    },
+    "licenses/third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/hashbrown-0.17.1/LICENSE-APACHE": {
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    },
+    "licenses/third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/hashbrown-0.17.1/LICENSE-MIT": {
+      "bytes": 1060,
+      "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+    },
+    "licenses/third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/rustc-demangle-0.1.28/LICENSE-APACHE": {
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    },
+    "licenses/third_party/rust-toolchain/lib/rustlib/src/rust/library/vendor/rustc-demangle-0.1.28/LICENSE-MIT": {
+      "bytes": 1057,
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+    },
+    "licenses/third_party/rust-toolchain/share/doc/rustc/COPYRIGHT-library.html": {
+      "bytes": 1527758,
+      "sha256": "07ca08d0838ccbbfb79bf292741c7c4c45311f90784431d09af9a1e0b90a9469"
+    },
+    "licenses/third_party/rust/calendrical_calculations/v0_2/README.chromium": {
+      "bytes": 407,
+      "sha256": "3b2f6f48f976dc7134160472107ad61b7811970b8249279e1ce4f523aea7fd78"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/calendrical_calculations-v0_2/LICENSE": {
+      "bytes": 11351,
+      "sha256": "192ea857d1bff2b87c174de36cbae5c173234726c6b8eceab9790a535d7dbc95"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/core_maths-v0_1/LICENSE": {
+      "bytes": 1070,
+      "sha256": "9ebf8c4cc0b735ca13a766451f7b8097db3185975ceb2ba94b5abf439156a91f"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/diplomat-runtime-v0_15/LICENSE-APACHE": {
+      "bytes": 10843,
+      "sha256": "639c20c7f14fb122750d5ad1a6cfb116d9bf8d103e709ee40949e5a12a731666"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/diplomat-runtime-v0_15/LICENSE-MIT": {
+      "bytes": 1080,
+      "sha256": "3337fe6e4a3830ad87c23cb9d6d750f9a1e5c45efc08de9c76c1a207fc6966c4"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/diplomat-v0_16/LICENSE-APACHE": {
+      "bytes": 10843,
+      "sha256": "639c20c7f14fb122750d5ad1a6cfb116d9bf8d103e709ee40949e5a12a731666"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/diplomat-v0_16/LICENSE-MIT": {
+      "bytes": 1080,
+      "sha256": "3337fe6e4a3830ad87c23cb9d6d750f9a1e5c45efc08de9c76c1a207fc6966c4"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/diplomat_core-v0_16/LICENSE-APACHE": {
+      "bytes": 10843,
+      "sha256": "639c20c7f14fb122750d5ad1a6cfb116d9bf8d103e709ee40949e5a12a731666"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/diplomat_core-v0_16/LICENSE-MIT": {
+      "bytes": 1080,
+      "sha256": "3337fe6e4a3830ad87c23cb9d6d750f9a1e5c45efc08de9c76c1a207fc6966c4"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/displaydoc-v0_2/LICENSE-APACHE": {
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/displaydoc-v0_2/LICENSE-MIT": {
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/either-v1/LICENSE-APACHE": {
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/either-v1/LICENSE-MIT": {
+      "bytes": 1043,
+      "sha256": "7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/icu_calendar-v2/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/icu_calendar_data-v2/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/icu_collections-v2/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/icu_locale-v2/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/icu_locale_core-v2/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/icu_locale_data-v2/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/icu_provider-v2/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/ixdtf-v0_6/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/libm-v0_2/LICENSE.txt": {
+      "bytes": 14088,
+      "sha256": "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/litemap-v0_8/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/num-traits-v0_2/LICENSE-APACHE": {
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/num-traits-v0_2/LICENSE-MIT": {
+      "bytes": 1071,
+      "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/potential_utf-v0_1/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/proc-macro2-v1/LICENSE-APACHE": {
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/proc-macro2-v1/LICENSE-MIT": {
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/quote-v1/LICENSE-APACHE": {
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/quote-v1/LICENSE-MIT": {
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/resb-v0_1/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/serde-v1/LICENSE-APACHE": {
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/serde-v1/LICENSE-MIT": {
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/serde_core-v1/LICENSE-APACHE": {
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/serde_core-v1/LICENSE-MIT": {
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/serde_derive-v1/LICENSE-APACHE": {
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/serde_derive-v1/LICENSE-MIT": {
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/smallvec-v1/LICENSE-APACHE": {
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/smallvec-v1/LICENSE-MIT": {
+      "bytes": 1072,
+      "sha256": "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/stable_deref_trait-v1/LICENSE-APACHE": {
+      "bytes": 10847,
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/stable_deref_trait-v1/LICENSE-MIT": {
+      "bytes": 1056,
+      "sha256": "5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/strck-v1/LICENSE": {
+      "bytes": 1057,
+      "sha256": "7e24648e3d082d4f8026cdedb21d084d91ef13223bff6b76cb8bf19a744b7d28"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/syn-v3/LICENSE-APACHE": {
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/syn-v3/LICENSE-MIT": {
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/synstructure-v0_14/LICENSE": {
+      "bytes": 1052,
+      "sha256": "219920e865eee70b7dcfc948a86b099e7f4fe2de01bcca2ca9a20c0a033f2b59"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/temporal_capi-v0_2/LICENSE-Apache": {
+      "bytes": 11333,
+      "sha256": "4e6bdc19db64d455dbddc0ee2f53ecba556f0226d4558954b5f02673c7358e59"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/temporal_capi-v0_2/LICENSE-MIT": {
+      "bytes": 1060,
+      "sha256": "073d3574ac6389e263360572b331e045dda7ac5cdba239ce5bdb02f299ef47bb"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/temporal_rs-v0_2/LICENSE-Apache": {
+      "bytes": 11333,
+      "sha256": "4e6bdc19db64d455dbddc0ee2f53ecba556f0226d4558954b5f02673c7358e59"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/temporal_rs-v0_2/LICENSE-MIT": {
+      "bytes": 1060,
+      "sha256": "073d3574ac6389e263360572b331e045dda7ac5cdba239ce5bdb02f299ef47bb"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/timezone_provider-v0_2/LICENSE-Apache": {
+      "bytes": 11333,
+      "sha256": "4e6bdc19db64d455dbddc0ee2f53ecba556f0226d4558954b5f02673c7358e59"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/timezone_provider-v0_2/LICENSE-MIT": {
+      "bytes": 1060,
+      "sha256": "073d3574ac6389e263360572b331e045dda7ac5cdba239ce5bdb02f299ef47bb"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/tinystr-v0_8/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/unicode-ident-v1/LICENSE-APACHE": {
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/unicode-ident-v1/LICENSE-MIT": {
+      "bytes": 1023,
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/unicode-ident-v1/LICENSE-UNICODE": {
+      "bytes": 1995,
+      "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/utf8_iter-v1/COPYRIGHT": {
+      "bytes": 1742,
+      "sha256": "c30152c94a6d75e021adbc52b3a52470366a46edb917e17deae3259251af244c"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/utf8_iter-v1/LICENSE-APACHE": {
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/utf8_iter-v1/LICENSE-MIT": {
+      "bytes": 1053,
+      "sha256": "3fa4ca83dcc9237839b1bdeb2e6d16bdfb5ec0c5ce42b24694d8bbf0dcbef72c"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/writeable-v0_6/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/yoke-derive-v0_8/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/yoke-v0_8/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/zerofrom-derive-v0_1/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/zerofrom-v0_1/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/zerotrie-v0_2/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/zerovec-derive-v0_11/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/zerovec-v0_11/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/chromium_crates_io/vendor/zoneinfo64-v0_3/LICENSE": {
+      "bytes": 2195,
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "licenses/third_party/rust/core_maths/v0_1/README.chromium": {
+      "bytes": 403,
+      "sha256": "1aa298ac7304eb0ab3709a1e338da1076f63391121765d83a1e98cff2982fd24"
+    },
+    "licenses/third_party/rust/diplomat/v0_16/README.chromium": {
+      "bytes": 369,
+      "sha256": "2c6529dd0a77a34b87e4e5ffca27455f0b07dc3b2c38b5716a4dfb171c47e3b5"
+    },
+    "licenses/third_party/rust/diplomat_core/v0_16/README.chromium": {
+      "bytes": 411,
+      "sha256": "e0c32607d3f76621c65a26875eaef4078180ae18d15e4959dd3c7203b10bdc81"
+    },
+    "licenses/third_party/rust/diplomat_runtime/v0_15/README.chromium": {
+      "bytes": 409,
+      "sha256": "5d4ce55858f4331ee320ca96898fe466ac07915f20b2d707292a505f64f7c861"
+    },
+    "licenses/third_party/rust/displaydoc/v0_2/README.chromium": {
+      "bytes": 433,
+      "sha256": "708214e6101ff0093245269d80f41c5805b17f5b571d1583f1cbc90241c4b1c5"
+    },
+    "licenses/third_party/rust/either/v1/README.chromium": {
+      "bytes": 424,
+      "sha256": "2e886d221fde9c263289061680264211fc8a5c7b3ab6c650ae87e6a7f20ac20a"
+    },
+    "licenses/third_party/rust/icu_calendar/v2/README.chromium": {
+      "bytes": 389,
+      "sha256": "45019487ceeb49b3f54b07a1f5f188703e669c6d1d188812b2425f313359cd24"
+    },
+    "licenses/third_party/rust/icu_calendar_data/v2/README.chromium": {
+      "bytes": 384,
+      "sha256": "8e60fe76b31196f713a3a4b1f64466858c3be56b4ae27e7307c22c15281e0414"
+    },
+    "licenses/third_party/rust/icu_collections/v2/README.chromium": {
+      "bytes": 390,
+      "sha256": "536affe8512fd460a9ab5130fd9c2d0d55063b315fdbf567f2fd183f8b9a7e1b"
+    },
+    "licenses/third_party/rust/icu_locale/v2/README.chromium": {
+      "bytes": 396,
+      "sha256": "2bc42a9fc27ab840bfc19b8ef26e27733b68db4f2dc53465d3c528d0c20ffe44"
+    },
+    "licenses/third_party/rust/icu_locale_core/v2/README.chromium": {
+      "bytes": 403,
+      "sha256": "b24b8a1571119694c6f5de3dedfa5273f9f66401e64f6366d9b866165c53f02c"
+    },
+    "licenses/third_party/rust/icu_locale_data/v2/README.chromium": {
+      "bytes": 376,
+      "sha256": "99e9c18a363b08e74c1774ccf18f07e5f51bae1f7b9a719aed8ee81fa917eb6e"
+    },
+    "licenses/third_party/rust/icu_provider/v2/README.chromium": {
+      "bytes": 392,
+      "sha256": "c97dc392f772ad1b001fb8cb204156aa9760cd66424c8504f1036989656a3fc5"
+    },
+    "licenses/third_party/rust/ixdtf/v0_6/README.chromium": {
+      "bytes": 363,
+      "sha256": "7adb5db3eec0ee8492b2f213520f85da344f9c105781c0a719de237d25dc4f9d"
+    },
+    "licenses/third_party/rust/libm/v0_2/README.chromium": {
+      "bytes": 330,
+      "sha256": "1cbec57bac3661c1aa0af396f7b6503f16a7c2012e147691776dde9a27b17910"
+    },
+    "licenses/third_party/rust/litemap/v0_8/README.chromium": {
+      "bytes": 384,
+      "sha256": "35a50ba39273e9c474f2be73f80ce96f43e338dbf36a7a01de0a4d4e12ae53b2"
+    },
+    "licenses/third_party/rust/num_traits/v0_2/README.chromium": {
+      "bytes": 379,
+      "sha256": "1d4999014d6ce0b0de6771f826fced2cb02f2deb6ae5c26206c889752496265c"
+    },
+    "licenses/third_party/rust/potential_utf/v0_1/README.chromium": {
+      "bytes": 381,
+      "sha256": "929a8a6ca1c47e20babfdf096de5219602a1364e3e9b240b4f81d3bd1a503900"
+    },
+    "licenses/third_party/rust/proc_macro2/v1/README.chromium": {
+      "bytes": 475,
+      "sha256": "69f1f7dc39a07f770c2b87daf5e6faa6064c1a79be2a3c9d327b11a91faf69c7"
+    },
+    "licenses/third_party/rust/quote/v1/README.chromium": {
+      "bytes": 355,
+      "sha256": "cbeea4adcb958bf710c1fe361f8d7b9ad1b877cfd94bd4818664803d14bfa238"
+    },
+    "licenses/third_party/rust/resb/v0_1/README.chromium": {
+      "bytes": 375,
+      "sha256": "18f36f1b7980275db6d9db97269aae91bb592cd9b7fb57d68d0408a985ed6a37"
+    },
+    "licenses/third_party/rust/serde/v1/README.chromium": {
+      "bytes": 374,
+      "sha256": "089a250fc64f1dd163c236c1ce768d63491117998218bbd74ae3f7d5f42c9da2"
+    },
+    "licenses/third_party/rust/serde_core/v1/README.chromium": {
+      "bytes": 418,
+      "sha256": "2fe40204213d002a6cf40ae6cf1ccc242cb1ec4445c418dd528a319ad8aa488e"
+    },
+    "licenses/third_party/rust/serde_derive/v1/README.chromium": {
+      "bytes": 408,
+      "sha256": "8a811a800376042b52a075ac0638ba5807f0514f492f6ceacb753c37b01ea8ba"
+    },
+    "licenses/third_party/rust/smallvec/v1/README.chromium": {
+      "bytes": 410,
+      "sha256": "72233190ab251222f61b62da578c804f39eab50d1b80258fe4693bfcf6dfccdd"
+    },
+    "licenses/third_party/rust/stable_deref_trait/v1/README.chromium": {
+      "bytes": 533,
+      "sha256": "903baa2fe669df48086c2a5e8eb4301edfff7d09d094de7f582a7bbe17d12935"
+    },
+    "licenses/third_party/rust/strck/v1/README.chromium": {
+      "bytes": 343,
+      "sha256": "ce0b18e54c2857a27d0a62ac09cbff011e3d711d2d6b2d7d064d506281b593d7"
+    },
+    "licenses/third_party/rust/syn/v3/README.chromium": {
+      "bytes": 344,
+      "sha256": "b61d49fe0b2cd6a5e498125ba1973dd477843f2bd45d744822c8ce87b9ed6dc2"
+    },
+    "licenses/third_party/rust/synstructure/v0_14/README.chromium": {
+      "bytes": 378,
+      "sha256": "2ec979fc23e9111cfc2fc516c78fe641e4757d548e59dd0ac6078697d081e6ca"
+    },
+    "licenses/third_party/rust/temporal_capi/v0_2/README.chromium": {
+      "bytes": 375,
+      "sha256": "e30c254cca4bbe00e03bdf19949ad83de7c56fbabc69d57faee51aee2a365071"
+    },
+    "licenses/third_party/rust/temporal_rs/v0_2/README.chromium": {
+      "bytes": 427,
+      "sha256": "4a8f889f4375b5bac1c53ac2ff298dc54cdcd9952a4bf74f060fbe453904715e"
+    },
+    "licenses/third_party/rust/timezone_provider/v0_2/README.chromium": {
+      "bytes": 385,
+      "sha256": "6fec87b672da79bb6fd827d13d40e66104f7a23c0fe3f1b7f252afd91cc37650"
+    },
+    "licenses/third_party/rust/tinystr/v0_8/README.chromium": {
+      "bytes": 381,
+      "sha256": "85a2af79aba6097d768c1b631e665428bde5ba2d58024ec4ab7f680247d596d2"
+    },
+    "licenses/third_party/rust/unicode_ident/v1/README.chromium": {
+      "bytes": 553,
+      "sha256": "65ffe51dbd73594dc6fa81a7307ae5316141083b332074d82e9453ebf622d340"
+    },
+    "licenses/third_party/rust/utf8_iter/v1/README.chromium": {
+      "bytes": 391,
+      "sha256": "47b1eaf125b2b9c44a810ae6c89d34833901dd997acaff04a9559d1142f135e9"
+    },
+    "licenses/third_party/rust/writeable/v0_6/README.chromium": {
+      "bytes": 375,
+      "sha256": "b213dcb7f9bce72af651e9599563e3728ddba471d89fc48f5c08eb436979a726"
+    },
+    "licenses/third_party/rust/yoke/v0_8/README.chromium": {
+      "bytes": 408,
+      "sha256": "a39fccb1f9ca2cfa340f501aad76d0d4ecd981c45d675379913c44c60de32111"
+    },
+    "licenses/third_party/rust/yoke_derive/v0_8/README.chromium": {
+      "bytes": 369,
+      "sha256": "d3c124c4b5d8a14ec8c9ea3828956b3ef710370a683aca78a2274ddb682607d1"
+    },
+    "licenses/third_party/rust/zerofrom/v0_1/README.chromium": {
+      "bytes": 359,
+      "sha256": "411ce3347f2af91198103b5b96f27a7408cc8a1fe5e549121425097ca49a5942"
+    },
+    "licenses/third_party/rust/zerofrom_derive/v0_1/README.chromium": {
+      "bytes": 385,
+      "sha256": "c778c6d866dad8dead3f8f143bc791222bd6c3276233408fe2a971a31f9015a4"
+    },
+    "licenses/third_party/rust/zerotrie/v0_2/README.chromium": {
+      "bytes": 386,
+      "sha256": "c3d628e4d48a22ce8a6b7c95b233fe34fb9fbb8a6d9db63a7d2d63c9e41cc5f7"
+    },
+    "licenses/third_party/rust/zerovec/v0_11/README.chromium": {
+      "bytes": 366,
+      "sha256": "b66503d03030270b74732971f859edde3f07cbd388350881620fcd8d19549ea3"
+    },
+    "licenses/third_party/rust/zerovec_derive/v0_11/README.chromium": {
+      "bytes": 383,
+      "sha256": "fffdef54ffd283757ab6186fb14973488aeed1b74c38de3d4e57660ae4fbdc9d"
+    },
+    "licenses/third_party/rust/zoneinfo64/v0_3/README.chromium": {
+      "bytes": 387,
+      "sha256": "b3acdbac36f87a0a1205d783dde4f0558a325f342b4a0596834f254453be4ee8"
+    },
+    "licenses/third_party/simdutf/LICENSE": {
+      "bytes": 1059,
+      "sha256": "fc8dbc04e03ad4efc08a647ffe7f995b811a95bc04c0e85a56d5277c6593fa5f"
+    },
+    "licenses/third_party/simdutf/README.chromium": {
+      "bytes": 1120,
+      "sha256": "6473dd8c53339fc113f3c5de62a3a74b3b25fc222e986a1fe43daa49ccb2bb80"
+    },
+    "licenses/third_party/siphash/LICENSE": {
+      "bytes": 6555,
+      "sha256": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673"
+    },
+    "licenses/third_party/utf8-decoder/LICENSE": {
+      "bytes": 1087,
+      "sha256": "3f712e5fbdfdbd5ee7d9b8c8152580220df55de47f4eba2f26c95c4de19ad096"
+    },
+    "licenses/third_party/v8/builtins/LICENSE": {
+      "bytes": 12763,
+      "sha256": "b9a6d9320b8f2693e8d41e496ce56caadacaddcca9be2a64a61749278f425cf2"
+    },
+    "licenses/third_party/v8/codegen/LICENSE": {
+      "bytes": 1157,
+      "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf"
+    },
+    "licenses/third_party/valgrind/LICENSE": {
+      "bytes": 2439,
+      "sha256": "ebf25b8ce59c9e8883acd1ca75b6fc121937ca034f666c4077d2be739d2e1622"
+    },
+    "licenses/third_party/zlib/LICENSE": {
+      "bytes": 1002,
+      "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+    },
+    "licenses/third_party/zlib/README.chromium": {
+      "bytes": 1654,
+      "sha256": "18f3b809738eb94ac818546ca8a67563691697aecaa77f052610264dee8ba5b7"
+    },
+    "licenses/supplemental/Chromium-LICENSE.txt": {
+      "bytes": 1536,
+      "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b"
+    },
+    "licenses/supplemental/LLVM-compiler-rt-LICENSE.txt": {
+      "bytes": 16708,
+      "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+    },
+    "licenses/supplemental/LLVM-project-LICENSE.txt": {
+      "bytes": 15141,
+      "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee"
+    },
+    "licenses/frontend-mini-racer/LICENSE": {
+      "bytes": 746,
+      "sha256": "f85aeb33acb01a94524fa51aa1fda7656e7ff8c2f1a610e820daf13f68d0b0f3"
+    }
+  }
+}

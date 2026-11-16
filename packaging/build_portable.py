@@ -22,6 +22,7 @@ Run from the repository root:
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import hashlib
 import importlib.metadata
@@ -40,7 +41,7 @@ import zipfile
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from email.parser import BytesParser
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 # Python.org no longer supplies updated Windows 3.12 binaries. Apply its own
 # embedded layout to the matching release source and the pinned Windows x64
@@ -160,6 +161,7 @@ MINI_RACER_URL = (
     + MINI_RACER_WHEEL
 )
 MINI_RACER_SHA256 = "4abd58c62c9955988dbc0cbf5a798914334fe570d2b192f8890bec20135ab6d1"
+MATH_NATIVE_LOCK = Path(__file__).with_name("math_native_runtime.json")
 MATH_RESOURCES = Path("gui/pyxcybsim_workbench/resources/mathjax")
 HELP_RESOURCES = Path("gui/pyxcybsim_workbench/resources/help")
 PROMPT_RESOURCES = (
@@ -980,7 +982,102 @@ def vendor_pip(cache: Path, app_dir: Path) -> dict:
     }
 
 
-def vendor_math_runtime(cache: Path, app_dir: Path) -> None:
+def verify_math_native_overlay(overlay: Path) -> tuple[dict, dict]:
+    """Verify the reviewed native build and complete notice set before copying."""
+    overlay = overlay.resolve(strict=True)
+    lock = json.loads(MATH_NATIVE_LOCK.read_bytes())
+    manifest = overlay / "BUILD-PROVENANCE.json"
+    if (lock.get("schema") != "pyxcybsim.math-native-runtime.v1"
+            or manifest.is_symlink() or sha256(manifest) != lock["build_provenance_sha256"]):
+        raise ValueError("Reviewed math native build manifest mismatch")
+    build = json.loads(manifest.read_bytes())
+    if (build.get("schema") != "pyxcybsim.math-native-build.v1"
+            or build["frontend"]["version"] != MINI_RACER_VERSION
+            or any(build[name] != lock[name] for name in ("v8", "icu"))
+            or set(build["artifacts"]) != {"mini_racer.dll", "icudtl.dat"}
+            or not build["license_files"]
+            or any(not name.startswith("licenses/") for name in build["license_files"])):
+        raise ValueError("Reviewed math native source or component identity mismatch")
+    files = {**build["artifacts"], **build["license_files"]}
+    if set(files) != set(lock["files"]):
+        raise ValueError("Reviewed math native file inventory mismatch")
+    for name, record in files.items():
+        relative = PurePosixPath(name)
+        if (name != relative.as_posix() or relative.is_absolute()
+                or any(part in {".", ".."} or PureWindowsPath(part).is_reserved()
+                       or any(ord(char) < 32 for char in part)
+                       or any(char in part for char in '\\:<>"|?*')
+                       or part.endswith((" ", ".")) for part in relative.parts)
+                or (name not in build["artifacts"] and not name.startswith("licenses/"))):
+            raise ValueError("Unsafe math native input path")
+        path = overlay.joinpath(*relative.parts)
+        identity = {key: record[key] for key in ("bytes", "sha256")}
+        if (identity != lock["files"][name] or path.is_symlink()
+                or not path.resolve(strict=True).is_relative_to(overlay)
+                or path.stat().st_size != identity["bytes"] or sha256(path) != identity["sha256"]):
+            raise ValueError(f"Reviewed math native file mismatch: {name}")
+    return lock, build
+
+
+def apply_math_native_overlay(overlay: Path, app_dir: Path) -> dict:
+    """Install the pinned rebuild over the reviewed MiniRacer frontend only."""
+    lock, build = verify_math_native_overlay(overlay)
+    package = app_dir / "py_mini_racer"
+    metadata = app_dir / f"mini_racer-{MINI_RACER_VERSION}.dist-info"
+    if (not package.is_dir() or package.is_symlink() or metadata.is_symlink()
+            or BytesParser().parsebytes((metadata / "METADATA").read_bytes())["Version"] != MINI_RACER_VERSION):
+        raise ValueError("Expected the reviewed MiniRacer frontend before native integration")
+    changed = []
+    def replace_verified(source: Path, target: Path, expected: str):
+        # Replace the directory entry rather than truncating a possible Conda
+        # hardlink. Source caches and other environments retain their bytes.
+        temporary = None
+        try:
+            with source.open("rb") as reader, tempfile.NamedTemporaryFile(
+                    dir=target.parent, prefix=".math-native-", delete=False) as writer:
+                temporary = Path(writer.name)
+                shutil.copyfileobj(reader, writer)
+            if sha256(temporary) != expected:
+                raise ValueError("Math native file changed while copying")
+            os.replace(temporary, target)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+    for name, identity in lock["files"].items():
+        target = package / name
+        if not target.resolve().is_relative_to(package.resolve()):
+            raise ValueError("Math native target escapes its package")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        replace_verified(overlay / name, target, identity["sha256"])
+        changed.append(target)
+    # Retain exact source/build identities with the private native dependency.
+    installed_manifest = package / "NATIVE-BUILD.json"
+    replace_verified(overlay / "BUILD-PROVENANCE.json", installed_manifest, lock["build_provenance_sha256"])
+    changed.append(installed_manifest)
+    # The frontend version remains 0.14.1. RECORD describes the selected native
+    # bytes, while provenance explicitly distinguishes them from its PyPI wheel.
+    record_path = metadata / "RECORD"
+    with record_path.open(encoding="utf-8", newline="") as stream:
+        rows = {row[0]: row for row in csv.reader(stream)}
+    for path in changed:
+        digest = base64.urlsafe_b64encode(bytes.fromhex(sha256(path))).rstrip(b"=").decode("ascii")
+        name = path.relative_to(app_dir).as_posix()
+        rows[name] = [name, "sha256=" + digest, str(path.stat().st_size)]
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="",
+                                     dir=metadata, prefix=".native-record-", delete=False) as stream:
+        temporary = Path(stream.name)
+        csv.writer(stream, lineterminator="\n").writerows(rows[name] for name in sorted(rows))
+    try:
+        os.replace(temporary, record_path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return {"lock_sha256": sha256(MATH_NATIVE_LOCK),
+            "build_provenance_sha256": lock["build_provenance_sha256"],
+            "v8": build["v8"], "icu": build["icu"],
+            "files": {path.relative_to(app_dir).as_posix(): sha256(path) for path in changed}}
+
+
+def vendor_math_runtime(cache: Path, app_dir: Path, math_native: Path | None = None) -> dict:
     """Install the exact Windows x64 wheel into the embedded interpreter's app/."""
     cache.mkdir(parents=True, exist_ok=True)
     archive = cache / MINI_RACER_WHEEL
@@ -993,6 +1090,8 @@ def vendor_math_runtime(cache: Path, app_dir: Path) -> None:
     # and the license files. This step can only install the local archive.
     pip_command("install", "--no-index", "--no-deps", "--no-compile",
                 "--target", str(app_dir), str(archive))
+    overlay = math_native or Path(__file__).resolve().parents[1] / "dist/r4math"
+    return apply_math_native_overlay(overlay, app_dir)
 
 
 def select_qt_product_payload(app_dir: Path) -> dict:
@@ -1076,6 +1175,8 @@ def check_math_renderer(out_dir: Path) -> dict:
         app / "PySide6" / "Qt6Svg.dll",
         app / "py_mini_racer" / "mini_racer.dll",
         app / "py_mini_racer" / "icudtl.dat",
+        app / "py_mini_racer" / "NATIVE-BUILD.json",
+        *(path for path in (app / "py_mini_racer" / "licenses").rglob("*") if path.is_file()),
         *(app / f"mini_racer-{MINI_RACER_VERSION}.dist-info" / "licenses").glob("*"),
         *(path for path in resources.iterdir() if path.is_file()),
     ]
@@ -1083,6 +1184,7 @@ def check_math_renderer(out_dir: Path) -> dict:
         "backend": "MathJax TeX/SVG + embedded V8",
         "mini_racer": {"version": MINI_RACER_VERSION, "source": MINI_RACER_URL,
                        "wheel": MINI_RACER_WHEEL, "sha256": MINI_RACER_SHA256},
+        "native_rebuild": json.loads((app / "py_mini_racer" / "NATIVE-BUILD.json").read_bytes())["v8"],
         "qt_version": qt_version,
         "bundle": manifest,
         "files": {path.relative_to(app).as_posix(): {"sha256": sha256(path), "bytes": path.stat().st_size}
@@ -1157,7 +1259,8 @@ def verify_prerequisites(repo_root: Path, conda_prefix: Path) -> dict:
 
 
 def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
-          wheel_dir: Path | None = None, runtime_lock: Path | None = None) -> dict:
+          wheel_dir: Path | None = None, runtime_lock: Path | None = None,
+          math_native: Path | None = None) -> dict:
     if wheel_dir is None:
         wheel_dir = out_dir.with_name(out_dir.name + "-wheels")
     if (out_dir.exists() or wheel_dir.exists() or wheel_dir.is_relative_to(out_dir)
@@ -1165,6 +1268,8 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
             or cache.is_relative_to(wheel_dir)):
         raise ValueError("D1 and wheel outputs must be fresh, separate paths outside the cache")
     build_tools = verify_prerequisites(repo_root, conda_prefix)
+    math_native = math_native or repo_root / "dist/r4math"
+    verify_math_native_overlay(math_native)
     source_identity = {
         "head": git_output(repo_root, "rev-parse", "HEAD").strip(),
         "branch": git_output(repo_root, "branch", "--show-current").strip(),
@@ -1202,7 +1307,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
     project = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     verify_runtime_closure(app_dir, runtime_wheels, project)
     qt_selection = select_qt_product_payload(app_dir)
-    vendor_math_runtime(cache, app_dir)
+    math_native_receipt = vendor_math_runtime(cache, app_dir, math_native)
     package_resources = verify_package_resources(repo_root, wheel, app_dir)
 
     # PEP 610 metadata recording the local build directory. It is meaningful
@@ -1310,6 +1415,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
         "shipped_bridges": list(BRIDGES),
         "shipped_pip": pip_provenance,
         "math_renderer": math_renderer,
+        "math_native_rebuild": math_native_receipt,
         "native_license_hashes": native_license_hashes,
         "shipped_experiments": experiments,
         "runtime_thread_policy": thread_policy,
@@ -1352,6 +1458,8 @@ def main() -> int:
                         help="Fresh output for the built wheel and verified dependency wheels")
     parser.add_argument("--runtime-lock", type=Path,
                         help="Prior runtime-wheels.json receipt with optional adjacent runtime/ wheels")
+    parser.add_argument("--math-native", type=Path,
+                        help="Reviewed build_math_native.py output matching packaging/math_native_runtime.json")
     parser.add_argument(
         "--conda-prefix",
         type=Path,
@@ -1368,7 +1476,8 @@ def main() -> int:
     provenance = build(args.out.resolve(), repo_root, args.cache.resolve(),
                        args.conda_prefix.resolve(),
                        args.wheel_dir.resolve() if args.wheel_dir else None,
-                       args.runtime_lock.resolve() if args.runtime_lock else None)
+                       args.runtime_lock.resolve() if args.runtime_lock else None,
+                       args.math_native.resolve() if args.math_native else None)
     print(f"[portable] built: {args.out}")
     print(f"[portable] runtime: CPython {provenance['python_runtime']['version']}")
     print(f"[portable] vendored from conda-forge: "

@@ -1,0 +1,42 @@
+--- a/cancelable_task_runner.cc
++++ b/cancelable_task_runner.cc
+@@ -15,7 +15,7 @@
+ }
+ 
+ void CancelableTaskBase::Await() {
+-  future_promise_.get_future().get();
++  static_cast<void>(future_promise_.get_future().get());
+ }
+ 
+ CancelableTaskManager::CancelableTaskManager(IsolateManager* isolate_manager)
+--- a/js_callback_maker.cc
++++ b/js_callback_maker.cc
+@@ -90,7 +90,11 @@
+   const v8::Local<v8::Context> context = isolate->GetCurrentContext();
+   const v8::Context::Scope context_scope(context);
+ 
+-  const v8::Local<v8::Value> data_value = info.Data();
++  const v8::Local<v8::Data> callback_data = info.DataV2();
++  if (!callback_data->IsValue()) {
++    return;
++  }
++  const v8::Local<v8::Value> data_value = callback_data.As<v8::Value>();
+ 
+   if (!data_value->IsArray()) {
+     return;
+--- a/value.cc
++++ b/value.cc
+@@ -65,11 +65,11 @@
+         value->ToString(context).ToLocalChecked();
+ 
+     handle_.type = type_str_utf8;
+-    handle_.len = static_cast<size_t>(rstr->Utf8LengthV2(isolate));  // in bytes
++    handle_.len = static_cast<size_t>(rstr->Utf8Length(isolate));  // in bytes
+     const size_t capacity = handle_.len + 1;
+     auto& msg = data_.emplace<std::vector<char>>();
+     msg.resize(capacity);
+-    rstr->WriteUtf8V2(isolate, msg.data(), capacity);
++    rstr->WriteUtf8(isolate, msg.data(), capacity);
+     handle_.bytes = msg.data();
+   } else if (value->IsSharedArrayBuffer() || value->IsArrayBuffer() ||
+              value->IsArrayBufferView()) {

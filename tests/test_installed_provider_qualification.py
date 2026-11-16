@@ -196,3 +196,26 @@ def test_safe_response_metadata_preserves_snapshot_and_bounded_usage(harness):
             "input_tokens": 43, "output_tokens": 5,
             "input_tokens_details": {"cached_tokens": 20}, "output_tokens_details": {"reasoning_tokens": 0}}
     assert harness.safe_usage({"input_tokens": True, "output_tokens": -1, "prompt_tokens": "42"}) is None
+
+
+def test_sdk_absent_probe_reaches_serializer_without_sdk_dependent_effort(harness, tmp_path, monkeypatch):
+    from core.llm import assistance
+    from core.llm.providers import base
+
+    versions = (("openai", None), ("groq", None), ("google-genai", None), ("httpx", "0.28.1"))
+    monkeypatch.setattr(base, "installed_openai_version", lambda: None)
+    monkeypatch.setattr(base, "installed_transport_versions", lambda: versions)
+    monkeypatch.setattr(assistance, "installed_transport_versions", lambda: versions)
+    attempts = []
+    def reject_send(*args, **kwargs):
+        attempts.append(True)
+        raise AssertionError("SDK-absence inspection must not dispatch")
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", reject_send)
+    cloud, hybrid = harness.profiles("http://127.0.0.1:11434", "nomic-embed-text:latest", "existing")
+    native, _corpus = harness.make_native(tmp_path, cloud, hybrid)
+    # Reproduce the installed-product failure: a request's explicit effort is
+    # checked before serialization when the optional SDK evidence is missing.
+    with pytest.raises(harness.AssistanceError, match="reasoning_effort_unavailable"):
+        native.prepare(harness.request(native, cloud))
+    assert harness.missing_sdk_preflight(native, cloud) == "message_serializer_unqualified; zero dispatch"
+    assert attempts == []

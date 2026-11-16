@@ -251,6 +251,17 @@ def request(native, profile, *, rag=False):
                           max_output_tokens=192, reasoning_effort="none")
 
 
+def missing_sdk_preflight(native, cloud):
+    # SDK absence is a serializer gate. An explicit reasoning choice would
+    # instead fail the earlier capability gate before checking serialization.
+    try:
+        native.prepare(replace(request(native, cloud), reasoning_effort=None))
+    except AssistanceError as exc:
+        require(exc.code == "message_serializer_unqualified", "optional_sdk_wrong_diagnostic")
+        return "message_serializer_unqualified; zero dispatch"
+    raise QualificationError("optional_sdk_absence_not_enforced")
+
+
 def preview_receipt(native, prepared):
     p = prepared.preview
     context, exact = native.review(prepared), native.review(prepared, exact=True)
@@ -321,6 +332,16 @@ def account_check(native, cloud, transport):
 
 
 def qualify(native, corpus, cloud, hybrid, transport, receipts, product_label, local_dimension):
+    # Establish the existing private local route before spending on cloud calls.
+    # A guest firewall/reachability problem must consume zero paid requests.
+    hybrid_request = request(native, hybrid, rag=True)
+    hybrid_indexed = execute(native, native.prepare_index(hybrid_request, corpus,
+                             recipe=EmbeddingRecipe(local_dimension)), transport, receipts,
+                             "hybrid-local-document-embedding")
+    hybrid_queried = execute(native, native.prepare_query(hybrid_request, hybrid_indexed.index), transport, receipts,
+                             "hybrid-local-query-embedding")
+    hybrid_evidence = retrieve(hybrid_indexed.index, hybrid_queried.query)
+    require(len(hybrid_evidence.hits) == 1, "hybrid_retrieval_missing")
     execute(native, native.prepare(request(native, cloud)), transport, receipts, "cloud-direct-generation")
     cloud_request = request(native, cloud, rag=True)
     indexed = execute(native, native.prepare_index(cloud_request, corpus, recipe=EmbeddingRecipe(1536)),
@@ -332,14 +353,7 @@ def qualify(native, corpus, cloud, hybrid, transport, receipts, product_label, l
         execute(native, native.prepare(cloud_request, evidence=evidence,
                 model_budget=ModelBudget(cloud.generation.model, 12_000)), transport, receipts,
                 "cloud-rag-generation")
-    hybrid_request = request(native, hybrid, rag=True)
-    indexed = execute(native, native.prepare_index(hybrid_request, corpus,
-                      recipe=EmbeddingRecipe(local_dimension)), transport, receipts, "hybrid-local-document-embedding")
-    queried = execute(native, native.prepare_query(hybrid_request, indexed.index), transport, receipts,
-                      "hybrid-local-query-embedding")
-    evidence = retrieve(indexed.index, queried.query)
-    require(len(evidence.hits) == 1, "hybrid_retrieval_missing")
-    execute(native, native.prepare(hybrid_request, evidence=evidence,
+    execute(native, native.prepare(hybrid_request, evidence=hybrid_evidence,
             model_budget=ModelBudget(hybrid.generation.model, 12_000)), transport, receipts,
             "hybrid-generation")
 
@@ -434,13 +448,7 @@ def main():
                     raise QualificationError("pre_cancel_not_enforced")
                 report["pre_cancel"] = "native_stale_preparation; zero dispatch"
             else:
-                try:
-                    native.prepare(request(native, cloud))
-                except AssistanceError as exc:
-                    require(exc.code == "message_serializer_unqualified", "optional_sdk_wrong_diagnostic")
-                    report["optional_sdk_absent"] = "message_serializer_unqualified; zero dispatch"
-                else:
-                    raise QualificationError("optional_sdk_absence_not_enforced")
+                report["optional_sdk_absent"] = missing_sdk_preflight(native, cloud)
             try:
                 OpenAIProvider(api_key="")
             except ProviderDiagnostic as exc:

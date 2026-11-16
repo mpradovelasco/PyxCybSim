@@ -403,6 +403,45 @@ incluye bibliotecas UM/UCRT integradas en programas; no se entregan `.lib`
 como materiales. Si se retiene runtime estático, su servicing exige revisar
 y, cuando proceda, reconstruir el binario que lo contiene.
 
+## lxml y GNU libiconv: correspondencia y relink pendiente
+
+La rueda lxml 6.1.3 de RC8, SHA-256
+`3e9a00d1c2c30936f7add097c41afc5da6556c580909104aafd382cac92a855c`,
+se ha vinculado al frontend `f9e4999ef79e1caa369f84cece0bdaf19a1ef550`
+y a los jobs originales de construcción y entrega. Sus extensiones `etree`
+y `objectify` enlazan estáticamente libxml2, libxslt/libexslt, **GNU libiconv**
+y zlib. No se atribuye a esa clausura la licencia MIT de win-iconv.
+
+| Componente original | Fuente exacta del productor |
+| --- | --- |
+| libxml2 2.11.9 | `winlibs/libxml2@bb84678855e3407fc88180295c992f9c984e28e0` |
+| libxslt/libexslt 1.1.45 | `winlibs/libxslt@c0076eaa6e0d1f99e01107e8db225a308eb1e543` |
+| GNU libiconv 1.17.1 | `winlibs/libiconv@880a1fa8b5581e37e136a7b051947d3ea39097b6`, con el parche del productor |
+| zlib 1.3.2 | `winlibs/zlib@0089522e62e6b5d4950e62bd20f0cb06a9288413` |
+
+La biblioteca iconv/libcharset conserva LGPL-2.1-or-later; el programa iconv
+y documentos incluidos en el archivo fuente tienen sus propios términos GPL.
+Entregar el archivo fuente completo no significa entregar ese programa como
+binario del producto. El enlace estático obliga a preparar materiales y un
+mecanismo práctico de relink; una copia de la licencia o un import correcto
+no demuestra esa capacidad.
+
+El suplemento `dist/l7-r4-lxml-correspondence/R4-lxml-material-index.json`
+fija 48 materiales / 28.059.239 bytes, SHA-256
+`00f7bc870f44a08b3347ba8c6ccf51ba7d30a26f31f53cf0a6d5ae5bcf35e2a2`.
+Contiene seis archivos fuente completos, nueve avisos, recetas y registros
+primarios; los logs originales del job de bibliotecas nativas han expirado.
+No se afirma reproducción independiente de sus binarios. La correspondencia
+resuelve el origen anterior, pero no convierte su libxml2 en una base corregida.
+
+La [calificación R4](l7_r4_release_qualification.md#correspondencia-lxml-y-corrección-pendiente)
+registra el grupo de correcciones libxml2 necesario. La reconstrucción mínima,
+la modificación inocua de GNU libiconv, el relink de ambas extensiones y las
+pruebas normales FMI siguen pendientes. El dossier final debe incorporar las
+fuentes y recetas efectivamente utilizadas, además de mantener identificados
+estos materiales históricos. Es una condición técnica pendiente, separada de
+las preguntas jurídicas sobre el mecanismo de entrega.
+
 ## Entrega de fuentes, mantenimiento y preguntas jurídicas
 
 El mecanismo preparado usa un ZIP fuente/compliance compañero del mismo

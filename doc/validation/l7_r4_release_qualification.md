@@ -56,6 +56,7 @@ dossier v2 contiene 108 materiales. Estos recuentos no describen RC9.
 | Selección Qt | `packaging/build_portable.py`, rueda fijada y decisión del autor | Retirada coherente, imports PE y funciones Qt, Help, PDF y matemáticas; reemplazo LGPL actualizado |
 | Retirada Mesa/LLVM | Selección del payload y decisión del autor | Excluye el fallback opcional y sus avisos propios; pruebas raster y del producto sin GPU, sin reconstruir componentes históricos innecesarios |
 | V8/ICU reconstruidos | Fuentes, pins, receta y salidas fijadas | Nuevos binarios, pin del renderer, corpus y producto; preservar el mecanismo AppContainer |
+| Clausura estática de lxml | Fuente del productor, bibliotecas estáticas y rueda 6.1.3 | Corrección mínima de libxml2, fuentes GNU libiconv y prueba ordinaria de relink; pendiente de construir y calificar |
 | Aviso SuperLU_MT 4.0.1 | Licencia original del árbol incorporado por Assimulo | Nuevo aviso entregado; sin cambio de solver ni de su binario |
 | Correspondencia y entrega de fuentes | Índices y dossier externo | Nueva revisión de cumplimiento; identidad y generación determinista verificadas por separado |
 | Harness cloud y presupuesto | Herramientas de calificación y pruebas | Verificación instalada real y evidencia del coste; SDK opcional separado del payload base |
@@ -164,10 +165,78 @@ Incluye builder, overlay, extracción, corpus científico, matrices, geometría,
 cancelación y restauración. El caso OS nativo deseleccionado conserva el
 reuso explícito de R2; no es una nueva ejecución de ese experimento.
 
+### Mantenimiento del CRT: corrección pendiente antes de congelar
+
+El PDB identifica miembros estáticos de `libcmt` y `libvcruntime` 14.40.33807
+en el DLL de referencia anterior. La [tabla oficial Microsoft](https://learn.microsoft.com/en-us/lifecycle/faq/visual-c-faq)
+fija fin de soporte de la familia 14.40 el 13-01-2026. No se confirmó una
+CVE concreta aplicable a esos miembros en el análisis acotado, pero la revisión
+independiente considera material la limitación de mantenimiento. Instalar otro
+redist del sistema no sustituye código estático del DLL.
+
+Se prepara una adquisición aislada de la rama 14.44 con mantenimiento vigente,
+conservando Clang, fuentes, ABI, `/MT` y el SDK seleccionado. `dist/r4math` y
+su índice nativo de 555 materiales permanecen congelados como evidencia
+intermedia. El output sucesor y su lock deben identificarse por separado; no
+se reutilizarán sus hashes. RC9 sigue sin construir. El canal Microsoft devolvió
+un catálogo cuyo tamaño/hash no coincide con el descriptor: esos bytes se
+conservan rechazados y no se aceptan por su número de versión. No se relajan
+verificaciones ni se instala software en el host para resolverlo.
+
+### Regresión del clon y reparación del entorno
+
+La ejecución canónica completa de la revisión `5989647fabe16df6f59f5f4bdaec5071f94a1c03`
+terminó con **156 failed, 6.626 passed, 4 skipped, 37 deselected,
+28 warnings**, salida 1, 1.807,73 s pytest / 1.935,703 s total. Log:
+`pytest_sandbox_all_testpaths_123823.log`. Los seis assessments de vigilancia
+registraron avance y QSettings permaneció intacto. No fue un timeout ni un PASS.
+
+El clon había restaurado código y metadatos HTTPX 0.28.0 de Conda junto a los
+metadatos pip 0.28.1. El entorno original efectivo usa 0.28.1. La comparación
+completa de metadatos y las importaciones de las otras distribuciones duplicadas
+identificaron esa única discrepancia. Las guardas de serialización/ruta
+cualificada rechazaban correctamente la combinación no acreditada.
+
+La reparación del clon restauró exclusivamente HTTPX 0.28.1 desde la rueda
+ya fijada `d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad`,
+sin resolver dependencias y cotejando todos los archivos del paquete con el
+original. `l7_r4_clone_httpx_restore_131105.log` salió 0 y acredita el entorno
+compartido intacto. Los **156 nodos fallidos exactos** se repitieron mediante
+el wrapper canónico: **156 passed, 1 warning**, salida 0, 32,93 s, log
+`pytest_sandbox_all_testpaths_131235.log`; QSettings intacto. Esto confirma la
+causa ambiental y no sustituye la regresión completa del runtime definitivo.
+
 La calificación del candidato final, el dossier final, la regresión completa
 y la revisión independiente siguen **PENDIENTES** en este registro de trabajo.
 La [lista manual](l7_r1_manual_smoke.md) se actualizará con sus identidades
 antes de solicitar la aceptación del autor. No se considera ejecutada por él.
+
+### Correspondencia lxml y corrección pendiente
+
+La revisión primaria ha identificado la rueda lxml 6.1.3 de RC8 por SHA-256
+`3e9a00d1c2c30936f7add097c41afc5da6556c580909104aafd382cac92a855c`.
+La cadena conservada enlaza el artifact exacto con el job de construcción y
+las cuatro bibliotecas estáticas: libxml2, libxslt/libexslt, GNU libiconv y
+zlib. La base libxml2 es `bb84678855e3407fc88180295c992f9c984e28e0`.
+No se confunde GNU libiconv 1.17.1, LGPL-2.1-or-later, con win-iconv MIT.
+
+Esa base precede las correcciones CVE-2026-86137, 86138, 86140, 86142,
+86143 y 86144. La corrección 86141 resuelve una regresión introducida por
+86137 y debe incluirse con ella. La ruta propia FMI usa XSD empaquetados;
+esa restricción no elimina las API XMLSchema, DTD, XInclude y serialización
+disponibles en el Python instalado. Para 86144 se identificó estáticamente
+la omisión de flags del parser en el cargador de texto XInclude. No se
+ejecutaron payloads de vulnerabilidad ni peticiones de prueba.
+
+La acción técnica es conservar el frontend 6.1.3 y su clausura estática,
+fijar una revisión corregida coherente de libxml2 y reconstruir. El relink
+de GNU libiconv y las pruebas normales de XML/FMI siguen **PENDIENTES**;
+recuperar fuentes no acredita por sí solo su reemplazabilidad práctica.
+El suplemento de correspondencia tiene 48 materiales / 28.059.239 bytes,
+índice `dist/l7-r4-lxml-correspondence/R4-lxml-material-index.json`, SHA-256
+`00f7bc870f44a08b3347ba8c6ccf51ba7d30a26f31f53cf0a6d5ae5bcf35e2a2`.
+Sus recetas, archivos y registros quedan separados de los índices congelados
+anteriores. No son todavía el dossier del candidato final.
 
 **LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
 

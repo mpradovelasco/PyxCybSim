@@ -229,8 +229,18 @@ lock nativo aceptado, fuentes, parches, recetas, avisos y dossier compañero.
 Revisa avisos oficiales antes de una publicación y cuando llegue una alerta
 material; mientras haya una corrección abierta, contrasta al menos
 semanalmente los nuevos builds del proveedor y registra su aplicabilidad.
+Mientras se mantenga una distribución disponible, revisa mensualmente las
+fuentes primarias de CPython/OpenSSL, Qt, V8/Chrome, ICU, RustSec, PDFium y
+los parsers nativos del inventario. Este procedimiento asigna una tarea al
+mantenedor; no existe por ello un monitor automático validado.
 Para CRT/UCRT estático, actualizar un redist del sistema no actualiza los
 miembros del DLL: conserva su procedencia y reconstruye cuando corresponda.
+
+Un aviso de ejecución de código o corrupción de memoria alcanzable desde
+entradas admitidas requiere frenar una nueva publicación y adjudicar su
+aplicabilidad, corrección y revalidación con el autor. Conserva el aviso,
+fuente/fix, versiones y hashes afectados y el motivo de cualquier no
+aplicabilidad. No reproduzcas exploits para justificar esa decisión.
 
 Si cambia un componente, prepara otra salida y otro candidato; revisa su
 propuesta/lock, actualiza materiales y avisos y repite las comprobaciones

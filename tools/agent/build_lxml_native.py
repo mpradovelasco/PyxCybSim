@@ -45,6 +45,80 @@ ARTIFACT_NAMES = ("etree.cp312-win_amd64.pyd", "objectify.cp312-win_amd64.pyd")
 PRODUCER_PATCH_SHA256 = "bcdef004ed4e1d2bf7569e2ba16236dd6b9e37b2658647626b9f7aba40a5b4bb"
 FIXTURE_PATCH = "packaging/patches/lxml-libiconv-relink-fixture.patch"
 FIXTURE_PATCH_SHA256 = "9eea042e61b8edf8d17777def46c565b538f728fa078705914cc53fe62bd6d70"
+ASSET_FILES = {
+    "includes/libxslt/xsltInternals.h": {
+        "bytes": 58247,
+        "sha256": "69eef29dc76fd24c572a181d3a6fd11d40fac90b677c81061a3ffecebfe0e3f0",
+    },
+}
+SECURITY_PATCHES = (
+    {
+        "name": "libxslt_security", "component": "libxslt",
+        "path": "packaging/patches/libxslt-1.1.45-security.patch",
+        "bytes": 22531, "sha256": "81264535d866aece637cfbe96ba1844ddce298672d60426dd3c33ba0b78efe36",
+        "base_revision": "c0076eaa6e0d1f99e01107e8db225a308eb1e543",
+        "upstream_commits": [
+            "abf266b28588e4533242ca562ecb4be778d3e246",
+            "cd30fc3317627618d206710777b7e9909d171af7",
+            "f022d55a424e6b5727681af0002b9e185b3b808b",
+            "8005fbd4ba5355dc88df069fd99bf76e3fd2b525",
+            "61cab3f77203671e09402e68738aa217632aed8d",
+        ],
+        "cves": ["CVE-2025-10911", "CVE-2026-9947", "CVE-2026-11196",
+                 "CVE-2026-87636", "CVE-2026-125350"],
+        "adaptations": [
+            "0006 contexts use the exact non-refactored GNOME 1.1.45 definition; changed code is unchanged",
+            "Public xsltReleaseRVT wrapper sets list->RVT = RVT before forwarding",
+        ],
+    },
+    {
+        "name": "zlib_gzwrite", "component": "zlib",
+        "path": "packaging/patches/zlib-1.3.2-gzwrite.patch",
+        "bytes": 401, "sha256": "4e69433578dfdb9044b399b7cfc8332fce66f6c001d4ab0dd276bd5408d0424d",
+        "base_revision": "0089522e62e6b5d4950e62bd20f0cb06a9288413",
+        "upstream_commits": ["df84af25dc1942490e1d1c899a07619152a46148"],
+        "cves": ["CVE-2026-85091"],
+        "adaptations": ["Only the two upstream gz_write error-path state assignments; retain zlib 1.3.2 API"],
+    },
+)
+SECURITY_SOURCE_FILES = {
+    "libxslt": {
+        "libxslt/attributes.c": {
+            "before_sha256": "461a22088c4793a12619ec9f48709b9f4f1db69dd256e00c3431290fa367a9cc",
+            "after_sha256": "7ac1d8e0abb17de2277ed27ea61c34aac3df718fc72b034ab0254a53fd60f97b"
+        },
+        "libxslt/functions.c": {
+            "before_sha256": "607457ca3591f2df8b9fa002fee4c5ff31850d19a8034219a282744a5cac3afa",
+            "after_sha256": "a55425f967683fae93b6118607215bedd62647cf110daea0801bc5ebfb0a3860"
+        },
+        "libxslt/pattern.c": {
+            "before_sha256": "68791b0c8ed5caeb3f0041fb31baf0c3fbc7b2c6ecd32c7e75cc51276b55228a",
+            "after_sha256": "2de1355e604497c37b923a61cab86b77b4636092d74e0d318b7fa72d62504ed4"
+        },
+        "libxslt/transform.c": {
+            "before_sha256": "635bdee679d614c515dcb6aaacb3da23ebe9c65c31b4a371ec7746bdbfc87a04",
+            "after_sha256": "2e1847aaa8e04f7b032007e5642294466c0c0af9a787660f25cab54906124fe7"
+        },
+        "libxslt/variables.c": {
+            "before_sha256": "afa8bec96d9c436608f0dd59e6a6ce596c2d87a99e037b7bd8f8746698b59589",
+            "after_sha256": "c2e33bc76b71107c8493290e8af596c5d795a6638795574c6eb18e4e71aeb9de"
+        },
+        "libxslt/xslt.c": {
+            "before_sha256": "771862e6fe5fff6693a225a7b4c2e26d7a82edab10575a49dac3e42657c3381c",
+            "after_sha256": "359c1e13034eb6d62f2108599221d41ad3cdcef3681b305d5e08821c35c745ee"
+        },
+        "libxslt/xsltInternals.h": {
+            "before_sha256": "d846c42989a7619ab41e31a750c025a6a9ea649bab457ce396093926cd5661a6",
+            "after_sha256": "69eef29dc76fd24c572a181d3a6fd11d40fac90b677c81061a3ffecebfe0e3f0"
+        }
+    },
+    "zlib": {
+        "gzwrite.c": {
+            "before_sha256": "2ce783294c688330c716bfe106f43167d3dae5be84994176bc304d205d4f5b04",
+            "after_sha256": "31d0da140edf382b82b13e2d87a22f59e158d9014ee026459e01cf437d0ab07d"
+        }
+    }
+}
 
 
 @dataclass(frozen=True)
@@ -162,13 +236,18 @@ def runtime_lock(provenance: dict, provenance_sha256: str) -> dict:
         raise AgentToolError("Only the two reviewed lxml extensions may be exported.")
     if provenance.get("qualification_fixture") is not False:
         raise AgentToolError("A candidate runtime lock requires qualification_fixture explicitly false.")
+    if provenance.get("asset_files") != ASSET_FILES:
+        raise AgentToolError("The exact matching xsltInternals.h asset is required; extras are not allowed.")
+    file_sets = [provenance["artifacts"], provenance["asset_files"], provenance["license_files"]]
+    if len(set().union(*file_sets)) != sum(len(records) for records in file_sets):
+        raise AgentToolError("Native, asset and license file inventories must not overlap.")
     return {
         "schema": "pyxcybsim.lxml-native-runtime.v1",
         "frontend": provenance["frontend"],
         "components": provenance["components"],
         "build_provenance_sha256": provenance_sha256,
         "files": {key: {"bytes": value["bytes"], "sha256": value["sha256"]}
-                  for key, value in {**provenance["artifacts"], **provenance["license_files"]}.items()},
+                  for records in file_sets for key, value in records.items()},
     }
 
 
@@ -261,6 +340,40 @@ def normalize_libiconv_projects(source: Path) -> list[dict]:
     return views
 
 
+def security_patch_inputs(root: Path | None = None) -> list[tuple[dict, Path]]:
+    """Bind reviewed patch bytes before creating or altering a source cache."""
+    directory = ROOT if root is None else root
+    result = []
+    for record in SECURITY_PATCHES:
+        path = directory / relative_path(record["path"])
+        verify_file(path, record)
+        result.append((record, path))
+    return result
+
+
+def verify_security_sources(source: Path, *, after: bool) -> None:
+    field = "after_sha256" if after else "before_sha256"
+    for component, files in SECURITY_SOURCE_FILES.items():
+        for relative, record in files.items():
+            path = source / component / relative_path(relative)
+            if sha256(path) != record[field]:
+                raise AgentToolError(f"Security source {'postimage' if after else 'preimage'} differs: {relative}")
+
+
+def prepare_asset_files(cache: Path) -> dict:
+    source = cache / "sources/libxslt/libxslt/xsltInternals.h"
+    name = "includes/libxslt/xsltInternals.h"
+    observed = artifact(source)
+    if observed != ASSET_FILES[name]:
+        raise AgentToolError("The header must match the corrected libxslt source used for the build.")
+    target = cache / "assets" / relative_path(name)
+    target.parent.mkdir(parents=True)
+    with source.open("rb") as stream, target.open("xb") as result:
+        shutil.copyfileobj(stream, result)
+    verify_file(target, observed)
+    return {name: observed}
+
+
 def prepare_sources(cache: Path, source_roots: list[Path], fixture: bool = False) -> dict:
     if cache.exists():
         raise AgentToolError("Preparation requires a fresh owned build cache.")
@@ -274,12 +387,14 @@ def prepare_sources(cache: Path, source_roots: list[Path], fixture: bool = False
     patch = ROOT / FIXTURE_PATCH
     if fixture and sha256(patch) != FIXTURE_PATCH_SHA256:
         raise AgentToolError("The benign GNU libiconv fixture patch differs.")
+    security = security_patch_inputs()
     git = shutil.which("git")
     if not git:
         raise AgentToolError("Git is required for the declared producer/fixture patches.")
     cache.mkdir(parents=True)
     for source in SOURCES:
         extract_source(selected[source.name], cache / "sources" / source.name)
+    verify_security_sources(cache / "sources", after=False)
     producer_patch = cache / "sources/producer/libiconv.patch"
     if sha256(producer_patch) != PRODUCER_PATCH_SHA256:
         raise AgentToolError("Producer libiconv project patch differs.")
@@ -290,22 +405,28 @@ def prepare_sources(cache: Path, source_roots: list[Path], fixture: bool = False
     environment.update({"PATH": str(Path(git).parent), "TEMP": str(temporary), "TMP": str(temporary),
                         "GIT_CEILING_DIRECTORIES": str(cache)})
     applications = []
-    for name, path in [("producer", producer_patch)] + ([("fixture", patch)] if fixture else []):
+    patch_steps = [(record["name"], path, record["component"]) for record, path in security]
+    patch_steps += [("producer", producer_patch, "libiconv")]
+    if fixture:
+        patch_steps.append(("fixture", patch, "libiconv"))
+    for name, path, component in patch_steps:
         for check in (True, False):
             command = [git, "-c", "core.autocrlf=false", "-c", "core.eol=lf", "apply"]
             if check:
                 command.append("--check")
             command.append(str(path))
             log = make_log_path(ROOT, label="lxml_native_patch_" + name + ("_check" if check else "_apply"))
-            result = run_monitored(command, cwd=cache / "sources/libiconv", log_path=log,
+            result = run_monitored(command, cwd=cache / "sources" / component, log_path=log,
                                    review_after=60, hard_timeout=60, env=environment)
             if result.returncode:
                 raise AgentToolError("Declared source patch failed; preserve the source cache and log.")
-            applications.append({"patch": name, "check": check, "patch_sha256": sha256(path),
+            applications.append({"patch": name, "component": component, "check": check, "patch_sha256": sha256(path),
                                  "exit_code": result.returncode, "log_sha256": sha256(log)})
+    verify_security_sources(cache / "sources", after=True)
+    asset_files = prepare_asset_files(cache)
     (cache / "empty-user-props").mkdir()
     state = {
-        "schema": "pyxcybsim.lxml-native-preparation.v1",
+        "schema": "pyxcybsim.lxml-native-preparation.v2",
         "frontend": FRONTEND,
         "qualification_fixture": fixture,
         "recipe": artifact(Path(__file__)),
@@ -313,6 +434,10 @@ def prepare_sources(cache: Path, source_roots: list[Path], fixture: bool = False
             "filename": source.filename, "bytes": source.bytes, "sha256": source.sha256} for source in SOURCES},
         "baseline_libxml2_revision": BASE_LIBXML2_REVISION,
         "corrective_commits": list(CORRECTIVE_COMMITS),
+        "security_patches": list(SECURITY_PATCHES),
+        "security_source_files": SECURITY_SOURCE_FILES,
+        "security_state": "SOURCE_SELECTED_BINARY_PENDING",
+        "asset_files": asset_files,
         "libxml2_source_selection": "minimal descendant containing the seven fixes and twelve preceding maintenance/security commits",
         "patch_applications": applications,
         "source_views": source_views,
@@ -328,6 +453,8 @@ def prepare_sources(cache: Path, source_roots: list[Path], fixture: bool = False
 
 def build_recipe(preparation: dict) -> dict:
     """A declarative recipe is not an executable or a completed build receipt."""
+    if preparation.get("asset_files") != ASSET_FILES:
+        raise AgentToolError("Preparation must identify the exact corrected header asset.")
     planned = {
         "roots": {name: Path("<" + name.upper() + ">") for name in ("vs", "sdk", "python")},
         "directories": {name: Path("<" + name.upper() + ">") for name in
@@ -341,12 +468,15 @@ def build_recipe(preparation: dict) -> dict:
         steps.append({key: [str(item) for item in value] if isinstance(value, (list, tuple))
                       else str(value) for key, value in step.items()})
     return {
-        "schema": "pyxcybsim.lxml-native-build-recipe.v1",
+        "schema": "pyxcybsim.lxml-native-build-recipe.v2",
         "state": "PREPARED_NATIVE_EXECUTION_BLOCKED",
         "native_tools_executed": False,
         "qualification_fixture": preparation["qualification_fixture"],
         "frontend": FRONTEND,
         "source_archives": preparation["source_archives"],
+        "security_patches": list(SECURITY_PATCHES),
+        "security_source_files": SECURITY_SOURCE_FILES,
+        "asset_files": preparation["asset_files"],
         "native_steps": steps,
         "python_build_versions": {"Cython": "3.2.9", "setuptools": "84.2.1", "wheel": "0.48.0",
             "build": "1.5.0", "packaging": "26.3", "pyproject_hooks": "1.2.0", "colorama": "0.4.6"},
@@ -365,11 +495,13 @@ def build_recipe(preparation: dict) -> dict:
         ],
         "output_contract": {"schema": "pyxcybsim.lxml-native-build.v1", "default_directory": "dist/r4lxml",
             "artifacts": list(ARTIFACT_NAMES), "license_files": "complete source-derived notices",
+            "asset_files": ASSET_FILES,
             "provenance": "BUILD-PROVENANCE.json; actual input/library/tool/command and source identities",
             "runtime_lock_schema": "pyxcybsim.lxml-native-runtime.v1",
             "upstream_helpers": "Retain the five original helper extensions; qualify CAPI names/signatures and ordinary behavior"},
         "qualification_required": ["PE/import comparison", "both extension imports and helper/CAPI checks",
-            "ordinary Unicode/windows-1252/XMLSchema", "both FMI engines and import orders",
+            "ordinary Unicode/windows-1252/XMLSchema/XSLT/gzip serialization", "both FMI engines and import orders",
+            "Exact corrected header asset; no ABI claim for external C clients accessing changed RVT structures",
             "separate benign GNU libiconv marker fixture; never a release candidate"],
         "limits": "No native build, wheel, relink, ABI compatibility or runtime qualification has completed in this preparation stage.",
     }
@@ -388,7 +520,7 @@ def require_native_execution_inputs(lock_path: Path | None, expected_sha256: str
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", choices=("prepare", "build"), required=True)
-    parser.add_argument("--cache", type=Path, default=ROOT / "dist/l7-r4-lxml-build-cache")
+    parser.add_argument("--cache", type=Path, default=ROOT / "dist/l7-r4-lxml-build-cache-v2")
     parser.add_argument("--source-dir", type=Path, action="append", default=[])
     parser.add_argument("--fixture", action="store_true", help="Prepare a separate benign GNU libiconv replacement source tree.")
     parser.add_argument("--toolchain-lock", type=Path)

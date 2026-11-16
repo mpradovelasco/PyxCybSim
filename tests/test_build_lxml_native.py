@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from copy import deepcopy
 from pathlib import Path
 import stat
 from zipfile import ZipFile, ZipInfo
@@ -29,6 +30,12 @@ def test_source_pin_preserves_frontend_and_coherent_corrected_library_unit():
     xml = next(source for source in native.SOURCES if source.name == "libxml2")
     assert xml.revision == "c8797dc3b7964fabdb94d0b3176afb461afbd40b"
     assert native.CORRECTIVE_COMMITS[3] == "b5c2d3582cf736e6d95278cde58863bd0d8e8ff4"
+    assert {source.name: source.revision for source in native.SOURCES}["libxslt"] == "c0076eaa6e0d1f99e01107e8db225a308eb1e543"
+    assert {source.name: source.revision for source in native.SOURCES}["zlib"] == "0089522e62e6b5d4950e62bd20f0cb06a9288413"
+    assert {cve for patch in native.SECURITY_PATCHES for cve in patch["cves"]} == {
+        "CVE-2025-10911", "CVE-2026-9947", "CVE-2026-11196", "CVE-2026-87636",
+        "CVE-2026-125350", "CVE-2026-85091",
+    }
 
 
 @pytest.mark.parametrize("name", ["../escaped", "root/../../escaped", "C:/escaped", "root/dir:alias", "root/NUL", "root/alias.", "root/alias "])
@@ -80,6 +87,7 @@ def provenance():
     record = {"bytes": 7, "sha256": "a" * 64}
     return {"qualification_fixture": False, "frontend": native.FRONTEND, "components": {"libiconv": {"version": "1.17.1"}},
             "artifacts": {name: record for name in native.ARTIFACT_NAMES},
+            "asset_files": deepcopy(native.ASSET_FILES),
             "license_files": {"licenses/GNU-libiconv-COPYING.LIB": record}}
 
 
@@ -101,7 +109,30 @@ def test_runtime_lock_binds_only_two_native_files_and_licenses():
     lock = native.runtime_lock(provenance(), "b" * 64)
     assert lock["schema"] == "pyxcybsim.lxml-native-runtime.v1"
     assert lock["build_provenance_sha256"] == "b" * 64
-    assert set(lock["files"]) == {*native.ARTIFACT_NAMES, "licenses/GNU-libiconv-COPYING.LIB"}
+    assert set(lock["files"]) == {*native.ARTIFACT_NAMES, *native.ASSET_FILES, "licenses/GNU-libiconv-COPYING.LIB"}
+
+
+@pytest.mark.parametrize("change", ["missing", "extra", "hash", "bytes"])
+def test_runtime_lock_requires_only_the_exact_matching_header_asset(change):
+    data = provenance()
+    name = "includes/libxslt/xsltInternals.h"
+    if change == "missing":
+        data.pop("asset_files")
+    elif change == "extra":
+        data["asset_files"]["includes/other.h"] = {"bytes": 1, "sha256": "0" * 64}
+    elif change == "hash":
+        data["asset_files"][name]["sha256"] = "0" * 64
+    else:
+        data["asset_files"][name]["bytes"] += 1
+    with pytest.raises(AgentToolError, match="exact matching"):
+        native.runtime_lock(data, "b" * 64)
+
+
+def test_runtime_lock_rejects_asset_and_license_collision():
+    data = provenance()
+    data["license_files"].update(deepcopy(native.ASSET_FILES))
+    with pytest.raises(AgentToolError, match="overlap"):
+        native.runtime_lock(data, "b" * 64)
 
 
 def test_wheel_extraction_retains_only_selected_native_pair(tmp_path):
@@ -134,11 +165,74 @@ def test_build_cli_fails_closed_before_creating_cache(tmp_path, capsys):
 
 
 def test_declarative_recipe_cannot_be_mistaken_for_completed_build():
-    recipe = native.build_recipe({"qualification_fixture": False, "source_archives": {}})
+    recipe = native.build_recipe({"qualification_fixture": False, "source_archives": {}, "asset_files": deepcopy(native.ASSET_FILES)})
     assert recipe["state"] == "PREPARED_NATIVE_EXECUTION_BLOCKED"
     assert recipe["native_tools_executed"] is False
     assert recipe["output_contract"]["artifacts"] == list(native.ARTIFACT_NAMES)
     assert recipe["frontend_environment"]["STATICBUILD"] == "UNSET"
+    assert recipe["schema"] == "pyxcybsim.lxml-native-build-recipe.v2"
+    assert recipe["security_patches"] == list(native.SECURITY_PATCHES)
+    assert recipe["asset_files"] == recipe["output_contract"]["asset_files"] == native.ASSET_FILES
+
+
+def test_recipe_rejects_unidentified_header_asset():
+    with pytest.raises(AgentToolError, match="exact corrected header"):
+        native.build_recipe({"qualification_fixture": False, "source_archives": {}})
+
+
+def test_changed_security_patch_is_rejected_before_creating_cache(tmp_path, monkeypatch):
+    for record in native.SECURITY_PATCHES:
+        source = native.ROOT / record["path"]
+        target = tmp_path / record["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
+    target = tmp_path / native.SECURITY_PATCHES[0]["path"]
+    data = target.read_bytes()
+    target.write_bytes(bytes([data[0] ^ 1]) + data[1:])
+    monkeypatch.setattr(native, "ROOT", tmp_path)
+    monkeypatch.setattr(native, "SOURCES", ())
+    cache = tmp_path / "must-not-be-created"
+    with pytest.raises(AgentToolError, match="Input identity differs"):
+        native.prepare_sources(cache, [])
+    assert not cache.exists()
+
+
+def test_security_preimage_and_postimage_guards_use_exact_bytes(tmp_path, monkeypatch):
+    path = tmp_path / "library/source.c"
+    path.parent.mkdir()
+    before, after = b"inert before\n", b"inert after\n"
+    monkeypatch.setattr(native, "SECURITY_SOURCE_FILES", {"library": {"source.c": {
+        "before_sha256": hashlib.sha256(before).hexdigest(), "after_sha256": hashlib.sha256(after).hexdigest()}}})
+    path.write_bytes(before)
+    native.verify_security_sources(tmp_path, after=False)
+    with pytest.raises(AgentToolError, match="postimage differs"):
+        native.verify_security_sources(tmp_path, after=True)
+    path.write_bytes(after)
+    native.verify_security_sources(tmp_path, after=True)
+    with pytest.raises(AgentToolError, match="preimage differs"):
+        native.verify_security_sources(tmp_path, after=False)
+
+
+def test_prepared_header_is_copied_exactly_and_never_overwritten(tmp_path, monkeypatch):
+    name = "includes/libxslt/xsltInternals.h"
+    source = tmp_path / "sources/libxslt/libxslt/xsltInternals.h"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"inert header fixture\n")
+    expected = {name: native.artifact(source)}
+    monkeypatch.setattr(native, "ASSET_FILES", expected)
+    assert native.prepare_asset_files(tmp_path) == expected
+    assert (tmp_path / "assets" / name).read_bytes() == source.read_bytes()
+    with pytest.raises(FileExistsError):
+        native.prepare_asset_files(tmp_path)
+
+
+def test_mismatched_source_header_is_rejected_before_staging_asset(tmp_path):
+    source = tmp_path / "sources/libxslt/libxslt/xsltInternals.h"
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"wrong inert header\n")
+    with pytest.raises(AgentToolError, match="header must match"):
+        native.prepare_asset_files(tmp_path)
+    assert not (tmp_path / "assets").exists()
 
 
 def test_producer_project_view_records_only_crlf_transformation(tmp_path):

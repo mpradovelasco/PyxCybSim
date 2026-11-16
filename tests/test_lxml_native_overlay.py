@@ -25,6 +25,7 @@ def native_tree(tmp_path, monkeypatch):
     base = {
         "lxml/__init__.py": b"original frontend",
         "lxml/builder.cp312-win_amd64.pyd": b"original helper",
+        "lxml/includes/libxslt/xsltInternals.h": b"original header",
         **{f"lxml/{name}": ("original " + name).encode() for name in builder.LXML_NATIVE_ARTIFACTS},
         f"{metadata}/METADATA": b"Name: lxml\nVersion: 6.1.3\n",
         f"{metadata}/WHEEL": b"Wheel-Version: 1.0\n",
@@ -42,6 +43,7 @@ def native_tree(tmp_path, monkeypatch):
     overlay.mkdir()
     files = {name: ("rebuilt " + name).encode() for name in builder.LXML_NATIVE_ARTIFACTS}
     files["licenses/COPYING.LIB"] = b"fixture accompanying notice"
+    files["includes/libxslt/xsltInternals.h"] = b"reviewed compatible native header"
     records = {}
     for name, content in files.items():
         path = overlay / name
@@ -55,6 +57,7 @@ def native_tree(tmp_path, monkeypatch):
              "qualification_fixture": False,
              "components": components,
              "artifacts": {name: records[name] for name in builder.LXML_NATIVE_ARTIFACTS},
+             "asset_files": {name: records[name] for name in builder.LXML_NATIVE_ASSETS},
              "license_files": {"licenses/COPYING.LIB": records["licenses/COPYING.LIB"]}}
     manifest = overlay / "BUILD-PROVENANCE.json"
     manifest.write_text(json.dumps(build), encoding="utf-8")
@@ -73,8 +76,12 @@ def test_lxml_pair_preserves_frontend_helpers_hardlinks_and_correct_record(nativ
     shared = tmp_path / "shared-original.pyd"
     os.link(original, shared)
     original_bytes = shared.read_bytes()
+    shared_header = tmp_path / "shared-original.h"
+    os.link(app / "lxml/includes/libxslt/xsltInternals.h", shared_header)
     receipt = builder.apply_lxml_native_overlay(overlay, wheel, app)
     assert shared.read_bytes() == original_bytes
+    assert shared_header.read_bytes() == b"original header"
+    assert (app / "lxml/includes/libxslt/xsltInternals.h").read_bytes() == b"reviewed compatible native header"
     assert (app / "lxml/builder.cp312-win_amd64.pyd").read_bytes() == b"original helper"
     assert (app / "lxml/__init__.py").read_bytes() == b"original frontend"
     assert (app / "lxml/NATIVE-BUILD.json").read_bytes() == (overlay / "BUILD-PROVENANCE.json").read_bytes()
@@ -90,7 +97,8 @@ def test_lxml_pair_preserves_frontend_helpers_hardlinks_and_correct_record(nativ
     assert receipt["lock_sha256"] == builder.sha256(lock_path)
 
 
-@pytest.mark.parametrize("changed", ["etree.cp312-win_amd64.pyd", "licenses/COPYING.LIB"])
+@pytest.mark.parametrize("changed", ["etree.cp312-win_amd64.pyd", "licenses/COPYING.LIB",
+                                    "includes/libxslt/xsltInternals.h"])
 def test_lxml_native_tamper_rejected_before_either_extension_changes(native_tree, changed):
     builder, app, overlay, wheel, *_ = native_tree
     original = {name: (app / "lxml" / name).read_bytes() for name in builder.LXML_NATIVE_ARTIFACTS}
@@ -101,7 +109,7 @@ def test_lxml_native_tamper_rejected_before_either_extension_changes(native_tree
 
 
 @pytest.mark.parametrize("changed", ["lxml/__init__.py", "lxml/builder.cp312-win_amd64.pyd",
-                                    "lxml/extra.dll"])
+                                    "lxml/extra.dll", "lxml/includes/libxslt/xsltInternals.h"])
 def test_lxml_base_drift_cannot_hide_behind_same_version(native_tree, changed):
     builder, app, overlay, wheel, *_ = native_tree
     original = (app / "lxml/etree.cp312-win_amd64.pyd").read_bytes()
@@ -126,6 +134,20 @@ def test_lxml_relink_fixture_cannot_become_production_even_with_matching_lock(na
     builder, app, overlay, wheel, build, lock, lock_path = native_tree
     original = (app / "lxml/etree.cp312-win_amd64.pyd").read_bytes()
     build["qualification_fixture"] = True
+    manifest = overlay / "BUILD-PROVENANCE.json"
+    manifest.write_text(json.dumps(build), encoding="utf-8")
+    lock["build_provenance_sha256"] = builder.sha256(manifest)
+    lock_path.write_text(json.dumps(lock), encoding="utf-8")
+    with pytest.raises(ValueError, match="frontend or component identity mismatch"):
+        builder.apply_lxml_native_overlay(overlay, wheel, app)
+    assert (app / "lxml/etree.cp312-win_amd64.pyd").read_bytes() == original
+
+
+@pytest.mark.parametrize("assets", [{}, {"includes/libxslt/other.h": {"bytes": 1, "sha256": "a" * 64}}])
+def test_lxml_asset_contract_requires_the_single_corresponding_header(native_tree, assets):
+    builder, app, overlay, wheel, build, lock, lock_path = native_tree
+    original = (app / "lxml/etree.cp312-win_amd64.pyd").read_bytes()
+    build["asset_files"] = assets
     manifest = overlay / "BUILD-PROVENANCE.json"
     manifest.write_text(json.dumps(build), encoding="utf-8")
     lock["build_provenance_sha256"] = builder.sha256(manifest)

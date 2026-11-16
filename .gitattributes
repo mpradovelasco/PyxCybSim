@@ -36,7 +36,11 @@ packaging/patches/fmilib-3.0.4-minizip-zip64.patch -text whitespace=-blank-at-eo
 packaging/patches/mini-racer-0.14.1-v8-15.7.patch -text whitespace=-blank-at-eol,-blank-at-eof
 packaging/patches/mini-racer-0.14.1-v8-15.7-r1.patch -text whitespace=-blank-at-eol,-blank-at-eof
 packaging/patches/lxml-libiconv-relink-fixture.patch -text whitespace=-blank-at-eol,-blank-at-eof
+# Keep pinned upstream context markers followed by original tab indentation.
+packaging/patches/libxslt-1.1.45-security.patch -text whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+packaging/patches/zlib-1.3.2-gzwrite.patch -text whitespace=-blank-at-eol,-blank-at-eof
 packaging/math_native_runtime.json -text whitespace=cr-at-eol
+packaging/lxml_native_runtime.json -text whitespace=cr-at-eol
 
 # Jupyter notebooks
 *.ipynb filter=nbstripout diff=jupyternotebook merge=jupyternotebook

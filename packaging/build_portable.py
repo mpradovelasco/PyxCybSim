@@ -171,6 +171,7 @@ LXML_NATIVE_LOCK = Path(__file__).with_name("lxml_native_runtime.json")
 LXML_NATIVE_ARTIFACTS = frozenset({
     "etree.cp312-win_amd64.pyd", "objectify.cp312-win_amd64.pyd",
 })
+LXML_NATIVE_ASSETS = frozenset({"includes/libxslt/xsltInternals.h"})
 MATH_RESOURCES = Path("gui/pyxcybsim_workbench/resources/mathjax")
 HELP_RESOURCES = Path("gui/pyxcybsim_workbench/resources/help")
 PROMPT_RESOURCES = (
@@ -1104,7 +1105,7 @@ def vendor_math_runtime(cache: Path, app_dir: Path, math_native: Path | None = N
 
 
 def verify_lxml_native_overlay(overlay: Path) -> tuple[dict, dict]:
-    """Admit only the reviewed pair of extensions and accompanying notices."""
+    """Admit the reviewed pair, its exact dependent header and notices."""
     overlay = overlay.resolve(strict=True)
     lock = json.loads(LXML_NATIVE_LOCK.read_bytes())
     manifest = overlay / "BUILD-PROVENANCE.json"
@@ -1119,10 +1120,11 @@ def verify_lxml_native_overlay(overlay: Path) -> tuple[dict, dict]:
             or build["frontend"] != frontend or lock["frontend"] != frontend
             or not build["components"] or build["components"] != lock["components"]
             or set(build["artifacts"]) != LXML_NATIVE_ARTIFACTS
+            or set(build.get("asset_files", {})) != LXML_NATIVE_ASSETS
             or not build["license_files"]
             or any(not name.startswith("licenses/") for name in build["license_files"])):
         raise ValueError("Reviewed lxml frontend or component identity mismatch")
-    files = {**build["artifacts"], **build["license_files"]}
+    files = {**build["artifacts"], **build["asset_files"], **build["license_files"]}
     if set(files) != set(lock["files"]):
         raise ValueError("Reviewed lxml native file inventory mismatch")
     for name, record in files.items():
@@ -1132,7 +1134,8 @@ def verify_lxml_native_overlay(overlay: Path) -> tuple[dict, dict]:
                        or any(ord(char) < 32 for char in part)
                        or any(char in part for char in '\\:<>"|?*')
                        or part.endswith((" ", ".")) for part in relative.parts)
-                or (name not in LXML_NATIVE_ARTIFACTS and not name.startswith("licenses/"))):
+                or (name not in LXML_NATIVE_ARTIFACTS and name not in LXML_NATIVE_ASSETS
+                    and not name.startswith("licenses/"))):
             raise ValueError("Unsafe lxml native input path")
         identity = {key: record[key] for key in ("bytes", "sha256")}
         path = overlay.joinpath(*relative.parts)

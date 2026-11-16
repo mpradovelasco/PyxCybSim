@@ -9,9 +9,116 @@ from tools.agent.build_math_native import (
     Builder, checked_input, collect_license_files, extract_sdk,
     parse_pdb_contributions, sha256, verify_sdk,
     source_sync_command, V8_REVISION, ICU_REVISION,
+    isolated_vcvars_script,
+    verify_os_runtime_copies,
 )
 
 pytestmark = pytest.mark.sandbox
+
+
+def test_native_prerequisites_never_discover_or_execute_the_host_compiler(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("An unqualified native prerequisite must not execute a tool")
+
+    monkeypatch.setattr(native, "capture", unexpected)
+    builder = Builder(tmp_path / "cache", tmp_path / "overlay", 2)
+    monkeypatch.setattr(builder, "step", unexpected)
+    with pytest.raises(AgentToolError, match="qualified isolated MSVC"):
+        builder.prerequisites()
+
+
+def test_math_builder_does_not_admit_a_self_declared_verified_toolchain(tmp_path, monkeypatch):
+    from tools.agent import provision_msvc_layout
+    monkeypatch.setattr(provision_msvc_layout, "REGISTERED_MANIFEST_SHA256", None)
+    lock = tmp_path / "toolchain.json"
+    lock.write_text(json.dumps({"status": "VERIFIED", "msvc_toolset_version": "14.44.35207"}))
+    builder = Builder(tmp_path / "cache", tmp_path / "overlay", 2,
+                      toolchain_lock=lock, toolchain_lock_sha256=sha256(lock))
+    with pytest.raises(AgentToolError, match="BLOCKED"):
+        builder.prerequisites()
+
+
+def test_standalone_export_cannot_trust_an_unqualified_saved_build_state(tmp_path, monkeypatch):
+    builder = Builder(tmp_path / "cache", tmp_path / "overlay", 2)
+    builder.state["completed_steps"] = ["ninja"]
+    monkeypatch.setattr(builder, "verify_sources", lambda: pytest.fail("Admission must precede source/export work"))
+    with pytest.raises(AgentToolError, match="qualified isolated MSVC"):
+        builder.export()
+    assert not builder.output.exists()
+
+
+def test_actual_build_local_sdk_is_rechecked_against_its_packages(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    builder = Builder(tmp_path / "cache", tmp_path / "overlay", 2)
+    package = builder.cache / "inputs/sdk.nupkg"
+    package.parent.mkdir()
+    with ZipFile(package, "w") as archive:
+        archive.writestr("c/Include/10.0.28000.0/um/Windows.h", b"inert approved SDK header")
+    monkeypatch.setattr(native, "INPUTS", {package.name: {"sha256": sha256(package)}})
+    sdk = builder.workspace / "sdk"
+    extract_sdk([package], sdk)
+    description = builder.cache / "description"
+    description.mkdir()
+    records = description / "SDK-FILE-IDENTITIES.json"
+    records.write_text(json.dumps(verify_sdk([package], sdk)))
+    builder.state.update(sdk_inventory_sha256=sha256(records), debugger_files={})
+    builder.verify_build_local_sdk()
+    (sdk / "Include/10.0.28000.0/um/Windows.h").write_bytes(b"changed build-local header")
+    with pytest.raises(AgentToolError, match="SHA-256 mismatch"):
+        builder.verify_build_local_sdk()
+
+
+def test_math_builder_preserves_the_prior_compiler_cache(tmp_path):
+    cache = tmp_path / "cache"
+    builder = Builder(cache, tmp_path / "overlay", 2)
+    builder.state["configuration"]["adapter_revision"] = 1
+    builder.save()
+    before = (cache / "BUILD-STATE.json").read_bytes()
+    with pytest.raises(AgentToolError, match="configuration changed"):
+        Builder(cache, tmp_path / "overlay", 2)
+    assert (cache / "BUILD-STATE.json").read_bytes() == before
+
+
+def test_isolated_vcvars_uses_exact_target_and_sdk_without_host_discovery():
+    script = isolated_vcvars_script("14.44.35207")
+    assert 'if not "%~2"=="10.0.28000.0" exit /b 2' in script
+    assert 'if "%_PYX_NATIVE_CPU%"=="" exit /b 3' in script
+    assert "Hostx64\\%_PYX_NATIVE_CPU%" in script
+    assert "vswhere" not in script and "VsDevCmd" not in script
+    assert 'set "INCLUDE=%VCToolsInstallDir%include;' in script
+    assert 'set "LIB=%VCToolsInstallDir%lib\\%_PYX_NATIVE_CPU%;' in script
+    with pytest.raises(AgentToolError, match="qualified 14.44 selector"):
+        isolated_vcvars_script("14.40.33807")
+
+
+def test_math_build_environment_drops_host_compiler_options_credentials_and_proxy(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "inert-fixture-secret")
+    monkeypatch.setenv("HTTPS_PROXY", "https://fixture.invalid")
+    monkeypatch.setenv("CL", "/Iunqualified-header")
+    monkeypatch.setenv("LIB", "unqualified-libraries")
+    monkeypatch.setenv("INCLUDE", "unqualified-headers")
+    monkeypatch.setenv("PATH", "unqualified-host-compiler")
+    import tools.agent.build_math_native as native
+    monkeypatch.setattr(native.shutil, "which", lambda name: str(tmp_path / "git/bin/git.exe"))
+    environment = Builder(tmp_path / "cache", tmp_path / "overlay", 2).environment()
+    assert not {"OPENAI_API_KEY", "HTTPS_PROXY", "CL", "LIB", "INCLUDE"} & environment.keys()
+    assert "unqualified-host-compiler" not in environment["PATH"]
+    assert environment["PYTHONNOUSERSITE"] == "1"
+    assert environment["USERPROFILE"].startswith(str(tmp_path))
+
+
+def test_os_build_runtime_copies_are_exact_and_do_not_claim_x86_loaded(tmp_path):
+    import tools.agent.build_math_native as native
+    path = tmp_path / "msvcp140.dll"
+    path.write_bytes(b"ordinary inert x64 input")
+    records = {"x64/msvcp140.dll": native.artifact(path),
+               "x86/msvcp140.dll": {"file": path.name, "bytes": 1, "sha256": "0" * 64}}
+    assert verify_os_runtime_copies(records, tmp_path) == {path.name: native.artifact(path)}
+    path.write_bytes(b"changed copy")
+    with pytest.raises(AgentToolError, match="differs from the declared build input"):
+        verify_os_runtime_copies(records, tmp_path)
 
 
 def test_fresh_sync_pins_the_primary_icu_dependency_without_a_shadow_checkout(tmp_path):

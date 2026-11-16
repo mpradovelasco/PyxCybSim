@@ -1,9 +1,9 @@
-"""Prepare fixed lxml sources and the isolated Windows native-build recipe.
+"""Prepare/build the fixed lxml source unit in an isolated Windows cache.
 
 The tool owns only its fresh build cache and export directory. It never changes
 an installed package, the shared Conda environment, or a release candidate.
-Native execution is explicitly blocked in this preparation increment until the
-verified Microsoft input layout has a qualified, reproducible adapter.
+Native execution requires the independently qualified shared toolchain loader;
+catalog status strings and a self-declared receipt cannot authorize a build.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ import re
 import shutil
 import stat
 import sys
+import time
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -146,6 +147,37 @@ SOURCES = (
 )
 
 
+BUILD_WHEELS = {
+    "cython-3.2.9-cp312-cp312-win_amd64.whl": {"bytes": 2778077,
+        "sha256": "4b1fd5a9c03f72a18618668a8e90d569442ed742f910e3ad003dcc9348e9598b"},
+    "setuptools-84.2.1-py3-none-any.whl": {"bytes": 876263,
+        "sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"},
+    "wheel-0.48.0-py3-none-any.whl": {"bytes": 33320,
+        "sha256": "3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab"},
+    "build-1.5.0-py3-none-any.whl": {"bytes": 26018,
+        "sha256": "13f3eecb844759ab66efec90ca17639bbf14dc06cb2fdf37a9010322d9c50a6f"},
+    "packaging-26.3-py3-none-any.whl": {"bytes": 129956,
+        "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"},
+    "pyproject_hooks-1.2.0-py3-none-any.whl": {"bytes": 10216,
+        "sha256": "9e5c6bfa8dcc30091c74b0cf803c81fdd29d94f01992a7707bc97babb1141913"},
+    "colorama-0.4.6-py2.py3-none-any.whl": {"bytes": 25335,
+        "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"},
+}
+BUILD_PYTHON_PROBE = '''import importlib, importlib.metadata, json, os, pathlib, sys
+assert sys.version_info[:3] == (3, 12, 16), "Build Python must be CPython 3.12.16"
+assert os.path.samefile(sys.base_prefix, sys.argv[1]), "Unexpected base Python origin"
+assert sys.prefix != sys.base_prefix, "Build dependencies require the owned venv"
+versions = {"Cython":"3.2.9", "setuptools":"84.2.1", "wheel":"0.48.0", "build":"1.5.0", "packaging":"26.3", "pyproject_hooks":"1.2.0", "colorama":"0.4.6"}
+origins = {}
+for name, version in versions.items():
+    assert importlib.metadata.version(name) == version, "Unexpected build dependency version"
+    path = pathlib.Path(importlib.import_module(name).__file__).resolve()
+    assert path.is_relative_to(pathlib.Path(sys.prefix).resolve()), "Build import escaped the owned venv"
+    origins[name] = str(path)
+print(json.dumps({"python": sys.version, "executable": sys.executable, "versions": versions, "origins": origins}))
+'''
+
+
 def sha256(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -258,8 +290,14 @@ def build_environment(toolchain: dict, cache: Path) -> dict[str, str]:
     environment = {key: os.environ[key] for key in required if key in os.environ}
     temporary = cache / "temp"
     temporary.mkdir(parents=True, exist_ok=True)
+    profile = cache / "build-profile"
+    for directory in (profile, profile / "AppData/Local", profile / "AppData/Roaming"):
+        directory.mkdir(parents=True, exist_ok=True)
     environment.update({
         "TEMP": str(temporary), "TMP": str(temporary),
+        "USERPROFILE": str(profile), "HOMEDRIVE": profile.drive,
+        "HOMEPATH": str(profile)[len(profile.drive):],
+        "LOCALAPPDATA": str(profile / "AppData/Local"), "APPDATA": str(profile / "AppData/Roaming"),
         "PATH": os.pathsep.join(map(str, (tools["cl"].parent, tools["msbuild"].parent,
                                            directories["sdk_bin"], tools["python"].parent,
                                            Path(os.environ["SystemRoot"]) / "System32"))),
@@ -277,7 +315,7 @@ def build_environment(toolchain: dict, cache: Path) -> dict[str, str]:
         "WindowsSDKVersion": "10.0.28000.0\\", "UCRTVersion": "10.0.28000.0",
         "DISTUTILS_USE_SDK": "1", "MSSdk": "1", "PIP_NO_INDEX": "1",
         "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_CONFIG_FILE": os.devnull,
-        "PYTHONNOUSERSITE": "1", "STATIC": "true", "STATIC_DEPS": "false",
+        "PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1", "STATIC": "true", "STATIC_DEPS": "false",
         "WITH_CYTHON": "true",
     })
     return environment
@@ -312,7 +350,8 @@ def native_steps(cache: Path, toolchain: dict) -> list[dict]:
         {"name": "configure-libxml2", "cwd": xml / "win32", "argv": [cscript, "//nologo", "configure.js", "lib=" + libraries, "include=" + include, "vcmanifest=yes", "zlib=yes", "cruntime=/MD"]},
         {"name": "libxml2", "cwd": xml / "win32", "argv": [str(tools["nmake"]), "/nologo", "libxmla"]},
         {"name": "configure-libxslt", "cwd": xslt / "win32", "argv": [cscript, "//nologo", "configure.js", "lib=" + libraries + ";" + str(xml / "win32/bin.msvc"), "include=" + include + ";" + str(xml / "include"), "vcmanifest=yes", "zlib=yes", "cruntime=/MD"]},
-        {"name": "libxslt", "cwd": xslt / "win32", "argv": [str(tools["nmake"]), "/nologo", "libxslta", "libexslta"]},
+        {"name": "libxslt", "cwd": xslt / "win32", "argv": [str(tools["nmake"]), "/nologo", "libxslta", "libexslta",
+            "EXTRA_CFLAGS=/DLIBXML_STATIC"]},
     ]
 
 
@@ -507,14 +546,275 @@ def build_recipe(preparation: dict) -> dict:
     }
 
 
-def require_native_execution_inputs(lock_path: Path | None, expected_sha256: str | None) -> None:
+def require_native_execution_inputs(lock_path: Path | None, expected_sha256: str | None) -> dict:
     if lock_path is None or expected_sha256 is None:
         raise AgentToolError("BLOCKED_NATIVE_INPUTS: an exact vendor-verified MSVC 14.44 input lock is required; native tools were not executed.")
     if not re.fullmatch(r"[a-f0-9]{64}", expected_sha256) or sha256(lock_path) != expected_sha256:
         raise AgentToolError("BLOCKED_NATIVE_INPUTS: toolchain lock SHA256 differs; native tools were not executed.")
-    # The real package layout has not yet been acquired. Do not manufacture a
-    # successful adapter from a JSON status field or guess absent MSBuild files.
-    raise AgentToolError("BLOCKED_NATIVE_ADAPTER: verified-payload provisioning and native execution are pending; this increment prepares sources/recipe only, even with a supplied lock.")
+    from tools.agent.provision_msvc_layout import load_toolchain
+    try:
+        return load_toolchain(lock_path, expected_sha256)
+    except AgentToolError as error:
+        raise AgentToolError("BLOCKED_NATIVE_ADAPTER: " + str(error)) from error
+
+
+def owned_path(path: Path, *, exists: bool) -> Path:
+    """Keep all build writes in dist, without traversing filesystem links."""
+    absolute = Path(os.path.abspath(path))
+    if not absolute.is_relative_to((ROOT / "dist").resolve()):
+        raise AgentToolError("Build paths must stay within the worktree dist directory.")
+    current = Path(absolute.anchor)
+    for part in absolute.parts[1:]:
+        current /= part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+            raise AgentToolError("Build paths must not traverse a reparse point.")
+    if absolute.exists() != exists:
+        raise AgentToolError("Use an existing preparation and fresh output directory.")
+    return absolute
+
+
+def load_preparation(cache: Path, expected_sha256: str, fixture: bool) -> dict:
+    """Require the reviewed immutable preparation and its full source inventory."""
+    manifest = cache / "PREPARATION.json"
+    if not re.fullmatch(r"[a-f0-9]{64}", expected_sha256 or "") or sha256(manifest) != expected_sha256:
+        raise AgentToolError("The reviewed PREPARATION.json SHA256 differs.")
+    preparation = json.loads(manifest.read_bytes())
+    archives = {source.name: {"revision": source.revision, "filename": source.filename,
+                "bytes": source.bytes, "sha256": source.sha256} for source in SOURCES}
+    if (preparation.get("schema") != "pyxcybsim.lxml-native-preparation.v2"
+            or preparation.get("frontend") != FRONTEND
+            or preparation.get("source_archives") != archives
+            or preparation.get("qualification_fixture") is not fixture
+            or preparation.get("security_patches") != list(SECURITY_PATCHES)
+            or preparation.get("security_source_files") != SECURITY_SOURCE_FILES
+            or preparation.get("asset_files") != ASSET_FILES
+            or preparation.get("source_inventory") != tree_inventory(cache / "sources")):
+        raise AgentToolError("Preparation contract or source bytes differ from the reviewed unit.")
+    security_patch_inputs()
+    verify_security_sources(cache / "sources", after=True)
+    for name, expected in ASSET_FILES.items():
+        verify_file(cache / "assets" / relative_path(name), expected)
+    return preparation
+
+
+def checked_build_wheels(directory: Path) -> list[Path]:
+    """Use exactly the seven reviewed wheels; never ask a resolver for packages."""
+    selected = []
+    for name, expected in BUILD_WHEELS.items():
+        path = directory / name
+        verify_file(path, expected)
+        selected.append(path)
+    return selected
+
+
+def clone_build_python(source: Path, destination: Path) -> dict:
+    """Copy the qualified base as ordinary files before any Python execution."""
+    destination = owned_path(destination, exists=False)
+    before = tree_inventory(source)
+    directories = sorted(path.relative_to(source).as_posix() for path in source.rglob("*") if path.is_dir())
+    shutil.copytree(source, destination, copy_function=shutil.copyfile)
+    copied = tree_inventory(destination)
+    if copied != before or tree_inventory(source) != before:
+        raise AgentToolError("The complete build Python clone differs from its qualified source.")
+    for name in before:
+        original, clone = source / relative_path(name), destination / relative_path(name)
+        if os.path.samefile(original, clone) or clone.stat().st_nlink != 1:
+            raise AgentToolError("Build Python requires independent ordinary files, never hardlinks.")
+    return {"source_root": str(source), "clone_root": str(destination),
+            "copy_method": "shutil.copyfile; ordinary independent files",
+            "source_inventory": before, "clone_inventory_before": copied,
+            "directory_paths_before": directories}
+
+
+def validate_build_python_clone(clone: Path, baseline: dict) -> dict:
+    """Only cache bytecode may be added/regenerated in the disposable clone."""
+    before = baseline["clone_inventory_before"]
+    after = tree_inventory(clone)
+    removed = set(before) - set(after)
+    changed = {name for name in after if before.get(name) != after[name]}
+    if removed or any(Path(name).parent.name != "__pycache__" or not name.endswith(".pyc") for name in changed):
+        raise AgentToolError("Build Python clone changed outside permitted __pycache__/*.pyc files.")
+    directories = sorted(path.relative_to(clone).as_posix() for path in clone.rglob("*") if path.is_dir())
+    prior_dirs = set(baseline["directory_paths_before"])
+    if prior_dirs - set(directories) or any(Path(name).name != "__pycache__" for name in set(directories) - prior_dirs):
+        raise AgentToolError("Build Python clone changed outside permitted cache directories.")
+    return {**baseline, "clone_inventory_after": after, "directory_paths_after": directories,
+            "permitted_bytecode_changes": sorted(changed), "non_bytecode_files_unchanged": True}
+
+
+def cloned_python_toolchain(toolchain: dict, clone: Path) -> dict:
+    """Redirect Python roots/paths only; native compiler/SDK identities stay fixed."""
+    original = toolchain["roots"]["python"]
+    redirected = {**toolchain, "roots": dict(toolchain["roots"]),
+                  "directories": dict(toolchain["directories"]), "tools": dict(toolchain["tools"])}
+    redirected["roots"]["python"] = clone
+    redirected["tools"]["python"] = clone / toolchain["tools"]["python"].relative_to(original)
+    for name in ("python_include", "python_lib"):
+        redirected["directories"][name] = clone / toolchain["directories"][name].relative_to(original)
+    return redirected
+
+
+def revalidate_complete_toolchain(toolchain: dict, lock_path: Path, lock_sha256: str) -> None:
+    """Repeat the shared full-tree admission, rather than checking a file subset."""
+    current = require_native_execution_inputs(lock_path, lock_sha256)
+    if any(current[name] != toolchain[name] for name in ("roots", "directories", "tools", "lock")):
+        raise AgentToolError("The qualified toolchain identity changed during the build.")
+
+
+def frontend_environment(toolchain: dict, cache: Path, python: Path) -> dict[str, str]:
+    environment = build_environment(toolchain, cache)
+    source = cache / "sources"
+    includes = [source / "libxml2/include", source / "libxslt", source / "zlib",
+                source / "libiconv/source/include"]
+    libraries = [source / "libxml2/win32/bin.msvc", source / "libxslt/win32/bin.msvc",
+                 source / "zlib", cache / "native/iconv/lib"]
+    environment.update({
+        "PATH": str(python.parent) + os.pathsep + environment["PATH"],
+        "LXML_STATIC_INCLUDE_DIRS": os.pathsep.join(map(str, includes)),
+        "LXML_STATIC_LIBRARY_DIRS": os.pathsep.join(map(str, libraries)),
+        "LXML_STATIC_CFLAGS": "/DLIBXML_STATIC /DLIBXSLT_STATIC /DLIBEXSLT_STATIC",
+        "PIP_NO_BUILD_ISOLATION": "1",
+    })
+    return environment
+
+
+def static_libraries(cache: Path) -> dict[str, Path]:
+    source = cache / "sources"
+    return {
+        "libxml2_a.lib": source / "libxml2/win32/bin.msvc/libxml2_a.lib",
+        "libxslt_a.lib": source / "libxslt/win32/bin.msvc/libxslt_a.lib",
+        "libexslt_a.lib": source / "libxslt/win32/bin.msvc/libexslt_a.lib",
+        "iconv_a.lib": cache / "native/iconv/lib/iconv_a.lib",
+        "zlib.lib": source / "zlib/zlib.lib",
+    }
+
+
+def export_build(cache: Path, output: Path, wheel: Path, preparation: dict,
+                 inputs: dict, commands: list[dict], libraries: dict[str, dict]) -> dict:
+    """Export a discrete pair and source-derived notices, without changing pins."""
+    output = owned_path(output, exists=False)
+    extensions = wheel_extensions(wheel)
+    verify_security_sources(cache / "sources", after=True)
+    output.mkdir(parents=True)
+    artifacts = {}
+    for name, data in extensions.items():
+        path = output / name
+        with path.open("xb") as stream:
+            stream.write(data)
+        artifacts[name] = artifact(path)
+    for name, expected in ASSET_FILES.items():
+        source = cache / "assets" / relative_path(name)
+        verify_file(source, expected)
+        target = output / relative_path(name)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    notices = {}
+    for component in ("lxml", "libxml2", "libxslt", "libiconv", "zlib"):
+        root = cache / "sources" / component
+        for path in sorted(root.rglob("*")):
+            if path.is_file() and re.match(r"(?i)^(copying|license|copyright|notice)([._-]|$)", path.name):
+                name = "licenses/" + component + "/" + path.relative_to(root).as_posix()
+                target = output / relative_path(name)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+                notices[name] = artifact(target)
+    if not notices or not any("libiconv" in name and name.endswith("COPYING.LIB") for name in notices):
+        raise AgentToolError("The source-derived GNU libiconv license must accompany the pair.")
+    record = {
+        "schema": "pyxcybsim.lxml-native-build.v1", "frontend": FRONTEND,
+        "qualification_fixture": preparation["qualification_fixture"],
+        "components": {source.name: {"source_revision": source.revision,
+            "source_archive": {"filename": source.filename, "bytes": source.bytes, "sha256": source.sha256}}
+            for source in SOURCES if source.name not in ("lxml", "producer")},
+        "source_patches": list(SECURITY_PATCHES), "producer_patch_sha256": PRODUCER_PATCH_SHA256,
+        "fixture_patch_sha256": FIXTURE_PATCH_SHA256 if preparation["qualification_fixture"] else None,
+        "asset_files": ASSET_FILES, "artifacts": artifacts, "license_files": notices,
+        "preparation": artifact(cache / "PREPARATION.json"), "build_recipe": artifact(Path(__file__)),
+        "source_inventory_before": preparation["source_inventory"],
+        "source_inventory_after": tree_inventory(cache / "sources"),
+        "inputs": inputs, "commands": commands, "static_libraries": libraries,
+        "intermediate_wheel": {"file": wheel.name, **artifact(wheel)},
+        "runtime_contract": "/MD; static XML/XSLT/GNU libiconv/zlib; only etree/objectify overlay",
+        "upstream_helpers": "Original five helper extensions retained by the portable overlay consumer",
+        "native_build_completed": True, "runtime_qualified": False,
+        "built_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    manifest = output / "BUILD-PROVENANCE.json"
+    save_json(manifest, record)
+    if preparation["qualification_fixture"] is False:
+        save_json(output / "RUNTIME-LOCK.json", runtime_lock(record, sha256(manifest)))
+    return record
+
+
+def run_build(cache: Path, output: Path, preparation_sha256: str, fixture: bool,
+              lock_path: Path, lock_sha256: str, wheel_directory: Path) -> dict:
+    """Run only after shared admission, with durable evidence for every command."""
+    toolchain = require_native_execution_inputs(lock_path, lock_sha256)
+    cache = owned_path(cache, exists=True)
+    output = owned_path(output, exists=False)
+    preparation = load_preparation(cache, preparation_sha256, fixture)
+    wheels = checked_build_wheels(wheel_directory)
+    if any((cache / name).exists() for name in ("BUILD-STARTED.json", "build-python", "build-python-base")):
+        raise AgentToolError("Use a fresh source preparation; preserve the earlier build attempt.")
+    tools = toolchain["tools"]
+    inputs = {"toolchain_lock": artifact(lock_path), "tools": {role: artifact(path) for role, path in tools.items()},
+              "build_wheels": {path.name: artifact(path) for path in wheels},
+              "python_include": tree_inventory(toolchain["directories"]["python_include"]),
+              "python_lib": tree_inventory(toolchain["directories"]["python_lib"])}
+    commands = []
+    python_base = cache / "build-python-base"
+    inputs["python_base_clone"] = clone_build_python(toolchain["roots"]["python"], python_base)
+    build_toolchain = cloned_python_toolchain(toolchain, python_base)
+    environment = build_environment(build_toolchain, cache)
+    save_json(cache / "BUILD-STARTED.json", {"preparation": artifact(cache / "PREPARATION.json"),
+        "recipe": artifact(Path(__file__)), "inputs": inputs, "qualification_fixture": fixture})
+
+    def step(name: str, argv: list, cwd: Path, env: dict, timeout: int = 1800) -> None:
+        log = make_log_path(ROOT, label="lxml_native_" + name)
+        command = [str(value) for value in argv]
+        result = run_monitored(command, cwd=cwd, env=env, log_path=log, review_after=60, hard_timeout=timeout)
+        commands.append({"name": name, "argv": command, "cwd": str(cwd), "exit_code": result.returncode,
+                         "log": log.relative_to(ROOT).as_posix(), "log_sha256": sha256(log)})
+        (cache / "BUILD-COMMANDS.json").write_text(json.dumps(commands, indent=2) + "\n", encoding="utf-8")
+        if result.returncode:
+            raise AgentToolError(f"Native build step {name} failed; preserve its cache/log ({result.returncode}).")
+
+    python = cache / "build-python/Scripts/python.exe"
+    step("python_venv", [build_toolchain["tools"]["python"], "-I", "-B", "-m", "venv", "--without-pip", cache / "build-python"], cache, environment, 120)
+    step("python_ensurepip", [python, "-I", "-B", "-m", "ensurepip", "--default-pip"], cache, environment, 120)
+    step("python_wheels", [python, "-I", "-B", "-m", "pip", "install", "--no-index", "--no-deps",
+        "--disable-pip-version-check", *wheels], cache, environment, 120)
+    probe = cache / "BUILD-PYTHON-IDENTITY.py"
+    with probe.open("x", encoding="utf-8", newline="\n") as stream:
+        stream.write(BUILD_PYTHON_PROBE)
+    step("python_identity", [python, "-I", "-B", probe, python_base], cache, environment, 120)
+    inputs["build_python_identity_probe"] = artifact(probe)
+    for action in native_steps(cache, toolchain):
+        if "copy" in action:
+            source, target = action["copy"]
+            if target.exists():
+                raise AgentToolError("A static library target already exists in this fresh build.")
+            shutil.copyfile(source, target)
+        else:
+            step(action["name"], action["argv"], action["cwd"], environment)
+    libraries = {name: artifact(path) for name, path in static_libraries(cache).items()}
+    wheel_output = cache / "intermediate-wheels"
+    step("frontend_wheel", [python, "-I", "-B", "-m", "build", "--wheel", "--no-isolation", "--outdir", wheel_output],
+         cache / "sources/lxml", frontend_environment(build_toolchain, cache, python), 3600)
+    matches = list(wheel_output.glob("lxml-6.1.3-cp312-cp312-win_amd64.whl"))
+    if (len(matches) != 1 or inputs["build_wheels"] != {path.name: artifact(path) for path in wheels}
+            or inputs["tools"] != {role: artifact(path) for role, path in tools.items()}
+            or inputs["toolchain_lock"] != artifact(lock_path)
+            or inputs["python_include"] != tree_inventory(toolchain["directories"]["python_include"])
+            or inputs["python_lib"] != tree_inventory(toolchain["directories"]["python_lib"])):
+        raise AgentToolError("The expected intermediate wheel or original build inputs changed.")
+    inputs["python_base_clone"] = validate_build_python_clone(python_base, inputs["python_base_clone"])
+    revalidate_complete_toolchain(toolchain, lock_path, lock_sha256)
+    return export_build(cache, output, matches[0], preparation, inputs, commands, libraries)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -525,10 +825,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fixture", action="store_true", help="Prepare a separate benign GNU libiconv replacement source tree.")
     parser.add_argument("--toolchain-lock", type=Path)
     parser.add_argument("--toolchain-lock-sha256")
+    parser.add_argument("--preparation-sha256", help="Reviewed exact PREPARATION.json identity required for build.")
+    parser.add_argument("--build-wheel-dir", type=Path, help="Existing directory containing the seven pinned build wheels.")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist/r4lxml")
     args = parser.parse_args(argv)
+    build_started = False
     try:
         if args.phase == "build":
             require_native_execution_inputs(args.toolchain_lock, args.toolchain_lock_sha256)
+            if not args.preparation_sha256 or args.build_wheel_dir is None:
+                raise AgentToolError("Build requires the reviewed preparation hash and pinned wheel directory.")
+            cache = owned_path(args.cache, exists=True)
+            if (cache / "BUILD-STARTED.json").exists():
+                raise AgentToolError("Preserve the earlier build attempt and use a fresh source preparation.")
+            build_started = True
+            record = run_build(cache, args.out, args.preparation_sha256, args.fixture,
+                               args.toolchain_lock, args.toolchain_lock_sha256, args.build_wheel_dir)
+            print(json.dumps({"state": "BUILT_NOT_RUNTIME_QUALIFIED", "output": str(args.out),
+                "native_tools_executed": True, "qualification_fixture": args.fixture,
+                "artifacts": record["artifacts"], "runtime_lock_written": not args.fixture}, indent=2))
+            return 0
         cache = args.cache.resolve()
         if not cache.is_relative_to((ROOT / "dist").resolve()):
             raise AgentToolError("Build caches must stay within the worktree's ignored dist directory.")
@@ -539,7 +855,11 @@ def main(argv: list[str] | None = None) -> int:
             "qualification_fixture": args.fixture, "recipe_sha256": sha256(cache / "BUILD-RECIPE.json")}, indent=2))
         return 0
     except (AgentToolError, OSError, ValueError) as exc:
-        print(json.dumps({"state": "BLOCKED", "reason": str(exc), "native_tools_executed": False}))
+        attempted = build_started and (args.cache / "BUILD-STARTED.json").exists()
+        print(json.dumps({"state": "FAILED" if attempted else "BLOCKED", "reason": str(exc),
+                          "native_execution_attempted": bool(attempted),
+                          "native_tools_executed": None if attempted else False,
+                          "execution_evidence": str(args.cache / "BUILD-COMMANDS.json") if attempted else None}))
         return 2
 
 

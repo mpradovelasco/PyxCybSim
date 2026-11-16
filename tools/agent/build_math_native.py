@@ -2,8 +2,9 @@
 
 This tool creates build-only caches and an explicit overlay manifest. It never
 modifies a wheel, an installed application, or an existing release candidate.
-Visual Studio 2022 C++ Build Tools is a prerequisite; the Windows SDK is unpacked
-from fixed Microsoft NuGet packages without installing it on the host.
+An authenticated isolated MSVC 14.44 input layout is a prerequisite; the Windows
+SDK is unpacked from fixed Microsoft NuGet packages. Neither toolchain is
+installed on the host, and the author's Visual Studio is never a fallback.
 """
 from __future__ import annotations
 
@@ -326,8 +327,101 @@ def capture(command: list, cwd: Path, env: dict, timeout: int = 30) -> str:
                           check=True, timeout=timeout).stdout.strip()
 
 
+def isolated_vcvars_script(toolset: str) -> str:
+    """Supply Chromium's documented vcvars interface from explicit input roots."""
+    if toolset != "14.44.35207":
+        raise AgentToolError("The isolated adapter requires the qualified 14.44 selector")
+    return (
+        '@echo off\n'
+        'if not "%~2"=="' + SDK_LAYOUT_VERSION + '" exit /b 2\n'
+        'set "_PYX_NATIVE_CPU="\n'
+        'if /I "%~1"=="amd64" set "_PYX_NATIVE_CPU=x64"\n'
+        'if /I "%~1"=="amd64_x86" set "_PYX_NATIVE_CPU=x86"\n'
+        'if "%_PYX_NATIVE_CPU%"=="" exit /b 3\n'
+        'set "VSINSTALLDIR=%PYX_NATIVE_VS%\\"\n'
+        'set "VCINSTALLDIR=%PYX_NATIVE_VS%\\VC\\"\n'
+        'set "VCToolsVersion=' + toolset + '"\n'
+        'set "VCToolsInstallDir=%PYX_NATIVE_VS%\\VC\\Tools\\MSVC\\' + toolset + '\\"\n'
+        'set "WindowsSdkDir=%PYX_NATIVE_SDK%\\"\n'
+        'set "WindowsSdkVersion=' + SDK_LAYOUT_VERSION + '\\"\n'
+        'set "WindowsSdkLibVersion=' + SDK_LAYOUT_VERSION + '\\"\n'
+        'set "WindowsSdkBinPath=%PYX_NATIVE_SDK%\\bin\\"\n'
+        'set "WindowsSdkVerBinPath=%PYX_NATIVE_SDK%\\bin\\' + SDK_LAYOUT_VERSION + '\\"\n'
+        'set "UniversalCRTSdkDir=%PYX_NATIVE_SDK%\\"\n'
+        'set "UCRTVersion=' + SDK_LAYOUT_VERSION + '"\n'
+        'set "INCLUDE=%VCToolsInstallDir%include;%WindowsSdkDir%Include\\' + SDK_LAYOUT_VERSION + '\\ucrt;'
+        '%WindowsSdkDir%Include\\' + SDK_LAYOUT_VERSION + '\\shared;'
+        '%WindowsSdkDir%Include\\' + SDK_LAYOUT_VERSION + '\\um;'
+        '%WindowsSdkDir%Include\\' + SDK_LAYOUT_VERSION + '\\winrt"\n'
+        'set "LIB=%VCToolsInstallDir%lib\\%_PYX_NATIVE_CPU%;'
+        '%WindowsSdkDir%Lib\\' + SDK_LAYOUT_VERSION + '\\ucrt\\%_PYX_NATIVE_CPU%;'
+        '%WindowsSdkDir%Lib\\' + SDK_LAYOUT_VERSION + '\\um\\%_PYX_NATIVE_CPU%"\n'
+        'set "LIBPATH=%LIB%"\n'
+        'set "PATH=%VCToolsInstallDir%bin\\Hostx64\\%_PYX_NATIVE_CPU%;'
+        '%WindowsSdkVerBinPath%x64;%PATH%"\n'
+        'exit /b 0\n')
+
+
+def windows_file_version(path: Path) -> str:
+    """Read the OS file's fixed version resource without loading that file."""
+    api = ctypes.WinDLL("version", use_last_error=True)
+    api.GetFileVersionInfoSizeW.argtypes = (ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_uint32))
+    api.GetFileVersionInfoSizeW.restype = ctypes.c_uint32
+    api.GetFileVersionInfoW.argtypes = (ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p)
+    api.GetFileVersionInfoW.restype = ctypes.c_int
+    api.VerQueryValueW.argtypes = (ctypes.c_void_p, ctypes.c_wchar_p,
+                                  ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_uint32))
+    api.VerQueryValueW.restype = ctypes.c_int
+    unused = ctypes.c_uint32()
+    size = api.GetFileVersionInfoSizeW(str(path), ctypes.byref(unused))
+    if not size or size > 1048576:
+        raise AgentToolError("OS build runtime version resource is unavailable")
+    data = ctypes.create_string_buffer(size)
+    if not api.GetFileVersionInfoW(str(path), 0, size, data):
+        raise AgentToolError("OS build runtime version resource could not be read")
+    pointer, length = ctypes.c_void_p(), ctypes.c_uint32()
+    if not api.VerQueryValueW(data, "\\", ctypes.byref(pointer), ctypes.byref(length)) or length.value < 52:
+        raise AgentToolError("OS build runtime has no fixed version resource")
+    values = ctypes.cast(pointer, ctypes.POINTER(ctypes.c_uint32 * 13)).contents
+    if values[0] != 0xFEEF04BD:
+        raise AgentToolError("Invalid OS build runtime version signature")
+    return ".".join(map(str, (values[2] >> 16, values[2] & 65535, values[3] >> 16, values[3] & 65535)))
+
+
+def os_runtime_build_inputs() -> dict:
+    """Declare stock Chromium CopyDlls inputs; these are never payload assets."""
+    records = {}
+    for architecture, directory in (("x64", "System32"), ("x86", "SysWOW64")):
+        names = ("msvcp140.dll", "msvcp140_atomic_wait.dll", "vccorlib140.dll", "vcruntime140.dll")
+        if architecture == "x64":
+            names += ("vcruntime140_1.dll",)
+        for name in names:
+            path = Path(os.environ["SystemRoot"]) / directory / name
+            if not path.is_file():
+                raise AgentToolError("A declared OS build runtime is missing; no alternate source is selected")
+            records[architecture + "/" + name] = {"path": str(path), **artifact(path),
+                                                   "version": windows_file_version(path)}
+    return records
+
+
+def verify_os_runtime_copies(records: dict, built: Path) -> dict:
+    """Check stock CopyDlls output for the selected x64 release target."""
+    copied = {}
+    for key, record in records.items():
+        if not key.startswith("x64/"):
+            continue  # The x86 source is inventoried, not claimed copied/loaded.
+        name = key.split("/", 1)[1]
+        path = built / name
+        expected = {field: record[field] for field in ("file", "bytes", "sha256")}
+        if not path.is_file() or artifact(path) != expected:
+            raise AgentToolError("Stock Chromium OS runtime copy differs from the declared build input")
+        copied[name] = artifact(path)
+    return copied
+
+
 class Builder:
-    def __init__(self, cache: Path, output: Path, jobs: int, vs: Path | None = None):
+    def __init__(self, cache: Path, output: Path, jobs: int, vs: Path | None = None,
+                 toolchain_lock: Path | None = None, toolchain_lock_sha256: str | None = None):
         self.cache, self.output, self.jobs = cache, output, jobs
         self.workspace = cache / "workspace"
         self.workspace.mkdir(parents=True, exist_ok=True)
@@ -342,7 +436,8 @@ class Builder:
                                          "frontend": FRONTEND_REVISION, "depot_tools": DEPOT_REVISION}:
             raise AgentToolError("Existing build cache belongs to different source pins")
         configuration = {"gn_args": GN_ARGS, "sdk_layout": SDK_LAYOUT_VERSION,
-                         "inputs": INPUTS, "adapter_revision": 1,
+                         "inputs": INPUTS, "adapter_revision": 2,
+                         "toolchain_lock_sha256": toolchain_lock_sha256,
                          "build_revision": BUILD_REVISION,
                          "buildtools_revision": BUILDTOOLS_REVISION,
                          "frontend_patch_sha256": FRONTEND_PATCH_SHA256}
@@ -375,6 +470,9 @@ class Builder:
             if not Path(saved_vs).is_dir() or not vs.is_dir() or not os.path.samefile(vs, saved_vs):
                 raise AgentToolError("Export must use the Visual Studio installation recorded by the build")
         self.vs = vs or (Path(saved_vs) if saved_vs else None)
+        self.toolchain_lock = toolchain_lock
+        self.toolchain_lock_sha256 = toolchain_lock_sha256
+        self.toolchain = None
         self.alias = self.workspace
         self.save()
 
@@ -425,9 +523,24 @@ class Builder:
             self.alias = self.workspace
 
     def environment(self) -> dict:
-        env = dict(os.environ)
         work = self.alias
-        env["PATH"] = str(work / "depot_tools") + os.pathsep + env["PATH"]
+        # The source/bootstrap tools need Windows and the selected Python/Git,
+        # not the author's compiler, credentials, proxy or include/library paths.
+        env = {key: os.environ[key] for key in
+               ("SystemRoot", "WINDIR", "COMSPEC", "PATHEXT", "SYSTEMDRIVE",
+                "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS") if key in os.environ}
+        git = shutil.which("git")
+        if not git:
+            raise AgentToolError("The selected public-source build requires Git")
+        profile, temporary = work / "build-profile", work / "build-temp"
+        for path in (profile, temporary, profile / "AppData/Local", profile / "AppData/Roaming"):
+            path.mkdir(parents=True, exist_ok=True)
+        env.update(USERPROFILE=str(profile), HOMEDRIVE=profile.drive,
+                   HOMEPATH=str(profile)[len(profile.drive):],
+                   LOCALAPPDATA=str(profile / "AppData/Local"), APPDATA=str(profile / "AppData/Roaming"),
+                   TEMP=str(temporary), TMP=str(temporary))
+        env["PATH"] = os.pathsep.join(map(str, (work / "depot_tools", Path(sys.executable).parent,
+            Path(git).parent, Path(os.environ["SystemRoot"]) / "System32")))
         env.update(DEPOT_TOOLS_WIN_TOOLCHAIN="0", DEPOT_TOOLS_UPDATE="0",
                    DEPOT_TOOLS_METRICS="0", GIT_TERMINAL_PROMPT="0",
                    GIT_CONFIG_GLOBAL=str(work / "git-global.config"),
@@ -435,26 +548,32 @@ class Builder:
                    CIPD_CACHE_DIR=str(work / "cipd-cache"),
                    VPYTHON_VIRTUALENV_ROOT=str(work / "vpython-envs"),
                    GYP_MSVS_VERSION="2022", GYP_MSVS_OVERRIDE_PATH=str(work / "vs-adapter"),
-                   vs2022_install=str(self.vs),
+                   vs2022_install=str(work / "vs-adapter") if self.toolchain is not None else str(self.vs),
                    WINDOWSSDKDIR=str(work / "Windows Kits/10") + os.sep,
                    PYX_NATIVE_SDK=str(work / "Windows Kits/10"),
-                   PYX_NATIVE_VS=str(self.vs), VSCMD_SKIP_SENDTELEMETRY="1")
-        for key in ("CL", "_CL_", "LINK", "_LINK_", "VPYTHON_BYPASS"):
-            env.pop(key, None)
+                   PYX_NATIVE_VS=str(work / "vs-adapter"), VSCMD_SKIP_SENDTELEMETRY="1",
+                   GIT_CONFIG_NOSYSTEM="1", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
         return env
 
+    def verify_toolchain_inputs(self):
+        # Never discover the author's installed compiler as a fallback. The
+        # shared loader remains fail-closed until its actual inputs and adapter
+        # have been qualified; a status string in a lock cannot authorize it.
+        if self.toolchain_lock is None or self.toolchain_lock_sha256 is None:
+            raise AgentToolError("A qualified isolated MSVC input lock and its reviewed SHA-256 are required")
+        from tools.agent.provision_msvc_layout import load_toolchain
+        toolchain = load_toolchain(self.toolchain_lock, self.toolchain_lock_sha256)
+        selected = toolchain["roots"]["vs"]
+        if self.vs is not None and not os.path.samefile(self.vs, selected):
+            raise AgentToolError("Visual Studio path differs from the qualified isolated input root")
+        self.vs, self.toolchain = selected, toolchain
+        self.state["visual_studio"] = str(self.vs)
+        self.state["qualified_toolchain_lock"] = artifact(self.toolchain_lock)
+
     def prerequisites(self):
-        if self.vs is None:
-            vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
-            value = capture([vswhere, "-latest", "-products", "*", "-version", "[17.0,18.0)",
-                             "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-                             "-property", "installationPath"], ROOT, dict(os.environ))
-            self.vs = Path(value) if value else None
-        if self.vs is None or not (self.vs / "VC/Tools/MSVC").is_dir():
-            raise AgentToolError("Visual Studio 2022 C++ Build Tools is required")
+        self.verify_toolchain_inputs()
         if shutil.disk_usage(self.workspace).free < 12 * 1024**3:
             raise AgentToolError("At least 12 GiB of free build space is required")
-        self.state["visual_studio"] = str(self.vs)
         current_recipe = sha256(Path(__file__))
         previous_recipe = self.state.get("recipe_sha256")
         if previous_recipe and previous_recipe != current_recipe:
@@ -612,12 +731,9 @@ class Builder:
         self.save()
 
     def prepare_visual_studio_adapter(self):
-        """Call the supported VsDevCmd SDK-none mode without changing the host SDK.
-
-        Chromium's stock vcvarsall invocation always rediscovers a registered
-        SDK. A build-local wrapper supplies the unpacked SDK using Microsoft's
-        explicit -winsdk=none interface. Installed VS files remain read-only.
-        """
+        """Provide explicit roots to Chromium, without SDK/VS registry discovery."""
+        if self.toolchain is None:
+            raise AgentToolError("The isolated adapter requires qualified toolchain inputs")
         adapter = self.alias / "vs-adapter"
         links = {
             "vs-adapter/VC/Tools": self.vs / "VC/Tools",
@@ -641,23 +757,8 @@ class Builder:
         for source in (self.vs / "VC/Auxiliary/Build").glob("Microsoft.VC*.default.txt"):
             shutil.copyfile(source, auxiliary / source.name)
         wrapper = adapter / "VC/vcvarsall.bat"
-        wrapper.write_text(
-            '@echo off\n'
-            'if not "%~2"=="' + SDK_LAYOUT_VERSION + '" exit /b 2\n'
-            'set "_PYX_NATIVE_CPU="\n'
-            'if /I "%~1"=="amd64" set "_PYX_NATIVE_CPU=x64"\n'
-            'if /I "%~1"=="amd64_x86" set "_PYX_NATIVE_CPU=x86"\n'
-            'if "%_PYX_NATIVE_CPU%"=="" exit /b 3\n'
-            'set "WindowsSdkDir=%PYX_NATIVE_SDK%\\"\n'
-            'set "WindowsSdkVersion=' + SDK_LAYOUT_VERSION + '\\"\n'
-            'set "WindowsSdkLibVersion=' + SDK_LAYOUT_VERSION + '\\"\n'
-            'set "WindowsSdkBinPath=%PYX_NATIVE_SDK%\\bin\\"\n'
-            'set "WindowsSdkVerBinPath=%PYX_NATIVE_SDK%\\bin\\' + SDK_LAYOUT_VERSION + '\\"\n'
-            'set "UniversalCRTSdkDir=%PYX_NATIVE_SDK%\\"\n'
-            'set "UCRTVersion=' + SDK_LAYOUT_VERSION + '"\n'
-            'call "%PYX_NATIVE_VS%\\Common7\\Tools\\VsDevCmd.bat" -no_logo -host_arch=x64 -arch=%_PYX_NATIVE_CPU% -winsdk=none\n'
-            'exit /b %errorlevel%\n', encoding="ascii")
-        self.state["toolchain_adapter"] = {"method": "VsDevCmd -winsdk=none; workspace-only wrapper and junctions",
+        wrapper.write_text(isolated_vcvars_script(self.toolchain["lock"]["msvc_toolset_version"]), encoding="ascii")
+        self.state["toolchain_adapter"] = {"method": "Explicit qualified MSVC/SDK paths; workspace-only vcvars interface and junctions",
                                             "wrapper_sha256": sha256(wrapper),
                                             "sdk_layout": SDK_LAYOUT_VERSION,
                                             "host_installation_modified": False}
@@ -666,9 +767,15 @@ class Builder:
     def configure(self):
         self.prepare()
         v8 = self.alias / "v8"
+        before = os_runtime_build_inputs()
+        self.state["os_runtime_build_inputs"] = before
+        self.save()
         self.step("gn", [v8 / "buildtools/win/gn.exe", "gen", "out/pyxcybsim", "--check",
                          "--args=" + " ".join(f"{key}={json.dumps(value)}" for key, value in GN_ARGS.items())],
                   600, cwd=v8, env=self.environment(), expected=180)
+        if os_runtime_build_inputs() != before:
+            raise AgentToolError("OS build runtime bytes changed during GN configuration")
+        self.state["os_runtime_build_copies"] = verify_os_runtime_copies(before, v8 / "out/pyxcybsim")
         self.collect_build_description()
         self.state["completed_steps"] = list(dict.fromkeys([*self.state["completed_steps"], "gn"]))
         self.save()
@@ -711,6 +818,13 @@ class Builder:
             "rust-version": "v8/third_party/rust-toolchain/VERSION",
         }
         result = {}
+        current_runtime = os_runtime_build_inputs()
+        if current_runtime != self.state.get("os_runtime_build_inputs"):
+            raise AgentToolError("Declared OS build runtime inputs changed after GN configuration")
+        copies = verify_os_runtime_copies(current_runtime, self.alias / "v8/out/pyxcybsim")
+        if copies != self.state.get("os_runtime_build_copies"):
+            raise AgentToolError("Declared OS build runtime copies changed after GN configuration")
+        result["os-build-runtime-prerequisites"] = current_runtime
         for name, relative in files.items():
             path = self.alias / relative
             if not path.is_file():
@@ -854,6 +968,20 @@ class Builder:
         self.state["supplemental_license_files"] = records
         self.save()
 
+    def verify_build_local_sdk(self):
+        # The selected SDK is a verified build-local copy, not the shared
+        # provisioner's separate SDK root. Revalidate the actual files used.
+        packages = [checked_input(self.cache / "inputs" / name, record["sha256"])
+                    for name, record in INPUTS.items() if name.endswith(".nupkg")]
+        sdk_inventory = checked_input(self.cache / "description/SDK-FILE-IDENTITIES.json",
+                                      self.state["sdk_inventory_sha256"])
+        if verify_sdk(packages, self.alias / "sdk") != json.loads(sdk_inventory.read_text(encoding="utf-8")):
+            raise AgentToolError("The actual build-local SDK differs from its fixed package inputs")
+        for relative, record in self.state["debugger_files"].items():
+            if artifact(checked_input(self.alias / "sdk" / relative, record["sha256"])) != {
+                    "file": Path(relative).name, "bytes": record["bytes"], "sha256": record["sha256"]}:
+                raise AgentToolError("A fixed debugger build input changed")
+
     def verify_source_inventory(self):
         inventory = checked_input(self.cache / "description/GN-SOURCE-IDENTITIES.json",
                                   self.state["source_inventory_sha256"])
@@ -975,7 +1103,9 @@ class Builder:
 
     def build(self):
         self.configure()
+        self.verify_toolchain_inputs()
         self.verify_sources()
+        self.verify_build_local_sdk()
         self.verify_source_inventory()
         self.state["build_recipe_sha256"] = sha256(Path(__file__))
         recipe_snapshot = self.cache / "description" / ("BUILD-RECIPE-" + self.state["build_recipe_sha256"] + ".py")
@@ -994,9 +1124,13 @@ class Builder:
         self.export()
 
     def export(self):
+        # Also applies to standalone --phase export: a saved state file is
+        # not authority for the complete current toolchain input tree.
+        self.verify_toolchain_inputs()
         if "ninja" not in self.state["completed_steps"]:
             raise AgentToolError("No successful native build is recorded")
         self.verify_sources()
+        self.verify_build_local_sdk()
         self.verify_source_inventory()
         if self.tool_identities() != self.state["build_tool_identities"]:
             raise AgentToolError("Build tool bytes changed during the native build")
@@ -1065,9 +1199,13 @@ class Builder:
                   "configuration": self.state["configuration"],
                   "sdk_inventory_sha256": self.state["sdk_inventory_sha256"],
                   "windows_sdk_package_version": SDK_PACKAGE_VERSION,
-                  "visual_studio_prerequisite": "Visual Studio 2022 C++ Build Tools",
+                  "visual_studio_prerequisite": "Qualified isolated MSVC 14.44 inputs; no host Visual Studio discovery",
                   "toolchain_adapter": self.state["toolchain_adapter"],
                   "debugger_build_inputs": self.state["debugger_files"],
+                  "os_runtime_build_inputs": self.state["os_runtime_build_inputs"],
+                  "os_runtime_build_copies": self.state["os_runtime_build_copies"],
+                  "os_runtime_disposition": "Build-only OS prerequisites and stock CopyDlls output; excluded from runtime overlay. Not compiler/static-library source inputs or a redistribution claim.",
+                  "qualified_toolchain_lock": self.state["qualified_toolchain_lock"],
                   "build_tool_identities": self.state["build_tool_identities"],
                   "compiler": {**artifact(compiler), "version": capture([compiler, "--version"], built, self.environment())},
                   "recipe": {"path": "tools/agent/build_math_native.py", "sha256": sha256(Path(__file__))},
@@ -1096,16 +1234,19 @@ class Builder:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cache", type=Path, default=ROOT / "dist/l7-r4-v8-build-cache")
-    parser.add_argument("--out", type=Path, default=ROOT / "dist/r4math")
+    parser.add_argument("--cache", type=Path, default=ROOT / "dist/l7-r4-v8-build-cache-v2")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist/r4math-v2")
     parser.add_argument("--phase", choices=("prepare", "configure", "build", "export"), default="build")
     parser.add_argument("--jobs", type=int, choices=range(1, 9), default=2)
     parser.add_argument("--visual-studio", type=Path)
+    parser.add_argument("--toolchain-lock", type=Path)
+    parser.add_argument("--toolchain-lock-sha256")
     args = parser.parse_args(argv)
     if sys.platform != "win32":
         parser.error("The selected native build is for Windows x64")
     try:
-        builder = Builder(args.cache.resolve(), args.out.resolve(), args.jobs, args.visual_studio)
+        builder = Builder(args.cache.resolve(), args.out.resolve(), args.jobs, args.visual_studio,
+                          args.toolchain_lock, args.toolchain_lock_sha256)
         with builder.short_workspace():
             {"prepare": builder.prepare, "configure": builder.configure,
              "build": builder.build, "export": builder.export}[args.phase]()

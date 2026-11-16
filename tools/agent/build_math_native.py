@@ -38,6 +38,22 @@ ICU_REVISION = "c670d124c9b6aa92c0b492cf543808300e0e6103"
 ICU_VERSION = "78.2"
 FRONTEND_REVISION = "95b89887e74103a91747bca45a1e35ff0e1b81c3"
 DEPOT_REVISION = "a03dfbf7f2d1cefa2795d81d59ca4f16c8616a8f"
+DEPOT_CIPD_VERSION = "git_revision:7a04966073ee0fee4501e766b6200e98faae91b1"
+DEPOT_CIPD_SHA256 = "453cc58cc06b84f0d6566c112b8e86a4784db391388dd1870065c55e8c369ebf"
+DEPOT_BOOTSTRAP_NAME = "bootstrap-2@3_11_8_chromium_35_bin"
+DEPOT_BRIDGE_PREIMAGES = {
+    "cipd.bat": "4b172599ba46f9d04b85c3c57dc6f86a54f2af44e5502a9f5861c79a0fc8248a",
+    "vpython3.bat": "e0104fdf826d1b2dddca10266553563319d4fc7179f839e5a60f732d99a4a2d7",
+    "gclient.bat": "7dff2374a7607dadf00be550295d748c8c883a536634158d95b502c88d6aa56d",
+}
+DEPOT_BOOTSTRAP_SOURCE_HASHES = {
+    "cipd_client_version": "f188390ebbed3bc7d56666f14ded7f842d7f99fd8ed4d1320cb072cc1fc83b7d",
+    "cipd_client_version.digests": "2cfbf438446b495465d7d145f18acf253466637f3220b0296bb1451fd8148bea",
+    "bootstrap/manifest.txt": "32e13755a7b71e5f92fa070d8f3055c37c3d4663b165c455c533784d53683336",
+    "bootstrap/bootstrap.py": "c120e4cce6539d7b1e61b4eb74e0cb65751e2fc805b6ee090d85224cff547cc8",
+    "cipd_manifest.txt": "fa9957083ad0ffd83eae87ff4073e19e10c97041ffbd2efde1dddd7a15417f69",
+    "cipd_manifest.versions": "f84a18f90208c6f196323e1a30d855ea1524ea9f37b9bea3f7008b3b241de15a",
+}
 BUILD_REVISION = "aa268127b8cc571ebc60f200d052a09d27231843"
 BUILDTOOLS_REVISION = "8790f824690e131a78f36e80ecc05a9272f061c8"
 SDK_PACKAGE_VERSION = "10.0.28000.2270"
@@ -218,10 +234,97 @@ def parse_pdb_contributions(text: str) -> dict:
 
 def source_sync_command(depot: Path) -> list:
     """Override the primary ICU checkout using gclient's revision interface."""
-    return [depot / "python3.bat", depot / "gclient.py", "sync",
+    return [depot_python(depot), "-B", depot / "gclient.py", "sync",
             "--revision", "v8@" + V8_REVISION,
             "--revision", "v8/third_party/icu@" + ICU_REVISION,
             "--no-history", "--shallow", "--jobs=2"]
+
+
+def depot_python(depot: Path) -> Path:
+    return depot / DEPOT_BOOTSTRAP_NAME / "python3/bin/python3.exe"
+
+
+def depot_bridge_bytes() -> dict[str, bytes]:
+    """Exact working-source entry points: no updater or cold-bootstrap branch.
+
+    Replacing these three entry points also covers absolute paths and command
+    lookup from a depot cwd, which a preceding PATH directory alone cannot do.
+    The original blobs, derived blobs and exact diff are retained by the builder.
+    """
+    header = "@echo off\nsetlocal DisableDelayedExpansion\n"
+    cipd = header + 'if not exist "%~dp0.cipd_client.exe" exit /b 2\n'
+    for command in ("ensure", "describe", "expand-package-name", "ensure-file-resolve"):
+        cipd += 'if /I "%~1"=="' + command + '" goto :RUN\n'
+    cipd += 'exit /b 2\n:RUN\n"%~dp0.cipd_client.exe" %*\nexit /b %ERRORLEVEL%\n'
+    python = '%~dp0' + DEPOT_BOOTSTRAP_NAME + '\\python3\\bin\\python3.exe'
+    return {
+        "cipd.bat": cipd.encode("ascii"),
+        "vpython3.bat": (header + 'if not exist "%~dp0.cipd_bin\\vpython3.exe" exit /b 2\n'
+            '"%~dp0.cipd_bin\\vpython3.exe" %*\nexit /b %ERRORLEVEL%\n').encode("ascii"),
+        "gclient.bat": (header + 'if not exist "' + python + '" exit /b 2\n'
+            '"' + python + '" -B "%~dp0gclient.py" %*\nexit /b %ERRORLEVEL%\n').encode("ascii"),
+    }
+
+
+def assert_no_zone_identifier(path: Path) -> None:
+    """Observe only: a present or unreadable stream is never cleared/unblocked."""
+    try:
+        with Path(str(path) + ":Zone.Identifier").open("rb"):
+            pass
+    except FileNotFoundError:
+        return
+    except OSError as error:
+        raise AgentToolError("Cannot establish the native bootstrap input's Zone.Identifier state") from error
+    raise AgentToolError("Native bootstrap input has Zone.Identifier; preserve it and stop")
+
+
+def checked_native_bootstrap_file(path: Path) -> Path:
+    from tools.agent.provision_msvc_layout import checked_path
+    path = checked_path(path)
+    if not path.is_file() or path.stat().st_nlink != 1:
+        raise AgentToolError("Native bootstrap requires an ordinary single-link input file")
+    assert_no_zone_identifier(path)
+    return path
+
+
+def copy_native_cipd(source: Path, target: Path) -> dict:
+    """Reuse the exact producer-pinned executable without changing its metadata."""
+    source = checked_native_bootstrap_file(source)
+    checked_input(source, DEPOT_CIPD_SHA256)
+    before = artifact(source)
+    if target.exists():
+        checked_native_bootstrap_file(target)
+        checked_input(target, DEPOT_CIPD_SHA256)
+    else:
+        from tools.agent.provision_msvc_layout import checked_path
+        checked_path(target, must_exist=False)
+        copied = 0
+        with source.open("rb") as original, target.open("xb") as destination:
+            while chunk := original.read(1024 * 1024):
+                copied += len(chunk)
+                if copied > before["bytes"]:
+                    raise AgentToolError("Native CIPD source changed during its bounded copy")
+                destination.write(chunk)
+        checked_native_bootstrap_file(target)
+        checked_input(target, DEPOT_CIPD_SHA256)
+    checked_native_bootstrap_file(source)
+    if artifact(source) != before or os.path.samefile(source, target):
+        raise AgentToolError("Native CIPD source must remain unchanged and independent of its copy")
+    return {"source": str(source), "source_identity": before, "copy": artifact(target),
+            "zone_identifier_observation": "Absent on source and copy; no historical claim or metadata change"}
+
+
+def depot_bootstrap_commands(depot: Path) -> list[tuple[str, list]]:
+    """Preserve the producer manifests and postprocessor, using native CLI paths."""
+    client = depot / ".cipd_client.exe"
+    return [
+        ("depot_python_ensure", [client, "ensure", "-log-level", "warning", "-ensure-file",
+            depot / "bootstrap/manifest.txt", "-root", depot / DEPOT_BOOTSTRAP_NAME]),
+        ("depot_python_postprocess", [depot_python(depot), "-B", depot / "bootstrap/bootstrap.py",
+            "--bootstrap-name", DEPOT_BOOTSTRAP_NAME]),
+        ("depot_tools_ensure", [client, "ensure", "-log-level", "warning", "-ensure-file",
+            depot / "cipd_manifest.txt", "-root", depot / ".cipd_bin"]),
+    ]
 
 
 def checked_input(path: Path, expected: str) -> Path:
@@ -421,7 +524,8 @@ def verify_os_runtime_copies(records: dict, built: Path) -> dict:
 
 class Builder:
     def __init__(self, cache: Path, output: Path, jobs: int, vs: Path | None = None,
-                 toolchain_lock: Path | None = None, toolchain_lock_sha256: str | None = None):
+                 toolchain_lock: Path | None = None, toolchain_lock_sha256: str | None = None,
+                 cipd_client_source: Path | None = None):
         self.cache, self.output, self.jobs = cache, output, jobs
         self.workspace = cache / "workspace"
         self.workspace.mkdir(parents=True, exist_ok=True)
@@ -436,7 +540,9 @@ class Builder:
                                          "frontend": FRONTEND_REVISION, "depot_tools": DEPOT_REVISION}:
             raise AgentToolError("Existing build cache belongs to different source pins")
         configuration = {"gn_args": GN_ARGS, "sdk_layout": SDK_LAYOUT_VERSION,
-                         "inputs": INPUTS, "adapter_revision": 2,
+                         "inputs": INPUTS, "adapter_revision": 3,
+                         "depot_bootstrap": "native-client-exact-entrypoints-v1",
+                         "cipd_client_sha256": DEPOT_CIPD_SHA256,
                          "toolchain_lock_sha256": toolchain_lock_sha256,
                          "build_revision": BUILD_REVISION,
                          "buildtools_revision": BUILDTOOLS_REVISION,
@@ -472,6 +578,8 @@ class Builder:
         self.vs = vs or (Path(saved_vs) if saved_vs else None)
         self.toolchain_lock = toolchain_lock
         self.toolchain_lock_sha256 = toolchain_lock_sha256
+        self.cipd_client_source = cipd_client_source or (
+            ROOT / "dist/l7-r4-v8-build-cache/workspace/depot_tools/.cipd_client.exe")
         self.toolchain = None
         self.alias = self.workspace
         self.save()
@@ -481,6 +589,9 @@ class Builder:
 
     def step(self, name: str, command: list, timeout: int, cwd: Path | None = None,
              env: dict | None = None, expected: int | None = None):
+        guard_depot = name not in {"map_workspace", "unmap_workspace"} and "depot_bootstrap_adapter" in self.state
+        if guard_depot:
+            self.verify_depot_adapter()
         log = make_log_path(ROOT, label=f"math_native_{len(self.state['logs']):03d}_{name}")
         if str(command[0]).lower().endswith((".bat", ".cmd")):
             command = [os.environ.get("COMSPEC", r"C:\Windows\System32\cmd.exe"),
@@ -494,6 +605,8 @@ class Builder:
         self.save()
         if result.returncode:
             raise AgentToolError(f"Native build step {name} failed ({result.returncode}); log: {log}")
+        if guard_depot:
+            self.verify_depot_adapter()
 
     @contextmanager
     def short_workspace(self):
@@ -552,8 +665,115 @@ class Builder:
                    WINDOWSSDKDIR=str(work / "Windows Kits/10") + os.sep,
                    PYX_NATIVE_SDK=str(work / "Windows Kits/10"),
                    PYX_NATIVE_VS=str(work / "vs-adapter"), VSCMD_SKIP_SENDTELEMETRY="1",
-                   GIT_CONFIG_NOSYSTEM="1", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
+                   GIT_CONFIG_NOSYSTEM="1", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1",
+                   NoDefaultCurrentDirectoryInExePath="1")
         return env
+
+    def verify_depot_adapter(self):
+        """Check exact entry points and native inputs; never repair a mismatch."""
+        depot = self.alias / "depot_tools"
+        for relative, expected in DEPOT_BOOTSTRAP_SOURCE_HASHES.items():
+            checked_input(depot / relative, expected)
+        if (depot / "cipd_client_version").read_text().strip() != DEPOT_CIPD_VERSION:
+            raise AgentToolError("The native CIPD revision differs from the fixed producer pin")
+        digests = (depot / "cipd_client_version.digests").read_text()
+        pinned = re.findall(r"(?m)^windows-amd64\s+sha256\s+([a-f0-9]{64})$", digests)
+        if pinned != [DEPOT_CIPD_SHA256]:
+            raise AgentToolError("The native CIPD digest differs from the producer's platform pin")
+        for name, expected in depot_bridge_bytes().items():
+            path = checked_native_bootstrap_file(depot / name)
+            if path.read_bytes() != expected:
+                raise AgentToolError("A derived depot entry point changed; no upstream bootstrap fallback")
+        checked_input(checked_native_bootstrap_file(depot / ".cipd_client.exe"), DEPOT_CIPD_SHA256)
+        for relative, expected in self.state.get("depot_bootstrap_tools", {}).items():
+            path = checked_native_bootstrap_file(depot / relative)
+            if artifact(path) != expected:
+                raise AgentToolError("A recorded native depot bootstrap tool changed")
+        if "bootstrap" in self.state["completed_steps"]:
+            wrapper = checked_native_bootstrap_file(depot / "python3.bat")
+            if wrapper.read_text() != (depot / "bootstrap/python3.bat").read_text():
+                raise AgentToolError("Generated Python entry point differs from its fixed template")
+            expected_directory = str(Path(DEPOT_BOOTSTRAP_NAME) / "python3/bin")
+            if (depot / "python3_bin_reldir.txt").read_text() != expected_directory:
+                raise AgentToolError("Generated Python selector differs from the fixed bootstrap layout")
+
+    def prepare_depot_adapter(self):
+        """Derive three audited wrappers before any acquired bootstrap executes."""
+        depot, env = self.alias / "depot_tools", self.environment()
+        if capture(["git", "rev-parse", "HEAD"], depot, env) != DEPOT_REVISION:
+            raise AgentToolError("Native depot bootstrap requires the fixed source checkout")
+        changed = set(capture(["git", "diff", "--name-only", "HEAD", "--"], depot, env).splitlines())
+        if changed - set(DEPOT_BRIDGE_PREIMAGES):
+            raise AgentToolError("Unexpected tracked depot source changes before bootstrap")
+        for relative, expected in DEPOT_BOOTSTRAP_SOURCE_HASHES.items():
+            checked_input(depot / relative, expected)
+        if (depot / ".bleeding_edge").exists() or (depot / ".cipd_client_platform").exists():
+            raise AgentToolError("Unreviewed depot platform/manifest override; preserve it and stop")
+        # bootstrap.py cleans old siblings. A fresh cache must have none to remove.
+        for pattern in ("win_tools-*_bin", "python27*_bin", "git-*_bin", "bootstrap-*_bin"):
+            if any(path.is_dir() and path.name != DEPOT_BOOTSTRAP_NAME for path in depot.glob(pattern)):
+                raise AgentToolError("Preserve existing bootstrap installations; use a fresh build cache")
+        description = self.cache / "description"
+        description.mkdir(exist_ok=True)
+        originals, derived = {}, depot_bridge_bytes()
+        for name, expected in derived.items():
+            path = depot / name
+            original = description / ("DEPOT-ORIGINAL-" + name)
+            if path.read_bytes() == expected:
+                checked_input(original, DEPOT_BRIDGE_PREIMAGES[name])
+            else:
+                checked_input(path, DEPOT_BRIDGE_PREIMAGES[name])
+                if original.exists():
+                    checked_input(original, DEPOT_BRIDGE_PREIMAGES[name])
+                else:
+                    with original.open("xb") as stream:
+                        stream.write(path.read_bytes())
+                path.write_bytes(expected)
+            originals[name] = artifact(original)
+            preserved = description / ("DEPOT-DERIVED-" + name)
+            if preserved.exists() and preserved.read_bytes() != expected:
+                raise AgentToolError("Preserved depot derivation differs; use a fresh build cache")
+            if not preserved.exists():
+                with preserved.open("xb") as stream:
+                    stream.write(expected)
+        client = copy_native_cipd(self.cipd_client_source, depot / ".cipd_client.exe")
+        patch = capture(["git", "diff", "--binary", "HEAD", "--", *sorted(derived)], depot, env) + "\n"
+        patch_file = description / "DEPOT-ENTRYPOINTS.patch"
+        if patch_file.exists() and patch_file.read_text(encoding="utf-8") != patch:
+            raise AgentToolError("Preserved depot patch differs; use a fresh build cache")
+        if not patch_file.exists():
+            with patch_file.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(patch)
+        self.state["depot_bootstrap_adapter"] = {
+            "method": "Native pinned CIPD; exact three-entrypoint derivation; producer hooks retained",
+            "source_revision": DEPOT_REVISION, "originals": originals,
+            "derived": {name: artifact(depot / name) for name in derived},
+            "patch": artifact(patch_file), "native_client": client,
+            "windows_controls_modified": False,
+        }
+        self.save()
+        self.verify_depot_adapter()
+
+    def bootstrap_depot(self):
+        self.prepare_depot_adapter()
+        depot, env = self.alias / "depot_tools", self.environment()
+        if "bootstrap" not in self.state["completed_steps"]:
+            for name, command in depot_bootstrap_commands(depot):
+                if name == "depot_python_postprocess":
+                    checked_native_bootstrap_file(depot_python(depot))
+                self.step(name, command, 1800, cwd=depot, env=env, expected=600)
+            tools = [depot_python(depot), depot / ".cipd_bin/vpython3.exe"]
+            self.state["depot_bootstrap_tools"] = {
+                path.relative_to(depot).as_posix(): artifact(checked_native_bootstrap_file(path))
+                for path in tools}
+            self.state["completed_steps"].append("bootstrap")
+            self.save()
+        self.verify_depot_adapter()
+        (self.cache / "description/DEPOT-BOOTSTRAP.json").write_text(json.dumps({
+            "adapter": self.state["depot_bootstrap_adapter"],
+            "tools": self.state["depot_bootstrap_tools"],
+            "producer_inputs": {name: artifact(depot / name) for name in DEPOT_BOOTSTRAP_SOURCE_HASHES},
+        }, indent=2) + "\n", encoding="utf-8")
 
     def verify_toolchain_inputs(self):
         # Never discover the author's installed compiler as a fallback. The
@@ -647,11 +867,7 @@ class Builder:
             (depot / ".disable_auto_update").write_text("")
             self.state["completed_steps"].append("depot")
             self.save()
-        if "bootstrap" not in self.state["completed_steps"]:
-            self.step("depot_bootstrap", [depot / "bootstrap/win_tools.bat"],
-                      1800, cwd=depot, env=env, expected=600)
-            self.state["completed_steps"].append("bootstrap")
-            self.save()
+        self.bootstrap_depot()
         if "sync" not in self.state["completed_steps"]:
             config = [{"name": "v8", "url": "https://chromium.googlesource.com/v8/v8.git",
                        "deps_file": "DEPS", "managed": False,
@@ -669,8 +885,7 @@ class Builder:
                 if capture(["git", "rev-parse", "HEAD"], folder, env) != expected:
                     raise AgentToolError(f"Checkout pin mismatch: {folder.name}")
             self.state["actual_repositories"] = capture(
-                [os.environ.get("COMSPEC", r"C:\Windows\System32\cmd.exe"), "/d", "/c",
-                 depot / "python3.bat", depot / "gclient.py", "revinfo", "--actual"], work, env, 300)
+                [depot_python(depot), "-B", depot / "gclient.py", "revinfo", "--actual"], work, env, 300)
             self.state["completed_steps"].append("sync")
             self.save()
         if "frontend" not in self.state["completed_steps"]:
@@ -783,12 +998,20 @@ class Builder:
 
     def verify_sources(self):
         env, work = self.environment(), self.alias
+        self.verify_depot_adapter()
         repositories = SOURCE_REVISIONS
         verified = {}
         for relative, expected in repositories.items():
             source = work / relative
             actual = capture(["git", "rev-parse", "HEAD"], source, env)
             dirty = capture(["git", "status", "--porcelain", "--untracked-files=no"], source, env)
+            if relative == "depot_tools":
+                changed = set(capture(["git", "diff", "--name-only", "HEAD", "--"], source, env).splitlines())
+                if actual != expected or changed != set(DEPOT_BRIDGE_PREIMAGES):
+                    raise AgentToolError("Depot source changes exceed the exact reviewed entrypoint derivation")
+                verified[relative] = {"revision": actual, "tracked_status": "exact reviewed entrypoint derivation",
+                    "derived": {name: artifact(source / name) for name in depot_bridge_bytes()}}
+                continue
             if actual != expected or dirty:
                 raise AgentToolError(f"Native source identity or tracked-file content changed: {relative}")
             verified[relative] = {"revision": actual, "tracked_status": "clean"}
@@ -818,6 +1041,12 @@ class Builder:
             "rust-version": "v8/third_party/rust-toolchain/VERSION",
         }
         result = {}
+        self.verify_depot_adapter()
+        result["depot-native-bootstrap"] = {
+            "client": artifact(self.alias / "depot_tools/.cipd_client.exe"),
+            "tools": self.state["depot_bootstrap_tools"],
+            "entrypoints": {name: artifact(self.alias / "depot_tools" / name) for name in depot_bridge_bytes()},
+        }
         current_runtime = os_runtime_build_inputs()
         if current_runtime != self.state.get("os_runtime_build_inputs"):
             raise AgentToolError("Declared OS build runtime inputs changed after GN configuration")
@@ -1234,19 +1463,21 @@ class Builder:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cache", type=Path, default=ROOT / "dist/l7-r4-v8-build-cache-v2")
-    parser.add_argument("--out", type=Path, default=ROOT / "dist/r4math-v2")
+    parser.add_argument("--cache", type=Path, default=ROOT / "dist/l7-r4-v8-build-cache-v3")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist/r4math-v3")
     parser.add_argument("--phase", choices=("prepare", "configure", "build", "export"), default="build")
     parser.add_argument("--jobs", type=int, choices=range(1, 9), default=2)
     parser.add_argument("--visual-studio", type=Path)
     parser.add_argument("--toolchain-lock", type=Path)
     parser.add_argument("--toolchain-lock-sha256")
+    parser.add_argument("--cipd-client-source", type=Path,
+                        help="Existing producer-pinned native CIPD input; no download or bootstrap fallback.")
     args = parser.parse_args(argv)
     if sys.platform != "win32":
         parser.error("The selected native build is for Windows x64")
     try:
         builder = Builder(args.cache.resolve(), args.out.resolve(), args.jobs, args.visual_studio,
-                          args.toolchain_lock, args.toolchain_lock_sha256)
+                          args.toolchain_lock, args.toolchain_lock_sha256, args.cipd_client_source)
         with builder.short_workspace():
             {"prepare": builder.prepare, "configure": builder.configure,
              "build": builder.build, "export": builder.export}[args.phase]()

@@ -1,5 +1,6 @@
 """Offline checks for the fixed-input Windows native build preparation."""
 import json
+import hashlib
 from zipfile import ZipFile
 
 import pytest
@@ -14,6 +15,199 @@ from tools.agent.build_math_native import (
 )
 
 pytestmark = pytest.mark.sandbox
+
+
+def test_direct_bootstrap_preserves_manifests_and_all_sync_hooks(tmp_path):
+    import tools.agent.build_math_native as native
+    depot = tmp_path / "depot_tools"
+    commands = native.depot_bootstrap_commands(depot)
+    assert [name for name, _ in commands] == [
+        "depot_python_ensure", "depot_python_postprocess", "depot_tools_ensure"]
+    assert commands[0][1][0] == commands[2][1][0] == depot / ".cipd_client.exe"
+    assert depot / "bootstrap/manifest.txt" in commands[0][1]
+    assert depot / "cipd_manifest.txt" in commands[2][1]
+    assert commands[1][1] == [native.depot_python(depot), "-B", depot / "bootstrap/bootstrap.py",
+                             "--bootstrap-name", native.DEPOT_BOOTSTRAP_NAME]
+    sync = source_sync_command(depot)
+    assert sync[:3] == [native.depot_python(depot), "-B", depot / "gclient.py"]
+    assert not {"--nohooks", "--noprehooks", "--no-bootstrap"}.intersection(map(str, sync))
+    assert not any(str(item).lower().endswith((".bat", ".ps1")) for _, command in commands for item in command)
+
+
+def test_derived_entrypoints_cover_explicit_bat_paths_without_bootstrap_fallback():
+    import tools.agent.build_math_native as native
+    bridges = native.depot_bridge_bytes()
+    assert set(bridges) == {"cipd.bat", "vpython3.bat", "gclient.bat"}
+    for data in bridges.values():
+        lowered = data.decode("ascii").lower()
+        assert "if not exist" in lowered and "exit /b 2" in lowered
+        assert not any(word in lowered for word in (
+            "powershell", "zone.identifier", "clean_bootstrap", "cipd_bin_setup",
+            "update_depot_tools", "selfupdate", ".ps1"))
+    assert b'"%~dp0.cipd_client.exe" %*' in bridges["cipd.bat"]
+    assert b'"%~dp0.cipd_bin\\vpython3.exe" %*' in bridges["vpython3.bat"]
+    assert b' -B "%~dp0gclient.py" %*' in bridges["gclient.bat"]
+    assert bridges["cipd.bat"].count(b"goto :RUN") == 4
+
+
+def test_native_client_copy_is_byte_identical_and_never_rewrites_source(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    source, target = tmp_path / "original.exe", tmp_path / ".cipd_client.exe"
+    source.write_bytes(b"ordinary inert client fixture, not executable")
+    before = source.read_bytes()
+    monkeypatch.setattr(native, "DEPOT_CIPD_SHA256", sha256(source))
+    observed = []
+    monkeypatch.setattr(native, "assert_no_zone_identifier", lambda path: observed.append(path))
+    record = native.copy_native_cipd(source, target)
+    assert source.read_bytes() == target.read_bytes() == before
+    assert source != target and target.stat().st_nlink == 1
+    assert record["copy"]["sha256"] == sha256(source)
+    assert observed == [source, target, source]
+    target.write_bytes(b"ordinary changed bytes")
+    with pytest.raises(AgentToolError, match="SHA-256"):
+        native.copy_native_cipd(source, target)
+    assert source.read_bytes() == before and target.read_bytes() == b"ordinary changed bytes"
+
+
+def test_present_zone_observation_stops_before_copy_without_metadata_changes(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    source, target = tmp_path / "source.exe", tmp_path / "target.exe"
+    source.write_bytes(b"ordinary inert data")
+    def recorded_present(_path):
+        raise AgentToolError("Native bootstrap input has Zone.Identifier; preserve it and stop")
+    monkeypatch.setattr(native, "assert_no_zone_identifier", recorded_present)
+    with pytest.raises(AgentToolError, match="Zone.Identifier"):
+        native.copy_native_cipd(source, target)
+    assert not target.exists() and source.read_bytes() == b"ordinary inert data"
+
+
+def inert_depot_builder(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    source = tmp_path / "inert-client.exe"
+    source.write_bytes(b"ordinary inert native client fixture")
+    monkeypatch.setattr(native, "DEPOT_CIPD_SHA256", sha256(source))
+    builder = Builder(tmp_path / "cache", tmp_path / "out", 2, cipd_client_source=source)
+    depot = builder.workspace / "depot_tools"
+    depot.mkdir()
+    inputs = {name: ("ordinary fixed source " + name).encode() for name in native.DEPOT_BOOTSTRAP_SOURCE_HASHES}
+    inputs["cipd_client_version"] = (native.DEPOT_CIPD_VERSION + "\n").encode()
+    inputs["cipd_client_version.digests"] = ("windows-amd64 sha256 " + sha256(source) + "\n").encode()
+    originals = {name: ("ordinary original wrapper " + name).encode() for name in native.DEPOT_BRIDGE_PREIMAGES}
+    for name, data in (inputs | originals).items():
+        path = depot / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    monkeypatch.setattr(native, "DEPOT_BOOTSTRAP_SOURCE_HASHES", {
+        name: hashlib.sha256(data).hexdigest() for name, data in inputs.items()})
+    monkeypatch.setattr(native, "DEPOT_BRIDGE_PREIMAGES", {
+        name: hashlib.sha256(data).hexdigest() for name, data in originals.items()})
+    monkeypatch.setattr(native, "assert_no_zone_identifier", lambda path: None)
+    monkeypatch.setattr(builder, "environment", lambda: {})
+    def metadata_only(command, *args):
+        if command[1:3] == ["rev-parse", "HEAD"]:
+            return native.DEPOT_REVISION
+        if command[1:3] == ["diff", "--name-only"]:
+            return "\n".join(name for name, data in originals.items() if (depot / name).read_bytes() != data)
+        assert command[1:3] == ["diff", "--binary"]
+        return "ordinary fixed patch fixture; no command executed"
+    monkeypatch.setattr(native, "capture", metadata_only)
+    return builder, depot, originals
+
+
+def test_depot_derivation_preserves_exact_before_after_and_rejects_tampering(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    builder, depot, originals = inert_depot_builder(tmp_path, monkeypatch)
+    builder.prepare_depot_adapter()
+    for name, before in originals.items():
+        assert (builder.cache / "description" / ("DEPOT-ORIGINAL-" + name)).read_bytes() == before
+        assert (depot / name).read_bytes() == native.depot_bridge_bytes()[name]
+    assert (builder.cache / "description/DEPOT-ENTRYPOINTS.patch").is_file()
+    assert not (depot / ".versions").exists()  # No synthetic CIPD bootstrap stamps.
+    builder.verify_depot_adapter()
+    (depot / "cipd.bat").write_bytes(b"ordinary changed wrapper")
+    with pytest.raises(AgentToolError, match="entry point changed"):
+        builder.verify_depot_adapter()
+
+
+def test_bootstrap_refuses_old_installations_instead_of_allowing_cleanup(tmp_path, monkeypatch):
+    builder, depot, originals = inert_depot_builder(tmp_path, monkeypatch)
+    old = depot / "bootstrap-ordinary_old_bin"
+    old.mkdir()
+    (old / "retained.txt").write_text("preserve")
+    with pytest.raises(AgentToolError, match="Preserve existing"):
+        builder.prepare_depot_adapter()
+    assert (old / "retained.txt").read_text() == "preserve"
+    assert all((depot / name).read_bytes() == data for name, data in originals.items())
+
+
+def test_bootstrap_rejects_unreviewed_tracked_delta_before_derivation(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    builder, depot, originals = inert_depot_builder(tmp_path, monkeypatch)
+    monkeypatch.setattr(native, "capture", lambda command, *args:
+                        native.DEPOT_REVISION if command[1] == "rev-parse" else "unreviewed.py")
+    with pytest.raises(AgentToolError, match="Unexpected tracked"):
+        builder.prepare_depot_adapter()
+    assert all((depot / name).read_bytes() == data for name, data in originals.items())
+
+
+def test_bootstrap_plan_runs_only_direct_commands_and_records_generated_python(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    builder, depot, _ = inert_depot_builder(tmp_path, monkeypatch)
+    template = depot / "bootstrap/python3.bat"
+    template.write_text("ordinary inert generated Python wrapper fixture\n")
+    calls = []
+    def fake_step(name, command, *args, **kwargs):
+        calls.append((name, command))
+        assert all(not str(arg).lower().endswith((".bat", ".ps1")) for arg in command)
+        if name == "depot_python_ensure":
+            python = native.depot_python(depot)
+            python.parent.mkdir(parents=True)
+            python.write_bytes(b"ordinary inert bundled Python fixture")
+        elif name == "depot_python_postprocess":
+            (depot / "python3.bat").write_bytes(template.read_bytes())
+            (depot / "python3_bin_reldir.txt").write_text(
+                str(native.Path(native.DEPOT_BOOTSTRAP_NAME) / "python3/bin"))
+        elif name == "depot_tools_ensure":
+            target = depot / ".cipd_bin/vpython3.exe"
+            target.parent.mkdir()
+            target.write_bytes(b"ordinary inert vpython fixture")
+    monkeypatch.setattr(builder, "step", fake_step)
+    builder.bootstrap_depot()
+    assert calls == native.depot_bootstrap_commands(depot)
+    assert "bootstrap" in builder.state["completed_steps"]
+    assert len(builder.state["depot_bootstrap_tools"]) == 2
+    assert (builder.cache / "description/DEPOT-BOOTSTRAP.json").is_file()
+    (depot / "python3.bat").write_text("ordinary changed wrapper")
+    with pytest.raises(AgentToolError, match="Generated Python entry point"):
+        builder.verify_depot_adapter()
+
+
+def test_final_source_check_rejects_any_fourth_depot_modification(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    builder, depot, _ = inert_depot_builder(tmp_path, monkeypatch)
+    builder.prepare_depot_adapter()
+    monkeypatch.setattr(native, "SOURCE_REVISIONS", {"depot_tools": native.DEPOT_REVISION})
+    def metadata_only(command, *args):
+        if command[1] == "rev-parse":
+            return native.DEPOT_REVISION
+        if command[1] == "status":
+            return " M ordinary_unreviewed.py"
+        return "\n".join([*native.DEPOT_BRIDGE_PREIMAGES, "ordinary_unreviewed.py"])
+    monkeypatch.setattr(native, "capture", metadata_only)
+    with pytest.raises(AgentToolError, match="exceed the exact"):
+        builder.verify_sources()
+
+
+def test_owned_environment_excludes_cwd_executable_lookup(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    builder = Builder(tmp_path / "cache", tmp_path / "out", 2)
+    monkeypatch.setattr(native.shutil, "which", lambda name: str(tmp_path / "Git/cmd/git.exe"))
+    monkeypatch.setenv("PYTHONPATH", "ordinary unwanted inherited module path")
+    env = builder.environment()
+    assert env["NoDefaultCurrentDirectoryInExePath"] == "1"
+    assert env["DEPOT_TOOLS_UPDATE"] == "0"
+    assert env["GIT_CONFIG_GLOBAL"] == str(builder.workspace / "git-global.config")
+    assert "PYTHONPATH" not in env
 
 
 def test_native_prerequisites_never_discover_or_execute_the_host_compiler(tmp_path, monkeypatch):

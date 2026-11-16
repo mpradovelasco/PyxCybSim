@@ -109,7 +109,8 @@ FMI_MINIZIP_READER_COMMITS = (
     "31881fd238a89904582e2d45f54343f0f2dbbb45",
 )
 
-SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "REPLACING-QT.md")
+SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md",
+                "REPLACING-QT.md", "REPLACING-LXML.md")
 NATIVE_LICENSES = {
     "assimulo": ("LICENSE.SuperLU_MT-4.0.1.txt",),
     "qt": ("GPL-3.0-only.txt", "LGPL-3.0-only.txt"),
@@ -1114,6 +1115,7 @@ def verify_lxml_native_overlay(overlay: Path) -> tuple[dict, dict]:
     frontend = {"version": LXML_VERSION, "revision": LXML_REVISION,
                 "original_wheel_sha256": REVIEWED_WHEEL_SHA256["lxml"]}
     if (build.get("schema") != "pyxcybsim.lxml-native-build.v1"
+            or build.get("qualification_fixture") is not False
             or build["frontend"] != frontend or lock["frontend"] != frontend
             or not build["components"] or build["components"] != lock["components"]
             or set(build["artifacts"]) != LXML_NATIVE_ARTIFACTS

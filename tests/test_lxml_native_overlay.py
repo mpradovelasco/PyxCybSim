@@ -52,6 +52,7 @@ def native_tree(tmp_path, monkeypatch):
                 "original_wheel_sha256": builder.sha256(wheel)}
     components = {"libxml2": {"revision": "reviewed fixture source"}}
     build = {"schema": "pyxcybsim.lxml-native-build.v1", "frontend": frontend,
+             "qualification_fixture": False,
              "components": components,
              "artifacts": {name: records[name] for name in builder.LXML_NATIVE_ARTIFACTS},
              "license_files": {"licenses/COPYING.LIB": records["licenses/COPYING.LIB"]}}
@@ -119,3 +120,16 @@ def test_lxml_reviewed_manifest_requires_both_extensions(native_tree):
     lock_path.write_text(json.dumps(lock), encoding="utf-8")
     with pytest.raises(ValueError, match="frontend or component identity mismatch"):
         builder.apply_lxml_native_overlay(overlay, wheel, app)
+
+
+def test_lxml_relink_fixture_cannot_become_production_even_with_matching_lock(native_tree):
+    builder, app, overlay, wheel, build, lock, lock_path = native_tree
+    original = (app / "lxml/etree.cp312-win_amd64.pyd").read_bytes()
+    build["qualification_fixture"] = True
+    manifest = overlay / "BUILD-PROVENANCE.json"
+    manifest.write_text(json.dumps(build), encoding="utf-8")
+    lock["build_provenance_sha256"] = builder.sha256(manifest)
+    lock_path.write_text(json.dumps(lock), encoding="utf-8")
+    with pytest.raises(ValueError, match="frontend or component identity mismatch"):
+        builder.apply_lxml_native_overlay(overlay, wheel, app)
+    assert (app / "lxml/etree.cp312-win_amd64.pyd").read_bytes() == original

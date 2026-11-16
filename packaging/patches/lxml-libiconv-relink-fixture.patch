@@ -1,0 +1,21 @@
+diff --git a/source/lib/iconv.c b/source/lib/iconv.c
+--- a/source/lib/iconv.c
++++ b/source/lib/iconv.c
+@@ -28,6 +28,16 @@
+ #include "config.h"
+ #include "localcharset.h"
+ 
++/* Benign replacement marker for an isolated L7-R4 qualification copy only. */
++#if defined(_WIN32)
++__declspec(dllexport)
++#endif
++const char *
++pyxcybsim_l7r4_libiconv_relink_fixture(void)
++{
++  return "PyxCybSim-L7-R4-GNU-libiconv-relinked-fixture-1";
++}
++
+ #ifdef __CYGWIN__
+ #include <cygwin/version.h>
+ #endif
+

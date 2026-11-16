@@ -1,0 +1,415 @@
+"""Prepare fixed lxml sources and the isolated Windows native-build recipe.
+
+The tool owns only its fresh build cache and export directory. It never changes
+an installed package, the shared Conda environment, or a release candidate.
+Native execution is explicitly blocked in this preparation increment until the
+verified Microsoft input layout has a qualified, reproducible adapter.
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import re
+import shutil
+import stat
+import sys
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[2]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(ROOT))
+from tools.agent._common import AgentToolError, make_log_path, run_monitored  # noqa: E402
+
+FRONTEND = {
+    "version": "6.1.3",
+    "revision": "f9e4999ef79e1caa369f84cece0bdaf19a1ef550",
+    "original_wheel_sha256": "3e9a00d1c2c30936f7add097c41afc5da6556c580909104aafd382cac92a855c",
+}
+BASE_LIBXML2_REVISION = "bb84678855e3407fc88180295c992f9c984e28e0"
+CORRECTIVE_COMMITS = (
+    "0ac252b81aac3e6b6da97389881d58e83f980b28",
+    "00d8c6159c1bdaf6d0a9f83332279b6a47ab0aba",
+    "29e9cccabd8490b131297154e7bfeb2681c0f643",
+    "b5c2d3582cf736e6d95278cde58863bd0d8e8ff4",
+    "7171e72d9dc79da3392ac3cce125aad19333446e",
+    "fb3d350900b83b2bd4356e8baed2b067a89c87f0",
+    "c8797dc3b7964fabdb94d0b3176afb461afbd40b",
+)
+ARTIFACT_NAMES = ("etree.cp312-win_amd64.pyd", "objectify.cp312-win_amd64.pyd")
+# Exact member of the fixed producer source archive. The connector's earlier
+# text receipt appends one LF and is preserved as separate historical evidence.
+PRODUCER_PATCH_SHA256 = "bcdef004ed4e1d2bf7569e2ba16236dd6b9e37b2658647626b9f7aba40a5b4bb"
+FIXTURE_PATCH = "packaging/patches/lxml-libiconv-relink-fixture.patch"
+FIXTURE_PATCH_SHA256 = "9eea042e61b8edf8d17777def46c565b538f728fa078705914cc53fe62bd6d70"
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    revision: str
+    filename: str
+    bytes: int
+    sha256: str
+
+
+SOURCES = (
+    Source("lxml", FRONTEND["revision"], "lxml-6.1.3-source-f9e4999.zip", 1139951,
+           "6f7bc37ece16d974a82c9802b86658e1205f719ab7652d09fd7d984e8d0a6760"),
+    Source("producer", "4e8ae01f61145dc823ce2ae1d79f06241b7b46de", "winlibs-producer-2026.05.17-4e8ae01.zip", 7942,
+           "748ad9bf827f917ca51409b3b58d4d7f36cd340fa6c009d0eb8e714e5423453b"),
+    Source("libxml2", CORRECTIVE_COMMITS[-1], "libxml2-2.11.9-c8797dc3.zip", 5646034,
+           "e5a678d9d1bbd6b8e6b491fc99462c0971f7bb99ffd7258e9a9050a4d8906b19"),
+    Source("libxslt", "c0076eaa6e0d1f99e01107e8db225a308eb1e543", "libxslt-1.1.45-c0076eaa.zip", 3582536,
+           "4963f429135e6c8788bd8d5e9edfcb4c233a182964759463bd50e5f2e45ebbf9"),
+    Source("libiconv", "880a1fa8b5581e37e136a7b051947d3ea39097b6", "GNU-libiconv-1.17.1-880a1fa8.zip", 6134141,
+           "4874ba454fa790d9696ce9fa7543f52b25b6d44319568fbaa598af1848c4631a"),
+    Source("zlib", "0089522e62e6b5d4950e62bd20f0cb06a9288413", "zlib-1.3.2-0089522e.zip", 1681037,
+           "8412648b839e8357ba8e548049914ccba86a99d4f33ab1223599f1001181c568"),
+)
+
+
+def sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def artifact(path: Path) -> dict:
+    if path.is_symlink() or not path.is_file():
+        raise AgentToolError(f"Expected a regular file: {path.name}")
+    return {"bytes": path.stat().st_size, "sha256": sha256(path)}
+
+
+def verify_file(path: Path, expected: dict) -> None:
+    if artifact(path) != {"bytes": expected["bytes"], "sha256": expected["sha256"]}:
+        raise AgentToolError(f"Input identity differs: {path.name}")
+
+
+def relative_path(value: str) -> Path:
+    value = value.replace("\\", "/")
+    parts = value.split("/")
+    if (not value or PureWindowsPath(value).drive or PurePosixPath(value).is_absolute()
+            or any(part in ("", ".", "..") or ":" in part or "\x00" in part
+                   or part.endswith((".", " ")) or re.fullmatch(
+                       r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", part)
+                   for part in parts)):
+        raise AgentToolError("Expected a contained relative input path.")
+    return Path(*parts)
+
+
+def extract_source(archive: Path, destination: Path) -> None:
+    """Extract one source root, rejecting aliases, links and escaping members."""
+    if destination.exists():
+        raise AgentToolError("Source extraction requires a fresh destination.")
+    with ZipFile(archive) as source:
+        entries = source.infolist()
+        if len(entries) > 20000 or sum(item.file_size for item in entries) > 250_000_000:
+            raise AgentToolError("Source archive exceeds the bounded extraction size.")
+        seen: set[str] = set()
+        roots: set[str] = set()
+        files = []
+        for item in entries:
+            member = relative_path(item.filename.rstrip("/"))
+            roots.add(member.parts[0])
+            mode = item.external_attr >> 16
+            if stat.S_ISLNK(mode) or (stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR)):
+                raise AgentToolError("Source archive contains a nonregular member.")
+            key = member.as_posix().casefold()
+            if key in seen:
+                raise AgentToolError("Source archive contains a Windows path alias.")
+            seen.add(key)
+            if not item.is_dir():
+                if len(member.parts) < 2:
+                    raise AgentToolError("Source member has no enclosing source root.")
+                files.append((item, Path(*member.parts[1:])))
+        if len(roots) != 1:
+            raise AgentToolError("Source archive must contain exactly one root.")
+        destination.mkdir(parents=True)
+        for item, relative in files:
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with source.open(item) as stream, target.open("xb") as result:
+                shutil.copyfileobj(stream, result)
+
+
+def tree_inventory(root: Path) -> dict:
+    records = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink() or path.is_junction():
+            raise AgentToolError("Source/build inputs may not contain a link.")
+        if path.is_file():
+            records[path.relative_to(root).as_posix()] = artifact(path)
+    return records
+
+
+def wheel_extensions(wheel: Path) -> dict[str, bytes]:
+    """The export replaces exactly two extensions and keeps upstream helpers."""
+    selected = {}
+    with ZipFile(wheel) as source:
+        for name in ARTIFACT_NAMES:
+            matches = [item for item in source.infolist() if item.filename == "lxml/" + name]
+            if len(matches) != 1:
+                raise AgentToolError(f"Missing or ambiguous replacement extension: {name}")
+            selected[name] = source.read(matches[0])
+    return selected
+
+
+def runtime_lock(provenance: dict, provenance_sha256: str) -> dict:
+    if set(provenance["artifacts"]) != set(ARTIFACT_NAMES):
+        raise AgentToolError("Only the two reviewed lxml extensions may be exported.")
+    if provenance.get("qualification_fixture") is not False:
+        raise AgentToolError("A candidate runtime lock requires qualification_fixture explicitly false.")
+    return {
+        "schema": "pyxcybsim.lxml-native-runtime.v1",
+        "frontend": provenance["frontend"],
+        "components": provenance["components"],
+        "build_provenance_sha256": provenance_sha256,
+        "files": {key: {"bytes": value["bytes"], "sha256": value["sha256"]}
+                  for key, value in {**provenance["artifacts"], **provenance["license_files"]}.items()},
+    }
+
+
+def build_environment(toolchain: dict, cache: Path) -> dict[str, str]:
+    """Construct only the build variables; do not export the host environment."""
+    roots, directories, tools = (toolchain[name] for name in ("roots", "directories", "tools"))
+    required = ("SystemRoot", "WINDIR", "COMSPEC")
+    environment = {key: os.environ[key] for key in required if key in os.environ}
+    temporary = cache / "temp"
+    temporary.mkdir(parents=True, exist_ok=True)
+    environment.update({
+        "TEMP": str(temporary), "TMP": str(temporary),
+        "PATH": os.pathsep.join(map(str, (tools["cl"].parent, tools["msbuild"].parent,
+                                           directories["sdk_bin"], tools["python"].parent,
+                                           Path(os.environ["SystemRoot"]) / "System32"))),
+        "INCLUDE": os.pathsep.join(map(str, (directories["vc_tools"] / "include",
+               directories["sdk_include"] / "ucrt", directories["sdk_include"] / "shared",
+               directories["sdk_include"] / "um"))),
+        "LIB": os.pathsep.join(map(str, (directories["vc_tools"] / "lib/x64",
+               directories["sdk_lib"] / "ucrt/x64", directories["sdk_lib"] / "um/x64"))),
+        "VSINSTALLDIR": str(roots["vs"]) + os.sep,
+        "VCToolsInstallDir": str(directories["vc_tools"]) + os.sep,
+        "VCToolsVersion": toolchain["lock"]["msvc_toolset_version"],
+        "VCTargetsPath": str(directories["vc_targets"]) + os.sep,
+        "WindowsSdkDir": str(roots["sdk"]) + os.sep,
+        "UniversalCRTSdkDir": str(roots["sdk"]) + os.sep,
+        "WindowsSDKVersion": "10.0.28000.0\\", "UCRTVersion": "10.0.28000.0",
+        "DISTUTILS_USE_SDK": "1", "MSSdk": "1", "PIP_NO_INDEX": "1",
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_CONFIG_FILE": os.devnull,
+        "PYTHONNOUSERSITE": "1", "STATIC": "true", "STATIC_DEPS": "false",
+        "WITH_CYTHON": "true",
+    })
+    return environment
+
+
+def native_steps(cache: Path, toolchain: dict) -> list[dict]:
+    """Use producer projects/Makefiles, with explicit isolated build properties."""
+    source = cache / "sources"
+    tools, dirs = toolchain["tools"], toolchain["directories"]
+    iconv = cache / "native/iconv"
+    zlib, xml, xslt = (source / name for name in ("zlib", "libxml2", "libxslt"))
+    include = ";".join(map(str, (zlib, source / "libiconv/source/include")))
+    libraries = ";".join(map(str, (zlib, iconv / "lib")))
+    msbuild = [str(tools["msbuild"]), "libiconv_static/libiconv_static.vcxproj", "/nologo", "/m:2",
+               "/p:Configuration=Release", "/p:Platform=x64", "/p:PlatformToolset=v143",
+               "/p:WindowsTargetPlatformVersion=10.0.28000.0",
+               "/p:VCToolsVersion=" + toolchain["lock"]["msvc_toolset_version"],
+               "/p:VCToolsInstallDir=" + str(dirs["vc_tools"]) + os.sep,
+               "/p:WindowsSdkDir=" + str(toolchain["roots"]["sdk"]) + os.sep,
+               "/p:UniversalCRTSdkDir=" + str(toolchain["roots"]["sdk"]) + os.sep,
+               "/p:UCRTVersion=10.0.28000.0",
+               "/p:OutDir=" + str(iconv) + os.sep,
+               "/p:IntDir=" + str(iconv / "obj") + os.sep,
+               "/p:UserRootDir=" + str(cache / "empty-user-props") + os.sep,
+               "/p:ImportDirectoryBuildProps=false", "/p:ImportDirectoryBuildTargets=false"]
+    cscript = str(Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/cscript.exe")
+    return [
+        {"name": "libiconv", "cwd": source / "libiconv/MSVC17", "argv": msbuild},
+        {"name": "zlib", "cwd": zlib, "argv": [str(tools["nmake"]), "/nologo", "-f", "win32/Makefile.msc", "zlib_a.lib"]},
+        {"name": "zlib-name", "copy": (zlib / "zlib_a.lib", zlib / "zlib.lib")},
+        {"name": "iconv-name", "copy": (iconv / "lib/libiconv_a.lib", iconv / "lib/iconv_a.lib")},
+        {"name": "configure-libxml2", "cwd": xml / "win32", "argv": [cscript, "//nologo", "configure.js", "lib=" + libraries, "include=" + include, "vcmanifest=yes", "zlib=yes", "cruntime=/MD"]},
+        {"name": "libxml2", "cwd": xml / "win32", "argv": [str(tools["nmake"]), "/nologo", "libxmla"]},
+        {"name": "configure-libxslt", "cwd": xslt / "win32", "argv": [cscript, "//nologo", "configure.js", "lib=" + libraries + ";" + str(xml / "win32/bin.msvc"), "include=" + include + ";" + str(xml / "include"), "vcmanifest=yes", "zlib=yes", "cruntime=/MD"]},
+        {"name": "libxslt", "cwd": xslt / "win32", "argv": [str(tools["nmake"]), "/nologo", "libxslta", "libexslta"]},
+    ]
+
+
+def save_json(path: Path, data: dict) -> None:
+    if path.exists():
+        raise AgentToolError(f"Preserve the existing receipt: {path.name}")
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def normalize_libiconv_projects(source: Path) -> list[dict]:
+    """Derive the three LF project views needed by the exact producer patch."""
+    views = []
+    for name in ("MSVC16/libiconv_static/libiconv_static.vcxproj",
+                 "MSVC17/libiconv_dll/libiconv_dll.vcxproj",
+                 "MSVC17/libiconv_static/libiconv_static.vcxproj"):
+        path = source / name
+        raw = path.read_bytes()
+        normalized = raw.replace(b"\r\n", b"\n")
+        if b"\r" in normalized:
+            raise AgentToolError("Unexpected lone CR in the producer's project source.")
+        before = artifact(path)
+        path.write_bytes(normalized)
+        views.append({"path": name, "operation": "CRLF to LF only in owned build-source view",
+                      "raw_source": before, "build_view": artifact(path)})
+    return views
+
+
+def prepare_sources(cache: Path, source_roots: list[Path], fixture: bool = False) -> dict:
+    if cache.exists():
+        raise AgentToolError("Preparation requires a fresh owned build cache.")
+    selected = {}
+    for source in SOURCES:
+        matches = [root / source.filename for root in source_roots if (root / source.filename).is_file()]
+        if not matches:
+            raise AgentToolError(f"Missing fixed source archive: {source.filename}")
+        verify_file(matches[0], {"bytes": source.bytes, "sha256": source.sha256})
+        selected[source.name] = matches[0]
+    patch = ROOT / FIXTURE_PATCH
+    if fixture and sha256(patch) != FIXTURE_PATCH_SHA256:
+        raise AgentToolError("The benign GNU libiconv fixture patch differs.")
+    git = shutil.which("git")
+    if not git:
+        raise AgentToolError("Git is required for the declared producer/fixture patches.")
+    cache.mkdir(parents=True)
+    for source in SOURCES:
+        extract_source(selected[source.name], cache / "sources" / source.name)
+    producer_patch = cache / "sources/producer/libiconv.patch"
+    if sha256(producer_patch) != PRODUCER_PATCH_SHA256:
+        raise AgentToolError("Producer libiconv project patch differs.")
+    source_views = normalize_libiconv_projects(cache / "sources/libiconv")
+    temporary = cache / "temp"
+    temporary.mkdir()
+    environment = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "COMSPEC") if key in os.environ}
+    environment.update({"PATH": str(Path(git).parent), "TEMP": str(temporary), "TMP": str(temporary),
+                        "GIT_CEILING_DIRECTORIES": str(cache)})
+    applications = []
+    for name, path in [("producer", producer_patch)] + ([("fixture", patch)] if fixture else []):
+        for check in (True, False):
+            command = [git, "-c", "core.autocrlf=false", "-c", "core.eol=lf", "apply"]
+            if check:
+                command.append("--check")
+            command.append(str(path))
+            log = make_log_path(ROOT, label="lxml_native_patch_" + name + ("_check" if check else "_apply"))
+            result = run_monitored(command, cwd=cache / "sources/libiconv", log_path=log,
+                                   review_after=60, hard_timeout=60, env=environment)
+            if result.returncode:
+                raise AgentToolError("Declared source patch failed; preserve the source cache and log.")
+            applications.append({"patch": name, "check": check, "patch_sha256": sha256(path),
+                                 "exit_code": result.returncode, "log_sha256": sha256(log)})
+    (cache / "empty-user-props").mkdir()
+    state = {
+        "schema": "pyxcybsim.lxml-native-preparation.v1",
+        "frontend": FRONTEND,
+        "qualification_fixture": fixture,
+        "recipe": artifact(Path(__file__)),
+        "source_archives": {source.name: {"revision": source.revision,
+            "filename": source.filename, "bytes": source.bytes, "sha256": source.sha256} for source in SOURCES},
+        "baseline_libxml2_revision": BASE_LIBXML2_REVISION,
+        "corrective_commits": list(CORRECTIVE_COMMITS),
+        "libxml2_source_selection": "minimal descendant containing the seven fixes and twelve preceding maintenance/security commits",
+        "patch_applications": applications,
+        "source_views": source_views,
+        "patch_tool": artifact(Path(git)),
+        "source_inventory": tree_inventory(cache / "sources"),
+        "native_build_completed": False,
+        "runtime_qualified": False,
+    }
+    save_json(cache / "PREPARATION.json", state)
+    save_json(cache / "BUILD-RECIPE.json", build_recipe(state))
+    return state
+
+
+def build_recipe(preparation: dict) -> dict:
+    """A declarative recipe is not an executable or a completed build receipt."""
+    planned = {
+        "roots": {name: Path("<" + name.upper() + ">") for name in ("vs", "sdk", "python")},
+        "directories": {name: Path("<" + name.upper() + ">") for name in
+            ("vc_tools", "vc_targets", "sdk_include", "sdk_lib", "sdk_bin", "python_include", "python_lib")},
+        "tools": {role: Path("<" + role.upper() + ">") for role in
+            ("msbuild", "cl", "lib", "link", "nmake", "python")},
+        "lock": {"msvc_toolset_version": "<VERIFIED-14.44-SELECTOR>"},
+    }
+    steps = []
+    for step in native_steps(Path("<CACHE>"), planned):
+        steps.append({key: [str(item) for item in value] if isinstance(value, (list, tuple))
+                      else str(value) for key, value in step.items()})
+    return {
+        "schema": "pyxcybsim.lxml-native-build-recipe.v1",
+        "state": "PREPARED_NATIVE_EXECUTION_BLOCKED",
+        "native_tools_executed": False,
+        "qualification_fixture": preparation["qualification_fixture"],
+        "frontend": FRONTEND,
+        "source_archives": preparation["source_archives"],
+        "native_steps": steps,
+        "python_build_versions": {"Cython": "3.2.9", "setuptools": "84.2.1", "wheel": "0.48.0",
+            "build": "1.5.0", "packaging": "26.3", "pyproject_hooks": "1.2.0", "colorama": "0.4.6"},
+        "frontend_environment": {"STATIC": "true", "STATIC_DEPS": "false", "STATICBUILD": "UNSET",
+            "WITH_CYTHON": "true", "LXML_STATIC_INCLUDE_DIRS": "<LIBXML2-INCLUDE>;<LIBXSLT-INCLUDE>;<ZLIB-INCLUDE>;<ICONV-INCLUDE>",
+            "LXML_STATIC_LIBRARY_DIRS": "<OWNED-STATIC-LIBRARIES>",
+            "LXML_STATIC_CFLAGS": "/DLIBXML_STATIC /DLIBXSLT_STATIC /DLIBEXSLT_STATIC"},
+        "frontend_command": ["<ISOLATED-BUILD-PYTHON>", "-m", "build", "--wheel", "--no-isolation", "--outdir", "<INTERMEDIATE-WHEEL-DIR>"],
+        "required_static_libraries": ["libxslt_a.lib", "libexslt_a.lib", "libxml2_a.lib", "iconv_a.lib", "zlib.lib"],
+        "native_runtime_contract": "/MD; no separate iconv/XML DLL; preserve both lxml extension APIs",
+        "execution_prerequisites": [
+            "Exact raw Microsoft catalog or independently verified publisher attestation covering the exact payload hashes",
+            "Verified selected payload bytes, isolated complete MSVC 14.44 environment and genuine MSBuild/VC targets",
+            "SDK 10.0.28000.0 from the approved 28000.2270 packages; CPython 3.12.16 x64 headers/import library",
+            "Pinned offline build wheels, approved relocatable input lock and qualified source-to-input adapter",
+        ],
+        "output_contract": {"schema": "pyxcybsim.lxml-native-build.v1", "default_directory": "dist/r4lxml",
+            "artifacts": list(ARTIFACT_NAMES), "license_files": "complete source-derived notices",
+            "provenance": "BUILD-PROVENANCE.json; actual input/library/tool/command and source identities",
+            "runtime_lock_schema": "pyxcybsim.lxml-native-runtime.v1",
+            "upstream_helpers": "Retain the five original helper extensions; qualify CAPI names/signatures and ordinary behavior"},
+        "qualification_required": ["PE/import comparison", "both extension imports and helper/CAPI checks",
+            "ordinary Unicode/windows-1252/XMLSchema", "both FMI engines and import orders",
+            "separate benign GNU libiconv marker fixture; never a release candidate"],
+        "limits": "No native build, wheel, relink, ABI compatibility or runtime qualification has completed in this preparation stage.",
+    }
+
+
+def require_native_execution_inputs(lock_path: Path | None, expected_sha256: str | None) -> None:
+    if lock_path is None or expected_sha256 is None:
+        raise AgentToolError("BLOCKED_NATIVE_INPUTS: an exact vendor-verified MSVC 14.44 input lock is required; native tools were not executed.")
+    if not re.fullmatch(r"[a-f0-9]{64}", expected_sha256) or sha256(lock_path) != expected_sha256:
+        raise AgentToolError("BLOCKED_NATIVE_INPUTS: toolchain lock SHA256 differs; native tools were not executed.")
+    # The real package layout has not yet been acquired. Do not manufacture a
+    # successful adapter from a JSON status field or guess absent MSBuild files.
+    raise AgentToolError("BLOCKED_NATIVE_ADAPTER: verified-payload provisioning and native execution are pending; this increment prepares sources/recipe only, even with a supplied lock.")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--phase", choices=("prepare", "build"), required=True)
+    parser.add_argument("--cache", type=Path, default=ROOT / "dist/l7-r4-lxml-build-cache")
+    parser.add_argument("--source-dir", type=Path, action="append", default=[])
+    parser.add_argument("--fixture", action="store_true", help="Prepare a separate benign GNU libiconv replacement source tree.")
+    parser.add_argument("--toolchain-lock", type=Path)
+    parser.add_argument("--toolchain-lock-sha256")
+    args = parser.parse_args(argv)
+    try:
+        if args.phase == "build":
+            require_native_execution_inputs(args.toolchain_lock, args.toolchain_lock_sha256)
+        cache = args.cache.resolve()
+        if not cache.is_relative_to((ROOT / "dist").resolve()):
+            raise AgentToolError("Build caches must stay within the worktree's ignored dist directory.")
+        sources = args.source_dir or [ROOT / "dist/l7-r4-lxml-build-inputs/sources", ROOT / "dist/l7-r4-lxml-correspondence/sources"]
+        state = prepare_sources(cache, [source.resolve() for source in sources], args.fixture)
+        print(json.dumps({"state": "PREPARED", "cache": str(cache),
+            "source_files": len(state["source_inventory"]), "native_tools_executed": False,
+            "qualification_fixture": args.fixture, "recipe_sha256": sha256(cache / "BUILD-RECIPE.json")}, indent=2))
+        return 0
+    except (AgentToolError, OSError, ValueError) as exc:
+        print(json.dumps({"state": "BLOCKED", "reason": str(exc), "native_tools_executed": False}))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

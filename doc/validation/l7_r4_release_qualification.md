@@ -253,6 +253,52 @@ hardlinks y RECORD, junto con recursos y extracción del candidato.
 QSettings permaneció intacto. No acredita todavía las extensiones finales,
 relink GNU libiconv ni la ejecución del producto.
 
+La guarda se amplió después para exigir `qualification_fixture=false`
+explícito: la variante inocua de relink no puede entrar en un candidato aunque
+se le suministre un lock coincidente. La repetición afectada obtuvo **24 passed,
+1 warning**, salida 0, 0,64 s pytest, log
+`pytest_sandbox_tests_test_lxml_native_overlay.py_tests_test_l7_portable_resources.py_tests_test_release_candid_150346.log`;
+QSettings intacto. Se conserva el recibo anterior de 23 casos.
+
+La referencia de ABI se obtuvo del Python embebido RC8 con `-I -B` desde otro
+directorio. `l7_r4_lxml_rc8_baseline_capi_145536.log` salió 0: 45 firmas C API
+de etree, cero de objectify, 172 archivos de paquete cotejados, imports de cinco
+helpers y XML válido. La revisión del helper añadió guardas explícitas del
+fixture y casos ordinarios SAX/HTML; `l7_r4_lxml_baseline_helper_r2_150505.log`
+también salió 0, con el script identificado por SHA-256 en su recibo. Estas
+referencias se conservan separadas. No se alteraron los bytes de RC8 ni se
+presentan como calificación del par nativo nuevo.
+
+El preparador de fuentes y receta pasó con **7.972 archivos**, salida 0,
+`l7_r4_lxml_source_prepare_canonical_view_151142.log`. La copia separada con
+el parche inocuo pasó también, salida 0,
+`l7_r4_lxml_fixture_source_prepare_151330.log`. No se ejecutaron compiladores
+ni bibliotecas fuente. La focal del preparador obtuvo **21 passed, 1 warning**,
+salida 0, `pytest_sandbox_tests_test_build_lxml_native.py_151206.log`, con
+QSettings intacto. `l7_r4_lxml_build_blocked_receipt_151328.log` registra
+salida 2 esperada: el build se detiene sin ejecutar herramientas nativas ante
+la ausencia de un adaptador/inputs acreditados, incluso con un JSON que se
+autodeclare verificado.
+
+Se conservan dos preparaciones fallidas previas. Una confundía la vista textual
+del conector con los bytes RAW del parche productor; la otra encontró finales
+CRLF en tres proyectos Visual Studio frente al contexto LF del parche. Se
+corrigió el preparador, registrando la derivación exacta en la copia de trabajo;
+no se ignoraron contextos ni se cambiaron las fuentes científicas. La revisión
+independiente `l7-r4-lxml-native-preparation-review.md` no encontró críticos
+ni mayores pendientes en este incremento. Su visto bueno cubre **PREPARE**,
+sin afirmar build, export, ABI del par nuevo ni relink ejecutados.
+
+La focal conjunta del incremento obtuvo **45 passed, 1 warning**, salida 0,
+0,90 s pytest / 2,266 s total:
+`pytest_sandbox_tests_test_build_lxml_native.py_tests_test_lxml_native_overlay.py_tests_test_l7_portable_resour_152209.log`.
+QSettings intacto. El check de ciclo documental salió 0 en
+`l7_r4_prepared_documentation_check_152207.log`. La revisión primaria
+adicional de libxslt/zlib ha identificado correcciones ausentes de sus
+fuentes base; se está fijando la propuesta mínima antes de construir.
+Los resultados anteriores califican el preparador y sus guardas, no esos
+binarios ni un candidato sucesor. No se ejecutaron triggers de vulnerabilidad.
+
 ### Reutilización conservadora de la contención R2
 
 La comparación estática con las fuentes de RC6 y RC8 salió 0 en

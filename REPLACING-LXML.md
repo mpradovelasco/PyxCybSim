@@ -60,6 +60,10 @@ no modifica los índices ni archivos de fuentes previamente congelados.
 | GNU libiconv/libcharset | `880a1fa8b5581e37e136a7b051947d3ea39097b6` |
 | zlib | `0089522e62e6b5d4950e62bd20f0cb06a9288413` |
 
+La identificación Winlibs 1.17.1 de libiconv se distingue de su base GNU 1.17;
+no designa una release GNU independiente. El archivo y la revisión exactos
+identifican las modificaciones del productor además de esa versión base.
+
 `source-download-receipts.json` registra los nombres, tamaños y SHA-256 de los
 seis archivos. El archivo de la receta no incorpora el contenido de sus
 submódulos: se completa con los cuatro archivos nativos separados. Conserve

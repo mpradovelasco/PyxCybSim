@@ -91,6 +91,34 @@ copyright notice, conditions and disclaimer accompany the product at
 The Regents of the University of California, through Lawrence Berkeley
 National Laboratory.
 
+### GNU libiconv in lxml — LGPL-2.1-or-later
+
+The selected **lxml 6.1.3** native closure links **GNU libiconv/libcharset**
+statically into its parser extensions. The Winlibs source labels its build
+**1.17.1**, based on GNU **1.17**; the exact producer revision is recorded
+separately from that upstream release. This is GNU libiconv, not
+the separately licensed win-iconv implementation. lxml's own BSD metadata
+does not replace the terms of that embedded library. libxml2, libxslt/libexslt
+and zlib retain their separate notices.
+
+The product keeps the original lxml frontend and five auxiliary extensions;
+the reviewed local build replaces the compatible `etree` and `objectify`
+pair. `app/lxml/NATIVE-BUILD.json` identifies the selected sources, corrections,
+static libraries, build configuration and extension hashes. Accompanying
+native notices and license texts are under `app/lxml/licenses/`. The matching
+source, modifications and build materials are delivered in the exact
+candidate's companion source package. See `REPLACING-LXML.md` for rebuilding
+GNU libiconv, relinking the pair and substituting the complete Python package
+and metadata. The recipient's replacement is loaded through normal Python
+imports; no producer signature is required.
+
+The complete GNU source archive also contains the iconv command-line program
+and documentation under their own GPL terms. These are source materials;
+the product does not deliver that command-line program as a binary.
+Copyright notices remain with the corresponding upstream source and license
+files. The candidate's compliance dossier separates technical source delivery
+from any outstanding legal interpretation of redistribution obligations.
+
 ### SUNDIALS and FMI Library
 
 The L7 native closure carries **SUNDIALS 7.1.1** and **FMI Library 3.0.4**, both

@@ -419,6 +419,9 @@ y zlib. No se atribuye a esa clausura la licencia MIT de win-iconv.
 | GNU libiconv 1.17.1 | `winlibs/libiconv@880a1fa8b5581e37e136a7b051947d3ea39097b6`, con el parche del productor |
 | zlib 1.3.2 | `winlibs/zlib@0089522e62e6b5d4950e62bd20f0cb06a9288413` |
 
+La versión 1.17.1 es la identificación del productor Winlibs sobre base GNU
+1.17; se conserva separada de la versión upstream y del commit exacto.
+
 La biblioteca iconv/libcharset conserva LGPL-2.1-or-later; el programa iconv
 y documentos incluidos en el archivo fuente tienen sus propios términos GPL.
 Entregar el archivo fuente completo no significa entregar ese programa como
@@ -441,6 +444,42 @@ pruebas normales FMI siguen pendientes. El dossier final debe incorporar las
 fuentes y recetas efectivamente utilizadas, además de mantener identificados
 estos materiales históricos. Es una condición técnica pendiente, separada de
 las preguntas jurídicas sobre el mecanismo de entrega.
+
+La revisión selecciona la revisión mínima descendiente corregida
+`c8797dc3b7964fabdb94d0b3176afb461afbd40b`: 19 commits lineales / 39 blobs
+distintos respecto a la base anterior. Los siete backports podrían aplicarse
+solos textualmente, pero los doce anteriores incluyen correcciones pertinentes
+para RelaxNG y catálogos configurados del API lxml general. No se excluyen por
+la ruta propia FMI más estrecha. El archivo fuente tiene 5.646.034 bytes,
+SHA-256 `e5a678d9d1bbd6b8e6b491fc99462c0971f7bb99ffd7258e9a9050a4d8906b19`.
+La selección conserva la declaración 2.11.9; sus backports se identifican por
+revisión y fuente, no por esa cadena nominal.
+
+El preparador canónico `tools/agent/build_lxml_native.py --phase prepare`
+ha terminado con salida 0: 7.972 archivos y receta de construcción, sin
+compilador, rueda o export nativo. Usa el parche RAW de 2.488 bytes del
+archivo productor, SHA-256
+`bcdef004ed4e1d2bf7569e2ba16236dd6b9e37b2658647626b9f7aba40a5b4bb`.
+La vista textual del conector añade exactamente un LF y conserva su hash
+histórico `e6194f78...`; no se sustituye esa vista por el input RAW en el
+índice congelado. Tres proyectos vcxproj del cache se derivan CRLF→LF con
+hash antes/después para aplicar los contextos exactos del parche, sin opciones
+de tolerancia. Los archivos originales permanecen intactos.
+
+La [guía de reconstrucción y sustitución](../../REPLACING-LXML.md) mantiene
+la interfaz preparada y los pasos técnicos pendientes. El ensamblador del
+dossier incorporará también los módulos auxiliares propios que importan las
+recetas, junto a sus licencias, evitando depender de un checkout privado.
+La interpretación legal y la prueba práctica de relink siguen separadas.
+
+El índice adicional de preparación de 16 materiales / 8.354.922 bytes,
+`dist/l7-r4-lxml-build-inputs/R4-lxml-preparation-material-index.json`,
+SHA-256 `e9f642b957a643e20e0ec6628dbb08a596cc539f14db4c46edac7f61f77c5486`,
+queda congelado como **SOURCE_SELECTED_BINARY_PENDING**. Conserva fuentes y
+recetas intermedias; no acredita que toda la clausura nativa esté corregida.
+La revisión posterior de avisos libxslt/zlib está preparando otra unidad
+acotada de correcciones y no altera ese snapshot ni el suplemento de 48
+materiales. Los inputs finales siguen pendientes de revisión y construcción.
 
 ## Entrega de fuentes, mantenimiento y preguntas jurídicas
 

@@ -18288,9 +18288,30 @@ recibos, gasto, materiales técnicos y decisiones pendientes.
 El autor autorizó también retirar el fallback Mesa/LLVM opcional y ejecutar
 la regresión nativa en un clon desechable completo de `om_env`, conservando
 el entorno compartido. La reconstrucción usa V8 15.7.112.43 e ICU 78.2;
-el export revisado y su propuesta aceptada fijan DLL, datos y 151 avisos
-en `packaging/math_native_runtime.json`. El candidato y la calificación
-instalada siguen pendientes hasta sus recibos propios.
+el export intermedio y su propuesta revisada fijan DLL, datos y 151
+materiales de avisos/fuente en `packaging/math_native_runtime.json`.
+No constituye todavía el motor final: la revisión identificó CRT estático
+14.40 fuera de soporte. El autor autorizó adquirir MSVC 14.44 con el
+bootstrapper oficial, `--layout` y `--verify`, en invitado desechable,
+conservando las verificaciones del fabricante y sin instalación en el host.
+Los insumos previos cuyo hash no coincide con el descriptor permanecen
+rechazados. La intervención visual preparada espera operador; no hay una
+nueva VM abierta ni un catálogo aceptado por mera versión.
+
+La clausura lxml también requiere reconstrucción mínima. Se conserva el
+frontend 6.1.3 y se fija libxml2 a la revisión corregida `c8797dc3`, con la
+unidad coherente de mantenimiento/seguridad, GNU libiconv estática y sus
+materiales LGPL. El preparador de fuentes, overlay y procedimiento de
+sustitución están implementados; build/export, relink y calificación del
+par definitivo siguen pendientes. La preparación no habilita ejecución
+nativa mediante un JSON autodeclarado como verificado.
+
+La regresión completa intermedia terminó con 156 fallos ambientales por
+HTTPX del clon. Se restauró exclusivamente su versión efectiva y los 156
+nodos pasaron; queda pendiente la suite completa del runtime definitivo.
+El candidato, proveedores embebidos y calificación instalada siguen
+pendientes de sus propios recibos. Los resultados focales y los límites
+se mantienen en el registro R4; no se cierra la fase por el traspaso visual.
 
 `ROADMAP_EXECUTION_MODE = stop_after_each_phase`,
 `MAX_PHASES_PER_RUN = 1`. Continuar L7-R4 en el mismo worktree,

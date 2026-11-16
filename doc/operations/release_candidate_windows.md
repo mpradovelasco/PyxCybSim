@@ -46,13 +46,27 @@ candidato identifica sus artefactos. La versión de aplicación procede de la
 declaración del proyecto.
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc9 --math-native dist/r4math --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate "<nombre-nuevo>" --math-native "<export-matematico-aceptado>" --lxml-native "<export-lxml-aceptado>" --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 ```
 
 El directorio `--math-native` debe contener el export nativo revisado que
 coincide con `packaging/math_native_runtime.json`. Ese lock versionado fija
 V8/ICU, el hash de `BUILD-PROVENANCE.json`, los dos objetos nativos y sus
 avisos. Es distinto de `--runtime-lock`, que repite la selección de ruedas.
+`--lxml-native` selecciona el par etree/objectify, sus avisos y manifiesto,
+según `packaging/lxml_native_runtime.json`. El builder exige una instalación
+idéntica a la rueda base revisada antes de sustituir el par y actualizar
+RECORD; conserva los cinco helpers upstream. Los fixtures de relink quedan
+excluidos de candidatos incluso con un lock coincidente. Consulte
+[`REPLACING-LXML.md`](../../REPLACING-LXML.md) para el mecanismo de sustitución.
+
+En R4, el export matemático `dist/r4math` es una referencia intermedia,
+pendiente de reconstruir con el CRT mantenido. El export/lock lxml final
+todavía no existe. **No hay actualmente un conjunto de inputs finales
+aceptados para ejecutar ese ejemplo como RC9.** La preparación de fuentes
+lxml está disponible; su build falla cerrado hasta adquirir y verificar el
+toolchain. La [calificación R4](../validation/l7_r4_release_qualification.md)
+mantiene los estados y recibos, sin atribuir al candidato nuevo pruebas RC8.
 
 El orquestador comprueba la revisión y la proyección, prepara el portátil,
 ejecuta las comprobaciones focales disponibles, congela un ZIP con su

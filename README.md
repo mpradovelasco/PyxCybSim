@@ -23,7 +23,7 @@ prompts fuente, la receta y los recursos generados.
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_prompts.py tests/test_manage_prompt_projection.py --timeout 1800
-conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc9 --math-native dist/r4math --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate "<nombre-nuevo>" --math-native "<export-matematico-aceptado>" --lxml-native "<export-lxml-aceptado>" --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 ```
 
 Usa un checkout limpio, Visual Studio 2022 Build Tools con MSVC v143 y
@@ -34,13 +34,18 @@ ambos productos en un host limpio, comprobar la equivalencia de la instalación
 y su ciclo de vida, cerrar las puertas de proveedores y redistribución y
 obtener aprobación expresa del autor.
 
-`--math-native dist/r4math` selecciona el export de reconstrucción V8/ICU
+Sustituye los marcadores del ejemplo por inputs aceptados. `--math-native`
+selecciona el export de reconstrucción V8/ICU
 revisado contra `packaging/math_native_runtime.json`; no es el lock de ruedas
 `--runtime-lock`. El builder `tools/agent/build_math_native.py` genera una
 `RUNTIME-LOCK-PROPOSAL.json` que debe revisarse antes de aceptar el lock.
 Para cambios sólo de prompts puede reutilizarse el export aceptado y sus
 recibos, conservando sus hashes y revisión de mantenimiento. Una reutilización
-no es otra compilación nativa. El
+no es otra compilación nativa. `--lxml-native` fija el par de extensiones y
+avisos según `packaging/lxml_native_runtime.json`; consulta
+[reconstrucción y sustitución de lxml](REPLACING-LXML.md). En R4 esos inputs
+finales siguen pendientes: `dist/r4math` es evidencia intermedia y no existe
+todavía el export/lock lxml definitivo. El
 [procedimiento mantenido](doc/operations/release_candidate_windows.md#preparar-o-reutilizar-el-runtime-matemático)
 describe ambas rutas y el
 [servicing](doc/operations/release_candidate_windows.md#mantenimiento-de-los-componentes-distribuidos).

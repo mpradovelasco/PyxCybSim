@@ -18297,11 +18297,32 @@ conservando las verificaciones del fabricante y sin instalación en el host.
 Los insumos previos cuyo hash no coincide con el descriptor permanecen
 rechazados. Los intentos en Sandbox no produjeron insumos aceptados. El
 autor probó después la adquisición normal en una VM Hyper-V, con red temporal
-expresamente autorizada: el bootstrapper permaneció activo sin un layout
-observable. Se detuvo mediante apagado normal y el autor retiró el adaptador.
-Su causa y exit code no están acreditados; la inspección offline de logs
-queda separada de cualquier nuevo intento. No se acepta un catálogo por
-mera versión ni se cambia un control de seguridad para continuar.
+expresamente autorizada: ese intento terminó mediante apagado normal, sin
+layout ni exit code acreditados, y el autor retiró el adaptador. La inspección
+privada posterior identificó fallos de resolución de nombres; se conserva
+separada de cualquier prueba de producto o contención.
+
+La autorización posterior retiró el límite global de tiempo para trabajo
+prudente en la misma VM y permitió Computer Use y transferencia de descargas
+del host al invitado. Se mantienen watchdogs/timeouts por operación, el límite
+de trabajo aproximado de 6 GiB, la prohibición de instalar en el host y los
+límites cloud. El autor corrigió sólo la VLAN del segundo adaptador temporal;
+una renovación DHCP ordinaria y HTTPS Microsoft funcionaron. Computer Use
+quedó cedido a otro agente y la retirada de red temporal sigue pendiente.
+
+La adquisición real solicitó sólo `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`:
+el autor informó layout 0 en 294 segundos y verify 0, con cero procesos conocidos
+del proveedor. El ZIP transferido tiene SHA-256
+`58cf40ed31ff16bf4300745287d16bb57bccd283e85884312ad2b9bb00e31db6`.
+La comparación offline acredita 180 archivos/855.527.012 bytes idénticos,
+salida 0. **No acredita confianza ni admisión de inputs**: el catálogo observado
+`d1d81098…` sigue discrepando del descriptor fijo `da49c304…`. No se acepta por
+mera versión, verify 0 o hash observado. La ruta independiente OPC/RFC3161,
+con cobertura completa y políticas de cadena/tiempo/revocación, está en revisión
+previa a ejecución criptográfica; aún no hay positivo ni inputs 14.44 aprobados.
+El [registro R4](validation/l7_r4_release_qualification.md#adquisición-posterior-y-transferencia-verificadas-sin-admisión-de-inputs)
+conserva recibos, hashes y límites. No se cambia un control de seguridad para
+continuar ni se transforma el rechazo del catálogo en una excepción.
 
 La clausura lxml también requiere reconstrucción mínima. Se conserva el
 frontend 6.1.3 y se fija libxml2 a la revisión corregida `c8797dc3`, con la

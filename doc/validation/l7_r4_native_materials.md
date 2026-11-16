@@ -526,6 +526,34 @@ calificación del candidato final. MSVC 14.44 verificable y un adaptador real
 siguen siendo prerrequisitos; un JSON que se autodeclare verificado no los
 sustituye.
 
+La revisión posterior acotada de zlib 1.4 distingue otros ocho fixes de
+seguridad cuyos estados/API requeridos no se identificaron en los callers
+ordinarios de esta unidad lxml/libxml2, de cinco bugs funcionales de lectura
+gzip que sí afectan a una ruta disponible. No es una exclusión global de
+zlib ni de otras copias del producto; el enlace y los exports PE del par
+definitivo siguen pendientes. Se mantiene 1.3.2 con `df84af25...` para el
+alcance de seguridad demostrado, sin afirmar que contiene todos los fixes 1.4.
+
+El residual de `gzread` comprende los cambios upstream `a05eacf0...`,
+`930cdf07...`, `ec63cd60...`, `03a7e0d1...` y `9d314c34...`: comunicación de
+truncación, primer miembro y entrega de datos/errores. Son bugs aplicables,
+no `NOT APPLICABLE`; la revisión primaria e independiente no identificó en
+esos cambios otra corrección de memoria o frontera de seguridad aplicable
+que obligue a ampliar esta unidad antes del build. No se conceden aceptación
+de riesgo ni garantías de integridad gzip completa. Una futura corrección
+de ese comportamiento requiere revisar la unidad y sus prerrequisitos, con
+sus propios recibos, sin actualizar toda la familia por conveniencia.
+
+La evidencia primaria e independiente queda identificada en el directorio
+fechado por `l7-r4-zlib14-bounded-upstream-source-review.json`, SHA-256
+`d27759017db9e9a73bcf1fe923f0e251f7a79083383dc60f72c8417e5f4cc21f`,
+y `l7-r4-zlib14-independent-scope-decision.md`, SHA-256
+`6e2035263a2708342b69c88bcf36fc5ff84ab7f0dc5cd03aa2d64251e0aec5e3`.
+El positivo ordinario de lectura y escritura gzip sobre RC8 salió 0 en
+`l7_r4_lxml_gzip_roundtrip_baseline_200559.log`, sin entradas truncadas,
+errores inducidos ni triggers. Califica un XML válido pequeño, los helpers
+y las 45 firmas C API originales; no el par nuevo ni todos los casos de error.
+
 ## Entrega de fuentes, mantenimiento y preguntas jurídicas
 
 El mecanismo preparado usa un ZIP fuente/compliance compañero del mismo

@@ -187,8 +187,9 @@ verificaciones ni se instala software en el host para resolverlo.
 
 El autor autorizó el bootstrapper oficial fijo con sus verificaciones,
 permisos administrativos normales dentro del invitado y las operaciones
-documentadas `--layout` y `--verify`. El presupuesto acumulado sigue siendo
-45 minutos y aproximadamente 6 GiB; cambiar de target no lo reinicia.
+documentadas `--layout` y `--verify`. La autorización inicial fijaba un
+presupuesto acumulado de 45 minutos y aproximadamente 6 GiB; cambiar de
+target no lo reiniciaba. La ampliación posterior se registra a continuación.
 No se instala Build Tools en el host ni se autoriza cambiar políticas,
 certificados, proxy, firewall o ACL para conseguir los insumos.
 
@@ -213,16 +214,80 @@ de metadatos del destino devolvió `ItemNotFoundException`; no había una
 ventana esperando respuesta. Se solicitó apagado normal antes del umbral
 operativo y el autor confirmó la VM parada y el adaptador temporal retirado.
 No hay exit code capturado, tamaño descargado acreditado ni insumos aceptados.
-No se ejecutó `verify` ni otra adquisición. La causa sigue **UNKNOWN**;
-la inspección privada offline pendiente no se presenta como un nuevo ensayo
+No se ejecutó `verify` en aquel intento y entonces la causa quedó **UNKNOWN**.
+La inspección privada offline posterior no se presenta como un nuevo ensayo
 de red, contención o producto. Un apagado normal es control operativo y no
 una garantía de corte instantáneo; no se fuerza el cierre de aplicaciones.
 
 Los recibos de este target se conservan en el directorio fechado como
 `l7-r4-msvc-hyperv-manual-start.json` y
 `l7-r4-msvc-hyperv-acquisition-stop.json`. Las fuentes PREP V2 siguen válidas
-en su alcance. La adquisición no acreditada mantiene pendientes el adaptador,
-los binarios definitivos y su candidato; R4 continúa abierta.
+en su alcance. Ese intento no acreditó entradas para el adaptador ni los
+binarios definitivos; su resultado permanece conservado.
+
+### Adquisición posterior y transferencia verificadas, sin admisión de inputs
+
+La lectura estática de los dos logs copiados por el autor identificó fallos de
+resolución de nombres y el token `0x80072ee7`, sin acreditar el exit code del
+intento anterior. El recibo `l7-r4-msvc-hyperv-log-classification.json` conserva
+hashes y categorías; los logs originales permanecen privados. Este diagnóstico
+no acredita un bloqueo de seguridad ni autoriza eludir controles.
+
+El autor autorizó después pruebas prudentes en la misma VM y su control por
+Computer Use, retiró expresamente el límite global de tiempo y permitió la
+descarga de datos en el host con transferencia al invitado si fuese necesaria.
+Se mantienen watchdogs y timeouts por operación, el límite de trabajo de
+aproximadamente 6 GiB, la prohibición de instalar en el host y los límites
+de gasto/peticiones cloud. Computer Use quedó cedido a otro agente; esta
+coordinación no usa su interfaz mientras esté cedida.
+
+La inspección mostró dos adaptadores temporales conectados a `Default Switch`,
+ambos con VLAN 2 activada. El autor desactivó la identificación VLAN sólo en el
+segundo y conservó el primero. IPv4 y DHCP estaban habilitados; una única
+renovación ordinaria de la concesión proporcionó dirección NAT y gateway.
+El navegador cargó HTTPS de Microsoft normalmente. No se cambiaron DNS, proxy,
+certificados, firewall, ACL ni políticas. La separación de integridad Windows
+del Manager se respetó: el autor realizó sus acciones. La observación queda en
+`l7-r4-hyperv-network-readiness.json`; retirar la red temporal sigue pendiente.
+
+Tras repetir la verificación del mismo bootstrapper fijo, el autor ejecutó en
+el invitado una única adquisición de `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`
+con `--layout`, `--lang en-US`, `--quiet` y `--wait`. El destino fue
+`C:\PyxMSVC-R4\layout`; la propuesta posterior de tres componentes no se ejecutó.
+Informó **LAYOUT_EXIT=0**, 294 segundos medidos en el mismo invitado, y después
+**VERIFY_EXIT=0**, con cero procesos conocidos del proveedor. La consulta sin
+`-Force` contó 180 archivos y 855.527.012 bytes. La hora del invitado difiere
+de la del host; no se deduce duración cruzando ambos relojes. El recibo
+`l7-r4-hyperv-vendor-success-copy-pending.json` conserva ese estado histórico.
+
+El autor transfirió un ZIP y su extracción al host. La comparación offline
+del contenido completo salió 0 en `l7_r4_hyperv_layout_transfer_verify_205945.log`,
+5,266 segundos: **180 archivos y 855.527.012 bytes idénticos**. El ZIP tiene
+831.528.277 bytes y SHA-256
+`58cf40ed31ff16bf4300745287d16bb57bccd283e85884312ad2b9bb00e31db6`.
+El inventario `l7-r4-hyperv-layout-transfer-inventory.json` tiene SHA-256
+`50c52917cde97a0c9d4d096e2ed883d6536978809c4eb5f513f02d4c25bf793d`.
+Son pruebas de transferencia; no de confianza del fabricante.
+
+**El catálogo continúa rechazado.** `Catalog.json` recibido tiene 17.959.942
+bytes y SHA-256 `d1d8109899558618035724949673f69f8c1b5704f542a2e76f31d87e425d5710`;
+el descriptor fijo exige 30.447.538 bytes y
+`da49c304df0fff4e75c20849171840a06840e845ce814104d709dfb5cd461668`.
+`ChannelManifest.json` conserva los mismos bytes del canal fijo. No existe
+evidencia de un descriptor distinto específico de BuildTools que resuelva
+la discrepancia. Las salidas 0 del fabricante y la igualdad de la copia no
+sustituyen esa comprobación ni permiten fijar el hash observado como aprobado.
+
+La revisión independiente identifica una ruta documentada de atestación de
+cada paquete OPC: firma y cobertura completa de partes mediante WindowsBase,
+timestamp RFC3161 ligado a `SignatureValue`, y políticas explícitas de identidad,
+cadena, tiempo y revocación del editor y TSA. El helper propio está en revisión
+previa a su compilación/ejecución criptográfica. No hay todavía un positivo
+criptográfico ni admisión de inputs 14.44; tampoco export V2 ni RC9. La revisión
+`l7-r4-opc-rfc3161-independent-design-review.md`, SHA-256
+`f2e4153ba2126be864513c697a67cebc8d4e8396523a7879e233abae73c4042a`,
+acredita la viabilidad del método, no el resultado sobre los paquetes.
+R4 permanece **EN EJECUCIÓN**.
 
 ### Regresión del clon y reparación del entorno
 
@@ -394,6 +459,19 @@ El motor y sus dependencias sí cambian: la aceptación funcional positiva,
 cancelación, fallback y comprobación de esos archivos desde el candidato
 final siguen pendientes. Esa comparación de fuentes no se presenta como
 una nueva prueba OS ni como un resultado instalado del binario sucesor.
+
+### Comprobación de integridad de prompts durante la continuación
+
+El comando canónico siguiente salió 0; `prompt_projection: PASS`, 1,266 s,
+sin regenerar ni modificar los recursos:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l7_r4_prompt_integrity_continuation --review-after 60 --hard-timeout 180 python tools/agent/manage_prompt_projection.py --check
+```
+
+El recibo es `l7_r4_prompt_integrity_continuation_213924.log`, en el directorio
+fechado. Acredita la integridad de la proyección fuente actual; no su carga
+instalada en RC9, todavía pendiente del artefacto y su intérprete embebido.
 
 **LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
 

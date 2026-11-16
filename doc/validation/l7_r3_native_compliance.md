@@ -15,8 +15,8 @@ No se incorporan nuevas pruebas de ese tipo al producto.
 
 La suite establecida contiene un caso de límite de memoria y egress
 del worker. La ejecución conservadora deja ese caso sin repetir y
-registra su evidencia anterior y su disposición aparte. La ausencia
-de nueva evidencia no cierra una puerta obligatoria.
+reutiliza su evidencia R2, con código, entorno declarado y configuración
+comparados. Se registra su alcance separado de la nueva ejecución.
 
 La referencia histórica corresponde al build `224312803c02b3e432b9766700a3c6b23b5162f2`,
 D1 SHA-256 `fa72d27e4dee18fdc0c442db58390bb41118f4b635e1dc1b1823115980ef3407`
@@ -60,9 +60,20 @@ La comprobación estática del broker y la política del renderer confirma
 que conservan sus bytes. El cierre del worker incorpora los dos módulos
 CPython actualizados y un ZIP de biblioteca estándar regenerado.
 La evidencia R2 de las primitivas Windows sigue aplicando al mecanismo
-sin cambios. La calificación OS integral de los nuevos bytes queda
-**NOT VERIFIED / QUALIFICATION PENDING**. El cotejo de recursos y el
-renderizado ordinario tienen sus alcances propios.
+sin cambios. La comprobación del proceso y sus permisos sigue ocurriendo
+antes de reanudar el worker. La revisión final confirmó que el cambio de
+los módulos XML no invalida esas restricciones. Se conserva la
+calificación por reuso trazado, junto al renderizado ordinario de RC8.
+Los experimentos OS nuevos permanecen sin ejecutar.
+
+La revisión final precisa la interpretación inicial de las notas y del
+dossier v1, que habían tratado la falta de un recibo nuevo como otra
+puerta bloqueada. La instrucción conservadora del autor permite
+reutilizar las pruebas de R2 cuando la implementación y sus condiciones
+relevantes se preservan. Las restricciones impuestas por Windows y
+el código del caso reutilizado mantienen esa correspondencia. La
+evidencia disponible no establece identidad criptográfica del entorno
+completo.
 
 La comparación estática de `python312.zip` confirmó 599 miembros
 idénticos y diferencias del contenedor ZIP. Su recibo es

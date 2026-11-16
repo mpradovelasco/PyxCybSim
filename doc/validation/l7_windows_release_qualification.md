@@ -659,11 +659,48 @@ La [prueba del SDK](l7_r3_embedded_provider.md) conserva el alcance
 offline de CLOUD/HYBRID y la solicitud real pendiente. Los dos
 invitados se cerraron antes de la regresión de desarrollo.
 
+### Regresión canónica con reuso del caso OS
+
+Se ejecutó desde la revisión
+`84653887a054da4c3e21d50b11929a74be2310be`, que añade documentación
+a la fuente de build `b406ed8`. Se usó CPython 3.12.16 de `om_env`,
+pytest 9.2.0, hilos BLAS/OMP/MKL/NumExpr/VECLIB/BLIS fijados a uno y
+`PYTEST_ADDOPTS=-ra --durations=30 -o faulthandler_timeout=90`.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --maxfail 0 --timeout 7200 --capture -- -k "not test_native_worker_memory_limit_and_input_egress"
+```
+
+Resultado **6.746 aprobadas, cero fallos, cuatro omitidas,
+37 deseleccionadas, 28 warnings**. El proceso de pytest salió 0,
+el wrapper salió 0 y `QT_SETTINGS_GUARD=UNCHANGED`. El resumen
+de pytest registra 1.677,82 s y el monitor registra 1.810,172 s,
+incluido el cierre del intérprete.
+Log `notes/agent-runs/2026-11-16/pytest_sandbox_all_testpaths_002637.log`.
+El directorio conserva las dos instantáneas QSettings y los recibos.
+
+Las 36 deselecciones originales corresponden al marcador canónico.
+La adicional es el caso OS cuyo reuso autoriza el método conservador.
+Su resultado PASSED en R2 está en
+`pytest_sandbox_all_testpaths_211017.log`, con el código del
+test/helper, configuración y conftests iguales y mismo intérprete
+y plugins declarados. La cobertura se presenta mediante ambas
+ejecuciones. El driver anunció inicialmente una cautela sobre
+repetición completa. La revisión final precisó la validez del
+reuso y evita convertir aquella cautela en otro requisito.
+
+Las cuatro omisiones son el smoke local que requiere URLs de
+entorno, la reserva de ancho dependiente de docking nativo y dos
+casos que requieren un checkout CybSim ausente. LOCAL real y
+los recorridos nativos tienen los recibos de producto separados.
+No se incorpora un checkout externo para alterar el alcance de
+esas pruebas.
+
 ### Reutilización de RC6
 
 | Alcance RC6 | Cambios y disposición R3 |
 | --- | --- |
-| AppContainer, SID/capacidades, Job previo al arranque, DACL y broker | Fuentes idénticas. Se reutiliza la evidencia del mecanismo de R2. Los módulos Expat cambiaron en el cierre del worker. **NOT VERIFIED / QUALIFICATION PENDING** para su calificación OS integral con los bytes nuevos. |
+| AppContainer, SID/capacidades, Job previo al arranque, DACL y broker | **PASS por reuso trazado.** Fuentes idénticas y verificaciones del proceso antes de `ResumeThread`. Los módulos XML cambiaron después de la frontera impuesta. La revisión final confirmó que ese cambio preserva la aplicabilidad de las pruebas OS de R2. No se ejecutan nuevos experimentos. |
 | V8/ICU, PDFium, Qt y MathJax/STIX | Objetos y política conservan sus hashes. Se reutilizan los corpus y las pruebas pertinentes de R2. Las brechas de procedencia y los riesgos de sus avisos permanecen explícitos en la [matriz](l7_r3_rendering_provenance.md). |
 | Científico, C3, RAG y PDF | Código de producto conservado. Se repiten los recorridos funcionales en RC8 y el cierre FMI modificado con una FMU conocida. `RDX3-RESULT-PROVENANCE-01` sigue abierto, sin implementar y sin dispensa. |
 | Prompts y Help | Recursos idénticos. Se verifica carga real en ambos productos y la proyección y catálogo desde el intérprete entregado. |
@@ -692,6 +729,116 @@ histórica. La nueva ejecución excluye los experimentos OS y los
 disparadores de vulnerabilidades. La revisión independiente GPT‑6
 Astra con esfuerzo máximo encontró y cerró tres defectos de los
 documentos entregados. Mantiene las brechas técnicas y jurídicas.
+
+### Dossier de fuentes y redistribución
+
+`dist/l7-r3-redistribution-evidence/PyxCybSim-1.2.0-l7-rc8-source-compliance-v2.zip`
+contiene 108 materiales indexados y tres índices del paquete,
+1.102.439.719 bytes, SHA-256
+`9987c81f5034e7418395ec86e1c31cb5248763c00effdcb6858556b5d4221e10`.
+Asocia las dos identidades binarias con inventario completo,
+correspondencias de componentes y fuentes, recetas, parches, avisos,
+matrices de seguridad y redistribución y revisión independiente.
+
+Se preparó con `tools/agent/build_release_compliance.py --candidate-dir
+<RC8> --materials . --recipe <RC8-material-index.json> --out <dossier.zip>`.
+El driver local `l7-r3-build-dossier.ps1` verificó las fuentes y
+ejecutó la primera versión. `l7-r3-build-dossier-v2.ps1` añadió el
+`LICENSE` BSD propio, igual al del payload, y precisó el reuso de
+evidencia en el snapshot de la auditoría. Ejecutó dos construcciones
+independientes de v2.
+Ambos ZIP son idénticos por SHA-256. Recibo
+`l7_r3_rc8_compliance_dossier_v2_005933.log`, salida 0.
+El índice v2 tiene SHA-256
+`042248bd2e70c92cd495cf58d264140c7c0a180e8752479e34303ad04f52d26b`.
+La reproducibilidad comprobada se limita a este dossier y a los dos
+módulos Expat ensayados previamente. La reproducibilidad byte a byte
+del D1/D2 completo permanece sin establecer.
+
+La primera versión permanece íntegra, 107 materiales y tres índices,
+SHA-256 `16c4610d31bddeb19f18b9f5bb433e9c83f78a90b8425820cc149e48682118dd`.
+La revisión señaló que faltaba acompañar el código propio con la
+licencia BSD íntegra. La corrección solo afecta al paquete de evidencia.
+RC8 conserva sus dos artefactos y huellas.
+
+El dossier excluye ISO, instaladores Microsoft y paquetes binarios de
+investigación. Contiene fuentes de versión exacta, los materiales
+correspondientes disponibles y las carencias identificadas.
+El snapshot documental incluido conserva su fecha y sus hash.
+La calificación posterior se conserva en este ledger y en el acta
+final independiente, sin modificar aquel ZIP.
+
+### Ledger exacto de la sección 11 para RC8
+
+Las filas de producto usan la fuente `b406ed8` y los dos SHA-256 de
+RC8 indicados arriba. Los resultados de desarrollo añaden su propia
+revisión, comando y logs. Las condiciones técnicas, jurídicas y de
+aceptación del autor mantienen decisiones independientes.
+
+| Puerta exacta | Disposición y evidencia |
+| --- | --- |
+| core contract tests PASS | **PASS** con backend conservado, regresión R3 de 6.746 aprobadas y caso OS R2 reutilizado con su correspondencia trazada. Cada ejecución conserva su revisión y recuentos. |
+| fake-provider deterministic tests PASS | **PASS funcional.** D1/D2 RC8, entradas `d1-assistant` y `d2-assistant`, salida 0, incluidos consentimiento y controles ordinarios. |
+| scientific/declarative boundaries PASS | **PASS** en el alcance de cambios. Fuentes declarativas y semántica científica sin modificaciones. FMU conocida real repetida con ambos motores, ambos órdenes y los binarios nuevos. |
+| privacy/data-egress contract PASS | **PASS funcional** para Assistant, estado, consentimiento y rechazo de transmisión. La frontera OS conserva la evidencia R2 mediante reuso trazado y la revisión de su aplicabilidad. |
+| provenance/RAG contract PASS | **PASS funcional** instalado para Sources, C3, RAG y PDF. Se conserva el residual `RDX3-RESULT-PROVENANCE-01`, abierto y sin dispensa. |
+| selected provider capability qualification PASS | **PARCIAL.** LOCAL real pasa con D1. CLOUD/HYBRID con SDK real pasan offline sobre D2 desechable. Conexión real embebida, TLS, resultado y uso/coste quedan pendientes de autorización y ejecución. |
+| exact shipped dependency inventory PASS | **PASS de identidad.** 70 distribuciones, 857 nativos, 288 avisos y 19.749 archivos. Cotejo completo e independiente de ZIP y manifiestos, con hashes arriba. |
+| licensing/distribution audit PASS | **BLOQUEADA.** Corresponding source/configuración y derechos Microsoft/LGPL requieren las decisiones descritas en el dossier. |
+| third-party notices/manifests PASS | **PARCIAL.** Textos añadidos y errores factuales corregidos y cotejados con el ZIP. Permanece incompleta la correspondencia de algunos builds y terceros. |
+| D1 portable acceptance PASS | **PASS funcional** en Windows limpio para la huella D1 exacta y contención con reuso R2 trazado. Los avisos de los componentes nativos conservan sus puertas específicas. |
+| D2 installer/payload-equivalence acceptance PASS | **PASS funcional.** Instalación, lanzamiento y 19.749/19.749 archivos idénticos, con el mismo mecanismo de contención que D1. |
+| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | **PASS funcional** en Help UI de ambos productos. Recursos aceptados conservados. Aceptación manual del autor pendiente. |
+| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | Candidatos exactos locales y congelados. **BLOQUEADA para distribución** por las puertas restantes y aceptación del autor pendiente. |
+| installed LLM workflow acceptance PASS | **PASS funcional** para Workbench, Python e IPython, perfiles, personas, contexto y vista previa, con proyectos desechables. Las rutas reales tienen su propia puerta. |
+| user-state lifecycle acceptance PASS | **PASS** para los fixtures trazados y sus operaciones normales. Migración histórica 2→3, upgrade compatible y transición RC6 desinstalar→RC8 instalar con bytes de usuario/proyecto iguales. Las pruebas de fallos forzados mantienen su evidencia anterior. |
+| documentation/toolchain guidance PASS | Guía de prompt y D1/D2 conservada, prerequisitos de compilación nativa y procedimiento de dossier documentados, checklist RC8 preparado. Prueba focal de documentos 23/23, salida 0. Ciclo documental verificado en el cierre. |
+
+| Puerta R3 adicional | Disposición |
+| --- | --- |
+| Avisos de seguridad nativa | **PARCIAL / BLOQUEADA.** Expat actualizado y comprobado. Qt Network y QDom conservan la disposición acordada, lector minizip pendiente de cotejo, otros avisos según matriz. |
+| Fuente y build nativos | **PARCIAL.** Entradas/salidas locales de CPython y FMI fijadas, 16 salidas FMI/PyFMI verificadas. Persisten brechas de build V8/ICU, PDFium, Mesa y generador STIX. |
+| Corresponding source LGPL | **PREPARACIÓN PARCIAL / LEGAL REVIEW REQUIRED.** Fuentes y recetas disponibles en dossier. Completar configuración/parches correspondientes y concretar la entrega bajo control del distribuidor. |
+| Microsoft | **LEGAL REVIEW REQUIRED.** 46 UCRT retiradas, 35 copias conservadas por hash. 14 coinciden íntegramente con medios oficiales, 20 imágenes PE con diferencias de firma y una copia pandas sin correspondencia oficial suficiente. |
+| Servicing | **PROCEDIMIENTO PREPARADO.** Revisión manual antes de publicar, avisos materiales y seguimiento semanal de correcciones abiertas. No hay monitorización automática activada. |
+| Contención nativa | **PASS por reuso trazado.** La política, el broker y las comprobaciones anteriores al inicio del worker mantienen sus bytes. Se reutilizan las negativas R2 de archivos, procesos y red. El cambio de los parsers XML no invalida las restricciones impuestas. La revisión final precisa la cautela inicial del dossier v1. |
+| Regresión amplia y caso OS reutilizado | **PASS en el método autorizado.** La nueva ejecución termina 0 con 6.746 aprobadas, cuatro omitidas y 37 deseleccionadas. El caso OS se reutiliza de R2 `pytest_sandbox_all_testpaths_211017.log`, PASSED, cuya ejecución terminó 0 con 6.741 aprobadas, cuatro omitidas y 36 deseleccionadas. Fuente del test/helper, configuración, conftests, intérprete declarado y plugins permanecen iguales. Se presenta cobertura mediante ambas ejecuciones. |
+| Revisión independiente | GPT‑6 Astra, esfuerzo máximo. Revisión de patch y dossier, cierre de tres hallazgos documentales, cotejo exacto de RC8. Actas iniciales y estáticas preservadas, cierre final vinculado a sus recibos. |
+| Aceptación manual y jurídica | **PENDIENTES.** El agente no las concede. No hubo publicación ni llamadas cloud nuevas. |
+
+### Revisión final y cierre documental
+
+La revisión final independiente GPT‑6 Astra con el esfuerzo disponible
+más alto, `ultra`, leyó los recibos finales y el dossier v2.
+Acta `notes/agent-runs/2026-11-16/l7-r3-rc8-final-review.md`,
+SHA-256 `bd7fdd120f487d6a86af4dfe5452633ad1994f8c315a70e1d175efe0fe097e9e`.
+Confirmó la identidad, las salidas, el reuso trazado y la corrección
+de la licencia del dossier. **Sin nuevos hallazgos críticos o mayores
+demostrados**. Conserva los bloqueos genuinos y las decisiones del
+autor y del distribuidor. Las actas anteriores permanecen íntegras.
+
+`check_notes_lifecycle.py` salió 0 en
+`l7_r3_final_documentation_lifecycle_010307.log`. `git diff --check`
+salió 0. La consulta final `git ls-remote --exit-code origin
+refs/heads/main` salió 0 y confirmó
+`9186bb64c832d91c04bb79b18e7b70dc66c80660`, recibo
+`l7_r3_final_remote_main_010330.log`.
+
+Desde el commit de build `b406ed8`, los cambios restantes afectan a
+seis documentos externos al payload. Las fuentes ejecutables, los
+avisos entregados, el README usado en metadatos y los recursos
+empaquetados permanecen iguales a esa revisión. El historial local
+conserva los commits anteriores y añade las correcciones revisables
+`631be58`, `70ed0ac`, `e52bfd1`, `7509b56`, `b406ed8`,
+`8465388` y el cierre documental de esta sección.
+
+La decisión recomendada es conservar RC8 local y su dossier v2 como
+material revisable. Resolver los avisos y procedencias pendientes con
+componentes corregidos o evidencia primaria suficiente, completar las
+condiciones de redistribución y realizar la ruta cloud/híbrida real
+solo con su autorización específica. La aceptación manual y la
+publicación requieren sus decisiones posteriores. A1/A2/A3/A4 y
+Book Phase 10 permanecen sin iniciar.
 
 La [prueba manual](l7_r1_manual_smoke.md) y la aceptación del autor
 permanecen pendientes para los SHA-256 de RC8. El [procedimiento

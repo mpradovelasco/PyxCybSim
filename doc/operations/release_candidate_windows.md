@@ -158,6 +158,11 @@ del recibo de construcción, con los registros de D1 y D2. Su objeto
 `files` enumera rutas relativas explícitas y los campos `bytes` y
 `sha256` de cada material. Conserva también su origen y función en
 el índice. Registra los componentes cuya correspondencia sigue abierta.
+Si se entregan scripts propios con el paquete de fuentes, incluye su
+`LICENSE` BSD íntegro y comprueba que coincide con el candidato.
+Revisa la autosuficiencia del dossier antes de proponer su entrega
+independiente. Una corrección posterior usa otro nombre de paquete
+y conserva los recibos y bytes de la versión anterior.
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir <candidato> --materials <materiales> --recipe <indice.json> --out <dossier.zip>

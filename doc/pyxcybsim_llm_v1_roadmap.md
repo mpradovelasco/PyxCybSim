@@ -18240,8 +18240,7 @@ mantienen avisos, fuentes, versiones, derechos y mantenimiento.
 
 Permanecen pendientes los avisos y correspondencias no resueltos,
 la decisión jurídica LGPL/Microsoft, la ruta cloud/híbrida real
-desde el producto, la calificación no cubierta por los recibos
-anteriores y la revisión manual del autor. Las fuentes de prompt
+desde el producto y la revisión manual del autor. Las fuentes de prompt
 y la Ayuda conservan sus recursos aceptados. Las capas declarativas,
 las semánticas científicas y el backend Assistant se preservan.
 

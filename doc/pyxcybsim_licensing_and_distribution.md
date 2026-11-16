@@ -1,10 +1,13 @@
 # PyxCybSim Licensing and Open-Source Distribution
 
 For unpublished L7 Windows candidates, use the
-[exact-artifact redistribution and servicing record](validation/l7_r3_native_compliance.md).
-It records the current native binary evidence, the scope of replaceability
-tests, and the decisions reserved to the distributor. The decisions and
-investigations below remain the historical record for their stated scope.
+[R4 native source and distribution materials](validation/l7_r4_native_materials.md),
+the [R4 candidate qualification](validation/l7_r4_release_qualification.md), and
+the maintained [release and servicing procedure](operations/release_candidate_windows.md#mantenimiento-de-los-componentes-distribuidos).
+They distinguish native rebuilds from reuse, technical completion from legal
+interpretation, and prepared materials from publication. The
+[R3 record](validation/l7_r3_native_compliance.md) and the decisions and
+investigations below remain historical evidence for their stated scope.
 
 **Status:** canonical. Produced by Phase 3 of
 [`pyxcybsim_operational_readiness_roadmap.md`](pyxcybsim_operational_readiness_roadmap.md).

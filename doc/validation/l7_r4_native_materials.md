@@ -1,0 +1,503 @@
+# L7-R4 · Fuentes, licencias y correspondencia nativa
+
+Estado a 16-11-2026: **materiales técnicos preparados; conciliación y dossier
+del candidato RC9 pendientes**. Este documento mantiene los resultados de
+procedencia y entrega de fuentes. La
+[calificación R4](l7_r4_release_qualification.md) registra la construcción,
+seguridad, proveedores y aceptación del producto. No existe todavía un RC9
+congelado ni se le atribuyen aquí hashes, recuentos o pruebas de RC8.
+
+La capa afectada es empaquetado, integración nativa y evidencia de distribución.
+Se preservan modelos, declaraciones, unidades, tiempo, solver, observables,
+datasets, métricas y fronteras de runtimes externos. La adición del aviso
+SuperLU_MT no cambia su solver. La reducción Qt y la retirada del fallback
+OpenGL son decisiones expresas del autor sobre el conjunto nativo disponible.
+La reconstrucción V8/ICU autorizada conserva la API Python y el frontend del
+renderer; su resultado sigue pendiente de verificación.
+
+**TECHNICAL LICENSING MATERIALS COMPLETE** significará que las identidades,
+fuentes, modificaciones, recetas, avisos, información de reemplazo y mecanismo
+de entrega del candidato final están preparados y conciliados. No requiere
+una aprobación jurídica formal para cerrar el trabajo de ingeniería R4.
+**LEGAL INTERPRETATION PENDING** identifica las preguntas jurídicas concretas
+que se conservan al final. Ninguno de esos estados autoriza publicación.
+
+## Referencia congelada y alcance histórico
+
+RC8 procede de `b406ed87fc9d966a9b79a6abd2b1882f8c10b6ae` y permanece
+inmutable junto a su dossier v2.
+
+| Referencia RC8 | SHA-256 |
+| --- | --- |
+| D1 portátil | `0cd6e012335ba164317d77e99a20b8d91f727f579670c5f1bf908b453bed782e` |
+| D2 instalador | `c518bfdb589789c6b173aab9fc9b66ff997967aefd030d7ebf103f8f4d237c27` |
+| `source-compliance-v2.zip` | `9987c81f5034e7418395ec86e1c31cb5248763c00effdcb6858556b5d4221e10` |
+
+La comprobación de referencia salió 0 en
+`notes/agent-runs/2026-11-16/l7_r4_reference_artifacts_093550.log`.
+El dossier v2 tiene 108 materiales y 111 entradas ZIP. La inspección R4
+contrastó su índice interno con el local. Los informes
+[R1](l7_r1_native_redistribution.md) y [R3](l7_r3_native_compliance.md)
+conservan su alcance anterior: sus fallos, límites y pruebas no se borran ni
+se convierten en resultados del candidato siguiente.
+
+Los recibos y matrices operacionales de R4 se conservan bajo
+`dist/l7-r4-licensing/` y `dist/l7-r4-native-provenance/`. Este documento
+promueve sus hechos estables y sustituye sus recomendaciones anteriores
+cuando una decisión posterior del autor cambió la selección. El nuevo dossier
+debe mantener identificados los materiales históricos y los del candidato
+final; una referencia histórica no se presenta como recibo actual.
+
+## Qt, PySide6 y Shiboken
+
+La opción de distribución elegida sigue siendo **LGPL-3.0-only**. Las ruedas
+oficiales de origen son PySide6 Essentials y Shiboken 6.11.3 para Windows
+amd64/ABI3. No se incorporan Addons ni QtWebEngine.
+
+| Insumo | Identidad |
+| --- | --- |
+| Rueda PySide6 Essentials | SHA-256 `ea61687d2c27f8cc7a851c259481be1001dbffa3bebacea4491d9905e7a5d0cf` |
+| Rueda Shiboken | SHA-256 `1d38919492d08417b7579ad077bc81110d05183d21eb21d66316bc556140a8a3` |
+| Qt completo 6.11.3 | Archivo fuente SHA-256 `ad0112f2aef1b94b42a7ab653cebda2f7fc9ba88ef509ec456b17be80b0bfdab` |
+| Qt for Python 6.11.3 | Archivo fuente SHA-256 `050819cb05e14d6689f42b56e4fa9c8ff63be2bb339e0c094c45b990b7cabde1`; commit `c76f06aa6ca36abbccdf211c6ea24c34d71ee43f` |
+| Supermódulo Qt del build | `3bc7aa8942d31739ac6ef48c460ad9d4f66153ec`, con los pins de sus submódulos archivados |
+
+Se conservan los [archivos oficiales Qt](https://download.qt.io/official_releases/qt/6.11/6.11.3/single/)
+y [Qt for Python](https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.11.3-src/),
+sus hashes, los textos LGPLv3/GPLv3 y las recetas del productor. El archivo
+completo de fuentes es un **superset declarado** del subconjunto distribuido;
+no significa que todos sus módulos o licencias sean parte del payload.
+
+R4 recuperó la [integración oficial Coin 1792649189](https://testresults.qt.io/coin/integration/pyside/pyside-setup/1792649189),
+ref `refs/builds/qtci/6.11.3/1792649188`. La configuración Windows x64
+MSVC2022 y los trabajos de dependencias registran flags efectivos, árboles
+fuente, compilador y órdenes de compilación. El build PySide usa árbol
+`64fb7c89f48acf50e04c99a4c57d13f03d9304a8`, MSVC 14.44.35207, Python 3.10,
+Release, standalone, unity, limited API y rutas cortas. Las fechas de generación
+concuerdan con los `_config.py` entregados.
+
+El trabajo QtBase reutilizado identifica commit
+`b21f6a785516e898388cda2fe5d3e7dacd6d4b7d`; el tag final identifica
+`138f955f0b5e50e4a6c2ee1e78a2279db52ae9e3`. **Ambos tienen árbol fuente
+idéntico** `2cddbe6776b1d3cb254db2005737a7d897769eb6`, según Coin y la
+[API Git oficial](https://api.github.com/repos/qt/qtbase/git/commits/138f955f0b5e50e4a6c2ee1e78a2279db52ae9e3).
+Se distinguen identidad de commit e identidad de contenido; no se inventa un
+parche para reconciliarlas. QtSvg usa commit
+`f5d99721911e4a1989965a087813cf1277519bc6`, árbol
+`182cab5e06edce7c20f0e0e940bb334429fc302b`.
+
+Los logs PySide/QtBase/QtSvg preparados tienen, respectivamente, SHA-256
+`9fb90d8950fc3fcdb9c692b3a4230abc7efcaf805f6e4aaab7e188fd5ad15431`,
+`d34e1941fa297255854050399aa73f29cfcfe7f240650123bc5846a3342b5df8` y
+`bbda0e8cd014f55a5b05a73d5d15ba75597b290ddb2d32e7024e143b863c042d`.
+Las órdenes QtBase registran Ninja Multi-Config, Debug/RelWithDebInfo y selección
+de bibliotecas integradas. Se extrajeron además 21 archivos de receta CI y
+459 materiales de avisos de fuente, con 91 `qt_attribution.json` y cero
+referencias `LicenseFile` sin resolver.
+
+El log no publica hashes de las ruedas finales y los contenedores de artifacts
+consultados devolvieron 404. No se afirma atestación criptográfica de rueda a
+job ni reproducción independiente byte a byte. Sí se conserva el origen oficial
+de las ruedas, sus hashes y los registros primarios de fuente/configuración.
+La ausencia de un formato particular de recibo no anula esa evidencia.
+
+### Selección autorizada para el candidato correctivo
+
+El builder conserva Core/Gui/Widgets/Svg/Test y grupos de plugins
+`iconengines`, `imageformats`, `platforms` y `styles`. Excluye QML/Quick,
+Designer, Network, Xml y sus módulos y herramientas dependientes; tampoco
+entrega TUIO, teclado virtual ni `qpdfimageplugin`, cuya dependencia Qt6Pdf
+queda fuera de la selección. Se retira el dato ICU propio de PySide no usado.
+`qt_product_selection` en `BUILD-PROVENANCE.json` registra cada archivo
+retirado con path y hash; los bytes de las bibliotecas retenidas no se parchean.
+
+La prueba ordinaria sobre una copia nueva y verificada de RC8, ya sin
+`opengl32sw.dll`, contó 1.950 retirados y 36 PE Qt retenidos; su cierre PE y
+recorrido funcional terminaron en salida 0 en
+`l7_r4_qt_without_mesa_functional_104909.log`. Es evidencia diagnóstica de esa
+copia, **no calificación del futuro RC9**. El nuevo candidato aún requiere
+inventario, prueba instalada y la verificación sin GPU prevista por su campaña.
+
+Las instrucciones de reemplazo mantenidas están en
+[`REPLACING-QT.md`](../../REPLACING-QT.md). El receptor puede sustituir conjuntos
+compatibles de bibliotecas discretas y metadatos, sin reconstruir PyxCybSim.
+Debe conservar ABI Python/Windows x64, coherencia PySide/Shiboken/Qt y QtSvg.
+Las [instrucciones Qt Windows](https://doc.qt.io/qt-6.11/windows-building.html)
+y [Qt for Python Windows](https://doc.qt.io/qtforpython-6.11/building_from_source/windows.html)
+complementan las recetas exactas. La prueba de sustituibilidad y la entrega de
+fuentes son evidencias distintas.
+
+## PyFMI, Assimulo y la clausura estática
+
+Se mantienen componentes LGPL discretos y reemplazables. El inventario final
+debe mapear las extensiones recompiladas a sus fuentes y parches; sustituir
+solo el DLL FMI separado no actualiza la biblioteca FMI estática de PyFMI.
+PyFMI y Assimulo usan LGPLv3. FMI Library mantiene BSD-3-Clause, Expat MIT y
+minizip/zlib su licencia zlib; el enlace estático no elimina sus avisos.
+
+| Componente | Fuente, origen y modificaciones |
+| --- | --- |
+| PyFMI 2.22.0 | Conda `np2py312hb91199c_0`, paquete `d0912e77807a50d137a2074fd9389904ea0d7c9e8da1a65805c815790d2f2596`; [fuente](https://github.com/modelon-community/PyFMI/tree/PyFMI-2.22.0) `fc4fb27e62364a7a2e9acbb93176f2e23d29f706b85247d887738862e5ad0c1f`. Receta, variantes y cambios efectivos `no_distutils.patch`/`static.patch` preparados. El builder registra eliminación de setup.cfg, Cython/NumPy, flags y recompilación de las 15 extensiones. |
+| FMI Library 3.0.4 y Expat 2.10.0 | Fuentes `99bb1381f67fbc521faf8229ddeb9ae47aaa9d764989dcbc9af296ec565cd34f` y `c624ba2998fc65df1163a49641ff3f9ab73138b11641d92c86bee0fb01b1bc7f`. Se compilan la biblioteca compartida y la estática, con la selección Expat explícita y el parche de paths de archivo. [FMI Library](https://github.com/modelon-community/fmi-library/tree/3.0.4) · [Expat](https://github.com/libexpat/libexpat/releases/tag/R_2_10_0). |
+| Backport minizip de R4 | `packaging/patches/fmilib-3.0.4-minizip-zip64.patch`, SHA-256 `4f2cbfef04069a0b68eb740a7dbf84821c9e319664e5bc7b1901c8d4ff8e5a0c`. Derivado de [4c94e39f](https://github.com/madler/zlib/commit/4c94e39fc37017055d6fa8b1b3c7f49775c6f592) y [31881fd2](https://github.com/madler/zlib/commit/31881fd238a89904582e2d45f54343f0f2dbbb45), limitado al lector Zip64. Sus parches originales, hashes y comparación de funciones están preparados. Conserva ABI zlib 1.3.1/minizip, NOUNCRYPT, Expat y el parche de paths; los outputs del candidato corregido deberán identificarse por separado de RC8. |
+| Assimulo 3.6.0 | Conda `py312h5d292b3_0`, paquete `62f2bb2ec8531d1e91e581c88094e5ce50a1fa195077e3902ef38c3f3ceb7110`; [fuente](https://github.com/modelon-community/Assimulo/tree/Assimulo-3.6.0) `d1fc9fa1bb2921290de014dcda1fa04cdb85c1be613df225e75bbb5ed4e06ae4`. Receta Windows, entorno/variantes y `link.patch`/`no_distutils.patch` preparados. |
+| SuperLU_MT 4.0.1 integrado en Assimulo | Tag resuelto a `1300aec2a46327ecdd34fc7460d56e86e5431f79`; [archivo fuente fijado](https://codeload.github.com/xiaoyeli/superlu_mt/tar.gz/1300aec2a46327ecdd34fc7460d56e86e5431f79) `eff4a0860441e12ed3d07821d60089eac526036602446508aee567844c4bc07c`. La receta compila la biblioteca OpenMP estática y el `radau5ode` de RC8 contiene sus paths y cadenas de algoritmos. Su aviso BSD-3-Clause faltaba en RC8; se añadió la copia íntegra de 1.684 bytes, SHA-256 `5ae57ff762cfa3a25d10f8fe88dcc861194a35e8753a5877fce0828a3b02f915`, para el nuevo payload y dossier. |
+
+Assimulo incluye DASP3 LGPLv3 y GLIMDA LGPL-2.1-or-later; esta última permite
+la opción posterior LGPLv3 usada en el expediente. Sus fuentes y avisos están
+dentro del archivo Assimulo. Se conservan también Hairer, ODEPACK y ODASSL.
+SUNDIALS, BLAS y LAPACK mantienen sus identidades/licencias separadas. No se
+añaden las bibliotecas SuiteSparse GPL excluidas ni R/rpy2 al producto.
+
+La receta PyFMI usa VS 17 2022 x64, CMake Release,
+`FMILIB_BUILD_TESTS=OFF`/`FMILIB_EXTERNAL_LIBS=OFF`, NumPy 2.5.4 y el Cython
+fijado. La compilación del wheel enlaza `fmilib` estático y `shlwapi` con
+`FMILIB_STATIC_LIB_ONLY`. Toda modificación fuente y script efectivo debe ir
+con el candidato que la usa, incluida la clausura permisiva integrada en una
+biblioteca LGPL. Los receipts R3 de sustitución PyFMI/Assimulo y uso de ambas
+rutas FMI conservan su alcance histórico. Un reemplazo nuevo requiere probar
+FMPy y PyFMI separados y en ambos órdenes con la FMU conocida, preservando los
+inputs y contratos científicos.
+
+## PDFium y pypdfium2
+
+Se conserva la rueda pypdfium2 5.15.2 SHA-256
+`74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd` y su DLL
+`42d87f68957d745ce9377dfb1d8d63691e19082a7ec29ff421d22779d3142b29`.
+El [job oficial Windows 129240809321](https://github.com/pypdfium2-team/pypdfium2/actions/runs/42640517128/job/129240809321)
+y el artifact `13687150011`, SHA-256
+`c71d401bb80a919e43abeddf54697371c3ef80503e5ab0f5bfc00d9d1abf15e2`, enlazan
+la rueda y DLL exactas. La revisión del workflow
+`03134b8716ca8791cefedb3ed7e3db12bbe865dd` es distinta del checkout efectivo
+del wrapper, `a618c900bc03ab071e5ee8aea3c196a935cfa8a7`; se conserva la fuente
+de este último (`9ffe9f7e9fa2e11fcb61803b8b6311121ea9637e93d2ad3bd30c017daf4535a7`).
+
+El job sincroniza `origin/chromium/8149` el 9 de noviembre. El head público
+`6688c576fd851f4159c6fae39396da50939de110`, fechado el día 6, y el historial
+registrado no ofrecen otro candidato posterior previo al build. Se deriva
+explícitamente esa revisión; no se afirma un `git rev-parse` ni un checkout SHA
+criptográficamente atestado. La [fuente PDFium preparada](https://pdfium.googlesource.com/pdfium/+archive/6688c576fd851f4159c6fae39396da50939de110.tar.gz)
+tiene SHA-256 `6fabfde1234b456251d8035fd9783325517a9e08e38560901dbe2494e9f4c0a1`.
+
+Se conservan `use_resources_rc.patch`, `build.patch`, transformaciones de
+headers/librería compartida y las flags GN efectivas: release, standalone,
+no componente, V8/XFA/Skia/partition allocator desactivados. El productor usa
+Clang `llvmorg-24-init-14453-ge063be79-1`, MSVC headers/libs 14.51.36231 y
+SDK 10.0.28000.0. ICU 78.2 está fijado a
+`a0ea93436c528ca316a6e698e483e258839101a5`, archivo fuente
+`18c88585dbad8998201e919d933f9d85c4e5ec1a23e245412e42f81dc2fdf9c7`.
+Los doce árboles DEPS y el árbol PDFium cubren los 1.167 paths C/C++ observados,
+sin ausentes. El conteo no demuestra hashes de contenido compilado ni abarca
+assembly NASM, headers, generadores o el `.rsp` final no publicado.
+
+La revisión independiente de correspondencia R4 acepta esa cadena y sus
+límites como base técnica para conservar el componente; no exige un rebuild
+especulativo. El wrapper conserva Apache-2.0/BSD-3-Clause y los avisos PDFium,
+ICU y terceros aplicables. Los contenedores binarios del job se retienen como
+investigación; el dossier fuente incorpora sus hashes/registros, las fuentes,
+recetas y avisos, sin redistribuir accidentalmente otra rueda de investigación.
+
+## V8/ICU: reconstrucción fijada y calificada
+
+El frontend Python de MiniRacer 0.14.1 conserva la rueda Windows original
+`4abd58c62c9955988dbc0cbf5a798914334fe570d2b192f8890bec20135ab6d1`.
+Su fuente es `95b89887e74103a91747bca45a1e35ff0e1b81c3`; los diez módulos
+verificados difieren del tar sólo por LF→CRLF en la rueda, con RECORD válido.
+El frontend C++ usa esa misma base más el patch compatible explícito descrito
+abajo. El DLL histórico RC8 y su referencia
+V8 14.4.258.23 no constituyen evidencia del checkout efectivo del productor:
+el job nativo previo devuelve 410 y la receta usaba una rama móvil. Esa
+limitación histórica no se acepta como recibo del binario correctivo.
+
+La receta versionada `tools/agent/build_math_native.py` fija:
+
+| Insumo | Identidad verificada |
+| --- | --- |
+| V8 15.7.112.43 | `307108153d1e35e6e74528ee55f97b0cd59bf182`; [fuente](https://chromium.googlesource.com/v8/v8/+archive/307108153d1e35e6e74528ee55f97b0cd59bf182.tar.gz) `9709950a3e58318530fcd718d61b24fe566a96f862bf358d316435bd66001b12` |
+| ICU 78.2 seleccionado expresamente | `c670d124c9b6aa92c0b492cf543808300e0e6103`; [fuente](https://chromium.googlesource.com/chromium/deps/icu/+archive/c670d124c9b6aa92c0b492cf543808300e0e6103.tar.gz) `84a1741c24bc4d9c6c83fc5be6d2a7e23646407c29bb1f8e04eb7118770c587b` |
+| Frontend MiniRacer | Archivo fuente fijado `9e4b2e23e8bd8e9ba47fbe5e799c31934c275bd2b7997f4ef8ac998cb4f5bd87` |
+
+La selección ICU sigue el DEPS de Chrome 157.0.8103.78, porque el DEPS
+independiente de V8 todavía apunta a ICU anterior a las correcciones. La
+auditoría estática relaciona 36 CVE del alcance, 43 commits y 84 blobs oficiales
+coincidentes; no es una garantía sobre todos los avisos históricos o futuros.
+El grafo incluye Temporal/ICU4X: se inventariaron 45 paquetes Rust externos,
+14 componentes stdlib y dos allocator, separando macros/host del runtime;
+RustSec fijado y avisos upstream se conservan con sus límites.
+
+La configuración efectiva es V8 monolítico compartido x64, release, Clang,
+startup data integrado, `symbol_level=1`, sin remoteexec/siso. Se verifican
+HEAD/estado tracked de doce repositorios, 6.399 archivos fuente, hashes del
+frontend, adaptador, herramientas y SDK. Se usó LLVM
+`llvmorg-24-init-7747-g62397f8b-67`, Rust snapshot
+`1edd55dcfcd573872c727fa3e086369a71661ee0`, MSVC headers/libs 14.40.33807
+del Build Tools existente y SDK NuGet 10.0.28000.2270 extraído en caché aislada.
+El adaptador invoca `VsDevCmd -winsdk=none`; no instala SDK/VS ni cambia
+registro, ACL o el om_env original.
+
+El patch `packaging/patches/mini-racer-0.14.1-v8-15.7.patch`, SHA-256
+`ec12801c96c6c099cc4f9e011052068d0bab0a1384abc269f1177f650d8bed07`,
+adapta tres archivos: aliases UTF8 equivalentes, DataV2 con IsValue antes del
+cast y descarte explícito de un future ya descartado. Conserva excepciones,
+vida del temporal y cancelación, sin añadir otra espera/get. Los fallos reales,
+la variante previa del patch y las transiciones cerradas de caché se conservan.
+El cotejo final distingue 6.396 archivos idénticos a archivos oficiales, tres
+modificaciones explícitas base+patch y 813 entradas generadas: cero ausentes
+o diferencias no explicadas.
+
+`dist/r4math` quedó congelado tras Ninja salida 0 y export independiente salida
+0. Sus objetos son:
+
+| Objeto | Bytes | SHA-256 |
+| --- | ---: | --- |
+| mini_racer.dll | 33.726.464 | `0200fafda0192af995cf03a1913fadd5f203d8649b73e627eabc63dbc670d607` |
+| icudtl.dat | 10.824.576 | `e1ed8f674bb8449731b79cae956042da59f9ecbd37c8d3f86586a22b4836e5b2` |
+| BUILD-PROVENANCE.json | — | `8c1b6ed49b39598cccc9804713543bf088bb54a8c88460a20883c5267aacf1ab` |
+
+El dato coincide con el blob ICU fijado. El recibo distingue receta de
+compilación `465f0b46...` de export `75e11543...`; la segunda sólo amplió
+metadatos/licencias sin recompilar ni cambiar los objetos. La receta futura
+usa dos `gclient --revision` para fijar el ICU principal sin crear una copia
+anidada innecesaria; las recetas realmente usadas se entregan separadas.
+No se afirma reproducibilidad binaria independiente.
+
+El export contiene 151 archivos de avisos/materiales como superset conservador,
+no 151 textos jurídicos distintos ni prueba de que todos sus componentes se
+enlacen. GN, comandos, `.rsp`, inventarios y PDB identifican bibliotecas y
+miembros con contribuciones finales; COMDAT no se suma como bytes distintos.
+Se retienen libcmt/libvcruntime de MSVC y libucrt/soporte del SDK; oldnames no
+presenta contribuciones positivas, y los import libraries pueden aportar sólo
+thunks/metadata. Los hashes/orígenes exactos están en
+`LINK-LIBRARY-PROVENANCE.json`, con las cuestiones Microsoft en su matriz.
+Las actualizaciones del sistema no reemplazan el CRT enlazado estáticamente:
+su servicing requiere revisar la familia real y reconstruir cuando proceda.
+
+Compiler-rt aporta ocho miembros con contribuciones positivas de
+`clang_rt.builtins-x86_64.lib`, cotejada byte a byte con el paquete LLVM oficial.
+Se entrega su subtree fuente de 4,9 MB en
+`62397f8b3c3986f54187ce08f00b3448ea1f8880`, licencias y receta tools/clang
+`47fbf574...`; sus dos cherry-picks no tocan compiler-rt. El commit sintético
+`86922d...` que informa el compilador no se presenta como archivo público ni
+como commit regenerado aquí. No se redistribuyen .lib/SDK/compiladores en el
+dossier fuente.
+
+La DLL mantiene AMD64, cabeceras OS/subsystem 10.0 y los mismos 30 exports C.
+Los seis imports nuevos son APIs Microsoft anteriores a Windows 10, sin
+nuevas DLL; esto es evidencia estática, no prueba de cada versión Windows.
+La integración en el clon preservó el om_env original. El bloque focal real
+terminó con 149 passed, una deselected y una warning, incluyendo corpus
+MathJax, en el log `pytest_sandbox_tests_test_build_math_native.py_tests_test_l7_portable_resources.py_tests_test_release_candidat_122603.log`.
+Unicode/call/callback y cuatro tests upstream pasaron con la pareja exacta en
+`l7_r4_mini_racer_positive_wheel_fixture_123229.log`; el primer FAIL del fixture
+tar/LF se conserva y no motivó cambios del frontend instalado. La receta
+futura tiene once tests offline PASS en
+`pytest_sandbox_tests_test_build_math_native.py_123527.log`. La calificación
+del candidato instalado y su AppContainer permanece en los recibos propios
+del workflow final.
+
+## MathJax/STIX y fuentes en forma de código
+
+MathJax y las tablas STIX Two permanecen 4.1.3. Los
+[tarballs MathJax](https://registry.npmjs.org/@mathjax/src/-/src-4.1.3.tgz)
+y [STIX](https://registry.npmjs.org/@mathjax/mathjax-stix2-font/-/mathjax-stix2-font-4.1.3.tgz)
+tienen SHA-256 `4611bed26b338dfc4b5757b8ed2d7ba82a85bcbd05d2729fb3465fba17b8896c`
+y `664c8c40d739a231016cd6108cb6401166151772913e82b802bdd4b64812acf5`; se
+verificó además su SHA-512 contra el manifiesto del bundle. Las tablas SVG
+editables, definición TypeScript, builder, manifiesto y hashes del bundle
+identifican el objeto efectivamente distribuido. Se conservan código
+Apache-2.0, contornos OFL-1.1, copyright STIX 2001–2021, RFN `TM Math` y la
+nota de adaptación, con sus términos separados.
+
+Los OTF ancestrales exactos y el generador privado no recuperable son límites
+históricos. No se sustituyen por fuentes parecidas ni se altera la geometría.
+El criterio técnico de R4 cierra la correspondencia de las tablas SVG
+entregadas; la [OFL oficial](https://openfontlicense.org/open-font-license-official-text/)
+y su [FAQ](https://openfontlicense.org/ofl-faq/) no imponen aquí una obligación
+general de entregar los OTF ancestrales comparable a fuente correspondiente
+LGPL. No se afirma la recuperación del job privado del generador.
+
+Se distinguen también certifi 2026.10.23 y el certifi 2026.06.17 incluido dentro de
+pip. Ambos entregan `.py`, `cacert.pem` y sus avisos MPL-2.0; una sola versión
+de metadatos no describe las dos copias. OMPython conserva su opción
+BSD-3-Clause. El veredicto automático más restrictivo para licencias alternativas
+no reemplaza esas elecciones documentadas.
+
+## Mesa/LLVM: material histórico fuera de la nueva selección
+
+RC8 contenía `app/PySide6/opengl32sw.dll`, SHA-256
+`726643a849cf529fb441756f0c88f557120338d0392f0db12361d6e6a850542a`. Su
+imagen PE normalizada coincide con el prebuilt oficial Qt de Mesa 11.2.2 y
+LLVM 3.6.2. La [revisión Wiki 28758](https://wiki.qt.io/index.php?title=MesaLlvmpipe&oldid=28758)
+aporta VS2015 Update 2, Python 2.7, SCons 2.4.1 y flags MT/MTd, pero dice que
+hubo parches adicionales sin enumerarlos. Procedencia del binario oficial y
+fuente modificada exacta son evidencias distintas.
+
+El autor decidió retirar ese fallback opcional y sus avisos propios del
+candidato nuevo. Las fuentes, avisos y recibos Mesa/LLVM se mantienen como
+historia de RC8. No son una dependencia ni una obligación de fuente del payload
+correctivo que los excluya; tampoco se declara resuelto el patchset histórico.
+La prueba diagnóstica sin Mesa figura en la sección Qt. La capacidad de
+software OpenGL para código nativo arbitrario cambia de forma autorizada;
+no se afirma que esa capacidad siga incluida.
+
+## Microsoft: procedencia y mecanismo propuesto
+
+El inventario exacto de RC8 conserva **35 rutas**, re-leídas de D1 y cotejadas
+por hash. El candidato final deberá recalcular su subconjunto retenido y
+cualquier nueva copia; 35 no se traslada automáticamente a RC9.
+
+| Grupo RC8 | Evidencia técnica |
+| --- | --- |
+| 12 Conda | Once vc14_runtime 14.51.36247 `h072b54c_43` y una vcomp14 `h1c3f1cb_43`; coincidencia de bytes con el CAB x64 del redist oficial `843068991daaa1f73ad9f6239bce4d0f6a07a51f18c37ea2a867e9beca71295c`. |
+| 2 CPython Astral | vcruntime140/vcruntime140_1 idénticos a redist 14.44.35211 `cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b`. |
+| 20 PySide/Shiboken | Diez por rueda. Ocho por rueda coinciden como imagen PE con 14.44.35211; vcamp140/vcomp140 con 14.24.28127, EXE `40ea2955391c9eae3e35619c4c24b5aaf3d17aeaa6d09424ee9672aa9372aeed`. La comparación excluye checksum, directorio de certificado y Authenticode: los archivos completos difieren. |
+| 1 pandas | Rueda pandas 3.1.1 `eef35cb3f07dbc8e10e298b8a55ee4aa04d6511f27d5277f13c3df45d3bbef5c`. El [job 126644499074](https://github.com/pandas-dev/pandas/actions/runs/41850099493/job/126644499074) toma msvcp140 de Temurin 17.0.20.1+1 y lo renombra con delvewheel 1.13.2. La DLL conserva exactamente SHA-256 `a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde` del [ZIP oficial](https://github.com/adoptium/temurin17-binaries/releases/tag/jdk-17.0.20.1%2B1), cuyo hash es `e53a79c3c3d86865bd7e787903884331068e71321714ffd44f145785affc7cb0`. El hash prefijado del nombre corresponde a esos mismos bytes. |
+
+Los nombres, tamaños, hashes, versiones PE observadas y orígenes individuales
+están en `RC8-licensing-static-inventory.json`. El UCRT del sistema no es una
+nueva DLL redistribuida: RC8 retiró las 46 copias del SDK y verificó resolución
+desde System32. La equivalencia se comprobará otra vez en el candidato final.
+
+El mecanismo propuesto conserva dependencias **app-local** con sus archivos y
+avisos originales, para mantener el contrato portátil/offline. No se introduce
+un instalador central ni una deduplicación de copias con versiones/rutas de
+carga distintas sin calificación. El mantenedor del producto asume su servicing.
+Microsoft recomienda la instalación central del redist para servicio
+independiente; los mecanismos y sus condiciones se documentan en las listas
+REDIST [2019](https://learn.microsoft.com/en-us/visualstudio/releases/2019/redistribution),
+[2022](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution),
+[2026](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution),
+[despliegue VC](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files)
+y [UCRT](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment).
+
+Se prepararon `license.rtf` originales 14.24/14.44, ligados por hash a sus
+manifiestos, y el DOCX oficial al que redirige
+[VCRedistLicense](https://aka.ms/VCRedistLicense) para 14.51. La conversión de
+Conda `LICENSE.TXT` se identifica a sí misma como no autoritativa y no sustituye
+esos originales. La procedencia está completa para las 35 copias auditadas;
+eso no demuestra por sí mismo el derecho de redistribución del distribuidor.
+
+### Runtime de la nueva compilación
+
+Las 35 DLL históricas no incluyen el posible CRT/UCRT estático del nuevo V8.
+La configuración GN observada usa `/MT` y Rust `crt-static`; su propagación
+real sigue **PENDING** hasta conciliar response file, bibliotecas resueltas
+con hashes y miembros/contribuciones retenidos en el DLL/PDB final. Una
+biblioteca especificada o descartada no se declara incorporada.
+
+Build Tools 2022 instalado es 17.10.4 (17.10.35027.167), con MSVC 14.40.33807.
+Los paquetes SDK CPP/x64/x86 10.0.28000.2270 remiten al RTF Microsoft
+`WIN10SDK.RTM.AUG_2018_en-US`, SHA-256
+`dd07eb178e00c6bba4148457fc00ff77cd4887eb521d504186fe59c9ec8bbe62`.
+Se conservan ese RTF, los EULA originales Build Tools y Visual Studio 2022,
+las listas REDIST y el recibo en
+`dist/l7-r4-licensing/SELF-BUILT-NATIVE-RUNTIME-RECORD.md`, con índice adicional
+separado del snapshot de 554 materiales. Las fuentes Microsoft de sistema
+no se presuponen obligatorias por usar esa toolchain.
+
+El derecho a usar el compilador y la propagación del runtime son cuestiones
+separadas. La [EULA Build Tools](https://visualstudio.microsoft.com/license-terms/vs2022-ga-diagnosticbuildtools/)
+describe uso como suplemento de Visual Studio y una vía condicionada para
+compilar dependencias abiertas. El [REDIST SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/redist)
+incluye bibliotecas UM/UCRT integradas en programas; no se entregan `.lib`
+como materiales. Si se retiene runtime estático, su servicing exige revisar
+y, cuando proceda, reconstruir el binario que lo contiene.
+
+## Entrega de fuentes, mantenimiento y preguntas jurídicas
+
+El mecanismo preparado usa un ZIP fuente/compliance compañero del mismo
+candidato D1/D2, con identidad y hashes explícitos. El distribuidor conserva
+las fuentes, modificaciones, recetas, avisos e instrucciones bajo su control
+y ofrece acceso equivalente al de los binarios, sin cargo adicional de acceso
+a fuentes. Una entrega offline incluye también el ZIP. No se depende solo
+de que los enlaces upstream continúen disponibles ni se crea aquí una oferta
+escrita alternativa de duración plurianual. Referencias del mecanismo:
+[LGPLv3 §§4–5](https://www.gnu.org/licenses/lgpl-3.0.html),
+[GPLv3 §6](https://www.gnu.org/licenses/gpl-3.0.html) y
+[obligaciones publicadas por Qt](https://www.qt.io/development/open-source-lgpl-obligations).
+
+El estado local es **PREPARED_NOT_PUBLISHED**. Las URLs de descarga para
+receptores y su comprobación efectiva son trabajo de publicación separado,
+que esta campaña no autoriza. La elección de descarga compañera conserva la
+propuesta ya documentada; no exige una nueva decisión sobre otro mecanismo.
+
+El mantenedor que prepara el release conserva el inventario por path/hash,
+fuentes y recibos junto al candidato. Revisa avisos oficiales antes de publicar
+y al recibir una alerta material; mientras exista una corrección abierta,
+contrasta al menos semanalmente nuevos builds del productor. Actualiza pins,
+parches, licencias y disponibilidad antes de construir y recalificar. Registra
+aplicabilidad y límites por artefacto. El autor decide promoción/publicación.
+
+Quedan como **LEGAL INTERPRETATION PENDING** estas preguntas precisas:
+
+1. ¿Qué licencia/edición válida de Visual Studio o Build Tools da a este
+   distribuidor derechos de redistribución de cada familia Microsoft exacta?
+   La instalación de herramientas y una descarga pública no prueban esa base.
+2. ¿Las 20 copias firmadas por el proveedor Qt/Shiboken satisfacen la condición
+   aplicable de archivo «unmodified», dadas las diferencias de certificado y
+   checksum registradas? La equivalencia PE no responde esa interpretación.
+3. ¿Qué derecho habilita redistribuir el Microsoft DLL exacto de la cadena
+   Temurin/pandas bajo su nombre renombrado? La igualdad de bytes no implica
+   que GPL/ClassPath del JDK licencie código Microsoft.
+4. ¿Qué términos Microsoft exactos deben acompañar al receptor en la entrega
+   app-local propuesta, incluido el documento enlazado por el redist 14.51?
+5. ¿El conjunto de fuentes, modificaciones, información de instalación y
+   mecanismo compartido preparado satisface las obligaciones LGPL aplicables
+   a esta forma de distribución? Se entrega la evidencia técnica para esa
+   interpretación, sin sustituirla por un aviso genérico o una prueba de import.
+6. Para el build propio, ¿qué título ampara Build Tools 17.10.4 y las
+   adaptaciones realizadas; qué EULA/derecho y condiciones a receptores se
+   aplican a cada familia estática MSVC/SDK realmente retenida? La excepción
+   de compilar dependencias abiertas no se interpreta como concesión genérica
+   de redistribución de toda biblioteca instalada.
+
+Estas preguntas jurídicas no son un impedimento de ingeniería para terminar
+R4 ni autorizan una afirmación de distribución pública aprobada. El cierre
+técnico final sí exige los materiales del build y candidato realmente usados.
+
+## Ensamblado y validación pendiente del dossier
+
+La preparación se apoya en el índice v2 de 108 materiales, el índice R4 de
+licencias de 554 materiales y el índice nativo actualizado tras la reconstrucción.
+El snapshot de licencias tiene índice SHA-256
+`dc8af5f55f06dae0b26c1c79a45c0391b11f69446d1337d238b60cf0b9c26682`.
+Sus recuentos se refieren a snapshots distintos; no se suman como un inventario
+final sin resolver duplicados, exclusiones e identidades. Los contenedores
+binarios de investigación, SDK/compiladores de build y código del cliente Coin
+no se incorporan automáticamente al paquete de fuentes.
+
+El helper operativo `notes/agent-runs/2026-11-16/l7-r4-assemble-compliance-recipe.py`
+prepara una carpeta nueva y una receta revisable cuando existan el candidato
+final y sus índices. Conserva los bytes históricos desde el ZIP v2, incorpora
+fuentes/scripts del commit del candidato, extrae sus avisos efectivos desde
+D1 y registra hashes y exclusiones. No genera un dossier, no sobrescribe RC8
+y no inventa hashes finales. El builder canónico sigue siendo:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir <candidato-final> --materials <preparacion/materials> --recipe <preparacion/materials-recipe.json> --out <archivo-nuevo.zip>
+```
+
+Después de conciliar V8/ICU, minizip, selección Qt, Microsoft y avisos, debe
+ejecutarse dos veces en nombres nuevos. Se cotejan SHA-256 e inventario de
+archivos; el builder verifica D1/D2, el manifiesto, los materiales y las
+distribuciones/avisos/nativos dentro del ZIP D1. Una preparación o una salida 0
+de un colector de fuentes no equivale a esa generación determinista.
+
+La evidencia de este frente es estática, de registros oficiales y de la copia
+diagnóstica Qt expresamente identificada. Los comandos usan los wrappers
+canónicos de `tools/agent/` en `om_env`; sus logs quedan en el directorio
+fechado. Los recibos principales de materiales son
+`l7_r4_licensing_inventory_094009.log`,
+`l7_r4_qt_notices_nonstrict_095346.log`,
+`l7_r4_pandas_original_container_095624.log`,
+`l7_r4_qt_supplier_build_evidence_101054.log` y
+`l7_r4_licensing_material_index_final_102219.log`, todos salida 0.
+El primer extractor de atribuciones falló por aceptar estrictamente JSON con
+saltos literales; se corrigió el helper, sin cambiar Qt. El extractor DEPS
+tuvo un fallo inicial con entradas CIPD sin URL; la lectura corregida resolvió
+los pins. Los 404/410 de fuentes/jobs externos se conservan como límites de
+disponibilidad y no se trataron como regresiones del producto.
+
+No se han ejecutado aquí nuevas pruebas OS, exploits, fuzzing ni llamadas
+pagadas. Fuentes descargadas, evidencia estática, build real, runtime real y
+calificación instalada permanecen estados separados.

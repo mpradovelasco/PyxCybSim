@@ -5,6 +5,13 @@ The [final acceptance record](#author-technical-acceptance-and-source-publicatio
 governs the accepted SHA and outstanding gates. The initial integration
 qualification and its receipts are retained below.
 
+Para la distribución Windows posterior, la [calificación L7-R4](l7_r4_release_qualification.md)
+y sus [materiales nativos](l7_r4_native_materials.md) identifican el reemplazo
+autorizado del motor por V8 15.7.112.43 e ICU 78.2 reconstruidos desde fuentes
+fijadas. El pin y el lock registrados gobiernan el candidato nuevo; los hashes
+y tamaños de la integración inicial conservan su alcance histórico. MathJax,
+las geometrías STIX y las primitivas AppContainer mantienen sus contratos.
+
 **Locally implemented and validated. Independent review is next.** The author
 selected MathJax 4.1.3 and embedded V8 for the distributed Windows Workbench.
 This report qualifies the renderer and its focused payload. L7 owns release

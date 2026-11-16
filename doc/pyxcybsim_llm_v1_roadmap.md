@@ -18253,3 +18253,73 @@ las semánticas científicas y el backend Assistant se preservan.
 `RDX3-RESULT-PROVENANCE-01` sigue OPEN / UNIMPLEMENTED / NOT WAIVED.
 Se detiene el trabajo en L7-R3. Publicación y fases posteriores
 requieren sus autorizaciones independientes.
+
+## 42. L7-R4 — Calificación técnica final, 2026-11-16
+
+**EN EJECUCIÓN.** Autorización del autor para completar seguridad,
+correspondencia de fuentes nativas, materiales de redistribución y
+proveedores instalados desde el cierre local
+`2f04fd165a360ca744f2a981c41fb11fdce28d92`. Se conserva RC8 como
+referencia congelada y se usa la rama `codex/l7-installed-product`.
+
+El alcance de R4 comprende la aplicabilidad de avisos Qt Network/QDom,
+minizip y las dependencias nativas expuestas, las correspondencias
+V8/ICU, PDFium, Mesa/LLVM y STIX, el paquete técnico LGPL y la evidencia
+Microsoft. La interpretación jurídica y la aceptación manual del
+autor conservan decisiones propias. Una pregunta resoluble por el
+autor se consulta durante esta misma campaña.
+
+Se autorizan pruebas remotas con datos sintéticos y los adaptadores
+existentes, hasta doce peticiones facturables y 0,25 USD de gasto
+máximo estimado acumulado. Antes de cada envío se verifican modelo
+disponible, precio, límites, destino y consentimiento. Se prefiere
+`gpt-6-luna` y un modelo de embeddings apropiado. Un presupuesto o
+acceso adicional requiere consulta y respuesta del autor.
+
+### Prompt de continuación de R4
+
+Las decisiones del autor durante R4 autorizan reconstruir V8/ICU desde
+fuentes fijadas y retirar la clausura Qt adicional, preservando los módulos
+Core/Gui/Widgets/Svg/Test y las funciones Workbench. Los cambios entregados
+requieren RC9; RC8 permanece congelado. El
+[registro R4](validation/l7_r4_release_qualification.md) separa impacto,
+recibos, gasto, materiales técnicos y decisiones pendientes.
+
+El autor autorizó también retirar el fallback Mesa/LLVM opcional y ejecutar
+la regresión nativa en un clon desechable completo de `om_env`, conservando
+el entorno compartido. La reconstrucción usa V8 15.7.112.43 e ICU 78.2;
+el export revisado y su propuesta aceptada fijan DLL, datos y 151 avisos
+en `packaging/math_native_runtime.json`. El candidato y la calificación
+instalada siguen pendientes hasta sus recibos propios.
+
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`,
+`MAX_PHASES_PER_RUN = 1`. Continuar L7-R4 en el mismo worktree,
+leer las instrucciones canónicas, esta sección y los recibos R2/R3.
+Preservar RC8 D1 `0cd6e012335ba164317d77e99a20b8d91f727f579670c5f1bf908b453bed782e`,
+D2 `c518bfdb589789c6b173aab9fc9b66ff997967aefd030d7ebf103f8f4d237c27`
+y dossier v2 `9987c81f5034e7418395ec86e1c31cb5248763c00effdcb6858556b5d4221e10`.
+Inspeccionar fuentes, builders y manifiestos actuales antes de editar.
+Resolver los frentes anteriores con revisión estática, publicaciones
+primarias y pruebas funcionales ordinarias. Reusar la contención R2/R3
+cuando el cambio no invalide sus condiciones.
+
+Ante una elección material de dependencia, riesgo o entrega, completar
+la investigación independiente y consultar en español la decisión,
+motivo, recomendación, alternativas, consecuencias y trabajo pendiente.
+Esperar la respuesta para la parte dependiente y continuar lo demás.
+No cerrar como parcial por una pregunta pendiente.
+
+Si cambian bytes entregados, finalizar decisiones e insumos, preparar
+un candidato nuevo mediante el orquestador canónico, D1 congelado y
+D2 desde ese ZIP verificado. Mantener la versión declarada del producto.
+Actualizar fuentes de cumplimiento mediante su generador, completar
+pruebas focales, regresión y aceptación instalada aplicables, y obtener
+revisión GPT‑6 Astra al esfuerzo disponible más alto.
+
+Registrar las salidas, alcance y costes reales o estimados sin secretos.
+Separar completitud técnica de fuentes/licencias, interpretación
+jurídica, aceptación manual, publicación y aprobación de Code-Readiness.
+Preservar semántica científica, prompts y Help aceptados. Actualizar
+el ledger exacto y detenerse después de R4.
+Publicación, A1/A2/A3/A4 y Book Phase 10 permanecen sin autorización.
+`RDX3-RESULT-PROVENANCE-01` sigue OPEN / UNIMPLEMENTED / NOT WAIVED.

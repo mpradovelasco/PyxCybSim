@@ -46,8 +46,13 @@ candidato identifica sus artefactos. La versión de aplicación procede de la
 declaración del proyecto.
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc1 --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc9 --math-native dist/r4math --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
 ```
+
+El directorio `--math-native` debe contener el export nativo revisado que
+coincide con `packaging/math_native_runtime.json`. Ese lock versionado fija
+V8/ICU, el hash de `BUILD-PROVENANCE.json`, los dos objetos nativos y sus
+avisos. Es distinto de `--runtime-lock`, que repite la selección de ruedas.
 
 El orquestador comprueba la revisión y la proyección, prepara el portátil,
 ejecuta las comprobaciones focales disponibles, congela un ZIP con su
@@ -77,6 +82,42 @@ los insumos, crea un candidato nuevo. Una huella identifica los bytes
 congelados. Las verificaciones de origen, proyección determinista y
 equivalencia del payload son independientes de la reproducibilidad binaria
 de dos compilaciones completas.
+
+### Preparar o reutilizar el runtime matemático
+
+Para una reconstrucción autorizada de V8/ICU, usa el builder mantenido desde
+`om_env`, con un directorio de salida nuevo. El build exporta automáticamente
+si termina correctamente:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/build_math_native.py --phase build --out dist/r4math --jobs 2
+```
+
+Si la compilación ya terminó y sólo falta el export, `--phase export` puede
+recuperar ese resultado hacia una salida todavía inexistente. No sobrescribe
+un export previo. Conserva `BUILD-PROVENANCE.json`, fuentes, modificaciones,
+órdenes, toolchain, recibos de enlace y avisos; sus comprobaciones identifican
+los insumos usados. Una compilación no equivale a calificación instalada ni
+demuestra reproducibilidad binaria entre builds independientes.
+
+Revisa `dist/r4math/RUNTIME-LOCK-PROPOSAL.json` contra el export y la evidencia
+de aceptación antes de promover su contenido a
+`packaging/math_native_runtime.json`. Comprueba versiones/pins, cambios de
+adaptación del frontend, hashes de DLL/datos, miembros estáticos retenidos y
+clausura de avisos. Confirma el lock revisado junto a las fuentes/recetas y
+documentación que lo describen. Generar una propuesta no la acepta ni
+autoriza publicación. El portátil verifica la coincidencia antes de copiar
+los archivos y conserva la procedencia en `NATIVE-BUILD.json` y el recibo
+`math_native_rebuild` del payload.
+
+Una actualización limitada a prompts puede reutilizar el export aceptado
+sin volver a compilar V8/ICU, si conserva el lock, todos los archivos
+verificados y su aplicabilidad de mantenimiento. Usa `--math-native dist/r4math`
+explícitamente. La nueva revisión de PyxCybSim y el nuevo candidato no cambian
+el origen de ese build nativo: conserva sus recibos originales y registra su
+reutilización. No lo describas como una nueva compilación ni como el binario
+original de la rueda MiniRacer. Cualquier cambio de pins, frontend, parche,
+toolchain o avisos exige una nueva propuesta revisada y un candidato nuevo.
 
 ## Calificar antes de distribuir
 
@@ -174,9 +215,37 @@ nativo, los avisos y los metadatos de distribución dentro del ZIP. Conserva la
 identidad del inventario local y genera una vista sin rutas del host de
 construcción. Guarda el SHA-256 del ZIP del dossier junto con la calificación.
 La disponibilidad para receptores, los derechos de cada origen y la
-aprobación del candidato se deciden por separado. La política de
-[mantenimiento y redistribución R3](../validation/l7_r3_native_compliance.md)
-registra quién revisa esas puertas y cuándo repetir las pruebas.
+aprobación del candidato se deciden por separado. Los
+[materiales nativos R4](../validation/l7_r4_native_materials.md) mantienen las
+fuentes, correspondencia, mecanismo de entrega y preguntas jurídicas; la
+[calificación R4](../validation/l7_r4_release_qualification.md) identifica los
+resultados del candidato. Los recibos
+[R3](../validation/l7_r3_native_compliance.md) conservan su alcance histórico.
+
+### Mantenimiento de los componentes distribuidos
+
+El mantenedor del release conserva, por candidato, inventario de rutas/hashes,
+lock nativo aceptado, fuentes, parches, recetas, avisos y dossier compañero.
+Revisa avisos oficiales antes de una publicación y cuando llegue una alerta
+material; mientras haya una corrección abierta, contrasta al menos
+semanalmente los nuevos builds del proveedor y registra su aplicabilidad.
+Para CRT/UCRT estático, actualizar un redist del sistema no actualiza los
+miembros del DLL: conserva su procedencia y reconstruye cuando corresponda.
+
+Si cambia un componente, prepara otra salida y otro candidato; revisa su
+propuesta/lock, actualiza materiales y avisos y repite las comprobaciones
+afectadas de renderer, interfaces nativas, sustitución LGPL e instalación.
+No traslades al candidato nuevo los resultados de otro hash. Si se reutiliza
+un componente sin cambios, conserva su recibo y documenta el alcance de la
+reutilización y la revisión de mantenimiento.
+
+La entrega preparada usa un ZIP fuente/compliance compañero de D1/D2, con
+identidad y hashes, acceso equivalente sin cargo adicional por las fuentes y
+copia incluida en entregas offline. Guarda las fuentes bajo control del
+distribuidor. Antes de publicar, comprueba su disponibilidad para receptores.
+Las preguntas `LEGAL INTERPRETATION PENDING` permanecen explícitas; no impiden
+completar los materiales de ingeniería ni autorizan a publicar. El autor
+decide la promoción y publicación del candidato concreto.
 
 Los comandos automatizados y la revisión interna preparan candidatos
 locales. La aprobación y publicación de binarios requieren una decisión

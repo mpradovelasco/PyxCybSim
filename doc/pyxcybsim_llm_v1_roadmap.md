@@ -18317,12 +18317,23 @@ del proveedor. El ZIP transferido tiene SHA-256
 La comparación offline acredita 180 archivos/855.527.012 bytes idénticos,
 salida 0. **No acredita confianza ni admisión de inputs**: el catálogo observado
 `d1d81098…` sigue discrepando del descriptor fijo `da49c304…`. No se acepta por
-mera versión, verify 0 o hash observado. La ruta independiente OPC/RFC3161,
-con cobertura completa y políticas de cadena/tiempo/revocación, está en revisión
-previa a ejecución criptográfica; aún no hay positivo ni inputs 14.44 aprobados.
-El [registro R4](validation/l7_r4_release_qualification.md#adquisición-posterior-y-transferencia-verificadas-sin-admisión-de-inputs)
+mera versión, verify 0 o hash observado. La atestación independiente posterior
+OPC/RFC3161 terminó con **26/26 paquetes**, salida 0 en 37,813 s, y cotejo de
+1.819 partes firmadas más sus 26 manifiestos. La revisión posterior y el
+manifiesto fuente fijado por SHA-256 admiten exclusivamente esos bytes, sin
+aceptar el catálogo discrepante. Se conserva la ruta histórica autenticada,
+la raíz confiable actual y la revocación actual de cada certificado no raíz.
+El [registro R4](validation/l7_r4_release_qualification.md#autenticación-opc-completa-y-admisión-de-los-bytes-de-build)
 conserva recibos, hashes y límites. No se cambia un control de seguridad para
 continuar ni se transforma el rechazo del catálogo en una excepción.
+
+La provisión de esos inputs, SDK y Python a un árbol nuevo terminó 0 en
+184,734 s, con 12.179 archivos más su lock. El recibo y las identidades
+exactas constan en el registro R4. La focal conjunta de las herramientas dio
+153 passed, 1 warning, salida 0, con QSettings intacto. Los builders vuelven
+a verificar el árbol completo al cerrar; Python usa una copia de trabajo y
+sus bytecodes quedan fuera del input calificado. No son todavía recibos de
+compilación, ABI, regresión completa ni D1/D2 RC9. R4 sigue en ejecución.
 
 La clausura lxml también requiere reconstrucción mínima. Se conserva el
 frontend 6.1.3 y se fija libxml2 a la revisión corregida `c8797dc3`, con la

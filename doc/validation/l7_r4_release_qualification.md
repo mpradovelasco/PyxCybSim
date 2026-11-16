@@ -174,7 +174,7 @@ CVE concreta aplicable a esos miembros en el análisis acotado, pero la revisió
 independiente considera material la limitación de mantenimiento. Instalar otro
 redist del sistema no sustituye código estático del DLL.
 
-Se prepara una adquisición aislada de la rama 14.44 con mantenimiento vigente,
+Se seleccionó una adquisición aislada de la rama 14.44 con mantenimiento vigente,
 conservando Clang, fuentes, ABI, `/MT` y el SDK seleccionado. `dist/r4math` y
 su índice nativo de 555 materiales permanecen congelados como evidencia
 intermedia. El output sucesor y su lock deben identificarse por separado; no
@@ -225,7 +225,7 @@ Los recibos de este target se conservan en el directorio fechado como
 en su alcance. Ese intento no acreditó entradas para el adaptador ni los
 binarios definitivos; su resultado permanece conservado.
 
-### Adquisición posterior y transferencia verificadas, sin admisión de inputs
+### Adquisición posterior y transferencia: estado inicial sin admisión
 
 La lectura estática de los dos logs copiados por el autor identificó fallos de
 resolución de nombres y el token `0x80072ee7`, sin acreditar el exit code del
@@ -278,16 +278,124 @@ evidencia de un descriptor distinto específico de BuildTools que resuelva
 la discrepancia. Las salidas 0 del fabricante y la igualdad de la copia no
 sustituyen esa comprobación ni permiten fijar el hash observado como aprobado.
 
-La revisión independiente identifica una ruta documentada de atestación de
+La revisión independiente identificó una ruta documentada de atestación de
 cada paquete OPC: firma y cobertura completa de partes mediante WindowsBase,
 timestamp RFC3161 ligado a `SignatureValue`, y políticas explícitas de identidad,
-cadena, tiempo y revocación del editor y TSA. El helper propio está en revisión
-previa a su compilación/ejecución criptográfica. No hay todavía un positivo
-criptográfico ni admisión de inputs 14.44; tampoco export V2 ni RC9. La revisión
+cadena, tiempo y revocación del editor y TSA. En aquel punto todavía no había
+un positivo criptográfico ni admisión de inputs 14.44. La revisión inicial
 `l7-r4-opc-rfc3161-independent-design-review.md`, SHA-256
 `f2e4153ba2126be864513c697a67cebc8d4e8396523a7879e233abae73c4042a`,
-acredita la viabilidad del método, no el resultado sobre los paquetes.
-R4 permanece **EN EJECUCIÓN**.
+acreditaba la viabilidad del método. Los resultados posteriores se distinguen
+a continuación; el catálogo discordante sigue rechazado.
+
+### Autenticación OPC completa y admisión de los bytes de build
+
+El verificador propio `tools/agent/verify_msvc_opc.cs`, con su wrapper Python,
+comprobó los **26 contenedores VSIX**, sus **1.819 partes Contents** y los
+**26 manifest.json firmados**. Sólo se compiló y ejecutó ese verificador
+propio con .NET del OS; no se ejecutaron herramientas del proveedor. El lote
+final salió **0 en 37,813 s**, sin timeout, en
+`l7_r4_opc_26_package_policy_v3_223134.log`. La lectura independiente posterior
+cotejó los 26 recibos, sus hashes y cada parte por URI OPC exacta, tamaño y
+SHA-256 contra el plan. Se conserva `%20` en ambos lados de la comparación.
+
+Los intentos anteriores permanecen identificados y no se convierten en PASS:
+
+- La primera observación Headers usó `TIMESTAMP_TIME` (`0x200`): API TRUE
+  coexistió con error de vigencia de la hoja. La política exigió también
+  `dwError == 0` y rechazó ese resultado. Se corrigió el método conforme al
+  contrato histórico documentado de .NET, sin ignorar errores de tiempo.
+- El primer lote se detuvo en Dependencies por exigir además vigencia actual
+  de su CA antigua. Era una restricción conservadora propia del helper, no
+  una exigencia del autor ni del contrato general de firma histórica. Su
+  BASE `0x800b0101` se conserva como observación. La corrección metodológica
+  se registró y revisó antes de la siguiente ejecución.
+- El segundo lote calificó 17 paquetes y se detuvo por `PathTooLongException`
+  antes de verificar Base.Resources. Fue una limitación de ruta del harness,
+  no una firma inválida. El tercer lote usa una copia fresca `input.vsix`,
+  con CreateNew y tamaño/hash idénticos al original antes y después de leerla.
+  No emplea prefijos especiales de ruta ni cambios de permisos.
+
+El criterio efectivo exige la ruta **completa** válida a la fecha autenticada
+del sello, BASE y EKU pertinentes; la misma raíz Microsoft externa confiable
+a fecha actual; y revocación **actual de cada certificado no raíz**, ligada
+al emisor DER consecutivo de esa ruta. La raíz es Microsoft Root CA2010,
+identificada externamente en la publicación PKI Microsoft, no por el catálogo
+rechazado. Se verifican identidad de editor/TSA, EKU exclusiva y crítica del
+TSA, firma OPC, cobertura, relaciones y RFC3161 ligado a SignatureValue.
+El OID de política TSA se registra como dato autenticado, sin inventar una
+semántica de servicio ni coincidencia con una solicitud original ausente.
+No se afirma comprobación separada de todos los algoritmos CMS. La base es
+[VerificationTime](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.x509certificates.x509chainpolicy.verificationtime)
+y [CertVerifyRevocation](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certverifyrevocation).
+No hay ignore flags, instalación de certificados, cambio de trust store,
+repin del catálogo, exclusión antimalware ni reproductores de vulnerabilidad.
+
+| Evidencia fijada | SHA-256 |
+| --- | --- |
+| Plan de alcance observado | `4645461c7516dabf73faa5f5d9337978ebcf00b594f7ee1f2de467ac7a14c772` |
+| Fuente C# ejecutada y congelada | `c8f247347e463337bc541020c22bc0bf36c7757a1b3e64e22b87fd6aafd7da64` |
+| Wrapper ejecutado y congelado | `90152c6eb72cd135c69182bb3e7d29ea0498e52edbd962aa3710e68340a4a476` |
+| `dist/r4opc3/BATCH.json` | `2e5273c90317d75a25f13e58f32ee1127dca54d3fcb31631d8c28ee1e91b39d9` |
+| Revisión independiente POST | `5fbd2881a67baee48f1831332b5cbd19d23cec27af4376f50b021fab6e633f62` |
+| `packaging/msvc_build_inputs.json` | `bd33b5f728bb794487b7986f5ee30abb606efbedf481715a6add5b090dda931e` |
+| Revisión del manifiesto de inputs | `4d4e9b6f9e474a409484500905a654e61399daceec127a9bbcd518d4b1b601f3` |
+
+El manifiesto fue derivado de esos recibos, las fuentes exactas congeladas y
+una nueva lectura de los VSIX y miembros reales: salida 0, 6,282 s,
+`l7_r4_msvc_input_manifest_proposal_223934.log`. Después de la revisión,
+se promovieron sus bytes exactos y su pin en el provisionador común. Ese pin
+**admite esa selección concreta de inputs**, sin depender de una etiqueta
+VERIFIED en JSON. No concede derechos de redistribución ni acredita ejecución
+de herramientas o artefactos nuevos. El selector físico es **14.44.35207**;
+las versiones de servicing de sus contenedores son identidades distintas.
+
+Los tres SDK NuGet fijados y Python fijado fueron rehasheados. Sus mapas
+enumeran **6.939 archivos SDK** y **3.421 archivos Python**, separados de los
+1.819 destinos VS; son inventarios de archivos, no builds ejecutados.
+
+### Adaptadores aislados: validación focal y ejecución pendiente
+
+La revisión de ambos builders detectó dos guardas incompletas y se corrigieron
+antes de usarlos: lxml clona el Python base al caché de trabajo y conserva
+`-I -B` explícitos en sus invocaciones; `-I` ignora variables como
+`PYTHONDONTWRITEBYTECODE` y ésta sola no protegía la base. Los `.pyc` de trabajo
+quedan en el clon. Ambos builders vuelven a validar el árbol completo mediante
+el loader común antes de exportar; math lo hace también en export independiente
+y comprueba su propia copia SDK antes/después del build.
+
+La focal conjunta de los cinco módulos terminó con **153 passed, 1 warning**,
+salida 0, QSettings intacto, log
+`pytest_sandbox_tests_test_build_math_native.py_tests_test_build_lxml_native.py_tests_test_lxml_native_overlay._224916.log`.
+El intento previo `_224824.log` conserva **1 failed, 152 passed**: el fixture
+del inventario GN alcanzaba la guarda real de identidad SDK antes de su objeto
+de prueba. Se separó ese acoplamiento del fixture sin debilitar la guarda.
+Estas pruebas califican contratos de herramientas. La revisión final
+`l7-r4-native-adapters-final-delta-review.md`, SHA-256
+`d813c7fae60c91f989e4a0049e7b635d95847f5e2bf7254fe5f1cb487ca04034`,
+cerró ambos hallazgos estáticamente y autorizó provisión de datos y calificación
+ordinaria acotada. No atribuyó a esa lectura ejecución, ABI ni build exitosos.
+
+Chromium CopyDlls conserva sus entradas OS declaradas de System32/SysWOW64
+como dependencias de build con identidad y versión propias, separadas de las
+bibliotecas estáticas MSVC 14.44. Una versión de origen OS, incluida una cadena
+14.50, no identifica el futuro CRT estático ni garantiza mantenimiento del
+output. Esas copias no se exportan como assets del overlay.
+
+La provisión posterior **de datos** terminó con salida 0 en 184,734 s,
+`l7_r4_msvc_qualified_provision_225204.log`, con tres assessments del watchdog
+y sin timeout. Creó `dist/r4toolchain`: 12.179 archivos de inputs cotejados
+(VS 1.819, SDK 6.939, Python 3.421), más su lock; 12.180 archivos y
+2.128.611.288 bytes contando éste. El selector y los roles requeridos pasaron
+sus comprobaciones de datos. `TOOLCHAIN-LOCK.json`, 2.101.351 bytes, tiene SHA-256
+`53ea7b060326fcf371fed6c60d7795a57e2935792024748d93aef22f634d51ed`.
+No se ejecutó por ese paso ningún exe del proveedor, venv ni compilador.
+
+R4 permanece **EN EJECUCIÓN**: la calificación ordinaria real de las herramientas,
+el rebuild V8/ICU V2, el par lxml, su fixture relink y RC9 siguen pendientes.
+El export CRT 14.40 anterior
+es intermedio. El acumulado facturable sigue en **0 peticiones / 0 USD**;
+Computer Use continúa cedido y la retirada de NIC temporales sigue pendiente.
 
 ### Regresión del clon y reparación del entorno
 

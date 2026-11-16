@@ -13,7 +13,8 @@ datasets, métricas y fronteras de runtimes externos. La adición del aviso
 SuperLU_MT no cambia su solver. La reducción Qt y la retirada del fallback
 OpenGL son decisiones expresas del autor sobre el conjunto nativo disponible.
 La reconstrucción V8/ICU autorizada conserva la API Python y el frontend del
-renderer; su resultado sigue pendiente de verificación.
+renderer. Existe un export intermedio calificado en su alcance; el sucesor
+con MSVC 14.44 y su calificación final siguen pendientes.
 
 **TECHNICAL LICENSING MATERIALS COMPLETE** significará que las identidades,
 fuentes, modificaciones, recetas, avisos, información de reemplazo y mecanismo
@@ -199,6 +200,10 @@ recetas y avisos, sin redistribuir accidentalmente otra rueda de investigación.
 
 ## V8/ICU: reconstrucción fijada y calificada
 
+Esta sección identifica el **export intermedio con CRT 14.40**, conservado
+como evidencia. No describe un binario final construido con los inputs 14.44
+admitidos después; todavía no existe ese export sucesor ni RC9.
+
 El frontend Python de MiniRacer 0.14.1 conserva la rueda Windows original
 `4abd58c62c9955988dbc0cbf5a798914334fe570d2b192f8890bec20135ab6d1`.
 Su fuente es `95b89887e74103a91747bca45a1e35ff0e1b81c3`; los diez módulos
@@ -379,13 +384,17 @@ eso no demuestra por sí mismo el derecho de redistribución del distribuidor.
 
 ### Runtime de la nueva compilación
 
-Las 35 DLL históricas no incluyen el posible CRT/UCRT estático del nuevo V8.
-La configuración GN observada usa `/MT` y Rust `crt-static`; su propagación
-real sigue **PENDING** hasta conciliar response file, bibliotecas resueltas
-con hashes y miembros/contribuciones retenidos en el DLL/PDB final. Una
-biblioteca especificada o descartada no se declara incorporada.
+Las 35 DLL históricas no incluyen el CRT/UCRT estático del V8 reconstruido.
+El export intermedio ya identifica contribuciones libcmt/libvcruntime 14.40 y
+UCRT/soporte SDK en su DLL/PDB, como se detalla arriba. Su configuración usa
+`/MT` y Rust `crt-static`. Para el **sucesor 14.44**, la propagación real sigue
+pendiente de nuevo enlace y de conciliar comandos, bibliotecas con sus hashes
+y contribuciones del DLL/PDB correspondiente. Una biblioteca especificada o
+descartada no se declara incorporada. Instalar un redist posterior no sustituye
+código estático del binario intermedio.
 
-Build Tools 2022 instalado es 17.10.4 (17.10.35027.167), con MSVC 14.40.33807.
+El intermedio usó Build Tools 2022 instalado 17.10.4 (17.10.35027.167), con
+MSVC 14.40.33807. Queda congelado por separado y no será la base CRT final.
 Los paquetes SDK CPP/x64/x86 10.0.28000.2270 remiten al RTF Microsoft
 `WIN10SDK.RTM.AUG_2018_en-US`, SHA-256
 `dd07eb178e00c6bba4148457fc00ff77cd4887eb521d504186fe59c9ec8bbe62`.
@@ -402,6 +411,88 @@ compilar dependencias abiertas. El [REDIST SDK](https://learn.microsoft.com/en-u
 incluye bibliotecas UM/UCRT integradas en programas; no se entregan `.lib`
 como materiales. Si se retiene runtime estático, su servicing exige revisar
 y, cuando proceda, reconstruir el binario que lo contiene.
+
+### Inputs 14.44 autenticados y manifiesto promovido
+
+La transferencia Hyper-V y los exit 0 de layout/verify no resolvieron la
+discrepancia del catálogo: `Catalog.json`, 17.959.942 bytes/SHA `d1d81098…`,
+continúa rechazado frente al descriptor 30.447.538 bytes/SHA `da49c304…`.
+Se mantiene su histórico; no se cambió el pin para aceptar esos bytes. La vía
+independiente califica las partes concretas mediante OPC y RFC3161.
+
+El lote real final autenticó **26 VSIX, 1.819 Contents y 26 manifiestos firmados**,
+salida 0/37,813 s, `l7_r4_opc_26_package_policy_v3_223134.log`. El plan de
+alcance SHA `4645461c…`, las fuentes ejecutadas congeladas C# `c8f24734…` y
+wrapper `90152c6e…`, el batch SHA
+`2e5273c90317d75a25f13e58f32ee1127dca54d3fcb31631d8c28ee1e91b39d9`
+y la revisión POST SHA
+`5fbd2881a67baee48f1831332b5cbd19d23cec27af4376f50b021fab6e633f62`
+quedan identificados con hashes completos y recibos en la
+[calificación de inputs](l7_r4_release_qualification.md#autenticación-opc-completa-y-admisión-de-los-bytes-de-build).
+La comparación preserva la URI OPC exacta, incluidos escapes, y coteja cada
+miembro ZIP real por tamaño/SHA con el plan y la parte firmada.
+
+La política exige toda la ruta válida al tiempo autenticado, la raíz externa
+Microsoft 2010 confiable hoy y revocación actual de **cada no-root** con su
+emisor DER consecutivo. No usa ignore-time ni instala certificados. Conserva
+los fallos previos: evaluación de hoja expirada con TIMESTAMP_TIME, requisito
+propio excesivo de vigencia CA-now y limitación PathTooLong antes de comprobar
+Base.Resources. La vigencia CA-now fallida sigue como observación; no se
+transforma en PASS. La copia corta fresca del último lote conserva exactamente
+los bytes originales, sin cambios de ACL ni exclusiones antimalware.
+
+La derivación de datos salió 0 en 6,282 s,
+`l7_r4_msvc_input_manifest_proposal_223934.log`, y fue revisada de forma
+independiente, SHA `4d4e9b6f9e474a409484500905a654e61399daceec127a9bbcd518d4b1b601f3`.
+Se promovió `packaging/msvc_build_inputs.json`, schema
+`pyxcybsim.msvc-build-inputs.v1`, 386.965 bytes, SHA
+`bd33b5f728bb794487b7986f5ee30abb606efbedf481715a6add5b090dda931e`,
+junto a su pin explícito en `tools/agent/provision_msvc_layout.py`.
+**Ese pin admite los bytes exactos enumerados**; una etiqueta VERIFIED o un
+catálogo observado no puede ampliar la selección. La revisión posterior del
+manifiesto no forma un ciclo de hash con la nota POST de los paquetes.
+
+| Grupo de inputs | Alcance fijado |
+| --- | --- |
+| VS/MSVC | 26 contenedores y 1.819 miembros Contents, con 26 identidades de manifest firmadas; selector físico 14.44.35207 |
+| SDK | Tres NuGet 10.0.28000.2270 rehasheados; mapa de 6.939 archivos, layout 10.0.28000.0 |
+| Python de build | Archivo CPython 3.12.16 fijado, 22.365.213 bytes/SHA `355ee61b…`, rehasheado; mapa de 3.421 archivos |
+
+El selector físico y las versiones de servicing de cada paquete son campos
+distintos. Los mapas identifican archivos fuente de la provisión, no prueban
+ejecución de cl/MSBuild, resolución de dependencias, ABI o mantenimiento de un
+binario que aún no se construyó. No se redistribuyen automáticamente los SDK,
+compiladores o contenedores de investigación dentro del dossier fuente.
+
+La receta matemática declara por separado las entradas OS que Chromium
+CopyDlls toma de System32/SysWOW64, con path/hash/versión y comprobación de sus
+copias de build. Una versión de origen como 14.50 no es el selector 14.44 ni
+evidencia del código estático retenido; tampoco garantiza servicing. Esas
+copias OS están excluidas de los assets del overlay. El par final requiere
+inventario propio de enlace, dependencias, licencias y salidas.
+
+Antes de ejecutar, ambos builders incorporaron la validación completa del
+loader común antes del export, incluido el export independiente math y su
+copia SDK local. lxml clona su Python base al caché y usa `-I -B` explícitos,
+para no confiar sólo en `PYTHONDONTWRITEBYTECODE`, ignorado por `-I`.
+La focal conjunta posterior registra 153 passed/1 warning/exit 0 y QSettings
+intacto, log terminado en `_224916.log` identificado en la calificación R4.
+El FAIL previo del fixture GN/SDK se conserva y se corrigió su acoplamiento,
+sin reducir la guarda de identidad. La revisión final de los fixes,
+SHA `d813c7fae60c91f989e4a0049e7b635d95847f5e2bf7254fe5f1cb487ca04034`,
+cerró los dos hallazgos estáticamente y autorizó provisión de datos y
+calificación ordinaria acotada, sin atribuirles un runtime PASS anticipado.
+
+La provisión de datos posterior salió 0 en 184,734 s, log
+`l7_r4_msvc_qualified_provision_225204.log`. El destino `dist/r4toolchain`
+contiene 12.179 inputs cotejados, más `TOOLCHAIN-LOCK.json`: 12.180 archivos y
+2.128.611.288 bytes con el lock. Éste tiene 2.101.351 bytes y SHA
+`53ea7b060326fcf371fed6c60d7795a57e2935792024748d93aef22f634d51ed`.
+Se comprobaron los mapas completos y roles/selector; no se ejecutaron exe del
+proveedor, venv ni compiladores. **La calificación real de herramientas, los
+builds V8 V2/lxml y la fixture de relink siguen pendientes**. La admisión
+técnica de inputs y su extracción no conceden licencia Microsoft ni califican
+RC9, que aún no existe.
 
 ## lxml y GNU libiconv: correspondencia y relink pendiente
 
@@ -522,9 +613,10 @@ registra **59 passed, 1 warning**, salida 0, log
 QSettings intacto. La revisión independiente de PREP V2 y la del overlay no
 identificaron críticos/mayores pendientes en esos incrementos. Son evidencia
 de **SOURCE_SELECTED_BINARY_PENDING**, sin compilación nativa, relink ni
-calificación del candidato final. MSVC 14.44 verificable y un adaptador real
-siguen siendo prerrequisitos; un JSON que se autodeclare verificado no los
-sustituye.
+calificación del candidato final. Los bytes MSVC 14.44 ya tienen manifiesto
+promovido y provisión de datos con lock completo. La ejecución ordinaria del
+adaptador y los builds siguen pendientes de recibos propios. Un JSON
+autodeclarado verificado no sustituye el pin revisado ni esas ejecuciones.
 
 La revisión posterior acotada de zlib 1.4 distingue otros ocho fixes de
 seguridad cuyos estados/API requeridos no se identificaron en los callers

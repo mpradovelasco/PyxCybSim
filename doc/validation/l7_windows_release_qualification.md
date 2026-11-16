@@ -893,10 +893,22 @@ ni el replay ni la focal acreditan la suite completa final. Ésta continúa
 **PENDIENTE**, usando el runtime definitivo y los wrappers canónicos.
 
 La adquisición oficial posterior comunicada por el autor terminó layout 0
-y verify 0. La comparación offline acredita la transferencia de 180 archivos,
-sin promoverlos como inputs: la discrepancia del catálogo permanece abierta
-y la verificación independiente OPC/RFC3161 está pendiente. No se sustituyen
-los pins del fabricante ni se aceptan entradas por versión o salida 0.
+y verify 0. La transferencia de 180 archivos y esa salida no admiten inputs
+por sí solas: la discrepancia del catálogo sigue conservada. La verificación
+independiente posterior OPC/RFC3161 obtuvo 26/26 y salida 0; la revisión
+cotejó 1.819 partes y 26 manifiestos firmados. El manifiesto fuente
+`packaging/msvc_build_inputs.json`, SHA-256
+`bd33b5f728bb794487b7986f5ee30abb606efbedf481715a6add5b090dda931e`,
+fija exclusivamente esos inputs. No sustituye el pin del catálogo ni una
+decisión jurídica. La provisión nueva terminó 0 con 12.179 archivos y lock
+SHA-256 `53ea7b060326fcf371fed6c60d7795a57e2935792024748d93aef22f634d51ed`.
+El registro R4 conserva comandos, logs, revisiones y resultados anteriores.
+
+Las correcciones de los builders tienen focal **153 passed, 1 warning**, salida
+0 y QSettings intacto, log
+`pytest_sandbox_tests_test_build_math_native.py_tests_test_build_lxml_native.py_tests_test_lxml_native_overlay._224916.log`.
+Califican herramientas e invariantes de inputs; no sustituyen los builds,
+ABI, regresión amplia ni producto final pendientes.
 
 ### Ledger exacto de la sección 11 para R4
 

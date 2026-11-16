@@ -8,9 +8,17 @@ from tools.agent._common import AgentToolError
 from tools.agent.build_math_native import (
     Builder, checked_input, collect_license_files, extract_sdk,
     parse_pdb_contributions, sha256, verify_sdk,
+    source_sync_command, V8_REVISION, ICU_REVISION,
 )
 
 pytestmark = pytest.mark.sandbox
+
+
+def test_fresh_sync_pins_the_primary_icu_dependency_without_a_shadow_checkout(tmp_path):
+    command = source_sync_command(tmp_path / "depot_tools")
+    revision_values = [command[index + 1] for index, option in enumerate(command) if option == "--revision"]
+    assert revision_values == ["v8@" + V8_REVISION, "v8/third_party/icu@" + ICU_REVISION]
+    assert command[-3:] == ["--no-history", "--shallow", "--jobs=2"]
 
 
 def test_split_sdk_packages_form_a_usable_windows_sdk_layout(tmp_path):

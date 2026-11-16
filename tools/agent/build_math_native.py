@@ -215,6 +215,14 @@ def parse_pdb_contributions(text: str) -> dict:
     return modules
 
 
+def source_sync_command(depot: Path) -> list:
+    """Override the primary ICU checkout using gclient's revision interface."""
+    return [depot / "python3.bat", depot / "gclient.py", "sync",
+            "--revision", "v8@" + V8_REVISION,
+            "--revision", "v8/third_party/icu@" + ICU_REVISION,
+            "--no-history", "--shallow", "--jobs=2"]
+
+
 def checked_input(path: Path, expected: str) -> Path:
     if not path.is_file() or sha256(path) != expected:
         raise AgentToolError(f"Build input SHA-256 mismatch: {path.name}")
@@ -528,12 +536,14 @@ class Builder:
         if "sync" not in self.state["completed_steps"]:
             config = [{"name": "v8", "url": "https://chromium.googlesource.com/v8/v8.git",
                        "deps_file": "DEPS", "managed": False,
-                       "custom_deps": {"v8/third_party/icu":
-                           "https://chromium.googlesource.com/chromium/deps/icu.git@" + ICU_REVISION},
+                       # DEPS uses relative paths. A full-path custom_deps key
+                       # overrides the primary but also adds a shadow checkout.
+                       # Explicit revision flags select the same primary pin
+                       # without creating that unused nested dependency.
+                       "custom_deps": {},
                        "custom_vars": {}}]
             (work / ".gclient").write_text("solutions = " + repr(config) + "\n", encoding="utf-8")
-            self.step("gclient_sync", [depot / "python3.bat", depot / "gclient.py", "sync",
-                      "--revision", "v8@" + V8_REVISION, "--no-history", "--shallow", "--jobs=2"],
+            self.step("gclient_sync", source_sync_command(depot),
                       5400, env=env, expected=1800)
             for folder, expected in [(work / "v8", V8_REVISION),
                                      (work / "v8/third_party/icu", ICU_REVISION)]:

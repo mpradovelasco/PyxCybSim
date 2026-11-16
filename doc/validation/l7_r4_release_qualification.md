@@ -238,6 +238,38 @@ El suplemento de correspondencia tiene 48 materiales / 28.059.239 bytes,
 Sus recetas, archivos y registros quedan separados de los índices congelados
 anteriores. No son todavía el dossier del candidato final.
 
+El builder incorpora una guarda de overlay para las dos extensiones. Verifica
+el lock y manifiesto fijados, la rueda original y todos sus archivos instalados
+salvo RECORD antes de escribir. Conserva los cinco helpers y el frontend de
+base; sustituye archivos mediante `os.replace`, actualiza RECORD y registra
+la procedencia propia. Cada sustitución es atómica; un fallo invalida staging,
+sin afirmar una transacción conjunta de las dos extensiones. La guarda sólo
+actúa al construir: no restringe un reemplazo compatible del receptor.
+
+La focal canónica salió 0 con **23 passed, 1 warning**, 0,89 s pytest, log
+`pytest_sandbox_tests_test_lxml_native_overlay.py_tests_test_l7_portable_resources.py_tests_test_release_candid_144528.log`.
+Incluye integridad de base, par incompleto, hashes de extensiones/avisos,
+hardlinks y RECORD, junto con recursos y extracción del candidato.
+QSettings permaneció intacto. No acredita todavía las extensiones finales,
+relink GNU libiconv ni la ejecución del producto.
+
+### Reutilización conservadora de la contención R2
+
+La comparación estática con las fuentes de RC6 y RC8 salió 0 en
+`l7_r4_containment_source_reuse_144720.log`. El lanzador Windows, staging
+del runtime, validación SVG, transporte/rendering y bundle MathJax son
+idénticos. `assistant_math.py` sólo cambia el pin V8 de 14.4.258.23 a
+15.7.112.43. El recibo `l7-r4-containment-source-reuse.json` conserva los
+hashes por archivo, SHA-256
+`9280dda3c17739f29283cca7a55024e68cb41230f7e85bdceefc04e9be8f146c`.
+
+Se conserva así la evidencia R2 de token sin capacidades, Job Object,
+filesystem, procesos y red con su alcance original. No se repitieron probes.
+El motor y sus dependencias sí cambian: la aceptación funcional positiva,
+cancelación, fallback y comprobación de esos archivos desde el candidato
+final siguen pendientes. Esa comparación de fuentes no se presenta como
+una nueva prueba OS ni como un resultado instalado del binario sucesor.
+
 **LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
 
 **AGENTIC A1/A2/A3/A4 — NOT STARTED**.

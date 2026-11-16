@@ -148,6 +148,7 @@ QT_EXCLUDED_PLUGINS = frozenset({"imageformats/qpdf.dll"})
 HTTPX_REQUIREMENT = "httpx==0.28.1"
 PRODUCT_EXTRAS = ("llm-native", "pdf-viewer")
 REVIEWED_WHEEL_SHA256 = {
+    "lxml": "3e9a00d1c2c30936f7add097c41afc5da6556c580909104aafd382cac92a855c",
     "pyside6-essentials": "ea61687d2c27f8cc7a851c259481be1001dbffa3bebacea4491d9905e7a5d0cf",
     "shiboken6": "1d38919492d08417b7579ad077bc81110d05183d21eb21d66316bc556140a8a3",
     "pypdf": "47cca6b24bdcf4c4d65b5f7b8b972535c61710a061261e737688777cfd9a7bfb",
@@ -162,6 +163,13 @@ MINI_RACER_URL = (
 )
 MINI_RACER_SHA256 = "4abd58c62c9955988dbc0cbf5a798914334fe570d2b192f8890bec20135ab6d1"
 MATH_NATIVE_LOCK = Path(__file__).with_name("math_native_runtime.json")
+LXML_VERSION = "6.1.3"
+LXML_REVISION = "f9e4999ef79e1caa369f84cece0bdaf19a1ef550"
+LXML_WHEEL = f"lxml-{LXML_VERSION}-cp312-cp312-win_amd64.whl"
+LXML_NATIVE_LOCK = Path(__file__).with_name("lxml_native_runtime.json")
+LXML_NATIVE_ARTIFACTS = frozenset({
+    "etree.cp312-win_amd64.pyd", "objectify.cp312-win_amd64.pyd",
+})
 MATH_RESOURCES = Path("gui/pyxcybsim_workbench/resources/mathjax")
 HELP_RESOURCES = Path("gui/pyxcybsim_workbench/resources/help")
 PROMPT_RESOURCES = (
@@ -376,7 +384,7 @@ def prepare_runtime_wheels(wheel_dir: Path, requirements: Sequence[str],
             raise ValueError(f"Wheel metadata does not match its receipt: {filename}")
         print(f"[portable] verified {filename}")
     if not REVIEWED_WHEEL_SHA256.keys() <= seen.keys():
-        raise ValueError("Missing one or more reviewed Qt/PDFium wheels")
+        raise ValueError("Missing one or more reviewed native/parser wheels")
     receipt = {"schema": schema, "wheels": packages}
     (wheel_dir / "runtime-wheels.json").write_text(
         json.dumps(receipt, indent=2) + "\n", encoding="utf-8",
@@ -1094,6 +1102,135 @@ def vendor_math_runtime(cache: Path, app_dir: Path, math_native: Path | None = N
     return apply_math_native_overlay(overlay, app_dir)
 
 
+def verify_lxml_native_overlay(overlay: Path) -> tuple[dict, dict]:
+    """Admit only the reviewed pair of extensions and accompanying notices."""
+    overlay = overlay.resolve(strict=True)
+    lock = json.loads(LXML_NATIVE_LOCK.read_bytes())
+    manifest = overlay / "BUILD-PROVENANCE.json"
+    if (lock.get("schema") != "pyxcybsim.lxml-native-runtime.v1"
+            or manifest.is_symlink() or sha256(manifest) != lock["build_provenance_sha256"]):
+        raise ValueError("Reviewed lxml native build manifest mismatch")
+    build = json.loads(manifest.read_bytes())
+    frontend = {"version": LXML_VERSION, "revision": LXML_REVISION,
+                "original_wheel_sha256": REVIEWED_WHEEL_SHA256["lxml"]}
+    if (build.get("schema") != "pyxcybsim.lxml-native-build.v1"
+            or build["frontend"] != frontend or lock["frontend"] != frontend
+            or not build["components"] or build["components"] != lock["components"]
+            or set(build["artifacts"]) != LXML_NATIVE_ARTIFACTS
+            or not build["license_files"]
+            or any(not name.startswith("licenses/") for name in build["license_files"])):
+        raise ValueError("Reviewed lxml frontend or component identity mismatch")
+    files = {**build["artifacts"], **build["license_files"]}
+    if set(files) != set(lock["files"]):
+        raise ValueError("Reviewed lxml native file inventory mismatch")
+    for name, record in files.items():
+        relative = PurePosixPath(name)
+        if (name != relative.as_posix() or relative.is_absolute()
+                or any(part in {".", ".."} or PureWindowsPath(part).is_reserved()
+                       or any(ord(char) < 32 for char in part)
+                       or any(char in part for char in '\\:<>"|?*')
+                       or part.endswith((" ", ".")) for part in relative.parts)
+                or (name not in LXML_NATIVE_ARTIFACTS and not name.startswith("licenses/"))):
+            raise ValueError("Unsafe lxml native input path")
+        identity = {key: record[key] for key in ("bytes", "sha256")}
+        path = overlay.joinpath(*relative.parts)
+        if (type(identity["bytes"]) is not int or identity["bytes"] <= 0
+                or not isinstance(identity["sha256"], str) or len(identity["sha256"]) != 64
+                or any(c not in "0123456789abcdef" for c in identity["sha256"])
+                or identity != lock["files"][name] or path.is_symlink()
+                or not path.resolve(strict=True).is_relative_to(overlay)
+                or path.stat().st_size != identity["bytes"] or sha256(path) != identity["sha256"]):
+            raise ValueError(f"Reviewed lxml native file mismatch: {name}")
+    return lock, build
+
+
+def apply_lxml_native_overlay(overlay: Path, original_wheel: Path, app_dir: Path) -> dict:
+    """Replace two parser extensions in a fresh, fully verified upstream install.
+
+    Failure invalidates this build staging tree; the pair is not a transactional
+    filesystem operation. This is a builder gate, never a runtime restriction
+    on a recipient's own compatible library replacement.
+    """
+    lock, build = verify_lxml_native_overlay(overlay)
+    if original_wheel.is_symlink() or sha256(original_wheel) != REVIEWED_WHEEL_SHA256["lxml"]:
+        raise ValueError("Reviewed original lxml wheel mismatch")
+    app_dir = app_dir.resolve(strict=True)
+    package = app_dir / "lxml"
+    metadata = app_dir / f"lxml-{LXML_VERSION}.dist-info"
+    if package.is_symlink() or metadata.is_symlink():
+        raise ValueError("Linked lxml package cannot be a fresh build target")
+    expected_package = set()
+    with zipfile.ZipFile(original_wheel) as wheel:
+        for member in wheel.infolist():
+            if member.is_dir() or member.filename.endswith(".dist-info/RECORD"):
+                continue
+            name = PurePosixPath(member.filename)
+            if (name.is_absolute() or ".." in name.parts
+                    or name.parts[0] not in {"lxml", metadata.name}):
+                raise ValueError("Unexpected original lxml wheel layout")
+            target = app_dir.joinpath(*name.parts)
+            if (target.is_symlink() or not target.resolve(strict=True).is_relative_to(app_dir)
+                    or target.read_bytes() != wheel.read(member)):
+                raise ValueError(f"Original lxml installed file mismatch: {member.filename}")
+            if name.parts[0] == "lxml":
+                expected_package.add(member.filename)
+    package_paths = list(package.rglob("*"))
+    if any(path.is_symlink() for path in package_paths):
+        raise ValueError("Linked files in original lxml package")
+    actual_package = {
+        path.relative_to(app_dir).as_posix() for path in package_paths
+        if path.is_file() and not (path.suffix == ".pyc" and "__pycache__" in path.parts)
+    }
+    if actual_package != expected_package:
+        raise ValueError("Unexpected files in original lxml package")
+    record_path = metadata / "RECORD"
+    if record_path.is_symlink():
+        raise ValueError("Linked lxml RECORD is not a fresh build target")
+    with record_path.open(encoding="utf-8", newline="") as stream:
+        rows = {row[0]: row for row in csv.reader(stream)}
+    # Complete preflight precedes writes; os.replace preserves shared Conda
+    # hardlink contents. Each temporary file is verified before substitution.
+    changed = []
+    replacements = [(overlay / name, package / name, record["sha256"])
+                    for name, record in lock["files"].items()]
+    replacements.append((overlay / "BUILD-PROVENANCE.json", package / "NATIVE-BUILD.json",
+                         lock["build_provenance_sha256"]))
+    for source, target, checksum in replacements:
+        if not target.resolve().is_relative_to(package.resolve()):
+            raise ValueError("Lxml native target escapes its package")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with source.open("rb") as reader, tempfile.NamedTemporaryFile(
+                    dir=target.parent, prefix=".lxml-native-", delete=False) as writer:
+                temporary = Path(writer.name)
+                shutil.copyfileobj(reader, writer)
+            if sha256(temporary) != checksum:
+                raise ValueError("Lxml native file changed while copying")
+            os.replace(temporary, target)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+        changed.append(target)
+    for path in changed:
+        digest = base64.urlsafe_b64encode(bytes.fromhex(sha256(path))).rstrip(b"=").decode("ascii")
+        name = path.relative_to(app_dir).as_posix()
+        rows[name] = [name, "sha256=" + digest, str(path.stat().st_size)]
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="",
+                                     dir=metadata, prefix=".lxml-record-", delete=False) as stream:
+        temporary = Path(stream.name)
+        csv.writer(stream, lineterminator="\n").writerows(rows[name] for name in sorted(rows))
+    try:
+        os.replace(temporary, record_path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return {"original_wheel_sha256": REVIEWED_WHEEL_SHA256["lxml"],
+            "lock_sha256": sha256(LXML_NATIVE_LOCK),
+            "build_provenance_sha256": lock["build_provenance_sha256"],
+            "frontend": build["frontend"], "components": build["components"],
+            "files": {path.relative_to(app_dir).as_posix(): sha256(path) for path in changed}}
+
+
 def select_qt_product_payload(app_dir: Path) -> dict:
     """Keep the authorized Qt module closure before any product is frozen."""
     app_dir = app_dir.resolve()
@@ -1260,7 +1397,7 @@ def verify_prerequisites(repo_root: Path, conda_prefix: Path) -> dict:
 
 def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
           wheel_dir: Path | None = None, runtime_lock: Path | None = None,
-          math_native: Path | None = None) -> dict:
+          math_native: Path | None = None, lxml_native: Path | None = None) -> dict:
     if wheel_dir is None:
         wheel_dir = out_dir.with_name(out_dir.name + "-wheels")
     if (out_dir.exists() or wheel_dir.exists() or wheel_dir.is_relative_to(out_dir)
@@ -1270,6 +1407,8 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
     build_tools = verify_prerequisites(repo_root, conda_prefix)
     math_native = math_native or repo_root / "dist/r4math"
     verify_math_native_overlay(math_native)
+    lxml_native = lxml_native or repo_root / "dist/r4lxml"
+    verify_lxml_native_overlay(lxml_native)
     source_identity = {
         "head": git_output(repo_root, "rev-parse", "HEAD").strip(),
         "branch": git_output(repo_root, "branch", "--show-current").strip(),
@@ -1308,6 +1447,8 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
     verify_runtime_closure(app_dir, runtime_wheels, project)
     qt_selection = select_qt_product_payload(app_dir)
     math_native_receipt = vendor_math_runtime(cache, app_dir, math_native)
+    lxml_native_receipt = apply_lxml_native_overlay(
+        lxml_native, wheel_dir / "runtime" / LXML_WHEEL, app_dir)
     package_resources = verify_package_resources(repo_root, wheel, app_dir)
 
     # PEP 610 metadata recording the local build directory. It is meaningful
@@ -1416,6 +1557,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
         "shipped_pip": pip_provenance,
         "math_renderer": math_renderer,
         "math_native_rebuild": math_native_receipt,
+        "lxml_native_rebuild": lxml_native_receipt,
         "native_license_hashes": native_license_hashes,
         "shipped_experiments": experiments,
         "runtime_thread_policy": thread_policy,
@@ -1460,6 +1602,8 @@ def main() -> int:
                         help="Prior runtime-wheels.json receipt with optional adjacent runtime/ wheels")
     parser.add_argument("--math-native", type=Path,
                         help="Reviewed build_math_native.py output matching packaging/math_native_runtime.json")
+    parser.add_argument("--lxml-native", type=Path,
+                        help="Reviewed parser extensions matching packaging/lxml_native_runtime.json")
     parser.add_argument(
         "--conda-prefix",
         type=Path,
@@ -1477,7 +1621,8 @@ def main() -> int:
                        args.conda_prefix.resolve(),
                        args.wheel_dir.resolve() if args.wheel_dir else None,
                        args.runtime_lock.resolve() if args.runtime_lock else None,
-                       args.math_native.resolve() if args.math_native else None)
+                       args.math_native.resolve() if args.math_native else None,
+                       args.lxml_native.resolve() if args.lxml_native else None)
     print(f"[portable] built: {args.out}")
     print(f"[portable] runtime: CPython {provenance['python_runtime']['version']}")
     print(f"[portable] vendored from conda-forge: "

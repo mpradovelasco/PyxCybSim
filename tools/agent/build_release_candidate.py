@@ -222,6 +222,8 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
         builder.extend(["--runtime-lock", args.runtime_lock.resolve()])
     if args.math_native:
         builder.extend(["--math-native", args.math_native.resolve()])
+    if args.lxml_native:
+        builder.extend(["--lxml-native", args.lxml_native.resolve()])
     candidate.step("d1_build", builder, 3600)
     if source_identity() != candidate.receipt["source"]:
         raise AgentToolError("Source changed during the D1 build")
@@ -308,6 +310,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runtime-lock", type=Path, help="Replay a saved runtime wheel receipt")
     parser.add_argument("--math-native", type=Path,
                         help="Reviewed native renderer build matching the tracked runtime lock")
+    parser.add_argument("--lxml-native", type=Path,
+                        help="Reviewed native parser build matching the tracked runtime lock")
     parser.add_argument("--upgrade-fixture-version", help="Explicit older version for a test-only D2 fixture")
     args = parser.parse_args(argv)
     validate_name(parser, args.candidate)

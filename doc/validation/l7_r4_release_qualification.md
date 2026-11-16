@@ -299,6 +299,44 @@ fuentes base; se está fijando la propuesta mínima antes de construir.
 Los resultados anteriores califican el preparador y sus guardas, no esos
 binarios ni un candidato sucesor. No se ejecutaron triggers de vulnerabilidad.
 
+### Preparación de correcciones y cabecera lxml V2
+
+La unidad de fuentes posterior se identifica en
+[materiales nativos V2](l7_r4_native_materials.md#preparación-corregida-v2-de-libxsltzlib).
+Incorpora cinco correcciones libxslt y el fix acotado de escritura zlib,
+con pre/postimágenes verificadas y cabecera dependiente exacta. La cabecera
+se entrega junto al par PYD; los cinco helpers y el resto del frontend
+permanecen conservados. No se afirma ABI para clientes C que usen structs
+internos RVT modificados.
+
+La focal conjunta salió 0 con **59 passed, 1 warning**, 1,45 s pytest /
+6,500 s total y QSettings intacto. Log:
+`pytest_sandbox_tests_test_build_lxml_native.py_tests_test_lxml_native_overlay.py_tests_test_l7_portable_resour_192658.log`.
+Comando en `om_env`, desde el worktree L7:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_build_lxml_native.py tests/test_lxml_native_overlay.py tests/test_l7_portable_resources.py tests/test_release_candidate.py --timeout 300 --maxfail 0
+```
+
+La preparación normal y la fixture V2 terminaron con 7.972 archivos y salida
+0, logs `l7_r4_lxml_source_prepare_v2_184920.log` y
+`l7_r4_lxml_fixture_source_prepare_v2_185120.log`. La guarda de build conserva
+salida 2 esperada, `l7_r4_lxml_build_v2_blocked_receipt_185115.log`: no ejecuta
+herramientas nativas sin inputs y adaptador acreditados. Las revisiones
+independientes de PREP V2 y del overlay no encontraron críticos/mayores en
+ese alcance. No equivalen a compilación, relink ni producto calificados.
+
+El positivo ordinario añadió XSLT local con una variable result-tree y una
+escritura gzip satisfactoria con XML válido en una carpeta temporal fuera
+del producto. Los baselines de ambos órdenes XSLT salieron 0 en
+`l7_r4_lxml_xslt_baseline_etree_191058.log` y
+`l7_r4_lxml_xslt_baseline_objectify_191056.log`; el positivo ampliado gzip
+salió 0 en `l7_r4_lxml_gzip_baseline_etree_193906.log`. Se ejecutaron con
+`-I -B`, intérprete embebido RC8 y CWD externo, comparando sus archivos y C API
+con la referencia original. No se indujeron fallos I/O ni vulnerabilidades.
+Estos recibos validan el procedimiento sobre **RC8 original**; la unidad
+reconstruida necesita recibos nuevos y una fixture separada de relink.
+
 ### Reutilización conservadora de la contención R2
 
 La comparación estática con las fuentes de RC6 y RC8 salió 0 en

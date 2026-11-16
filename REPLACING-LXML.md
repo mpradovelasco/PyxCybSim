@@ -13,6 +13,15 @@ se vuelve a enlazar **el par completo**, manteniendo compatible su interfaz con
 CPython y el frontend lxml. La instalación no contiene una DLL iconv separada
 que permita realizar esa sustitución por sí sola.
 
+La unidad corregida de libxslt modifica además
+`lxml/includes/libxslt/xsltInternals.h`. Esta cabecera se entrega mediante
+`lxml.get_include()` y debe corresponder al runtime reconstruido: conserve
+el asset exacto del export junto al par, no la cabecera anterior de la rueda
+upstream. No se afirma compatibilidad binaria de clientes C que accedan a los
+structs internos RVT; reconstruya esos clientes contra las fuentes/cabeceras
+de su unidad. Los cinco helpers upstream de esta selección se califican
+separadamente por su C API y comportamiento.
+
 El procedimiento del receptor consiste en preparar una rueda local, instalarla
 en staging y reemplazar el paquete y sus metadatos en una copia del producto.
 La carga del paquete utiliza el mecanismo ordinario de Python: no requiere una
@@ -133,8 +142,10 @@ El destino debe ser nuevo; no se sobrescribe una preparación anterior.
 `--source-dir <directorio-de-archivos>` puede repetirse para indicar sus
 ubicaciones. `--fixture` prepara otra copia, con el marcador inocuo de GNU
 libiconv. No lo aplique a la preparación normal. El tool verifica los seis
-archivos fuente, deriva sólo los finales LF de tres proyectos de Visual
-Studio, aplica el parche RAW del productor y registra inventario y receta.
+archivos fuente y los patches fijados, deriva sólo los finales LF de tres
+proyectos Visual Studio y aplica el parche RAW del productor y las unidades
+de seguridad libxslt/zlib. Verifica las pre/postimágenes de ocho archivos C/H
+y registra inventario y receta.
 Los archivos descargados originales permanecen intactos.
 
 Esta fase **no ejecuta el compilador ni produce una rueda**. `--phase build`
@@ -145,9 +156,13 @@ demostración de relink. Las órdenes simbólicas de `BUILD-RECIPE.json`
 documentan la receta preparada; no son un build ya validado.
 
 El contrato previsto del export es `BUILD-PROVENANCE.json`, schema
-`pyxcybsim.lxml-native-build.v1`, las dos extensiones y sus avisos. El manifest
+`pyxcybsim.lxml-native-build.v1`, las dos extensiones, el asset de cabecera y
+sus avisos. El manifest
 identifica `frontend`, `components`, `sources`, `patches`, `toolchain`,
-bibliotecas estáticas, órdenes reales de enlace, `artifacts` y `license_files`.
+bibliotecas estáticas, órdenes reales de enlace, `artifacts`, `asset_files`
+y `license_files`. `asset_files` admite únicamente
+`includes/libxslt/xsltInternals.h`; no es una licencia ni una autorización
+para sustituir genéricamente el árbol de includes.
 La propuesta de lock de producción usa
 `pyxcybsim.lxml-native-runtime.v1`. Un export de prueba con modificación inocua
 debe permanecer separado del export y lock de producción.
@@ -159,25 +174,28 @@ Para mantener el frontend del producto, prepare la rueda de sustitución desde
 la rueda upstream exacta identificada en la sección 1:
 
 1. Verifique su SHA-256 y extraiga su contenido a un directorio nuevo. Conserve
-   intactos todos sus miembros excepto los dos PYD que se reemplazan y RECORD.
+   intactos todos sus miembros excepto los dos PYD, la cabecera dependiente
+   exacta indicada por el manifest y RECORD.
    Esto incluye `__init__.py`, los cinco helpers PYD, los demás archivos Python,
-   los headers y los metadatos de versión/ABI originales.
+   los demás headers y los metadatos de versión/ABI originales.
 2. Copie el nuevo `etree.cp312-win_amd64.pyd` y el nuevo
    `objectify.cp312-win_amd64.pyd` juntos, procedentes del mismo build compatible.
    Añada el manifest real como `lxml/NATIVE-BUILD.json` y conserve los avisos
    nativos del export bajo `lxml/licenses/`, además de los avisos originales.
+   Copie también el único header de `asset_files` a su path correspondiente;
+   verifique sus bytes/hash contra el manifest.
 3. Regenere `lxml-6.1.3.dist-info/RECORD` para el contenido final: una entrada por
    archivo con ruta relativa al interior de la rueda, hash
    `sha256=<digest en base64url sin relleno>` y tamaño en bytes. La propia
    entrada de RECORD lleva hash y tamaño vacíos. El algoritmo se aplica a los
-   bytes finales de cada archivo, incluidos ambos PYD, manifest y avisos.
+   bytes finales de cada archivo, incluidos ambos PYD, header, manifest y avisos.
 4. Empaquete el contenido en una rueda local con los tags
    `cp312-cp312-win_amd64`. Guárdela en un directorio separado de la original,
    aunque mantenga el nombre `lxml-6.1.3-cp312-cp312-win_amd64.whl`. Registre el
    nuevo SHA-256 e identifíquela como reconstrucción local; no la atribuya al
    hash publicado por upstream.
 5. Compruebe el inventario y RECORD del archivo terminado. Todos los miembros
-   originales deben coincidir byte a byte salvo el par sustituido y RECORD;
+   originales deben coincidir byte a byte salvo el par, el header fijado y RECORD;
    los añadidos deben corresponder al manifest y avisos declarados. Compruebe
    también la compatibilidad de la C API con los helpers upstream conservados.
 
@@ -200,7 +218,7 @@ copia. En PowerShell, sustituya los marcadores por rutas absolutas:
 & "<copia-producto>\python\python.exe" -m pip install --no-index --no-deps --no-compile --target "<staging-nuevo>" "<rueda-local>\lxml-6.1.3-cp312-cp312-win_amd64.whl"
 ```
 
-Verifique en staging los hashes del par, manifest, avisos y RECORD instalado.
+Verifique en staging los hashes del par, header, manifest, avisos y RECORD instalado.
 Con el producto todavía cerrado, sustituya **completos** `app/lxml/` y
 `app/lxml-6.1.3.dist-info/` por los dos directorios de staging. Mantenga el resto
 del producto y los datos del usuario sin cambios. No mezcle un PYD nuevo con
@@ -231,6 +249,14 @@ existentes mediante FMPy y PyFMI por separado y en ambos órdenes, en procesos
 nuevos. Conserve el modelo, entradas, solver, tiempos, salidas y métricas de la
 referencia. Un fallo de compatibilidad no se corrige cambiando esos contratos
 científicos: restaure la copia y diagnostique el build o sus dependencias.
+
+Incluya ambos órdenes de importación en procesos nuevos, las firmas de las
+45 entradas C API de etree de la referencia y una transformación XSLT local
+ordinaria con variable/result-tree. Compruebe también una escritura comprimida
+gzip satisfactoria y su lectura, con un XML pequeño válido y una carpeta temporal
+ajena al producto; no provoque errores de escritura ni reintentos para esta
+calificación. Un test del helper sobre RC8 sólo valida
+el procedimiento de prueba; la unidad corregida necesita sus propios recibos.
 
 ## Avisos y entrega de materiales
 

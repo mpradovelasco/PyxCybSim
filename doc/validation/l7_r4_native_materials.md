@@ -481,6 +481,51 @@ La revisión posterior de avisos libxslt/zlib está preparando otra unidad
 acotada de correcciones y no altera ese snapshot ni el suplemento de 48
 materiales. Los inputs finales siguen pendientes de revisión y construcción.
 
+### Preparación corregida V2 de libxslt/zlib
+
+La unidad V2 conserva esas fuentes originales y añade cinco correcciones
+libxslt identificadas en Chromium: CVE-2025-10911, CVE-2026-9947,
+CVE-2026-11196, CVE-2026-87636 y CVE-2026-125350. El parche agregado
+`packaging/patches/libxslt-1.1.45-security.patch` tiene SHA-256
+`81264535d866aece637cfbe96ba1844ddce298672d60426dd3c33ba0b78efe36`.
+Registra dos adaptaciones revisadas: contexto exacto de la definición no
+refactorizada y asignación `list->RVT = RVT` en el wrapper público antes de
+delegar. No se atribuye esa asignación local al parche upstream original.
+
+Para zlib 1.3.2 se conserva el fix acotado upstream `df84af25...` de
+CVE-2026-85091, sin cambiar a otra familia de API. El parche
+`packaging/patches/zlib-1.3.2-gzwrite.patch` tiene SHA-256
+`4e69433578dfdb9044b399b7cfc8332fce66f6c001d4ab0dd276bd5408d0424d`.
+La preparación verifica ocho preimágenes y ocho postimágenes C/H exactas.
+Las rutas XSLT y escritura gzip están disponibles en la API lxml general;
+no se descartan por no usarse en el flujo FMI propio. No se ejecutaron
+reproductores de vulnerabilidad ni errores de escritura inducidos.
+
+La cabecera dependiente `includes/libxslt/xsltInternals.h`, 58.247 bytes,
+SHA-256 `69eef29dc76fd24c572a181d3a6fd11d40fac90b677c81061a3ffecebfe0e3f0`,
+debe acompañar al par de extensiones. El export la separa como `asset_files`
+y el consumidor sólo admite ese path. Se conserva el resto de headers del
+frontend. No se afirma ABI compatible para clientes C que accedan a structs
+RVT internos: necesitan reconstruirse contra sus fuentes/cabeceras.
+
+El índice V2 independiente contiene **17 materiales / 2.781.098 bytes**:
+`dist/l7-r4-lxml-build-inputs-v2/R4-lxml-preparation-material-index-v2.json`,
+SHA-256 `bbb87c96e5ed53212fe1cfe827c0df90128445615f8fac512f193df264affa39`.
+Conserva receta, tests, patches, asset y recibos de preparación. Referencia,
+sin sobrescribirlos, los snapshots anteriores y la propuesta de 26 materiales,
+índice SHA-256 `9a611f68fb725361ce440702ca1646ca489dd4abd11a514be2d4d971e957d42c`.
+
+Ambas preparaciones V2, normal y fixture separada, registran 7.972 archivos
+y salida 0. La focal conjunta de preparación, overlay y contratos de release
+registra **59 passed, 1 warning**, salida 0, log
+`pytest_sandbox_tests_test_build_lxml_native.py_tests_test_lxml_native_overlay.py_tests_test_l7_portable_resour_192658.log`;
+QSettings intacto. La revisión independiente de PREP V2 y la del overlay no
+identificaron críticos/mayores pendientes en esos incrementos. Son evidencia
+de **SOURCE_SELECTED_BINARY_PENDING**, sin compilación nativa, relink ni
+calificación del candidato final. MSVC 14.44 verificable y un adaptador real
+siguen siendo prerrequisitos; un JSON que se autodeclare verificado no los
+sustituye.
+
 ## Entrega de fuentes, mantenimiento y preguntas jurídicas
 
 El mecanismo preparado usa un ZIP fuente/compliance compañero del mismo

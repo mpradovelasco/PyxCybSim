@@ -103,7 +103,8 @@ and zlib retain their separate notices.
 
 The product keeps the original lxml frontend and five auxiliary extensions;
 the reviewed local build replaces the compatible `etree` and `objectify`
-pair. `app/lxml/NATIVE-BUILD.json` identifies the selected sources, corrections,
+pair and the corresponding `includes/libxslt/xsltInternals.h` header.
+`app/lxml/NATIVE-BUILD.json` identifies the selected sources, corrections,
 static libraries, build configuration and extension hashes. Accompanying
 native notices and license texts are under `app/lxml/licenses/`. The matching
 source, modifications and build materials are delivered in the exact

@@ -397,6 +397,43 @@ El export CRT 14.40 anterior
 es intermedio. El acumulado facturable sigue en **0 peticiones / 0 USD**;
 Computer Use continúa cedido y la retirada de NIC temporales sigue pendiente.
 
+### Primeras ejecuciones del layout aislado: fallos conservados
+
+Los intentos posteriores no son evidencia de compilación ni de ABI. El build
+lxml V2 terminó con salida 2 en 290,625 s, log
+`l7_r4_lxml_build_v2_230736.log`: pip recibió una ruta relativa de ruedas
+desde el directorio de trabajo del caché. La corrección resuelve esa ruta
+contra el repositorio antes de construir el argv; la focal posterior registra
+56 passed, 1 warning, salida 0. Los 3.421 archivos del Python original se
+conservaron; los cambios de bytecode pertenecían exclusivamente a su clon.
+
+El intento lxml V3, log `l7_r4_lxml_build_v3_232243.log`, terminó con salida 2
+en 183,734 s. Venv, ensurepip, ruedas e identidad del Python pasaron, pero
+MSBuild terminó con MSB4019 antes de compilar: sus props auténticos importan
+`Microsoft.VCRedistVersion.v143.default.props`, ausente del conjunto inicial.
+El paquete retenido `Microsoft.VisualCpp.Servicing.Redist,version=14.44.35211`
+contiene los cuatro metadatos necesarios, con selector Redist 14.44.35112,
+distinto del selector del compilador. Su atestación incremental terminó con
+salida 0 en `l7_r4_opc_redist_27_233419.log`; el recibo tiene SHA-256
+`50daeaaaca4a2eb42c72bde3896457afca4b88dede0580ad44e0c34d2aa96dff`.
+Son 25 comprobaciones satisfechas bajo el mismo contrato temporal y de
+revocación del conjunto inicial. La admisión de estos bytes requiere revisión
+y un manifiesto sucesor; el lock anterior no se modifica ni se reutiliza para
+representar un árbol ampliado. Los cachés fallidos se conservan.
+
+La preparación matemática V2 obtuvo y verificó los datos SDK y el checkout
+depot fijado, pero terminó con salida 1 en
+`l7_r4_math_v2_prepare_231722.log`. El wrapper anidado upstream intentaba
+invocar PowerShell, ausente del PATH acotado. Su lectura posterior mostró una
+operación sobre `Zone.Identifier` antes de esa llamada; en la copia de trabajo
+se observó un flujo vacío de 2 bytes, sin snapshot previo que permita afirmar
+su estado anterior. PowerShell no llegó a ejecutarse. Esa ruta quedó detenida:
+no se añade PowerShell al PATH, no se repite el wrapper ni se altera el flujo
+para restaurar o eliminar metadatos. Se prepara por separado una entrada CLI
+nativa CIPD fijada, con los mismos manifests y hooks, que debe revisarse antes
+de ejecutarse. El incidente y sus logs se conservan; no se presenta como un
+rechazo de una política Windows ni como preparación completada.
+
 ### Regresión del clon y reparación del entorno
 
 La ejecución canónica completa de la revisión `5989647fabe16df6f59f5f4bdaec5071f94a1c03`

@@ -322,3 +322,47 @@ def test_provisioning_preserves_prior_directory_before_any_write(tmp_path, monke
     with pytest.raises(AgentToolError, match="fresh owned destination"):
         provision.extract_candidate(layout, plan, destination, sdk_inputs=sdk, python_archive=python)
     assert sentinel.read_bytes() == b"preserve"
+
+
+def redist_metadata_fixture(layout):
+    """Four harmless metadata members, including the separate servicing props."""
+    members = {
+        "Contents/VC/Auxiliary/Build/Microsoft.VCRedistVersion.default.props": b"inert default props",
+        "Contents/VC/Auxiliary/Build/Microsoft.VCRedistVersion.v143.default.props": b"inert v143 props",
+        "Contents/VC/Auxiliary/Build/Microsoft.VCRedistVersion.default.txt": b"14.44.35112\r\n",
+        "Contents/VC/Redist/MSVC/14.44.35112/Auxiliary/Microsoft.VC.ServicingVersion.Redist.props": b"inert servicing props",
+    }
+    path = package(layout, "redist-fixture", members)
+    return path, members
+
+
+def test_unregistered_extra_metadata_package_cannot_extend_admitted_inputs(tmp_path, monkeypatch):
+    layout, _, sdk, python, _ = registered_inert_fixture(tmp_path, monkeypatch)
+    redist_metadata_fixture(layout)
+    proposed = provision.plan_layout(layout, ("fixture", "redist-fixture"))
+    destination = tmp_path / "dist/not-admitted"
+    with pytest.raises(AgentToolError, match="source-pinned package/member identities"):
+        provision.extract_candidate(layout, proposed, destination, sdk_inputs=sdk, python_archive=python)
+    assert not destination.exists()
+
+
+def test_registered_metadata_extension_preserves_all_four_exact_members(tmp_path, monkeypatch):
+    layout, _, sdk, python, manifest_path = registered_inert_fixture(tmp_path, monkeypatch)
+    path, members = redist_metadata_fixture(layout)
+    monkeypatch.setattr(provision, "OBSERVED_PACKAGES", ("fixture", "redist-fixture"))
+    plan = provision.plan_layout(layout, ("fixture", "redist-fixture"))
+    manifest = json.loads(manifest_path.read_bytes())
+    original_record = deepcopy(manifest["packages"][0])
+    manifest["packages"].append({"package": "redist-fixture/payload.vsix", **provision.file_identity(path),
+        "members": {name: {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()} for name, data in members.items()}})
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    # Promotion is confined to this inert test; production source pins stay fixed.
+    monkeypatch.setattr(provision, "REGISTERED_MANIFEST_SHA256", provision.file_identity(manifest_path)["sha256"])
+    destination = tmp_path / "dist/fixture-successor-tools"
+    lock = provision.extract_candidate(layout, plan, destination, sdk_inputs=sdk, python_archive=python)
+    result = provision.load_toolchain(lock, provision.file_identity(lock)["sha256"])
+    assert manifest["packages"][0] == original_record
+    for name, data in members.items():
+        relative = "vs/" + name.removeprefix("Contents/")
+        assert (destination / relative).read_bytes() == data
+        assert result["lock"]["files"][relative] == {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}

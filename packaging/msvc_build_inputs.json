@@ -145,8 +145,43 @@
         "bytes": 29872,
         "path": "dist/r4opc3/package-025/OBSERVATION.json",
         "sha256": "4427b30a03b1d6c71d9a0da28e40010108ae57da90d62dd83189a5b9ce601190"
+      },
+      {
+        "bytes": 386965,
+        "path": "dist/l7-r4-msvc-input-manifest-proposal.json",
+        "sha256": "bd33b5f728bb794487b7986f5ee30abb606efbedf481715a6add5b090dda931e"
+      },
+      {
+        "bytes": 31777,
+        "path": "dist/r4opc27/OBSERVATION.json",
+        "sha256": "7f923108dca7397889baf70410a986a712da6d717cb576f4bd269135b9c630ef"
+      },
+      {
+        "bytes": 1389,
+        "path": "notes/agent-runs/2026-11-16/l7-r4-msvc-redist-package-metadata.json",
+        "sha256": "f9437d371b739c26f5a068bc5784ecbae1f7e776077f5bb77e019b8ffd2791f9"
+      },
+      {
+        "bytes": 13375,
+        "path": "notes/agent-runs/2026-11-16/l7-r4-msvc-redist-27-qualification.json",
+        "sha256": "50daeaaaca4a2eb42c72bde3896457afca4b88dede0580ad44e0c34d2aa96dff"
+      },
+      {
+        "bytes": 2487,
+        "path": "notes/agent-runs/2026-11-16/l7-r4-opc-26-postexecution-independent-review.md",
+        "sha256": "5fbd2881a67baee48f1831332b5cbd19d23cec27af4376f50b021fab6e633f62"
+      },
+      {
+        "bytes": 11658,
+        "path": "notes/agent-runs/2026-11-16/l7-r4-msvc-redist-27-independent-review.md",
+        "sha256": "2a5938974df758bdac014b8e10d7e7f62dfff501e47cc19e392a1b828b93593a"
       }
     ],
+    "incremental_reviewer": {
+      "bytes": 11658,
+      "path": "notes/agent-runs/2026-11-16/l7-r4-msvc-redist-27-independent-review.md",
+      "sha256": "2a5938974df758bdac014b8e10d7e7f62dfff501e47cc19e392a1b828b93593a"
+    },
     "policy_source": {
       "bytes": 33280,
       "path": "notes/agent-runs/2026-11-16/l7-r4-opc-reviewed-sources/90152c6eb72cd135c69182bb3e7d29ea0498e52edbd962aa3710e68340a4a476.py",
@@ -6871,6 +6906,35 @@
         "id": "Microsoft.VisualCpp.DIA.SDK",
         "sha256": "feb99bc5a26e26ff108f16fee926ce4d270ebd53fecb336994e5b96f53e46004",
         "version": "14.44.35215"
+      }
+    },
+    {
+      "bytes": 12086,
+      "members": {
+        "Contents/VC/Auxiliary/Build/Microsoft.VCRedistVersion.default.props": {
+          "bytes": 301,
+          "sha256": "22f3c383e8e336dd7834ca3da9e4d85aec2d8dc1c67c8583012135cd695ebe1e"
+        },
+        "Contents/VC/Auxiliary/Build/Microsoft.VCRedistVersion.default.txt": {
+          "bytes": 13,
+          "sha256": "a57d05f36a0e13206231f97899d320819d02725273bc30d4c3197d529af63d91"
+        },
+        "Contents/VC/Auxiliary/Build/Microsoft.VCRedistVersion.v143.default.props": {
+          "bytes": 301,
+          "sha256": "22f3c383e8e336dd7834ca3da9e4d85aec2d8dc1c67c8583012135cd695ebe1e"
+        },
+        "Contents/VC/Redist/MSVC/14.44.35112/Auxiliary/Microsoft.VC.ServicingVersion.Redist.props": {
+          "bytes": 321,
+          "sha256": "b4b1138a0a20c8daaf2ce4d965d5e38e2bdfbd9e46d7ef4eeb05e52761eb2b5e"
+        }
+      },
+      "package": "Microsoft.VisualCpp.Servicing.Redist,version=14.44.35211/payload.vsix",
+      "sha256": "8a78222fba3e5a76e78a25a5617f0af8de63ab046dec88b3f8fb44ea25f13761",
+      "signed_manifest": {
+        "bytes": 838,
+        "id": "Microsoft.VisualCpp.Servicing.Redist",
+        "sha256": "bb1a476d5531af430e3be2758bacba8edc01c5ad858f7315ec37fbc16937382c",
+        "version": "14.44.35211"
       }
     },
     {

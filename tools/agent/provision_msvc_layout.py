@@ -39,7 +39,7 @@ ROOT_SPELLINGS = {"Msbuild": "MSBuild"}
 MANIFEST_RELATIVE = "packaging/msvc_build_inputs.json"
 # Only a reviewed source change may promote the exact independently qualified
 # manifest. Do not accept a caller-provided manifest hash or a JSON status.
-REGISTERED_MANIFEST_SHA256: str | None = "bd33b5f728bb794487b7986f5ee30abb606efbedf481715a6add5b090dda931e"
+REGISTERED_MANIFEST_SHA256: str | None = "e0be884f48642b54743973013c753d1c4ccb01dc9948864e354f8521d1eac053"
 MANIFEST_SCHEMA = "pyxcybsim.msvc-build-inputs.v1"
 LOCK_SCHEMA = "pyxcybsim.msvc-toolchain-lock.v1"
 PYTHON_ARCHIVE = {
@@ -65,6 +65,7 @@ OBSERVED_PACKAGES = (
     "Microsoft.VC.14.44.17.14.Tools.HostX64.TargetX86.base,version=14.44.35230,chip=x64",
     "Microsoft.VisualCpp.DIA.SDK,version=14.44.35215",
     "Microsoft.VisualCpp.Tools.Core.x86,version=14.44.35208",
+    "Microsoft.VisualCpp.Servicing.Redist,version=14.44.35211",
     "Microsoft.VisualStudio.VC.DevCmd,version=17.14.36130.4,productarch=neutral",
     "Microsoft.VisualStudio.VC.vcvars,version=17.14.36518.7,productarch=neutral",
     "Microsoft.VisualStudio.VsDevCmd.Core.DotNet,version=17.14.36015.10,productarch=neutral",

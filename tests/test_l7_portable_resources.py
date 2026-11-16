@@ -70,6 +70,54 @@ def test_resources_are_checked_against_saved_wheel_and_portable_bytes(tmp_path, 
         builder.verify_package_resources(source, wheel)
 
 
+def test_fmi_rebuild_rejects_unreviewed_reader_patch_before_compilation(tmp_path, monkeypatch):
+    builder = load_tool("packaging/build_portable.py")
+    vendored = [
+        {"package": "fmilib", "sha256": "bd2448f6f704f281e2558474d8c144ec2c54bbf60f965f0ce6ac82a70f708046"},
+        {"package": "pyfmi", "sha256": builder.FMI_XML_INPUTS["pyfmi-2.22.0-np2py312hb91199c_0.conda"][1]},
+        {"package": "numpy", "version": "2.5.4"},
+    ]
+    monkeypatch.setattr(builder.importlib.metadata, "version", lambda _name: "2.5.4")
+    monkeypatch.setattr(builder.shutil, "which", lambda _name: "cmake")
+    monkeypatch.setattr(builder, "fetch_python_input", lambda *_args, **_kwargs: tmp_path / "input")
+    monkeypatch.setattr(builder, "FMI_MINIZIP_READER_PATCH_SHA256", "unreviewed bytes")
+    with pytest.raises(ValueError, match="minizip reader patch checksum mismatch"):
+        builder.build_fmi_xml_extensions(tmp_path, tmp_path / "product", vendored)
+    assert not (tmp_path / "product").exists()
+
+
+def test_qt_product_selection_removes_unused_runtime_closure_and_updates_record(tmp_path):
+    builder = load_tool("packaging/build_portable.py")
+    app = tmp_path / "app"
+    qt = app / "PySide6"
+    retained = {f"Qt{name}{suffix}" for name in ("Core", "Gui", "Widgets", "Svg", "Test")
+                for suffix in (".pyd", ".pyi")}
+    retained.update(f"Qt6{name}.dll" for name in ("Core", "Gui", "Widgets", "Svg", "Test"))
+    retained.update({"__init__.py", "pyside6.abi3.dll", "opengl32sw.dll",
+                     "plugins/platforms/qwindows.dll", "plugins/imageformats/qsvg.dll"})
+    excluded = {"Qt6Network.dll", "Qt6Xml.dll", "QtNetwork.pyd", "QtXml.pyi", "Qt6Qml.dll",
+                "QtQuick.pyd", "pyside6qml.abi3.dll", "designer.exe", "rcc.exe",
+                "qml/QtQuick/plugin.dll", "plugins/tls/qopensslbackend.dll", "resources/icudtl.dat",
+                "plugins/generic/qtuiotouchplugin.dll", "plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll",
+                "plugins/imageformats/qpdf.dll"}
+    for relative in retained | excluded:
+        path = qt / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(relative.encode())
+    metadata = app / "PySide6_Essentials-6.11.3.dist-info"
+    metadata.mkdir()
+    (metadata / "LICENSE.txt").write_text("unchanged upstream license")
+    record = metadata / "RECORD"
+    record.write_text("".join(f"PySide6/{relative},,\n" for relative in sorted(retained | excluded)))
+    selection = builder.select_qt_product_payload(app)
+    assert selection["removed_count"] == len(excluded)
+    assert set(selection["removed_files"]) == {f"PySide6/{relative}" for relative in excluded}
+    assert all((qt / relative).read_bytes() == relative.encode() for relative in retained)
+    assert all(not (qt / relative).exists() for relative in excluded)
+    assert set(record.read_text().splitlines()) == {f"PySide6/{relative},," for relative in retained}
+    assert (metadata / "LICENSE.txt").read_text() == "unchanged upstream license"
+
+
 @pytest.fixture
 def freeze_tree(tmp_path, monkeypatch):
     tool = load_tool("tools/agent/freeze_portable_candidate.py")

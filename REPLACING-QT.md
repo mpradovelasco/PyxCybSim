@@ -28,6 +28,13 @@ Concretely, the artifact contains:
 
 ## Replacing the libraries
 
+The qualified product selects the QtCore, QtGui, QtWidgets, QtSvg and QtTest
+bindings from the reviewed Essentials wheel. QML/Quick, Designer, QtNetwork,
+QtXml and the associated tools and plugins are excluded. The exact selection
+and removed-file hashes are recorded as `qt_product_selection` in
+`BUILD-PROVENANCE.json`. This selection preserves the Workbench's supported
+functions; the embedded interpreter does not provide the excluded Qt APIs.
+
 1. Obtain or build the PySide6 and shiboken6 distributions you want. They must match the
    Python version in `<installation>/python/` and be ABI-compatible with it. Check the bundled
    version first:
@@ -38,12 +45,19 @@ Concretely, the artifact contains:
 
 2. Back up the existing `app/PySide6/` and `app/shiboken6/` directories.
 
-3. Replace them with your own build, either by copying the directories in, or by installing
-   into the same location:
+3. Close Workbench and replace them with your own compatible build. You can
+   prepare reviewed local wheels in a fresh directory before copying the
+   replacement `PySide6/` and `shiboken6/` trees into `app/`:
 
    ```
-   "<installation>\python\python.exe" -m pip install --target "<installation>\app" --upgrade "PySide6-Essentials==6.11.3"
+   "<installation>\python\python.exe" -m pip install --no-index --no-deps --no-compile --target "<new-qt-staging>" "<reviewed-PySide6-Essentials.whl>" "<reviewed-shiboken6.whl>"
    ```
+
+   Keep the replacement's license and distribution metadata with it. Replacing
+   the complete wheel may restore additional modules excluded from the qualified
+   product. Review their security and redistribution implications before using
+   or redistributing them; the original candidate's qualification applies to
+   its recorded selection.
 
 4. Launch `PyxCybSim-Workbench.cmd`. If the Workbench does not start, restore the backup — a
    version or ABI mismatch is the usual cause.

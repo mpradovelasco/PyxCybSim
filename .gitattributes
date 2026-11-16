@@ -32,6 +32,7 @@ gui/pyxcybsim_workbench/resources/mathjax/STIX-OFL.txt -text whitespace=-blank-a
 packaging/licenses/mesa-llvmpipe/LICENSE.Mesa-11.2.2.html -text
 packaging/licenses/mesa-llvmpipe/COPYING.Mesa-11.2.2.txt -text whitespace=-blank-at-eol,-blank-at-eof
 packaging/patches/fmilib-3.0.4-zip-paths.patch -text whitespace=-blank-at-eol
+packaging/patches/fmilib-3.0.4-minizip-zip64.patch -text whitespace=-blank-at-eol,-blank-at-eof
 
 # Jupyter notebooks
 *.ipynb filter=nbstripout diff=jupyternotebook merge=jupyternotebook

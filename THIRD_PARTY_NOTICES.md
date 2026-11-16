@@ -42,6 +42,13 @@ files** — never fused into a single-file binary. Instructions for substituting
 are in `REPLACING-QT.md`.
 
 The Windows release builder selects PySide6 Essentials and shiboken6 6.11.3.
+The product includes a selected subset of the reviewed Essentials wheel:
+the QtCore, QtGui, QtWidgets, QtSvg and QtTest bindings and shared libraries,
+with their selected platform, image, icon and style plugins. QML,
+Quick, Designer, Network, Xml and the other unused Qt modules and tools
+are removed. `BUILD-PROVENANCE.json` records the selection and each removed
+file's original path and hash. The source-compliance package retains the
+complete matching Qt sources as a declared superset of the delivered modules.
 The distribution includes the upstream LGPL v3 and GPL v3 texts under
 `licenses/qt/`. The matching upstream [Qt source release](https://download.qt.io/official_releases/qt/6.11/6.11.3/single/)
 and [Qt for Python source release](https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.11.3-src/)
@@ -76,6 +83,13 @@ conda-forge. It is subject to the same discrete, identifiable and replaceable ha
 PyFMI and Qt.
 
 Copyright © the Assimulo contributors.
+
+The conda-forge Windows build statically incorporates **SuperLU_MT 4.0.1**
+in `app/assimulo/lib/radau5ode.cp312-win_amd64.pyd`. Its BSD-3-Clause
+copyright notice, conditions and disclaimer accompany the product at
+`licenses/assimulo/LICENSE.SuperLU_MT-4.0.1.txt`. Copyright (c) 2003,
+The Regents of the University of California, through Lawrence Berkeley
+National Laboratory.
 
 ### SUNDIALS and FMI Library
 
@@ -133,11 +147,9 @@ The PySide6 Essentials Windows wheel includes the software OpenGL fallback
 `app/PySide6/opengl32sw.dll`, with Mesa 11.2.2 llvmpipe and LLVM 3.6.2.
 `licenses/mesa-llvmpipe/` carries Mesa's upstream MIT attribution page
 and its COPYING file, together with the versioned LLVM and Boost
-license texts. The separate PySide6 ICU data file
-`app/PySide6/resources/icudtl.dat` matches the Chromium ICU 74.2 data
-build. Its ICU text is also present at
-`app/pypdfium2-5.15.2.dist-info/licenses/BUILD_LICENSES/icu.txt`.
-The MiniRacer data file is from the ICU 77.1 build. Its corresponding
+license texts. The unused ICU data file from the original PySide6 wheel
+is excluded from the selected Qt payload. The MiniRacer data file is
+from the ICU 77.1 build. Its corresponding
 text is in `app/gui/pyxcybsim_workbench/resources/mathjax/ICU-LICENSE.txt`.
 
 ### OMPython

@@ -22,6 +22,7 @@ Run from the repository root:
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import importlib.metadata
 import json
@@ -98,9 +99,18 @@ FMI_XML_INPUTS = {
 
 FMI_ZIP_PATCH = "packaging/patches/fmilib-3.0.4-zip-paths.patch"
 FMI_ZIP_PATCH_SHA256 = "fa5a56a7efd2b69361c8be665f0ac8934a344661f1ad34d7979a1c809f92e8c6"
+# Backport only the upstream Zip64 reader corrections. Keep FMI Library's
+# zlib ABI, minizip public API and disabled decryption unchanged.
+FMI_MINIZIP_READER_PATCH = "packaging/patches/fmilib-3.0.4-minizip-zip64.patch"
+FMI_MINIZIP_READER_PATCH_SHA256 = "4f2cbfef04069a0b68eb740a7dbf84821c9e319664e5bc7b1901c8d4ff8e5a0c"
+FMI_MINIZIP_READER_COMMITS = (
+    "4c94e39fc37017055d6fa8b1b3c7f49775c6f592",
+    "31881fd238a89904582e2d45f54343f0f2dbbb45",
+)
 
 SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "REPLACING-QT.md")
 NATIVE_LICENSES = {
+    "assimulo": ("LICENSE.SuperLU_MT-4.0.1.txt",),
     "qt": ("GPL-3.0-only.txt", "LGPL-3.0-only.txt"),
     "mesa-llvmpipe": ("LICENSE.Mesa-11.2.2.html", "COPYING.Mesa-11.2.2.txt",
                       "LICENSE.LLVM-3.6.2.txt", "LICENSE.Boost-1.0.txt"),
@@ -125,6 +135,16 @@ PIP_VERSION = "26.2.1"
 # The Workbench uses Core, Gui, Widgets and Svg from the reviewed Essentials
 # wheel. Keep Addons (including QtWebEngine) outside this product closure.
 QT_REQUIREMENT = "PySide6-Essentials==6.11.3"
+# Author-selected R4 scope. QtNetwork/QtXml and the unused QML/tool closure
+# are deliberately unavailable in this product; the original wheel is retained
+# as the reviewed build input and its selected files remain replaceable.
+QT_PRODUCT_MODULES = frozenset({"Core", "Gui", "Widgets", "Svg", "Test"})
+QT_PRODUCT_PLUGIN_GROUPS = frozenset({
+    "iconengines", "imageformats", "platforms", "styles",
+})
+# This Essentials image plugin requires Qt6Pdf from the excluded Addons set.
+# The Workbench's PDF viewer uses the separately reviewed pypdfium2 route.
+QT_EXCLUDED_PLUGINS = frozenset({"imageformats/qpdf.dll"})
 # Shared message transport qualification checks this exact HTTPX serializer.
 HTTPX_REQUIREMENT = "httpx==0.28.1"
 PRODUCT_EXTRAS = ("llm-native", "pdf-viewer")
@@ -557,7 +577,7 @@ def extract_build_conda(archive: Path, destination: Path, part: str) -> None:
 
 
 def build_fmi_xml_extensions(cache: Path, out_dir: Path, vendored: list[dict]) -> dict:
-    """Rebuild the XML parser inside PyFMI without changing FMU package data."""
+    """Rebuild PyFMI's XML and ZIP readers without changing FMU package data."""
     selected = {record["package"]: record for record in vendored}
     expected = {
         "fmilib": "bd2448f6f704f281e2558474d8c144ec2c54bbf60f965f0ce6ac82a70f708046",
@@ -577,6 +597,9 @@ def build_fmi_xml_extensions(cache: Path, out_dir: Path, vendored: list[dict]) -
     patch = Path(__file__).resolve().parents[1] / FMI_ZIP_PATCH
     if sha256(patch) != FMI_ZIP_PATCH_SHA256:
         raise ValueError("FMI Library archive path patch checksum mismatch")
+    reader_patch = Path(__file__).resolve().parents[1] / FMI_MINIZIP_READER_PATCH
+    if sha256(reader_patch) != FMI_MINIZIP_READER_PATCH_SHA256:
+        raise ValueError("FMI Library minizip reader patch checksum mismatch")
     # Keep MSVC intermediates outside potentially deep cache and output paths.
     with tempfile.TemporaryDirectory(prefix="pyx-fmi-") as folder:
         scratch = Path(folder)
@@ -595,9 +618,10 @@ def build_fmi_xml_extensions(cache: Path, out_dir: Path, vendored: list[dict]) -
         environment = {name: value for name, value in os.environ.items()
                        if name not in {"CL", "_CL_", "LINK", "_LINK_"}}
         environment["GIT_CEILING_DIRECTORIES"] = str(scratch)
-        for arguments in (("--check",), ()):
-            subprocess.run(["git", "apply", *arguments, str(patch)], cwd=fmi,
-                           env=environment, check=True, timeout=30)
+        for source_patch in (patch, reader_patch):
+            for arguments in (("--check",), ()):
+                subprocess.run(["git", "apply", *arguments, str(source_patch)], cwd=fmi,
+                               env=environment, check=True, timeout=30)
         environment["_CL_"] = f'/experimental:deterministic "/pathmap:{scratch}=PyxCybSimFMI"'
         environment["_LINK_"] = "/Brepro /PDBALTPATH:%_PDB%"
         build = scratch / "b"
@@ -659,6 +683,11 @@ def build_fmi_xml_extensions(cache: Path, out_dir: Path, vendored: list[dict]) -
             "expat": "2.10.0", "fmilib": "3.0.4", "pyfmi": "2.22.0", "numpy_headers": numpy_version,
             "inputs": {name: {"source": url, "sha256": digest} for name, (url, digest) in FMI_XML_INPUTS.items()},
             "archive_path_patch": {"source": FMI_ZIP_PATCH, "sha256": FMI_ZIP_PATCH_SHA256},
+            "minizip_reader_patch": {
+                "source": FMI_MINIZIP_READER_PATCH, "sha256": FMI_MINIZIP_READER_PATCH_SHA256,
+                "upstream_commits": list(FMI_MINIZIP_READER_COMMITS), "zlib_base": "1.3.1",
+                "scope": "Zip64 locator and extra-field reading; public API and ABI unchanged",
+            },
             "compiler": "Visual Studio 17 2022 x64", "build_recipe": "packaging/build_portable.py",
             "outputs": {relative: sha256(out_dir / relative)
                         for relative in [*(f"app/{name}" for name in sorted(extensions)), dll_name]},
@@ -968,6 +997,58 @@ def vendor_math_runtime(cache: Path, app_dir: Path) -> None:
                 "--target", str(app_dir), str(archive))
 
 
+def select_qt_product_payload(app_dir: Path) -> dict:
+    """Keep the authorized Qt module closure before any product is frozen."""
+    app_dir = app_dir.resolve()
+    qt = app_dir / "PySide6"
+    required = {f"Qt{name}{suffix}" for name in QT_PRODUCT_MODULES for suffix in (".pyd", ".pyi")}
+    required.update(f"Qt6{name}.dll" for name in QT_PRODUCT_MODULES)
+    if (qt.is_symlink() or qt.resolve() != qt or not qt.is_dir()
+            or any(not (qt / name).is_file() for name in required)):
+        raise ValueError("Reviewed Qt product modules are missing or linked")
+    entries = sorted(qt.rglob("*"))
+    if any(path.is_symlink() or not path.resolve().is_relative_to(qt) for path in entries):
+        raise ValueError("Qt selection refuses linked or escaping payload files")
+    files = [path for path in entries if path.is_file()]
+    removed = {}
+    for path in files:
+        rel = path.relative_to(qt)
+        name = rel.name
+        extra = (
+            rel.parts[0] == "qml"
+            or (rel.parts[0] == "plugins" and len(rel.parts) > 1
+                and (rel.parts[1] not in QT_PRODUCT_PLUGIN_GROUPS
+                     or Path(*rel.parts[1:]).as_posix() in QT_EXCLUDED_PLUGINS))
+            or (len(rel.parts) == 1 and (
+                (name.startswith("Qt") and path.suffix in {".pyd", ".pyi"} and name not in required)
+                or (name.startswith("Qt6") and path.suffix == ".dll" and name not in required)
+                or name.startswith("pyside6qml.") or path.suffix == ".exe"))
+            or rel.as_posix() == "resources/icudtl.dat"
+        )
+        if extra:
+            removed[path.relative_to(app_dir).as_posix()] = {
+                "sha256": sha256(path), "bytes": path.stat().st_size,
+            }
+            path.unlink()
+    # Keep the upstream RECORD truthful for the selected wheel files. Do not
+    # invent replacement binaries or modify the third-party Python sources.
+    records = list(app_dir.glob("PySide6_Essentials-*.dist-info/RECORD"))
+    if len(records) != 1:
+        raise ValueError("Expected one reviewed Qt Essentials RECORD")
+    record = records[0]
+    with record.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.reader(stream))
+    with record.open("w", encoding="utf-8", newline="") as stream:
+        csv.writer(stream, lineterminator="\n").writerows(row for row in rows if row[0] not in removed)
+    for folder in sorted((path for path in qt.rglob("*") if path.is_dir()),
+                         key=lambda path: len(path.parts), reverse=True):
+        if not any(folder.iterdir()):
+            folder.rmdir()
+    return {"modules": sorted(QT_PRODUCT_MODULES), "plugin_groups": sorted(QT_PRODUCT_PLUGIN_GROUPS),
+            "author_decision": "L7-R4: remove unused Qt extras; retain supported Workbench modules",
+            "removed_files": removed, "removed_count": len(removed)}
+
+
 def check_math_renderer(out_dir: Path) -> dict:
     """Exercise the installed worker and inventory its payload for D1/D2 parity."""
     out_dir = out_dir.resolve()
@@ -1121,6 +1202,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
                 "--target", str(app_dir), "--no-compile", "--ignore-installed", *requirements)
     project = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     verify_runtime_closure(app_dir, runtime_wheels, project)
+    qt_selection = select_qt_product_payload(app_dir)
     vendor_math_runtime(cache, app_dir)
     package_resources = verify_package_resources(repo_root, wheel, app_dir)
 
@@ -1246,6 +1328,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
               for name in sorted(GPL_EXCLUDED_PACKAGES)),
         ],
         "qt_replaceable": True,
+        "qt_product_selection": qt_selection,
     }
     compatibility_name = "D2-PAYLOAD-PATHS.txt"
     compatibility_paths = [

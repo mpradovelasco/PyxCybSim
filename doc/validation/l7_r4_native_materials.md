@@ -494,6 +494,58 @@ builds V8 V2/lxml y la fixture de relink siguen pendientes**. La admisión
 técnica de inputs y su extracción no conceden licencia Microsoft ni califican
 RC9, que aún no existe.
 
+### Manifiesto ampliado de MSVC
+
+El conjunto de 26 paquetes anterior es evidencia histórica. Su primer
+sucesor admitió 27 paquetes / 1.823 Contents, 389.788 bytes, SHA-256
+`e0be884f48642b54743973013c753d1c4ccb01dc9948864e354f8521d1eac053`.
+Añade cuatro metadatos firmados de
+`Microsoft.VisualCpp.Servicing.Redist,version=14.44.35211`, necesarios para
+los imports de los props auténticos de MSBuild. No añade DLL ni EXE Redist.
+El selector del compilador sigue siendo 14.44.35207; Redist declara
+14.44.35112, con su servicing y versión de paquete separados.
+
+La [calificación R4](l7_r4_release_qualification.md#primeras-ejecuciones-del-layout-aislado-fallos-conservados)
+conserva revisión incremental, firma, hashes y la provisión nueva con salida 0.
+Su lock `3cc1be2d…148ffd` identifica 12.183 inputs más el lock; no se modifica
+el árbol ni el lock inicial `53ea7b06…`. La disponibilidad del input no prueba
+compatibilidad de MSBuild, compilación, enlace, ABI o producto final.
+
+La selección registrada actual amplía ese conjunto con dos paquetes de
+recursos en-US para Hostx64/Targetx64 y Hostx64/Targetx86: ocho DLL de
+recursos por arquitectura, incluidos CLUI, LINKUI y NMAKEUI. La falta de
+CLUI produjo C1510 en el intento ordinario V4. Los 16 archivos y sus dos
+identidades firmadas se autenticaron y revisaron antes de admitirlos.
+El manifiesto actual tiene 29 paquetes / 1.839 Contents, SHA-256
+`03d9940b9a9093477a29200c15841bfd0b210e0b5652d4204003912341715b42`;
+su lock nuevo tiene SHA-256
+`2ea3298ea76f903855e0e1f4424ddf20f9e44c002673b20235f5ac3a73082168`.
+No se distribuyen por ello las herramientas o sus recursos dentro de D1/D2.
+
+La preparación matemática usa el cliente nativo CIPD fijado por el depot y
+tres entradas derivadas explícitas. Conserva sus pre/postimágenes y diff en
+el export de fuentes, junto a los manifests originales y el recibo del
+bootstrap. No ejecuta el wrapper histórico que modifica Zone.Identifier,
+no lo sustituye por una política PowerShell relajada y mantiene los hooks.
+La revisión previa y los resultados reales tienen evidencias separadas.
+Un rebuild requiere un cliente exacto mediante `--cipd-client-source`, con
+SHA-256 `453cc58cc06b84f0d6566c112b8e86a4784db391388dd1870065c55e8c369ebf`,
+del backend del productor `https://chrome-infra-packages.appspot.com`, revisión
+`git_revision:7a04966073ee0fee4501e766b6200e98faae91b1`, windows-amd64.
+Es un prerrequisito de build y no una dependencia del producto instalado.
+Una marca Zone.Identifier presente o no verificable detiene la preparación;
+el tool no la elimina ni dispone de fallback a otro cliente.
+
+El suplemento operacional v3, aún asociado al conjunto de 27 paquetes,
+conserva 60 materiales y restaura 54 archivos, incluidas sus 38 referencias
+con duplicados consistentes. Su índice tiene SHA-256
+`b68983ec1d5cec23adbe1e2d6f1903892f57515654415a44bd5569d13433732d`.
+Incluye los términos/procedencia de Build Tools 17.14.45; su restauración
+exacta salió 0. Es histórico respecto al manifiesto de 29 paquetes: el
+dossier final debe incorporar expresamente los nuevos recibos y fuentes.
+La restauración de evidencias no concede derechos Microsoft ni califica un
+build. Los recursos del compilador permanecen excluidos del paquete fuente.
+
 ## lxml y GNU libiconv: correspondencia y relink pendiente
 
 La rueda lxml 6.1.3 de RC8, SHA-256
@@ -688,8 +740,9 @@ Quedan como **LEGAL INTERPRETATION PENDING** estas preguntas precisas:
    mecanismo compartido preparado satisface las obligaciones LGPL aplicables
    a esta forma de distribución? Se entrega la evidencia técnica para esa
    interpretación, sin sustituirla por un aviso genérico o una prueba de import.
-6. Para el build propio, ¿qué título ampara Build Tools 17.10.4 y las
-   adaptaciones realizadas; qué EULA/derecho y condiciones a receptores se
+6. Para el build propio, ¿qué título ampara Build Tools 17.14.45 y los inputs
+   14.44 ahora seleccionados, además del build 17.10.4 histórico; qué
+   EULA/derecho y condiciones a receptores se
    aplican a cada familia estática MSVC/SDK realmente retenida? La excepción
    de compilar dependencias abiertas no se interpreta como concesión genérica
    de redistribución de toda biblioteca instalada.

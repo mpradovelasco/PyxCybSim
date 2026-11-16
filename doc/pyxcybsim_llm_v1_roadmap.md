@@ -18305,7 +18305,7 @@ separada de cualquier prueba de producto o contención.
 La autorización posterior retiró el límite global de tiempo para trabajo
 prudente en la misma VM y permitió Computer Use y transferencia de descargas
 del host al invitado. Se mantienen watchdogs/timeouts por operación, el límite
-de trabajo aproximado de 6 GiB, la prohibición de instalar en el host y los
+aproximado de 6 GiB para el área de adquisición, la prohibición de instalar en el host y los
 límites cloud. El autor corrigió sólo la VLAN del segundo adaptador temporal;
 una renovación DHCP ordinaria y HTTPS Microsoft funcionaron. Computer Use
 quedó cedido a otro agente y la retirada de red temporal sigue pendiente.
@@ -18334,6 +18334,30 @@ exactas constan en el registro R4. La focal conjunta de las herramientas dio
 a verificar el árbol completo al cerrar; Python usa una copia de trabajo y
 sus bytecodes quedan fuera del input calificado. No son todavía recibos de
 compilación, ABI, regresión completa ni D1/D2 RC9. R4 sigue en ejecución.
+
+El intento ordinario lxml identificó después cuatro props/metadatos Redist
+necesarios antes de compilar. Su paquete 27 se atestó y revisó por separado;
+la promoción única posterior conserva exactamente los 26 anteriores y fija
+el manifiesto ampliado `e0be884f…eac053`. La provisión nueva terminó 0 en
+173,219 s: 12.183 inputs más el lock `3cc1be2d…148ffd`. El catálogo discrepante,
+los locks y los intentos previos se conservan con su estado histórico.
+La preparación V8 anterior se detuvo antes de PowerShell tras alcanzar una
+operación ADS del wrapper upstream. La receta posterior usa cliente CIPD
+nativo fijado y tres entradas derivadas revisadas, sin modificar controles
+Windows ni retirar hooks; su GO no equivale a ejecución exitosa. Los arneses
+de aceptación nuevos conservan también la política PowerShell efectiva.
+La preparación V8 V3 terminó 0, incluidos bootstrap/sync y desmontaje del
+alias; no produjo todavía el overlay. El intento lxml V4 llegó a CL y
+detectó recursos de idioma ausentes y entorno incompleto. Su guard posterior
+conservó los inputs. Se autenticaron/revisaron los dos paquetes de recursos;
+la promoción única actual fija 29 paquetes / 1.839 Contents, manifiesto
+`03d9940b…715b42`. La provisión nueva salió 0 y produjo el lock
+`2ea3298e…082168`. El ajuste ENV conserva tracking y pasó 61 pruebas focales.
+La preparación V8 V4 nueva y el build lxml V5 usan ese lock; los resultados
+nativos definitivos, la regresión completa y RC9 siguen pendientes.
+Las identidades, comandos, fallos y
+revisiones exactos se conservan en el registro R4; las llamadas facturables
+acumuladas continúan en cero.
 
 La clausura lxml también requiere reconstrucción mínima. Se conserva el
 frontend 6.1.3 y se fija libxml2 a la revisión corregida `c8797dc3`, con la

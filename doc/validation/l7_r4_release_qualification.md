@@ -236,8 +236,8 @@ no acredita un bloqueo de seguridad ni autoriza eludir controles.
 El autor autorizó después pruebas prudentes en la misma VM y su control por
 Computer Use, retiró expresamente el límite global de tiempo y permitió la
 descarga de datos en el host con transferencia al invitado si fuese necesaria.
-Se mantienen watchdogs y timeouts por operación, el límite de trabajo de
-aproximadamente 6 GiB, la prohibición de instalar en el host y los límites
+Se mantienen watchdogs y timeouts por operación, el presupuesto aproximado de
+6 GiB del área de adquisición, la prohibición de instalar en el host y los límites
 de gasto/peticiones cloud. Computer Use quedó cedido a otro agente; esta
 coordinación no usa su interfaz mientras esté cedida.
 
@@ -417,9 +417,71 @@ distinto del selector del compilador. Su atestación incremental terminó con
 salida 0 en `l7_r4_opc_redist_27_233419.log`; el recibo tiene SHA-256
 `50daeaaaca4a2eb42c72bde3896457afca4b88dede0580ad44e0c34d2aa96dff`.
 Son 25 comprobaciones satisfechas bajo el mismo contrato temporal y de
-revocación del conjunto inicial. La admisión de estos bytes requiere revisión
-y un manifiesto sucesor; el lock anterior no se modifica ni se reutiliza para
-representar un árbol ampliado. Los cachés fallidos se conservan.
+revocación del conjunto inicial. La revisión del paquete tiene SHA-256
+`2a5938974df758bdac014b8e10d7e7f62dfff501e47cc19e392a1b828b93593a`.
+La revisión del manifiesto sucesor tiene SHA-256
+`0a935390e50e2764d535db747be6dac2b8b01c794169edbb49299392fd4cf642`.
+Tras ellas se promovieron conjuntamente selección, manifiesto y pin en
+`babc39796e595ef1a09fbe9d0b17af98b3240c80`: 27 paquetes, 1.823 Contents,
+389.788 bytes, SHA-256
+`e0be884f48642b54743973013c753d1c4ccb01dc9948864e354f8521d1eac053`.
+Los 26 registros anteriores, SDK, Python y política se conservan exactamente;
+el catálogo discrepante continúa rechazado. La focal posterior registra
+49 passed, 1 warning, salida 0, QSettings intacto, log
+`pytest_sandbox_tests_test_provision_msvc_layout.py_235227.log`.
+
+La provisión ampliada salió 0 en 173,219 s,
+`l7_r4_msvc_qualified_provision_v2_235337.log`, con dos assessments del watchdog.
+El árbol nuevo `dist/r4toolchain-v2` contiene 12.183 inputs y 2.126.510.873
+bytes, más un lock de 2.102.098 bytes, SHA-256
+`3cc1be2dcf35aebdd7a7a96bd2668b2263abf2c8905ca25e3ff06fb770148ffd`.
+La provisión de datos no ejecuta herramientas del proveedor. El lock anterior
+se conserva como histórico y no representa el árbol ampliado. Los cachés
+fallidos se conservan. La preparación lxml V4 registra 7.972 archivos,
+salida 0 en 51,313 s, `l7_r4_lxml_source_prepare_v4_234438.log`, sin compilación;
+su PREPARATION tiene SHA-256
+`7e70f68baa4f69e03753835bd459c0959c3c5ca78c40b0de4f03bdf5c69ff85a`.
+
+El intento lxml V4 posterior terminó con salida 2 en 190,985 s, sin timeout,
+`l7_r4_lxml_build_v4_235928.log`. Sus pasos Python pasaron y CL llegó a
+ejecutarse, pero faltaba `clui.dll` (C1510); FileTracker señaló además una
+ruta común vacía. El guard posterior completo terminó 0 en 200 s,
+`l7_r4_lxml_v4_preservation_001652.log`, ya bajo `2026-11-17`: los 12.183
+inputs y los 3.421 archivos del Python original se conservaron; el clon sólo
+tenía 161 bytecodes permitidos y el export seguía ausente. Recibo SHA-256
+`d18e054f3929c8685cd2452bf36dc6340ac0dfb8522788becaad4be6c2a3b754`.
+
+Los dos paquetes de recursos en-US se autenticaron una vez cada uno, con 25
+controles satisfechos, y se revisaron antes de proponer su admisión. Las
+revisiones de recursos y del delta concreto tienen SHA-256
+`69f873b8c1ad29ea6cdef0d384e4dc85c91b6e21fc9d208134ed81ade625ce6a` y
+`2385eeeebec9153546248955c230e95c9a1578f010bde8cf9dbbd8835587671a`.
+El registro actual, promovido con el ajuste ENV en
+`9ff44d933fdcbbfab52dfbb380bdde48ba98809e`, tiene **29 paquetes / 1.839
+Contents**, 395.480 bytes, SHA-256
+`03d9940b9a9093477a29200c15841bfd0b210e0b5652d4204003912341715b42`.
+Conserva exactamente los 27 registros anteriores, SDK, Python y política.
+La focal posterior del provisionador pasó con salida 0 y QSettings intacto
+en `pytest_sandbox_tests_test_provision_msvc_layout.py_002952.log`.
+
+La provisión nueva terminó 0 en 166,969 s,
+`l7_r4_msvc_qualified_provision_v3_003215.log`: `dist/r4toolchain-v3` contiene
+12.199 inputs / 2.128.347.057 bytes más el lock de 2.105.044 bytes, SHA-256
+`2ea3298ea76f903855e0e1f4424ddf20f9e44c002673b20235f5ac3a73082168`.
+Los árboles anteriores permanecen históricos. El ajuste de cuatro variables
+del entorno conserva FileTracker y produjo **61 passed, 1 warning, salida 0**,
+`pytest_sandbox_all_testpaths_002155.log`: es una focal LXML, no la suite
+completa. El sondeo inocuo y la fuente oficial de FileTracker muestran el
+uso de prefijos de comparación; las variables propias no redirigen todas las
+API Known Folder ni aíslan el token Windows.
+
+Las fuentes normales V5 y fixture V3 se prepararon sin compilación y se
+reconciliaron byte a byte con sus predecesoras: 7.972 archivos cada una,
+salida 0, recibo SHA-256
+`397e417368f92583987882424e5ca9730b3dfa7143983a6ef00c6fd48a572255`.
+Sus PREPARATION son `dbd3338f…54364c` y `80dc67b0…3d9467`. Sólo la fixture
+contiene el marcador inocuo de GNU libiconv. Los intentos de compilación
+definitivos conservan sus propios logs y criterios pendientes.
 
 La preparación matemática V2 obtuvo y verificó los datos SDK y el checkout
 depot fijado, pero terminó con salida 1 en
@@ -429,10 +491,31 @@ operación sobre `Zone.Identifier` antes de esa llamada; en la copia de trabajo
 se observó un flujo vacío de 2 bytes, sin snapshot previo que permita afirmar
 su estado anterior. PowerShell no llegó a ejecutarse. Esa ruta quedó detenida:
 no se añade PowerShell al PATH, no se repite el wrapper ni se altera el flujo
-para restaurar o eliminar metadatos. Se prepara por separado una entrada CLI
-nativa CIPD fijada, con los mismos manifests y hooks, que debe revisarse antes
-de ejecutarse. El incidente y sus logs se conservan; no se presenta como un
+para restaurar o eliminar metadatos. La entrada CLI nativa CIPD posterior
+conserva manifests y hooks; su revisión previa tiene SHA-256
+`6065325b48e856ac369113bccf1728511a7f6c7deb2242df5a1d48337d3a7c0c`.
+La focal registra 29 passed, 1 warning, salida 0 y QSettings intacto,
+`pytest_sandbox_tests_test_build_math_native.py_235304.log`.
+`7c620e26b53dcbfaec5b05a52eae0584d04b2c38` conserva el adaptador y sus pruebas;
+el GO de revisión permite preparación/bootstrap/sync ordinarios y no acredita
+su ejecución ni un build exitoso. El incidente y sus logs se conservan; no se presenta como un
 rechazo de una política Windows ni como preparación completada.
+
+La preparación V8 V3 posterior sí salió 0 en 367,703 s,
+`l7_r4_math_v3_prepare_000144.log`, con seis assessments y desmontaje del
+alias de trabajo satisfactorio. Completó SDK, depot, bootstrap nativo,
+sincronización y frontend; no ejecutó GN/Ninja ni produjo el overlay final.
+Para usar el lock ampliado de 29 paquetes se elige una caché V4 nueva:
+conserva V3 y evita modificar a mano la configuración o sus junctions.
+
+Los arneses canónicos y los snapshots operativos nuevos tampoco fuerzan
+ExecutionPolicy. Se retiraron dos argumentos Bypass de los scripts canónicos,
+con 13 passed, 1 warning, salida 0 y QSettings intacto en
+`pytest_sandbox_tests_test_d2_installer_contract.py_235445.log`.
+Las copias `l7-r4-functional-v2` y `l7-r4-provider-preflight-v2` conservan los
+snapshots anteriores y separan fuentes/inputs públicos de resultados y estado.
+Su preparación no ejecutó invitados, instaladores ni peticiones facturables;
+la política efectiva de Windows debe respetarse también durante la ejecución.
 
 ### Regresión del clon y reparación del entorno
 

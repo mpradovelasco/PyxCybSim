@@ -113,7 +113,7 @@ $releaseConfig = @"
     <MappedFolder><HostFolder>$releaseInputsXml</HostFolder><SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\Inputs</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
     <MappedFolder><HostFolder>$releaseEvidenceXml</HostFolder><SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\Evidence</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
   </MappedFolders>
-  <LogonCommand><Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Users\WDAGUtilityAccount\Desktop\Evidence\windows_sandbox_acceptance_guest.ps1</Command></LogonCommand>
+  <LogonCommand><Command>powershell.exe -NoProfile -File C:\Users\WDAGUtilityAccount\Desktop\Evidence\windows_sandbox_acceptance_guest.ps1</Command></LogonCommand>
 </Configuration>
 "@
 $releaseWsb = Join-Path $releaseEvidence 'l7-acceptance.wsb'

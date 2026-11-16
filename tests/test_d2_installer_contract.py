@@ -133,3 +133,13 @@ def test_upgrade_uses_only_the_verified_incoming_path_inventory(iss: str) -> Non
     assert "FILE_ATTRIBUTE_REPARSE_POINT" in iss
     assert "A legacy installation is registered." in iss
     assert "CompareText('{#SafetyVersion}|' + RemoveBackslashUnlessRoot(RegisteredRoot)," in iss
+
+
+@pytest.mark.parametrize("name", ["windows_sandbox_acceptance.ps1", "windows_sandbox_acceptance_guest.ps1"])
+def test_windows_qualification_preserves_the_effective_powershell_security_policy(name: str) -> None:
+    source = (ROOT / "packaging" / name).read_text(encoding="utf-8")
+    assert re.search(r"(?i)-(?:ExecutionPolicy)\b|\bSet-ExecutionPolicy\b|\bUnblock-File\b", source) is None
+    if name == "windows_sandbox_acceptance.ps1":
+        assert "powershell.exe -NoProfile -File " in source
+    else:
+        assert "ArgumentList = @('-NoProfile', '-File', $runner, '-StandardActor')" in source

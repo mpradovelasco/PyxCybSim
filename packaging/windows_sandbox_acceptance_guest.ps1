@@ -40,7 +40,7 @@ function Start-StandardGuestQualification($Inputs) {
     $runner = Join-Path $actorOutput 'windows_sandbox_acceptance_guest.ps1'
     $actorOptions = @{
         FilePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        ArgumentList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $runner, '-StandardActor')
+        ArgumentList = @('-NoProfile', '-File', $runner, '-StandardActor')
         Credential = [pscredential]::new(".\$name", $password)
         LoadUserProfile = $true
         WorkingDirectory = $scratch.FullName

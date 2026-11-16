@@ -34,6 +34,10 @@ QtXml and the associated tools and plugins are excluded. The exact selection
 and removed-file hashes are recorded as `qt_product_selection` in
 `BUILD-PROVENANCE.json`. This selection preserves the Workbench's supported
 functions; the embedded interpreter does not provide the excluded Qt APIs.
+The optional Mesa/LLVM software OpenGL fallback `opengl32sw.dll` is also
+excluded. Workbench uses raster graphics and does not require it. A user-owned
+OpenGL program may need its own compatible driver or separately supplied
+fallback; the system's graphics drivers are independent of this selection.
 
 1. Obtain or build the PySide6 and shiboken6 distributions you want. They must match the
    Python version in `<installation>/python/` and be ABI-compatible with it. Check the bundled
@@ -69,8 +73,9 @@ PyxCybSim loads Qt through the ordinary Python import mechanism, so no relinking
 rebuild of PyxCybSim is required.
 
 Use the companion source index for the exact candidate to identify the Qt
-and Qt for Python source archives, build and patch evidence, and software
-OpenGL fallback materials. Match that index to the hashes of D1 and D2
+and Qt for Python source archives and build and patch evidence. Historical
+Mesa/LLVM materials describe earlier candidates which included that fallback.
+Match the current component index to the hashes of D1 and D2
 before preparing a replacement or corresponding-source delivery.
 
 ## Scope

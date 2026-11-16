@@ -112,8 +112,6 @@ SHIPPED_DOCS = ("LICENSE", "THIRD_PARTY_NOTICES.md", "INSTALL-TOOLCHAINS.md", "R
 NATIVE_LICENSES = {
     "assimulo": ("LICENSE.SuperLU_MT-4.0.1.txt",),
     "qt": ("GPL-3.0-only.txt", "LGPL-3.0-only.txt"),
-    "mesa-llvmpipe": ("LICENSE.Mesa-11.2.2.html", "COPYING.Mesa-11.2.2.txt",
-                      "LICENSE.LLVM-3.6.2.txt", "LICENSE.Boost-1.0.txt"),
     "pdfium": ("ICU-78.2-LICENSE.txt",),
     "python": (
         "LICENSE.bzip2.txt", "LICENSE.cpython.txt", "LICENSE.expat.txt",
@@ -1022,7 +1020,8 @@ def select_qt_product_payload(app_dir: Path) -> dict:
             or (len(rel.parts) == 1 and (
                 (name.startswith("Qt") and path.suffix in {".pyd", ".pyi"} and name not in required)
                 or (name.startswith("Qt6") and path.suffix == ".dll" and name not in required)
-                or name.startswith("pyside6qml.") or path.suffix == ".exe"))
+                or name.startswith("pyside6qml.") or path.suffix == ".exe"
+                or name == "opengl32sw.dll"))
             or rel.as_posix() == "resources/icudtl.dat"
         )
         if extra:

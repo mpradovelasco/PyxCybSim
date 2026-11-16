@@ -93,9 +93,9 @@ def test_qt_product_selection_removes_unused_runtime_closure_and_updates_record(
     retained = {f"Qt{name}{suffix}" for name in ("Core", "Gui", "Widgets", "Svg", "Test")
                 for suffix in (".pyd", ".pyi")}
     retained.update(f"Qt6{name}.dll" for name in ("Core", "Gui", "Widgets", "Svg", "Test"))
-    retained.update({"__init__.py", "pyside6.abi3.dll", "opengl32sw.dll",
+    retained.update({"__init__.py", "pyside6.abi3.dll",
                      "plugins/platforms/qwindows.dll", "plugins/imageformats/qsvg.dll"})
-    excluded = {"Qt6Network.dll", "Qt6Xml.dll", "QtNetwork.pyd", "QtXml.pyi", "Qt6Qml.dll",
+    excluded = {"opengl32sw.dll", "Qt6Network.dll", "Qt6Xml.dll", "QtNetwork.pyd", "QtXml.pyi", "Qt6Qml.dll",
                 "QtQuick.pyd", "pyside6qml.abi3.dll", "designer.exe", "rcc.exe",
                 "qml/QtQuick/plugin.dll", "plugins/tls/qopensslbackend.dll", "resources/icudtl.dat",
                 "plugins/generic/qtuiotouchplugin.dll", "plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll",

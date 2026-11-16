@@ -143,11 +143,11 @@ QtSvg is part of the existing replaceable Qt/PySide6 runtime under the
 LGPL-3.0-only distribution option. The renderer requires Qt 6.7 or later.
 See [Replacing the Qt libraries](REPLACING-QT.md) for replacement details.
 
-The PySide6 Essentials Windows wheel includes the software OpenGL fallback
-`app/PySide6/opengl32sw.dll`, with Mesa 11.2.2 llvmpipe and LLVM 3.6.2.
-`licenses/mesa-llvmpipe/` carries Mesa's upstream MIT attribution page
-and its COPYING file, together with the versioned LLVM and Boost
-license texts. The unused ICU data file from the original PySide6 wheel
+The upstream PySide6 Essentials Windows wheel contains a Mesa/LLVM software
+OpenGL fallback. This product excludes `opengl32sw.dll` and uses raster
+graphics for Workbench. Mesa/LLVM source and provenance records retained
+for earlier candidates are historical materials, not a runtime component
+of this selected payload. The unused ICU data file from the original PySide6 wheel
 is excluded from the selected Qt payload. The MiniRacer data file is
 from the ICU 77.1 build. Its corresponding
 text is in `app/gui/pyxcybsim_workbench/resources/mathjax/ICU-LICENSE.txt`.

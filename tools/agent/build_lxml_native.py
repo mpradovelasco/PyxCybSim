@@ -603,6 +603,7 @@ def load_preparation(cache: Path, expected_sha256: str, fixture: bool) -> dict:
 
 def checked_build_wheels(directory: Path) -> list[Path]:
     """Use exactly the seven reviewed wheels; never ask a resolver for packages."""
+    directory = Path(os.path.abspath(directory if directory.is_absolute() else ROOT / directory))
     selected = []
     for name, expected in BUILD_WHEELS.items():
         path = directory / name

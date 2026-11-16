@@ -353,6 +353,20 @@ def test_build_wheels_are_verified_without_dependency_resolution(tmp_path, monke
         native.checked_build_wheels(tmp_path)
 
 
+def test_relative_build_wheels_become_repository_absolute_before_child_cwd_changes(tmp_path, monkeypatch):
+    monkeypatch.setattr(native, "ROOT", tmp_path)
+    directory = tmp_path / "dist/build-wheels"
+    directory.mkdir(parents=True)
+    wheel = directory / "inert.whl"
+    wheel.write_bytes(b"inert wheel fixture")
+    monkeypatch.setattr(native, "BUILD_WHEELS", {wheel.name: native.artifact(wheel)})
+    child_cwd = tmp_path / "dist/source-cache"
+    child_cwd.mkdir()
+    monkeypatch.chdir(child_cwd)
+    selected = native.checked_build_wheels(Path("dist/build-wheels"))
+    assert selected == [wheel] and all(path.is_absolute() for path in selected)
+
+
 def test_build_path_rejects_dangling_reparse_ancestor_without_following_it(tmp_path, monkeypatch):
     monkeypatch.setattr(native, "ROOT", tmp_path)
     dangling = tmp_path / "dist/dangling"

@@ -18295,13 +18295,20 @@ No constituye todavía el motor final: la revisión identificó CRT estático
 bootstrapper oficial, `--layout` y `--verify`, en invitado desechable,
 conservando las verificaciones del fabricante y sin instalación en el host.
 Los insumos previos cuyo hash no coincide con el descriptor permanecen
-rechazados. La intervención visual preparada espera operador; no hay una
-nueva VM abierta ni un catálogo aceptado por mera versión.
+rechazados. Los intentos en Sandbox no produjeron insumos aceptados. El
+autor probó después la adquisición normal en una VM Hyper-V, con red temporal
+expresamente autorizada: el bootstrapper permaneció activo sin un layout
+observable. Se detuvo mediante apagado normal y el autor retiró el adaptador.
+Su causa y exit code no están acreditados; la inspección offline de logs
+queda separada de cualquier nuevo intento. No se acepta un catálogo por
+mera versión ni se cambia un control de seguridad para continuar.
 
 La clausura lxml también requiere reconstrucción mínima. Se conserva el
 frontend 6.1.3 y se fija libxml2 a la revisión corregida `c8797dc3`, con la
 unidad coherente de mantenimiento/seguridad, GNU libiconv estática y sus
-materiales LGPL. El preparador de fuentes, overlay y procedimiento de
+materiales LGPL. La preparación V2 incorpora además las correcciones
+acotadas libxslt/zlib y la cabecera dependiente exacta, con pre/postimágenes
+verificadas. El preparador de fuentes, overlay y procedimiento de
 sustitución están implementados; build/export, relink y calificación del
 par definitivo siguen pendientes. La preparación no habilita ejecución
 nativa mediante un JSON autodeclarado como verificado.

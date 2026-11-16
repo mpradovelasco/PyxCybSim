@@ -183,6 +183,47 @@ un catálogo cuyo tamaño/hash no coincide con el descriptor: esos bytes se
 conservan rechazados y no se aceptan por su número de versión. No se relajan
 verificaciones ni se instala software en el host para resolverlo.
 
+### Adquisición Microsoft: evidencia y límites
+
+El autor autorizó el bootstrapper oficial fijo con sus verificaciones,
+permisos administrativos normales dentro del invitado y las operaciones
+documentadas `--layout` y `--verify`. El presupuesto acumulado sigue siendo
+45 minutos y aproximadamente 6 GiB; cambiar de target no lo reinicia.
+No se instala Build Tools en el host ni se autoriza cambiar políticas,
+certificados, proxy, firewall o ACL para conseguir los insumos.
+
+Los intentos Sandbox conservan el retorno CLR `-532462766`, sin un catálogo
+aceptado y sin ejecución de `verify`. Ese código por sí solo no identifica
+la causa. La recogida privada posterior no exportó logs: su helper tenía una
+colisión entre una función `H` y el alias PowerShell `h` de `Get-History`.
+Se retiró la aprobación estática anterior; no se atribuye ese fallo a una
+restricción OS acreditada ni se reejecutó el colector. Los errores de los
+helpers de operación se mantienen separados de las regresiones del producto.
+
+El autor usó después una VM Hyper-V y autorizó un adaptador temporal en el
+`Default Switch` existente. Verificó 4.480.304 bytes, SHA-256
+`310c13b8238876afb4e823a91112230ee2d2c5a45c431d4062af7aadedff9c4c`,
+Authenticode `Valid` y firmante Microsoft Corporation. La copia se hizo por
+el portapapeles de Enhanced Session. No se usó la ISO preparada: permanece
+sin promover tras una incidencia de permisos de su helper, sin que esa
+incidencia autorice otras vías para eludir el rechazo.
+
+El bootstrapper fue observado activo a los 170 y 362 segundos. La consulta
+de metadatos del destino devolvió `ItemNotFoundException`; no había una
+ventana esperando respuesta. Se solicitó apagado normal antes del umbral
+operativo y el autor confirmó la VM parada y el adaptador temporal retirado.
+No hay exit code capturado, tamaño descargado acreditado ni insumos aceptados.
+No se ejecutó `verify` ni otra adquisición. La causa sigue **UNKNOWN**;
+la inspección privada offline pendiente no se presenta como un nuevo ensayo
+de red, contención o producto. Un apagado normal es control operativo y no
+una garantía de corte instantáneo; no se fuerza el cierre de aplicaciones.
+
+Los recibos de este target se conservan en el directorio fechado como
+`l7-r4-msvc-hyperv-manual-start.json` y
+`l7-r4-msvc-hyperv-acquisition-stop.json`. Las fuentes PREP V2 siguen válidas
+en su alcance. La adquisición no acreditada mantiene pendientes el adaptador,
+los binarios definitivos y su candidato; R4 continúa abierta.
+
 ### Regresión del clon y reparación del entorno
 
 La ejecución canónica completa de la revisión `5989647fabe16df6f59f5f4bdaec5071f94a1c03`

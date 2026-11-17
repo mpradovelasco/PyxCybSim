@@ -9,6 +9,13 @@ import re
 from urllib.parse import quote
 
 
+def lgpl_binary_paths(payload: dict, prefixes: tuple[str, ...]) -> list[str]:
+    """Separate the delivered LGPL libraries from accompanying proprietary CRTs."""
+    return [name for name in sorted(payload) if any(name.startswith(prefix) for prefix in prefixes)
+            and Path(name).suffix.lower() in {".dll", ".pyd", ".exe", ".lib", ".so"}
+            and not re.match(r"(?:msvcp|vcruntime|vccorlib|concrt|vcamp|vcomp|api-ms-win|ucrtbase)", Path(name).name, re.I)]
+
+
 def producer_recipes(files: dict) -> list[str]:
     selected = []
     for family, required_files in (
@@ -86,9 +93,7 @@ def generate(candidate_dir: Path, recipe_file: Path, output: Path) -> dict:
     linked = set()
     mapped = {}
     for title, prefixes, materials in groups:
-        binaries = [name for name in sorted(payload) if any(name.startswith(prefix) for prefix in prefixes)
-                    and Path(name).suffix.lower() in {".dll", ".pyd", ".exe", ".lib", ".so"}
-                    and not re.match(r"(?:msvcp|vcruntime|concrt|vcamp|vcomp|api-ms-win|ucrtbase)", Path(name).name, re.I)]
+        binaries = lgpl_binary_paths(payload, prefixes)
         if not binaries:
             raise ValueError(f"No delivered libraries for {title}")
         lines.extend(["## " + title, "", "### Bibliotecas entregadas (rutas D1/D2)", ""])

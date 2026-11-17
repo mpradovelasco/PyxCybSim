@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.agent.generate_source_master_index import producer_recipes
+from tools.agent.generate_source_master_index import lgpl_binary_paths, producer_recipes
 from tools.agent.prepare_repackaged_compliance import validate_post_build_paths
 
 pytestmark = pytest.mark.sandbox
@@ -18,6 +18,16 @@ def recipes():
 
 def test_index_requires_both_producer_builds_and_their_patches(recipes):
     assert len(producer_recipes(recipes)) == 9
+
+
+def test_qt_group_excludes_both_actual_vccorlib_copies_from_lgpl_sources():
+    # Paths observed in the frozen RC10 manifest: accompanying Microsoft
+    # binaries retain their proprietary terms rather than Qt's LGPL group.
+    payload = {name: {} for name in (
+        "app/PySide6/Qt6Core.dll", "app/PySide6/vccorlib140.dll",
+        "app/shiboken6/vccorlib140.dll", "app/PySide6/msvcp140.dll",
+    )}
+    assert lgpl_binary_paths(payload, ("app/PySide6/", "app/shiboken6/")) == ["app/PySide6/Qt6Core.dll"]
 
 
 @pytest.mark.parametrize(("family", "file"), [("pyfmi-", "static.patch"), ("assimulo-", "bld.bat")])

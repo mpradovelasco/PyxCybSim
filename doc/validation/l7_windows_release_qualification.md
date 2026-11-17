@@ -852,114 +852,109 @@ canónico](../operations/release_candidate_windows.md) conserva
 
 **BOOK PHASE 10 — NOT STARTED**.
 
-## L7-R4 — Calificación técnica final en ejecución
+## L7-R4 — Calificación técnica final RC9, 17-11-2026
 
-**EN EJECUCIÓN / OPEN.** Continúa desde
-`2f04fd165a360ca744f2a981c41fb11fdce28d92` en
-`codex/l7-installed-product`, con RC8 y su dossier v2 congelados. Los SHA-256,
-recuentos y resultados RC8 de la sección anterior siguen describiendo sólo
-esos artefactos. R4 requiere un candidato nuevo **RC9**, todavía no construido:
-cambian bibliotecas nativas, selección Qt y avisos entregados. No hay hashes
-D1/D2 sucesores ni equivalencia final que declarar.
+Continúa desde `2f04fd165a360ca744f2a981c41fb11fdce28d92`, rama
+`codex/l7-installed-product`. RC8 y todas las evidencias RC4/R1/RC6/R3
+anteriores permanecen intactas. El candidato nuevo RC9 se construyó de la
+fuente limpia `6df098059d2f2d2fdc2871e97f0d18db7f1b30d5`.
+Los commits posteriores de cierre sólo documentan la evidencia externa.
+No cambian el payload ni se renombran archivos congelados.
 
-El [registro R4](l7_r4_release_qualification.md) conserva comandos, recuentos,
-salidas, logs, identidades y límites por incremento. Los
-[materiales nativos](l7_r4_native_materials.md) separan correspondencia de
-fuentes, licencias, preparación y binarios efectivos. La preparación y sus
-pruebas focales no sustituyen la compilación, el relink ni la calificación
-instalada. El export matemático V1 con CRT estático 14.40 queda como evidencia
-intermedia; se requiere su sustitución por un build con insumos acreditados.
+| Artefacto final | SHA-256 |
+| --- | --- |
+| `PyxCybSim-1.2.0-l7-rc9-portable-win64.zip` | `82d98a686d821bc5b3b4a90f0e93fdb04d236d81c5a45059836e2304e8343140` |
+| `PyxCybSim-1.2.0-l7-rc9-installer-win64.exe` | `c28faa236287603e46d46f86940ed378e441c98f4ccf2ee71a20751106369a83` |
+| `PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip` | `f949c88653b15f7ebbffe92dc168ce50a73e2730f9f723761cfadca56f93c51f` |
 
-### Reuso y validaciones pendientes
+D1/D2 se encuentran en `dist/candidates/PyxCybSim-1.2.0-l7-rc9/`;
+SOURCE, en `dist/l7-r4-rc9-redistribution-evidence/`. **17.963 archivos**
+de payload coinciden también después de instalar. Inventario: 70
+distribuciones, 656 binarios nativos, 449 avisos/licencias, cero incidencias.
+SOURCE contiene 2.174 materiales, rehasheados; dos generaciones idénticas.
+No se afirma igualdad de dos builds independientes D1/D2.
 
-Las primitivas AppContainer conservan la correspondencia estática RC6/RC8;
-el recibo `l7-r4-containment-source-reuse.json` tiene SHA-256
-`9280dda3c17739f29283cca7a55024e68cb41230f7e85bdceefc04e9be8f146c`.
-Se reutilizan las negativas R2 sin repetir experimentos. Los binarios del
-motor cambian y necesitan positivos funcionales del producto definitivo.
-Prompts, Help, Assistant y contratos científicos aceptados se preservan;
-se verificarán sus recursos y funciones en los nuevos artefactos.
-La proyección fuente actual pasó `manage_prompt_projection.py --check`,
-salida 0 y 1,266 s, log `l7_r4_prompt_integrity_continuation_213924.log`.
-El comando monitorizado exacto está en el registro R4. No se regeneró la
-proyección ni se atribuye este recibo a un producto RC9 instalado.
+### Evidencia y reutilización
 
-La focal intermedia del clon pasó con **149 passed, 1 deselected, 1 warning**,
-salida 0. La primera regresión completa del clon terminó con **156 failed,
-6.626 passed, 4 skipped, 37 deselected**, salida 1, por una discrepancia
-ambiental HTTPX. La reparación aislada y repetición de los 156 nodos dio
-**156 passed**, salida 0. Ambos resultados y sus logs se conservan en R4:
-ni el replay ni la focal acreditan la suite completa final. Ésta continúa
-**PENDIENTE**, usando el runtime definitivo y los wrappers canónicos.
+El [registro final R4](l7_r4_release_qualification.md) contiene comandos
+exactos, intérprete, entorno, salidas, logs, hashes y límites. Los alias de
+la tabla siguiente se limitan siempre a la fuente y artefactos anteriores:
 
-La adquisición oficial posterior comunicada por el autor terminó layout 0
-y verify 0. La transferencia de 180 archivos y esa salida no admiten inputs
-por sí solas: la discrepancia del catálogo sigue conservada. La verificación
-independiente posterior OPC/RFC3161 obtuvo 26/26 y salida 0; la revisión
-cotejó 1.819 partes y 26 manifiestos firmados. El manifiesto fuente
-`packaging/msvc_build_inputs.json`, SHA-256
-`bd33b5f728bb794487b7986f5ee30abb606efbedf481715a6add5b090dda931e`,
-fija exclusivamente esos inputs. No sustituye el pin del catálogo ni una
-decisión jurídica. La provisión nueva terminó 0 con 12.179 archivos y lock
-SHA-256 `53ea7b060326fcf371fed6c60d7795a57e2935792024748d93aef22f634d51ed`.
-El registro R4 conserva comandos, logs, revisiones y resultados anteriores.
+| Alias | Clase / resultado | Evidencia bajo `notes/agent-runs/2026-11-17/` |
+| --- | --- | --- |
+| REG | Suite sandbox canónica completa, clon autorizado `dist/r4env`: **6.953 passed, 4 skipped, 37 deselected, 28 warnings, salida 0** | `l7_r4_final_full_sandbox_094646.log`, `pytest_sandbox_all_testpaths_094647.log` |
+| BUILD | Constructor canónico; D1 congelado, D2 sólo del ZIP verificado: **salida 0** | `l7_r4_rc9_build_102246.log`; manifiestos en el candidato |
+| FUNC | Producto D1/D2 en Windows Sandbox limpio sin red/GPU: **27/27, salida 0** | `l7_r4_rc9_functional_author_provisioned_110808.log`, `l7-r4-rc9-functional-author-provisioned/` |
+| TRANS | RC8 exacto→rechazo seguro de layout→uninstall→RC9, conservación y SDK: **14/14, salida 0** | `l7_r4_rc9_transition_sdk_r3_112837.log`, `l7-r4-rc9-transition-sdk/` |
+| REAL | D1 cinco POST y D2 tres POST, modelos/rutas reales: **salida 0 ambos** | `l7_r4_rc9_d1_provider_real_104634.log`, `l7_r4_rc9_d2_guest_local_real_121523.log`; reports en el registro R4 |
+| SOURCE | Builder compliance dos veces y rehash completo: **salida 0 los tres** | `l7_r4_rc9_source_v2_build_1_123535.log`, `_2_123631.log`, `l7_r4_rc9_source_v2_verify_r2_123919.log` |
 
-Las correcciones de los builders tienen focal **153 passed, 1 warning**, salida
-0 y QSettings intacto, log
-`pytest_sandbox_tests_test_build_math_native.py_tests_test_build_lxml_native.py_tests_test_lxml_native_overlay._224916.log`.
-Califican herramientas e invariantes de inputs; no sustituyen los builds,
-ABI, regresión amplia ni producto final pendientes.
+La única negativa OS adicional deseleccionada en REG reutiliza R2 por orden
+conservadora del autor; no se cuenta ejecutada R4. Las otras 36 deselecciones
+son las del scope canónico. Los cuatro skips se identifican en el registro,
+sin convertirlos en PASS. Se conservan el primer full del clon con 156
+fallos ambientales HTTPX, su replay 156/156 y los intentos Sandbox 124/política
+Restricted; la suite final REG y los conjuntos FUNC/TRANS los suceden sin
+borrarlos. El autor autorizó RemoteSigned normal sólo en el invitado
+desechable; no se usó Bypass ni se cambió la política del host/GPO.
 
-La continuación del 17 de noviembre conserva los conjuntos de 26/27 paquetes
-como históricos y fija 29 paquetes / 1.839 Contents, manifiesto `03d9940b…`
-y lock `2ea3298e…`. Math V4 ya tiene compilación, export y correspondencia
-estática satisfactorias; su focal del clon obtuvo 176 passed / 1 deselected /
-1 warning, salida 0 y QSettings intacto. No acredita D1/D2. La decisión
-posterior del autor autorizó los dos configuradores fijados; lxml V7 y su
-fixture ya tienen build, C API/funciones, relink real y FMI ordinario con
-salida 0. No se cambiaron controles Windows ni parámetros científicos.
-La focal afectada dio 217 passed / 1 warning / salida 0, QSettings intacto. El
-[registro detallado](l7_r4_release_qualification.md#continuación-verificada-del-17-11-2026)
-identifica las evidencias, materiales SOURCE y límites. RC9 todavía no existe.
+La fuente de las primitivas AppContainer/Job Object no cambia; el recibo
+`9280dda3…` justifica reusar las negativas R2 filesystem/proceso/red/WFP.
+El nuevo motor Math V4 pasó los positivos ordinarios y el producto final.
+Qt conserva 584 archivos/48 nativos idénticos a RC6 y su mecanismo de
+reemplazo; el recibo v2 `e6637787…` vincula esa identidad, el ensayo previo
+en dos copias distintas y los positivos RC9, sin inventar una ejecución nueva.
+No se repitieron pruebas intrusivas ni llamadas pagadas ya suficientes.
 
 ### Ledger exacto de la sección 11 para R4
 
-Los nombres son los del roadmap canónico. Esta matriz de progreso no convierte
-los PASS históricos en aceptación del candidato futuro. Toda fila pendiente
-de producto debe cerrarse con su fuente, artefacto, comando, exit code y log.
+Los nombres normativos se conservan. Cada fila remite a la misma fuente,
+artefactos, comandos/salidas y reports identificados arriba y en el registro
+R4; el estado jurídico no se convierte en un PASS colectivo de Code-Readiness.
 
 | Puerta exacta | Estado R4 y evidencia aplicable |
 | --- | --- |
-| core contract tests PASS | **PENDIENTE de regresión final.** Se conservan los contratos y los resultados RC8, la focal intermedia y el diagnóstico/replay del clon. Falta la suite completa del runtime definitivo con salida 0. |
-| fake-provider deterministic tests PASS | **PENDIENTE en RC9.** Los recorridos RC8 se conservan; el nuevo payload debe repetir las rutas deterministas D1/D2 afectadas. |
-| scientific/declarative boundaries PASS | **PRESERVADAS por inspección; calificación final pendiente.** No cambian las declaraciones ni semánticas científicas. El backport minizip requiere sus nuevos binarios y FMU conocida con ambos motores/órdenes. |
-| privacy/data-egress contract PASS | **REUSO TRAZADO de la contención R2; producto final pendiente.** Primitivas sin cambio, sin repetir pruebas intrusivas. Consentimiento, cancelación y recuperación se verifican sobre el candidato final. |
-| provenance/RAG contract PASS | **PENDIENTE en RC9.** Backend conservado; PDF, RAG y C3 deben comprobarse con la clausura nativa final. `RDX3-RESULT-PROVENANCE-01` permanece abierto, sin implementar ni dispensa. |
-| selected provider capability qualification PASS | **PENDIENTE.** LOCAL RC8 conserva su alcance. CLOUD/HYBRID reales embebidos aún no ejecutados; 0 peticiones facturables nuevas y 0 USD en R4. Preflight y SDK offline no acreditan la ruta real. Techo acumulado: 12 peticiones y 0,25 USD. |
-| exact shipped dependency inventory PASS | **PENDIENTE.** El inventario RC8 sigue íntegro; RC9 requiere inventario efectivo por archivo/hash, distribuciones, nativos y avisos. No se trasladan sus recuentos al nuevo candidato. |
-| licensing/distribution audit PASS | **PREPARACIÓN TÉCNICA EN CURSO.** Correspondencia, fuentes, parches, configuración y reemplazo/relink deben asociarse al build final. La interpretación jurídica externa y el derecho de publicación siguen separados. |
-| third-party notices/manifests PASS | **PENDIENTE de cotejo final.** Hay materiales y correcciones preparados, incluidos SuperLU y fuentes nativas; falta contrastarlos con los bytes entregados y el dossier final. |
-| D1 portable acceptance PASS | **PENDIENTE.** Se conserva RC8; falta construir, congelar e identificar D1 RC9 y ejecutar su aceptación funcional afectada en Windows limpio. |
-| D2 installer/payload-equivalence acceptance PASS | **PENDIENTE.** D2 RC9 debe proceder sólo del ZIP D1 verificado, con instalación y equivalencia exacta registradas. |
-| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | **RECURSOS ACEPTADOS CONSERVADOS; verificación final pendiente.** Help RC8 pasa en su UI; falta carga y correspondencia en ambos productos nuevos. La aceptación manual del autor no se infiere. |
-| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | **PENDIENTE.** RC9 no existe. La cadena exacta de build, hashes, equivalencia y aceptación instalada requiere sus recibos. No hay publicación autorizada. |
-| installed LLM workflow acceptance PASS | **PENDIENTE en RC9.** Deben comprobarse Workbench, Python/IPython, perfiles, personas, prompts, contexto, previews y fake-provider desde los intérpretes entregados. |
-| user-state lifecycle acceptance PASS | **EVIDENCIA HISTÓRICA CONSERVADA; ciclo final pendiente.** Migración 2→3 y preservación RC8 mantienen su alcance. Upgrade/uninstall del candidato nuevo usarán sólo estado desechable, sin instalación productiva del autor. |
-| documentation/toolchain guidance PASS | **EN ACTUALIZACIÓN.** Se mantienen comandos canónicos, límites, recibos y procedimientos. Dossier, instrucciones de build/reemplazo y checklist manual deben cerrarse con las identidades finales. |
+| core contract tests PASS | **PASS técnico** — REG, contratos LLM/cliente/perfiles/personas, sin nueva semántica científica. |
+| fake-provider deterministic tests PASS | **PASS** — REG + FUNC D1/D2; pregunta, preview/send/result, errores, rutas, cero acciones externas inesperadas. |
+| scientific/declarative boundaries PASS | **PASS** — REG + FMI ordinario real D1 y FUNC; 16 outputs PyFMI/FMI cotejados, ambos motores/órdenes. Sin cambiar modelos, unidades, solver, métricas o ejecución declarativa. |
+| privacy/data-egress contract PASS | **PASS** — REG + FUNC + REAL; consentimiento/rechazo/cancelación, payload sintético y contención R2 reutilizada por identidad. Sin payloads privados de usuario ni credenciales en los recibos de calificación; SOURCE conserva paths históricos declarados. |
+| provenance/RAG contract PASS | **PASS del alcance aceptado** — REG + FUNC/REAL, C3/PDF/RAG, fuentes y ruta real. `RDX3-RESULT-PROVENANCE-01` sigue OPEN / UNIMPLEMENTED / NOT WAIVED. |
+| selected provider capability qualification PASS | **PASS** — LOCAL generación RC8 reutilizada por identidad; embeddings locales y CLOUD generación/embedding/HYBRID reales en D1/D2. Ocho POST remotos HTTP 200, estimación 0,00058531 USD dentro de 12/0,25 USD. Otros proveedores no se califican por inferencia. |
+| exact shipped dependency inventory PASS | **PASS** — BUILD/SOURCE: 17.963 archivos, 70 distribuciones, 656 nativos, 449 avisos, cero incidencias; identidad por archivo/hash. |
+| licensing/distribution audit PASS | **TECHNICAL LICENSING MATERIALS COMPLETE / LEGAL INTERPRETATION PENDING** — SOURCE, correspondencia, fuentes/parches/recetas y reemplazo/relink ejecutado. Las seis preguntas Microsoft/LGPL están delimitadas; no hay PASS jurídico ni autorización de redistribución. |
+| third-party notices/manifests PASS | **PASS técnico** — SOURCE contrasta los notices efectivos dentro de D1 y su inventario; LGPL GNU, SuperLU_MT, fuentes/recetas y licencia propia incluidos. |
+| D1 portable acceptance PASS | **PASS técnico** — BUILD + FUNC + REAL, intérprete y código entregados, Windows limpio/alterno CWD, sin checkout/Conda. |
+| D2 installer/payload-equivalence acceptance PASS | **PASS técnico** — BUILD + FUNC + TRANS + REAL, 17.963 archivos iguales; sólo extras de Inno admitidos. |
+| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | **PASS técnico; aceptación manual final del autor pendiente** — contenido preagéntico aceptado conservado, índice/archivos y UI Help D1/D2 verificados FUNC. |
+| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | **PASS técnico; aceptación del autor/publicación pendientes** — BUILD + FUNC + TRANS + REAL, hashes exactos, instalación y ciclo de vida calificados. |
+| installed LLM workflow acceptance PASS | **PASS técnico** — FUNC + REAL: Workbench/Python/IPython, perfiles/personas/prompts, contexto/previews, fake y SDK opcional separado de la base. |
+| user-state lifecycle acceptance PASS | **PASS técnico** — FUNC migración histórica schema 2→3 desde `710bcd58…` + TRANS, estado/proyecto iguales, recuperación/backup y uninstall seguro; sin fixture productiva del autor. |
+| documentation/toolchain guidance PASS | **PASS técnico** — README/instrucciones entregados en 6df0980, documentación externa y checklist RC9 actualizados; integridad de prompts, lifecycle, dieciséis entradas exactas, diecisiete enlaces nuevos y diff checks con salida 0. |
 
-La revisión independiente GPT‑6 Astra de los incrementos preparados tiene
-alcance explícito de fuente/preparación; no sustituye el dictamen del build,
-dossier y producto definitivos. La calificación funcional final y la aceptación
-manual del autor permanecen pendientes. Las asistencias del autor a la VM no
-constituyen un smoke manual del producto.
+### Decisiones externas y cierre
 
-La completitud técnica de materiales de licencia, su interpretación jurídica,
-la autorización de redistribución y la aceptación del autor son decisiones
-separadas. R4 permite concluir la ingeniería sin una opinión jurídica formal,
-pero no concede derechos ni certifica cumplimiento por cuenta del distribuidor.
-La limpieza de la red temporal del invitado sigue pendiente. No se realizaron
-nuevos exploits, fuzzing ni pruebas de evasión, y no se ocupa Computer Use
-cedido al otro agente.
+La ingeniería de licencias y su interpretación jurídica son decisiones
+separadas. Las [seis preguntas exactas](l7_r4_native_materials.md#entrega-de-fuentes-mantenimiento-y-preguntas-jurídicas)
+deben resolverse antes de la redistribución. La condición normativa 12 del
+§11 permanece pendiente en su parte jurídica; por ello no se concede
+`LLM CODE-READINESS — TECHNICAL PASS` colectivo. El estado de ingeniería R4
+puede completarse sin fingir esa aprobación externa.
+
+Revisión final independiente GPT-6 Astra (`ultra`) favorable: cero críticos
+y mayores nuevos demostrados. Acta `l7-r4-rc9-final-independent-review.md`,
+SHA-256 `a8e35af437aca70c7e314c3b837ce6d2ed845f79abff492bef3e290c684d8774`.
+Los checks documentales, de prompts y Git terminaron salida 0; comandos y
+logs exactos están en el registro R4. No sustituye interpretación jurídica.
+El [smoke manual RC9 del autor](l7_r1_manual_smoke.md) sigue **PENDIENTE**.
+Sus asistencias a VM/Sandbox no se cuentan como aceptación manual del producto.
+La VM de adquisición quedó Off y sin los dos NIC temporales según el autor;
+recibo `l7-r4-qualification-target-cleanup.json`. Computer Use sigue libre.
+
+No se autorizaron push, merge, tag, release ni publicación de D1/D2/SOURCE.
+
+**L7-R4 — TECHNICAL QUALIFICATION COMPLETE / LEGAL REVIEW PENDING / AUTHOR
+REVIEW PENDING**. La fase de ingeniería termina; las decisiones externas
+anteriores siguen abiertas y no se inicia otra fase.
 
 **LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
 

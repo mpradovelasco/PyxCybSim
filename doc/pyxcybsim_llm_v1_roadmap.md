@@ -18256,181 +18256,85 @@ requieren sus autorizaciones independientes.
 
 ## 42. L7-R4 — Calificación técnica final, 2026-11-16
 
-**EN EJECUCIÓN.** Autorización del autor para completar seguridad,
-correspondencia de fuentes nativas, materiales de redistribución y
-proveedores instalados desde el cierre local
-`2f04fd165a360ca744f2a981c41fb11fdce28d92`. Se conserva RC8 como
-referencia congelada y se usa la rama `codex/l7-installed-product`.
+Actualización 17-11-2026: **L7-R4 — TECHNICAL QUALIFICATION COMPLETE / LEGAL
+REVIEW PENDING / AUTHOR REVIEW PENDING**. La campaña se ejecutó desde
+`2f04fd165a360ca744f2a981c41fb11fdce28d92` en
+`codex/l7-installed-product`, preservando RC8 y todos los históricos L7.
+El main publicado verificado es `9186bb64c832d91c04bb79b18e7b70dc66c80660`.
 
-El alcance de R4 comprende la aplicabilidad de avisos Qt Network/QDom,
-minizip y las dependencias nativas expuestas, las correspondencias
-V8/ICU, PDFium, Mesa/LLVM y STIX, el paquete técnico LGPL y la evidencia
-Microsoft. La interpretación jurídica y la aceptación manual del
-autor conservan decisiones propias. Una pregunta resoluble por el
-autor se consulta durante esta misma campaña.
+Las decisiones explícitas del autor autorizaron V8/ICU desde fuentes fijadas,
+retirada coherente de Qt adicional y Mesa, clon de om_env, adquisición
+Microsoft aislada, los dos configuradores fijados, provisión normal del
+invitado desechable y Ollama CPU/Nomic temporal sin descargas. Ninguna de esas
+decisiones autoriza aceptar riesgo material sin evidencia, publicar, tocar
+la instalación normal del autor o implementar agentes. Las negativas OS R2
+se reutilizan por identidad; no se repiten exploits ni pruebas intrusivas.
 
-Se autorizan pruebas remotas con datos sintéticos y los adaptadores
-existentes, hasta doce peticiones facturables y 0,25 USD de gasto
-máximo estimado acumulado. Antes de cada envío se verifican modelo
-disponible, precio, límites, destino y consentimiento. Se prefiere
-`gpt-6-luna` y un modelo de embeddings apropiado. Un presupuesto o
-acceso adicional requiere consulta y respuesta del autor.
+### Resultado del candidato RC9
 
-### Prompt de continuación de R4
+Fuente limpia de construcción y regresión:
+`6df098059d2f2d2fdc2871e97f0d18db7f1b30d5`.
 
-Las decisiones del autor durante R4 autorizan reconstruir V8/ICU desde
-fuentes fijadas y retirar la clausura Qt adicional, preservando los módulos
-Core/Gui/Widgets/Svg/Test y las funciones Workbench. Los cambios entregados
-requieren RC9; RC8 permanece congelado. El
-[registro R4](validation/l7_r4_release_qualification.md) separa impacto,
-recibos, gasto, materiales técnicos y decisiones pendientes.
+| Entrega | SHA-256 |
+| --- | --- |
+| D1 `PyxCybSim-1.2.0-l7-rc9-portable-win64.zip` | `82d98a686d821bc5b3b4a90f0e93fdb04d236d81c5a45059836e2304e8343140` |
+| D2 `PyxCybSim-1.2.0-l7-rc9-installer-win64.exe` | `c28faa236287603e46d46f86940ed378e441c98f4ccf2ee71a20751106369a83` |
+| SOURCE `PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip` | `f949c88653b15f7ebbffe92dc168ce50a73e2730f9f723761cfadca56f93c51f` |
 
-El autor autorizó también retirar el fallback Mesa/LLVM opcional y ejecutar
-la regresión nativa en un clon desechable completo de `om_env`, conservando
-el entorno compartido. La reconstrucción usa V8 15.7.112.43 e ICU 78.2;
-el export intermedio y su propuesta revisada fijan DLL, datos y 151
-materiales de avisos/fuente en `packaging/math_native_runtime.json`.
-No constituye todavía el motor final: la revisión identificó CRT estático
-14.40 fuera de soporte. El autor autorizó adquirir MSVC 14.44 con el
-bootstrapper oficial, `--layout` y `--verify`, en invitado desechable,
-conservando las verificaciones del fabricante y sin instalación en el host.
-Los insumos previos cuyo hash no coincide con el descriptor permanecen
-rechazados. Los intentos en Sandbox no produjeron insumos aceptados. El
-autor probó después la adquisición normal en una VM Hyper-V, con red temporal
-expresamente autorizada: ese intento terminó mediante apagado normal, sin
-layout ni exit code acreditados, y el autor retiró el adaptador. La inspección
-privada posterior identificó fallos de resolución de nombres; se conserva
-separada de cualquier prueba de producto o contención.
+D1 congelado y D2 construido sólo de su ZIP verificado; **17.963 archivos
+iguales también en instalación**. Inventario: 70 distribuciones, 656 nativos,
+449 avisos/licencias. Dossier: 2.174 materiales, dos ZIP idénticos y rehash
+completo. No se afirma reproducibilidad binaria de builds independientes.
 
-La autorización posterior retiró el límite global de tiempo para trabajo
-prudente en la misma VM y permitió Computer Use y transferencia de descargas
-del host al invitado. Se mantienen watchdogs/timeouts por operación, el límite
-aproximado de 6 GiB para el área de adquisición, la prohibición de instalar en el host y los
-límites cloud. El autor corrigió sólo la VLAN del segundo adaptador temporal;
-una renovación DHCP ordinaria y HTTPS Microsoft funcionaron. Computer Use
-quedó cedido a otro agente y la retirada de red temporal sigue pendiente.
+La suite completa canónica final dio **6.953 passed, 4 skipped, 37 deselected,
+28 warnings, salida 0**, en clon autorizado y con QSettings intacto.
+Windows Sandbox: **27/27 funcionales y 14/14 transición/SDK, salidas 0**.
+AppContainer/Job Object R2 conservados, Math V4 con CRT 14.44 y lxml V7,
+relink GNU libiconv ejecutado, FMI ambos órdenes, prompts, Help y C3/RAG/PDF
+instalados. Los intentos previos fallidos/timeouts, la reparación HTTPX y
+los intermedios CRT 14.40 se conservan con su alcance histórico, sin
+convertirlos en PASS del candidato.
 
-La adquisición real solicitó sólo `Microsoft.VisualStudio.Component.VC.Tools.x86.x64`:
-el autor informó layout 0 en 294 segundos y verify 0, con cero procesos conocidos
-del proveedor. El ZIP transferido tiene SHA-256
-`58cf40ed31ff16bf4300745287d16bb57bccd283e85884312ad2b9bb00e31db6`.
-La comparación offline acredita 180 archivos/855.527.012 bytes idénticos,
-salida 0. **No acredita confianza ni admisión de inputs**: el catálogo observado
-`d1d81098…` sigue discrepando del descriptor fijo `da49c304…`. No se acepta por
-mera versión, verify 0 o hash observado. La atestación independiente posterior
-OPC/RFC3161 terminó con **26/26 paquetes**, salida 0 en 37,813 s, y cotejo de
-1.819 partes firmadas más sus 26 manifiestos. La revisión posterior y el
-manifiesto fuente fijado por SHA-256 admiten exclusivamente esos bytes, sin
-aceptar el catálogo discrepante. Se conserva la ruta histórica autenticada,
-la raíz confiable actual y la revocación actual de cada certificado no raíz.
-El [registro R4](validation/l7_r4_release_qualification.md#autenticación-opc-completa-y-admisión-de-los-bytes-de-build)
-conserva recibos, hashes y límites. No se cambia un control de seguridad para
-continuar ni se transforma el rechazo del catálogo en una excepción.
+LOCAL generación RC8 se reutiliza por identidad trazada. LOCAL embeddings,
+CLOUD generación/embeddings y HYBRID pasan en los productos embebidos D1/D2.
+Modelos `gpt-6-luna` y `text-embedding-3-small`, SDK opcional 2.44.0.
+**8/12 POST remotos, HTTP 200; máximo reservado 0,03906785 USD, estimación de uso
+0,00058531 USD**, sin factura. El techo acumulado sigue siendo 0,25 USD.
+Sólo contexto sintético/prompts revisados; no se requieren más llamadas.
 
-La provisión de esos inputs, SDK y Python a un árbol nuevo terminó 0 en
-184,734 s, con 12.179 archivos más su lock. El recibo y las identidades
-exactas constan en el registro R4. La focal conjunta de las herramientas dio
-153 passed, 1 warning, salida 0, con QSettings intacto. Los builders vuelven
-a verificar el árbol completo al cerrar; Python usa una copia de trabajo y
-sus bytecodes quedan fuera del input calificado. No son todavía recibos de
-compilación, ABI, regresión completa ni D1/D2 RC9. R4 sigue en ejecución.
+El [registro R4](validation/l7_r4_release_qualification.md) contiene comandos,
+logs, matriz de seguridad y reuso, costes y los límites de procedencia.
+Los [materiales nativos](validation/l7_r4_native_materials.md) identifican
+fuentes/builds/avisos, los 35 DLL Microsoft y las seis preguntas jurídicas.
+El [ledger completo](validation/l7_windows_release_qualification.md#ledger-exacto-de-la-sección-11-para-r4)
+retiene todos los nombres normativos del §11.
 
-El intento ordinario lxml identificó después cuatro props/metadatos Redist
-necesarios antes de compilar. Su paquete 27 se atestó y revisó por separado;
-la promoción única posterior conserva exactamente los 26 anteriores y fija
-el manifiesto ampliado `e0be884f…eac053`. La provisión nueva terminó 0 en
-173,219 s: 12.183 inputs más el lock `3cc1be2d…148ffd`. El catálogo discrepante,
-los locks y los intentos previos se conservan con su estado histórico.
-La preparación V8 anterior se detuvo antes de PowerShell tras alcanzar una
-operación ADS del wrapper upstream. La receta posterior usa cliente CIPD
-nativo fijado y tres entradas derivadas revisadas, sin modificar controles
-Windows ni retirar hooks; su GO no equivale a ejecución exitosa. Los arneses
-de aceptación nuevos conservan también la política PowerShell efectiva.
-La preparación V8 V3 terminó 0, incluidos bootstrap/sync y desmontaje del
-alias; no produjo todavía el overlay. El intento lxml V4 llegó a CL y
-detectó recursos de idioma ausentes y entorno incompleto. Su guard posterior
-conservó los inputs. Se autenticaron/revisaron los dos paquetes de recursos;
-la promoción única actual fija 29 paquetes / 1.839 Contents, manifiesto
-`03d9940b…715b42`. La provisión nueva salió 0 y produjo el lock
-`2ea3298e…082168`. El ajuste ENV conserva tracking y pasó 61 pruebas focales.
-La preparación V8 V4 nueva y el build lxml V5 usan ese lock; los resultados
-nativos definitivos, la regresión completa y RC9 siguen pendientes.
-Las identidades, comandos, fallos y
-revisiones exactos se conservan en el registro R4; las llamadas facturables
-acumuladas continúan en cero.
+### Puertas restantes y detención
 
-Continuación del 17 de noviembre: V8 V4 completó compilación/enlace; un fallo
-del normalizador PDB se corrigió sin recompilar. El export y cotejo salieron
-0 y las focales del clon dieron 176 passed / 1 deselected / 1 warning,
-QSettings intacto. El caso OS conserva el reuso R2. El aviso zlib investigado
-queda excluido por ausencia del mecanismo en esa DLL exacta, sin afirmar
-corrección de su fuente. El lock se registró en `1dbcd7ede57648541dcfdab59255a192c669bc8e`.
-Son resultados de build/clon, no aceptación instalada. Lxml V6 compiló
-libiconv/zlib y se detuvo antes del configurador por acceso denegado de WSH.
-La solicitud posterior de ayuda de CScript en contexto gestionado fue
-rechazada antes de ejecutarse por la revisión automática y no se reintentó;
-la decisión acotada del autor quedó registrada como pendiente en ese recibo. La
-[continuación verificada](validation/l7_r4_release_qualification.md#continuación-verificada-del-17-11-2026)
-conserva fallos, comandos, hashes, revisión independiente y el alcance de los
-materiales SOURCE. RC9 y la regresión completa final siguen pendientes.
+**TECHNICAL LICENSING MATERIALS COMPLETE / LEGAL INTERPRETATION PENDING**.
+La revisión cualificada debe resolver los derechos Microsoft del distribuidor,
+copias firmadas y renombradas, términos al receptor y suficiencia de la entrega
+LGPL. R4 admite cerrar ingeniería sin opinión jurídica formal; eso no satisface
+automáticamente la condición 12 del §11 ni concede Code-Readiness colectivo.
+El [smoke manual del autor para RC9](validation/l7_r1_manual_smoke.md), su
+aceptación exacta y cualquier publicación siguen pendientes. La revisión
+independiente final GPT-6 Astra (`ultra`) fue favorable, cero críticos/mayores
+nuevos demostrados; acta SHA-256
+`a8e35af437aca70c7e314c3b837ce6d2ed845f79abff492bef3e290c684d8774`.
+Prompts, lifecycle, vínculos nuevos/ledger y Git diff pasaron con salida 0;
+los comandos/logs exactos se registran en el cierre R4.
 
-El autor eligió después ejecutar los dos configuradores fijados en contexto
-gestionado, sin cambiar controles Windows. Lxml V7 y la fixture separada
-terminaron 0. Pasaron C API/helpers y funciones ordinarias, el marcador real
-de relink en ambos PYD desde Python embebido y FMI real en ambos órdenes.
-Se conservan un fallo de driver y otro de longitud de ruta, resueltos sólo
-en el procedimiento de calificación. La focal afectada dio 217 passed /
-1 warning / salida 0, QSettings intacto; las revisiones independientes no
-encontraron nuevos críticos/mayores. Los
-[recibos de componente](validation/l7_r4_release_qualification.md#calificación-de-componente-lxml-tras-la-decisión-del-autor)
-no sustituyen la regresión amplia ni la aceptación final D1/D2, proveedores y
-dossier. R4 continúa, sin publicación ni implementación agentic.
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`, `MAX_PHASES_PER_RUN = 1`.
+Detenerse después de L7-R4. No hay un prompt de ejecución de otra fase
+autorizado por esta campaña. Una fase posterior requiere confirmación expresa
+del autor. El procedimiento de mantenimiento de prompts y distribución
+continúa en la [guía de releases](operations/release_candidate_windows.md).
 
-La clausura lxml también requiere reconstrucción mínima. Se conserva el
-frontend 6.1.3 y se fija libxml2 a la revisión corregida `c8797dc3`, con la
-unidad coherente de mantenimiento/seguridad, GNU libiconv estática y sus
-materiales LGPL. La preparación V2 incorpora además las correcciones
-acotadas libxslt/zlib y la cabecera dependiente exacta, con pre/postimágenes
-verificadas. El preparador de fuentes, overlay y procedimiento de
-sustitución están implementados; build/export, relink y calificación del
-par definitivo siguen pendientes. La preparación no habilita ejecución
-nativa mediante un JSON autodeclarado como verificado.
+**LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
 
-La regresión completa intermedia terminó con 156 fallos ambientales por
-HTTPX del clon. Se restauró exclusivamente su versión efectiva y los 156
-nodos pasaron; queda pendiente la suite completa del runtime definitivo.
-El candidato, proveedores embebidos y calificación instalada siguen
-pendientes de sus propios recibos. Los resultados focales y los límites
-se mantienen en el registro R4; no se cierra la fase por el traspaso visual.
+**AGENTIC A1/A2/A3/A4 — NOT STARTED**.
 
-`ROADMAP_EXECUTION_MODE = stop_after_each_phase`,
-`MAX_PHASES_PER_RUN = 1`. Continuar L7-R4 en el mismo worktree,
-leer las instrucciones canónicas, esta sección y los recibos R2/R3.
-Preservar RC8 D1 `0cd6e012335ba164317d77e99a20b8d91f727f579670c5f1bf908b453bed782e`,
-D2 `c518bfdb589789c6b173aab9fc9b66ff997967aefd030d7ebf103f8f4d237c27`
-y dossier v2 `9987c81f5034e7418395ec86e1c31cb5248763c00effdcb6858556b5d4221e10`.
-Inspeccionar fuentes, builders y manifiestos actuales antes de editar.
-Resolver los frentes anteriores con revisión estática, publicaciones
-primarias y pruebas funcionales ordinarias. Reusar la contención R2/R3
-cuando el cambio no invalide sus condiciones.
+**BOOK PHASE 10 — NOT STARTED**.
 
-Ante una elección material de dependencia, riesgo o entrega, completar
-la investigación independiente y consultar en español la decisión,
-motivo, recomendación, alternativas, consecuencias y trabajo pendiente.
-Esperar la respuesta para la parte dependiente y continuar lo demás.
-No cerrar como parcial por una pregunta pendiente.
-
-Si cambian bytes entregados, finalizar decisiones e insumos, preparar
-un candidato nuevo mediante el orquestador canónico, D1 congelado y
-D2 desde ese ZIP verificado. Mantener la versión declarada del producto.
-Actualizar fuentes de cumplimiento mediante su generador, completar
-pruebas focales, regresión y aceptación instalada aplicables, y obtener
-revisión GPT‑6 Astra al esfuerzo disponible más alto.
-
-Registrar las salidas, alcance y costes reales o estimados sin secretos.
-Separar completitud técnica de fuentes/licencias, interpretación
-jurídica, aceptación manual, publicación y aprobación de Code-Readiness.
-Preservar semántica científica, prompts y Help aceptados. Actualizar
-el ledger exacto y detenerse después de R4.
-Publicación, A1/A2/A3/A4 y Book Phase 10 permanecen sin autorización.
-`RDX3-RESULT-PROVENANCE-01` sigue OPEN / UNIMPLEMENTED / NOT WAIVED.
+`RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED`.
+Sin push, merge, tags, PR, release ni distribución pública autorizados.

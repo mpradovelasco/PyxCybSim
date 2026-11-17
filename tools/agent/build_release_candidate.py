@@ -197,7 +197,8 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
     prefix = args.conda_prefix.resolve()
     iscc = args.iscc.resolve()
     python = sys.executable
-    check_build_environment(prefix)
+    if not args.repackage_from:
+        check_build_environment(prefix)
     iss_snapshot = output / INSTALLER.name
     iss_snapshot.write_bytes((ROOT / INSTALLER).read_bytes())
     candidate.receipt["installer_source_sha256"] = sha256(iss_snapshot)
@@ -224,6 +225,12 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
         builder.extend(["--math-native", args.math_native.resolve()])
     if args.lxml_native:
         builder.extend(["--lxml-native", args.lxml_native.resolve()])
+    if args.repackage_from:
+        if not args.overlay_policy:
+            raise AgentToolError("--repackage-from requires --overlay-policy")
+        builder = [python, "tools/agent/repackage_portable.py", "--base-candidate", args.repackage_from.resolve(),
+                   "--out", build_tree, "--wheel-dir", receipts, "--cache", args.cache.resolve(),
+                   "--policy", args.overlay_policy.resolve()]
     candidate.step("d1_build", builder, 3600)
     if source_identity() != candidate.receipt["source"]:
         raise AgentToolError("Source changed during the D1 build")
@@ -273,12 +280,16 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
     if source_identity() != candidate.receipt["source"]:
         raise AgentToolError("Source changed before preparing the D2 installer")
     setup_name = candidate.name + "-installer-win64"
+    notice_presentation = output / "installer-notices.txt"
+    notice_presentation.write_bytes((payload / "THIRD_PARTY_NOTICES.md").read_bytes())
+    candidate.receipt["installer_notice"] = artifact(notice_presentation)
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     candidate.receipt["version"] = version
     with short_compiler_input(candidate, payload) as alias:
         candidate.step(
             "d2_compile", [iscc, f"/DPayloadDir={alias}", f"/DOutDir={output}",
-                           f"/DAppVersion={version}", f"/DOutputBase={setup_name}", iss_snapshot],
+                           f"/DAppVersion={version}", f"/DOutputBase={setup_name}",
+                           f"/DThirdPartyNoticesFile={notice_presentation}", iss_snapshot],
             3600,
         )
         candidate.receipt["artifacts"]["D2"] = artifact(output / (setup_name + ".exe"))
@@ -288,6 +299,7 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
                 "d2_upgrade_fixture",
                 [iscc, f"/DPayloadDir={alias}", f"/DOutDir={output}",
                  f"/DAppVersion={args.upgrade_fixture_version}", f"/DOutputBase={fixture}",
+                 f"/DThirdPartyNoticesFile={notice_presentation}",
                  iss_snapshot],
                 3600,
             )
@@ -308,6 +320,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--conda-prefix", type=Path, default=os.environ.get("CONDA_PREFIX"))
     parser.add_argument("--cache", type=Path, default=ROOT / "dist/_build_cache")
     parser.add_argument("--runtime-lock", type=Path, help="Replay a saved runtime wheel receipt")
+    parser.add_argument("--repackage-from", type=Path, help="Reuse a frozen candidate; build only the application wheel")
+    parser.add_argument("--overlay-policy", type=Path, help="Reviewed exact delta allowlist for --repackage-from")
     parser.add_argument("--math-native", type=Path,
                         help="Reviewed native renderer build matching the tracked runtime lock")
     parser.add_argument("--lxml-native", type=Path,

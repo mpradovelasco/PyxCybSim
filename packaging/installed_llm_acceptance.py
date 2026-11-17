@@ -303,7 +303,8 @@ def check_help_ui(window, qt):
     return receipt
 
 
-def check_workbench(qt, window, project: Path, calls, entered, release, *, screenshots=None) -> dict:
+def check_workbench(qt, window, project: Path, calls, entered, release, *, screenshots=None,
+                    licensing_root=None) -> dict:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction
     from PySide6.QtTest import QTest
@@ -326,6 +327,8 @@ def check_workbench(qt, window, project: Path, calls, entered, release, *, scree
     for theme in ("Dark", "Light"):
         window.findChild(QAction, "action_theme_" + theme.lower()).trigger()
         assert window.property("workbench_theme_name") == theme.lower()
+        if licensing_root is not None:
+            sizes["licensing_" + theme.lower()] = check_installed_notices(qt, window, licensing_root, project)
         dock.setFloating(theme == "Dark")
         assert dock.isFloating() == (theme == "Dark")
         if dock.isFloating():
@@ -477,6 +480,59 @@ def guard_operations(event, args, attempted: list[str], math_launches: list[dict
     raise RuntimeError(f"Unexpected transport or process: {event}")
 
 
+def check_installed_notices(qt, window, root: Path, project: Path) -> dict:
+    """Ordinary product GUI check; no network/editor or license mutation."""
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QPushButton
+    from gui.pyxcybsim_workbench import main_window
+    from gui.pyxcybsim_workbench.services import workbench_info_service as info
+
+    expected = root / "THIRD_PARTY_NOTICES.md"
+    assert (root / "LICENSE").read_text(encoding="utf-8").startswith("BSD 3-Clause License")
+    assert info.third_party_notices_path() == expected
+    # An active project cannot replace the notices shipped by the product.
+    decoy = project / expected.name
+    assert not decoy.exists(), "Use a fresh synthetic licensing fixture"
+    decoy.write_text("PROJECT DECOY; not product notices", encoding="utf-8")
+    about = main_window._create_about_dialog(window, project)
+    try:
+        about.show()
+        qt.processEvents()
+        assert "BSD-3-Clause" in about.findChild(QLabel, "about_detail").text()
+        assert about.findChild(QPushButton, "about_third_party_notices") is not None
+        viewer = main_window._create_third_party_notices_dialog(about)
+        try:
+            viewer.show()
+            qt.processEvents()
+            text = viewer.findChild(QPlainTextEdit, "third_party_notices_text")
+            assert text.isReadOnly() and not text.property("notice_load_failed")
+            assert text.toPlainText() == expected.read_text(encoding="utf-8-sig")
+            assert info.load_third_party_notices() == text.toPlainText()
+            assert "LGPL-2.1 Section 6.a" in text.toPlainText()
+            viewer.resize(480, 320)
+            qt.processEvents()
+            assert text.viewport().width() > 0 and text.verticalScrollBar().maximum() > 0
+            with patch.object(info, "third_party_notices_path", lambda: project / "absent-notice.md"):
+                missing = main_window._create_third_party_notices_dialog(about)
+                try:
+                    missing.show()
+                    qt.processEvents()
+                    failure = missing.findChild(QPlainTextEdit, "third_party_notices_text")
+                    assert failure.property("notice_load_failed")
+                    assert "No se pudo leer THIRD_PARTY_NOTICES.md" in failure.toPlainText()
+                finally:
+                    missing.close()
+            return {"status": "PASS", "path": expected.relative_to(root).as_posix(),
+                    "sha256": sha256(expected.read_bytes()), "license_sha256": sha256((root / "LICENSE").read_bytes()),
+                    "read_only": True, "project_decoy_rejected": True, "platform": qt.platformName(),
+                    "theme": window.property("workbench_theme_name"), "narrow_window": True,
+                    "missing_notice_diagnostic": True}
+        finally:
+            viewer.close()
+    finally:
+        about.close()
+        decoy.unlink()
+
+
 def run(root: Path, report: dict, scratch: Path, *, offscreen: bool, screenshots=None) -> None:
     from PySide6.QtCore import QSettings
 
@@ -507,7 +563,7 @@ def run(root: Path, report: dict, scratch: Path, *, offscreen: bool, screenshots
         window = create_workbench_window(project_root=project, explicit_project_root=True)
         stack.callback(window.close)
         report["workbench"] = check_workbench(qt, window, project, calls, entered, release,
-                                              screenshots=screenshots)
+                                              screenshots=screenshots, licensing_root=root)
     report["interfaces"] = check_native_interfaces(service, calls, scratch)
     report["rag"] = check_rag(service, calls, project)
     launch_count = len(report["native_math_launches"])

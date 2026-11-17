@@ -99,13 +99,19 @@ def write_material(archive, name, file, record):
         raise ValueError(f"Material SHA-256 mismatch: {name}")
 
 
-def build(candidate_dir, materials_dir, recipe_file, output):
+def build(candidate_dir, materials_dir, recipe_file, output, master_index=None):
     receipt = read_json(candidate_dir / "release-candidate.json")
     portable = read_json(candidate_dir / "portable-manifest.json")
     inventory_path = candidate_dir / "shipped-dependencies.json"
     inventory = read_json(inventory_path)
     identity = artifact_identity(candidate_dir, receipt, portable)
     recipe = read_json(recipe_file)
+    master_bytes = None
+    if master_index is not None:
+        master_bytes = master_index.read_bytes()
+        master_bytes.decode("utf-8")
+        recipe = {**recipe, "root_documents": {"MANIFEST.md": {
+            "bytes": len(master_bytes), "sha256": hashlib.sha256(master_bytes).hexdigest()}}}
     if recipe["candidate"] != identity["candidate"] or recipe["artifacts"] != identity["artifacts"]:
         raise ValueError("Materials recipe belongs to a different release candidate")
     if not recipe["files"] or inventory["inventory_issues"]:
@@ -160,6 +166,8 @@ def build(candidate_dir, materials_dir, recipe_file, output):
                 for name, data in sorted(documents.items()):
                     encoded = json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
                     archive.writestr(zip_entry(name), encoded.encode("utf-8"))
+                if master_bytes is not None:
+                    archive.writestr(zip_entry("MANIFEST.md"), master_bytes)
                 for rel, source, record in sorted(entries.values()):
                     write_material(archive, f"materials/{rel.as_posix()}", source, record)
     except BaseException:
@@ -175,8 +183,9 @@ def main():
     parser.add_argument("--materials", required=True, type=Path)
     parser.add_argument("--recipe", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--master-index", type=Path, help="Reviewed UTF-8 root MANIFEST.md; identity recorded in source-index.json")
     args = parser.parse_args()
-    digest = build(args.candidate_dir, args.materials, args.recipe, args.out)
+    digest = build(args.candidate_dir, args.materials, args.recipe, args.out, args.master_index)
     print(f"SHA256={digest}")
     print(f"DOSSIER={args.out}")
 

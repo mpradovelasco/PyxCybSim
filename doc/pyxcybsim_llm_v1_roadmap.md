@@ -18338,3 +18338,33 @@ continúa en la [guía de releases](operations/release_candidate_windows.md).
 
 `RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED`.
 Sin push, merge, tags, PR, release ni distribución pública autorizados.
+
+## 43. L7-LC — Cumplimiento documental y RC10, 2026-11-17
+
+**EN EJECUCIÓN**, autorizado por el autor en una sola campaña con
+`ROADMAP_EXECUTION_MODE = stop_after_each_phase`, `MAX_PHASES_PER_RUN = 1`.
+Base local `25f31ee63469c1859e403a552910906098f17d36`, mismo worktree y rama L7.
+Se conserva RC9 completo e inmutable. La autoridad jurídica suministrada es el
+[dictamen consolidado](legal/LicYDist.md), designado expresamente por el autor;
+su [registro de alcance](legal/rc9_licensing_compliance_decision.md) separa
+opinión, condiciones, aceptación del producto y autorización operativa.
+
+Se implementan avisos Microsoft precisos, salvaguarda LGPL y Sección 6.a,
+MANIFEST raíz de SOURCE, acceso offline a avisos desde About y presentación
+mínima de terceros en D2. RC10 se deriva de RC9 mediante wheel propio y
+allowlist estricta; no se recompila ni sustituye ninguna dependencia nativa.
+La identidad de todos los demás archivos y de la metadata del paquete se
+verifica antes de congelar D1 y construir D2 desde ese ZIP.
+
+La [calificación LC](validation/l7_lc_rc10_qualification.md) conserva evidencia,
+estados y pendientes. Deben terminar regresión completa de fuente final,
+aceptación limpia D1/D2 afectada, equivalencia, SOURCE reproducible e índice,
+review independiente GPT-6 Astra y commits locales antes del cierre.
+Las pruebas científicas, de seguridad y proveedor RC9 se reutilizan sólo
+mediante identidad del cierre correspondiente; no se hacen llamadas nuevas.
+
+La conclusión jurídica del dictamen no autoriza acciones de publicación en
+esta campaña. No hay push, PR, merge, tag, release ni distribución pública.
+La aceptación manual y LLM CODE-READINESS AUTHOR APPROVED son decisiones del
+autor pendientes. Detenerse después de L7-LC; no iniciar A1/A2/A3/A4 ni Book
+Phase 10. RDX3 permanece OPEN / UNIMPLEMENTED / NOT WAIVED.

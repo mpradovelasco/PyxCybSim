@@ -44,6 +44,12 @@ def test_installer_source_exists() -> None:
     assert ISS.is_file(), f"the D2 installer source is missing: {ISS}"
 
 
+def test_third_party_information_is_separate_from_unchanged_project_license(iss: str) -> None:
+    assert directive(iss, "InfoBeforeFile") == "{#ThirdPartyNoticesFile}"
+    assert directive(iss, "LicenseFile") == r"{#PayloadDir}\LICENSE"
+    assert "#error ThirdPartyNoticesFile" in iss
+
+
 def test_app_id_is_the_frozen_stable_identity(iss: str) -> None:
     assert directive(iss, "AppId") == STABLE_APP_ID
 

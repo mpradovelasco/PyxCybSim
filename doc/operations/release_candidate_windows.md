@@ -155,6 +155,45 @@ toolchain o avisos exige una nueva propuesta revisada y un candidato nuevo.
 
 ## Calificar antes de distribuir
 
+### Reempaquetado documental sin recompilar dependencias
+
+Cuando la campaña autorice sólo documentos/presentación, usa una base D1
+congelada y una allowlist revisada por ruta. Esta vía construye únicamente el
+wheel propio de PyxCybSim, conserva los paquetes ajenos y sus binarios y
+mantiene RECORD coherente. Cada diferencia fuera de la lista, alta/baja o
+cambio nativo rechaza el candidato. No es una vía para actualizar bibliotecas.
+RC10 usa la política concreta `packaging/rc10_compliance_overlay.json`:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc10 --iscc "C:/Users/usuario/AppData/Local/Programs/Inno Setup 6/ISCC.exe" --repackage-from dist/candidates/PyxCybSim-1.2.0-l7-rc9 --overlay-policy packaging/rc10_compliance_overlay.json --upgrade-fixture-version 1.1.99
+```
+
+El nombre debe estar libre. La ruta ISCC es un ejemplo del host de calificación,
+no un requisito del usuario instalado; selecciona el compilador real. Se
+mantienen commits limpios, extracción verificada, freezer, inventario y D2 de
+ese D1. El recibo `wheels/documentary-repackaging.json` fija el delta completo.
+El constructor copia literalmente los avisos D1 a `installer-notices.txt`,
+fuera del payload, y pasa `/DThirdPartyNoticesFile` a Inno. `InfoBeforeFile`
+presenta ese texto antes de seleccionar el destino, separado de la licencia
+BSD. Una compilación Inno manual también debe proporcionar ese parámetro.
+No se cambian AppId, ownership, upgrade, estado ni desinstalación.
+
+El SOURCE sucesor se prepara desde el SOURCE RC9 verificado, incorporando las
+fuentes de presentación y los avisos realmente congelados del candidato:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --base-source dist/l7-r4-rc9-redistribution-evidence/PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip --out dist/l7-lc-rc10-source-materials
+conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --materials dist/l7-lc-rc10-source-materials/materials --recipe dist/l7-lc-rc10-source-materials/materials-recipe.json --master-index dist/l7-lc-rc10-source-materials/MANIFEST.md --out dist/l7-lc-rc10-source-compliance-v3.zip
+```
+
+La receta preserva los recibos de build nativo RC9 y separa sus identidades de
+las del reempaquetado. `generate_source_master_index.py` valida todos los
+paths declarados antes de escribir MANIFEST; el builder entrega el índice en
+la raíz y registra su tamaño/hash en source-index.json. Genera otra copia
+SOURCE bajo un nombre nuevo y compara hashes/inventarios antes de aceptarla.
+El expediente jurídico recibido y la calificación LC son documentos separados
+de la aprobación manual del autor y de cualquier permiso de publicación.
+
 Conserva las huellas de ambos archivos al trasladarlos al host limpio de
 Windows. Usa una cuenta o VM desechable, un directorio de instalación de
 pruebas y un proyecto sintético fuera de él. Registra la versión del sistema,

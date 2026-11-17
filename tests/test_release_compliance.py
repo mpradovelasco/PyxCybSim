@@ -68,6 +68,19 @@ def test_dossier_repeats_exact_bytes_and_omits_build_machine_provenance(tmp_path
         assert json.loads(archive.read("candidate.json"))["payload_file_count"] == 2
 
 
+def test_root_master_index_is_delivered_and_hashed_without_replacing_machine_index(tmp_path, dossier):
+    candidate, materials, recipe, _ = dossier
+    master = tmp_path / "MANIFEST.md"
+    master.write_text("# Sources\n\n[source](materials/source.tar.xz)\n", encoding="utf-8")
+    first, second = tmp_path / "first.zip", tmp_path / "second.zip"
+    assert build(candidate, materials, recipe, first, master) == build(candidate, materials, recipe, second, master)
+    with ZipFile(first) as archive:
+        assert archive.read("MANIFEST.md") == master.read_bytes()
+        index = json.loads(archive.read("source-index.json"))
+        assert index["root_documents"]["MANIFEST.md"] == record(master.read_bytes())
+        assert "source.tar.xz" in index["files"]
+
+
 def test_dossier_preserves_prior_file_and_discards_partial_copy(tmp_path, dossier):
     candidate, materials, recipe, source = dossier
     output = tmp_path / "dossier.zip"

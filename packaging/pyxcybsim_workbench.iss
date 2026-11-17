@@ -13,13 +13,16 @@
 ;   removes only registered files and leaves user projects and other additions.
 ;
 ; Build (from the repository root), after staging the payload:
-;   ISCC.exe /DPayloadDir=<extracted D1 dir> /DOutDir=<dir> packaging\pyxcybsim_workbench.iss
+;   ISCC.exe /DPayloadDir=<extracted D1 dir> /DOutDir=<dir> /DThirdPartyNoticesFile=<verbatim UTF-8 installer-notices.txt> packaging\pyxcybsim_workbench.iss
 
 #ifndef PayloadDir
   #error PayloadDir must be defined: the extracted, checksum-verified D1 payload directory
 #endif
 #ifndef OutDir
   #define OutDir "..\dist\candidates"
+#endif
+#ifndef ThirdPartyNoticesFile
+  #error ThirdPartyNoticesFile must name the UTF-8 installer-notices.txt copied verbatim from the accepted D1 notice
 #endif
 #ifndef AppVersion
   #define AppVersion "1.2.0"
@@ -75,6 +78,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; as raw source -- but it is installed alongside the product, which is what the
 ; acceptance criterion requires.
 LicenseFile={#PayloadDir}\LICENSE
+; Plain-text presentation of the exact delivered notice, separate from BSD.
+InfoBeforeFile={#ThirdPartyNoticesFile}
 
 SetupIconFile={#PayloadDir}\app\gui\pyxcybsim_workbench\resources\pyxcybsim.ico
 UninstallDisplayIcon={app}\app\gui\pyxcybsim_workbench\resources\pyxcybsim.ico

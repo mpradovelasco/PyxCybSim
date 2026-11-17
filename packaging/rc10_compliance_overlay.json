@@ -1,0 +1,18 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-l7-rc9",
+  "base_source": "6df098059d2f2d2fdc2871e97f0d18db7f1b30d5",
+  "base_d1_sha256": "82d98a686d821bc5b3b4a90f0e93fdb04d236d81c5a45059836e2304e8343140",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "THIRD_PARTY_NOTICES.md",
+    "REPLACING-LXML.md",
+    "app/gui/pyxcybsim_workbench/main_window.py",
+    "app/gui/pyxcybsim_workbench/services/workbench_info_service.py",
+    "app/pyxcybsim-1.2.0.dist-info/licenses/THIRD_PARTY_NOTICES.md",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [],
+  "removed_files": [],
+  "native_policy": "every native file must retain exact RC9 path and SHA256"
+}

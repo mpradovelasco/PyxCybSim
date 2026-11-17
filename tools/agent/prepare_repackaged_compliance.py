@@ -25,7 +25,7 @@ SOURCE_FILES = (
     "tools/agent/prepare_repackaged_compliance.py", "packaging/rc10_compliance_overlay.json",
     "packaging/pyxcybsim_workbench.iss", "doc/legal/LicYDist.md",
     "packaging/installed_llm_acceptance.py",
-    "doc/legal/rc9_licensing_compliance_decision.md", "doc/validation/l7_lc_rc10_qualification.md",
+    "doc/legal/rc9_licensing_compliance_decision.md",
     "doc/operations/release_candidate_windows.md",
     "tests/gui/test_workbench_third_party_notices.py", "tests/test_documentary_repackaging.py",
     "tests/test_release_compliance.py", "tests/test_d2_installer_contract.py",
@@ -41,6 +41,7 @@ def digest(path):
 
 def validate_post_build_paths(names: set[str]) -> None:
     allowed_tools = {"tools/agent/generate_source_master_index.py", "tools/agent/prepare_repackaged_compliance.py",
+                     "tools/agent/build_release_compliance.py",
                      "tests/test_source_master_index.py", "tests/fixtures/licensing/producer_recipe_paths.json"}
     for name in names:
         relative_name(name)

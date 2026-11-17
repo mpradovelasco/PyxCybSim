@@ -112,14 +112,15 @@ def generate(candidate_dir: Path, recipe_file: Path, output: Path) -> dict:
         "su código fuente propietario. THIRD_PARTY_NOTICES.md y el registro jurídico separan atribución,",
         "origen y condiciones del receptor. El inventario y los recibos nativos identifican cada copia.", ""])
     for name in ("THIRD_PARTY_NOTICES.md", "LICENSE", "doc/legal/LicYDist.md",
-                 "doc/legal/rc9_licensing_compliance_decision.md", "doc/validation/l7_lc_rc10_qualification.md"):
+                 "doc/legal/rc9_licensing_compliance_decision.md"):
         if name not in files:
             raise ValueError(f"Missing delivery record: {name}")
         linked.add(name)
         lines.append(f"- [{name}](materials/{quote(name, safe='/')}) — `{files[name]['sha256']}`")
     lines.extend(["", "Las fuentes completas Qt/Assimulo pueden incluir material no seleccionado como binario.",
         "Los recibos históricos preservan su ámbito; no implican que cada módulo de sus árboles se entregue.",
-        "El inventario machine-readable conserva el resto de fuentes/avisos sin duplicarlos aquí.", ""])
+        "El inventario machine-readable conserva el resto de fuentes/avisos sin duplicarlos aquí.",
+        "El cierre de calificación y el recibo SHA-256 de este ZIP se conservan por separado, para evitar autorreferencias de hash.", ""])
     with output.open("x", encoding="utf-8", newline="\n") as stream:
         stream.write("\n".join(lines))
     return {"status": "PASS", "component_groups": mapped, "material_links": len(linked),

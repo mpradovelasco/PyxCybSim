@@ -182,8 +182,8 @@ El SOURCE sucesor se prepara desde el SOURCE RC9 verificado, incorporando las
 fuentes de presentación y los avisos realmente congelados del candidato:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --base-source dist/l7-r4-rc9-redistribution-evidence/PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip --out dist/l7-lc-rc10-source-materials-v2 --post-build-revision HEAD
-conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --materials dist/l7-lc-rc10-source-materials-v2/materials --recipe dist/l7-lc-rc10-source-materials-v2/materials-recipe.json --master-index dist/l7-lc-rc10-source-materials-v2/MANIFEST.md --out dist/l7-lc-rc10-source-compliance-v3.zip
+conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --base-source dist/l7-r4-rc9-redistribution-evidence/PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip --out dist/l7-lc-rc10-source-materials-final --post-build-revision HEAD
+conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --materials dist/l7-lc-rc10-source-materials-final/materials --recipe dist/l7-lc-rc10-source-materials-final/materials-recipe.json --master-index dist/l7-lc-rc10-source-materials-final/MANIFEST.md --out dist/PyxCybSim-1.2.0-l7-rc10-source-compliance-v3.zip
 ```
 
 La receta preserva los recibos de build nativo RC9 y separa sus identidades de
@@ -199,6 +199,10 @@ del exportador y su fixture de receta auténtica son posteriores al build.
 paths declarados antes de escribir MANIFEST; el builder entrega el índice en
 la raíz y registra su tamaño/hash en source-index.json. Genera otra copia
 SOURCE bajo un nombre nuevo y compara hashes/inventarios antes de aceptarla.
+El cierre de calificación, la revisión final y el recibo del hash del propio
+SOURCE se entregan por separado; no se insertan dentro del ZIP que identifican.
+El dossier contiene el dictamen y el registro de las condiciones, sin emitir
+por sí mismo una autorización jurídica o de publicación nueva.
 El expediente jurídico recibido y la calificación LC son documentos separados
 de la aprobación manual del autor y de cualquier permiso de publicación.
 

@@ -135,7 +135,9 @@ def build(candidate_dir, materials_dir, recipe_file, output, master_index=None):
             raise ValueError(f"Incomplete or incorrect {group} inventory for D1")
     identity["inventory_sha256"] = sha256(inventory_path)
     identity["payload_file_count"] = len(payload)
-    identity["classification"] = "Technical evidence for review. Redistribution clearance pending."
+    identity["classification"] = (
+        "Technical evidence only; supplied legal opinion, author acceptance and publication decisions retain their separate scope."
+    )
     if output.resolve().is_relative_to(candidate_dir.resolve()):
         raise ValueError("Place the compliance dossier outside the frozen candidate directory")
 

@@ -18369,10 +18369,22 @@ Son resultados de build/clon, no aceptación instalada. Lxml V6 compiló
 libiconv/zlib y se detuvo antes del configurador por acceso denegado de WSH.
 La solicitud posterior de ayuda de CScript en contexto gestionado fue
 rechazada antes de ejecutarse por la revisión automática y no se reintentó;
-la decisión acotada del autor permanece pendiente. La
+la decisión acotada del autor quedó registrada como pendiente en ese recibo. La
 [continuación verificada](validation/l7_r4_release_qualification.md#continuación-verificada-del-17-11-2026)
 conserva fallos, comandos, hashes, revisión independiente y el alcance de los
 materiales SOURCE. RC9 y la regresión completa final siguen pendientes.
+
+El autor eligió después ejecutar los dos configuradores fijados en contexto
+gestionado, sin cambiar controles Windows. Lxml V7 y la fixture separada
+terminaron 0. Pasaron C API/helpers y funciones ordinarias, el marcador real
+de relink en ambos PYD desde Python embebido y FMI real en ambos órdenes.
+Se conservan un fallo de driver y otro de longitud de ruta, resueltos sólo
+en el procedimiento de calificación. La focal afectada dio 217 passed /
+1 warning / salida 0, QSettings intacto; las revisiones independientes no
+encontraron nuevos críticos/mayores. Los
+[recibos de componente](validation/l7_r4_release_qualification.md#calificación-de-componente-lxml-tras-la-decisión-del-autor)
+no sustituyen la regresión amplia ni la aceptación final D1/D2, proveedores y
+dossier. R4 continúa, sin publicación ni implementación agentic.
 
 La clausura lxml también requiere reconstrucción mínima. Se conserva el
 frontend 6.1.3 y se fija libxml2 a la revisión corregida `c8797dc3`, con la

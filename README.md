@@ -44,8 +44,10 @@ recibos, conservando sus hashes y revisión de mantenimiento. Una reutilización
 no es otra compilación nativa. `--lxml-native` fija el par de extensiones y
 avisos según `packaging/lxml_native_runtime.json`; consulta
 [reconstrucción y sustitución de lxml](REPLACING-LXML.md). En R4 esos inputs
-finales siguen pendientes: `dist/r4math` es evidencia intermedia y no existe
-todavía el export/lock lxml definitivo. El
+se han reconstruido como `dist/r4math-v4` y `dist/r4lxml-v2`, con sus locks
+revisados y pruebas de componentes. La calificación del candidato y sus
+límites se mantienen en el registro R4. `dist/r4math` conserva la referencia
+intermedia anterior. El
 [procedimiento mantenido](doc/operations/release_candidate_windows.md#preparar-o-reutilizar-el-runtime-matemático)
 describe ambas rutas y el
 [servicing](doc/operations/release_candidate_windows.md#mantenimiento-de-los-componentes-distribuidos).

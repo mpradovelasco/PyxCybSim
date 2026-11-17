@@ -1,10 +1,11 @@
 # Reconstruir y sustituir lxml y su GNU libiconv estática
 
-**Estado del documento: borrador técnico para integración.** Están preparados
-los materiales de fuentes descritos aquí. Los comandos definitivos del nuevo
-builder, el export de producción y la demostración funcional de relink siguen
-pendientes. Este documento no acredita un candidato final ni un resultado de
-reconstrucción o sustitución ya ejecutado.
+**Estado a 17-11-2026: reconstrucción y sustitución verificadas por componente.**
+El par normal pasó las comprobaciones de carga, C API y funciones ordinarias;
+una copia desechable del producto cargó el marcador de GNU libiconv en ambos
+PYD. Los recibos se identifican al final. Son pruebas en el host de desarrollo,
+separadas de la aceptación de D1/D2 RC9 en Windows limpio y de la interpretación
+jurídica del paquete de fuentes. RC8 permanece intacto.
 
 PyxCybSim incorpora GNU libiconv/libcharset mediante enlace estático dentro de
 dos extensiones de lxml: `etree.cp312-win_amd64.pyd` y
@@ -148,18 +149,28 @@ de seguridad libxslt/zlib. Verifica las pre/postimágenes de ocho archivos C/H
 y registra inventario y receta.
 Los archivos descargados originales permanecen intactos.
 
-Esta fase **no ejecuta el compilador ni produce una rueda**. `--phase build`
-se detiene explícitamente mientras falten el adaptador y los inputs MSVC
-14.44 verificados. Antes de entregar esta guía con el candidato final deben
-incorporarse los comandos reales de construcción/export, sus inputs y la
-demostración de relink. Las órdenes simbólicas de `BUILD-RECIPE.json`
-documentan la receta preparada; no son un build ya validado.
+Esta fase **no ejecuta el compilador ni produce una rueda**. Para construir,
+prepare antes el layout aislado con `tools/agent/provision_msvc_layout.py` y
+conserve su lock revisado y SHA-256. El builder vuelve a verificar el árbol
+completo y usa una copia privada de Python. Los siete wheels de construcción
+fijados deben estar disponibles; no se resuelven dependencias arbitrarias.
+Obtenga el SHA-256 de `PREPARATION.json` y use una salida nueva:
 
-El contrato previsto del export es `BUILD-PROVENANCE.json`, schema
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/build_lxml_native.py --phase build --cache "<preparacion>" --preparation-sha256 "<SHA256-preparacion>" --toolchain-lock "<TOOLCHAIN-LOCK.json>" --toolchain-lock-sha256 "<SHA256-lock>" --build-wheel-dir "<siete-wheels-fijados>" --out "<export-nuevo>"
+```
+
+Para la variante inocua, use `--fixture` tanto en su preparación separada como
+en su build. Nunca reutilice una preparación que contenga `BUILD-STARTED.json`.
+Los configuradores Windows del productor necesitan CScript bajo los controles
+vigentes; el builder no cambia políticas, claves WSH ni ACL para habilitarlo.
+Ante un bloqueo, conserve su diagnóstico y resuelva el target de construcción.
+
+El contrato del export es `BUILD-PROVENANCE.json`, schema
 `pyxcybsim.lxml-native-build.v1`, las dos extensiones, el asset de cabecera y
 sus avisos. El manifest
-identifica `frontend`, `components`, `sources`, `patches`, `toolchain`,
-bibliotecas estáticas, órdenes reales de enlace, `artifacts`, `asset_files`
+identifica `frontend`, `components`, `source_patches`, inventarios fuente,
+`inputs`, `commands`, `static_libraries`, `artifacts`, `asset_files`
 y `license_files`. `asset_files` admite únicamente
 `includes/libxslt/xsltInternals.h`; no es una licencia ni una autorización
 para sustituir genéricamente el árbol de includes.
@@ -184,7 +195,8 @@ la rueda upstream exacta identificada en la sección 1:
    nativos del export bajo `lxml/licenses/`, además de los avisos originales.
    Copie también el único header de `asset_files` a su path correspondiente;
    verifique sus bytes/hash contra el manifest.
-3. Regenere `lxml-6.1.3.dist-info/RECORD` para el contenido final: una entrada por
+3. Use `python -m wheel pack` para regenerar
+   `lxml-6.1.3.dist-info/RECORD` para el contenido final: una entrada por
    archivo con ruta relativa al interior de la rueda, hash
    `sha256=<digest en base64url sin relleno>` y tamaño en bytes. La propia
    entrada de RECORD lleva hash y tamaño vacíos. El algoritmo se aplica a los
@@ -231,7 +243,7 @@ PyxCybSim: las unidades nativas sustituidas son las dos extensiones lxml.
 
 ## 5. Comprobar la modificación y la compatibilidad
 
-La demostración prevista usa una modificación inocua en una copia de GNU
+La demostración usa una modificación inocua en una copia de GNU
 libiconv: una función exportada devuelve una cadena constante identificable y
 no cambia las conversiones. Se comprueba ese marcador en **ambos PYD cargados**,
 junto con sus rutas y hashes, además del recibo de enlace. Una fecha de archivo
@@ -239,7 +251,9 @@ o una versión informada por libxml2 no prueban por sí solas el relink.
 
 Esa variante de demostración se conserva separada y no se introduce en el
 candidato normal. El parche y la invocación exactos de la demostración deben
-acompañar a su recibo final; este borrador no declara que haya pasado.
+acompañar a su recibo final. El constructor del producto rechaza esa fixture,
+incluso si se le suministra un lock coincidente; el Python instalado no impone
+esa guarda de construcción al reemplazo compatible realizado por el receptor.
 
 La calificación funcional debe guardar comandos, códigos de salida y logs,
 usando el intérprete instalado desde un directorio de trabajo ajeno al repo.
@@ -257,6 +271,60 @@ gzip satisfactoria y su lectura, con un XML pequeño válido y una carpeta tempo
 ajena al producto; no provoque errores de escritura ni reintentos para esta
 calificación. Un test del helper sobre RC8 sólo valida
 el procedimiento de prueba; la unidad corregida necesita sus propios recibos.
+
+### Evidencia ejecutada de reconstrucción y relink
+
+El build normal V7 terminó 0, 209,563 s,
+`notes/agent-runs/2026-11-17/l7_r4_lxml_build_v7_083856.log`.
+La procedencia exportada tiene SHA-256
+`67a3933390677026e56eaddc4f722bb4f331dc9e9ef5f6114f74c79901ecd90d`;
+su lock, `22092c830143b79bc4445d289f537b81ae8f6cd35bf2d99110f824d291d05107`.
+El par y su header se integraron con el consumidor canónico en el clon
+desechable. Las pruebas `l7_r4_lxml_v7_capi_etree_first_090206.log` y
+`l7_r4_lxml_v7_capi_objectify_first_090206.log` salieron 0: cinco helpers
+originales, 45 firmas C API, XML/encoding, esquema, XSLT, gzip, SAX y HTML diff.
+
+La fixture V4 se construyó separadamente, salida 0,
+`l7_r4_lxml_relink_fixture_v4_build_084406.log`, sin lock de producción.
+Su manifest tiene SHA-256
+`62936eb6decdfb041ea05ee135ee3293e940a44fac525d96ab8aa3b91fc01a54`.
+El helper operacional entregable `l7-r4-lxml-replacement-wheel.py` reproduce
+los pasos de `wheel unpack`/`wheel pack` usando wheel 0.48.0 fijado y verifica
+todos los miembros y entradas RECORD. La rueda de prueba tiene SHA-256
+`85f3b863cca1fbb2f6537052fb5c4f9c23b67ff2014920de84615ccf3cb786a9`;
+sus 192 miembros conservan el frontend y los helpers salvo los cambios
+declarados. No es la rueda upstream ni un artefacto de producción.
+
+Se instaló en staging y se sustituyeron los dos directorios completos en una
+copia nueva del ZIP RC8 verificado, preservando los originales como backup.
+El Python embebido de esa copia, desde `C:\Windows` y sin Conda en PATH,
+cargó y llamó al marcador en ambos PYD en dos procesos de orden inverso.
+También pasaron sus comprobaciones C API y funcionales. Recibo
+`notes/agent-runs/2026-11-17/l7-r4-lxml-relink-runtime.json`, log
+`l7_r4_lxml_relink_runtime_r2_090931.log`, salida 0. El primer driver falló
+antes de lanzar Python por la capitalización de una clave del entorno;
+se conservan su fuente y el log fallido, sin cambios de binarios o controles.
+
+Los parámetros fuente, build, rueda, sustitución y pruebas se conservan junto
+a los recibos. El índice final de materiales debe entregar esos helpers y
+recibos como archivos, además de las fuentes y los parches. Estas pruebas no
+se presentan como aceptación del candidato RC9 ni como certificación jurídica.
+
+La compatibilidad real FMI reutiliza las funciones `s6_pyfmi`/`s7_fmpy` del
+arnés canónico con la FMU Ryu2022 entregada, sin alterar opciones científicas.
+El par normal pasó ambos órdenes en el clon, logs
+`l7_r4_lxml_v7_fmi_pyfmi_first_091447.log` y
+`l7_r4_lxml_v7_fmi_fmpy_first_091447.log`, salida 0. La copia con relink pasó
+también ambos órdenes, `l7_r4_lxml_relink_real_fmi_r2_092540.log`, salida 0:
+ambos motores devolvieron 15 puntos/filas; PyFMI registró final 1,000 y
+FMPy ejecutó con `stop_time=1.0` solicitado, sin registrar aquí su último tiempo.
+
+Use una ruta corta para la copia de calificación. La primera copia muy
+anidada devolvió «The filename or extension is too long» al cargar una extensión
+de Assimulo; se conserva `l7_r4_lxml_relink_real_fmi_091702.log`, salida 1.
+Una copia nueva en `dist/lxr`, con el mismo ZIP y rueda, resolvió esa carga.
+No se modificaron binarios, solver, DLLs del sistema ni políticas Windows para
+repetirla. No se afirma compatibilidad con toda profundidad de ruta Windows.
 
 ## Avisos y entrega de materiales
 

@@ -13,9 +13,10 @@ datasets, métricas y fronteras de runtimes externos. La adición del aviso
 SuperLU_MT no cambia su solver. La reducción Qt y la retirada del fallback
 OpenGL son decisiones expresas del autor sobre el conjunto nativo disponible.
 La reconstrucción V8/ICU autorizada conserva la API Python y el frontend del
-renderer. El sucesor con MSVC 14.44 ya tiene build/export, correspondencia
-estática y focales del clon con salida 0; su calificación final en D1/D2 sigue
-pendiente. El export intermedio anterior se conserva con su alcance original.
+renderer. Los sucesores V8/ICU y lxml con MSVC 14.44 ya tienen build/export y
+calificación de componentes con salida 0, incluido relink GNU libiconv.
+La calificación final en D1/D2 sigue pendiente. Los exports intermedios se
+conservan con su alcance original.
 
 **TECHNICAL LICENSING MATERIALS COMPLETE** significará que las identidades,
 fuentes, modificaciones, recetas, avisos, información de reemplazo y mecanismo
@@ -768,6 +769,59 @@ El positivo ordinario de lectura y escritura gzip sobre RC8 salió 0 en
 `l7_r4_lxml_gzip_roundtrip_baseline_200559.log`, sin entradas truncadas,
 errores inducidos ni triggers. Califica un XML válido pequeño, los helpers
 y las 45 firmas C API originales; no el par nuevo ni todos los casos de error.
+
+### Lxml V7: construcción y relink de componentes ejecutados
+
+El autor eligió expresamente ejecutar los dos configuradores fijados en
+contexto gestionado. Se conserva el rechazo anterior de la ayuda CScript;
+la autorización nueva no modifica políticas, ACL, claves WSH ni otros
+controles. El build normal V7 terminó 0 en 209,563 s, once pasos con salida
+0; la fixture separada V4 también terminó 0. La receta en ambos casos es
+`250138434c34eef2ee024c07731e75578d7c485e33a3273361bd396ae5bdc63f`
+y el lock de insumos es `2ea3298e…082168`.
+
+| Material normal | SHA-256 |
+| --- | --- |
+| etree, 4.029.952 bytes | `a0dbc74b7c6b75bf8dac6ee9736f264d5fbd7636e43680c3a5e41d933d487e6e` |
+| objectify, 1.745.920 bytes | `481ec4df198202f308a35ec18d8977c5f81c000a88437e8692569c058d153f5b` |
+| BUILD-PROVENANCE.json | `67a3933390677026e56eaddc4f722bb4f331dc9e9ef5f6114f74c79901ecd90d` |
+| RUNTIME-LOCK.json | `22092c830143b79bc4445d289f537b81ae8f6cd35bf2d99110f824d291d05107` |
+
+El lock identifica dos PYD, el header exacto y trece avisos de fuentes. La
+revisión independiente cotejó fuentes, logs, bibliotecas y PE sin cargarlos,
+sin nuevos críticos/mayores: acta SHA-256
+`84adc8ba8c68c2e04992804a9c8cdc0600d968a052e93d98a65b7760723e4704`.
+El registro del lock es un input de calificación, no aceptación del producto.
+
+El par normal, integrado por el consumidor canónico en el clon alineado a la
+rueda PyPI original, pasó ambos órdenes de carga, cinco helpers, 45 firmas
+C API y funciones ordinarias. Se conservó la instalación Conda anterior del
+clon como backup; el paquete lxml del entorno compartido no cambió. RECORD
+pip y NATIVE-BUILD identifican el reemplazo, no la antigua metadata Conda.
+
+La rueda local de fixture conserva todos los miembros upstream excepto el
+par, el header y RECORD, e incorpora sólo su manifest y avisos. Se verificaron
+sus 192 miembros y todos los hashes/tamaños RECORD. En una copia nueva del
+producto se reemplazaron completos paquete y metadatos, conservando backups.
+El Python embebido cargó y llamó al marcador inocuo en ambos PYD, en dos
+órdenes de importación, desde `C:\Windows` y sin Conda en PATH. El recibo
+agregado tiene SHA-256 `be90511311b9ab78ebbab86bba95c71e041ccaad077c65e2d2ff47073d06bd57`.
+
+La compatibilidad real FMI normal y de fixture pasó en ambos órdenes,
+reutilizando el arnés canónico y la FMU Ryu2022 sin cambiar sus opciones.
+La primera copia anidada falló al cargar Assimulo por longitud de ruta; una
+copia corta con los mismos binarios pasó, sin cambios Windows. El agregado
+de esta última tiene SHA-256
+`7365190dbc82ca16e50bb9c142c58abce0f86f224e5e3436b1da87ddbc1ac627`.
+No se afirma soporte de toda profundidad de ruta, rollback automático,
+equivalencia científica general ni host limpio. La revisión funcional es
+favorable, acta SHA-256
+`cd4a3c932814039f86adb2a8de83b464e83eae58ea42f62a2f0b17a0e4f237c7`.
+
+Los comandos, fallos preservados, referencias y procedimiento están en
+[`REPLACING-LXML.md`](../../REPLACING-LXML.md). El dossier sucesor debe incluir
+las fuentes, recetas y recibos reales como archivos. Siguen pendientes su
+ensamblado y la aceptación instalada del candidato final.
 
 ## Entrega de fuentes, mantenimiento y preguntas jurídicas
 

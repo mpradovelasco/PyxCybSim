@@ -821,9 +821,38 @@ El suplemento **operacional SOURCE v4-r2** contiene 81 materiales,
 Su restauración de 75 archivos salió 0 en
 `l7_r4_operational_evidence_v4_r2_restore_005218.log`. No es el dossier
 final, un paquete de compiladores ni una autorización de redistribución.
-Siguen pendientes lxml y su relink, regresión completa final, D1/D2 RC9,
-pruebas instaladas, dossier y aceptación del autor. Math V4 tiene focales
-del clon satisfactorias; su aceptación instalada sigue pendiente.
+En ese punto seguían pendientes lxml y su relink, regresión completa final,
+D1/D2 RC9, pruebas instaladas, dossier y aceptación del autor. La aceptación
+instalada Math V4 también seguía pendiente.
+
+### Calificación de componente lxml tras la decisión del autor
+
+El autor eligió los dos configuradores gestionados. El recibo
+`l7-r4-wsh-author-decision-approved.md` conserva su decisión concreta y el
+alcance; no se reintentó la ayuda rechazada ni se cambiaron controles Windows.
+El build V7 terminó **0**, 209,563 s,
+`l7_r4_lxml_build_v7_083856.log`, con once pasos satisfactorios. La fixture
+separada terminó **0**, `l7_r4_lxml_relink_fixture_v4_build_084406.log`.
+Las identidades, fuente/inputs y licencias están en la
+[correspondencia ejecutada](l7_r4_native_materials.md#lxml-v7-construcción-y-relink-de-componentes-ejecutados).
+
+El par normal pasó ambos órdenes de carga y comparación C API con el wheel
+original. La sustitución del receptor se reprodujo con `wheel unpack/pack`,
+staging y reemplazo completo de los dos directorios en copias desechables.
+El marcador se llamó realmente en ambos PYD desde Python embebido; también
+pasaron funciones XML/XSLT/gzip y FMI real en ambos órdenes. Esto califica
+componentes en el host de desarrollo, no RC9 ni host limpio. Se conservan
+el fallo inicial del driver por capitalización del entorno y el fallo de
+ruta larga de Assimulo; las correcciones se limitaron al driver y a una copia
+nueva corta. No cambian los parámetros científicos ni los binarios por ello.
+
+La focal canónica de lxml, recursos, release, compliance/licencias, prompts y
+Help terminó **217 passed, 1 warning, salida 0**, QSettings intacto,
+`pytest_sandbox_tests_test_build_lxml_native.py_tests_test_lxml_native_overlay.py_tests_test_l7_portable_resour_092903.log`.
+No se suma a la focal Math de 176 por solapamiento. Las revisiones independientes
+de export y función no encontraron nuevos críticos/mayores; sus límites
+excluyen PASS instalado o jurídico. Regresión completa, D1/D2 RC9, proveedores
+embebidos reales y dossier final siguen pendientes.
 
 **LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
 

@@ -914,9 +914,11 @@ La continuación del 17 de noviembre conserva los conjuntos de 26/27 paquetes
 como históricos y fija 29 paquetes / 1.839 Contents, manifiesto `03d9940b…`
 y lock `2ea3298e…`. Math V4 ya tiene compilación, export y correspondencia
 estática satisfactorias; su focal del clon obtuvo 176 passed / 1 deselected /
-1 warning, salida 0 y QSettings intacto. No acredita D1/D2. Lxml está detenido
-antes de su configurador WSH y pendiente de una decisión acotada del autor,
-sin reintentar la ejecución rechazada. El
+1 warning, salida 0 y QSettings intacto. No acredita D1/D2. La decisión
+posterior del autor autorizó los dos configuradores fijados; lxml V7 y su
+fixture ya tienen build, C API/funciones, relink real y FMI ordinario con
+salida 0. No se cambiaron controles Windows ni parámetros científicos.
+La focal afectada dio 217 passed / 1 warning / salida 0, QSettings intacto. El
 [registro detallado](l7_r4_release_qualification.md#continuación-verificada-del-17-11-2026)
 identifica las evidencias, materiales SOURCE y límites. RC9 todavía no existe.
 

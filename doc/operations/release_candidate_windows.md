@@ -63,10 +63,12 @@ excluidos de candidatos incluso con un lock coincidente. Consulte
 En R4, `dist/r4math` conserva la referencia intermedia y `dist/r4math-v4`
 contiene el sucesor con MSVC 14.44, export y focales del clon satisfactorios.
 El lock registrado identifica V4; su aceptación instalada sigue pendiente.
-El export/lock lxml final todavía no existe. **No hay actualmente un conjunto
-de inputs finales aceptados para ejecutar ese ejemplo como RC9.** Sus fuentes
-y toolchain están preparados; la ejecución de los configuradores WSH está
-pendiente de una decisión acotada del autor, sin cambiar controles Windows.
+El export normal lxml `dist/r4lxml-v2` y su lock también están revisados:
+compilación, carga/C API y relink inocuo separado tienen evidencia de componente.
+El autor autorizó los dos configuradores WSH fijados en contexto gestionado;
+se ejecutaron sin cambiar controles Windows. **La aceptación instalada y el
+candidato RC9 siguen pendientes.** Construirlo usa ambos exports explícitos,
+sin reconstruir esos nativos por un cambio limitado a prompts.
 La [calificación R4](../validation/l7_r4_release_qualification.md)
 mantiene los estados y recibos, sin atribuir al candidato nuevo pruebas RC8.
 

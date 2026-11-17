@@ -142,7 +142,8 @@ installer under the recommended project licence, subject to the notice obligatio
 | **D3 shipped bridges** — OMPython, fmpy, pyfmi | **Redistributable.** OMPython under its BSD-3-Clause option; fmpy BSD-2-Clause; pyfmi LGPL-3.0 with the same replaceability handling as Qt | §4, §5 **[PKG][UP]** |
 | **rpy2 family** (`rpy2`, `rpy2-rinterface`, `rpy2-robjects`) | **NOT redistributed.** Optional post-installation component (D4a) | GPL-2.0-or-later **[PKG]** |
 | **`om` set remainder** (numpy, psutil, pyparsing, pyzmq) | Redistributable; permissive | **[PKG]** |
-| **`fmi` set remainder** (Jinja2, MarkupSafe, attrs, lark, lxml, msgpack, numpy, pywin32) | Redistributable; permissive | **[PKG]** |
+| **`fmi` set remainder** (Jinja2, MarkupSafe, attrs, lark, msgpack, numpy, pywin32) | Redistributable; permissive | **[PKG]** |
+| **lxml 6.1.3 selected native closure, L7-R4** | The frontend is BSD; embedded GNU libiconv/libcharset has LGPL-2.1-or-later obligations. Technical source/relink materials and legal interpretation must be assessed separately; package metadata alone does not clear this closure. | [Exact native materials](validation/l7_r4_native_materials.md), [replacement procedure and executed component evidence](../REPLACING-LXML.md) **[UP]** |
 | **`excel`** (2), **`dev`** (19) | Redistributable if ever bundled; permissive. Not bundled today | **[PKG]** |
 | **`jupyter`** (83) | **Not bundled** under D3. If ever bundled: `certifi` MPL-2.0 requires notice retention only | **[PKG]** |
 | **`llm`** (161) | **Not bundled** under D3. If ever bundled: `certifi`, `orjson`, `tqdm` MPL-2.0 (notice only); `filelock` Unlicense (public-domain dedication, no obligation) | **[PKG]** |

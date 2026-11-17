@@ -264,10 +264,13 @@ def dummy_toolchain(tmp_path):
 
 
 def test_native_plan_preserves_static_library_and_dynamic_crt_contract(tmp_path):
-    steps = native.native_steps(tmp_path, dummy_toolchain(tmp_path))
+    toolchain = dummy_toolchain(tmp_path)
+    steps = native.native_steps(tmp_path, toolchain)
     project = steps[0]["argv"]
     assert "/p:Platform=x64" in project
     assert "/p:WindowsTargetPlatformVersion=10.0.28000.0" in project
+    assert "/p:UCRTContentRoot=" + str(toolchain["roots"]["sdk"]) + native.os.sep in project
+    assert "/p:TargetUniversalCRTVersion=10.0.28000.0" in project
     assert "/p:ImportDirectoryBuildProps=false" in project
     assert all("cruntime=/MD" in step["argv"] for step in steps if step["name"].startswith("configure-"))
     assert "EXTRA_CFLAGS=/DLIBXML_STATIC" in next(step["argv"] for step in steps if step["name"] == "libxslt")
@@ -288,6 +291,20 @@ def test_offline_build_environment_drops_credentials_and_proxy(tmp_path, monkeyp
     assert environment["PIP_NO_INDEX"] == "1"
     assert environment["USERPROFILE"].startswith(str(tmp_path))
     assert environment["LOCALAPPDATA"].startswith(environment["USERPROFILE"])
+
+
+def test_c_only_plan_excludes_host_netfx_environment_and_registry_fallbacks(tmp_path, monkeypatch):
+    monkeypatch.setenv("SystemRoot", "C:/Windows")
+    names = ("DotNetSdk_IncludePath", "DotNetSdk_LibraryPath_x64", "NETFXKitsDir", "NETFXSDKDir")
+    for name in names:
+        monkeypatch.setenv(name, "Z:/unreviewed-host-sdk")
+    toolchain = dummy_toolchain(tmp_path)
+    environment = native.build_environment(toolchain, tmp_path / "cache")
+    assert all(name not in environment for name in names)
+    project = native.native_steps(tmp_path, toolchain)[0]["argv"]
+    for name in names:
+        assert [value for value in project if value.startswith("/p:" + name + "=")] == ["/p:" + name + "="]
+    assert not any(value.startswith(("/p:IncludePath=", "/p:LibraryPath=")) for value in project)
 
 
 def test_build_environment_owns_common_data_and_preserves_parent_environment(tmp_path, monkeypatch):

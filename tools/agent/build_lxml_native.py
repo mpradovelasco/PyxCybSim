@@ -344,11 +344,17 @@ def native_steps(cache: Path, toolchain: dict) -> list[dict]:
                "/p:VCToolsInstallDir=" + str(dirs["vc_tools"]) + os.sep,
                "/p:WindowsSdkDir=" + str(toolchain["roots"]["sdk"]) + os.sep,
                "/p:UniversalCRTSdkDir=" + str(toolchain["roots"]["sdk"]) + os.sep,
+               "/p:UCRTContentRoot=" + str(toolchain["roots"]["sdk"]) + os.sep,
+               "/p:TargetUniversalCRTVersion=10.0.28000.0",
                "/p:UCRTVersion=10.0.28000.0",
                "/p:OutDir=" + str(iconv) + os.sep,
                "/p:IntDir=" + str(iconv / "obj") + os.sep,
                "/p:UserRootDir=" + str(cache / "empty-user-props") + os.sep,
-               "/p:ImportDirectoryBuildProps=false", "/p:ImportDirectoryBuildTargets=false"]
+               "/p:ImportDirectoryBuildProps=false", "/p:ImportDirectoryBuildTargets=false",
+               # This C-only producer target requires no host NETFX developer SDK.
+               # Clear both UAP path properties and the later legacy SDK fallbacks.
+               "/p:DotNetSdk_IncludePath=", "/p:DotNetSdk_LibraryPath_x64=",
+               "/p:NETFXKitsDir=", "/p:NETFXSDKDir="]
     cscript = str(Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/cscript.exe")
     return [
         {"name": "libiconv", "cwd": source / "libiconv/MSVC17", "argv": msbuild},

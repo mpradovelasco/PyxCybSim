@@ -910,6 +910,16 @@ Las correcciones de los builders tienen focal **153 passed, 1 warning**, salida
 Califican herramientas e invariantes de inputs; no sustituyen los builds,
 ABI, regresión amplia ni producto final pendientes.
 
+La continuación del 17 de noviembre conserva los conjuntos de 26/27 paquetes
+como históricos y fija 29 paquetes / 1.839 Contents, manifiesto `03d9940b…`
+y lock `2ea3298e…`. Math V4 ya tiene compilación, export y correspondencia
+estática satisfactorias; su focal del clon obtuvo 176 passed / 1 deselected /
+1 warning, salida 0 y QSettings intacto. No acredita D1/D2. Lxml está detenido
+antes de su configurador WSH y pendiente de una decisión acotada del autor,
+sin reintentar la ejecución rechazada. El
+[registro detallado](l7_r4_release_qualification.md#continuación-verificada-del-17-11-2026)
+identifica las evidencias, materiales SOURCE y límites. RC9 todavía no existe.
+
 ### Ledger exacto de la sección 11 para R4
 
 Los nombres son los del roadmap canónico. Esta matriz de progreso no convierte

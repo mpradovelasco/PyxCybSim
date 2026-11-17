@@ -701,6 +701,130 @@ El recibo es `l7_r4_prompt_integrity_continuation_213924.log`, en el directorio
 fechado. Acredita la integridad de la proyección fuente actual; no su carga
 instalada en RC9, todavía pendiente del artefacto y su intérprete embebido.
 
+### Continuación verificada del 17-11-2026
+
+Este registro es intermedio: **RC9 no está construido ni calificado**. Se
+conservan los fallos y evidencias anteriores. Los recibos siguientes están en
+`notes/agent-runs/2026-11-17/`, salvo indicación distinta.
+
+El incremento lxml de `45db86caa1930f98b36614b0fa63f416d620c7f7`
+fija `UCRTContentRoot` y `TargetUniversalCRTVersion` al SDK propio y deja
+vacíos `DotNetSdk_IncludePath`, `DotNetSdk_LibraryPath_x64`, `NETFXKitsDir`
+y `NETFXSDKDir`. Conserva tracking, /MD y las fuentes del productor; no
+sobrescribe IncludePath/LibraryPath completos ni cambia controles Windows.
+La focal canónica de `test_build_lxml_native.py` y
+`test_lxml_native_overlay.py` obtuvo **62 passed, 1 warning, salida 0**,
+1,16 s pytest / 3,765 s total, QSettings intacto:
+`pytest_sandbox_all_testpaths_010312.log`. La revisión independiente del
+delta tiene SHA-256
+`7fcbe9f85022c5110f9ccb4a45e6e6eeccee237f076ebddc9a9b439cd15ae78b`.
+
+La corrección responde al fallo **V5**, salida 2, 250,063 s,
+`l7_r4_lxml_build_v5_003816.log`: C1083 para `stddef.h`, aunque el archivo
+existía en el SDK calificado. La evaluación MSBuild sin targets confirmó
+que UCRT se resolvía desde el registro del host. Las evaluaciones posteriores
+acreditan **8/8 rutas de inclusión y 5/5 de bibliotecas** dentro de VS/SDK
+propios. Se conserva el guard compuesto fallido por la ruta nominal HTML Help
+Workshop; el target fijo es una biblioteca estática de tres fuentes C sin
+tarea de ayuda. No se afirma aislamiento universal de PATH ni del token.
+El recibo de disposición es `l7-r4-lxml-msbuild-property-disposition.json`,
+SHA-256 `2a914fa16e18e165987c585abd62946558c009aff581dca433cbf668e5a52b5d`.
+
+El build **V6** compiló libiconv y zlib, ambos con salida 0; el log
+`lxml_native_libiconv_011922.log` identifica CL y LIB en el toolchain
+14.44.35207 propio y conserva nueve warnings del productor. El paso siguiente
+devolvió **salida 1** al iniciar CScript: «Loading your settings failed.
+(Access is denied.)», sin salida del configurador. El builder terminó con
+**salida 2**, 234,750 s, `l7_r4_lxml_build_v6_011532.log`; detalle en
+`lxml_native_configure-libxml2_011927.log`. No se exportó un runtime.
+La guarda posterior salió 0 en `l7_r4_lxml_v6_preservation_012535.log`:
+12.199 archivos del toolchain y 3.421 del Python original intactos; el clon
+sólo presenta 161 cambios de bytecode permitidos. Recibo SHA-256
+`6a0909016328c67d9f129998de1b335dfb4b4640579c590e91c3a3e2e82b3827`.
+
+La lectura acotada de `Enabled` en Settings de WSH encontró HKCU inaccesible
+en el contexto restringido. La misma lectura gestionada pudo abrir las claves;
+el valor estaba ausente en HKCU/HKLM, vistas 32/64. No hubo cambios de valores
+o permisos; esto no acredita ausencia de todos los controles Windows. El
+recibo gestionado tiene SHA-256
+`d550d954a7108c9ac3436f0fdf66ee7ed3a51d66a803b7aaf1a1e7723e40a4da`,
+log `l7_r4_wsh_managed_settings_readonly_012657.log`, salida 0. La revisión
+automática rechazó después `cscript.exe //?` gestionado **antes de ejecutarlo**,
+por la prohibición de reintentar con privilegios o rutas alternativas después
+de un bloqueo. No se repitió ni se usó otro intérprete. La decisión específica
+del autor sobre los dos configuradores fijados en contexto gestionado o un
+target VM normal, conservando sus controles, permanece **PENDIENTE**;
+`l7-r4-wsh-execution-decision.md` registra la propuesta, no una autorización.
+
+La preparación **V7 normal**, sin compilación, salió 0 en
+`l7_r4_lxml_source_prepare_v7_014057.log`: 7.972 archivos, PREPARATION
+SHA-256 `57d02a858436520304964fda927c8e2a78e99c0e831316d5a2bcdfe8d2f1cdf9`.
+La fixture V4 sigue separada y sin construir, PREPARATION SHA-256
+`3871a03cb8cbbc24f89af8601f06fd556ab8a63592d7b6b546325a27acbd3f84`.
+La inspección estática de los dos configuradores y sus argumentos sólo
+identifica FSO y diez salidas dentro de la caché; no llamadas directas a
+registro, red u otros programas. No elimina la inicialización Windows del
+propio host. Recibo `l7-r4-lxml-v7-static-configurator-scope.json`, SHA-256
+`1e18a2bf926c657889426a68621a6d58161e6b11f2bfdf3d86f60096f171fa95`.
+
+En Math V4, Ninja completó **2.448/2.448 pasos, salida 0**, en
+`math_native_016_ninja_005135.log`. La exportación se detuvo por procedencia
+PDB no resuelta de miembros MSVC bajo el alias `o:\vs-adapter`; los tres
+miembros mostrados son ejemplos del diagnóstico, no el total. El wrapper
+conserva **salida 1**, `l7_r4_math_v4_build_004910.log`, 3.795,609 s.
+La reconciliación posterior identificó 79 módulos de tres archivos MSVC ya
+declarados; 73 tienen contribuciones finales positivas. La corrección estrecha
+del prefijo VC/Tools se registró en `834782f9598d9568794c79d1cc1a5820d68d0743`,
+con 37 pruebas focales y salida 0. El export de metadatos separado terminó
+**0**, 65,094 s, `l7_r4_math_v4_metadata_export_020207.log`, preservando
+los bytes compilados. Su cotejo salió 0 en
+`l7_r4_math_v4_export_correspondence_020621.log`: 153 archivos registrados,
+incluidos 151 materiales de avisos; recibo SHA-256
+`7c7ef5801b52ed3fe441c6d602d804d8740fed02ab7aa8260f180ebe5677f44f`.
+Las identidades completas quedan en la
+[correspondencia V4](l7_r4_native_materials.md#build-v4-con-insumos-msvc-1444).
+
+La revisión independiente del PDB/PE y consumidores cerró CVE-2026-85091
+como **N/A_BINARY_MECHANISM_ABSENT**, sólo para DLL `c8b6cd87…` y su PDB:
+el mecanismo gzip no está retenido ni exportado. La fuente zlib sigue sin
+el fix; no se generaliza esa disposición. Acta SHA-256
+`f08644048e38ffd4cdd2e7bf66796f2ceb6e475ac163ce857402469bbd9605d7`.
+No hubo triggers ni ejecución de DLL para esa revisión.
+
+La propuesta del lock se registra para calificación y el overlay se aplicó
+únicamente al clon desechable, salida 0,
+`l7_r4_clone_native_v4_integration_020913.log`; recibo SHA-256
+`30ce4d7a60c1eb1b9bfde218e70031dca9ce146ad78d25b1b799cf1c76dbb8c9`.
+El renderer del entorno compartido y los módulos Python del frontend del
+clon quedaron intactos. Integración y export no sustituyen las pruebas del
+renderer ni la aceptación del producto final.
+
+La focal posterior en `dist/r4env` terminó **0**, con **176 passed,
+1 deselected, 1 warning**, 222,48 s pytest / 227,047 s total,
+QSettings intacto. Logs `l7_r4_clone_math_v4_focused_021030.log` y
+`pytest_sandbox_tests_test_build_math_native.py_tests_test_l7_portable_resources.py_tests_test_release_candidat_021030.log`.
+Ejecutó el wrapper canónico con build math, recursos, release, renderizado
+científico y matrices; el único caso OS deseleccionado conserva la evidencia
+R2 y no se repitió. El warning es deprecación del plugin dash. Fuente
+`834782f…` con el lock revisado SHA-256
+`1e6ad9145196ff2d127242d7ef990a9df0984852cbe6a7fee0701d2a7bba0628`
+todavía pendiente de su commit durante esa ejecución; no se presenta como
+árbol limpio ni regresión completa del candidato. Comando:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l7_r4_clone_math_v4_focused --review-after 60 --hard-timeout 2100 --expected-max-duration 600 dist/r4env/python.exe notes/agent-runs/2026-11-16/l7-r4-clone-regression.py focused
+```
+
+El suplemento **operacional SOURCE v4-r2** contiene 81 materiales,
+6.741.588 bytes; índice SHA-256
+`9543c67bbb67a485c989130273a574b60f96bd6f813b17f707e0b5b90e788943`.
+Su restauración de 75 archivos salió 0 en
+`l7_r4_operational_evidence_v4_r2_restore_005218.log`. No es el dossier
+final, un paquete de compiladores ni una autorización de redistribución.
+Siguen pendientes lxml y su relink, regresión completa final, D1/D2 RC9,
+pruebas instaladas, dossier y aceptación del autor. Math V4 tiene focales
+del clon satisfactorias; su aceptación instalada sigue pendiente.
+
 **LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
 
 **AGENTIC A1/A2/A3/A4 — NOT STARTED**.

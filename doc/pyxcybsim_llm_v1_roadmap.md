@@ -18359,6 +18359,21 @@ Las identidades, comandos, fallos y
 revisiones exactos se conservan en el registro R4; las llamadas facturables
 acumuladas continúan en cero.
 
+Continuación del 17 de noviembre: V8 V4 completó compilación/enlace; un fallo
+del normalizador PDB se corrigió sin recompilar. El export y cotejo salieron
+0 y las focales del clon dieron 176 passed / 1 deselected / 1 warning,
+QSettings intacto. El caso OS conserva el reuso R2. El aviso zlib investigado
+queda excluido por ausencia del mecanismo en esa DLL exacta, sin afirmar
+corrección de su fuente. El lock se registró en `1dbcd7ede57648541dcfdab59255a192c669bc8e`.
+Son resultados de build/clon, no aceptación instalada. Lxml V6 compiló
+libiconv/zlib y se detuvo antes del configurador por acceso denegado de WSH.
+La solicitud posterior de ayuda de CScript en contexto gestionado fue
+rechazada antes de ejecutarse por la revisión automática y no se reintentó;
+la decisión acotada del autor permanece pendiente. La
+[continuación verificada](validation/l7_r4_release_qualification.md#continuación-verificada-del-17-11-2026)
+conserva fallos, comandos, hashes, revisión independiente y el alcance de los
+materiales SOURCE. RC9 y la regresión completa final siguen pendientes.
+
 La clausura lxml también requiere reconstrucción mínima. Se conserva el
 frontend 6.1.3 y se fija libxml2 a la revisión corregida `c8797dc3`, con la
 unidad coherente de mantenimiento/seguridad, GNU libiconv estática y sus

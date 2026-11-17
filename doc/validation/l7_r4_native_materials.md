@@ -1,6 +1,6 @@
 # L7-R4 · Fuentes, licencias y correspondencia nativa
 
-Estado a 16-11-2026: **materiales técnicos preparados; conciliación y dossier
+Estado a 17-11-2026: **materiales técnicos preparados; conciliación y dossier
 del candidato RC9 pendientes**. Este documento mantiene los resultados de
 procedencia y entrega de fuentes. La
 [calificación R4](l7_r4_release_qualification.md) registra la construcción,
@@ -13,8 +13,9 @@ datasets, métricas y fronteras de runtimes externos. La adición del aviso
 SuperLU_MT no cambia su solver. La reducción Qt y la retirada del fallback
 OpenGL son decisiones expresas del autor sobre el conjunto nativo disponible.
 La reconstrucción V8/ICU autorizada conserva la API Python y el frontend del
-renderer. Existe un export intermedio calificado en su alcance; el sucesor
-con MSVC 14.44 y su calificación final siguen pendientes.
+renderer. El sucesor con MSVC 14.44 ya tiene build/export, correspondencia
+estática y focales del clon con salida 0; su calificación final en D1/D2 sigue
+pendiente. El export intermedio anterior se conserva con su alcance original.
 
 **TECHNICAL LICENSING MATERIALS COMPLETE** significará que las identidades,
 fuentes, modificaciones, recetas, avisos, información de reemplazo y mecanismo
@@ -300,6 +301,57 @@ futura tiene once tests offline PASS en
 del candidato instalado y su AppContainer permanece en los recibos propios
 del workflow final.
 
+### Build V4 con insumos MSVC 14.44
+
+La referencia intermedia anterior conserva sus bytes y límites. El sucesor
+`dist/r4math-v4` se compiló con el manifiesto de 29 paquetes y el lock
+`2ea3298e…`. Ninja terminó 0; el primer export falló al no normalizar las
+rutas PDB sintéticas de `vs-adapter`. Se corrigió exclusivamente el exportador
+en `834782f9598d9568794c79d1cc1a5820d68d0743`, con 37 pruebas focales,
+salida 0. Se conservan el fallo y sus logs. La nueva ejecución
+`--phase export` terminó 0 en 65,094 s, sin recompilar ni alterar DLL/datos:
+`l7_r4_math_v4_metadata_export_020207.log`, del 17 de noviembre.
+
+| Material V4 | SHA-256 |
+| --- | --- |
+| DLL, 33.731.072 bytes | `c8b6cd878bd62b23e6601192f7ed30a5aa383a347381a3d38e50864c9da7189f` |
+| ICU, 10.824.576 bytes | `e1ed8f674bb8449731b79cae956042da59f9ecbd37c8d3f86586a22b4836e5b2` |
+| BUILD-PROVENANCE.json | `a4ad79c506f6296bd6426a2125e12e981da3ca7a9a6900d4a0396c27f90ba42d` |
+| RUNTIME-LOCK-PROPOSAL.json | `1e6ad9145196ff2d127242d7ef990a9df0984852cbe6a7fee0701d2a7bba0628` |
+| LINK-LIBRARY-PROVENANCE.json | `4280d4d87f45c5d0375536c7edde69728c7d6055f0bfeb902adae1151bf885b2` |
+
+El cotejo estático salió 0, `l7_r4_math_v4_export_correspondence_020621.log`:
+153 archivos registrados, incluidos 151 materiales de avisos idénticos a la
+selección anterior. Sólo cambian en la propuesta la identidad de DLL y la
+procedencia del build. Se preservan los pins V8/ICU y frontend, sus parches y
+los argumentos GN aceptados. La receta de compilación es `fb9b5826…`; la del export,
+`d279ef9a…`, queda diferenciada como export posterior sólo de metadatos.
+
+El PDB resuelve siete archivos de biblioteca. MSVC 14.44 aporta 34 miembros
+con contribuciones positivas de libcmt y 39 de libvcruntime; oldnames tiene
+tres módulos debug y cero contribuciones positivas. Se identifican también
+libucrt, kernel32 y odbccp32 del SDK fijado y compiler-rt del paquete LLVM
+fijado. Las contribuciones pueden solaparse por ICF y no se suman como bytes
+físicos distintos. Las herramientas MSVC/SDK no se entregan por ello al
+usuario; la interpretación jurídica de las bibliotecas realmente retenidas
+permanece separada.
+
+Para CVE-2026-85091 se concluye **N/A_BINARY_MECHANISM_ABSENT** exclusivamente
+en esa DLL y su PDB correspondiente: cero módulos gzip, cero exports gz*,
+pareja GUID/age comprobada y enlace selectivo sin LTO/WHOLEARCHIVE. De diez
+módulos zlib debug, sólo Adler-32 y detección de CPU tienen contribuciones
+positivas. La copia fuente sigue sin el fix; no se declara zlib corregido ni
+N/A en otros componentes. El recibo estático tiene SHA-256
+`5cacf614ad64eb55d8494093539c42f903623643573b64b080690d0539431002`;
+el acta independiente, `f08644048e38ffd4cdd2e7bf66796f2ceb6e475ac163ce857402469bbd9605d7`.
+No se ejecutaron triggers ni la DLL para obtener esa evidencia.
+
+La propuesta se registra como insumo de calificación. Export y correspondencia
+no acreditan aún renderer funcional, contención positiva ni producto D1/D2;
+su integración en el clon desechable y pruebas posteriores se registran por
+separado. El dossier final debe incorporar los índices de V4, sin sustituir
+los materiales históricos de la referencia anterior.
+
 ## MathJax/STIX y fuentes en forma de código
 
 MathJax y las tablas STIX Two permanecen 4.1.3. Los
@@ -545,6 +597,25 @@ exacta salió 0. Es histórico respecto al manifiesto de 29 paquetes: el
 dossier final debe incorporar expresamente los nuevos recibos y fuentes.
 La restauración de evidencias no concede derechos Microsoft ni califica un
 build. Los recursos del compilador permanecen excluidos del paquete fuente.
+
+El suplemento sucesor seleccionado es `dist/l7-r4-msvc-operational-evidence-v4-r2`.
+Su índice tiene SHA-256
+`9543c67bbb67a485c989130273a574b60f96bd6f813b17f707e0b5b90e788943`:
+81 materiales / 6.741.588 bytes, correspondientes al manifiesto actual de
+29 paquetes. Incluye 44 referencias, 42 paths obligatorios distintos y 33
+archivos adicionales: 75 archivos restaurables. Conserva los recibos y fuentes
+de los nuevos recursos, los términos de Build Tools y el material de
+FileTracker con su licencia MIT propia. No entrega compiladores, SDK ni VSIX.
+
+La preparación y la restauración en una carpeta nueva terminaron con salida
+0, logs del 17 de noviembre `l7_r4_operational_evidence_v4_r2_005143.log` y
+`l7_r4_operational_evidence_v4_r2_restore_005218.log`: 75/75 archivos y 44/44
+referencias cotejados. La revisión corrigió el cálculo prematuro de raíz del
+helper para permitir restaurar en una ubicación poco profunda; se conservan
+los bytes y recibos de las entregas v2/v3 y de la primera v4. El índice r2 es
+un suplemento SOURCE preparado, no el dossier del candidato final ni una
+concesión de derechos Microsoft. El ensamblado final debe seleccionarlo
+explícitamente mediante `--additional-index`.
 
 ## lxml y GNU libiconv: correspondencia y relink pendiente
 

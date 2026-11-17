@@ -417,6 +417,84 @@ SC[.debug] | mod = 0, 0002:0000, size = 88, data crc = 0,
                                               "offset": 20, "reported_bytes": 42}]
 
 
+def inert_pdb_adapter_builder(tmp_path):
+    builder = Builder(tmp_path / "cache", tmp_path / "overlay", 2)
+    # One real fixture directory represents both sides of the samefile guard;
+    # no junction or vendor executable is created by these offline tests.
+    builder.vs = builder.alias / "vs-adapter"
+    tools = builder.vs / "VC/Tools"
+    library = tools / "MSVC/14.44.35207/lib/x64/libcmt.lib"
+    library.parent.mkdir(parents=True)
+    library.write_bytes(b"inert qualified archive fixture")
+    builder.toolchain = {}
+    return builder, library
+
+
+def test_pdb_adapter_normalization_records_archive_and_retained_members(tmp_path, monkeypatch):
+    import tools.agent.build_math_native as native
+    builder, library = inert_pdb_adapter_builder(tmp_path)
+    monkeypatch.setattr(native, "ROOT", tmp_path)
+    built = builder.alias / "v8/out/pyxcybsim"
+    built.mkdir(parents=True)
+    (built / "mini_racer.dll.pdb").write_bytes(b"inert PDB fixture")
+    (built / "mini_racer.dll.rsp").write_text("")
+    reader = builder.alias / "v8/third_party/llvm-build/Release+Asserts/bin/llvm-pdbutil.exe"
+    reader.parent.mkdir(parents=True)
+    reader.write_bytes(b"inert reader fixture, never executed")
+    (builder.cache / "description").mkdir()
+    builder.state["build_tool_identities"] = {"msvc-toolset": {"version": "14.44.35207"}}
+    log = tmp_path / "pdb.log"
+    log.write_text("""Mod 0000 | `producer\\new_scalar.obj`:
+Obj: `o:\\vs-adapter\\VC\\Tools\\MSVC\\14.44.35207\\lib\\x64\\libcmt.lib`:
+Mod 0001 | `producer\\unused.obj`:
+Obj: `O:\\VS-ADAPTER\\VC\\TOOLS\\MSVC\\14.44.35207\\lib\\x64\\libcmt.lib`:
+Section Contributions
+SC[.text] | mod = 0, 0001:0010, size = 60, data crc = 0,
+SC[.text] | mod = 1, 0001:0080, size = 0, data crc = 0,
+""")
+
+    def recorded_pdb_step(name, command, timeout, **kwargs):
+        assert name == "pdb_link_contributions"
+        builder.state["logs"].append({"log": "pdb.log"})
+
+    monkeypatch.setattr(builder, "step", recorded_pdb_step)
+    builder.collect_link_libraries()
+    result = json.loads((builder.cache / "description/LINK-LIBRARY-PROVENANCE.json").read_text())
+    assert result["debug_path_normalization"]["o:/vs-adapter/VC/Tools/"] == "qualified-visual-studio/VC/Tools/"
+    assert len(result["libraries"]) == 1
+    record = result["libraries"]["visual-studio/VC/Tools/MSVC/14.44.35207/lib/x64/libcmt.lib"]
+    assert record["input"]["sha256"] == sha256(library)
+    assert len(record["pdb_modules"]) == 2
+    assert [item["member"] for item in record["members_with_final_contributions"]] == ["new_scalar.obj"]
+
+
+@pytest.mark.parametrize("original", [
+    r"o:\vs-adapter\VC\Redist\libcmt.lib",
+    r"o:\vs-adapter-other\VC\Tools\libcmt.lib",
+    r"o:\host\libcmt.lib",
+    r"o:\vs-adapter\VC\Tools\..\libcmt.lib",
+    r"o:\vs-adapter\VC\Tools\C:\libcmt.lib",
+    r"o:\vs-adapter\VC\Tools\libcmt.lib:other.lib",
+])
+def test_pdb_adapter_normalization_rejects_unqualified_paths(tmp_path, original):
+    builder, _ = inert_pdb_adapter_builder(tmp_path)
+    with pytest.raises(AgentToolError, match="PDB VC/Tools"):
+        builder.resolve_pdb_vs_tools_library(original)
+
+
+def test_pdb_adapter_normalization_requires_admission_and_same_root(tmp_path):
+    builder, _ = inert_pdb_adapter_builder(tmp_path)
+    original = r"o:\vs-adapter\VC\Tools\MSVC\14.44.35207\lib\x64\libcmt.lib"
+    builder.toolchain = None
+    with pytest.raises(AgentToolError, match="qualified adapter prefix"):
+        builder.resolve_pdb_vs_tools_library(original)
+    builder.toolchain = {}
+    builder.vs = tmp_path / "different-vs"
+    (builder.vs / "VC/Tools").mkdir(parents=True)
+    with pytest.raises(AgentToolError, match="differs from the qualified input root"):
+        builder.resolve_pdb_vs_tools_library(original)
+
+
 def test_export_recovers_the_visual_studio_installation_used_by_the_cached_build(tmp_path):
     cache, output = tmp_path / "cache", tmp_path / "overlay"
     vs = tmp_path / "recorded-vs"

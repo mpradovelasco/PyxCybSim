@@ -1221,6 +1221,25 @@ class Builder:
                 raise AgentToolError(f"Declared native source input changed: {source}")
         print(f"GN_SOURCE_INPUT_IDENTITIES=PASS FILES={len(records)}", flush=True)
 
+    def resolve_pdb_vs_tools_library(self, original: str) -> Path:
+        """Undo only the qualified VC/Tools adapter's synthetic PDB prefix."""
+        prefix = "o:\\vs-adapter\\vc\\tools\\"
+        if self.toolchain is None or not original.lower().startswith(prefix):
+            raise AgentToolError("PDB VC/Tools normalization requires the qualified adapter prefix")
+        suffix = PureWindowsPath(original[len(prefix):])
+        if (suffix.drive or suffix.root or ".." in suffix.parts
+                or any(":" in part for part in suffix.parts) or suffix.suffix.lower() != ".lib"):
+            raise AgentToolError("Invalid PDB VC/Tools library suffix")
+        adapter = self.alias / "vs-adapter/VC/Tools"
+        qualified = self.vs / "VC/Tools"
+        if (not adapter.is_dir() or not qualified.is_dir()
+                or not os.path.samefile(adapter, qualified)):
+            raise AgentToolError("PDB VC/Tools adapter differs from the qualified input root")
+        path = adapter.joinpath(*suffix.parts).resolve()
+        if not path.is_relative_to(qualified.resolve()):
+            raise AgentToolError("PDB VC/Tools library escapes the qualified input root")
+        return path
+
     def collect_link_libraries(self):
         built = self.alias / "v8/out/pyxcybsim"
         pdb = built / "mini_racer.dll.pdb"
@@ -1245,6 +1264,8 @@ class Builder:
                 path = self.alias / "sdk" / original[len("o:\\windows kits\\10\\"):]
             elif original.lower().startswith("o:\\third_party\\llvm-build\\"):
                 path = self.alias / "v8" / original[len("o:\\"):]
+            elif original.lower().startswith("o:\\vs-adapter\\vc\\tools\\"):
+                path = self.resolve_pdb_vs_tools_library(original)
             path = path.resolve()
             if not path.is_file():
                 unresolved.append({"module": index, "member": module["member"], "library": original})
@@ -1300,7 +1321,8 @@ class Builder:
         result = {"schema": "pyxcybsim.native-link-library-provenance.v1",
                   "scope": "Static PDB compiland provenance and positive contributions to final PE sections; archive names alone do not assert all members are retained",
                   "byte_count_limit": "Contributions can overlap under identical COMDAT folding and must not be summed as distinct physical bytes",
-                  "debug_path_normalization": {"o:/fake/prefix/": "build-output/", "o:/Windows Kits/10/": "isolated-sdk/"},
+                  "debug_path_normalization": {"o:/fake/prefix/": "build-output/", "o:/Windows Kits/10/": "isolated-sdk/",
+                                               "o:/vs-adapter/VC/Tools/": "qualified-visual-studio/VC/Tools/"},
                   "pdb": artifact(pdb), "reader": artifact(reader),
                   "trace": {"log": log.relative_to(ROOT).as_posix(), **artifact(log)},
                   "module_count": len(modules), "libraries": libraries,

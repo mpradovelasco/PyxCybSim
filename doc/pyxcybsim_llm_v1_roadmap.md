@@ -18341,7 +18341,8 @@ Sin push, merge, tags, PR, release ni distribución pública autorizados.
 
 ## 43. L7-LC — Cumplimiento documental y RC10, 2026-11-17
 
-**EN EJECUCIÓN**, autorizado por el autor en una sola campaña con
+**L7-LC / RC10 — TECHNICAL AND DOCUMENTARY PASS / AUTHOR REVIEW PENDING**,
+autorizado por el autor en una sola campaña con
 `ROADMAP_EXECUTION_MODE = stop_after_each_phase`, `MAX_PHASES_PER_RUN = 1`.
 Base local `25f31ee63469c1859e403a552910906098f17d36`, mismo worktree y rama L7.
 Se conserva RC9 completo e inmutable. La autoridad jurídica suministrada es el
@@ -18357,9 +18358,33 @@ La identidad de todos los demás archivos y de la metadata del paquete se
 verifica antes de congelar D1 y construir D2 desde ese ZIP.
 
 La [calificación LC](validation/l7_lc_rc10_qualification.md) conserva evidencia,
-estados y pendientes. Deben terminar regresión completa de fuente final,
-aceptación limpia D1/D2 afectada, equivalencia, SOURCE reproducible e índice,
-review independiente GPT-6 Astra y commits locales antes del cierre.
+estados y pendientes. La fuente del producto es
+`94e45e41561369ee4836343aab05bb0ba0316c0f`, con suite completa
+**6976 passed, 4 skipped, 37 deselected, salida 0**. Los cambios posteriores
+son exclusivamente exportadores/tests SOURCE y documentación externa.
+D1/D2 limpios pasan 27/27 funcionales y RC9→RC10 diez casos, salidas 0.
+Los 17.963 archivos instalados son idénticos a D1; **656 nativos RC9
+sin cambios**, siete archivos documentales/GUI/metadata modificados.
+
+| Artefacto RC10 | SHA-256 |
+| --- | --- |
+| D1 PyxCybSim-1.2.0-l7-rc10-portable-win64.zip | `bbfc5dcce0bd66e021ba5fef1166368ad5d500fe47c22e79245be839a492d4dd` |
+| D2 PyxCybSim-1.2.0-l7-rc10-installer-win64.exe | `10e642683b89cb8e6f0ae0651879f81d9bdc1f409cf3c9081fa2f2830641ecea` |
+| SOURCE PyxCybSim-1.2.0-l7-rc10-source-compliance-v4.zip | `0ea6c8e4e2a530ae581645c870d2bc7a2cb0cc760688e2068078f92eba14a470` |
+
+SOURCE tiene 2198 materiales verificados, índice raíz y 61 destinos únicos;
+dos generaciones con el mismo tamaño/hash. V3 se conserva como intento
+rechazado por clasificación documental vccorlib, corregida en v4. No se
+afirma doble build binario idéntico D1/D2. La revisión independiente final
+GPT-6 Astra ultra es favorable, cero críticos/mayores abiertos, con addendum
+de reproducibilidad. Los [dieciséis gates exactos L7](validation/l7_windows_release_qualification.md#ledger-exacto-de-la-sección-11-para-l7-lc)
+se reconcilian sin borrar evidencia histórica.
+
+About permite leer el aviso raíz offline; D2 presenta su texto completo
+antes de instalar. Esa presentación está observada. La sonda salió 1 al no
+confirmar la cancelación normal posterior: se conserva el FAIL y se deja
+**cancelación interactiva pendiente en el checklist manual del autor**.
+No se atribuye su causa ni se convierte el uninstall en esa prueba.
 Las pruebas científicas, de seguridad y proveedor RC9 se reutilizan sólo
 mediante identidad del cierre correspondiente; no se hacen llamadas nuevas.
 

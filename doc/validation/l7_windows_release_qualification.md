@@ -961,3 +961,76 @@ anteriores siguen abiertas y no se inicia otra fase.
 **AGENTIC A1/A2/A3/A4 — NOT STARTED**.
 
 **BOOK PHASE 10 — NOT STARTED**.
+
+## L7-LC — RC10, cumplimiento y presentación, 17-11-2026
+
+Esta sección sucede al cierre R4; no modifica sus resultados históricos ni
+borra los intentos FAIL/PARTIAL. Autoridad: dictamen recibido y preservado
+íntegro en [LicYDist.md](../legal/LicYDist.md); implementación y límites en el
+[registro jurídico-técnico](../legal/rc9_licensing_compliance_decision.md).
+La [calificación LC](l7_lc_rc10_qualification.md) fija fuente, comandos,
+intérpretes, salidas, hashes, logs, matriz de reuso y revisión independiente.
+
+Fuente del producto: `94e45e41561369ee4836343aab05bb0ba0316c0f`.
+Base local LC `25f31ee63469c1859e403a552910906098f17d36`; rama
+`codex/l7-installed-product`; main publicado `9186bb64c832d91c04bb79b18e7b70dc66c80660`.
+Los cambios posteriores al build son exclusivamente exportadores/tests de
+SOURCE y documentación externa, registrados separadamente. Los nativos
+RC9 se preservan por path y SHA, sin recompilar.
+
+| Evidencia LC | Resultado / identidad |
+| --- | --- |
+| REG | 6.976 passed, 4 skipped, 37 deselected, 28 warnings; salida 0; fuente 94e; `l7_lc_final_full_sandbox_211841.log` |
+| BUILD | D1 `bbfc5dcce0bd66e021ba5fef1166368ad5d500fe47c22e79245be839a492d4dd`; D2 `10e642683b89cb8e6f0ae0651879f81d9bdc1f409cf3c9081fa2f2830641ecea`; `l7_lc_rc10_build_211845.log`, salida 0 |
+| DELTA | 17.963 archivos; siete cambios, cero altas/bajas; 656 nativos y 17.956 archivos idénticos RC9; 323 archivos RECORD propio verificados; `l7_lc_frozen_payload_verify_v2_222243.log`, salida 0 |
+| FUNC | D1/D2 Windows Sandbox sin red/GPU, cuenta estándar, 27/27 salida 0; `l7_lc_rc10_functional_v6_223918.log`; 17.963/17.963 archivos instalados iguales |
+| TRANS | RC9 exacto→upgrade directo RC10→uninstall, estado/proyecto idénticos, 10/10 salida 0; `l7_lc_rc10_upgrade_221833.log` |
+| NOTICE | Aviso previo completo observado, 20.730 caracteres idénticos; comando de sonda **salida 1 por cierre no confirmado**; `l7_lc_rc10_notice_only_224451.log`. No se cuenta como comando PASS ni demuestra cancelación interactiva |
+| REAL | RC9 reutilizado por identidad de providers, dependencias, perfiles y contratos; LOCAL/CLOUD/HYBRID reales embebidos ya calificados. Cero POST remotos nuevos LC |
+| SOURCE | Compañero RC10 v4: `0ea6c8e4e2a530ae581645c870d2bc7a2cb0cc760688e2068078f92eba14a470`; 2198 materiales, 63 referencias/61 paths únicos; doble generación y rehash completo salida 0, logs `l7_lc_rc10_source_v4_build_1_225628.log`, `_build_2_231451.log`, `_final_verify_231602.log` |
+| REVIEW | GPT-6 Astra ultra: cero críticos/mayores abiertos; acta base y addendum 01 verifican artefactos, condiciones y doble generación. Huellas de actas en calificación LC |
+
+### Ledger exacto de la sección 11 para L7-LC
+
+Cada fila usa exclusivamente las identidades y evidencia delimitadas arriba
+y en la calificación LC. SOURCE y revisión final tienen sus recibos externos;
+la aprobación del autor sigue siendo una decisión distinta.
+
+| Puerta exacta | Estado LC y evidencia |
+| --- | --- |
+| core contract tests PASS | **PASS técnico** — REG; contratos LLM, perfiles/personas y límites compartidos conservados. |
+| fake-provider deterministic tests PASS | **PASS** — REG + FUNC D1/D2; contexto/previews/send/result/errores y cancelación del Assistant, sin acciones externas inesperadas. |
+| scientific/declarative boundaries PASS | **PASS** — REG + reuso por DELTA de ciencia/FMI R4; no cambian solver, semántica declarativa, unidades, eventos ni métricas. |
+| privacy/data-egress contract PASS | **PASS** — REG + FUNC; políticas, consentimiento/rechazo y rutas RC9 preservadas, contención R2 reutilizada; no hay nuevas llamadas cloud ni pruebas intrusivas. |
+| provenance/RAG contract PASS | **PASS del alcance aceptado** — REG + FUNC C3/RAG/PDF; RDX3 permanece OPEN / UNIMPLEMENTED / NOT WAIVED. |
+| selected provider capability qualification PASS | **PASS por reuso trazado RC9** — REAL y DELTA; LOCAL generación/embeddings y CLOUD/HYBRID embebidos. No se infieren otros modelos/rutas. |
+| exact shipped dependency inventory PASS | **PASS** — BUILD + DELTA: 70 distribuciones, 656 nativos, 449 avisos; cero incidencias, mismas dependencias y nativos RC9. |
+| licensing/distribution audit PASS | **Opinión suministrada CONFORME con condiciones documentales** — registro separado, identidad nativa y entrega SOURCE correspondiente. El agente verifica implementación; no emite certificación jurídica ni permiso de publicación. |
+| third-party notices/manifests PASS | **PASS documental del producto** — raíz, copia dist-info, visor y NOTICE coinciden; LGPL/Sección 6.a y términos Microsoft separados de BSD. SOURCE exige índice, materiales y hashes reales. |
+| D1 portable acceptance PASS | **PASS técnico** — BUILD + FUNC; intérprete/código entregados, About offline, CWD alterno, sin checkout ni Conda. |
+| D2 installer/payload-equivalence acceptance PASS | **PASS técnico del producto** — FUNC + TRANS, 17.963 archivos iguales; NOTICE demuestra presentación. Cancelación interactiva del instalador pendiente manual, no confundida con uninstall. |
+| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | **PASS técnico; aceptación del autor pendiente** — Help y PromptCatalog idénticos RC9, cargados en D1/D2. |
+| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | **PASS técnico; aceptación/publicación del autor pendientes** — hashes BUILD, FUNC y TRANS. |
+| installed LLM workflow acceptance PASS | **PASS técnico** — FUNC Workbench/Python/IPython, C3/PDF/previews y REAL por identidad RC9; SDK opcional separado de la base. |
+| user-state lifecycle acceptance PASS | **PASS técnico** — FUNC schema 2→3/backup, upgrade/uninstall; TRANS RC9→RC10 real y hashes del estado/proyecto. |
+| documentation/toolchain guidance PASS | **PASS técnico/documental** — About/avisos, registro del dictamen, procedimiento canónico, ledger y checklist RC10; comandos/logs del cierre documental en calificación LC. |
+
+El [checklist manual RC10](l7_r1_manual_smoke.md) incluye explícitamente la
+cancelación normal del instalador. Sigue PENDIENTE del autor. No se atribuyen
+al autor los ensayos del agente ni se presenta el uninstall como prueba de
+esa cancelación. No se ha autorizado push, merge, PR, tag, release ni
+distribución pública. Computer Use sigue libre para el otro agente.
+
+**L7-LC / RC10 — TECHNICAL AND DOCUMENTARY PASS / AUTHOR REVIEW PENDING**.
+Esta clasificación cierra la integración documental autorizada; no convierte
+la sonda UI de salida 1 en PASS ni concede aprobación manual, aceptación L7
+o Code-Readiness en nombre del autor. Se detiene L7-LC. Una fase posterior
+y cualquier publicación requieren una autorización expresa nueva.
+
+**LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
+
+**AGENTIC A1/A2/A3/A4 — NOT STARTED**.
+
+**BOOK PHASE 10 — NOT STARTED**.
+
+`RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED`.

@@ -1,5 +1,33 @@
 # PyxCybSim Licensing and Open-Source Distribution
 
+## Actualización L7-LC, 17-11-2026
+
+La autoridad jurídica suministrada actual es el
+[dictamen consolidado íntegro](legal/LicYDist.md), designado por el autor.
+Su [registro de condiciones](legal/rc9_licensing_compliance_decision.md)
+conserva las seis decisiones, el ámbito RC9, el emisor declarado y la
+separación entre opinión, verificación documental y aceptación/publicación.
+No se atribuyen credenciales verificadas al emisor ni se emite otra opinión.
+
+RC10 conserva todos los 656 nativos RC9 y sus 70 distribuciones; cambia
+únicamente siete archivos documentales/GUI/metadata. Entrega LICENSE BSD
+intacto, avisos Microsoft acotados y salvaguarda LGPL, About offline y aviso
+previo en D2. El SOURCE compañero añade índice legible, fuentes/patches,
+recetas, headers y relink real de libiconv conforme a Sección 6.a. Los
+hashes, inventarios, estados y verificaciones definitivos se conservan en la
+[calificación RC10](validation/l7_lc_rc10_qualification.md) y el
+[ledger L7](validation/l7_windows_release_qualification.md).
+
+El aviso D2 se observó íntegro; la cancelación interactiva de esa sonda no
+quedó confirmada y sigue en el checklist manual del autor. Las opiniones
+anteriores de interpretación pendiente se conservan abajo como historia de
+R4, no sustituyen el dictamen ahora recibido. **No hay autorización operativa
+de publicación**, ni aceptación manual del candidato, ni aprobación de
+Code-Readiness en nombre del autor. Cualquier entrega futura debe acompañar
+D1/D2 de su SOURCE exacto, sin coste adicional, con sus fuentes y avisos.
+
+## Registro histórico R4 y análisis de distribución
+
 For unpublished L7 Windows candidates, use the
 [R4 native source and distribution materials](validation/l7_r4_native_materials.md),
 the [R4 candidate qualification](validation/l7_r4_release_qualification.md), and

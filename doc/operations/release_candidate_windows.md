@@ -195,6 +195,9 @@ original; conserva las versiones anteriores en `historical/rc10-build-source/`.
 Así una corrección de exportación no requiere alterar los binarios congelados.
 Para RC10 construido en `94e45e4`, esta opción es obligatoria: la corrección
 del exportador y su fixture de receta auténtica son posteriores al build.
+La preparación exacta del SOURCE RC10 v4 fija la revisión posterior
+`f2c258ad66d2313ce9e5d2fd60bbd387039716ae`; usa ese SHA en lugar de HEAD
+si quieres reconstruir su recibo exacto, siempre hacia paths nuevos.
 `generate_source_master_index.py` valida todos los
 paths declarados antes de escribir MANIFEST; el builder entrega el índice en
 la raíz y registra su tamaño/hash en source-index.json. Genera otra copia

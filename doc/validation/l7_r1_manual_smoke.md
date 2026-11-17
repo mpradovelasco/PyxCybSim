@@ -15,6 +15,7 @@ sigue **PENDIENTE**. Las pruebas automáticas no completan esta lista.
 | --- | --- |
 | `PyxCybSim-1.2.0-l7-rc10-portable-win64.zip` | `bbfc5dcce0bd66e021ba5fef1166368ad5d500fe47c22e79245be839a492d4dd` |
 | `PyxCybSim-1.2.0-l7-rc10-installer-win64.exe` | `10e642683b89cb8e6f0ae0651879f81d9bdc1f409cf3c9081fa2f2830641ecea` |
+| `PyxCybSim-1.2.0-l7-rc10-source-compliance-v4.zip` | `0ea6c8e4e2a530ae581645c870d2bc7a2cb0cc760688e2068078f92eba14a470` |
 
 Consulta la [calificación RC10](l7_lc_rc10_qualification.md).
 RC9 conserva su [calificación histórica](l7_r4_release_qualification.md#rc9-construido-y-regresión-completa-final);
@@ -36,6 +37,7 @@ autorización, el destino, el modelo y los datos que se permite enviar.
 |---|---|---|---|
 | Inicio y cierre | Arranca D1 desde la carpeta extraída y D2 desde Inicio. Para D2, repite con el lanzador desde otro directorio. Cierra la ventana principal y comprueba que el proceso sale. | PENDIENTE | PENDIENTE |
 | Avisos y licencias | Comprueba LICENSE y THIRD_PARTY_NOTICES.md en la raíz. En About abre «Licencias y avisos de terceros» y revisa el texto, sólo lectura y sin red, también en Light/Dark y ventana estrecha. En D2 comprueba la página de avisos antes de instalar y conserva el SOURCE compañero. | PENDIENTE | PENDIENTE |
+| Cancelación del instalador | Antes de instalar, desde la página de avisos pulsa Cancel/cerrar, revisa y confirma el diálogo de salida normal. Comprueba que el instalador sale y no se ha instalado el producto. Este caso quedó sin confirmar en la sonda automatizada; no lo sustituye el uninstall. Si falla, registra el mensaje y no aceptes el candidato hasta revisarlo. | — | PENDIENTE |
 | Ventana y navegación | Abre Assistant con la barra y con `Ctrl+Alt+A`. Usa Light/Dark a 100 % y 125 %, acopla/separa el panel, reduce/restaura el ancho y desplázate con el teclado. Conserva una captura por configuración problemática. | PENDIENTE | PENDIENTE |
 | Ayuda y configuración | Abre **Help → Workbench Help → Assistant → Usar el Assistant**. Sigue un enlace de tema y localiza el ejemplo de Python/IPython. Abre **Manage LLM profiles**, comprueba el modelo, las rutas de generación/embedding y los requisitos del perfil. Selecciona una persona y comprueba su identidad en la revisión. | PENDIENTE | PENDIENTE |
 | Pregunta y fuentes | Abre el proyecto sintético, elige explícitamente una fuente y prepara **Context Preview** y **Exact Preview**. Comprueba el texto admitido, el destino y los elementos omitidos. Envía solo cuando corresponda y revisa ruta, referencias, modelo y coste conocido o desconocido. Repite desde Python y desde la extensión IPython entregada. | PENDIENTE | PENDIENTE |

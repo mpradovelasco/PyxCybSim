@@ -1,6 +1,7 @@
 # L7-LC · Cumplimiento documental y RC10
 
-Estado: **EN EJECUCIÓN**, 17-11-2026. Autorización de una sola campaña,
+Estado: **L7-LC / RC10 — TECHNICAL AND DOCUMENTARY PASS / AUTHOR REVIEW PENDING**,
+17-11-2026. Autorización de una sola campaña,
 `stop_after_each_phase`, sobre `codex/l7-installed-product` desde
 `25f31ee63469c1859e403a552910906098f17d36`. No autoriza rebuild nativo,
 publicación, nuevas llamadas de proveedor ni implementación agéntica.
@@ -39,9 +40,9 @@ métricas, librerías científicas ni fronteras de runtimes externos.
 | Base VS Community y copias Microsoft exactas | Dictamen §§2–4 | Aviso Microsoft separado de BSD; nativos preservados | Comparación RC10: 656/656 nativos idénticos |
 | Derechos del receptor y términos Microsoft | §5 | THIRD_PARTY_NOTICES raíz, visor About e InfoBeforeFile D2 | GUI y D1/D2 pasan; aviso previo íntegro observado |
 | Salvaguarda LGPL | §6.2.1 | Cláusula acotada a componentes propietarios y derechos LGPL/ley aplicable | Implementada; LICENSE BSD intacto |
-| Sección 6.a GNU libiconv | §6.2.2 | REPLACING-LXML, fuentes/patches/headers/relink reales, MANIFEST SOURCE | Materiales reales conservados/verificados; cierre ZIP separado |
+| Sección 6.a GNU libiconv | §6.2.2 | REPLACING-LXML, fuentes/patches/headers/relink reales, MANIFEST SOURCE | Materiales reales y ZIP v4 verificados; relink RC9 conservado |
 | Ausencia de bloqueo de reemplazo | §6.2.3 | Loaders ordinarios; locks sólo de build, prompts separados | Reuso de Qt/lxml RC9 por identidad de librerías y loaders |
-| Índice maestro raíz | §6.2.4 | MANIFEST.md con hash en source-index.json | Generación real y paths preparados; cierre ZIP separado |
+| Índice maestro raíz | §6.2.4 | MANIFEST.md con hash en source-index.json | ZIP v4: 2198 materiales, 63 referencias / 61 paths únicos válidos |
 | CRT/UCRT estático | §7 | Atribución y procedencia PDB existentes | Sin recompilación; todos sus bytes preservados |
 
 ## About y pruebas focales
@@ -152,7 +153,9 @@ recipe.yaml/rendered_recipe.yaml/build.bat; Assimulo meta.yaml/bld.bat.
 El fixture recoge nueve paths/tamaños/hashes auténticos del SOURCE RC9.
 Los focales posteriores dieron **15 passed, 1 warning, salida 0**, logs
 `pytest_sandbox_tests_test_source_master_index.py_tests_test_release_compliance.py_221707.log`
-y `_222812.log`. No se atribuye la suite completa al HEAD documental posterior:
+y `_222812.log`; el focal definitivo tras la corrección vccorlib dio
+**16 passed, 1 warning, salida 0**, `_225414.log`.
+No se atribuye la suite completa al HEAD documental posterior:
 94e sigue siendo toda la fuente de aplicación final y no se repite su suite
 por cambiar únicamente el exportador y los registros externos.
 
@@ -218,11 +221,115 @@ v5 acreditó que los controles VCL no exponen patrones UIA. No se atribuyen
 a denegaciones de seguridad ni se cuentan como pases. Los fixtures y hashes
 se conservan aparte de los bytes del producto, que no cambiaron.
 
-Pendientes para cerrar esta revisión documental: SOURCE v3
-congelado/doble generación e índice, revisión independiente final y ledger.
 Las ejecuciones de Windows y el checklist del autor son evidencias diferentes. El
 [checklist RC10](l7_r1_manual_smoke.md) sigue PENDIENTE por el autor.
+
+## SOURCE final y revisión independiente
+
+El compañero aceptable es **PyxCybSim-1.2.0-l7-rc10-source-compliance-v4.zip**,
+en `dist/`, **1.710.953.323 bytes**, SHA-256
+`0ea6c8e4e2a530ae581645c870d2bc7a2cb0cc760688e2068078f92eba14a470`.
+Fuente de aplicación 94e; exportadores/documentación separados en
+`f2c258ad66d2313ce9e5d2fd60bbd387039716ae`. Incluye **2.198 materiales**,
+MANIFEST.md raíz y su hash en source-index.json. El índice raíz tiene SHA
+`12363a1a65b39d29bd1daf6f6a70fd833ecaa1974ee57944f10762ae3fcede7d`.
+Mapa legible: Qt/PySide/Shiboken, PyFMI, Assimulo/DASP3/GLIMDA y el par
+lxml con libiconv/libcharset estáticas, **30/15/11/2 bibliotecas** respectivas.
+No convierte los runtimes Microsoft acompañantes en LGPL ni ofrece su
+fuente propietaria.
+
+La preparación salió **0 / 13,281 s**, `l7_lc_rc10_source_prepare_v4_225509.log`.
+Dos generaciones a nombres distintos mediante el builder canónico:
+`l7_lc_rc10_source_v4_build_1_225628.log` y
+`l7_lc_rc10_source_v4_build_2_231451.log`, ambas salida **0**.
+Se entregan fuentes/patches/configuración/recetas, headers, herramientas,
+licencias y materiales efectivos de relink; se conserva la prueba real RC9
+en dos unidades sustituibles. El índice no sustituye esos materiales.
+2166 de los 2174 materiales heredados RC9 son idénticos; ocho cambios son
+documentales esperados y hay 24 altas, sin pérdida de materiales nativos.
+
+Se conserva el primer SOURCE v3 y su repetición como **NO ACEPTABLES PARA
+ENTREGA**: revisión detectó dos vccorlib140.dll Microsoft mal agrupadas
+como LGPL en el índice. El commit `683f1e7e52ed456c424cf0806b7d6bddb532049d`
+corrige sólo el exportador y añade la prueba sobre ambas rutas reales.
+El SOURCE v4 los excluye del grupo LGPL; ningún byte D1/D2 cambia.
+Tampoco se borra la preparación inicial fallida por nombres de receta
+incorrectos, `l7_lc_rc10_source_prepare_212907.log`, ni los borradores v2/v3.
+
+La revisión independiente GPT-6 Astra, esfuerzo máximo `ultra`, es
+favorable: **cero críticos y cero mayores abiertos demostrados** tras corregir
+vccorlib. Acta `l7-lc-rc10-final-independent-review.md`, SHA
+`5a6806bc69cb91b5eddeb3d83631750c8d7a858c12b0344af3b91b7f7c57bf4e`.
+Verificó el dictamen íntegro, seis condiciones, las 35 copias Microsoft,
+archivos/correspondencia, los 2198 materiales, índice, 61 destinos únicos,
+instalación y estados, y dejó la cancelación interactiva pendiente manual.
+Su acta base precede a la repetición SOURCE; el addendum final
+`l7-lc-rc10-final-independent-review-addendum-01.md`, SHA
+`310d2311ae744fdb2982fa20a09ccdd544b09d3394e5135a45fd98921beb6d51`,
+confirma tamaño/hash iguales de ambos ZIP, resuelve el pendiente de
+reproducibilidad y mantiene cero críticos/mayores abiertos. Debe leerse
+junto a la base y los recibos. No emite certificación jurídica nueva.
+
+La verificación final `l7_lc_rc10_source_v4_final_verify_231602.log`,
+**salida 0 / 9,515 s**, releyó D1/RC9, D1/RC10, D2 y ambos SOURCE v4:
+hashes iguales de las dos generaciones, 2198 materiales y el MANIFEST
+rehasheados, **63 referencias / 61 destinos únicos existentes**, dictamen
+íntegro y ningún vccorlib en los grupos LGPL. Conserva el informe
+`l7-lc-rc10-final-artifact-verification.json`. Sólo SOURCE tiene esta
+reproducibilidad de doble generación demostrada; no se generaliza a builds
+independientes D1/D2 ni se confunde con equivalencia de payload instalado.
+
+Los directorios de pruebas conservan una frase histórica RC8 en
+qualification-omissions.json; los comandos, inputs y diez recibos de la
+transición LC prueban **RC9→RC10**, no una nueva ejecución RC8. Esa metadata
+heredada no cambia la identidad de los ensayos ni se usa como autoridad.
+
+## Procedimiento y decisión del autor
+
+Para mantenimiento posterior: usa `manage_prompt_projection.py --report`,
+revisa el diff y ejecuta `--update [--acknowledge SHA256]`, `--check`, focales
+y commit conjunto. Una modificación de prompts requiere el build normal
+D1/D2 con nombre explícito nuevo; la overlay estricta RC10 sólo sirve para
+esta integración documental. Sigue el [procedimiento Windows](../operations/release_candidate_windows.md),
+congela D1 antes de construir D2, valida equivalencia e inventarios y genera
+su SOURCE compañero antes de solicitar publicación. Nunca reutilices un
+checksum después de mutar un árbol aceptado.
+
+La siguiente decisión es revisar el [smoke manual RC10](l7_r1_manual_smoke.md),
+incluida la cancelación del instalador, y aceptar o rechazar **estas tres
+huellas exactas**. Si se pretende publicar, debe existir después una
+autorización explícita; debe acompañarse el SOURCE exacto sin coste
+adicional en la entrega online u offline. La opinión aportada no sustituye
+esa autorización operativa ni la aceptación personal.
 
 No se concede L7 AUTHOR ACCEPTED ni LLM CODE-READINESS AUTHOR APPROVED.
 A1/A2/A3/A4 y Book Phase 10 permanecen NOT STARTED. RDX3 continúa
 OPEN / UNIMPLEMENTED / NOT WAIVED.
+
+## Comprobaciones finales y conservación
+
+Todas las órdenes siguientes se ejecutaron desde el worktree L7 con
+`conda run --no-capture-output -n om_env python tools/agent/run_monitored.py
+--review-after 60 --hard-timeout 180`, con **salida 0**:
+
+| Orden interior | Log bajo notes/agent-runs/2026-11-17 |
+| --- | --- |
+| `python tools/agent/manage_prompt_projection.py --check` | `l7_lc_final_prompt_check_232120.log` |
+| `python tools/agent/check_notes_lifecycle.py` | `l7_lc_final_notes_lifecycle_232120.log` |
+| `git ls-remote origin refs/heads/main` | `l7_lc_final_main_remote_232121.log`; conserva `9186bb64c832d91c04bb79b18e7b70dc66c80660` |
+| `python notes/agent-runs/2026-11-17/l7-lc-final-doc-check.py` | `l7_lc_final_doc_static_232120.log`; siete docs, dieciséis gates exactos, catorce enlaces nuevos y scope posterior al build permitidos; `git diff --check` incluido |
+| `powershell.exe -NoProfile -File notes/agent-runs/2026-11-17/l7-lc-final-guest-guard.ps1` | `l7_lc_final_guest_guard_232120.log`; cero clientes Sandbox residuales |
+
+El wrapper sandbox usa el clon RC9 autorizado sólo para la suite completa;
+los focales de documentación/empaquetado usan om_env. No se reconstruyeron
+dependencias, no se hizo otra adquisición Microsoft, no se tocó Hyper-V ni
+se reclamó Computer Use. Los invitados usaron la configuración RemoteSigned
+normal autorizada por el autor en R4, sin Bypass/Process ni políticas del
+host/GPO. La VM de adquisición anterior se conserva Off/sin red según el
+recibo del autor R4; no se inventa una nueva observación de Hyper-V.
+
+Los logs, ZIP rechazados, borradores, capturas/recibos y revisiones se retienen
+como evidencia operacional ignorada. Los contratos y procedimiento están en
+doc; no se promueven logs brutos ni credenciales a Git. No hay trabajo de
+libro, publicación o nueva fase. La aceptación y autorización de entrega
+quedan reservadas al autor para D1/D2/SOURCE v4 exactos.

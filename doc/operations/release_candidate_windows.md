@@ -60,12 +60,14 @@ RECORD; conserva los cinco helpers upstream. Los fixtures de relink quedan
 excluidos de candidatos incluso con un lock coincidente. Consulte
 [`REPLACING-LXML.md`](../../REPLACING-LXML.md) para el mecanismo de sustitución.
 
-En R4, el export matemático `dist/r4math` es una referencia intermedia,
-pendiente de reconstruir con el CRT mantenido. El export/lock lxml final
-todavía no existe. **No hay actualmente un conjunto de inputs finales
-aceptados para ejecutar ese ejemplo como RC9.** La preparación de fuentes
-lxml está disponible; su build falla cerrado hasta adquirir y verificar el
-toolchain. La [calificación R4](../validation/l7_r4_release_qualification.md)
+En R4, `dist/r4math` conserva la referencia intermedia y `dist/r4math-v4`
+contiene el sucesor con MSVC 14.44, export y focales del clon satisfactorios.
+El lock registrado identifica V4; su aceptación instalada sigue pendiente.
+El export/lock lxml final todavía no existe. **No hay actualmente un conjunto
+de inputs finales aceptados para ejecutar ese ejemplo como RC9.** Sus fuentes
+y toolchain están preparados; la ejecución de los configuradores WSH está
+pendiente de una decisión acotada del autor, sin cambiar controles Windows.
+La [calificación R4](../validation/l7_r4_release_qualification.md)
 mantiene los estados y recibos, sin atribuir al candidato nuevo pruebas RC8.
 
 El orquestador comprueba la revisión y la proyección, prepara el portátil,
@@ -100,25 +102,41 @@ de dos compilaciones completas.
 ### Preparar o reutilizar el runtime matemático
 
 Para una reconstrucción autorizada de V8/ICU, usa el builder mantenido desde
-`om_env`, con un directorio de salida nuevo. El build exporta automáticamente
-si termina correctamente:
+`om_env`, con caché y salida nuevos. Primero prepara el layout aislado con
+`tools/agent/provision_msvc_layout.py` y conserva su `TOOLCHAIN-LOCK.json`
+revisado y SHA-256. El builder comprueba el árbol completo, el manifiesto
+registrado y los recibos; no admite un JSON autodeclarado como verificado ni
+descubre otra instalación VS para sustituirlo. Consulta la
+[correspondencia de inputs](../validation/l7_r4_native_materials.md#manifiesto-ampliado-de-msvc)
+y conserva sus materiales de entrega SOURCE.
+
+Proporciona también el cliente CIPD nativo exacto mediante
+`--cipd-client-source`. Se comprueban su identidad fijada y la ausencia de
+Zone.Identifier; no se elimina esa marca ni se ejecuta el bootstrap histórico
+que la modifica. El build conserva los hooks y registra las tres entradas
+derivadas, sus pre/postimágenes y el diff. Los insumos son de desarrollo,
+ajenos al runtime del producto. Sustituye todos los marcadores del ejemplo:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/build_math_native.py --phase build --out dist/r4math --jobs 2
+conda run --no-capture-output -n om_env python tools/agent/build_math_native.py --phase build --cache "<cache-nueva>" --out "<export-nuevo>" --jobs 2 --toolchain-lock "<TOOLCHAIN-LOCK.json>" --toolchain-lock-sha256 "<SHA256-revisado>" --cipd-client-source "<cliente-CIPD-exacto.exe>"
 ```
 
 Si la compilación ya terminó y sólo falta el export, `--phase export` puede
-recuperar ese resultado hacia una salida todavía inexistente. No sobrescribe
+recuperar ese resultado hacia una salida todavía inexistente, conservando
+los mismos argumentos de caché, lock y cliente. No sobrescribe
 un export previo. Conserva `BUILD-PROVENANCE.json`, fuentes, modificaciones,
 órdenes, toolchain, recibos de enlace y avisos; sus comprobaciones identifican
 los insumos usados. Una compilación no equivale a calificación instalada ni
 demuestra reproducibilidad binaria entre builds independientes.
 
-Revisa `dist/r4math/RUNTIME-LOCK-PROPOSAL.json` contra el export y la evidencia
+Revisa `<export-nuevo>/RUNTIME-LOCK-PROPOSAL.json` contra el export y la evidencia
 de aceptación antes de promover su contenido a
 `packaging/math_native_runtime.json`. Comprueba versiones/pins, cambios de
 adaptación del frontend, hashes de DLL/datos, miembros estáticos retenidos y
-clausura de avisos. Confirma el lock revisado junto a las fuentes/recetas y
+clausura de avisos. El export automático sólo se completa si todas sus guardas
+pasan. Si la receta del export difiere de la que compiló, conserva ambos hashes
+y el snapshot `BUILD-RECIPE-<SHA256>.py`; no atribuyas el build a la receta
+posterior. Confirma el lock revisado junto a las fuentes/recetas y
 documentación que lo describen. Generar una propuesta no la acepta ni
 autoriza publicación. El portátil verifica la coincidencia antes de copiar
 los archivos y conserva la procedencia en `NATIVE-BUILD.json` y el recibo
@@ -126,7 +144,7 @@ los archivos y conserva la procedencia en `NATIVE-BUILD.json` y el recibo
 
 Una actualización limitada a prompts puede reutilizar el export aceptado
 sin volver a compilar V8/ICU, si conserva el lock, todos los archivos
-verificados y su aplicabilidad de mantenimiento. Usa `--math-native dist/r4math`
+verificados y su aplicabilidad de mantenimiento. Usa `--math-native <export-aceptado>`
 explícitamente. La nueva revisión de PyxCybSim y el nuevo candidato no cambian
 el origen de ese build nativo: conserva sus recibos originales y registra su
 reutilización. No lo describas como una nueva compilación ni como el binario

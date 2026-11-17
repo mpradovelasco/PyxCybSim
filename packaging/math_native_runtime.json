@@ -8,11 +8,11 @@
     "version": "78.2",
     "revision": "c670d124c9b6aa92c0b492cf543808300e0e6103"
   },
-  "build_provenance_sha256": "8c1b6ed49b39598cccc9804713543bf088bb54a8c88460a20883c5267aacf1ab",
+  "build_provenance_sha256": "a4ad79c506f6296bd6426a2125e12e981da3ca7a9a6900d4a0396c27f90ba42d",
   "files": {
     "mini_racer.dll": {
-      "bytes": 33726464,
-      "sha256": "0200fafda0192af995cf03a1913fadd5f203d8649b73e627eabc63dbc670d607"
+      "bytes": 33731072,
+      "sha256": "c8b6cd878bd62b23e6601192f7ed30a5aa383a347381a3d38e50864c9da7189f"
     },
     "icudtl.dat": {
       "bytes": 10824576,

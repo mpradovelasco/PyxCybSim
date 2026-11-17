@@ -54,3 +54,5 @@ experiments/**/tutorial/*.ipynb -filter diff=jupyternotebook merge=jupyternotebo
 # Jupyter checkpoint folders
 .ipynb_checkpoints/
 **/.ipynb_checkpoints/
+# Preserve the supplied definitive opinion byte-for-byte across Windows checkouts.
+doc/legal/LicYDist.md -text

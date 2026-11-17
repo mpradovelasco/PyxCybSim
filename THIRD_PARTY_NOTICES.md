@@ -3,6 +3,57 @@
 PyxCybSim itself is licensed BSD-3-Clause; see [`LICENSE`](LICENSE). This file records the
 third-party components distributed **with** PyxCybSim and the notices their terms require.
 
+Microsoft runtime conditions below apply only to those Microsoft components,
+not to PyxCybSim's BSD-3-Clause source, nor to the rights granted by the LGPL
+over covered libraries. They do not impose additional conditions on that source.
+
+## Microsoft runtime components: recipient terms and attribution
+
+Microsoft Corporation. All rights reserved. The Microsoft runtime components
+remain governed by the applicable Microsoft Visual Studio and Windows SDK
+license terms; they are not licensed under PyxCybSim's BSD-3-Clause license.
+The distribution's accepted licensing opinion identifies Visual Studio
+Community as the distributor's basis for the qualified MSVC/SDK use and
+redistribution. The compiler and SDK themselves are not distributed here.
+
+The exact-artifact inventory records 35 discrete Microsoft DLL copies:
+12 originating in the Conda runtime closure (v14.51), two accompanying CPython
+(v14.44), twenty supplied through the official Qt/PySide6/Shiboken wheels
+(v14.24/v14.44), and the byte-identified Microsoft DLL supplied by pandas
+through Eclipse Temurin, renamed for loader isolation. The renamed file
+retains its Microsoft terms; OpenJDK's GPL/Classpath terms do not relicense it.
+Supplier copyright notices and license texts retain their own scope and remain
+with the respective component and companion source/compliance materials.
+
+MiniRacer/V8 additionally incorporates statically linked MSVC CRT/UCRT
+(`libcmt`, `libvcruntime`, `libucrt`) and Windows SDK support. Their exact
+origins and retained contributions are recorded in the build/link/PDB evidence;
+they are distinct from the discrete DLL inventory. No Microsoft proprietary
+source or independent SDK is offered as part of SOURCE.
+
+These Microsoft runtime components are licensed for execution of PyxCybSim;
+they must not be extracted and redistributed as independent runtime products.
+Reverse engineering, decompilation, disassembly and removal of copyright
+notices on the proprietary Microsoft binaries are prohibited except to the
+extent applicable law permits otherwise. This paragraph applies exclusively
+to those proprietary binaries, subject to their applicable terms.
+
+**LGPL rights safeguard:** these proprietary-runtime conditions do not restrict
+modification, replacement, relinking, or reverse engineering/disassembly for
+debugging modifications to LGPL-covered libraries to the extent permitted by
+LGPL-2.1 or LGPL-3.0 and applicable law. Compatible replacement of Qt/PySide6,
+Shiboken, PyFMI/Assimulo and the documented libiconv/lxml unit does not require
+producer signatures or producer-approved replacement hashes. Preserve the
+applicable license notices and follow `REPLACING-QT.md` / `REPLACING-LXML.md`.
+
+Authoritative terms: Microsoft Visual Studio Community license terms,
+the Visual Studio 2022 REDIST list, and the Windows SDK REDIST terms:
+https://visualstudio.microsoft.com/license-terms/ ;
+https://learn.microsoft.com/en-us/visualstudio/productinfo/2022-redistribution-vs ;
+https://learn.microsoft.com/en-us/legal/windows-sdk/redist .
+The present notice is available offline at the product root and through About;
+D2 also presents it before installation. The project LICENSE remains unchanged.
+
 The determinations behind it, with their evidence, are in
 [`doc/pyxcybsim_licensing_and_distribution.md`](doc/pyxcybsim_licensing_and_distribution.md).
 That document is an engineering assessment, not legal advice.
@@ -112,6 +163,12 @@ candidate's companion source package. See `REPLACING-LXML.md` for rebuilding
 GNU libiconv, relinking the pair and substituting the complete Python package
 and metadata. The recipient's replacement is loaded through normal Python
 imports; no producer signature is required.
+
+The chosen compliance route for statically linked GNU libiconv/libcharset is
+**LGPL-2.1 Section 6.a**, as stated in the supplied final licensing opinion.
+The companion SOURCE master index maps the complete library/frontend sources,
+effective modifications, headers, scripts and qualified recipient relink
+mechanism. This statement does not rely on source archives alone.
 
 The complete GNU source archive also contains the iconv command-line program
 and documentation under their own GPL terms. These are source materials;

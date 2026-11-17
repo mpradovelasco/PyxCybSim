@@ -1,5 +1,26 @@
 # Reconstruir y sustituir lxml y su GNU libiconv estática
 
+## Vía de cumplimiento LGPL-2.1, Sección 6.a
+
+El dictamen consolidado recibido por el autor selecciona expresamente la
+**Sección 6.a de LGPL-2.1** para GNU libiconv/libcharset enlazadas estáticamente.
+No basta con mencionar un tar fuente: se entregan las fuentes completas de
+libiconv/libcharset y lxml, los demás insumos fuente de la clausura, sus cambios
+efectivos, headers, scripts e instrucciones de reconstrucción y relink.
+El `MANIFEST.md` de la raíz de SOURCE vincula los paths exactos, hashes,
+licencias, recetas y evidencias. El wheel upstream conservado es un insumo
+binario identificado para preservar frontend y cinco helpers, no el runtime
+corregido: el par, header y avisos se reemplazan antes de usar la rueda derivada.
+
+El procedimiento y los recibos reales de relink normal/fixture descritos abajo
+completan ese mecanismo; no se afirma cumplimiento por la mera existencia de
+archivos fuente. Las restricciones de runtimes propietarios no limitan los
+derechos de modificar, depurar, reemplazar y reenlazar permitidos por LGPL.
+El runtime no compara los hashes nuevos de estas bibliotecas con el lock del
+constructor; el pin de prompts y las verificaciones de artefactos permanecen
+independientes. El dictamen y su implementación técnica se registran por
+separado en `doc/legal/rc9_licensing_compliance_decision.md` del repositorio.
+
 **Estado a 17-11-2026: reconstrucción y sustitución verificadas por componente.**
 El par normal pasó las comprobaciones de carga, C API y funciones ordinarias;
 una copia desechable del producto cargó el marcador de GNU libiconv en ambos

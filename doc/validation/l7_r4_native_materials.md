@@ -1,11 +1,12 @@
 # L7-R4 · Fuentes, licencias y correspondencia nativa
 
-Estado a 17-11-2026: **materiales técnicos preparados; conciliación y dossier
-del candidato RC9 pendientes**. Este documento mantiene los resultados de
-procedencia y entrega de fuentes. La
+Estado a 17-11-2026: **correspondencia técnica RC9 y materiales de entrega
+conciliados; interpretación jurídica pendiente**. RC9 está construido desde
+`6df0980` y su aceptación instalada terminó con salida 0. Este documento
+mantiene los resultados de procedencia y entrega de fuentes. La
 [calificación R4](l7_r4_release_qualification.md) registra la construcción,
-seguridad, proveedores y aceptación del producto. No existe todavía un RC9
-congelado ni se le atribuyen aquí hashes, recuentos o pruebas de RC8.
+seguridad, proveedores y aceptación del producto. Las identidades RC9 se
+registran separadas de los hashes, recuentos y pruebas históricos de RC8.
 
 La capa afectada es empaquetado, integración nativa y evidencia de distribución.
 Se preservan modelos, declaraciones, unidades, tiempo, solver, observables,
@@ -15,10 +16,13 @@ OpenGL son decisiones expresas del autor sobre el conjunto nativo disponible.
 La reconstrucción V8/ICU autorizada conserva la API Python y el frontend del
 renderer. Los sucesores V8/ICU y lxml con MSVC 14.44 ya tienen build/export y
 calificación de componentes con salida 0, incluido relink GNU libiconv.
-La calificación final en D1/D2 sigue pendiente. Los exports intermedios se
-conservan con su alcance original.
+Los exports intermedios se conservan con su alcance original. Los apartados
+de preparación describen su estado en ese momento; la selección entregada es
+Math V4/lxml V7 y la correspondencia RC9 al final. El resultado y hashes del
+dossier final se registran en la calificación R4, evitando que un documento
+incluido en él dependa de su propio hash ZIP.
 
-**TECHNICAL LICENSING MATERIALS COMPLETE** significará que las identidades,
+**TECHNICAL LICENSING MATERIALS COMPLETE** significa que las identidades,
 fuentes, modificaciones, recetas, avisos, información de reemplazo y mecanismo
 de entrega del candidato final están preparados y conciliados. No requiere
 una aprobación jurídica formal para cerrar el trabajo de ingeniería R4.
@@ -118,8 +122,9 @@ La prueba ordinaria sobre una copia nueva y verificada de RC8, ya sin
 `opengl32sw.dll`, contó 1.950 retirados y 36 PE Qt retenidos; su cierre PE y
 recorrido funcional terminaron en salida 0 en
 `l7_r4_qt_without_mesa_functional_104909.log`. Es evidencia diagnóstica de esa
-copia, **no calificación del futuro RC9**. El nuevo candidato aún requiere
-inventario, prueba instalada y la verificación sin GPU prevista por su campaña.
+copia, **no calificación del futuro RC9**. La calificación posterior RC9
+incorporó su inventario efectivo y pasó en Windows Sandbox sin GPU, incluidas
+QtSvg, PDF, Light/Dark y escalas 100/125.
 
 Las instrucciones de reemplazo mantenidas están en
 [`REPLACING-QT.md`](../../REPLACING-QT.md). El receptor puede sustituir conjuntos
@@ -202,9 +207,10 @@ recetas y avisos, sin redistribuir accidentalmente otra rueda de investigación.
 
 ## V8/ICU: reconstrucción fijada y calificada
 
-Esta sección identifica el **export intermedio con CRT 14.40**, conservado
-como evidencia. No describe un binario final construido con los inputs 14.44
-admitidos después; todavía no existe ese export sucesor ni RC9.
+El comienzo de esta sección identifica el **export intermedio con CRT 14.40**,
+conservado como evidencia histórica. El apartado «Build V4 con insumos MSVC
+14.44» identifica el sucesor realmente incorporado en RC9; los recibos y
+versiones del intermedio no se atribuyen a ese sucesor.
 
 El frontend Python de MiniRacer 0.14.1 conserva la rueda Windows original
 `4abd58c62c9955988dbc0cbf5a798914334fe570d2b192f8890bec20135ab6d1`.
@@ -440,9 +446,9 @@ eso no demuestra por sí mismo el derecho de redistribución del distribuidor.
 Las 35 DLL históricas no incluyen el CRT/UCRT estático del V8 reconstruido.
 El export intermedio ya identifica contribuciones libcmt/libvcruntime 14.40 y
 UCRT/soporte SDK en su DLL/PDB, como se detalla arriba. Su configuración usa
-`/MT` y Rust `crt-static`. Para el **sucesor 14.44**, la propagación real sigue
-pendiente de nuevo enlace y de conciliar comandos, bibliotecas con sus hashes
-y contribuciones del DLL/PDB correspondiente. Una biblioteca especificada o
+`/MT` y Rust `crt-static`. Para el **sucesor 14.44**, la propagación real quedó
+conciliada mediante comandos, bibliotecas con sus hashes y contribuciones del
+DLL/PDB V4, descritos arriba. Una biblioteca especificada o
 descartada no se declara incorporada. Instalar un redist posterior no sustituye
 código estático del binario intermedio.
 
@@ -542,10 +548,10 @@ contiene 12.179 inputs cotejados, más `TOOLCHAIN-LOCK.json`: 12.180 archivos y
 2.128.611.288 bytes con el lock. Éste tiene 2.101.351 bytes y SHA
 `53ea7b060326fcf371fed6c60d7795a57e2935792024748d93aef22f634d51ed`.
 Se comprobaron los mapas completos y roles/selector; no se ejecutaron exe del
-proveedor, venv ni compiladores. **La calificación real de herramientas, los
-builds V8 V2/lxml y la fixture de relink siguen pendientes**. La admisión
-técnica de inputs y su extracción no conceden licencia Microsoft ni califican
-RC9, que aún no existe.
+proveedor, venv ni compiladores en esa provisión. La calificación real de
+herramientas, Math V4, lxml V7 y su fixture se ejecutó posteriormente y tiene
+recibos propios. La admisión técnica de inputs y su extracción no conceden
+licencia Microsoft ni califican por sí solas RC9.
 
 ### Manifiesto ampliado de MSVC
 
@@ -618,7 +624,7 @@ un suplemento SOURCE preparado, no el dossier del candidato final ni una
 concesión de derechos Microsoft. El ensamblado final debe seleccionarlo
 explícitamente mediante `--additional-index`.
 
-## lxml y GNU libiconv: correspondencia y relink pendiente
+## lxml y GNU libiconv: correspondencia y preparación histórica
 
 La rueda lxml 6.1.3 de RC8, SHA-256
 `3e9a00d1c2c30936f7add097c41afc5da6556c580909104aafd382cac92a855c`,
@@ -655,9 +661,10 @@ resuelve el origen anterior, pero no convierte su libxml2 en una base corregida.
 La [calificación R4](l7_r4_release_qualification.md#correspondencia-lxml-y-corrección-pendiente)
 registra el grupo de correcciones libxml2 necesario. La reconstrucción mínima,
 la modificación inocua de GNU libiconv, el relink de ambas extensiones y las
-pruebas normales FMI siguen pendientes. El dossier final debe incorporar las
+pruebas normales FMI estaban pendientes en esa preparación; se completaron
+con V7 y la fixture V4, descritas más adelante. El dossier final incorpora las
 fuentes y recetas efectivamente utilizadas, además de mantener identificados
-estos materiales históricos. Es una condición técnica pendiente, separada de
+estos materiales históricos. Esa condición técnica se verifica separada de
 las preguntas jurídicas sobre el mecanismo de entrega.
 
 La revisión selecciona la revisión mínima descendiente corregida
@@ -682,10 +689,11 @@ hash antes/después para aplicar los contextos exactos del parche, sin opciones
 de tolerancia. Los archivos originales permanecen intactos.
 
 La [guía de reconstrucción y sustitución](../../REPLACING-LXML.md) mantiene
-la interfaz preparada y los pasos técnicos pendientes. El ensamblador del
-dossier incorporará también los módulos auxiliares propios que importan las
+la interfaz y los pasos técnicos ejecutados. El ensamblador del
+dossier incorpora también los módulos auxiliares propios que importan las
 recetas, junto a sus licencias, evitando depender de un checkout privado.
-La interpretación legal y la prueba práctica de relink siguen separadas.
+La interpretación legal y la prueba práctica de relink siguen separadas;
+esta última tiene los recibos reales V7/V4 identificados abajo.
 
 El índice adicional de preparación de 16 materiales / 8.354.922 bytes,
 `dist/l7-r4-lxml-build-inputs/R4-lxml-preparation-material-index.json`,
@@ -820,8 +828,9 @@ favorable, acta SHA-256
 
 Los comandos, fallos preservados, referencias y procedimiento están en
 [`REPLACING-LXML.md`](../../REPLACING-LXML.md). El dossier sucesor debe incluir
-las fuentes, recetas y recibos reales como archivos. Siguen pendientes su
-ensamblado y la aceptación instalada del candidato final.
+las fuentes, recetas y recibos reales como archivos. La aceptación instalada
+RC9 y los resultados del ensamblado se registran por separado en la
+calificación final R4.
 
 ## Entrega de fuentes, mantenimiento y preguntas jurídicas
 
@@ -876,7 +885,58 @@ Estas preguntas jurídicas no son un impedimento de ingeniería para terminar
 R4 ni autorizan una afirmación de distribución pública aprobada. El cierre
 técnico final sí exige los materiales del build y candidato realmente usados.
 
-## Ensamblado y validación pendiente del dossier
+## Correspondencia exacta del candidato RC9
+
+RC9 procede de la fuente limpia `6df098059d2f2d2fdc2871e97f0d18db7f1b30d5`.
+Su D1 tiene SHA-256
+`82d98a686d821bc5b3b4a90f0e93fdb04d236d81c5a45059836e2304e8343140`;
+D2, `c28faa236287603e46d46f86940ed378e441c98f4ccf2ee71a20751106369a83`.
+Los 17.963 archivos congelados contienen los exports Math V4 y lxml V7
+identificados arriba. El inventario efectivo registra 70 distribuciones,
+656 archivos nativos y 449 textos de aviso/licencia, sin incidencias del
+auditor. No se transfieren los recuentos de RC8 al nuevo producto.
+
+El recibo técnico seleccionado
+`dist/l7-r4-rc9-native-evidence/RC9-native-correspondence.json`, SHA-256
+`a95dcf6a57f09a6e6a00a16e0b7ace8ad21bef5d5fba37f88f9cdac4c6f474ee`,
+vincula D1/D2 con las 15 extensiones PyFMI y el DLL FMI reconstruidos, sus
+inputs y parches, los locks/provenance Math y lxml, la identidad CPython y
+la selección Qt. Coteja las **35 DLL Microsoft discretas**, todas con los
+mismos bytes y origen documentado de RC8; no elimina duplicados por su nombre.
+Las contribuciones estáticas 14.44 de Math permanecen separadas de esas copias.
+No contiene rutas absolutas del host. Su índice compañero tiene SHA-256
+`61edbd020a456324d83e746c356e1cf2fa5cab6540274d8fceb61601625b4419`.
+La generación salió 0 en `l7_r4_rc9_native_delivery_record_r2_105437.log`.
+Se conserva el rechazo anterior del guard de privacidad por una expresión
+que confundía `https:/` con una letra de unidad; se corrigió la clasificación,
+sin alterar payloads ni excluir material requerido.
+
+La sustitución Qt reutiliza una prueba ordinaria real RC6: baseline 6.11.3
+y sustituto 6.11.2 en **dos copias desechables distintas**, no una restauración
+de ida y vuelta en una misma instalación. Los 584 archivos PySide/Shiboken
+retenidos (48 DLL/PYD) son idénticos a RC6 y la clausura seleccionada de 36 PE
+no tiene imports Qt sin resolver. Las primitivas de carga/reemplazo no cambian;
+los nuevos positivos RC9 confirman QtSvg/MathJax, PDF, temas y DPI. El recibo
+`l7-r4-rc9-qt-reuse-v2.json` y el log `l7_r4_rc9_qt_reuse_v2_122420.log`
+registran ese reuso; la ejecución nueva no se atribuye a RC9 ni se acepta
+Qt 6.11.2 como su base de seguridad. La revisión independiente admite este
+alcance. La entrega de fuentes y su interpretación jurídica son independientes.
+
+El índice nativo SOURCE v5 contiene 854 registros, SHA-256
+`94a6272c2276407f56cb87b571546ed00d625be4c6f617dc8a00afc44e13ff63`.
+Incluye fuentes lxml, recibos, fuentes/recetas efectivas, avisos y pruebas de
+relink; conserva los 746 registros heredados. Los dos `COPYING.LIB` son textos
+LGPL exactos de 26.530 bytes, SHA-256
+`dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551`;
+se distinguen de bibliotecas `.lib` compiladas. Su excepción estrecha tiene
+revisión independiente favorable y no admite una biblioteca arbitraria.
+El suplemento SOURCE de diez textos tiene índice SHA-256
+`efd9a9f273e46adc33191ab928eff095e12292194e04125d7da8b492fb6bf17b`.
+La unión de metadatos salió 0 en
+`l7_r4_source_v5_metadata_inspect_102911.log`; la copia final debe releer y
+verificar cada material y no se sustituye por ese resultado.
+
+## Ensamblado y validación del dossier
 
 La preparación se apoya en el índice v2 de 108 materiales, el índice R4 de
 licencias de 554 materiales y el índice nativo actualizado tras la reconstrucción.
@@ -888,8 +948,8 @@ binarios de investigación, SDK/compiladores de build y código del cliente Coin
 no se incorporan automáticamente al paquete de fuentes.
 
 El helper operativo `notes/agent-runs/2026-11-16/l7-r4-assemble-compliance-recipe.py`
-prepara una carpeta nueva y una receta revisable cuando existan el candidato
-final y sus índices. Conserva los bytes históricos desde el ZIP v2, incorpora
+preparó la primera carpeta RC9 y su receta revisable. Conserva los bytes
+históricos desde el ZIP v2 RC8, incorpora
 fuentes/scripts del commit del candidato, extrae sus avisos efectivos desde
 D1 y registra hashes y exclusiones. No genera un dossier, no sobrescribe RC8
 y no inventa hashes finales. La construcción del ZIP permanece separada.
@@ -914,8 +974,8 @@ registre como archivos entregables el helper, plan y recibos de preparación;
 sus referencias con hash en metadatos no los copian automáticamente.
 Selecciona el índice sucesor con `--native-index`, sustituyendo el histórico,
 y los suplementos con `--additional-index`; no sumes ambos índices nativos
-como si sus recetas fueran intercambiables. Siguen pendientes el cotejo de
-todos los materiales retenidos y la vinculación al D1/D2 final.
+como si sus recetas fueran intercambiables. El índice v5 sucesor y la
+preparación RC9 completan posteriormente ese cotejo y vinculación.
 
 El builder canónico sigue siendo:
 
@@ -923,8 +983,8 @@ El builder canónico sigue siendo:
 conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir <candidato-final> --materials <preparacion/materials> --recipe <preparacion/materials-recipe.json> --out <archivo-nuevo.zip>
 ```
 
-Después de conciliar V8/ICU, minizip, selección Qt, Microsoft y avisos, debe
-ejecutarse dos veces en nombres nuevos. Se cotejan SHA-256 e inventario de
+Después de conciliar V8/ICU, minizip, selección Qt, Microsoft y avisos, se
+ejecuta dos veces en nombres nuevos. Se cotejan SHA-256 e inventario de
 archivos; el builder verifica D1/D2, el manifiesto, los materiales y las
 distribuciones/avisos/nativos dentro del ZIP D1. Una preparación o una salida 0
 de un colector de fuentes no equivale a esa generación determinista.
@@ -944,6 +1004,27 @@ tuvo un fallo inicial con entradas CIPD sin URL; la lectura corregida resolvió
 los pins. Los 404/410 de fuentes/jobs externos se conservan como límites de
 disponibilidad y no se trataron como regresiones del producto.
 
-No se han ejecutado aquí nuevas pruebas OS, exploits, fuzzing ni llamadas
-pagadas. Fuentes descargadas, evidencia estática, build real, runtime real y
-calificación instalada permanecen estados separados.
+El dossier RC9 v1 se conserva inmutable: SHA-256
+`bdc743d76b00a416144ff25e8d29f2ce57f79f8e4eaa5d4120108a6a8d6b78ee`,
+2.166 materiales y 2.169 miembros; dos generaciones idénticas. La revisión
+final solicitó una selección v2: excluye cuatro contenedores binarios
+históricos libxml2/libxslt/iconv/zlib que no son inputs del build RC9.
+Conserva sus hashes y recetas. La derivación del ensamblador sólo añade esos
+cuatro paths a la exclusión y tiene revisión independiente favorable.
+
+V2 conserva explícitamente el contenedor del wheel upstream lxml
+`3e9a00d1c2c30936f7add097c41afc5da6556c580909104aafd382cac92a855c`
+como **insumo binario de la receta del receptor** para preservar frontend y
+cinco helpers. No es fuente ni runtime corregido. Sus dos PYD originales
+deben sustituirse, con header y avisos, antes de instalar/ejecutar la rueda
+derivada. `SOURCE-V2-SELECTION.json` y `BINARY-INPUT-SCOPE.md` lo documentan.
+El dossier combina fuentes, avisos, recetas y evidencia; no se etiqueta como
+«sólo fuentes» ni como anonimizado: algunos logs históricos contienen paths
+de compilación. No entrega SDK/compiladores, Ollama/modelos de ensayo,
+credenciales ni claves del host. El recibo de las dos generaciones v2 y el
+rehash completo se mantiene en la calificación R4.
+
+No se han ejecutado aquí nuevas negativas OS, exploits ni fuzzing. Los
+positivos instalados y las llamadas sintéticas autorizadas se registran en
+la calificación R4. Fuentes descargadas, evidencia estática, build real,
+runtime real y calificación instalada permanecen estados separados.

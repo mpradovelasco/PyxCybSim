@@ -209,6 +209,18 @@ SHA-256 de `release-candidate.json`, y un directorio de informes nuevo.
 El fixture solo cambia la versión del instalador y permite probar una
 actualización compatible del mismo payload y la conservación del estado.
 
+El harness PowerShell necesita un target cuya configuración normal permita
+ejecutar sus scripts revisados. Comprueba la política efectiva y sus scopes
+antes de arrancarlo. Si el invitado lo rechaza, conserva ese intento como
+bloqueado: no añadas Bypass, Unrestricted ni overrides de proceso. En R4 el
+autor eligió provisionar LocalMachine RemoteSigned sólo dentro de Windows
+Sandbox desechable; los guards de identidad/estado y su recibo se revisaron
+por separado. Esto no es una configuración requerida por PyxCybSim ni una
+autorización genérica para modificar host, GPO o controles de otro target.
+La metodología conservadora permite reutilizar las negativas de contención
+ya calificadas si se prueba la identidad de su implementación y se repiten
+los positivos afectados. No repitas experimentos OS por rutina.
+
 Para calificar el renderer usa `-RendererSecurity`. El arnés crea
 una cuenta estándar desechable dentro de Windows Sandbox y comprueba
 el token real, las ACL, los procesos hijos, la limpieza y el corpus
@@ -255,6 +267,17 @@ fuentes, correspondencia, mecanismo de entrega y preguntas jurídicas; la
 [calificación R4](../validation/l7_r4_release_qualification.md) identifica los
 resultados del candidato. Los recibos
 [R3](../validation/l7_r3_native_compliance.md) conservan su alcance histórico.
+
+La selección de materiales también identifica los insumos binarios que una
+receta de reconstrucción del receptor necesite. SOURCE v2 RC9 excluye cuatro
+ZIP históricos de bibliotecas y conserva un wheel lxml upstream como input
+explícito para preservar frontend/helpers: sus PYD originales deben
+sustituirse por el par corregido, header y avisos antes de usar la rueda
+derivada. No lo presentes como runtime calificado ni etiquetes el dossier
+entero «sólo fuentes». Conserva selección, papel, origen y hashes de cada
+input, junto al rehash final. El [registro R4](../validation/l7_r4_release_qualification.md#dossier-final-fuentes-y-revisión-de-redistribución)
+identifica ambos ZIP reproducibles y sus límites. Ninguna modificación de
+evidencia externa justifica cambiar bytes de D1/D2 congelados.
 
 ### Mantenimiento de los componentes distribuidos
 

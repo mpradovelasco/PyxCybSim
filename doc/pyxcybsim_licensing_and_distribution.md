@@ -9,6 +9,19 @@ interpretation, and prepared materials from publication. The
 [R3 record](validation/l7_r3_native_compliance.md) and the decisions and
 investigations below remain historical evidence for their stated scope.
 
+Actualización L7-R4, 17-11-2026: RC9 procede de
+`6df098059d2f2d2fdc2871e97f0d18db7f1b30d5`; su dossier compañero
+`PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip` tiene SHA-256
+`f949c88653b15f7ebbffe92dc168ce50a73e2730f9f723761cfadca56f93c51f`.
+Incluye 2.174 materiales y dos generaciones idénticas verificadas.
+**TECHNICAL LICENSING MATERIALS COMPLETE / LEGAL INTERPRETATION PENDING**:
+la correspondencia técnica, fuentes/modificaciones/avisos y reemplazo/relink
+están preparados para el candidato exacto. Las seis preguntas Microsoft/LGPL
+del [dossier nativo](validation/l7_r4_native_materials.md#entrega-de-fuentes-mantenimiento-y-preguntas-jurídicas)
+siguen reservadas al revisor cualificado. Ese estado no concede aprobación
+jurídica, derechos de redistribución ni permiso de publicación; el §11 del
+roadmap conserva esa puerta separada antes de Code-Readiness colectivo.
+
 **Status:** canonical. Produced by Phase 3 of
 [`pyxcybsim_operational_readiness_roadmap.md`](pyxcybsim_operational_readiness_roadmap.md).
 Analysis and recommendation only — Phase 3 changed no dependency, packaging metadata, or code.

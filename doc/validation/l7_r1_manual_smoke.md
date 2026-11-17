@@ -7,8 +7,17 @@ de Windows, fecha, escalas de pantalla y ruta de proveedor ensayada. Marca
 cada fila como **PASS**, **FAIL** o **PENDIENTE** y enlaza las capturas o notas.
 Conserva datos sintéticos y oculta credenciales de toda evidencia.
 
-Para el candidato local RC8 de R3, toma los nombres y las huellas de ZIP
-y EXE de la [identificación del candidato](l7_windows_release_qualification.md#identidad-y-fuente).
+El candidato actual de R4 es **RC9**, fuente
+`6df098059d2f2d2fdc2871e97f0d18db7f1b30d5`. Su revisión manual por el autor
+sigue **PENDIENTE**. Las pruebas automáticas no completan esta lista.
+
+| Archivo | SHA-256 esperado |
+| --- | --- |
+| `PyxCybSim-1.2.0-l7-rc9-portable-win64.zip` | `82d98a686d821bc5b3b4a90f0e93fdb04d236d81c5a45059836e2304e8343140` |
+| `PyxCybSim-1.2.0-l7-rc9-installer-win64.exe` | `c28faa236287603e46d46f86940ed378e441c98f4ccf2ee71a20751106369a83` |
+
+Consulta la [calificación RC9](l7_r4_release_qualification.md#rc9-construido-y-regresión-completa-final).
+RC8 conserva su [identificación histórica](l7_windows_release_qualification.md#identidad-y-fuente).
 Arranca Workbench con una cuenta estándar. Prueba el renderizado desde
 Assistant en cada producto y, si una fórmula no puede renderizarse,
 comprueba que el TeX original y el diagnóstico permanecen disponibles.
@@ -33,7 +42,15 @@ autorización, el destino, el modelo y los datos que se permite enviar.
 | Matemáticas y diagnóstico | Revisa una fórmula que incluya una fracción o matriz, otra sin soporte y el mensaje cuando no está disponible el proveedor opcional. Confirma que el fallback conserva el texto de entrada. | PENDIENTE | PENDIENTE |
 | Estado en D2 | En el invitado, crea un proyecto y estado sintéticos, conserva una copia de referencia y verifica los resultados de actualización y desinstalación. El fixture 1.1.99 prueba la actualización compatible. El instalador rechaza un registro heredado de propiedad anterior a L7 y da instrucciones para preservar archivos ajenos. | — | PENDIENTE |
 
-Para la transición real de RC6 a RC8, el inventario anterior incluye
+Para la transición real **RC8 → RC9**, Qt adicional y Mesa se retiraron del
+payload. Si el upgrade directo se rechaza por los archivos anteriores,
+conserva una copia de referencia del estado y proyecto, desinstala RC8 con
+su desinstalador e instala RC9 en el entorno desechable. Comprueba después
+los hashes del estado y proyecto, el inicio y la desinstalación final. No
+elimines manualmente archivos ajenos. El fixture 1.1.99 contiene el payload
+RC9 y sólo prueba upgrade compatible; no sustituye esta transición histórica.
+
+Como evidencia histórica, en la transición RC6 → RC8 el inventario anterior incluye
 archivos UCRT que se retiraron de la entrega. El instalador conserva su
 regla de propiedad y rechaza sustituir una lista que dejaría archivos
 anteriores. En el entorno desechable, conserva una copia del estado,

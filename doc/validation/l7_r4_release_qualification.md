@@ -2,7 +2,8 @@
 
 ## Alcance y decisiones
 
-Campaña **EN EJECUCIÓN**, iniciada el 16-11-2026 desde
+Estado a 17-11-2026: **L7-R4 — TECHNICAL QUALIFICATION COMPLETE / LEGAL REVIEW
+PENDING / AUTHOR REVIEW PENDING**. Campaña iniciada el 16-11-2026 desde
 `2f04fd165a360ca744f2a981c41fb11fdce28d92`, rama
 `codex/l7-installed-product`. El `main` publicado comprobado conserva
 `9186bb64c832d91c04bb79b18e7b70dc66c80660`. Se trabaja en el worktree
@@ -20,7 +21,7 @@ El autor autorizó expresamente estas decisiones tras revisar sus consecuencias:
 - Retirar `opengl32sw.dll`, fallback Mesa/LLVM opcional. La receta histórica
   menciona parches no identificados. El producto usa QtSvg sobre QImage,
   visor PDF raster, QGraphicsView estándar y Matplotlib Agg, sin dependencia
-  propia OpenGL. Se comprobará el candidato sin GPU en el invitado. Los
+  propia OpenGL. El candidato pasó sin GPU en Windows Sandbox. Los
   programas OpenGL del usuario pueden necesitar su propio driver o fallback.
 
 La metodología sigue siendo conservadora: fuentes, avisos oficiales, identidad
@@ -56,13 +57,13 @@ dossier v2 contiene 108 materiales. Estos recuentos no describen RC9.
 | Selección Qt | `packaging/build_portable.py`, rueda fijada y decisión del autor | Retirada coherente, imports PE y funciones Qt, Help, PDF y matemáticas; reemplazo LGPL actualizado |
 | Retirada Mesa/LLVM | Selección del payload y decisión del autor | Excluye el fallback opcional y sus avisos propios; pruebas raster y del producto sin GPU, sin reconstruir componentes históricos innecesarios |
 | V8/ICU reconstruidos | Fuentes, pins, receta y salidas fijadas | Nuevos binarios, pin del renderer, corpus y producto; preservar el mecanismo AppContainer |
-| Clausura estática de lxml | Fuente del productor, bibliotecas estáticas y rueda 6.1.3 | Corrección mínima de libxml2, fuentes GNU libiconv y prueba ordinaria de relink; pendiente de construir y calificar |
+| Clausura estática de lxml | Fuente del productor, bibliotecas estáticas y rueda 6.1.3 | Build/export, relink ordinario y aceptación final FMI/PDF/RAG aprobados |
 | Aviso SuperLU_MT 4.0.1 | Licencia original del árbol incorporado por Assimulo | Nuevo aviso entregado; sin cambio de solver ni de su binario |
 | Correspondencia y entrega de fuentes | Índices y dossier externo | Nueva revisión de cumplimiento; identidad y generación determinista verificadas por separado |
 | Harness cloud y presupuesto | Herramientas de calificación y pruebas | Verificación instalada real y evidencia del coste; SDK opcional separado del payload base |
 
 Los cambios entregados requieren **RC9**. No se modifica ni se renombra RC8.
-La construcción final espera a que los insumos nativos estén fijados. No se
+La construcción final usa los insumos nativos fijados y ya ha terminado. No se
 afirma igualdad byte a byte de dos compilaciones independientes del producto.
 
 Se preservan `.modelspec`, `.experimentspec`, parsers, IR, lowering,
@@ -114,7 +115,14 @@ al de los binarios. La preparación local no acredita un servicio público de
 descarga ni autoriza su publicación. Los materiales técnicos y las preguntas
 de interpretación jurídica se registran por separado.
 
-## Reconstrucción e integración del runtime matemático
+## Registro cronológico de construcción y correcciones
+
+Las preparaciones, bloqueos y «pendientes» siguientes describen el instante
+de cada incremento. Se conservan sus fallos y alcances; la sección final RC9
+y el ledger L7 identifican el resultado actual, sin convertir un intermedio
+en evidencia del producto definitivo.
+
+### Reconstrucción e integración del runtime matemático
 
 El build terminó con salida 0 en `math_native_036_ninja_121310.log`.
 Los dos intentos anteriores de Ninja con salida 1 se conservan: requirieron
@@ -853,6 +861,327 @@ No se suma a la focal Math de 176 por solapamiento. Las revisiones independiente
 de export y función no encontraron nuevos críticos/mayores; sus límites
 excluyen PASS instalado o jurídico. Regresión completa, D1/D2 RC9, proveedores
 embebidos reales y dossier final siguen pendientes.
+
+### RC9 construido y regresión completa final
+
+La regresión completa de la fuente limpia
+`6df098059d2f2d2fdc2871e97f0d18db7f1b30d5`, en el clon autorizado
+`dist/r4env`, terminó **salida 0: 6.953 passed, 4 skipped, 37 deselected,
+28 warnings**. Pytest: 1.675,12 s; runner interior: 1.802,828 s; exterior:
+1.803,344 s. No hubo timeout y QSettings quedó intacto. Logs del 17 de
+noviembre: `l7_r4_final_full_sandbox_094646.log` y
+`pytest_sandbox_all_testpaths_094647.log`. Comando exterior:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l7_r4_final_full_sandbox --review-after 60 --hard-timeout 7560 --expected-max-duration 3600 dist/r4env/python.exe notes/agent-runs/2026-11-16/l7-r4-clone-regression.py full
+```
+
+El driver invoca el wrapper canónico `run_tests.py --scope sandbox`, con
+timeout 7.200 s y cero límite de fallos. Las 36 deselecciones lentas propias
+del scope se conservan. El caso OS adicional
+`test_native_worker_memory_limit_and_input_egress` reutiliza R2 por la
+metodología conservadora; no se cuenta como ejecutado en R4. Las omisiones
+son el módulo real LOCAL sin endpoints explícitos, dos comprobaciones del
+checkout opcional CybSim y un caso de dock con prerrequisitos de plataforma Qt
+nativa y espacio de pantalla. El log no imprime cuál de sus dos condiciones
+de skip se tomó; no se atribuye específicamente a geometría. No se convierten
+en PASS ni sustituyen la aceptación instalada.
+
+El constructor canónico terminó **salida 0**, 553,203 s, con fuente limpia
+`6df0980`, lock de ruedas RC8, Math V4, lxml V7 y origen científico del clon
+autorizado. Log `l7_r4_rc9_build_102246.log`, del 17 de noviembre. RC8 no se
+modificó. No hubo resolución de dependencias en el instalador. Los hashes
+fijan una construcción; no prueban igualdad de dos builds independientes.
+
+| Artefacto RC9 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `PyxCybSim-1.2.0-l7-rc9-portable-win64.zip` | 203.595.986 | `82d98a686d821bc5b3b4a90f0e93fdb04d236d81c5a45059836e2304e8343140` |
+| `PyxCybSim-1.2.0-l7-rc9-installer-win64.exe` | 143.536.046 | `c28faa236287603e46d46f86940ed378e441c98f4ccf2ee71a20751106369a83` |
+| Fixture 1.1.99, sólo calificación | 143.536.035 | `39b34e2d0a519cdd6fbc3c3e512316fa31665d621eb09cf375d4c07ac4042764` |
+
+Los recibos están en `dist/candidates/PyxCybSim-1.2.0-l7-rc9/`.
+La entrada D2 extraída del ZIP coincide en los **17.963 archivos** D1,
+también después del smoke embebido. Ese smoke tiene **PASS**, plataforma
+Windows nativa y cero operaciones inesperadas. El auditor registra **70
+distribuciones, 656 archivos nativos, 449 avisos/licencias y cero incidencias
+de inventario**. Ni el smoke del host ni la equivalencia de entrada equivalen
+a instalación en host limpio.
+
+La calificación funcional posterior en Windows Sandbox terminó como se
+registra abajo. Su primer
+intento salió 1 antes de abrir el invitado: el `PSModulePath` heredado de
+PowerShell 7 ocultaba `Get-FileHash` de Windows PowerShell 5.1. Se fijaron
+únicamente las rutas estándar en el entorno del hijo, sin cambiar políticas,
+registro ni archivos Windows. El diagnóstico corregido salió 0; se conserva
+un KeyError inicial del helper, corregido antes de ejecutar un hijo. Logs
+`l7_r4_rc9_functional_103241.log`,
+`l7_r4_winps_environment_diagnosis_103335.log`,
+`l7_r4_winps_native_modules_103433.log` y
+`l7_r4_winps_native_modules_r2_103513.log`.
+La sesión posterior terminó con salida 124 tras 1.800 s sin ejecutar el
+script: el invitado tenía política efectiva Restricted. Se conservan el
+log `l7_r4_rc9_functional_native_modules_103533.log` y la carpeta inicial.
+No se contaron casos aprobados en ese intento.
+
+### Aceptación instalada definitiva: 27 funcionales y 14 de transición
+
+El autor autorizó configurar normalmente el invitado desechable y fijó
+personalmente LocalMachine a RemoteSigned. Todas las otras scopes quedaron
+Undefined. `normal-policy.json` conserva el estado. El harness posterior
+usa PowerShell normal `-NoProfile -File`, sin Bypass, override Process,
+elevación adicional ni cambios de política del host/GPO. Las sesiones nuevas
+verifican identidad WDAG y precondiciones antes de provisionar esa política
+normal autorizada; la revisión independiente del bootstrap fue favorable.
+El producto no necesita esa política: es un prerrequisito del harness.
+
+| Evidencia instalada RC9 | Resultado / salida | Log del 17-11-2026 |
+| --- | --- | --- |
+| Función D1/D2, Windows Sandbox sin red y sin GPU | **27/27, 0**, 253,094 s | `l7_r4_rc9_functional_author_provisioned_110808.log` |
+| Transición RC8→RC9 y SDK opcional offline | **14/14, 0**, 120,172 s | `l7_r4_rc9_transition_sdk_r3_112837.log` |
+| FMI en ambos órdenes con Python D1 | **PASS, 0**, 15,531 s | `l7_r4_rc9_fmi_both_orders_112124.log` |
+
+El primer conjunto está en
+`notes/agent-runs/2026-11-17/l7-r4-rc9-functional-author-provisioned/`;
+el segundo, en `l7-r4-rc9-transition-sdk/` de la misma fecha. Cada directorio
+conserva comandos, reports, `exit-codes.json` y recibos de identidad. Los
+procesos de producto usan el intérprete entregado y sus módulos, sin checkout,
+Conda ni Python de desarrollo. Se comprueban Workbench, Assistant, perfiles,
+personas, contexto/previews, fake-provider, consentimiento/rechazo, cancelación,
+C3/RAG/PDF, Help y Python/IPython. La GUI nativa pasó Light/Dark, dock/layout
+y escalas 100/125; no se atribuye a un smoke manual del autor.
+
+El D2 instalado coincide en **17.963 archivos** con D1. Sólo `unins000.dat`
+y `unins000.exe` son extras propios del instalador admitidos por el verificador.
+Start Menu, CWD alternativo, arranque offline y cierre pasan. La migración
+histórica user schema 2→3 se reconstruyó de la implementación versionada
+`710bcd580cb93794e0705d5001d97353383e60ff`; project schema 2, backup y perfiles
+se conservan. El informe `d2-ordinary-historical-schema2-migration.json`
+no se sustituye por el fixture 1.1.99 del mismo payload.
+
+La transición usa RC8 exacto: rechaza de forma segura la actualización directa
+con layout incompatible; después desinstala RC8 conservando estado/proyecto e
+instala RC9 limpio. Cinco inventarios de estado tienen los mismos hashes.
+El fixture 1.1.99 califica separadamente una actualización compatible RC9.
+Desinstalación, eliminación de archivos propios y conservación de datos
+sintéticos de usuario/proyecto pasan; ninguna instalación normal del autor
+se usó como fixture. No se promete rollback automático.
+
+Dos arranques previos del driver de transición salieron 1 por un cliente
+Sandbox aún activo: el autor encontró su diálogo de cierre y lo cerró
+normalmente. Se conservan `_112214.log`, `_112405.log` y los diagnósticos
+`l7_r4_native_host_sandbox_diagnosis_112507.log` /
+`l7_r4_native_host_sandbox_liveness_112618.log`. No se relajó la guarda ni se
+terminó ese cliente a la fuerza.
+
+Comandos de los dos conjuntos definitivos:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l7_r4_rc9_functional_author_provisioned --review-after 60 --hard-timeout 1950 --expected-max-duration 900 python notes/agent-runs/2026-11-17/l7-r4-run-author-provisioned-sandbox.py
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l7_r4_rc9_transition_sdk_r3 --review-after 60 --hard-timeout 2100 --expected-max-duration 900 python notes/agent-runs/2026-11-17/l7-r4-run-native-host.py transition -Candidate dist/candidates/PyxCybSim-1.2.0-l7-rc9 -Output notes/agent-runs/2026-11-17/l7-r4-rc9-transition-sdk -Mode transition-sdk -TimeoutSeconds 1800
+```
+
+### Matriz de seguridad y reutilización final
+
+La siguiente disposición se limita a los avisos investigados y al inventario
+exacto RC9. Los registros primarios, fuentes/fixes, hashes, flags y límites
+están en [materiales nativos](l7_r4_native_materials.md) y en los materiales
+del dossier. No implica ausencia de vulnerabilidades futuras ni aceptación
+de riesgo material por el agente.
+
+| Componente / aviso investigado | Disposición del candidato y evidencia |
+| --- | --- |
+| CPython 3.12.16: CVE-2026-115557 / 114583 | **FIXED AND VERIFIED** en base corregida, identidad embebida y suite completa; se conserva la cadena fuente de CPython. |
+| Expat 2.10.0: CVE-2026-113351 / 115506 / 117610 / 118370 | **FIXED AND VERIFIED**: fuentes corregidas, módulos CPython y clausura FMI/PyFMI identificados; FMI ordinario real. |
+| Qt 6.11.3, Network CVE-2026-116337 y QDom CVE-2026-15037 | **NOT APPLICABLE — EVIDENCED** para RC9: se retiran módulos y clausura dependiente, ausentes del ZIP y del cierre PE. No se justifica por falta de llamada intencional. |
+| QtSvg/Qt retenido | Ruedas oficiales fijadas; 36 PE seleccionados sin dependencias Qt ausentes; avisos previos 6210/8168/105923/95620 ya corregidos en la base. Corpus y GUI nativa final pasan. El alcance de cada aviso no se amplía a todas las API Qt. |
+| Mesa/LLVM opcional | **NOT APPLICABLE — EVIDENCED**: DLL retirada por decisión del autor; Qt raster y producto sin GPU aprobados. No se inventan sus parches históricos. |
+| minizip/FMI | **FIXED AND VERIFIED**: backport lector Zip64 de `4c94e39f`/`31881fd2`, 15 extensiones PyFMI y DLL FMI cotejados; FMU conocida, ambos motores y órdenes. Sin cambio científico. |
+| MiniRacer/V8 15.7.112.43 | **FIXED AND VERIFIED** para las 36 pistas CVE revisadas: revisión fijada `30710815…`, 43 commits/84 blobs, build Math V4 y corpus final. No se reutiliza la procedencia incompleta del DLL RC8. |
+| ICU 78.2 / Rust ICU4X | Selección efectiva `c670d124…` con fixes CharString/NumberFormat/usearchFCD; 45 paquetes Rust identificados. GHSA-7fx9-626j-vqph corregido en zerovec .11.8/derive .11.6; GHSA-3jjw-63vg-v3hh fuera del grafo, por evidencia estática. |
+| zlib CVE-2026-85091 dentro de Math | **NOT APPLICABLE — EVIDENCED** únicamente para el DLL V4: mecanismo vulnerable ausente del enlace/consumidores comprobados con PE/PDB. Fuente sin parche; no se declara zlib globalmente corregido. |
+| lxml/libxml2: CVE-2026-86137, CVE-2026-86138, CVE-2026-86140, CVE-2026-86142, CVE-2026-86143, CVE-2026-86144 y regresión CVE-2026-86141 | **FIXED AND VERIFIED** en revisión `c8797dc3…`, par V7 reconstruido, funciones ordinarias y FMI ambos órdenes. La cadena nominal 2.11.9 no describe por sí sola sus backports. |
+| libxslt: CVE-2025-10911 y CVE-2026-9947/11196/87636/125350 | **FIXED AND VERIFIED** mediante unidad fuente/parche explícitos y cabecera exacta entregada; pruebas XSLT normales. |
+| zlib 1.3.2 de lxml, CVE-2026-85091 | **FIXED AND VERIFIED**, fix `df84af25…` incorporado. Cinco bugs funcionales gzread de upstream 1.4 siguen documentados; la revisión no identificó en ellos un fix adicional de seguridad aplicable. No se promete semántica completa de entradas gzip truncadas. |
+| PDFium 8149 / ICU a0ea9343… | **CORRESPONDENCIA TÉCNICA ACEPTADA**: rueda/DLL ligados al job oficial, checkout derivado del historial, V8/XFA/Skia/partition allocator OFF, fuentes DEPS y avisos. El SHA de checkout no está atestado criptográficamente y el listado C/C++ no prueba todos los headers/ASM/RSP. Revisión independiente acepta esos límites; PDF/RAG instalados pasan. |
+| pypdf 7.1.0 / MathJax 4.1.3 / STIX Two | Se conservan versiones y recursos identificados, avisos y fuentes; flujo PDF y corpus offline aprobados. Un pin no se presenta como garantía de seguridad. |
+| OpenSSL 3.5.9 | Los avisos examinados de QUIC/AES-GCM-SIV/CMS no afectan a las rutas TLS soportadas calificadas; no se certifica cada API nativa general. Servicing permanece sujeto al procedimiento mantenido. |
+| Microsoft CRT/UCRT | 35 copias discretas cotejadas por hash/origen RC8; Math V4 usa CRT estático 14.44 autenticado, separado de esos DLL. Soporte/procedencia técnica completados; derecho de redistribución pendiente de interpretación. |
+
+Las primitivas AppContainer/Job Object conservan la identidad de fuente R2;
+recibo de reuso `9280dda3c17739f29283cca7a55024e68cb41230f7e85bdceefc04e9be8f146c`.
+Se reutilizan sus negativas de filesystem/procesos/red/WFP; **no** se repiten
+experimentos ni se infiere aislamiento de una Sandbox sin red. La nueva DLL
+se calificó con positivos ordinarios, cancelación, fallback literal, corpus,
+transporte Qt y cierre. La contención fail-closed no se sustituye por un Job
+Object aislado ni por una ruta unrestricted.
+
+Qt reutiliza su reemplazo RC6 en dos copias distintas y las 584 identidades
+retenidas, más nuevos positivos RC9. Recibo `l7-r4-rc9-qt-reuse-v2.json`, SHA
+`e66377876af2fc9227d72d30d8c913d19e53efd071ec3ea3aa391beec599ccd2`,
+salida 0, `l7_r4_rc9_qt_reuse_v2_122420.log`. No se afirma un reemplazo RC9
+recién ejecutado ni restauración bidireccional de una instalación RC6.
+App/core, backend LOCAL y SDK HTTP mantienen bytes; los 599 miembros de
+`python312.zip` son idénticos aunque cambie metadata ZIP, y 41 módulos GUI
+de servicios coinciden. Los recibos `l7-r4-rc9-artifact-reconciliation.json`
+y `l7-r4-rc9-stdlib-correspondence.json` delimitan el reuso. No se repitieron
+llamadas pagadas ni tests destructivos ya válidos por conveniencia.
+
+### Proveedores reales desde D1 y D2
+
+Los SDK opcionales no forman parte del payload base: su ausencia y error
+explícito pasan, y se instalan sólo cinco ruedas fijadas en productos
+desechables. Los reports verifican versión/origen 2.44.0 y HTTPX 0.28.1,
+perfil, referencia de credencial, revisión exacta, consentimiento y rutas.
+
+| Ruta seleccionada | Estado / evidencia real |
+| --- | --- |
+| LOCAL generación | **SUPPORTED AND QUALIFIED**, reuso RC8 Phi4/Ollama por igualdad del backend, runtime, modelo y contrato; no se atribuye una llamada nueva RC9. |
+| LOCAL embeddings | **SUPPORTED AND QUALIFIED**, Nomic/Ollama reales en D1 y en D2 loopback del invitado; sin cloud fallback. |
+| CLOUD generación | **SUPPORTED AND QUALIFIED**, Responses `gpt-6-luna`, D1 y D2 embebidos, HTTP 200. |
+| CLOUD embeddings | **SUPPORTED AND QUALIFIED**, `text-embedding-3-small`, D1 y D2 embebidos, HTTP 200. |
+| HYBRID end-to-end | **SUPPORTED AND QUALIFIED**, embedding local separado de generación cloud, pregunta/RAG/procedencia reales D1 y D2. |
+
+D1: `dist/r4p9/evidence/d1-rc9-final.json`, salida 0, 34,313 s,
+`l7_r4_rc9_d1_provider_real_104634.log`; cinco POST remotos. Antes pasaron
+preflight y SDK offline (12 transportes sintéticos, cero red real).
+D2: `notes/agent-runs/2026-11-16/l7-r4-provider-final/Exchange/Sessions/rc9-final-guest-local/d2-provider.json`,
+salida 0, 117,172 s, `l7_r4_rc9_d2_guest_local_real_121523.log`; tres POST.
+El intento anterior D2 salió 1 con **cero POST**: el producto rechazó
+correctamente HTTP fuera de loopback. Log `l7_r4_rc9_d2_provider_real_113421.log`.
+No se debilitó TLS, configuró proxy de evasión ni repitió esa ruta.
+
+La decisión posterior del autor permitió Ollama 0.40.7 CPU/Nomic existentes
+dentro del invitado: 38 archivos / 344.356.158 bytes verificados, sin descargas,
+modelos adicionales ni claves del host. Endpoint `127.0.0.1:19431`, cloud OFF.
+El runtime de ensayo no se incorpora a D1/D2 ni SOURCE. Su salida 1 refleja
+terminación controlada del supervisor **después** del provider exit 0, no un
+fallo espontáneo. La credencial remota existente estuvo temporalmente en
+actor/supervisor y su hijo de prueba, no en Ollama; no se guarda en el dossier.
+La clave CNG del envelope de comunicación sí fue efímera. Los informes
+`guest-local-runtime.json` y `guest-exit.json` conservan el alcance exacto.
+
+Ledger único `notes/agent-runs/2026-11-16/l7-r4-provider-final/Exchange/campaign-ledger.json`:
+**8/12 POST remotos, todos HTTP 200; máximo reservado 0,03906785 USD; estimación por
+uso 0,00058531 USD**, sin factura disponible. Techo de campaña 0,25 USD sin
+reiniciar saldos. Tarifas oficiales estándar comprobadas el 17-11-2026:
+[generación](https://developers.openai.com/api/docs/models/gpt-6-luna),
+[embedding](https://developers.openai.com/api/docs/models/text-embedding-3-small).
+Sólo datos sintéticos ORION y prompts instalados revisados; ningún proyecto,
+PDF privado, secreto o dataset real transmitido. No se necesitan más llamadas.
+
+### Dossier final, fuentes y revisión de redistribución
+
+Entrega local en `dist/l7-r4-rc9-redistribution-evidence/`:
+
+| Archivo | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip` | 1.706.026.556 | `f949c88653b15f7ebbffe92dc168ce50a73e2730f9f723761cfadca56f93c51f` |
+| `PyxCybSim-1.2.0-l7-rc9-source-compliance-v2-repro-check.zip` | 1.706.026.556 | `f949c88653b15f7ebbffe92dc168ce50a73e2730f9f723761cfadca56f93c51f` |
+
+**2.174 materiales, 2.177 miembros ZIP**, sin paths duplicados; cada material
+rehasheado contra su índice. Incluye LICENSE propia, notices efectivos D1,
+cuatro copias exactas de los textos LGPL GNU, fuentes, modificaciones, recetas,
+relink ejecutado, MSVC y correspondencia de las 35 DLL. El informe de alcance
+registra cuatro contenedores binarios históricos excluidos y el wheel original
+lxml retenido **sólo como input binario del relink**, nunca como runtime
+corregido. El dossier contiene logs con paths históricos; no se promete que
+todo su contenido sea fuente ni anonimizado. No incluye SDK/compiladores,
+runtime/modelos Ollama ni credenciales.
+
+El builder canónico se ejecutó dos veces con salida 0, 16,281 s y 8,032 s;
+logs `l7_r4_rc9_source_v2_build_1_123535.log` y
+`l7_r4_rc9_source_v2_build_2_123631.log`. Comando para cada nombre nuevo:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc9 --materials dist/l7-r4-rc9-source-preparation-v2/materials --recipe dist/l7-r4-rc9-source-preparation-v2/materials-recipe.json --out <nombre-ZIP-nuevo>
+```
+
+Preparación v2: salida 0/14,766 s, `l7_r4_rc9_source_v2_prepare_123423.log`.
+Verificación: salida 0/3,515 s, `l7_r4_rc9_source_v2_verify_r2_123919.log`,
+comando monitorizado `python notes/agent-runs/2026-11-17/l7-r4-rc9-source-v2-verify.py`.
+Se conservan SOURCE v1 y su repetición exacta. El primer verificador v2 salió
+1 por comparar el registro con el campo `scope` añadido por el ensamblador;
+la corrección exige los campos originales **y** el scope previsto. No cambió
+ningún ZIP ni se omitió un material. Otros errores de helpers de lectura
+PowerShell se conservaron; no ejecutaron cambios ni verificaciones de producto.
+
+**TECHNICAL LICENSING MATERIALS COMPLETE / LEGAL INTERPRETATION PENDING**.
+Las seis [preguntas jurídicas exactas](l7_r4_native_materials.md#entrega-de-fuentes-mantenimiento-y-preguntas-jurídicas)
+siguen reservadas a un revisor cualificado: título Microsoft del distribuidor,
+copias Qt firmadas, DLL Microsoft renombrada Temurin/pandas, términos al
+receptor, suficiencia del mecanismo LGPL y derechos CRT/UCRT estáticos propios.
+La entrega propuesta es ZIP compañero bajo control del distribuidor, con
+acceso equivalente/offline; no existe aún publicación ni servicio de descarga
+autorizado. La preparación técnica no concede derechos de redistribución.
+
+### Cierre, mantenimiento y aceptación del autor
+
+Se aplica el [procedimiento de servicing](../operations/release_candidate_windows.md#mantenimiento-de-los-componentes-distribuidos):
+revisión antes de cada release/alerta, mensual del stack y semanal mientras
+haya una corrección abierta; ante corrupción de memoria o ejecución de código
+alcanzable se frena publicación y se evalúa fix/rebuild. No existe monitor
+automático validado ni promesa de ausencia futura de vulnerabilidades.
+
+Prompts y Help aceptados se conservaron y cargaron en las UI D1/D2.
+Fuente autoral `31af5560b987f74aba4cde91bc50bfbb36088577`, proyección `l5-1`,
+11 familias, JSON/pin
+`9233b45276903f6af8a4b3028a5772e1f741d27c1f1e1adf62fb8a9e99bc8139`.
+No requieren `.github`, Git o directorio del desarrollador. README y recursos
+entregados son los del build 6df0980. Los cambios posteriores de cierre sólo
+afectan documentación externa y evidencia, por lo que no requieren RC10.
+El procedimiento mantenido sigue `--report → diff revisado → --update
+[--acknowledge SHA256] → --check → tests → commit`, seguido del orquestador
+D1/D2 y sus gates; no se cambia contenido científico por empaquetado.
+
+La VM de adquisición `PyxCybSim-D2-P1` quedó **Off y sin sus dos adaptadores
+temporales**, según confirmación del autor del 17-11-2026. Recibo
+`l7-r4-qualification-target-cleanup.json`, clase AUTHOR_REPORTED_NORMAL_UI_CLEANUP.
+No se afirma observación automatizada de Hyper-V. Computer Use permanece
+libre para el otro agente. No se modificó el Default Switch del host.
+
+La revisión independiente final GPT-6 Astra, esfuerzo máximo disponible
+`ultra`, terminó favorable: **cero críticos y cero mayores nuevos
+demostrados**. Acta `notes/agent-runs/2026-11-17/l7-r4-rc9-final-independent-review.md`,
+18.131 bytes, SHA-256
+`a8e35af437aca70c7e314c3b837ce6d2ed845f79abff492bef3e290c684d8774`.
+Leyó fuentes, diffs, ZIP, recibos y docs; no ejecutó el producto ni emite
+certificación jurídica o aceptación del autor. Se corrigieron sus precisiones
+de selección SOURCE, alcance del reemplazo Qt, credencial temporal y privacidad.
+
+Comprobaciones canónicas finales, todas **salida 0**, bajo los logs del
+17-11-2026 y con `run_monitored.py --review-after 60 --hard-timeout 180`:
+
+| Comando interior | Log / resultado |
+| --- | --- |
+| `python tools/agent/manage_prompt_projection.py --check` | `l7_r4_final_prompt_check_124621.log`, PASS, 1,000 s |
+| `python tools/agent/check_notes_lifecycle.py` | `l7_r4_final_notes_lifecycle_124619.log`, PASS, 1,016 s |
+| `git ls-remote origin refs/heads/main` | `l7_r4_final_main_remote_124620.log`, 2,015 s, main `9186bb64c832d91c04bb79b18e7b70dc66c80660` |
+| `git diff --check` | `l7_r4_final_diff_check_124619.log`, PASS |
+| `python notes/agent-runs/2026-11-17/l7-r4-final-doc-check.py` | `l7_r4_final_doc_static_r2_125250.log`, siete docs externas, dieciséis nombres exactos y diecisiete enlaces nuevos válidos |
+
+El primer checker documental salió 1 por descartar indebidamente la primera
+fila del ledger; el parser se corrigió y se conservó el intento, sin cambiar
+criterios. Una lectura Windows PowerShell final registra **GUARD_COUNT=0**,
+salida 0/0,500 s, `l7_r4_final_guest_liveness_124905.log`: ningún cliente
+Sandbox residual observado. Los reportes finales y commits se conservan en
+la misma carpeta operacional; no se añaden binarios ni paths locales a la
+autoridad de construcción. Las notas se retienen como evidencia; los hechos
+duraderos se promueven a estos documentos. No hay trabajo de libro.
+
+El
+[ledger L7 completo](l7_windows_release_qualification.md#ledger-exacto-de-la-sección-11-para-r4)
+mantiene separados los PASS técnicos, la interpretación jurídica, la
+aceptación manual y publicación. El
+[checklist manual RC9](l7_r1_manual_smoke.md) continúa **PENDIENTE**: operar la
+VM o asistir al harness no constituye aceptación manual del producto.
+No se concede `LLM CODE-READINESS — TECHNICAL PASS` colectivo mientras la
+puerta normativa de interpretación jurídica siga pendiente; R4 permite
+cerrar la ingeniería sin sustituir esa decisión.
+
+Resultado: **L7-R4 — TECHNICAL QUALIFICATION COMPLETE / LEGAL REVIEW PENDING /
+AUTHOR REVIEW PENDING**. Recomendación: revisar jurídicamente el dossier y
+realizar el smoke manual RC9 antes de aceptar el candidato exacto; cualquier
+publicación requiere una autorización posterior expresa. Se detiene R4.
 
 **LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
 

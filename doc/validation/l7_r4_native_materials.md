@@ -838,7 +838,32 @@ prepara una carpeta nueva y una receta revisable cuando existan el candidato
 final y sus índices. Conserva los bytes históricos desde el ZIP v2, incorpora
 fuentes/scripts del commit del candidato, extrae sus avisos efectivos desde
 D1 y registra hashes y exclusiones. No genera un dossier, no sobrescribe RC8
-y no inventa hashes finales. El builder canónico sigue siendo:
+y no inventa hashes finales. La construcción del ZIP permanece separada.
+
+La preparación parcial posterior usa
+`dist/l7-r4-native-provenance-v4/R4-native-material-index-v4-partial.json`,
+SHA-256 `4918e2d7853ee25115ad670ebc9efac986d8695afdb1d1b4195f607d3c1e292e`.
+Tiene 746 registros: preserva 554 registros heredados sin releer sus payloads,
+reubica físicamente un snapshot histórico del builder obtenido del Git blob
+exacto y añade materiales textuales Math V4, sus 151 avisos y evidencias.
+Así evita que la receta histórica colisione con el Git blob del candidato.
+No se modifica el índice anterior de 555 registros ni se relaja el rechazo
+de archivos distintos bajo un mismo path.
+
+Su preparación salió 0, `l7_r4_native_source_v4_partial_prepare_023910.log`,
+y el `inspect` canónico con ese `--native-index` y suplementos salió 0,
+`l7_r4_native_source_v4_partial_final_metadata_inspect_024004.log`, ambos
+del 17 de noviembre. Las 1.566 entradas de esa unión son metadatos de
+preparación, no el inventario de un dossier o producto final. Antes de
+ensamblar debe generarse un índice sucesor que incorpore lxml definitivo y
+registre como archivos entregables el helper, plan y recibos de preparación;
+sus referencias con hash en metadatos no los copian automáticamente.
+Selecciona el índice sucesor con `--native-index`, sustituyendo el histórico,
+y los suplementos con `--additional-index`; no sumes ambos índices nativos
+como si sus recetas fueran intercambiables. Siguen pendientes el cotejo de
+todos los materiales retenidos y la vinculación al D1/D2 final.
+
+El builder canónico sigue siendo:
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir <candidato-final> --materials <preparacion/materials> --recipe <preparacion/materials-recipe.json> --out <archivo-nuevo.zip>

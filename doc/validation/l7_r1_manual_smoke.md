@@ -7,16 +7,18 @@ de Windows, fecha, escalas de pantalla y ruta de proveedor ensayada. Marca
 cada fila como **PASS**, **FAIL** o **PENDIENTE** y enlaza las capturas o notas.
 Conserva datos sintéticos y oculta credenciales de toda evidencia.
 
-El candidato actual de R4 es **RC9**, fuente
-`6df098059d2f2d2fdc2871e97f0d18db7f1b30d5`. Su revisión manual por el autor
+El candidato actual de L7-LC es **RC10**, fuente
+`94e45e41561369ee4836343aab05bb0ba0316c0f`. Su revisión manual por el autor
 sigue **PENDIENTE**. Las pruebas automáticas no completan esta lista.
 
 | Archivo | SHA-256 esperado |
 | --- | --- |
-| `PyxCybSim-1.2.0-l7-rc9-portable-win64.zip` | `82d98a686d821bc5b3b4a90f0e93fdb04d236d81c5a45059836e2304e8343140` |
-| `PyxCybSim-1.2.0-l7-rc9-installer-win64.exe` | `c28faa236287603e46d46f86940ed378e441c98f4ccf2ee71a20751106369a83` |
+| `PyxCybSim-1.2.0-l7-rc10-portable-win64.zip` | `bbfc5dcce0bd66e021ba5fef1166368ad5d500fe47c22e79245be839a492d4dd` |
+| `PyxCybSim-1.2.0-l7-rc10-installer-win64.exe` | `10e642683b89cb8e6f0ae0651879f81d9bdc1f409cf3c9081fa2f2830641ecea` |
 
-Consulta la [calificación RC9](l7_r4_release_qualification.md#rc9-construido-y-regresión-completa-final).
+Consulta la [calificación RC10](l7_lc_rc10_qualification.md).
+RC9 conserva su [calificación histórica](l7_r4_release_qualification.md#rc9-construido-y-regresión-completa-final);
+no se infiere que el autor realizara su checklist anterior.
 RC8 conserva su [identificación histórica](l7_windows_release_qualification.md#identidad-y-fuente).
 Arranca Workbench con una cuenta estándar. Prueba el renderizado desde
 Assistant en cada producto y, si una fórmula no puede renderizarse,
@@ -33,6 +35,7 @@ autorización, el destino, el modelo y los datos que se permite enviar.
 | Caso | Acción y evidencia esperada | D1 | D2 |
 |---|---|---|---|
 | Inicio y cierre | Arranca D1 desde la carpeta extraída y D2 desde Inicio. Para D2, repite con el lanzador desde otro directorio. Cierra la ventana principal y comprueba que el proceso sale. | PENDIENTE | PENDIENTE |
+| Avisos y licencias | Comprueba LICENSE y THIRD_PARTY_NOTICES.md en la raíz. En About abre «Licencias y avisos de terceros» y revisa el texto, sólo lectura y sin red, también en Light/Dark y ventana estrecha. En D2 comprueba la página de avisos antes de instalar y conserva el SOURCE compañero. | PENDIENTE | PENDIENTE |
 | Ventana y navegación | Abre Assistant con la barra y con `Ctrl+Alt+A`. Usa Light/Dark a 100 % y 125 %, acopla/separa el panel, reduce/restaura el ancho y desplázate con el teclado. Conserva una captura por configuración problemática. | PENDIENTE | PENDIENTE |
 | Ayuda y configuración | Abre **Help → Workbench Help → Assistant → Usar el Assistant**. Sigue un enlace de tema y localiza el ejemplo de Python/IPython. Abre **Manage LLM profiles**, comprueba el modelo, las rutas de generación/embedding y los requisitos del perfil. Selecciona una persona y comprueba su identidad en la revisión. | PENDIENTE | PENDIENTE |
 | Pregunta y fuentes | Abre el proyecto sintético, elige explícitamente una fuente y prepara **Context Preview** y **Exact Preview**. Comprueba el texto admitido, el destino y los elementos omitidos. Envía solo cuando corresponda y revisa ruta, referencias, modelo y coste conocido o desconocido. Repite desde Python y desde la extensión IPython entregada. | PENDIENTE | PENDIENTE |
@@ -42,7 +45,12 @@ autorización, el destino, el modelo y los datos que se permite enviar.
 | Matemáticas y diagnóstico | Revisa una fórmula que incluya una fracción o matriz, otra sin soporte y el mensaje cuando no está disponible el proveedor opcional. Confirma que el fallback conserva el texto de entrada. | PENDIENTE | PENDIENTE |
 | Estado en D2 | En el invitado, crea un proyecto y estado sintéticos, conserva una copia de referencia y verifica los resultados de actualización y desinstalación. El fixture 1.1.99 prueba la actualización compatible. El instalador rechaza un registro heredado de propiedad anterior a L7 y da instrucciones para preservar archivos ajenos. | — | PENDIENTE |
 
-Para la transición real **RC8 → RC9**, Qt adicional y Mesa se retiraron del
+Para **RC9 → RC10**, los paths del payload se conservan y se ha calificado
+el upgrade compatible directo. En el invitado desechable, conserva hashes
+de un estado/proyecto sintético antes de actualizar y compara después de
+actualizar y desinstalar RC10. No uses la instalación normal del autor.
+
+Históricamente, en la transición real **RC8 → RC9**, Qt adicional y Mesa se retiraron del
 payload. Si el upgrade directo se rechaza por los archivos anteriores,
 conserva una copia de referencia del estado y proyecto, desinstala RC8 con
 su desinstalador e instala RC9 en el entorno desechable. Comprueba después

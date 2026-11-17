@@ -36,13 +36,13 @@ métricas, librerías científicas ni fronteras de runtimes externos.
 
 | Condición | Fuente | Implementación | Verificación / estado |
 | --- | --- | --- | --- |
-| Base VS Community y copias Microsoft exactas | Dictamen §§2–4 | Aviso Microsoft separado de BSD; nativos preservados | Textos incorporados; comparación RC10 pendiente |
-| Derechos del receptor y términos Microsoft | §5 | THIRD_PARTY_NOTICES raíz, visor About e InfoBeforeFile D2 | GUI focal pasa; instalación RC10 pendiente |
-| Salvaguarda LGPL | §6.2.1 | Cláusula acotada a componentes propietarios y derechos LGPL/ley aplicable | Revisión técnica preliminar favorable; cierre final pendiente |
-| Sección 6.a GNU libiconv | §6.2.2 | REPLACING-LXML, fuentes/patches/headers/relink reales, MANIFEST SOURCE | Generador preparado; ZIP final pendiente |
-| Ausencia de bloqueo de reemplazo | §6.2.3 | Loaders ordinarios; locks sólo de build, prompts separados | Reuso de Qt/lxml RC9; contraste final pendiente |
-| Índice maestro raíz | §6.2.4 | MANIFEST.md con hash en source-index.json | Tests del builder pasan; artefacto pendiente |
-| CRT/UCRT estático | §7 | Atribución y procedencia PDB existentes | Sin recompilación; preservación por hash pendiente |
+| Base VS Community y copias Microsoft exactas | Dictamen §§2–4 | Aviso Microsoft separado de BSD; nativos preservados | Comparación RC10: 656/656 nativos idénticos |
+| Derechos del receptor y términos Microsoft | §5 | THIRD_PARTY_NOTICES raíz, visor About e InfoBeforeFile D2 | GUI y D1/D2 pasan; aviso previo íntegro observado |
+| Salvaguarda LGPL | §6.2.1 | Cláusula acotada a componentes propietarios y derechos LGPL/ley aplicable | Implementada; LICENSE BSD intacto |
+| Sección 6.a GNU libiconv | §6.2.2 | REPLACING-LXML, fuentes/patches/headers/relink reales, MANIFEST SOURCE | Materiales reales conservados/verificados; cierre ZIP separado |
+| Ausencia de bloqueo de reemplazo | §6.2.3 | Loaders ordinarios; locks sólo de build, prompts separados | Reuso de Qt/lxml RC9 por identidad de librerías y loaders |
+| Índice maestro raíz | §6.2.4 | MANIFEST.md con hash en source-index.json | Generación real y paths preparados; cierre ZIP separado |
+| CRT/UCRT estático | §7 | Atribución y procedencia PDB existentes | Sin recompilación; todos sus bytes preservados |
 
 ## About y pruebas focales
 
@@ -68,7 +68,7 @@ La revisión preliminar GPT-6 Astra `ultra` resolvió menores de raíz llamada
 `l7-lc-about-preliminary-review.md` y `l7-lc-about-preliminary-review-addendum-01.md`.
 No son aceptación instalada, manual ni certificación legal.
 
-## Construcción y gates pendientes
+## Construcción y verificación del candidato congelado
 
 `build_release_candidate.py --repackage-from <RC9> --overlay-policy
 packaging/rc10_compliance_overlay.json` usa el wheel propio nuevo y los
@@ -83,13 +83,145 @@ de estado. `InfoBeforeFile` presenta una copia textual literal de los avisos
 D1, `installer-notices.txt`, fuera del payload, mediante parámetro explícito
 `/DThirdPartyNoticesFile`. No modifica el archivo LICENSE del proyecto.
 
-Pendientes antes de emitir PASS: review de preparación final; commits de fuente;
-regresión completa una vez sobre fuente final en el clon RC9 ya calificado;
-D1/D2 RC10, inventario/delta/RECORD; SOURCE v3 y doble generación; About y
-avisos reales instalados en Windows limpio, temas/CWD y lifecycle afectado;
-review independiente final, ledger y checklist manual RC10. Se reutilizan
-las evidencias científicas, nativas, de proveedores y seguridad RC9 sólo tras
-demostrar identidad del cierre relevante. No habrá nuevas llamadas pagadas.
+Fuente del producto: `94e45e41561369ee4836343aab05bb0ba0316c0f`, limpia
+al construir. Commits previos LC: `c2dc8b87c9f9421558d1cf15d9497274344af0e9`
+(dictamen/avisos), `7f5787c5835d40cde3867a509c901530def2c31d` (About).
+La corrección del exportador SOURCE `f527b09` y su aclaración `1b6eeab`
+sólo afectan herramientas documentales, tests y documentación externa.
+No cambian los siete archivos entregados ni requieren reconstruir RC10.
+El SOURCE separa esa revisión posterior de la fuente de aplicación 94e y
+conserva el exportador de build anterior como evidencia histórica.
+
+| Artefacto congelado | Bytes | SHA-256 |
+| --- | ---: | --- |
+| PyxCybSim-1.2.0-l7-rc10-portable-win64.zip | 203635933 | `bbfc5dcce0bd66e021ba5fef1166368ad5d500fe47c22e79245be839a492d4dd` |
+| PyxCybSim-1.2.0-l7-rc10-installer-win64.exe | 143544133 | `10e642683b89cb8e6f0ae0651879f81d9bdc1f409cf3c9081fa2f2830641ecea` |
+
+Están en `dist/candidates/PyxCybSim-1.2.0-l7-rc10/`. El fixture
+`PyxCybSim-1.2.0-l7-rc10-upgrade-fixture-win64.exe`, 143544092 bytes,
+SHA `dd8f2be54b1875f3d67139efe903911c76ed3d0fd9096c78f33760c23b081f55`,
+es sólo una prueba de versión 1.1.99 y no un producto publicable.
+
+El build canónico salió **0 / 546,125 s**; log
+`l7_lc_rc10_build_211845.log`. `release-candidate.json` registra cada comando,
+input, salida y log; Inno responde 1 a `/?` y el preflight lo clasifica por
+su banner, no como error de compilación. D2 se compiló sólo del ZIP D1
+congelado, verificado y extraído, sin resolver dependencias ni recompilar.
+
+La comprobación independiente `l7_lc_frozen_payload_verify_v2_222243.log`,
+salida **0**, releyó ambos ZIP completos, sus hashes y el instalador:
+**17.963 archivos, siete cambios exactos, cero altas/bajas, 17.956 idénticos**.
+Los **656 binarios nativos** conservan path y SHA RC9. Inventario exacto:
+**70 distribuciones, 449 avisos/licencias, cero incidencias**. Verificados los
+**323 archivos con hash del RECORD propio**, ambas fuentes GUI contra el
+blob Git 94e, LICENSE intacto y aviso del instalador idéntico al raíz.
+La primera verificación falló al comparar bytes LF del blob Git con CRLF
+del LICENSE Windows; se conserva el log `...verify_222204.log`. La corrección
+del comprobador exige identidad binaria RC9/RC10 y texto Git normalizado;
+no modificó LICENSE ni los artefactos.
+
+Los siete cambios son BUILD-PROVENANCE.json, REPLACING-LXML.md,
+THIRD_PARTY_NOTICES.md, main_window.py, workbench_info_service.py, RECORD
+y la copia del aviso bajo dist-info/licenses. La rueda propia queda fijada
+por SHA `de42849c9ed6efbe1faf34a96fc945779ed027e25e21b4f4c4e76ed29ff5d3e5`.
+No se afirma reproducibilidad byte a byte de dos builds independientes D1/D2.
+
+## Regresión completa y evidencia reutilizada
+
+Comando ejecutado desde el worktree, con el clon autorizado `dist/r4env`
+y el wrapper canónico `run_tests.py --scope sandbox --timeout 7200 --maxfail 0`:
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label l7_lc_final_full_sandbox --review-after 60 --hard-timeout 7560 --expected-max-duration 3600 dist/r4env/python.exe notes/agent-runs/2026-11-16/l7-r4-clone-regression.py full
+```
+
+**6.976 passed, 4 skipped, 37 deselected, 28 warnings; salida 0**, fuente
+94e, pytest 1690,65 s, wrapper 1815,312 s. Logs
+`l7_lc_final_full_sandbox_211841.log` y `pytest_sandbox_all_testpaths_211841.log`.
+QSettings permanece intacto; no hubo timeout. Se conserva el diagnóstico
+posterior de IPKernelApp al salir su padre, sin convertirlo en un fallo de tests.
+Los cuatro skips son el módulo opcional de smoke sin variables de endpoint,
+la prueba native dock dependiente de plataforma y dos checkouts CybSim
+opcionales; sus condiciones se preservan. Las 36 deselecciones son del scope
+canónico y la restante es la negativa OS
+`test_native_worker_memory_limit_and_input_egress`, reutilizada de R2 por
+la restricción conservadora del autor. No se debilitan ni excluyen fallos.
+
+Tras el build sólo se corrigió el exportador externo: PyFMI usa
+recipe.yaml/rendered_recipe.yaml/build.bat; Assimulo meta.yaml/bld.bat.
+El fixture recoge nueve paths/tamaños/hashes auténticos del SOURCE RC9.
+Los focales posteriores dieron **15 passed, 1 warning, salida 0**, logs
+`pytest_sandbox_tests_test_source_master_index.py_tests_test_release_compliance.py_221707.log`
+y `_222812.log`. No se atribuye la suite completa al HEAD documental posterior:
+94e sigue siendo toda la fuente de aplicación final y no se repite su suite
+por cambiar únicamente el exportador y los registros externos.
+
+| Evidencia RC9 | Delta relevante | Disposición LC |
+| --- | --- | --- |
+| AppContainer/Job Object y negativas filesystem/proceso/red/WFP R2→R4 | Ningún byte nativo ni primitiva de contención cambia | Reutilizada, no se repiten pruebas intrusivas |
+| Qt reemplazable y libiconv/lxml relink real | Nativos, loaders y mecanismo idénticos | Reutilizada; README de reemplazo sólo explicita §6.a |
+| Ciencia/FMI/external runtimes, corpus matemático | Módulos científicos y librerías idénticos | Reutilizada y positivos ordinarios del producto |
+| LOCAL/CLOUD/HYBRID reales D1/D2 R4 | Providers, SDK opcional y contratos/perfiles idénticos | Reutilizada; **cero llamadas remotas LC**, sin coste nuevo |
+| Prompts y Help | Recursos y proyección idénticos | Reutilizada por hash y lectura instalada nueva |
+| About/avisos e instalador | Dos módulos GUI, notices e InfoBeforeFile cambian | Pruebas focales y producto limpio nuevos |
+| Lifecycle | Mismos paths/propiedad, documentos/GUI nuevos | Transición RC9→RC10 nueva, diez casos |
+
+PromptCatalog instalado: fuente de autoría
+`31af5560b987f74aba4cde91bc50bfbb36088577`, proyección `l5-1`, JSON y pin
+`9233b45276903f6af8a4b3028a5772e1f741d27c1f1e1adf62fb8a9e99bc8139`.
+Los recibos instalados verifican las familias/recursos y Help sin `.github`,
+Git, Conda ni CWD de desarrollo. Se conserva el workflow
+`--report → diff revisado → --update [--acknowledge SHA256] → --check → tests → commit`.
+
+## Windows limpio, transición y pendientes finales
+
+Transición RC9→RC10: **10/10, salida 0**, Sandbox sin red/GPU y usuario
+estándar sintético. Log `l7_lc_rc10_upgrade_221833.log`, directorio
+`l7-lc-rc10-upgrade/` bajo las evidencias del 17-11. Instala RC9 exacto,
+crea estado/proyecto aislados, actualiza directamente a RC10, verifica
+**17.963/17.963 archivos idénticos** y conservación exacta del estado antes
+y después del uninstall RC10. No toca la instalación normal del autor.
+
+Producto limpio D1/D2: **27/27, salida 0**,
+`l7_lc_rc10_functional_v6_223918.log`, directorio
+`l7-lc-rc10-functional-v6/`. El aviso previo tiene un gate separado;
+su separación consta en qualification-omissions.json y no lo hace opcional.
+Los casos prueban arranque real, ambos About offline con avisos/licencia
+raíz, visor read-only, señuelo de proyecto rechazado, diagnóstico de ausencia
+inyectado sin borrar archivos, Light/Dark, ventana estrecha, 100/125 %, C3,
+RAG/PDF, fake-provider, Python/IPython, migración schema 2→3, Help/prompts,
+Start Menu/CWD alterno y conservación del estado en upgrade/uninstall.
+`d2-installed-equivalence.log` confirma 17.963/17.963 archivos iguales y sólo
+unins000.exe/dat como extras explícitos. Ninguna llamada cloud nueva.
+
+El gate del aviso se observó en una Sandbox fresca y aislada, con el
+instalador exacto, usuario estándar y teclado ordinario, sin CUA del host:
+`l7_lc_rc10_notice_only_224451.log`,
+`l7-lc-rc10-notice-only/d2-installer-notice-presentation.json`.
+**Presentación OBSERVADA Y VERIFICADA**: 20.730 caracteres en TRichEditViewer,
+texto completo normalizado igual al aviso raíz, archivo SHA
+`0f248472218399499253ea02f9fcd37c80482ab7e6eec621c721d008a36f17e4`,
+hash normalizado `e77239814946007d9cc0cfc481ffae82210d9698bd89b268fe8b7ac734fe0cb5`.
+Se verificaron linaje, PID y foreground antes de cada entrada, Next habilitado
+y cambio de página. No se inició instalación en esa prueba.
+
+**La sonda completa salió 1**: Alt+F4 se insertó, pero no se confirmó el
+cierre normal en 15 s; closed_normally=false. No hay evidencia suficiente
+para atribuir la causa exclusivamente al harness. No se borra ni reclasifica
+ese FAIL. La cancelación interactiva queda **PENDIENTE MANUAL DEL AUTOR**,
+sin más intentos automatizados, fuerza ni cambio de privilegios. No invalida
+el texto observado ni se equipara a los casos de uninstall funcional.
+
+Se retienen los intentos funcionales v3/v4/v5 con salida 1: v3 manejó mal una
+llamada modal síncrona; v4 tenía contador/regExp de navegación defectuosos;
+v5 acreditó que los controles VCL no exponen patrones UIA. No se atribuyen
+a denegaciones de seguridad ni se cuentan como pases. Los fixtures y hashes
+se conservan aparte de los bytes del producto, que no cambiaron.
+
+Pendientes para cerrar esta revisión documental: SOURCE v3
+congelado/doble generación e índice, revisión independiente final y ledger.
+Las ejecuciones de Windows y el checklist del autor son evidencias diferentes. El
+[checklist RC10](l7_r1_manual_smoke.md) sigue PENDIENTE por el autor.
 
 No se concede L7 AUTHOR ACCEPTED ni LLM CODE-READINESS AUTHOR APPROVED.
 A1/A2/A3/A4 y Book Phase 10 permanecen NOT STARTED. RDX3 continúa

@@ -20,12 +20,12 @@ verificación independiente de sus credenciales.
 
 | Decisión del dictamen | Implementación requerida en L7-LC | Estado |
 | --- | --- | --- |
-| §2, Visual Studio Community | Registrar la base identificada para el uso de MSVC/SDK y los runtimes exactos | Incorporación documental en curso |
-| §3, veinte copias Qt/PySide/Shiboken | Conservar sus bytes y procedencia, sin recompilar o sustituir | Preservación RC10 pendiente de comparación |
-| §4, DLL renombrada pandas/Temurin | Conservar identidad y atribuir sus términos Microsoft, separados de BSD | Incorporación documental en curso |
-| §5, términos al receptor | Archivo raíz, visor About y aviso durante la instalación D2 | About focal aprobado; entrega instalada pendiente |
-| §6, LGPL | Salvaguarda de derechos, Sección 6.a, mecanismo real de relink y MANIFEST raíz SOURCE | Integración y calificación pendientes |
-| §7, CRT/UCRT estático | Conservar bytes, contribuciones PDB y atribución del runtime propio | Sin rebuild; comparación final pendiente |
+| §2, Visual Studio Community | Registrar la base identificada para el uso de MSVC/SDK y los runtimes exactos | Implementado en THIRD_PARTY_NOTICES; opinión íntegra conservada |
+| §3, veinte copias Qt/PySide/Shiboken | Conservar sus bytes y procedencia, sin recompilar o sustituir | Verificados dentro de los 656 nativos idénticos RC9/RC10 |
+| §4, DLL renombrada pandas/Temurin | Conservar identidad y atribuir sus términos Microsoft, separados de BSD | Bytes idénticos; atribución y términos incorporados |
+| §5, términos al receptor | Archivo raíz, visor About y aviso durante la instalación D2 | D1/D2 About offline, Light/Dark y contenido real pasan; aviso previo íntegro observado |
+| §6, LGPL | Salvaguarda de derechos, Sección 6.a, mecanismo real de relink y MANIFEST raíz SOURCE | Textos implementados; fuentes/patches/headers/recetas y relink RC9 conservados; índice validado al generar SOURCE |
+| §7, CRT/UCRT estático | Conservar bytes, contribuciones PDB y atribución del runtime propio | Nativos idénticos y PDB/recetas conservados; sin rebuild |
 
 Los hechos técnicos de origen se conservan en
 [materiales R4](../validation/l7_r4_native_materials.md) y en la
@@ -34,6 +34,32 @@ Las fuentes, modificaciones y recetas ya calificadas se reutilizan; L7-LC
 no autoriza construir nuevas dependencias nativas. La aplicación del dictamen
 a RC10 se sustenta en la preservación verificada de esos componentes y en el
 cierre de sus condiciones documentales, no en una nueva opinión del agente.
+
+## Verificación de la implementación documental
+
+RC10 deriva de la fuente `94e45e41561369ee4836343aab05bb0ba0316c0f`.
+El delta tiene siete archivos y cero altas/bajas: dos módulos About,
+notices raíz y dist-info, REPLACING-LXML, RECORD y provenance. Los demás
+17.956 archivos son idénticos, incluidos todos los nativos. LICENSE BSD
+permanece byte a byte igual al de RC9. No se restringen derechos LGPL
+mediante firmas o hashes de productor: la integridad del build/ZIP y de
+prompts es distinta del reemplazo compatible de bibliotecas.
+
+La verificación independiente del payload/RECORD salió 0; las pruebas GUI
+focales, 40/40; producto Windows limpio, 27/27; transición real RC9→RC10,
+10/10, salidas 0. Los recibos concretos y los hashes congelados D1/D2 se
+registran en la calificación L7-LC externa y en los manifiestos compañeros.
+El generador SOURCE rechaza cualquier material sin path/tamaño/hash
+concordante, y entrega MANIFEST.md legible junto a source-index.json.
+La identidad final del ZIP y su segunda generación se registran fuera de
+ese mismo ZIP, evitando una autorreferencia de checksum.
+
+El aviso previo D2 se observó íntegro en TRichEditViewer: 20.730 caracteres,
+archivo SHA-256 `0f248472218399499253ea02f9fcd37c80482ab7e6eec621c721d008a36f17e4`.
+La sonda completa salió **1** porque no confirmó el cierre normal posterior;
+no se convierte ese comando en PASS ni se presume su causa. La presentación
+sí quedó demostrada, separada de **cancelación interactiva pendiente de
+comprobación manual del autor**. No se forzó cierre ni elevación.
 
 ## Límites de la decisión
 

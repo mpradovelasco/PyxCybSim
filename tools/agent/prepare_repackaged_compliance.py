@@ -26,6 +26,7 @@ SOURCE_FILES = (
     "packaging/pyxcybsim_workbench.iss", "doc/legal/LicYDist.md",
     "packaging/installed_llm_acceptance.py",
     "doc/legal/rc9_licensing_compliance_decision.md", "doc/validation/l7_lc_rc10_qualification.md",
+    "doc/operations/release_candidate_windows.md",
     "tests/gui/test_workbench_third_party_notices.py", "tests/test_documentary_repackaging.py",
     "tests/test_release_compliance.py", "tests/test_d2_installer_contract.py",
     "tests/test_source_master_index.py",
@@ -68,6 +69,8 @@ def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: 
         post_changed = set(subprocess.run(["git", "diff", "--name-only", source, post_source], cwd=ROOT,
             capture_output=True, check=True, text=True, timeout=60).stdout.splitlines())
         validate_post_build_paths(post_changed)
+    if source == "94e45e41561369ee4836343aab05bb0ba0316c0f" and not post_build_revision:
+        raise ValueError("RC10 requires --post-build-revision for the corrected external SOURCE exporter and authentic recipe fixture")
     if source != portable["source_head"] or portable["sha256"] != release["artifacts"]["D1"]["sha256"]:
         raise ValueError("Candidate identity mismatch")
     for role in ("D1", "D2"):

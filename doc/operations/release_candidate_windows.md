@@ -193,6 +193,8 @@ los exportadores documentales/test concretos y registros externos `doc/`.
 Rechaza cambios de GUI, core, datos nativos, avisos entregados o dictamen
 original; conserva las versiones anteriores en `historical/rc10-build-source/`.
 Así una corrección de exportación no requiere alterar los binarios congelados.
+Para RC10 construido en `94e45e4`, esta opción es obligatoria: la corrección
+del exportador y su fixture de receta auténtica son posteriores al build.
 `generate_source_master_index.py` valida todos los
 paths declarados antes de escribir MANIFEST; el builder entrega el índice en
 la raíz y registra su tamaño/hash en source-index.json. Genera otra copia

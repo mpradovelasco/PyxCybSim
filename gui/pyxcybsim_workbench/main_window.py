@@ -37,9 +37,11 @@ from .services.workbench_config_service import (
     save_workbench_theme_name,
 )
 from .services.workbench_info_service import (
+    NoticesContentError,
     build_about_info,
     build_environment_info,
     build_help_document,
+    load_third_party_notices,
 )
 from .settings import WorkbenchSettings
 
@@ -563,7 +565,7 @@ def _show_about_dialog(window: Any, project_root: Path) -> None:
 
 def _create_about_dialog(window: Any, project_root: Path) -> Any:
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QVBoxLayout
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
     info = build_about_info(project_root)
     dialog = QDialog(window)
@@ -598,11 +600,41 @@ def _create_about_dialog(window: Any, project_root: Path) -> Any:
     detail.setTextFormat(Qt.TextFormat.RichText)
     detail.setWordWrap(True)
     body.addWidget(detail)
+    notices = QPushButton("Licencias y avisos de terceros")
+    notices.setObjectName("about_third_party_notices")
+    notices.setToolTip("Consultar THIRD_PARTY_NOTICES.md del producto, sin conexión")
+    notices.clicked.connect(lambda: _create_third_party_notices_dialog(dialog).exec())
+    body.addWidget(notices)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
     buttons.accepted.connect(dialog.accept)
     body.addWidget(buttons)
     layout.addLayout(body, 1)
     dialog.setMinimumWidth(520)
+    return dialog
+
+
+def _create_third_party_notices_dialog(window: Any) -> Any:
+    """Display the installed notice in an ordinary offline read-only viewer."""
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayout
+
+    dialog = QDialog(window)
+    dialog.setObjectName("workbench_third_party_notices_dialog")
+    dialog.setWindowTitle("Licencias y avisos de terceros — THIRD_PARTY_NOTICES.md")
+    layout = QVBoxLayout(dialog)
+    text = QPlainTextEdit()
+    text.setObjectName("third_party_notices_text")
+    text.setReadOnly(True)
+    try:
+        content = load_third_party_notices()
+    except NoticesContentError as exc:
+        content = str(exc)
+        text.setProperty("notice_load_failed", True)
+    text.setPlainText(content)
+    layout.addWidget(text)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+    dialog.resize(760, 520)
     return dialog
 
 

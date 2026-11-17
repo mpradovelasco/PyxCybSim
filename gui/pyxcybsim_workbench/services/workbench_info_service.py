@@ -151,8 +151,43 @@ def build_about_info(project_root: str | Path | None = None) -> WorkbenchAboutIn
             or "2026-07-03"
         ),
         email="mpradov@us.es",
-        license_status="Free software; release preparation in progress.",
+        license_status=(
+            "Free software; PyxCybSim: BSD-3-Clause. "
+            "Third-party components are governed by their respective licenses."
+        ),
     )
+
+
+class NoticesContentError(ValueError):
+    """The product's third-party notice file cannot be read."""
+
+
+def third_party_notices_path() -> Path:
+    """Resolve the notice beside the application, never in the active project.
+
+    The canonical product places this module below ``app/gui/...`` and the
+    notices at the product root. A source checkout keeps them at its root.
+    No CWD search or fallback to a user project is permitted.
+    """
+    application_root = Path(__file__).resolve().parents[3]
+    interpreter = Path(sys.executable).resolve()
+    if (
+        application_root.name == "app"
+        and interpreter.parent == application_root.parent / "python"
+    ):
+        application_root = application_root.parent
+    return application_root / "THIRD_PARTY_NOTICES.md"
+
+
+def load_third_party_notices() -> str:
+    """Read the exact local notice as plain text; do not execute or fetch links."""
+    path = third_party_notices_path()
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError) as exc:
+        raise NoticesContentError(
+            f"No se pudo leer THIRD_PARTY_NOTICES.md del producto ({path}): {exc}"
+        ) from exc
 
 
 def build_environment_info(project_root: str | Path | None = None) -> tuple[str, ...]:

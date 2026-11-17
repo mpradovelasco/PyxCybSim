@@ -182,12 +182,18 @@ El SOURCE sucesor se prepara desde el SOURCE RC9 verificado, incorporando las
 fuentes de presentación y los avisos realmente congelados del candidato:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --base-source dist/l7-r4-rc9-redistribution-evidence/PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip --out dist/l7-lc-rc10-source-materials
-conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --materials dist/l7-lc-rc10-source-materials/materials --recipe dist/l7-lc-rc10-source-materials/materials-recipe.json --master-index dist/l7-lc-rc10-source-materials/MANIFEST.md --out dist/l7-lc-rc10-source-compliance-v3.zip
+conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --base-source dist/l7-r4-rc9-redistribution-evidence/PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip --out dist/l7-lc-rc10-source-materials-v2 --post-build-revision HEAD
+conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --materials dist/l7-lc-rc10-source-materials-v2/materials --recipe dist/l7-lc-rc10-source-materials-v2/materials-recipe.json --master-index dist/l7-lc-rc10-source-materials-v2/MANIFEST.md --out dist/l7-lc-rc10-source-compliance-v3.zip
 ```
 
 La receta preserva los recibos de build nativo RC9 y separa sus identidades de
-las del reempaquetado. `generate_source_master_index.py` valida todos los
+las del reempaquetado. El parámetro opcional `--post-build-revision` resuelve
+HEAD a un SHA explícito descendiente de la fuente del candidato: sólo admite
+los exportadores documentales/test concretos y registros externos `doc/`.
+Rechaza cambios de GUI, core, datos nativos, avisos entregados o dictamen
+original; conserva las versiones anteriores en `historical/rc10-build-source/`.
+Así una corrección de exportación no requiere alterar los binarios congelados.
+`generate_source_master_index.py` valida todos los
 paths declarados antes de escribir MANIFEST; el builder entrega el índice en
 la raíz y registra su tamaño/hash en source-index.json. Genera otra copia
 SOURCE bajo un nombre nuevo y compara hashes/inventarios antes de aceptarla.

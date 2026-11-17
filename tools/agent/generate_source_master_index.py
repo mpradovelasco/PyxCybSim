@@ -11,11 +11,13 @@ from urllib.parse import quote
 
 def producer_recipes(files: dict) -> list[str]:
     selected = []
-    for family, patches in (("pyfmi-2.22.0-", ("static.patch", "no_distutils.patch")),
-                            ("assimulo-3.6.0-", ("link.patch", "no_distutils.patch"))):
+    for family, required_files in (
+        ("pyfmi-2.22.0-", ("recipe.yaml", "rendered_recipe.yaml", "build.bat", "static.patch", "no_distutils.patch")),
+        ("assimulo-3.6.0-", ("meta.yaml", "bld.bat", "link.patch", "no_distutils.patch")),
+    ):
         prefix = "dist/l7-r2-native-source-evidence/conda-recipes/" + family
         names = [name for name in sorted(files) if name.startswith(prefix)]
-        for required in ("meta.yaml", "bld.bat", *patches):
+        for required in required_files:
             if not any(name.endswith("/recipe/" + required) for name in names):
                 raise ValueError(f"Missing producer recipe {family}{required}")
         selected.extend(names)
@@ -78,11 +80,14 @@ def generate(candidate_dir: Path, recipe_file: Path, output: Path) -> dict:
         "antes de usar la rueda derivada se sustituyen el par PYD, header y avisos siguiendo REPLACING-LXML.md.",
         "Los términos Microsoft no restringen los derechos de modificación, depuración, reemplazo o relink",
         "que LGPL y la ley aplicable permiten. El lanzador no exige hashes/firma del productor para esas bibliotecas.", ""]
+    if recipe.get("post_build_tools_revision"):
+        lines.extend(["Exportador/documentación corregidos después del build: `" + recipe["post_build_tools_revision"] + "`.",
+                      "El índice registra esa procedencia separada. No cambia la fuente GUI ni los binarios del candidato.", ""])
     linked = set()
     mapped = {}
     for title, prefixes, materials in groups:
         binaries = [name for name in sorted(payload) if any(name.startswith(prefix) for prefix in prefixes)
-                    and Path(name).suffix.lower() in {".dll", ".pyd", ".exe"}
+                    and Path(name).suffix.lower() in {".dll", ".pyd", ".exe", ".lib", ".so"}
                     and not re.match(r"(?:msvcp|vcruntime|concrt|vcamp|vcomp|api-ms-win|ucrtbase)", Path(name).name, re.I)]
         if not binaries:
             raise ValueError(f"No delivered libraries for {title}")

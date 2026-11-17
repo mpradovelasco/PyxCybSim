@@ -29,6 +29,7 @@ SOURCE_FILES = (
     "tests/gui/test_workbench_third_party_notices.py", "tests/test_documentary_repackaging.py",
     "tests/test_release_compliance.py", "tests/test_d2_installer_contract.py",
     "tests/test_source_master_index.py",
+    "tests/fixtures/licensing/producer_recipe_paths.json",
 )
 
 
@@ -37,7 +38,17 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def prepare(candidate: Path, base_source: Path, out: Path):
+def validate_post_build_paths(names: set[str]) -> None:
+    allowed_tools = {"tools/agent/generate_source_master_index.py", "tools/agent/prepare_repackaged_compliance.py",
+                     "tests/test_source_master_index.py", "tests/fixtures/licensing/producer_recipe_paths.json"}
+    for name in names:
+        relative_name(name)
+        if name not in allowed_tools and not (name.startswith("doc/") and name.endswith(".md")
+                                             and name != "doc/legal/LicYDist.md"):
+            raise ValueError("Post-build revision changes files outside external documentary tooling/records")
+
+
+def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: str | None = None):
     candidate, base_source, out = (path.resolve() for path in (candidate, base_source, out))
     if (out.exists() or not out.is_relative_to(ROOT / "dist") or out == ROOT / "dist"
             or out.is_relative_to(candidate) or candidate.is_relative_to(out)
@@ -48,6 +59,15 @@ def prepare(candidate: Path, base_source: Path, out: Path):
     release = json.loads((candidate / "release-candidate.json").read_bytes())
     portable = json.loads((candidate / "portable-manifest.json").read_bytes())
     source = release["source"]["revision"]
+    post_source = source
+    post_changed = set()
+    if post_build_revision:
+        post_source = subprocess.run(["git", "rev-parse", "--verify", post_build_revision + "^{commit}"],
+            cwd=ROOT, capture_output=True, check=True, text=True, timeout=60).stdout.strip()
+        subprocess.run(["git", "merge-base", "--is-ancestor", source, post_source], cwd=ROOT, check=True, timeout=60)
+        post_changed = set(subprocess.run(["git", "diff", "--name-only", source, post_source], cwd=ROOT,
+            capture_output=True, check=True, text=True, timeout=60).stdout.splitlines())
+        validate_post_build_paths(post_changed)
     if source != portable["source_head"] or portable["sha256"] != release["artifacts"]["D1"]["sha256"]:
         raise ValueError("Candidate identity mismatch")
     for role in ("D1", "D2"):
@@ -72,18 +92,27 @@ def prepare(candidate: Path, base_source: Path, out: Path):
             if number % 200 == 0:
                 print(f"MATERIALS_VERIFIED={number}", flush=True)
 
-    def put(name, data, role):
+    def put(name, data, role, origin=source):
         relative_name(name)
         target = materials / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         files[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-                       "origin": source, "role": role, "scope": release["candidate"]}
+                       "origin": origin, "role": role, "scope": release["candidate"]}
 
     for name in SOURCE_FILES:
-        result = subprocess.run(["git", "show", f"{source}:{name}"], cwd=ROOT,
+        revision = post_source if name in post_changed else source
+        result = subprocess.run(["git", "show", f"{revision}:{name}"], cwd=ROOT,
                                 capture_output=True, check=True, timeout=60)
-        put(name, result.stdout, "Exact candidate source, conditions or build/repackaging recipe")
+        if name in post_changed:
+            previous = subprocess.run(["git", "show", f"{source}:{name}"], cwd=ROOT,
+                                      capture_output=True, timeout=60)
+            if previous.returncode == 0 and previous.stdout != result.stdout:
+                put("historical/rc10-build-source/" + name, previous.stdout,
+                    "Preserved pre-correction build-time documentary tool", source)
+            elif previous.returncode and name != "tests/fixtures/licensing/producer_recipe_paths.json":
+                previous.check_returncode()
+        put(name, result.stdout, "Exact documentary source or candidate build/repackaging recipe", revision)
     inventory = json.loads((candidate / "shipped-dependencies.json").read_bytes())
     rows = {row["path"]: row for row in portable["files"]}
     selected = {row["path"] for row in inventory["license_notice_files"]} | {
@@ -104,6 +133,9 @@ def prepare(candidate: Path, base_source: Path, out: Path):
     recipe = {"candidate": release["candidate"], "source_revision": source,
               "artifacts": {role: release["artifacts"][role] for role in ("D1", "D2")},
               "base_source_archive_sha256": BASE_SOURCE_SHA, "files": files}
+    if post_build_revision:
+        recipe["post_build_tools_revision"] = post_source
+        recipe["post_build_changed_files"] = sorted(post_changed)
     recipe_path = out / "materials-recipe.json"
     recipe_path.write_text(json.dumps(recipe, indent=2) + "\n", encoding="utf-8")
     master = generate(candidate, recipe_path, out / "MANIFEST.md")
@@ -120,8 +152,9 @@ def main():
     parser.add_argument("--candidate-dir", required=True, type=Path)
     parser.add_argument("--base-source", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--post-build-revision", help="Descendant Git revision changing only approved non-shipped documentary tools/tests or doc records")
     args = parser.parse_args()
-    prepare(args.candidate_dir, args.base_source, args.out)
+    prepare(args.candidate_dir, args.base_source, args.out, args.post_build_revision)
 
 
 if __name__ == "__main__":

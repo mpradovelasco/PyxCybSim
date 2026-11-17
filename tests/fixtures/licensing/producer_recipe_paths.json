@@ -1,0 +1,42 @@
+{
+  "origin": "Exact entries of RC9 SOURCE v2 source-index.json",
+  "source_archive_sha256": "f949c88653b15f7ebbffe92dc168ce50a73e2730f9f723761cfadca56f93c51f",
+  "files": {
+    "dist/l7-r2-native-source-evidence/conda-recipes/assimulo-3.6.0-py312h5d292b3_0/recipe/bld.bat": {
+      "bytes": 646,
+      "sha256": "c5ce340683574cf9667e19ad1fb5eead40b7fc451d2ffdc16449316d1af15401"
+    },
+    "dist/l7-r2-native-source-evidence/conda-recipes/assimulo-3.6.0-py312h5d292b3_0/recipe/link.patch": {
+      "bytes": 1925,
+      "sha256": "5d8221c0c7995ddeb645221def4c233cb3b326eb3a8360ef88424ecae547ef75"
+    },
+    "dist/l7-r2-native-source-evidence/conda-recipes/assimulo-3.6.0-py312h5d292b3_0/recipe/meta.yaml": {
+      "bytes": 3106,
+      "sha256": "9edba8f10acffdee65b354939ec65c17a7e2050f13bf77dccd4f6f936bffd2c7"
+    },
+    "dist/l7-r2-native-source-evidence/conda-recipes/assimulo-3.6.0-py312h5d292b3_0/recipe/no_distutils.patch": {
+      "bytes": 354,
+      "sha256": "a755cfdab0a5df72cf986d0c20c776b2da79e271a1bc81e20f5d708202c50af8"
+    },
+    "dist/l7-r2-native-source-evidence/conda-recipes/pyfmi-2.22.0-np2py312hb91199c_0/recipe/build.bat": {
+      "bytes": 163,
+      "sha256": "d5487139eebb08eac9f5d29d1d7a89ffd50d1ebbaa1cfb4c5fa589cc6ee41453"
+    },
+    "dist/l7-r2-native-source-evidence/conda-recipes/pyfmi-2.22.0-np2py312hb91199c_0/recipe/no_distutils.patch": {
+      "bytes": 275,
+      "sha256": "ff3c9f8ae0b507fe32094503967958c2c26231d23bbe10b18c1e840636ba0a0b"
+    },
+    "dist/l7-r2-native-source-evidence/conda-recipes/pyfmi-2.22.0-np2py312hb91199c_0/recipe/recipe.yaml": {
+      "bytes": 1412,
+      "sha256": "ef776db7d48d5ab02d43185714a1148d86f413bc210d7ddabd3616cccfbbf085"
+    },
+    "dist/l7-r2-native-source-evidence/conda-recipes/pyfmi-2.22.0-np2py312hb91199c_0/recipe/rendered_recipe.yaml": {
+      "bytes": 54296,
+      "sha256": "641fcb7af6c29d6bae92a1f6b8abe1d79ba6bc2e724f53362d2e51d319d466cb"
+    },
+    "dist/l7-r2-native-source-evidence/conda-recipes/pyfmi-2.22.0-np2py312hb91199c_0/recipe/static.patch": {
+      "bytes": 532,
+      "sha256": "f018fd045d68ce9756aa3dc577734fd6446eee8f5681b9f6d9d613fbf9aaad68"
+    }
+  }
+}

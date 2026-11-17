@@ -182,8 +182,8 @@ El SOURCE sucesor se prepara desde el SOURCE RC9 verificado, incorporando las
 fuentes de presentación y los avisos realmente congelados del candidato:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --base-source dist/l7-r4-rc9-redistribution-evidence/PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip --out dist/l7-lc-rc10-source-materials-final --post-build-revision HEAD
-conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --materials dist/l7-lc-rc10-source-materials-final/materials --recipe dist/l7-lc-rc10-source-materials-final/materials-recipe.json --master-index dist/l7-lc-rc10-source-materials-final/MANIFEST.md --out dist/PyxCybSim-1.2.0-l7-rc10-source-compliance-v3.zip
+conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --base-source dist/l7-r4-rc9-redistribution-evidence/PyxCybSim-1.2.0-l7-rc9-source-compliance-v2.zip --out dist/l7-lc-rc10-source-materials-v4 --post-build-revision HEAD
+conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc10 --materials dist/l7-lc-rc10-source-materials-v4/materials --recipe dist/l7-lc-rc10-source-materials-v4/materials-recipe.json --master-index dist/l7-lc-rc10-source-materials-v4/MANIFEST.md --out dist/PyxCybSim-1.2.0-l7-rc10-source-compliance-v4.zip
 ```
 
 La receta preserva los recibos de build nativo RC9 y separa sus identidades de

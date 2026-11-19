@@ -13,6 +13,11 @@ remain separate. Opening the editor, typing, saving and selecting never contact 
 
 ## Create and use a profile
 
+Project association must not point to the PyxCybSim installation or a folder
+inside it. In Settings → Project association, select an external project folder,
+or leave the field blank to use the Assistant without a project. Click
+**Use this project association** before reopening **Manage LLM profiles**.
+
 Choose **New**, enter a unique name and select LOCAL, CLOUD or HYBRID. Enable
 generation (answers), embeddings (vectors for evidence), or both. Each operation has
 its own provider, explicit model, endpoint and credential reference. An embedding

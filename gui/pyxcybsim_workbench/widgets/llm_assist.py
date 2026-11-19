@@ -15,6 +15,23 @@ from ..services.llm_assist_service import build_llm_prompt_bundle, summarize_llm
 from ..viewmodels.llm_assist import LlmAssistMode, LlmAssistRequest, LlmPromptBundle
 
 
+def _project_settings_failure_message(error, project, fallback):
+    """Classify the protected association without exposing raw storage errors."""
+    from core.config.paths import is_inside_installation
+    from core.llm.state import StateError
+
+    if isinstance(error, StateError) and error.args == ("state_inside_installation_forbidden",) and project:
+        try:
+            protected = is_inside_installation(project)
+        except (OSError, ValueError):
+            protected = False
+        if protected:
+            return ('The project association points inside the PyxCybSim installation. In Settings → Project association, '
+                    'select a folder outside the installation, or clear the field to work without a project. '
+                    'Click "Use this project association", then reopen Manage LLM profiles.')
+    return fallback
+
+
 def _history_failure_message(code):
     """Whitelist persistence diagnostics; never echo an exception or file content."""
     reasons = {
@@ -5027,8 +5044,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 identity = self.profile.currentText() if self.profile.currentIndex() else None
                 service = ProfileConfiguration(self.backend().service, active_id=identity)
                 dialog = ProfileEditor(service, self)
-            except Exception:
-                self.status.setText("Profile settings are unreadable or unavailable. Check user/project storage access and schema before retrying.")
+            except Exception as exc:
+                self.status.setText(_project_settings_failure_message(exc, self.project.text().strip(),
+                    "Profile settings are unreadable or unavailable. Check user/project storage access and schema before retrying."))
                 return
             self.profile_editor = dialog
             dialog.setPalette(self.palette())
@@ -5055,9 +5073,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 adapter = self.backend()
                 identity = self.profile.currentText() if self.profile.currentIndex() else None
                 review = adapter.service.state.review_storage_permissions(identity)
-            except Exception:
-                self.status.setText("Storage configuration unavailable. Select an existing valid profile and readable settings. "
-                                    "No permissions changed; open Manage LLM profiles in Settings to create or repair a profile.")
+            except Exception as exc:
+                self.status.setText(_project_settings_failure_message(exc, self.project.text().strip(),
+                    "Storage configuration unavailable. Select an existing valid profile and readable settings. "
+                    "No permissions changed; open Manage LLM profiles in Settings to create or repair a profile."))
                 self.refresh_privacy_display()
                 return
             class StorageDialog(QDialog):

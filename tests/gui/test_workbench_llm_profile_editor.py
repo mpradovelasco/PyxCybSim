@@ -10,6 +10,68 @@ from tests.gui.test_workbench_sources_ux1 import qt  # noqa: F401
 pytestmark = pytest.mark.sandbox
 
 
+@pytest.mark.parametrize("recovery", ["external", "no-project"])
+def test_first_profile_after_protected_association_recovery(qt, tmp_path, monkeypatch, recovery):
+    from core.llm.assistance import AssistanceService
+    from core.llm.state import StateLocations, StateStore
+    from gui.pyxcybsim_workbench.widgets.llm_assist import create_llm_assist_widget
+
+    install, user, external = (tmp_path / name for name in ("product", "user", "project"))
+    install.mkdir()
+    external.mkdir()
+    monkeypatch.setattr("core.config.paths.installation_tree_root", lambda: install)
+    # Exercise the real factory and its protection, with entirely absent state.
+    def factory(project):
+        return AssistanceService(state=StateStore(StateLocations.resolve(user_root=user, project_root=project)))
+    panel = create_llm_assist_widget(project_root=install, service_factory=factory)
+    ui = panel.execution
+    try:
+        for action in (ui.manage_profiles, ui.configure_storage):
+            action()
+            assert "points inside the PyxCybSim installation" in ui.status.text()
+            assert '"Use this project association"' in ui.status.text()
+            assert "clear the field" in ui.status.text()
+        assert not user.exists() and not (install / ".pyxcybsim").exists()
+        ui.project_edit.setText(str(external) if recovery == "external" else "")
+        ui.apply_project()
+        ui.manage_profiles()
+        editor = ui.profile_editor
+        assert editor is not None and editor.service.names == ()
+        assert not user.exists()  # Opening the editor grants no persistence.
+        editor.name.setText("first-local")
+        editor.generation.model.setText("synthetic-model")
+        editor.generation.attested.setChecked(True)
+        editor.save()
+        assert editor.service.names == ("first-local",)
+        assert (user / "settings.json").is_file()
+        assert not (install / ".pyxcybsim").exists()
+    finally:
+        if getattr(ui, "profile_editor", None) is not None:
+            ui.profile_editor.reject()
+        panel.close()
+
+
+def test_unrelated_profile_storage_error_is_not_protected_association(qt, tmp_path, monkeypatch):
+    from core.llm.state import StateError
+    adapter, _ = setup(tmp_path)
+    panel = widget(adapter)
+    ui = panel.execution
+    try:
+        for failure in (PermissionError("fixture denied"), StateError("state_unreadable_or_corrupt"),
+                        StateError("state_storage_unavailable_or_locked"), StateError("unknown_or_newer_schema"),
+                        StateError("state_inside_installation_forbidden")):
+            def unavailable(error=failure):
+                raise error
+            monkeypatch.setattr(ui, "backend", unavailable)
+            ui.manage_profiles()
+            assert ui.status.text().startswith("Profile settings are unreadable or unavailable")
+            ui.configure_storage()
+            assert ui.status.text().startswith("Storage configuration unavailable")
+            assert "fixture denied" not in ui.status.text()
+    finally:
+        panel.close()
+
+
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     import socket

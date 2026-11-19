@@ -4394,7 +4394,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
         def update_reasoning_controls(self, caps, *, temperature=None, top_p=None):
             from core.llm.providers.base import explicit_effort_options, reasoning_effort_issue
 
-            from ..services.llm_profile_service import effort_reason_text
+            from ..services.llm_profile_service import effort_reason_text, evidence_review_note
 
             requested = self.effort.currentData()
             documented = explicit_effort_options(caps)
@@ -4415,6 +4415,10 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                     verification = ("Real provider accepted " + ", ".join(accepted)
                         + " in the recorded UX3-2 requests. ")
                 verification += "Current account acceptance and behavioral effects are unverified."
+                reviews = tuple(dict.fromkeys(evidence_review_note(item.evidence)
+                    for item in caps if item.evidence is not None))
+                if reviews:
+                    verification += " " + " ".join(reviews)
                 hint = ""
             elif not caps:
                 reason = "UNKNOWN: no verified generation route."

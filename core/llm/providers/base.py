@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
 from importlib.metadata import PackageNotFoundError, version
 from functools import lru_cache
 from typing import Any, Protocol, Sequence
@@ -14,6 +13,7 @@ from .. import contracts as c
 LUNA_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 LUNA_DEFAULT_EFFORT = "medium"
 CAPABILITY_CONTRACT = "ux3-2e-reasoning-effort-v1"
+# Legacy field name retained for snapshot compatibility: recommended review only.
 EVIDENCE_REVIEW_UNTIL = "2026-12-19"
 
 
@@ -187,8 +187,6 @@ def effective_capabilities(route, cfg=None):
             if (sdk != "2.44.0" or dict(installed_transport_versions()).get("httpx") != "0.28.1"
                     or not openai_serialization_compatible(sdk)):
                 reason = "sdk_serialization_not_verified"
-            elif date.today().isoformat() > EVIDENCE_REVIEW_UNTIL:
-                reason = "capability_evidence_review_expired"
             else:
                 evidence = c.CapabilityEvidence(route, endpoint, flavor, CAPABILITY_CONTRACT, sdk,
                     ("https://developers.openai.com/api/docs/models/gpt-6-luna",

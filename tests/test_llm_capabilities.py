@@ -12,7 +12,7 @@ from core.llm.config import LLMConfig
 from core.llm.providers import base
 from core.llm.providers.openai_provider import OpenAIProvider
 
-pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
+pytestmark = pytest.mark.sandbox
 
 
 @pytest.fixture(autouse=True)
@@ -95,7 +95,7 @@ def test_default_medium_sampling_conflict_and_explicit_none(settings):
 
 
 @pytest.mark.parametrize("change", ["model", "resolved", "revision", "adapter_version",
-    "flavor", "endpoint", "runtime", "runtime_version", "operation", "sdk", "expired"])
+    "flavor", "endpoint", "runtime", "runtime_version", "operation", "sdk"])
 def test_mismatch_never_promotes_support(change, monkeypatch):
     route = luna()
     if change == "model":
@@ -118,8 +118,6 @@ def test_mismatch_never_promotes_support(change, monkeypatch):
         route = replace(route, operation=c.Operation.EMBEDDING)
     elif change == "sdk":
         monkeypatch.setattr(base, "installed_openai_version", lambda: "future")
-    else:
-        monkeypatch.setattr(base, "EVIDENCE_REVIEW_UNTIL", "2000-01-01")
     result = base.effective_capabilities(route)[0]
     assert result.route_effort is c.Support.UNKNOWN and result.evidence is None
 

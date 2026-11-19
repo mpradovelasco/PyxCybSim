@@ -17,7 +17,7 @@ from test_workbench_llm_memory import click, dialog, painted, seed
 
 from core.llm import scientific_memory as m
 
-pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
+pytestmark = pytest.mark.sandbox
 
 
 def recovery_fixture(ui):

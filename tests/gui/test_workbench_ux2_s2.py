@@ -7,7 +7,7 @@ from tests.gui.test_workbench_llm_execution import setup, widget
 from tests.gui.test_workbench_llm_profile_editor import no_network as no_network
 from tests.gui.test_workbench_sources_ux1 import qt as qt
 
-pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
+pytestmark = pytest.mark.sandbox
 
 
 @pytest.fixture

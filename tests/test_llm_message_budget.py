@@ -19,7 +19,7 @@ from tests.gui.test_workbench_llm_execution import FakeProvider, rag_inputs, set
 from tests.test_llm_context_plan import assert_reference, reference_selector
 from tests.test_llm_conversation import conversation, execute, policy
 
-pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
+pytestmark = pytest.mark.sandbox
 
 VERSIONS = {"openai": "2.44.0", "groq": "1.5.0", "google-genai": "2.10.0", "httpx": "0.28.1"}
 

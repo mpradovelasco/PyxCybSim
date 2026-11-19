@@ -13,7 +13,7 @@ from test_workbench_llm_workflows import qt as qt
 
 from core.llm import contracts as c
 
-pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
+pytestmark = pytest.mark.sandbox
 
 
 @pytest.fixture(autouse=True)

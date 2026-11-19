@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import date
 from urllib.parse import urlsplit
 
 from core.llm import contracts as c
@@ -17,6 +18,22 @@ from core.llm.providers.base import capabilities, effective_capabilities
 from core.llm.state import StateError
 
 
+def evidence_review_note(evidence, *, today=None):
+    """Display-only maintenance metadata; never part of availability or consent."""
+    if evidence is None:
+        return ""
+    note = (f"Last evidence review: {evidence.checked_date}. "
+            f"Maintenance review recommended by {evidence.review_until}. "
+            "Capabilities do not expire by calendar.")
+    try:
+        due = date.fromisoformat(evidence.review_until)
+    except (TypeError, ValueError):
+        return note
+    if (date.today() if today is None else today) > due:
+        note += " Maintenance review is due."
+    return note
+
+
 def effort_reason_text(code):
     return {
         "adapter_effort_not_implemented": "This provider integration cannot set reasoning effort; use Default.",
@@ -27,7 +44,7 @@ def effort_reason_text(code):
         "adapter_contract_version_not_verified": "The profile declares an unreviewed adapter version. Use Default or review the profile.",
         "runtime_version_not_verified": "The profile declares an unreviewed runtime version. Use Default or review the profile.",
         "sdk_serialization_not_verified": "The installed SDK and HTTP transport have no verified effort serialization for this route.",
-        "capability_evidence_review_expired": "Reasoning evidence needs review before explicit effort can be used. Default remains available.",
+        "capability_evidence_review_expired": "Maintenance review is recommended; capability availability follows technical compatibility.",
         "model_revision_not_verified": "This model revision has not been reviewed for explicit effort. Use Default.",
         "stored_route_restricts_support": "This profile restricts generation support. Select an enabled profile.",
         "offline_tested_not_provider_qualified": "Documented model/API and offline adapter serialization support effort; real-provider qualification remains unknown.",

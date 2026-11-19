@@ -29,9 +29,7 @@ def main():
             attempts.append(event)
             raise AssertionError('Installed evidence review forbids network I/O')
     sys.addaudithook(deny_network)
-    assert base.date is date
     assert base.EVIDENCE_REVIEW_UNTIL == messages.REVIEW_UNTIL == '2026-12-19'
-    assert '2026-11-19' <= date.today().isoformat() <= base.EVIDENCE_REVIEW_UNTIL
     assert importlib.metadata.version('openai') == '2.44.0' and httpx.__version__ == '0.28.1'
 
     runtime = c.RuntimeIdentity('openai', None, 'https://api.openai.com/v1', c.Locality.REMOTE,
@@ -49,11 +47,16 @@ def main():
         runtime.endpoint + '/responses', 'responses'),),
         sdk_versions=dict(base.installed_transport_versions()), review_date=date.today().isoformat())
     assert transport.support is c.Support.SUPPORTED and transport.output_limit == 32768
+    future, = messages.resolve_transports((c.EffectiveCapabilities(native_route,
+        runtime.endpoint + '/responses', 'responses'),),
+        sdk_versions=dict(base.installed_transport_versions()), review_date='2031-01-01')
+    assert future == transport
     assert not attempts
     receipt = {'status': 'PASS', 'class': 'installed-offline-evidence-actual-calendar',
         'interpreter': str(Path(sys.executable).resolve()), 'core': core.__file__,
         'openai': openai.__file__, 'sdk_version': openai.__version__, 'httpx_version': httpx.__version__,
-        'actual_date': date.today().isoformat(), 'review_until': base.EVIDENCE_REVIEW_UNTIL,
+        'actual_date': date.today().isoformat(), 'recommended_review_by': base.EVIDENCE_REVIEW_UNTIL,
+        'calendar_policy': 'informational_only', 'future_transport_identity_unchanged': True,
         'effort_evidence_identity': effort.identity, 'native_evidence_id': transport.evidence_id,
         'network_attempts': attempts, 'real_provider_execution': False}
     with args.report.open('x', encoding='utf-8') as stream:

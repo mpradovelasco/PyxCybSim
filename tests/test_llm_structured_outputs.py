@@ -18,7 +18,7 @@ from core.llm.providers.openai_provider import OpenAIProvider
 from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
 from tests.gui.test_workbench_llm_execution import execute, setup
 
-pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
+pytestmark = pytest.mark.sandbox
 
 
 def structured_report(candidate=None):

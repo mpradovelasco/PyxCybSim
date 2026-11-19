@@ -14,7 +14,7 @@ from core.llm.context import ModelBudget, check_citations
 from core.llm.prompts import ContextBudget, SuppliedContext, compose
 from core.llm.rag import ChunkPolicy, EmbeddingRecipe, collect, retrieve
 
-pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
+pytestmark = pytest.mark.sandbox
 
 
 def prepare(service, request, result, *, limit=100_000, context=()):

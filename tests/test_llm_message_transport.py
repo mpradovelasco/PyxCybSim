@@ -21,7 +21,7 @@ from core.llm.providers.groq_provider import GroqProvider
 from core.llm.providers.local_http_provider import LocalHTTPConfig, LocalHTTPProvider
 from core.llm.providers.openai_provider import OpenAIProvider
 
-pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
+pytestmark = pytest.mark.sandbox
 VERSIONS = {"openai": "2.44.0", "groq": "1.5.0", "google-genai": "2.10.0", "httpx": "0.28.1"}
 
 
@@ -195,7 +195,7 @@ def test_deep_immutable_constructor_rejects_role_forgery_and_stale_facts():
         replace(plan, identity="forged")
 
 
-@pytest.mark.parametrize("mismatch", ["model", "revision", "resolved", "runtime", "adapter", "expired", "injected"])
+@pytest.mark.parametrize("mismatch", ["model", "revision", "resolved", "runtime", "adapter", "injected"])
 def test_finite_evidence_mismatch_is_explicit_legacy(mismatch):
     selected, date, protocols = route(), "2026-10-21", None
     if mismatch == "model":
@@ -208,8 +208,6 @@ def test_finite_evidence_mismatch_is_explicit_legacy(mismatch):
         selected = replace(selected, runtime=replace(selected.runtime, version="different"))
     elif mismatch == "adapter":
         selected = replace(selected, provider=replace(selected.provider, version="different"))
-    elif mismatch == "expired":
-        date = "2026-12-20"
     else:
         protocols = {c.contract_hash(selected): None}
     support = m.resolve_transports((capability(selected),), sdk_versions=VERSIONS,
@@ -638,11 +636,8 @@ def test_workbench_native_prepare_authorize_execute_and_preview_are_one_body(tmp
     assert source.read_bytes() == exact_source.encode("utf-8")
 
 
-@pytest.mark.parametrize("change", ["authorization", "plan", "roles", "mode", "sdk", "date"])
+@pytest.mark.parametrize("change", ["authorization", "plan", "roles", "mode", "sdk", "evidence"])
 def test_shared_native_cache_never_precedes_current_plan_evidence_and_authorization(tmp_path, monkeypatch, change):
-    from datetime import date
-
-    from core.llm import client as client_module
     from core.llm.assistance import AssistanceError
     from core.llm.cache import DiskCache
     from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
@@ -674,11 +669,7 @@ def test_shared_native_cache_never_precedes_current_plan_evidence_and_authorizat
         # this metadata function before lookup and must reject the new version.
         monkeypatch.setattr(base, "installed_transport_versions", lambda: tuple((VERSIONS | {"openai": "future"}).items()))
     else:
-        class Expired(date):
-            @classmethod
-            def today(cls):
-                return cls(2026, 12, 20)
-        monkeypatch.setattr(client_module, "date", Expired)
+        monkeypatch.setattr(m, "EVIDENCE_ID", m.EVIDENCE_ID + "-revised")
     try:
         outcome = send(prepared, authorization)
     except AssistanceError:

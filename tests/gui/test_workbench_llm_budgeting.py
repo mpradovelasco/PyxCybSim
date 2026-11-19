@@ -11,7 +11,7 @@ from core.llm.assistance import AssistanceError
 from core.llm.providers.base import IncompleteGeneration, capabilities, effective_capabilities
 from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
 
-pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
+pytestmark = pytest.mark.sandbox
 
 
 def policy(adapter, **changes):
@@ -68,6 +68,9 @@ def test_reasoning_help_explains_the_exact_runtime_qualification(qt, tmp_path, m
         text = explanation.toPlainText()
         assert "Response maximum" in text and "output allowance in tokens" in text
         assert "Default omits the effort parameter" in text and "default for the qualified route is medium" in text
+        assert "Last evidence review: 2026-11-19" in text
+        assert "Maintenance review recommended by 2026-12-19" in text
+        assert "Capabilities do not expire by calendar." in text
         assert "offline serialization verified" in text and "Real provider accepted none, low" in text
         assert "behavioral effects are unverified" in text
         assert all(word not in text for word in ("Memory", "History", "Attachments"))

@@ -21,7 +21,7 @@ from core.llm.providers.groq_provider import GroqProvider
 from core.llm.providers.local_http_provider import LocalHTTPConfig, LocalHTTPProvider
 from core.llm.providers.openai_provider import OpenAIProvider
 
-pytestmark = pytest.mark.sandbox
+pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
 VERSIONS = {"openai": "2.44.0", "groq": "1.5.0", "google-genai": "2.10.0", "httpx": "0.28.1"}
 
 
@@ -209,7 +209,7 @@ def test_finite_evidence_mismatch_is_explicit_legacy(mismatch):
     elif mismatch == "adapter":
         selected = replace(selected, provider=replace(selected.provider, version="different"))
     elif mismatch == "expired":
-        date = "2026-11-18"
+        date = "2026-12-20"
     else:
         protocols = {c.contract_hash(selected): None}
     support = m.resolve_transports((capability(selected),), sdk_versions=VERSIONS,
@@ -677,7 +677,7 @@ def test_shared_native_cache_never_precedes_current_plan_evidence_and_authorizat
         class Expired(date):
             @classmethod
             def today(cls):
-                return cls(2026, 11, 18)
+                return cls(2026, 12, 20)
         monkeypatch.setattr(client_module, "date", Expired)
     try:
         outcome = send(prepared, authorization)

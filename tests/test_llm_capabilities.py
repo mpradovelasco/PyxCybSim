@@ -12,7 +12,7 @@ from core.llm.config import LLMConfig
 from core.llm.providers import base
 from core.llm.providers.openai_provider import OpenAIProvider
 
-pytestmark = pytest.mark.sandbox
+pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
 
 
 @pytest.fixture(autouse=True)
@@ -335,7 +335,7 @@ def test_legacy_cache_binds_normalized_effort_and_evidence(tmp_path, monkeypatch
     assert not client.ask("question", reasoning_effort="none").cached
     assert not client.ask("question").cached
     assert "reasoning_effort" not in fake.calls[-1]
-    monkeypatch.setattr(base, "EVIDENCE_REVIEW_UNTIL", "2026-11-18")
+    monkeypatch.setattr(base, "EVIDENCE_REVIEW_UNTIL", "2026-12-18")
     assert not client.ask("question", reasoning_effort="high").cached
     assert len(fake.calls) == 4
 
@@ -352,7 +352,7 @@ def test_changed_evidence_invalidates_prepared_execution(tmp_path, monkeypatch):
     prepared = service.prepare(service.request("Question", request_id="evidence-change",
                                                profile_id="luna", reasoning_effort="high"))
     authorization = service.authorize(prepared, explicit_action=True, remote_egress_confirmed=True)
-    monkeypatch.setattr(base, "EVIDENCE_REVIEW_UNTIL", "2026-11-18")
+    monkeypatch.setattr(base, "EVIDENCE_REVIEW_UNTIL", "2026-12-18")
     outcome = service.execute(prepared, authorization)
     assert outcome.result.status is c.CompletionStatus.FAILED
     assert outcome.diagnostics == ("stale_preparation",)

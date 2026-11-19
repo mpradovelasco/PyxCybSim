@@ -11,7 +11,7 @@ from core.llm.assistance import AssistanceError
 from core.llm.providers.base import IncompleteGeneration, capabilities, effective_capabilities
 from gui.pyxcybsim_workbench.viewmodels.llm_assist import LlmQuestionInput
 
-pytestmark = pytest.mark.sandbox
+pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("llm_evidence_date")]
 
 
 def policy(adapter, **changes):

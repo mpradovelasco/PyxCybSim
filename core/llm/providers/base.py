@@ -14,7 +14,7 @@ from .. import contracts as c
 LUNA_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 LUNA_DEFAULT_EFFORT = "medium"
 CAPABILITY_CONTRACT = "ux3-2e-reasoning-effort-v1"
-EVIDENCE_REVIEW_UNTIL = "2026-11-17"
+EVIDENCE_REVIEW_UNTIL = "2026-12-19"
 
 
 @lru_cache(maxsize=1)
@@ -192,8 +192,8 @@ def effective_capabilities(route, cfg=None):
             else:
                 evidence = c.CapabilityEvidence(route, endpoint, flavor, CAPABILITY_CONTRACT, sdk,
                     ("https://developers.openai.com/api/docs/models/gpt-6-luna",
-                     "https://developers.openai.com/api/docs/guides/latest-model"),
-                    "2026-11-09", EVIDENCE_REVIEW_UNTIL, "documented-and-offline-tested",
+                     "https://developers.openai.com/api/docs/guides/deployment-checklist"),
+                    "2026-11-19", EVIDENCE_REVIEW_UNTIL, "documented-and-offline-tested",
                     LUNA_EFFORTS, LUNA_DEFAULT_EFFORT, 1_050_000, 128_000,
                     historically_accepted_efforts=("none", "low") if official else ())
                 route_support = route.capabilities.generation

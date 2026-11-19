@@ -12,7 +12,8 @@ from .prompts import SuppliedContext, context_value
 
 PROTOCOL = "c2-a2-messages-v1"
 MODEL = "gpt-4.1-2025-04-14"
-REVIEW_UNTIL = "2026-11-17"
+# Reviewed 2026-11-19; retain the historical support start, with bounded renewal.
+REVIEW_UNTIL = "2026-12-19"
 EVIDENCE_ID = "c2-a2-openai-responses-gpt41-20250414-sdk2440-v1"
 _OFFICIAL = {"openai": "https://api.openai.com/v1", "groq": "https://api.groq.com/openai/v1",
              "gemini": "https://generativelanguage.googleapis.com"}

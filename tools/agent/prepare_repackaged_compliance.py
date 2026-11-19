@@ -19,7 +19,8 @@ from tools.agent.generate_source_master_index import generate  # noqa: E402
 BASE_SOURCE_SHA = "f949c88653b15f7ebbffe92dc168ce50a73e2730f9f723761cfadca56f93c51f"
 BASE_SOURCE_HASHES = {"PyxCybSim-1.2.0-l7-rc10": BASE_SOURCE_SHA,
     "PyxCybSim-1.2.0-l7-rc11": "0ea6c8e4e2a530ae581645c870d2bc7a2cb0cc760688e2068078f92eba14a470",
-    "PyxCybSim-1.2.0-l7-rc12": "2a69b685e744ca079897cb68c1dd352d712c9a9a4b0c388945aa9afb800ec19a"}
+    "PyxCybSim-1.2.0-l7-rc12": "2a69b685e744ca079897cb68c1dd352d712c9a9a4b0c388945aa9afb800ec19a",
+    "PyxCybSim-1.2.0-l7-rc13": "2a69b685e744ca079897cb68c1dd352d712c9a9a4b0c388945aa9afb800ec19a"}
 SOURCE_FILES = (
     ".gitattributes", "gui/pyxcybsim_workbench/main_window.py",
     "gui/pyxcybsim_workbench/services/workbench_info_service.py",
@@ -51,6 +52,11 @@ RC12_SOURCE_FILES = RC11_SOURCE_FILES + (
     "tests/gui/test_workbench_llm_r2.py", "tests/gui/test_workbench_ux2_s2.py",
     "packaging/rc12_evidence_overlay.json", "doc/validation/l7_llm_evidence_renewal.md",
     "packaging/installed_evidence_review_acceptance.py",
+)
+RC13_SOURCE_FILES = RC12_SOURCE_FILES + (
+    "gui/pyxcybsim_workbench/services/llm_profile_service.py",
+    "packaging/rc13_calendar_policy_overlay.json",
+    "doc/validation/l6_ux3_2e_reasoning_effort.md",
 )
 
 
@@ -126,7 +132,8 @@ def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: 
                        "origin": origin, "role": role, "scope": release["candidate"]}
 
     additions = {"PyxCybSim-1.2.0-l7-rc11": RC11_SOURCE_FILES,
-                 "PyxCybSim-1.2.0-l7-rc12": RC12_SOURCE_FILES}
+                 "PyxCybSim-1.2.0-l7-rc12": RC12_SOURCE_FILES,
+                 "PyxCybSim-1.2.0-l7-rc13": RC13_SOURCE_FILES}
     source_files = SOURCE_FILES + additions.get(release["candidate"], ())
     for name in source_files:
         revision = post_source if name in post_changed else source

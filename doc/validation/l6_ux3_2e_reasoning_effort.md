@@ -72,7 +72,11 @@ $P = 'notes/ux3-2se-venv/Scripts/python.exe'
 & $P -I -B notes/agent-runs/2026-11-09/ux3_2se_openai_profile_metadata.py
 ```
 
-The evidence review window still ends on 2026-11-17. A changed transport,
+**Historical date policy:** the runtime expiry described below is superseded
+by the author-approved [non-expiring maintenance policy](l7_llm_evidence_renewal.md)
+for RC13. Technical compatibility and request freshness remain mandatory.
+
+The evidence review window of this historical implementation ends on 2026-11-17. A changed transport,
 model revision or expired review needs its own evidence. Existing USER
 configuration, credential references and project privacy stay in effect.
 

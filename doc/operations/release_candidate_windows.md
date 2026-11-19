@@ -377,19 +377,20 @@ y las [puertas del renderizador](../validation/assistant_ux2_m_r_mathjax_integra
 
 ### Overlay acotada de diagnóstico y evidencia LLM
 
-RC11 conserva su recibo propio sobre RC10; RC12 es el sucesor de mantenimiento
+RC11 conserva su recibo propio sobre RC10; RC13 es el sucesor de mantenimiento
 autorizado tras detectar evidencia LLM vencida en la regresión RC11. No
 reutilices el checksum de una salida anterior para un árbol modificado.
-La política versionada RC12 permite sólo ambos registros core, RECORD y
-BUILD-PROVENANCE sobre el D1 RC11 exacto. GUI/ayuda corregidas, avisos y todos
-los binarios nativos permanecen iguales a RC11. No hay compilación nativa.
+La política versionada RC13 permite sólo ambos registros core, la ayuda
+de razonamiento en GUI, su servicio de presentación, RECORD y BUILD-PROVENANCE
+sobre el D1 RC11 exacto. Ayuda de perfiles, avisos y todos los binarios nativos
+permanecen iguales a RC11. No hay compilación nativa.
 
 Desde el worktree limpio, con ISCC previamente verificado:
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc12 --iscc '<ruta ISCC.exe>' --repackage-from dist/candidates/PyxCybSim-1.2.0-l7-rc11 --overlay-policy packaging/rc12_evidence_overlay.json
-conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc12 --base-source dist/PyxCybSim-1.2.0-l7-rc11-source-compliance-v1.zip --out dist/l7-rc12-source-materials
-conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc12 --materials dist/l7-rc12-source-materials/materials --recipe dist/l7-rc12-source-materials/materials-recipe.json --master-index dist/l7-rc12-source-materials/MANIFEST.md --out dist/PyxCybSim-1.2.0-l7-rc12-source-compliance-v1.zip
+conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc13 --iscc '<ruta ISCC.exe>' --repackage-from dist/candidates/PyxCybSim-1.2.0-l7-rc11 --overlay-policy packaging/rc13_calendar_policy_overlay.json
+conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc13 --base-source dist/PyxCybSim-1.2.0-l7-rc11-source-compliance-v1.zip --out dist/l7-rc13-source-materials
+conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc13 --materials dist/l7-rc13-source-materials/materials --recipe dist/l7-rc13-source-materials/materials-recipe.json --master-index dist/l7-rc13-source-materials/MANIFEST.md --out dist/PyxCybSim-1.2.0-l7-rc13-source-compliance-v1.zip
 ```
 
 Usa run_monitored para las órdenes largas según el contrato watchdog, con
@@ -399,8 +400,9 @@ SOURCE debe corresponder al mismo commit y payload. Una repetición SOURCE
 usa otro nombre y acredita sólo esa generación determinista.
 
 La [revisión de evidencia](../validation/l7_llm_evidence_renewal.md) documenta
-fuentes oficiales, versiones SDK, plazo y límites. Los fixtures con fecha
-fija sirven a pruebas deterministas; el producto y su aceptación usan el
-calendario real. Antes de publicar, confirma vigencia, regresión completa,
-aceptación instalada y decisión del autor. Un vencimiento no se resuelve
-extendiendo una literal sin evidencia. Publicación sigue separada.
+fuentes oficiales, versiones SDK, plazo y límites. El calendario no bloquea
+capacidades ni invalida preparaciones/cachés; las fechas indican mantenimiento.
+La aceptación compara fechas futuras sin mocks del SDK. Antes de publicar,
+confirma revisión documental, regresión completa,
+aceptación instalada y decisión del autor. Una fecha recomendada no se convierte
+en un bloqueo funcional; un cambio técnico necesita evidencia actualizada. Publicación sigue separada.

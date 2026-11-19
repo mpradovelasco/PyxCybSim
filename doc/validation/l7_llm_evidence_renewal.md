@@ -1,4 +1,4 @@
-# L7 · Renovación acotada de evidencia LLM, 19-11-2026
+# L7 · Política de revisión de evidencia LLM y RC13, 19-11-2026
 
 Estado: implementación y calificación en curso. El autor autorizó expresamente
 el mantenimiento de los dos registros tras el fallo de regresión RC11.
@@ -19,11 +19,31 @@ los fallos bajo carga ni transforma la suite fallida en PASS.
 Se renuevan únicamente el registro de effort Luna en providers/base.py y
 el de mensajes Responses GPT-4.1 en messages.py. No cambian versiones SDK,
 identidades de modelos, endpoints, parámetros, límites ni capacidades admitidas.
-La nueva revisión es del **19-11-2026**, con vencimiento inclusivo
-**19-12-2026**; después se conserva el bloqueo. Es una ventana de mantenimiento
-de treinta días, no una promesa de disponibilidad futura. Revisar antes del
-vencimiento, de otra publicación o de un cambio del proveedor, lo que ocurra
-primero. No hay monitor ni renovación automática.
+El autor aprobó expresamente el 19-11-2026 sustituir el bloqueo por calendario
+por una recomendación de revisión. La revisión documental del 19/11 y la
+fecha recomendada 19/12 se conservan como información. Superar esta última
+no deshabilita effort, mensajes nativos, preparación, consentimiento o caché.
+
+## Política aprobada
+
+La disponibilidad depende de coincidencia de modelo, endpoint, contrato,
+SDK/transporte y serialización, restricciones del perfil y parámetros
+compatibles. Un cambio real puede invalidar una preparación y exige nueva
+revisión/consentimiento. El paso del tiempo por sí solo no cambia esa identidad.
+No se añade detección remota, fallback silencioso ni aceptación automática
+de SDK/modelos desconocidos. Los errores reales conservan sus diagnósticos.
+
+La ayuda de razonamiento existente muestra última revisión y fecha recomendada;
+puede indicar que procede mantenimiento. Esa información es de presentación:
+no altera Support, snapshots, solicitud ni permisos. No aparecen diálogos
+nuevos ni acciones obligatorias para seguir usando el producto.
+
+El mantenedor revisa la evidencia antes de publicar otra distribución, ante
+un cambio del proveedor o al llegar la fecha recomendada. Una revisión pendiente
+puede impedir aprobar otra publicación, pero no apaga capacidades del producto
+entregado. No existe monitor, renovación o revocación remota automática.
+Los timeouts, límites de recursos, autorización y controles de frescura de
+fuentes/solicitudes permanecen intactos.
 
 ## Fuentes oficiales y comprobación estática
 
@@ -38,7 +58,7 @@ primero. No hay monitor ni renovación automática.
   snapshot 2025-04-14, endpoint, mensajes tipados y máximo 32768 documentados.
 - [Retiradas](https://developers.openai.com/api/docs/deprecations): GPT-4.1
   está deprecado y tiene retirada prevista el 14-01-2027. No se cambia el
-  modelo automáticamente. La ventana renovada termina antes de esa fecha.
+  modelo automáticamente. La recomendación de revisión precede a esa fecha; no garantiza disponibilidad del servicio.
 
 Copias públicas Markdown, URLs finales, tamaños, fechas UTC y SHA-256:
 notes/agent-runs/2026-11-19/rc12-official-review-v2/receipt.json;
@@ -55,24 +75,29 @@ simulado, sin cuenta ni socket. No se atribuye una nueva aceptación remota:
 la evidencia real R4 → RC10 → RC11 conserva su fecha y alcance histórico.
 No se amplía la cualificación de esfuerzos reales más allá de lo acreditado.
 
-La fecha de vencimiento participa en las identidades de evidencia, planes,
-consentimiento y caché. Las preparaciones anteriores requieren revisión nueva.
-La fecha inferior histórica de messages.py conserva su significado original;
-no expresa una revisión retrospectiva ni vuelve vigente un recibo caducado.
-Una fecha pasada se interpreta frente a la revisión del registro seleccionada:
-el rechazo histórico del 18/11 se prueba restaurando el corte antiguo 17/11.
-El registro nuevo puede describir soporte desde la fecha histórica inferior;
-eso no revalida recibos ni autorizaciones de la revisión anterior.
-Los fixtures opt-in fijan sólo el reloj LLM; no cambian reloj del sistema,
-temporizadores, validación instalada ni controles productivos. Se comprueban
-el 18/11 con evidencia antigua, 19/11 renovado, 19/12 y 20/12, más el reloj
-real del proceso y las invalidaciones de preparación/caché existentes.
+El campo interno legacy review_until conserva nombre y formato para evitar
+cambiar la forma de los contratos; expresa ahora fecha recomendada, no caducidad.
+Los valores publicados forman parte del snapshot: editar realmente el registro
+sigue cambiando su identidad. El calendario no modifica sus valores ni deriva
+un Support distinto. review_date se conserva como argumento compatible en
+resolve_transports, sin revocar soporte por fecha.
+
+Se retiraron los fixtures opt-in que fijaban el reloj. Las nuevas pruebas
+comparan fechas anteriores, recomendada y posteriores hasta 2031; demuestran
+igualdad de proyecciones e identidades y reutilización de preparación,
+consentimiento y caché. Se conservan los negativos técnicos y las pruebas
+de invalidación por un registro realmente distinto. La aceptación instalada
+usa calendario real, SDK real con HTTP simulado y compara además fecha futura.
 
 ## Entrega
 
-La corrección entregada requiere **RC12**, overlay de cuatro archivos sobre
-RC11: ambos módulos core, RECORD y BUILD-PROVENANCE. GUI, ayuda, About,
-avisos, prompts, dependencias y todos los nativos deben permanecer idénticos.
-SOURCE RC12 queda fijado al SHA del SOURCE RC11 y exporta las fuentes y
-fixtures nuevos desde su commit de construcción. Regresión completa y
-aceptación instalada siguen pendientes hasta sus recibos, sin inferir PASS.
+RC12 fue interrumpido por petición de pausa del autor después de congelar D1;
+no tiene D2 ni calificación final. Se conserva su árbol/ZIP y todos los recibos.
+La nueva política requiere **RC13**, overlay de seis archivos sobre RC11:
+ambos registros core, GUI de ayuda existente, servicio de presentación,
+RECORD y BUILD-PROVENANCE. Ayuda de perfiles corregida, About, avisos,
+prompts, dependencias y nativos permanecen iguales. No hay rebuild nativo.
+SOURCE RC13 usa el SHA exacto del SOURCE RC11 y exporta las fuentes/fixtures
+correspondientes desde su commit. Regresión completa y aceptación instalada
+quedan pendientes hasta los recibos propios. RC11 conserva su FAIL global;
+ninguna aprobación de readiness o publicación se concede por este cambio.

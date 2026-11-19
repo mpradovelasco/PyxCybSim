@@ -18407,3 +18407,9 @@ No se repiten campañas científicas, de seguridad o proveedor. La nueva
 confirmación manual se limita al recorrido corregido. Se prepara la decisión
 de Code-Readiness y el handoff A-P0, sin conceder aprobación ni iniciar A1.
 No publicación. A1/A2/A3/A4 y Book Phase 10 NOT STARTED; RDX3 no dispensado.
+
+### Cierre RC13 y política de fechas aprobada
+
+**L7 / RC13 — TECHNICAL AND DOCUMENTARY PASS / FINAL AUTHOR CONFIRMATION PENDING**.
+
+Producto 93844432; calificación externa 9677e6b5; REG: 7000 passed, 4 skipped, 37 deselected, 28 warnings; salida 0; INST 16/16; SOURCE reproducible. El autor aprobó fechas de revisión informativas, sin bloqueo funcional; permanecen gates técnicos, consentimiento y frescura. RC11 conserva su FAIL y RC12 su pausa con D1 congelado. El smoke RC10 está aceptado; sólo falta confirmar el recorrido de Profiles RC13. [Calificación](validation/l7_rc13_release_qualification.md) y [packet Code-Readiness/A-P0](validation/l7_rc13_code_readiness_decision.md). No aprobación, publicación ni inicio de A1 por implicación.

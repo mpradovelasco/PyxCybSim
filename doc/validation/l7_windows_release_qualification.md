@@ -1034,3 +1034,36 @@ y cualquier publicación requieren una autorización expresa nueva.
 **BOOK PHASE 10 — NOT STARTED**.
 
 `RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED`.
+
+## RC13 · Cierre final de diagnóstico y política de fechas, 19-11-2026
+
+| Artefacto RC13 | SHA-256 |
+| --- | --- |
+| `PyxCybSim-1.2.0-l7-rc13-portable-win64.zip` | `111c8a762b70ede43c340c3dfc720a8e91d059b2e595ff25b1392b4ed132423d` |
+| `PyxCybSim-1.2.0-l7-rc13-installer-win64.exe` | `91d366f46f8ee3faab635f6a3b74a7d6fb511ea3bed57b484783873d92b8acaa` |
+| `PyxCybSim-1.2.0-l7-rc13-source-compliance-v1.zip` | `d43b2b171e2d0f14a0020bc6fe2dbfee19fe676b45556cc23203d5330b28260b` |
+
+| Puerta normativa exacta | Estado y evidencia RC13 |
+| --- | --- |
+| core contract tests PASS | PASS técnico — REG final y focales; contratos compartidos preservados. |
+| fake-provider deterministic tests PASS | PASS técnico — Fake D1 del builder, SDK HTTP simulado D1/D2 e instalación RC10 por identidad. |
+| scientific/declarative boundaries PASS | PASS técnico — REG; fuentes científicas y nativos sin cambios; sin campaña científica nueva. |
+| privacy/data-egress contract PASS | PASS técnico — REG, controles egress/frescura intactos; estado temporal, consentimiento negativo y cero conexiones en la sonda. |
+| provenance/RAG contract PASS | PASS técnico — C3/RAG/PDF RC10 por identidad y REG; RDX3 conserva su residual, no se dispensa. |
+| selected provider capability qualification PASS | PASS técnico — Rutas reales LOCAL/CLOUD/HYBRID R4 → RC10 → RC13 por identidad de SDK/modelo/endpoint/wire; sin llamadas reales nuevas. |
+| exact shipped dependency inventory PASS | PASS técnico — VERIFY: 17963 archivos, 70 distribuciones, 656 nativos y 449 avisos; seis cambios previstos. |
+| licensing/distribution audit PASS | PASS técnico — Dictamen definitivo suministrado, condiciones RC10 cumplidas y materiales nativos conservados; sin nueva certificación legal del agente. |
+| third-party notices/manifests PASS | PASS técnico — LICENSE, avisos, About, fuentes/relink/reemplazo conservados; SOURCE correspondiente y reproducible. |
+| D1 portable acceptance PASS | PASS técnico — INST D1, proceso embebido aislado y dos recuperaciones de asociación; igualdad antes del SDK opt-in. |
+| D2 installer/payload-equivalence acceptance PASS | PASS técnico — INST D2 y 17963 archivos equivalentes antes del opt-in; instalador sólo del ZIP aceptado. |
+| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | PASS técnico — Ayuda de perfiles RC11 y demás Help RC10 sin cambio de bytes; ayuda de razonamiento actualizada y probada. Confirmación puntual RC13 del autor pendiente. |
+| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | PASS técnico — D1/D2 exactos y técnicamente calificados. RC10 smoke aceptado; confirmación puntual RC13 del autor pendiente. |
+| installed LLM workflow acceptance PASS | PASS técnico — INST perfiles y SDK real/HTTP simulado; Workbench/Python/IPython y rutas reales previas por identidad. |
+| user-state lifecycle acceptance PASS | PASS técnico — REG, creación inicial externa/sin proyecto, uninstall normal; migración/upgrade RC10 por reglas y esquemas idénticos. |
+| documentation/toolchain guidance PASS | PASS técnico — Procedimiento, política de fechas aprobada, ledger, hashes y packet mantenidos. |
+
+REG: 7000 passed, 4 skipped, 37 deselected, 28 warnings; salida 0; INST 16/16, SOURCE reproducible y 656 nativos idénticos. [Calificación](l7_rc13_release_qualification.md); [decisión](l7_rc13_code_readiness_decision.md). El smoke RC10 está aceptado; sólo queda el recorrido corregido RC13.
+
+**L7 / RC13 — TECHNICAL AND DOCUMENTARY PASS / FINAL AUTHOR CONFIRMATION PENDING**.
+
+LLM CODE-READINESS — AUTHOR APPROVAL PENDING. A1/A2/A3/A4 y Book Phase 10 NOT STARTED. RDX3 OPEN / UNIMPLEMENTED / NOT WAIVED. Sin publicación.

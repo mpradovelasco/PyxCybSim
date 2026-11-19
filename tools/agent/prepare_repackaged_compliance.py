@@ -65,10 +65,12 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def validate_post_build_paths(names: set[str]) -> None:
+def validate_post_build_paths(names: set[str], *, candidate: str | None = None) -> None:
     allowed_tools = {"tools/agent/generate_source_master_index.py", "tools/agent/prepare_repackaged_compliance.py",
                      "tools/agent/build_release_compliance.py",
                      "tests/test_source_master_index.py", "tests/fixtures/licensing/producer_recipe_paths.json"}
+    if candidate == "PyxCybSim-1.2.0-l7-rc13":
+        allowed_tools.add("packaging/installed_evidence_review_acceptance.py")
     for name in names:
         relative_name(name)
         if name not in allowed_tools and not (name.startswith("doc/") and name.endswith(".md")
@@ -96,7 +98,7 @@ def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: 
         subprocess.run(["git", "merge-base", "--is-ancestor", source, post_source], cwd=ROOT, check=True, timeout=60)
         post_changed = set(subprocess.run(["git", "diff", "--name-only", source, post_source], cwd=ROOT,
             capture_output=True, check=True, text=True, timeout=60).stdout.splitlines())
-        validate_post_build_paths(post_changed)
+        validate_post_build_paths(post_changed, candidate=release["candidate"])
     if source == "94e45e41561369ee4836343aab05bb0ba0316c0f" and not post_build_revision:
         raise ValueError("RC10 requires --post-build-revision for the corrected external SOURCE exporter and authentic recipe fixture")
     if source != portable["source_head"] or portable["sha256"] != release["artifacts"]["D1"]["sha256"]:
@@ -143,7 +145,9 @@ def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: 
             previous = subprocess.run(["git", "show", f"{source}:{name}"], cwd=ROOT,
                                       capture_output=True, timeout=60)
             if previous.returncode == 0 and previous.stdout != result.stdout:
-                put("historical/rc10-build-source/" + name, previous.stdout,
+                history = ("historical/rc10-build-source/" if release["candidate"] == "PyxCybSim-1.2.0-l7-rc10"
+                           else "historical/" + release["candidate"] + "-build-source/")
+                put(history + name, previous.stdout,
                     "Preserved pre-correction build-time documentary tool", source)
             elif previous.returncode and name != "tests/fixtures/licensing/producer_recipe_paths.json":
                 previous.check_returncode()

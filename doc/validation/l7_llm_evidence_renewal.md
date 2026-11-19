@@ -101,3 +101,22 @@ SOURCE RC13 usa el SHA exacto del SOURCE RC11 y exporta las fuentes/fixtures
 correspondientes desde su commit. Regresión completa y aceptación instalada
 quedan pendientes hasta los recibos propios. RC11 conserva su FAIL global;
 ninguna aprobación de readiness o publicación se concede por este cambio.
+
+## Calibración del comprobador instalado
+
+El primer guest RC13 pasó siete checks y falló en el contador del nuevo
+comprobador de calendario (assert not attempts); se conserva como FAIL,
+rc13_clean_installed_204030.log. El diagnóstico posterior en el clon con el
+mismo guard deny-all registró dos eventos socket.gethostname, no conexiones:
+rc13_audit_event_diagnosis_204329.log, salida 0. Esa atribución procede del
+clon; la repetición del guest debe acreditar sus propios eventos.
+La [documentación de Python](https://docs.python.org/3.12/library/socket.html#socket.gethostname)
+identifica esa consulta como lectura del nombre del equipo local.
+
+Se separa ese metadato en el recibo y se sigue rechazando, igual que todos
+los demás eventos socket.*. No se permite ninguna operación nueva ni se
+cambia la configuración de red. Sólo cambia el harness externo al producto;
+D1/D2 permanecen congelados en la fuente 93844432e9078e17aaa2bb70a98f3624b77301e0.
+SOURCE conserva la versión original y la corrección desde un post-build
+identificado. La excepción se limita a RC13 y no puede autorizar cambios
+de módulos runtime, SDK, recursos, avisos legales o políticas del sistema.

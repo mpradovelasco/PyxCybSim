@@ -42,6 +42,13 @@ def test_index_refuses_missing_recipe_material(recipes, family, file):
 
 def test_post_build_revision_only_updates_external_documentary_tools():
     validate_post_build_paths({"tools/agent/generate_source_master_index.py", "doc/validation/l7_lc_rc10_qualification.md"})
+    validate_post_build_paths({"packaging/installed_evidence_review_acceptance.py"}, candidate="PyxCybSim-1.2.0-l7-rc13")
+
+
+@pytest.mark.parametrize("candidate", [None, "PyxCybSim-1.2.0-l7-rc10", "PyxCybSim-1.2.0-l7-rc11", "PyxCybSim-1.2.0-l7-rc12"])
+def test_post_build_probe_exception_is_scoped_to_its_own_candidate(candidate):
+    with pytest.raises(ValueError, match="outside external documentary"):
+        validate_post_build_paths({"packaging/installed_evidence_review_acceptance.py"}, candidate=candidate)
 
 
 @pytest.mark.parametrize("candidate", ["PyxCybSim-1.2.0-l7-rc10", "PyxCybSim-1.2.0-l7-rc11",

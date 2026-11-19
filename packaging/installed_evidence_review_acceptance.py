@@ -23,10 +23,12 @@ def main():
                for module in (core, httpx, openai))
     assert not args.report.resolve().is_relative_to(product) and not args.report.exists()
 
-    attempts = []
+    attempts, blocked_local_metadata = [], []
     def deny_network(event, _args):
         if event.startswith('socket.'):
-            attempts.append(event)
+            # SDK platform headers may ask for the local computer name. Keep
+            # denying that read, but do not report it as a network connection.
+            (blocked_local_metadata if event == 'socket.gethostname' else attempts).append(event)
             raise AssertionError('Installed evidence review forbids network I/O')
     sys.addaudithook(deny_network)
     assert base.EVIDENCE_REVIEW_UNTIL == messages.REVIEW_UNTIL == '2026-12-19'
@@ -58,7 +60,8 @@ def main():
         'actual_date': date.today().isoformat(), 'recommended_review_by': base.EVIDENCE_REVIEW_UNTIL,
         'calendar_policy': 'informational_only', 'future_transport_identity_unchanged': True,
         'effort_evidence_identity': effort.identity, 'native_evidence_id': transport.evidence_id,
-        'network_attempts': attempts, 'real_provider_execution': False}
+        'network_attempts': attempts, 'blocked_local_metadata_events': blocked_local_metadata,
+        'real_provider_execution': False}
     with args.report.open('x', encoding='utf-8') as stream:
         json.dump(receipt, stream, indent=2)
         stream.write('\n')

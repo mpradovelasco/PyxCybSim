@@ -389,8 +389,8 @@ Desde el worktree limpio, con ISCC previamente verificado:
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-l7-rc13 --iscc '<ruta ISCC.exe>' --repackage-from dist/candidates/PyxCybSim-1.2.0-l7-rc11 --overlay-policy packaging/rc13_calendar_policy_overlay.json
-conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc13 --base-source dist/PyxCybSim-1.2.0-l7-rc11-source-compliance-v1.zip --out dist/l7-rc13-source-materials
-conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc13 --materials dist/l7-rc13-source-materials/materials --recipe dist/l7-rc13-source-materials/materials-recipe.json --master-index dist/l7-rc13-source-materials/MANIFEST.md --out dist/PyxCybSim-1.2.0-l7-rc13-source-compliance-v1.zip
+conda run --no-capture-output -n om_env python tools/agent/prepare_repackaged_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc13 --base-source dist/PyxCybSim-1.2.0-l7-rc11-source-compliance-v1.zip --out dist/l7-rc13-source-materials-v2 --post-build-revision HEAD
+conda run --no-capture-output -n om_env python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.2.0-l7-rc13 --materials dist/l7-rc13-source-materials-v2/materials --recipe dist/l7-rc13-source-materials-v2/materials-recipe.json --master-index dist/l7-rc13-source-materials-v2/MANIFEST.md --out dist/PyxCybSim-1.2.0-l7-rc13-source-compliance-v1.zip
 ```
 
 Usa run_monitored para las órdenes largas según el contrato watchdog, con

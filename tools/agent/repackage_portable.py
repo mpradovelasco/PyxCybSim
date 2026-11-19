@@ -111,12 +111,13 @@ def repackage(base: Path, out: Path, wheels: Path, cache: Path, policy_path: Pat
         shutil.copyfile(path, target)
     for name in ("THIRD_PARTY_NOTICES.md", "REPLACING-LXML.md"):
         shutil.copyfile(ROOT / name, out / name)
-    build_portable.verify_package_resources(ROOT, wheel, out / "app")
+    package_resources = build_portable.verify_package_resources(ROOT, wheel, out / "app")
     provenance = json.loads((out / "BUILD-PROVENANCE.json").read_bytes())
     base_source = provenance["source"]
     provenance["source"] = {"head": source["revision"], "branch": source["branch"], "status": ""}
     provenance["built_utc"] = datetime.now(UTC).isoformat(timespec="seconds")
     provenance["project_wheel"] = {"name": wheel.name, "sha256": sha256(wheel), "bytes": wheel.stat().st_size}
+    provenance["package_resources"] = package_resources
     provenance["documentary_repackaging"] = {
         "base_candidate": receipt["candidate"], "base_d1": d1, "base_source": base_source,
         "base_build_provenance_sha256": before["BUILD-PROVENANCE.json"]["sha256"],

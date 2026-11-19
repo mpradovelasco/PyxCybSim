@@ -39,5 +39,14 @@ de diagnóstico/recuperación/About en D1/D2; review final del delta y packet
 de Code-Readiness. Sólo el recorrido corregido requiere confirmación nueva
 del autor. El resto se reutiliza conforme a identidad RC10.
 
+El primer build a6d158e se detuvo antes de congelar ZIP: el repack heredaba
+los hashes de recursos RC10 y el freezer rechazó la ayuda actualizada
+(`rc11_build_191639.log`, freeze salida 2). Se corrige sólo el recibo del
+builder usando el resultado de verify_package_resources; no se debilita la
+comprobación. El árbol fallido se retiene como intento previo sin artefactos
+congelados. La suite iniciada en a6 se interrumpió por esta corrección antes
+de completarse; no se cuenta como PASS. La única ejecución completa aceptable
+se hará sobre la fuente final que contiene el ajuste, sin cambios al runtime.
+
 No publicación, rebuild nativo, Codex ni A1/A2/A3/A4. Book Phase 10 no iniciado.
 RDX3-RESULT-PROVENANCE-01 permanece OPEN / UNIMPLEMENTED / NOT WAIVED.

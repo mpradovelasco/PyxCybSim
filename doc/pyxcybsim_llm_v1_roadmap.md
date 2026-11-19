@@ -18393,3 +18393,17 @@ esta campaña. No hay push, PR, merge, tag, release ni distribución pública.
 La aceptación manual y LLM CODE-READINESS AUTHOR APPROVED son decisiones del
 autor pendientes. Detenerse después de L7-LC; no iniciar A1/A2/A3/A4 ni Book
 Phase 10. RDX3 permanece OPEN / UNIMPLEMENTED / NOT WAIVED.
+
+## 44. L7 · Diagnóstico de asociación protegida, RC11 y handoff, 2026-11-19
+
+Campaña focal autorizada por el autor, stop_after_each_phase y una sola fase.
+El smoke RC10 está aceptado con una observación menor sobre el mensaje de
+Profiles. Se corrige sólo el diagnóstico de asociación dentro del producto
+y su recuperación explícita, con ayuda y focales; las reglas de protección
+y el arranque permanecen iguales. La [calificación RC11](validation/l7_rc11_diagnostic_qualification.md)
+conserva comandos, resultados, artefactos y reuso. Se hará una sola suite
+sandbox completa final y reempaquetado RC10→RC11, sin compilar nativos.
+No se repiten campañas científicas, de seguridad o proveedor. La nueva
+confirmación manual se limita al recorrido corregido. Se prepara la decisión
+de Code-Readiness y el handoff A-P0, sin conceder aprobación ni iniciar A1.
+No publicación. A1/A2/A3/A4 y Book Phase 10 NOT STARTED; RDX3 no dispensado.

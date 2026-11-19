@@ -17,6 +17,8 @@ from tools.agent.build_release_compliance import relative_name  # noqa: E402
 from tools.agent.generate_source_master_index import generate  # noqa: E402
 
 BASE_SOURCE_SHA = "f949c88653b15f7ebbffe92dc168ce50a73e2730f9f723761cfadca56f93c51f"
+BASE_SOURCE_HASHES = {"PyxCybSim-1.2.0-l7-rc10": BASE_SOURCE_SHA,
+    "PyxCybSim-1.2.0-l7-rc11": "0ea6c8e4e2a530ae581645c870d2bc7a2cb0cc760688e2068078f92eba14a470"}
 SOURCE_FILES = (
     ".gitattributes", "gui/pyxcybsim_workbench/main_window.py",
     "gui/pyxcybsim_workbench/services/workbench_info_service.py",
@@ -31,6 +33,13 @@ SOURCE_FILES = (
     "tests/test_release_compliance.py", "tests/test_d2_installer_contract.py",
     "tests/test_source_master_index.py",
     "tests/fixtures/licensing/producer_recipe_paths.json",
+)
+RC11_SOURCE_FILES = (
+    "gui/pyxcybsim_workbench/widgets/llm_assist.py",
+    "gui/pyxcybsim_workbench/resources/help/assistant-profiles.md",
+    "tests/gui/test_workbench_llm_profile_editor.py",
+    "packaging/rc11_diagnostic_overlay.json",
+    "packaging/installed_profile_diagnostic_acceptance.py",
 )
 
 
@@ -56,9 +65,10 @@ def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: 
             or out.is_relative_to(candidate) or candidate.is_relative_to(out)
             or base_source.is_relative_to(out)):
         raise ValueError("Use a fresh separate preparation directory below dist")
-    if digest(base_source) != BASE_SOURCE_SHA:
-        raise ValueError("Unexpected immutable RC9 SOURCE")
+    base_source_sha = digest(base_source)
     release = json.loads((candidate / "release-candidate.json").read_bytes())
+    if base_source_sha != BASE_SOURCE_HASHES.get(release["candidate"]):
+        raise ValueError("Unexpected immutable reference SOURCE for this candidate")
     portable = json.loads((candidate / "portable-manifest.json").read_bytes())
     source = release["source"]["revision"]
     post_source = source
@@ -104,7 +114,8 @@ def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: 
         files[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                        "origin": origin, "role": role, "scope": release["candidate"]}
 
-    for name in SOURCE_FILES:
+    source_files = SOURCE_FILES + (RC11_SOURCE_FILES if release["candidate"] == "PyxCybSim-1.2.0-l7-rc11" else ())
+    for name in source_files:
         revision = post_source if name in post_changed else source
         result = subprocess.run(["git", "show", f"{revision}:{name}"], cwd=ROOT,
                                 capture_output=True, check=True, timeout=60)
@@ -133,10 +144,10 @@ def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: 
     evidence = json.loads(delta.read_bytes())
     if evidence["source"]["revision"] != source or evidence["native_rebuilt"]:
         raise ValueError("Missing native-preservation evidence")
-    put("candidate-documentary-repackaging.json", delta.read_bytes(), "All-file/native identity comparison with RC9")
+    put("candidate-documentary-repackaging.json", delta.read_bytes(), "All-file/native identity comparison with the recorded base candidate")
     recipe = {"candidate": release["candidate"], "source_revision": source,
               "artifacts": {role: release["artifacts"][role] for role in ("D1", "D2")},
-              "base_source_archive_sha256": BASE_SOURCE_SHA, "files": files}
+              "base_source_archive_sha256": base_source_sha, "files": files}
     if post_build_revision:
         recipe["post_build_tools_revision"] = post_source
         recipe["post_build_changed_files"] = sorted(post_changed)
@@ -145,7 +156,7 @@ def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: 
     master = generate(candidate, recipe_path, out / "MANIFEST.md")
     report = {"status": "PREPARED_NOT_PUBLISHED", "candidate": release["candidate"],
               "source": source, "materials": len(files), "master_index": master,
-              "base_source_sha256": BASE_SOURCE_SHA,
+              "base_source_sha256": base_source_sha,
               "scope": "Native source/build receipts inherited unchanged; new documentary/presentation sources identified separately"}
     (out / "preparation-receipt.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"status": "PASS", "materials": len(files), "master_sha256": master["sha256"]}))

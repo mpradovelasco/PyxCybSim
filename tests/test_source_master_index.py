@@ -6,6 +6,7 @@ import pytest
 
 from tools.agent.generate_source_master_index import lgpl_binary_paths, producer_recipes
 from tools.agent.prepare_repackaged_compliance import validate_post_build_paths
+from tools.agent import prepare_repackaged_compliance
 
 pytestmark = pytest.mark.sandbox
 
@@ -41,6 +42,20 @@ def test_index_refuses_missing_recipe_material(recipes, family, file):
 
 def test_post_build_revision_only_updates_external_documentary_tools():
     validate_post_build_paths({"tools/agent/generate_source_master_index.py", "doc/validation/l7_lc_rc10_qualification.md"})
+
+
+@pytest.mark.parametrize("candidate", ["PyxCybSim-1.2.0-l7-rc10", "PyxCybSim-1.2.0-l7-rc11"])
+def test_source_reference_cannot_be_interchanged_between_candidates(tmp_path, monkeypatch, candidate):
+    monkeypatch.setattr(prepare_repackaged_compliance, "ROOT", tmp_path)
+    folder = tmp_path / "dist/candidate"
+    folder.mkdir(parents=True)
+    (folder / "release-candidate.json").write_text(json.dumps({"candidate": candidate}), encoding="utf-8")
+    other = "PyxCybSim-1.2.0-l7-rc11" if candidate.endswith("rc10") else "PyxCybSim-1.2.0-l7-rc10"
+    monkeypatch.setattr(prepare_repackaged_compliance, "digest", lambda _: prepare_repackaged_compliance.BASE_SOURCE_HASHES[other])
+    out = tmp_path / "dist/output"
+    with pytest.raises(ValueError, match="reference SOURCE for this candidate"):
+        prepare_repackaged_compliance.prepare(folder, tmp_path / "base.zip", out)
+    assert not out.exists()
 
 
 @pytest.mark.parametrize("path", ["gui/pyxcybsim_workbench/main_window.py", "core/llm/client.py",

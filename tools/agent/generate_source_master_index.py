@@ -75,7 +75,7 @@ def generate(candidate_dir: Path, recipe_file: Path, output: Path) -> dict:
     lines = ["# MANIFEST — Fuentes, licencias y reconstrucción", "",
         f"Candidato: **{candidate['candidate']}**. Fuente de presentación/empaquetado: `{candidate['source']['revision']}`.", "",
         "Este índice acompaña a D1/D2. Las identidades nativas RC9 se conservan; las recetas y recibos históricos",
-        "identifican sus fuentes y toolchains originales, no una compilación nativa nueva en RC10.", "",
+        "identifican sus fuentes y toolchains originales, no una compilación nativa nueva del candidato.", "",
         "`candidate.json` fija los hashes de D1/D2; `shipped-inventory.json` enumera los componentes entregados;",
         "`source-index.json` fija cada material por path, tamaño, hash, origen y función. Los paths binarios",
         "de abajo son rutas en D1/D2; sus fuentes y documentación enlazadas sí están dentro de este ZIP.", "",

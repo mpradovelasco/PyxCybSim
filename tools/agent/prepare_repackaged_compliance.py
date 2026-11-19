@@ -18,7 +18,8 @@ from tools.agent.generate_source_master_index import generate  # noqa: E402
 
 BASE_SOURCE_SHA = "f949c88653b15f7ebbffe92dc168ce50a73e2730f9f723761cfadca56f93c51f"
 BASE_SOURCE_HASHES = {"PyxCybSim-1.2.0-l7-rc10": BASE_SOURCE_SHA,
-    "PyxCybSim-1.2.0-l7-rc11": "0ea6c8e4e2a530ae581645c870d2bc7a2cb0cc760688e2068078f92eba14a470"}
+    "PyxCybSim-1.2.0-l7-rc11": "0ea6c8e4e2a530ae581645c870d2bc7a2cb0cc760688e2068078f92eba14a470",
+    "PyxCybSim-1.2.0-l7-rc12": "2a69b685e744ca079897cb68c1dd352d712c9a9a4b0c388945aa9afb800ec19a"}
 SOURCE_FILES = (
     ".gitattributes", "gui/pyxcybsim_workbench/main_window.py",
     "gui/pyxcybsim_workbench/services/workbench_info_service.py",
@@ -40,6 +41,16 @@ RC11_SOURCE_FILES = (
     "tests/gui/test_workbench_llm_profile_editor.py",
     "packaging/rc11_diagnostic_overlay.json",
     "packaging/installed_profile_diagnostic_acceptance.py",
+)
+RC12_SOURCE_FILES = RC11_SOURCE_FILES + (
+    "core/llm/providers/base.py", "core/llm/messages.py", "tests/conftest.py",
+    "tests/test_llm_evidence_review.py", "tests/test_llm_capabilities.py",
+    "tests/test_llm_context.py", "tests/test_llm_message_budget.py",
+    "tests/test_llm_message_transport.py", "tests/test_llm_structured_outputs.py",
+    "tests/gui/test_workbench_llm_budgeting.py", "tests/gui/test_workbench_llm_memory_ux.py",
+    "tests/gui/test_workbench_llm_r2.py", "tests/gui/test_workbench_ux2_s2.py",
+    "packaging/rc12_evidence_overlay.json", "doc/validation/l7_llm_evidence_renewal.md",
+    "packaging/installed_evidence_review_acceptance.py",
 )
 
 
@@ -114,7 +125,9 @@ def prepare(candidate: Path, base_source: Path, out: Path, post_build_revision: 
         files[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                        "origin": origin, "role": role, "scope": release["candidate"]}
 
-    source_files = SOURCE_FILES + (RC11_SOURCE_FILES if release["candidate"] == "PyxCybSim-1.2.0-l7-rc11" else ())
+    additions = {"PyxCybSim-1.2.0-l7-rc11": RC11_SOURCE_FILES,
+                 "PyxCybSim-1.2.0-l7-rc12": RC12_SOURCE_FILES}
+    source_files = SOURCE_FILES + additions.get(release["candidate"], ())
     for name in source_files:
         revision = post_source if name in post_changed else source
         result = subprocess.run(["git", "show", f"{revision}:{name}"], cwd=ROOT,

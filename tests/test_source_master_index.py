@@ -44,7 +44,7 @@ def test_post_build_revision_only_updates_external_documentary_tools():
     validate_post_build_paths({"tools/agent/generate_source_master_index.py", "doc/validation/l7_lc_rc10_qualification.md"})
 
 
-@pytest.mark.parametrize("candidate", ["PyxCybSim-1.2.0-l7-rc10", "PyxCybSim-1.2.0-l7-rc11"])
+@pytest.mark.parametrize("candidate", ["PyxCybSim-1.2.0-l7-rc10", "PyxCybSim-1.2.0-l7-rc11", "PyxCybSim-1.2.0-l7-rc12"])
 def test_source_reference_cannot_be_interchanged_between_candidates(tmp_path, monkeypatch, candidate):
     monkeypatch.setattr(prepare_repackaged_compliance, "ROOT", tmp_path)
     folder = tmp_path / "dist/candidate"

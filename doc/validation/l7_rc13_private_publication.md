@@ -53,7 +53,7 @@ promoción directa normal a main, conservando historia y comprobando inmediatame
 su SHA/ascendencia. Un rechazo real del servidor detiene esa operación y se
 comunica al autor; no se fuerza ni se cambia de método automáticamente.
 
-Tag previsto: `v1.2.0-l7-rc13`, sobre el commit documental de aceptación.
+Tag publicado: `v1.2.0-l7-rc13`, sobre el commit documental de aceptación.
 Título: «PyxCybSim 1.2.0 — L7 RC13 Accepted». Prerelease privada, inicialmente
 draft hasta verificar los tres assets y checksum. Cada archivo está por debajo
 del límite individual de 2 GiB. Los binarios no se incorporan al historial Git.
@@ -67,11 +67,56 @@ históricos esperados; no se retiran materiales legales ni se alteran archivos.
 
 ## Resultado remoto
 
-Preparación autorizada; publicación aún no declarada completada. Se registrarán
-commit de promoción, tag, ID/URL de release, tamaños/digests de sus assets y
-visibilidad después de verificarlos mediante la API autenticada. Los recibos
-operacionales se conservan en notes/agent-runs/2026-11-21/ y los adjuntos de
-preparación en dist/l7-rc13-private-publication/, fuera del historial ordinario.
+**L7 — PASS / COMPLETE / AUTHOR ACCEPTED / PRIVATE GITHUB RELEASE PUBLISHED**.
+
+Comprobado mediante API autenticada después de publicar, 21-11-2026:
+
+| Dato remoto | Resultado |
+| --- | --- |
+| Commit de aceptación, rama de preservación y promoción inicial a main | `d6e78bf6e783350208d7c7b4be7c4e635b3ee69b` |
+| Tag anotado | `v1.2.0-l7-rc13`; objeto `3c3d9a13faad3910a30289f262ee54dd45d1076e`, resuelve al commit anterior |
+| Release | [PyxCybSim 1.2.0 — L7 RC13 Accepted](https://github.com/mpradovelasco/PyxCybSim/releases/tag/v1.2.0-l7-rc13), ID `453885660` |
+| Publicación | `2026-11-21T18:21:25Z`; draft=false, prerelease=true |
+| Repositorio | private=true, visibility=private |
+| D1 asset | ID `776447678`; uploaded, 203636672 bytes; digest SHA-256 coincide con la tabla anterior |
+| D2 asset | ID `776450842`; uploaded, 143556926 bytes; digest SHA-256 coincide con la tabla anterior |
+| SOURCE asset | ID `776452589`; uploaded, 1711779433 bytes; digest SHA-256 coincide con la tabla anterior |
+| SHA256SUMS.txt | ID `776461741`; uploaded, 334 bytes; SHA-256 `afa14faf2e663adf9716c06f045e6878f0722496e4e57ea5fd9f1e36fd0a15e0` |
+
+La promoción ejecutó `git push origin HEAD:refs/heads/main`, salida 0, después
+de comprobar main=9186bb64 y su ascendencia. GitHub emitió literalmente:
+«Bypassed rule violations for refs/heads/main: Changes must be made through a
+pull request». Se conserva el aviso: el servidor aplica su excepción existente
+al propietario con enforce_admins=false. No se invocaron opciones administrativas,
+force ni modificación de reglas; no hubo rechazo ni una segunda vía de promoción.
+La rama codex/l7-installed-product se preservó antes, también con push normal.
+
+Cada asset fue verificado por nombre, ID, estado, tamaño y digest de la API contra
+los archivos locales rehasheados. No se infiere integridad por nombres. Los cuatro
+se comprobaron con la release aún draft y nuevamente después de publicarla.
+El primer GET por tag de la release draft devolvió 404; el listado autenticado
+y GET por su ID acreditaron el mismo borrador. No fue un fallo de upload; no se
+reemplazaron assets ni se cambió ningún archivo aceptado.
+
+Logs operacionales bajo notes/agent-runs/2026-11-21/, todas las operaciones
+siguientes con salida 0, ejecutadas mediante run_monitored.py en om_env:
+
+- Preservación: rc13_preservation_branch_push_191319.log.
+- Promoción: rc13_main_fast_forward_191345.log.
+- Tag: rc13_release_tag_push_191432.log.
+- Upload D1/D2/SOURCE/checksum: rc13_upload_d1_191536.log,
+  rc13_upload_d2_191639.log, rc13_upload_source_191715.log y
+  rc13_upload_checksums_192042.log.
+- Publicación: rc13_publish_private_release_192123.log.
+- Lifecycle: rc13_author_acceptance_lifecycle_191213.log.
+
+Los recibos rc13-publication-preflight.json, rc13-remote-draft-verification.json
+y rc13-remote-published-verification.json conservan el cotejo de gates, enlaces,
+permisos, referencias y assets; el recibo final registra la comprobación remota
+después del commit documental posterior. Los adjuntos de preparación están en
+dist/l7-rc13-private-publication/, fuera del historial ordinario.
+El commit que incorpora este resultado sólo actualiza documentos y avanza main
+por fast-forward; no mueve el tag ni altera los tres archivos de la release.
 
 ## Límites y handoff
 

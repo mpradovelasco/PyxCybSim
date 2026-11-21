@@ -172,3 +172,12 @@ el producto sigue siendo 93844432 y la calificación externa 9677e6b5.
 El [registro de publicación](l7_rc13_private_publication.md) distingue autorización,
 ejecución y comprobación remota. A1/A2/A3/A4 y Book Phase 10 no se inician;
 RDX3 permanece OPEN / UNIMPLEMENTED / NOT WAIVED.
+
+Publicación privada verificada: [v1.2.0-l7-rc13](https://github.com/mpradovelasco/PyxCybSim/releases/tag/v1.2.0-l7-rc13),
+release ID 453885660, publicada 2026-11-21T18:21:25Z como prerelease, draft=false.
+Tag y promoción inicial: d6e78bf6e783350208d7c7b4be7c4e635b3ee69b. La API
+confirma los tamaños y SHA-256 exactos de D1, D2 y SOURCE, más SHA256SUMS.txt;
+repositorio privado. El registro de publicación conserva el aviso del servidor
+sobre la excepción existente del propietario, sin cambiar reglas ni opciones
+administrativas. El cierre posterior sólo añade este resultado documental.
+**L7 — PASS / COMPLETE / AUTHOR ACCEPTED / PRIVATE GITHUB RELEASE PUBLISHED**.

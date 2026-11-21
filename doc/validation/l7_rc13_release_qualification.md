@@ -1,6 +1,8 @@
 # L7 / RC13 · Calificación final del diagnóstico y política de fechas
 
-**L7 / RC13 — TECHNICAL AND DOCUMENTARY PASS / FINAL AUTHOR CONFIRMATION PENDING**.
+Estado vigente, 21-11-2026: **L7 — PASS / COMPLETE / AUTHOR ACCEPTED**.
+El cierre técnico del 19-11-2026 dejó la confirmación final pendiente;
+el autor la ha concedido expresamente. Los recibos técnicos se conservan.
 19-11-2026, stop_after_each_phase / MAX_PHASES_PER_RUN=1. Base inicial local
 b7eaa4d6941488499c87eadf925325eeadd6754e, rama codex/l7-installed-product.
 Main verificado: 9186bb64c832d91c04bb79b18e7b70dc66c80660.
@@ -144,9 +146,29 @@ duró 1610,68 s y el wrapper cerró ordinariamente en 1731,094 s, incluido teard
 Las expiraciones operativas de credenciales, caché/TTL y timeouts conservan
 su política; sólo la fecha de revisión de capacidades deja de ser un bloqueo.
 
-## Pendiente del autor
+## Pendiente en el cierre técnico del 19-11-2026 — resuelto
 
 Sólo el [recorrido corregido](l7_r1_manual_smoke.md) en D1 o D2 RC13. Después,
 aceptación L7 y declaración formal de Code-Readiness son decisiones distintas.
 No publicación, push, PR, merge, tag, A1/A2/A3/A4 ni Book Phase 10 autorizados.
 RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.
+
+## Aceptación final y preservación privada, 21-11-2026
+
+El autor comunica smoke RC13 satisfactorio, acepta las identidades D1/D2/SOURCE
+de este documento y concede la aprobación Code-Readiness sujeta al ledger exacto.
+La [decisión formal](l7_rc13_code_readiness_decision.md) reconcilia sus dieciséis
+gates PASS y la condición expresa del autor. El smoke general RC10 y la
+confirmación focal RC13 se reutilizan, sin nueva campaña de pruebas.
+
+La nueva autorización supera exclusivamente el pendiente de aceptación y la
+prohibición de publicación privada del cierre anterior. Permite conservar el
+historial completo y los tres archivos originales en el GitHub privado mediante
+fast-forward y prerelease. No permite publicación pública, cambios de protección,
+force-push, reconstrucción nativa ni otro candidato. SOURCE completo permanece
+inmutable tras la auditoría de tamaño aceptada. El cierre sólo cambia documentos;
+el producto sigue siendo 93844432 y la calificación externa 9677e6b5.
+
+El [registro de publicación](l7_rc13_private_publication.md) distingue autorización,
+ejecución y comprobación remota. A1/A2/A3/A4 y Book Phase 10 no se inician;
+RDX3 permanece OPEN / UNIMPLEMENTED / NOT WAIVED.

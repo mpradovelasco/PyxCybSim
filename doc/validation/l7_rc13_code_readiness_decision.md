@@ -1,6 +1,7 @@
 # L7 / RC13 · Decisión de LLM Code-Readiness
 
-Estado: **TECHNICAL READINESS EVIDENCE COMPLETE / AUTHOR APPROVAL PENDING**.
+Estado vigente, 21-11-2026: **LLM CODE-READINESS — PASS / AUTHOR APPROVED**.
+**L7 — PASS / COMPLETE / AUTHOR ACCEPTED**.
 Fuente de producto: `93844432e9078e17aaa2bb70a98f3624b77301e0`.
 Fuente de calificación externa: `9677e6b5dd3dc72d04ea428875a8cd76922807ff`.
 La segunda sólo corrige el comprobador, su guard SOURCE, tests y documentación;
@@ -25,19 +26,23 @@ identidades y limitaciones conservadas; no hubo nuevas llamadas cloud.
 
 ## Confirmación del autor
 
-La única comprobación adicional es el [recorrido de Profiles](l7_r1_manual_smoke.md):
-asociación protegida → mensaje → carpeta externa o vacío → aplicar → Profiles.
-No se repite el smoke general, ciencia, seguridad, proveedores o ciclo de instalación.
-La aceptación anterior no equivale a aprobar automáticamente este candidato.
+En su instrucción de aceptación final el autor comunica que el smoke RC13 ha
+pasado, incluido el [recorrido de Profiles](l7_r1_manual_smoke.md): asociación
+protegida → mensaje → carpeta externa o vacío → aplicar → Profiles. Esta
+confirmación completa el smoke general RC10 ya aceptado; no se atribuye al
+agente una comprobación manual realizada por el autor.
 
-Declaraciones preparadas, sólo después de esa comprobación:
+El autor acepta expresamente las tres huellas RC13 de abajo y concede por
+separado la aprobación Code-Readiness, condicionada al PASS de los dieciséis
+gates. Su reconciliación individual no detecta una obligación normativa
+pendiente. Se registra **LLM CODE-READINESS — PASS / AUTHOR APPROVED**.
+El estado pendiente del cierre técnico del 19-11-2026 queda superado por
+esta decisión, sin alterar sus recibos ni los resultados históricos.
 
-- «Confirmo el recorrido corregido y acepto el cierre L7 para RC13 y sus
-  huellas D1/D2/SOURCE identificadas en este paquete».
-- Separadamente: «LLM CODE-READINESS — AUTHOR APPROVED para ese software y evidencia».
-
-Hasta entonces: **LLM CODE-READINESS — AUTHOR APPROVAL PENDING**.
-Publicación, implementación A1 y Book Phase 10 requieren autorización propia.
+La reanudación de publicación del 21-11-2026 autoriza únicamente el repositorio
+GitHub privado, promoción fast-forward y release privada de los archivos exactos,
+incluido SOURCE completo sin cambios. Véase el [registro de publicación](l7_rc13_private_publication.md).
+No autoriza distribución pública, A1 ni Book Phase 10.
 
 ## Handoff preparado de A-P0 — sin ejecución
 
@@ -83,13 +88,16 @@ No se implementan seam, autenticación, dispatcher, Apply ni integración Codex 
 | third-party notices/manifests PASS | PASS técnico — LICENSE, avisos, About, fuentes/relink/reemplazo conservados; SOURCE correspondiente y reproducible. |
 | D1 portable acceptance PASS | PASS técnico — INST D1, proceso embebido aislado y dos recuperaciones de asociación; igualdad antes del SDK opt-in. |
 | D2 installer/payload-equivalence acceptance PASS | PASS técnico — INST D2 y 17963 archivos equivalentes antes del opt-in; instalador sólo del ZIP aceptado. |
-| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | PASS técnico — Ayuda de perfiles RC11 y demás Help RC10 sin cambio de bytes; ayuda de razonamiento actualizada y probada. Confirmación puntual RC13 del autor pendiente. |
-| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | PASS técnico — D1/D2 exactos y técnicamente calificados. RC10 smoke aceptado; confirmación puntual RC13 del autor pendiente. |
+| PACKAGED PYXCYBSIM HELP UPDATED AND ACCEPTED | PASS — Ayuda de perfiles RC11 y demás Help RC10 sin cambio de bytes; ayuda de razonamiento actualizada y probada. Smoke RC13 confirmado y aceptado expresamente por el autor. |
+| D1 PORTABLE + D2 INSTALLER UPDATED AND ACCEPTED | PASS — D1/D2 exactos y técnicamente calificados. Smoke general RC10 y recorrido final RC13 aceptados expresamente por el autor. |
 | installed LLM workflow acceptance PASS | PASS técnico — INST perfiles y SDK real/HTTP simulado; Workbench/Python/IPython y rutas reales previas por identidad. |
 | user-state lifecycle acceptance PASS | PASS técnico — REG, creación inicial externa/sin proyecto, uninstall normal; migración/upgrade RC10 por reglas y esquemas idénticos. |
 | documentation/toolchain guidance PASS | PASS técnico — Procedimiento, política de fechas aprobada, ledger, hashes y packet mantenidos. |
 
 REG: **7000 passed, 4 skipped, 37 deselected, 28 warnings; salida 0**. Consulte la [calificación y logs](l7_rc13_release_qualification.md).
 Las condiciones numeradas 1–15 de §11 tienen evidencia técnica delimitada;
-la aceptación final L7 de la condición 1 y la declaración formal de la 16
-siguen siendo del autor. No se ha dispensado una obligación normativa.
+la aceptación final L7 completa la condición 1 y la aprobación expresa del
+autor satisface la condición 16. Los dieciséis gates nombrados están PASS.
+RDX3 conserva su alcance separado de procedencia del productor y no constituye
+un bloqueo de estas puertas; no se implementa, reclasifica ni dispensa.
+No se ha eliminado ninguna obligación normativa ni repetido calificación.

@@ -1067,3 +1067,26 @@ REG: 7000 passed, 4 skipped, 37 deselected, 28 warnings; salida 0; INST 16/16, S
 **L7 / RC13 — TECHNICAL AND DOCUMENTARY PASS / FINAL AUTHOR CONFIRMATION PENDING**.
 
 LLM CODE-READINESS — AUTHOR APPROVAL PENDING. A1/A2/A3/A4 y Book Phase 10 NOT STARTED. RDX3 OPEN / UNIMPLEMENTED / NOT WAIVED. Sin publicación.
+
+## RC13 · Aceptación final del autor, 21-11-2026
+
+**L7 — PASS / COMPLETE / AUTHOR ACCEPTED**.
+**LLM CODE-READINESS — PASS / AUTHOR APPROVED**.
+
+El autor confirma smoke general RC10 y recorrido focal RC13 satisfactorios,
+acepta las tres identidades RC13 registradas arriba y aprueba expresamente
+Code-Readiness sujeto al ledger. Las dieciséis entradas de la tabla RC13
+anterior están PASS; los pendientes de confirmación humana de Help y D1/D2
+quedan satisfechos por esta declaración. Se conservan las tablas/recibos
+históricos sin cambiar ejecuciones fallidas o parciales por PASS.
+La [decisión formal](l7_rc13_code_readiness_decision.md) contiene el ledger
+individual vigente y las fuentes de cada gate. RDX3 mantiene su obligación
+separada de productor; no se implementa, dispensa ni reclasifica.
+
+El autor reanuda exclusivamente publicación en el GitHub privado: avance rápido
+normal, historial completo y D1/D2/SOURCE originales con sus hashes. El cierre
+sólo cambia documentación posterior al producto 93844432 y calificación 9677e6b5.
+El [registro remoto](l7_rc13_private_publication.md) distingue las identidades
+publicadas de esa fuente binaria y registra la comprobación efectiva de assets.
+Sin recompilar, repetir pruebas científicas ni realizar llamadas cloud.
+A1/A2/A3/A4 y Book Phase 10 NOT STARTED; distribución pública no autorizada.

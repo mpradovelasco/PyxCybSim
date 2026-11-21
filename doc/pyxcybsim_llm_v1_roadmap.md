@@ -1426,8 +1426,9 @@ conditions hold at an identified software revision:
     execution authorization.
 
 The release ledger must contain **all** of these named entries with evidence,
-each **PASS** before technical code-readiness closure (all are currently
-**NOT SATISFIED**, not assertions of execution):
+each **PASS** before technical code-readiness closure. The initial planning
+baseline marked all **NOT SATISFIED**; the dated RC13 author decision at the
+end of this roadmap supersedes that baseline without changing these gates:
 
 | Required PASS entry | Owning evidence |
 |---|---|
@@ -1454,8 +1455,8 @@ success cannot satisfy this ledger. Optional runtime/vendor absence on a clean
 acceptance host is compatible with separately qualified selected real routes;
 every vendor need not be present for base-product readiness.
 
-Current result: none of these collectively establishes code readiness yet.
-The RAG/client/GUI foundations are not a substitute for completion.
+Initial planning result: the foundations alone did not establish readiness.
+The final dated RC13 decision records the later completed evidence and approval.
 
 `BOOK_CANDIDATE`: the delivered assistance workflows, evidence hierarchy,
 profiles/personas, prompt/RAG provenance and limitations belong in future
@@ -18413,3 +18414,33 @@ No publicación. A1/A2/A3/A4 y Book Phase 10 NOT STARTED; RDX3 no dispensado.
 **L7 / RC13 — TECHNICAL AND DOCUMENTARY PASS / FINAL AUTHOR CONFIRMATION PENDING**.
 
 Producto 93844432; calificación externa 9677e6b5; REG: 7000 passed, 4 skipped, 37 deselected, 28 warnings; salida 0; INST 16/16; SOURCE reproducible. El autor aprobó fechas de revisión informativas, sin bloqueo funcional; permanecen gates técnicos, consentimiento y frescura. RC11 conserva su FAIL y RC12 su pausa con D1 congelado. El smoke RC10 está aceptado; sólo falta confirmar el recorrido de Profiles RC13. [Calificación](validation/l7_rc13_release_qualification.md) y [packet Code-Readiness/A-P0](validation/l7_rc13_code_readiness_decision.md). No aprobación, publicación ni inicio de A1 por implicación.
+
+## 45. L7 / RC13 · Aceptación del autor y publicación privada, 21-11-2026
+
+**L7 — PASS / COMPLETE / AUTHOR ACCEPTED**.
+**LLM CODE-READINESS — PASS / AUTHOR APPROVED**.
+
+El autor declara satisfactorio el smoke RC13, acepta las tres huellas exactas
+D1/D2/SOURCE y aprueba por separado Code-Readiness, sujeto al ledger normativo.
+La [decisión formal RC13](validation/l7_rc13_code_readiness_decision.md) reconcilia
+individualmente los dieciséis gates PASS de §11, sin dispensas ni nuevos criterios.
+El smoke general RC10 y el recorrido focal RC13 satisfacen la confirmación manual;
+la condición 16 queda cumplida por declaración expresa, no por inferencia del agente.
+Los estados pendientes del cierre técnico anterior quedan como historia fechada.
+
+Producto: 93844432e9078e17aaa2bb70a98f3624b77301e0; calificación externa:
+9677e6b5dd3dc72d04ea428875a8cd76922807ff; cierre previo: 2edb774b9c2297e78cc36a7c694fa9691991c8b3.
+Se reutilizan REG 7000/4/37, salida 0, INST 16/16, equivalencia de 17963 archivos,
+656 nativos idénticos, SOURCE reproducible y revisión independiente favorable.
+Los commits de aceptación/publicación son documentales; los artefactos no se reconstruyen.
+
+La autorización reanudada permite conservar el historial L7 por fast-forward y
+publicar los tres archivos originales como prerelease del GitHub existente,
+que debe permanecer privado. SOURCE completo de 1711779433 bytes se mantiene
+inmutable tras su auditoría aceptada. Sin PR preventiva, force-push, cambios de
+protección ni overrides. El [registro de publicación](validation/l7_rc13_private_publication.md)
+separa permiso, ejecución y verificación remota; no se declara éxito por autorización.
+
+El handoff de A-P0 queda preparado; iniciar A1 necesita una autorización distinta.
+**AGENTIC A1/A2/A3/A4 — NOT STARTED**. **BOOK PHASE 10 — NOT STARTED**.
+**RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED**.

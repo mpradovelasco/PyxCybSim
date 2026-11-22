@@ -44,7 +44,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-home, model, study, validator, git = sys.argv[1:]
+home, model, study, validator, git, fail_delete = sys.argv[1:]
 mod = Path(model)
 exp = Path(study)
 saved_thread = Path(home, "saved-thread")
@@ -79,6 +79,10 @@ for line in sys.stdin:
         reply = {"thread": {"id": retained_id, "cwd": str(Path.cwd()), "ephemeral": False}}
     elif method == "thread/delete":
         assert params["threadId"] == retained_id
+        if fail_delete:
+            print(json.dumps({"id": request["id"], "error": {"code": -32600, "message": "Fixture denial"}}),
+                  flush=True)
+            continue
         saved_thread.unlink()
     elif method == "turn/start":
         task = params["input"][0]["text"]
@@ -140,7 +144,7 @@ def open_workspace(qt, tmp_path, monkeypatch):
     windows = []
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
 
-    def open_workspace(*, git=False, retention_scope=None, reopen=False, delayed_delete=False):
+    def open_workspace(*, git=False, retention_scope=None, reopen=False, delayed_delete=False, fail_delete=False):
         project = tmp_path / "workspace"
         home = tmp_path / "fixture-profile"
         home.mkdir(exist_ok=reopen)
@@ -160,7 +164,7 @@ def open_workspace(qt, tmp_path, monkeypatch):
         @contextmanager
         def launch():
             args = [sys.executable, "-I", "-u", "-c", _PEER, str(home),
-                    str(MODEL), str(STUDY), _VERIFY, executable or ""]
+                    str(MODEL), str(STUDY), _VERIFY, executable or "", "1" if fail_delete else ""]
             with subprocess.Popen(args, cwd=project, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE) as process:
                 try:
@@ -343,6 +347,26 @@ def test_retention_scope_rejects_another_profile(qt, open_workspace):
     first.close()
     _, _, other, _ = open_workspace(retention_scope="b" * 64, reopen=True)
     assert not other.attach_thread.isEnabled() and not other.delete_thread.isEnabled()
+
+
+def test_failed_delete_releases_slot_and_keeps_reference(qt, open_workspace, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    _, ui, agent, project = open_workspace(retention_scope="c" * 64, fail_delete=True)
+    agent.retain_thread.setChecked(True)
+    ui.question.setPlainText("Retain before denied deletion")
+    agent.run_button.click()
+    until(qt, lambda: not agent.active)
+    assert agent.status.text().startswith("completed · 0")
+    agent.disconnect_button.click()
+    until(qt, lambda: agent.worker is None)
+    monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Yes)
+    agent.delete_thread.click()
+    assert not agent.cancel_button.isEnabled()
+    until(qt, lambda: agent.worker is None)
+    assert "did not confirm deletion" in agent.status.text()
+    assert agent.retention_lock is None and agent.forget_thread.isEnabled()
+    assert (project.parent / "fixture-profile" / "saved-thread").is_file()
 
 
 def test_partial_workspace_review_keeps_verified_changes(qt, open_workspace):

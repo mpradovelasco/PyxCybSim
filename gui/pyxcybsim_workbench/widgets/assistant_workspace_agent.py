@@ -118,10 +118,10 @@ class _Worker:
                 status, changes = "cancelled", ()
                 turn_id, incomplete = None, ()
                 receipt_thread = thread_id
+                deleting = request is _DELETE_RETAINED_THREAD
                 if not self.cancelled.is_set():
                     review = None
                     try:
-                        deleting = request is _DELETE_RETAINED_THREAD
                         if not deleting:
                             reader = partial(read_pinned_revision, grant=self.binding.grant)
                             review = WorkspaceReview(self.binding.grant, self.binding.paths, reader=reader)
@@ -130,6 +130,9 @@ class _Worker:
                                 self.binding.grant, lambda notice: self._progress(f"Approval declined: {notice.method}"),
                             ))
                         if deleting:
+                            if self.closing.is_set():
+                                self.result.put_nowait(TurnResult("cancelled", (), None, None))
+                                return
                             session.delete_retained_thread(self.resume_id)
                             self.result.put_nowait(TurnResult("retained_thread_deleted", (), None, None))
                             return
@@ -167,6 +170,8 @@ class _Worker:
                         except (OSError, ProtocolError, ValueError):
                             incomplete = review.paths
                 self.result.put_nowait(TurnResult(status, changes, receipt_thread, turn_id, incomplete))
+                if deleting:
+                    return
 
 
 def _instructions(families):
@@ -438,7 +443,7 @@ def install_workspace_agent(owner, window, binding):
             self.timer.start()
 
         def cancel(self):
-            if self.active:
+            if self.active and not self.deleting:
                 self.worker.cancelled.set()
                 self.status.setText("Cancellation requested")
 

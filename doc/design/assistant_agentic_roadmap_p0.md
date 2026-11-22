@@ -643,8 +643,10 @@ tardío, la ausencia de descubrimiento al reabrir, la posible concurrencia
 de referencias, el uso de QSettings nativo y el sondeo de cierre del
 borrado. La implementación pasó a registrar antes de enviar, reabrir bajo
 asociación explícita, usar archivo INI privado con bloqueo y esperar el
-cierre. Se conserva la decisión del usuario cuando no hay confirmación de
-borrado y queda pendiente la revisión independiente del commit final.
+cierre. El revisor verificó estas correcciones y detectó un worker
+retenido tras el borrado fallido. La rama de fallo también cierra el
+worker y libera el ámbito, preservando la referencia recuperable. Una
+prueba dedicada cubre el rechazo del servidor.
 
 La primera sonda de reinicio, log `a1_r5_retention_real_offline_214602.log`
 (1), confirmó que crear un hilo sin un intercambio no lo materializa
@@ -656,13 +658,13 @@ huellas y salidas del app-server están en el log. No fue una ejecución
 autenticada ni una prueba instalada.
 
 La regresión focal ampliada de Assistant, A1, transporte, autoría,
-Context Preview, consentimiento y resultados salió 0, 147 PASS en
-`pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_codex_agent.py_tests_test_a1_authenticat_215436.log`.
+Context Preview, consentimiento y resultados salió 0, 148 PASS en
+`pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_codex_agent.py_tests_test_a1_authenticat_215806.log`.
 El comando exacto y `om_env` se registran en la cabecera. El fallo
 intermedio de Workbench
 `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_codex_agent.py_tests_test_a1_authenticat_214808.log`
 (1) se conserva. Qt nativo `windows` con peer determinista salió 0,
-11 PASS, en `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_215516.log`
+12 PASS, en `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_215742.log`
 con `PYXCYBSIM_A1_NATIVE_GUI=1`. Se verificaron reapertura de ventana,
 adopción explícita, exclusión del segundo cliente, perfil diferente
 y cierre demorado tras la eliminación. Ciclo documental, proyección y
@@ -686,16 +688,18 @@ preparatorios están registrados. D1/D2 del candidato A1 queda
 ```text
 ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
 MAX_PHASES_PER_RUN = 2
-Ejecuta A1/R5 tras R4 PASS. Lee AGENTS.md, .github/copilot-instructions.md,
+Continúa A1/R5 PARTIAL tras R4 PASS. Lee AGENTS.md, .github/copilot-instructions.md,
 .github/prompts/action-execute-roadmap-phases.prompt.md y A1/R4–R6 de
 doc/design/assistant_agentic_roadmap_p0.md. Usa el worktree A1 y om_env.
-Completa el ciclo de sesión en Assistant: referencia de hilo sujeta a
-identidad, proyecto, perfil y versión; recuperación del proceso,
-reanudar o desvincular explícitamente, cambios y Undo atribuibles,
-retención y diagnóstico. Conserva L7/UX3/C3 y autoría LINEAR.
+Califica un launcher de producto en Assistant con datos sintéticos,
+identidad, proyecto, perfil y versión comprobables. Conserva la
+retención y reapertura verificadas. Resuelve la atribución de cambios
+concurrentes para Undo y verifica la limpieza del proceso. Conserva
+L7/UX3/C3 y autoría LINEAR.
 Verifica con run_tests.py, smoke Qt Windows y sonda offline permitida.
-Usa la evidencia del único turno R4 y deja pendientes los casos que
-requieran más inferencia. Registra cierre, límites, logs y commit.
+Usa la evidencia del turno R4 calificado. Reserva inferencia adicional
+para una comprobación sintética necesaria con autorización aplicable.
+Registra cierre, límites, logs y commit.
 Continúa con R6 solo si pasa la puerta de R5.
 ```
 

@@ -68,6 +68,7 @@ def test_pilot_consumes_its_only_turn_before_io_and_preserves_named_profile(tmp_
 
     session = object.__new__(pilot.PilotSession)
     session._mxc_profile, session._thread_id = PROFILE, "bound-thread"
+    session.model = pilot.PILOT_MODEL
     session.grant = WorkspaceGrant(tmp_path, writable=True)
     session._rpc = ExpectedTransport()
     with pytest.raises(TimeoutError):
@@ -78,4 +79,6 @@ def test_pilot_consumes_its_only_turn_before_io_and_preserves_named_profile(tmp_
     assert requests[0][0] == "turn/start"
     assert requests[0][1]["permissions"] == PROFILE
     assert requests[0][1]["approvalPolicy"] == "never"
+    assert requests[0][1]["model"] == pilot.PILOT_MODEL
+    assert requests[0][1]["environments"] == [{"environmentId": "local", "cwd": str(tmp_path.resolve())}]
     assert "sandboxPolicy" not in requests[0][1]

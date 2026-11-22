@@ -441,11 +441,12 @@ independientes mientras la puerta siga bloqueada. R6 exige R5 aprobado
 para calificar un candidato instalado. La revisión independiente y el
 inventario de empaquetado pueden prepararse por separado.
 
-- **R4**. Verificar primero entorno desechable, egreso restringido del servidor,
+- **R4**. Verificar primero entorno desechable y alcance de red del servidor,
   identidad sin elevación, sin mapeos escribibles del host, MXC, home nuevo y
   ausencia de credenciales heredadas. Solo entonces comprobar cuenta mediante
   el RPC oficial, obtener autorización interactiva si hace falta y consumir
-  como máximo un turno. Revisar efectos y Undo con el host.
+  un turno por invitado y por autorización expresa. Revisar efectos y Undo
+  con el host. La excepción de red del piloto se documenta a continuación.
 - **R5**. Reutilizar el Assistant actual, con el servidor como autoridad de la
   conversación. Vincular referencia de hilo al proyecto, perfil e identidad
   activa. Probar desconexión, reapertura, cambio de contexto, fallo y
@@ -460,7 +461,7 @@ inventario de empaquetado pueden prepararse por separado.
 
 #### R4 — Excepción del piloto y evidencia
 
-**R4 — PARTIAL.** La cuenta ChatGPT se autorizó por código de dispositivo.
+**Primer intento de R4 — PARTIAL.** La cuenta ChatGPT se autorizó por código de dispositivo.
 El RPC devolvió plan `prolite` y el hilo seleccionó `gpt-6.2-sol`. Se
 consumió exactamente un `turn/start` sintético y el estado terminal fue
 `completed`. El recibo contiene mensajes de usuario y agente, sin
@@ -517,12 +518,46 @@ salió 0 y `wsb.exe list --raw` confirmó el inventario vacío. El invitado
 desechable contenía el estado de autenticación. La ejecución no hizo otro
 turno ni activó una configuración de producto.
 
-**Próxima ejecución posible de R4.** Inspeccionar primero offline el
-catálogo de herramientas y la configuración efectiva del hilo en el
-runtime fijado. Preparar recibos acotados del mensaje final sintético
-y de las razones de indisponibilidad, sin datos de cuenta. Una
-repetición en línea precisa autorización nueva para otro turno
-sintético, con los límites otorgados expresamente por el autor.
+**R4 — PASS para el piloto autenticado sintético.** El primer turno adicional
+también devolvió texto sin efectos pese a comprobar PowerShell, Git y el fallo
+esperado del test antes de autenticar (`a1_r4_retry_pilot_212719.log`, salida 2).
+Las sondas locales siguientes distinguieron herramientas de Responses y el
+catálogo `additional_tools` de Responses Lite. Con el binario real, proveedor
+simulado en loopback y el runtime oficial completo, `functions.exec` invocó
+PowerShell y devolvió el marcador esperado. El comparador que cambió solo una
+variable de ruta mantuvo el helper adyacente, por lo que no aisló su ausencia.
+Se conservan los intentos de diagnóstico y errores del fixture.
+
+El paquete de piloto anterior omitía `codex-code-mode-host.exe`. Se
+verificó Authenticode del auxiliar de la instalación 0.167.1 de WinGet
+y SHA-256 `04d0d08f2001b8a2cb6f08a3872fc51d15373303817972f35e21177dbed44d08`
+en host e invitado. El nuevo paquete de prueba usa ese componente oficial,
+habilita Code Mode en la configuración desechable y verifica el entorno
+local, el modelo ofrecido por `model/list` y la política MXC antes de
+consumir el presupuesto. El conjunto de cambios resolvió el síntoma en
+la siguiente ejecución. La contribución individual de cada cambio al
+fallo inicial quedó sin aislar.
+
+Con la renovada autorización del autor se realizó un turno real adicional
+con `gpt-6.2-sol` y plan `prolite`. Se observaron cuatro ejecuciones de
+comandos, una de ellas fallida. El agente corrigió el límite inclusivo
+de `sample.py`, ejecutó satisfactoriamente la prueba y consultó Git. La
+revisión de PyxCybSim confirmó un solo archivo modificado y emitió el diff
+exacto. La repetición independiente de unittest salió 0. El Undo del host
+restauró la fuente y conservó un archivo ajeno creado por el host tras
+el turno. El app-server y el receptor salieron 0 y el inventario final
+de Windows Sandbox quedó vacío. Se consumió un turno de la autorización
+más reciente. La prueba usó el controlador y los servicios del producto
+con una sonda sin Workbench Qt autenticado. No se produjeron solicitudes
+de ampliación de permisos. La identidad, los límites de red y lecturas
+protegidas se comprobaron con los controles concretos descritos arriba.
+
+| Validación adicional | Evidencia |
+| --- | --- |
+| Primer reintento autenticado | Receptor `a1-r4-retry-receiver.py`, `a1_r4_retry_pilot_212719.log` (2). Staging `a1_r4_retry_stage_212754.log` (0). |
+| Control de catálogo con proveedor local | `a1-r4-code-mode-receiver-02.py`, `a1_r4_code_mode_receiver_02_213849.log` (0). El app-server y PowerShell son reales. El proveedor es simulado y no consume inferencia. |
+| Piloto autenticado con Code Mode | `P run_monitored.py --label a1_r4_auth_code_mode --hard-timeout 950 -- python D/a1-r4-auth-code-mode-receiver.py D 172.24.32.1 172.24.47.247`, `a1_r4_auth_code_mode_214021.log` (0). Staging `a1_r4_auth_code_mode_stage_214032.log` (0). Los logs contienen los comandos completos. |
+| Regresión del piloto y A1 | `P run_tests.py --scope sandbox --paths tests/test_a1_authenticated_pilot.py tests/test_a1_windows_profile_probe.py tests/test_codex_agent.py tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py tests/gui/test_workbench_workspace_agent.py`, 113 PASS y salida 0, `pytest_sandbox_tests_test_a1_authenticated_pilot.py_tests_test_a1_windows_profile_probe.py_tests_test_codex_ag_214216.log`. |
 
 #### R5/R6 — Preparación independiente
 

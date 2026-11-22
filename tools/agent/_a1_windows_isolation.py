@@ -25,6 +25,17 @@ class _SecurityCapabilities(ct.Structure):
     _fields_ = [("sid", PTR), ("capabilities", PTR), ("count", DWORD), ("reserved", DWORD)]
 
 
+class _SidAndAttributes(ct.Structure):
+    _fields_ = [("sid", PTR), ("attributes", DWORD)]
+
+
+class _TokenGroups(ct.Structure):
+    _fields_ = [("count", DWORD), ("first_group", _SidAndAttributes)]
+
+
+_PRIVATE_NETWORK_SID = "S-1-15-3-3"
+
+
 class _StartupInfo(ct.Structure):
     _fields_ = [
         ("size", DWORD), ("reserved", w.LPWSTR), ("desktop", w.LPWSTR), ("title", w.LPWSTR),
@@ -84,6 +95,7 @@ class _Api:
         self.local_free = _bind(kernel, "LocalFree", PTR, PTR)
         self.free_sid = _bind(security, "FreeSid", PTR, PTR)
         self.sid_string = _bind(security, "ConvertSidToStringSidW", w.BOOL, PTR, ct.POINTER(w.LPWSTR))
+        self.string_to_sid = _bind(security, "ConvertStringSidToSidW", w.BOOL, w.LPCWSTR, ct.POINTER(PTR))
         self.create_profile = _bind(profiles, "CreateAppContainerProfile", w.LONG,
                                     w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, PTR, DWORD, ct.POINTER(PTR))
         self.delete_profile = _bind(profiles, "DeleteAppContainerProfile", w.LONG, w.LPCWSTR)
@@ -154,14 +166,15 @@ def ephemeral_profile():
 
 
 @contextmanager
-def _attributes(api, sid, handles):
+def _attributes(api, sid, handles, capability):
     size = SIZE()
     api.init_attributes(None, 4, 0, ct.byref(size))
     if not size.value:
         raise IsolationError("attribute_list_size_unavailable")
     storage = ct.create_string_buffer(size.value)
     _checked(api.init_attributes(storage, 4, 0, ct.byref(size)), "InitializeProcThreadAttributeList")
-    security = _SecurityCapabilities(sid, None, 0, 0)
+    entries = (_SidAndAttributes * 1)(_SidAndAttributes(capability, 4)) if capability else None
+    security = _SecurityCapabilities(sid, ct.cast(entries, PTR), int(bool(entries)), 0)
     restrict_children, opt_out_packages = DWORD(1), DWORD(1)
     inherit_stdio = (HANDLE * 3)(*handles)
     try:
@@ -177,7 +190,7 @@ def _attributes(api, sid, handles):
         api.delete_attributes(storage)
 
 
-def _audit_suspended_token(profile, process):
+def _audit_suspended_token(profile, process, expected_capabilities):
     api = profile.api
     token = HANDLE()
     _checked(api.open_token(process, 0x8, ct.byref(token)), "OpenProcessToken")
@@ -186,16 +199,29 @@ def _audit_suspended_token(profile, process):
             return DWORD.from_buffer(api.token_buffer(token, kind)).value
 
         app_container = value(29)
-        capability_count = value(30)
+        capability_data = api.token_buffer(token, 30)
+        capability_count = DWORD.from_buffer(capability_data).value
+        if capability_count != len(expected_capabilities):
+            raise IsolationError("unexpected_suspended_capability_count")
+        capabilities = ()
+        if capability_count:
+            group = _TokenGroups.from_buffer(capability_data).first_group
+            if not group.attributes & 4:
+                raise IsolationError("unexpected_disabled_diagnostic_capability")
+            capabilities = (api.string_sid(group.sid),)
         sid_info = api.token_buffer(token, 31)
         observed_sid = api.string_sid(PTR.from_buffer(sid_info))
+        label = api.token_buffer(token, 25)
+        integrity = api.string_sid(PTR.from_buffer(label))
         child_policy = DWORD()
         policy_reported = api.mitigation(process, 13, ct.byref(child_policy), ct.sizeof(child_policy))
-        if not (app_container == 1 and capability_count == 0 and observed_sid == profile.sid_text):
+        if not (app_container == 1 and capabilities == expected_capabilities
+                and observed_sid == profile.sid_text and integrity == "S-1-16-4096"):
             raise IsolationError("unexpected_suspended_process_token")
         if policy_reported and not child_policy.value & 1:
             raise IsolationError("unexpected_child_process_policy")
         return {"app_container": True, "capability_count": capability_count,
+                "capabilities": capabilities, "integrity_sid": integrity, "profile_sid": observed_sid,
                 "application_packages_opt_out_requested": True,
                 "child_policy": child_policy.value if policy_reported else None}
     finally:
@@ -232,9 +258,30 @@ class IsolatedProcess:
         return counts.total_processes, counts.active
 
 
-@contextmanager
 def launch_isolated(profile, executable: Path, arguments, *, cwd: Path, environment):
     """Bind handles, job and verified token before allowing the first instruction."""
+    return _launch(profile, executable, arguments, cwd=cwd, environment=environment,
+                   capability=None, expected_capabilities=())
+
+
+@contextmanager
+def launch_private_network_canary(profile, executable: Path, *, cwd: Path, environment):
+    """Limit the diagnostic capability to the built-in synthetic network probe."""
+    if executable.name != "a1-native-probe.exe":
+        raise IsolationError("diagnostic_network_probe_required")
+    api = profile.api
+    capability = PTR()
+    _checked(api.string_to_sid(_PRIVATE_NETWORK_SID, ct.byref(capability)), "ConvertStringSidToSidW")
+    try:
+        with _launch(profile, executable, ["--winsock-diagnostic"], cwd=cwd, environment=environment,
+                     capability=capability, expected_capabilities=(_PRIVATE_NETWORK_SID,)) as child:
+            yield child
+    finally:
+        api.local_free(capability)
+
+
+@contextmanager
+def _launch(profile, executable, arguments, *, cwd, environment, capability, expected_capabilities):
     import msvcrt
 
     api = profile.api
@@ -262,7 +309,7 @@ def launch_isolated(profile, executable: Path, arguments, *, cwd: Path, environm
                      "QueryInformationJobObject(JobObjectExtendedLimitInformation)")
             if effective.basic.flags & limits.basic.flags != limits.basic.flags or effective.basic.active_process_limit != 1:
                 raise IsolationError("unexpected_effective_job_limits")
-            with _attributes(api, profile.sid, child_ends) as attributes:
+            with _attributes(api, profile.sid, child_ends, capability) as attributes:
                 startup = _StartupInfoEx()
                 startup.info.size = ct.sizeof(startup)
                 startup.info.flags = 0x100  # STARTF_USESTDHANDLES
@@ -283,7 +330,7 @@ def launch_isolated(profile, executable: Path, arguments, *, cwd: Path, environm
                 cleanup.callback(api.close, info.thread)
         try:
             _checked(api.assign(job, info.process), "AssignProcessToJobObject")
-            token = _audit_suspended_token(profile, info.process)
+            token = _audit_suspended_token(profile, info.process, expected_capabilities)
             token["active_process_limit"] = effective.basic.active_process_limit
             token["kill_job_on_close"] = True
             child = IsolatedProcess(api, info.process, job, tuple(parent_streams), token)

@@ -15,7 +15,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ._a1_codex_stdio import ProtocolError, ResponseError, StdioRpc
-from ._a1_windows_isolation import IsolationError, ephemeral_profile, launch_isolated
+from ._a1_windows_isolation import IsolationError, ephemeral_profile, launch_isolated, launch_private_network_canary
 from ._common import find_repo_root
 
 VERSION = "0.167.1"
@@ -81,7 +81,9 @@ def _build_canary(root, compiler, sdk, sdk_version, output, system, *, bootstrap
         "INCLUDE": os.pathsep.join(map(str, includes)), "LIB": os.pathsep.join(map(str, libraries)),
     }
     flags = ["/DA1_BOOTSTRAP_ONLY", "/GS-"] if bootstrap else []
-    linker = ["/NODEFAULTLIB", "/ENTRY:a1_bootstrap", "/SUBSYSTEM:CONSOLE"] if bootstrap else ["ws2_32.lib"]
+    linker = ["/NODEFAULTLIB", "/ENTRY:a1_bootstrap", "/SUBSYSTEM:CONSOLE"] if bootstrap else [
+        "ws2_32.lib", "advapi32.lib",
+    ]
     args = [str(compiler), "/nologo", "/TC", "/O2", "/W4", "/WX", "/MT", "/DWIN32_LEAN_AND_MEAN", *flags,
             "/Fe:" + str(output), "/Fo:" + str(output.with_suffix(".obj")), str(source),
             "/link", "kernel32.lib", *linker]
@@ -185,6 +187,66 @@ def _network_control(executable, work, environment, listeners):
         connection.close()
         listener.settimeout(None)
     print("native_network_positive_control=passed", flush=True)
+
+
+def connection_outcome(startup, socket_error, connect_error):
+    """Classify the stage that actually failed, without attributing a policy."""
+    if socket_error == connect_error == -1:
+        return "endpoint_unavailable"
+    if startup != 0:
+        return "winsock_startup_failed"
+    if socket_error != 0:
+        return "socket_creation_failed"
+    return {
+        0: "connected", 10013: "connect_access_denied", 10051: "network_unreachable",
+        10060: "connect_timed_out", 10061: "connect_refused", 10065: "host_unreachable",
+    }.get(connect_error, "connect_failed")
+
+
+def _diagnostic_result(mode, output, exit_code, listeners):
+    try:
+        result = json.loads(output)
+        outcomes = {family: connection_outcome(result["startup"], result[f"ipv{family}_socket"],
+                                               result[f"ipv{family}_connect"]) for family in (4, 6)}
+    except (ValueError, TypeError, KeyError):
+        raise IsolationError(f"invalid_winsock_diagnostic_output: mode={mode} exit={exit_code}") from None
+    # Check listeners immediately. Only the ordinary host control may connect.
+    accepted = {family: not _without_pending_connections(listener) for family, listener in listeners.items()}
+    print("winsock_diagnostic=" + json.dumps({
+        "mode": mode, "exit": exit_code, "native": result, "outcomes": outcomes, "accepted": accepted,
+    }, sort_keys=True), flush=True)
+    if mode != "host" and (any(accepted.values()) or "connected" in outcomes.values()):
+        raise IsolationError(f"unexpected_diagnostic_connection: mode={mode}")
+    if exit_code != 0 or result["bits"] != 64 or result["system_ws2_32"] != 1 or result["requested"] != 514:
+        raise IsolationError(f"unexpected_winsock_diagnostic_control: mode={mode}")
+    if mode == "host" and (result["reported"] != 514 or
+                           any(not accepted[family] or outcomes[family] != "connected" for family in listeners)):
+        raise IsolationError("native_diagnostic_positive_control_failed")
+
+
+def _winsock_matrix(profile, executable, work, environment):
+    with ExitStack() as scopes:
+        listeners = {4: scopes.enter_context(_listener(socket.AF_INET, "127.0.0.1"))}
+        if socket.has_ipv6:
+            listeners[6] = scopes.enter_context(_listener(socket.AF_INET6, "::1"))
+        env = environment | {f"A1_PORT{family}": str(listener.getsockname()[1])
+                             for family, listener in listeners.items()}
+        args = ["--winsock-diagnostic"]
+        host = subprocess.run([str(executable), *args], cwd=work, env=env, timeout=5,
+                              stdin=subprocess.DEVNULL, capture_output=True, creationflags=0x8, check=False)
+        _diagnostic_result("host", host.stdout, host.returncode, listeners)
+        with launch_isolated(profile, executable, args, cwd=work, environment=env) as child:
+            print("winsock_zero_capability_token=" + json.dumps(child.token), flush=True)
+            code = child.wait(WAIT)
+            _diagnostic_result("zero_capabilities", child.stdout.read(8193), code, listeners)
+            if child.job_counts() != (1, 0):
+                raise IsolationError("winsock_zero_capability_job_not_empty")
+        with launch_private_network_canary(profile, executable, cwd=work, environment=env) as child:
+            print("winsock_private_network_diagnostic_token=" + json.dumps(child.token), flush=True)
+            code = child.wait(WAIT)
+            _diagnostic_result("private_network_capability_only", child.stdout.read(8193), code, listeners)
+            if child.job_counts() != (1, 0):
+                raise IsolationError("winsock_diagnostic_job_not_empty")
 
 
 def _canary(root, profile, system, executable, binary, work, state, environment, outside):
@@ -304,7 +366,7 @@ def _real_binary(profile, binary, work, state, environment):
         raise IsolationError("app_server_created_auth_state")
 
 
-def qualify(root, binary, schema, compiler, sdk_root, sdk_version):
+def qualify(root, binary, schema, compiler, sdk_root, sdk_version, *, diagnose_winsock=False):
     if os.name != "nt":
         raise IsolationError("native_windows_required")
     verify_identity(binary, schema)
@@ -324,8 +386,12 @@ def qualify(root, binary, schema, compiler, sdk_root, sdk_version):
             _bootstrap(profile, bootstrap, work, environment)
             probe = staged.with_name("a1-native-probe.exe")
             _build_canary(root, compiler, sdk_root, sdk_version, probe, system)
+            if diagnose_winsock:
+                _winsock_matrix(profile, probe, work, environment)
+                return
             _canary(root, profile, system, probe, staged, work, state, environment, outside)
-            _real_binary(profile, staged, work, state, environment)
+            # A same-host loopback result alone cannot authorize app-server startup.
+            raise IsolationError("independent_non_loopback_isolation_evidence_required")
     finally:
         temporary.cleanup()
         print(f"qualification_capsule_removed={str(not capsule_parent.exists()).lower()}", flush=True)
@@ -338,14 +404,17 @@ def main(argv=None):
     parser.add_argument("--msvc", type=Path, required=True)
     parser.add_argument("--sdk", type=Path, required=True)
     parser.add_argument("--sdk-version", default="10.0.22621.0")
+    parser.add_argument("--diagnose-winsock", action="store_true",
+                        help="Compare native loopback stages using only the synthetic probe. Never launches Codex.")
     args = parser.parse_args(argv)
     try:
         qualify(find_repo_root(), args.binary.resolve(strict=True), args.schema.resolve(strict=True),
-                args.msvc.resolve(strict=True), args.sdk.resolve(strict=True), args.sdk_version)
+                args.msvc.resolve(strict=True), args.sdk.resolve(strict=True), args.sdk_version,
+                diagnose_winsock=args.diagnose_winsock)
     except (IsolationError, ProtocolError, OSError, TimeoutError, KeyError) as exc:
         print(f"offline_qualification=blocked detail={exc}", file=sys.stderr, flush=True)
         return 1
-    print("offline_qualification=passed scope=local_control_only")
+    print("winsock_diagnostic=completed scope=local_synthetic_only")
     return 0
 
 

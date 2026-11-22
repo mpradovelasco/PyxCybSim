@@ -402,6 +402,85 @@ transporte simulado antes de tratarlo como apto para el turno real. Mantener
 el runtime opcional y sin descargas automáticas. La instalación de nuevas
 dependencias y la autenticación requieren su propia decisión.
 
+##### Diagnóstico de Winsock y segunda calificación offline
+
+**A1 — IN PROGRESS / PARTIALLY QUALIFIED.** La puerta de red efectiva y el
+arranque del app-server siguen bloqueados. Esta iteración conserva
+`codex-cli 0.167.1`, las dos huellas fijadas y el flujo fake de Workbench.
+Los cambios se limitan al lanzador y la sonda de ingeniería, sus regresiones
+y este registro.
+
+En Windows `10.0.26300.0` x64, el señuelo usa la `ws2_32.dll` de System32,
+`WSADATA` de 408 bytes y `WSAStartup(MAKEWORD(2, 2), &data)`. El código
+proviene del retorno directo de `WSAStartup`. El lanzador crea un perfil
+efímero, concede RX al ejecutable y al área de trabajo del perfil, y
+modificación solo al estado de baja integridad. Inicia con
+`STARTUPINFOEX`, tres handles de stdio, proceso suspendido y desacoplado de
+la consola, opt-out de All Application Packages y entorno por allowlist.
+Antes de reanudar verifica SID del perfil, capacidades, integridad
+`S-1-16-4096` y política de hijos. El Job Object mantiene límite de un
+proceso y terminación al cerrar. Ninguna variante usó una exención de
+loopback.
+
+| Contexto nativo | Catálogo Winsock | WSAStartup | Socket IPv4/IPv6 | Connect y listener |
+| --- | --- | --- | --- | --- |
+| Control ordinario del host, sin rol administrador efectivo | 14 protocolos, claves legibles | 0, versión 2.2 | 0 / 0 | 0 / 0, ambas conexiones locales aceptadas |
+| LPAC de A1, 0 capacidades | Enumeración -1 con error 8, cuatro claves y dos consultas mínimas denegadas con 5 | 10107 | 10093 / 10093 | Sin llamada a connect, listeners vacíos |
+| LPAC diagnóstico, solo `privateNetworkClientServer` (`S-1-15-3-3`) | Mismo resultado que LPAC de A1 | 10107 | 10093 / 10093 | Sin llamada a connect, listeners vacíos |
+
+**Causa probable.** Winsock falla al inicializar con acceso insuficiente a
+sus catálogos de protocolo y espacio de nombres en este LPAC. La denegación
+se reproduce incluso con `KEY_QUERY_VALUE`. En las cuatro DACL examinadas,
+la única ACE encontrada entre All Application Packages, All Restricted
+Application Packages y la capacidad privada fue una concesión heredada
+`ReadKey` a All Application Packages (`S-1-15-2-1`). Este es el grupo del
+que excluye al proceso el opt-out de LPAC. La capacidad privada por sí sola
+no cambió el acceso. Falta una traza de la llamada interna que origina
+`10107`. Se confirmó el fallo antes de `connect`; esa evidencia no
+atribuye una denegación a WFP ni establece el estado de una ruta
+no-loopback. Los servicios BFE y Windows Firewall estaban activos.
+[Inicio de Winsock](https://learn.microsoft.com/en-us/windows/win32/api/winsock/nf-winsock-wsastartup) ·
+[Códigos Winsock](https://learn.microsoft.com/en-us/windows/win32/winsock/windows-sockets-error-codes-2) ·
+[LPAC](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer) ·
+[Separación de loopback y no-loopback](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/troubleshooting-uwp-firewall).
+
+La repetición estricta confirmó los señuelos de archivos, credenciales e
+hijos, la terminación 125 con cero procesos y la limpieza del perfil y la
+cápsula. El lanzador diagnóstico reserva la capacidad privada al señuelo
+sintético. La puerta de Codex queda cerrada también si pasa solo loopback.
+No se inició el ejecutable real ni se modificaron el catálogo, ACL del
+host ni reglas de firewall.
+
+En los comandos siguientes, `P` representa
+`conda run --no-capture-output -n om_env python tools/agent/`.
+`ARGS` expande a
+`--binary $a1Binary --schema notes/agent-runs/2026-11-22/a1-codex-0.167.1/schema/codex_app_server_protocol.v2.schemas.json --msvc $a1Compiler --sdk $a1Sdk --sdk-version 10.0.22621.0`.
+Los logs del worktree en `notes/agent-runs/2026-11-22/` conservan las
+rutas expandidas de WinGet, MSVC 14.40.33807 y Windows Kits.
+
+| Comando | Código y evidencia |
+| --- | --- |
+| `P run_monitored.py --label a1_winsock_env --hard-timeout 120 -- python tools/agent/env_check.py` | 0, PASS, `a1_winsock_env_102118.log`. |
+| `P run_monitored.py --cwd notes --label a1_winsock_import_origin --hard-timeout 120 -- python -c "import sys,core,importlib.metadata as m; print(sys.executable); print(core.__file__); print(m.distribution('PyxCybSim').read_text('direct_url.json'))"` | 0, editable A1 verificado desde `notes/`, `a1_winsock_import_origin_103141.log`. |
+| `P run_monitored.py --label a1_winsock_matrix --hard-timeout 150 -- python -m tools.agent.a1_codex_offline ARGS --diagnose-winsock` | 0, matriz nativa completa, `a1_winsock_matrix_102813.log`. La pasada inicial sin consultas mínimas queda en `a1_winsock_matrix_102507.log`. |
+| `P run_monitored.py --label a1_winsock_strict --hard-timeout 150 -- python -m tools.agent.a1_codex_offline ARGS` | 1, puerta nativa de red bloqueada, `a1_winsock_strict_102814.log`. |
+| `P run_monitored.py --label a1_winsock_host_readonly_pwsh --hard-timeout 100 -- $a1Pwsh -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-winsock-host-readonly.ps1` | 2, DACL locales corroboradas e inventario Hyper-V bloqueado, `a1_winsock_host_readonly_pwsh_102949.log`. Se conserva `a1_winsock_host_readonly_102814.log` del intento con Windows PowerShell. |
+| `P run_tests.py --scope sandbox --paths tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py tests/gui/test_workbench_a1_source_authoring.py` | 0, 54 PASS, `pytest_sandbox_tests_test_a1_codex_offline_transport.py_tests_test_a1_source_authoring.py_tests_gui_test_workb_102813.log`. |
+| `P run_monitored.py --label a1_winsock_doc_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py` | 0, `a1_winsock_doc_lifecycle_103142.log`. |
+| `git diff --check` | 0. |
+
+**Siguiente autorización.** El contexto efectivo no tiene permisos para
+inventariar Hyper-V. La VM queda sin arrancar y sin cambios. Facilitar un
+contexto de administración de Hyper-V ya autorizado para la VM existente,
+sin entregar ni reutilizar credenciales. Con ese acceso, identificar el
+guest limpio, confirmar la ausencia de estado de autenticación e integración
+del host, crear un checkpoint y preparar un enlace privado temporal sin
+ruta externa. Repetir la matriz frente a un listener de otra máquina,
+capturar la decisión de red por el proceso de prueba y restaurar la
+configuración. Una eventual modificación de permisos de catálogo o del
+perfil de producción exige revisión separada. Realizar el preflight de
+Codex offline solo después de acreditar esa frontera.
+
 Con aislamiento documentado y después de aprobación específica, proponer un
 solo turno remoto sin Apply. El material de prueba consiste en la guía
 efectiva, instrucciones de salida y un modelo sintético de un estado `x` y

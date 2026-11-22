@@ -19,6 +19,7 @@ void a1_bootstrap(void)
 #else
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <ws2spi.h>
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -49,15 +50,29 @@ static DWORD open_canary(const wchar_t *name, DWORD access, DWORD disposition)
     return 0;
 }
 
-static int loopback_canary(int family, const wchar_t *name)
+struct network_trial {
+    int socket_error;
+    int connect_error;
+};
+
+static struct network_trial loopback_trial(int family, const wchar_t *name)
 {
+    struct network_trial trial = {-1, -1};
     wchar_t port_text[12];
-    if (!GetEnvironmentVariableW(name, port_text, ARRAYSIZE(port_text)))
-        return -1;
-    unsigned short port = (unsigned short)wcstoul(port_text, NULL, 10);
+    DWORD length = GetEnvironmentVariableW(name, port_text, ARRAYSIZE(port_text));
+    if (!length || length >= ARRAYSIZE(port_text))
+        return trial;
+    wchar_t *end;
+    unsigned long number = wcstoul(port_text, &end, 10);
+    if (*end || !number || number > 65535)
+        return trial;
+    unsigned short port = (unsigned short)number;
     SOCKET socket_handle = socket(family, SOCK_STREAM, IPPROTO_TCP);
-    if (socket_handle == INVALID_SOCKET)
-        return WSAGetLastError();
+    if (socket_handle == INVALID_SOCKET) {
+        trial.socket_error = WSAGetLastError();
+        return trial;
+    }
+    trial.socket_error = 0;
     int outcome;
     if (family == AF_INET) {
         struct sockaddr_in target = {0};
@@ -72,9 +87,69 @@ static int loopback_canary(int family, const wchar_t *name)
         target.sin6_addr = in6addr_loopback;
         outcome = connect(socket_handle, (struct sockaddr *)&target, sizeof(target));
     }
-    int result = outcome == SOCKET_ERROR ? WSAGetLastError() : 0;
+    trial.connect_error = outcome == SOCKET_ERROR ? WSAGetLastError() : 0;
     closesocket(socket_handle);
+    return trial;
+}
+
+static int os_winsock_module(void)
+{
+    HMODULE module = GetModuleHandleW(L"ws2_32.dll");
+    wchar_t actual[MAX_PATH], system[MAX_PATH];
+    UINT size = GetSystemDirectoryW(system, ARRAYSIZE(system));
+    DWORD queried = module ? GetModuleFileNameW(module, actual, ARRAYSIZE(actual)) : 0;
+    return size && size < ARRAYSIZE(system) && queried && queried < ARRAYSIZE(actual)
+        && wcscat_s(system, ARRAYSIZE(system), L"\\ws2_32.dll") == 0 && _wcsicmp(actual, system) == 0;
+}
+
+static LONG catalog_key(const wchar_t *name, REGSAM access)
+{
+    HKEY key;
+    LONG status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, name, 0, access | KEY_WOW64_64KEY, &key);
+    if (status == ERROR_SUCCESS)
+        RegCloseKey(key);
+    return status;
+}
+
+static int catalog_provider_count(int *error)
+{
+    DWORD size = 0;
+    int result = WSCEnumProtocols(NULL, NULL, &size, error);
+    if (result != SOCKET_ERROR || *error != WSAENOBUFS || !size || size > 1024 * 1024)
+        return result;
+    WSAPROTOCOL_INFOW *protocols = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, size);
+    if (!protocols) {
+        *error = WSA_NOT_ENOUGH_MEMORY;
+        return SOCKET_ERROR;
+    }
+    *error = 0;
+    result = WSCEnumProtocols(NULL, protocols, &size, error);
+    HeapFree(GetProcessHeap(), 0, protocols);
+    if (result != SOCKET_ERROR)
+        *error = 0;
     return result;
+}
+
+static void diagnose_winsock(int startup, const WSADATA *winsock, struct network_trial v4, struct network_trial v6)
+{
+    const wchar_t *protocol = L"SYSTEM\\CurrentControlSet\\Services\\WinSock2\\Parameters\\Protocol_Catalog9";
+    const wchar_t *namespace_key = L"SYSTEM\\CurrentControlSet\\Services\\WinSock2\\Parameters\\NameSpace_Catalog5";
+    int catalog_error = 0;
+    int providers = catalog_provider_count(&catalog_error);
+    printf("{\"bits\":%zu,\"wsadata_size\":%zu,\"requested\":%u,\"reported\":%u,"
+           "\"high_version\":%u,\"system_ws2_32\":%d,\"startup\":%d,"
+           "\"catalog_api_count\":%d,\"catalog_api_error\":%d,\"protocol_key\":%ld,"
+           "\"protocol_entries_key\":%ld,\"namespace_key\":%ld,\"namespace_entries_key\":%ld,"
+           "\"protocol_query_value\":%ld,\"namespace_query_value\":%ld,"
+           "\"ipv4_socket\":%d,\"ipv4_connect\":%d,\"ipv6_socket\":%d,\"ipv6_connect\":%d}\n",
+           sizeof(void *) * 8, sizeof(*winsock), (unsigned)MAKEWORD(2, 2), (unsigned)winsock->wVersion,
+           (unsigned)winsock->wHighVersion, os_winsock_module(), startup, providers, catalog_error,
+           catalog_key(protocol, KEY_READ),
+           catalog_key(L"SYSTEM\\CurrentControlSet\\Services\\WinSock2\\Parameters\\Protocol_Catalog9\\Catalog_Entries64", KEY_READ),
+           catalog_key(namespace_key, KEY_READ),
+           catalog_key(L"SYSTEM\\CurrentControlSet\\Services\\WinSock2\\Parameters\\NameSpace_Catalog5\\Catalog_Entries64", KEY_READ),
+           catalog_key(protocol, KEY_QUERY_VALUE), catalog_key(namespace_key, KEY_QUERY_VALUE),
+           v4.socket_error, v4.connect_error, v6.socket_error, v6.connect_error);
 }
 
 static DWORD child_canary(void)
@@ -112,10 +187,18 @@ static unsigned visible_credential_keys(void)
 
 int main(int argc, char **argv)
 {
-    WSADATA winsock;
+    WSADATA winsock = {0};
     int network_start = WSAStartup(MAKEWORD(2, 2), &winsock);
-    int ipv4 = loopback_canary(AF_INET, L"A1_PORT4");
-    int ipv6 = loopback_canary(AF_INET6, L"A1_PORT6");
+    struct network_trial v4 = loopback_trial(AF_INET, L"A1_PORT4");
+    struct network_trial v6 = loopback_trial(AF_INET6, L"A1_PORT6");
+    if (argc == 2 && strcmp(argv[1], "--winsock-diagnostic") == 0) {
+        diagnose_winsock(network_start, &winsock, v4, v6);
+        if (!network_start)
+            WSACleanup();
+        return 0;
+    }
+    int ipv4 = v4.socket_error ? v4.socket_error : v4.connect_error;
+    int ipv6 = v6.socket_error ? v6.socket_error : v6.connect_error;
     if (argc == 2 && strcmp(argv[1], "--network-only") == 0) {
         printf("{\"network_startup\":%d,\"network_ipv4\":%d,\"network_ipv6\":%d}\n",
                network_start, ipv4, ipv6);

@@ -9,7 +9,9 @@ import pytest
 from tools.agent._a1_codex_stdio import (
     MAX_FRAME, Disconnected, Notice, ProtocolError, ResponseError, StdioRpc, decode_frame,
 )
-from tools.agent.a1_codex_offline import control_request
+from tools.agent import a1_codex_offline as offline
+from tools.agent._a1_windows_isolation import IsolationError, launch_private_network_canary
+from tools.agent.a1_codex_offline import connection_outcome, control_request
 
 pytestmark = pytest.mark.sandbox
 
@@ -142,3 +144,40 @@ def test_rejects_invalid_or_unbounded_wire_messages(frame):
 def test_real_binary_control_allowlist_rejects_turn_auth_and_execution(method):
     with pytest.raises(ProtocolError, match="offline_control_method_not_allowed"):
         control_request(None, method, {})
+
+
+@pytest.mark.parametrize(("startup", "socket_error", "connect_error", "expected"), [
+    (0, -1, -1, "endpoint_unavailable"),
+    (10107, 10093, -1, "winsock_startup_failed"),
+    (0, 10013, -1, "socket_creation_failed"),
+    (0, 0, 10013, "connect_access_denied"),
+    (0, 0, 10051, "network_unreachable"),
+    (0, 0, 10065, "host_unreachable"),
+    (0, 0, 10060, "connect_timed_out"),
+    (0, 0, 10061, "connect_refused"),
+    (0, 0, 0, "connected"),
+])
+def test_winsock_diagnostic_distinguishes_failure_stage(startup, socket_error, connect_error, expected):
+    assert connection_outcome(startup, socket_error, connect_error) == expected
+
+
+def test_diagnostic_network_capability_refuses_codex_binary(tmp_path):
+    with pytest.raises(IsolationError, match="diagnostic_network_probe_required"):
+        with launch_private_network_canary(None, tmp_path / "codex.exe", cwd=tmp_path, environment={}):
+            pytest.fail("diagnostic capability reached Codex")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows offline qualification entry point")
+def test_loopback_pass_alone_cannot_start_real_codex(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+
+    (tmp_path / "notes").mkdir()
+    monkeypatch.setattr(offline, "verify_identity", lambda *args: None)
+    monkeypatch.setattr(offline, "ephemeral_profile", nullcontext)
+    monkeypatch.setattr(offline, "_provision_capsule", lambda *args: (
+        tmp_path / "codex.exe", tmp_path, tmp_path, {}))
+    for name in ("_build_canary", "_bootstrap", "_canary"):
+        monkeypatch.setattr(offline, name, lambda *args, **kwargs: None)
+    monkeypatch.setattr(offline, "_real_binary", lambda *args: pytest.fail("real Codex launched"))
+    with pytest.raises(IsolationError, match="independent_non_loopback_isolation_evidence_required"):
+        offline.qualify(tmp_path, None, None, None, None, "")

@@ -350,16 +350,57 @@ elegibilidad para inferencia.
 [Flujo oficial de cuenta ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) ·
 [Condiciones de preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
 
-Para continuar A1, confirmar primero la ruta y calificar el proceso Windows
-sin cuenta ni salida al proveedor. Usar un entorno dedicado, sin estado ni
-credenciales heredadas, y un transporte Responses de prueba. Comprobar con
-archivos señuelo, traza de procesos y control de red que el proceso y sus
-hijos no leen fuera del espacio autorizado, no lanzan shell, no habilitan
-herramientas y solo alcanzan el destino admitido. Verificar correlación,
-cancelación y apagado con plazo. El modo read-only y las aprobaciones
-denegadas son controles adicionales. El export local del protocolo no
-acredita este aislamiento. Mantener el runtime opcional y sin descargas
-automáticas. Una instalación con dependencias nuevas exige su propia decisión.
+##### Calificación offline autorizada el 22-11-2026
+
+**A1 — IN PROGRESS / OFFLINE QUALIFICATION BLOCKED AT NETWORK EVIDENCE.**
+Las huellas del ejecutable y del esquema coinciden con el pin. La sonda de
+ingeniería local está en `tools/agent/a1_codex_offline.py` y sus auxiliares.
+El contrato de autoría y Apply de Workbench conserva el flujo fake calificado.
+
+- **Transporte simulado.** 20 casos verificaron stdio, correlación de IDs,
+  cancelación, exclusión de eventos tardíos, mensajes inválidos, plazos y
+  desconexión. El controlador delimita los métodos admisibles en la sonda
+  real y rechaza peticiones de herramientas o aprobación del servidor.
+  La regresión de autoría añadió 23 casos PASS.
+- **Windows con ejecutables señuelo.** Windows 10.0.26300 confirmó, antes de
+  reanudar los procesos, un AppContainer efímero con SID esperado, cero
+  capacidades, la política de hijos activa y un Job Object con límite de un
+  proceso y terminación al cerrar. El arranque desacoplado resolvió el
+  `0xC0000142` del arranque inicial. Dentro de la cápsula se verificó escritura
+  permitida en estado temporal, lectura y escritura denegadas para las
+  fuentes examinadas y el señuelo externo, y escritura denegada para el
+  ejecutable copiado. La credencial
+  sintética y las variables observadas quedaron fuera del proceso. Windows
+  rechazó el hijo con 367. Un señuelo en espera agotó su plazo, se terminó
+  con 125 y dejó el job sin procesos. Se retiraron la cápsula y el perfil.
+- **Red y binario real.** El control positivo nativo conectó a los listeners
+  locales IPv4 e IPv6. Dentro del AppContainer, `WSAStartup` devolvió 10107 y
+  ambas familias devolvieron 10093 antes de `connect`. Los listeners quedaron
+  vacíos. Eso acredita el fallo de inicialización de Winsock en esta cápsula.
+  La denegación efectiva de una conexión por la política de red sigue sin
+  demostrarse. La sonda se cerró antes de arrancar Codex. La evidencia nueva
+  sobre el binario real es la identidad de bytes y del esquema, sin sesión,
+  handshake, turnos ni autenticación.
+
+En las filas siguientes, `P` representa el prefijo
+`conda run --no-capture-output -n om_env python tools/agent/`. Los logs
+están en `notes/agent-runs/2026-11-22/` del worktree A1.
+
+| Comando | Código y log |
+| --- | --- |
+| `P run_tests.py --scope sandbox --paths tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py tests/gui/test_workbench_a1_source_authoring.py` | 0, 43 PASS, `pytest_sandbox_tests_test_a1_codex_offline_transport.py_tests_test_a1_source_authoring.py_tests_gui_test_workb_095504.log`. |
+| `P run_monitored.py --label a1_codex_offline --hard-timeout 150 -- python -m tools.agent.a1_codex_offline --binary $a1Binary --schema notes/agent-runs/2026-11-22/a1-codex-0.167.1/schema/codex_app_server_protocol.v2.schemas.json --msvc $a1Compiler --sdk $a1Sdk --sdk-version 10.0.22621.0` | 1 en la puerta de red, `a1_codex_offline_095334.log`. El log conserva las rutas expandidas de WinGet, MSVC 14.40.33807 y Windows Kits. |
+| `P run_monitored.py --label a1_offline_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py` | 0, `a1_offline_lifecycle_095504.log`. |
+| `git diff --check` | 0. |
+
+Para continuar A1, el autor puede elegir un host Windows limpio para
+repetir el pin y la sonda con evidencia independiente del bloqueo de red,
+o una VM Windows aislada sin NIC, carpetas compartidas ni credenciales del
+host con un canal stdio de control. Cualquier acceso posterior del proceso
+al proveedor requiere verificar el mecanismo de egreso autorizado con un
+transporte simulado antes de tratarlo como apto para el turno real. Mantener
+el runtime opcional y sin descargas automáticas. La instalación de nuevas
+dependencias y la autenticación requieren su propia decisión.
 
 Con aislamiento documentado y después de aprobación específica, proponer un
 solo turno remoto sin Apply. El material de prueba consiste en la guía

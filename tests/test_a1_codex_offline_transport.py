@@ -1,0 +1,144 @@
+"""Deterministic app-server transport evidence using anonymous host pipes."""
+
+import json
+import os
+from contextlib import ExitStack
+
+import pytest
+
+from tools.agent._a1_codex_stdio import (
+    MAX_FRAME, Disconnected, Notice, ProtocolError, ResponseError, StdioRpc, decode_frame,
+)
+from tools.agent.a1_codex_offline import control_request
+
+pytestmark = pytest.mark.sandbox
+
+
+@pytest.fixture
+def wire():
+    with ExitStack() as handles:
+        client_in, peer_out = os.pipe()
+        peer_in, client_out = os.pipe()
+        host_reader = handles.enter_context(os.fdopen(client_in, "rb"))
+        host_writer = handles.enter_context(os.fdopen(client_out, "wb"))
+        peer_reader = handles.enter_context(os.fdopen(peer_in, "rb"))
+        peer_writer = handles.enter_context(os.fdopen(peer_out, "wb"))
+        rpc = StdioRpc(host_reader, host_writer)
+        try:
+            yield rpc, peer_reader, peer_writer
+        finally:
+            peer_writer.close()
+            peer_reader.close()
+            rpc.close()
+
+
+def send(pipe, *messages):
+    pipe.write(b"".join(json.dumps(message).encode("ascii") + b"\n" for message in messages))
+    pipe.flush()
+
+
+def delta(thread_id, turn_id):
+    return {"method": "item/agentMessage/delta", "params": {
+        "threadId": thread_id, "turnId": turn_id, "itemId": "item", "delta": "inert fixture",
+    }}
+
+
+def terminal(thread_id, turn_id, status):
+    return {"method": "turn/completed", "params": {
+        "threadId": thread_id, "turn": {"id": turn_id, "status": status, "items": [], "error": None},
+    }}
+
+
+def test_handshake_and_interleaved_response_correlation(wire):
+    rpc, peer_in, peer_out = wire
+    init = rpc.request("initialize", {"clientInfo": {"name": "fixture", "version": "1"}})
+    assert json.loads(peer_in.readline()) == {"id": 1, "method": "initialize",
+        "params": {"clientInfo": {"name": "fixture", "version": "1"}}}
+    send(peer_out, {"id": init, "result": {"platformOs": "windows"}})
+    assert rpc.response(init, 2) == {"platformOs": "windows"}
+    rpc.initialized()
+    assert json.loads(peer_in.readline()) == {"method": "initialized"}
+    first = rpc.request("thread/start", {"ephemeral": True})
+    second = rpc.request("offline/unknown")
+    assert [json.loads(peer_in.readline())["id"] for _ in range(2)] == [first, second]
+    send(peer_out, {"id": second, "error": {"code": -32601, "message": "fixture"}},
+         delta("foreign", "foreign"), {"jsonrpc": "2.0", "id": first, "result": {"thread": {"id": "t"}}})
+    assert rpc.response(first, 2) == {"thread": {"id": "t"}}
+    with pytest.raises(ResponseError, match="32601"):
+        rpc.response(second, 2)
+
+
+def test_turn_event_identity_cancel_and_late_event_quarantine(wire):
+    rpc, peer_in, peer_out = wire
+    request = rpc.request("turn/start", {"threadId": "t", "input": []})
+    assert not json.loads(peer_in.readline())["params"]["input"]
+    send(peer_out, {"id": request, "result": {"turn": {"id": "a"}}},
+         delta("foreign", "a"), delta("t", "other"), delta("t", "a"))
+    assert rpc.response(request, 2)["turn"]["id"] == "a"
+    assert rpc.turn_event("t", "a", 2) == Notice("item/agentMessage/delta", delta("t", "a")["params"])
+    interrupt = rpc.request("turn/interrupt", {"threadId": "t", "turnId": "a"})
+    assert json.loads(peer_in.readline())["params"] == {"threadId": "t", "turnId": "a"}
+    send(peer_out, terminal("foreign", "a", "completed"),
+         terminal("t", "a", "interrupted"), {"id": interrupt, "result": {}},
+         delta("t", "a"), terminal("t", "a", "completed"), terminal("t", "b", "completed"))
+    assert rpc.response(interrupt, 2) == {}
+    assert rpc.turn_event("t", "a", 2).params["turn"]["status"] == "interrupted"
+    with pytest.raises(ProtocolError, match="already_terminal"):
+        rpc.turn_event("t", "a", 2)
+    assert rpc.turn_event("t", "b", 2).params["turn"]["id"] == "b"
+
+
+def test_timeout_id_not_reused_and_late_reply_cannot_bind(wire):
+    rpc, peer_in, peer_out = wire
+    expired = rpc.request("offline/unknown")
+    with pytest.raises(TimeoutError, match="deadline"):
+        rpc.response(expired, 0)
+    fresh = rpc.request("offline/unknown")
+    assert [json.loads(peer_in.readline())["id"] for _ in range(2)] == [expired, fresh]
+    send(peer_out, {"id": expired, "result": "stale"}, {"id": fresh, "result": "current"})
+    assert rpc.response(fresh, 2) == "current"
+    assert rpc.late_replies == 1
+
+
+def test_disconnected_peer_is_terminal(wire):
+    rpc, _, peer_out = wire
+    pending = rpc.request("offline/unknown")
+    peer_out.close()
+    with pytest.raises(Disconnected, match="stdio_eof"):
+        rpc.response(pending, 2)
+    with pytest.raises(Disconnected):
+        rpc.request("offline/unknown")
+
+
+def test_server_tool_request_fails_closed(wire):
+    rpc, _, peer_out = wire
+    pending = rpc.request("offline/unknown")
+    send(peer_out, {"id": 17, "method": "item/commandExecution/requestApproval", "params": {}})
+    with pytest.raises(ProtocolError, match="unexpected_server_request"):
+        rpc.response(pending, 2)
+    with pytest.raises(ProtocolError, match="unexpected_server_request"):
+        rpc.initialized()
+
+
+def test_nonterminal_turn_status_cannot_close_a_turn(wire):
+    rpc, _, peer_out = wire
+    send(peer_out, terminal("t", "a", "inProgress"))
+    with pytest.raises(ProtocolError, match="invalid_turn_notification"):
+        rpc.turn_event("t", "a", 2)
+
+
+@pytest.mark.parametrize("frame", [
+    b"[]\n", b'{"id":true,"result":{}}\n', b'{"id":1,"id":2,"result":null}\n',
+    b'{"method":"event","params":15}\n', b'{"id":1,"result":1e9000}\n',
+    b'{"id":1,"result":NaN}\n', b'{"id":1,"result":null,"error":null}\n',
+    b'{"id":1,"result":"\xff"}\n', b'{"id":2,"result":null}', b" " * MAX_FRAME + b"\n",
+])
+def test_rejects_invalid_or_unbounded_wire_messages(frame):
+    with pytest.raises(ProtocolError):
+        decode_frame(frame)
+
+
+@pytest.mark.parametrize("method", ["turn/start", "account/login/start", "command/exec", "thread/start"])
+def test_real_binary_control_allowlist_rejects_turn_auth_and_execution(method):
+    with pytest.raises(ProtocolError, match="offline_control_method_not_allowed"):
+        control_request(None, method, {})

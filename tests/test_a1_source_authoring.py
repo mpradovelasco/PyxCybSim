@@ -1,5 +1,6 @@
 """A1 end-to-end fake and native Windows filesystem regression evidence."""
 
+import json
 import os
 import socket
 import subprocess
@@ -14,11 +15,23 @@ from core.llm import contracts as c
 from core.llm.assistance import AssistanceError
 from core.llm.authoring import FakeAuthoringBackend, run_authoring
 from core.llm.client import CancellationToken
+from core.llm.codex_replay import CodexReplayBackend
 from gui.pyxcybsim_workbench.services import a1_source_application as app
 
 pytestmark = [pytest.mark.sandbox, pytest.mark.skipif(os.name != "nt", reason="Windows file authority")]
 ORIGINAL = COMPLETE_LINEAR_SPEC
 EDITED = ORIGINAL + "\n# User-supplied note.\n"
+
+
+def replay_frames(source=EDITED, *, status="completed", thread_id="thread-1", turn_id="turn-1"):
+    messages = (
+        {"method": "item/completed", "params": {"threadId": thread_id, "turnId": turn_id,
+            "completedAtMs": 7, "item": {"type": "agentMessage", "phase": "final_answer",
+                                        "id": "item-1", "text": source}}},
+        {"method": "turn/completed", "params": {"threadId": thread_id,
+            "turn": {"id": turn_id, "status": status, "items": [], "error": None}}},
+    )
+    return tuple(json.dumps(message).encode() + b"\n" for message in messages)
 
 
 def unchanged_scope():
@@ -52,6 +65,62 @@ def apply_turn(turn, review, check_editor=clean_editor):
         turn.apply(permit, check_scope=unchanged_scope, check_editor=check_editor)
     assert receipt.authorization_id == permit.nonce
     return receipt
+
+
+def test_codex_replay_candidate_only_reaches_disk_after_host_apply(tmp_path, monkeypatch):
+    def forbidden(*args, **kwargs):
+        pytest.fail("replay opened a process or network channel")
+
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    monkeypatch.setattr(socket.socket, "connect", forbidden)
+    path, turn = create_turn(tmp_path, active=ORIGINAL, backend=CodexReplayBackend())
+    turn.backend.stage(turn.request, thread_id="thread-1", turn_id="turn-1", frames=replay_frames())
+    review = review_turn(turn)
+    assert review.applicable and review.candidate.text == EDITED
+    assert "User-supplied note." in review.diff
+    assert path.read_bytes() == ORIGINAL.encode()
+    with pytest.raises(AssistanceError, match="approval_required"):
+        turn.authorize(review, explicit_action=False)
+    receipt = apply_turn(turn, review)
+    assert receipt.status == "applied"
+    assert path.read_bytes() == EDITED.encode()
+
+
+@pytest.mark.parametrize(("frames", "status"), [
+    (replay_frames(thread_id="other"), "backend_failed"),
+    (replay_frames(turn_id="late"), "backend_failed"),
+    (replay_frames() + (b'{}\n',), "backend_failed"),
+    ((b'{"method":"item/commandExecution/requestApproval","id":2}\n',), "backend_failed"),
+    (replay_frames()[:1], "backend_failed"),
+    (replay_frames(status="interrupted"), "cancelled"),
+    (replay_frames(status="failed"), "backend_failed"),
+    (replay_frames(source="not a LINEAR model"), "reviewable"),
+])
+def test_codex_replay_rejects_inconsistent_or_invalid_proposals(tmp_path, frames, status):
+    path, turn = create_turn(tmp_path, backend=CodexReplayBackend())
+    turn.backend.stage(turn.request, thread_id="thread-1", turn_id="turn-1", frames=frames)
+    review = review_turn(turn)
+    assert review.status == status and not review.applicable
+    with pytest.raises(AssistanceError, match="approval_required"):
+        turn.authorize(review, explicit_action=True)
+    assert not path.exists()
+
+
+def test_codex_replay_cancellation_discards_staged_frames(tmp_path):
+    path, turn = create_turn(tmp_path, backend=CodexReplayBackend())
+    turn.backend.stage(turn.request, thread_id="thread-1", turn_id="turn-1", frames=replay_frames())
+    token = CancellationToken()
+    token.cancel()
+    assert review_turn(turn, token).status == "cancelled"
+    assert not path.exists()
+
+
+def test_codex_replay_is_bound_to_the_frozen_request_instance(tmp_path):
+    _, turn = create_turn(tmp_path, backend=CodexReplayBackend())
+    turn.backend.stage(turn.request, thread_id="thread-1", turn_id="turn-1", frames=replay_frames())
+    stale = replace(turn.request, identity="different")
+    result = run_authoring(turn.backend, stale, CancellationToken())
+    assert result.status == "backend_failed"
 
 
 @pytest.mark.parametrize("active", [None, ORIGINAL.replace("\n", "\r\n")])

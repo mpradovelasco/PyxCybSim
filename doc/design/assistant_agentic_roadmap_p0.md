@@ -696,6 +696,120 @@ nativa privada, conservar ambas trazas y cerrar la puerta 1 antes de
 considerar el arranque real. Se preservan `D2-clean-windows` y
 `Pre-A1-offline-20261122`. La autenticación requiere una puerta posterior.
 
+##### Calificación alternativa en Windows Sandbox y replay del protocolo v2
+
+**A1 — IN PROGRESS / PARTIALLY QUALIFIED.** La sesión de trabajo carecía de
+los roles efectivos Administrators y Hyper-V Administrators y de PSSessions
+reutilizables. Windows PowerShell 5.1 expuso `Invoke-Command -VMName` y
+`Copy-VMFile`. PowerShell Direct exige acceso de administrador de Hyper-V y
+autenticación del invitado. `Copy-VMFile` es un canal de transferencia. Las
+cuatro pruebas TCP sin autenticación de WinRM, SSH y RDP, ligadas a
+`192.168.250.1` con destino `192.168.250.2`, agotaron el plazo. Esto no
+identifica qué servicios están activos. Computer Use volvió a confirmar
+la diferencia de integridad de VMConnect. El inventario y el control TCP
+independientes de `PyxCybSim-D2-P1` quedan pendientes. Sus checkpoints y
+configuración se preservaron. [PowerShell Direct](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/powershell-direct).
+
+**Puerta 1, alternativa offline — PASS.** Se reutilizó el patrón de
+[Windows Sandbox sin red documentado en UX2](../validation/assistant_ux2_m_r_mathjax_integration.md).
+El invitado desechable Windows 11 `10.0.26100.0` mostró cero adaptadores
+activos y cero rutas por defecto. Las siete entradas observadas pertenecían
+al loopback (índice 200). El primer recuento supuso erróneamente índice 1;
+se conservó esa salida y se verificaron interfaz, estado y rutas completas.
+El control de lectura del montaje de entrada pasó y su escritura fue
+denegada. La configuración deshabilitó red, GPU y redirecciones de
+portapapeles, impresoras, audio y vídeo. La entrada se montó en solo lectura
+y se acotó la salida a un directorio nuevo de recibos. El subconjunto
+verificado del intérprete existente de `om_env` se copió como payload, sin
+instalación. El primer arranque de Python devolvió `0xC0000135`. Su tabla
+PE identificó `zlib.dll`, que se añadió desde el mismo entorno.
+
+La matriz nativa del Sandbox reprodujo el control TCP en loopback, el
+`10107` del LPAC sin capacidades y la denegación `10013` en ambos sockets
+TCP del LPAC con solo `registryRead`, con Winsock 2.2 y 14 protocolos. Los
+señuelos confirmaron ACL, ausencia de claves de credenciales heredadas,
+bloqueo de hijos, fin por plazo y limpieza. La frontera exterior sin ruta
+complementa la denegación LPAC. El ensayo en Windows Sandbox no acredita
+la ruta privada de la VM persistente ni todas las vías de comunicación
+de un AppContainer en un sistema conectado. [Configuración Windows Sandbox](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-configure-using-wsb-file).
+
+**LPAC y binario real — arranque parcial.** El ejecutable y esquema v2
+coincidieron con los SHA-256 fijados. `codex --version` devolvió `0.167.1`
+dentro del LPAC desechable con `registryRead`. `app-server --listen stdio://
+--strict-config` terminó con 101 y 0 procesos activos antes de responder
+a `initialize`. La traza acotada identifica el `panic` de `gethostname`
+1.1.0. La llamada nativa `GetComputerNameExW(ComputerNamePhysicalDnsHostname,
+NULL, &size)` obtuvo tamaño 0 y `ERROR_ACCESS_DENIED` (5) en ambos LPAC.
+El proceso ordinario y el AppContainer ordinario devolvieron `ERROR_MORE_DATA`
+(234) y tamaño positivo, como corresponde a la consulta de tamaño. Ninguna
+sonda conservó el valor del hostname. Desactivar explícitamente todos los
+exportadores OTEL no eliminó el `panic`. [Código de gethostname 1.1.0](https://docs.rs/gethostname/1.1.0/src/gethostname/lib.rs.html).
+
+**Protocolo real — PASS en el comparador desechable.** En Windows Sandbox
+sin red, el AppContainer ordinario con cero capacidades respondió a
+`initialize` y aceptó `initialized`. Conservó el Job de un proceso y
+el bloqueo de hijos. El primer intento llegó a la respuesta de inicio y
+se detuvo al recibir una notificación con un campo adicional. Se comparó
+su forma con el `JSONRPCNotification.json` del esquema v2 verificado.
+El decodificador descarta extensiones inertes y conserva el rechazo de
+solicitudes del servidor y sobres ambiguos con campos de respuesta. La
+repetición recibió errores correlacionados `-32600` para un método
+inexistente y un interrupt de turno inexistente, observó el plazo inactivo,
+terminó con 125 y dejó cero procesos activos. Otra ejecución envió una
+línea JSON truncada y registró su rechazo en stderr. Los controles de
+handshake y cierre volvieron a pasar. La cancelación de un turno activo
+solo se comprobó en simulación. El comparador puede crear
+sockets y leer el señuelo AAP que ambos LPAC protegen. La ausencia de
+un adaptador externo es una garantía del invitado Windows Sandbox. Este
+perfil de diagnóstico no se incorpora a producción. La puerta LPAC sigue
+bloqueada antes de `initialize`.
+
+**Replay local — PASS simulado.** `core/llm/codex_replay.py` decodifica
+notificaciones JSONL de fixture usando el mismo decodificador que la sonda
+stdio. Se vincula a la solicitud congelada y a los identificadores de hilo
+y turno. Entrega una sola propuesta inerte tras el mensaje final y el
+cierre del turno. Se verificó el rechazo de eventos ajenos o tardíos,
+solicitudes de herramientas, estados incompletos y candidatos inválidos,
+y la cancelación. Workbench conserva el backend fake. El flujo existente
+valida la fuente y exige Apply del host. El replay no abre procesos,
+sockets ni archivos. No se probó un turno alimentado por proveedor.
+
+El worktree parte de `173fc7541e65266fb038cc23edfef3c209a98925` y conserva
+el editable `om_env`. Las trazas están bajo `notes/agent-runs/2026-11-22/`.
+
+`D` representa `notes/agent-runs/2026-11-22`. `STAGE(label,payload)` se
+expande a `P run_monitored.py --label label --hard-timeout 110 -- python -m notes.agent-runs.2026-11-22.a1-stage-wsb --output D/payload --guest D/a1-wsb-guest.py --binary $a1Binary --schema D/a1-codex-0.167.1/schema/codex_app_server_protocol.v2.schemas.json --compiler $a1Compiler --sdk $a1SDK`.
+`WSB(label,output,mode,payload)` se expande a `P run_monitored.py --label label --hard-timeout 125 -- powershell.exe -NoLogo -NoProfile -NonInteractive -File D/a1-sandbox-witness.ps1 -Output D/output -Workload mode -Payload D/payload`.
+Las rutas absolutas y las huellas de cada payload constan en los logs.
+
+| Comando o grupo de intentos | Salida y evidencia |
+| --- | --- |
+| `P run_monitored.py --label a1_guest_channel_inventory --hard-timeout 45 -- powershell.exe -NoLogo -NoProfile -NonInteractive -File D/a1-guest-channel-inventory.ps1` | 0, diagnóstico host, acceso a VM BLOCKED, `a1_guest_channel_inventory_122847.log`. |
+| `P run_monitored.py --cwd notes --label a1_channel_import_origin --hard-timeout 80 -- python -c "import sys,core,importlib.metadata as m; print(sys.executable); print(core.__file__); print(m.distribution('PyxCybSim').read_text('direct_url.json'))"` | 0, editable A1 PASS, `a1_channel_import_origin_122847.log`. |
+| `P run_monitored.py --label a1_sandbox_witness --hard-timeout 120 -- powershell.exe -NoLogo -NoProfile -NonInteractive -File D/a1-sandbox-witness.ps1 -Output D/a1-sandbox-witness-01` | 2, filtro por índice de loopback incorrecto, `a1_sandbox_witness_123211.log`. |
+| Mismo comando con `--label a1_sandbox_routes` y `-Output D/a1-sandbox-witness-02` | 0, fronteras de red y montaje PASS, `a1_sandbox_routes_123455.log`. |
+| `STAGE(a1_wsb_stage,a1-wsb-payload)` y `WSB(a1_wsb_native,a1-wsb-native-01,native,a1-wsb-payload)` | 0 y `-1073741515` (`0xC0000135`), `a1_wsb_stage_123744.log`, `a1_wsb_native_123832.log`. |
+| `STAGE(a1_wsb_stage_zlib,a1-wsb-payload-02)` y `WSB(a1_wsb_native_zlib,a1-wsb-native-02,native,a1-wsb-payload-02)` | 0 y 0, matriz nativa PASS, `a1_wsb_stage_zlib_123939.log`, `a1_wsb_native_zlib_123945.log`. |
+| `WSB(a1_wsb_real_offline,a1-wsb-real-01,codex,a1-wsb-payload-02)` | 1, LPAC, app-server 101 antes del handshake, `a1_wsb_real_offline_124049.log`. |
+| `STAGE(a1_wsb_stage_stderr,a1-wsb-payload-03)` y `WSB(a1_wsb_real_stderr,a1-wsb-real-02,codex,a1-wsb-payload-03)` | 0 y 1, LPAC, stderr acotado identifica `gethostname`, `a1_wsb_stage_stderr_124210.log`, `a1_wsb_real_stderr_124217.log`. |
+| `STAGE(a1_wsb_stage_hostname,a1-wsb-payload-04)` y `WSB(a1_wsb_hostname_matrix,a1-wsb-hostname-01,native,a1-wsb-payload-04)` | 0 y 0, comparación nativa de `GetComputerNameExW` PASS, `a1_wsb_stage_hostname_124351.log`, `a1_wsb_hostname_matrix_124358.log`. |
+| `STAGE(a1_wsb_stage_no_otel,a1-wsb-payload-05)` y `WSB(a1_wsb_real_no_otel,a1-wsb-real-03,codex,a1-wsb-payload-05)` | 0 y 1, mismo panic con OTEL explícitamente desactivado, `a1_wsb_stage_no_otel_124507.log`, `a1_wsb_real_no_otel_124545.log`. |
+| `STAGE(a1_wsb_stage_comparator,a1-wsb-payload-06)` y `WSB(a1_wsb_real_comparator,a1-wsb-real-04,codex_compare,a1-wsb-payload-06)` | 0 y 1, rechazo de notificación después de respuesta a `initialize`, `a1_wsb_stage_comparator_124730.log`, `a1_wsb_real_comparator_124737.log`. |
+| `STAGE(a1_wsb_stage_notification,a1-wsb-payload-07)` y `WSB(a1_wsb_real_notification,a1-wsb-real-05,codex_compare,a1-wsb-payload-07)` | 0 y 1, diagnóstico de campo extra con `params` objeto, `a1_wsb_stage_notification_124939.log`, `a1_wsb_real_notification_124945.log`. |
+| `STAGE(a1_wsb_stage_v2_metadata,a1-wsb-payload-08)` y `WSB(a1_wsb_real_v2_metadata,a1-wsb-real-06,codex_compare,a1-wsb-payload-08)` | 0 y 0, handshake y controles reales PASS en comparador, `a1_wsb_stage_v2_metadata_125154.log`, `a1_wsb_real_v2_metadata_125200.log`. |
+| `STAGE(a1_wsb_stage_malformed,a1-wsb-payload-09)` y `WSB(a1_wsb_real_malformed,a1-wsb-real-07,codex_compare_malformed,a1-wsb-payload-09)` | 0 y 0, rechazo de JSON truncado y recuperación PASS en comparador, `a1_wsb_stage_malformed_125351.log`, `a1_wsb_real_malformed_125358.log`. |
+| `P run_tests.py --scope sandbox --paths tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py tests/gui/test_workbench_a1_source_authoring.py` | 0, 80 PASS, replay, transporte simulado, autoría y GUI offscreen, `pytest_sandbox_tests_test_a1_codex_offline_transport.py_tests_test_a1_source_authoring.py_tests_gui_test_workb_125646.log`. Se conservan los pases previos de 78 y 80 en los logs `123832` y `125350`. |
+| `P run_monitored.py --label a1_wsb_cleanup --hard-timeout 90 -- powershell.exe -NoLogo -NoProfile -NonInteractive -File D/a1-wsb-cleanup.ps1` | 0, se verificó el cierre y se retiraron nueve copias de payload, conservando recibos, `a1_wsb_cleanup_125532.log`. |
+| `P run_monitored.py --label a1_guest_changed_ruff_final --hard-timeout 90 -- $a1LintPython tools/agent/check_changed_ruff.py --base 173fc7541e65266fb038cc23edfef3c209a98925 core/llm/_codex_frames.py core/llm/codex_replay.py tools/agent/_a1_codex_stdio.py tools/agent/a1_codex_offline.py tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py` | 0 con el Python base de Anaconda y su Ruff existente, cero diagnósticos nuevos, `a1_guest_changed_ruff_final_125646.log`. Se conservan `a1_guest_changed_ruff_125349.log` (1, Ruff ausente en `om_env`) y `a1_guest_changed_ruff_existing_125507.log` (1, orden de imports corregido). |
+| `P run_monitored.py --label a1_guest_doc_lifecycle --hard-timeout 90 -- python tools/agent/check_notes_lifecycle.py` y `git diff --check` | 0, comprobaciones documentales y de parche PASS, `a1_guest_doc_lifecycle_125645.log`. |
+
+**Reanudación.** Mantener el replay y la calificación alternativa como
+evidencia reproducible. Antes de activar una ruta real en producción,
+recalificar una corrección soportada que permita inicializar con el LPAC
+previsto y conserve su alcance de permisos. Cualquier cambio del binario
+fijado o de la política de producción requiere decisión explícita. La
+autenticación y el turno real siguen sujetos a autorización aparte.
+
 ### A2 — Completar autoría de modelos y experimentos
 
 Tras aceptar A1 y con autorización propia, completar creación **y**

@@ -183,12 +183,17 @@ static void diagnose_winsock(int startup, const WSADATA *winsock, struct network
     const wchar_t *namespace_key = L"SYSTEM\\CurrentControlSet\\Services\\WinSock2\\Parameters\\NameSpace_Catalog5";
     int catalog_error = 0;
     int providers = catalog_provider_count(&catalog_error);
+    DWORD hostname_buffer_size = 0;
+    SetLastError(ERROR_SUCCESS);
+    BOOL hostname_query = GetComputerNameExW(ComputerNamePhysicalDnsHostname, NULL, &hostname_buffer_size);
+    DWORD hostname_error = GetLastError();
     printf("{\"bits\":%zu,\"wsadata_size\":%zu,\"requested\":%u,\"reported\":%u,"
            "\"high_version\":%u,\"system_ws2_32\":%d,\"startup\":%d,"
            "\"catalog_api_count\":%d,\"catalog_api_error\":%d,\"protocol_key\":%ld,"
            "\"protocol_entries_key\":%ld,\"namespace_key\":%ld,\"namespace_entries_key\":%ld,"
            "\"protocol_query_value\":%ld,\"namespace_query_value\":%ld,"
            "\"protocol_open_for_set\":%ld,\"namespace_open_for_set\":%ld,"
+           "\"hostname_query\":%d,\"hostname_buffer_size\":%lu,\"hostname_error\":%lu,"
            "\"ipv4_socket\":%d,\"ipv4_prepare\":%d,\"ipv4_connect\":%d,"
            "\"ipv6_socket\":%d,\"ipv6_prepare\":%d,\"ipv6_connect\":%d}\n",
            sizeof(void *) * 8, sizeof(*winsock), (unsigned)MAKEWORD(2, 2), (unsigned)winsock->wVersion,
@@ -199,6 +204,7 @@ static void diagnose_winsock(int startup, const WSADATA *winsock, struct network
            catalog_key(L"SYSTEM\\CurrentControlSet\\Services\\WinSock2\\Parameters\\NameSpace_Catalog5\\Catalog_Entries64", KEY_READ),
            catalog_key(protocol, KEY_QUERY_VALUE), catalog_key(namespace_key, KEY_QUERY_VALUE),
            catalog_key(protocol, KEY_SET_VALUE), catalog_key(namespace_key, KEY_SET_VALUE),
+           hostname_query, hostname_buffer_size, hostname_error,
            v4.socket_error, v4.prepare_error, v4.connect_error,
            v6.socket_error, v6.prepare_error, v6.connect_error);
 }

@@ -38,6 +38,11 @@ model_provider = "a1_offline_fixture"
 [analytics]
 enabled = false
 
+[otel]
+exporter = "none"
+trace_exporter = "none"
+metrics_exporter = "none"
+
 [model_providers.a1_offline_fixture]
 name = "A1 offline fixture"
 base_url = "http://127.0.0.1:1/v1"
@@ -417,16 +422,21 @@ def _expect_control_error(rpc, method, params=None):
     raise ProtocolError(f"unexpected_control_success_{method}")
 
 
-def _real_binary(profile, binary, work, state, environment):
-    with launch_isolated(profile, binary, ["--version"], cwd=work, environment=environment) as child:
+def _real_binary(profile, binary, work, state, environment, *, launch=launch_isolated, malformed_first=False):
+    with launch(profile, binary, ["--version"], cwd=work, environment=environment) as child:
         if child.wait(WAIT) != 0 or child.stdout.read(257).strip() != f"codex-cli {VERSION}".encode("ascii"):
             raise IsolationError("isolated_binary_version_mismatch")
     print(f"isolated_version={VERSION}", flush=True)
-    with launch_isolated(profile, binary, ["app-server", "--listen", "stdio://", "--strict-config"],
-                         cwd=work, environment=environment) as child:
+    with launch(profile, binary, ["app-server", "--listen", "stdio://", "--strict-config"],
+                cwd=work, environment=environment) as child:
         print("app_server_token=" + json.dumps(child.token), flush=True)
         rpc = StdioRpc(child.stdout, child.stdin)
         try:
+            if malformed_first:
+                # The writer queue is empty until initialize is requested.
+                child.stdin.write(b"{\n")
+                child.stdin.flush()
+                print("malformed_json_line_sent=true", flush=True)
             reply = control_request(rpc, "initialize", {
                 "clientInfo": {"name": "pyxcybsim_a1_offline", "version": "1"},
                 "capabilities": {"experimentalApi": False, "explicitGatewayOauth": True},
@@ -434,6 +444,7 @@ def _real_binary(profile, binary, work, state, environment):
             if (type(reply) is not dict or reply.get("platformOs") != "windows"
                     or type(reply.get("codexHome")) is not str or Path(reply["codexHome"]) != state / "home"):
                 raise ProtocolError("unexpected_initialized_scope")
+            print("stdio_initialize_reply=passed", flush=True)
             rpc.initialized()
             invalid = _expect_control_error(rpc, "offline/unknown")
             interrupted = _expect_control_error(rpc, "turn/interrupt", {
@@ -453,7 +464,11 @@ def _real_binary(profile, binary, work, state, environment):
                 rpc.wait_disconnect(2)
             finally:
                 rpc.close()
-            print(f"app_server_exit={exit_code} job_counts={child.job_counts()}", flush=True)
+                print(f"app_server_exit={exit_code} job_counts={child.job_counts()}", flush=True)
+                diagnostic = child.stderr.read(4096)
+                if diagnostic:
+                    print("app_server_stderr=" + json.dumps(diagnostic.decode("utf-8", errors="replace")),
+                          flush=True)
         if exit_code != 125 or child.job_counts() != (1, 0):
             raise IsolationError("bounded_app_server_termination_not_demonstrated")
     if (state / "home" / "auth.json").exists():

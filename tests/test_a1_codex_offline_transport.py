@@ -6,9 +6,8 @@ from contextlib import ExitStack
 
 import pytest
 
-from tools.agent._a1_codex_stdio import (
-    MAX_FRAME, Disconnected, Notice, ProtocolError, ResponseError, StdioRpc, decode_frame,
-)
+from core.llm._codex_frames import MAX_FRAME, Notice, ProtocolError, decode_frame
+from tools.agent._a1_codex_stdio import Disconnected, ResponseError, StdioRpc
 from tools.agent import a1_codex_offline as offline
 from tools.agent._a1_windows_isolation import IsolationError, launch_registry_diagnostic
 from tools.agent.a1_codex_offline import connection_outcome, control_request
@@ -134,12 +133,19 @@ def test_nonterminal_turn_status_cannot_close_a_turn(wire):
 @pytest.mark.parametrize("frame", [
     b"[]\n", b'{"id":true,"result":{}}\n', b'{"id":1,"id":2,"result":null}\n',
     b'{"method":"event","params":15}\n', b'{"id":1,"result":1e9000}\n',
+    b'{"method":"event","result":{}}\n',
     b'{"id":1,"result":NaN}\n', b'{"id":1,"result":null,"error":null}\n',
     b'{"id":1,"result":"\xff"}\n', b'{"id":2,"result":null}', b" " * MAX_FRAME + b"\n",
 ])
 def test_rejects_invalid_or_unbounded_wire_messages(frame):
     with pytest.raises(ProtocolError):
         decode_frame(frame)
+
+
+def test_notification_extensions_are_inert_and_cannot_change_the_request_kind():
+    assert decode_frame(b'{"method":"event","params":{},"metadata":{"turnId":"elsewhere"}}\n') == Notice("event", {})
+    with pytest.raises(ProtocolError, match="unexpected_server_request"):
+        decode_frame(b'{"method":"event","params":{},"metadata":{},"id":1}\n')
 
 
 @pytest.mark.parametrize("method", ["turn/start", "account/login/start", "command/exec", "thread/start"])

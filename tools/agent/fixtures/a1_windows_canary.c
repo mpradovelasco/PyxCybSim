@@ -91,7 +91,7 @@ static void connect_bounded(struct network_trial *trial, SOCKET socket_handle,
     }
 }
 
-static struct network_trial loopback_trial(int family, const wchar_t *name)
+static struct network_trial probe_endpoint(int family, const wchar_t *name)
 {
     struct network_trial trial = {-1, -1, -1};
     wchar_t port_text[12];
@@ -114,6 +114,19 @@ static struct network_trial loopback_trial(int family, const wchar_t *name)
         target.sin_family = AF_INET;
         target.sin_port = htons(port);
         target.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        wchar_t private_peer[2];
+        if (GetEnvironmentVariableW(L"A1_PRIVATE_TEST_PEER", private_peer, ARRAYSIZE(private_peer)) == 1
+            && private_peer[0] == L'1') {
+            struct sockaddr_in source = {0};
+            source.sin_family = AF_INET;
+            source.sin_addr.s_addr = htonl(0xc0a8fa02UL);  /* 192.168.250.2 */
+            if (bind(socket_handle, (const struct sockaddr *)&source, sizeof(source)) == SOCKET_ERROR) {
+                trial.prepare_error = WSAGetLastError();
+                closesocket(socket_handle);
+                return trial;
+            }
+            target.sin_addr.s_addr = htonl(0xc0a8fa01UL);  /* 192.168.250.1 */
+        }
         connect_bounded(&trial, socket_handle, (const struct sockaddr *)&target, sizeof(target));
     } else {
         struct sockaddr_in6 target = {0};
@@ -251,12 +264,12 @@ int main(int argc, char **argv)
     int network_start = WSAStartup(MAKEWORD(2, 2), &winsock);
     if (diagnostic)
         fprintf(stderr, "stage=wsa_startup result=%d\n", network_start);
-    struct network_trial v4 = loopback_trial(AF_INET, L"A1_PORT4");
-    struct network_trial v6 = loopback_trial(AF_INET6, L"A1_PORT6");
+    struct network_trial v4 = probe_endpoint(AF_INET, L"A1_PORT4");
+    struct network_trial v6 = probe_endpoint(AF_INET6, L"A1_PORT6");
     int ipv4 = v4.socket_error ? v4.socket_error : v4.prepare_error ? v4.prepare_error : v4.connect_error;
     int ipv6 = v6.socket_error ? v6.socket_error : v6.prepare_error ? v6.prepare_error : v6.connect_error;
     if (diagnostic) {
-        fprintf(stderr, "stage=loopback_complete\n");
+        fprintf(stderr, "stage=network_trials_complete\n");
         diagnose_winsock(network_start, &winsock, v4, v6);
         if (GetEnvironmentVariableW(L"A1_INSIDE", NULL, 0))
             report_isolation(network_start, ipv4, ipv6);

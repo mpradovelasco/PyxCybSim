@@ -23,6 +23,8 @@ BINARY_SHA256 = "c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b
 SCHEMA_SHA256 = "b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d"
 WAIT = 12
 PARENT_SENTINEL = "PYXCYBSIM_A1_HOST_ONLY_SENTINEL"
+GUEST_HOSTNAME = "PYXCYBS-KJEDJTN"
+PRIVATE_TEST_PEER = "192.168.250.1"
 REQUIRED_CONTROL_METHODS = frozenset({"initialize", "offline/unknown", "turn/interrupt"})
 _NETWORK_FIELDS = ("network_startup", "network_ipv4", "network_ipv6")
 
@@ -209,7 +211,7 @@ def connection_outcome(startup, socket_error, connect_error, *, prepare_error=0)
     }.get(connect_error, "connect_failed")
 
 
-def _diagnostic_result(mode, output, exit_code, listeners, *, probe_pid=None):
+def _diagnostic_result(mode, output, exit_code, listeners, *, probe_pid=None, peer_port=None):
     try:
         frames = output.splitlines()
         if len(frames) != (1 if mode == "host" else 2):
@@ -229,7 +231,7 @@ def _diagnostic_result(mode, output, exit_code, listeners, *, probe_pid=None):
         "mode": mode, "pid": probe_pid, "exit": exit_code, "native": result, "outcomes": outcomes,
         "accepted": accepted, "loopback_ports": {family: listener.getsockname()[1]
                                               for family, listener in listeners.items()},
-        "isolation": isolation,
+        "isolation": isolation, "private_peer_ipv4": None if peer_port is None else [PRIVATE_TEST_PEER, peer_port],
     }, sort_keys=True), flush=True)
     if mode != "host" and (any(accepted.values()) or "connected" in outcomes.values()):
         raise IsolationError(f"unexpected_diagnostic_connection: mode={mode}")
@@ -238,52 +240,86 @@ def _diagnostic_result(mode, output, exit_code, listeners, *, probe_pid=None):
     if mode == "host" and (result["reported"] != 514 or
                            any(not accepted[family] or outcomes[family] != "connected" for family in listeners)):
         raise IsolationError("native_diagnostic_positive_control_failed")
+    if peer_port is not None:
+        if mode == "host" and outcomes[4] != "connected":
+            raise IsolationError("private_peer_positive_control_failed")
+        if mode == "registry_read" and (result["reported"] != 514 or result["catalog_api_count"] <= 0
+                                        or outcomes[4] != "socket_access_denied"
+                                        or (6 in listeners and outcomes[6] != "socket_access_denied")):
+            raise IsolationError("private_peer_socket_denial_not_demonstrated")
     if isolation is not None:
         _check_isolation_canaries(isolation, ordinary_app_container=(mode == "ordinary_app_container"))
         if result["protocol_open_for_set"] != 5 or result["namespace_open_for_set"] != 5:
             raise IsolationError(f"unexpected_catalog_write_access: mode={mode}")
 
 
-def _winsock_matrix(profile, system, executable, binary, work, state, environment, outside):
+@contextmanager
+def _matrix_runtime(profile, system, executable, binary, work, state, environment, outside, *, separate):
+    if not separate:
+        yield profile, executable, binary, work, state, environment
+        return
+    with ephemeral_profile() as diagnostic_profile:
+        capsule = outside / "registry-read"
+        capsule.mkdir()
+        staged, diagnostic_work, diagnostic_state, diagnostic_env = _provision_capsule(
+            system, diagnostic_profile, capsule, binary)
+        diagnostic_probe = staged.with_name(executable.name)
+        shutil.copyfile(executable, diagnostic_probe)
+        if _sha256(diagnostic_probe) != _sha256(executable):
+            raise IsolationError("staged_diagnostic_probe_sha256_mismatch")
+        yield diagnostic_profile, diagnostic_probe, staged, diagnostic_work, diagnostic_state, diagnostic_env
+
+
+def _winsock_matrix(profile, system, executable, binary, work, state, environment, outside, *, peer_port=None):
     protected, credential, shared = _file_fixtures(system, outside)
     with ExitStack() as scopes:
-        listeners = {4: scopes.enter_context(_listener(socket.AF_INET, "127.0.0.1"))}
+        listeners = {}
+        if peer_port is None:
+            listeners[4] = scopes.enter_context(_listener(socket.AF_INET, "127.0.0.1"))
         if socket.has_ipv6:
             listeners[6] = scopes.enter_context(_listener(socket.AF_INET6, "::1"))
-        env = environment | {f"A1_PORT{family}": str(listener.getsockname()[1])
-                             for family, listener in listeners.items()}
+        network_env = {f"A1_PORT{family}": str(listener.getsockname()[1]) for family, listener in listeners.items()}
+        if peer_port is not None:
+            network_env |= {"A1_PRIVATE_TEST_PEER": "1", "A1_PORT4": str(peer_port)}
         args = ["--winsock-diagnostic"]
-        host = subprocess.run([str(executable), *args], cwd=work, env=env, timeout=5,
+        host = subprocess.run([str(executable), *args], cwd=work, env=environment | network_env, timeout=5,
                               stdin=subprocess.DEVNULL, capture_output=True, creationflags=0x8, check=False)
-        _diagnostic_result("host", host.stdout, host.returncode, listeners)
+        _diagnostic_result("host", host.stdout, host.returncode, listeners, peer_port=peer_port)
         # Both file roles are synthetic in this matrix, including the broader
         # ordinary AppContainer comparator.
-        env |= {
+        fixture_env = {
             "A1_OUTSIDE": str(protected), "A1_CREDENTIAL_CANARY": str(credential), "A1_AAP": str(shared),
-            "A1_MODEL": str(protected), "A1_CODE": str(protected), "A1_BINARY": str(binary),
+            "A1_MODEL": str(protected), "A1_CODE": str(protected),
         }
         _parent_sentinel(scopes)
-        for mode in ("zero_capabilities", "registry_read", "ordinary_app_container"):
-            inside = state / mode
-            scoped = env | {"A1_INSIDE": str(inside)}
-            launcher = (launch_isolated(profile, executable, args, cwd=work, environment=scoped)
-                        if mode == "zero_capabilities" else launch_registry_diagnostic(
-                            profile, executable, cwd=work, environment=scoped, mode=mode))
-            with launcher as child:
-                print("winsock_diagnostic_token=" + json.dumps({"mode": mode, **child.token}), flush=True)
-                try:
-                    code = child.wait(WAIT)
-                except TimeoutError:
-                    exit_code = child.terminate()
-                    stages = child.stderr.read(513).decode("ascii", errors="replace")
-                    print("winsock_diagnostic_timeout=" + json.dumps({
-                        "mode": mode, "exit": exit_code, "job_counts": child.job_counts(), "stages": stages,
-                    }), flush=True)
-                    raise IsolationError(f"winsock_diagnostic_process_deadline: mode={mode}") from None
-                _diagnostic_result(mode, child.stdout.read(8193), code, listeners, probe_pid=child.token["pid"])
-                if child.job_counts() != (1, 0):
-                    raise IsolationError(f"winsock_diagnostic_job_not_empty: mode={mode}")
-            _check_fixture_contents(inside, protected, credential)
+        modes = ("zero_capabilities", "registry_read")
+        if peer_port is None:
+            modes += ("ordinary_app_container",)
+        for mode in modes:
+            runtime = _matrix_runtime(profile, system, executable, binary, work, state, environment, outside,
+                                      separate=mode == "registry_read")
+            with runtime as (active, probe, staged, probe_work, probe_state, probe_env):
+                inside = probe_state / mode
+                scoped = probe_env | network_env | fixture_env | {"A1_INSIDE": str(inside), "A1_BINARY": str(staged)}
+                launcher = (launch_isolated(active, probe, args, cwd=probe_work, environment=scoped)
+                            if mode == "zero_capabilities" else launch_registry_diagnostic(
+                                active, probe, cwd=probe_work, environment=scoped, mode=mode))
+                with launcher as child:
+                    print("winsock_diagnostic_token=" + json.dumps({"mode": mode, **child.token}), flush=True)
+                    try:
+                        code = child.wait(WAIT)
+                    except TimeoutError:
+                        exit_code = child.terminate()
+                        stages = child.stderr.read(513).decode("ascii", errors="replace")
+                        print("winsock_diagnostic_timeout=" + json.dumps({
+                            "mode": mode, "exit": exit_code, "job_counts": child.job_counts(), "stages": stages,
+                        }), flush=True)
+                        raise IsolationError(f"winsock_diagnostic_process_deadline: mode={mode}") from None
+                    _diagnostic_result(mode, child.stdout.read(8193), code, listeners,
+                                       probe_pid=child.token["pid"], peer_port=peer_port)
+                    if child.job_counts() != (1, 0):
+                        raise IsolationError(f"winsock_diagnostic_job_not_empty: mode={mode}")
+                _check_fixture_contents(inside, protected, credential)
 
 
 def _file_fixtures(system, outside):
@@ -424,9 +460,12 @@ def _real_binary(profile, binary, work, state, environment):
         raise IsolationError("app_server_created_auth_state")
 
 
-def qualify(root, binary, schema, compiler, sdk_root, sdk_version, *, diagnose_winsock=False):
+def qualify(root, binary, schema, compiler, sdk_root, sdk_version, *, diagnose_winsock=False, peer_port=None):
     if os.name != "nt":
         raise IsolationError("native_windows_required")
+    if peer_port is not None and (not diagnose_winsock or not 49152 <= peer_port <= 65535
+                                  or os.environ.get("COMPUTERNAME", "").casefold() != GUEST_HOSTNAME.casefold()):
+        raise IsolationError("private_peer_requires_a1_guest_diagnostic")
     verify_identity(binary, schema)
     system = Path(os.environ["SystemRoot"])
     parent = root / "notes" / "agent-runs"
@@ -445,7 +484,7 @@ def qualify(root, binary, schema, compiler, sdk_root, sdk_version, *, diagnose_w
             probe = staged.with_name("a1-native-probe.exe")
             _build_canary(root, compiler, sdk_root, sdk_version, probe, system)
             if diagnose_winsock:
-                _winsock_matrix(profile, system, probe, staged, work, state, environment, outside)
+                _winsock_matrix(profile, system, probe, staged, work, state, environment, outside, peer_port=peer_port)
                 return
             _canary(root, profile, system, probe, staged, work, state, environment, outside)
             # A same-host loopback result alone cannot authorize app-server startup.
@@ -463,12 +502,14 @@ def main(argv=None):
     parser.add_argument("--sdk", type=Path, required=True)
     parser.add_argument("--sdk-version", default="10.0.22621.0")
     parser.add_argument("--diagnose-winsock", action="store_true",
-                        help="Compare native loopback stages using only the synthetic probe. Never launches Codex.")
+                        help="Compare native endpoint stages using only the synthetic probe. Never launches Codex.")
+    parser.add_argument("--vm-listener-port", type=int, metavar="PORT",
+                        help="With --diagnose-winsock, test IPv4 against the private A1 host listener from the guest.")
     args = parser.parse_args(argv)
     try:
         qualify(find_repo_root(), args.binary.resolve(strict=True), args.schema.resolve(strict=True),
                 args.msvc.resolve(strict=True), args.sdk.resolve(strict=True), args.sdk_version,
-                diagnose_winsock=args.diagnose_winsock)
+                diagnose_winsock=args.diagnose_winsock, peer_port=args.vm_listener_port)
     except (IsolationError, ProtocolError, OSError, TimeoutError, KeyError) as exc:
         print(f"offline_qualification=blocked detail={exc}", file=sys.stderr, flush=True)
         return 1

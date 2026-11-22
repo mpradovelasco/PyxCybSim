@@ -103,8 +103,9 @@ def test_timeout_id_not_reused_and_late_reply_cannot_bind(wire):
 
 
 def test_disconnected_peer_is_terminal(wire):
-    rpc, _, peer_out = wire
+    rpc, peer_in, peer_out = wire
     pending = rpc.request("offline/unknown")
+    assert json.loads(peer_in.readline())["id"] == pending
     peer_out.close()
     with pytest.raises(Disconnected, match="stdio_eof"):
         rpc.response(pending, 2)
@@ -113,8 +114,9 @@ def test_disconnected_peer_is_terminal(wire):
 
 
 def test_server_tool_request_fails_closed(wire):
-    rpc, _, peer_out = wire
+    rpc, peer_in, peer_out = wire
     pending = rpc.request("offline/unknown")
+    assert json.loads(peer_in.readline())["id"] == pending
     send(peer_out, {"id": 17, "method": "item/commandExecution/requestApproval", "params": {}})
     with pytest.raises(ProtocolError, match="unexpected_server_request"):
         rpc.response(pending, 2)
@@ -179,6 +181,51 @@ def test_registry_diagnostic_rejects_other_capability_modes(tmp_path):
         with launch_registry_diagnostic(None, tmp_path / "a1-native-probe.exe",
                                         cwd=tmp_path, environment={}, mode="internetClient"):
             pytest.fail("diagnostic network capability was admitted")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows offline qualification entry point")
+@pytest.mark.parametrize(("machine", "diagnose", "port"), [
+    ("ordinary-host", True, 49177),
+    (offline.GUEST_HOSTNAME, False, 49177),
+    (offline.GUEST_HOSTNAME, True, 443),
+])
+def test_private_endpoint_rejects_wrong_machine_mode_or_port(tmp_path, monkeypatch, machine, diagnose, port):
+    monkeypatch.setenv("COMPUTERNAME", machine)
+    with pytest.raises(IsolationError, match="private_peer_requires_a1_guest_diagnostic"):
+        offline.qualify(tmp_path, None, None, None, None, "", diagnose_winsock=diagnose, peer_port=port)
+
+
+@pytest.mark.parametrize(("startup", "socket_error", "connect_error", "expected_error"), [
+    (0, 10013, -1, None),
+    (10107, 10093, -1, "private_peer_socket_denial_not_demonstrated"),
+    (0, 0, 10061, "private_peer_socket_denial_not_demonstrated"),
+    (0, 0, 0, "unexpected_diagnostic_connection"),
+])
+def test_private_peer_requires_native_socket_denial(monkeypatch, startup, socket_error, connect_error, expected_error):
+    result = {
+        "bits": 64, "system_ws2_32": 1, "requested": 514, "reported": 514 if startup == 0 else 0,
+        "catalog_api_count": 14, "startup": startup, "ipv4_socket": socket_error,
+        "ipv4_prepare": -1 if socket_error else 0,
+        "ipv4_connect": connect_error, "ipv6_socket": -1, "ipv6_prepare": -1, "ipv6_connect": -1,
+        "protocol_open_for_set": 5, "namespace_open_for_set": 5,
+    }
+    output = (json.dumps(result) + "\n{}\n").encode()
+    monkeypatch.setattr(offline, "_check_isolation_canaries", lambda *args, **kwargs: None)
+    if expected_error is None:
+        offline._diagnostic_result("registry_read", output, 0, {}, peer_port=49177)
+    else:
+        with pytest.raises(IsolationError, match=expected_error):
+            offline._diagnostic_result("registry_read", output, 0, {}, peer_port=49177)
+
+
+def test_private_peer_requires_ordinary_guest_positive_control():
+    output = json.dumps({
+        "bits": 64, "system_ws2_32": 1, "requested": 514, "reported": 514, "startup": 0,
+        "ipv4_socket": 0, "ipv4_prepare": 0, "ipv4_connect": 10061,
+        "ipv6_socket": -1, "ipv6_prepare": -1, "ipv6_connect": -1,
+    }).encode()
+    with pytest.raises(IsolationError, match="private_peer_positive_control_failed"):
+        offline._diagnostic_result("host", output, 0, {}, peer_port=49177)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows offline qualification entry point")

@@ -629,6 +629,73 @@ evento de bloqueo WFP posterior a `connect()`. La calificación real
 offline y el adaptador local siguen condicionados a sus respectivas
 puertas. La autenticación y el turno remoto requieren autorización aparte.
 
+##### VM preparada | Verificación del host y sonda TCP del invitado
+
+**A1 — IN PROGRESS / PARTIALLY QUALIFIED. Puerta 1 — BLOCKED.** El autor
+preparó `PyxCybSim-D2-P1` con un adaptador en el switch Internal
+`PyxCybSim-A1-Isolated` e informó de ICMP entre `192.168.250.2/30` y
+`192.168.250.1/30`, sin ruta por defecto en el invitado. La ejecución
+administrada observó en el host la dirección `192.168.250.1/30`, forwarding
+y weak-host deshabilitados en IPv4 e IPv6 en esa interfaz y cero instancias
+WinNAT. La lectura de ICS no identificó la interfaz y no corrobora por sí
+sola su estado. La consulta de bindings no devolvió `ms_bridge` para ella.
+El token seguía sin roles efectivos de administración. `Get-VM` y
+`Get-VMSwitch` devolvieron `VirtualizationException`. Se identificó la
+consola VMConnect existente por su título. Computer Use solo pudo leer
+el título por la diferencia de integridad de Windows.
+
+El listener temporal `192.168.250.1:49177` aceptó el autocontrol desde
+el host. En el ensayo con origen esperado `192.168.250.2`, agotó sus
+240 segundos sin aceptar una conexión. No se obtuvo salida de ejecución
+del invitado. El listener cerró y se comprobó que ya no escuchaba. El
+resultado no atribuye el fallo al firewall ni acredita denegación LPAC.
+No se tocaron el firewall, la VM, los checkpoints ni el producto D2.
+
+La sonda de desarrollo dispone de `--diagnose-winsock --vm-listener-port
+PORT` para la topología privada preparada. Desde el invitado fija el origen
+IPv4 en `192.168.250.2` y el destino en `192.168.250.1`. Exige un control
+TCP ordinario positivo, registra por separado errores de inicialización,
+socket, preparación y conexión, y compara dos perfiles LPAC desechables.
+Para el perfil `registryRead`, requiere Winsock 2.2 y `WSAEACCES` al crear
+el socket. El modo solo ejecuta señuelos sintéticos. Aún falta cruzar las
+trazas del invitado con el listener del host y verificar rutas, proxies e
+integración del invitado.
+
+La regresión nativa en loopback con dos SID LPAC distintos confirmó
+`10107` con cero capacidades y, con solo `registryRead`, startup 0,
+14 protocolos y `10013` en ambos sockets. Los señuelos confirmaron la
+protección de archivos y credenciales sintéticas, el bloqueo de procesos
+hijos (367), la terminación por plazo (125, cero activos) y limpieza.
+El alcance de `registryRead` sigue condicionado a DACL y limitado al
+diagnóstico. Las huellas de `codex-cli 0.167.1` y del esquema v2 volvieron a
+coincidir. El arranque, el handshake real y el adaptador quedan pendientes.
+
+Worktree `codex/a1-supervised-linear`, base
+`1fab2f8f02a9307ed597dc7bdaf6602cb092e2c0`. `P` y `ARGS` conservan las
+expansiones previas. Logs y scripts operativos en `notes/agent-runs/2026-11-22/`.
+
+| Comando | Código, evidencia y resultado |
+| --- | --- |
+| `P run_monitored.py --label a1_prepared_host --hard-timeout 90 -- $a1Pwsh -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-prepared-vm-host.ps1` | 2, Windows nativo, host observado e inventario Hyper-V BLOCKED. `a1_prepared_host_120459.log`. |
+| `P run_monitored.py --label a1_prepared_identities --hard-timeout 90 -- $a1Pwsh -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-offline-identities.ps1` | 0, identidad estática PASS. `a1_prepared_identities_120458.log`. |
+| `P run_monitored.py --cwd notes --label a1_prepared_origin --hard-timeout 90 -- python -c "import sys,core,importlib.metadata as m; print(sys.executable); print(core.__file__); print(m.distribution('PyxCybSim').read_text('direct_url.json'))"` | 0, origen editable A1 PASS. `a1_prepared_origin_120458.log`. |
+| `P run_monitored.py --label a1_prepared_tcp_selftest --hard-timeout 40 -- powershell.exe -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-vm-tcp-control.ps1 -Mode ListenerSelfTest -Port 49177 -TimeoutSeconds 5` | 0, control TCP nativo del host PASS. `a1_prepared_tcp_selftest_121537.log`. |
+| `P run_monitored.py --label a1_prepared_tcp_guest --hard-timeout 255 -- powershell.exe -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-vm-tcp-control.ps1 -Mode Listener -Port 49177 -TimeoutSeconds 240` | 1, se cerró sin conexión. Control del invitado BLOCKED. `a1_prepared_tcp_guest_121612.log`. |
+| `P run_monitored.py --label a1_prepared_native_loopback --hard-timeout 150 -- python -m tools.agent.a1_codex_offline ARGS --diagnose-winsock` | 0, compilación y regresión nativa host PASS. `a1_prepared_native_loopback_121916.log`. |
+| `P run_monitored.py --label a1_prepared_native_profiles --hard-timeout 150 -- python -m tools.agent.a1_codex_offline ARGS --diagnose-winsock` | 0, regresión nativa con perfiles distintos PASS. `a1_prepared_native_profiles_122044.log`. |
+| `P run_tests.py --scope sandbox --paths tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py tests/gui/test_workbench_a1_source_authoring.py` | 1 inicial por carrera de cierre en fixture Windows, `pytest_sandbox_tests_test_a1_codex_offline_transport.py_tests_test_a1_source_authoring.py_tests_gui_test_workb_121916.log`. Tras consumir la solicitud antes del cierre, 0 y 67 PASS, simulación y GUI offscreen, `pytest_sandbox_tests_test_a1_codex_offline_transport.py_tests_test_a1_source_authoring.py_tests_gui_test_workb_122043.log`. |
+
+**Reanudación.** Obtener acceso operativo a la consola del invitado o
+ejecutar allí `powershell.exe -NoProfile -File .\a1-vm-tcp-control.ps1 -Mode GuestInventory`
+para obtener adaptadores, rutas, proxies, servicios de integración y
+disponibilidad de runtimes. Usar `-Mode Guest` al reabrir el listener del
+host para el control TCP ordinario. El inventario Hyper-V de solo lectura debe ejecutarse en una
+sesión ya autorizada para verificar la VM, el switch y la integración.
+Después, con un listener activo para todo el intervalo, ejecutar la sonda
+nativa privada, conservar ambas trazas y cerrar la puerta 1 antes de
+considerar el arranque real. Se preservan `D2-clean-windows` y
+`Pre-A1-offline-20261122`. La autenticación requiere una puerta posterior.
+
 ### A2 — Completar autoría de modelos y experimentos
 
 Tras aceptar A1 y con autorización propia, completar creación **y**

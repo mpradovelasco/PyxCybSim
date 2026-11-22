@@ -573,6 +573,62 @@ se verifican por separado. La campaña permanece en A1 hasta revisar el flujo
 real, el aislamiento, la revisión independiente, el smoke nativo y el delta
 D1/D2 con su dictamen de distribución y aceptación expresa del autor.
 
+##### Calificación offline autónoma | Incremento 1
+
+**A1 — IN PROGRESS / PARTIALLY QUALIFIED. Puerta 1 — BLOCKED.** En
+Windows `10.0.26300.0` x64, la ejecución con elevación administrada
+conservó `TokenElevationTypeLimited` (3). Los roles Administrators y
+Hyper-V Administrators estaban inactivos en ese token. `vmms` estaba en
+ejecución. `Get-VM` y `Get-VMSwitch` fallaron por separado con
+`VirtualizationException`. La consulta CIM local a
+`root/virtualization/v2:Msvm_VirtualSystemManagementService` devolvió cero
+instancias y tampoco aportó inventario. La política UAC de solo lectura
+mostró `EnableLUA=1` y `ConsentPromptBehaviorAdmin=5`. Hace falta una
+sesión con permisos efectivos de Hyper-V. No hubo acceso a la VM, cambios
+de adaptadores, switches o rutas, checkpoint ni acciones de restauración.
+
+Se conserva la evidencia nativa del apartado anterior. `registryRead`
+permitió al LPAC diagnóstico inicializar Winsock 2.2 y enumerar 14
+protocolos. Su alcance de lectura en HKLM depende de las DACL. La apertura
+con permiso de escritura en los catálogos ensayados siguió denegada.
+`WSAEACCES` (10013) en `socket()` acredita la denegación de ambos sockets
+TCP ensayados, IPv4 e IPv6. En ese caso no se alcanzó `connect()`. La
+evidencia de archivos, credenciales sintéticas, procesos hijos, plazo y
+limpieza proviene del mismo diagnóstico anterior. Quedan sin acreditar la
+frontera independiente sin ruta externa y el comportamiento ante otro
+endpoint. El perfil de producción sigue con cero capacidades.
+
+Las huellas SHA-256 del ejecutable fijado `codex-cli 0.167.1` y del esquema
+v2 coincidieron. Se verificaron leyendo ambos archivos. El arranque real,
+el handshake y la integración local quedan pendientes de sus puertas.
+Solo se modificó este registro. `om_env` sigue enlazado al worktree A1.
+
+Los comandos se ejecutaron en `codex/a1-supervised-linear`, con base
+`8ff430f0fcaf1490fa0ef88de11e3b45bd7adc33`. `P` conserva la expansión
+anterior y `$a1Pwsh = (Get-Process -Id $PID).Path` resuelve el PowerShell
+7.6.9 nativo. Evidencia bajo `notes/agent-runs/2026-11-22/`.
+
+| Comando | Código, evidencia y resultado |
+| --- | --- |
+| `P run_monitored.py --label a1_hyperv_effective_token --hard-timeout 100 -- $a1Pwsh -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-hyperv-effective-token.ps1` | 2, Windows nativo, inventario BLOCKED. Se conserva `a1_hyperv_effective_token_110559.log`. |
+| `P run_monitored.py --label a1_hyperv_effective_cim --hard-timeout 100 -- $a1Pwsh -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-hyperv-effective-token.ps1` | 2, Windows nativo, inventario BLOCKED con consulta CIM y política UAC. `a1_hyperv_effective_cim_110700.log`. |
+| `P run_monitored.py --label a1_offline_identities --hard-timeout 120 -- $a1Pwsh -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-offline-identities.ps1` | 0, PASS estático de identidad. `a1_offline_identities_110700.log`. |
+| `P run_monitored.py --cwd notes --label a1_autonomy_import_origin --hard-timeout 120 -- python -c "import sys,core,importlib.metadata as m; print(sys.executable); print(core.__file__); print(m.distribution('PyxCybSim').read_text('direct_url.json'))"` | 0, PASS de procedencia del editable. `a1_autonomy_import_origin_110700.log`. |
+| `P run_tests.py --scope sandbox --paths tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py tests/gui/test_workbench_a1_source_authoring.py` | 0, 59 PASS de regresión simulada y GUI offscreen. `pytest_sandbox_tests_test_a1_codex_offline_transport.py_tests_test_a1_source_authoring.py_tests_gui_test_workb_110750.log`. |
+| `P run_monitored.py --label a1_autonomy_doc_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py` | 0, PASS documental. `a1_autonomy_doc_lifecycle_110923.log`. |
+| `git diff --check` | 0, PASS estático del parche. |
+
+**Reanudación.** El autor debe habilitar una sesión Windows con permisos
+Hyper-V que ya posea, mediante el consentimiento UAC normal cuando
+corresponda. Repetir primero el inventario de solo lectura desde esa
+sesión. Con la VM identificada y su configuración preservada, calificar
+el LPAC diagnóstico frente a un endpoint sintético alcanzable en una
+red aislada y verificar que la VM carece de ruta externa. Restaurar la
+configuración original. Un rechazo nativo en `socket()` no exige un
+evento de bloqueo WFP posterior a `connect()`. La calificación real
+offline y el adaptador local siguen condicionados a sus respectivas
+puertas. La autenticación y el turno remoto requieren autorización aparte.
+
 ### A2 — Completar autoría de modelos y experimentos
 
 Tras aceptar A1 y con autorización propia, completar creación **y**

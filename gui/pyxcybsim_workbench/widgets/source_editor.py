@@ -2362,7 +2362,7 @@ def _save_text_source(
     status_label.setText(f"Saved {Path(str(path_text)).name}.")
 
 
-def reload_clean_text_source(widget: Any, editor: Any, saved_text: str) -> None:
+def reload_clean_text_source(widget: Any, editor: Any, saved_text: str, *, reason="supervised Apply") -> None:
     """Replace a compatible clean buffer with the verified saved source."""
     from PySide6.QtWidgets import QLabel, QPushButton
 
@@ -2372,7 +2372,7 @@ def reload_clean_text_source(widget: Any, editor: Any, saved_text: str) -> None:
     _mark_source_dirty(widget, False, save_button=widget.findChild(QPushButton, "source_editor_save"))
     status = widget.findChild(QLabel, "source_editor_save_status")
     if status is not None:
-        status.setText("Reloaded from disk after supervised Apply.")
+        status.setText(f"Reloaded from disk after {reason}.")
 
 
 def _mark_source_dirty(widget: Any, dirty: bool, *, save_button: Any | None = None) -> None:

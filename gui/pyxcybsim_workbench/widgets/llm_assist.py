@@ -83,6 +83,7 @@ def create_llm_assist_widget(
     current_artifact=None,
     cancel_on_hide: bool = True,
     authoring_workspace=None,
+    workspace_agent_binding=None,
 ) -> Any:
     """Keep offline planning alongside separately authorized shared execution."""
 
@@ -105,6 +106,9 @@ def create_llm_assist_widget(
         def shutdown(self, *, closing=False):
             self.execution.cancel()
             if closing:
+                page = getattr(self.execution, "workspace_agent_page", None)
+                if page is not None:
+                    page.shutdown()
                 self.execution.research_page.reset()
                 self.execution.revoke_all_continuity_permissions()
                 self.execution.revoke_all_generation_permissions()
@@ -167,6 +171,10 @@ def create_llm_assist_widget(
     execution.more_menu.addAction("Internet research…", lambda: execution.navigate(research_index))
     execution.research_button.clicked.connect(lambda: execution.navigate(research_index))
     execution.tabs.addTab(execution.prepared_context_page, "Context Preview")
+    if workspace_agent_binding is not None and authoring_workspace is not None:
+        from .assistant_workspace_agent import install_workspace_agent
+
+        execution.workspace_agent_page = install_workspace_agent(execution, authoring_workspace, workspace_agent_binding)
     execution.install_action_guidance()
     execution.update_context_status()
     preview.setPlaceholderText("Static offline plan; not the current authorized provider request.")
@@ -2180,9 +2188,13 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.update_secondary_actions()
 
         def secondary_busy(self):
-            return (self._job is not None or self.prepared is not None or self.previous is not None
+            return (self.workspace_agent_busy() or self._job is not None or self.prepared is not None or self.previous is not None
                     or self._consent_prepared is not None or self._active_inputs is not None
                     or getattr(self, "continuity_consent_dialog", None) is not None)
+
+        def workspace_agent_busy(self):
+            page = getattr(self, "workspace_agent_page", None)
+            return page is not None and page.active
 
         def local_action_allowed(self):
             if self.secondary_busy():
@@ -2193,7 +2205,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def update_secondary_actions(self):
             busy = self.secondary_busy()
-            request_busy = self._job is not None or getattr(self, "continuity_consent_dialog", None) is not None
+            request_busy = (self.workspace_agent_busy() or self._job is not None
+                            or getattr(self, "continuity_consent_dialog", None) is not None)
             self.prepare_button.setEnabled(not request_busy)
             self.prepared_context_prepare.setEnabled(not request_busy and self.prepared is None)
             self.prepared_context_exact.setEnabled(self.prepared is not None)
@@ -3167,6 +3180,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             super().closeEvent(event)
 
         def cancel(self):
+            page = getattr(self, "workspace_agent_page", None)
+            if page is not None:
+                page.cancel()
             self.invalidate()
             if hasattr(self, "research_page"):
                 self.research_page.clear_preview()
@@ -3638,7 +3654,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.status.setText("Generation route unavailable; capacity was not changed.")
 
         def start_job(self, kind, operation, delivery=None, *, activity=None):
-            if self._job is not None:
+            if self._job is not None or self.workspace_agent_busy():
                 raise RuntimeError("Assistant operation already active")
             self._job_kind = kind
             self._job_conversation = (self.conversation.conversation_id, self.conversation.project)
@@ -4093,6 +4109,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.send_draft()
 
         def send_draft(self):
+            if self.workspace_agent_busy():
+                return
             if self.prepared is not None:
                 self.confirm_and_send()
             else:

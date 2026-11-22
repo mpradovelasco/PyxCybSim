@@ -32,7 +32,7 @@ for line in sys.stdin:
     ident = request.get("id")
     result = {}
     if method == "initialize":
-        result = dict(codexHome=sys.argv[1], platformFamily="windows", platformOs="windows", userAgent="fixture")
+        result = dict(codexHome=sys.argv[1], platformFamily="test", platformOs="fixture", userAgent="fixture")
     elif method == "initialized":
         continue
     elif method == "thread/start":
@@ -189,7 +189,7 @@ def test_failing_peer_is_closed(peer, instructions, error, code):
     assert processes[0].returncode == code
 
 
-@pytest.mark.parametrize("path", ["../outside", ".git/index", ".env.local", "token.pem", "source:secret"])
+@pytest.mark.parametrize("path", ["../outside", ".git/index", ".env.local", "token.pem", "source:secret", "CON.txt"])
 def test_review_never_reads_outside_or_protected_metadata(tmp_path, path):
     with pytest.raises(ValueError, match="unsafe_codex_review"):
         WorkspaceReview(WorkspaceGrant(tmp_path), [path])

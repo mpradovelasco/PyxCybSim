@@ -41,8 +41,8 @@ las decisiones originales, sus estados y sus resultados históricos.
   oficial. Workbench añade las instrucciones versionadas del catálogo instalado
   y el contexto científico elegido por el usuario mediante los contratos
   existentes de preview y consentimiento. Los archivos de proyecto, resultados
-  y respuestas remotas son datos. Un prompt ni un evento de herramienta
-  amplían los permisos de la sesión. La elección entre MCP y otras superficies
+  y respuestas remotas son datos. Los permisos de la sesión provienen del
+  host. La elección entre MCP y otras superficies
   oficiales para herramientas tipadas se aplaza hasta A2.
 - **Cambios y recuperación**. Registre el estado anterior y posterior de archivos
   regulares del alcance autorizado y el diff real, con límites explícitos
@@ -215,6 +215,99 @@ Registra los comandos y evidencias. Usa un commit local y escribe el
 próximo prompt ejecutable. No autentiques, envíes prompts reales, instales,
 publiques ni inicies A2. El stop_after_each_phase cierra el tercer incremento
 autorizado por el autor tras R0 y R1.
+```
+
+### Resultado R2 y siguiente puerta de A1
+
+**R2 — PASS con servidor determinista, Qt offscreen y plugin Windows.**
+El Assistant ofrece la página de workspace cuando el host aporta una
+vinculación explícita a un proyecto y una sesión. Reutiliza el borrador,
+catálogo de guías, árbol, recarga de editores limpios y Audit. Conserva el hilo
+activo durante la sesión, presenta actividad, archivos y diffs y registra
+cambios parciales tras cancelación o fallo. La interfaz distingue la
+validación real de las declaraciones en el fixture de los eventos simulados
+del agente. El escenario creó un experimento y modificó un modelo LINEAR
+en un proyecto desechable, ejecutó los validadores declarativos existentes y
+comprobó recuperación, preservación de buffers sucios y conflictos.
+
+La recuperación se acota a las rutas expresamente incluidas y al contenido de
+una revisión en memoria. La interfaz permite deshacer cada archivo o descartar
+la revisión antes de continuar en el mismo hilo. Se probaron creación,
+edición y renombre como par eliminación/creación, además de detección de
+una revisión posterior. El servicio reutiliza handles, DACL vigente cuando
+hay fichero, directorios fijados y publicación exclusiva en volumen Windows.
+El archivo recreado usa los permisos del directorio. Git aporta estado en el
+fixture con repositorio y el Undo opera sobre archivos sin crear commits.
+La integración permanece optativa y la aplicación de producción carece de
+una vinculación con un runtime real. La conversación propia de este modo
+vive en la sesión y la integración con el historial persistente queda pendiente.
+
+**Codex 0.167.1 real offline — PARTIAL.** Comparador desechable separado del
+perfil experimental de un solo proceso. Windows Sandbox comprobó cero
+adaptadores activos, interfaces no-loopback y rutas por defecto, con
+`windows.sandbox="unelevated"` para el comando. El servidor respondió a
+`initialize`, `thread/start` y `command/exec` en búfer, y se cerró con
+código 0. Windows rechazó streaming de `command/exec` y cap personalizado.
+El adaptador usa el modo en búfer y un plazo en Windows. La prueba en un
+proyecto sintético bajo el perfil del invitado permitió escritura interior
+(0) y denegó la escritura en un señuelo vecino (1, acceso denegado).
+Una prueba posterior **leyó el señuelo fuera del proyecto (0)**. El perfil
+por defecto **no califica para producción**. Su propiedad de escritura
+acotada no implica confinamiento de lectura. El candidato de producción
+requiere calificar además rutas protegidas, autoridad del servidor,
+procesos hijos, credenciales y red. El ensayo no usó una cuenta ni un turno
+real. La reanudación de una conversación persistida queda pendiente.
+
+Las trazas están bajo `notes/agent-runs/2026-11-22/`. En esta sección,
+`P` expande a `conda run --no-capture-output -n om_env python tools/agent/`
+(seguido del nombre del script sin espacio después de la barra).
+
+| Evidencia | Comando y salida |
+| --- | --- |
+| Prueba R2 reducida | `P run_tests.py --scope sandbox --paths tests/gui/test_workbench_workspace_agent.py tests/test_codex_agent.py`. 15 pruebas, 0, log `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_codex_agent.py_195550.log`. Intentos anteriores `195354`, `195416`, `195432` con el mismo listado y salida 1. Se corrigieron importación del validador y raíz de experimentos del fixture. |
+| Regresión L7/UX3/C3 y A1, Qt offscreen | `P run_tests.py --scope sandbox --paths tests/gui/test_workbench_workspace_agent.py tests/test_codex_agent.py tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py tests/gui/test_workbench_a1_source_authoring.py tests/gui/test_source_editor_lifecycle.py tests/test_llm_profiles.py tests/test_llm_history.py tests/test_llm_history_codec.py tests/test_llm_prompts.py tests/gui/test_workbench_llm_context_preview.py tests/gui/test_workbench_llm_generation_consent.py tests/test_llm_rag.py tests/test_llm_research_pdf.py tests/gui/test_workbench_llm_research.py tests/gui/test_workbench_scientific_results.py tests/test_model_spec_parser_linear.py tests/test_model_spec_validator_contract.py tests/test_experiment_spec_parser.py tests/test_experiment_spec_validator.py`. 577 pruebas, 0, log `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_codex_agent.py_tests_test_a1_codex_offli_195818.log`. |
+| Smoke GUI nativo automatizado | Con `PYXCYBSIM_A1_NATIVE_GUI=1`, `P run_tests.py --scope sandbox --paths tests/gui/test_workbench_workspace_agent.py`. 5 pruebas, 0, Qt `windows`, log `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_200014.log`. |
+| Suite focal de cierre | `P run_tests.py --scope sandbox --paths tests/gui/test_workbench_workspace_agent.py tests/test_codex_agent.py tests/test_a1_codex_offline_transport.py`. 63 pruebas, 0, log `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_codex_agent.py_tests_test_a1_codex_offli_200244.log`. |
+| Ciclo documental y recursos instalados | `P run_monitored.py --label a1_r2_doc --hard-timeout 90 -- python tools/agent/check_notes_lifecycle.py`, 0, `a1_r2_doc_200153.log`. `P run_monitored.py --label a1_r2_projection --hard-timeout 90 -- python tools/agent/manage_prompt_projection.py --check`, 0, `a1_r2_projection_200153.log`. `git diff --check`, 0. |
+| Codex real offline | Staging y ejecución mediante `run_monitored.py`. Véanse comandos completos, argumentos y huellas en logs `a1_r1_wsb_stage*.log` (salida 0) y `a1_r1_wsb_real*.log`. `05_194845` y `06_195146` caracterizaron limitaciones de Windows (0 como diagnóstico); `07_195253` comprobó terminal en búfer (0); `08_195507` detectó que la escritura dentro del workspace de la cápsula fallaba (1); `09_195655` comprobó escritura interior y denegación exterior en el proyecto sintético (0); `10_195858` detectó lectura exterior efectiva (1). |
+| Distribución | Delta estático. Los módulos Python siguen el packaging existente. El ejecutable, su disposición, licencias, estado de cuenta y política Windows requieren calificación D1/D2 posterior. |
+
+El inventario final observó cero procesos Windows Sandbox. El control local
+rechazó la limpieza recursiva de diez copias de staging. Los directorios
+ignorados `a1-r1-wsb-payload*`, los scripts de sonda y los recibos quedan
+en el directorio local de evidencia.
+
+**A1 — IN PROGRESS / PARTIALLY QUALIFIED.** El resultado de lectura termina
+la ruta real del comparador y excluye la habilitación productiva. Quedan
+la calificación de un perfil efectivo en Windows, primer turno autenticado
+autorizado, revisión independiente y delta instalado D1/D2.
+
+#### Próximo prompt ejecutable propuesto
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+Ejecuta A1/R3 (perfil Windows de producción) en codex/a1-supervised-linear,
+cuando el autor autorice este incremento. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y «Resultado R2
+y siguiente puerta de A1» de doc/design/assistant_agentic_roadmap_p0.md.
+Con om_env y Codex 0.167.1 fijado, inspecciona core/llm/codex_agent.py,
+core/llm/_codex_workspace.py, el servicio de recuperación del Workbench,
+el esquema v2 local y las trazas a1_r1_wsb_real_09 y 10. Propón y califica
+offline permisos oficiales que mantengan escritura y herramientas útiles
+dentro de un proyecto desechable y denieguen lectura y escritura de
+señuelos externos, credenciales y rutas protegidas. Verifica también el
+proceso app-server, sus hijos, los límites y el cierre. Mantén desactivada
+la ejecución de producción hasta validar las fronteras y la procedencia.
+Usa pruebas y harnesses controlados bajo tools/agent/, modifica solo el
+adaptador, la política, sus pruebas y el roadmap cuando lo exija la evidencia.
+Ejecuta la suite R2 reducida y la sonda offline con run_monitored.py.
+Registra códigos, logs, Git y el prompt de la siguiente puerta. Detén el
+ensayo si la política permite acceso fuera de alcance. Sin autenticación,
+proveedores, instalación, modificación de main, publicación ni A2.
+Si la frontera se valida, solicita autorización separada para un solo
+turno autenticado con datos sintéticos y revisión de las acciones.
 ```
 
 ## Base, autoridad y alcance de la evidencia

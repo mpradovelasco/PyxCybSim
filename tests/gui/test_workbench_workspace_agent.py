@@ -1,0 +1,271 @@
+"""Exercise the existing Workbench with an offline deterministic app-server."""
+
+import os
+import shutil
+import subprocess
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+from test_experiment_spec_parser import CANONICAL_SPEC
+from test_model_spec_parser_linear import COMPLETE_LINEAR_SPEC
+
+from core.llm.codex_agent import CodexSession, WorkspaceGrant
+from core.llm._codex_workspace import WorkspaceReview
+from gui.pyxcybsim_workbench.main_window import create_main_window
+from gui.pyxcybsim_workbench.services.agent_workspace_changes import restore_change
+from gui.pyxcybsim_workbench.widgets.assistant_workspace_agent import WorkspaceAgentBinding
+from tests.gui.test_workbench_a1_source_authoring import no_network as no_network
+from tests.gui.test_workbench_llm_execution import qt as offscreen_qt
+from tests.gui.test_workbench_llm_execution import until
+
+pytestmark = [pytest.mark.sandbox, pytest.mark.usefixtures("no_network"),
+              pytest.mark.skipif(os.name != "nt", reason="Windows file authority")]
+
+MODEL = Path("models/models_py/two_comp_depot.modelspec")
+STUDY = Path("experiments/dose_grid.experimentspec")
+
+_VERIFY = """
+import sys
+from pathlib import Path
+from core.models_py.specs import parse_model_spec_file
+from core.models_py.specs.validator import validate_linear_model_spec
+from core.scenarios.experiment_specs import parse_experiment_spec_file, validate_experiment_spec
+assert validate_linear_model_spec(parse_model_spec_file(Path(sys.argv[1]))).ok
+report = validate_experiment_spec(parse_experiment_spec_file(Path(sys.argv[2])))
+assert report.ok, report.diagnostics
+print("Host validators returned valid model and experiment declarations")
+"""
+
+_PEER = r"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+home, model, study, validator, git = sys.argv[1:]
+mod = Path(model)
+exp = Path(study)
+def frame(method, **params):
+    print(json.dumps({"method": method, "params": params}), flush=True)
+
+turn = 0
+for line in sys.stdin:
+    request = json.loads(line)
+    method = request["method"]
+    params = request.get("params") or {}
+    reply = {}
+    if method == "initialize":
+        reply = {"codexHome": home, "platformOs": "fixture", "platformFamily": "test", "userAgent": "fixture"}
+    elif method == "initialized":
+        continue
+    elif method == "thread/start":
+        assert Path(params["cwd"]) == Path.cwd()
+        assert "K[dest" in params["developerInstructions"]
+        reply = {"thread": {"id": "workspace-thread"}}
+    elif method == "turn/start":
+        task = params["input"][0]["text"]
+        turn += 1
+        turn_id = str(turn)
+        identity = dict(threadId=params["threadId"], turnId=turn_id, itemId="verify-" + turn_id)
+        reading = {"id":identity["itemId"], "type":"commandExecution"}
+        frame("item/started", item=reading, **identity)
+        status = "completed"
+        if task in {"Improve the workspace", "Cancel the workspace", "Fail after edit"}:
+            mod.write_text(mod.read_text(encoding="utf-8").replace("CL = 1.2", "CL = 1.4"), encoding="utf-8")
+            if task == "Improve the workspace":
+                exp.write_bytes(Path(home, "experiment.txt").read_bytes())
+                checked = subprocess.run([sys.executable, "-I", "-c", validator, model, study],
+                                         capture_output=True, text=True, timeout=30)
+                frame("item/commandExecution/outputDelta", delta=checked.stdout + checked.stderr, **identity)
+                status = "completed" if checked.returncode == 0 else "failed"
+                if git:
+                    git_status = subprocess.run([git, "--no-optional-locks", "status", "--porcelain"],
+                                                capture_output=True, text=True, check=True, timeout=10)
+                    frame("item/commandExecution/outputDelta", delta=git_status.stdout, **identity)
+            elif task == "Fail after edit":
+                status = "failed"
+        frame("item/completed", item=reading, **identity)
+        frame("item/agentMessage/delta", delta="Fixture task " + task, **identity)
+        reply = {"turn": {"id": turn_id}}
+        if task != "Cancel the workspace":
+            frame("turn/completed", threadId=params["threadId"], turn={"id": turn_id, "status": status})
+    elif method == "turn/interrupt":
+        frame("turn/completed", threadId=params["threadId"], turn={"id": params["turnId"], "status": "interrupted"})
+    else:
+        raise ValueError(method)
+    print(json.dumps({"id": request["id"], "result": reply}), flush=True)
+"""
+
+
+@pytest.fixture
+def qt(monkeypatch, tmp_path):
+    if os.environ.get("PYXCYBSIM_A1_NATIVE_GUI") != "1":
+        return offscreen_qt.__wrapped__(monkeypatch, tmp_path)
+    from PySide6.QtCore import QSettings
+
+    from gui.pyxcybsim_workbench.app import create_application
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "windows")
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path / "qt"))
+    monkeypatch.setattr("gui.pyxcybsim_workbench.main_window._layout_settings",
+                        lambda: QSettings(str(tmp_path / "layout.ini"), QSettings.Format.IniFormat))
+    application = create_application(["a1-native-smoke"])
+    assert application.platformName() == "windows"
+    return application
+
+
+@pytest.fixture
+def open_workspace(qt, tmp_path, monkeypatch):
+    windows = []
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
+
+    def open_workspace(*, git=False):
+        project = tmp_path / "workspace"
+        home = tmp_path / "fixture-profile"
+        home.mkdir()
+        for path in (MODEL, STUDY):
+            (project / path).parent.mkdir(parents=True, exist_ok=True)
+        (project / MODEL).write_bytes(COMPLETE_LINEAR_SPEC.encode())
+        (project / "unrelated.txt").write_bytes(b"unchanged\n")
+        (home / "experiment.txt").write_bytes(CANONICAL_SPEC.encode())
+        executable = shutil.which("git") if git else None
+        if git:
+            if executable is None:
+                pytest.skip("local Git is unavailable")
+            for argv in (["init", "-q"], ["add", "--", MODEL.as_posix()]):
+                subprocess.run([executable, *argv], cwd=project, check=True, capture_output=True)
+
+        @contextmanager
+        def launch():
+            args = [sys.executable, "-I", "-u", "-c", _PEER, str(home),
+                    str(MODEL), str(STUDY), _VERIFY, executable or ""]
+            with subprocess.Popen(args, cwd=project, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as process:
+                try:
+                    yield process
+                finally:
+                    process.stdin.close()
+                    try:
+                        process.wait(2)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(2)
+
+        def session(grant, notify):
+            return CodexSession.for_fixture(launch, grant, codex_home=home, on_approval=notify)
+
+        binding = WorkspaceAgentBinding(WorkspaceGrant(project, writable=True),
+                                        (MODEL, STUDY, Path("unrelated.txt")), session, ("modelspec_linear",))
+        window = create_main_window(project_root=project, explicit_project_root=True, workspace_agent_binding=binding)
+        window.show()
+        window._toggle_assistant(True)
+        windows.append(window)
+        ui = window._llm_assist_panel.execution
+        return window, ui, ui.workspace_agent_page, project
+
+    yield open_workspace
+    for window in windows:
+        panel = window._llm_assist_panel
+        panel.execution.workspace_agent_page.shutdown()
+        window.close()
+        qt.processEvents()
+
+
+@pytest.mark.parametrize("git", [False, True])
+def test_multi_file_static_validation_diff_sync_and_undo(qt, open_workspace, git):
+    from PySide6.QtWidgets import QPlainTextEdit, QTreeView
+
+    from gui.pyxcybsim_workbench.widgets.project_tree import select_relative_path
+
+    window, ui, agent, project = open_workspace(git=git)
+    window._open_workbench_artifact_path(project / MODEL, explicit=True)
+    editor = window.findChild(QPlainTextEdit, "source_editor_text")
+    assert editor is not None
+    ui.question.setPlainText("Improve the workspace")
+    agent.run_button.click()
+    until(qt, lambda: not agent.active, timeout=25)
+    assert agent.status.text().startswith("completed · 2"), agent.output.toPlainText()
+    assert "Host validators returned valid model and experiment declarations" in agent.output.toPlainText()
+    assert "CL = 1.4" in editor.toPlainText()
+    tree = window.findChild(QTreeView, "project_tree")
+    until(qt, lambda: select_relative_path(tree, STUDY))
+    assert ui.question.toPlainText() == "Improve the workspace"
+    assert "Local turn receipt" in str(ui._audit_records[-1])
+    assert (project / "unrelated.txt").read_bytes() == b"unchanged\n"
+    if git:
+        assert "AM models/models_py/two_comp_depot.modelspec" in agent.output.toPlainText()
+        assert (project / ".git" / "index").exists()
+    agent.files.setCurrentRow(1)
+    assert "+EXPERIMENT:" in agent.diff.toPlainText()
+    agent.restore_button.click()
+    assert not (project / STUDY).exists(), agent.status.text()
+    agent.files.setCurrentRow(0)
+    assert "+CL = 1.4 L/h" in agent.diff.toPlainText()
+    agent.restore_button.click()
+    assert (project / MODEL).read_bytes() == COMPLETE_LINEAR_SPEC.encode(), agent.status.text()
+    assert "CL = 1.2" in editor.toPlainText()
+    ui.question.setPlainText("Inspect again")
+    agent.run_button.click()
+    until(qt, lambda: not agent.active)
+    assert "Fixture task Inspect again" in agent.output.toPlainText()
+
+
+def test_cancellation_reports_partial_changes_and_undo_detects_new_revision(qt, open_workspace):
+    _, ui, agent, project = open_workspace()
+    ui.question.setPlainText("Cancel the workspace")
+    agent.run_button.click()
+    until(qt, lambda: "Fixture task Cancel" in agent.output.toPlainText())
+    agent.cancel_button.click()
+    until(qt, lambda: not agent.active)
+    assert agent.status.text().startswith("interrupted · 1")
+    assert "CL = 1.4" in (project / MODEL).read_text(encoding="utf-8")
+    (project / MODEL).write_text("New user revision", encoding="utf-8")
+    agent.restore_button.click()
+    assert "Undo unavailable" in agent.status.text()
+    assert (project / MODEL).read_text(encoding="utf-8") == "New user revision"
+
+
+def test_failing_turn_reports_changes_and_preserves_dirty_editor(qt, open_workspace):
+    from PySide6.QtWidgets import QPlainTextEdit, QWidget
+
+    window, ui, agent, project = open_workspace()
+    window._open_workbench_artifact_path(project / MODEL, explicit=True)
+    widget = window.findChild(QWidget, "source_editor")
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    ui.question.setPlainText("Fail after edit")
+    editor.insertPlainText("user draft")
+    agent.run_button.click()
+    assert "unsaved editor" in agent.status.text()
+    editor.setPlainText(COMPLETE_LINEAR_SPEC)
+    widget.setProperty("document_dirty", False)
+    agent.run_button.click()
+    editor.insertPlainText("new unsaved draft")
+    until(qt, lambda: not agent.active)
+    assert agent.status.text().startswith("failed · 1")
+    assert "new unsaved draft" in editor.toPlainText()
+    agent.restore_button.click()
+    assert "unsaved editor" in agent.status.text()
+    assert "CL = 1.4" in (project / MODEL).read_text(encoding="utf-8")
+    widget.setProperty("document_dirty", False)
+
+
+def test_review_restore_after_rename_and_new_conflicting_file(tmp_path):
+    old, new = tmp_path / "old.txt", tmp_path / "new.txt"
+    old.write_bytes(b"recover exact bytes\r\n")
+    grant = WorkspaceGrant(tmp_path, writable=True)
+    journal = WorkspaceReview(grant, [old.name, new.name])
+    old.rename(new)
+    removed, created = journal.changes()
+    assert removed.after is None and created.before is None
+    old.write_bytes(b"someone recreated this file")
+    with pytest.raises(ValueError, match="agent_revision_conflict"):
+        restore_change(grant, removed)
+    assert old.read_bytes() == b"someone recreated this file"
+    old.unlink()
+    assert restore_change(grant, removed) is None
+    assert restore_change(grant, created) is None
+    assert old.read_bytes() == b"recover exact bytes\r\n"
+    assert not new.exists()

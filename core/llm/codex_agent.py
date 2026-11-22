@@ -75,7 +75,7 @@ class ApprovalNotice:
 class CommandOutput:
     stream: str
     data: bytes
-    cap_reached: bool
+    cap_reached: bool | None
 
 
 @dataclass(frozen=True)
@@ -97,6 +97,7 @@ class CodexSession:
         self._threads: dict[str, bool] = {}
         self._thread_id = None
         self._turn_id = None
+        self._platform_os = None
 
     @classmethod
     @contextmanager
@@ -135,6 +136,7 @@ class CodexSession:
                        for key in ("codexHome", "userAgent", "platformOs", "platformFamily"))
                 or Path(reply["codexHome"]).resolve() != Path(expected_home).resolve()):
             raise ProtocolError("unexpected_initialized_scope")
+        self._platform_os = reply["platformOs"]
         self._rpc.initialized()
 
     def _request(self, method, params):
@@ -246,12 +248,17 @@ class CodexSession:
             raise ValueError("invalid_codex_command")
         if cancellation is not None and cancellation.is_set():
             raise InterruptedError("codex_command_cancelled_before_start")
+        # The pinned Windows sandbox supports buffered commands only. Keep the
+        # transport frame limit even when the server owns the output cap.
+        windows = self._platform_os == "windows"
         process_id = uuid4().hex
-        request = self._request("command/exec", {
-            "command": argv, "cwd": str(self.grant.directory(cwd)), "processId": process_id,
-            "sandboxPolicy": self.grant.sandbox_policy(), "streamStdoutStderr": on_output is not None,
-            "timeoutMs": max(1, int(timeout * 1000)), "outputBytesCap": 64 * 1024,
-        })
+        params = {"command": argv, "cwd": str(self.grant.directory(cwd)),
+                  "sandboxPolicy": self.grant.sandbox_policy(), "timeoutMs": max(1, int(timeout * 1000))}
+        if not windows:
+            params.update(processId=process_id, streamStdoutStderr=on_output is not None, outputBytesCap=64 * 1024)
+        elif cancellation is not None:
+            raise ProtocolError("windows_buffered_command_requires_deadline")
+        request = self._request("command/exec", params)
         terminate_request = None
 
         def on_notice(notice):
@@ -271,6 +278,10 @@ class CodexSession:
         if (not isinstance(result, dict) or type(result.get("exitCode")) is not int
                 or not all(isinstance(result.get(key), str) for key in ("stdout", "stderr"))):
             raise ProtocolError("invalid_codex_command_response")
+        if windows and on_output is not None:
+            for stream in ("stdout", "stderr"):
+                if result[stream]:
+                    on_output(CommandOutput(stream, result[stream].encode("utf-8"), None))
         return CommandResult(result["exitCode"], result["stdout"], result["stderr"], terminate_request is not None)
 
 

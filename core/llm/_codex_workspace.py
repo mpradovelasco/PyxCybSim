@@ -6,7 +6,7 @@ import os
 import stat
 from dataclasses import dataclass
 from difflib import unified_diff
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 MAX_FILES = 128
 MAX_FILE_BYTES = 1024 * 1024
@@ -20,6 +20,7 @@ class FileChange:
     path: Path
     before: bytes | None
     after: bytes | None
+    after_revision: tuple | None
 
     @property
     def diff(self) -> str:
@@ -40,6 +41,7 @@ def review_path(root, relative):
     relative = Path(relative)
     if (not relative.parts or relative.anchor or any(
             part in {os.curdir, os.pardir} or ":" in part or part.endswith((" ", "."))
+            or PureWindowsPath(part).is_reserved()
             or part.lower() in _EXCLUDED or part.lower().startswith(".env.")
             or Path(part).suffix.lower() in {".pem", ".key", ".pfx"}
             for part in relative.parts)):
@@ -58,10 +60,11 @@ def review_path(root, relative):
 
 
 def read_review_file(path):
+    """Return the saved bytes and handle-based revision, or two absent values."""
     try:
         prior = path.lstat()
     except FileNotFoundError:
-        return None
+        return None, None
     if not stat.S_ISREG(prior.st_mode) or prior.st_nlink != 1:
         raise ValueError("unsafe_codex_review_file")
     with path.open("rb") as stream:
@@ -73,7 +76,7 @@ def read_review_file(path):
             raise OSError("codex_review_file_changed")
     if len(data) > MAX_FILE_BYTES:
         raise ValueError("codex_review_file_limit")
-    return data
+    return data, (opened.st_dev, opened.st_ino, opened.st_mtime_ns)
 
 
 def _identity(info):
@@ -100,15 +103,15 @@ class WorkspaceReview:
         total = 0
         result = {}
         for relative in self.paths:
-            data = read_review_file(review_path(root, relative))
+            data, revision = read_review_file(review_path(root, relative))
             if data is not None:
                 total += len(data)
                 if total > MAX_SNAPSHOT_BYTES:
                     raise ValueError("codex_review_snapshot_limit")
-            result[relative] = data
+            result[relative] = data, revision
         return result
 
     def changes(self) -> tuple[FileChange, ...]:
         after = self._snapshot()
-        return tuple(FileChange(path, self._before[path], after[path]) for path in self.paths
-                     if self._before[path] != after[path])
+        return tuple(FileChange(path, self._before[path][0], *after[path]) for path in self.paths
+                     if self._before[path][0] != after[path][0])

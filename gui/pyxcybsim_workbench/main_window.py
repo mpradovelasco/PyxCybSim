@@ -53,6 +53,7 @@ def create_main_window(
     settings: WorkbenchSettings | None = None,
     project_root: str | Path | None = None,
     explicit_project_root: bool = False,
+    workspace_agent_binding=None,
 ) -> Any:
     """Create the Workbench shell with a stable splitter-first layout.
 
@@ -223,7 +224,7 @@ def create_main_window(
         panel_visibility_controls,
         Qt.Corner.TopRightCorner,
     )
-    _connect_llm_assistance(window, mode_selector, project_root)
+    _connect_llm_assistance(window, mode_selector, project_root, workspace_agent_binding=workspace_agent_binding)
     _connect_mode_selector(
         window=window,
         selector=mode_selector,
@@ -264,7 +265,7 @@ def create_main_window(
     return window
 
 
-def _connect_llm_assistance(window: Any, mode_selector: Any, project_root) -> None:
+def _connect_llm_assistance(window: Any, mode_selector: Any, project_root, *, workspace_agent_binding=None) -> None:
     """Lazy explicit entry point; no CWD-derived LLM project or startup service."""
     from PySide6.QtCore import QSize, Qt
     from PySide6.QtGui import QKeySequence, QShortcut
@@ -301,7 +302,7 @@ def _connect_llm_assistance(window: Any, mode_selector: Any, project_root) -> No
             panel = create_llm_assist_widget(
                 project_root=None if project_root is None else Path(project_root).resolve(),
                 mode=mode_selector.currentText(), parent=host, current_artifact=current_artifact,
-                cancel_on_hide=False, authoring_workspace=window)
+                cancel_on_hide=False, authoring_workspace=window, workspace_agent_binding=workspace_agent_binding)
             host.setWidget(panel)
             mode_selector.currentTextChanged.connect(panel.set_mode)
             window._llm_assist_panel = panel

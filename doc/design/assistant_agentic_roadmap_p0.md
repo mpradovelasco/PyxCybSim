@@ -810,6 +810,39 @@ previsto y conserve su alcance de permisos. Cualquier cambio del binario
 fijado o de la política de producción requiere decisión explícita. La
 autenticación y el turno real siguen sujetos a autorización aparte.
 
+##### Inventario de D2 por PowerShell Direct
+
+El PowerShell autorizado del autor en el host devolvió `Running` y
+`Operating normally` para `PyxCybSim-D2-P1`. En esa consola ejecutó
+`Invoke-Command -VMName 'PyxCybSim-D2-P1' -FilePath D/a1-vm-tcp-control.ps1 -ArgumentList GuestInventory`
+y conservó `a1-d2-direct-20261122-133614-131.log`. El recibo del invitado
+`PYXCYBS-KJEDJTN`, Windows `10.0.26200.0`, confirma un único adaptador
+activo, `Ethernet 3` (16), `192.168.250.2/30` e IPv6 link-local. La tabla
+observada tiene cero rutas por defecto. Los controles de proxy devolvieron
+deshabilitado o ausente, con WinHTTP directo. El inventario del invitado
+pasa para la sesión autenticada del autor. Esta sesión de Codex sigue sin
+el rol de administración del host. La prueba no modifica firewall, VM ni
+checkpoints.
+
+El comando `& D/a1-d2-tcp-direct.ps1` coordina una sesión PowerShell
+Direct, una conexión ordinaria desde el invitado y la aceptación en el
+listener acotado a `192.168.250.1:49177`. El script comprueba ambos extremos
+de la conexión y cierra recursos. Primero se verificó el autocontrol del
+host con `P run_monitored.py --label a1_d2_tcp_direct_selftest_fixed --hard-timeout 40 -- powershell.exe -NoLogo -NoProfile -NonInteractive -File D/a1-d2-tcp-direct.ps1 -SelfTest`,
+salida 0 y `a1_d2_tcp_direct_selftest_fixed_134046.log`. Se conserva el
+intento `a1_d2_tcp_direct_selftest_134012.log`, salida 1 por una combinación
+de parámetros de `Tee-Object` incompatible con Windows PowerShell 5.1.
+El primer ensayo remoto, `a1-d2-tcp-guest-20261122-134124-781.jsonl`, también
+verificó en el host `A1-Test-NIC` conectado a `PyxCybSim-A1-Isolated`
+(`Internal`) y la interfaz de copia de archivos de invitado deshabilitada.
+Registró el inventario y el cierre del listener, pero el lector falló al
+acceder a propiedades de JSON ausentes bajo `StrictMode`. Se corrigió la
+distinción de registros de inventario y TCP y se reprodujo el caso con
+`-SelfTest` en Windows PowerShell 5.1 y PowerShell 7, ambas salidas 0
+(`a1_d2_tcp_strict_winps_134305.log`, `a1_d2_tcp_strict_pwsh_134308.log`).
+Queda por correlacionar la aceptación TCP del host con la del invitado y
+calificar la sonda LPAC frente al endpoint privado.
+
 ### A2 — Completar autoría de modelos y experimentos
 
 Tras aceptar A1 y con autorización propia, completar creación **y**

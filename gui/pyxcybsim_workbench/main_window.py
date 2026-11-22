@@ -301,7 +301,7 @@ def _connect_llm_assistance(window: Any, mode_selector: Any, project_root) -> No
             panel = create_llm_assist_widget(
                 project_root=None if project_root is None else Path(project_root).resolve(),
                 mode=mode_selector.currentText(), parent=host, current_artifact=current_artifact,
-                cancel_on_hide=False)
+                cancel_on_hide=False, authoring_workspace=window)
             host.setWidget(panel)
             mode_selector.currentTextChanged.connect(panel.set_mode)
             window._llm_assist_panel = panel

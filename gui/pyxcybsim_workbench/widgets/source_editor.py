@@ -482,9 +482,16 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     syntax_kind = apply_syntax_highlighting(editor, plan.path)
     editor.setProperty("syntax_kind", syntax_kind)
     if plan.editable:
+        previous_text = editor.toPlainText()
+
         def on_text_changed() -> None:
-            # QTextDocument can emit while its editor is being destroyed.
+            nonlocal previous_text
+            # Deferred highlighting can emit textChanged without a source edit.
             if isValid(widget) and isValid(editor):
+                text = editor.toPlainText()
+                if text == previous_text:
+                    return
+                previous_text = text
                 _mark_source_dirty(widget, True, save_button=save_button)
 
         editor.textChanged.connect(on_text_changed)
@@ -2353,6 +2360,19 @@ def _save_text_source(
         return
     _mark_source_dirty(widget, False, save_button=save_button)
     status_label.setText(f"Saved {Path(str(path_text)).name}.")
+
+
+def reload_clean_text_source(widget: Any, editor: Any, saved_text: str) -> None:
+    """Replace a compatible clean buffer with the verified saved source."""
+    from PySide6.QtWidgets import QLabel, QPushButton
+
+    if widget.property("document_dirty"):
+        raise RuntimeError("dirty_editor_buffer")
+    editor.setPlainText(saved_text)
+    _mark_source_dirty(widget, False, save_button=widget.findChild(QPushButton, "source_editor_save"))
+    status = widget.findChild(QLabel, "source_editor_save_status")
+    if status is not None:
+        status.setText("Reloaded from disk after supervised Apply.")
 
 
 def _mark_source_dirty(widget: Any, dirty: bool, *, save_button: Any | None = None) -> None:

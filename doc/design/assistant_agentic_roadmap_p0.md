@@ -6,6 +6,11 @@ La autoría supervisada y las acciones científicas requieren L7 aceptado,
 `LLM CODE-READINESS — AUTHOR APPROVED` y autorización individual por campaña.
 **A-P0 — PLANNING ONLY. NO AGENTIC IMPLEMENTATION AUTHORIZED OR EXECUTED.**
 
+**Actualización de campaña, 22-11-2026.** L7 y LLM Code-Readiness cuentan con
+la [aceptación del autor](../validation/l7_rc13_code_readiness_decision.md).
+El autor autorizó el primer incremento local de A1. Su estado y la decisión
+siguiente constan en [A1](#a1--autoría-declarativa-supervisada-con-codex).
+
 La primera entrega agéntica permitirá crear y modificar una fuente `.modelspec`
 del usuario con revisión humana. Su aceptación incluirá una ruta Codex con
 cuenta ChatGPT y sin clave API obligatoria. El programa completará la autoría
@@ -296,6 +301,77 @@ instalado en las formas D1/D2 admitidas. Fake y ruta con clave tienen
 evidencia propia. Si falla la ruta ChatGPT o su aislamiento, A1 queda
 pendiente de aceptación. Los casos y límites de autenticación se detallan en
 la sección Codex.
+
+**A1 — IN PROGRESS / FIRST FAKE-FIRST INCREMENT VALIDATED.**
+Campaña iniciada en `codex/a1-supervised-linear`
+desde `450725eabded9506ef96955c6386563901ec89ff`. Se verificó el mismo
+SHA en el `main` local, `origin/main` y GitHub. El editable compartido
+`om_env` apunta deliberadamente al worktree `notes/worktrees/a1-supervised-linear`.
+
+El incremento fake presenta una única declaración LINEAR, su guía instalada,
+el input, el diff completo y la validación estática en Workbench. El backend
+simulado devuelve la especificación completa que el usuario proporciona.
+El host mantiene la autoridad sobre la selección, valida y vuelve a comprobar
+la identidad y la revisión al aplicar. El editor y el árbol usan los servicios
+existentes. El recibo en Review / Audit documenta el resultado de la operación.
+La publicación en Windows usa renombrado exclusivo para el candidato. En una
+modificación, el renombrado previo del original deja una ventana de ausencia.
+El respaldo conserva esa revisión. Si el nombre vuelve a ocuparse, el host
+preserva el archivo concurrente y comunica la ubicación del respaldo. La
+calificación adversarial de Windows sigue siendo una puerta de aceptación.
+
+La base focal obtuvo 128 pruebas PASS. La calificación del incremento obtuvo
+209 PASS, incluidas 23 pruebas A1 de archivos Windows y Workbench Qt offscreen.
+Los casos cubren alta, modificación, declinación, cancelación, cambios de
+revisión e identidad, editor sucio, competición por el destino, enlaces,
+fuente inválida, respuesta incoherente, fallo y recuperación. El alcance
+incluye regresión de L5, previews, consentimiento, editor y árbol. La
+proyección instalada y el ciclo documental pasaron. Los comandos y sus
+salidas constan en los logs del worktree bajo `notes/agent-runs/2026-11-22/`.
+El recibo focal final es
+`pytest_sandbox_tests_test_a1_source_authoring.py_tests_gui_test_workbench_a1_source_authoring.py_tests_test_ll_011824.log`
+(salida 0). Esta evidencia corresponde a desarrollo con fake y Qt offscreen.
+
+#### Próxima decisión dentro de A1
+
+Ruta candidata: Codex app-server nativo por stdio, `codex-cli 0.167.1`,
+[release oficial `rust-v0.167.1`](https://github.com/openai/codex/releases/tag/rust-v0.167.1).
+El binario local WinGet consultado tiene SHA-256
+`c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`.
+Su esquema v2 se exportó con un entorno dedicado y sin arrancar el servidor.
+El SHA-256 del esquema es
+`b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d`.
+El esquema acredita las formas de `initialize`, `thread/start`,
+`turn/start`, `turn/interrupt` y las notificaciones terminales.
+El flujo oficial usa OAuth con PKCE y consentimiento de uso del plan.
+El proceso dedicado recibe solo el token de acceso, con proveedor Responses
+en `https://api.openai.com/v1`. El catálogo de modelos no acredita
+elegibilidad para inferencia.
+[Flujo oficial de cuenta ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) ·
+[Condiciones de preview](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+
+Para continuar A1, confirmar primero la ruta y calificar el proceso Windows
+sin cuenta ni salida al proveedor. Usar un entorno dedicado, sin estado ni
+credenciales heredadas, y un transporte Responses de prueba. Comprobar con
+archivos señuelo, traza de procesos y control de red que el proceso y sus
+hijos no leen fuera del espacio autorizado, no lanzan shell, no habilitan
+herramientas y solo alcanzan el destino admitido. Verificar correlación,
+cancelación y apagado con plazo. El modo read-only y las aprobaciones
+denegadas son controles adicionales. El export local del protocolo no
+acredita este aislamiento. Mantener el runtime opcional y sin descargas
+automáticas. Una instalación con dependencias nuevas exige su propia decisión.
+
+Con aislamiento documentado y después de aprobación específica, proponer un
+solo turno remoto sin Apply. El material de prueba consiste en la guía
+efectiva, instrucciones de salida y un modelo sintético de un estado `x` y
+una entrada `u` en ambas variantes. Usar `h`, `mg`, `mg/h`,
+`k = 0.5 1/h`, `K[x,x] = -k`, `B[x,u] = 1` y el observable
+`Amount = x`. El preview y la captura de transporte deben acreditar los
+datos efectivos antes de autorizar ese envío. Excluir fuentes reales,
+historial, adjuntos y rutas. La elegibilidad, el consumo y la disponibilidad
+se verifican por separado. La campaña permanece en A1 hasta revisar el flujo
+real, el aislamiento, la revisión independiente, el smoke nativo y el delta
+D1/D2 con su dictamen de distribución y aceptación expresa del autor.
 
 ### A2 — Completar autoría de modelos y experimentos
 

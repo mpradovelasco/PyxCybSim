@@ -43,6 +43,34 @@ provider payload. Workflow responses still undergo
 local validation, with scientific interpretation kept separate from format
 and static checks. Ordinary Question uses text.
 
+### Supervised LINEAR source authoring
+
+The offline A1 workflow runs in Windows Workbench with an associated project.
+In Conversation, paste a complete LINEAR specification into your draft and
+open **Supervised LINEAR…**. Choose Create or Modify and confirm ownership of
+a single destination. Use an existing directory such as `models/models_py`.
+The usual Project Tree filters apply.
+
+**Prepare proposal** captures the saved revision or required absence. Inspect
+the exact input and effective guide, then choose **Run fake turn**. The local
+fake returns the source you supplied. Review the complete candidate, exact
+diff and parser and dimensional checks. Each quoted diff line shows its
+original line ending. Review scientific intent before applying.
+
+**Apply reviewed source** authorizes a single write of the reviewed bytes.
+Workbench checks the saved revision and open editors again, reloads compatible
+editors from disk and requests a Project Tree refresh. If you decline, the
+Conversation draft and the source are preserved. Find the outcome and any
+recovery filename in **Review / Audit** for the current conversation.
+
+For a modification, Windows first moves the verified original to the recovery
+file before publishing the replacement. The destination may briefly be absent.
+If another writer occupies it, Workbench preserves that file and retains the
+original under the recovery name. Check the current disk state and close dirty
+editors before manually restoring a backup. The authoring flow performs
+declarative validation only. A future Codex/ChatGPT connection has its own
+qualification and authorization.
+
 ## Action hierarchy
 Action hierarchy on every Assistant page: primary actions have bold text and a
 filled system highlight with a solid border. Secondary actions use ordinary

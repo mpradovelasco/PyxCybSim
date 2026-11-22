@@ -82,6 +82,7 @@ def create_llm_assist_widget(
     service_factory=None,
     current_artifact=None,
     cancel_on_hide: bool = True,
+    authoring_workspace=None,
 ) -> Any:
     """Keep offline planning alongside separately authorized shared execution."""
 
@@ -139,7 +140,8 @@ def create_llm_assist_widget(
     preview.setPlainText(_prompt_preview_text(bundle))
     widget.execution = _create_execution_widget(project_root=project_root, mode=mode,
                                                 service_factory=service_factory,
-                                                current_artifact=current_artifact)
+                                                current_artifact=current_artifact,
+                                                authoring_workspace=authoring_workspace)
     widget.execution.tabs.addTab(preview, "Offline plan")
     widget.execution.diagnostics_menu.addAction("Offline prompt plan", lambda: widget.execution.navigate(6))
     from .assistant_context import create_sources_inventory
@@ -180,7 +182,8 @@ def _prompt_preview_text(bundle: LlmPromptBundle) -> str:
     return "\n".join(lines)
 
 
-def _create_execution_widget(*, project_root, mode, service_factory, current_artifact=None):
+def _create_execution_widget(*, project_root, mode, service_factory, current_artifact=None,
+                             authoring_workspace=None):
     from weakref import ref as weakref_ref
 
     from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer
@@ -1796,6 +1799,26 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.refresh_source_controls()
             self.refresh_workflow_format()
             chat_layout.addWidget(self.question)
+            if authoring_workspace is not None:
+                from .assistant_authoring import show_authoring_dialog
+
+                self.a1_dialog = None
+                authoring_button = QPushButton("Supervised LINEAR…")
+                authoring_button.setObjectName("llm_supervised_linear")
+                authoring_button.setAutoDefault(False)
+
+                def open_authoring():
+                    if self.a1_dialog is None:
+                        selected = self.target.text() or (current_artifact() if current_artifact else None)
+                        dialog = show_authoring_dialog(self, authoring_workspace, selected)
+                        self.a1_dialog = dialog
+                        dialog.finished.connect(lambda _: setattr(self, "a1_dialog", None))
+                    else:
+                        self.a1_dialog.raise_()
+                        self.a1_dialog.activateWindow()
+
+                authoring_button.clicked.connect(open_authoring)
+                chat_layout.addWidget(authoring_button)
             self.source_context_bar = QWidget()
             source_context_layout = QHBoxLayout(self.source_context_bar)
             source_context_layout.setContentsMargins(0, 0, 0, 0)
@@ -3125,6 +3148,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.setProperty("execution_active", False)
 
         def shutdown(self):
+            if getattr(self, "a1_dialog", None) is not None:
+                self.a1_dialog.cancel_turn()
             job = self._job
             if self._job_kind == "research":
                 self.research_page.detached()

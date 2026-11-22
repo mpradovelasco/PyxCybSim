@@ -19,6 +19,8 @@ _CONTROL_METHODS = frozenset({
     "initialize", "thread/start", "thread/resume", "command/exec",
     "command/exec/terminate", "turn/interrupt",
 })
+_MXC_PROFILES = frozenset({"pyxcybsim-development", "pyxcybsim-confidential"})
+_MXC_PREFLIGHT_METHODS = frozenset({"config/read", "windowsSandbox/readiness"})
 _APPROVALS = {
     "item/commandExecution/requestApproval": {"decision": "decline"},
     "item/fileChange/requestApproval": {"decision": "decline"},
@@ -89,9 +91,12 @@ class CommandResult:
 class CodexSession:
     """One controller per connection. Launch and containment belong to the host."""
 
-    def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None):
+    def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None):
+        if mxc_profile is not None and (mxc_profile not in _MXC_PROFILES or not grant.writable or fixture):
+            raise ValueError("invalid_mxc_workspace_profile")
         self.grant = grant
         self._fixture = fixture
+        self._mxc_profile = mxc_profile
         self._on_approval = on_approval
         self._rpc = StdioRpc(reader, writer, on_server_request=self._deny_request)
         self._threads: dict[str, bool] = {}
@@ -101,9 +106,10 @@ class CodexSession:
 
     @classmethod
     @contextmanager
-    def open(cls, launch, grant, *, codex_home, on_approval=None, timeout=10):
-        """Attach to a host-provided process context that owns shutdown and containment."""
-        with cls._open(launch, grant, codex_home, on_approval, timeout, fixture=False) as session:
+    def open(cls, launch, grant, *, codex_home, on_approval=None, timeout=10, mxc_profile=None):
+        """Use a host-managed process and, optionally, its explicitly provisioned MXC profile."""
+        with cls._open(launch, grant, codex_home, on_approval, timeout,
+                       fixture=False, mxc_profile=mxc_profile) as session:
             yield session
 
     @classmethod
@@ -115,11 +121,12 @@ class CodexSession:
 
     @classmethod
     @contextmanager
-    def _open(cls, launch, grant, codex_home, on_approval, timeout, *, fixture):
+    def _open(cls, launch, grant, codex_home, on_approval, timeout, *, fixture, mxc_profile=None):
         session = None
         try:
             with launch() as child:
-                session = cls(child.stdout, child.stdin, grant, fixture=fixture, on_approval=on_approval)
+                session = cls(child.stdout, child.stdin, grant, fixture=fixture,
+                              on_approval=on_approval, mxc_profile=mxc_profile)
                 session._initialize(codex_home, timeout)
                 yield session
         finally:
@@ -129,7 +136,7 @@ class CodexSession:
     def _initialize(self, expected_home, timeout):
         reply = self._call("initialize", {
             "clientInfo": {"name": "pyxcybsim", "version": "1"},
-            "capabilities": {"experimentalApi": False, "explicitGatewayOauth": True},
+            "capabilities": {"experimentalApi": self._mxc_profile is not None, "explicitGatewayOauth": True},
         }, timeout)
         if (not isinstance(reply, dict)
                 or any(not isinstance(reply.get(key), str) or not reply[key]
@@ -138,9 +145,26 @@ class CodexSession:
             raise ProtocolError("unexpected_initialized_scope")
         self._platform_os = reply["platformOs"]
         self._rpc.initialized()
+        if self._mxc_profile is not None:
+            self._verify_mxc(timeout)
+
+    def _verify_mxc(self, timeout):
+        if self._platform_os != "windows":
+            raise ProtocolError("mxc_requires_windows")
+        reply = self._call("config/read", {"cwd": str(self.grant.directory()), "includeLayers": False}, timeout)
+        config = reply.get("config") if isinstance(reply, dict) else None
+        windows = config.get("windows") if isinstance(config, dict) else None
+        if (not isinstance(windows, dict) or windows.get("sandbox") != "mxc"
+                or config.get("default_permissions") != self._mxc_profile
+                or config.get("approval_policy") != "never"):
+            raise ProtocolError("mxc_profile_configuration_mismatch")
+        if _id(self._call("windowsSandbox/readiness", {}, timeout), "status") != "ready":
+            raise ProtocolError("mxc_not_ready")
 
     def _request(self, method, params):
-        if method not in _CONTROL_METHODS and (method != "turn/start" or not self._fixture):
+        if (method not in _CONTROL_METHODS
+                and not (method == "turn/start" and self._fixture)
+                and not (method in _MXC_PREFLIGHT_METHODS and self._mxc_profile is not None)):
             raise ProtocolError("codex_method_not_enabled")
         return self._rpc.request(method, params)
 
@@ -156,10 +180,18 @@ class CodexSession:
         return decision
 
     def _thread_params(self, instructions):
+        authority = ({"permissions": self._mxc_profile} if self._mxc_profile is not None else
+                     {"sandbox": "workspace-write" if self.grant.writable else "read-only"})
         return {"cwd": str(self.grant.directory()),
-                "sandbox": "workspace-write" if self.grant.writable else "read-only",
+                **authority,
                 "approvalPolicy": "on-request" if self._fixture else "never",
                 "developerInstructions": instructions}
+
+    def _require_thread_profile(self, reply):
+        if self._mxc_profile is not None:
+            active = reply.get("activePermissionProfile") if isinstance(reply, dict) else None
+            if _id(active, "id") != self._mxc_profile:
+                raise ProtocolError("mxc_thread_profile_mismatch")
 
     def _require_idle(self):
         if self._turn_id is not None:
@@ -170,6 +202,7 @@ class CodexSession:
         if len(self._threads) >= 64:
             raise ProtocolError("codex_thread_limit")
         result = self._call("thread/start", {**self._thread_params(instructions), "ephemeral": ephemeral}, timeout)
+        self._require_thread_profile(result)
         thread_id = _nested_id(result, "thread")
         if thread_id in self._threads:
             raise ProtocolError("duplicate_codex_thread")
@@ -182,6 +215,7 @@ class CodexSession:
         if self._threads.get(thread_id) is not False:
             raise ProtocolError("codex_thread_not_resumable")
         reply = self._call("thread/resume", {**self._thread_params(instructions), "threadId": thread_id}, timeout)
+        self._require_thread_profile(reply)
         if _nested_id(reply, "thread") != thread_id:
             raise ProtocolError("codex_resume_identity_changed")
         self._thread_id = thread_id
@@ -248,13 +282,15 @@ class CodexSession:
             raise ValueError("invalid_codex_command")
         if cancellation is not None and cancellation.is_set():
             raise InterruptedError("codex_command_cancelled_before_start")
-        # The pinned Windows sandbox supports buffered commands only. Keep the
-        # transport frame limit even when the server owns the output cap.
-        windows = self._platform_os == "windows"
+        # Legacy Windows backends are buffered; verified MXC supports streaming
+        # and process control with the same bounded transport as other platforms.
+        buffered = self._platform_os == "windows" and self._mxc_profile is None
+        authority = ({"permissionProfile": self._mxc_profile} if self._mxc_profile is not None else
+                     {"sandboxPolicy": self.grant.sandbox_policy()})
         process_id = uuid4().hex
         params = {"command": argv, "cwd": str(self.grant.directory(cwd)),
-                  "sandboxPolicy": self.grant.sandbox_policy(), "timeoutMs": max(1, int(timeout * 1000))}
-        if not windows:
+                  **authority, "timeoutMs": max(1, int(timeout * 1000))}
+        if not buffered:
             params.update(processId=process_id, streamStdoutStderr=on_output is not None, outputBytesCap=64 * 1024)
         elif cancellation is not None:
             raise ProtocolError("windows_buffered_command_requires_deadline")
@@ -278,7 +314,7 @@ class CodexSession:
         if (not isinstance(result, dict) or type(result.get("exitCode")) is not int
                 or not all(isinstance(result.get(key), str) for key in ("stdout", "stderr"))):
             raise ProtocolError("invalid_codex_command_response")
-        if windows and on_output is not None:
+        if buffered and on_output is not None:
             for stream in ("stdout", "stderr"):
                 if result[stream]:
                     on_output(CommandOutput(stream, result[stream].encode("utf-8"), None))

@@ -99,6 +99,7 @@ contra ese esquema. La aplicación conserva L7 si falta el ejecutable.
 | A1 / R0 | Enmienda normativa, preservación y prompt R1 registrado. Validación de ciclo documental y diff. |
 | A1 / R1 | Sesión y transporte oficial de propósito general, permisos, eventos, terminal y cambios reales con fixtures. Requiere superar pruebas de framing, ámbito, denegación, correlación, cancelación, salida y fallos. Cualquier operación real adicional se califica bajo los controles offline existentes. Turnos reales y habilitación productiva quedan pendientes. |
 | A1 / R2 | Integración en el Assistant actual. Proyecto desechable con modelo y experimento, herramienta de validación, cambios y diff, buffers sucios, recuperación sin y con Git, progreso y cancelación. GUI offscreen y smoke nativo si procede. Requiere R1 validado y preservación de UX3/C3. |
+| A1 / R3 | Perfil Windows productivo basado en permisos oficiales. Requiere comprobar operaciones ordinarias, protección explícita, identidad del servidor y de los comandos, red y limpieza. La calificación autenticada se autoriza aparte. |
 | A2 | Autoría de modelos, experimentos y cuadernos. Herramientas tipadas sobre parsers, validación, binding y generación existentes. Depende de aceptación A1 y nueva autorización. Aceptación con artefactos múltiples y trazabilidad. |
 | A3 | Ejecución nativa LTI, no lineal e híbrida, datasets/export, métricas PK/PD y LTI, resultados y estudios/población. Depende de contratos A2. Aceptación con resultados verificables y procedencia explícita. |
 | A4 | R/PKNCA, Modelica/FMU, notebooks y runtimes opcionales. Calificación integrada, distribución/licencias y delta instalado. Depende de A3 y aprobación de los runtimes. |
@@ -257,6 +258,8 @@ acotada no implica confinamiento de lectura. El candidato de producción
 requiere calificar además rutas protegidas, autoridad del servidor,
 procesos hijos, credenciales y red. El ensayo no usó una cuenta ni un turno
 real. La reanudación de una conversación persistida queda pendiente.
+La [reconciliación R3](#a1r3--perfil-windows-productivo) identifica esa
+lectura como comportamiento previsto de la política clásica.
 
 Las trazas están bajo `notes/agent-runs/2026-11-22/`. En esta sección,
 `P` expande a `conda run --no-capture-output -n om_env python tools/agent/`
@@ -308,6 +311,125 @@ ensayo si la política permite acceso fuera de alcance. Sin autenticación,
 proveedores, instalación, modificación de main, publicación ni A2.
 Si la frontera se valida, solicita autorización separada para un solo
 turno autenticado con datos sintéticos y revisión de las acciones.
+```
+
+### A1/R3 — Perfil Windows productivo
+
+**R3 — PERFIL MXC CALIFICADO OFFLINE EN WINDOWS SANDBOX.** A1 sigue
+**IN PROGRESS**. Quedan la calificación del piloto autenticado, el delta
+instalado D1/D2 y la aceptación del autor.
+
+**Reconciliación.** La sonda de R2 envió `command/exec` con `sandboxPolicy`
+`workspaceWrite`, `networkAccess: false`, raíz de escritura del proyecto
+y exclusión de directorios temporales. Lanzó `cmd.exe /d /c type` bajo
+`windows.sandbox="unelevated"`. La lectura del archivo vecino fue una
+operación del comando. La implementación clásica usa un token restringido
+derivado de la cuenta que ejecuta Codex. En esa política, NTFS conserva las
+lecturas ordinarias de la cuenta y el sandbox acota las escrituras. El
+archivo de R2 tenía permisos ordinarios y la política carecía de una regla
+de lectura específica para él. La lectura fue el resultado esperado.
+El comparador R3 confirmó la identidad `WDAGUtilityAccount` del comando.
+En el fixture nuevo, NTFS denegó la lectura. Esa observación queda
+separada de la capacidad de expresar denegaciones de lectura en el perfil.
+[Código y comportamiento fijados](https://github.com/openai/codex/blob/rust-v0.167.1/codex-rs/core/README.md#windows).
+
+**Selección.** Candidato explícito `windows.sandbox="mxc"` con perfil
+nombrado `pyxcybsim-development` sobre `:workspace`. El app-server
+confirmó `windowsSandbox/readiness=ready` y el hilo devolvió
+`activePermissionProfile.id=pyxcybsim-development`. El candidato
+mantiene lecturas ordinarias, escritura del proyecto, herramientas y
+metadatos Git de solo lectura. Añade denegaciones exactas al home privado
+del servidor y rutas sensibles. En la sonda se probaron un `.env` en el
+workspace y un archivo protegido externo. La red de herramientas está
+deshabilitada. Las reglas para rutas sensibles se derivarán de lugares
+explícitos del usuario y del producto, incluidos almacenes de claves
+y tokens. El modo opcional `pyxcybsim-confidential` añade denegación por
+defecto con raíces de runtime y proyecto explícitas. Su compatibilidad
+varía según las herramientas y dependencias que necesite cada proyecto.
+[MXC de 0.167.1](https://github.com/openai/codex/blob/rust-v0.167.1/codex-rs/mxc-sandbox/README.md).
+
+El fallback documentado `elevated` utiliza cuentas de sandbox y requiere
+provisionamiento administrativo. En el invitado limpio devolvió
+`updateRequired`; su ejecución y política quedan pendientes de una
+calificación propia. La selección de MXC se verifica en cada instalación.
+`unelevated` queda como comparador diagnóstico porque su política de
+lectura y red difiere del candidato. Un error de MXC cierra el modo
+agente hasta verificar otro backend que cumpla el perfil.
+[Guía de sandbox de Windows](https://learn.chatgpt.com/docs/windows/windows-sandbox).
+
+| Componente | Frontera y evidencia |
+| --- | --- |
+| App-server | Lanzamiento de diagnóstico con un home nuevo, entorno por lista permitida y ámbito explícito. En Windows Sandbox el servidor heredó el token del invitado administrador y pudo leer el señuelo por `fs/readFile`. El cliente de producción conserva su canal stdio privado y su lista de métodos, que excluye RPC arbitrario de archivos o configuración. La calificación del piloto exige una identidad ordinaria para el servidor, estado de cuenta propio y verificación de la configuración efectiva. |
+| Comandos y descendientes | La sonda observó `WDAGUtilityAccount` sin rol administrador bajo MXC. Pasaron lectura y escritura del workspace, PowerShell, Python/unittest y Git de inspección. Se denegaron escritura por `..`, escritura en instalación sintética y lectura o escritura mediante junction y symlink a un recurso protegido. El hijo heredó la denegación. El plazo y la cancelación eliminaron padre y descendiente. |
+| Workbench | El host fija el proyecto y permisos. Sus servicios conservan buffers, archivos de revisión, diff y Undo limitado. El piloto mantiene `approval_policy="never"` para ampliaciones. Las solicitudes de aprobación y su denegación tienen prueba determinista de R1. Para una prueba posterior con `on-request`, una decisión positiva precisa autorización explícita de la operación y nunca una autorización de sesión. Las operaciones ordinarias dentro del ámbito de escritura pueden incluir eliminaciones. Las operaciones destructivas que exijan revisión individual requieren un alcance de solo lectura o una acción del host con autorización propia. |
+| Runtimes científicos | Heredan el ámbito del proceso que los lance. R3 probó ejecución de una prueba sintética del proyecto. La habilitación de cada runtime, sus datos, cachés o salidas requiere calificación posterior. Las capas numéricas de PyxCybSim se conservan. |
+| Red y credenciales | Bajo MXC se denegó la conexión a los listeners locales sintéticos IPv4 e IPv6 con 10013 y control positivo. Windows Sandbox tenía cero adaptadores activos, interfaces conectadas no-loopback o rutas por defecto. El entorno de herramientas excluyó el home del broker y la variable señuelo. Las conexiones del servidor tienen frontera separada. La futura prueba autenticada debe definir egreso del servidor hacia el proveedor y conservar la red de herramientas deshabilitada. |
+
+Los límites de MXC incluyen permisos por nombre para hardlinks y la
+resolución de globs al inicio de cada comando. El candidato usa rutas
+exactas para el estado de cuenta y recursos críticos. La admisión
+productiva debe comprobar alias y mantener ese estado fuera del proyecto
+y de volúmenes compartidos cuando corresponda. Las pruebas cubren los
+recursos sintéticos seleccionados, no todos los secretos de una cuenta ni
+todos los métodos del servidor. La configuración del proyecto se trató
+como no confiable y el ajuste señuelo del proyecto no se incorporó.
+
+#### Evidencia R3
+
+Base `2664b7c314343cee3134b1ac6b5c9efda8ff95bb`, `om_env` editable
+verificado en `a1_r3_import_201636.log` (0). Host 26300.9974. Invitado
+Windows Sandbox 26100.9974. Codex `0.167.1`, SHA-256
+`c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`.
+Esquema v2 SHA-256
+`b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d`.
+
+El adaptador `core/llm/codex_agent.py` acepta una selección MXC explícita
+del host. Comprueba modo, perfil, política de aprobación y readiness.
+Verifica el perfil activo del hilo y transmite comandos con
+`permissionProfile`; conserva el formato clásico en las sesiones
+legadas. Se probó streaming de un comando con el binario real. La
+configuración completa y los paths autorizados siguen siendo autoridad
+del lanzador del host. El comportamiento de Git se ensayó con
+`safe.directory` por invocación, limitado al repositorio sintético
+creado por la sonda.
+
+Se añadió `tools/agent/a1_windows_profile_probe.py` para el ensayo
+reproducible en Windows Sandbox y `tests/test_a1_windows_profile_probe.py`
+para el perfil y el filtro RPC. El staging reutiliza solo el intérprete
+de la sonda anterior, el binario fijado, el esquema verificado, utilidades
+locales y el script. El payload se monta de solo lectura. Los recibos y
+comandos completos están bajo `notes/agent-runs/2026-11-22/`.
+
+| Validación | Comando y recibo |
+| --- | --- |
+| Sonda real principal | `P run_monitored.py --label a1_r3_mxc_wsb_08 --hard-timeout 140 -- powershell.exe -NoLogo -NoProfile -NonInteractive -File D/a1-sandbox-witness.ps1 -Output D/a1-r3-wsb-08 -Workload codex_compare -Payload D/a1-r3-profile-payload`. Salida 0, `a1_r3_mxc_wsb_08_203217.log`, matriz MXC, identidad del comparador y streaming con el adaptador. La pasada 07 salió 0 con los mismos controles MXC, `a1_r3_mxc_wsb_07_203018.log`. `D` es `notes/agent-runs/2026-11-22`. |
+| Trazas intermedias | `a1_r3_mxc_wsb_201654.log` (1, plazo de `thread/start` en la primera secuencia). `a1_r3_mxc_wsb_02_201813.log` (1, fallos de quoting, propietario de Git y codec en el fixture). `a1_r3_mxc_wsb_03_202008.log` (0, matriz MXC, timeout y cancelación). `a1_r3_mxc_wsb_04_202254.log` (2, comparador legacy usó una API PowerShell bloqueada por Constrained Language). `a1_r3_mxc_wsb_05_202437.log` (2, el comparador legacy recibió acceso denegado con el perfil de diagnóstico). `a1_r3_mxc_wsb_06_202735.log` (0, matriz MXC con servidor y proveedor ficticio local). El comparador legacy y el fallback se informan como diagnósticos separados del candidato MXC. |
+| Regresiones | `P run_tests.py --scope sandbox --paths tests/test_a1_windows_profile_probe.py tests/test_codex_agent.py tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py tests/gui/test_workbench_a1_source_authoring.py tests/gui/test_workbench_workspace_agent.py tests/gui/test_workbench_llm_context_preview.py tests/gui/test_workbench_llm_generation_consent.py tests/gui/test_workbench_scientific_results.py`. 133 pruebas, 0, `pytest_sandbox_tests_test_a1_windows_profile_probe.py_tests_test_codex_agent.py_tests_test_a1_codex_offline_tr_203018.log`. |
+| Recursos y documentación | `P run_monitored.py --label a1_r3_projection --hard-timeout 90 -- python tools/agent/manage_prompt_projection.py --check`, 0, `a1_r3_projection_202735.log`. `P run_monitored.py --label a1_r3_doc --hard-timeout 90 -- python tools/agent/check_notes_lifecycle.py`, 0, `a1_r3_doc_203036.log`. `git diff --check`, 0. |
+
+#### Próximo prompt propuesto — un turno autenticado sintético
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+Tras autorización explícita del autor, ejecuta una calificación A1
+de un máximo de un turno autenticado en un proyecto sintético desechable.
+Lee AGENTS.md, .github/copilot-instructions.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y la sección A1/R3
+de doc/design/assistant_agentic_roadmap_p0.md. Usa el worktree A1, om_env,
+Codex 0.167.1 fijado y el perfil MXC seleccionado. Verifica readiness,
+identidad sin elevación y home de cuenta separado. Define y verifica el
+egreso permitido exclusivamente para el canal oficial que use el proveedor.
+Mantén deshabilitada la red de comandos y la ampliación automática de
+permisos. La autorización de cuenta corresponde al autor en el flujo
+oficial. Excluye credenciales y datos reales de envíos, herramientas y logs.
+Payload: inspecciona el proyecto sintético, modifica una fuente de prueba
+en el workspace, ejecuta su prueba local y presenta los cambios y Git status.
+Examina cualquier solicitud de permisos y conserva su rechazo fuera del
+ámbito aprobado. Recopila eventos correlacionados, diff, revisión, Undo y
+limpieza; termina la sesión tras el turno. Detén la prueba si la frontera
+falla. No habilites el agente por defecto, publiques, cambies main ni inicies
+otros turnos o A2. El delta instalado y la aceptación son puertas distintas.
 ```
 
 ## Base, autoridad y alcance de la evidencia

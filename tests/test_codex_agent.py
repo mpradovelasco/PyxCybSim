@@ -19,6 +19,9 @@ import os
 import pathlib
 import sys
 
+mxc = sys.argv[2]
+profile = "pyxcybsim-development"
+
 def emit(message):
     print(json.dumps(message), flush=True)
 
@@ -32,9 +35,17 @@ for line in sys.stdin:
     ident = request.get("id")
     result = {}
     if method == "initialize":
-        result = dict(codexHome=sys.argv[1], platformFamily="test", platformOs="fixture", userAgent="fixture")
+        result = dict(codexHome=sys.argv[1], platformFamily="test",
+                      platformOs="windows" if mxc else "fixture", userAgent="fixture")
     elif method == "initialized":
         continue
+    elif method == "config/read":
+        assert mxc
+        config = dict(windows={"sandbox": "unelevated" if mxc == "wrong-backend" else "mxc"},
+                      default_permissions=profile, approval_policy="never")
+        result = {"config": config}
+    elif method == "windowsSandbox/readiness":
+        result = {"status": "updateRequired" if mxc == "not-ready" else "ready"}
     elif method == "thread/start":
         assert pathlib.Path(params["cwd"]) == pathlib.Path.cwd()
         if params["developerInstructions"] == "disconnect fixture":
@@ -43,6 +54,10 @@ for line in sys.stdin:
             print("{malformed}", flush=True)
             continue
         result = {"thread":{"id":"thread-a"}}
+        if mxc:
+            assert params["permissions"] == profile and "sandbox" not in params
+            chosen = "different-profile" if mxc == "wrong-thread-profile" else profile
+            result["activePermissionProfile"] = {"id": chosen}
     elif method == "thread/resume":
         result = {"thread":{"id":params["threadId"]}}
     elif method == "turn/start":
@@ -59,9 +74,12 @@ for line in sys.stdin:
     elif method == "turn/interrupt":
         notice("turn/completed", threadId=params["threadId"], turn=dict(id=params["turnId"], status="interrupted"))
     elif method == "command/exec":
-        policy = params["sandboxPolicy"]
+        if mxc:
+            assert params["permissionProfile"] == profile and "sandboxPolicy" not in params
+        else:
+            policy = params["sandboxPolicy"]
+            assert policy["networkAccess"] is False
         workspace = pathlib.Path(params["cwd"])
-        assert policy["networkAccess"] is False
         action = params["command"][0]
         if action == "write-fixtures":
             assert policy["type"] == "workspaceWrite"
@@ -86,7 +104,7 @@ for line in sys.stdin:
 
 
 @pytest.fixture
-def peer(tmp_path):
+def peer(tmp_path, request):
     root = tmp_path / "project"
     root.mkdir()
     home = tmp_path / "fixture-home"
@@ -95,7 +113,7 @@ def peer(tmp_path):
 
     @contextmanager
     def launch():
-        with subprocess.Popen([sys.executable, "-I", "-u", "-c", _SERVER, str(home)],
+        with subprocess.Popen([sys.executable, "-I", "-u", "-c", _SERVER, str(home), getattr(request, "param", "")],
                               cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE) as process:
             processes.append(process)
@@ -175,6 +193,31 @@ def test_running_command_cancel_is_correlated(peer):
         result = agent.command(["wait"], cancellation=cancel)
     assert result.cancellation_requested
     assert result.exit_code == 125
+
+
+@pytest.mark.parametrize("peer", ["ready"], indirect=True)
+def test_verified_mxc_uses_named_profile_and_streams(peer):
+    launch, root, home, _ = peer
+    with CodexSession.open(launch, WorkspaceGrant(root, writable=True), codex_home=home,
+                           mxc_profile="pyxcybsim-development") as agent:
+        assert agent.start_thread() == "thread-a"
+        output = []
+        assert agent.command(["inspect"], on_output=output.append).exit_code == 0
+        assert [event.data for event in output] == [b"fixture output"]
+
+
+@pytest.mark.parametrize("peer,error", [
+    ("wrong-backend", "mxc_profile_configuration_mismatch"),
+    ("not-ready", "mxc_not_ready"),
+    ("wrong-thread-profile", "mxc_thread_profile_mismatch"),
+], indirect=["peer"])
+def test_mxc_rejects_unverified_backend_or_profile(peer, error):
+    launch, root, home, processes = peer
+    with pytest.raises(ProtocolError, match=error):
+        with CodexSession.open(launch, WorkspaceGrant(root, writable=True), codex_home=home,
+                               mxc_profile="pyxcybsim-development") as agent:
+            agent.start_thread()
+    assert processes[0].returncode == 0
 
 
 @pytest.mark.parametrize("instructions,error,code", [

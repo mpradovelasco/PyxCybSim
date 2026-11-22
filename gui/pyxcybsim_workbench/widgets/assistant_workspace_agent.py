@@ -7,8 +7,10 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 from queue import Empty, Full, Queue
+from re import fullmatch
 from threading import Event, Thread
 
 from core.llm._codex_frames import ProtocolError
@@ -16,6 +18,7 @@ from core.llm._codex_workspace import FileChange, WorkspaceReview, review_path
 from core.llm.codex_agent import WorkspaceGrant
 from core.llm.contracts import Intent
 from core.llm.prompts import PromptCatalog
+from core.llm.state import StateError, StateLocations
 
 from ..services.agent_workspace_changes import RecoveryConflict, read_pinned_revision, restore_change
 from .assistant_authoring import _editor_text, _editors
@@ -28,6 +31,25 @@ class WorkspaceAgentBinding:
     paths: tuple[Path, ...]
     open_session: Callable
     prompt_families: tuple[str, ...] = ()
+    # Launcher-provisioned digest of the user identity, Codex home, runtime
+    # and execution profile. Only a provisioned private home may retain threads.
+    retention_scope: str | None = None
+
+    def __post_init__(self):
+        if self.retention_scope is not None and not fullmatch(r"[0-9a-f]{64}", self.retention_scope):
+            raise ValueError("invalid_workspace_agent_retention_scope")
+
+    def retention_key(self):
+        if self.retention_scope is None:
+            return None
+        root = self.grant.directory()
+        info = root.stat()
+        scope = [str(root), info.st_dev, info.st_ino, self.grant.writable, self.retention_scope]
+        digest = sha256(json.dumps(scope, ensure_ascii=True).encode("ascii")).hexdigest()
+        return digest
+
+
+_DELETE_RETAINED_THREAD = object()
 
 
 @dataclass(frozen=True)
@@ -42,8 +64,10 @@ class TurnResult:
 class _Worker:
     """Keep the protocol controller in one worker and reuse its thread across turns."""
 
-    def __init__(self, binding):
+    def __init__(self, binding, *, remember_thread=None, resume_id=None):
         self.binding = binding
+        self.remember_thread = remember_thread
+        self.resume_id = resume_id
         self.progress = Queue(maxsize=128)
         self.result = Queue(maxsize=1)
         self.requests = Queue(maxsize=1)
@@ -97,15 +121,32 @@ class _Worker:
                 if not self.cancelled.is_set():
                     review = None
                     try:
-                        reader = partial(read_pinned_revision, grant=self.binding.grant)
-                        review = WorkspaceReview(self.binding.grant, self.binding.paths, reader=reader)
+                        deleting = request is _DELETE_RETAINED_THREAD
+                        if not deleting:
+                            reader = partial(read_pinned_revision, grant=self.binding.grant)
+                            review = WorkspaceReview(self.binding.grant, self.binding.paths, reader=reader)
                         if session is None:
                             session = connection.enter_context(self.binding.open_session(
                                 self.binding.grant, lambda notice: self._progress(f"Approval declined: {notice.method}"),
                             ))
-                            thread_id = session.start_thread(instructions=_instructions(self.binding.prompt_families))
+                        if deleting:
+                            session.delete_retained_thread(self.resume_id)
+                            self.result.put_nowait(TurnResult("retained_thread_deleted", (), None, None))
+                            return
+                        if thread_id is None:
+                            instructions = _instructions(self.binding.prompt_families)
+                            if self.resume_id is None:
+                                thread_id = session.start_thread(instructions=instructions,
+                                                                 ephemeral=self.remember_thread is None)
+                                if self.remember_thread is not None:
+                                    session.inspect_retained_thread(thread_id)
+                                    self.remember_thread(thread_id)
+                                    self.resume_id = thread_id
+                            else:
+                                thread_id = session.open_retained_thread(self.resume_id, instructions=instructions)
+                                self._progress("Resumed retained agent thread.")
                             receipt_thread = thread_id
-                        if not self.cancelled.is_set():
+                        if not self.cancelled.is_set() and not self.closing.is_set():
                             turn_id = session.start_turn(request)
                             for event in session.turn_events(cancellation=self.cancelled):
                                 self._event(event)
@@ -171,10 +212,30 @@ def _synchronize(window, grant, changes):
 
 
 def install_workspace_agent(owner, window, binding):
-    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtCore import QLockFile, QSettings, Qt, QTimer
     from PySide6.QtWidgets import (
-        QHBoxLayout, QLabel, QListWidget, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
+        QCheckBox, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
     )
+
+    def retained_path(key, extension):
+        root = StateLocations.resolve().user / "workspace-agent-threads"
+        path = root / f"{key}.{extension}"
+        if path.resolve() != path:
+            raise StateError("linked_agent_state_path")
+        return path
+
+    def retained_settings(key):
+        return QSettings(str(retained_path(key, "ini")), QSettings.Format.IniFormat)
+
+    def remember_thread(key, conversation_id, thread_id):
+        settings = retained_settings(key)
+        if settings.contains("thread"):
+            raise StateError("retained_thread_reference_already_exists")
+        settings.setValue("conversation", conversation_id)
+        settings.setValue("thread", thread_id)
+        settings.sync()
+        if settings.status() != QSettings.Status.NoError:
+            raise StateError("retained_thread_reference_not_saved")
 
     class AgentPage(QWidget):
         def __init__(self):
@@ -186,7 +247,11 @@ def install_workspace_agent(owner, window, binding):
             self.incomplete = ()
             self.conflicts = set()
             self.session_owner = None
+            self.session_retention_key = None
+            self.displayed_retention_key = None
+            self.retention_lock = None
             self.disconnecting = False
+            self.deleting = False
             self.cleanup_failed = False
             self.close_window = None
             layout = QVBoxLayout(self)
@@ -205,9 +270,30 @@ def install_workspace_agent(owner, window, binding):
             self.restore_button = QPushButton("Undo selected change")
             self.dismiss_button = QPushButton("Dismiss review")
             self.disconnect_button = QPushButton("Disconnect agent")
+            self.retain_thread = QCheckBox("Retain the agent thread in Codex")
+            self.retain_thread.setToolTip("Keep one server-owned thread for this project and execution profile.")
+            self.delete_thread = QPushButton("Delete retained thread…")
+            self.forget_thread = QPushButton("Forget local reference…")
+            self.attach_thread = QPushButton("Use retained thread here…")
             for button in (self.run_button, self.cancel_button, self.restore_button, self.dismiss_button, self.disconnect_button):
                 button.setAutoDefault(False)
                 buttons.addWidget(button)
+            if binding.retention_scope is not None:
+                retention = QHBoxLayout()
+                retention.addWidget(self.retain_thread)
+                retention.addWidget(self.attach_thread)
+                retention.addWidget(self.delete_thread)
+                retention.addWidget(self.forget_thread)
+                layout.addLayout(retention)
+                self.retain_thread.toggled.connect(self._update_buttons)
+                self.delete_thread.clicked.connect(self.delete_retained)
+                self.forget_thread.clicked.connect(self.forget_retained)
+                self.attach_thread.clicked.connect(self.attach_retained)
+            else:
+                self.retain_thread.hide()
+                self.delete_thread.hide()
+                self.forget_thread.hide()
+                self.attach_thread.hide()
             self.output = QPlainTextEdit(readOnly=True)
             self.output.document().setMaximumBlockCount(256)
             self.output.setAccessibleName("Agent activity")
@@ -225,12 +311,45 @@ def install_workspace_agent(owner, window, binding):
             self.dismiss_button.clicked.connect(self.dismiss)
             self.disconnect_button.clicked.connect(self.disconnect)
             self.files.currentRowChanged.connect(self.show_change)
-            self._update_buttons()
+            self.sync_context()
+
+        def _retention_key(self):
+            try:
+                if self._in_scope():
+                    return binding.retention_key()
+            except (OSError, ProtocolError, ValueError):
+                return None
+            return None
+
+        @staticmethod
+        def _stored_reference(key):
+            if key is None:
+                return None
+            try:
+                settings = retained_settings(key)
+                thread_id = settings.value("thread", "", type=str)
+                if thread_id:
+                    return thread_id, settings.value("conversation", "", type=str)
+            except (OSError, StateError):
+                return None
+
+        def _reserve_retained_thread(self, key):
+            try:
+                path = retained_path(key, "lock")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                lock = QLockFile(str(path))
+                lock.setStaleLockTime(0)
+                if not lock.tryLock(0):
+                    return False
+            except (OSError, StateError):
+                return False
+            self.retention_lock = lock
+            return True
 
         def _update_buttons(self):
             self.run_button.setEnabled(not (self.active or self.revisions or self.incomplete or self.cleanup_failed
                                             or self.disconnecting) and self._in_scope())
-            self.cancel_button.setEnabled(self.active and not self.disconnecting)
+            self.cancel_button.setEnabled(self.active and not (self.disconnecting or self.deleting))
             row = self.files.currentRow()
             self.restore_button.setEnabled(self._owns_context() and not self.active and 0 <= row < len(self.revisions)
                                            and str(self.revisions[row].path) not in self.conflicts
@@ -238,11 +357,26 @@ def install_workspace_agent(owner, window, binding):
             self.dismiss_button.setEnabled(not (self.active or self.disconnecting)
                                            and bool(self.revisions or self.incomplete))
             self.disconnect_button.setEnabled(self.worker is not None and not self.disconnecting)
+            key = self._retention_key()
+            reference = self._stored_reference(key)
+            owns_reference = reference is None or reference[1] == owner.conversation.conversation_id
+            self.retain_thread.setEnabled(self.worker is None and key is not None and owns_reference)
+            can_manage = (self.worker is None and not self.cleanup_failed
+                          and not (self.revisions or self.incomplete) and reference is not None)
+            self.delete_thread.setEnabled(can_manage)
+            self.forget_thread.setEnabled(can_manage)
+            self.attach_thread.setEnabled(can_manage and not owns_reference)
 
         def _owns_context(self):
             return (self.session_owner == owner.conversation.conversation_id and self._in_scope())
 
         def sync_context(self):
+            key = self._retention_key()
+            current = key, owner.conversation.conversation_id
+            if current != self.displayed_retention_key:
+                self.displayed_retention_key = current
+                reference = self._stored_reference(key)
+                self.retain_thread.setChecked(reference is not None and reference[1] == current[1])
             visible = self.session_owner is None or self._owns_context()
             for control in (self.output, self.files, self.diff):
                 control.setVisible(visible)
@@ -276,10 +410,24 @@ def install_workspace_agent(owner, window, binding):
                 self.status.setText("The review scope changed.")
                 return
             if self.worker is None:
+                key = self._retention_key()
+                retain = key is not None and self.retain_thread.isChecked()
+                if retain and not self._reserve_retained_thread(key):
+                    self.status.setText("The retained thread is busy or its local state is unavailable.")
+                    return
+                reference = self._stored_reference(key) if retain else None
+                if reference is not None and reference[1] != owner.conversation.conversation_id:
+                    self._release_retention()
+                    self.retain_thread.setChecked(False)
+                    self.status.setText("Choose whether to use the retained thread in this conversation first.")
+                    return
                 if not self._owns_context():
                     self.output.clear()
                 self.session_owner = owner.conversation.conversation_id
-                self.worker = _Worker(binding)
+                self.session_retention_key = key if retain else None
+                remember = partial(remember_thread, key, self.session_owner) if retain else None
+                self.worker = _Worker(binding, remember_thread=remember,
+                                      resume_id=reference[0] if reference else None)
             self.active = True
             self._update_buttons()
             owner.update_secondary_actions()
@@ -305,6 +453,98 @@ def install_workspace_agent(owner, window, binding):
                 self.status.setText("Disconnecting agent…")
                 self._update_buttons()
                 self.timer.start()
+
+        def delete_retained(self):
+            confirmed = self._confirm_retained_action(self.delete_thread, "Delete agent thread",
+                "Delete the saved Codex conversation and its retained child threads?")
+            if confirmed is None:
+                return
+            key, reference = confirmed
+            if not self._owns_context():
+                self.output.clear()
+            self.session_owner = owner.conversation.conversation_id
+            self.session_retention_key = key
+            self.worker = _Worker(binding, resume_id=reference[0])
+            self.active = self.deleting = True
+            self.status.setText("Deleting retained thread…")
+            self.worker.requests.put_nowait(_DELETE_RETAINED_THREAD)
+            self._update_buttons()
+            owner.update_secondary_actions()
+            self.timer.start()
+
+        def forget_retained(self):
+            confirmed = self._confirm_retained_action(self.forget_thread, "Forget local thread reference",
+                "Remove this Workbench reference? The saved conversation may still exist in Codex.")
+            if confirmed is None:
+                return
+            key, _ = confirmed
+            try:
+                self.status.setText("Local thread reference removed." if self._forget_reference(key)
+                                    else "The local thread reference could not be cleared.")
+            finally:
+                self._release_retention()
+                self._update_buttons()
+
+        def attach_retained(self):
+            current = owner.conversation.conversation_id
+            confirmed = self._confirm_retained_action(self.attach_thread, "Use retained agent thread",
+                "Continue the saved Codex thread for this project in the current Assistant conversation?")
+            if confirmed is None:
+                return
+            key, _ = confirmed
+            try:
+                settings = retained_settings(key)
+                settings.setValue("conversation", current)
+                settings.sync()
+                if settings.status() != QSettings.Status.NoError:
+                    self.status.setText("The thread association could not be saved.")
+                    return
+                self.retain_thread.setChecked(True)
+                self.status.setText("The next agent task will resume the retained Codex thread.")
+            except (OSError, StateError):
+                self.status.setText("The thread association could not be saved.")
+            finally:
+                self._release_retention()
+                self._update_buttons()
+
+        def _confirm_retained_action(self, control, title, message):
+            key = self._retention_key()
+            reference = self._stored_reference(key)
+            current = owner.conversation.conversation_id
+            if not control.isEnabled() or reference is None:
+                return None
+            if QMessageBox.question(self, title, message,
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
+                return None
+            if not control.isEnabled() or key != self._retention_key() or current != owner.conversation.conversation_id:
+                return None
+            if not self._reserve_retained_thread(key):
+                self.status.setText("The retained thread is busy or its local state is unavailable.")
+                return None
+            if reference != self._stored_reference(key):
+                self._release_retention()
+                self.status.setText("The retained thread reference changed.")
+                return None
+            return key, reference
+
+        def _release_retention(self):
+            self.retention_lock.unlock()
+            self.retention_lock = None
+
+        def _forget_reference(self, key):
+            try:
+                settings = retained_settings(key)
+                settings.remove("thread")
+                settings.remove("conversation")
+                settings.sync()
+                if settings.status() != QSettings.Status.NoError:
+                    return False
+            except (OSError, StateError):
+                return False
+            if key == self._retention_key():
+                self.retain_thread.setChecked(False)
+            return True
 
         def defer_window_close(self, close):
             if self.worker is None:
@@ -333,6 +573,8 @@ def install_workspace_agent(owner, window, binding):
                 else:
                     self._receive_result(final_result)
                 self.cleanup_failed = self.worker.cleanup_failed
+                if self.retention_lock is not None and not self.cleanup_failed:
+                    self._release_retention()
                 self.worker = None
                 self.active = self.disconnecting = False
                 self.timer.stop()
@@ -341,19 +583,27 @@ def install_workspace_agent(owner, window, binding):
                 elif self.incomplete and self._owns_context():
                     self.status.setText("Agent disconnected. Review incomplete: "
                                         + ", ".join(path.as_posix() for path in self.incomplete))
-                else:
+                elif not self.deleting:
                     self.status.setText("Agent disconnected.")
+                self.deleting = False
                 if self.close_window is not None:
                     close, self.close_window = self.close_window, None
                     if not self.cleanup_failed:
                         QTimer.singleShot(0, close)
                 self.sync_context()
                 owner.update_secondary_actions()
-            elif not self.active and not self.disconnecting:
+            elif not self.active and not (self.disconnecting or self.deleting):
                 self.timer.stop()
 
         def _receive_result(self, result):
             self.active = False
+            if result.status == "retained_thread_deleted":
+                self.status.setText("Retained agent thread deleted." if self._forget_reference(self.session_retention_key)
+                                    else "Retained agent thread deleted. The local reference could not be cleared.")
+                return
+            if self.deleting:
+                self.status.setText("Codex did not confirm deletion. The local reference was kept.")
+                return
             conflicts = []
             in_scope = self._owns_context()
             if result.changes and in_scope:

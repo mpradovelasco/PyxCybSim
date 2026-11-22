@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from re import fullmatch
 from threading import Event
 from time import monotonic
 from uuid import uuid4
@@ -16,7 +17,7 @@ from ._codex_frames import Notice, ProtocolError, ServerRequest
 from ._codex_stdio import StdioRpc
 
 _CONTROL_METHODS = frozenset({
-    "initialize", "thread/start", "thread/resume", "command/exec",
+    "initialize", "thread/start", "thread/read", "thread/resume", "thread/delete", "command/exec",
     "command/exec/terminate", "turn/interrupt",
 })
 _MXC_PROFILES = frozenset({"pyxcybsim-development", "pyxcybsim-confidential"})
@@ -220,6 +221,46 @@ class CodexSession:
             raise ProtocolError("codex_resume_identity_changed")
         self._thread_id = thread_id
         return thread_id
+
+    def inspect_retained_thread(self, thread_id, *, timeout=10):
+        """Validate metadata without loading the server-owned conversation."""
+        self._require_idle()
+        if not isinstance(thread_id, str) or not fullmatch(
+                r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", thread_id):
+            raise ProtocolError("invalid_retained_thread_id")
+        root = self.grant.directory()
+        reply = self._call("thread/read", {"threadId": thread_id, "includeTurns": False}, timeout)
+        self._require_retained_thread(reply, thread_id, root)
+
+    @staticmethod
+    def _require_retained_thread(reply, thread_id, root):
+        if _nested_id(reply, "thread") != thread_id:
+            raise ProtocolError("retained_thread_identity_changed")
+        thread = reply["thread"]
+        cwd = _id(thread, "cwd")
+        if (thread.get("ephemeral") is not False or cwd is None or not Path(cwd).is_absolute()
+                or Path(cwd) != root):
+            raise ProtocolError("retained_thread_scope_mismatch")
+
+    def open_retained_thread(self, thread_id, *, instructions=None, timeout=10) -> str:
+        """Reattach only a host-selected, persisted thread in the bound project."""
+        self.inspect_retained_thread(thread_id, timeout=timeout)
+        reply = self._call("thread/resume", {**self._thread_params(instructions), "threadId": thread_id,
+                                             "excludeTurns": True}, timeout)
+        self._require_thread_profile(reply)
+        self._require_retained_thread(reply, thread_id, self.grant.directory())
+        self._threads[thread_id] = False
+        self._thread_id = thread_id
+        return thread_id
+
+    def delete_retained_thread(self, thread_id, *, timeout=10):
+        """Delete a persisted thread after validating ownership against the current grant."""
+        self.inspect_retained_thread(thread_id, timeout=timeout)
+        if self._call("thread/delete", {"threadId": thread_id}, timeout) != {}:
+            raise ProtocolError("invalid_retained_thread_delete_response")
+        self._threads.pop(thread_id, None)
+        if self._thread_id == thread_id:
+            self._thread_id = None
 
     def start_turn(self, text, *, timeout=10) -> str:
         self._require_idle()

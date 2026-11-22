@@ -47,6 +47,8 @@ from pathlib import Path
 home, model, study, validator, git = sys.argv[1:]
 mod = Path(model)
 exp = Path(study)
+saved_thread = Path(home, "saved-thread")
+retained_id = "00000000-0000-4000-8000-000000000001"
 def frame(method, **params):
     print(json.dumps({"method": method, "params": params}), flush=True)
 
@@ -63,9 +65,25 @@ for line in sys.stdin:
     elif method == "thread/start":
         assert Path(params["cwd"]) == Path.cwd()
         assert "K[dest" in params["developerInstructions"]
-        reply = {"thread": {"id": "workspace-thread"}}
+        selected = "workspace-thread" if params["ephemeral"] else retained_id
+        if not params["ephemeral"]:
+            saved_thread.touch()
+        reply = {"thread": {"id": selected}}
+    elif method in {"thread/read", "thread/resume"}:
+        assert saved_thread.is_file()
+        assert params["threadId"] == retained_id
+        if method == "thread/read":
+            assert params["includeTurns"] is False
+        else:
+            assert params["excludeTurns"] is True
+        reply = {"thread": {"id": retained_id, "cwd": str(Path.cwd()), "ephemeral": False}}
+    elif method == "thread/delete":
+        assert params["threadId"] == retained_id
+        saved_thread.unlink()
     elif method == "turn/start":
         task = params["input"][0]["text"]
+        if params["threadId"] == retained_id:
+            saved_thread.touch()
         turn += 1
         turn_id = str(turn)
         identity = dict(threadId=params["threadId"], turnId=turn_id, itemId="verify-" + turn_id)
@@ -122,15 +140,16 @@ def open_workspace(qt, tmp_path, monkeypatch):
     windows = []
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
 
-    def open_workspace(*, git=False):
+    def open_workspace(*, git=False, retention_scope=None, reopen=False, delayed_delete=False):
         project = tmp_path / "workspace"
         home = tmp_path / "fixture-profile"
-        home.mkdir()
+        home.mkdir(exist_ok=reopen)
         for path in (MODEL, STUDY):
             (project / path).parent.mkdir(parents=True, exist_ok=True)
-        (project / MODEL).write_bytes(COMPLETE_LINEAR_SPEC.encode())
-        (project / "unrelated.txt").write_bytes(b"unchanged\n")
-        (home / "experiment.txt").write_bytes(CANONICAL_SPEC.encode())
+        if not reopen:
+            (project / MODEL).write_bytes(COMPLETE_LINEAR_SPEC.encode())
+            (project / "unrelated.txt").write_bytes(b"unchanged\n")
+            (home / "experiment.txt").write_bytes(CANONICAL_SPEC.encode())
         executable = shutil.which("git") if git else None
         if git:
             if executable is None:
@@ -147,6 +166,9 @@ def open_workspace(qt, tmp_path, monkeypatch):
                 try:
                     yield process
                 finally:
+                    if delayed_delete and not (home / "saved-thread").exists():
+                        from time import sleep
+                        sleep(0.2)
                     process.stdin.close()
                     try:
                         process.wait(2)
@@ -158,7 +180,8 @@ def open_workspace(qt, tmp_path, monkeypatch):
             return CodexSession.for_fixture(launch, grant, codex_home=home, on_approval=notify)
 
         binding = WorkspaceAgentBinding(WorkspaceGrant(project, writable=True),
-                                        (MODEL, STUDY, Path("unrelated.txt")), session, ("modelspec_linear",))
+                                        (MODEL, STUDY, Path("unrelated.txt")), session, ("modelspec_linear",),
+                                        retention_scope=retention_scope)
         window = create_main_window(project_root=project, explicit_project_root=True, workspace_agent_binding=binding)
         window.show()
         window._toggle_assistant(True)
@@ -269,6 +292,57 @@ def test_switch_conversation_disconnects_workspace_peer(qt, open_workspace):
     assert agent.worker is not old_worker
     assert "Second conversation fixture" in agent.output.toPlainText()
     assert "First conversation fixture" not in agent.output.toPlainText()
+
+
+def test_opt_in_thread_retention_resume_and_delete(qt, open_workspace, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    first, ui, agent, project = open_workspace(retention_scope="a" * 64)
+    assert not agent.retain_thread.isChecked()
+    agent.retain_thread.setChecked(True)
+    ui.question.setPlainText("Retain the synthetic run")
+    agent.run_button.click()
+    until(qt, lambda: not agent.active)
+    assert agent.status.text().startswith("completed · 0")
+    _, second_ui, second_agent, _ = open_workspace(retention_scope="a" * 64, reopen=True, delayed_delete=True)
+    assert not second_agent.retain_thread.isChecked() and second_agent.attach_thread.isEnabled()
+    monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Yes)
+    second_agent.attach_thread.click()
+    assert "busy" in second_agent.status.text() and not second_agent.retain_thread.isChecked()
+    agent.disconnect_button.click()
+    until(qt, lambda: agent.worker is None)
+    assert agent.delete_thread.isEnabled()
+    first.close()
+    ui, agent = second_ui, second_agent
+    assert not agent.retain_thread.isChecked() and agent.attach_thread.isEnabled()
+    agent.attach_thread.click()
+    assert agent.retain_thread.isChecked() and not agent.attach_thread.isEnabled()
+    ui.question.setPlainText("Resume the synthetic run")
+    agent.run_button.click()
+    until(qt, lambda: not agent.active)
+    assert agent.status.text().startswith("completed · 0")
+    assert "Resumed retained agent thread." in agent.output.toPlainText()
+    agent.disconnect_button.click()
+    until(qt, lambda: agent.worker is None)
+    agent.delete_thread.click()
+    until(qt, lambda: agent.worker is None)
+    assert agent.status.text() == "Retained agent thread deleted."
+    assert not agent.retain_thread.isChecked() and not agent.delete_thread.isEnabled()
+    assert not (project.parent / "fixture-profile" / "saved-thread").exists()
+
+
+def test_retention_scope_rejects_another_profile(qt, open_workspace):
+    first, ui, agent, _ = open_workspace(retention_scope="a" * 64)
+    agent.retain_thread.setChecked(True)
+    ui.question.setPlainText("Retain in the first profile")
+    agent.run_button.click()
+    until(qt, lambda: not agent.active)
+    assert agent.status.text().startswith("completed · 0")
+    agent.disconnect_button.click()
+    until(qt, lambda: agent.worker is None)
+    first.close()
+    _, _, other, _ = open_workspace(retention_scope="b" * 64, reopen=True)
+    assert not other.attach_thread.isEnabled() and not other.delete_thread.isEnabled()
 
 
 def test_partial_workspace_review_keeps_verified_changes(qt, open_workspace):

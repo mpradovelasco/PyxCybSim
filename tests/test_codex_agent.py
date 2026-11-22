@@ -2,6 +2,7 @@ import subprocess
 import sys
 from contextlib import contextmanager
 from threading import Event
+from unittest.mock import Mock
 
 import pytest
 
@@ -10,6 +11,22 @@ from core.llm._codex_workspace import WorkspaceReview
 from core.llm.codex_agent import CodexSession, WorkspaceGrant
 
 pytestmark = pytest.mark.sandbox
+
+
+@pytest.mark.parametrize("operation", ["open_retained_thread", "delete_retained_thread"])
+def test_retained_thread_rejects_foreign_workspace_without_resuming_or_deleting(tmp_path, operation):
+    workspace = tmp_path / "active"
+    workspace.mkdir()
+    thread_id = "00000000-0000-4000-8000-000000000001"
+    session = CodexSession.__new__(CodexSession)
+    session._turn_id = None
+    session.grant = WorkspaceGrant(workspace)
+    session._call = Mock(return_value={
+        "thread": {"id": thread_id, "cwd": str(tmp_path / "other"), "ephemeral": False},
+    })
+    with pytest.raises(ProtocolError, match="retained_thread_scope_mismatch"):
+        getattr(session, operation)(thread_id)
+    session._call.assert_called_once_with("thread/read", {"threadId": thread_id, "includeTurns": False}, 10)
 
 
 _SERVER = r"""

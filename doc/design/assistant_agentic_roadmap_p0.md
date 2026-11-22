@@ -561,8 +561,8 @@ protegidas se comprobaron con los controles concretos descritos arriba.
 
 #### R5/R6 — Preparación independiente
 
-**R5 — PARTIAL** (correcciones y pruebas independientes, puerta R4 pendiente).
-**R6 — PARTIAL** (revisión inicial y verificación de empaquetado).
+Esta preparación independiente se ejecutó antes del PASS de R4.
+Incluye correcciones de R5 y la revisión e inventario preliminares de R6.
 **D1/D2 del candidato A1 — NOT TESTED**. A1 sigue IN PROGRESS.
 
 La revisión estática independiente de `07067be98d0fa54ffb12c84b2badf5fc9a204510`
@@ -614,6 +614,72 @@ una allowlist del delta revisada. El ejecutable Codex queda como instalación
 opcional del usuario para calificar, con identidad fijada y sin descarga
 automática. La revisión estática y las pruebas de empaquetado no acreditan
 instalación ni aceptación.
+
+#### R5 — Retención y reapertura del agente
+
+**R5 — PARTIAL.** Se añadió retención optativa de un hilo por identidad
+del runtime, proyecto y perfil de ejecución, solo para un binding que
+provee expresamente esa autoridad. El archivo local de usuario guarda
+dos referencias, UUID de hilo y conversación de Assistant, antes de enviar
+el primer turno. No guarda mensajes ni credenciales. Codex sigue siendo
+la autoridad del historial. El perfil queda fijado al contexto que creó
+el binding. Reabrir Workbench en otra conversación requiere asociar el
+hilo expresamente. Un bloqueo de ámbito serializa el uso, la asociación,
+el olvido local y el borrado. El bloqueo se mantiene hasta el cierre del
+worker. Los hilos efímeros conservan el comportamiento previo.
+
+El controlador usa `thread/read` sin turnos antes de reanudar o eliminar.
+Verifica identidad, persistencia y el directorio exacto del proyecto.
+`thread/resume` excluye los turnos en la respuesta y vuelve a verificar
+el ámbito. El borrado confirmado elimina también los descendientes que
+gestiona Codex y espera el cierre del peer. Ante fallo, el usuario puede
+conservar la referencia o desvincularla localmente por decisión explícita.
+Se preserva el borrador de Assistant. La selección de otros perfiles de
+LLM, Sources, Context Preview, historial y autoría supervisada siguen
+independientes de esta opción.
+
+El revisor independiente del incremento señaló la ventana de registro
+tardío, la ausencia de descubrimiento al reabrir, la posible concurrencia
+de referencias, el uso de QSettings nativo y el sondeo de cierre del
+borrado. La implementación pasó a registrar antes de enviar, reabrir bajo
+asociación explícita, usar archivo INI privado con bloqueo y esperar el
+cierre. Se conserva la decisión del usuario cuando no hay confirmación de
+borrado y queda pendiente la revisión independiente del commit final.
+
+La primera sonda de reinicio, log `a1_r5_retention_real_offline_214602.log`
+(1), confirmó que crear un hilo sin un intercambio no lo materializa
+para otro proceso. La segunda utilizó el Codex 0.167.1 fijado con una
+respuesta sintética en loopback. Confirmó reapertura en un proceso
+distinto, borrado y rechazo de una lectura posterior. Salida 0,
+`a1_r5_retention_real_offline_02_214808.log`. El comando completo,
+huellas y salidas del app-server están en el log. No fue una ejecución
+autenticada ni una prueba instalada.
+
+La regresión focal ampliada de Assistant, A1, transporte, autoría,
+Context Preview, consentimiento y resultados salió 0, 147 PASS en
+`pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_codex_agent.py_tests_test_a1_authenticat_215436.log`.
+El comando exacto y `om_env` se registran en la cabecera. El fallo
+intermedio de Workbench
+`pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_codex_agent.py_tests_test_a1_authenticat_214808.log`
+(1) se conserva. Qt nativo `windows` con peer determinista salió 0,
+11 PASS, en `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_215516.log`
+con `PYXCYBSIM_A1_NATIVE_GUI=1`. Se verificaron reapertura de ventana,
+adopción explícita, exclusión del segundo cliente, perfil diferente
+y cierre demorado tras la eliminación. Ciclo documental, proyección y
+`git diff --check` salieron 0. Logs `a1_r5_lifecycle_215610.log` y
+`a1_r5_projection_215610.log`.
+
+La ruta normal del producto sigue sin invocación remota ni launcher
+autenticado habilitado. El piloto demuestra la cadena real de herramientas
+con datos sintéticos y la prueba Qt usa un peer controlado. Aún falta
+calificar la unión de ambas rutas en Workbench y resolver la atribución
+de cambios externos durante un turno para Undo productivo. El perfil usado
+para el piloto no autoriza workspaces privados. El estado **PARTIAL**
+impide avanzar a la calificación instalada de R6.
+
+**R6 — BLOCKED por la puerta de R5.** La revisión e inventario
+preparatorios están registrados. D1/D2 del candidato A1 queda
+**NOT TESTED**. No se alteraron los artefactos aceptados de RC13.
 
 #### Prompts de continuación R5 y R6
 

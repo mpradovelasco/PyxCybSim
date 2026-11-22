@@ -5,7 +5,7 @@ from __future__ import annotations
 import ctypes as ct
 import os
 import subprocess
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from ctypes import wintypes as w
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,9 +31,6 @@ class _SidAndAttributes(ct.Structure):
 
 class _TokenGroups(ct.Structure):
     _fields_ = [("count", DWORD), ("first_group", _SidAndAttributes)]
-
-
-_PRIVATE_NETWORK_SID = "S-1-15-3-3"
 
 
 class _StartupInfo(ct.Structure):
@@ -95,7 +92,6 @@ class _Api:
         self.local_free = _bind(kernel, "LocalFree", PTR, PTR)
         self.free_sid = _bind(security, "FreeSid", PTR, PTR)
         self.sid_string = _bind(security, "ConvertSidToStringSidW", w.BOOL, PTR, ct.POINTER(w.LPWSTR))
-        self.string_to_sid = _bind(security, "ConvertStringSidToSidW", w.BOOL, w.LPCWSTR, ct.POINTER(PTR))
         self.create_profile = _bind(profiles, "CreateAppContainerProfile", w.LONG,
                                     w.LPCWSTR, w.LPCWSTR, w.LPCWSTR, PTR, DWORD, ct.POINTER(PTR))
         self.delete_profile = _bind(profiles, "DeleteAppContainerProfile", w.LONG, w.LPCWSTR)
@@ -166,7 +162,7 @@ def ephemeral_profile():
 
 
 @contextmanager
-def _attributes(api, sid, handles, capability):
+def _attributes(api, sid, handles, capability, opt_out_packages):
     size = SIZE()
     api.init_attributes(None, 4, 0, ct.byref(size))
     if not size.value:
@@ -175,13 +171,15 @@ def _attributes(api, sid, handles, capability):
     _checked(api.init_attributes(storage, 4, 0, ct.byref(size)), "InitializeProcThreadAttributeList")
     entries = (_SidAndAttributes * 1)(_SidAndAttributes(capability, 4)) if capability else None
     security = _SecurityCapabilities(sid, ct.cast(entries, PTR), int(bool(entries)), 0)
-    restrict_children, opt_out_packages = DWORD(1), DWORD(1)
+    restrict_children, opt_out = DWORD(1), DWORD(1)
     inherit_stdio = (HANDLE * 3)(*handles)
     try:
         # WinBase.h ProcThreadAttributeValue(input=true). Security capabilities
         # and LPAC are distinct from the child process creation policy.
-        for number, attribute in ((2, inherit_stdio), (9, security),
-                                  (14, restrict_children), (15, opt_out_packages)):
+        attributes = [(2, inherit_stdio), (9, security), (14, restrict_children)]
+        if opt_out_packages:
+            attributes.append((15, opt_out))
+        for number, attribute in attributes:
             _checked(api.attribute(storage, 0, 0x20000 | number, ct.byref(attribute),
                                    ct.sizeof(attribute), None, None),
                      f"UpdateProcThreadAttribute({number})")
@@ -190,7 +188,7 @@ def _attributes(api, sid, handles, capability):
         api.delete_attributes(storage)
 
 
-def _audit_suspended_token(profile, process, expected_capabilities):
+def _audit_suspended_token(profile, process, expected_capabilities, opt_out_packages):
     api = profile.api
     token = HANDLE()
     _checked(api.open_token(process, 0x8, ct.byref(token)), "OpenProcessToken")
@@ -222,7 +220,7 @@ def _audit_suspended_token(profile, process, expected_capabilities):
             raise IsolationError("unexpected_child_process_policy")
         return {"app_container": True, "capability_count": capability_count,
                 "capabilities": capabilities, "integrity_sid": integrity, "profile_sid": observed_sid,
-                "application_packages_opt_out_requested": True,
+                "application_packages_opt_out_requested": opt_out_packages,
                 "child_policy": child_policy.value if policy_reported else None}
     finally:
         api.close(token)
@@ -261,27 +259,54 @@ class IsolatedProcess:
 def launch_isolated(profile, executable: Path, arguments, *, cwd: Path, environment):
     """Bind handles, job and verified token before allowing the first instruction."""
     return _launch(profile, executable, arguments, cwd=cwd, environment=environment,
-                   capability=None, expected_capabilities=())
+                   capability=None, expected_capabilities=(), opt_out_packages=True)
 
 
 @contextmanager
-def launch_private_network_canary(profile, executable: Path, *, cwd: Path, environment):
-    """Limit the diagnostic capability to the built-in synthetic network probe."""
-    if executable.name != "a1-native-probe.exe":
-        raise IsolationError("diagnostic_network_probe_required")
-    api = profile.api
-    capability = PTR()
-    _checked(api.string_to_sid(_PRIVATE_NETWORK_SID, ct.byref(capability)), "ConvertStringSidToSidW")
+def _registry_read_capability(api):
+    sid_array = ct.POINTER(PTR)
+    kernelbase = ct.WinDLL("kernelbase", use_last_error=True)
+    derive = _bind(kernelbase, "DeriveCapabilitySidsFromName", w.BOOL, w.LPCWSTR,
+                   ct.POINTER(sid_array), ct.POINTER(DWORD), ct.POINTER(sid_array), ct.POINTER(DWORD))
+    groups, capabilities = sid_array(), sid_array()
+    group_count, capability_count = DWORD(), DWORD()
+    _checked(derive("registryRead", ct.byref(groups), ct.byref(group_count),
+                    ct.byref(capabilities), ct.byref(capability_count)),
+             "DeriveCapabilitySidsFromName(registryRead)")
     try:
-        with _launch(profile, executable, ["--winsock-diagnostic"], cwd=cwd, environment=environment,
-                     capability=capability, expected_capabilities=(_PRIVATE_NETWORK_SID,)) as child:
-            yield child
+        if capability_count.value != 1:
+            raise IsolationError("unexpected_registry_read_capability_count")
+        sid = capabilities[0]
+        value = api.string_sid(sid)
+        if not value.startswith("S-1-15-3-1024-"):
+            raise IsolationError("unexpected_registry_read_capability_sid")
+        yield sid, (value,)
     finally:
-        api.local_free(capability)
+        for array, count in ((groups, group_count), (capabilities, capability_count)):
+            if array:
+                for index in range(count.value):
+                    api.local_free(array[index])
+                api.local_free(ct.cast(array, PTR))
 
 
 @contextmanager
-def _launch(profile, executable, arguments, *, cwd, environment, capability, expected_capabilities):
+def launch_registry_diagnostic(profile, executable: Path, *, cwd: Path, environment, mode):
+    """Run either diagnostic comparator with the synthetic canary only."""
+    if executable.name != "a1-native-probe.exe":
+        raise IsolationError("diagnostic_registry_probe_required")
+    if mode not in {"registry_read", "ordinary_app_container"}:
+        raise IsolationError("unknown_registry_diagnostic_mode")
+    lpac = mode == "registry_read"
+    capabilities = _registry_read_capability(profile.api) if lpac else nullcontext((None, ()))
+    with capabilities as (capability, expected):
+        with _launch(profile, executable, ["--winsock-diagnostic"], cwd=cwd, environment=environment,
+                     capability=capability, expected_capabilities=expected, opt_out_packages=lpac) as child:
+            yield child
+
+
+@contextmanager
+def _launch(profile, executable, arguments, *, cwd, environment, capability, expected_capabilities,
+            opt_out_packages):
     import msvcrt
 
     api = profile.api
@@ -309,7 +334,7 @@ def _launch(profile, executable, arguments, *, cwd, environment, capability, exp
                      "QueryInformationJobObject(JobObjectExtendedLimitInformation)")
             if effective.basic.flags & limits.basic.flags != limits.basic.flags or effective.basic.active_process_limit != 1:
                 raise IsolationError("unexpected_effective_job_limits")
-            with _attributes(api, profile.sid, child_ends, capability) as attributes:
+            with _attributes(api, profile.sid, child_ends, capability, opt_out_packages) as attributes:
                 startup = _StartupInfoEx()
                 startup.info.size = ct.sizeof(startup)
                 startup.info.flags = 0x100  # STARTF_USESTDHANDLES
@@ -330,7 +355,8 @@ def _launch(profile, executable, arguments, *, cwd, environment, capability, exp
                 cleanup.callback(api.close, info.thread)
         try:
             _checked(api.assign(job, info.process), "AssignProcessToJobObject")
-            token = _audit_suspended_token(profile, info.process, expected_capabilities)
+            token = _audit_suspended_token(profile, info.process, expected_capabilities, opt_out_packages)
+            token["pid"] = info.pid
             token["active_process_limit"] = effective.basic.active_process_limit
             token["kill_job_on_close"] = True
             child = IsolatedProcess(api, info.process, job, tuple(parent_streams), token)

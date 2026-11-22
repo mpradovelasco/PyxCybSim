@@ -10,7 +10,7 @@ from tools.agent._a1_codex_stdio import (
     MAX_FRAME, Disconnected, Notice, ProtocolError, ResponseError, StdioRpc, decode_frame,
 )
 from tools.agent import a1_codex_offline as offline
-from tools.agent._a1_windows_isolation import IsolationError, launch_private_network_canary
+from tools.agent._a1_windows_isolation import IsolationError, launch_registry_diagnostic
 from tools.agent.a1_codex_offline import connection_outcome, control_request
 
 pytestmark = pytest.mark.sandbox
@@ -149,7 +149,9 @@ def test_real_binary_control_allowlist_rejects_turn_auth_and_execution(method):
 @pytest.mark.parametrize(("startup", "socket_error", "connect_error", "expected"), [
     (0, -1, -1, "endpoint_unavailable"),
     (10107, 10093, -1, "winsock_startup_failed"),
-    (0, 10013, -1, "socket_creation_failed"),
+    (0, 10013, -1, "socket_access_denied"),
+    (0, 10047, -1, "socket_creation_failed"),
+    (0, 0, -2, "probe_connect_deadline_elapsed"),
     (0, 0, 10013, "connect_access_denied"),
     (0, 0, 10051, "network_unreachable"),
     (0, 0, 10065, "host_unreachable"),
@@ -161,10 +163,22 @@ def test_winsock_diagnostic_distinguishes_failure_stage(startup, socket_error, c
     assert connection_outcome(startup, socket_error, connect_error) == expected
 
 
-def test_diagnostic_network_capability_refuses_codex_binary(tmp_path):
-    with pytest.raises(IsolationError, match="diagnostic_network_probe_required"):
-        with launch_private_network_canary(None, tmp_path / "codex.exe", cwd=tmp_path, environment={}):
+def test_connect_setup_failure_is_not_classified_as_a_connection_denial():
+    assert connection_outcome(0, 0, -1, prepare_error=10013) == "connect_setup_failed"
+
+
+@pytest.mark.parametrize("mode", ["registry_read", "ordinary_app_container"])
+def test_registry_diagnostic_refuses_codex_binary(tmp_path, mode):
+    with pytest.raises(IsolationError, match="diagnostic_registry_probe_required"):
+        with launch_registry_diagnostic(None, tmp_path / "codex.exe", cwd=tmp_path, environment={}, mode=mode):
             pytest.fail("diagnostic capability reached Codex")
+
+
+def test_registry_diagnostic_rejects_other_capability_modes(tmp_path):
+    with pytest.raises(IsolationError, match="unknown_registry_diagnostic_mode"):
+        with launch_registry_diagnostic(None, tmp_path / "a1-native-probe.exe",
+                                        cwd=tmp_path, environment={}, mode="internetClient"):
+            pytest.fail("diagnostic network capability was admitted")
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows offline qualification entry point")

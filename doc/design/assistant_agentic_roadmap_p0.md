@@ -481,6 +481,86 @@ configuración. Una eventual modificación de permisos de catálogo o del
 perfil de producción exige revisión separada. Realizar el preflight de
 Codex offline solo después de acreditar esa frontera.
 
+##### Diagnóstico de registryRead y acceso administrado a Hyper-V
+
+**A1 — IN PROGRESS / PARTIALLY QUALIFIED.** El experimento diferencial
+confirma que `registryRead` resuelve `WSAStartup=10107` en el LPAC
+ensayado de Windows `10.0.26300.0` x64. La prueba cambia únicamente la
+capacidad en el token del señuelo entre los dos casos LPAC. Windows derivó
+el SID mediante `DeriveCapabilitySidsFromName` y se verificó que el token
+contenía solo ese SID de capacidad, sin capacidades de red.
+[Capacidades LPAC](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer) ·
+[Derivación del SID](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-derivecapabilitysidsfromname).
+
+| Contexto nativo | Catálogo y WSAStartup | Sockets IPv4/IPv6 | Conexión a listeners locales |
+| --- | --- | --- | --- |
+| Host ordinario | Lectura permitida, 14 protocolos, startup 0 | 0 / 0 | Ambas aceptadas |
+| LPAC estricto, cero capacidades | Lectura denegada con 5, startup 10107 | 10093 / 10093 | Sin `connect` |
+| LPAC diagnóstico, solo `registryRead` | Lectura permitida, 14 protocolos, startup 0 | 10013 / 10013 (`WSAEACCES`) | Sin `connect` |
+| AppContainer ordinario, cero capacidades | Lectura permitida, 14 protocolos, startup 0 | 0 / 0 | Plazo de la sonda de dos segundos por familia, sin conexión aceptada |
+
+El acceso observado bajo `HKLM\SYSTEM\CurrentControlSet\Services\WinSock2\Parameters`
+incluye `KEY_READ` y `KEY_QUERY_VALUE` en `Protocol_Catalog9` y
+`NameSpace_Catalog5`, y `KEY_READ` en sus dos `Catalog_Entries64`.
+Las cuatro DACL ya concedían `ReadKey` al SID derivado de `registryRead`
+y a All Application Packages. Los tres contenedores rechazaron abrir
+los catálogos con `KEY_SET_VALUE` (5). Estos son los derechos y claves
+comprobados, con la granularidad real de la capacidad todavía sujeta a
+revisión de mínimo privilegio. `registryRead` otorga acceso de lectura a
+HKLM según sus DACL. Se limitó al señuelo de diagnóstico y no se cambió
+la política de producción, ninguna DACL del registro ni el firewall.
+[Alcance documentado de `registryRead`](https://learn.microsoft.com/en-us/windows/win32/secauthz/createprocessinsandbox).
+
+El `10013` del LPAC diagnóstico acredita una denegación nativa al crear
+los sockets TCP ensayados, tras una inicialización válida. El AppContainer
+ordinario sí llamó a `connect`. El plazo local de la sonda es una
+observación del ensayo. La consulta estrictamente filtrada por PID y
+puerto a eventos WFP 5157 de ese caso devolvió
+`UnauthorizedAccessException`. No se activó auditoría. La atribución
+de la decisión a WFP y la denegación frente a otro endpoint siguen
+pendientes. No hubo excepciones de loopback.
+[Diagnóstico de eventos WFP](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/filter-origin-documentation).
+
+Los señuelos de los tres contenedores conservaron los contenidos protegidos,
+denegaron la lectura de la credencial sintética y la escritura del ejecutable
+copiado, observaron cero claves de credenciales heredadas, rechazaron
+procesos hijos con 367 y escribieron solo el señuelo previsto en estado
+temporal. El AppContainer
+ordinario leyó el archivo de prueba concedido a All Application Packages.
+Los LPAC recibieron 5 en esa misma lectura. Se verificó terminación 125
+por plazo con cero procesos activos, retirada de perfiles y cápsulas, y
+regresión de la sonda estricta sobre las fuentes examinadas.
+
+Hyper-V volvió a rechazar `Get-VM` con el contexto de elevación administrada.
+El rol administrador efectivo seguía deshabilitado. No se inició ni modificó
+la VM, no se creó checkpoint, switch ni adaptador y no hubo configuración
+que restaurar. Las dos huellas de `codex-cli 0.167.1` y el esquema v2
+coincidieron. El preflight real sigue bloqueado antes de iniciar Codex.
+
+`P` y `ARGS` conservan las expansiones anteriores. Los logs del worktree
+recogen los argumentos completos y están en `notes/agent-runs/2026-11-22/`.
+
+| Comando | Código y resultado |
+| --- | --- |
+| `P run_monitored.py --label a1_registry_env --hard-timeout 120 -- python tools/agent/env_check.py` | 0, PASS, `a1_registry_env_104408.log`. |
+| `P run_monitored.py --cwd notes --label a1_registry_import_origin --hard-timeout 120 -- python -c "import sys,core,importlib.metadata as m; print(sys.executable); print(core.__file__); print(m.distribution('PyxCybSim').read_text('direct_url.json'))"` | 0, editable A1, `a1_registry_import_origin_105341.log`. |
+| `P run_monitored.py --label a1_registry_matrix --hard-timeout 150 -- python -m tools.agent.a1_codex_offline ARGS --diagnose-winsock` | 0, cuatro casos nativos, `a1_registry_matrix_104954.log`. Se conserva `a1_registry_matrix_104751.log`, salida 1 por plazo del proceso ordinario con el connect anterior. |
+| `P run_monitored.py --label a1_registry_strict --hard-timeout 150 -- python -m tools.agent.a1_codex_offline ARGS` | 1, protecciones nativas PASS, puerta de red estricta bloqueada, `a1_registry_strict_104954.log`. |
+| `P run_monitored.py --label a1_registry_policy_readonly --hard-timeout 100 -- $a1Shell -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-registry-policy-readonly.ps1 -MatrixLog notes/agent-runs/2026-11-22/a1_registry_matrix_104954.log` | 2, DACL corroboradas y auditoría filtrada bloqueada, `a1_registry_policy_readonly_105146.log`. |
+| `P run_monitored.py --label a1_registry_hyperv_inventory --hard-timeout 100 -- $a1Pwsh -NoLogo -NoProfile -NonInteractive -File notes/agent-runs/2026-11-22/a1-winsock-host-readonly.ps1` | 2, Hyper-V bloqueado, `a1_registry_hyperv_inventory_104407.log`. |
+| `P run_tests.py --scope sandbox --paths tests/test_a1_codex_offline_transport.py tests/test_a1_source_authoring.py tests/gui/test_workbench_a1_source_authoring.py` | 0, 59 PASS, `pytest_sandbox_tests_test_a1_codex_offline_transport.py_tests_test_a1_source_authoring.py_tests_gui_test_workb_104953.log`. |
+| `P run_monitored.py --label a1_registry_doc_lifecycle --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py` | 0, `a1_registry_doc_lifecycle_105341.log`. |
+| `git diff --check` | 0. |
+
+**Próxima puerta.** Disponer de un contexto con permisos efectivos para
+administrar la VM existente y consultar la evidencia de red filtrada.
+Repetir los controles con un checkpoint y un enlace privado temporal sin
+NAT ni ruta externa, con restauración posterior. La eventual habilitación
+de `registryRead` para el perfil que aloje Codex requiere decisión
+explícita sobre su alcance y evidencia independiente de aislamiento. Las
+reglas de autorización de Apply siguen en PyxCybSim. El app-server offline
+se califica solo después de esa puerta.
+
 Con aislamiento documentado y después de aprobación específica, proponer un
 solo turno remoto sin Apply. El material de prueba consiste en la guía
 efectiva, instrucciones de salida y un modelo sintético de un estado `x` y

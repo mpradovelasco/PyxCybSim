@@ -86,6 +86,11 @@ def create_main_window(
             return super().event(event)
 
         def closeEvent(self, event: Any) -> None:  # noqa: N802 - Qt API
+            panel = getattr(self, "_llm_assist_panel", None)
+            agent = getattr(panel.execution, "workspace_agent_page", None) if panel is not None else None
+            if agent is not None and agent.defer_window_close(self.close):
+                event.ignore()
+                return
             if not _confirm_close_all_documents(self):
                 event.ignore()
                 return

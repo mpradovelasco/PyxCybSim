@@ -91,9 +91,10 @@ def _revision(info):
 class WorkspaceReview:
     """Observe host-approved paths before and after a tool or turn."""
 
-    def __init__(self, grant, paths):
+    def __init__(self, grant, paths, *, reader=read_review_file):
         self._grant = grant
         self.paths = tuple(dict.fromkeys(Path(path) for path in paths))
+        self._reader = reader
         if not self.paths or len(self.paths) > MAX_FILES:
             raise ValueError("codex_review_scope_limit")
         self._before = self._snapshot()
@@ -103,7 +104,7 @@ class WorkspaceReview:
         total = 0
         result = {}
         for relative in self.paths:
-            data, revision = read_review_file(review_path(root, relative))
+            data, revision = self._reader(review_path(root, relative))
             if data is not None:
                 total += len(data)
                 if total > MAX_SNAPSHOT_BYTES:
@@ -115,3 +116,24 @@ class WorkspaceReview:
         after = self._snapshot()
         return tuple(FileChange(path, self._before[path][0], *after[path]) for path in self.paths
                      if self._before[path][0] != after[path][0])
+
+    def inspect_changes(self) -> tuple[tuple[FileChange, ...], tuple[Path, ...]]:
+        """Keep verified changes when some paths cannot be reviewed within bounds."""
+        root = self._grant.directory()
+        changes, incomplete = [], []
+        total = 0
+        for relative in self.paths:
+            try:
+                data, revision = self._reader(review_path(root, relative))
+            except (OSError, ValueError):
+                incomplete.append(relative)
+                continue
+            size = len(data) if data is not None else 0
+            if total + size > MAX_SNAPSHOT_BYTES:
+                incomplete.append(relative)
+                continue
+            total += size
+            before = self._before[relative][0]
+            if before != data:
+                changes.append(FileChange(relative, before, data, revision))
+        return tuple(changes), tuple(incomplete)

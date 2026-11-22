@@ -2204,6 +2204,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             return True
 
         def update_secondary_actions(self):
+            page = getattr(self, "workspace_agent_page", None)
+            if page is not None:
+                page.sync_context()
             busy = self.secondary_busy()
             request_busy = (self.workspace_agent_busy() or self._job is not None
                             or getattr(self, "continuity_consent_dialog", None) is not None)

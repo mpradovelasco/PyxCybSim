@@ -47,3 +47,35 @@ def test_production_adapter_never_forwards_broker_or_provider_methods(method):
     session._mxc_profile = PROFILE
     with pytest.raises(ProtocolError, match="codex_method_not_enabled"):
         session._request(method, {"path": r"C:\Synthetic profile\credentials.txt"})
+
+
+def test_pilot_consumes_its_only_turn_before_io_and_preserves_named_profile(tmp_path, monkeypatch):
+    from core.llm.codex_agent import WorkspaceGrant
+    from tools.agent import a1_authenticated_pilot as pilot
+
+    monkeypatch.setattr(pilot, "record", lambda *_a, **_k: None)
+    spent = tmp_path / "turn-spent"
+    requests = []
+
+    class ExpectedTransport:
+        def request(self, method, params):
+            assert spent.read_text(encoding="ascii") == "1"
+            requests.append((method, params))
+            return 1
+
+        def response(self, request, timeout):
+            raise TimeoutError("synthetic lost response")
+
+    session = object.__new__(pilot.PilotSession)
+    session._mxc_profile, session._thread_id = PROFILE, "bound-thread"
+    session.grant = WorkspaceGrant(tmp_path, writable=True)
+    session._rpc = ExpectedTransport()
+    with pytest.raises(TimeoutError):
+        session.run_single_turn("synthetic test", spent)
+    with pytest.raises(FileExistsError):
+        session.run_single_turn("synthetic test", spent)
+    assert len(requests) == 1
+    assert requests[0][0] == "turn/start"
+    assert requests[0][1]["permissions"] == PROFILE
+    assert requests[0][1]["approvalPolicy"] == "never"
+    assert "sandboxPolicy" not in requests[0][1]

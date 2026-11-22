@@ -11,6 +11,21 @@ from core.llm._codex_workspace import MAX_FILE_BYTES, review_path
 from . import a1_windows_files as files
 
 
+def read_pinned_revision(path, *, grant=None):
+    """Hold Windows directory and file handles before reading review content."""
+    try:
+        with files.pinned_directories(path.parent):
+            if grant is not None:
+                review_path(grant.directory(), path.relative_to(grant.root))
+            with files.open_revision(path) as handle:
+                ((device, inode), modified), data = files.read_revision(path, handle, MAX_FILE_BYTES)
+    except FileNotFoundError:
+        if grant is not None:
+            grant.directory()
+        return None, None
+    return data, (device, inode, modified)
+
+
 def restore_change(grant, change):
     """Restore one saved byte revision. Preserve competing revisions and backups."""
     if not grant.writable:

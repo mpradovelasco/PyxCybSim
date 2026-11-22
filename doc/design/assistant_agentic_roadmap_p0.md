@@ -432,6 +432,187 @@ falla. No habilites el agente por defecto, publiques, cambies main ni inicies
 otros turnos o A2. El delta instalado y la aceptación son puertas distintas.
 ```
 
+### A1/R4–R6 — Ejecución autorizada y puertas
+
+Modo `auto_continue_until_blocked`, máximo tres incrementos. R4 exige un
+turno real con datos sintéticos y efectos verificables. R5 exige R4 aprobado
+para avanzar como fase. Se permiten correcciones de sesión y validaciones
+independientes mientras la puerta siga bloqueada. R6 exige R5 aprobado
+para calificar un candidato instalado. La revisión independiente y el
+inventario de empaquetado pueden prepararse por separado.
+
+- **R4**. Verificar primero entorno desechable, egreso restringido del servidor,
+  identidad sin elevación, sin mapeos escribibles del host, MXC, home nuevo y
+  ausencia de credenciales heredadas. Solo entonces comprobar cuenta mediante
+  el RPC oficial, obtener autorización interactiva si hace falta y consumir
+  como máximo un turno. Revisar efectos y Undo con el host.
+- **R5**. Reutilizar el Assistant actual, con el servidor como autoridad de la
+  conversación. Vincular referencia de hilo al proyecto, perfil e identidad
+  activa. Probar desconexión, reapertura, cambio de contexto, fallo y
+  cancelación, con una política explícita de retención. La reanudación de
+  hilos persistidos exige comprobación real offline y la evidencia R4 para
+  cualquier afirmación autenticada.
+- **R6**. Revisar contratos técnicos, de seguridad, científicos y UX con un
+  contexto independiente. Calificar un candidato D1/D2 separado por el
+  flujo canónico y verificar ausencia, identidad y diagnóstico de Codex
+  opcional. Conservar RC13 y los límites de autorización. Declarar resultado
+  técnico separado de la aceptación del autor.
+
+#### R4 — Excepción del piloto y evidencia
+
+**R4 — PARTIAL.** La cuenta ChatGPT se autorizó por código de dispositivo.
+El RPC devolvió plan `prolite` y el hilo seleccionó `gpt-6.2-sol`. Se
+consumió exactamente un `turn/start` sintético y el estado terminal fue
+`completed`. El recibo contiene mensajes de usuario y agente, sin
+eventos de ejecución de comandos ni cambios de archivo. El estado de
+Git seguía mostrando solo los tres archivos iniciales en el índice. La
+sonda registró `turn_or_review_incomplete`. Sin cambios de disco ni
+prueba ejecutada por el agente, el Undo real y la puerta de R4 siguen
+pendientes. La captura filtró el texto de los mensajes, por lo que no
+permite determinar por qué el agente no pidió herramientas.
+
+El autor autorizó un turno de datos sintéticos en Windows Sandbox con
+red para Codex, manteniendo MXC sin red para herramientas y sin carpetas
+compartidas. Para este piloto el invitado usa la red de Windows Sandbox
+sin garantía de egreso exclusivo del servidor. El alcance de producción
+y la prohibición de datos reales se conservan. El control se apoya en la
+separación del invitado y en la política de herramientas, no en un filtro
+de dominios del servidor.
+
+El entorno desechable usa un usuario local estándar creado en el invitado.
+El launcher admitió únicamente un paquete de runtimes fijados, schema y
+código de la sonda, mediante transferencia TCP local al invitado verificado
+y SHA-256 al recibir. Windows Sandbox se inició sin mapeos de carpetas ni
+redirección de clipboard. El home de Codex se creó en el invitado y la prueba
+`account/read` con `refreshToken=false` comprobó ausencia de cuenta. La sonda
+verificó MXC, identidad sin elevación, acceso denegado al señuelo protegido y
+denegación TCP de herramienta con error 10013 ante un control positivo.
+
+La sonda `tools/agent/a1_authenticated_pilot.py` usa Codex-managed
+`account/login/start` con `chatgptDeviceCode`, espera el evento correlacionado
+y comprueba la cuenta antes del turno. La interfaz de entrega es un cuadro
+local del host que muestra el código de usuario únicamente en memoria. El
+recibo conserva la etapa, sin códigos, tokens, correo ni el payload OAuth.
+El presupuesto se consume en disco antes de `turn/start`, incluso si se pierde
+la respuesta. Mantiene `pyxcybsim-development` en el propio turno. El proyecto
+contiene solo un módulo, una prueba y un README sintéticos con Git local.
+El adaptador normal de producto sigue sin despachar inferencia.
+
+El registro de paquete y control positivo quedó en
+`a1_r4_transfer_210737.log` y `a1_r4_transfer_control_03_210501.log` (0).
+La entrega inicial por consola no quedó accesible. El receptor de código y
+recibos se ejecutó con `P run_monitored.py --label a1_r4_authenticated_pilot
+--hard-timeout 610 -- python notes/agent-runs/2026-11-22/a1-r4-device-receiver.py
+notes/agent-runs/2026-11-22 172.24.32.1 172.24.41.18`, log
+`a1_r4_authenticated_pilot_211414.log`. El flujo de producto **Sign in with
+ChatGPT** requiere la ruta oficial de registro, consentimiento y elegibilidad
+que corresponda al tipo de aplicación; el piloto usa la identidad oficial
+de Codex gestionada por su app-server. [Codex Auth](https://learn.chatgpt.com/docs/auth)
+· [Integración de uso del plan](https://developers.openai.com/siwc/token-sharing-open-source).
+
+El receptor de recibos salió 0, que acredita el cierre del canal y no el
+éxito de la tarea. El app-server salió 0; el marcador del único turno
+existía y el marcador `pilot-complete` estaba ausente. `wsb.exe stop`
+salió 0 y `wsb.exe list --raw` confirmó el inventario vacío. El invitado
+desechable contenía el estado de autenticación. La ejecución no hizo otro
+turno ni activó una configuración de producto.
+
+**Próxima ejecución posible de R4.** Inspeccionar primero offline el
+catálogo de herramientas y la configuración efectiva del hilo en el
+runtime fijado. Preparar recibos acotados del mensaje final sintético
+y de las razones de indisponibilidad, sin datos de cuenta. Una
+repetición en línea precisa autorización nueva para otro turno
+sintético, con los límites otorgados expresamente por el autor.
+
+#### R5/R6 — Preparación independiente
+
+**R5 — PARTIAL** (correcciones y pruebas independientes, puerta R4 pendiente).
+**R6 — PARTIAL** (revisión inicial y verificación de empaquetado).
+**D1/D2 del candidato A1 — NOT TESTED**. A1 sigue IN PROGRESS.
+
+La revisión estática independiente de `07067be98d0fa54ffb12c84b2badf5fc9a204510`
+identificó cuatro hallazgos mayores en Workbench: reutilización de hilos
+entre conversaciones del mismo proyecto, atribución insegura de guardados
+concurrentes, pérdida de cambios al fallar una captura posterior y salida
+sin esperar la limpieza del worker. La revisión también registró la lectura
+por ruta sin fijar directorios, las ACL al recrear archivos eliminados, la
+autoridad del launcher real y la ausencia de conexión instalada. Su
+`git diff --check 876fc87..07067be` salió 0. Fue una revisión de código
+del baseline, sin autenticación o ejecución atribuida al revisor.
+
+La preparación vincula actividad y revisión al ID de la conversación
+activa y al proyecto. Cierra el peer al cambiar de contexto y espera la
+confirmación asíncrona del lanzador antes de cerrar Workbench. Las lecturas
+Windows de esta UI usan handles fijados y la revisión conserva cambios
+verificados si otras rutas fallan. Se registra el alcance incompleto y
+se exige descartarlo expresamente antes de otro turno. Los conflictos del
+editor bloquean Undo. Quedan pendientes una atribución fiable de cambios
+externos sin editor abierto, preservación de ACL para archivos eliminados,
+referencias persistidas de hilo y política de retención completa.
+La segunda revisión estática confirmó la corrección del cruce de hilos
+y la captura parcial. Señaló la necesidad de comprobar la identidad de
+la raíz con handles ya fijados y de consumir el último recibo al cerrar
+el worker. Ambas defensas se añadieron. Un fallo de limpieza sigue
+exigiendo diagnóstico del launcher y el cierre del proceso externo.
+
+Pruebas independientes: `P run_tests.py --scope sandbox --paths
+tests/gui/test_workbench_workspace_agent.py` (9 PASS, salida 0;
+`pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_211121.log`).
+La selección ampliada de R0–R3, L7, UX3/C3, contratos científicos y
+empaquetado salió 0 con 643 pruebas antes de las últimas ampliaciones
+focales. La lista exacta está en
+`pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_codex_agent.py_tests_test_a1_windows_pro_211052.log`.
+El focal final `P run_tests.py --scope sandbox --paths
+tests/gui/test_workbench_workspace_agent.py tests/test_a1_windows_profile_probe.py
+tests/test_codex_agent.py` salió 0 con 32 pruebas
+(`pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_test_a1_windows_profile_probe.py_tests_test_c_211854.log`).
+El recorrido nativo Qt `windows` salió 0 con 9 pruebas
+(`pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_211713.log`).
+Los checks de proyección y ciclo de documentación salieron 0
+(`a1_r456_projection_211713.log`, `a1_r456_doc_211713.log`).
+
+R6 prepara un candidato D1/D2 separado mediante
+`tools/agent/build_release_candidate.py`. Se verificó presencia local de
+ISCC 6 y ausencia de `dist/candidates/PyxCybSim-1.2.0-l7-rc13` en ambos
+checkouts. Para reutilizar RC13 se necesita la base congelada con recibos y
+una allowlist del delta revisada. El ejecutable Codex queda como instalación
+opcional del usuario para calificar, con identidad fijada y sin descarga
+automática. La revisión estática y las pruebas de empaquetado no acreditan
+instalación ni aceptación.
+
+#### Prompts de continuación R5 y R6
+
+```text
+ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
+MAX_PHASES_PER_RUN = 2
+Ejecuta A1/R5 tras R4 PASS. Lee AGENTS.md, .github/copilot-instructions.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y A1/R4–R6 de
+doc/design/assistant_agentic_roadmap_p0.md. Usa el worktree A1 y om_env.
+Completa el ciclo de sesión en Assistant: referencia de hilo sujeta a
+identidad, proyecto, perfil y versión; recuperación del proceso,
+reanudar o desvincular explícitamente, cambios y Undo atribuibles,
+retención y diagnóstico. Conserva L7/UX3/C3 y autoría LINEAR.
+Verifica con run_tests.py, smoke Qt Windows y sonda offline permitida.
+Usa la evidencia del único turno R4 y deja pendientes los casos que
+requieran más inferencia. Registra cierre, límites, logs y commit.
+Continúa con R6 solo si pasa la puerta de R5.
+```
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+Ejecuta A1/R6 tras R5 PASS. Lee las fuentes de A1/R4–R6 y
+doc/operations/release_candidate_windows.md. Repite la revisión
+independiente del commit candidato, cierra hallazgos y conserva recibos.
+Construye un D1/D2 nuevo con build_release_candidate.py, base RC13
+verificada y delta aprobado por el flujo local. Prueba en Windows limpio
+sin checkout ni Conda, con y sin instalación opcional de Codex.
+Verifica perfiles, inicio, asociación, herramientas, Qt, recursos,
+desinstalación y retención. Instrumenta solo datos sintéticos y reutiliza
+R4 para inferencia. Registra PASS, PARTIAL o BLOCKED, sin publicación,
+bump de versión, cierre de RDX3 ni aceptación automática del autor.
+```
+
 ## Base, autoridad y alcance de la evidencia
 
 `git ls-remote --exit-code origin refs/heads/main` verificó en

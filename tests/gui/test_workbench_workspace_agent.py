@@ -246,10 +246,81 @@ def test_failing_turn_reports_changes_and_preserves_dirty_editor(qt, open_worksp
     until(qt, lambda: not agent.active)
     assert agent.status.text().startswith("failed · 1")
     assert "new unsaved draft" in editor.toPlainText()
-    agent.restore_button.click()
-    assert "unsaved editor" in agent.status.text()
+    assert not agent.restore_button.isEnabled()
     assert "CL = 1.4" in (project / MODEL).read_text(encoding="utf-8")
     widget.setProperty("document_dirty", False)
+
+
+def test_switch_conversation_disconnects_workspace_peer(qt, open_workspace):
+    _, ui, agent, _ = open_workspace()
+    previous = ui.conversation.conversation_id
+    ui.question.setPlainText("First conversation fixture")
+    agent.run_button.click()
+    until(qt, lambda: not agent.active)
+    old_worker = agent.worker
+    assert ui.clear_session()
+    assert ui.conversation.conversation_id != previous
+    until(qt, lambda: agent.worker is None)
+    assert old_worker.closed.is_set() and not agent.cleanup_failed
+    assert agent.output.isHidden()
+    ui.question.setPlainText("Second conversation fixture")
+    agent.run_button.click()
+    until(qt, lambda: not agent.active)
+    assert agent.worker is not old_worker
+    assert "Second conversation fixture" in agent.output.toPlainText()
+    assert "First conversation fixture" not in agent.output.toPlainText()
+
+
+def test_partial_workspace_review_keeps_verified_changes(qt, open_workspace):
+    from core.llm._codex_workspace import MAX_FILE_BYTES
+
+    _, ui, agent, project = open_workspace()
+    ui.question.setPlainText("Cancel the workspace")
+    agent.run_button.click()
+    until(qt, lambda: "Fixture task Cancel" in agent.output.toPlainText())
+    (project / "unrelated.txt").write_bytes(b"z" * (MAX_FILE_BYTES + 1))
+    agent.cancel_button.click()
+    until(qt, lambda: not agent.active)
+    assert "1 verified changes" in agent.status.text()
+    assert "unrelated.txt" in agent.status.text()
+    assert agent.restore_button.isEnabled()
+    agent.restore_button.click()
+    assert (project / MODEL).read_text(encoding="utf-8") == COMPLETE_LINEAR_SPEC
+    assert not agent.run_button.isEnabled()
+    assert agent.dismiss_button.isEnabled()
+
+
+def test_undo_preserves_current_editor_save_during_agent_turn(qt, open_workspace):
+    from PySide6.QtWidgets import QPlainTextEdit, QPushButton, QWidget
+
+    window, ui, agent, project = open_workspace()
+    window._open_workbench_artifact_path(project / MODEL, explicit=True)
+    widget = window.findChild(QWidget, "source_editor")
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    ui.question.setPlainText("Cancel the workspace")
+    agent.run_button.click()
+    until(qt, lambda: "Fixture task Cancel" in agent.output.toPlainText())
+    updated = COMPLETE_LINEAR_SPEC.replace("CL = 1.2", "CL = 1.9")
+    editor.setPlainText(updated)
+    widget.findChild(QPushButton, "source_editor_save").click()
+    assert not widget.property("document_dirty")
+    agent.cancel_button.click()
+    until(qt, lambda: not agent.active)
+    assert "Preserved editor or disk conflict" in agent.status.text()
+    assert not agent.restore_button.isEnabled()
+    assert (project / MODEL).read_text(encoding="utf-8") == updated
+
+
+def test_window_close_waits_for_workspace_disconnect(qt, open_workspace):
+    window, ui, agent, _ = open_workspace()
+    ui.question.setPlainText("Cancel the workspace")
+    agent.run_button.click()
+    until(qt, lambda: "Fixture task Cancel" in agent.output.toPlainText())
+    worker = agent.worker
+    assert not window.close()
+    assert window.isVisible()
+    until(qt, lambda: not window.isVisible(), timeout=10)
+    assert worker.closed.is_set() and not worker.cleanup_failed
 
 
 def test_review_restore_after_rename_and_new_conflicting_file(tmp_path):

@@ -1,25 +1,156 @@
 # A-P0 — Hoja de ruta de modelado y simulación con el Asistente
 
-**Candidato documental para revisión del autor.** UX3 y el alcance inicial de
-C3 están aceptados y publicados. L7 es la siguiente campaña de implementación.
-La autoría supervisada y las acciones científicas requieren L7 aceptado,
-`LLM CODE-READINESS — AUTHOR APPROVED` y autorización individual por campaña.
-**A-P0 — PLANNING ONLY. NO AGENTIC IMPLEMENTATION AUTHORIZED OR EXECUTED.**
+**A1 — IN PROGRESS / PARTIALLY QUALIFIED.** El 22-11-2026 el autor autorizó
+R0, R1 y R2 para reorientar A1 hacia un agente Codex de propósito general
+en Workbench. Se mantienen la [aceptación de L7 y LLM Code-Readiness][l7],
+la [publicación privada RC13][rc13], UX3 y el alcance aceptado de C3.
+El objetivo de versión sigue siendo **1.3.0**. El producto aceptado sigue
+siendo **1.2.0**. `RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED`.
 
-**Actualización de campaña, 22-11-2026.** L7 y LLM Code-Readiness cuentan con
-la [aceptación del autor](../validation/l7_rc13_code_readiness_decision.md).
-El autor autorizó el primer incremento local de A1. Su estado y la decisión
-siguiente constan en [A1](#a1--autoría-declarativa-supervisada-con-codex).
+[l7]: ../validation/l7_rc13_code_readiness_decision.md
+[rc13]: ../validation/l7_rc13_private_publication.md
 
-La primera entrega agéntica permitirá crear y modificar una fuente `.modelspec`
-del usuario con revisión humana. Su aceptación incluirá una ruta Codex con
-cuenta ChatGPT y sin clave API obligatoria. El programa completará la autoría
-de fuentes de modelo y experimento y añadirá acciones científicas sobre los
-servicios existentes. La conversación y la interpretación revisable de
-resultados aprovechan UX3/C3. La autoridad numérica permanece en los métodos
-científicos del producto y el experto acepta los supuestos y conclusiones.
-A-P0 se limita al diseño. El programa inicial reutiliza los motores y
-validadores existentes y difiere evaluación avanzada y autonomía.
+## Reorientación autorizada de A1
+
+La autoría supervisada de una fuente LINEAR demostró revisión, validación y
+Apply controlado por el host. Convertir ese flujo en el camino obligatorio
+limitaría las tareas que combinan lectura, edición, validación y revisión de
+varios archivos. El modo de propuesta LINEAR sigue siendo una opción de
+revisión explícita. Las investigaciones LPAC, Hyper-V y Windows Sandbox
+permanecen como evidencia experimental. Las secciones posteriores conservan
+las decisiones originales, sus estados y sus resultados históricos.
+
+### Capas, permisos y recuperación
+
+- **Codex app-server** mantiene el hilo, ejecuta el ciclo de agente oficial y
+  publica eventos de mensajes, herramientas, permisos y estado. Un adaptador
+  de `core/llm/` intercambia JSONL por stdio y correlaciona respuestas y eventos.
+  La sesión se vincula al proyecto y al perfil autorizados. La implementación
+  local separa el proceso, el protocolo y las decisiones de permisos.
+- **Workbench** selecciona el proyecto y sus permisos, muestra progreso y
+  resultados y aplica sus decisiones sobre contexto, editor y recuperación.
+  Un área abierta para edición autoriza operaciones ordinarias de lectura,
+  escritura, terminal, validación y consultas Git dentro de su alcance.
+  Solo lectura sigue disponible. Se requiere autorización aparte para recursos
+  externos, elevación, operaciones destructivas, red, instalación, credenciales,
+  artefactos generados y publicación. El perfil no concede `danger-full-access`.
+  Un sandbox de escritura puede permitir lecturas externas. La puesta en
+  servicio exige verificar las reglas efectivas de lectura, escritura y red
+  en Windows, incluida la autoridad del propio proceso app-server.
+- **Contexto**. Codex descubre instrucciones del proyecto por su mecanismo
+  oficial. Workbench añade las instrucciones versionadas del catálogo instalado
+  y el contexto científico elegido por el usuario mediante los contratos
+  existentes de preview y consentimiento. Los archivos de proyecto, resultados
+  y respuestas remotas son datos. Un prompt ni un evento de herramienta
+  amplían los permisos de la sesión. La elección entre MCP y otras superficies
+  oficiales para herramientas tipadas se aplaza hasta A2.
+- **Cambios y recuperación**. Registre el estado anterior y posterior de archivos
+  regulares del alcance autorizado y el diff real, con límites explícitos
+  de tamaño y ámbito. Excluya enlaces, junctions, metadatos Git, cachés,
+  credenciales y rutas protegidas. Una creación, modificación y eliminación
+  tienen recuperación propia. Un renombre se registra como eliminación y
+  creación si el movimiento no puede acreditarse. Si hay un fallo parcial,
+  la revisión muestra las modificaciones efectivas. Antes de recuperar,
+  compruebe la revisión en disco y cualquier buffer abierto. Un conflicto
+  conserva la revisión del usuario. La atomicidad es por archivo. Git puede
+  aportar estado y diff en proyectos con repositorio. La recuperación funciona
+  también sin Git y no crea commits. La recarga automática se limita a
+  documentos limpios y usa los servicios de Workbench.
+- **Autoridad científica**. Parser, IR, validación, lowering, ejecución y
+  datasets conservan sus contratos actuales. Un exit code acredita el fin del
+  proceso, y un resultado científico requiere la evidencia del validador o
+  servicio correspondiente. Las instrucciones, la salida de procesos y la
+  validez científica tienen registros independientes. Se preservan orden,
+  unidades, observables, `K[dest, origin]`, solvers, eventos, rejillas y métricas.
+
+### Matriz de preservación
+
+| Contrato | Implementación y evidencia existente | Reutilización e integración | Riesgo y prueba |
+| --- | --- | --- | --- |
+| Assistant, perfiles LOCAL/CLOUD/HYBRID y rutas ajenas a Codex | `assistant_dock.py`, `llm_profile_service.py`, `core/llm/`, L7 RC13 | **REUSE UNCHANGED** fuera del nuevo modo. Codex es opcional. | Disponibilidad, perfiles y consultas sin Codex. `test_llm_profiles.py` y configuración de perfiles. |
+| UX3 e historial | `assistant_sessions.py`, `assistant_history.py`, `assistant_transcript.py`, [UX3](../validation/l6_ux3_final.md) | **REUSE WITH ADAPTATION** del panel para estado/eventos de Codex. Conversaciones existentes conservan su formato. | Selección o retoma del hilo y cancelación sin perder borradores. `test_llm_history.py`, `test_llm_history_codec.py`. |
+| Guías, preview y consentimiento | `core/llm/prompts.py`, proyección instalada y previews de Workbench | **REUSE UNCHANGED** para los flujos actuales. R1 mantiene deshabilitado el envío real. | Procedencia del prompt y contexto autorizado. `test_llm_prompts.py`, `test_workbench_llm_context_preview.py`, `test_workbench_llm_generation_consent.py`. |
+| C3, Sources, RAG y PDF | [C3](c3_p0_procedencia_resultados.md), investigación y renderizado existentes | **REUSE UNCHANGED**, con selección explícita del contexto que se adjunta. | Evitar ampliación del ámbito de entrega. `test_llm_rag.py`, `test_llm_research_pdf.py`, `test_workbench_llm_research.py`. |
+| Monitor, datasets, métricas, Help y procedencia del resultado | `scientific_result_context.py`, `monitor_capture_service.py`, servicios científicos y ayuda instalados | **REUSE UNCHANGED**. Herramientas tipadas y resultados científicos en A2/A3. | Conservación de identidad del resultado. `test_workbench_scientific_results.py`. |
+| Editor, proyecto y cambios | `source_editor.py`, árbol y servicios de proyecto, `test_source_editor_lifecycle.py` | **REUSE WITH ADAPTATION** para recarga de documentos limpios, conflictos visibles y recuperación de cambios externos, con o sin Git. | Buffers sucios, recarga, alcance, cambios parciales y revisiones posteriores. |
+| A1 supervisado y protocolo existente | `codex_replay.py`, `_codex_frames.py`, `a1_source_application.py`, tres suites A1 | **REUSE WITH ADAPTATION** del framing. **OPTIONAL** para revisión LINEAR y Apply. | Aislar el replay histórico del agente general. Mantener las pruebas A1 existentes. |
+| Distribución D1/D2 | Evidencia y artefactos RC13 | **DEFERRED DELTA** antes de aceptación. Codex opcional y fijado durante desarrollo. | Licencias, ausencia de runtime, versión y estado de usuario. No recompilar RC13. |
+
+### Capacidad de Codex 0.167.1 y puertas
+
+Referencia fijada en [app-server v0.167.1][appserver] y esquema local v2 del
+registro histórico. El transporte y las superficies de permisos se fijan
+contra ese esquema. La aplicación conserva L7 si falta el ejecutable.
+
+| Capacidad | Evidencia y objetivo |
+| --- | --- |
+| Inicio, initialize/initialized, JSONL, cierre | **SUPPORTED**. Diagnóstico real offline anterior en Windows Sandbox. R1 debe probar el adaptador con servidor determinista. |
+| Hilos, instrucciones, estado y streaming | **PARTIAL**. Esquemas de thread/start, thread/resume, turn/start, turn/interrupt y eventos disponibles. Calificar mapeo y correlación en R1. El envío real queda bloqueado. |
+| Herramientas generales y permisos | **PARTIAL**. `command/exec` ofrece políticas de sandbox y eventos. Las solicitudes de aprobación son mensajes del servidor y se correlacionan por su propia identidad. R1 prueba las rutas deterministas y, si hay aislamiento verificable, operaciones locales con el binario real. |
+| Lecturas y escrituras externas, red, autenticación y ejecución productiva | **DEFERRED**. La existencia de parámetros o un saludo correcto no acredita el confinamiento ni la ejecución remota. Ningún login ni turno real se autoriza aquí. |
+| Herramientas científicas tipadas, runtimes de terceros, instalados | **DEFERRED**. Desarrollar por fases y calificar cada runtime por separado. |
+
+[appserver]: https://github.com/openai/codex/blob/rust-v0.167.1/codex-rs/app-server/README.md
+
+### Fases vigentes y aceptación
+
+| Fase | Entrega, dependencias y aceptación |
+| --- | --- |
+| A1 / R0 | Enmienda normativa, preservación y prompt R1 registrado. Validación de ciclo documental y diff. |
+| A1 / R1 | Sesión y transporte oficial de propósito general, permisos, eventos, terminal y cambios reales con fixtures. Requiere superar pruebas de framing, ámbito, denegación, correlación, cancelación, salida y fallos. Cualquier operación real adicional se califica bajo los controles offline existentes. Turnos reales y habilitación productiva quedan pendientes. |
+| A1 / R2 | Integración en el Assistant actual. Proyecto desechable con modelo y experimento, herramienta de validación, cambios y diff, buffers sucios, recuperación sin y con Git, progreso y cancelación. GUI offscreen y smoke nativo si procede. Requiere R1 validado y preservación de UX3/C3. |
+| A2 | Autoría de modelos, experimentos y cuadernos. Herramientas tipadas sobre parsers, validación, binding y generación existentes. Depende de aceptación A1 y nueva autorización. Aceptación con artefactos múltiples y trazabilidad. |
+| A3 | Ejecución nativa LTI, no lineal e híbrida, datasets/export, métricas PK/PD y LTI, resultados y estudios/población. Depende de contratos A2. Aceptación con resultados verificables y procedencia explícita. |
+| A4 | R/PKNCA, Modelica/FMU, notebooks y runtimes opcionales. Calificación integrada, distribución/licencias y delta instalado. Depende de A3 y aprobación de los runtimes. |
+
+A1 queda pendiente de conformidad del confinamiento de producción en Windows,
+ensayo autorizado de cuenta y turno real, revisión independiente y delta
+instalado con aceptación explícita. El entorno del agente de desarrollo,
+el proceso Codex del producto y los procesos científicos tienen controles
+y evidencias propios.
+
+### Prompt ejecutable R1
+
+**R0 — PASS (documental).** Base A1 `876fc8750621c652facd0cfd3f31f0785c7d6216`;
+`main` y `origin/main` en `450725eabded9506ef96955c6386563901ec89ff`.
+`conda run --no-capture-output -n om_env python tools/agent/run_monitored.py
+--label a1_r0_doc --hard-timeout 90 -- python tools/agent/check_notes_lifecycle.py`
+salió 0. Evidencia local en `notes/agent-runs/2026-11-22/a1_r0_doc_193747.log`.
+`git diff --check` salió 0. El import editable se comprobó en
+`notes/agent-runs/2026-11-22/a1_r0_import_193223.log` (0).
+
+```text
+ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
+MAX_PHASES_PER_RUN = 2
+Ejecuta A1/R1 en codex/a1-supervised-linear. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y la sección
+«Reorientación autorizada de A1» de doc/design/assistant_agentic_roadmap_p0.md.
+Usa om_env en el worktree vigente. Conserva main y los resultados históricos.
+Antes de editar, inspecciona core/llm/codex_replay.py, core/llm/_codex_frames.py,
+tools/agent/_a1_codex_stdio.py, gui/pyxcybsim_workbench/services/a1_source_application.py,
+las pruebas A1 y el esquema app-server v2 de Codex 0.167.1 registrado.
+Implementa stdio oficial reutilizable, ciclo de sesión/hilo, correlación de
+respuestas/eventos, cancelación, decisiones de permisos y herramienta de
+terminal de ámbito explícito. Prueba instrucciones y eventos con fixtures
+deterministas, y registra cambios efectivos en un workspace desechable.
+Edita core/llm/_codex*.py, core/llm/codex_agent.py, los helpers Codex existentes
+bajo tools/agent cuando sea necesario, la nueva suite tests/test_codex_agent.py
+y este roadmap. Inspecciona los servicios Workbench sin modificar su interfaz
+en R1. Mantén independientes las rutas LINEAR y QUESTION, el catálogo,
+los artefactos derivados y las capas científicas.
+Valida con conda run --no-capture-output -n om_env python tools/agent/run_tests.py
+--scope sandbox --paths tests/test_codex_agent.py tests/test_a1_codex_offline_transport.py
+tests/test_a1_source_authoring.py tests/gui/test_workbench_a1_source_authoring.py.
+Ejecuta el check_notes_lifecycle.py mediante run_monitored.py y git diff --check.
+No inicies sesión, envíes turnos reales, instales, publiques ni flexibilices
+permisos de producción. Efectúa pruebas reales locales solo con un límite
+offline verificable y separa su evidencia de los fixtures.
+Registra comandos, salidas y límites, escribe el prompt ejecutable de R2,
+relee el roadmap y continúa tras superar la puerta R1. Usa commits locales.
+Detente si falla una frontera, una validación requerida o se necesita
+autorización nueva. No inicies A2.
+```
 
 ## Base, autoridad y alcance de la evidencia
 
@@ -257,6 +388,9 @@ calificados. La implementación de esas piezas tiene puertas propias.
   datos utilizables y premisas suficientes. [Política C3](c3_p0_procedencia_resultados.md#política-c3-policy-01).
 
 ## Incrementos y aceptación
+
+Registro histórico anterior a la reorientación de A1. Los alcances vigentes
+se definen en [Reorientación autorizada de A1](#reorientación-autorizada-de-a1).
 
 El orden es **A-P0 → L7 → aprobación LLM Code-Readiness → A1 → A2 → A3 → A4**.
 AX queda diferida. La aceptación global UX2 (G0 del prompt original) consta
@@ -1177,6 +1311,9 @@ Las notas sobre Codex reflejan contratos públicos, sin calificación de
 instalación, autenticación ni inferencia.
 
 ## Roadmap execution handoff
+
+Traspaso histórico de la autoría LINEAR. La continuación autorizada del
+agente general se registra en [Prompt ejecutable R1](#prompt-ejecutable-r1).
 
 Ejecutor futuro [action-execute-roadmap-phases](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
 Modo por defecto `ROADMAP_EXECUTION_MODE = stop_after_each_phase`. Esta

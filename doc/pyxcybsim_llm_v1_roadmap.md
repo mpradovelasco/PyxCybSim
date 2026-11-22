@@ -1,5 +1,9 @@
 # PyxCybSim LLM V1 — consolidation, architecture and implementation roadmap
 
+The authorized post-L7 A1–A4 program follows the
+[A1 architecture reorientation](design/assistant_agentic_roadmap_p0.md#reorientación-autorizada-de-a1).
+This document retains the V1 and L7 baselines and their acceptance records.
+
 Status: **LLM V1 CONSOLIDATION / PLANNING — PASS / COMPLETE / AUTHOR APPROVED**.
 Corrective revision: **PLANNING-R1 — PASS / COMPLETE / AUTHOR APPROVED**.
 Implementation: **L0 — PASS / COMPLETE / AUTHOR APPROVED**.

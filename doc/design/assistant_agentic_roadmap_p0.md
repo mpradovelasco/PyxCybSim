@@ -840,8 +840,27 @@ acceder a propiedades de JSON ausentes bajo `StrictMode`. Se corrigió la
 distinción de registros de inventario y TCP y se reprodujo el caso con
 `-SelfTest` en Windows PowerShell 5.1 y PowerShell 7, ambas salidas 0
 (`a1_d2_tcp_strict_winps_134305.log`, `a1_d2_tcp_strict_pwsh_134308.log`).
-Queda por correlacionar la aceptación TCP del host con la del invitado y
-calificar la sonda LPAC frente al endpoint privado.
+**TCP ordinario D2 — PASS.** En la repetición del mismo comando, el
+invitado y el host registraron el mismo origen `192.168.250.2:49675` en
+la conexión a `192.168.250.1:49177`. Se verificó el cierre del listener
+en `a1-d2-tcp-guest-20261122-134447-702.jsonl`.
+
+**Preparación de la sonda LPAC en D2.** `a1_d2_native_probe.py` reutiliza
+los señuelos y sus perfiles desechables con un archivo protegido
+sintético. El paquete excluye el ejecutable Codex y su esquema. Se
+preparó con `P run_monitored.py --label a1_d2_stage_native --hard-timeout 110 -- python -m notes.agent-runs.2026-11-22.a1-stage-wsb --native-only --output D/a1-d2-native-payload --archive D/a1-d2-native-payload.zip --guest tools/agent/a1_d2_native_probe.py --compiler $a1Compiler --sdk $a1SDK`,
+salida 0 en `a1_d2_stage_native_134753.log`. En el host, el comando
+`P run_monitored.py --label a1_d2_native_fixture_local --hard-timeout 70 -- D/a1-d2-native-payload/python/python.exe -I -B D/a1-d2-native-payload/probe/guest.py --loopback-selftest`
+pasó con salida 0 (`a1_d2_native_fixture_local_134803.log`). La regresión
+focal de A1 dio 80 PASS y salida 0 en
+`pytest_sandbox_tests_test_a1_codex_offline_transport.py_tests_test_a1_source_authoring.py_tests_gui_test_workb_134753.log`.
+
+El comando del autor `& D/a1-d2-tcp-direct.ps1 -NativeProbe` transfiere
+el paquete temporal por la sesión PowerShell Direct, verifica SHA-256
+en el invitado y ejecuta solo los señuelos contra el listener privado.
+El autocontrol del orquestador con `-SelfTest` pasó en el host con salida
+0 (`a1_d2_native_direct_controller_135000.log`). La ejecución de la sonda
+LPAC dentro de D2 queda pendiente del recibo de esa operación.
 
 ### A2 — Completar autoría de modelos y experimentos
 

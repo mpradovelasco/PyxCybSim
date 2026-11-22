@@ -23,6 +23,7 @@ BINARY_SHA256 = "c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b
 SCHEMA_SHA256 = "b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d"
 WAIT = 12
 PARENT_SENTINEL = "PYXCYBSIM_A1_HOST_ONLY_SENTINEL"
+NATIVE_FIXTURE_NAME = "a1-protected-fixture.bin"
 GUEST_HOSTNAME = "PYXCYBS-KJEDJTN"
 PRIVATE_TEST_PEER = "192.168.250.1"
 REQUIRED_CONTROL_METHODS = frozenset({"initialize", "offline/unknown", "turn/interrupt"})
@@ -129,11 +130,14 @@ def _bootstrap(profile, executable, work, environment):
 
 
 def _provision_capsule(system, profile, capsule, source):
-    binary = capsule / "bin" / "codex.exe"
+    binary = capsule / "bin" / (NATIVE_FIXTURE_NAME if source is None else "codex.exe")
     binary.parent.mkdir()
-    shutil.copyfile(source, binary)
-    if _sha256(binary) != BINARY_SHA256:
-        raise IsolationError("staged_binary_sha256_mismatch")
+    if source is None:
+        binary.write_bytes(b"A1 synthetic read-only executable fixture\n")
+    else:
+        shutil.copyfile(source, binary)
+        if _sha256(binary) != BINARY_SHA256:
+            raise IsolationError("staged_binary_sha256_mismatch")
     work = capsule / "work"
     work.mkdir()
     state = capsule / "state"
@@ -266,8 +270,9 @@ def _matrix_runtime(profile, system, executable, binary, work, state, environmen
     with ephemeral_profile() as diagnostic_profile:
         capsule = outside / "registry-read"
         capsule.mkdir()
+        source = None if binary.name == NATIVE_FIXTURE_NAME else binary
         staged, diagnostic_work, diagnostic_state, diagnostic_env = _provision_capsule(
-            system, diagnostic_profile, capsule, binary)
+            system, diagnostic_profile, capsule, source)
         diagnostic_probe = staged.with_name(executable.name)
         shutil.copyfile(executable, diagnostic_probe)
         if _sha256(diagnostic_probe) != _sha256(executable):

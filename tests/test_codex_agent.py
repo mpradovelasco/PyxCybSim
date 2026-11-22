@@ -1,0 +1,195 @@
+import subprocess
+import sys
+from contextlib import contextmanager
+from threading import Event
+
+import pytest
+
+from core.llm._codex_frames import Disconnected, ProtocolError
+from core.llm._codex_workspace import WorkspaceReview
+from core.llm.codex_agent import CodexSession, WorkspaceGrant
+
+pytestmark = pytest.mark.sandbox
+
+
+_SERVER = r"""
+import base64
+import json
+import os
+import pathlib
+import sys
+
+def emit(message):
+    print(json.dumps(message), flush=True)
+
+def notice(method, **params):
+    emit(dict(method=method, params=params))
+
+for line in sys.stdin:
+    request = json.loads(line)
+    params = request.get("params", {})
+    method = request.get("method")
+    ident = request.get("id")
+    result = {}
+    if method == "initialize":
+        result = dict(codexHome=sys.argv[1], platformFamily="windows", platformOs="windows", userAgent="fixture")
+    elif method == "initialized":
+        continue
+    elif method == "thread/start":
+        assert pathlib.Path(params["cwd"]) == pathlib.Path.cwd()
+        if params["developerInstructions"] == "disconnect fixture":
+            sys.exit(9)
+        if params["developerInstructions"] == "bad frame fixture":
+            print("{malformed}", flush=True)
+            continue
+        result = {"thread":{"id":"thread-a"}}
+    elif method == "thread/resume":
+        result = {"thread":{"id":params["threadId"]}}
+    elif method == "turn/start":
+        assert params["input"][0]["type"] == "text"
+        assert params["sandboxPolicy"]["networkAccess"] is False
+        emit({"id":"approval-a", "method":"item/commandExecution/requestApproval",
+              "params":{"threadId":"thread-a","turnId":"turn-a"}})
+        approval = json.loads(sys.stdin.readline())
+        assert approval == {"id":"approval-a","result":{"decision":"decline"}}
+        notice("item/agentMessage/delta", threadId="other-thread", turnId="turn-a", itemId="x", delta="stale")
+        notice("item/agentMessage/delta", threadId="thread-a", turnId="turn-a", itemId="a", delta="working")
+        notice("item/started", threadId="thread-a", turnId="turn-a", item={"type":"commandExecution", "id":"cmd"})
+        result = {"turn":{"id":"turn-a"}}
+    elif method == "turn/interrupt":
+        notice("turn/completed", threadId=params["threadId"], turn=dict(id=params["turnId"], status="interrupted"))
+    elif method == "command/exec":
+        policy = params["sandboxPolicy"]
+        workspace = pathlib.Path(params["cwd"])
+        assert policy["networkAccess"] is False
+        action = params["command"][0]
+        if action == "write-fixtures":
+            assert policy["type"] == "workspaceWrite"
+            assert pathlib.Path(policy["writableRoots"][0]) == workspace
+            assert policy["excludeSlashTmp"] and policy["excludeTmpdirEnvVar"]
+            (workspace / "model.modelspec").write_bytes(b"changed model\n")
+            (workspace / "study.experimentspec").write_bytes(b"created experiment\n")
+        if action == "wait":
+            cancel = json.loads(sys.stdin.readline())
+            assert cancel["method"] == "command/exec/terminate"
+            assert cancel["params"]["processId"] == params["processId"]
+            emit({"id":cancel["id"], "result":{}})
+        if params["streamStdoutStderr"]:
+            for pid in ("late-process", params["processId"]):
+                notice("command/exec/outputDelta", processId=pid, stream="stdout", capReached=False,
+                       deltaBase64=base64.b64encode(b"fixture output").decode())
+        result = dict(exitCode=125 if action == "wait" else 0, stdout="", stderr="")
+    else:
+        raise AssertionError(request)
+    emit({"id":ident, "result":result})
+"""
+
+
+@pytest.fixture
+def peer(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    home = tmp_path / "fixture-home"
+    home.mkdir()
+    processes = []
+
+    @contextmanager
+    def launch():
+        with subprocess.Popen([sys.executable, "-I", "-u", "-c", _SERVER, str(home)],
+                              cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as process:
+            processes.append(process)
+            try:
+                yield process
+            finally:
+                process.stdin.close()
+                try:
+                    process.wait(2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(2)
+
+    return launch, root, home, processes
+
+
+def test_general_turn_lifecycle_and_denied_approval(peer):
+    launch, root, home, processes = peer
+    approvals = []
+    with CodexSession.for_fixture(launch, WorkspaceGrant(root, writable=True), codex_home=home,
+                                  on_approval=approvals.append) as agent:
+        thread = agent.start_thread(ephemeral=False)
+        assert agent.resume_thread(thread) == thread
+        assert agent.start_turn("Inspect and improve two project files") == "turn-a"
+        cancellation = Event()
+        events = agent.turn_events(cancellation=cancellation)
+        assert next(events).params["delta"] == "working"
+        assert next(events).params["item"]["type"] == "commandExecution"
+        cancellation.set()
+        assert next(events).params["turn"]["status"] == "interrupted"
+        assert list(events) == []
+        assert [(notice.request_id, notice.thread_id, notice.turn_id) for notice in approvals] == [
+            ("approval-a", thread, "turn-a"),
+        ]
+    assert processes[0].returncode == 0
+
+
+def test_real_mode_has_no_provider_turn_and_rejects_cwd_outside(peer):
+    launch, root, home, processes = peer
+    with CodexSession.open(launch, WorkspaceGrant(root), codex_home=home) as agent:
+        agent.start_thread()
+        with pytest.raises(ProtocolError, match="method_not_enabled"):
+            agent.start_turn("This must never be sent")
+        with pytest.raises(ProtocolError, match="cwd_outside_workspace"):
+            agent.command(["never-run"], cwd="..")
+        with pytest.raises(ProtocolError, match="thread_not_resumable"):
+            agent.resume_thread("foreign-thread")
+    assert processes[0].returncode == 0
+
+
+def test_general_tool_stream_and_actual_file_changes(peer):
+    launch, root, home, _ = peer
+    model = root / "model.modelspec"
+    model.write_bytes(b"original model\n")
+    unused = root / "untouched.txt"
+    unused.write_bytes(b"unrelated\n")
+    grant = WorkspaceGrant(root, writable=True)
+    review = WorkspaceReview(grant, [model.name, "study.experimentspec", unused.name])
+    output = []
+    with CodexSession.open(launch, grant, codex_home=home) as agent:
+        result = agent.command(["write-fixtures"], on_output=output.append)
+    assert result.exit_code == 0
+    assert [(event.stream, event.data) for event in output] == [("stdout", b"fixture output")]
+    model_change, study_change = review.changes()
+    assert "-original model\n+changed model\n" in model_change.diff
+    assert study_change.before is None
+    assert "+created experiment\n" in study_change.diff
+    assert unused.read_bytes() == b"unrelated\n"
+
+
+def test_running_command_cancel_is_correlated(peer):
+    launch, root, home, _ = peer
+    with CodexSession.open(launch, WorkspaceGrant(root), codex_home=home) as agent:
+        cancel = Event()
+        # False at admission, true at the next transport poll.
+        cancel.is_set = iter((False, True)).__next__
+        result = agent.command(["wait"], cancellation=cancel)
+    assert result.cancellation_requested
+    assert result.exit_code == 125
+
+
+@pytest.mark.parametrize("instructions,error,code", [
+    ("disconnect fixture", Disconnected, 9),
+    ("bad frame fixture", ProtocolError, 0),
+])
+def test_failing_peer_is_closed(peer, instructions, error, code):
+    launch, root, home, processes = peer
+    with pytest.raises(error):
+        with CodexSession.open(launch, WorkspaceGrant(root), codex_home=home) as agent:
+            agent.start_thread(instructions=instructions, timeout=2)
+    assert processes[0].returncode == code
+
+
+@pytest.mark.parametrize("path", ["../outside", ".git/index", ".env.local", "token.pem", "source:secret"])
+def test_review_never_reads_outside_or_protected_metadata(tmp_path, path):
+    with pytest.raises(ValueError, match="unsafe_codex_review"):
+        WorkspaceReview(WorkspaceGrant(tmp_path), [path])

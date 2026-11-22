@@ -152,6 +152,71 @@ Detente si falla una frontera, una validación requerida o se necesita
 autorización nueva. No inicies A2.
 ```
 
+### Resultado R1 y prompt ejecutable R2
+
+**R1 — PASS con servidor determinista.** `CodexSession` usa el transporte JSONL
+compartido con las sondas anteriores. Verifica el home en el saludo, fija el
+directorio de hilo, correlaciona eventos de hilo, turno y proceso, y publica
+las peticiones de aprobación. La decisión de esta entrega offline es denegar.
+`command/exec` recibe argv, ámbito, red desactivada, límite de salida y plazo.
+La autoridad efectiva depende del proceso anfitrión y del sandbox real.
+El inicio de turnos solo se habilita en fixtures. `WorkspaceReview` captura
+cambios de contenido en los archivos expresamente incluidos en una sesión,
+con límites de 128 rutas, 1 MiB por archivo y 8 MiB por snapshot.
+
+El comando de pytest registrado para R1 salió 0 con **91 pruebas**.
+Evidencia en `notes/agent-runs/2026-11-22/pytest_sandbox_tests_test_codex_agent.py_tests_test_a1_codex_offline_transport.py_tests_test_a1_source_authori_194627.log`.
+Los intentos de las 19:42:20, 19:43:08 y 19:43:38 quedan conservados
+(selección sin marcador R1, discrepancia de timestamps en Windows y fixture
+de cancelación de dos lecturas, respectivamente).
+
+Codex 0.167.1 en Windows Sandbox sin interfaz activa ni rutas por defecto.
+Se verificaron el saludo y `thread/start`. El intento inicial registró que
+`runtimeWorkspaceRoots` requiere API experimental y se corrigió para usar
+el alcance ordinario de `cwd`. El hilo recién creado recibió un error al
+intentar `thread/resume` sin turno. El caso con conversación persistida sigue
+pendiente. Evidencia nativa conservada en `a1_r1_wsb_real_194430.log`,
+`a1_r1_wsb_real_02_194542.log` y `a1_r1_wsb_real_03_194633.log` bajo
+`notes/agent-runs/2026-11-22/` (salida 1 cada uno). El intento
+`a1_r1_wsb_real_04_194739.log` salió 0 como diagnóstico. Confirmó el
+rechazo de reanudación porque el hilo aún carecía de rollout, el bloqueo
+anterior al envío de `turn/start`, la denegación nativa de proceso hijo
+(Windows 367) en `command/exec` y el cierre del proceso y perfil.
+La prueba de terminal de R1 se califica mediante fixtures. La denegación
+experimental se conserva. Calificación productiva y auth pendientes.
+El ciclo documental salió 0 (`a1_r1_doc_194803.log`), igual que `git diff --check`.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+Ejecuta A1/R2 en codex/a1-supervised-linear. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y la sección
+«Reorientación autorizada de A1» de doc/design/assistant_agentic_roadmap_p0.md.
+Usa om_env en el worktree vigente. Conserva main y los resultados históricos.
+Inspecciona core/llm/codex_agent.py, core/llm/_codex_workspace.py, el Assistant
+L7 en widgets/llm_assist.py, el editor y la integración LINEAR opcional.
+Integra el agente de workspace con la superficie Assistant existente mediante
+un trabajo cancelable, progreso y revisión de los cambios. Califica con un
+proyecto desechable y un servidor determinista. Integra el editor y el árbol
+con sus servicios, diffs reales y recuperación guardada por revisión. Añade
+pruebas de conflictos, fallo parcial y trabajo con y sin Git. El runtime
+requiere una vinculación explícita del host. Mantén cerrada la ejecución
+productiva y distingue evidencia GUI offscreen de interactiva.
+Edita la integración del Assistant y su servicio de cambios dentro de
+gui/pyxcybsim_workbench, core/llm/_codex_workspace.py si hace falta,
+tests GUI/boletín de validación y este roadmap. Preserva L7 y los motores,
+validadores, prompts instalados y la autoría LINEAR.
+Valida las suites R1, A1, profiles, history, context preview, generation
+consent, Sources/RAG/PDF y resultados cuando sean pertinentes usando
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py
+--scope sandbox --paths <rutas>. Valida el ciclo documental y git diff --check.
+Registra los comandos y evidencias. Usa un commit local y escribe el
+próximo prompt ejecutable. No autentiques, envíes prompts reales, instales,
+publiques ni inicies A2. El stop_after_each_phase cierra el tercer incremento
+autorizado por el autor tras R0 y R1.
+```
+
 ## Base, autoridad y alcance de la evidencia
 
 `git ls-remote --exit-code origin refs/heads/main` verificó en

@@ -38,6 +38,9 @@ class WorkspaceAgentBinding:
     verify_edit_evidence: bool = True
     direct_workspace: bool = False
     model_label: str | None = None
+    inference_label: str = "Local provider · inference unverified"
+    siwc_fixture: object | None = None
+    model_choices: tuple = ()
 
     def __post_init__(self):
         if self.retention_scope is not None and not fullmatch(r"[0-9a-f]{64}", self.retention_scope):
@@ -64,6 +67,7 @@ class TurnResult:
     turn_id: str | None
     incomplete: tuple[Path, ...] = ()
     edit_evidence: frozenset[Path] = frozenset()
+    inference: dict | None = None
 
 
 class _Worker:
@@ -119,6 +123,8 @@ class _Worker:
             delta = params.get("delta")
             if isinstance(delta, str):
                 self._progress(delta)
+        elif notice.method == "model/rerouted" and isinstance(params.get("toModel"), str):
+            self._progress(params["toModel"], "reroute")
 
     def close(self):
         self.cancelled.set()
@@ -139,11 +145,18 @@ class _Worker:
                 try:
                     request = self.requests.get(timeout=0.1)
                 except Empty:
+                    if (self.binding.siwc_fixture is not None and session is not None
+                            and not session.usable_while_idle()):
+                        self.closing.set()
+                        return
                     continue
                 status, changes = "cancelled", ()
                 edit_evidence = frozenset()
                 turn_id, incomplete = None, ()
                 receipt_thread = thread_id
+                inference = {"mode": self.binding.inference_label, "configured_model": self.binding.model_label,
+                             "effort": None, "session_model": None, "reported_reroute": None,
+                             "effective_inference_model": None}
                 deleting = request is _DELETE_RETAINED_THREAD
                 if not self.cancelled.is_set():
                     review = None
@@ -163,6 +176,10 @@ class _Worker:
                             session.delete_retained_thread(self.resume_id)
                             self.result.put_nowait(TurnResult("retained_thread_deleted", (), None, None))
                             return
+                        if self.binding.siwc_fixture is not None:
+                            session.prepare(request)
+                            inference["configured_model"] = request.model
+                            inference["effort"] = session.effort
                         if thread_id is None:
                             instructions = _instructions(self.binding.prompt_families)
                             if self.resume_id is None:
@@ -177,12 +194,17 @@ class _Worker:
                                 self._progress("Resumed retained agent thread.")
                             receipt_thread = thread_id
                             self._progress(thread_id, "thread")
+                        if getattr(session, "session_model", None):
+                            self._progress(session.session_model, "session_model")
+                            inference["session_model"] = session.session_model[:128]
                         if not self.cancelled.is_set() and not self.closing.is_set():
                             turn_id = session.start_turn(request)
                             for event in session.turn_events(cancellation=self.cancelled):
                                 self._event(event)
                                 params = event.params or {}
                                 item = params.get("item")
+                                if event.method == "model/rerouted":
+                                    inference["reported_reroute"] = params["toModel"][:128]
                                 if (self.binding.verify_edit_evidence and event.method == "item/completed"
                                         and isinstance(item, dict) and item.get("type") == "fileChange"):
                                     review.record_patch(item)
@@ -208,7 +230,8 @@ class _Worker:
                                 edit_evidence = review.verified_changes(changes)
                         except (OSError, ProtocolError, ValueError):
                             incomplete = review.paths
-                self.result.put_nowait(TurnResult(status, changes, receipt_thread, turn_id, incomplete, edit_evidence))
+                self.result.put_nowait(TurnResult(status, changes, receipt_thread, turn_id, incomplete,
+                                                  edit_evidence, inference))
                 if deleting:
                     return
 
@@ -259,7 +282,7 @@ def install_workspace_agent(owner, window, binding):
     from PySide6.QtCore import QLockFile, QSettings, Qt, QTimer
     from PySide6.QtGui import QShortcut, QTextCursor
     from PySide6.QtWidgets import (
-        QHBoxLayout, QLabel, QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+        QComboBox, QHBoxLayout, QLabel, QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
         QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget,
     )
 
@@ -300,6 +323,7 @@ def install_workspace_agent(owner, window, binding):
             self.disconnecting = False
             self.deleting = False
             self.cleanup_failed = False
+            self.fixture_logout_pending = self.fixture_logged_out = False
             self.close_window = None
             self.thread_id = None
             self.reply_started = False
@@ -311,10 +335,9 @@ def install_workspace_agent(owner, window, binding):
             header.addWidget(self.project, 1)
             header.addWidget(self.create_session_menu())
             layout.addLayout(header)
-            route = " · ".join(filter(None, (binding.backend_label, binding.model_label)))
-            if binding.direct_workspace:
-                route += " · Direct editing"
-            self.identity = self.label(route)
+            self.identity = self.label(binding.inference_label)
+            self.backend_model = None
+            self.rerouted_model = None
             layout.addWidget(self.identity)
             self.status = self.label("Ready")
             layout.addWidget(self.status)
@@ -363,6 +386,11 @@ def install_workspace_agent(owner, window, binding):
             self.diff.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             review_details.addWidget(self.diff, 1)
             review_actions = QHBoxLayout()
+            self.undo_warning = self.button("Review only", self.show_undo_warning)
+            self.undo_warning.setAccessibleName("Review only. Explain why automatic Undo is unavailable")
+            self.undo_warning.setToolTip("Explain why this change cannot be undone safely")
+            self.undo_warning.hide()
+            review_actions.addWidget(self.undo_warning)
             self.restore_button = self.button("Undo selected change", self.undo)
             review_actions.addWidget(self.restore_button)
             review_actions.addStretch()
@@ -374,6 +402,27 @@ def install_workspace_agent(owner, window, binding):
             self.activity_toggle.toggled.connect(self.update_sections)
             self.composer = QVBoxLayout()
             layout.addLayout(self.composer)
+            self.model = self.effort = None
+            if binding.siwc_fixture is not None:
+                options = QHBoxLayout()
+                self.model, self.effort = QComboBox(), QComboBox()
+                self.model.setPlaceholderText("No compatible models")
+                self.model.setAccessibleName("Codex model for the next instruction")
+                self.effort.setAccessibleName("Codex reasoning effort for the next instruction")
+                self.model.setToolTip("Available in the selected account and Codex runtime")
+                self.effort.setToolTip("Reasoning effort supported by the selected model")
+                for model in binding.model_choices:
+                    self.model.addItem(model.title, model.slug)
+                preferred = next((i for i, item in enumerate(binding.model_choices) if item.preferred), None)
+                if preferred is not None:
+                    self.model.setCurrentIndex(preferred)
+                options.addWidget(self.model, 1)
+                options.addWidget(self.effort)
+                layout.addLayout(options)
+                self.model.currentIndexChanged.connect(self.update_efforts)
+                self.update_efforts()
+                if not binding.model_choices:
+                    self.status.setText("No compatible models in the selected account and runtime.")
             actions = QHBoxLayout()
             layout.addLayout(actions)
             self.run_button = self.button("Run instruction", self.run)
@@ -391,6 +440,15 @@ def install_workspace_agent(owner, window, binding):
             self.timer.timeout.connect(self.poll)
             self.files.currentRowChanged.connect(self.show_change)
             self.sync_context()
+
+        def update_efforts(self):
+            self.effort.clear()
+            index = self.model.currentIndex()
+            if index >= 0:
+                model = binding.model_choices[index]
+                self.effort.addItem(f"Default ({model.default})" if model.default else "Default", None)
+                for effort in model.efforts:
+                    self.effort.addItem(effort, effort)
 
         def label(self, text=""):
             control = QLabel(text)
@@ -431,6 +489,12 @@ def install_workspace_agent(owner, window, binding):
             self.history_action = menu.addAction("Assistant history…", lambda: owner.navigate(4))
             menu.addSeparator()
             menu.addAction("Session details…", self.show_session_details)
+            if binding.siwc_fixture is not None:
+                self.fixture_consent = menu.addAction("Allow simulated turn in this conversation")
+                self.fixture_consent.setCheckable(True)
+                self.fixture_consent.triggered.connect(self.toggle_consent)
+                self.sign_out_action = menu.addAction("Sign out of simulated account…", self.sign_out_fixture)
+                self.consent_conversation = owner.conversation.conversation_id
             self.disconnect_action = menu.addAction("Disconnect agent", self.disconnect)
             self.retain_thread = menu.addAction("Retain Codex thread")
             self.retain_thread.setCheckable(True)
@@ -442,6 +506,49 @@ def install_workspace_agent(owner, window, binding):
             for action in (self.retain_thread, self.attach_thread, self.forget_thread, self.delete_thread):
                 action.setVisible(binding.retention_scope is not None)
             return control
+
+        def toggle_consent(self, checked):
+            if checked:
+                checked = QMessageBox.question(self, "Allow simulated turn?",
+                    "Instructions, authorized workspace data, tool output and thread history are available "
+                    "to the local test provider for this conversation. No remote inference is enabled."
+                ) == QMessageBox.StandardButton.Yes
+            self.fixture_consent.setChecked(checked)
+            binding.siwc_fixture.consent(owner.conversation.conversation_id, checked)
+            if not checked:
+                self.disconnect()
+
+        def sign_out_fixture(self):
+            if self.fixture_logged_out or self.fixture_logout_pending:
+                return
+            if QMessageBox.question(self, "Sign out of simulated account?",
+                                    "Stop this agent and clear the simulated account's credentials."
+                                    ) != QMessageBox.StandardButton.Yes:
+                return
+            binding.siwc_fixture.revoke()
+            self.fixture_consent.setChecked(False)
+            self.fixture_consent.setEnabled(False)
+            self.fixture_logout_pending = True
+            if self.worker is not None:
+                self.disconnect()
+            else:
+                self.finish_fixture_logout()
+
+        def finish_fixture_logout(self):
+            self.fixture_logout_pending = False
+            if self.cleanup_failed:
+                self.status.setText("Agent cleanup failed. Sign-out could not finish.")
+                return
+            try:
+                revoked = binding.siwc_fixture.sign_out()
+            except (ValueError, OSError):
+                self.status.setText("Simulated sign-out failed.")
+                return
+            self.fixture_logged_out = True
+            self.sign_out_action.setEnabled(False)
+            self.status.setText("Simulated account signed out." if revoked else
+                                "Local credentials cleared. Simulated revocation unconfirmed.")
+            self._update_buttons()
 
         def populate_conversations(self):
             self.switch_conversation.clear()
@@ -471,7 +578,13 @@ def install_workspace_agent(owner, window, binding):
             dialog.setText(f"Authorized workspace: {binding.grant.root}\n"
                            f"Conversation: {owner.conversation.title}\n"
                            f"Thread: {thread or 'No connected thread'}\n{self.identity.text()}")
-            dialog.setDetailedText(f"{access}\nDiff and Undo scope:\n" + "\n".join(map(str, binding.paths)))
+            configured = self.model.currentData() if self.model is not None else binding.model_label
+            details = [binding.backend_label, access, f"Configured model: {configured or 'Unavailable'}",
+                       f"Session model: {self.backend_model or 'Unconfirmed'}",
+                       f"Backend routing: {self.rerouted_model or 'Unconfirmed'}",
+                       "Effective inference model: Unconfirmed", "Diff and Undo scope:",
+                       *(str(path) for path in binding.paths)]
+            dialog.setDetailedText("\n".join(details))
             dialog.exec()
 
         def update_sections(self):
@@ -528,7 +641,10 @@ def install_workspace_agent(owner, window, binding):
             assistant_pending = not self.active and busy
             self.assistant_pending.setVisible(assistant_pending)
             self.run_button.setEnabled(not (self.active or self.revisions or self.incomplete or self.cleanup_failed
-                                            or self.disconnecting or assistant_pending) and self._in_scope())
+                                            or self.disconnecting or assistant_pending or self.fixture_logged_out
+                                            or self.fixture_logout_pending
+                                            or self.model is not None and self.model.currentIndex() < 0)
+                                       and self._in_scope())
             self.cancel_button.setEnabled(self.active and not (self.disconnecting or self.deleting))
             self.cancel_button.setVisible(self.active and not self.deleting)
             row = self.files.currentRow()
@@ -556,6 +672,10 @@ def install_workspace_agent(owner, window, binding):
         def sync_context(self):
             project = owner.project.text()
             title = owner.conversation.title
+            if binding.siwc_fixture is not None and self.consent_conversation != owner.conversation.conversation_id:
+                self.consent_conversation = owner.conversation.conversation_id
+                binding.siwc_fixture.revoke()
+                self.fixture_consent.setChecked(False)
             self.project.setText(f"{Path(project).name if project else 'No project'} · {title}")
             self.project.setToolTip(f"Project: {project or 'No project'}\nConversation: {title}")
             key = self._retention_key()
@@ -587,7 +707,8 @@ def install_workspace_agent(owner, window, binding):
             request = owner.question.toPlainText()
             if (self.active or self.revisions or self.incomplete or self.disconnecting or self.cleanup_failed
                     or (self.worker is not None and not self._owns_context())
-                    or owner.secondary_busy() or not self._in_scope() or not request.strip()):
+                    or owner.secondary_busy() or self.fixture_logged_out or self.fixture_logout_pending
+                    or not self._in_scope() or not request.strip()):
                 self.status.setText("Open the bound project and enter a draft when the Assistant is idle.")
                 return
             try:
@@ -599,6 +720,15 @@ def install_workspace_agent(owner, window, binding):
             except (OSError, ProtocolError, ValueError):
                 self.status.setText("The review scope changed.")
                 return
+            payload = request
+            if binding.siwc_fixture is not None:
+                try:
+                    payload = binding.siwc_fixture.instruction(owner.conversation.conversation_id,
+                        request, self.model.currentData(), self.effort.currentData())
+                except ProtocolError:
+                    self.fixture_consent.setChecked(False)
+                    self.status.setText("Review and allow this simulated turn in the Session menu.")
+                    return
             if self.worker is None:
                 key = self._retention_key()
                 retain = key is not None and self.retain_thread.isChecked()
@@ -623,13 +753,14 @@ def install_workspace_agent(owner, window, binding):
             self.editor_saves.clear()
             self.approval.clear()
             self.reply_started = False
+            self.rerouted_model = None
             self._update_buttons()
             owner.update_secondary_actions()
             separator = "" if self.output.document().isEmpty() else "\n"
             self.output.appendPlainText(f"{separator}You\n{request[:4096]}")
             self.status.setText("Agent running")
             self.worker.cancelled.clear()
-            self.worker.requests.put_nowait(request)
+            self.worker.requests.put_nowait(payload)
             self.timer.start()
 
         def cancel(self):
@@ -778,6 +909,10 @@ def install_workspace_agent(owner, window, binding):
                         self.output.ensureCursorVisible()
                 elif kind == "thread":
                     self.thread_id = text
+                elif kind == "session_model":
+                    self.backend_model = text
+                elif kind == "reroute":
+                    self.rerouted_model = text
                 elif kind == "progress":
                     if self.active and not (self.worker.cancelled.is_set() or self.disconnecting):
                         self.status.setText(text)
@@ -810,6 +945,7 @@ def install_workspace_agent(owner, window, binding):
                     self._release_retention()
                 self.worker = None
                 self.thread_id = None
+                self.backend_model = self.rerouted_model = None
                 self.active = self.disconnecting = False
                 self.timer.stop()
                 if self.cleanup_failed:
@@ -820,6 +956,8 @@ def install_workspace_agent(owner, window, binding):
                 elif not self.deleting:
                     self.status.setText("Agent disconnected.")
                 self.deleting = False
+                if self.fixture_logout_pending:
+                    self.finish_fixture_logout()
                 if self.close_window is not None:
                     close, self.close_window = self.close_window, None
                     if not self.cleanup_failed:
@@ -873,20 +1011,28 @@ def install_workspace_agent(owner, window, binding):
                     "editor_conflicts": conflicts,
                     "review_only_paths": sorted(self.conflicts),
                     "unverified_paths": [path.as_posix() for path in self.incomplete],
+                    "inference": result.inference,
                 }, indent=2)),))
             self._update_buttons()
             owner.update_secondary_actions()
 
         def show_change(self, index):
+            blocked = False
             if 0 <= index < len(self.revisions):
                 change = self.revisions[index]
                 message = change.diff or "Content changed. A textual diff is unavailable."
-                if str(change.path) in self.conflicts:
-                    message = "Review only. Undo could overwrite another edit or restore incomplete metadata.\n\n" + message
+                blocked = str(change.path) in self.conflicts
                 self.diff.setPlainText(message)
             else:
                 self.diff.clear()
+            self.undo_warning.setVisible(blocked)
             self._update_buttons()
+
+        def show_undo_warning(self):
+            QMessageBox.warning(self, "Review only",
+                "Automatic Undo is unavailable. The revision or attribution could not be verified. "
+                "Another editor or process may have changed the file, or recovery metadata may be incomplete. "
+                "Undo could overwrite a concurrent edit. The current file is preserved.")
 
         def dismiss(self):
             if not (self.active or self.disconnecting):

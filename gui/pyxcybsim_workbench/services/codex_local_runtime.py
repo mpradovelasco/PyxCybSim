@@ -6,6 +6,7 @@ from hashlib import file_digest
 import json
 import os
 from pathlib import Path
+from re import fullmatch
 from tempfile import TemporaryDirectory
 
 from core.llm.codex_agent import CodexSession, WorkspaceGrant
@@ -53,6 +54,19 @@ class LocalCodexRuntime:
 
     @contextmanager
     def open(self, grant, on_approval):
+        with TemporaryDirectory(prefix="pyxcybsim-codex-") as path:
+            with self._open(grant, on_approval, Path(path).resolve()) as session:
+                yield session
+
+    @contextmanager
+    def open_siwc_fixture(self, grant, on_approval, *, home, token, protected_state=()):
+        if not isinstance(token, str) or not fullmatch(r"fixture-[A-Za-z0-9._-]{1,240}", token):
+            raise ValueError("siwc_fixture_token_required")
+        with self._open(grant, on_approval, home, fixture_token=token, protected_state=protected_state) as session:
+            yield session
+
+    @contextmanager
+    def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=()):
         from .codex_windows_process import launch_job
 
         binary = self.executable.resolve(strict=True)
@@ -60,36 +74,58 @@ class LocalCodexRuntime:
         project = grant.directory()
         if binary.is_relative_to(project):
             raise ValueError("The pinned Codex installation must be outside the workspace.")
-        with ExitStack() as pins, TemporaryDirectory(prefix="pyxcybsim-codex-") as path:
+        with ExitStack() as pins:
             pins.enter_context(files.pinned_directories(binary.parent))
             for target, digest in ((binary, EXECUTABLE_HASH), (runner, RUNNER_HASH)):
                 _check_identity(target, pins.enter_context(files.open_revision(target)), digest)
-            home = Path(path).resolve()
             if home.is_relative_to(project):
                 raise ValueError("Codex private state must be outside the workspace.")
+            pins.enter_context(files.pinned_directories(home))
             config = home / "config.toml"
-            config.write_text(self.configuration(project, home, binary.parent), encoding="utf-8")
+            source = self.configuration(project, home, binary.parent,
+                                        siwc_fixture=fixture_token is not None,
+                                        protected_state=protected_state).encode("utf-8")
+            try:
+                with config.open("xb") as stream:
+                    stream.write(source)
+            except FileExistsError:
+                if fixture_token is None:
+                    raise
+            if fixture_token is not None:
+                descriptor = pins.enter_context(files.open_revision(config))
+                files.require_plain_file(descriptor)
+                with os.fdopen(descriptor, "rb", closefd=False) as stream:
+                    if stream.read(len(source) + 1) != source:
+                        raise ValueError("siwc_fixture_config_changed")
             env = self.environment(home)
+            connector = CodexSession.for_loopback
+            if fixture_token is not None:
+                env["ACCESS_TOKEN"] = fixture_token
+                connector = CodexSession.for_siwc_fixture
 
             def launch():
                 return launch_job(binary, ["app-server", "--listen", "stdio://", "--strict-config"], project, env)
 
-            with CodexSession.for_loopback(launch, grant, codex_home=home, port=self.port,
-                                           mxc_profile=PROFILE, on_approval=on_approval) as session:
+            with connector(launch, grant, codex_home=home, port=self.port,
+                           mxc_profile=PROFILE, on_approval=on_approval) as session:
                 yield session
 
-    def configuration(self, project, home, runtime):
+    def configuration(self, project, home, runtime, *, siwc_fixture=False, protected_state=()):
         quote = json.dumps
         user = Path(os.environ["USERPROFILE"])
         sensitive = {user / name for name in (".codex", ".ssh", ".aws", ".azure", ".git-credentials")}
         sensitive.add(StateLocations.resolve().user)
+        sensitive.update(protected_state)
         if os.environ.get("APPDATA"):
             sensitive.add(Path(os.environ["APPDATA"]))
         protected = "\n".join(f"{quote(str(path))} = \"deny\"" for path in sorted(sensitive))
+        provider = "pyxcybsim_siwc_fixture" if siwc_fixture else "pyxcybsim_loopback"
+        model = "" if siwc_fixture else f'model = "{LOOPBACK_MODEL}"\n'
+        auth = 'env_key = "ACCESS_TOKEN"\n' if siwc_fixture else ""
+        fixture_features = "multi_agent = false\nmulti_agent_v2 = false\n" if siwc_fixture else ""
         return f'''approval_policy = "never"
 default_permissions = "{PROFILE}"
-model = "{LOOPBACK_MODEL}"
-model_provider = "pyxcybsim_loopback"
+{model}model_provider = "{provider}"
 cli_auth_credentials_store = "file"
 web_search = "disabled"
 allow_login_shell = false
@@ -103,19 +139,19 @@ metrics_exporter = "none"
 [features]
 shell_tool = true
 apps = false
-[windows]
+{fixture_features}[windows]
 sandbox = "mxc"
-[model_providers.pyxcybsim_loopback]
+[model_providers.{provider}]
 name = "PyxCybSim local provider"
 base_url = "http://127.0.0.1:{self.port}/v1"
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
-[projects.{quote(str(project))}]
+{auth}[projects.{quote(str(project))}]
 trust_level = "untrusted"
 [shell_environment_policy]
 inherit = "core"
-exclude = ["CODEX_HOME", "*TOKEN*", "*KEY*"]
+exclude = ["CODEX_HOME", "ACCESS_TOKEN", "*TOKEN*", "*KEY*"]
 [permissions.{PROFILE}]
 extends = ":workspace"
 [permissions.{PROFILE}.filesystem]

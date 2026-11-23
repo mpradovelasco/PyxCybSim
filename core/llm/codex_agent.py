@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import stat
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from re import fullmatch
@@ -29,7 +29,7 @@ _APPROVALS = {
 }
 _TURN_EVENTS = frozenset({
     "turn/started", "turn/completed", "item/started", "item/completed",
-    "item/agentMessage/delta", "item/commandExecution/outputDelta", "item/fileChange/outputDelta",
+    "item/agentMessage/delta", "item/commandExecution/outputDelta", "item/fileChange/outputDelta", "model/rerouted",
 })
 _POLL_SECONDS = 0.1
 
@@ -93,13 +93,15 @@ class CodexSession:
     """One controller per connection. Launch and containment belong to the host."""
 
     def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None,
-                 loopback_port=None):
+                 loopback_port=None, siwc_fixture=False):
         if mxc_profile is not None and (mxc_profile not in _MXC_PROFILES or not grant.writable or fixture):
             raise ValueError("invalid_mxc_workspace_profile")
         self.grant = grant
         self._fixture = fixture
         self._mxc_profile = mxc_profile
         self._loopback_port = loopback_port
+        self._siwc_fixture = siwc_fixture
+        self.session_model = None
         self._on_approval = on_approval
         self._rpc = StdioRpc(reader, writer, on_server_request=self._deny_request)
         self._threads: dict[str, bool] = {}
@@ -134,13 +136,24 @@ class CodexSession:
 
     @classmethod
     @contextmanager
+    def for_siwc_fixture(cls, launch, grant, *, codex_home, port, mxc_profile, on_approval=None, timeout=20):
+        """Exercise the SIWC provider shape against a synthetic loopback listener."""
+        if mxc_profile not in _MXC_PROFILES or type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError("invalid_siwc_loopback_authority")
+        with cls._open(launch, grant, codex_home, on_approval, timeout, fixture=False,
+                       mxc_profile=mxc_profile, loopback_port=port, siwc_fixture=True) as session:
+            yield session
+
+    @classmethod
+    @contextmanager
     def _open(cls, launch, grant, codex_home, on_approval, timeout, *, fixture, mxc_profile=None,
-              loopback_port=None):
+              loopback_port=None, siwc_fixture=False):
         session = None
         try:
             with launch() as child:
                 session = cls(child.stdout, child.stdin, grant, fixture=fixture,
-                              on_approval=on_approval, mxc_profile=mxc_profile, loopback_port=loopback_port)
+                              on_approval=on_approval, mxc_profile=mxc_profile, loopback_port=loopback_port,
+                              siwc_fixture=siwc_fixture)
                 session._initialize(codex_home, timeout)
                 yield session
         finally:
@@ -148,8 +161,10 @@ class CodexSession:
                 session._rpc.close()
 
     def _initialize(self, expected_home, timeout):
+        client_info = ({"name": "PyxCybSim", "title": "PyxCybSim", "version": "1"}
+                       if self._siwc_fixture else {"name": "pyxcybsim", "version": "1"})
         reply = self._call("initialize", {
-            "clientInfo": {"name": "pyxcybsim", "version": "1"},
+            "clientInfo": client_info,
             "capabilities": {"experimentalApi": self._mxc_profile is not None, "explicitGatewayOauth": True},
         }, timeout)
         if (not isinstance(reply, dict)
@@ -176,18 +191,22 @@ class CodexSession:
             raise ProtocolError("mxc_not_ready")
         if self._loopback_port is not None:
             providers = config.get("model_providers")
-            provider = providers.get("pyxcybsim_loopback") if isinstance(providers, dict) else None
-            if (config.get("model_provider") != "pyxcybsim_loopback"
+            name = "pyxcybsim_siwc_fixture" if self._siwc_fixture else "pyxcybsim_loopback"
+            provider = providers.get(name) if isinstance(providers, dict) else None
+            if (config.get("model_provider") != name
                     or not isinstance(provider, dict)
                     or provider.get("base_url") != f"http://127.0.0.1:{self._loopback_port}/v1"
                     or provider.get("requires_openai_auth") is not False
-                    or provider.get("env_key") is not None
+                    or provider.get("env_key") != ("ACCESS_TOKEN" if self._siwc_fixture else None)
+                    or self._siwc_fixture and (provider.get("supports_websockets") is not False
+                                               or provider.get("wire_api") != "responses")
                     or provider.get("experimental_bearer_token") is not None):
                 raise ProtocolError("codex_local_provider_mismatch")
 
     def _request(self, method, params):
         if (method not in _CONTROL_METHODS
                 and not (method == "turn/start" and (self._fixture or getattr(self, "_loopback_port", None)))
+                and not (method == "model/list" and (self._fixture or getattr(self, "_siwc_fixture", False)))
                 and not (method in _MXC_PREFLIGHT_METHODS and self._mxc_profile is not None)):
             raise ProtocolError("codex_method_not_enabled")
         return self._rpc.request(method, params)
@@ -219,16 +238,42 @@ class CodexSession:
             active = reply.get("activePermissionProfile") if isinstance(reply, dict) else None
             if _id(active, "id") != self._mxc_profile:
                 raise ProtocolError("mxc_thread_profile_mismatch")
+        if self._siwc_fixture and _id(reply, "modelProvider") != "pyxcybsim_siwc_fixture":
+            raise ProtocolError("siwc_thread_provider_mismatch")
+        self.session_model = _id(reply, "model")
+
+    def model_catalog(self, *, timeout=10):
+        self._require_idle()
+        rows, cursor, seen = [], None, set()
+        for _ in range(8):
+            reply = self._call("model/list", {"includeHidden": False, "limit": 100, "cursor": cursor}, timeout)
+            data = reply.get("data") if isinstance(reply, dict) else None
+            if not isinstance(data, list) or len(data) > 100 or not all(isinstance(row, dict) for row in data):
+                raise ProtocolError("invalid_codex_model_catalog")
+            rows.extend(data)
+            cursor = reply.get("nextCursor")
+            if cursor is None:
+                return tuple(rows)
+            if not isinstance(cursor, str) or not cursor or len(cursor) > 1024 or cursor in seen:
+                break
+            seen.add(cursor)
+        raise ProtocolError("invalid_codex_model_pagination")
 
     def _require_idle(self):
         if self._turn_id is not None:
             raise ProtocolError("codex_turn_active")
 
-    def start_thread(self, *, instructions=None, ephemeral=True, timeout=10) -> str:
+    def start_thread(self, *, instructions=None, ephemeral=True, timeout=10, model=None,
+                     dispatch=nullcontext, on_poll=None) -> str:
         self._require_idle()
         if len(self._threads) >= 64:
             raise ProtocolError("codex_thread_limit")
-        result = self._call("thread/start", {**self._thread_params(instructions), "ephemeral": ephemeral}, timeout)
+        params = {**self._thread_params(instructions), "ephemeral": ephemeral}
+        if model is not None:
+            params["model"] = model
+        with dispatch():
+            request = self._request("thread/start", params)
+        result = self._rpc.response(request, timeout, on_poll=on_poll)
         self._require_thread_profile(result)
         thread_id = _nested_id(result, "thread")
         if thread_id in self._threads:
@@ -268,11 +313,14 @@ class CodexSession:
                 or Path(cwd) != root):
             raise ProtocolError("retained_thread_scope_mismatch")
 
-    def open_retained_thread(self, thread_id, *, instructions=None, timeout=10) -> str:
+    def open_retained_thread(self, thread_id, *, instructions=None, timeout=10,
+                             dispatch=nullcontext, on_poll=None) -> str:
         """Reattach only a host-selected, persisted thread in the bound project."""
         self.inspect_retained_thread(thread_id, timeout=timeout)
-        reply = self._call("thread/resume", {**self._thread_params(instructions), "threadId": thread_id,
-                                             "excludeTurns": True}, timeout)
+        with dispatch():
+            request = self._request("thread/resume", {**self._thread_params(instructions), "threadId": thread_id,
+                                                      "excludeTurns": True})
+        reply = self._rpc.response(request, timeout, on_poll=on_poll)
         self._require_thread_profile(reply)
         self._require_retained_thread(reply, thread_id, self.grant.directory())
         self._threads[thread_id] = False
@@ -288,7 +336,7 @@ class CodexSession:
         if self._thread_id == thread_id:
             self._thread_id = None
 
-    def start_turn(self, text, *, timeout=10) -> str:
+    def start_turn(self, text, *, timeout=10, model=None, effort=None, dispatch=nullcontext, on_poll=None) -> str:
         self._require_idle()
         if self._thread_id is None or not isinstance(text, str) or not text.strip():
             raise ProtocolError("codex_turn_requires_thread_and_input")
@@ -299,10 +347,17 @@ class CodexSession:
                          "environments": [{"environmentId": "local", "cwd": cwd}]}
         else:
             authority = {"sandboxPolicy": self.grant.sandbox_policy()}
-        result = self._call("turn/start", {
+        if model is not None:
+            authority["model"] = model
+        if effort is not None:
+            authority["effort"] = effort
+        params = {
             "threadId": self._thread_id, "input": [{"type": "text", "text": text, "text_elements": []}],
             "cwd": cwd, **authority,
-        }, timeout)
+        }
+        with dispatch():
+            request = self._request("turn/start", params)
+        result = self._rpc.response(request, timeout, on_poll=on_poll)
         self._turn_id = _nested_id(result, "turn")
         return self._turn_id
 
@@ -310,12 +365,14 @@ class CodexSession:
         if self._turn_id is not None:
             self._call("turn/interrupt", {"threadId": self._thread_id, "turnId": self._turn_id}, timeout)
 
-    def turn_events(self, *, cancellation: Event, timeout=60) -> Iterator[Notice]:
+    def turn_events(self, *, cancellation: Event, timeout=60, on_poll=None) -> Iterator[Notice]:
         if self._turn_id is None:
             raise ProtocolError("codex_turn_not_active")
         deadline = monotonic() + timeout
         interrupted = False
         while (remaining := deadline - monotonic()) > 0:
+            if on_poll is not None:
+                on_poll()
             if cancellation.is_set() and not interrupted:
                 self.interrupt_turn(timeout=min(remaining, 5))
                 interrupted = True
@@ -342,6 +399,8 @@ class CodexSession:
             elif notice.method == "item/agentMessage/delta" and (
                     not isinstance(params.get("delta"), str) or not _id(params, "itemId")):
                 raise ProtocolError("invalid_codex_agent_message")
+            elif notice.method == "model/rerouted" and not all(_id(params, key) for key in ("fromModel", "toModel")):
+                raise ProtocolError("invalid_codex_model_reroute")
             yield notice
             if terminal:
                 return

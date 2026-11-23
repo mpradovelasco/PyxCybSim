@@ -1,0 +1,408 @@
+"""Synthetic SIWC browser, account, catalog and Windows crypto acceptance."""
+
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from threading import Event
+from time import monotonic, sleep
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import httpx
+import pytest
+
+from core.llm.siwc import CredentialStore, DISCOVERY, ISSUER, PLAN, RESOURCE, SCOPES, TOKEN, SignInError, SignInWithChatGPT
+from core.llm._codex_frames import Notice, ProtocolError
+from core.llm.codex_agent import WorkspaceGrant
+from gui.pyxcybsim_workbench.services.codex_siwc import SiwcFixtureWorkspace, model_choices
+from gui.pyxcybsim_workbench.widgets.assistant_workspace_agent import WorkspaceAgentBinding, _Worker
+
+pytestmark = [pytest.mark.sandbox, pytest.mark.skipif(os.name != "nt", reason="Windows DPAPI and CNG")]
+
+_SIGN = """
+$ErrorActionPreference='Stop'
+$claims = [Console]::In.ReadToEnd()
+function base64url($bytes) {
+    [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+}
+$rsa = [Security.Cryptography.RSA]::Create()
+try {
+    $rsa.KeySize = 2048
+    $header = '{"alg":"RS256","kid":"fixture","typ":"JWT"}'
+    $content = (base64url ([Text.Encoding]::UTF8.GetBytes($header))) + '.' +
+               (base64url ([Text.Encoding]::UTF8.GetBytes($claims)))
+    $signature = $rsa.SignData([Text.Encoding]::ASCII.GetBytes($content),
+        [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $pub = $rsa.ExportParameters($false)
+    @{token=$content+'.'+(base64url $signature); key=@{
+        kty='RSA';kid='fixture';alg='RS256';use='sig';n=(base64url $pub.Modulus);e=(base64url $pub.Exponent)
+    }} | ConvertTo-Json -Compress -Depth 3
+} finally { $rsa.Dispose() }
+"""
+
+
+def _id_token(claims):
+    from base64 import b64encode
+
+    cmd = b64encode(_SIGN.encode("utf-16-le")).decode("ascii")
+    run = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-EncodedCommand", cmd],
+                         input=json.dumps(claims), text=True, capture_output=True, timeout=15)
+    assert run.returncode == 0, run.stderr
+    dto = json.loads(run.stdout)
+    return dto["token"], dto["key"]
+
+
+class Provider:
+    clock = 1_800_000_000.0
+    scopes = SCOPES
+    client = "oaiapp_fixture"
+    nonce = None
+    alter = None
+    token = None
+    refreshes = 0
+    revocation_status = 200
+    models = ("gpt-6.2-sol", "fixture-second-model")
+
+    def prepare(self, browser):
+        self.nonce = parse_qs(urlsplit(browser.url).query)["nonce"][0]
+
+    def __call__(self, request):
+        url = str(request.url)
+        data = {k: v[0] for k, v in parse_qs(request.content.decode("ascii")).items()}
+        if url == DISCOVERY:
+            return httpx.Response(200, json={"issuer": ISSUER, "jwks_uri": f"{ISSUER}/keys",
+                                             "revocation_endpoint": f"{ISSUER}/revoke"})
+        if url == f"{ISSUER}/keys":
+            return httpx.Response(200, json={"keys": [self.key]})
+        if url == TOKEN:
+            assert data["client_id"] == self.client and data["resource"] == RESOURCE
+            if data["grant_type"] == "authorization_code":
+                assert len(data["code_verifier"]) >= 43 and data["code"] == "synthetic-code"
+                claims = {"sub": "synthetic-subject", "email": "synthetic@example.invalid",
+                          "iss": ISSUER, "aud": self.client, "nonce": self.nonce, "exp": int(self.clock + 3600)}
+                if self.alter and self.alter[0] != "signature":
+                    claims[self.alter[0]] = self.alter[1]
+                self.token, self.key = _id_token(claims)
+                if self.alter and self.alter[0] == "signature":
+                    head, body, signature = self.token.split(".")
+                    signature = ("B" if signature.startswith("A") else "A") + signature[1:]
+                    self.token = ".".join((head, body, signature))
+                return httpx.Response(200, json={"access_token": "fixture-access-a", "refresh_token": "fixture-refresh-a",
+                    "id_token": self.token, "scope": self.scopes, "expires_in": 3600, "token_type": "Bearer"})
+            assert data["grant_type"] == "refresh_token" and data["refresh_token"] == "fixture-refresh-a"
+            self.refreshes += 1
+            return httpx.Response(200, json={"access_token": "fixture-access-b", "refresh_token": "fixture-refresh-b",
+                                             "expires_in": 3600, "token_type": "Bearer"})
+        if url == f"{RESOURCE}/models":
+            assert request.headers["authorization"] in ("Bearer fixture-access-a", "Bearer fixture-access-b")
+            return httpx.Response(200, json={"models": [
+                *({"slug": model, "display_name": model, "visibility": "list"} for model in self.models),
+                {"slug": "hidden", "display_name": "Hidden", "visibility": "hidden"},
+            ]})
+        if url == f"{ISSUER}/revoke":
+            assert data["token"] in ("fixture-refresh-a", "fixture-refresh-b")
+            return httpx.Response(self.revocation_status)
+        raise AssertionError("unexpected fixture endpoint")
+
+
+def callback(browser, *, client="oaiapp_fixture", error=None):
+    state = parse_qs(urlsplit(browser.url).query)["state"][0]
+    fields = {"state": state, "error": error} if error else {
+        "state": state, "code": "synthetic-code", "client_id": client}
+    return browser.callback + "?" + urlencode(fields)
+
+
+def sign_in(auth, provider, *, port=1455):
+    browser = auth.begin(port)
+    provider.prepare(browser)
+    return auth.finish(callback(browser))
+
+
+def test_loopback_reserves_exact_callback_and_closes_on_timeout(siwc):
+    auth, store, provider = siwc
+    with httpx.Client(trust_env=False, timeout=5) as browser_client, ThreadPoolExecutor() as worker:
+        with auth.loopback(timeout=10) as (browser, receive):
+            provider.prepare(browser)
+            with socket.socket() as competing:
+                competing.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                with pytest.raises(OSError):
+                    competing.bind(("127.0.0.1", urlsplit(browser.callback).port))
+            received = worker.submit(receive)
+            rejected = browser_client.get(callback(browser), headers={"Host": "fixture.invalid"})
+            assert rejected.status_code == 400
+            assert browser_client.get(callback(browser).replace("/auth/", "//auth/")).status_code == 400
+            assert browser_client.get(browser.callback + "?state=wrong&code=invalid").status_code == 400
+            assert store.accounts() == ()
+            result = browser_client.get(callback(browser))
+            assert result.status_code == 200 and result.headers["Cache-Control"] == "no-store"
+            assert "synthetic-code" not in result.text
+            assert received.result(timeout=6) == store.accounts()[0]
+        with pytest.raises(httpx.ConnectError):
+            browser_client.get(callback(browser))
+        with auth.loopback(timeout=0.1) as (_, receive):
+            with pytest.raises(SignInError, match="expired_siwc_attempt"):
+                receive()
+
+
+@pytest.fixture
+def siwc(tmp_path):
+    provider = Provider()
+    store = CredentialStore(tmp_path / "siwc.sqlite")
+    auth = SignInWithChatGPT(store, transport=httpx.MockTransport(provider), clock=lambda: provider.clock)
+    try:
+        yield auth, store, provider
+    finally:
+        auth.close()
+
+
+def test_signed_account_rotation_catalog_and_revocation(siwc):
+    auth, store, provider = siwc
+    account = sign_in(auth, provider)
+    assert account.plan_enabled and store.accounts() == (account,)
+    assert [slug for slug, _ in auth.models(account.registration)] == list(provider.models)
+    assert b"fixture-access-a" not in store.path.read_bytes()
+    assert "fixture-access" not in repr(auth.lease(account.registration))
+    host = store.host_id()
+    returning = auth.begin(5455, account.registration)
+    request = parse_qs(urlsplit(returning.url).query)
+    assert request["client_id"] == [account.client_id] and request["ext_agent_host_id"] == [host]
+    assert request["id_token_hint"] == [provider.token]
+    assert provider.token not in repr(returning)
+    auth.cancel()
+    provider.clock += 3550
+    from concurrent.futures import ThreadPoolExecutor
+
+    other = SignInWithChatGPT(CredentialStore(store.path), transport=httpx.MockTransport(provider),
+                             clock=lambda: provider.clock)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            calls = [pool.submit(client.lease, account.registration) for client in (auth, other)]
+            assert [call.result().access for call in calls] == ["fixture-access-b"] * 2
+    finally:
+        other.close()
+    assert provider.refreshes == 1
+    assert auth.sign_out(account.registration)
+    assert not store.account(account.registration).plan_enabled
+    with pytest.raises(SignInError, match="sign_in_required"):
+        auth.lease(account.registration)
+
+
+def test_denied_plan_and_unconfirmed_revocation(siwc):
+    auth, store, provider = siwc
+    provider.scopes = SCOPES.removesuffix(f" {PLAN}")
+    account = sign_in(auth, provider)
+    assert not account.plan_enabled
+    with pytest.raises(SignInError, match="plan_not_enabled"):
+        auth.models(account.registration)
+    provider.revocation_status = 503
+    assert not auth.sign_out(account.registration)
+    assert store.account(account.registration).client_id == account.client_id
+    with pytest.raises(SignInError, match="sign_in_required"):
+        auth.lease(account.registration)
+
+
+def test_callback_is_exact_single_use_and_cancellable(siwc):
+    auth, _, provider = siwc
+    browser = auth.begin(1455)
+    provider.prepare(browser)
+    with pytest.raises(SignInError, match="login_in_progress"):
+        auth.begin(1455)
+    for value in (callback(browser).replace("127.0.0.1", "localhost"),
+                  callback(browser) + "&state=wrong", browser.callback + "?code=x&state=wrong"):
+        with pytest.raises(SignInError, match="invalid_siwc_callback"):
+            auth.finish(value)
+    with pytest.raises(SignInError, match="consent_declined"):
+        auth.finish(callback(browser, error="access_denied"))
+    with pytest.raises(SignInError, match="expired"):
+        auth.finish(callback(browser))
+    browser = auth.begin(1455)
+    auth.cancel()
+    with pytest.raises(SignInError, match="expired"):
+        auth.finish(callback(browser))
+
+
+@pytest.mark.parametrize("alter", [
+    ("aud", "oaiapp_wrong"), ("nonce", "other-nonce"), ("iss", "https://invalid.example"),
+    ("exp", 1), ("signature", None),
+])
+def test_bad_id_token_never_activates_account(siwc, alter):
+    auth, store, provider = siwc
+    provider.alter = alter
+    with pytest.raises(SignInError, match="claims|signature"):
+        sign_in(auth, provider)
+    assert store.accounts() == ()
+
+
+def test_live_transport_is_closed(tmp_path):
+    store = CredentialStore(Path(tmp_path) / "untouched.sqlite")
+    with pytest.raises(SignInError, match="real_transport_disabled"):
+        SignInWithChatGPT(store).begin(1455)
+    transport = httpx.HTTPTransport()
+    try:
+        with pytest.raises(SignInError, match="real_transport_disabled"):
+            SignInWithChatGPT(store, transport=transport)
+    finally:
+        transport.close()
+    assert not store.path.exists()
+
+
+def test_returning_callback_does_not_resurrect_logged_out_registration(siwc):
+    auth, store, provider = siwc
+    account = sign_in(auth, provider)
+    browser = auth.begin(1455, account.registration)
+    provider.prepare(browser)
+    other = SignInWithChatGPT(store, transport=httpx.MockTransport(provider))
+    try:
+        assert other.sign_out(account.registration)
+        with pytest.raises(SignInError, match="registration_changed"):
+            auth.finish(callback(browser))
+    finally:
+        other.close()
+    with pytest.raises(SignInError, match="sign_in_required"):
+        auth.lease(account.registration)
+
+
+def _models(provider):
+    return tuple({"model": model, "defaultReasoningEffort": "medium",
+                  "supportedReasoningEfforts": [{"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]}
+                 for model in provider.models)
+
+
+class Runtime:
+    def __init__(self, provider, *, silent=False):
+        self.provider = provider
+        self.silent = silent
+        self.calls = []
+        self.started, self.closed = Event(), Event()
+
+    @contextmanager
+    def open_siwc_fixture(self, grant, _approval, *, home, token, protected_state):
+        assert home.is_dir() and not home.is_relative_to(grant.directory())
+        assert protected_state[0].name == "siwc.sqlite"
+        self.calls.append(("open", token))
+        self.closed.clear()
+        try:
+            yield self
+        finally:
+            self.closed.set()
+
+    def model_catalog(self):
+        return _models(self.provider)
+
+    def start_thread(self, *, instructions, ephemeral, model, dispatch, on_poll):
+        with dispatch():
+            self.calls.append(("thread", model, ephemeral))
+        on_poll()
+        return "thread-fixture"
+
+    def open_retained_thread(self, thread_id, *, instructions, dispatch, on_poll):
+        with dispatch():
+            self.calls.append(("resume", thread_id))
+        on_poll()
+        return thread_id
+
+    def start_turn(self, text, *, model, effort, dispatch, on_poll):
+        with dispatch():
+            self.calls.append(("turn", text, model, effort))
+            self.started.set()
+        if self.silent:
+            deadline = monotonic() + 5
+            while monotonic() < deadline:
+                on_poll()
+                sleep(0.02)
+            raise AssertionError("revocation did not interrupt the pending acknowledgment")
+        on_poll()
+        return "turn-fixture"
+
+    def turn_events(self, *, on_poll, **_kwargs):
+        on_poll()
+        yield Notice("turn/completed", {"turn": {"status": "completed"}})
+
+
+def test_model_intersection_and_rotation_reopens_retained_thread_without_replay(siwc, tmp_path):
+    auth, _, provider = siwc
+    account = sign_in(auth, provider)
+    project = tmp_path / "project"
+    project.mkdir()
+    grant = WorkspaceGrant(project, writable=True)
+    runtime = Runtime(provider)
+    retained = tmp_path / "retained"
+    retained.mkdir()
+    controller = SiwcFixtureWorkspace(auth, account.registration, runtime, grant, retained_home=retained)
+    first, second = provider.models
+    options = model_choices(((first, "First"), ("not-in-codex", "Unknown")), _models(provider))
+    assert tuple((item.slug, item.default) for item in options) == ((first, "medium"),)
+    with pytest.raises(ProtocolError, match="requires_consent"):
+        controller.instruction("conversation", "Write synthetic", first, "high")
+    controller.consent("conversation", True)
+    with controller.open(grant, None) as session:
+        original = controller.instruction("conversation", "First turn", first, "high")
+        session.prepare(original)
+        session.start_thread(instructions="Synthetic", ephemeral=False)
+        session.start_turn(original)
+        provider.clock += 3550
+        followup = controller.instruction("conversation", "Follow-up", second, None)
+        session.prepare(followup)
+        session.start_turn(followup)
+        controller.revoke()
+        with pytest.raises(ProtocolError, match="consent_expired"):
+            session.start_turn(followup)
+    assert runtime.calls == [
+        ("open", "fixture-access-a"), ("thread", first, False), ("turn", "First turn", first, "high"),
+        ("open", "fixture-access-b"), ("resume", "thread-fixture"), ("turn", "Follow-up", second, "medium"),
+    ]
+
+
+@pytest.mark.parametrize("silent", [True, False], ids=["awaiting-ack", "idle"])
+def test_workspace_worker_closes_fixture_on_revoked_consent(siwc, tmp_path, silent):
+    auth, _, provider = siwc
+    account = sign_in(auth, provider)
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "sample.txt").write_text("synthetic", encoding="ascii")
+    grant = WorkspaceGrant(project, writable=True)
+    runtime = Runtime(provider, silent=silent)
+    controller = SiwcFixtureWorkspace(auth, account.registration, runtime, grant)
+    binding = WorkspaceAgentBinding(grant, (Path("sample.txt"),), controller.open, siwc_fixture=controller,
+                                    verify_edit_evidence=False)
+    worker = _Worker(binding)
+    try:
+        controller.consent("conversation", True)
+        request = controller.instruction("conversation", "Synthetic", provider.models[0], None)
+        worker.requests.put_nowait(request)
+        assert runtime.started.wait(5)
+        if not silent:
+            assert worker.result.get(timeout=5).status == "completed"
+        controller.revoke()
+        assert runtime.closed.wait(3)
+        if silent:
+            assert worker.result.get(timeout=5).status == "agent_failed"
+    finally:
+        worker.close()
+        assert worker.closed.wait(5)
+
+
+def test_other_instance_revokes_prepared_dispatch(siwc, tmp_path):
+    auth, store, provider = siwc
+    account = sign_in(auth, provider)
+    project = tmp_path / "project"
+    project.mkdir()
+    grant = WorkspaceGrant(project, writable=True)
+    runtime = Runtime(provider)
+    controller = SiwcFixtureWorkspace(auth, account.registration, runtime, grant)
+    controller.consent("conversation", True)
+    with controller.open(grant, None) as session:
+        instruction = controller.instruction("conversation", "Synthetic", provider.models[0], None)
+        session.prepare(instruction)
+        session.start_thread(instructions="Synthetic", ephemeral=True)
+        other = SignInWithChatGPT(store, transport=httpx.MockTransport(provider))
+        try:
+            assert other.sign_out(account.registration)
+        finally:
+            other.close()
+        with pytest.raises(ProtocolError, match="lease_expired_or_revoked"):
+            session.start_turn(instruction)
+    assert not runtime.started.is_set() and runtime.closed.is_set()

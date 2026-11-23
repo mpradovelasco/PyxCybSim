@@ -1,0 +1,290 @@
+"""Workbench adapter for the offline SIWC contract. No production launcher."""
+
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
+from re import fullmatch
+from tempfile import TemporaryDirectory
+from threading import Lock
+from time import monotonic
+
+from core.llm._codex_frames import ProtocolError
+from core.llm.codex_agent import WorkspaceGrant
+from core.llm.siwc import SignInError
+
+
+@dataclass(frozen=True)
+class ModelChoice:
+    slug: str
+    title: str
+    efforts: tuple[str, ...]
+    default: str | None
+    preferred: bool = False
+
+
+def model_choices(account_catalog, codex_catalog):
+    """Use account visibility for admission and Codex metadata for effort."""
+    options = {}
+    for row in codex_catalog:
+        slug = row.get("model")
+        if not isinstance(slug, str) or row.get("hidden") is True:
+            continue
+        if slug in options:
+            raise ProtocolError("duplicate_codex_model")
+        raw = row.get("supportedReasoningEfforts")
+        efforts = tuple(dict.fromkeys(
+            item["reasoningEffort"] for item in raw if isinstance(item, dict)
+            and item.get("reasoningEffort") in ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+        )) if isinstance(raw, list) else ()
+        default = row.get("defaultReasoningEffort")
+        options[slug] = efforts, default if default in efforts else None, row.get("isDefault") is True
+    seen = set()
+    result = []
+    for slug, title in account_catalog:
+        if slug in seen or not fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}", slug):
+            raise ProtocolError("invalid_siwc_model_catalog")
+        seen.add(slug)
+        if slug in options:
+            result.append(ModelChoice(slug, title, *options[slug]))
+    return tuple(result)
+
+
+@dataclass(frozen=True)
+class _Consent:
+    conversation: str
+    project: Path
+    registration: str
+    revision: int
+    until: float
+
+
+@dataclass(frozen=True)
+class Instruction:
+    text: str
+    model: str
+    effort: str | None
+    consent: _Consent
+
+
+class SiwcFixtureWorkspace:
+    """Bound to one account and one host workspace; explicit test composition."""
+
+    def __init__(self, auth, registration, runtime, grant, *, retained_home=None):
+        self._auth = auth
+        self.registration = registration
+        self._runtime = runtime
+        self._grant = grant
+        self._retained_home = retained_home
+        self._retained_identity = self._identity(retained_home) if retained_home is not None else None
+        self._consent = None
+        self._revision = 0
+        self._lock = Lock()
+
+    @classmethod
+    def binding(cls, auth, registration, runtime, project, paths, *, retained_home=None):
+        from dataclasses import replace
+
+        base = runtime.binding(project, paths)
+        if auth.store.path.is_relative_to(base.grant.directory()):
+            raise ProtocolError("siwc_store_in_workspace")
+        retention = None
+        if retained_home is not None:
+            retained_home = Path(retained_home).absolute()
+            if (retained_home.resolve(strict=True) != retained_home or not retained_home.is_dir()
+                    or retained_home.is_relative_to(base.grant.directory())):
+                raise ProtocolError("siwc_fixture_unsafe_retained_home")
+            info = retained_home.stat()
+            retention = sha256(repr(("siwc-fixture-full-scope-v1", registration, auth.store.host_id(),
+                                     str(retained_home), info.st_dev, info.st_ino, runtime,
+                                     str(base.grant.root), cls._identity(base.grant.root))).encode("utf-8")).hexdigest()
+            retained_home = retained_home / retention
+            retained_home.mkdir(exist_ok=True)
+            if retained_home.resolve(strict=True) != retained_home:
+                raise ProtocolError("siwc_fixture_unsafe_retained_home")
+        controller = cls(auth, registration, runtime, base.grant, retained_home=retained_home)
+        with TemporaryDirectory(prefix="siwc-catalog-") as path:
+            probe_grant = WorkspaceGrant(Path(path), writable=True)
+            probe = cls(auth, registration, runtime, probe_grant)
+            with probe.open(probe_grant, None) as session:
+                choices = session.discover()
+        return replace(base, open_session=controller.open, siwc_fixture=controller, model_choices=choices,
+                       inference_label="Simulated · no remote inference", model_label=None,
+                       retention_scope=retention)
+
+    def consent(self, conversation, allowed):
+        with self._lock:
+            self._revision += 1
+            self._consent = (_Consent(conversation, self._grant.directory(), self.registration,
+                                      self._revision, monotonic() + 1800) if allowed else None)
+
+    def revoke(self):
+        self.consent("", False)
+
+    def instruction(self, conversation, text, model, effort):
+        with self._lock:
+            consent = self._consent
+        if consent is None or consent.conversation != conversation:
+            raise ProtocolError("siwc_fixture_requires_consent")
+        self.check(consent)
+        return Instruction(text, model, effort, consent)
+
+    def check(self, consent):
+        with self.departure(consent):
+            pass
+
+    @contextmanager
+    def departure(self, consent):
+        with self._lock:
+            if (self._consent != consent or consent.until <= monotonic()
+                    or consent.project != self._grant.directory() or consent.registration != self.registration):
+                raise ProtocolError("siwc_fixture_consent_expired")
+            yield
+
+    def sign_out(self):
+        self.revoke()
+        return self._auth.sign_out(self.registration)
+
+    @contextmanager
+    def open(self, grant, on_approval):
+        if grant is not self._grant:
+            raise ProtocolError("siwc_fixture_workspace_changed")
+        with ExitStack() as stack:
+            home = self._retained_home
+            if home is None:
+                path = stack.enter_context(TemporaryDirectory(prefix="siwc-"))
+                home = Path(path).resolve()
+            elif home.resolve(strict=True) != home or self._identity(home) != self._retained_identity:
+                raise ProtocolError("siwc_fixture_retained_home_changed")
+            with ExitStack() as process:
+                yield _Session(self, home, process, on_approval)
+
+    @staticmethod
+    def _identity(path):
+        info = path.stat()
+        return info.st_dev, info.st_ino
+
+
+class _Session:
+    def __init__(self, owner, home, stack, on_approval):
+        self.owner, self.home, self.stack, self.on_approval = owner, home, stack, on_approval
+        self.session = self.generation = self.request = None
+        self.lease = None
+        self.next_account_check = 0.0
+        self.effort = None
+        self.sent_effort = False
+        self.thread_id = self.instructions = None
+        self.ephemeral = True
+
+    @property
+    def session_model(self):
+        return self.session.session_model
+
+    def _connect(self, lease):
+        # Digest used only in memory. Avoid exposing the token in receipts or errors.
+        generation = sha256(lease.access.encode("ascii")).digest()
+        self.lease = lease
+        if generation == self.generation:
+            return
+        self.stack.close()
+        if self.thread_id is not None and self.ephemeral:
+            raise ProtocolError("siwc_ephemeral_thread_expired")
+        store = self.owner._auth.store.path
+        protected = (store, *(store.with_name(store.name + suffix) for suffix in ("-journal", "-wal", "-shm")))
+        self.session = self.stack.enter_context(self.owner._runtime.open_siwc_fixture(
+            self.owner._grant, self.on_approval, home=self.home, token=lease.access, protected_state=protected))
+        self.generation = generation
+        if self.thread_id is not None:
+            self.session.open_retained_thread(self.thread_id, instructions=self.instructions,
+                                              dispatch=self._departure, on_poll=self._poll)
+
+    def discover(self):
+        auth, registration = self.owner._auth, self.owner.registration
+        lease = auth.lease(registration)
+        catalog = auth.catalog(registration, lease)
+        self._connect(lease)
+        return model_choices(catalog, self.session.model_catalog())
+
+    def prepare(self, request):
+        if not isinstance(request, Instruction):
+            raise ProtocolError("siwc_fixture_instruction_required")
+        self.owner.check(request.consent)
+        if self.request is not None and self.request.consent != request.consent and self.thread_id is not None:
+            raise ProtocolError("siwc_thread_consent_changed")
+        try:
+            catalog = self.discover()
+        except SignInError as exc:
+            raise ProtocolError(str(exc)) from None
+        choice = next((item for item in catalog if item.slug == request.model), None)
+        if choice is None or request.effort is not None and request.effort not in choice.efforts:
+            raise ProtocolError("siwc_model_or_effort_unavailable")
+        self.effort = request.effort if request.effort is not None else choice.default
+        if self.effort is None and self.sent_effort:
+            raise ProtocolError("siwc_reasoning_default_unverified")
+        self.request = request
+
+    def start_thread(self, *, instructions, ephemeral):
+        if not ephemeral and self.owner._retained_home is None:
+            raise ProtocolError("siwc_fixture_retention_not_provisioned")
+        self.instructions, self.ephemeral = instructions, ephemeral
+        self.thread_id = self.session.start_thread(instructions=instructions, ephemeral=ephemeral,
+                                                   model=self.request.model, dispatch=self._departure,
+                                                   on_poll=self._poll)
+        return self.thread_id
+
+    def inspect_retained_thread(self, thread_id):
+        return self.session.inspect_retained_thread(thread_id)
+
+    def open_retained_thread(self, thread_id, *, instructions):
+        self.instructions, self.ephemeral = instructions, False
+        self.thread_id = self.session.open_retained_thread(thread_id, instructions=instructions,
+            dispatch=self._departure, on_poll=self._poll)
+        return self.thread_id
+
+    def delete_retained_thread(self, thread_id):
+        self._connect(self.owner._auth.lease(self.owner.registration))
+        return self.session.delete_retained_thread(thread_id)
+
+    @contextmanager
+    def _departure(self):
+        with self.owner.departure(self.request.consent), self._check_lease():
+            if self.owner._auth.clock() + 70 >= self.lease.expires_at:
+                raise ProtocolError("siwc_token_expired_before_turn")
+            yield
+
+    @contextmanager
+    def _check_lease(self):
+        try:
+            with self.owner._auth.unchanged_lease(self.owner.registration, self.lease):
+                yield
+        except SignInError as exc:
+            raise ProtocolError(str(exc)) from None
+
+    def _poll(self):
+        self.owner.check(self.request.consent)
+        if self.owner._auth.clock() >= self.lease.expires_at:
+            raise ProtocolError("siwc_token_expired")
+        now = monotonic()
+        if now >= self.next_account_check:
+            with self._check_lease():
+                pass
+            self.next_account_check = now + 1.0
+
+    def usable_while_idle(self):
+        if self.request is None:
+            return True
+        try:
+            self._poll()
+            return True
+        except (ProtocolError, SignInError, OSError):
+            return False
+
+    def start_turn(self, request):
+        if request is not self.request or self.thread_id is None:
+            raise ProtocolError("siwc_fixture_turn_not_prepared")
+        self.sent_effort = self.sent_effort or self.effort is not None
+        return self.session.start_turn(request.text, model=request.model, effort=self.effort,
+                                       dispatch=self._departure, on_poll=self._poll)
+
+    def turn_events(self, **kwargs):
+        yield from self.session.turn_events(on_poll=self._poll, **kwargs)

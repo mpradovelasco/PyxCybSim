@@ -4,9 +4,10 @@
 independiente superada el 23-11-2026. Fase 2 implementada para
 fixtures y runtime offline. Fase 3 calificada para el piloto sintético
 en los dos límites acordados el 23-11-2026. Fase 4 tiene autorización
-para un turno sintético por formato. SIWC instalado D1/D2 quedó **PARTIAL**
-al caducar ambos intentos de login antes del callback. Se consumieron cero
-turnos. El confinamiento productivo sigue **BLOCKED**. Véase el
+para un turno sintético por formato. SIWC instalado D1/D2 quedó **PARTIAL**.
+En ambos formatos pasaron autenticación, permiso del plan, catálogo y
+revocación. Los dos turnos enviados al proveedor terminaron en `failed`.
+El cupo está agotado. El confinamiento productivo sigue **BLOCKED**. Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
@@ -1114,12 +1115,12 @@ Los cinco fallos
 históricos del renderizador matemático mantienen su registro independiente.
 `RDX3-RESULT-PROVENANCE-01` continúa abierto.
 
-**D1 instalado — PARTIAL.** En Windows Sandbox, con usuario estándar,
+**D1 instalado, primer intento — PARTIAL.** En Windows Sandbox, con usuario estándar,
 un proyecto sintético y sin directorios compartidos, el producto llegó al
 navegador oficial. La autorización caducó con `expired_siwc_attempt`
 (código 1 del piloto). Se retiró el perfil de Edge y el control de limpieza
 devolvió 0. El producto no registró callback válido, catálogo de cuenta,
-turno reservado ni POST de inferencia. Queda íntegro el cupo D1. El modelo
+turno reservado ni POST de inferencia. Ese intento dejó íntegro el cupo D1. El modelo
 remoto efectivo, herramientas con inferencia real y revocación de una
 sesión auténtica siguen sin probarse. La ruta sin cuenta y L7 pasaron
 en el producto instalado. Con Codex real y proveedor de respuestas simulado
@@ -1133,7 +1134,7 @@ a Responses (401), metadatos de identidad aceptados, redirección sintética
 rechazada y cero peticiones al segundo destino. El resultado deja abierta
 la dependencia del estado inicial de confianza de un Windows recién creado.
 
-**D2 instalado — PARTIAL.** Se verificó el SHA del instalador en otro
+**D2 instalado, primer intento — PARTIAL.** Se verificó el SHA del instalador en otro
 Windows Sandbox y se instaló con `/CURRENTUSER`. Pasaron el arranque sin
 Codex, la regresión L7, la sesión nativa Qt con app-server real y proveedor
 simulado, los controles de Code Mode y los señuelos del servidor. La sesión
@@ -1143,10 +1144,10 @@ identidad, TLS, redirecciones y MXC. El navegador oficial se abrió y el
 callback de D2 caducó con `expired_siwc_attempt`. El piloto devolvió 1.
 La desinstalación por usuario y la limpieza devolvieron 0. No se observó
 sesión SIWC autenticada, catálogo de cuenta, reserva ni inferencia. El
-cupo D2 sigue disponible. Se comprobó que ambos Jobs terminaron y que
+cupo D2 quedó disponible tras ese intento. Se comprobó que ambos Jobs terminaron y que
 la lista de entornos de Windows Sandbox quedó vacía.
 
-**Decisión del 23-11-2026.** En ambos formatos la calificación pendiente
+**Primer cierre del 23-11-2026.** En ambos formatos la calificación pendiente
 empieza en el callback de navegador. No se pudo determinar la elegibilidad
 de cuenta o aplicación, el modelo efectivo, la continuidad de una sesión
 autenticada ni el resultado de herramientas y recuperación en un turno real.
@@ -1164,7 +1165,7 @@ origen simulado. La lista de comandos del builder y sus códigos está en
 el manifiesto del candidato. Los intentos descartados permanecen en
 `rc1-d1` y `rc2-d1-initial` bajo el directorio operativo.
 
-### Próximo prompt ejecutable — reanudar el piloto sintético de Fase 4
+### Prompt de reanudación utilizado — piloto sintético de Fase 4
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -1192,4 +1193,77 @@ obtenida. Clasifica cada formato de manera independiente, actualiza este
 roadmap y detente. Mantén cerrado el acceso a proyectos privados,
 preserva los candidatos aceptados y deja main y la publicación fuera
 del ensayo.
+```
+
+### Reanudación de Fase 4 con el autor presente
+
+Se verificaron el HEAD documental `76a3b2f`, los dos SHA-256 del
+manifiesto RC2 y los recibos que acreditaban un turno disponible por
+formato. Se reutilizaron los paquetes de `a571702`. Cada formato utilizó
+un Windows Sandbox nuevo, usuario estándar y proyecto sintético. Los
+recibos del cierre anterior quedaron en `rc2-first-pilots-20261123-222938`
+dentro del directorio operativo `phase4-installed`.
+
+**D1.** El callback oficial llegó, SIWC concedió permiso del plan y el
+catálogo mostró ocho modelos compatibles. El selector indicó
+`gpt-6.1-sol`. Se reservó un turno y se recibió HTTP 200 de Responses.
+Workbench recibió el estado terminal `failed`. El recibo tiene cero
+eventos `response.completed`, modelo efectivo desconocido, cero comandos,
+cero archivos modificados y ningún diff. Se verificaron desconexión, limpieza
+y revocación. El piloto devolvió 1 (`siwc_installed_turn_unqualified`).
+Este intento consumió el único turno autorizado para D1.
+
+**Límite de diagnóstico del candidato.** La revisión independiente sustituyó
+el origen por un listener en loopback. Tanto un HTTP 200 con evento SSE
+`error` como un HTTP 200 con tipo de contenido inesperado dejaron la misma
+observación en el recibo instalado. El cliente recibió respectivamente HTTP
+200 con el evento y HTTP 502. El control positivo registró
+`response.completed` y su modelo. Las tres pruebas pasaron con código 0.
+El comando fue `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths notes/agent-runs/2026-11-23/phase4-installed/test_rc2_relay_diagnostics.py`.
+Su log termina en `test_rc2_relay_diagnostics.py_224258.log`. La causa del
+fallo real de D1 permanece indeterminada. El esquema v2 de
+`turn/completed` permite observar la variante de `turn.error.codexErrorInfo`
+cuando el runtime la aporta. Esa variante y las clases de respuesta SSE o
+HTTP permitirían mejorar el diagnóstico sin conservar contenido de inferencia
+ni texto libre procedente de la cuenta.
+
+**D2.** Con la instalación por usuario se completó el callback oficial,
+se concedió el permiso del plan y se encontraron ocho modelos compatibles.
+El selector indicó `gpt-6.1-sol`. La reserva y el envío al proveedor se
+produjeron una vez. Se recibió HTTP 200 y el turno terminó en `failed`,
+con cero eventos `response.completed`, sin modelo efectivo acreditado,
+comandos, edición ni diff. Se confirmó la revocación. El piloto devolvió 1.
+La desinstalación y la limpieza devolvieron 0.
+
+**Decisión tras los dos turnos.** SIWC instalado **D1 PARTIAL / D2 PARTIAL**.
+Autenticación, concesión del plan, catálogo y revocación **PASS** en las dos
+instalaciones. Ejecución del turno autenticado **FAIL** en ambas. Herramientas,
+edición, diff y Undo conservan la calificación con app-server real y proveedor
+simulado. Su ejecución con inferencia auténtica permanece pendiente.
+El permiso para proyectos privados sigue **BLOCKED**. El presupuesto
+autorizado se ha consumido por completo (2/2). No se hizo un tercer envío.
+Las ejecuciones y sus códigos están en `siwc_p4_d1_author_present_222949.log`,
+`siwc_p4_d1_author_present_observer_223218.log` y los correspondientes logs
+`siwc_p4_d2_author_present_223849.log` y
+`siwc_p4_d2_author_present_observer_224136.log`. La preparación instalada
+devolvió 0 y el observador del piloto devolvió 1 en cada formato. La lista
+final de invitados quedó vacía. Los recibos saneados por formato, las reservas
+y los eventos observados se conservan en el directorio operativo.
+
+### Próximo prompt propuesto — diagnóstico offline, pendiente de autorización
+
+```text
+Investiga el fallo posterior al HTTP 200 de Fase 4 sin iniciar sesión ni
+usar inferencia remota. Conserva los artefactos RC2 y sus recibos. En
+codex/authenticated-product-integration, añade la observación mínima
+para distinguir tipo de contenido inesperado, evento SSE error, eventos
+terminales, cierre prematuro, timeout y categoría de error de Codex
+cuando exista. Registra únicamente clases y códigos de una lista cerrada.
+Excluye cabeceras, cuerpos, mensajes libres, identificadores y secretos.
+Con fixtures locales y el app-server fijado, reproduce cada clase,
+conserva un control positivo y somete el cambio a revisión independiente.
+Documenta qué causas permite distinguir y qué sigue sin conocerse sobre
+los intentos reales. Detente antes de abrir el navegador, reconstruir
+candidatos o enviar otro turno. Toda repetición autenticada requiere
+nueva autorización expresa con cupo y formato.
 ```

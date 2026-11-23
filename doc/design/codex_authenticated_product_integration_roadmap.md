@@ -2,8 +2,9 @@
 
 **Estado.** UX-A aceptada visualmente. Fase 1 de diseño y revisión
 independiente superada el 23-11-2026. Fase 2 implementada para
-fixtures y runtime offline. La Fase 3 requiere autorización
-expresa. Base
+fixtures y runtime offline. Fase 3 parcial, con herramientas y
+recuperación verificadas y la ruta privada bloqueada por el
+aislamiento y el egreso del app-server. Fase 4 condicionada. Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
 El recibo local `a1_main_promotion_125900.log` conserva el push normal,
@@ -440,6 +441,11 @@ lectura en Fase 2.
 
 ## Fase 3 — Seguridad efectiva, herramientas y recuperación
 
+**Estado.** PARCIAL. Las comprobaciones offline acotan la protección
+MXC y la recuperación. La identidad del servidor permite leer un
+canario fuera del workspace y su cliente HTTP siguió una redirección
+con el cuerpo del turno. La ruta de proyectos privados sigue bloqueada.
+
 **Dependencia.** Sesión y consentimiento verificados con fixtures.
 **Capa editable.** Servicios de proceso y permisos, transporte,
 integración del Assistant, pruebas y sondas defensivas con datos sintéticos.
@@ -687,6 +693,78 @@ por `api.openai.com`. Las puertas de las Fases 3 y 4 conservan esos
 requisitos. No se abrió un navegador de login ni se transmitió un
 turno o un proyecto a un proveedor.
 
+## Cierre de Fase 3
+
+**PARCIAL — controles locales verificados, ruta privada bloqueada.**
+Ejecución sobre `87819a5` en `codex/authenticated-product-integration`.
+Implementación y pruebas en `30a15f0`.
+No hubo login, inferencia real ni transmisión a proveedor. Se
+validaron desarrollos locales con Python 3.12.16 de `om_env`, Qt
+Windows, app-server 0.167.1 y las huellas fijadas en Fase 1.
+
+| Ámbito | Resultado y alcance |
+| --- | --- |
+| App-server, ACL y credenciales | **BLOCKED para proyectos privados.** Un comparador nativo obtuvo con `fs/readFile` un canario cifrado por DPAPI fuera del workspace. El adaptador rechaza ese RPC y el comando MXC tampoco pudo leer el archivo. El descifrado se comprobó desde el proceso de pruebas. El launcher usa `CreateProcessW` bajo la identidad del host. El home separado y DPAPI por usuario siguen siendo controles útiles, sin separar procesos de la misma cuenta. No se accedió a credenciales reales. [CreateProcessW](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw) · [DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). |
+| Egreso del app-server | **BLOCKED para proyectos privados.** La petición inicial fue a `127.0.0.1` y contenía el Bearer señuelo. Ante un HTTP 307, Codex reenvió el POST con el marcador de contenido a un segundo puerto local, sin el Bearer. Se excluyeron las variables de proxy y API de prueba del entorno inicial. La fixture fija `respect_system_proxy = false`. Esto no acredita la política de todo el servidor, resolución DNS, proxies del sistema ni conexiones HTTPS reales. No se usaron destinos externos. |
+| Herramientas MXC | **PASS para archivos y comandos ensayados.** Python leyó el fichero del workspace y recibió acceso denegado en el canario protegido. Git respondió al control de ejecutable. Qt nativo verificó shell y edición directa. En TCP IPv4 e IPv6, el host conectó a ambos listeners y los comandos MXC agotaron el plazo sin conexión ni aceptación. **PARCIAL para atribución de red.** El resultado delimita esos dos destinos de loopback, sin un error explícito de política ni acreditación de DNS u otros destinos. Los controles de junction/symlink y Git local de R3 se conservan como evidencia histórica. |
+| IPC, entorno y ciclo de vida | **PASS en el alcance observado.** Stdio inicializado con pipes explícitos. Se comprobó que la variable señuelo no llega al comando y que el PID sale tras cerrar el Job Object. El código espera primero la salida del servidor y después una población vacía, dentro del plazo de cierre. Accesos a memoria, handles de otros procesos, canales de diagnóstico o IPC ajenos siguen pendientes para una identidad distinta. |
+| Callback y sesión | **PASS con fixtures.** `SignInWithChatGPT.start_fixture_sign_in()` reserva el callback y ejecuta espera e intercambio fuera del hilo llamante. Cierra el listener al admitirlo. Cancelar o dejar vencer el plazo impide persistir la respuesta tardía. Un handler simulado ya iniciado debe retornar antes de terminar su worker. El cierre, las autorizaciones y la reapertura compatible se verificaron con fixtures; el intercambio real y su revocación quedan pendientes. |
+| Workbench y recuperación | **PASS local.** El proyecto desechable de Qt se creó fuera del checkout para evitar el descubrimiento de recursos por directorios ascendentes. Se comprobaron A1 loopback y SIWC simulado, shell, editor, árbol, diff, Undo, interrupción y desconexión. Un conflicto de revisión detectado al pulsar Undo conserva el archivo, activa el aviso compacto y deshabilita la acción para esa revisión. Los fallos de acceso transitorios conservan la opción de reintento. La regresión focal conserva comprobaciones de Apply, L7/UX3/C3, Git, retención y separación de conversaciones. |
+
+**Alternativas soportadas.** El ensayo de redirigir `USERPROFILE`,
+`APPDATA` y `LOCALAPPDATA` a subcarpetas del Codex home afectó al
+proveedor de archivos y al modo de lenguaje de PowerShell bajo MXC.
+Se retiró ese cambio para conservar las herramientas. Modificar
+variables por sí solo tampoco introduce una identidad de seguridad.
+Para el servidor, evaluar un token restringido con DACL de admisión,
+escritorio e IPC adecuados, o una cuenta estándar separada y
+aprovisionada explícitamente. Para un piloto sintético instalado,
+Windows Sandbox sin carpetas mapeadas ni redirecciones reduce el
+alcance a los datos del invitado. Habilitar su red no limita por sí
+mismo los destinos. Ninguna de estas opciones sustituye MXC para
+las herramientas ni se impone al agente local. [Tokens restringidos](https://learn.microsoft.com/en-us/windows/win32/secauthz/restricted-tokens)
+· [Configuración de Windows Sandbox](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-configure-using-wsb-file).
+
+Codex 0.167.1 documenta `[application.network]` en requisitos
+administrados para destinos de HTTP y WebSocket del propio runtime,
+incluidas redirecciones. Se evalúa aparte de la red de herramientas.
+El Workbench no instaló esa política ni cambió el firewall del host.
+Su calificación debe incluir el comportamiento tras combinar los
+requisitos efectivos y una frontera de red independiente cuando se
+necesite garantizar egreso del proceso completo. Para consentimiento
+privado limitado al workspace, acreditar un perfil de lectura
+estricta, exclusiones estables y alcance de salidas e historial. El
+perfil productivo local permite lecturas vecinas ordinarias.
+[Red de aplicación en app-server 0.167.1](https://raw.githubusercontent.com/openai/codex/rust-v0.167.1/codex-rs/app-server/README.md#application-network-policy).
+
+**Revisión independiente.** Un revisor separado confirmó tres
+hallazgos de severidad alta para la ruta privada, sobre identidad y
+acceso directo del servidor, aislamiento de DPAPI por cuenta y egreso.
+También confirmó que el perfil de lectura de A1 no acredita
+consentimiento restringido al proyecto. Revisó la admisión del
+callback y la cancelación, el cierre Job y la sonda de redirección.
+La indisponibilidad del uso privado se mantiene como disposición,
+con una calificación de identidad y red aún pendiente. Los cinco
+fallos heredados del renderizador matemático conservan su evidencia
+de UX-A y quedaron fuera de esta regresión focal.
+
+**Comandos y recibos.** Prefijo común `conda run --no-capture-output
+-n om_env python`, ejecutado desde el worktree de la rama. Logs bajo
+`notes/agent-runs/2026-11-23`.
+
+| Comando después del prefijo, salvo Git | Resultado |
+| --- | --- |
+| `tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths tests/test_codex_siwc.py tests/test_codex_agent.py tests/test_a1_codex_offline_transport.py tests/gui/test_workbench_workspace_agent.py tests/gui/test_workbench_llm_generation_consent.py tests/gui/test_workbench_a1_source_authoring.py tests/gui/test_workbench_llm_context_preview.py tests/gui/test_workbench_sources_ux1.py tests/gui/test_workbench_scientific_results.py` | **148 PASS**, salida 0, QSettings intactas. `pytest_sandbox_tests_test_codex_siwc.py_tests_test_codex_agent.py_tests_test_a1_codex_offline_transport.py_tes_201740.log`. |
+| `tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths tests/test_codex_windows_boundaries.py tests/gui/test_workbench_codex_native.py`, con `PYXCYBSIM_A1_CODEX_EXE` en el binario fijado de `a1-r6-agent-control` | **4 PASS**, salida 0, Windows nativo, QSettings intactas. `pytest_sandbox_tests_test_codex_windows_boundaries.py_tests_gui_test_workbench_codex_native.py_201740.log`. PASS de la sonda indica que se reprodujo la redirección, no que el egreso esté restringido. |
+| `tools/agent/check_notes_lifecycle.py` y `git diff --check` | Salida 0. `codex_product_phase3_documentation.log` incluye imports, huellas y referencias. |
+
+Se conservan las ejecuciones intermedias con salida 1. La prueba de
+red registró primero `WSAEWOULDBLOCK` al usar `connect_ex` y luego
+un timeout sin código nativo con `connect`. La prueba final registra
+el timeout separadamente de una denegación. También se conservaron el
+ensayo de perfil de usuario desechable que alteró PowerShell y el
+caso que detectó el aviso de Undo ausente tras un conflicto tardío.
+
 ## Roadmap execution handoff
 
 Ejecutor [action-execute-roadmap-phases](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
@@ -760,7 +838,7 @@ una cuenta real, envíes datos, uses un proveedor remoto, cambies
 main, reconstruyas candidatos aceptados ni publiques.
 ```
 
-### Próximo prompt ejecutable — Fase 3
+### Prompt ejecutado — Fase 3
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -817,4 +895,82 @@ independiente para la cuenta, datos, destinos, formato D1/D2 y número de
 turnos. Detente tras Fase 3. No abras el OAuth real, registres la app
 ante OpenAI, uses cuenta o proveedor reales, transmitas datos privados,
 inicies Fase 4, reconstruyas artefactos aceptados, cambies main ni publiques.
+```
+
+### Próximo prompt ejecutable — Fase 4 (condicionado)
+
+La prueba instalada depende de una frontera de piloto calificada
+offline. Esta definición no autoriza login, registro, red ni turnos.
+La aceptación de la ruta privada mantiene su propia puerta.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Autorizo Fase 4 de Codex Authenticated Product Integration únicamente
+para una calificación instalada con proyectos sintéticos. Trabajo en
+la rama local codex/authenticated-product-integration. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+doc/documentation_lifecycle.md, el ejecutor action-execute-roadmap-phases,
+este roadmap y la guía release_candidate_windows. Verifica base, commits,
+entorno y huellas. Conserva la evidencia Fase 1–3, A1/R4 y R6.
+
+Puerta previa al login: califica con datos sintéticos la identidad del
+servidor, las ACL de host, servidor y herramientas, IPC, perfil MXC
+sin red y el egreso efectivo de OAuth, navegador y Responses.
+Verifica redirecciones, DNS, IPv4/IPv6 y proxies, con destinos
+permitidos y denegados. Si no puedes acotar los destinos de piloto,
+detente antes de autenticar. Una excepción para un invitado sintético
+con red más amplia exige permiso específico que enumere la
+ampliación, destinos o redes alcanzables, controles compensatorios y
+duración. El permiso de un piloto previo no se hereda. No habilites uso
+privado aunque el piloto pueda avanzar bajo una excepción.
+
+Autorizo compilación, instalación y desinstalación de dos candidatos
+nuevos D1 y D2, separados de A1 RC1 y L7 RC13, mediante los wrappers
+canónicos. Codex permanece opcional, fijado y verificado por huellas.
+Usa Windows desechable con usuario estándar, sin directorios o
+credenciales del host. Comprueba arranque sin checkout ni Conda y
+funcionamiento base sin Codex. El alcance editable es empaquetado
+de candidatos, pruebas instaladas, correcciones focales del backend/UI,
+ayuda y roadmap. Artefactos aceptados y capas científicas de solo lectura.
+
+Para cada formato expresamente aprobado, usa una cuenta ChatGPT
+designada y elegible. Autorizo el registro oficial del cliente SIWC y
+la autenticación interactiva desde un perfil desechable por formato,
+incluidos consentimiento y MFA gestionados por el usuario en el
+navegador oficial. Usa los endpoints oficiales de autorización y
+token de auth.openai.com, el discovery/JWKS y la revocación allí
+anunciados y api.openai.com/v1 para catálogo y Responses. Prevalida
+los dominios, puertos y redirecciones del navegador y, si procede,
+las dependencias del proveedor de identidad elegido por el autor.
+Si aparece otro destino imprescindible, detente para su aprobación.
+Autoriza renovación y revocación de esas sesiones de prueba. No
+copies credenciales ni uses otra instalación o clave API alternativa.
+
+Autorizo un único turno real en D1 y uno en D2, como máximo dos en
+total. Cada turno puede leer, modificar y validar únicamente un
+workspace desechable con un módulo Python, una prueba y un README
+creados para el ensayo. Incluye solo ese contenido, los mensajes
+de prueba y sus salidas de herramientas. Usa el catálogo de la
+cuenta y registra el modelo configurado, confirmado y razonamiento
+sin fijar un único modelo. Un intento fallido consume el cupo salvo
+evidencia concluyente de que nunca salió una petición de inferencia.
+No repitas turnos para completar otras comprobaciones.
+
+En ambos formatos verifica herramientas MXC, progreso, editor y árbol,
+edición directa, diff, Undo y conflicto, Git local, continuidad,
+interrupción sin turnos adicionales cuando proceda, logout, revocación
+y limpieza. Comprueba errores y funcionamiento base sin cuenta.
+Conserva evidencia por formato con comandos, salidas, logs, huellas y
+cuenta sin datos identificativos. Usa run_tests.py, check_notes_lifecycle.py
+y git diff --check, más wrappers canónicos de candidatos D1/D2.
+Solicita revisión independiente técnica, de seguridad, UX y
+distribución. Clasifica evidencia simulada, real offline y
+autenticada; registra lo que quede pendiente y detente tras Fase 4.
+
+No se autoriza transmisión de proyectos privados, ampliación de cupo,
+uso productivo, dependencia nueva, cambios a main, A2–A4 ni publicación.
+Aceptación del autor, uso privado y promoción requieren decisiones
+separadas. Mantén RDX3-RESULT-PROVENANCE-01 abierto.
 ```

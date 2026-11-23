@@ -812,6 +812,43 @@ Una ruta productiva autenticada para workspaces privados requiere
 su propia política de proveedor y protección del proceso servidor.
 La aceptación expresa del autor queda pendiente.
 
+#### A1 RC1 — Conformidad técnica condicionada al smoke manual
+
+El 23-11-2026 el autor manifestó conformidad con la aceptación técnica
+del alcance local de A1, condicionada a un smoke manual satisfactorio.
+**A1 — LOCAL AGENTIC INTEGRATION: TECHNICAL PASS / MANUAL SMOKE PENDING.**
+El resultado manual y la aceptación del autor quedan por registrar.
+
+Se cotejaron los manifiestos con los dos artefactos calificados en R6,
+incluidos tamaños, SHA-256 y la fuente `9552f8e2dc370a01c5b265d728705c941419a8a4`.
+Los archivos originales permanecieron intactos. El verificador canónico
+confirmó los 17 976 miembros del portátil y su extracción byte a byte.
+`P run_monitored.py --label a1_author_verify_candidate --hard-timeout 360
+-- pwsh -NoProfile -File D/a1-manual-smoke/verify-candidate.ps1`
+salió 0 en `a1_author_verify_candidate_121128.log`.
+
+El kit local está en `D/a1-manual-smoke/`. `Abrir smoke A1.cmd` ofrece
+D2 en su ubicación de instalación predeterminada o la extracción
+verificada de D1. Comprueba el binario del candidato y abre un proyecto
+desechable con el archivo del ejercicio. El app-server fijado y sus
+herramientas son reales. El proveedor determinista está en
+`127.0.0.1` y no requiere autenticación. El modo `--verify` del
+kit se ejecutó con el Python incluido en D1, en Qt nativo, y verificó
+edición, `SMOKE_OK`, diff, Undo, desconexión y ventana operativa.
+Salida 0 en `a1_author_smoke_fixture_02_121447.log`. El primer intento
+automatizado, `a1_author_smoke_fixture_121302.log` (1), conserva la
+espera agotada por visibilidad del archivo en el árbol. El lanzador
+abre ahora el archivo del ejercicio directamente.
+
+El autor debe verificar el flujo desde D1 o D2 y comunicar el resultado
+y el formato probado. Un resultado satisfactorio permite registrar
+`A1 — LOCAL AGENTIC INTEGRATION: PASS / AUTHOR ACCEPTED`.
+Quedan pendientes la inferencia autenticada desde el producto instalado,
+la protección del servidor y credenciales para proyectos privados, la
+calificación productiva del proveedor y las ampliaciones científicas
+A2–A4. `RDX3-RESULT-PROVENANCE-01` sigue abierto. Se conservan las
+evidencias R0–R6 y L7 RC13.
+
 #### Prompts de continuación R5 y R6
 
 ```text

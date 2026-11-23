@@ -1,4 +1,4 @@
-"""Workbench adapter for the offline SIWC contract. No production launcher."""
+"""Workbench SIWC adapter for local fixtures and the explicit installed pilot."""
 
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
@@ -73,6 +73,9 @@ class SiwcFixtureWorkspace:
     def __init__(self, auth, registration, runtime, grant, *, retained_home=None):
         if auth.store.path is not None:
             raise ProtocolError("siwc_session_only_store_required")
+        self.installed_pilot = getattr(runtime, "installed_pilot", False)
+        if self.installed_pilot != auth.installed_pilot:
+            raise ProtocolError("siwc_runtime_auth_mode_mismatch")
         self._auth = auth
         self.registration = registration
         self._runtime = runtime
@@ -111,7 +114,9 @@ class SiwcFixtureWorkspace:
             with probe.open(probe_grant, None) as session:
                 choices = session.discover()
         return replace(base, open_session=controller.open, siwc_fixture=controller, model_choices=choices,
-                       inference_label="Simulated · no remote inference", model_label=None,
+                       backend_label="Codex · MXC · Sign in with ChatGPT" if controller.installed_pilot else base.backend_label,
+                       inference_label="Using ChatGPT plan · synthetic pilot" if controller.installed_pilot
+                                       else "Simulated · no remote inference", model_label=None,
                        retention_scope=retention)
 
     def consent(self, conversation, allowed):
@@ -146,6 +151,19 @@ class SiwcFixtureWorkspace:
     def sign_out(self):
         self.revoke()
         return self._auth.sign_out(self.registration)
+
+    @property
+    def effective_model(self):
+        return self._runtime.report.effective_model if self.installed_pilot else None
+
+    def record_tool(self, item):
+        if not self.installed_pilot or item.get("type") != "commandExecution":
+            return
+        command = item.get("command")
+        if isinstance(command, str):
+            self._runtime.report("agent-command", success=item.get("exitCode") == 0,
+                                 unittest="unittest" in command and "test_sample" in command,
+                                 git_diff="git" in command.lower() and "diff" in command)
 
     @contextmanager
     def open(self, grant, on_approval):
@@ -198,7 +216,9 @@ class _Session:
         self.stack.close()
         if self.thread_id is not None and self.ephemeral:
             raise ProtocolError("siwc_ephemeral_thread_expired")
-        self.session = self.stack.enter_context(self.owner._runtime.open_siwc_fixture(
+        runtime = self.owner._runtime
+        connect = runtime.open_siwc_pilot if self.owner.installed_pilot else runtime.open_siwc_fixture
+        self.session = self.stack.enter_context(connect(
             self.owner._grant, self.on_approval, home=self.home, token=lease.access, departure=self._provider_departure))
         self.generation = generation
         if self.thread_id is not None:
@@ -207,7 +227,8 @@ class _Session:
 
     def discover(self):
         auth, registration = self.owner._auth, self.owner.registration
-        lease = auth.lease(registration)
+        lease = (auth.lease(registration, minimum_lifetime=250) if self.owner.installed_pilot
+                 else auth.lease(registration))
         catalog = auth.catalog(registration, lease)
         self._connect(lease)
         return model_choices(catalog, self.session.model_catalog())
@@ -256,7 +277,8 @@ class _Session:
     @contextmanager
     def _departure(self):
         with self.owner.departure(self.request.consent), self._check_lease():
-            if self.owner._auth.clock() + 70 >= self.lease.expires_at:
+            minimum = 230 if self.owner.installed_pilot else 70
+            if self.owner._auth.clock() + minimum >= self.lease.expires_at:
                 raise ProtocolError("siwc_token_expired_before_turn")
             yield
 
@@ -294,6 +316,8 @@ class _Session:
         with self._turn_lock:
             self._active_request = request
         try:
+            if self.owner.installed_pilot:
+                self.owner._runtime.reserve_turn()
             return self.session.start_turn(request.text, model=request.model, effort=self.effort,
                                            dispatch=self._departure, on_poll=self._poll)
         except BaseException:
@@ -301,8 +325,11 @@ class _Session:
             raise
 
     @contextmanager
-    def _provider_departure(self):
+    def _provider_departure(self, thread_id=None, model=None):
         with self._turn_lock:
+            if self.owner.installed_pilot and (thread_id != self.thread_id or not thread_id
+                    or self.request is None or model != self.request.model):
+                raise ProtocolError("siwc_pilot_request_scope_mismatch")
             if (self._active_request is None or self._active_request is not self.request
                     or self._cancel is not None and self._cancel.is_set()):
                 raise ProtocolError("siwc_no_active_turn")
@@ -315,6 +342,8 @@ class _Session:
             self._cancel = None
 
     def turn_events(self, **kwargs):
+        if self.owner.installed_pilot:
+            kwargs.setdefault("timeout", 210)
         try:
             for event in self.session.turn_events(on_poll=self._poll, **kwargs):
                 if event.method == "turn/completed":

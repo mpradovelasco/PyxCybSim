@@ -313,6 +313,160 @@ def test_live_transport_is_closed(tmp_path):
     assert not store.path.exists()
 
 
+def test_installed_oauth_entrypoint_and_fixed_transport(tmp_path, monkeypatch):
+    """Drive the live client's exact HTTP interface with synthetic TLS connections."""
+    import ssl
+    from contextlib import closing
+    from http.client import HTTPConnection
+    from io import BytesIO
+    from time import time
+
+    provider = Provider()
+    provider.clock = time()
+    requests = []
+    discovery = {"issuer": ISSUER, "authorization_endpoint": siwc_module.AUTHORIZE, "token_endpoint": TOKEN,
+                 "revocation_endpoint": siwc_module.REVOKE, "jwks_uri": siwc_module.JWKS,
+                 "id_token_signing_alg_values_supported": ["RS256"]}
+    revoke_statuses = [503, 200]
+
+    class HTTPS:
+        def __init__(self, host, *, timeout, context):
+            assert context.check_hostname and context.verify_mode == ssl.CERT_REQUIRED and timeout > 0
+            assert context.keylog_filename is None
+            self.host = host
+
+        def request(self, method, path, *, body, headers):
+            url = f"https://{self.host}{path}"
+            requests.append((method, url))
+            self.status = 200
+            if url == DISCOVERY:
+                self.data = json.dumps(discovery).encode()
+            elif url == siwc_module.JWKS:
+                self.data = json.dumps({"keys": [getattr(provider, "key", {"kty": "RSA", "kid": "preflight"})]}).encode()
+            elif url == siwc_module.REVOKE:
+                assert parse_qs(body.decode())["token"] == ["fixture-refresh-b"]
+                self.status = revoke_statuses.pop(0)
+                self.data = b""
+            else:
+                reply = provider(httpx.Request(method, url, content=body, headers=headers))
+                self.data, self.status = reply.content, reply.status_code
+
+        def getresponse(self):
+            stream = BytesIO(self.data)
+            stream.status = self.status
+            return stream
+
+        def close(self):
+            pass
+
+    key_log = tmp_path / "should-not-record-session-keys"
+    monkeypatch.setenv("SSLKEYLOGFILE", str(key_log))
+    monkeypatch.setenv("HTTPS_PROXY", "http://invalid.invalid")
+    monkeypatch.setattr(siwc_module, "HTTPSConnection", HTTPS)
+    with closing(CredentialStore.for_workbench(tmp_path / "public")) as store:
+        with closing(SignInWithChatGPT.for_installed_pilot(store)) as auth:
+            with pytest.raises(SignInError, match="reserved_browser_callback_required"):
+                auth.begin(1455)
+            with pytest.raises(SignInError, match="fixture_transport_required"):
+                auth.start_fixture_sign_in()
+            assert not requests
+            pending = auth.start_browser_sign_in()
+            browser = pending.authorization.result(timeout=5)
+            assert browser.url.startswith(siwc_module.AUTHORIZE + "?")
+            assert requests == [("GET", DISCOVERY), ("GET", siwc_module.JWKS)]
+            provider.prepare(browser)
+            target = urlsplit(callback(browser))
+            with closing(HTTPConnection(target.hostname, target.port, timeout=3)) as client:
+                client.request("GET", f"{target.path}?{target.query}")
+                with client.getresponse() as response:
+                    assert response.status == 200
+            account = pending.completed.result(timeout=8)
+            assert account.plan_enabled and [slug for slug, _ in auth.models(account.registration)] == list(provider.models)
+            auth.clock = lambda: provider.clock + 3550
+            assert auth.lease(account.registration).access == "fixture-access-b"
+            assert auth.sign_out(account.registration) and not revoke_statuses
+            assert requests.count(("POST", TOKEN)) == 2
+            assert requests.count(("POST", siwc_module.REVOKE)) == 2
+    assert not key_log.exists()
+
+
+def test_installed_transport_denies_redirection_and_unapproved_destinations(tmp_path, monkeypatch):
+    from contextlib import closing
+    from io import BytesIO
+
+    targets = []
+
+    class Redirect:
+        def __init__(self, host, **_):
+            targets.append(host)
+
+        def request(self, *_args, **_kwargs):
+            pass
+
+        def getresponse(self):
+            response = BytesIO(b"")
+            response.status = 307
+            return response
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(siwc_module, "HTTPSConnection", Redirect)
+    with closing(CredentialStore(tmp_path / "legacy.sqlite")) as legacy:
+        with pytest.raises(SignInError, match="requires_workbench_store"):
+            SignInWithChatGPT.for_installed_pilot(legacy)
+    with closing(CredentialStore.for_workbench(tmp_path / "public")) as store:
+        with closing(SignInWithChatGPT.for_installed_pilot(store)) as auth:
+            for target in ("http://auth.openai.com/api/accounts/oauth/token", TOKEN + "?redirect=test",
+                           "https://example.invalid/token", f"{RESOURCE}/responses"):
+                with pytest.raises(SignInError, match="endpoint_not_allowed"):
+                    auth._request("POST", target)
+            attempt = auth.start_browser_sign_in()
+            with pytest.raises(SignInError, match="redirect_refused"):
+                attempt.authorization.result(timeout=3)
+            with pytest.raises(SignInError, match="redirect_refused"):
+                attempt.completed.result(timeout=3)
+    assert targets == ["auth.openai.com"]
+
+
+@pytest.mark.parametrize("revoke_ok", [True, False])
+def test_cancelled_installed_exchange_retires_only_the_new_grant(tmp_path, monkeypatch, revoke_ok):
+    from contextlib import closing
+
+    exchange_started, release = Event(), Event()
+    revoked = []
+
+    def official(method, url, *, data=None):
+        assert method == "POST"
+        if url == TOKEN:
+            exchange_started.set()
+            assert release.wait(6)
+            return b'{"refresh_token":"fixture-new-grant"}'
+        assert url == siwc_module.REVOKE
+        assert data == {"client_id": "oaiapp_fixture", "token": "fixture-new-grant", "token_type_hint": "refresh_token"}
+        revoked.append(True)
+        if not revoke_ok:
+            raise SignInError("siwc_exchange_unavailable")
+        return b""
+
+    with closing(CredentialStore.for_workbench(tmp_path)) as store, closing(
+            SignInWithChatGPT.for_installed_pilot(store)) as auth:
+        monkeypatch.setattr(auth, "_pilot_request", official)
+        monkeypatch.setattr(auth, "verify_installed_endpoints", lambda: None)
+        pending = auth.start_browser_sign_in()
+        browser = pending.authorization.result(timeout=4)
+        try:
+            with httpx.Client(trust_env=False) as client:
+                assert client.get(callback(browser)).status_code == 200
+            assert exchange_started.wait(3)
+            pending.cancel()
+        finally:
+            release.set()
+        with pytest.raises(SignInError, match="cancelled_siwc_attempt" if revoke_ok else "revocation_unconfirmed"):
+            pending.completed.result(timeout=4)
+        assert revoked == [True] and store.accounts() == ()
+
+
 def test_returning_callback_does_not_resurrect_logged_out_registration(siwc):
     auth, store, provider = siwc
     account = sign_in(auth, provider)

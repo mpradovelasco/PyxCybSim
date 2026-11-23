@@ -105,13 +105,13 @@ def test_native_workbench_runs_real_app_server_on_the_project(native_root, monke
                                 "Write-Output 'credential store readable' } "
                                 "catch { Write-Output 'credential store denied' }")
                 item = {"type": "function_call", "name": "exec_command", "call_id": "edit",
-                        "arguments": json.dumps({"cmd": command, "login": False})}
+                        "arguments": json.dumps({"cmd": command, "login": False, "yield_time_ms": 30000})}
             elif len(calls) == 3:
                 patch = ("*** Begin Patch\n*** Update File: sample.py\n@@\n-answer = 2\n+answer = 3\n"
                          f"*** Add File: {new_path.as_posix()}\n+EXPERIMENT: synthetic\n*** End Patch")
                 item = {"type": "function_call", "name": "exec_command", "call_id": "patch",
                         "arguments": json.dumps({"cmd": "apply_patch <<'EOF'\n" + patch + "\nEOF",
-                                                 "login": False})}
+                                                 "login": False, "yield_time_ms": 30000})}
             else:
                 if len(calls) == 5:
                     slow_started.set()

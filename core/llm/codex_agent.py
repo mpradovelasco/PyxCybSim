@@ -92,6 +92,8 @@ class CommandResult:
 class CodexSession:
     """One controller per connection. Launch and containment belong to the host."""
 
+    siwc_provider = "pyxcybsim_siwc_fixture"
+
     def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None,
                  loopback_port=None, siwc_fixture=False):
         if mxc_profile is not None and (mxc_profile not in _MXC_PROFILES or not grant.writable or fixture):
@@ -191,7 +193,7 @@ class CodexSession:
             raise ProtocolError("mxc_not_ready")
         if self._loopback_port is not None:
             providers = config.get("model_providers")
-            name = "pyxcybsim_siwc_fixture" if self._siwc_fixture else "pyxcybsim_loopback"
+            name = self.siwc_provider if self._siwc_fixture else "pyxcybsim_loopback"
             provider = providers.get(name) if isinstance(providers, dict) else None
             if (config.get("model_provider") != name
                     or not isinstance(provider, dict)
@@ -240,9 +242,16 @@ class CodexSession:
             active = reply.get("activePermissionProfile") if isinstance(reply, dict) else None
             if _id(active, "id") != self._mxc_profile:
                 raise ProtocolError("mxc_thread_profile_mismatch")
-        if self._siwc_fixture and _id(reply, "modelProvider") != "pyxcybsim_siwc_fixture":
+        if self._siwc_fixture and _id(reply, "modelProvider") != self.siwc_provider:
             raise ProtocolError("siwc_thread_provider_mismatch")
         self.session_model = _id(reply, "model")
+
+    def _resume_params(self, thread_id, instructions):
+        params = self._thread_params(instructions)
+        # These selections apply to thread/start in the pinned v2 schema.
+        params.pop("environments", None)
+        params.pop("allowProviderModelFallback", None)
+        return {**params, "threadId": thread_id}
 
     def model_catalog(self, *, timeout=10):
         self._require_idle()
@@ -288,7 +297,7 @@ class CodexSession:
         self._require_idle()
         if self._threads.get(thread_id) is not False:
             raise ProtocolError("codex_thread_not_resumable")
-        reply = self._call("thread/resume", {**self._thread_params(instructions), "threadId": thread_id}, timeout)
+        reply = self._call("thread/resume", self._resume_params(thread_id, instructions), timeout)
         self._require_thread_profile(reply)
         if _nested_id(reply, "thread") != thread_id:
             raise ProtocolError("codex_resume_identity_changed")
@@ -320,7 +329,7 @@ class CodexSession:
         """Reattach only a host-selected, persisted thread in the bound project."""
         self.inspect_retained_thread(thread_id, timeout=timeout)
         with dispatch():
-            request = self._request("thread/resume", {**self._thread_params(instructions), "threadId": thread_id,
+            request = self._request("thread/resume", {**self._resume_params(thread_id, instructions),
                                                       "excludeTurns": True})
         reply = self._rpc.response(request, timeout, on_poll=on_poll)
         self._require_thread_profile(reply)

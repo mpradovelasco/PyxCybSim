@@ -1,4 +1,4 @@
-"""Sign in with ChatGPT for the workspace agent. Only mock transport is enabled."""
+"""Sign in with ChatGPT for the workspace agent and its installed synthetic pilot."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, field
 from hashlib import sha256
 from hmac import compare_digest
+from http.client import HTTPException, HTTPSConnection
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
@@ -15,8 +16,9 @@ from re import fullmatch
 from secrets import token_bytes, token_urlsafe
 import socket
 import sqlite3
+import ssl
 from threading import Event, Lock, Thread, Timer
-from time import monotonic, time
+from time import monotonic, sleep, time
 from typing import Callable
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
@@ -31,6 +33,11 @@ SCOPES = f"openid profile email offline_access resource.invoke {PLAN}"
 DISCOVERY = f"{ISSUER}/.well-known/openid-configuration"
 TOKEN = f"{ISSUER}/api/accounts/oauth/token"
 AUTHORIZE = f"{ISSUER}/api/accounts/authorize"
+JWKS = f"{ISSUER}/.well-known/jwks.json"
+REVOKE = f"{ISSUER}/api/accounts/oauth/revoke"
+_PILOT_ENDPOINTS = {("GET", DISCOVERY), ("GET", JWKS), ("POST", TOKEN),
+                    ("POST", REVOKE), ("GET", f"{RESOURCE}/models")}
+_MAX_RESPONSE = 1024 * 1024
 
 
 class SignInError(ValueError):
@@ -263,7 +270,7 @@ class CredentialStore:
 
 
 class SignInWithChatGPT:
-    """First-party OAuth/OIDC contract, wired only to an explicit in-process fixture."""
+    """Offline by default. Explicit pilot construction enables the official endpoints."""
 
     def __init__(self, store: CredentialStore, *, transport=None, clock=time):
         self.store = store
@@ -271,6 +278,7 @@ class SignInWithChatGPT:
         self._attempt = None
         self._lock = Lock()
         self._http = None
+        self._tls = None
         self._closed = False
         if transport is not None:
             import httpx
@@ -279,6 +287,31 @@ class SignInWithChatGPT:
                 raise SignInError("siwc_real_transport_disabled")
             self._http = httpx.Client(transport=transport, trust_env=False, follow_redirects=False, timeout=10)
 
+    @classmethod
+    def for_installed_pilot(cls, store: CredentialStore):
+        if store.path is not None or store.persistent_host_id is None:
+            raise SignInError("siwc_pilot_requires_workbench_store")
+        result = cls(store)
+        # Use the standard Windows trust store without proxy or SSLKEYLOGFILE
+        # inheritance. Only the endpoint-specific requests below use this context.
+        result._tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        result._tls.load_default_certs()
+        return result
+
+    @property
+    def installed_pilot(self):
+        return self._tls is not None
+
+    def verify_installed_endpoints(self):
+        """Public OIDC preflight, safe to run before starting the browser."""
+        if not self.installed_pilot:
+            raise SignInError("siwc_installed_pilot_required")
+        self._discovery()
+        keys = self._json("GET", JWKS).get("keys")
+        if not isinstance(keys, list) or not any(isinstance(key, dict) and key.get("kty") == "RSA"
+                                                 and key.get("kid") for key in keys):
+            raise SignInError("invalid_siwc_jwks")
+
     def close(self):
         with self._lock:
             self._closed = True
@@ -286,17 +319,19 @@ class SignInWithChatGPT:
         if self._http is not None:
             self._http.close()
 
-    def _require_fixture(self):
-        if self._http is None:
+    def _require_transport(self):
+        if self._http is None and not self.installed_pilot:
             raise SignInError("siwc_real_transport_disabled")
         if self._closed:
             raise SignInError("siwc_service_closed")
 
     def begin(self, port: int, registration: str | None = None) -> BrowserAuthorization:
+        if self.installed_pilot:
+            raise SignInError("siwc_reserved_browser_callback_required")
         return self._begin(port, registration, monotonic() + 300, Event())
 
     def _begin(self, port, registration, deadline, cancelled):
-        self._require_fixture()
+        self._require_transport()
         if type(port) is not int or not 1 <= port <= 65535:
             raise SignInError("invalid_siwc_callback_port")
         account = hint = version = None
@@ -311,7 +346,7 @@ class SignInWithChatGPT:
         host_id = self.store.host_id()
         callback = f"http://127.0.0.1:{port}/auth/callback"
         with self._lock:
-            self._require_fixture()
+            self._require_transport()
             if cancelled.is_set():
                 raise SignInError("cancelled_siwc_attempt")
             now = monotonic()
@@ -347,12 +382,18 @@ class SignInWithChatGPT:
                 self._attempt = None
 
     def start_fixture_sign_in(self, registration=None, *, timeout=300) -> PendingBrowserSignIn:
-        """Start a mock-only callback and exchange off the calling thread.
+        if self.installed_pilot:
+            raise SignInError("siwc_fixture_transport_required")
+        return self._start_sign_in(registration, timeout)
 
-        Cancellation before the final commit discards the response. A mock
-        already running is allowed to return before completion is reported.
-        """
-        self._require_fixture()
+    def start_browser_sign_in(self, registration=None, *, timeout=300) -> PendingBrowserSignIn:
+        """Reserve the callback before the UI opens the official URL in the system browser."""
+        if not self.installed_pilot:
+            raise SignInError("siwc_installed_pilot_required")
+        return self._start_sign_in(registration, timeout)
+
+    def _start_sign_in(self, registration, timeout):
+        self._require_transport()
         cancelled = Event()
         authorization = Future()
         completed = Future()
@@ -361,6 +402,8 @@ class SignInWithChatGPT:
 
         def exchange():
             try:
+                if self.installed_pilot:
+                    self.verify_installed_endpoints()
                 with self._loopback(registration, timeout, cancelled) as (browser, receive):
                     authorization.set_result(browser)
                     account = receive()
@@ -371,16 +414,18 @@ class SignInWithChatGPT:
             else:
                 completed.set_result(account)
 
-        Thread(target=exchange, name="siwc-fixture-sign-in", daemon=True).start()
+        Thread(target=exchange, name="siwc-sign-in", daemon=True).start()
         return PendingBrowserSignIn(authorization, completed, lambda: self._cancel_attempt(cancelled))
 
     def loopback(self, registration=None, *, timeout=300):
         """Expose the synchronous fixture callback for callers with a worker."""
+        if self.installed_pilot:
+            raise SignInError("siwc_reserved_browser_callback_required")
         return self._loopback(registration, timeout, Event())
 
     @contextmanager
     def _loopback(self, registration, timeout, cancelled):
-        self._require_fixture()
+        self._require_transport()
         if not 0 < timeout <= 300:
             raise SignInError("invalid_siwc_callback_timeout")
         callback = None
@@ -492,7 +537,7 @@ class SignInWithChatGPT:
         return query
 
     def finish(self, callback: str) -> Account:
-        self._require_fixture()
+        self._require_transport()
         with self._lock:
             attempt = self._attempt
             query = self._callback_query(attempt, callback)
@@ -512,7 +557,12 @@ class SignInWithChatGPT:
 
     def _exchange_callback(self, attempt, query):
         if "error" in query:
-            raise SignInError("siwc_consent_declined")
+            error = query["error"][0]
+            if error == "access_denied":
+                raise SignInError("siwc_consent_declined")
+            if error in ("unauthorized_client", "invalid_client", "invalid_scope", "temporarily_unavailable"):
+                raise SignInError(f"siwc_authorization_{error}")
+            raise SignInError("siwc_authorization_failed")
         code = query.get("code", [""])[0]
         if not code:
             raise SignInError("invalid_siwc_callback")
@@ -522,6 +572,22 @@ class SignInWithChatGPT:
         reply = self._json("POST", TOKEN, attempt=attempt, data={"grant_type": "authorization_code", "code": code,
                            "client_id": client, "code_verifier": attempt.verifier,
                            "redirect_uri": attempt.callback, "resource": RESOURCE})
+        try:
+            with self._lock:
+                self._require_attempt(attempt)
+            return self._activate(attempt, client, reply)
+        except Exception:
+            # The provider can issue a renewable grant before local admission
+            # (including while cancellation is waiting on the HTTP exchange).
+            if self.installed_pilot and "refresh_token" in reply:
+                try:
+                    self._pilot_request("POST", REVOKE, data={"client_id": client,
+                        "token": _bearer(reply, "refresh_token"), "token_type_hint": "refresh_token"})
+                except SignInError:
+                    raise SignInError("siwc_abandoned_grant_revocation_unconfirmed") from None
+            raise
+
+    def _activate(self, attempt, client, reply):
         claims = self._claims(_string(reply, "id_token"), client, nonce=attempt.nonce, attempt=attempt)
         subject = _string(claims, "sub")
         if attempt.account and subject != attempt.account.subject:
@@ -547,28 +613,73 @@ class SignInWithChatGPT:
         if attempt is not None:
             with self._lock:
                 self._require_attempt(attempt)
-        self._require_fixture()
-        import httpx
+        self._require_transport()
+        if self.installed_pilot:
+            content = self._pilot_request(method, url, **kwargs)
+        else:
+            import httpx
 
-        try:
-            response = self._http.request(method, url, **kwargs)
-        except httpx.HTTPError:
-            raise SignInError("siwc_exchange_unavailable") from None
-        except RuntimeError:
-            if self._closed:
-                raise SignInError("siwc_service_closed") from None
-            raise
-        if attempt is not None:
+            try:
+                response = self._http.request(method, url, **kwargs)
+            except httpx.HTTPError:
+                raise SignInError("siwc_exchange_unavailable") from None
+            except RuntimeError:
+                if self._closed:
+                    raise SignInError("siwc_service_closed") from None
+                raise
+            if response.status_code != 200 or len(response.content) > _MAX_RESPONSE:
+                raise SignInError("siwc_exchange_denied")
+            content = response.content
+        if attempt is not None and not (self.installed_pilot and method == "POST" and url == TOKEN):
             with self._lock:
                 self._require_attempt(attempt)
-        if response.status_code != 200 or len(response.content) > 1024 * 1024:
-            raise SignInError("siwc_exchange_denied")
-        return response.content
+        return content
+
+    def _pilot_request(self, method, url, *, data=None, headers=None):
+        if (method, url) not in _PILOT_ENDPOINTS:
+            raise SignInError("siwc_pilot_endpoint_not_allowed")
+        target = urlsplit(url)
+        request_headers = {"Accept": "application/json", **(headers or {})}
+        body = None
+        if data is not None:
+            request_headers["Content-Type"] = "application/x-www-form-urlencoded"
+            body = urlencode(data).encode("ascii")
+        try:
+            with closing(HTTPSConnection(target.hostname, timeout=10, context=self._tls)) as conn:
+                conn.request(method, target.path, body=body, headers=request_headers)
+                with conn.getresponse() as response:
+                    if 300 <= response.status < 400:
+                        raise SignInError("siwc_pilot_redirect_refused")
+                    if response.status != 200:
+                        if url == TOKEN and response.status in (400, 401, 403):
+                            try:
+                                code = _object(response.read(4096)).get("error")
+                            except SignInError:
+                                code = None
+                            if code in ("invalid_grant", "invalid_client", "invalid_scope",
+                                        "access_denied", "unauthorized_client"):
+                                raise SignInError(f"siwc_token_{code}")
+                        raise SignInError(f"siwc_endpoint_http_{response.status}")
+                    content = response.read(_MAX_RESPONSE + 1)
+        except ssl.SSLError:
+            raise SignInError("siwc_tls_verification_failed") from None
+        except (OSError, HTTPException):
+            raise SignInError("siwc_exchange_unavailable") from None
+        if len(content) > _MAX_RESPONSE:
+            raise SignInError("siwc_response_too_large")
+        return content
 
     def _discovery(self, *, attempt=None):
         discovery = self._json("GET", DISCOVERY, attempt=attempt)
         if discovery.get("issuer") != ISSUER:
             raise SignInError("invalid_siwc_issuer")
+        if self.installed_pilot:
+            expected = {"authorization_endpoint": AUTHORIZE, "token_endpoint": TOKEN,
+                        "jwks_uri": JWKS, "revocation_endpoint": REVOKE}
+            signing = discovery.get("id_token_signing_alg_values_supported")
+            if (any(discovery.get(name) != value for name, value in expected.items())
+                    or not isinstance(signing, list) or "RS256" not in signing):
+                raise SignInError("siwc_pilot_discovery_mismatch")
         return discovery
 
     def _claims(self, token, client, *, nonce=None, attempt=None):
@@ -618,7 +729,7 @@ class SignInWithChatGPT:
 
     def lease(self, registration, *, minimum_lifetime=90):
         """Return a process lease. Refresh once across instances and never retry a turn."""
-        self._require_fixture()
+        self._require_transport()
         with self.store._transaction() as db:
             current = self.store._credentials(db, registration)
             if not current.account.plan_enabled:
@@ -663,7 +774,7 @@ class SignInWithChatGPT:
 
     def sign_out(self, registration) -> bool:
         """Clear this account's local credentials even when revocation is unconfirmed."""
-        self._require_fixture()
+        self._require_transport()
         self.cancel()
         with self.store._transaction() as db:
             current = self.store._credentials(db, registration)
@@ -671,8 +782,16 @@ class SignInWithChatGPT:
             if current.refresh:
                 try:
                     url = _issuer_endpoint(_string(self._discovery(), "revocation_endpoint"))
-                    self._request("POST", url, data={"token": current.refresh,
-                                  "token_type_hint": "refresh_token", "client_id": current.account.client_id})
+                    payload = {"token": current.refresh, "token_type_hint": "refresh_token",
+                               "client_id": current.account.client_id}
+                    try:
+                        self._request("POST", url, data=payload)
+                    except SignInError as error:
+                        if (not self.installed_pilot or str(error) != "siwc_exchange_unavailable"
+                                and not str(error).startswith("siwc_endpoint_http_5")):
+                            raise
+                        sleep(0.25)
+                        self._request("POST", url, data=payload)
                     revoked = True
                 except SignInError:
                     pass

@@ -13,12 +13,13 @@ from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.state import StateLocations
 
 from . import a1_windows_files as files
-from .codex_responses import responses_route
+from .codex_responses import installed_responses_route, responses_route
 
 
 VERSION = "0.167.1"
 EXECUTABLE_HASH = "c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3"
 RUNNER_HASH = "857ead038dc320e10d6aebbce5ca5b943f6c86ad3bb58a2b022c42da47f8b931"
+CODE_MODE_HOST_HASH = "04d0d08f2001b8a2cb6f08a3872fc51d15373303817972f35e21177dbed44d08"
 PROFILE = "pyxcybsim-development"
 LOOPBACK_MODEL = "gpt-6.2-sol"
 
@@ -35,13 +36,15 @@ def _check_identity(path, descriptor, digest):
 @dataclass(frozen=True)
 class LocalCodexRuntime:
     executable: Path
-    port: int
+    port: int | None
+    session_type = CodexSession
+    installed_pilot = False
 
     def binding(self, project, paths):
         from ..widgets.assistant_workspace_agent import WorkspaceAgentBinding
         from core.llm._codex_workspace import MAX_FILES, review_path
 
-        if os.name != "nt" or type(self.port) is not int or not 1 <= self.port <= 65535:
+        if os.name != "nt" or not self.installed_pilot and (type(self.port) is not int or not 1 <= self.port <= 65535):
             raise ValueError("Local Codex requires Windows and an explicit TCP port.")
         grant = WorkspaceGrant(project, writable=True)
         paths = tuple(dict.fromkeys(paths))
@@ -61,11 +64,16 @@ class LocalCodexRuntime:
 
     @contextmanager
     def open_siwc_fixture(self, grant, on_approval, *, home, token, protected_state=(), departure=nullcontext):
+        if self.installed_pilot:
+            raise ValueError("siwc_fixture_runtime_required")
         if not isinstance(token, str) or not fullmatch(r"fixture-[A-Za-z0-9._-]{1,240}", token):
             raise ValueError("siwc_fixture_token_required")
         with self._open(grant, on_approval, home, fixture_token=token, protected_state=protected_state,
                         departure=departure) as session:
             yield session
+
+    def _responses(self, access, departure):
+        return responses_route(self.port, access, departure=departure)
 
     @contextmanager
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext):
@@ -100,13 +108,17 @@ class LocalCodexRuntime:
                     if stream.read(len(source) + 1) != source:
                         raise ValueError("siwc_fixture_config_changed")
             env = self.environment(home)
-            port, capability = pins.enter_context(responses_route(self.port, fixture_token, departure=departure))
+            if self.installed_pilot:
+                code_host = binary.with_name("codex-code-mode-host.exe")
+                _check_identity(code_host, pins.enter_context(files.open_revision(code_host)), CODE_MODE_HOST_HASH)
+                env["CODEX_CODE_MODE_HOST_PATH"] = str(code_host)
+            port, capability = pins.enter_context(self._responses(fixture_token, departure))
             env["ACCESS_TOKEN"] = capability
             provider = "pyxcybsim_loopback"
             connector = CodexSession.for_loopback
             if fixture_token is not None:
-                provider = "pyxcybsim_siwc_fixture"
-                connector = CodexSession.for_siwc_fixture
+                provider = self.session_type.siwc_provider
+                connector = self.session_type.for_siwc_fixture
 
             def launch():
                 endpoint = f'model_providers.{provider}.base_url="http://127.0.0.1:{port}/v1"'
@@ -126,10 +138,15 @@ class LocalCodexRuntime:
         if os.environ.get("APPDATA"):
             sensitive.add(Path(os.environ["APPDATA"]))
         protected = "\n".join(f"{quote(str(path))} = \"deny\"" for path in sorted(sensitive))
-        provider = "pyxcybsim_siwc_fixture" if siwc_fixture else "pyxcybsim_loopback"
+        provider = self.session_type.siwc_provider if siwc_fixture else "pyxcybsim_loopback"
         model = "" if siwc_fixture else f'model = "{LOOPBACK_MODEL}"\n'
         fixture_features = ("multi_agent = false\nmulti_agent_v2 = false\nrespect_system_proxy = false\n"
                             if siwc_fixture else "")
+        retries = "request_max_retries = 0\nstream_max_retries = 0\n" if self.installed_pilot else ""
+        agents = ""
+        if self.installed_pilot:
+            fixture_features += "code_mode_host = true\ncode_mode_only = true\ntool_search = false\n"
+            agents = "[agents]\nenabled = false\nmax_depth = 0\nmax_concurrent_threads_per_session = 1\n"
         return f'''approval_policy = "never"
 default_permissions = "{PROFILE}"
 {model}model_provider = "{provider}"
@@ -146,7 +163,7 @@ metrics_exporter = "none"
 [features]
 shell_tool = true
 apps = false
-{fixture_features}[windows]
+{fixture_features}{agents}[windows]
 sandbox = "mxc"
 [model_providers.{provider}]
 name = "PyxCybSim local provider"
@@ -154,7 +171,7 @@ base_url = "http://127.0.0.1:0/v1"
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
-env_key = "ACCESS_TOKEN"
+{retries}env_key = "ACCESS_TOKEN"
 [projects.{quote(str(project))}]
 trust_level = "untrusted"
 [shell_environment_policy]
@@ -192,3 +209,34 @@ enabled = false
         env.update(CODEX_HOME=str(home), COMSPEC=str(system / "cmd.exe"),
                    PATH=os.pathsep.join((str(system), str(system / "WindowsPowerShell/v1.0"))))
         return env
+
+
+class _PilotSession(CodexSession):
+    siwc_provider = "pyxcybsim_siwc"
+
+    def _thread_params(self, instructions):
+        return {**super()._thread_params(instructions), "allowProviderModelFallback": False}
+
+
+@dataclass(frozen=True)
+class InstalledSiwcRuntime(LocalCodexRuntime):
+    """Only composed by the disposable, single-turn installed qualification."""
+    report: object
+    budget: Path
+    installed_pilot = True
+    session_type = _PilotSession
+
+    def _responses(self, access, departure):
+        return installed_responses_route(access, departure=departure, report=self.report)
+
+    def open_siwc_pilot(self, grant, on_approval, *, home, token, departure):
+        return self._open(grant, on_approval, home, fixture_token=token, departure=departure)
+
+    def reserve_turn(self):
+        try:
+            with self.budget.open("x", encoding="ascii") as marker:
+                marker.write("1\n")
+        except FileExistsError:
+            from core.llm._codex_frames import ProtocolError
+            raise ProtocolError("siwc_pilot_turn_spent") from None
+        self.report("turn-reserved", count=1)

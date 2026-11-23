@@ -119,6 +119,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     # concrete folder, as it did when the option defaulted to the cwd.
     explicit_project_root = parsed.project_root is not None
     project_root = parsed.project_root.resolve() if explicit_project_root else Path.cwd()
+    form = parsed.codex_siwc_pilot or parsed.codex_siwc_preflight
+    if form is not None:
+        if (not parsed.codex_runtime or explicit_project_root or parsed.codex_local_port is not None
+                or parsed.codex_review_path):
+            print("The installed pilot requires its pinned runtime and creates its own synthetic project.", file=sys.stderr)
+            return 2
+        from .services.siwc_installed_pilot import run_installed_pilot
+        return run_installed_pilot(form, parsed.codex_runtime, preflight_only=bool(parsed.codex_siwc_preflight))
     binding = None
     if parsed.codex_runtime or parsed.codex_local_port is not None or parsed.codex_review_path:
         if not (explicit_project_root and parsed.codex_runtime and parsed.codex_local_port
@@ -169,6 +177,9 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Launch the Workbench without showing a splash screen.",
     )
     parser.add_argument("--codex-runtime", type=Path, help="Pinned Codex executable for the workspace agent.")
+    pilot = parser.add_mutually_exclusive_group()
+    pilot.add_argument("--codex-siwc-pilot", choices=("D1", "D2"), help="Run the installed synthetic SIWC pilot.")
+    pilot.add_argument("--codex-siwc-preflight", choices=("D1", "D2"), help="Check pilot readiness before login.")
     parser.add_argument("--codex-local-port", type=int, help="Port of an explicitly authorized loopback provider.")
     parser.add_argument("--codex-review-path", type=Path, action="append",
                         help="Project-relative file or expected new file to review. Repeat for other paths.")

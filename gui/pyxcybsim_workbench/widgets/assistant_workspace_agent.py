@@ -203,6 +203,9 @@ class _Worker:
                                 self._event(event)
                                 params = event.params or {}
                                 item = params.get("item")
+                                if (self.binding.siwc_fixture is not None and event.method == "item/completed"
+                                        and isinstance(item, dict)):
+                                    self.binding.siwc_fixture.record_tool(item)
                                 if event.method == "model/rerouted":
                                     inference["reported_reroute"] = params["toModel"][:128]
                                 if (self.binding.verify_edit_evidence and event.method == "item/completed"
@@ -210,6 +213,8 @@ class _Worker:
                                     review.record_patch(item)
                                 if event.method == "turn/completed":
                                     status = event.params["turn"]["status"]
+                                    if self.binding.siwc_fixture is not None:
+                                        inference["effective_inference_model"] = self.binding.siwc_fixture.effective_model
                     except Exception as error:
                         detail = str(error) if isinstance(error, ProtocolError) else ""
                         if not fullmatch(r"[a-zA-Z0-9_-]{1,80}", detail):
@@ -490,10 +495,18 @@ def install_workspace_agent(owner, window, binding):
             menu.addSeparator()
             menu.addAction("Session details…", self.show_session_details)
             if binding.siwc_fixture is not None:
-                self.fixture_consent = menu.addAction("Allow simulated turn in this conversation")
+                live = binding.siwc_fixture.installed_pilot
+                self.fixture_consent = menu.addAction("Allow synthetic pilot turn" if live else
+                                                      "Allow simulated turn in this conversation")
                 self.fixture_consent.setCheckable(True)
                 self.fixture_consent.triggered.connect(self.toggle_consent)
-                self.sign_out_action = menu.addAction("Sign out of simulated account…", self.sign_out_fixture)
+                self.sign_out_action = menu.addAction("Sign out of ChatGPT…" if live else
+                                                      "Sign out of simulated account…", self.sign_out_fixture)
+                if live:
+                    from PySide6.QtCore import QUrl
+                    from PySide6.QtGui import QDesktopServices
+                    menu.addAction("Manage usage", lambda: QDesktopServices.openUrl(
+                        QUrl("https://chatgpt.com/settings/usage")))
                 self.consent_conversation = owner.conversation.conversation_id
             self.disconnect_action = menu.addAction("Disconnect agent", self.disconnect)
             self.retain_thread = menu.addAction("Retain Codex thread")
@@ -509,10 +522,15 @@ def install_workspace_agent(owner, window, binding):
 
         def toggle_consent(self, checked):
             if checked:
-                checked = QMessageBox.question(self, "Allow simulated turn?",
-                    "Instructions, authorized workspace data, tool output and thread history are available "
-                    "to the local test provider for this conversation. No remote inference is enabled."
-                ) == QMessageBox.StandardButton.Yes
+                if binding.siwc_fixture.installed_pilot:
+                    title = "Use your ChatGPT plan?"
+                    message = ("Send this synthetic project's instructions, files, tool output and thread context "
+                               "to OpenAI for one pilot turn. Your ChatGPT plan usage limits apply.")
+                else:
+                    title = "Allow simulated turn?"
+                    message = ("Instructions, authorized workspace data, tool output and thread history are available "
+                               "to the local test provider for this conversation. No remote inference is enabled.")
+                checked = QMessageBox.question(self, title, message) == QMessageBox.StandardButton.Yes
             self.fixture_consent.setChecked(checked)
             binding.siwc_fixture.consent(owner.conversation.conversation_id, checked)
             if not checked:
@@ -521,8 +539,9 @@ def install_workspace_agent(owner, window, binding):
         def sign_out_fixture(self):
             if self.fixture_logged_out or self.fixture_logout_pending:
                 return
-            if QMessageBox.question(self, "Sign out of simulated account?",
-                                    "Stop this agent and clear the simulated account's credentials."
+            live = binding.siwc_fixture.installed_pilot
+            if QMessageBox.question(self, "Sign out of ChatGPT?" if live else "Sign out of simulated account?",
+                                    "Stop this agent and clear its local session credentials."
                                     ) != QMessageBox.StandardButton.Yes:
                 return
             binding.siwc_fixture.revoke()
@@ -542,12 +561,12 @@ def install_workspace_agent(owner, window, binding):
             try:
                 revoked = binding.siwc_fixture.sign_out()
             except (ValueError, OSError):
-                self.status.setText("Simulated sign-out failed.")
+                self.status.setText("Sign-out failed.")
                 return
             self.fixture_logged_out = True
             self.sign_out_action.setEnabled(False)
-            self.status.setText("Simulated account signed out." if revoked else
-                                "Local credentials cleared. Simulated revocation unconfirmed.")
+            signed_out = "Account signed out." if binding.siwc_fixture.installed_pilot else "Simulated account signed out."
+            self.status.setText(signed_out if revoked else "Local credentials cleared. Revocation unconfirmed.")
             self._update_buttons()
 
         def populate_conversations(self):
@@ -727,7 +746,7 @@ def install_workspace_agent(owner, window, binding):
                         request, self.model.currentData(), self.effort.currentData())
                 except ProtocolError:
                     self.fixture_consent.setChecked(False)
-                    self.status.setText("Review and allow this simulated turn in the Session menu.")
+                    self.status.setText("Review and allow this turn in the Session menu.")
                     return
             if self.worker is None:
                 key = self._retention_key()

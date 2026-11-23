@@ -89,6 +89,13 @@ Retention and deletion options appear when the configured runtime supports
 them. Tool denials and errors are surfaced even when Activity is collapsed.
 The project and the scope of diff and Undo are listed in Session details.
 
+In the disposable installed SIWC pilot, Workbench opens ChatGPT sign-in in
+the guest browser. Review the plan permission there. Each installed format
+has one authorized turn on its generated sample project. Session details
+show the selected model and the model reported by the service when available.
+The local simulated profile remains available for offline work. Private
+projects are outside the scope of the installed pilot.
+
 ## Action hierarchy
 Action hierarchy on every Assistant page: primary actions have bold text and a
 filled system highlight with a solid border. Secondary actions use ordinary

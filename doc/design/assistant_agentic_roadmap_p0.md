@@ -1,8 +1,10 @@
 # A-P0 — Hoja de ruta de modelado y simulación con el Asistente
 
-**A1 — IN PROGRESS / PARTIALLY QUALIFIED.** El 22-11-2026 el autor autorizó
-R0, R1 y R2 para reorientar A1 hacia un agente Codex de propósito general
-en Workbench. Se mantienen la [aceptación de L7 y LLM Code-Readiness][l7],
+**A1 LOCAL AGENTIC INTEGRATION — PASS / AUTHOR ACCEPTED.** El
+23-11-2026 el autor confirmó el smoke manual del candidato
+`PyxCybSim-1.2.0-a1-rc1`. El [cierre de A1 local](#a1--cierre-del-alcance-local)
+delimita la aceptación y la nueva línea de integración autenticada.
+Se mantienen la [aceptación de L7 y LLM Code-Readiness][l7],
 la [publicación privada RC13][rc13], UX3 y el alcance aceptado de C3.
 El objetivo de versión sigue siendo **1.3.0**. El producto aceptado sigue
 siendo **1.2.0**. `RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED`.
@@ -104,11 +106,11 @@ contra ese esquema. La aplicación conserva L7 si falta el ejecutable.
 | A3 | Ejecución nativa LTI, no lineal e híbrida, datasets/export, métricas PK/PD y LTI, resultados y estudios/población. Depende de contratos A2. Aceptación con resultados verificables y procedencia explícita. |
 | A4 | R/PKNCA, Modelica/FMU, notebooks y runtimes opcionales. Calificación integrada, distribución/licencias y delta instalado. Depende de A3 y aprobación de los runtimes. |
 
-A1 queda pendiente de conformidad del confinamiento de producción en Windows,
-ensayo autorizado de cuenta y turno real, revisión independiente y delta
-instalado con aceptación explícita. El entorno del agente de desarrollo,
-el proceso Codex del producto y los procesos científicos tienen controles
-y evidencias propios.
+El [cierre de A1 local](#a1--cierre-del-alcance-local) registra la revisión,
+el candidato instalado y la aceptación. El confinamiento productivo del
+servidor y la inferencia autenticada con proyectos privados pertenecen a
+la nueva línea. El entorno del agente de desarrollo, el proceso Codex del
+producto y los procesos científicos tienen controles y evidencias propios.
 
 ### Prompt ejecutable R1
 
@@ -810,14 +812,15 @@ documentados. La evidencia combina el piloto autenticado R4 con
 ejecución instalada R6 del app-server real y proveedor simulado.
 Una ruta productiva autenticada para workspaces privados requiere
 su propia política de proveedor y protección del proceso servidor.
-La aceptación expresa del autor queda pendiente.
+La decisión posterior figura en el [cierre de A1 local](#a1--cierre-del-alcance-local).
 
 #### A1 RC1 — Conformidad técnica condicionada al smoke manual
 
 El 23-11-2026 el autor manifestó conformidad con la aceptación técnica
 del alcance local de A1, condicionada a un smoke manual satisfactorio.
 **A1 — LOCAL AGENTIC INTEGRATION: TECHNICAL PASS / MANUAL SMOKE PENDING.**
-El resultado manual y la aceptación del autor quedan por registrar.
+Este estado histórico se cerró con el
+[resultado manual y la aceptación del autor](#a1--cierre-del-alcance-local).
 
 Se cotejaron los manifiestos con los dos artefactos calificados en R6,
 incluidos tamaños, SHA-256 y la fuente `9552f8e2dc370a01c5b265d728705c941419a8a4`.
@@ -849,7 +852,69 @@ calificación productiva del proveedor y las ampliaciones científicas
 A2–A4. `RDX3-RESULT-PROVENANCE-01` sigue abierto. Se conservan las
 evidencias R0–R6 y L7 RC13.
 
-#### Prompts de continuación R5 y R6
+#### A1 — Cierre del alcance local
+
+El 23-11-2026 el autor comunicó un smoke manual satisfactorio de
+`PyxCybSim-1.2.0-a1-rc1`, aceptó el alcance local y autorizó la
+promoción por avance rápido a `main` y `origin/main` privado conforme
+a la política Git. El resultado manual corresponde al app-server real
+y a las herramientas locales con un proveedor determinista simulado.
+El piloto R4 previo aporta evidencia autenticada únicamente para datos
+sintéticos y bajo las condiciones de ese piloto.
+
+**A1 LOCAL AGENTIC INTEGRATION — PASS / AUTHOR ACCEPTED.** El alcance
+comprende Codex local, herramientas, edición directa en el workspace
+autorizado, Workbench, diff, recuperación Undo cuando las revisiones
+permiten verificarla, Git y los candidatos D1/D2 de R6. Los conflictos
+de atribución o revisión se mantienen como conflictos y conservan los
+datos actuales. La revisión independiente de `b49db2d` y `9552f8e`
+está registrada en R6. Desde la fuente calificada `9552f8e` hasta
+`4bd00d8` el delta es exclusivamente documental.
+
+Observaciones UX no bloqueantes, sin correcciones en este cierre:
+
+- El aviso de caducidad de `Context Preview` puede parecer un requisito
+  para `Run conversation draft` dentro de Workspace Agent.
+- El selector `Task` del Assistant sigue visible en Workspace Agent y
+  solo gobierna los flujos del Assistant convencional.
+- El acceso `Workspace agent…` vuelve a la misma vista cuando esta ya
+  está abierta.
+- El editor puede mostrar archivos como `.py` en `read-only preview`.
+  Ese estado del editor es distinto de los permisos del agente sobre
+  el workspace.
+- El lanzador de smoke ejecuta una edición por apertura. Es una
+  limitación del proveedor simulado del ejercicio.
+
+D1 y D2 conservan las huellas publicadas en el registro R6 y la fuente
+`9552f8e2dc370a01c5b265d728705c941419a8a4`. Se verificaron de nuevo los
+manifiestos, los dos artefactos y la equivalencia D1 con la entrada del
+instalador mediante `P run_monitored.py --label a1_accept_candidate_identity
+--review-after 60 --hard-timeout 360 -- pwsh -NoProfile -File
+D/a1-manual-smoke/verify-candidate.ps1`, salida 0 en
+`a1_accept_candidate_identity_125510.log`. Se retienen los recibos
+R0–R6, R4 sintético, D1/D2 y L7 RC13 como evidencia operativa o
+histórica según su origen.
+
+Antes de promover, se repitieron en `om_env` las regresiones focales
+de agente, Apply, UX3/C3, editor y empaquetado con `P run_tests.py --scope
+sandbox --paths …`. Pasaron 225 pruebas, salida 0. El comando completo
+consta en
+`pytest_sandbox_tests_test_codex_agent.py_tests_test_a1_authenticated_pilot.py_tests_test_a1_windows_profile_pr_125511.log`.
+La proyección de prompts pasó `manage_prompt_projection.py --check`,
+salida 0, en `a1_accept_prompt_projection_125706.log`.
+La prueba Qt nativa del app-server real con inferencia local simulada
+pasó con el runtime fijado, salida 0, en
+`pytest_sandbox_tests_gui_test_workbench_codex_native.py_125736.log`.
+
+La siguiente línea, **Codex Authenticated Product Integration**, tiene
+autorización de planificación. Quedan pendientes la inferencia
+autenticada desde D1/D2, la protección del servidor y sus credenciales
+para proyectos privados, el consentimiento para transmitir datos y
+la calificación productiva del proveedor. A2–A4 conservan sus puertas
+propias. `RDX3-RESULT-PROVENANCE-01` permanece abierto, sin implementar
+y sin dispensa.
+
+#### Prompts históricos de continuación R5 y R6
 
 ```text
 ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
@@ -2044,8 +2109,11 @@ instalación, autenticación ni inferencia.
 
 ## Roadmap execution handoff
 
-Traspaso histórico de la autoría LINEAR. La continuación autorizada del
-agente general se registra en [Prompt ejecutable R1](#prompt-ejecutable-r1).
+Traspaso histórico de la autoría LINEAR. El
+[prompt de R1](#prompt-ejecutable-r1) documenta la reorientación al agente
+general y el [cierre de A1 local](#a1--cierre-del-alcance-local) registra el
+resultado aceptado. La nueva línea de integración autenticada tiene su
+propio handoff y requiere nueva autorización para ejecutarse.
 
 Ejecutor futuro [action-execute-roadmap-phases](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
 Modo por defecto `ROADMAP_EXECUTION_MODE = stop_after_each_phase`. Esta

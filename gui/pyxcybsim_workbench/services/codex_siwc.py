@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from time import monotonic
 
-from core.llm._codex_frames import ProtocolError
+from core.llm._codex_frames import Disconnected, ProtocolError, ResponseError
 from core.llm.codex_agent import WorkspaceGrant
 from core.llm.siwc import SignInError
 
@@ -325,10 +325,15 @@ class _Session:
         try:
             if self.owner.installed_pilot:
                 self.owner._runtime.reserve_turn()
-            return self.session.start_turn(request.text, model=request.model, effort=self.effort,
-                                           dispatch=self._departure, on_poll=self._poll)
-        except BaseException:
+            turn = self.session.start_turn(request.text, model=request.model, effort=self.effort,
+                                          dispatch=self._departure, on_poll=self._poll)
+            if self.owner.installed_pilot:
+                self.owner._runtime.report("app-server-turn-accepted")
+            return turn
+        except BaseException as exc:
             self._finish_turn()
+            if self.owner.installed_pilot and isinstance(exc, Exception):
+                self._report_rpc_failure("turn_start", exc)
             raise
 
     @contextmanager
@@ -351,10 +356,31 @@ class _Session:
     def turn_events(self, **kwargs):
         if self.owner.installed_pilot:
             kwargs.setdefault("timeout", 210)
+            kwargs["on_diagnostic"] = self.owner._runtime.report
+            self.owner._runtime.report("app-server-wait", deadline_ms=int(kwargs["timeout"] * 1000))
         try:
             for event in self.session.turn_events(on_poll=self._poll, **kwargs):
                 if event.method == "turn/completed":
                     self._finish_turn()
                 yield event
+        except Exception as exc:
+            if self.owner.installed_pilot:
+                self._report_rpc_failure("turn_events", exc)
+            raise
         finally:
             self._finish_turn()
+
+    def _report_rpc_failure(self, stage, exc):
+        reason = "local_error"
+        rpc_code = None
+        if isinstance(exc, TimeoutError):
+            reason = "deadline"
+        elif isinstance(exc, Disconnected):
+            reason = "stdio_closed"
+        elif isinstance(exc, ResponseError):
+            reason = "rpc_error"
+            if type(exc.code) is int and -32768 <= exc.code <= -32000:
+                rpc_code = exc.code
+        elif isinstance(exc, ProtocolError):
+            reason = "protocol_error"
+        self.owner._runtime.report("app-server-wait-failed", stage=stage, reason=reason, rpc_code=rpc_code)

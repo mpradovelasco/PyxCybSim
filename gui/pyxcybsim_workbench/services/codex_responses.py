@@ -1,8 +1,8 @@
 """One session's Responses route, with a host-owned upstream and authorization."""
 
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, closing, contextmanager, nullcontext
 from hmac import compare_digest
-from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from http.client import HTTPConnection, HTTPException, HTTPSConnection, IncompleteRead
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from secrets import token_urlsafe
 import socket
@@ -10,8 +10,15 @@ import ssl
 import json
 from re import fullmatch
 from threading import BoundedSemaphore, Lock, Thread
+from time import monotonic
 
 from core.llm._codex_frames import ProtocolError
+from .codex_response_diagnostics import (
+    MAX_SECONDS, MAX_STREAM, RequestTrace, StreamObserver, error_code, error_param, response_headers,
+)
+
+
+PILOT_READ_TIMEOUT = 60
 
 
 class _Server(ThreadingHTTPServer):
@@ -55,7 +62,6 @@ def _official_connection():
 
 def verify_responses_endpoint():
     """Perform a bodyless, credential-free request. A redirect never passes preflight."""
-    from contextlib import closing
     with closing(_official_connection()) as connection:
         connection.connect()
         tls = connection.sock.version()
@@ -83,26 +89,71 @@ def _route(connect, access, departure, *, report=None):
             pass
 
         def do_POST(self):
+            self.trace = RequestTrace(report)
+            self.trace.emit("relay-request")
+            try:
+                self.proxy_post()
+            except ProtocolError:
+                self.refuse(403, "scope_denied", "Turn authorization expired")
+            except (OSError, HTTPException) as error:
+                stage = self.trace.stage
+                if self.server.stopping:
+                    reason = "shutdown"
+                elif isinstance(error, TimeoutError):
+                    reason = "timeout"
+                elif isinstance(error, IncompleteRead):
+                    reason = "truncated"
+                else:
+                    reason = "transport_error"
+                self.trace.reason = reason
+                if self.trace.status is None and stage != "downstream":
+                    try:
+                        self.refuse(408 if stage == "admission" else 502, reason)
+                    except OSError:
+                        pass
+            finally:
+                self.trace.finish()
+
+        def refuse(self, status, reason, message=None):
+            self.trace.status, self.trace.reason = status, reason
+            try:
+                self.send_error(status, message)
+            except OSError:
+                self.trace.stage = "downstream"
+                raise
+
+        def end_headers(self):
+            super().end_headers()
+            if hasattr(self, "trace") and self.request_version != "HTTP/0.9":
+                self.trace.downstream_headers_written = True
+
+        def proxy_post(self):
+            trace = self.trace
             if (self.requestline.split()[1] != "/v1/responses" or self.headers.get_all("Host") !=
                     [f"127.0.0.1:{self.server.server_port}"]):
-                self.send_error(404)
+                self.refuse(404, "route_denied")
                 return
             credentials = self.headers.get_all("Authorization", [])
             if len(credentials) != 1 or not compare_digest(
                     credentials[0].encode("latin-1"), f"Bearer {capability}".encode("ascii")):
-                self.send_error(403)
+                self.refuse(403, "capability_denied")
                 return
             lengths = self.headers.get_all("Content-Length", [])
             if (self.headers.get("Transfer-Encoding") is not None or len(lengths) != 1
                     or not lengths[0].isascii() or not lengths[0].isdigit() or len(lengths[0]) > 8
                     or not 0 < int(lengths[0]) <= 16 * 1024 * 1024):
-                self.send_error(413)
+                self.refuse(413, "request_size")
                 return
             body = self.rfile.read(int(lengths[0]))
             if len(body) != int(lengths[0]):
-                self.send_error(400)
+                self.refuse(400, "request_truncated")
                 return
-            if report is not None:
+            headers = {"Content-Type": "application/json", "Accept": "text/event-stream", "Accept-Encoding": "identity"}
+            if access is not None:
+                headers["Authorization"] = f"Bearer {access}"
+            if report is None:
+                scope = departure()
+            else:
                 try:
                     request = json.loads(body)
                     if (not isinstance(request, dict) or request.get("store") is not False
@@ -110,97 +161,117 @@ def _route(connect, access, departure, *, report=None):
                             or "previous_response_id" in request):
                         raise ValueError()
                 except (ValueError, UnicodeError, RecursionError):
-                    self.send_error(400, "Invalid SIWC Responses request")
+                    self.refuse(400, "request_shape", "Invalid SIWC Responses request")
                     return
                 threads = self.headers.get_all("thread-id", [])
                 lite = self.headers.get_all("x-openai-internal-codex-responses-lite", [])
                 if len(threads) != 1 or lite not in ([], ["true"]):
-                    self.send_error(403, "Invalid Codex request scope")
+                    self.refuse(403, "scope_denied", "Invalid Codex request scope")
                     return
-            upstream = connect()
-            wire = None
-            streaming = False
-            try:
-                headers = {"Content-Type": "application/json", "Accept": "text/event-stream"}
-                if access is not None:
-                    headers["Authorization"] = f"Bearer {access}"
-                if report is not None:
-                    headers.update({"User-Agent": "PyxCybSim/1.2.0", "originator": "PyxCybSim"})
-                    if lite:
-                        headers["x-openai-internal-codex-responses-lite"] = "true"
-                    scope = departure(threads[0], request.get("model"))
-                else:
-                    scope = departure()
-                with scope:
-                    upstream.connect()
-                    wire = upstream.sock
+                headers.update({"User-Agent": "PyxCybSim/1.2.0", "originator": "PyxCybSim"})
+                if lite:
+                    headers["x-openai-internal-codex-responses-lite"] = "true"
+                scope = departure(threads[0], request.get("model"))
+            with ExitStack() as resources:
+                wire = None
+                try:
+                    with scope:
+                        trace.stage = "upstream"
+                        trace.emit("relay-upstream-start")
+                        upstream = resources.enter_context(closing(connect()))
+                        if report is not None:
+                            selected = request.get("model")
+                            if isinstance(selected, str) and fullmatch(r"[A-Za-z0-9./:_-]{1,128}", selected):
+                                trace.model = selected
+                        upstream.connect()
+                        wire = upstream.sock
+                        with self.server.lock:
+                            if self.server.stopping:
+                                trace.reason = "shutdown"
+                                return
+                            self.server.active.add(wire)
+                        trace.upstream_write_started = True
+                        upstream.request("POST", "/v1/responses", body=body, headers=headers)
+                        trace.upstream_write_completed = True
+                    wire.settimeout(PILOT_READ_TIMEOUT if report is not None else 30)
+                    with upstream.getresponse() as response:
+                        trace.upstream_headers = True
+                        self.forward_response(response)
+                finally:
                     with self.server.lock:
-                        if self.server.stopping:
-                            return
-                        self.server.active.add(wire)
-                    upstream.request("POST", "/v1/responses", body=body, headers=headers)
-                wire.settimeout(60 if report is not None else 30)
-                with upstream.getresponse() as response:
-                    if report is not None:
-                        report("responses-http", status=response.status)
-                    if 300 <= response.status < 400:
-                        self.send_error(403, "Provider redirect refused")
-                        return
-                    if response.status != 200:
-                        if report is not None and response.headers.get_content_type() == "application/json":
-                            try:
-                                problem = json.loads(response.read(16384))
-                            except (UnicodeError, ValueError, RecursionError):
-                                problem = None
-                            error = problem.get("error") if isinstance(problem, dict) else None
-                            if isinstance(error, dict):
-                                code = error.get("code") or error.get("type")
-                                known = ("model_not_found", "invalid_request_error", "invalid_api_key",
-                                         "insufficient_scope", "subscription_sharing_usage_limit_exceeded",
-                                         "subscription_sharing_usage_unavailable", "rate_limit_exceeded")
-                                report("responses-error", code=code if code in known else "unclassified")
-                        self.send_error(response.status if 400 <= response.status < 600 else 502)
-                        return
-                    if response.headers.get_content_type() != "text/event-stream":
-                        self.send_error(502)
-                        return
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/event-stream")
-                    self.end_headers()
-                    streaming = True
-                    if report is None:
-                        while chunk := response.read1(16384):
-                            self.wfile.write(chunk)
-                    else:
-                        self.stream_pilot(response)
-            except ProtocolError:
-                self.send_error(403, "Turn authorization expired")
-            except (OSError, HTTPException):
-                if not streaming:
-                    self.send_error(502)
-            finally:
-                with self.server.lock:
-                    self.server.active.discard(wire)
-                upstream.close()
+                        self.server.active.discard(wire)
 
-        def stream_pilot(self, response):
-            # Forward SSE unchanged. Inspect bounded, complete single-line
-            # Responses events solely for status and service-reported model.
-            continuation = False
-            while line := response.readline(262144):
-                if not continuation and line.endswith(b"\n") and line.startswith(b"data:"):
+        def forward_response(self, response):
+            trace = self.trace
+            mime, encoding = response_headers(response.headers)
+            trace.emit("responses-http", status=response.status, mime=mime, encoding=encoding)
+            if 300 <= response.status < 400:
+                self.refuse(403, "redirect", "Provider redirect refused")
+                return
+            if response.status != 200:
+                code = "unclassified"
+                param = None
+                if report is not None and mime == "application/json" and encoding == "identity":
                     try:
-                        event = json.loads(line[5:])
-                    except (ValueError, UnicodeError, RecursionError):
-                        event = None
-                    if isinstance(event, dict) and event.get("type") in (
-                            "response.completed", "response.failed", "response.incomplete"):
-                        obj = event.get("response")
-                        model = obj.get("model") if isinstance(obj, dict) else None
-                        report(event["type"], model=model if isinstance(model, str)
-                               and fullmatch(r"[A-Za-z0-9_./:-]{1,128}", model) else None)
-                continuation = not line.endswith(b"\n")
-                self.wfile.write(line)
+                        problem = json.loads(response.read(16385))
+                    except (UnicodeError, ValueError, RecursionError):
+                        problem = None
+                    if isinstance(problem, dict):
+                        code = error_code(problem.get("error"))
+                        param = error_param(problem.get("error")) or error_param(problem)
+                        if code == "unclassified":
+                            code = error_code(problem)
+                trace.emit("responses-error", code=code, param=param)
+                status = response.status if 400 <= response.status < 600 else 502
+                if report is None:
+                    self.refuse(status, "upstream_http_error")
+                else:
+                    trace.status, trace.reason = status, "upstream_http_error"
+                    trace.stage = "downstream"
+                    data = json.dumps({"error": {"code": code, "param": param,
+                                                 "message": "Provider request failed."}}).encode()
+                    self.send_response(status)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    trace.stage = "upstream"
+                return
+            if mime != "text/event-stream":
+                self.refuse(502, "unexpected_mime")
+                return
+            if encoding != "identity":
+                self.refuse(502, "unsupported_encoding")
+                return
+            trace.status, trace.stage = 200, "downstream"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            observer = StreamObserver(trace) if report is not None else None
+            while True:
+                trace.stage = "upstream"
+                chunk = response.read1(16384)
+                if not chunk:
+                    if self.server.stopping:
+                        trace.reason = "shutdown"
+                    elif trace.id_match is False:
+                        trace.reason = "response_id_mismatch"
+                    elif response.length or observer is not None and observer.incomplete():
+                        trace.reason = "truncated"
+                    elif report is not None and trace.inspection_limited and not trace.terminal:
+                        trace.reason = "inspection_partial"
+                    else:
+                        trace.reason = "finished" if trace.terminal or report is None else "eof_before_terminal"
+                    return
+                trace.bytes += len(chunk)
+                if observer is not None:
+                    if trace.bytes > MAX_STREAM or monotonic() - trace.started >= MAX_SECONDS:
+                        trace.inspection_limited = True
+                        observer = None
+                    else:
+                        observer.feed(chunk)
+                trace.stage = "downstream"
+                self.wfile.write(chunk)
 
     with _Server(("127.0.0.1", 0), Responses) as server:
         server.active = set()

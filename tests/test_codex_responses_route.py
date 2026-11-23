@@ -1,6 +1,6 @@
 """Checks on the host's Responses admission and HTTP forwarding boundary."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
@@ -8,6 +8,7 @@ from threading import Event, Thread
 import pytest
 
 from core.llm._codex_frames import ProtocolError
+from gui.pyxcybsim_workbench.services import codex_responses
 from gui.pyxcybsim_workbench.services.codex_responses import responses_route
 
 pytestmark = pytest.mark.sandbox
@@ -93,7 +94,8 @@ def test_redirect_matrix_and_relay_admission():
         assert destinations == []
 
 
-def test_stream_delivers_first_event_and_closes_pending_upstream():
+@pytest.mark.parametrize("pilot", [False, True], ids=["local-fixture", "installed-relay"])
+def test_stream_delivers_first_event_and_closes_pending_upstream(monkeypatch, pilot):
     upstream_closed = Event()
 
     def origin(handler, _):
@@ -106,12 +108,22 @@ def test_stream_delivers_first_event_and_closes_pending_upstream():
             upstream_closed.set()
 
     with listener(origin) as port:
-        with responses_route(port, None) as (route, token):
+        body = b'{"model":"synthetic","store":false,"stream":true,"input":[]}'
+        facts = []
+        if pilot:
+            monkeypatch.setattr(codex_responses, "_official_connection", lambda: HTTPConnection("127.0.0.1", port))
+            relay = codex_responses.installed_responses_route("synthetic", departure=lambda *_: nullcontext(),
+                        report=lambda event, **fields: facts.append((event, fields)))
+        else:
+            relay = responses_route(port, None)
+        with relay as (route, token):
             client = HTTPConnection("127.0.0.1", route, timeout=3)
             try:
-                client.request("POST", "/v1/responses", body=b"{}", headers={"Authorization": f"Bearer {token}"})
+                client.request("POST", "/v1/responses", body=body, headers={"Authorization": f"Bearer {token}",
+                                                                            "thread-id": "synthetic-thread"})
                 response = client.getresponse()
                 assert response.status == 200 and response.readline() == b"data: first\n"
+                assert "relay-finished" not in dict(facts)
             finally:
                 client.close()
         assert upstream_closed.wait(1)

@@ -15,7 +15,7 @@ from threading import Event, Thread
 
 from core.llm._codex_frames import ProtocolError
 from core.llm._codex_workspace import FileChange, WorkspaceReview, review_path
-from core.llm.codex_agent import WorkspaceGrant
+from core.llm.codex_agent import WorkspaceGrant, turn_error_facts
 from core.llm.contracts import Intent
 from core.llm.prompts import PromptCatalog
 from core.llm.state import StateError, StateLocations
@@ -213,8 +213,12 @@ class _Worker:
                                     review.record_patch(item)
                                 if event.method == "turn/completed":
                                     status = event.params["turn"]["status"]
+                                    if status == "failed":
+                                        facts = turn_error_facts(event.params["turn"].get("error"))
+                                        self._progress(f"Codex turn failed ({facts['codex_error']}).", "error")
                                     if self.binding.siwc_fixture is not None:
-                                        inference["effective_inference_model"] = self.binding.siwc_fixture.effective_model
+                                        inference["effective_inference_model"] = (
+                                            self.binding.siwc_fixture.effective_model if status == "completed" else None)
                     except Exception as error:
                         detail = str(error) if isinstance(error, ProtocolError) else ""
                         if not fullmatch(r"[a-zA-Z0-9_-]{1,80}", detail):

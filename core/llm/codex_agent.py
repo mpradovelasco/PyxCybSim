@@ -34,6 +34,38 @@ _TURN_EVENTS = frozenset({
 _POLL_SECONDS = 0.1
 
 
+_TURN_ERROR_CODES = frozenset({
+    "contextWindowExceeded", "sessionBudgetExceeded", "usageLimitExceeded", "rateLimitExceeded",
+    "flexUnavailable", "serverOverloaded", "modelNotFound", "policyCapacityUnavailable",
+    "cyberPolicy", "misalignmentPolicyViolation", "tooManyDenials", "internalServerError",
+    "unauthorized", "badRequest", "threadRollbackFailed", "sandboxError", "other",
+})
+_HTTP_TURN_ERRORS = frozenset({
+    "httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected",
+    "responseTooManyFailedAttempts",
+})
+TURN_ERROR_CATEGORIES = _TURN_ERROR_CODES | _HTTP_TURN_ERRORS | {"activeTurnNotSteerable", "none", "unclassified"}
+
+
+def turn_error_facts(error):
+    """Project only the structured v2 CodexErrorInfo fields used for diagnostics."""
+    info = error.get("codexErrorInfo") if isinstance(error, dict) else None
+    code = "none" if error is None else "unclassified"
+    http_status = None
+    if isinstance(info, str) and info in _TURN_ERROR_CODES:
+        code = info
+    elif isinstance(info, dict) and len(info) == 1:
+        variant, detail = next(iter(info.items()))
+        if variant in _HTTP_TURN_ERRORS and isinstance(detail, dict):
+            code = variant
+            status = detail.get("httpStatusCode")
+            if type(status) is int and 100 <= status <= 599:
+                http_status = status
+        elif variant == "activeTurnNotSteerable":
+            code = variant
+    return {"codex_error": code, "codex_http_status": http_status}
+
+
 @dataclass(frozen=True)
 class WorkspaceGrant:
     """Authority selected by the host, independent of instructions and RPC text."""
@@ -376,11 +408,12 @@ class CodexSession:
         if self._turn_id is not None:
             self._call("turn/interrupt", {"threadId": self._thread_id, "turnId": self._turn_id}, timeout)
 
-    def turn_events(self, *, cancellation: Event, timeout=60, on_poll=None) -> Iterator[Notice]:
+    def turn_events(self, *, cancellation: Event, timeout=60, on_poll=None, on_diagnostic=None) -> Iterator[Notice]:
         if self._turn_id is None:
             raise ProtocolError("codex_turn_not_active")
         deadline = monotonic() + timeout
         interrupted = False
+        reported_mismatches = set()
         while (remaining := deadline - monotonic()) > 0:
             if on_poll is not None:
                 on_poll()
@@ -391,10 +424,14 @@ class CodexSession:
                 notice = self._rpc.event(min(remaining, _POLL_SECONDS))
             except TimeoutError:
                 continue
-            if notice.method not in _TURN_EVENTS:
+            error_notice = notice.method == "error" and on_diagnostic is not None
+            if notice.method not in _TURN_EVENTS and not error_notice:
                 continue
             params = notice.params or {}
             if _id(params, "threadId") != self._thread_id:
+                if on_diagnostic and "thread" not in reported_mismatches:
+                    on_diagnostic("app-server-correlation", mismatch="thread")
+                    reported_mismatches.add("thread")
                 continue
             terminal = notice.method == "turn/completed"
             if terminal or notice.method == "turn/started":
@@ -402,11 +439,22 @@ class CodexSession:
             else:
                 turn_id = _id(params, "turnId")
             if turn_id != self._turn_id:
+                if on_diagnostic and "turn" not in reported_mismatches:
+                    on_diagnostic("app-server-correlation", mismatch="turn")
+                    reported_mismatches.add("turn")
+                continue
+            if error_notice:
+                retry = params.get("willRetry")
+                on_diagnostic("app-server-error", will_retry=retry if type(retry) is bool else None,
+                              **turn_error_facts(params.get("error")))
                 continue
             if terminal:
-                if params["turn"].get("status") not in ("completed", "interrupted", "failed"):
+                turn = params["turn"]
+                if turn.get("status") not in ("completed", "interrupted", "failed"):
                     raise ProtocolError("invalid_codex_terminal_status")
                 self._turn_id = None
+                if on_diagnostic:
+                    on_diagnostic("app-server-terminal", status=turn["status"], **turn_error_facts(turn.get("error")))
             elif notice.method == "item/agentMessage/delta" and (
                     not isinstance(params.get("delta"), str) or not _id(params, "itemId")):
                 raise ProtocolError("invalid_codex_agent_message")

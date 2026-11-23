@@ -20,6 +20,7 @@
   "added_files": [
     "app/core/llm/_siwc_windows.py",
     "app/core/llm/siwc.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_diagnostics.py",
     "app/gui/pyxcybsim_workbench/services/codex_responses.py",
     "app/gui/pyxcybsim_workbench/services/codex_siwc.py",
     "app/gui/pyxcybsim_workbench/services/siwc_installed_pilot.py",

@@ -10,7 +10,7 @@ from re import fullmatch
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from secrets import token_urlsafe
+from secrets import token_hex, token_urlsafe
 from threading import Event, Lock, Thread
 from time import monotonic, sleep
 
@@ -37,19 +37,27 @@ class _Receipt:
     def __init__(self, path):
         self.path = path
         self.lock = Lock()
+        self.trace_ref = token_hex(8)
+        self.started = monotonic()
         self.completed = 0
+        self.last_provider_request = None
         self.effective_model = None
         self.test_command = self.git_command = False
 
     def __call__(self, check, **facts):
         with self.lock, self.path.open("a", encoding="utf-8") as stream:
-            if check == "response.completed":
+            if check == "relay-upstream-start":
+                self.last_provider_request = facts["request_ref"]
+                self.effective_model = None
+            elif check == "response.completed":
                 self.completed += 1
-                self.effective_model = facts.get("model")
+                if self.last_provider_request == facts["request_ref"]:
+                    self.effective_model = facts.get("model")
             if check == "agent-command" and facts["success"]:
                 self.test_command |= facts["unittest"]
                 self.git_command |= facts["git_diff"]
-            stream.write(json.dumps({"check": check, **facts}, ensure_ascii=True) + "\n")
+            record = dict(check=check, trace_ref=self.trace_ref, trace_ms=int((monotonic() - self.started) * 1000))
+            stream.write(json.dumps({**record, **facts}, ensure_ascii=True) + "\n")
 
 
 def _until(app, predicate, *, seconds, cancel=lambda: False):
@@ -165,7 +173,12 @@ def _exercise(app, project, binding, runtime, git, report):
         page.run_button.click()
         if not page.active:
             raise ProtocolError("siwc_workbench_turn_not_started")
-        _until(app, lambda: not page.active, seconds=235)
+        report("workbench-wait", deadline_ms=235000)
+        try:
+            _until(app, lambda: not page.active, seconds=235)
+        except ProtocolError:
+            report("workbench-wait-expired")
+            raise
         status = page.status.text().split(" · ", 1)[0]
         editor = window.findChild(QPlainTextEdit, "source_editor_text")
         tool_events = page.activity.toPlainText()
@@ -175,7 +188,7 @@ def _exercise(app, project, binding, runtime, git, report):
         editor_updated = editor is not None and editor.toPlainText() == updated
         diff_visible = bool(page.diff.toPlainText().strip()) and page.diff.isVisible()
         report("workbench-turn", status=status if status in ("completed", "failed", "interrupted") else "other",
-               model=report.effective_model, responses_completed=report.completed,
+               model=report.effective_model if status == "completed" else None, responses_completed=report.completed,
                command="item/completed: commandExecution" in tool_events,
                file_change="item/completed: fileChange" in tool_events,
                disk=modified, editor=editor_updated, diff=diff_visible)

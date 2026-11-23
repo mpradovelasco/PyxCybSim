@@ -94,6 +94,10 @@ for line in sys.stdin:
         reading = {"id":identity["itemId"], "type":"commandExecution"}
         frame("item/started", item=reading, **identity)
         status = "completed"
+        if task == "Approval fixture":
+            print(json.dumps({"id": "approval", "method": "item/commandExecution/requestApproval",
+                              "params": identity}), flush=True)
+            assert json.loads(sys.stdin.readline()) == {"id": "approval", "result": {"decision": "decline"}}
         if task in {"Improve the workspace", "Cancel the workspace", "Fail after edit"}:
             mod.write_text(mod.read_text(encoding="utf-8").replace("CL = 1.2", "CL = 1.4"), encoding="utf-8")
             if task == "Improve the workspace":
@@ -201,6 +205,48 @@ def open_workspace(qt, tmp_path, monkeypatch):
         qt.processEvents()
 
 
+def test_agent_mode_preserves_assistant_controls_and_exposes_tool_denial(qt, open_workspace):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    window, ui, agent, _ = open_workspace()
+    ui.question.setPlainText("Approval fixture")
+    selected_task = ui.intent.currentData()
+    draft_document = ui.question.document()
+    assert ui.status.isVisible() and "Inputs changed" in ui.status.text()
+    ui.agent_mode_button.click()
+    window.activateWindow()
+    qt.processEvents()
+    assert ui.agent_mode_button.isChecked() and not ui.chat_button.isChecked()
+    assert agent.project.text().startswith("workspace ·") and agent.status.text() == "Ready"
+    assert ui.question.document() is draft_document and ui.question.isVisible()
+    assert not any(control.isVisible() for control in (ui.intent, ui.model, ui.continuity_controls,
+        ui.prepared_context_button, ui.status, ui.normal_send_button, ui.more_button))
+    assert not agent.review.isVisible() and not agent.activity.isVisible()
+    assert agent.run_button.isVisible() and agent.run_button.accessibleName() == "Run instruction"
+    ui.question.setFocus()
+    until(qt, ui.question.hasFocus)
+    QTest.keyClick(ui.question, Qt.Key.Key_Tab)
+    assert agent.run_button.hasFocus()
+    ui.question.setFocus()
+    QTest.keyClick(ui.question, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    until(qt, agent.approval.isVisible)
+    until(qt, lambda: not agent.active)
+    assert "approval declined" in agent.approval.text() and not agent.activity.isVisible()
+    assert "Fixture task Approval fixture" in agent.output.toPlainText()
+    assert "requestApproval" not in agent.output.toPlainText()
+    agent.activity_toggle.click()
+    assert agent.activity.isVisible() and "requestApproval" in agent.activity.toPlainText()
+    ui.chat_button.click()
+    assert ui.chat_button.isChecked() and not ui.agent_mode_button.isChecked()
+    assert ui.intent.isVisible() and ui.intent.currentData() == selected_task
+    assert ui.normal_send_button.isVisible() and ui.prepared_context_button.isVisible()
+    assert ui.question.document() is draft_document and ui.question.toPlainText() == "Approval fixture"
+    assert not ui.question.tabChangesFocus()
+    ui.agent_mode_button.click()
+    assert agent.approval.isVisible()
+
+
 @pytest.mark.parametrize("git", [False, True])
 def test_multi_file_static_validation_diff_sync_and_undo(qt, open_workspace, git):
     from PySide6.QtWidgets import QPlainTextEdit, QTreeView
@@ -215,7 +261,7 @@ def test_multi_file_static_validation_diff_sync_and_undo(qt, open_workspace, git
     agent.run_button.click()
     until(qt, lambda: not agent.active, timeout=25)
     assert agent.status.text().startswith("completed · 2"), agent.output.toPlainText()
-    assert "Host validators returned valid model and experiment declarations" in agent.output.toPlainText()
+    assert "Host validators returned valid model and experiment declarations" in agent.activity.toPlainText()
     assert "CL = 1.4" in editor.toPlainText()
     tree = window.findChild(QTreeView, "project_tree")
     until(qt, lambda: select_relative_path(tree, STUDY))
@@ -223,7 +269,7 @@ def test_multi_file_static_validation_diff_sync_and_undo(qt, open_workspace, git
     assert "Local turn receipt" in str(ui._audit_records[-1])
     assert (project / "unrelated.txt").read_bytes() == b"unchanged\n"
     if git:
-        assert "AM models/models_py/two_comp_depot.modelspec" in agent.output.toPlainText()
+        assert "AM models/models_py/two_comp_depot.modelspec" in agent.activity.toPlainText()
         assert (project / ".git" / "index").exists()
     agent.files.setCurrentRow(1)
     assert "+EXPERIMENT:" in agent.diff.toPlainText()
@@ -280,13 +326,15 @@ def test_failing_turn_reports_changes_and_preserves_dirty_editor(qt, open_worksp
 
 def test_switch_conversation_disconnects_workspace_peer(qt, open_workspace):
     _, ui, agent, _ = open_workspace()
+    ui.agent_mode_button.click()
     previous = ui.conversation.conversation_id
     ui.question.setPlainText("First conversation fixture")
     agent.run_button.click()
     until(qt, lambda: not agent.active)
     old_worker = agent.worker
-    assert ui.clear_session()
+    agent.new_conversation.trigger()
     assert ui.conversation.conversation_id != previous
+    assert ui.tabs.currentWidget() is agent
     until(qt, lambda: agent.worker is None)
     assert old_worker.closed.is_set() and not agent.cleanup_failed
     assert agent.output.isHidden()
@@ -311,24 +359,24 @@ def test_opt_in_thread_retention_resume_and_delete(qt, open_workspace, monkeypat
     _, second_ui, second_agent, _ = open_workspace(retention_scope="a" * 64, reopen=True, delayed_delete=True)
     assert not second_agent.retain_thread.isChecked() and second_agent.attach_thread.isEnabled()
     monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Yes)
-    second_agent.attach_thread.click()
+    second_agent.attach_thread.trigger()
     assert "busy" in second_agent.status.text() and not second_agent.retain_thread.isChecked()
-    agent.disconnect_button.click()
+    agent.disconnect_action.trigger()
     until(qt, lambda: agent.worker is None)
     assert agent.delete_thread.isEnabled()
     first.close()
     ui, agent = second_ui, second_agent
     assert not agent.retain_thread.isChecked() and agent.attach_thread.isEnabled()
-    agent.attach_thread.click()
+    agent.attach_thread.trigger()
     assert agent.retain_thread.isChecked() and not agent.attach_thread.isEnabled()
     ui.question.setPlainText("Resume the synthetic run")
     agent.run_button.click()
     until(qt, lambda: not agent.active)
     assert agent.status.text().startswith("completed · 0")
-    assert "Resumed retained agent thread." in agent.output.toPlainText()
-    agent.disconnect_button.click()
+    assert "Resumed retained agent thread." in agent.activity.toPlainText()
+    agent.disconnect_action.trigger()
     until(qt, lambda: agent.worker is None)
-    agent.delete_thread.click()
+    agent.delete_thread.trigger()
     until(qt, lambda: agent.worker is None)
     assert agent.status.text() == "Retained agent thread deleted."
     assert not agent.retain_thread.isChecked() and not agent.delete_thread.isEnabled()
@@ -342,7 +390,7 @@ def test_retention_scope_rejects_another_profile(qt, open_workspace):
     agent.run_button.click()
     until(qt, lambda: not agent.active)
     assert agent.status.text().startswith("completed · 0")
-    agent.disconnect_button.click()
+    agent.disconnect_action.trigger()
     until(qt, lambda: agent.worker is None)
     first.close()
     _, _, other, _ = open_workspace(retention_scope="b" * 64, reopen=True)
@@ -358,10 +406,10 @@ def test_failed_delete_releases_slot_and_keeps_reference(qt, open_workspace, mon
     agent.run_button.click()
     until(qt, lambda: not agent.active)
     assert agent.status.text().startswith("completed · 0")
-    agent.disconnect_button.click()
+    agent.disconnect_action.trigger()
     until(qt, lambda: agent.worker is None)
     monkeypatch.setattr(QMessageBox, "question", lambda *_args: QMessageBox.StandardButton.Yes)
-    agent.delete_thread.click()
+    agent.delete_thread.trigger()
     assert not agent.cancel_button.isEnabled()
     until(qt, lambda: agent.worker is None)
     assert "did not confirm deletion" in agent.status.text()

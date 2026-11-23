@@ -158,6 +158,89 @@ La habilitación productiva, la aceptación del autor y la publicación
 son decisiones explícitas. `RDX3-RESULT-PROVENANCE-01` sigue abierto.
 A2–A4 quedan fuera del alcance.
 
+## UX-A — Workspace Agent en Workbench
+
+**Estado.** Implementado y validado focalmente el 23-11-2026. Pendiente
+de revisión visual y aceptación del autor.
+
+**Dependencias.** A1 local aceptada y promovida. UX-A se puede ejecutar
+independientemente de las fases de autenticación y conserva sus puertas.
+
+**Alcance.** Diferenciar Assistant y Codex en el mismo panel. Reutilizar
+el borrador, conversaciones, sesiones agénticas y recibos existentes.
+Mostrar proyecto, sesión, backend y modelo cuando se conozcan, y separar
+progreso, errores y denegaciones de la actividad técnica desplegable.
+Dar prioridad a una acción de envío y a la revisión de cambios cuando
+existan. Reunir gestión de sesión e historial en un menú. Mantener
+visibles advertencias y confirmaciones relevantes. Restaurar opciones,
+fuentes, Context Preview y Apply al volver al Assistant.
+
+**Capa editable.** Los widgets `assistant_workspace_agent.py` y
+`llm_assist.py` bajo `gui/pyxcybsim_workbench/widgets/`, el metadato
+de presentación del runtime local, estilos, ayuda y pruebas GUI
+focales según sea necesario. Mantener el contrato de transporte,
+permisos, autenticación, ejecución científica y artefactos aceptados.
+
+**Puertas.** Registrar capturas antes y después de Qt nativo con
+dimensiones equivalentes y medir espacio de conversación. Verificar
+temas claro y oscuro, escalado, panel estrecho, foco y navegación de
+teclado, restauración del Assistant, errores y denegaciones, archivos,
+diff y Undo. Usar `run_tests.py` para pruebas del agente, Assistant y
+Apply, sonda nativa offline del app-server y
+`check_notes_lifecycle.py` para el cierre documental. No se amplían los
+permisos ni se inicia sesión. Registrar estado, logs y límites antes
+de solicitar la revisión visual del autor.
+
+### Resultado y evidencia de UX-A
+
+La navegación distingue **Assistant** y **Codex Agent** y conserva la
+misma conversación y el mismo borrador. La vista agéntica muestra el
+proyecto, la conversación, el backend y el modelo configurado cuando
+existe ese dato. Se ocultan Task, perfiles y presupuesto convencionales,
+Context Preview y sus avisos, compactación, adjuntos y el envío
+convencional. Una autorización convencional pendiente conserva su
+decisión explícita. Al volver a Assistant, se recuperan sus controles,
+incluidos Sources, Research y Apply supervisado.
+
+**Session** agrupa nueva conversación, cambio de conversación, historial,
+datos de ámbito, desconexión y gestión de threads cuando está disponible.
+**Run instruction** acepta Ctrl+Enter. **Interrupt** aparece durante el
+turno. La conversación separa respuestas de actividad técnica y mantiene
+visibles errores y denegaciones. La lista de archivos y el diff se
+despliegan cuando hay cambios y se pueden contraer. Undo mantiene las
+comprobaciones de revisión y atribución. El perfil MXC, los permisos
+y la configuración local efectiva conservan el comportamiento de A1.
+
+En Qt nativo de Windows, a 125 % y 700 × 815 píxeles lógicos, el área
+de conversación pasó de 89 a 569 px en espera y a 333 px con la
+revisión abierta. Al contraerla tras un turno quedaron 536 px. El
+borrador pasó de 95 a 70 px en Codex Agent. Se comprobó también el
+tema oscuro con un panel estrecho de 499 px lógicos a 150 %. La
+comparación usa Workbench real y el mismo proyecto sintético con
+Codex CLI 0.167.1 y un proveedor determinista en loopback. La
+edición del ejemplo queda en solo revisión por la atribución
+disponible. La prueba nativa separada sí verificó Undo sobre
+ediciones corroboradas, además de diff, sincronización e interrupción.
+
+La evidencia operativa está en `notes/agent-runs/2026-11-23` del
+worktree. Las capturas nativas completas y el script de comparación
+están en su carpeta `ux-a`. En `om_env`, con
+`P = conda run --no-capture-output -n om_env python tools/agent`:
+
+| Evidencia | Comando y resultado |
+| --- | --- |
+| Capturas nativas antes y después | `P/run_monitored.py --label <etiqueta> --review-after 60 --hard-timeout 100 -- python notes/agent-runs/2026-11-23/ux-a/capture.py <before\|after\|after-narrow> <light\|dark> <ancho>`. Salida 0 en `ux_a_before_light_131910.log`, `ux_a_before_dark_131920.log`, `ux_a_final_light_144725.log`, `ux_a_final_dark_144736.log` y `ux_a_final_narrow_144744.log`. El antes reprodujo una excepción al entrar en el índice del agente, corregida en UX-A. |
+| App-server real, Qt nativo y loopback | `P/run_tests.py --scope sandbox --paths tests/gui/test_workbench_codex_native.py` con `PYXCYBSIM_A1_CODEX_EXE` apuntando al binario fijado. 1 prueba, salida 0, `pytest_sandbox_tests_gui_test_workbench_codex_native.py_144725.log`. |
+| Teclado y cambio de modo en Qt nativo | `P/run_tests.py --scope sandbox --paths tests/gui/test_workbench_workspace_agent.py`, con `PYXCYBSIM_A1_NATIVE_GUI=1`, `QT_SCALE_FACTOR=1.5` y `PYTEST_ADDOPTS=-k test_agent_mode_preserves_assistant_controls_and_exposes_tool_denial`. 1 prueba, salida 0, `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_144937.log`. Incluye Tab, Ctrl+Enter, visibilidad de denegaciones y conservación del borrador. |
+| Suite focal | `P/run_tests.py --scope sandbox --paths tests/gui/test_workbench_workspace_agent.py tests/gui/test_workbench_a1_source_authoring.py tests/gui/test_workbench_llm_context_preview.py tests/gui/test_workbench_llm_generation_consent.py`. 35 pruebas, salida 0, `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_gui_test_workbench_a1_source_authoring.py_tes_145216.log`. |
+| Regresión de agente y Assistant | `P/run_tests.py --scope sandbox --maxfail 0 --paths …`, 234 pruebas aprobadas y 5 fallos del render de fórmulas, salida 1. El comando completo consta en `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_tests_gui_test_workbench_a1_source_authoring.py_tes_144737.log`. |
+| Control del render de fórmulas | `P/run_tests.py --scope sandbox --maxfail 0 --paths tests/gui/test_workbench_llm_chat.py` desde la fuente base limpia `036181e`. Reprodujo los mismos cinco fallos, con 32 pruebas aprobadas y salida 1. Se conserva `ux-a/baseline-036181e-chat.log` y la primera reproducción aislada `ux-a/baseline-036181e-math.log`. El renderizador devolvió `math_renderer_unavailable` y mostró LaTeX en texto. El editable de `om_env` quedó de nuevo vinculado al worktree de UX-A. |
+| Ciclo documental | `P/run_monitored.py --label ux_a_notes_lifecycle --review-after 60 --hard-timeout 120 -- python tools/agent/check_notes_lifecycle.py`, salida 0 en `ux_a_notes_lifecycle_144905.log`. |
+
+Las fases de autenticación productiva mantienen sus puertas
+independientes. La validación de UX-A usó datos sintéticos y no abrió
+sesiones autenticadas ni transmitió datos a un proveedor remoto.
+
 ## Roadmap execution handoff
 
 Ejecutor [action-execute-roadmap-phases](../../.github/prompts/action-execute-roadmap-phases.prompt.md).

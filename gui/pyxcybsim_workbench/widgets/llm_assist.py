@@ -175,6 +175,8 @@ def create_llm_assist_widget(
         from .assistant_workspace_agent import install_workspace_agent
 
         execution.workspace_agent_page = install_workspace_agent(execution, authoring_workspace, workspace_agent_binding)
+        execution.agent_mode_button.show()
+        execution.page_changed(execution.tabs.currentIndex())
     execution.install_action_guidance()
     execution.update_context_status()
     preview.setPlaceholderText("Static offline plan; not the current authorized provider request.")
@@ -1499,10 +1501,20 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.tabs.addTab(self.context_page, "Context")
             header = QHBoxLayout()
             self.chat_button = QPushButton("Conversation")
+            self.chat_button.setAutoDefault(False)
             self.chat_button.clicked.connect(lambda: self.navigate(0))
             self.back_shortcut = QShortcut("Alt+Left", self)
             self.back_shortcut.activated.connect(lambda: self.navigate(0))
             header.addWidget(self.chat_button)
+            self.agent_mode_button = QPushButton("Codex Agent")
+            self.agent_mode_button.setObjectName("llm_agent_mode")
+            self.agent_mode_button.setAutoDefault(False)
+            self.agent_mode_button.setCheckable(True)
+            self.agent_mode_button.setToolTip("Switch to Codex Workspace Agent")
+            self.agent_mode_button.clicked.connect(
+                lambda: self.navigate(self.tabs.indexOf(self.workspace_agent_page)))
+            header.addWidget(self.agent_mode_button)
+            self.agent_mode_button.hide()
             self.prepared_context_button = QPushButton("Context Preview")
             self.prepared_context_button.setObjectName("llm_open_context_preview")
             self.prepared_context_button.setAutoDefault(False)
@@ -1806,7 +1818,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.intent.currentIndexChanged.connect(self.refresh_workflow_format)
             self.refresh_source_controls()
             self.refresh_workflow_format()
-            chat_layout.addWidget(self.question)
+            self.question_slot = QVBoxLayout()
+            chat_layout.addLayout(self.question_slot)
+            self.question_slot.addWidget(self.question)
             if authoring_workspace is not None:
                 from .assistant_authoring import show_authoring_dialog
 
@@ -1889,17 +1903,22 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             compact_layout.addLayout(review_actions)
             self.compact_review.hide()
             chat_layout.addWidget(self.compact_review)
+            self.assistant_feedback = QWidget()
+            feedback = QVBoxLayout(self.assistant_feedback)
+            feedback.setContentsMargins(0, 0, 0, 0)
+            feedback.setSpacing(layout.spacing())
+            layout.addWidget(self.assistant_feedback)
             self.notice = QLabel()
             self.notice.setTextFormat(Qt.TextFormat.PlainText)
             self.notice.setWordWrap(True)
             self.notice.setObjectName("llm_request_notice")
             self.notice.hide()
-            layout.addWidget(self.notice)
+            feedback.addWidget(self.notice)
             self.workflow_target_recovery = QPushButton()
             self.workflow_target_recovery.clicked.connect(self.choose_artifact)
             self.workflow_target_recovery.hide()
-            layout.addWidget(self.workflow_target_recovery)
-            self.create_context_recovery(layout)
+            feedback.addWidget(self.workflow_target_recovery)
+            self.create_context_recovery(feedback)
             self._blocking_memory_id = None
             self.blocker_controls = QWidget()
             blocker_layout = QGridLayout(self.blocker_controls)
@@ -1917,7 +1936,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 row, column = (0, 0) if index == 3 else (1, 1) if index == 4 else (index // 2, index % 2)
                 blocker_layout.addWidget(button, row, column)
             self.blocker_controls.hide()
-            layout.addWidget(self.blocker_controls)
+            feedback.addWidget(self.blocker_controls)
             recovery = QHBoxLayout()
             self.restore_draft_button = QPushButton("Restore unsent question")
             self.restore_draft_button.clicked.connect(self.restore_draft)
@@ -2024,15 +2043,15 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             global_actions.addWidget(self.response_available, 1)
             global_actions.addStretch()
             global_actions.addWidget(self.cancel_button)
-            layout.addLayout(global_actions)
+            feedback.addLayout(global_actions)
             self.status = QLabel("Ready")
             self.status.setTextFormat(Qt.TextFormat.PlainText)
             self.status.setObjectName("llm_status")
             self.status.setWordWrap(True)
-            self.create_generation_controls(layout, consent_layout)
+            self.create_generation_controls(feedback, consent_layout)
             self.profile.currentTextChanged.connect(self.generation_route_changed)
             self.model.currentTextChanged.connect(self.generation_route_changed)
-            layout.addWidget(self.status)
+            feedback.addWidget(self.status)
             self.prepare_button.clicked.connect(self.prepare_request)
             self.send_button.clicked.connect(self.send)
             self.cancel_button.clicked.connect(self.cancel)
@@ -2043,7 +2062,7 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.activity.setTextFormat(Qt.TextFormat.PlainText)
             self.activity.setAccessibleName("Assistant activity")
             self.activity.setWordWrap(True)
-            layout.addWidget(self.activity)
+            feedback.addWidget(self.activity)
             self.activity.hide()
             self.activity_timer = QTimer(self)
             self.activity_timer.setInterval(1000)
@@ -2070,6 +2089,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.more_menu.addAction("Help for this page (F1)", self.show_context_help)
 
         def show_context_help(self):
+            if self.tabs.currentWidget() is getattr(self, "workspace_agent_page", None):
+                self.show_workflow_page_help("Codex Agent")
+                return
             pages = ("Conversation", "Settings", "Review / Audit", "Local state management",
                      "History", "Context", "Offline prompt plan", "Sources", "Research", "Context Preview")
             self.show_workflow_page_help(pages[self.tabs.currentIndex()])
@@ -2079,7 +2101,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             prior = getattr(self, "workflow_help_dialog", None)
             if prior is not None:
                 prior.close()
-            availability = ("Operation active: Cancel is available; local selection changes wait until completion. Navigation and inspection remain available."
+            availability = (self.workspace_agent_page.status.text() if page == "Codex Agent" else
+                "Operation active: Cancel is available; local selection changes wait until completion. Navigation and inspection remain available."
                 if self._job else "A current prepared stage exists. Inspect Context Preview or Exact Preview; authorize only that stage or Discard/Cancel."
                 if self.prepared else "No request is prepared. Local selection and navigation are available; prepare before authorizing.")
             dialog = show_workflow_help(self, page, availability)
@@ -2143,6 +2166,33 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 self.refresh_history()
 
         def page_changed(self, index):
+            agent = getattr(self, "workspace_agent_page", None)
+            in_agent = agent is not None and self.tabs.widget(index) is agent
+            if agent is not None:
+                self.agent_mode_button.setChecked(in_agent)
+                self.chat_button.setCheckable(True)
+                self.chat_button.setChecked(not in_agent)
+                slot = agent.composer if in_agent else self.question_slot
+                if slot.indexOf(self.question) == -1:
+                    slot.addWidget(self.question)
+                    self.question.show()
+                    if in_agent:
+                        QWidget.setTabOrder(self.question, agent.run_button)
+                self.question.setPlaceholderText("Give Codex an instruction…" if in_agent else "Ask a question…")
+                self.question.setAccessibleName("Instruction for Codex Agent" if in_agent else
+                                                "Question or next conversation draft")
+                self.question.setTabChangesFocus(in_agent)
+                self.question.setFixedHeight(70 if in_agent else 95)
+            self.prepared_context_button.setVisible(not in_agent)
+            self.clear_button.setVisible(not in_agent)
+            self.more_button.setVisible(not in_agent)
+            self.conversations_label.setVisible(not in_agent)
+            self.session_selector.setVisible(not in_agent)
+            self.assistant_feedback.setVisible(not in_agent)
+            self.chat_button.setText(
+                ("Assistant" if index == 0 or in_agent else "← Assistant") if agent is not None
+                else ("Conversation" if index == 0 else "← Conversation")
+            )
             titles = ("Conversation", "Assistant settings", "Review / Audit", "Local state management",
                       "Conversation history", "Context for this request", "Offline prompt plan", "Sources",
                       "Internet research", "Context Preview")
@@ -2156,12 +2206,12 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
                 "Search literature and the public Web, then review abstracts, full-text sections or selected pages. "
                 "Answering uses separate Send consent.",
                 "Inspect the evidence included in the next prepared request.")
-            self.page_title.setText(titles[index])
-            self.page_title.setAccessibleName(titles[index])
-            self.page_description.setText(descriptions[index])
-            self.page_title.setVisible(index != 0)
-            self.page_description.setVisible(index != 0)
-            self.chat_button.setText("Conversation" if index == 0 else "← Conversation")
+            if not in_agent:
+                self.page_title.setText(titles[index])
+                self.page_title.setAccessibleName(titles[index])
+                self.page_description.setText(descriptions[index])
+            self.page_title.setVisible(index != 0 and not in_agent)
+            self.page_description.setVisible(index != 0 and not in_agent)
             self.chat_controls.setVisible(index == 0)
             self.normal_send_button.setVisible(index == 0)
             self.research_button.setVisible(index == 0)
@@ -2169,7 +2219,9 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.route_status.setVisible(index == 1)
             self.continuity_controls.setVisible(index == 0)
             self.status.setVisible(index != 0 or not self._context_rejection)
-            if index == 0:
+            if in_agent:
+                self.question.setFocus()
+            elif index == 0:
                 self.response_available.hide()
                 focus = self._page_focus or self.question
                 focus.setFocus()
@@ -2205,8 +2257,6 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
 
         def update_secondary_actions(self):
             page = getattr(self, "workspace_agent_page", None)
-            if page is not None:
-                page.sync_context()
             busy = self.secondary_busy()
             request_busy = (self.workspace_agent_busy() or self._job is not None
                             or getattr(self, "continuity_consent_dialog", None) is not None)
@@ -2220,6 +2270,8 @@ def _create_execution_widget(*, project_root, mode, service_factory, current_art
             self.session_selector.setEnabled(not busy)
             self.close_session_button.setEnabled(not busy)
             self.refresh_session_selector()
+            if page is not None:
+                page.sync_context()
             self.compact_review.setVisible(self.prepared is not None and self._job is None
                                            and self._consent_prepared is None)
             self.compact_send.setEnabled(self.prepared is not None and not self.prepared.preview.diagnostics)

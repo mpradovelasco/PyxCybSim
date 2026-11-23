@@ -71,6 +71,24 @@ editors before manually restoring a backup. The authoring flow performs
 declarative validation only. A future Codex/ChatGPT connection has its own
 qualification and authorization.
 
+## Codex Agent
+
+Select **Codex Agent** to work in the authorized project. **Assistant**
+returns to the standard conversation and its context controls. Both modes
+share the current conversation and draft. In Codex Agent, write an
+instruction and choose **Run instruction** or press **Ctrl+Enter**.
+The configured backend and model appear under the project and conversation.
+
+During a turn, **Interrupt** stops the active instruction. **Activity**
+shows tool events and command output. **Changed files** opens the file
+list and diff. **Undo selected change** is available when the file revision
+can be verified. Review-only changes preserve the current data.
+
+**Session** groups conversations, history, thread details and disconnect.
+Retention and deletion options appear when the configured runtime supports
+them. Tool denials and errors are surfaced even when Activity is collapsed.
+The project and the scope of diff and Undo are listed in Session details.
+
 ## Action hierarchy
 Action hierarchy on every Assistant page: primary actions have bold text and a
 filled system highlight with a solid border. Secondary actions use ordinary

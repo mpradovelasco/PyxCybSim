@@ -113,6 +113,8 @@ def test_native_workbench_runs_real_app_server_on_the_project(tmp_path, monkeypa
             window._toggle_assistant(True)
             assistant = window._llm_assist_panel.execution
             agent = assistant.workspace_agent_page
+            assistant.agent_mode_button.click()
+            assert assistant.tabs.currentWidget() is agent and assistant.question.isVisible()
             assistant.question.setPlainText("Set the synthetic answer to 2")
             agent.run_button.click()
             until(app, lambda: not agent.active, timeout=55)
@@ -124,6 +126,13 @@ def test_native_workbench_runs_real_app_server_on_the_project(tmp_path, monkeypa
             assert any("protected read denied" in str(item.get("output"))
                        for item in calls[1]["input"] if item.get("type") == "function_call_output")
             assert source.read_bytes() == b"answer = 2\n"
+            assert agent.review.isVisible() and agent.diff.isVisible()
+            expanded_height = agent.review.height()
+            agent.review_toggle.click()
+            until(app, lambda: agent.review.height() < expanded_height)
+            assert not agent.diff.isVisible()
+            agent.review_toggle.click()
+            until(app, lambda: agent.diff.isVisible() and agent.diff.height() >= 105)
             assert "+answer = 2" in agent.diff.toPlainText()
             editor = window.findChild(QPlainTextEdit, "source_editor_text")
             assert editor is not None and "answer = 2" in editor.toPlainText()
@@ -156,9 +165,11 @@ def test_native_workbench_runs_real_app_server_on_the_project(tmp_path, monkeypa
             until(app, lambda: not agent.active, timeout=25)
             assert agent.status.text().startswith("interrupted · 0"), agent.output.toPlainText()
             release_response.set()
-            agent.disconnect_button.click()
+            agent.disconnect_action.trigger()
             until(app, lambda: agent.worker is None, timeout=20)
             assert not agent.cleanup_failed
+            assistant.chat_button.click()
+            assert assistant.normal_send_button.isVisible()
             assert not qt_errors
         finally:
             release_response.set()

@@ -18,6 +18,7 @@ VERSION = "0.167.1"
 EXECUTABLE_HASH = "c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3"
 RUNNER_HASH = "857ead038dc320e10d6aebbce5ca5b943f6c86ad3bb58a2b022c42da47f8b931"
 PROFILE = "pyxcybsim-development"
+LOOPBACK_MODEL = "gpt-6.2-sol"
 
 
 def _check_identity(path, descriptor, digest):
@@ -48,7 +49,7 @@ class LocalCodexRuntime:
             review_path(grant.directory(), path)
         return WorkspaceAgentBinding(grant, paths, self.open,
             backend_label=f"Codex {VERSION} · MXC · local provider",
-            direct_workspace=True)
+            direct_workspace=True, model_label=f"{LOOPBACK_MODEL} (configured)")
 
     @contextmanager
     def open(self, grant, on_approval):
@@ -87,7 +88,7 @@ class LocalCodexRuntime:
         protected = "\n".join(f"{quote(str(path))} = \"deny\"" for path in sorted(sensitive))
         return f'''approval_policy = "never"
 default_permissions = "{PROFILE}"
-model = "gpt-6.2-sol"
+model = "{LOOPBACK_MODEL}"
 model_provider = "pyxcybsim_loopback"
 cli_auth_credentials_store = "file"
 web_search = "disabled"

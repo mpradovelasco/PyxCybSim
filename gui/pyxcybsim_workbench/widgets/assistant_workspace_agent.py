@@ -37,6 +37,7 @@ class WorkspaceAgentBinding:
     backend_label: str = "Offline workspace agent"
     verify_edit_evidence: bool = True
     direct_workspace: bool = False
+    model_label: str | None = None
 
     def __post_init__(self):
         if self.retention_scope is not None and not fullmatch(r"[0-9a-f]{64}", self.retention_scope):
@@ -73,6 +74,7 @@ class _Worker:
         self.remember_thread = remember_thread
         self.resume_id = resume_id
         self.progress = Queue(maxsize=128)
+        self.approvals = Queue(maxsize=1)
         self.result = Queue(maxsize=1)
         self.requests = Queue(maxsize=1)
         self.closing = Event()
@@ -81,19 +83,38 @@ class _Worker:
         self.cancelled = Event()
         Thread(target=self._run, name="workbench-workspace-agent", daemon=True).start()
 
-    def _progress(self, line):
+    def _progress(self, line, kind="log"):
         try:
-            self.progress.put_nowait(line[:4096])
+            self.progress.put_nowait((kind, line[:4096]))
+        except Full:
+            pass
+
+    def _approval(self, notice):
+        line = f"Tool approval declined: {notice.method}"
+        self._progress(line)
+        try:
+            self.approvals.put_nowait(line)
         except Full:
             pass
 
     def _event(self, notice):
         params = notice.params or {}
-        if notice.method == "item/agentMessage/delta":
-            self._progress(params["delta"])
+        if notice.method == "item/agentMessage/delta" and isinstance(params.get("delta"), str):
+            self._progress(params["delta"], "reply")
         elif notice.method in {"item/started", "item/completed"} and isinstance(params.get("item"), dict):
-            kind = params["item"].get("type")
+            item = params["item"]
+            kind = item.get("type")
             self._progress(f'{notice.method}: {kind}')
+            if not isinstance(kind, str):
+                return
+            label = {"commandExecution": "Running a command", "fileChange": "Editing files",
+                     "agentMessage": "Responding"}.get(kind)
+            if label and notice.method == "item/started":
+                self._progress(label, "progress")
+                if kind == "agentMessage":
+                    self._progress("", "reply_start")
+            if kind == "agentMessage" and notice.method == "item/completed" and isinstance(item.get("text"), str):
+                self._progress(item["text"], "reply_final")
         elif notice.method in {"item/commandExecution/outputDelta", "item/fileChange/outputDelta"}:
             delta = params.get("delta")
             if isinstance(delta, str):
@@ -133,7 +154,7 @@ class _Worker:
                             review = WorkspaceReview(self.binding.grant, self.binding.paths, reader=reader)
                         if session is None:
                             session = connection.enter_context(self.binding.open_session(
-                                self.binding.grant, lambda notice: self._progress(f"Approval declined: {notice.method}"),
+                                self.binding.grant, self._approval,
                             ))
                         if deleting:
                             if self.closing.is_set():
@@ -155,6 +176,7 @@ class _Worker:
                                 thread_id = session.open_retained_thread(self.resume_id, instructions=instructions)
                                 self._progress("Resumed retained agent thread.")
                             receipt_thread = thread_id
+                            self._progress(thread_id, "thread")
                         if not self.cancelled.is_set() and not self.closing.is_set():
                             turn_id = session.start_turn(request)
                             for event in session.turn_events(cancellation=self.cancelled):
@@ -170,7 +192,7 @@ class _Worker:
                         detail = str(error) if isinstance(error, ProtocolError) else ""
                         if not fullmatch(r"[a-zA-Z0-9_-]{1,80}", detail):
                             detail = type(error).__name__
-                        self._progress(f"Agent failed ({detail}).")
+                        self._progress(f"Agent failed ({detail}).", "error")
                         status = "agent_failed"
                         try:
                             connection.close()
@@ -235,8 +257,10 @@ def _synchronize(window, grant, changes):
 
 def install_workspace_agent(owner, window, binding):
     from PySide6.QtCore import QLockFile, QSettings, Qt, QTimer
+    from PySide6.QtGui import QShortcut, QTextCursor
     from PySide6.QtWidgets import (
-        QCheckBox, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
+        QHBoxLayout, QLabel, QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+        QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget,
     )
 
     def retained_path(key, extension):
@@ -277,65 +301,194 @@ def install_workspace_agent(owner, window, binding):
             self.deleting = False
             self.cleanup_failed = False
             self.close_window = None
+            self.thread_id = None
+            self.reply_started = False
             layout = QVBoxLayout(self)
-            access = "Direct editing in the authorized workspace. " if binding.direct_workspace else ""
-            scope = QLabel(f"{binding.grant.root}\n{access}Diff and Undo scope: " + ", ".join(map(str, binding.paths)))
-            scope.setTextFormat(Qt.TextFormat.PlainText)
-            scope.setWordWrap(True)
-            layout.addWidget(scope)
-            self.status = QLabel(binding.backend_label)
-            self.status.setTextFormat(Qt.TextFormat.PlainText)
-            self.status.setWordWrap(True)
+
+            header = QHBoxLayout()
+            self.project = self.label()
+            self.project.setStyleSheet("font-weight: 600;")
+            header.addWidget(self.project, 1)
+            header.addWidget(self.create_session_menu())
+            layout.addLayout(header)
+            route = " · ".join(filter(None, (binding.backend_label, binding.model_label)))
+            if binding.direct_workspace:
+                route += " · Direct editing"
+            self.identity = self.label(route)
+            layout.addWidget(self.identity)
+            self.status = self.label("Ready")
             layout.addWidget(self.status)
-            buttons = QHBoxLayout()
-            layout.addLayout(buttons)
-            self.run_button = QPushButton("Run conversation draft")
-            self.cancel_button = QPushButton("Cancel agent")
-            self.restore_button = QPushButton("Undo selected change")
-            self.dismiss_button = QPushButton("Dismiss review")
-            self.disconnect_button = QPushButton("Disconnect agent")
-            self.retain_thread = QCheckBox("Retain the agent thread in Codex")
-            self.retain_thread.setToolTip("Keep one server-owned thread for this project and execution profile.")
-            self.delete_thread = QPushButton("Delete retained thread…")
-            self.forget_thread = QPushButton("Forget local reference…")
-            self.attach_thread = QPushButton("Use retained thread here…")
-            for button in (self.run_button, self.cancel_button, self.restore_button, self.dismiss_button, self.disconnect_button):
-                button.setAutoDefault(False)
-                buttons.addWidget(button)
-            if binding.retention_scope is not None:
-                retention = QHBoxLayout()
-                retention.addWidget(self.retain_thread)
-                retention.addWidget(self.attach_thread)
-                retention.addWidget(self.delete_thread)
-                retention.addWidget(self.forget_thread)
-                layout.addLayout(retention)
-                self.retain_thread.toggled.connect(self._update_buttons)
-                self.delete_thread.clicked.connect(self.delete_retained)
-                self.forget_thread.clicked.connect(self.forget_retained)
-                self.attach_thread.clicked.connect(self.attach_retained)
-            else:
-                self.retain_thread.hide()
-                self.delete_thread.hide()
-                self.forget_thread.hide()
-                self.attach_thread.hide()
+            self.approval = self.label()
+            self.approval.setStyleSheet("font-weight: 600;")
+            self.approval.setAccessibleName("Codex errors and tool approval notices")
+            self.approval.hide()
+            layout.addWidget(self.approval)
+            self.assistant_pending = self.label("The Assistant has a pending request. Return there to review or cancel it.")
+            self.assistant_pending.hide()
+            layout.addWidget(self.assistant_pending)
+
             self.output = QPlainTextEdit(readOnly=True)
             self.output.document().setMaximumBlockCount(256)
-            self.output.setAccessibleName("Agent activity")
+            self.output.setAccessibleName("Codex conversation")
+            self.output.setPlaceholderText("Your instructions and Codex replies appear here.")
+            self.output.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+            layout.addWidget(self.output, 3)
+            self.activity = QPlainTextEdit(readOnly=True)
+            self.activity.document().setMaximumBlockCount(256)
+            self.activity.setAccessibleName("Detailed Codex activity")
+            self.activity.setMaximumHeight(120)
+            self.activity.hide()
+            layout.addWidget(self.activity)
+            self.review = QWidget()
+            review_layout = QVBoxLayout(self.review)
+            review_layout.setContentsMargins(0, 0, 0, 0)
+            review_header = QHBoxLayout()
+            self.review_toggle = self.disclosure("Changed files")
+            self.dismiss_button = self.button("Dismiss review", self.dismiss)
+            review_header.addWidget(self.review_toggle)
+            review_header.addStretch()
+            review_header.addWidget(self.dismiss_button)
+            review_layout.addLayout(review_header)
+            self.review_details = QWidget()
+            review_details = QVBoxLayout(self.review_details)
+            review_details.setContentsMargins(0, 0, 0, 0)
+            review_layout.addWidget(self.review_details, 1)
             self.files = QListWidget()
             self.files.setAccessibleName("Agent changed files")
+            self.files.setMaximumHeight(64)
+            review_details.addWidget(self.files)
             self.diff = QPlainTextEdit(readOnly=True)
             self.diff.setAccessibleName("Actual file diff")
-            for control in (self.output, self.files, self.diff):
-                layout.addWidget(control)
+            self.diff.setMinimumHeight(105)
+            self.diff.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            review_details.addWidget(self.diff, 1)
+            review_actions = QHBoxLayout()
+            self.restore_button = self.button("Undo selected change", self.undo)
+            review_actions.addWidget(self.restore_button)
+            review_actions.addStretch()
+            review_details.addLayout(review_actions)
+            layout.addWidget(self.review)
+            self.review_toggle.toggled.connect(self.update_sections)
+            self.activity_toggle = self.disclosure("Activity")
+            self.activity_toggle.setToolTip("Show detailed tool events and output")
+            self.activity_toggle.toggled.connect(self.update_sections)
+            self.composer = QVBoxLayout()
+            layout.addLayout(self.composer)
+            actions = QHBoxLayout()
+            layout.addLayout(actions)
+            self.run_button = self.button("Run instruction", self.run)
+            self.run_button.setObjectName("agent_run_instruction")
+            self.run_button.setToolTip("Run the current instruction in the authorized project (Ctrl+Enter)")
+            self.cancel_button = self.button("Interrupt", self.cancel)
+            self.cancel_button.setToolTip("Interrupt the active Codex turn")
+            actions.addWidget(self.run_button)
+            actions.addWidget(self.cancel_button)
+            actions.addStretch()
+            actions.addWidget(self.activity_toggle)
+            self.run_shortcut = QShortcut("Ctrl+Return", self, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            self.run_shortcut.activated.connect(self.run_button.click)
             self.timer = QTimer(self, interval=25)
             self.timer.timeout.connect(self.poll)
-            self.run_button.clicked.connect(self.run)
-            self.cancel_button.clicked.connect(self.cancel)
-            self.restore_button.clicked.connect(self.undo)
-            self.dismiss_button.clicked.connect(self.dismiss)
-            self.disconnect_button.clicked.connect(self.disconnect)
             self.files.currentRowChanged.connect(self.show_change)
             self.sync_context()
+
+        def label(self, text=""):
+            control = QLabel(text)
+            control.setTextFormat(Qt.TextFormat.PlainText)
+            control.setWordWrap(True)
+            return control
+
+        def button(self, text, callback):
+            control = QPushButton(text)
+            control.setAutoDefault(False)
+            control.setAccessibleName(text)
+            control.clicked.connect(callback)
+            return control
+
+        def disclosure(self, title):
+            control = QToolButton()
+            control.setText(title)
+            control.setAccessibleName(title)
+            control.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            control.setCheckable(True)
+            control.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            return control
+
+        def create_session_menu(self):
+            control = QToolButton()
+            control.setText("Session")
+            control.setAccessibleName("Codex session options")
+            control.setToolTip("Conversations, agent connection and session details")
+            control.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            control.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            control.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView))
+            control.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            menu = QMenu(control)
+            control.setMenu(menu)
+            self.new_conversation = menu.addAction("New conversation", lambda: self.change_conversation(owner.clear_session))
+            self.switch_conversation = menu.addMenu("Switch conversation")
+            self.switch_conversation.aboutToShow.connect(self.populate_conversations)
+            self.history_action = menu.addAction("Assistant history…", lambda: owner.navigate(4))
+            menu.addSeparator()
+            menu.addAction("Session details…", self.show_session_details)
+            self.disconnect_action = menu.addAction("Disconnect agent", self.disconnect)
+            self.retain_thread = menu.addAction("Retain Codex thread")
+            self.retain_thread.setCheckable(True)
+            self.retain_thread.setToolTip("Keep one server-owned thread for this project and execution profile.")
+            self.retain_thread.toggled.connect(self._update_buttons)
+            self.attach_thread = menu.addAction("Use retained thread here…", self.attach_retained)
+            self.forget_thread = menu.addAction("Forget local reference…", self.forget_retained)
+            self.delete_thread = menu.addAction("Delete retained thread…", self.delete_retained)
+            for action in (self.retain_thread, self.attach_thread, self.forget_thread, self.delete_thread):
+                action.setVisible(binding.retention_scope is not None)
+            return control
+
+        def populate_conversations(self):
+            self.switch_conversation.clear()
+            selector = owner.session_selector
+            for index in range(selector.count()):
+                action = self.switch_conversation.addAction(
+                    selector.itemText(index),
+                    lambda checked=False, row=index: self.change_conversation(partial(owner.switch_session, row)))
+                action.setCheckable(True)
+                action.setChecked(index == selector.currentIndex())
+                action.setEnabled(index != selector.currentIndex())
+
+        def change_conversation(self, change):
+            previous = owner.conversation.conversation_id
+            change()
+            if owner.conversation.conversation_id != previous:
+                owner.navigate(owner.tabs.indexOf(self))
+            else:
+                self.status.setText(owner.status.text())
+
+        def show_session_details(self):
+            access = "Direct editing" if binding.direct_workspace else "Workspace tools"
+            thread = self.thread_id if self._owns_context() and self.worker is not None else None
+            dialog = QMessageBox(self)
+            dialog.setWindowTitle("Codex session details")
+            dialog.setTextFormat(Qt.TextFormat.PlainText)
+            dialog.setText(f"Authorized workspace: {binding.grant.root}\n"
+                           f"Conversation: {owner.conversation.title}\n"
+                           f"Thread: {thread or 'No connected thread'}\n{self.identity.text()}")
+            dialog.setDetailedText(f"{access}\nDiff and Undo scope:\n" + "\n".join(map(str, binding.paths)))
+            dialog.exec()
+
+        def update_sections(self):
+            owns = self.session_owner is None or self._owns_context()
+            self.output.setVisible(owns)
+            self.activity.setVisible(owns and self.activity_toggle.isChecked())
+            self.approval.setVisible(owns and bool(self.approval.text()))
+            self.review.setVisible(bool(self.revisions or self.incomplete))
+            self.review_toggle.setText(f"Changed files ({len(self.revisions)})")
+            self.review_toggle.setAccessibleName(self.review_toggle.text())
+            self.review_toggle.setEnabled(owns and bool(self.revisions))
+            expanded = owns and self.review_toggle.isChecked() and bool(self.revisions)
+            self.review_details.setVisible(expanded)
+            self.layout().setStretchFactor(self.review, 2 if expanded else 0)
+            self.dismiss_button.setVisible(bool(self.revisions or self.incomplete))
+            for toggle in (self.review_toggle, self.activity_toggle):
+                toggle.setArrowType(Qt.ArrowType.DownArrow if toggle.isChecked() else Qt.ArrowType.RightArrow)
 
         def _retention_key(self):
             try:
@@ -371,16 +524,22 @@ def install_workspace_agent(owner, window, binding):
             return True
 
         def _update_buttons(self):
+            busy = owner.secondary_busy()
+            assistant_pending = not self.active and busy
+            self.assistant_pending.setVisible(assistant_pending)
             self.run_button.setEnabled(not (self.active or self.revisions or self.incomplete or self.cleanup_failed
-                                            or self.disconnecting) and self._in_scope())
+                                            or self.disconnecting or assistant_pending) and self._in_scope())
             self.cancel_button.setEnabled(self.active and not (self.disconnecting or self.deleting))
+            self.cancel_button.setVisible(self.active and not self.deleting)
             row = self.files.currentRow()
             self.restore_button.setEnabled(self._owns_context() and not self.active and 0 <= row < len(self.revisions)
                                            and str(self.revisions[row].path) not in self.conflicts
                                            and binding.grant.writable)
             self.dismiss_button.setEnabled(not (self.active or self.disconnecting)
                                            and bool(self.revisions or self.incomplete))
-            self.disconnect_button.setEnabled(self.worker is not None and not self.disconnecting)
+            self.disconnect_action.setEnabled(self.worker is not None and not self.disconnecting)
+            self.new_conversation.setEnabled(not busy)
+            self.switch_conversation.setEnabled(not busy and owner.session_selector.count() > 1)
             key = self._retention_key()
             reference = self._stored_reference(key)
             owns_reference = reference is None or reference[1] == owner.conversation.conversation_id
@@ -395,6 +554,10 @@ def install_workspace_agent(owner, window, binding):
             return (self.session_owner == owner.conversation.conversation_id and self._in_scope())
 
         def sync_context(self):
+            project = owner.project.text()
+            title = owner.conversation.title
+            self.project.setText(f"{Path(project).name if project else 'No project'} · {title}")
+            self.project.setToolTip(f"Project: {project or 'No project'}\nConversation: {title}")
             key = self._retention_key()
             current = key, owner.conversation.conversation_id
             if current != self.displayed_retention_key:
@@ -402,13 +565,16 @@ def install_workspace_agent(owner, window, binding):
                 reference = self._stored_reference(key)
                 self.retain_thread.setChecked(reference is not None and reference[1] == current[1])
             visible = self.session_owner is None or self._owns_context()
-            for control in (self.output, self.files, self.diff):
-                control.setVisible(visible)
             if not visible and self.worker is not None:
                 self.disconnect()
             if not visible:
                 self.status.setText("Agent activity belongs to its original conversation. "
                                     "Return there to review it or dismiss the retained review.")
+            elif not self._in_scope():
+                self.status.setText("Select the authorized project before running Codex.")
+            elif self.status.text() == "Select the authorized project before running Codex.":
+                self.status.setText("Ready")
+            self.update_sections()
             self._update_buttons()
 
         def _in_scope(self):
@@ -447,6 +613,7 @@ def install_workspace_agent(owner, window, binding):
                     return
                 if not self._owns_context():
                     self.output.clear()
+                    self.activity.clear()
                 self.session_owner = owner.conversation.conversation_id
                 self.session_retention_key = key if retain else None
                 remember = partial(remember_thread, key, self.session_owner) if retain else None
@@ -454,9 +621,12 @@ def install_workspace_agent(owner, window, binding):
                                       resume_id=reference[0] if reference else None)
             self.active = True
             self.editor_saves.clear()
+            self.approval.clear()
+            self.reply_started = False
             self._update_buttons()
             owner.update_secondary_actions()
-            self.output.appendPlainText(request[:4096])
+            separator = "" if self.output.document().isEmpty() else "\n"
+            self.output.appendPlainText(f"{separator}You\n{request[:4096]}")
             self.status.setText("Agent running")
             self.worker.cancelled.clear()
             self.worker.requests.put_nowait(request)
@@ -593,9 +763,35 @@ def install_workspace_agent(owner, window, binding):
         def poll(self):
             while True:
                 try:
-                    self.output.appendPlainText(self.worker.progress.get_nowait())
+                    kind, text = self.worker.progress.get_nowait()
                 except Empty:
                     break
+                if kind == "reply_start":
+                    self.reply_started = False
+                elif kind == "reply" or (kind == "reply_final" and not self.reply_started):
+                    if not self.reply_started:
+                        self.output.appendPlainText("\nCodex\n" + text)
+                        self.reply_started = True
+                    else:
+                        self.output.moveCursor(QTextCursor.MoveOperation.End)
+                        self.output.insertPlainText(text)
+                        self.output.ensureCursorVisible()
+                elif kind == "thread":
+                    self.thread_id = text
+                elif kind == "progress":
+                    if self.active and not (self.worker.cancelled.is_set() or self.disconnecting):
+                        self.status.setText(text)
+                elif kind in ("log", "error"):
+                    self.activity.appendPlainText(text)
+                    if kind == "error" and self._owns_context():
+                        self.approval.setText(text)
+            try:
+                approval = self.worker.approvals.get_nowait()
+            except Empty:
+                pass
+            else:
+                self.approval.setText("\n".join(filter(None, (self.approval.text(), approval))))
+            self.update_sections()
             try:
                 result = self.worker.result.get_nowait()
             except Empty:
@@ -613,6 +809,7 @@ def install_workspace_agent(owner, window, binding):
                 if self.retention_lock is not None and not self.cleanup_failed:
                     self._release_retention()
                 self.worker = None
+                self.thread_id = None
                 self.active = self.disconnecting = False
                 self.timer.stop()
                 if self.cleanup_failed:
@@ -659,9 +856,11 @@ def install_workspace_agent(owner, window, binding):
                 self.files.addItem(str(change.path))
             if result.changes:
                 self.files.setCurrentRow(len(self.revisions) - 1)
+                self.review_toggle.setChecked(True)
             suffix = "" if not conflicts else " / Preserved editor or disk conflict: " + ", ".join(conflicts)
-            summary = f"{result.status} · {len(result.changes)} verified changes" if self.incomplete else (
-                f"{result.status} · {len(result.changes)} changed files")
+            count = len(result.changes)
+            summary = f"{result.status} · {count} verified changes" if self.incomplete else (
+                f"{result.status} · {count} changed {'file' if count == 1 else 'files'}")
             if self.incomplete:
                 summary += " / Review incomplete: " + ", ".join(path.as_posix() for path in self.incomplete)
             self.status.setText(summary + suffix if in_scope else "Agent activity belongs to its original conversation.")
@@ -694,6 +893,8 @@ def install_workspace_agent(owner, window, binding):
                 if not self._owns_context():
                     self.session_owner = None
                     self.output.clear()
+                    self.activity.clear()
+                    self.approval.clear()
                 self.revisions.clear()
                 self.incomplete = ()
                 self.conflicts.clear()
@@ -725,6 +926,7 @@ def install_workspace_agent(owner, window, binding):
             self.revisions.pop(row)
             self.files.takeItem(row)
             self.show_change(self.files.currentRow())
+            self.update_sections()
             try:
                 conflicts = _synchronize(
                     window, binding.grant, [FileChange(change.path, change.after, change.before, None)],
@@ -742,7 +944,6 @@ def install_workspace_agent(owner, window, binding):
             }, indent=2)),))
 
     page = AgentPage()
-    index = owner.tabs.addTab(page, "Workspace agent")
-    owner.more_menu.addAction("Workspace agent…", lambda: owner.navigate(index))
+    owner.tabs.addTab(page, "Workspace agent")
     page.destroyed.connect(lambda: page.shutdown())
     return page

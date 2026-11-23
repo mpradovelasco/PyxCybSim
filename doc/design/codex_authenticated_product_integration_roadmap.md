@@ -1,7 +1,9 @@
 # Codex Authenticated Product Integration
 
-**Estado.** Línea independiente planificada. Su ejecución requiere
-autorización. Base `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
+**Estado.** UX-A aceptada visualmente. Fase 1 de diseño y revisión
+independiente superada el 23-11-2026. La Fase 2 requiere autorización
+expresa. Base
+`d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
 El recibo local `a1_main_promotion_125900.log` conserva el push normal,
 el aviso de la excepción vigente del propietario, los códigos de salida y
@@ -39,8 +41,10 @@ y la aptitud para proyectos privados se califican en esta línea.
   que el agente pueda incorporar durante el turno, incluidos archivos
   leídos y salidas de herramientas. Conservar la revisión, los conflictos
   de Undo y las autorizaciones de Apply existentes.
-- **Identidad y continuidad.** El mecanismo oficial conserva los secretos.
-  Workbench guarda únicamente referencias y metadatos locales necesarios.
+- **Identidad y continuidad.** El servicio local de autenticación conserva
+  los secretos de Sign in with ChatGPT (SIWC) en un almacén propio
+  protegido. Las conversaciones y los proyectos contienen referencias y
+  metadatos locales mínimos.
   El historial de Codex es la autoridad para reabrir su thread. Una
   reapertura requiere una asociación compatible de cuenta, proyecto,
   perfil y runtime. Desconectar, cerrar sesión y borrar historial tienen
@@ -76,13 +80,310 @@ de sistema, supuestos y límites técnicos. Definir recibos sin secretos y
 controles positivos y negativos con recursos sintéticos.
 
 **Puerta.** Revisión independiente del diseño y matriz de pruebas antes
-de la implementación. Registrar decisiones, dependencias sin acreditar y
-permisos de la siguiente fase. Si la elegibilidad requiere un trámite
-externo o se necesita ejecutar una operación autenticada, dejar la
-decisión pendiente de autorización. Validar con
-`check_notes_lifecycle.py`, `git diff --check` y los enlaces de esta fase.
+de la implementación. Validar con `check_notes_lifecycle.py`,
+`git diff --check` y las referencias de esta fase. Los resultados
+de esta puerta acreditan el diseño. La identidad de producto, la
+protección efectiva y la admisión remota se califican en sus puertas
+posteriores.
+
+### Decisión y evidencia de protocolo
+
+La ruta candidata para PyxCybSim local es **Sign in with ChatGPT (SIWC)
+con uso del plan y Codex app-server por stdio**. El servicio local de
+PyxCybSim administra OAuth. El app-server envía inferencia a Responses
+por HTTPS/SSE. Mantiene las herramientas de Codex y la edición directa
+bajo el perfil autorizado. El proveedor se fija por el host con
+`base_url` de la API oficial, `env_key`, `wire_api = "responses"`,
+`requires_openai_auth = false` y `supports_websockets = false`.
+El nombre estable de PyxCybSim en `clientInfo` y el de registro deben
+corresponder. Se conserva el hilo local. Se verificará `store: false`,
+`stream: true`, la ausencia de `previous_response_id` por HTTP y el
+formato de herramientas con app-server real contra un stub sintético
+antes de cualquier ensayo remoto. La disponibilidad
+de shell local se prueba por separado de las funciones alojadas de
+Responses, que tienen límites durante la preview.
+[Integración SIWC con app-server][siwc-app] · [Límites de preview][siwc-limits].
+
+El login **Codex-managed** entrega el ciclo de credenciales al propio
+Codex. El esquema fijado ofrece `chatgpt` (navegador) y
+`chatgptDeviceCode`, además de leer cuenta, cancelar login y cerrar
+sesión. El piloto R4 solo califica el código de dispositivo con una
+cuenta del piloto, MXC y datos sintéticos. El modo experimental
+`chatgptAuthTokens` de app-server recibe credenciales externas con
+otro contrato, incluido `chatgptAccountId`, y el esquema fijado lo
+marca para uso interno de OpenAI. Queda fuera de la ruta SIWC
+de producto, que usa el token de la aplicación como Bearer de Responses.
+La app comienza con su propio contexto de registro y almacén. No se
+migran `auth.json`, sesiones de VS Code, cookies ni tokens de otra
+aplicación. El piloto y el backend local de A1 siguen siendo rutas
+separadas y conservan su configuración.
+[Autenticación de Codex][codex-auth] · [Protocolo app-server][codex-app].
+
+El 23-11-2026 se cotejó documentación vigente, el
+[esquema de configuración upstream 0.167.1][codex-config], el
+esquema v2 local generado por el binario y el código del host.
+La huella del binario es
+`c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`
+y la del esquema v2, `b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d`.
+`ConfigReadResponse`, `ThreadStartResponse` y `ThreadResumeResponse`
+permiten comprobar perfil y configuración de sesión. `ModelListResponse`
+expone catálogo, esfuerzos admitidos y predeterminado.
+`TurnStartParams` admite `model` y `effort`,
+y `ModelReroutedNotification` identifica una redirección por hilo y
+turno. El terminal de turno aporta su estado. Estas capacidades del
+esquema y la configuración documentada permiten diseñar los adaptadores.
+El `CodexSession` de producto actual mantiene su lista de métodos y
+restringe los turnos reales al proveedor loopback. Usar esta ruta con
+SIWC 0.167.1 sigue pendiente de verificación offline y calificación
+autenticada. El Code Mode del piloto en otra ruta no califica
+`tool_search` ni `programmatic_tool_calling` de nivel superior,
+que la preview excluye. Si el binario emite campos o herramientas que la
+preview rechaza, desactivar únicamente las funciones incompatibles comprobadas
+o calificar otra versión con autorización. Sin reparación mediante una
+API privada, una clave alternativa implícita o un segundo motor agéntico.
+
+### Registro, credenciales y habilitación
+
+1. **Registro y consentimiento de cuenta.** La documentación describe
+   registro dinámico para el flujo OSS local. Proponer un identificador
+   opaco estable por host, el nombre real de la app y un registro por
+   cuenta y workspace de ChatGPT. El registro emite un `client_id`
+   propio por autorización, reutilizable con la misma identidad.
+   El navegador del sistema hace el login. El servicio local abre
+   antes un callback unívoco ligado a `127.0.0.1`, con URI exacta,
+   plazo, un solo intento activo y cierre en éxito, error o cancelación.
+   Mantener esquema, host y ruta entre registro y reautorización.
+   Solo puede variar el puerto entre intentos. Validar el cliente
+   emitido o previamente asociado, y fijar el recurso a la API oficial
+   `https://api.openai.com/v1`.
+   OAuth/OIDC usa código, PKCE S256, `state` y `nonce` nuevos. Antes de
+   activar la cuenta, validar callback e ID token mediante JWKS, emisor,
+   audiencia del `client_id`, caducidad, nonce e identidad verificada.
+   Guardar los permisos devueltos por el intercambio y exigir permiso
+   de uso del plan para inferencia. La IP y el puerto del callback, el
+   código y las URL con pistas de sesión quedan fuera de los registros
+   de soporte si permiten recuperar el flujo. El navegador mantiene su
+   propia sesión y el servicio solo recibe el callback previsto.
+   [Registro y validación SIWC][siwc-signin].
+2. **Almacén y renovación.** Servicio local de confianza fuera del
+   proyecto, con registro por emisor, sujeto validado y cliente emitido.
+   Email sirve para mostrar la cuenta. Candidato Windows con protección
+   por usuario mediante DPAPI y ACL sobre un archivo transaccional
+   privado. DPAPI por usuario cifra el estado en reposo y requiere
+   comprobar por separado el acceso de las otras identidades y procesos.
+   Mantener ID y refresh token en el servicio. Dar únicamente el access
+   token al nuevo app-server en su entorno privado, sin argumentos,
+   herencia a herramientas, configuración, QSettings, transcript o
+   logs. Verificar ausencia también en memoria de hijos accesible a
+   otros procesos, volcados y vías de diagnóstico conforme al modelo de
+   amenaza. Serializar renovación por registro entre instancias y
+   sustituir de forma atómica los tokens rotados y sus permisos.
+   Renovar antes de admitir un turno que no pueda terminar en el plazo
+   de validez. Con `env_key`, cerrar el app-server anterior, iniciar
+   otro con el token nuevo y reanudar un hilo retenido compatible en un
+   límite de turno. Una expiración, revocación o resultado incierto
+   durante un turno interrumpe el envío y conserva revisión de disco.
+   Cualquier reintento con efectos requiere una nueva acción explícita.
+   [Cuentas, renovación y revocación SIWC][siwc-sessions].
+3. **Elegibilidad y trámites.** La licencia BSD-3-Clause de PyxCybSim
+   convive con una distribución y un repositorio privados. La guía
+   describe la vía OSS local y menciona clientes locales. No acredita
+   la admisión de esta configuración privada. Aclarar con OpenAI si
+   aplica el registro dinámico al destino de distribución previsto,
+   los requisitos de aplicación, cuenta, workspace y región, y si
+   corresponde otro procedimiento. La guía indica un formulario
+   para interés en aplicaciones de pago o alojadas remotamente.
+   No se ha identificado un trámite manual previo universal para OSS
+   local, ni se ha registrado esta aplicación. El registro por el
+   usuario, el aviso de privacidad, la transparencia de uso,
+   los controles de consentimiento y revocación, y el cumplimiento
+   de los términos aplicables sí forman parte de la ruta. Los términos
+   exigen que el uso del plan a través de SIWC esté disponible sin
+   pagar ni actualizar a una versión de pago de la aplicación. El servicio
+   se limita a solicitudes del propio usuario en su runtime, sin acceso
+   genérico al plan para terceros. La guía de límites menciona clientes
+   privados, pero no acredita la admisión de esta distribución concreta. Revisar
+   identidad y marca, habilitación voluntaria, gestión de uso y sus
+   límites, derechos, tratamiento de datos y obligaciones de
+   distribución antes del piloto de producto. La cuenta admisible,
+   el permiso de plan y el acceso al modelo siguen comprobaciones
+   separadas. No se ha contactado con OpenAI ni usado cuenta en esta
+   fase. [Alcance de SIWC][siwc-overview] · [Términos][siwc-terms]
+   · [UX de uso del plan][siwc-ux].
+4. **D1 y D2.** Mantener Codex opcional, instalado por separado y
+   verificado por versión y huellas. D1 portátil no transporta tokens,
+   perfil de usuario ni host ID al copiar su carpeta. D2 instala el
+   producto y el estado autenticado se crea solo bajo el usuario
+   estándar que lo usa. Ambos formatos arrancan sin servidor ni
+   cuenta. La ausencia del runtime, MXC incompatible, almacenamiento
+   inaccesible o red no calificada deja indisponible la ruta
+   autenticada con diagnóstico. No se añade servicio privilegiado,
+   dependencia nueva ni descarga automática por defecto. Evaluar
+   verificador OIDC/JWKS y backend de credenciales en Fase 2.
+   El inventario D1 de A1 RC1 y `pyproject.toml` no acreditan una
+   biblioteca JOSE distribuida. Verificar un componente soportado o
+   una primitiva de plataforma documentada, con vectores negativos.
+   Usar HTTPX calificado por L7 para transporte donde corresponda.
+   Cualquier incorporación que
+   cambie el empaquetado exige revisión y autorización aplicable.
+   Incluir instalación, actualización, retención y eliminación del
+   estado por usuario en Fase 4. Un futuro empaquetado binario de
+   Codex requeriría calificar licencia, avisos, procedencia y servicing
+   de esos artefactos. [Licencia upstream de Codex 0.167.1][codex-license].
+
+### Fronteras de confianza y controles verificables
+
+| Componente e identidad | Acceso admitido y frontera | Evidencia requerida |
+| --- | --- | --- |
+| Workbench y servicio local de autenticación, usuario estándar que activa la cuenta | El host concede capacidades y consentimiento. El servicio opera con el almacén propio y el navegador del sistema. IPC local autenticado por identidad o handles privados. El intercambio, JWKS, catálogo y revocación del servicio usan solo destinos OAuth/API oficiales efectivamente permitidos. Sin RPC de archivos o credenciales para el agente. | Denegar IPC a otra cuenta, conexión no ligada al intento y callback repetido. Validar que las credenciales nunca cruzan a proyecto, eventos, trazas ni historial de Workbench. |
+| Codex app-server fijado, proceso con identidad de ejecución limitada | El lanzador verifica binario, runner y configuración. El servidor tiene stdio privado, un home dedicado y solo las lecturas/escrituras justificadas para ese rol. Recibe un access token de vida corta, nunca el almacén. Sin acceso al perfil general del usuario, otros workspaces ni recursos sensibles. Lanzamiento sin elevación, ACL de proceso y handles explícitos, Job Object y limpieza. | Canarios específicos del servidor para lectura, escritura, alias y otros IPC. Comprobar identidad efectiva, accesos directos y campos de configuración, procesos que quedan y destinos alcanzados. Un Job Object ancla el ciclo de vida. La ACL y los controles efectivos de E/S determinan el confinamiento. |
+| Herramientas y descendientes bajo MXC | Perfil nominal comprobado en cada hilo y turno; lectura de raíces admitidas, edición directa en workspace autorizado, herramientas locales. Red deshabilitada. Excluir todo secreto y credencial del entorno permitido. Sin acceso al proceso servidor o al host de autenticación, sus pipes, IPC, handles, almacén, clipboard o servicios que actúen por ellos. | Sondas sintéticas de lectura/escritura, credencial, procesos e IPC, herencias y red IPv4/IPv6 con controles positivos y negativos. Conservación de herramientas, diff, Git local y Undo. |
+| Workspace autorizado y rutas protegidas | Canonicalizar identidad y raíces de lectura/escritura; denegar instalación, estado, otros proyectos, secretos y rutas de trabajo ajenas. Las rutas que se eligen para diff/Undo no definen el permiso de lectura ni de envío. Verificar alias y cambios de identidad; si no se puede cumplir una exclusión, no admitir el ámbito. | Positivos con herramientas y edición directa dentro de ámbito, negativos con symlink, junction, hardlink, edición concurrente y cambio de proyecto. |
+| Proveedor, identidad de la aplicación y cuenta seleccionada | TLS validado hacia la API oficial. La identidad del app-server puede realizar inferencia solo al destino permitido. La herramienta carece de ese canal. Rechazar redirecciones o destinos inesperados, herencia de proxy, telemetría e integraciones sin política aprobada. | Control de egreso aplicable al proceso y a descendientes, incluyendo destinos permitidos y no permitidos, proxy, resolución, canales locales y evidencias sin payload. Un ajuste `base_url` no restringe sockets. |
+| Estado de sesión e historial | Codex es la autoridad del contenido de sus threads. Workbench conserva referencia, identidad y recibos mínimos. Los hilos retenidos y sus archivos quedan fuera del proyecto y no entran automáticamente en consentimientos nuevos. | Reanudación solo con asociación compatible, bloqueo de otro proyecto/cuenta y exclusión de historiales en paquetes, estado del usuario o logs ajenos. |
+
+R3 acreditó controles de MXC sobre herramientas y una lectura del
+servidor fuera del ámbito pretendido en un diagnóstico. R4 agregó
+un entorno sintético desechable con red del invitado para el servidor
+y denegación comprobada de red de herramientas. Ni esa excepción ni
+los límites de MXC acreditan separación de lectura o egreso del servidor
+en D1/D2. Para proyectos reales, Fase 3 debe calificar una identidad
+limitada y una política de E/S efectiva para el servidor, además de MXC.
+Candidatos a evaluar son identidad de ejecución dedicada con ACL de
+mínimo privilegio y filtrado de Windows, o un aislamiento equivalente
+que mantenga el workspace y las herramientas. Si se usa un intermediario
+de red controlado, impedir salida directa y verificar que comprueba
+identidad y destinos de la ruta oficial. Calificar estos mecanismos
+sin aceptar IP compartidas, una lista de configuración o red bloqueada
+solo en el shell como evidencia suficiente. LPAC estricto o Hyper-V
+requerirían una necesidad demostrada. Si la frontera del servidor o
+de sus descendientes no se acredita, el modo privado permanece cerrado.
+[Ámbito documentado del sandbox Windows][codex-windows].
+
+### Consentimiento de proyecto y acciones
+
+- **Operación local.** La asociación con el workspace se fija a partir
+  de la identidad canónica, capacidades verificadas y perfil. Puede
+  permitir ediciones directas y ejecución local dentro del ámbito.
+- **Transmisión.** Pedir permiso explícito para el destinatario y uso
+  del plan, y describir la categoría de contenido que puede salir.
+  Incluye instrucciones, archivos leídos durante el turno, diffs,
+  salidas y errores de herramientas, artefactos y contexto histórico
+  reutilizado, aunque no estén en el borrador inicial. Adjuntos,
+  Sources/RAG, memoria, resultados y rutas del Assistant quedan fuera
+  por defecto. La política de lectura real debe limitar todo contenido
+  que pueda llegar a una petición, incluido el accesible desde
+  configuraciones de proyecto, herramientas e IPC. Este permiso es
+  de alcance efectivo, no una promesa de preview exacta por archivo
+  de un flujo dinámico. Login y catálogo del servicio de autenticación
+  pueden usar su ámbito independiente de cuenta. El app-server con
+  egreso y acceso al proyecto o historial espera hasta verificar el
+  consentimiento aplicable y las fronteras de ese ámbito.
+- **Acciones de mayor riesgo.** No ampliar permisos por instrucción
+  del modelo ni por consentimiento de red. Fase 2 conserva
+  `approval_policy = "never"` para ampliaciones automáticas y usa
+  la confirmación host existente para acciones que requieren una
+  decisión individual. La escritura general puede borrar archivos
+  dentro de un ámbito autorizado. Si una política exige proteger
+  una acción que el perfil no distingue, admitir solo un modo que
+  haga cumplir esa restricción y comunicar el límite.
+
+El permiso de transmisión puede mantenerse en la sesión para el mismo
+proyecto, cuenta, perfil y versión de política, con duración visible,
+recibo de metadatos y revocación. Modelo, destino y alcance quedan
+congelados por turno. Un cambio de cuenta, ámbito, perfil, proveedor,
+condiciones del uso del plan o material autorizado exige recalcular
+la política y, cuando amplía o cambia el consentimiento, pedirlo de
+nuevo. Un alcance más estrecho invalida el historial formado con
+datos fuera del ámbito nuevo. Revocar bloquea futuros envíos,
+interrumpe el activo y limpia
+el proceso. La revocación no recupera datos que ya llegaron al
+proveedor. El límite técnico de la primera versión es autorizar
+el contenido al que el turno puede acceder bajo una política
+verificada. Si solo se autorizan algunos archivos, reducir el alcance
+efectivo o usar la ruta de revisión de contenido seleccionada por
+el usuario; jamás tomar el manifiesto de diff como filtro de envío.
+`store: false` es una condición de la API, no garantía de retención
+cero. Elegibilidad de los datos privados y aprobación para transmitir
+siguen siendo decisiones separadas del login.
+
+### Modelos, razonamiento y ciclo de sesión
+
+- Para SIWC, el catálogo de cuenta se obtiene del `GET /v1/models`
+  oficial con el mismo token cuando su uso esté autorizado. Filtrar
+  modelos visibles y cruzar con capacidades de Codex de `model/list`
+  paginado sin ocultos. Mostrar esfuerzos soportados y el predeterminado
+  de cada modelo conocido. Si no hay selección, conservar la última
+  elección de esa cuenta y ruta mientras siga disponible, u ofrecer
+  el predeterminado compatible del runtime, identificado en pantalla.
+  Si no existe una opción comprobable, solicitar selección o mostrar
+  el bloqueo. Si falta evidencia de la capacidad, omitir
+  el esfuerzo explícito y mostrar «Predeterminado», o deshabilitar la
+  elección si el runtime no puede operar en ese estado. Sin inferir
+  derechos de un catálogo empaquetado o cacheado. Invalidarlo en cambio
+  de cuenta, proveedor o runtime, al perder permiso y al expirar.
+  Los cambios de selección se aplican al turno siguiente en la misma
+  ruta compatible. Cambiar de proveedor, cuenta o política incompatible
+  requiere una sesión compatible o un hilo nuevo. Usar errores reales
+  de admisión, cuota, modelo o capacidad. Sin reintento ciego ni fallback.
+  [Catálogo e inferencia SIWC][siwc-models] · [Errores y recuperación][siwc-errors].
+- Mostrar modelo seleccionado/configurado, modelo de sesión confirmado
+  por el runtime y modelo de inferencia solo si hay un dato correlacionado
+  y fiable. Una redirección correlacionada es evidencia del cambio que
+  indica el evento. Un estado `completed` sin metadatos de modelo no
+  identifica quién produjo la respuesta. UX-B1 muestra explícitamente
+  simulación, uso autenticado del plan o estado sin confirmación. UX-B2
+  mantiene una cabecera breve y los detalles diagnósticos en Session.
+- Workbench reutiliza el selector, borrador, permisos y recibos de
+  UX-A. Para cada referencia conserva identidad de conversación, origen
+  de cuenta/registro/host, proyecto, perfil y runtime, y el ID de Codex.
+  Modelo, esfuerzo y su evidencia se guardan en recibos del turno
+  según la retención admitida. Al crear un hilo, efímero por defecto.
+  Retención optativa explícita para continuidad entre procesos,
+  incluida renovación. Si el hilo era efímero al reiniciar, queda
+  cerrado sin replay ni reconstrucción automática. Reapertura solo
+  con misma asociación comprobada, autorización vigente y capacidades
+  del runtime. Incluir en el consentimiento todo historial que Codex
+  pueda reenviar aunque el cliente omita los turnos al recuperarlo.
+  Si su ámbito no se puede acreditar, abrir un hilo nuevo antes del
+  siguiente envío. Sin copiar
+  mensajes o estado entre cuentas o proyectos. Descarta eventos
+  antiguos tras cambio de proceso, turno, cuenta o proyecto.
+- **Desconectar** detiene y limpia procesos, pero puede conservar la
+  cuenta y una referencia retenida. **Cerrar sesión** bloquea nuevos
+  turnos, detiene procesos y revoca la sesión renovable en SIWC según
+  el endpoint oficial de descubrimiento. Si la revocación remota no se
+  confirma, eliminar credenciales locales y comunicar el estado y el
+  control de revocación en ChatGPT. **Olvidar** retira una referencia
+  del host. **Borrar un thread** elimina historial local de Codex solo
+  tras confirmación y verificación con su contrato efectivo. Ninguna
+  acción de historial se presenta como borrado de datos del proveedor.
+  Caducidad o revocación invalida el turno y reabre autorización
+  únicamente mediante el flujo oficial; retención y limpieza se
+  comprueban también al desinstalar. Los perfiles L7 y el backend
+  local permanecen diferenciados en configuración, contabilidad y
+  egress. No se convierte una sesión agéntica en Assistant convencional.
+
+[siwc-overview]: https://developers.openai.com/siwc/token-sharing-open-source
+[siwc-signin]: https://developers.openai.com/siwc/token-sharing-open-source/sign-in
+[siwc-app]: https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server
+[siwc-sessions]: https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions
+[siwc-models]: https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference
+[siwc-errors]: https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery
+[siwc-limits]: https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+[siwc-ux]: https://developers.openai.com/siwc/ui-ux-guidelines
+[siwc-terms]: https://openai.com/policies/sign-in-with-chatgpt-terms/
+[codex-auth]: https://learn.chatgpt.com/docs/auth
+[codex-app]: https://learn.chatgpt.com/docs/app-server
+[codex-windows]: https://learn.chatgpt.com/docs/windows/windows-sandbox
+[codex-config]: https://raw.githubusercontent.com/openai/codex/rust-v0.167.1/codex-rs/core/config.schema.json
+[codex-license]: https://github.com/openai/codex/blob/rust-v0.167.1/LICENSE
 
 ## Fase 2 — Sesión protegida, modelos y consentimiento
+
+**Estado.** Definida y pendiente de autorización expresa. Su primer
+incremento implementa el contrato con fixtures y runtime offline
+cuando proceda. La ruta remota queda bloqueada por defecto.
 
 **Dependencia.** Diseño aprobado y autorización de implementación.
 **Capa editable.** Adaptador y transporte Codex en `core/llm/`, servicios
@@ -100,12 +401,39 @@ Vincular el consentimiento al alcance comprobado, incluida la
 incorporación indirecta de contenido durante un turno. Mantener el
 modo local y las rutas L7 como opciones disponibles.
 
+### Mejoras UX-B integradas en Fase 2
+
+| Mejora | Contrato y verificación |
+| --- | --- |
+| **UX-B1 — Identificación de inferencia** | Separar modelo configurado, modelo de sesión y modelo que produjo la respuesta cuando el backend lo confirma. Identificar la ejecución determinista con «Simulado · sin inferencia remota» o equivalente. Mostrar uso autenticado del plan cuando se acredite. Probar cambios de modelo y esfuerzo, redirección correlacionada, metadatos ausentes, backend simulado y errores. |
+| **UX-B2 — Cabecera compacta** | Conservar modo, proyecto, estado y configuración efectiva relevante. Mantener la indicación de uso del plan junto al compositor o selector cuando corresponda, con acceso a gestionar su uso. Trasladar versión de Codex, runtime, perfil MXC y metadatos extensos a Session o detalles. Probar ambos modos, accesibilidad y ancho reducido. |
+| **UX-B3 — Advertencia de Undo** | Usar un indicador visible y accesible cuando la reversión automática no sea segura, con detalle ampliable que conserve conflicto de revisión, concurrencia, atribución insuficiente y riesgo de sobrescritura. Undo permanece bloqueado en esos casos. Probar que la acción y la elección del usuario siguen la semántica A1. |
+
+Las tres mejoras se implementarán junto con sesión, catálogos y
+razonamiento en la vista Codex Agent de UX-A.
+
 **Puerta.** Fixtures de cuenta elegible y no elegible, errores de inicio
 de sesión, matrices de modelos y esfuerzo, cambios de perfil y proyecto,
 credenciales aisladas, cancelación y falta de consentimiento. Ejecutar
 `run_tests.py --scope sandbox --paths` sobre las pruebas afectadas, las
 regresiones Codex/A1 y la integración del Assistant. La prueba con cuenta
 real requiere una autorización específica.
+
+**Archivos de implementación cuando se autorice.** Reutilizar
+`core/llm/codex_agent.py`, `core/llm/_codex_frames.py` y
+`core/llm/_codex_stdio.py` para protocolo. Limitar los módulos nuevos
+de OAuth, almacén y consentimiento a las capas de integración del
+proveedor en `core/llm/` y los servicios de
+`gui/pyxcybsim_workbench/services/` que correspondan. Adaptar
+`codex_local_runtime.py` y `codex_windows_process.py` solo donde sea
+necesario compartir el arranque y la gestión sin cambiar loopback.
+Reutilizar `assistant_workspace_agent.py`, `llm_assist.py`, la ayuda
+y los estilos existentes para UX. Añadir pruebas focales junto a
+`tests/test_codex_agent.py`, `tests/test_a1_codex_offline_transport.py`,
+`tests/gui/test_workbench_workspace_agent.py` y
+`tests/gui/test_workbench_llm_generation_consent.py`. El piloto R4,
+la capa científica, empaquetado y artefactos calificados son de solo
+lectura en Fase 2.
 
 ## Fase 3 — Seguridad efectiva, herramientas y recuperación
 
@@ -148,7 +476,9 @@ continuidad, cancelación, limpieza y cierre o revocación. Repetir las
 regresiones L7/UX3/C3 y A1 local, incluida la operación sin repo o Conda.
 Cualquier validación con un proyecto privado usa un proyecto elegido
 por el autor y consentimiento explícito para los datos y el egreso
-verificados.
+verificados. D1 y D2 requieren evidencia autenticada por formato y
+presupuesto autorizado para cada ensayo. Si el permiso solo cubre
+un turno o un formato, registrar el otro como pendiente.
 
 **Puerta.** Revisión independiente técnica, de seguridad, científica,
 UX y de distribución. Conservar huellas, comandos, códigos de salida
@@ -158,10 +488,29 @@ La habilitación productiva, la aceptación del autor y la publicación
 son decisiones explícitas. `RDX3-RESULT-PROVENANCE-01` sigue abierto.
 A2–A4 quedan fuera del alcance.
 
+### Matriz de pruebas para Fases 2–4
+
+| Fase y nivel | Casos positivos y negativos | Evidencia y decisión |
+| --- | --- | --- |
+| **2 · Fixtures sin red externa** | OAuth válido, rechazado, cancelado y caducado; puertos, `state`, `nonce`, firma, emisor, audiencia, identidad o `client_id` incorrectos; plan denegado, credenciales rotadas y refresh concurrente; logout con revocación confirmada o indeterminada; cuentas separadas; falta de consentimiento, ampliación o cambio de ámbito; cambio de modelo y catálogo no habilitante; UX-B1/B2/B3 y reanudación compatible o rechazada. | Pruebas unitarias y GUI. Verificar que el backend real queda inactivo y que los recibos carecen de secretos y contenido no aprobado. Reusar pruebas de preview, Sources, Apply, UX-A, Git y Undo. |
+| **2 · Runtime offline fijado** | JSON-RPC válido e inválido, perfil efectivo, modelo/effort, cambios de proceso, expiración, eventos tardíos y reinicio/resume con token señuelo. Stub de Responses para inspeccionar petición sintética, headers acotados, streaming, compatibilidad de herramientas y ausencia de campos incompatibles. | Capturas solo sintéticas y recibos redactados. Superar el stub demuestra compatibilidad local. La cuenta, modelo efectivo y aceptación del servicio quedan sin calificar. |
+| **3 · Windows nativo** | Sondas independientes de app-server y MXC con control permitido y denegado de archivos, alias, entorno, almacén, IPC, procesos y egress. Verificar contexto tool/servidor, Git local, interrupción, tiempo límite, retención, cambio de ámbito, expiración y limpieza. | Probar accesos efectivos y cierre seguro en Windows soportado, sin fallback automático. Si el entorno no ofrece frontera verificable, conservar diagnóstico y ruta privada bloqueada. |
+| **4 · D1/D2 autenticada con autorización separada** | Usuario estándar, instalación limpia y copias portátiles. Con y sin runtime. Flujo oficial de cuenta, alcance, plan, catálogo, cambio de modelo, ejecución directa de herramienta y un turno sintético autorizado. Validar renovación, revocación, limpieza y retención sin añadir inferencia sin permiso. Regresiones instaladas L7/UX3/C3 y A1 local. | Recibos separados por formato, hash, cuenta sin datos identificativos, modelo, perfil, resultado, cambios y Undo. Calificación de un proyecto privado requiere además decisión específica sobre datos y egress. |
+
 ## UX-A — Workspace Agent en Workbench
 
-**Estado.** Implementado y validado focalmente el 23-11-2026. Pendiente
-de revisión visual y aceptación del autor.
+**UX-A — PASS / AUTHOR VISUAL ACCEPTED.** El 23-11-2026 el autor
+revisó las capturas comparativas y aprobó la vista de Codex Agent
+implementada en `af49e31`. Aceptó su acento cobalto, separación
+del Assistant, controles pertinentes, envío simplificado, gestión
+compacta de sesiones, actividad y cambios desplegables y el aumento
+del espacio disponible. Se preservan L7/UX3/C3, edición directa,
+diff, Undo condicionado y Git. UX-A es la referencia visual de la
+integración autenticada. Los cinco fallos de renderizado matemático
+de la suite ampliada son una incidencia previa reproducida en
+`036181e` y siguen abiertos. La aceptación conserva ese resultado
+y se apoya en las 35 pruebas focales, la evidencia Qt nativa y el
+app-server real con inferencia simulada.
 
 **Dependencias.** A1 local aceptada y promovida. UX-A se puede ejecutar
 independientemente de las fases de autenticación y conserva sus puertas.
@@ -241,6 +590,44 @@ Las fases de autenticación productiva mantienen sus puertas
 independientes. La validación de UX-A usó datos sintéticos y no abrió
 sesiones autenticadas ni transmitió datos a un proveedor remoto.
 
+## Cierre de Fase 1
+
+**PASS de diseño para implementar Fase 2 offline, previa autorización.**
+Un agente revisor separado inspeccionó el diff, el esquema 0.167.1, el
+adaptador que solo habilita turnos reales para loopback y las fuentes
+oficiales. La revisión técnica y de seguridad recomendó avanzar con
+fixtures tras incorporar los siguientes hallazgos:
+
+| Severidad de diseño | Hallazgo y disposición |
+| --- | --- |
+| Alta | La reapertura puede reenviar historial fuera de un permiso reducido aunque se excluyan los turnos de la respuesta de reanudación. Se requiere acreditación previa de ese historial, hilo nuevo para ámbito dudoso y ausencia de replay tras rotación. |
+| Alta | La ruta del piloto R4 no prueba la forma del payload de la preview SIWC. Se incorpora verificación offline de campos, streaming y herramientas con el runtime real y un stub sintético. |
+| Media | Precisar URI, recurso y vinculación del cliente en OAuth, los términos sobre uso del plan y el carácter interno de `chatgptAuthTokens` en el esquema fijado. Se incorporan en el contrato y las pruebas. |
+| Media | La existencia de transporte HTTP no acredita verificación JOSE en D1/D2. Queda definida una puerta de dependencia y su validación. UX-B2 conserva la indicación de uso del plan y su control de gestión. |
+| Menor | La evidencia autenticada se registra por D1 y D2, con presupuesto explícito y sin extrapolar un formato al otro. |
+
+Quedan por acreditar la elegibilidad para la distribución privada y
+la cuenta previstas, el componente OIDC/JWKS y su distribución, la
+protección efectiva de app-server y MXC, la compatibilidad de la
+preview con los turnos y los límites de egreso. No hay bloqueo para
+diseñar y probar con fixtures. La confirmación del alcance de SIWC
+para el destino de distribución, la eventual activación de políticas de
+cuenta/workspace y la calificación instalada requieren decisiones
+posteriores. A1, L7, UX3, C3 y sus artefactos se conservan.
+
+**Validación documental.** En el worktree de la rama
+`codex/authenticated-product-integration`, `om_env` importó `core`
+desde ese worktree. `Get-FileHash -Algorithm SHA256` cotejó el
+binario, el esquema v2 y ambos artefactos A1 RC1 con los registros
+R3/R6. La comprobación estática confirmó 24 rutas de referencia,
+14 etiquetas de fuentes oficiales y los encabezados de cierre y
+handoff. `conda run --no-capture-output -n om_env python
+tools/agent/check_notes_lifecycle.py` y `git diff --check` salieron 0.
+Se conserva `codex_product_phase1_documentation.log` bajo
+`notes/agent-runs/2026-11-23`. La ejecución se
+limitó al documento; el diseño conserva los resultados UX-A y
+no repitió pruebas funcionales ni realizó operaciones autenticadas.
+
 ## Roadmap execution handoff
 
 Ejecutor [action-execute-roadmap-phases](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
@@ -249,34 +636,67 @@ no habilita implementación. La continuación automática requiere
 invocar el ejecutor con `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`
 y respetar las autorizaciones y puertas de cada fase.
 
-### Próximo prompt ejecutable — Fase 1
+### Próximo prompt ejecutable — Fase 2
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1
 
-Autorizo la Fase 1 de Codex Authenticated Product Integration, solo
-para diseño, inspección estática y validación documental. Lee AGENTS.md,
-.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+Autorizo la Fase 2 de Codex Authenticated Product Integration para
+implementación local y validación con fixtures, sin iniciar sesión ni
+utilizar inferencia remota. Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
 .github/prompts/action-execute-roadmap-phases.prompt.md y
 doc/design/codex_authenticated_product_integration_roadmap.md.
-Trabaja desde la rama local codex/authenticated-product-integration y
-verifica la base A1 aceptada. Usa como contexto de solo lectura los
-archivos enumerados en la Fase 1 y los registros R3–R6.
+Usa la rama local codex/authenticated-product-integration. Verifica
+worktree, commits y om_env. Toma como línea base A1 aceptada, UX-A
+visualmente aceptada y el diseño Fase 1 revisado. Inspecciona el esquema
+v2 fijado y las fuentes de solo lectura de Fase 1, R3–R6 y R4.
 
-Coteja la documentación oficial vigente de autenticación y los
-requisitos de cuenta y aplicación con el runtime y protocolo verificados.
-Registra en ese roadmap, único archivo editable, la ruta candidata,
-la matriz de identidades y accesos de app-server, MXC, host y proveedor,
-el consentimiento de transmisión y el plan de verificación con
-canarios sintéticos. Define almacenamiento y revocación de sesiones,
-descubrimiento de modelos y razonamiento sin fijar un único modelo,
-y las condiciones para autorizar el uso con proyectos privados.
-Somete el diseño a revisión independiente y registra la próxima puerta.
+Implementa el contrato SIWC de uso del plan de Fase 1 detrás de una ruta
+que permanezca deshabilitada para tráfico real. Reutiliza el transporte,
+CodexSession y su lista de métodos, el launcher, Workspace Agent de
+UX-A y los servicios de cuenta, proyecto y auditoría que corresponda.
+Usa el alcance editable de Fase 2. Conserva el backend loopback, L7,
+UX3, C3, Apply optativo, herramientas, edición directa, Git, diff y Undo.
+Mantén efecto real de permisos independiente de autenticación y de
+consentimiento. No introduzcas un segundo Assistant o historiador.
 
-Ejecuta conda run --no-capture-output -n om_env python
-tools/agent/check_notes_lifecycle.py y git diff --check.
-Entrega rutas, comandos, códigos de salida, decisiones pendientes y
-el prompt de la fase siguiente. Detente antes de login, inferencia,
-transmisión de datos de proyecto, cambios funcionales o publicación.
+Implementa registro OAuth/OIDC de la app, verificación JWKS con
+componente soportado, almacén por usuario y registro, renovación
+serializada, reinicio/resume compatible sin replay y logout con
+revocación visible. Usa tokens y cuentas señuelo. Limita el token del
+servidor a la configuración verificada del proveedor y excluye los
+secretos de herramientas, proceso incorrecto, proyectos y registros.
+Congela la autoridad del turno y vincula el consentimiento al
+contenido accesible, herramientas e historial que puedan salir.
+Si se precisa una dependencia nueva o una decisión sobre aislamiento
+fuera de alcance, registra el bloqueo y no amplíes permisos.
+
+Integra UX-B1/B2/B3 en la misma vista. Combina catálogo de la cuenta y
+capacidades de Codex y selecciona modelos y esfuerzo sin fijar un
+modelo único. Identifica simulación, configuración de sesión e
+inferencia confirmada por separado. Conserva la cabecera compacta,
+detalles accesibles y advertencia de reversión con la autoridad A1.
+La elegibilidad, la red y los proyectos privados conservan sus puertas.
+
+Aplica la matriz Fase 2 con fixtures sin red externa y, donde proceda,
+Codex 0.167.1 real contra un stub de loopback sintético. Verifica el
+payload de preview, credenciales señuelo, cancelación, recuperación e
+identidad efectiva. Ejecuta en om_env el wrapper run_tests.py con
+--scope sandbox --paths sobre tests/test_codex_agent.py,
+tests/test_a1_codex_offline_transport.py,
+tests/gui/test_workbench_workspace_agent.py,
+tests/gui/test_workbench_llm_generation_consent.py,
+tests/gui/test_workbench_a1_source_authoring.py y las pruebas nuevas
+o afectadas. Califica Qt nativo y el caso Codex offline con
+tests/gui/test_workbench_codex_native.py y el runtime fijado si procede.
+Ejecuta tools/agent/check_notes_lifecycle.py y git diff --check.
+Solicita revisión independiente, conserva comandos, salidas, logs,
+los fallos heredados y el SHA local. Actualiza el roadmap y el prompt
+de Fase 3. Detente tras el cierre de Fase 2.
+
+No abras un flujo OAuth real, registres la app ante OpenAI, pruebes
+una cuenta real, envíes datos, uses un proveedor remoto, cambies
+main, reconstruyas candidatos aceptados ni publiques.
 ```

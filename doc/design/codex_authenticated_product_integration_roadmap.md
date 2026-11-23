@@ -3,9 +3,11 @@
 **Estado.** UX-A aceptada visualmente. Fase 1 de diseño y revisión
 independiente superada el 23-11-2026. Fase 2 implementada para
 fixtures y runtime offline. Fase 3 calificada para el piloto sintético
-en los dos límites acordados el 23-11-2026. El uso con proyectos
-privados y la inferencia instalada siguen pendientes. Fase 4 requiere
-autorización expresa. Base
+en los dos límites acordados el 23-11-2026. Fase 4 tiene autorización
+para un turno sintético por formato. SIWC instalado D1/D2 quedó **PARTIAL**
+al caducar ambos intentos de login antes del callback. Se consumieron cero
+turnos. El confinamiento productivo sigue **BLOCKED**. Véase el
+[registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
 El recibo local `a1_main_promotion_125900.log` conserva el push normal,
@@ -951,7 +953,7 @@ ante OpenAI, uses cuenta o proveedor reales, transmitas datos privados,
 inicies Fase 4, reconstruyas artefactos aceptados, cambies main ni publiques.
 ```
 
-### Próximo prompt ejecutable — Fase 4 (pendiente de autorización)
+### Próximo prompt ejecutable — Fase 4 (autorización utilizada)
 
 La prueba instalada usará el alcance sintético revisado. El siguiente
 texto es una propuesta de autorización para D1/D2. La aceptación de
@@ -1029,4 +1031,165 @@ No se autoriza transmisión de proyectos privados, ampliación de cupo,
 uso productivo, dependencia nueva, cambios a main, A2–A4 ni publicación.
 Aceptación del autor, uso privado y promoción requieren decisiones
 separadas. Mantén RDX3-RESULT-PROVENANCE-01 abierto.
+```
+
+## Registro de Fase 4
+
+El autor autorizó un turno SIWC por formato, datos sintéticos, autenticación
+interactiva y experimentos de confinamiento Windows. El cliente OSS local
+utiliza el registro dinámico en el navegador del invitado. La elegibilidad
+requiere un callback válido, permiso del plan y catálogo de la cuenta.
+La ejecución requiere además el evento terminal del servicio, modelo efectivo,
+herramientas y comprobación de los efectos en el proyecto. Los transportes
+simulados tienen su propio recibo. [Registro oficial de SIWC][siwc-signin].
+
+**Distribución.** La fuente de RC2 es
+`a571702c297363e480a23a937a018070f0b10f78`. El constructor canónico terminó
+con código 0. Los dos formatos proceden del mismo árbol verificado, con
+componentes nativos equivalentes a A1 RC1. Codex, el runner, Code Mode y
+Git se provisionan por separado como herramientas del ensayo. El manifiesto
+`dist/candidates/PyxCybSim-1.2.0-siwc-rc2/release-candidate.json` registra
+argumentos, códigos y logs de cada paso.
+
+| Formato RC2 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| D1 portátil | 203753512 | `29d838fde3c24fc5bfa4652d2407af767e3f0b58222c6fba9d223b629f5deecc` |
+| D2 instalador por usuario | 143595734 | `d8bef63b757e7d58d3fcf0a8cf5e3765c892f1047ba7c408ad433c903ea29b35` |
+
+**Cambios y revisión.** El commit `b848969` conecta la vista de agente al
+piloto instalado. El acceso se habilita explícitamente para una identidad
+estándar, marcador de provisión y proyecto sintético nuevo. Un Job del
+navegador y un perfil efímero protegen el ciclo del login. El navegador
+navega al origen oficial y el autor controla el consentimiento de cuenta.
+Tras el callback, el host administra la sesión renovable en memoria. El
+app-server recibe una capacidad local para el relay. El host comprueba la
+credencial de acceso, el consentimiento del turno, el hilo raíz y el modelo
+antes de cada POST. Rechaza las redirecciones de inferencia. Hay un solo
+`turn/start` autorizado por formato y presupuesto persistente antes de
+despacharlo. Las llamadas locales a herramientas pueden requerir varias
+respuestas HTTP de continuación dentro del mismo turno. Se deshabilitan
+subagentes y reintentos del proveedor en el perfil del piloto.
+
+La revisión independiente encontró que mencionar un comando en una cadena
+era evidencia insuficiente de su resultado. `46ba0e8` coteja el directorio,
+el evento y su salida, exige identificación efectiva del modelo y verifica
+los tres binarios antes del login. El inspector adicional ejecuta unittest
+y Git bajo MXC. El mismo commit corrige una denegación en RC1 que comparaba
+el nombre DNS del invitado con el nombre SAM local. `a571702` corrige el
+timeout 124 de Qt en la ruta larga del constructor reutilizando una ruta
+corta de identidad verificada. El error de RC1 y la repetición sobre los
+mismos bytes se conservaron. La revisión científica de las fuentes frente
+a `9552f8e` y `f320966` confirmó la conservación de las capas de modelos,
+simulación y métricas. La revisión de UX distingue el consentimiento
+sintético precargado en el driver de una aprobación manual del usuario.
+
+**Puerta de proyectos privados — BLOCKED.** El token de Workbench también
+rige al app-server. El Job supervisa el ciclo de vida y los handles heredados.
+El proceso puede abrir por nombre recursos alcanzables con su propio token.
+En Windows se observaron lectura de archivo y de un enlace físico del mismo
+usuario y acceso a IPC sintético. La reducción de privilegios por sí sola
+conservó el acceso. Un SID restrictivo con ACL explícitas denegó los señuelos
+pero el binario fijado no llegó a iniciar. La identidad no elevada tampoco
+obtuvo acceso para crear un servicio. Un ejecutor dedicado preaprovisionado
+con ACL de proyecto, IPC y almacén queda pendiente de diseño y calificación
+instalada. La protección del secreto renovable y MXC se conservan dentro
+del alcance de Fase 3. Los ensayos acreditan el tratamiento de los handles
+heredados y la inaccesibilidad del señuelo de otra identidad. Queda sin
+acreditar la confidencialidad frente a un proceso del mismo usuario que
+pueda abrir recursos de Workbench, incluida su memoria. Las pruebas de herramientas y el filtro del relay
+no acreditan egreso universal del servidor ni del navegador.
+
+**Evidencia reproducible.** Desde el worktree y `om_env`, el wrapper
+`tools/agent/run_tests.py --scope sandbox` dio 168 PASS en el conjunto
+focal SIWC, A1 y L7/UX3/C3, 5 PASS en Windows nativo y Qt, 37 PASS
+de empaquetado y 6 PASS del builder corregido. Los controles de dominio,
+token y comandos ejecutados tienen suites independientes. El directorio
+operativo `notes/agent-runs/2026-11-23/phase4-installed/` conserva los
+comandos, recibos por formato e intentos anteriores. La revisión de seguridad,
+sus controles positivos y negativos y los códigos exactos se conservan en
+`phase4-boundary/independent-review.md` del mismo día. Los informes
+`development-evidence.md` e `installed-evidence.md` del directorio
+operativo reúnen la correspondencia entre los comandos y sus logs.
+Los cinco fallos
+históricos del renderizador matemático mantienen su registro independiente.
+`RDX3-RESULT-PROVENANCE-01` continúa abierto.
+
+**D1 instalado — PARTIAL.** En Windows Sandbox, con usuario estándar,
+un proyecto sintético y sin directorios compartidos, el producto llegó al
+navegador oficial. La autorización caducó con `expired_siwc_attempt`
+(código 1 del piloto). Se retiró el perfil de Edge y el control de limpieza
+devolvió 0. El producto no registró callback válido, catálogo de cuenta,
+turno reservado ni POST de inferencia. Queda íntegro el cupo D1. El modelo
+remoto efectivo, herramientas con inferencia real y revocación de una
+sesión auténtica siguen sin probarse. La ruta sin cuenta y L7 pasaron
+en el producto instalado. Con Codex real y proveedor de respuestas simulado
+se observaron shell, edición, diff, Undo y cierre desde la interfaz Qt nativa.
+
+En el primer invitado RC2 la validación TLS de identidad falló y el piloto
+se detuvo antes de OAuth. En el invitado limpio final se verificaron primero
+discovery y JWKS mediante Windows, con los certificados normales. Después,
+el cliente instalado superó su propia validación TLS, con GET sin credencial
+a Responses (401), metadatos de identidad aceptados, redirección sintética
+rechazada y cero peticiones al segundo destino. El resultado deja abierta
+la dependencia del estado inicial de confianza de un Windows recién creado.
+
+**D2 instalado — PARTIAL.** Se verificó el SHA del instalador en otro
+Windows Sandbox y se instaló con `/CURRENTUSER`. Pasaron el arranque sin
+Codex, la regresión L7, la sesión nativa Qt con app-server real y proveedor
+simulado, los controles de Code Mode y los señuelos del servidor. La sesión
+de simulación mostró una edición real, su diff y Undo. El navegador del
+piloto fue visible en el escritorio interactivo. Pasaron los controles de
+identidad, TLS, redirecciones y MXC. El navegador oficial se abrió y el
+callback de D2 caducó con `expired_siwc_attempt`. El piloto devolvió 1.
+La desinstalación por usuario y la limpieza devolvieron 0. No se observó
+sesión SIWC autenticada, catálogo de cuenta, reserva ni inferencia. El
+cupo D2 sigue disponible. Se comprobó que ambos Jobs terminaron y que
+la lista de entornos de Windows Sandbox quedó vacía.
+
+**Decisión del 23-11-2026.** En ambos formatos la calificación pendiente
+empieza en el callback de navegador. No se pudo determinar la elegibilidad
+de cuenta o aplicación, el modelo efectivo, la continuidad de una sesión
+autenticada ni el resultado de herramientas y recuperación en un turno real.
+Los dos formatos reprodujeron por separado que el app-server podía leer
+el canario del mismo usuario y su enlace físico. Windows denegó al actor
+estándar y al servidor ambas rutas al recurso protegido del otro principal.
+El perfil de producto para proyectos privados sigue bloqueado. La revisión
+del autor y cualquier promoción conservan puertas propias.
+
+Los archivos operativos por formato se llaman `d1-pilot-guest.txt` y
+`d2-pilot-guest.txt`. Los correspondientes `*-stages-guest.txt`,
+`*-local-agent-guest.txt`, `*-principal-guest.txt` y
+`*-code-mode-guest.txt` separan la ejecución instalada, Qt, ACL y el
+origen simulado. La lista de comandos del builder y sus códigos está en
+el manifiesto del candidato. Los intentos descartados permanecen en
+`rc1-d1` y `rc2-d1-initial` bajo el directorio operativo.
+
+### Próximo prompt ejecutable — reanudar el piloto sintético de Fase 4
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Estoy disponible para completar el inicio de sesión de ambos formatos en el
+navegador del invitado. Reanuda únicamente la parte autenticada pendiente
+de Fase 4 desde codex/authenticated-product-integration. Verifica el
+manifiesto y hashes de PyxCybSim-1.2.0-siwc-rc2, la fuente a571702 y los
+recibos D1/D2, incluidos los de cualquier intento posterior a este cierre.
+Usa los mismos artefactos y datos exclusivamente sintéticos. Conserva el
+límite total de un turno por formato. En esta ejecución ambos cupos
+quedaron íntegros. Confirma su disponibilidad en los recibos antes de
+volver a abrir el navegador.
+
+Por formato, usa un Windows desechable limpio con usuario estándar y las
+comprobaciones instaladas de HTTPS, MXC, perfil y runtime. Verifica el
+reloj y la confianza TLS de Windows para discovery, JWKS y Responses.
+Abre la solicitud SIWC cuando el autor esté ante el escritorio del
+invitado. Espera al callback, comprueba el permiso del plan y el catálogo
+antes de despachar el turno del proyecto sintético. Registra el modelo
+efectivo, comandos y resultados, diff, Undo y conflicto, logout, revocación
+y limpieza. Conserva los recibos de fallos y la evidencia offline ya
+obtenida. Clasifica cada formato de manera independiente, actualiza este
+roadmap y detente. Mantén cerrado el acceso a proyectos privados,
+preserva los candidatos aceptados y deja main y la publicación fuera
+del ensayo.
 ```

@@ -1,0 +1,32 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-l7-rc13",
+  "base_source": "93844432e9078e17aaa2bb70a98f3624b77301e0",
+  "base_d1_sha256": "111c8a762b70ede43c340c3dfc720a8e91d059b2e595ff25b1392b4ed132423d",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/gui/pyxcybsim_workbench/app.py",
+    "app/gui/pyxcybsim_workbench/main_window.py",
+    "app/gui/pyxcybsim_workbench/resources/help/assistant-workflows.md",
+    "app/gui/pyxcybsim_workbench/widgets/llm_assist.py",
+    "app/gui/pyxcybsim_workbench/widgets/source_editor.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [
+    "app/core/llm/_codex_frames.py",
+    "app/core/llm/_codex_stdio.py",
+    "app/core/llm/_codex_workspace.py",
+    "app/core/llm/authoring.py",
+    "app/core/llm/codex_agent.py",
+    "app/core/llm/codex_replay.py",
+    "app/gui/pyxcybsim_workbench/services/a1_source_application.py",
+    "app/gui/pyxcybsim_workbench/services/a1_windows_files.py",
+    "app/gui/pyxcybsim_workbench/services/agent_workspace_changes.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/services/codex_windows_process.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_authoring.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py"
+  ],
+  "removed_files": [],
+  "native_policy": "Every native file retains its accepted RC13 path and SHA-256. Codex remains an optional separate runtime."
+}

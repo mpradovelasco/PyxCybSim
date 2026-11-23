@@ -158,8 +158,8 @@ def check_build_environment(prefix: Path) -> None:
 
 
 @contextmanager
-def short_compiler_input(candidate: Candidate, payload: Path):
-    """Inno 6 needs a short input path when compressing deep payload members."""
+def short_compiler_input(candidate: Candidate, payload: Path, *, stage: str = "inno"):
+    """Expose the verified payload at a short path for native Qt or Inno."""
     import ctypes
 
     windows = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"))
@@ -172,12 +172,12 @@ def short_compiler_input(candidate: Candidate, payload: Path):
         None,
     )
     if drive is None:
-        raise AgentToolError("Inno Setup needs one free temporary drive letter")
+        raise AgentToolError(f"{stage} needs one free temporary drive letter")
     alias = Path(drive + "\\")
     marker = "D2-PAYLOAD-PATHS.txt"
     mapped = False
     try:
-        candidate.step("inno_short_input", [subst, drive, payload], 30)
+        candidate.step(f"{stage}_short_input", [subst, drive, payload], 30)
         mapped = os.path.samefile(alias / marker, payload / marker)
         if not mapped:
             raise AgentToolError("The short input path does not resolve to the verified D1 payload")
@@ -187,7 +187,7 @@ def short_compiler_input(candidate: Candidate, payload: Path):
         if not mapped and (alias / marker).is_file():
             mapped = os.path.samefile(alias / marker, payload / marker)
         if mapped:
-            candidate.step("inno_release_short_input", [subst, drive, "/D"], 30)
+            candidate.step(f"{stage}_release_short_input", [subst, drive, "/D"], 30)
 
 
 def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
@@ -255,14 +255,17 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
 
     # Keep the input for Inno pristine. The probe must use the embedded interpreter
     # and does not write bytecode. It runs from an unrelated working directory.
-    embedded = payload / "python" / "python.exe"
     env = dict(os.environ)
     for key in tuple(env):
         if key.upper().startswith(("CONDA", "PYTHON", "QT_", "VIRTUAL_ENV")):
             env.pop(key)
     windows = Path(env.get("SystemRoot", r"C:\Windows"))
     env["PATH"] = os.pathsep.join(str(windows / item) for item in ("System32", ""))
-    with tempfile.TemporaryDirectory(prefix="pyxcybsim-l7-") as scratch:
+    with (
+        tempfile.TemporaryDirectory(prefix="pyxcybsim-l7-") as scratch,
+        short_compiler_input(candidate, payload, stage="d1_product") as alias,
+    ):
+        embedded = alias / "python" / "python.exe"
         smoke = candidate.step(
             "d1_product", [embedded, "-I", "-B", ROOT / "packaging/installed_llm_acceptance.py",
                            "--report", output / "d1-product.json"],

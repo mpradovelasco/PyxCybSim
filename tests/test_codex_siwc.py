@@ -7,13 +7,14 @@ import socket
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from threading import Event
+from threading import Event, get_ident
 from time import monotonic, sleep
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 import pytest
 
+from core.llm import siwc as siwc_module
 from core.llm.siwc import CredentialStore, DISCOVERY, ISSUER, PLAN, RESOURCE, SCOPES, TOKEN, SignInError, SignInWithChatGPT
 from core.llm._codex_frames import Notice, ProtocolError
 from core.llm.codex_agent import WorkspaceGrant
@@ -147,6 +148,60 @@ def test_loopback_reserves_exact_callback_and_closes_on_timeout(siwc):
                 receive()
 
 
+@pytest.mark.parametrize("finish_reason", ["cancelled", "expired"])
+def test_background_sign_in_discards_late_mock_exchange(siwc, monkeypatch, finish_reason):
+    _, store, provider = siwc
+    owner = get_ident()
+    exchange_waiting = Event()
+    release_exchange = Event()
+    calls = []
+    now = monotonic()
+    monkeypatch.setattr(siwc_module, "monotonic", lambda: now)
+
+    def exchange(request):
+        assert get_ident() != owner
+        calls.append(str(request.url))
+        response = provider(request)
+        if str(request.url) == TOKEN:
+            exchange_waiting.set()
+            assert release_exchange.wait(10)
+        return response
+
+    auth = SignInWithChatGPT(store, transport=httpx.MockTransport(exchange), clock=lambda: provider.clock)
+    try:
+        with httpx.Client(trust_env=False, timeout=5) as browser_client, ThreadPoolExecutor() as worker:
+            attempt = auth.start_fixture_sign_in(timeout=30)
+            browser = attempt.authorization.result(timeout=5)
+            provider.prepare(browser)
+            assert browser_client.get(callback(browser)).status_code == 200
+            try:
+                assert exchange_waiting.wait(8)
+                with pytest.raises(httpx.ConnectError):
+                    browser_client.get(callback(browser))
+                if finish_reason == "cancelled":
+                    # Cancellation must return before the mock reply is released.
+                    worker.submit(attempt.cancel).result(timeout=1)
+                else:
+                    now += 31
+                assert not attempt.completed.done()
+            finally:
+                release_exchange.set()
+            with pytest.raises(SignInError, match=f"{finish_reason}_siwc_attempt"):
+                attempt.completed.result(timeout=5)
+            assert calls == [TOKEN]
+            assert store.accounts() == ()
+
+            retry = auth.start_fixture_sign_in(timeout=30)
+            browser = retry.authorization.result(timeout=5)
+            attempt.cancel()
+            provider.prepare(browser)
+            assert browser_client.get(callback(browser)).status_code == 200
+            account = retry.completed.result(timeout=8)
+            assert account.plan_enabled and store.accounts() == (account,)
+    finally:
+        auth.close()
+
+
 @pytest.fixture
 def siwc(tmp_path):
     provider = Provider()
@@ -210,7 +265,7 @@ def test_callback_is_exact_single_use_and_cancellable(siwc):
     provider.prepare(browser)
     with pytest.raises(SignInError, match="login_in_progress"):
         auth.begin(1455)
-    for value in (callback(browser).replace("127.0.0.1", "localhost"),
+    for value in (callback(browser).replace("127.0.0.1", "localhost"), "\t" + callback(browser),
                   callback(browser) + "&state=wrong", browser.callback + "?code=x&state=wrong"):
         with pytest.raises(SignInError, match="invalid_siwc_callback"):
             auth.finish(value)

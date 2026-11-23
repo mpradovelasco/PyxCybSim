@@ -5,6 +5,7 @@ import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from threading import Event, Thread
 
 import pytest
@@ -33,12 +34,20 @@ def _sse(response_id, item):
     return "".join(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events).encode("ascii")
 
 
+@pytest.fixture
+def native_root():
+    # Parent discovery must not take the synthetic project into this checkout.
+    with TemporaryDirectory(prefix="p3-ui-") as directory:
+        yield Path(directory).resolve()
+
+
 @pytest.mark.parametrize("siwc_mode", [False, True], ids=["a1-loopback", "siwc-fixture"])
-def test_native_workbench_runs_real_app_server_on_the_project(tmp_path, monkeypatch, request, siwc_mode):
+def test_native_workbench_runs_real_app_server_on_the_project(native_root, monkeypatch, request, siwc_mode):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QMessageBox, QPlainTextEdit, QTreeView
     from gui.pyxcybsim_workbench.widgets.project_tree import select_relative_path
 
+    tmp_path = native_root
     if siwc_mode:
         from gui.pyxcybsim_workbench.services import codex_windows_process
 
@@ -160,7 +169,9 @@ def test_native_workbench_runs_real_app_server_on_the_project(tmp_path, monkeypa
                 agent.fixture_consent.trigger()
             agent.run_button.click()
             until(app, lambda: not agent.active, timeout=55)
-            assert agent.status.text().startswith("completed · 1"), agent.output.toPlainText()
+            assert agent.status.text().startswith("completed · 1"), (
+                agent.output.toPlainText(), [item.get("output") for call in calls[1:]
+                    for item in call["input"] if item.get("type") == "function_call_output"])
             assert len(calls) == 2
             assert outside.read_bytes() == b"outside baseline"
             assert any("outside write denied" in str(item.get("output"))
@@ -215,8 +226,17 @@ def test_native_workbench_runs_real_app_server_on_the_project(tmp_path, monkeypa
             assert "answer = 2" in editor.toPlainText()
             agent.files.setCurrentRow(0)
             assert agent.restore_button.isEnabled(), agent.diff.toPlainText()
-            agent.restore_button.click()
-            assert not new_file.exists()
+            if siwc_mode:
+                later_content = b"EXPERIMENT: independent revision\n"
+                new_file.write_bytes(later_content)
+                agent.restore_button.click()
+                assert new_file.read_bytes() == later_content
+                assert not agent.restore_button.isEnabled()
+                assert agent.undo_warning.isVisible()
+                agent.dismiss_button.click()
+            else:
+                agent.restore_button.click()
+                assert not new_file.exists()
 
             assistant.question.setPlainText("Wait for the synthetic reply")
             agent.run_button.click()

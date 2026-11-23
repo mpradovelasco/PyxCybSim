@@ -1,8 +1,9 @@
-"""Sign in with ChatGPT for the workspace agent. Phase 2 admits mock transport only."""
+"""Sign in with ChatGPT for the workspace agent. Only mock transport is enabled."""
 
 from __future__ import annotations
 
 from base64 import urlsafe_b64decode, urlsafe_b64encode
+from concurrent.futures import Future
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, field
 from hashlib import sha256
@@ -14,8 +15,9 @@ from re import fullmatch
 from secrets import token_urlsafe
 import socket
 import sqlite3
-from threading import Lock, Timer
+from threading import Event, Lock, Thread, Timer
 from time import monotonic, time
+from typing import Callable
 from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
 
@@ -123,6 +125,15 @@ class BrowserAuthorization:
 
 
 @dataclass(frozen=True)
+class PendingBrowserSignIn:
+    """The GUI polls these futures on its own thread and cancels explicitly."""
+
+    authorization: Future[BrowserAuthorization]
+    completed: Future[Account]
+    cancel: Callable[[], None] = field(repr=False)
+
+
+@dataclass
 class _Attempt:
     callback: str
     state: str = field(repr=False)
@@ -131,6 +142,8 @@ class _Attempt:
     deadline: float
     account: Account | None
     version: bytes | None
+    cancelled: Event = field(repr=False)
+    claimed: bool = False
 
 
 class CredentialStore:
@@ -219,6 +232,7 @@ class SignInWithChatGPT:
         self._attempt = None
         self._lock = Lock()
         self._http = None
+        self._closed = False
         if transport is not None:
             import httpx
 
@@ -227,6 +241,8 @@ class SignInWithChatGPT:
             self._http = httpx.Client(transport=transport, trust_env=False, follow_redirects=False, timeout=10)
 
     def close(self):
+        with self._lock:
+            self._closed = True
         self.cancel()
         if self._http is not None:
             self._http.close()
@@ -234,8 +250,13 @@ class SignInWithChatGPT:
     def _require_fixture(self):
         if self._http is None:
             raise SignInError("siwc_real_transport_disabled")
+        if self._closed:
+            raise SignInError("siwc_service_closed")
 
     def begin(self, port: int, registration: str | None = None) -> BrowserAuthorization:
+        return self._begin(port, registration, monotonic() + 300, Event())
+
+    def _begin(self, port, registration, deadline, cancelled):
         self._require_fixture()
         if type(port) is not int or not 1 <= port <= 65535:
             raise SignInError("invalid_siwc_callback_port")
@@ -248,15 +269,22 @@ class SignInWithChatGPT:
                 account = Account(**value["account"])
                 hint = value.get("identity")
                 version = self.store._version(db, registration)
+        host_id = self.store.host_id()
         callback = f"http://127.0.0.1:{port}/auth/callback"
         with self._lock:
-            if self._attempt and self._attempt.deadline > monotonic():
+            self._require_fixture()
+            if cancelled.is_set():
+                raise SignInError("cancelled_siwc_attempt")
+            now = monotonic()
+            if deadline <= now:
+                raise SignInError("expired_siwc_attempt")
+            if self._attempt and self._attempt.deadline > now:
                 raise SignInError("siwc_login_in_progress")
             attempt = _Attempt(callback, token_urlsafe(32), token_urlsafe(32), token_urlsafe(48),
-                               monotonic() + 300, account, version)
+                               deadline, account, version, cancelled)
             query = {"response_type": "code", "redirect_uri": callback, "scope": SCOPES, "resource": RESOURCE,
                      "state": attempt.state, "nonce": attempt.nonce, "code_challenge_method": "S256",
-                     "ext_agent_host_id": self.store.host_id(), "client_id": account.client_id if account else
+                     "ext_agent_host_id": host_id, "client_id": account.client_id if account else
                      "dynamic_agent_client",
                      "code_challenge": urlsafe_b64encode(sha256(attempt.verifier.encode("ascii")).digest()
                                                          ).rstrip(b"=").decode("ascii")}
@@ -268,16 +296,51 @@ class SignInWithChatGPT:
         return BrowserAuthorization(f"{AUTHORIZE}?{urlencode(query)}", callback)
 
     def cancel(self):
+        self._cancel_attempt()
+
+    def _cancel_attempt(self, cancelled=None):
         with self._lock:
-            self._attempt = None
+            attempt = self._attempt
+            if cancelled is not None:
+                cancelled.set()
+            if attempt is not None and (cancelled is None or attempt.cancelled is cancelled):
+                attempt.cancelled.set()
+                self._attempt = None
+
+    def start_fixture_sign_in(self, registration=None, *, timeout=300) -> PendingBrowserSignIn:
+        """Start a mock-only callback and exchange off the calling thread.
+
+        Cancellation before the final commit discards the response. A mock
+        already running is allowed to return before completion is reported.
+        """
+        self._require_fixture()
+        cancelled = Event()
+        authorization = Future()
+        completed = Future()
+        authorization.set_running_or_notify_cancel()
+        completed.set_running_or_notify_cancel()
+
+        def exchange():
+            try:
+                with self._loopback(registration, timeout, cancelled) as (browser, receive):
+                    authorization.set_result(browser)
+                    account = receive()
+            except Exception as error:
+                if not authorization.done():
+                    authorization.set_exception(error)
+                completed.set_exception(error)
+            else:
+                completed.set_result(account)
+
+        Thread(target=exchange, name="siwc-fixture-sign-in", daemon=True).start()
+        return PendingBrowserSignIn(authorization, completed, lambda: self._cancel_attempt(cancelled))
+
+    def loopback(self, registration=None, *, timeout=300):
+        """Expose the synchronous fixture callback for callers with a worker."""
+        return self._loopback(registration, timeout, Event())
 
     @contextmanager
-    def loopback(self, registration=None, *, timeout=300):
-        """Reserve the exact callback before handing its URL to the caller.
-
-        The caller runs receive() off the UI thread. Phase 2 callers use
-        synthetic redirects and never open the authorization URL.
-        """
+    def _loopback(self, registration, timeout, cancelled):
         self._require_fixture()
         if not 0 < timeout <= 300:
             raise SignInError("invalid_siwc_callback_timeout")
@@ -345,12 +408,13 @@ class SignInWithChatGPT:
                 pass
 
         with CallbackServer(("127.0.0.1", 0), Handler) as server:
-            browser = self.begin(server.server_port, registration)
+            browser = self._begin(server.server_port, registration, deadline, cancelled)
 
             def receive():
                 while server.connections < 16:
                     with self._lock:
-                        if self._attempt is None or self._attempt.callback != browser.callback:
+                        attempt = self._attempt
+                        if attempt is None or attempt.cancelled is not cancelled or cancelled.is_set():
                             raise SignInError("cancelled_siwc_attempt")
                     remaining = deadline - monotonic()
                     if remaining <= 0:
@@ -358,6 +422,7 @@ class SignInWithChatGPT:
                     server.timeout = min(0.25, remaining)
                     server.handle_request()
                     if callback is not None and monotonic() < deadline:
+                        server.server_close()
                         return self.finish(callback)
                 raise SignInError("siwc_callback_connection_limit")
 
@@ -365,14 +430,15 @@ class SignInWithChatGPT:
                 yield browser, receive
             finally:
                 with self._lock:
-                    if self._attempt is not None and self._attempt.callback == browser.callback:
+                    if self._attempt is not None and self._attempt.cancelled is cancelled:
                         self._attempt = None
 
     @staticmethod
     def _callback_query(attempt, callback):
-        if attempt is None or attempt.deadline <= monotonic():
+        if attempt is None or attempt.claimed or attempt.deadline <= monotonic():
             raise SignInError("expired_siwc_attempt")
-        if not isinstance(callback, str) or len(callback) > 8192:
+        if (not isinstance(callback, str) or len(callback) > 8192
+                or not all(33 <= ord(char) <= 126 for char in callback)):
             raise SignInError("invalid_siwc_callback")
         try:
             url = urlsplit(callback)
@@ -391,36 +457,57 @@ class SignInWithChatGPT:
         with self._lock:
             attempt = self._attempt
             query = self._callback_query(attempt, callback)
-            self._attempt = None
-            if "error" in query:
-                raise SignInError("siwc_consent_declined")
-            code = query.get("code", [""])[0]
-            if not code:
-                raise SignInError("invalid_siwc_callback")
-            client = _issued_client(query.get("client_id", [attempt.account.client_id if attempt.account else None])[0])
-            if attempt.account and client != attempt.account.client_id:
-                raise SignInError("siwc_client_changed")
-            reply = self._json("POST", TOKEN, data={"grant_type": "authorization_code", "code": code,
-                               "client_id": client, "code_verifier": attempt.verifier,
-                               "redirect_uri": attempt.callback, "resource": RESOURCE})
-            claims = self._claims(_string(reply, "id_token"), client, nonce=attempt.nonce)
-            subject = _string(claims, "sub")
-            if attempt.account and subject != attempt.account.subject:
-                raise SignInError("siwc_identity_changed")
-            registration = sha256(json.dumps([ISSUER, client, subject]).encode("ascii")).hexdigest()
-            email = claims.get("email")
-            account = Account(registration, client, subject, email if isinstance(email, str) else None, False)
-            credentials = self._token_set(reply, account)
-            with self.store._transaction() as db:
+            attempt.claimed = True
+        try:
+            return self._exchange_callback(attempt, query)
+        finally:
+            with self._lock:
+                if self._attempt is attempt:
+                    self._attempt = None
+
+    def _require_attempt(self, attempt):
+        if self._attempt is not attempt or attempt.cancelled.is_set() or self._closed:
+            raise SignInError("cancelled_siwc_attempt")
+        if monotonic() >= attempt.deadline:
+            raise SignInError("expired_siwc_attempt")
+
+    def _exchange_callback(self, attempt, query):
+        if "error" in query:
+            raise SignInError("siwc_consent_declined")
+        code = query.get("code", [""])[0]
+        if not code:
+            raise SignInError("invalid_siwc_callback")
+        client = _issued_client(query.get("client_id", [attempt.account.client_id if attempt.account else None])[0])
+        if attempt.account and client != attempt.account.client_id:
+            raise SignInError("siwc_client_changed")
+        reply = self._json("POST", TOKEN, attempt=attempt, data={"grant_type": "authorization_code", "code": code,
+                           "client_id": client, "code_verifier": attempt.verifier,
+                           "redirect_uri": attempt.callback, "resource": RESOURCE})
+        claims = self._claims(_string(reply, "id_token"), client, nonce=attempt.nonce, attempt=attempt)
+        subject = _string(claims, "sub")
+        if attempt.account and subject != attempt.account.subject:
+            raise SignInError("siwc_identity_changed")
+        registration = sha256(json.dumps([ISSUER, client, subject]).encode("ascii")).hexdigest()
+        email = claims.get("email")
+        account = Account(registration, client, subject, email if isinstance(email, str) else None, False)
+        credentials = self._token_set(reply, account)
+        with self.store._transaction() as db:
+            with self._lock:
+                self._require_attempt(attempt)
                 if self.store._version(db, registration) != attempt.version:
                     raise SignInError("siwc_registration_changed")
                 self.store._write(db, registration, asdict(credentials))
-            return credentials.account
+                # Cancellation and the final commit have one ordering point.
+                db.commit()
+        return credentials.account
 
     def _json(self, method, url, **kwargs):
         return _object(self._request(method, url, **kwargs))
 
-    def _request(self, method, url, **kwargs):
+    def _request(self, method, url, *, attempt=None, **kwargs):
+        if attempt is not None:
+            with self._lock:
+                self._require_attempt(attempt)
         self._require_fixture()
         import httpx
 
@@ -428,17 +515,24 @@ class SignInWithChatGPT:
             response = self._http.request(method, url, **kwargs)
         except httpx.HTTPError:
             raise SignInError("siwc_exchange_unavailable") from None
+        except RuntimeError:
+            if self._closed:
+                raise SignInError("siwc_service_closed") from None
+            raise
+        if attempt is not None:
+            with self._lock:
+                self._require_attempt(attempt)
         if response.status_code != 200 or len(response.content) > 1024 * 1024:
             raise SignInError("siwc_exchange_denied")
         return response.content
 
-    def _discovery(self):
-        discovery = self._json("GET", DISCOVERY)
+    def _discovery(self, *, attempt=None):
+        discovery = self._json("GET", DISCOVERY, attempt=attempt)
         if discovery.get("issuer") != ISSUER:
             raise SignInError("invalid_siwc_issuer")
         return discovery
 
-    def _claims(self, token, client, *, nonce=None):
+    def _claims(self, token, client, *, nonce=None, attempt=None):
         if len(token) > 32768 or token.count(".") != 2:
             raise SignInError("invalid_siwc_id_token")
         header, body, tag = token.split(".")
@@ -446,7 +540,8 @@ class SignInWithChatGPT:
         if header_data.get("alg") != "RS256" or set(header_data) - {"alg", "kid", "typ"}:
             raise SignInError("unsupported_siwc_id_token")
         kid = _string(header_data, "kid")
-        jwks = self._json("GET", _issuer_endpoint(_string(self._discovery(), "jwks_uri"))).get("keys")
+        jwks = self._json("GET", _issuer_endpoint(_string(self._discovery(attempt=attempt), "jwks_uri")),
+                          attempt=attempt).get("keys")
         if not isinstance(jwks, list) or len(jwks) > 128:
             raise SignInError("invalid_siwc_jwks")
         keys = [key for key in jwks if isinstance(key, dict) and key.get("kid") == kid]
@@ -530,8 +625,8 @@ class SignInWithChatGPT:
     def sign_out(self, registration) -> bool:
         """Clear this account's local credentials even when revocation is unconfirmed."""
         self._require_fixture()
-        with self._lock, self.store._transaction() as db:
-            self._attempt = None
+        self.cancel()
+        with self.store._transaction() as db:
             current = self.store._credentials(db, registration)
             revoked = False
             if current.refresh:

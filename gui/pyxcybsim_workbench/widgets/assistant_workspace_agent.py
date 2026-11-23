@@ -20,7 +20,7 @@ from core.llm.contracts import Intent
 from core.llm.prompts import PromptCatalog
 from core.llm.state import StateError, StateLocations
 
-from ..services.agent_workspace_changes import RecoveryConflict, read_pinned_revision, restore_change
+from ..services.agent_workspace_changes import RecoveryConflict, RevisionConflict, read_pinned_revision, restore_change
 from .assistant_authoring import _editor_text, _editors
 from .source_editor import reload_clean_text_source
 
@@ -1062,9 +1062,14 @@ def install_workspace_agent(owner, window, binding):
                     self.status.setText("Save or close the unsaved editor before undo.")
                     return
                 backup = restore_change(binding.grant, change, require_plain=binding.verify_edit_evidence)
-            except RecoveryConflict as exc:
-                names = ", ".join(path.name for path in (exc.backup, exc.staging) if path is not None)
-                self.status.setText(f"Restore conflicted. Recovery files: {names}")
+            except (RecoveryConflict, RevisionConflict) as exc:
+                self.conflicts.add(str(change.path))
+                self.show_change(row)
+                if isinstance(exc, RecoveryConflict):
+                    names = ", ".join(path.name for path in (exc.backup, exc.staging) if path is not None)
+                    self.status.setText(f"Restore conflicted. Recovery files: {names}")
+                else:
+                    self.status.setText("Undo unavailable. The file revision changed.")
                 return
             except (OSError, ProtocolError, ValueError):
                 self.status.setText("Undo unavailable. The file revision or access changed.")

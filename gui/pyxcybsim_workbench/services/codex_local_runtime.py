@@ -122,7 +122,8 @@ class LocalCodexRuntime:
         provider = "pyxcybsim_siwc_fixture" if siwc_fixture else "pyxcybsim_loopback"
         model = "" if siwc_fixture else f'model = "{LOOPBACK_MODEL}"\n'
         auth = 'env_key = "ACCESS_TOKEN"\n' if siwc_fixture else ""
-        fixture_features = "multi_agent = false\nmulti_agent_v2 = false\n" if siwc_fixture else ""
+        fixture_features = ("multi_agent = false\nmulti_agent_v2 = false\nrespect_system_proxy = false\n"
+                            if siwc_fixture else "")
         return f'''approval_policy = "never"
 default_permissions = "{PROFILE}"
 {model}model_provider = "{provider}"

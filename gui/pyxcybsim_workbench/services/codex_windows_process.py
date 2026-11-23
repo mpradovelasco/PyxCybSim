@@ -105,6 +105,8 @@ def launch_job(executable, args, cwd, environment):
             # prevent teardown. Wait for the entire population to reach zero.
             _checked(terminate(job, 1))
             deadline = monotonic() + 5
+            if _winapi.WaitForSingleObject(process, 5000) != 0:
+                raise OSError("codex_server_did_not_exit")
             accounting = _Accounting()
             while True:
                 _checked(query(job, 1, ct.byref(accounting), ct.sizeof(accounting), None))

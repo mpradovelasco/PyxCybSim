@@ -45,15 +45,15 @@ def restore_change(grant, change, *, require_plain=False):
             except FileNotFoundError:
                 pass
             else:
-                raise ValueError("agent_revision_conflict")
+                raise RevisionConflict("agent_revision_conflict")
         else:
             try:
                 original = opened.enter_context(files.open_revision(path, movable=True))
             except FileNotFoundError:
-                raise ValueError("agent_revision_conflict") from None
+                raise RevisionConflict("agent_revision_conflict") from None
             ((device, inode), modified), current = files.read_revision(path, original, MAX_FILE_BYTES)
             if current != change.after or (device, inode, modified) != change.after_revision:
-                raise ValueError("agent_revision_conflict")
+                raise RevisionConflict("agent_revision_conflict")
             if require_plain:
                 files.require_plain_file(original)
 
@@ -97,6 +97,10 @@ def restore_change(grant, change, *, require_plain=False):
             except OSError:
                 return backup
     return None
+
+
+class RevisionConflict(ValueError):
+    """The saved revision can no longer be restored automatically."""
 
 
 class RecoveryConflict(OSError):

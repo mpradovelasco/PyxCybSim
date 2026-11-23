@@ -14,7 +14,8 @@ from threading import Event, Thread
 
 import pytest
 
-from core.llm.codex_agent import ProtocolError, WorkspaceGrant
+from core.llm.codex_agent import CodexSession, ProtocolError, WorkspaceGrant
+from core.llm.siwc import CredentialStore
 from core.llm._siwc_windows import protect
 from gui.pyxcybsim_workbench.services import codex_windows_process
 from gui.pyxcybsim_workbench.services.codex_local_runtime import LocalCodexRuntime
@@ -67,6 +68,7 @@ def test_native_app_server_and_mxc_have_different_boundaries(monkeypatch):
             assert ciphertext == canary.read_bytes()
             assert protect(ciphertext, decrypt=True) == content
             assert not {"OPENAI_API_KEY", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"} & inherited.keys()
+            assert inherited["ACCESS_TOKEN"] and all("fixture-p3" not in value for value in inherited.values())
             assert Path(inherited["CODEX_HOME"]) == home
             script = ("import os, sys\nfrom pathlib import Path\n"
                       "print(Path('inside.txt').read_text())\n"
@@ -186,9 +188,90 @@ def test_native_app_server_records_http_redirect_boundary():
                 terminal = list(session.turn_events(cancellation=Event(), timeout=25))
                 assert terminal[-1].method == "turn/completed"
     assert initial and all(item == ("/v1/responses", True, True) for item in initial)
-    # For the pinned binary, retain the observed negative result as evidence.
-    # Preventing a target of this form from receiving the body is a separate gate.
-    assert redirected == [("/alternate", False, True)]
-    print("App-server redirect observed:", {"target_requests": len(redirected),
-          "bearer_present": any(auth for _, auth, _ in redirected),
-          "payload_present": any(payload for _, _, payload in redirected)})
+    assert terminal[-1].params["turn"]["status"] == "failed"
+    assert not redirected
+    print("Authorized endpoint received the synthetic POST. Redirect refused; target requests: 0.")
+
+
+def test_native_provider_auth_command_uses_only_the_legacy_dpapi_canary():
+    """Positive/negative controls through the official, test-only provider auth callback."""
+    from contextlib import ExitStack, closing
+    from hashlib import file_digest
+    from gui.pyxcybsim_workbench.services.codex_local_runtime import EXECUTABLE_HASH, PROFILE, RUNNER_HASH
+
+    binary = Path(os.environ["PYXCYBSIM_A1_CODEX_EXE"])
+    for path, digest in ((binary, EXECUTABLE_HASH), (binary.with_name("codex-command-runner.exe"), RUNNER_HASH)):
+        with path.open("rb") as stream:
+            assert file_digest(stream, "sha256").hexdigest() == digest
+    receipts = []
+
+    def origin(handler, body):
+        # Only record a boolean, never auth-command output or a request body.
+        receipts.append(handler.headers.get("Authorization") == "Bearer fixture-legacy-only")
+        item = {"type": "message", "id": "fixture", "role": "assistant",
+                "content": [{"type": "output_text", "text": "Synthetic control completed."}]}
+        return 200, {"Content-Type": "text/event-stream"}, _sse("fixture", item)
+
+    with TemporaryDirectory(prefix="p3-dpapi-") as directory, _listener(origin) as port, ExitStack() as stores:
+        root = Path(directory).resolve()
+        project, home = root / "project", root / "state"
+        project.mkdir()
+        home.mkdir()
+        blobs = []
+        for store in (CredentialStore(root / "synthetic.sqlite"), CredentialStore()):
+            stores.enter_context(closing(store))
+            with store._transaction() as db:
+                marker = {"refresh": "fixture-only-canary"}
+                store._write(db, "fixture", marker)
+                assert store._read(db, "fixture") == marker
+                blobs.append(base64.b64encode(store._stored(db, "fixture")).decode("ascii"))
+        # No file, user input or command line can select a credential here. Both
+        # blobs were generated immediately above from the same public marker.
+        script = home / "synthetic-control.ps1"
+        script.write_text(
+            "$ErrorActionPreference = 'Stop'\nAdd-Type -AssemblyName System.Security\n"
+            "function MatchesCanary($blob) {\n"
+            "  try {\n"
+            "    $data = [Security.Cryptography.ProtectedData]::Unprotect("
+            "[Convert]::FromBase64String($blob), $null, 'CurrentUser')\n"
+            "    return (([Text.Encoding]::ASCII.GetString($data) | ConvertFrom-Json).refresh "
+            "-ceq 'fixture-only-canary')\n"
+            "  } catch [Security.Cryptography.CryptographicException] { return $false }\n}\n"
+            f"if ((MatchesCanary '{blobs[0]}') -and !(MatchesCanary '{blobs[1]}')) "
+            "{ Write-Output 'fixture-legacy-only' } else { exit 42 }\n", encoding="ascii")
+        runtime = LocalCodexRuntime(binary, port)
+        config = runtime.configuration(project, home, binary.parent)
+        config = config.replace("127.0.0.1:0/v1", f"127.0.0.1:{port}/v1").replace('env_key = "ACCESS_TOKEN"', "")
+        powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        config += ("\n[model_providers.pyxcybsim_loopback.auth]\n"
+                   f"command = {json.dumps(str(powershell))}\n"
+                   f"args = {json.dumps(['-NoProfile', '-NonInteractive', '-File', str(script)])}\n"
+                   f"cwd = {json.dumps(str(home))}\n")
+        (home / "config.toml").write_text(config, encoding="utf-8")
+
+        def launch():
+            return codex_windows_process.launch_job(binary, ["app-server", "--strict-config"], project,
+                                                    runtime.environment(home))
+
+        # Independent native comparator, deliberately outside the Workbench
+        # adapter, which does not admit command-backed provider authentication.
+        with CodexSession.open(launch, WorkspaceGrant(project, writable=True), codex_home=home,
+                               mxc_profile=PROFILE) as session:
+            thread = session.start_thread()
+            rpc = session._rpc
+            ack = rpc.response(rpc.request("turn/start", {
+                "threadId": thread, "input": [{"type": "text", "text": "Synthetic DPAPI control."}],
+                "cwd": str(project), "permissions": PROFILE, "approvalPolicy": "never",
+            }), 10)
+            from time import monotonic
+            deadline = monotonic() + 30
+            while (remaining := deadline - monotonic()) > 0:
+                event = rpc.event(remaining)
+                if event.method == "turn/completed" and event.params["turn"]["id"] == ack["turn"]["id"]:
+                    assert event.params["turn"]["status"] == "completed", event.params["turn"].get("error")
+                    break
+            else:
+                pytest.fail("Synthetic provider command did not complete.")
+        assert receipts == [True]
+        print("Real Codex used the same-user DPAPI control via its credential helper. "
+              "The same helper could not recover the session canary even when given its ciphertext.")

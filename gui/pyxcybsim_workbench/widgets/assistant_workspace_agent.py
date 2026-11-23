@@ -177,7 +177,7 @@ class _Worker:
                             self.result.put_nowait(TurnResult("retained_thread_deleted", (), None, None))
                             return
                         if self.binding.siwc_fixture is not None:
-                            session.prepare(request)
+                            session.prepare(request, cancellation=self.cancelled)
                             inference["configured_model"] = request.model
                             inference["effort"] = session.effort
                         if thread_id is None:

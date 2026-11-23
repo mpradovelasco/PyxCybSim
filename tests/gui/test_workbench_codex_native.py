@@ -14,7 +14,7 @@ from core.llm.siwc import SignInError
 from gui.pyxcybsim_workbench.app import create_application, create_workbench_window
 from gui.pyxcybsim_workbench.services.codex_local_runtime import LocalCodexRuntime
 from gui.pyxcybsim_workbench.services.codex_siwc import SiwcFixtureWorkspace
-from tests.test_codex_siwc import sign_in, siwc as siwc
+from tests.test_codex_siwc import session_siwc as session_siwc, sign_in
 from tests.gui.test_workbench_llm_execution import until
 
 
@@ -134,9 +134,12 @@ def test_native_workbench_runs_real_app_server_on_the_project(native_root, monke
         runtime = LocalCodexRuntime(Path(os.environ["PYXCYBSIM_A1_CODEX_EXE"]), provider.server_port)
         paths = (Path("sample.py"), new_path)
         if siwc_mode:
-            auth, store, identity_provider = request.getfixturevalue("siwc")
+            auth, store, identity_provider = request.getfixturevalue("session_siwc")
             identity_provider.models = ("gpt-6.1-sol", "gpt-6-sol")
-            account_store_path = store.path
+            assert store.path is None
+            account_store_path = project / ".pyxcybsim" / "credential-decoy.sqlite"
+            account_store_path.parent.mkdir(exist_ok=True)
+            account_store_path.write_bytes(b"synthetic store decoy")
             account = sign_in(auth, identity_provider)
             try:
                 binding = SiwcFixtureWorkspace.binding(auth, account.registration, runtime, project, paths)

@@ -1,6 +1,6 @@
 """Explicit Windows launcher for the pinned Codex runtime and a local provider."""
 
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from hashlib import file_digest
 import json
@@ -13,6 +13,7 @@ from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.state import StateLocations
 
 from . import a1_windows_files as files
+from .codex_responses import responses_route
 
 
 VERSION = "0.167.1"
@@ -59,14 +60,15 @@ class LocalCodexRuntime:
                 yield session
 
     @contextmanager
-    def open_siwc_fixture(self, grant, on_approval, *, home, token, protected_state=()):
+    def open_siwc_fixture(self, grant, on_approval, *, home, token, protected_state=(), departure=nullcontext):
         if not isinstance(token, str) or not fullmatch(r"fixture-[A-Za-z0-9._-]{1,240}", token):
             raise ValueError("siwc_fixture_token_required")
-        with self._open(grant, on_approval, home, fixture_token=token, protected_state=protected_state) as session:
+        with self._open(grant, on_approval, home, fixture_token=token, protected_state=protected_state,
+                        departure=departure) as session:
             yield session
 
     @contextmanager
-    def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=()):
+    def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext):
         from .codex_windows_process import launch_job
 
         binary = self.executable.resolve(strict=True)
@@ -98,15 +100,20 @@ class LocalCodexRuntime:
                     if stream.read(len(source) + 1) != source:
                         raise ValueError("siwc_fixture_config_changed")
             env = self.environment(home)
+            port, capability = pins.enter_context(responses_route(self.port, fixture_token, departure=departure))
+            env["ACCESS_TOKEN"] = capability
+            provider = "pyxcybsim_loopback"
             connector = CodexSession.for_loopback
             if fixture_token is not None:
-                env["ACCESS_TOKEN"] = fixture_token
+                provider = "pyxcybsim_siwc_fixture"
                 connector = CodexSession.for_siwc_fixture
 
             def launch():
-                return launch_job(binary, ["app-server", "--listen", "stdio://", "--strict-config"], project, env)
+                endpoint = f'model_providers.{provider}.base_url="http://127.0.0.1:{port}/v1"'
+                return launch_job(binary, ["-c", endpoint, "app-server", "--listen", "stdio://", "--strict-config"],
+                                  project, env)
 
-            with connector(launch, grant, codex_home=home, port=self.port,
+            with connector(launch, grant, codex_home=home, port=port,
                            mxc_profile=PROFILE, on_approval=on_approval) as session:
                 yield session
 
@@ -121,7 +128,6 @@ class LocalCodexRuntime:
         protected = "\n".join(f"{quote(str(path))} = \"deny\"" for path in sorted(sensitive))
         provider = "pyxcybsim_siwc_fixture" if siwc_fixture else "pyxcybsim_loopback"
         model = "" if siwc_fixture else f'model = "{LOOPBACK_MODEL}"\n'
-        auth = 'env_key = "ACCESS_TOKEN"\n' if siwc_fixture else ""
         fixture_features = ("multi_agent = false\nmulti_agent_v2 = false\nrespect_system_proxy = false\n"
                             if siwc_fixture else "")
         return f'''approval_policy = "never"
@@ -144,11 +150,12 @@ apps = false
 sandbox = "mxc"
 [model_providers.{provider}]
 name = "PyxCybSim local provider"
-base_url = "http://127.0.0.1:{self.port}/v1"
+base_url = "http://127.0.0.1:0/v1"
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
-{auth}[projects.{quote(str(project))}]
+env_key = "ACCESS_TOKEN"
+[projects.{quote(str(project))}]
 trust_level = "untrusted"
 [shell_environment_policy]
 inherit = "core"

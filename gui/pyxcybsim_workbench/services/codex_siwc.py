@@ -71,6 +71,8 @@ class SiwcFixtureWorkspace:
     """Bound to one account and one host workspace; explicit test composition."""
 
     def __init__(self, auth, registration, runtime, grant, *, retained_home=None):
+        if auth.store.path is not None:
+            raise ProtocolError("siwc_session_only_store_required")
         self._auth = auth
         self.registration = registration
         self._runtime = runtime
@@ -86,10 +88,10 @@ class SiwcFixtureWorkspace:
         from dataclasses import replace
 
         base = runtime.binding(project, paths)
-        if auth.store.path.is_relative_to(base.grant.directory()):
-            raise ProtocolError("siwc_store_in_workspace")
         retention = None
         if retained_home is not None:
+            if auth.store.persistent_host_id is None:
+                raise ProtocolError("siwc_retention_requires_stable_host_id")
             retained_home = Path(retained_home).absolute()
             if (retained_home.resolve(strict=True) != retained_home or not retained_home.is_dir()
                     or retained_home.is_relative_to(base.grant.directory())):
@@ -157,7 +159,11 @@ class SiwcFixtureWorkspace:
             elif home.resolve(strict=True) != home or self._identity(home) != self._retained_identity:
                 raise ProtocolError("siwc_fixture_retained_home_changed")
             with ExitStack() as process:
-                yield _Session(self, home, process, on_approval)
+                session = _Session(self, home, process, on_approval)
+                try:
+                    yield session
+                finally:
+                    session._finish_turn()
 
     @staticmethod
     def _identity(path):
@@ -175,6 +181,9 @@ class _Session:
         self.sent_effort = False
         self.thread_id = self.instructions = None
         self.ephemeral = True
+        self._turn_lock = Lock()
+        self._active_request = None
+        self._cancel = None
 
     @property
     def session_model(self):
@@ -189,10 +198,8 @@ class _Session:
         self.stack.close()
         if self.thread_id is not None and self.ephemeral:
             raise ProtocolError("siwc_ephemeral_thread_expired")
-        store = self.owner._auth.store.path
-        protected = (store, *(store.with_name(store.name + suffix) for suffix in ("-journal", "-wal", "-shm")))
         self.session = self.stack.enter_context(self.owner._runtime.open_siwc_fixture(
-            self.owner._grant, self.on_approval, home=self.home, token=lease.access, protected_state=protected))
+            self.owner._grant, self.on_approval, home=self.home, token=lease.access, departure=self._provider_departure))
         self.generation = generation
         if self.thread_id is not None:
             self.session.open_retained_thread(self.thread_id, instructions=self.instructions,
@@ -205,7 +212,7 @@ class _Session:
         self._connect(lease)
         return model_choices(catalog, self.session.model_catalog())
 
-    def prepare(self, request):
+    def prepare(self, request, *, cancellation=None):
         if not isinstance(request, Instruction):
             raise ProtocolError("siwc_fixture_instruction_required")
         self.owner.check(request.consent)
@@ -222,6 +229,7 @@ class _Session:
         if self.effort is None and self.sent_effort:
             raise ProtocolError("siwc_reasoning_default_unverified")
         self.request = request
+        self._cancel = cancellation
 
     def start_thread(self, *, instructions, ephemeral):
         if not ephemeral and self.owner._retained_home is None:
@@ -283,8 +291,34 @@ class _Session:
         if request is not self.request or self.thread_id is None:
             raise ProtocolError("siwc_fixture_turn_not_prepared")
         self.sent_effort = self.sent_effort or self.effort is not None
-        return self.session.start_turn(request.text, model=request.model, effort=self.effort,
-                                       dispatch=self._departure, on_poll=self._poll)
+        with self._turn_lock:
+            self._active_request = request
+        try:
+            return self.session.start_turn(request.text, model=request.model, effort=self.effort,
+                                           dispatch=self._departure, on_poll=self._poll)
+        except BaseException:
+            self._finish_turn()
+            raise
+
+    @contextmanager
+    def _provider_departure(self):
+        with self._turn_lock:
+            if (self._active_request is None or self._active_request is not self.request
+                    or self._cancel is not None and self._cancel.is_set()):
+                raise ProtocolError("siwc_no_active_turn")
+            with self.owner.departure(self.request.consent), self._check_lease():
+                yield
+
+    def _finish_turn(self):
+        with self._turn_lock:
+            self._active_request = None
+            self._cancel = None
 
     def turn_events(self, **kwargs):
-        yield from self.session.turn_events(on_poll=self._poll, **kwargs)
+        try:
+            for event in self.session.turn_events(on_poll=self._poll, **kwargs):
+                if event.method == "turn/completed":
+                    self._finish_turn()
+                yield event
+        finally:
+            self._finish_turn()

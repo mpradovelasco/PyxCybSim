@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
 from re import fullmatch
-from secrets import token_urlsafe
+from secrets import token_bytes, token_urlsafe
 import socket
 import sqlite3
 from threading import Event, Lock, Thread, Timer
@@ -147,17 +147,45 @@ class _Attempt:
 
 
 class CredentialStore:
-    """One local-user store. SQLite transactions serialize rotating refresh tokens.
+    """Serialized credential rotation. Workspace agents require a session store.
 
-    The path must be provisioned by the trusted host outside projects and the
-    installation. Only ciphertext is handed to SQLite or its rollback journal.
+    The file-backed variant is retained for standalone synthetic OAuth tests.
     """
 
-    def __init__(self, path: Path):
-        self.path = Path(path).absolute()
+    def __init__(self, path: Path | None = None):
+        """Without a path the renewable store lives only in this Workbench session."""
+        self.path = Path(path).absolute() if path is not None else None
+        self._entropy = token_bytes(32) if self.path is None else b""
+        self._lock = Lock()
+        self._memory = (sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
+                        if self.path is None else None)
+        self.persistent_host_id = None
+
+    @classmethod
+    def for_workbench(cls, state_directory):
+        """Persist only the public host identifier, so compatible history can be located after sign-in."""
+        with closing(cls(Path(state_directory) / "siwc-host-id.sqlite")) as metadata:
+            host_id = metadata.host_id()
+        store = cls()
+        store.persistent_host_id = host_id
+        return store
+
+    def close(self):
+        with self._lock:
+            if self._memory is not None:
+                self._memory.close()
+                self._memory = None
+                self._entropy = b""
 
     @contextmanager
     def _transaction(self):
+        if self.path is None:
+            with self._lock:
+                if self._memory is None:
+                    raise SignInError("siwc_store_closed")
+                with self._database(self._memory) as db:
+                    yield db
+            return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if self.path.resolve() != self.path or any(
                 self.path.with_name(self.path.name + suffix).exists()
@@ -165,18 +193,27 @@ class CredentialStore:
                 for suffix in ("-journal", "-wal", "-shm")):
             raise SignInError("unsafe_siwc_store_path")
         try:
-            with closing(sqlite3.connect(self.path, timeout=5, isolation_level=None)) as db:
+            connection = sqlite3.connect(self.path, timeout=5, isolation_level=None)
+        except sqlite3.Error:
+            raise SignInError("siwc_store_unavailable") from None
+        with closing(connection):
+            with self._database(connection) as db:
+                yield db
+
+    @staticmethod
+    @contextmanager
+    def _database(db):
+        try:
+            with db:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute("CREATE TABLE IF NOT EXISTS entries (key TEXT PRIMARY KEY, value BLOB NOT NULL)")
                 yield db
-                db.commit()
         except sqlite3.Error:
             raise SignInError("siwc_store_unavailable") from None
 
-    @staticmethod
-    def _read(db, key):
+    def _read(self, db, key):
         value = CredentialStore._stored(db, key)
-        return _object(protect(value, decrypt=True)) if value is not None else None
+        return _object(protect(value, decrypt=True, entropy=self._entropy)) if value is not None else None
 
     @staticmethod
     def _stored(db, key):
@@ -188,12 +225,14 @@ class CredentialStore:
         value = CredentialStore._stored(db, key)
         return sha256(value).digest() if value is not None else None
 
-    @staticmethod
-    def _write(db, key, value):
-        encrypted = protect(json.dumps(value, ensure_ascii=True, allow_nan=False).encode("ascii"))
+    def _write(self, db, key, value):
+        encrypted = protect(json.dumps(value, ensure_ascii=True, allow_nan=False).encode("ascii"),
+                            entropy=self._entropy)
         db.execute("INSERT OR REPLACE INTO entries VALUES (?, ?)", (key, encrypted))
 
     def host_id(self):
+        if self.persistent_host_id is not None:
+            return self.persistent_host_id
         with self._transaction() as db:
             value = self._read(db, "host")
             if value is None:

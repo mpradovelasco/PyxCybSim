@@ -1,0 +1,120 @@
+"""Checks on the host's Responses admission and HTTP forwarding boundary."""
+
+from contextlib import contextmanager
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Event, Thread
+
+import pytest
+
+from core.llm._codex_frames import ProtocolError
+from gui.pyxcybsim_workbench.services.codex_responses import responses_route
+
+pytestmark = pytest.mark.sandbox
+
+
+@contextmanager
+def listener(action, *, accepted=None):
+    class Server(ThreadingHTTPServer):
+        def get_request(self):
+            connection = super().get_request()
+            if accepted is not None:
+                accepted.append(True)
+            return connection
+
+    class Origin(BaseHTTPRequestHandler):
+        def do_POST(self):
+            action(self, self.rfile.read(int(self.headers["Content-Length"])))
+
+        def log_message(self, *_):
+            pass
+
+    with Server(("127.0.0.1", 0), Origin) as server:
+        thread = Thread(target=server.serve_forever, args=(0.03,), daemon=True)
+        thread.start()
+        try:
+            yield server.server_port
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def post(port, token, path="/v1/responses", **extra):
+    client = HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        client.request("POST", path, body=b"synthetic payload",
+                       headers={"Authorization": f"Bearer {token}", **extra})
+        with client.getresponse() as response:
+            return response.status, response.getheader("Location"), response.read()
+    finally:
+        client.close()
+
+
+def test_redirect_matrix_and_relay_admission():
+    destinations = []
+    controls = []
+    accepted = []
+    consent = Event()
+
+    @contextmanager
+    def departure():
+        if not consent.is_set():
+            raise ProtocolError("test_revoked")
+        yield
+
+    def unexpected(handler, body):
+        destinations.append(body)
+        handler.send_error(403)
+
+    def origin(handler, body):
+        controls.append((handler.path, handler.headers.get("Authorization"), body))
+        handler.send_response(status)
+        handler.send_header("Location", target)
+        handler.end_headers()
+
+    with listener(unexpected) as other, listener(origin, accepted=accepted) as port:
+        with responses_route(port, "fixture-upstream", departure=departure) as (route, token):
+            for path in ("/alternate", "//v1/responses", "/v1/responses?extra", f"http://127.0.0.1:{other}/"):
+                assert post(route, token, path)[0] == 404
+            assert post(route, token, Host="invalid.example")[0] == 404
+            assert post(route, "fixture-upstream")[0] == 403
+            assert post(route, token)[0] == 403
+            assert not controls and not accepted
+            consent.set()
+            for status in (300, 301, 302, 303, 304, 307, 308):
+                for target in ("/alternate", f"http://127.0.0.1:{other}/alternate"):
+                    code, location, message = post(route, token)
+                    assert (code, location) == (403, None)
+                    assert b"Provider redirect refused" in message
+            consent.clear()
+            assert post(route, token)[0] == 403
+        assert controls == [("/v1/responses", "Bearer fixture-upstream", b"synthetic payload")] * 14
+        assert len(accepted) == 14
+        assert destinations == []
+
+
+def test_stream_delivers_first_event_and_closes_pending_upstream():
+    upstream_closed = Event()
+
+    def origin(handler, _):
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream")
+        handler.end_headers()
+        handler.wfile.write(b"data: first\n\n")
+        handler.connection.settimeout(4)
+        if not handler.rfile.read(1):
+            upstream_closed.set()
+
+    with listener(origin) as port:
+        with responses_route(port, None) as (route, token):
+            client = HTTPConnection("127.0.0.1", route, timeout=3)
+            try:
+                client.request("POST", "/v1/responses", body=b"{}", headers={"Authorization": f"Bearer {token}"})
+                response = client.getresponse()
+                assert response.status == 200 and response.readline() == b"data: first\n"
+            finally:
+                client.close()
+        assert upstream_closed.wait(1)
+        response.close()
+        with pytest.raises(OSError):
+            post(route, token)

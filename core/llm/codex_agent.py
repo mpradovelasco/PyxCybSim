@@ -197,9 +197,11 @@ class CodexSession:
                     or not isinstance(provider, dict)
                     or provider.get("base_url") != f"http://127.0.0.1:{self._loopback_port}/v1"
                     or provider.get("requires_openai_auth") is not False
-                    or provider.get("env_key") != ("ACCESS_TOKEN" if self._siwc_fixture else None)
-                    or self._siwc_fixture and (provider.get("supports_websockets") is not False
-                                               or provider.get("wire_api") != "responses")
+                    or provider.get("env_key") != "ACCESS_TOKEN"
+                    or provider.get("supports_websockets") is not False
+                    or provider.get("wire_api") != "responses"
+                    or any(provider.get(key) for key in ("auth", "aws", "gateway_oauth", "http_headers",
+                                                         "env_http_headers", "query_params", "model_catalog_url"))
                     or provider.get("experimental_bearer_token") is not None):
                 raise ProtocolError("codex_local_provider_mismatch")
 

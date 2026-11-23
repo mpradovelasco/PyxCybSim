@@ -204,13 +204,22 @@ def test_background_sign_in_discards_late_mock_exchange(siwc, monkeypatch, finis
 
 @pytest.fixture
 def siwc(tmp_path):
+    yield from _account_fixture(CredentialStore(tmp_path / "siwc.sqlite"))
+
+
+@pytest.fixture
+def session_siwc():
+    yield from _account_fixture(CredentialStore())
+
+
+def _account_fixture(store):
     provider = Provider()
-    store = CredentialStore(tmp_path / "siwc.sqlite")
     auth = SignInWithChatGPT(store, transport=httpx.MockTransport(provider), clock=lambda: provider.clock)
     try:
         yield auth, store, provider
     finally:
         auth.close()
+        store.close()
 
 
 def test_signed_account_rotation_catalog_and_revocation(siwc):
@@ -334,9 +343,9 @@ class Runtime:
         self.started, self.closed = Event(), Event()
 
     @contextmanager
-    def open_siwc_fixture(self, grant, _approval, *, home, token, protected_state):
+    def open_siwc_fixture(self, grant, _approval, *, home, token, protected_state=(), departure=None):
         assert home.is_dir() and not home.is_relative_to(grant.directory())
-        assert protected_state[0].name == "siwc.sqlite"
+        assert not protected_state
         self.calls.append(("open", token))
         self.closed.clear()
         try:
@@ -377,8 +386,8 @@ class Runtime:
         yield Notice("turn/completed", {"turn": {"status": "completed"}})
 
 
-def test_model_intersection_and_rotation_reopens_retained_thread_without_replay(siwc, tmp_path):
-    auth, _, provider = siwc
+def test_model_intersection_and_rotation_reopens_retained_thread_without_replay(session_siwc, tmp_path):
+    auth, _, provider = session_siwc
     account = sign_in(auth, provider)
     project = tmp_path / "project"
     project.mkdir()
@@ -412,8 +421,8 @@ def test_model_intersection_and_rotation_reopens_retained_thread_without_replay(
 
 
 @pytest.mark.parametrize("silent", [True, False], ids=["awaiting-ack", "idle"])
-def test_workspace_worker_closes_fixture_on_revoked_consent(siwc, tmp_path, silent):
-    auth, _, provider = siwc
+def test_workspace_worker_closes_fixture_on_revoked_consent(session_siwc, tmp_path, silent):
+    auth, _, provider = session_siwc
     account = sign_in(auth, provider)
     project = tmp_path / "project"
     project.mkdir()
@@ -440,8 +449,8 @@ def test_workspace_worker_closes_fixture_on_revoked_consent(siwc, tmp_path, sile
         assert worker.closed.wait(5)
 
 
-def test_other_instance_revokes_prepared_dispatch(siwc, tmp_path):
-    auth, store, provider = siwc
+def test_other_instance_revokes_prepared_dispatch(session_siwc, tmp_path):
+    auth, store, provider = session_siwc
     account = sign_in(auth, provider)
     project = tmp_path / "project"
     project.mkdir()
@@ -461,3 +470,52 @@ def test_other_instance_revokes_prepared_dispatch(siwc, tmp_path):
         with pytest.raises(ProtocolError, match="lease_expired_or_revoked"):
             session.start_turn(instruction)
     assert not runtime.started.is_set() and runtime.closed.is_set()
+
+
+def test_workspace_requires_session_secrets_and_keeps_only_public_host_identity(tmp_path, siwc):
+    from contextlib import closing
+    import sqlite3
+
+    auth, _, _ = siwc
+    grant = WorkspaceGrant(tmp_path, writable=True)
+    with pytest.raises(ProtocolError, match="session_only_store_required"):
+        SiwcFixtureWorkspace(auth, "fixture", None, grant)
+    metadata = tmp_path / "public"
+    with closing(CredentialStore.for_workbench(metadata)) as first:
+        host_id = first.host_id()
+        with first._transaction() as db:
+            first._write(db, "fixture", {"refresh": "fixture-session-only"})
+    with pytest.raises(SignInError, match="store_closed"), first._transaction():
+        pass
+    with closing(CredentialStore.for_workbench(metadata)) as second:
+        assert second.host_id() == host_id and not second.accounts()
+    with closing(sqlite3.connect(metadata / "siwc-host-id.sqlite")) as db:
+        assert db.execute("SELECT key FROM entries").fetchall() == [("host",)]
+
+
+def test_provider_departure_while_ack_is_pending(session_siwc, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    auth, _, provider = session_siwc
+    account = sign_in(auth, provider)
+    grant = WorkspaceGrant(tmp_path, writable=True)
+    runtime = Runtime(provider, silent=True)
+    controller = SiwcFixtureWorkspace(auth, account.registration, runtime, grant)
+    controller.consent("test", True)
+    cancellation = Event()
+    with controller.open(grant, None) as session, ThreadPoolExecutor(1) as pool:
+        request = controller.instruction("test", "synthetic", provider.models[0], None)
+        session.prepare(request, cancellation=cancellation)
+        with pytest.raises(ProtocolError, match="no_active_turn"), session._provider_departure():
+            pass
+        session.start_thread(instructions="synthetic", ephemeral=True)
+        ack = pool.submit(session.start_turn, request)
+        assert runtime.started.wait(2)
+        with session._provider_departure():
+            pass
+        cancellation.set()
+        with pytest.raises(ProtocolError, match="no_active_turn"), session._provider_departure():
+            pass
+        controller.revoke()
+        with pytest.raises(ProtocolError, match="consent_expired"):
+            ack.result(timeout=3)

@@ -185,7 +185,7 @@ def open_workspace(qt, tmp_path, monkeypatch):
 
         binding = WorkspaceAgentBinding(WorkspaceGrant(project, writable=True),
                                         (MODEL, STUDY, Path("unrelated.txt")), session, ("modelspec_linear",),
-                                        retention_scope=retention_scope)
+                                        retention_scope=retention_scope, verify_edit_evidence=False)
         window = create_main_window(project_root=project, explicit_project_root=True, workspace_agent_binding=binding)
         window.show()
         window._toggle_assistant(True)

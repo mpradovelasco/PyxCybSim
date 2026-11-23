@@ -117,6 +117,26 @@ def read_revision(path, fd, maximum):
     return (_identity(info), info.st_mtime_ns), data
 
 
+def require_plain_file(fd):
+    """Reject attributes or data streams that byte-based recovery would discard."""
+    import msvcrt
+
+    attributes = os.fstat(fd).st_file_attributes
+    if attributes & ~(stat.FILE_ATTRIBUTE_ARCHIVE | stat.FILE_ATTRIBUTE_NORMAL):
+        raise OSError("undo_unsupported_file_attributes")
+    query = _kernel().GetFileInformationByHandleEx
+    query.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
+    query.restype = wintypes.BOOL
+    # FILE_STREAM_INFO starts with two DWORDs and two LARGE_INTEGERs.
+    buffer = (ctypes.c_uint64 * 64)()
+    if not query(msvcrt.get_osfhandle(fd), 7, ctypes.byref(buffer), ctypes.sizeof(buffer)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    data = bytes(buffer)
+    length = int.from_bytes(data[4:8], "little")
+    if data[:4] != b"\0" * 4 or data[24:24 + length] != "::$DATA".encode("utf-16-le"):
+        raise OSError("undo_named_stream_or_unknown_metadata")
+
+
 def move_exclusive(fd, target):
     """Rename the exact open object. Windows must reject an occupied name."""
     import msvcrt

@@ -1,4 +1,4 @@
-"""Codex app-server workspace sessions. Real provider turns are disabled."""
+"""Codex app-server workspace sessions with explicit turn authority."""
 
 from __future__ import annotations
 
@@ -92,12 +92,14 @@ class CommandResult:
 class CodexSession:
     """One controller per connection. Launch and containment belong to the host."""
 
-    def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None):
+    def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None,
+                 loopback_port=None):
         if mxc_profile is not None and (mxc_profile not in _MXC_PROFILES or not grant.writable or fixture):
             raise ValueError("invalid_mxc_workspace_profile")
         self.grant = grant
         self._fixture = fixture
         self._mxc_profile = mxc_profile
+        self._loopback_port = loopback_port
         self._on_approval = on_approval
         self._rpc = StdioRpc(reader, writer, on_server_request=self._deny_request)
         self._threads: dict[str, bool] = {}
@@ -115,6 +117,16 @@ class CodexSession:
 
     @classmethod
     @contextmanager
+    def for_loopback(cls, launch, grant, *, codex_home, port, mxc_profile, on_approval=None, timeout=20):
+        """Admit turns only with a checked local provider and effective MXC profile."""
+        if (mxc_profile not in _MXC_PROFILES or type(port) is not int or not 1 <= port <= 65535):
+            raise ValueError("invalid_codex_loopback_authority")
+        with cls._open(launch, grant, codex_home, on_approval, timeout,
+                       fixture=False, mxc_profile=mxc_profile, loopback_port=port) as session:
+            yield session
+
+    @classmethod
+    @contextmanager
     def for_fixture(cls, launch, grant, *, codex_home, on_approval=None, timeout=10):
         """Exercise turn mapping with a deterministic protocol peer in tests."""
         with cls._open(launch, grant, codex_home, on_approval, timeout, fixture=True) as session:
@@ -122,12 +134,13 @@ class CodexSession:
 
     @classmethod
     @contextmanager
-    def _open(cls, launch, grant, codex_home, on_approval, timeout, *, fixture, mxc_profile=None):
+    def _open(cls, launch, grant, codex_home, on_approval, timeout, *, fixture, mxc_profile=None,
+              loopback_port=None):
         session = None
         try:
             with launch() as child:
                 session = cls(child.stdout, child.stdin, grant, fixture=fixture,
-                              on_approval=on_approval, mxc_profile=mxc_profile)
+                              on_approval=on_approval, mxc_profile=mxc_profile, loopback_port=loopback_port)
                 session._initialize(codex_home, timeout)
                 yield session
         finally:
@@ -161,10 +174,20 @@ class CodexSession:
             raise ProtocolError("mxc_profile_configuration_mismatch")
         if _id(self._call("windowsSandbox/readiness", {}, timeout), "status") != "ready":
             raise ProtocolError("mxc_not_ready")
+        if self._loopback_port is not None:
+            providers = config.get("model_providers")
+            provider = providers.get("pyxcybsim_loopback") if isinstance(providers, dict) else None
+            if (config.get("model_provider") != "pyxcybsim_loopback"
+                    or not isinstance(provider, dict)
+                    or provider.get("base_url") != f"http://127.0.0.1:{self._loopback_port}/v1"
+                    or provider.get("requires_openai_auth") is not False
+                    or provider.get("env_key") is not None
+                    or provider.get("experimental_bearer_token") is not None):
+                raise ProtocolError("codex_local_provider_mismatch")
 
     def _request(self, method, params):
         if (method not in _CONTROL_METHODS
-                and not (method == "turn/start" and self._fixture)
+                and not (method == "turn/start" and (self._fixture or getattr(self, "_loopback_port", None)))
                 and not (method in _MXC_PREFLIGHT_METHODS and self._mxc_profile is not None)):
             raise ProtocolError("codex_method_not_enabled")
         return self._rpc.request(method, params)
@@ -183,10 +206,13 @@ class CodexSession:
     def _thread_params(self, instructions):
         authority = ({"permissions": self._mxc_profile} if self._mxc_profile is not None else
                      {"sandbox": "workspace-write" if self.grant.writable else "read-only"})
-        return {"cwd": str(self.grant.directory()),
+        params = {"cwd": str(self.grant.directory()),
                 **authority,
                 "approvalPolicy": "on-request" if self._fixture else "never",
                 "developerInstructions": instructions}
+        if self._loopback_port is not None:
+            params["environments"] = [{"environmentId": "local", "cwd": params["cwd"]}]
+        return params
 
     def _require_thread_profile(self, reply):
         if self._mxc_profile is not None:
@@ -266,9 +292,16 @@ class CodexSession:
         self._require_idle()
         if self._thread_id is None or not isinstance(text, str) or not text.strip():
             raise ProtocolError("codex_turn_requires_thread_and_input")
+        cwd = str(self.grant.directory())
+        if self._loopback_port is not None:
+            self._verify_mxc(timeout)
+            authority = {"permissions": self._mxc_profile, "approvalPolicy": "never",
+                         "environments": [{"environmentId": "local", "cwd": cwd}]}
+        else:
+            authority = {"sandboxPolicy": self.grant.sandbox_policy()}
         result = self._call("turn/start", {
             "threadId": self._thread_id, "input": [{"type": "text", "text": text, "text_elements": []}],
-            "cwd": str(self.grant.directory()), "sandboxPolicy": self.grant.sandbox_policy(),
+            "cwd": cwd, **authority,
         }, timeout)
         self._turn_id = _nested_id(result, "turn")
         return self._turn_id

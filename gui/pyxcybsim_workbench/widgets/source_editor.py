@@ -1415,6 +1415,7 @@ def _add_notebook_editor(
             save_status.setText(f"Save failed: {exc}")
             return
         _mark_source_dirty(parent, False, save_button=save_button)
+        _notify_workspace_agent_save(parent, plan.path)
         save_status.setVisible(True)
         save_status.setText(f"Saved {plan.path.name}.")
 
@@ -2359,7 +2360,15 @@ def _save_text_source(
         status_label.setText(f"Save failed: {exc}")
         return
     _mark_source_dirty(widget, False, save_button=save_button)
+    _notify_workspace_agent_save(widget, path_text)
     status_label.setText(f"Saved {Path(str(path_text)).name}.")
+
+
+def _notify_workspace_agent_save(widget, path):
+    panel = getattr(widget.window(), "_llm_assist_panel", None)
+    page = getattr(getattr(panel, "execution", None), "workspace_agent_page", None)
+    if page is not None:
+        page.note_editor_save(path)
 
 
 def reload_clean_text_source(widget: Any, editor: Any, saved_text: str, *, reason="supervised Apply") -> None:

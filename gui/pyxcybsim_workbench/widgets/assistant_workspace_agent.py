@@ -34,6 +34,9 @@ class WorkspaceAgentBinding:
     # Launcher-provisioned digest of the user identity, Codex home, runtime
     # and execution profile. Only a provisioned private home may retain threads.
     retention_scope: str | None = None
+    backend_label: str = "Offline workspace agent"
+    verify_edit_evidence: bool = True
+    direct_workspace: bool = False
 
     def __post_init__(self):
         if self.retention_scope is not None and not fullmatch(r"[0-9a-f]{64}", self.retention_scope):
@@ -59,6 +62,7 @@ class TurnResult:
     thread_id: str | None
     turn_id: str | None
     incomplete: tuple[Path, ...] = ()
+    edit_evidence: frozenset[Path] = frozenset()
 
 
 class _Worker:
@@ -116,6 +120,7 @@ class _Worker:
                 except Empty:
                     continue
                 status, changes = "cancelled", ()
+                edit_evidence = frozenset()
                 turn_id, incomplete = None, ()
                 receipt_thread = thread_id
                 deleting = request is _DELETE_RETAINED_THREAD
@@ -123,7 +128,8 @@ class _Worker:
                     review = None
                     try:
                         if not deleting:
-                            reader = partial(read_pinned_revision, grant=self.binding.grant)
+                            reader = partial(read_pinned_revision, grant=self.binding.grant,
+                                             inspect_undo_metadata=self.binding.verify_edit_evidence)
                             review = WorkspaceReview(self.binding.grant, self.binding.paths, reader=reader)
                         if session is None:
                             session = connection.enter_context(self.binding.open_session(
@@ -153,9 +159,18 @@ class _Worker:
                             turn_id = session.start_turn(request)
                             for event in session.turn_events(cancellation=self.cancelled):
                                 self._event(event)
+                                params = event.params or {}
+                                item = params.get("item")
+                                if (self.binding.verify_edit_evidence and event.method == "item/completed"
+                                        and isinstance(item, dict) and item.get("type") == "fileChange"):
+                                    review.record_patch(item)
                                 if event.method == "turn/completed":
                                     status = event.params["turn"]["status"]
-                    except Exception:
+                    except Exception as error:
+                        detail = str(error) if isinstance(error, ProtocolError) else ""
+                        if not fullmatch(r"[a-zA-Z0-9_-]{1,80}", detail):
+                            detail = type(error).__name__
+                        self._progress(f"Agent failed ({detail}).")
                         status = "agent_failed"
                         try:
                             connection.close()
@@ -167,9 +182,11 @@ class _Worker:
                     if review is not None:
                         try:
                             changes, incomplete = review.inspect_changes()
+                            if status == "completed":
+                                edit_evidence = review.verified_changes(changes)
                         except (OSError, ProtocolError, ValueError):
                             incomplete = review.paths
-                self.result.put_nowait(TurnResult(status, changes, receipt_thread, turn_id, incomplete))
+                self.result.put_nowait(TurnResult(status, changes, receipt_thread, turn_id, incomplete, edit_evidence))
                 if deleting:
                     return
 
@@ -251,6 +268,7 @@ def install_workspace_agent(owner, window, binding):
             self.revisions = []
             self.incomplete = ()
             self.conflicts = set()
+            self.editor_saves = set()
             self.session_owner = None
             self.session_retention_key = None
             self.displayed_retention_key = None
@@ -260,11 +278,12 @@ def install_workspace_agent(owner, window, binding):
             self.cleanup_failed = False
             self.close_window = None
             layout = QVBoxLayout(self)
-            scope = QLabel(f"{binding.grant.root}\nReviewed files: " + ", ".join(map(str, binding.paths)))
+            access = "Direct editing in the authorized workspace. " if binding.direct_workspace else ""
+            scope = QLabel(f"{binding.grant.root}\n{access}Diff and Undo scope: " + ", ".join(map(str, binding.paths)))
             scope.setTextFormat(Qt.TextFormat.PlainText)
             scope.setWordWrap(True)
             layout.addWidget(scope)
-            self.status = QLabel("Offline workspace agent")
+            self.status = QLabel(binding.backend_label)
             self.status.setTextFormat(Qt.TextFormat.PlainText)
             self.status.setWordWrap(True)
             layout.addWidget(self.status)
@@ -434,6 +453,7 @@ def install_workspace_agent(owner, window, binding):
                 self.worker = _Worker(binding, remember_thread=remember,
                                       resume_id=reference[0] if reference else None)
             self.active = True
+            self.editor_saves.clear()
             self._update_buttons()
             owner.update_secondary_actions()
             self.output.appendPlainText(request[:4096])
@@ -446,6 +466,18 @@ def install_workspace_agent(owner, window, binding):
             if self.active and not self.deleting:
                 self.worker.cancelled.set()
                 self.status.setText("Cancellation requested")
+
+        def note_editor_save(self, path):
+            if not self.active and not self.revisions:
+                return
+            try:
+                relative = Path(path).resolve().relative_to(binding.grant.directory())
+            except (OSError, ProtocolError, ValueError):
+                return
+            if relative in binding.paths:
+                self.editor_saves.add(relative)
+                self.conflicts.add(str(relative))
+                self.show_change(self.files.currentRow())
 
         def shutdown(self):
             if self.worker is not None:
@@ -619,6 +651,10 @@ def install_workspace_agent(owner, window, binding):
             self.revisions.extend(result.changes)
             self.incomplete = result.incomplete
             self.conflicts = set(conflicts)
+            self.conflicts.update(str(change.path) for change in result.changes if change.path in self.editor_saves)
+            if binding.verify_edit_evidence:
+                self.conflicts.update(str(change.path) for change in result.changes
+                                      if change.path not in result.edit_evidence)
             for change in result.changes:
                 self.files.addItem(str(change.path))
             if result.changes:
@@ -636,14 +672,19 @@ def install_workspace_agent(owner, window, binding):
                     "turn_id": result.turn_id,
                     "changed_paths": [change.path.as_posix() for change in result.changes],
                     "editor_conflicts": conflicts,
+                    "review_only_paths": sorted(self.conflicts),
                     "unverified_paths": [path.as_posix() for path in self.incomplete],
                 }, indent=2)),))
             self._update_buttons()
             owner.update_secondary_actions()
 
         def show_change(self, index):
-            if index >= 0:
-                self.diff.setPlainText(self.revisions[index].diff or "Content changed. A textual diff is unavailable.")
+            if 0 <= index < len(self.revisions):
+                change = self.revisions[index]
+                message = change.diff or "Content changed. A textual diff is unavailable."
+                if str(change.path) in self.conflicts:
+                    message = "Review only. Undo could overwrite another edit or restore incomplete metadata.\n\n" + message
+                self.diff.setPlainText(message)
             else:
                 self.diff.clear()
             self._update_buttons()
@@ -663,7 +704,7 @@ def install_workspace_agent(owner, window, binding):
 
         def undo(self):
             row = self.files.currentRow()
-            if self.active or row < 0 or not self._owns_context():
+            if self.active or not 0 <= row < len(self.revisions) or not self._owns_context():
                 return
             change = self.revisions[row]
             if str(change.path) in self.conflicts:
@@ -673,7 +714,7 @@ def install_workspace_agent(owner, window, binding):
                 if any(widget.property("document_dirty") for widget, _ in _editors(window, path)):
                     self.status.setText("Save or close the unsaved editor before undo.")
                     return
-                backup = restore_change(binding.grant, change)
+                backup = restore_change(binding.grant, change, require_plain=binding.verify_edit_evidence)
             except RecoveryConflict as exc:
                 names = ", ".join(path.name for path in (exc.backup, exc.staging) if path is not None)
                 self.status.setText(f"Restore conflicted. Recovery files: {names}")

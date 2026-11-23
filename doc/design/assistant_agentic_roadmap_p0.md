@@ -683,6 +683,72 @@ impide avanzar a la calificación instalada de R6.
 preparatorios están registrados. D1/D2 del candidato A1 queda
 **NOT TESTED**. No se alteraron los artefactos aceptados de RC13.
 
+#### R5-CLOSE — Edición directa y Undo verificado
+
+**R5 — TECHNICAL PASS en Windows para el enlace local de Codex.**
+
+El perfil usa el proyecto autorizado como directorio real de Codex.
+Assistant muestra el alcance de ejecución y la lista acotada de rutas
+que puede revisar, incluidas ausencias esperadas. El recorrido usa las
+operaciones normales de Codex y sincroniza el árbol y los editores
+compatibles. No hay una fase obligatoria de Apply ni un bloqueo global
+de edición. Se conserva el Apply supervisado existente como modo
+independiente. La revisión de disco y el reemplazo exclusivo existentes
+son suficientes para este camino, por lo que no se añade una copia del
+proyecto.
+
+El lanzador de Windows parte de un proyecto explícito, verifica los
+SHA-256 de Codex 0.167.1 y su runner y fija los archivos y directorios
+durante el uso. Asigna el broker suspendido a un Job Object antes de
+ejecutarlo. La desconexión termina el job y espera cero procesos
+activos. Usa un home temporal sin credenciales y un proveedor local
+explícito `127.0.0.1`. `config/read` y el perfil activo verifican la
+configuración de enlace, MXC y la política de aprobación. El modo de
+desarrollo permite lecturas ordinarias fuera del proyecto, con denegación
+de rutas protegidas. El endpoint local debe ser de confianza. Una URL
+loopback no acredita qué hace el proveedor después de recibir el texto.
+Las sondas de R5 usaron un proveedor simulado local y el app-server real.
+La inferencia autenticada sigue acreditada por R4.
+
+Undo se habilita por archivo cuando un evento de parche completo se
+corrobora con los bytes previos, el resultado exacto y una revisión
+fijada. Se revalida de nuevo antes de tocar el disco. Las creaciones y
+actualizaciones ordinarias admiten Undo individual, incluidos múltiples
+archivos en el mismo turno. Una escritura del editor durante un turno
+queda registrada aunque se cierre la pestaña. Se preservan buffers
+sucios y revisiones posteriores. Borrados, renombres, efectos de shell,
+turnos interrumpidos o incompletos, formatos de parche desconocidos y
+metadatos NTFS sin cobertura quedan como revisión. El undo del archivo
+ordinario conserva bytes y DACL. El índice y los cambios de Git se
+gestionan por sus herramientas habituales. El mecanismo también
+funciona en proyectos sin Git.
+
+Esta corroboración no atribuye una identidad de proceso al escritor.
+Una escritura externa con los mismos bytes antes de observar el evento
+puede ser indistinguible. El usuario recibe el diff y decide por archivo.
+Cambios fuera de la lista de revisión pueden verse con las herramientas
+normales del proyecto y Git. La ruta local usa un home efímero. La
+retención bajo binding provisionado conserva la calificación anterior.
+
+La revisión independiente señaló el pinning, el orden de cierre, el
+alcance de lectura y la preservación de flujos NTFS. Se fijaron las
+identidades, se adelantó el cierre del job ante error, se declararon
+los límites del perfil y se reforzaron las denegaciones de credenciales
+y la guardia de metadatos. No se activó ningún proveedor autenticado.
+
+Validación en `om_env` y worktree A1. El comando
+`P run_tests.py --scope sandbox --paths tests/gui/test_workbench_codex_native.py`
+con `PYXCYBSIM_A1_CODEX_EXE` fijado salió 0
+(`pytest_sandbox_tests_gui_test_workbench_codex_native.py_100124.log`).
+Qt `windows` con Codex real comprobó escritura directa, denegación de
+escritura externa y lectura protegida, comandos, parche de dos archivos,
+sincronización de árbol/editor, Undo, interrupción y cierre. El endpoint de
+inferencia era simulado con TCP loopback. Las regresiones ampliadas de
+A1, Apply y L7/UX3/C3 seleccionadas pasaron 188 pruebas, salida 0,
+`pytest_sandbox_tests_test_codex_agent.py_tests_test_a1_authenticated_pilot.py_tests_test_a1_windows_profile_pr_100416.log`.
+Los logs de 09:48, 09:51 y 09:53 conservan la prueba temprana y los
+ajustes de la selección del árbol y recepción de señales Qt.
+
 #### Prompts de continuación R5 y R6
 
 ```text

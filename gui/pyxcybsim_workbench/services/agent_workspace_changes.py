@@ -11,7 +11,7 @@ from core.llm._codex_workspace import MAX_FILE_BYTES, review_path
 from . import a1_windows_files as files
 
 
-def read_pinned_revision(path, *, grant=None):
+def read_pinned_revision(path, *, grant=None, inspect_undo_metadata=False):
     """Hold Windows directory and file handles before reading review content."""
     try:
         with files.pinned_directories(path.parent):
@@ -19,6 +19,11 @@ def read_pinned_revision(path, *, grant=None):
                 review_path(grant.directory(), path.relative_to(grant.root))
             with files.open_revision(path) as handle:
                 ((device, inode), modified), data = files.read_revision(path, handle, MAX_FILE_BYTES)
+                if inspect_undo_metadata:
+                    try:
+                        files.require_plain_file(handle)
+                    except OSError:
+                        return data, None
     except FileNotFoundError:
         if grant is not None:
             grant.directory()
@@ -26,7 +31,7 @@ def read_pinned_revision(path, *, grant=None):
     return data, (device, inode, modified)
 
 
-def restore_change(grant, change):
+def restore_change(grant, change, *, require_plain=False):
     """Restore one saved byte revision. Preserve competing revisions and backups."""
     if not grant.writable:
         raise ValueError("agent_workspace_read_only")
@@ -49,6 +54,8 @@ def restore_change(grant, change):
             ((device, inode), modified), current = files.read_revision(path, original, MAX_FILE_BYTES)
             if current != change.after or (device, inode, modified) != change.after_revision:
                 raise ValueError("agent_revision_conflict")
+            if require_plain:
+                files.require_plain_file(original)
 
         if change.before is None:
             files.discard_staging(original)

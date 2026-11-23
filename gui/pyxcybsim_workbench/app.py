@@ -57,6 +57,7 @@ def create_workbench_window(
     settings: WorkbenchSettings | None = None,
     project_root: str | Path | None = None,
     explicit_project_root: bool = False,
+    workspace_agent_binding=None,
 ) -> Any:
     """Build the main Workbench window without showing it."""
 
@@ -66,6 +67,7 @@ def create_workbench_window(
         settings=settings,
         project_root=project_root,
         explicit_project_root=explicit_project_root,
+        workspace_agent_binding=workspace_agent_binding,
     )
 
 
@@ -76,6 +78,7 @@ def run(
     project_root: str | Path | None = None,
     explicit_project_root: bool = False,
     no_splash: bool = False,
+    workspace_agent_binding=None,
 ) -> int:
     """Launch the Workbench shell and enter the Qt event loop."""
 
@@ -93,6 +96,7 @@ def run(
         settings=settings,
         project_root=project_root,
         explicit_project_root=explicit_project_root,
+        workspace_agent_binding=workspace_agent_binding,
     )
     window.show()
     if splash is not None:
@@ -115,12 +119,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     # concrete folder, as it did when the option defaulted to the cwd.
     explicit_project_root = parsed.project_root is not None
     project_root = parsed.project_root.resolve() if explicit_project_root else Path.cwd()
+    binding = None
+    if parsed.codex_runtime or parsed.codex_local_port is not None or parsed.codex_review_path:
+        if not (explicit_project_root and parsed.codex_runtime and parsed.codex_local_port
+                and parsed.codex_review_path):
+            print("Local Codex requires --project-root, --codex-runtime, --codex-local-port "
+                  "and at least one --codex-review-path.", file=sys.stderr)
+            return 2
+        from .services.codex_local_runtime import LocalCodexRuntime
+
+        try:
+            binding = LocalCodexRuntime(parsed.codex_runtime, parsed.codex_local_port).binding(
+                project_root, parsed.codex_review_path)
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     try:
         return run(
             ["pyxcybsim-workbench", *args],
             project_root=project_root,
             explicit_project_root=explicit_project_root,
             no_splash=parsed.no_splash,
+            workspace_agent_binding=binding,
         )
     except MissingGuiRuntimeError as exc:
         print(str(exc), file=sys.stderr)
@@ -148,6 +168,10 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Launch the Workbench without showing a splash screen.",
     )
+    parser.add_argument("--codex-runtime", type=Path, help="Pinned Codex executable for the workspace agent.")
+    parser.add_argument("--codex-local-port", type=int, help="Port of an explicitly authorized loopback provider.")
+    parser.add_argument("--codex-review-path", type=Path, action="append",
+                        help="Project-relative file or expected new file to review. Repeat for other paths.")
     parser.add_argument(
         "--version",
         action="version",

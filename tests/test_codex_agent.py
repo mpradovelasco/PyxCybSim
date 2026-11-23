@@ -253,3 +253,51 @@ def test_failing_peer_is_closed(peer, instructions, error, code):
 def test_review_never_reads_outside_or_protected_metadata(tmp_path, path):
     with pytest.raises(ValueError, match="unsafe_codex_review"):
         WorkspaceReview(WorkspaceGrant(tmp_path), [path])
+
+
+@pytest.mark.parametrize("event,observed,after_event,verified", [
+    ("completed", b"new\n", None, True),
+    ("completed", b"new\nexternal\n", None, False),
+    ("completed", b"new\n", b"external\n", False),
+    ("completed", b"new\n", b"new\n", False),
+    ("failed", b"new\n", None, False),
+    ("shell", b"new\n", None, False),
+])
+def test_review_corroborates_completed_patch_without_inferring_shell_authorship(
+        tmp_path, event, observed, after_event, verified):
+    source = tmp_path / "sample.py"
+    source.write_bytes(b"old\n")
+    grant = WorkspaceGrant(tmp_path, writable=True)
+    caller_revision = [1]
+
+    def reader(path):
+        return path.read_bytes(), (caller_revision[0],)
+
+    review = WorkspaceReview(grant, ["sample.py"], reader=reader)
+    source.write_bytes(observed)
+    caller_revision[0] += 1
+    if event != "shell":
+        review.record_patch({"status": event, "changes": [{
+            "path": str(source), "kind": {"type": "update"}, "diff": "@@ -1 +1 @@\n-old\n+new\n",
+        }]})
+    if after_event is not None:
+        source.write_bytes(after_event)
+        caller_revision[0] += 1
+    changes, incomplete = review.inspect_changes()
+    assert len(changes) == 1 and not incomplete
+    assert bool(review.verified_changes(changes)) is verified
+
+
+def test_review_never_offers_single_path_undo_for_delete_or_rename(tmp_path):
+    source = tmp_path / "old.txt"
+    dest = tmp_path / "new.txt"
+    source.write_text("old\n", encoding="ascii")
+    review = WorkspaceReview(WorkspaceGrant(tmp_path, writable=True), ["old.txt", "new.txt"])
+    source.rename(dest)
+    review.record_patch({"status": "completed", "changes": [{
+        "path": str(source), "kind": {"type": "update", "move_path": str(dest)},
+        "diff": "@@ -1 +1 @@\n-old\n+old\n",
+    }]})
+    changes, incomplete = review.inspect_changes()
+    assert len(changes) == 2 and not incomplete
+    assert not review.verified_changes(changes)

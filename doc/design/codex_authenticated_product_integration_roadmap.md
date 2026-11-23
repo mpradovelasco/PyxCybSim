@@ -2,9 +2,10 @@
 
 **Estado.** UX-A aceptada visualmente. Fase 1 de diseño y revisión
 independiente superada el 23-11-2026. Fase 2 implementada para
-fixtures y runtime offline. Fase 3 parcial, con herramientas y
-recuperación verificadas y la ruta privada bloqueada por el
-aislamiento y el egreso del app-server. Fase 4 condicionada. Base
+fixtures y runtime offline. Fase 3 calificada para el piloto sintético
+en los dos límites acordados el 23-11-2026. El uso con proyectos
+privados y la inferencia instalada siguen pendientes. Fase 4 requiere
+autorización expresa. Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
 El recibo local `a1_main_promotion_125900.log` conserva el push normal,
@@ -441,10 +442,10 @@ lectura en Fase 2.
 
 ## Fase 3 — Seguridad efectiva, herramientas y recuperación
 
-**Estado.** PARCIAL. Las comprobaciones offline acotan la protección
-MXC y la recuperación. La identidad del servidor permite leer un
-canario fuera del workspace y su cliente HTTP siguió una redirección
-con el cuerpo del turno. La ruta de proyectos privados sigue bloqueada.
+**Estado.** PASS para el alcance sintético revisado. Se verificaron el
+rechazo de redirecciones de Responses y la separación del secreto
+renovable de la sesión. La identidad de Windows del servidor conserva
+acceso a archivos ordinarios de la cuenta. La ruta privada sigue bloqueada.
 
 **Dependencia.** Sesión y consentimiento verificados con fixtures.
 **Capa editable.** Servicios de proceso y permisos, transporte,
@@ -693,7 +694,7 @@ por `api.openai.com`. Las puertas de las Fases 3 y 4 conservan esos
 requisitos. No se abrió un navegador de login ni se transmitió un
 turno o un proyecto a un proveedor.
 
-## Cierre de Fase 3
+## Fase 3 — Primera calificación
 
 **PARCIAL — controles locales verificados, ruta privada bloqueada.**
 Ejecución sobre `87819a5` en `codex/authenticated-product-integration`.
@@ -764,6 +765,59 @@ un timeout sin código nativo con `connect`. La prueba final registra
 el timeout separadamente de una denegación. También se conservaron el
 ensayo de perfil de usuario desechable que alteró PowerShell y el
 caso que detectó el aviso de Undo ausente tras un conflicto tardío.
+
+## Fase 3 — Cierre del alcance sintético revisado
+
+El autor autorizó conectividad configurable del backend para servicios
+de integración y datos sintéticos. La admisión del piloto se decide por
+el destino efectivo de cada envío de inferencia y el acceso al secreto
+renovable. La red de las herramientas sigue bajo su perfil MXC. La
+primera calificación anterior conserva el resultado del cliente HTTP
+directo y el canario accesible por la cuenta de Windows.
+
+| Comprobación | Resultado y frontera verificada |
+| --- | --- |
+| Redirección del contenido | El Workbench inicia una ruta HTTP local por proceso para A1 y SIWC. El único método admitido es `POST /v1/responses`. El host conecta directamente al puerto sintético autorizado, sustituye la credencial local de sesión por el bearer de acceso cuando corresponde y consume las respuestas 3xx devolviendo 403 sin Location. El binario 0.167.1 dirigió el POST marcado al origen de prueba y terminó el turno como fallido. El segundo listener recibió **cero peticiones**. La matriz local distingue destinos relativos y otro puerto. El camino 200 entrega eventos SSE antes del fin de la respuesta. [Esquema de proveedores del runtime fijado](https://raw.githubusercontent.com/openai/codex/rust-v0.167.1/codex-rs/core/config.schema.json). |
+| Secreto renovable | Un proveedor desechable de diagnóstico usó el callback oficial de credencial del binario real. Su proceso hijo recibió únicamente dos cifrados generados para la prueba. Con DPAPI CurrentUser pudo verificar el primer señuelo. Con los mismos permisos y el cifrado de sesión disponible, el segundo quedó inaccesible. El app-server utilizó la respuesta de control del callback en una petición al listener autorizado. El proceso hijo hizo la operación criptográfica. Workbench excluye esa configuración de callback en su recorrido normal. |
+| Almacén y sesiones | Workbench exige una base SQLite en memoria. DPAPI utiliza además 32 bytes aleatorios propios de cada almacén, que permanecen en el proceso host. El servidor recibe una capacidad aleatoria de la ruta local, sin bearer de proveedor ni tokens de renovación o identidad. La renovación dentro de la sesión sigue disponible. Tras cerrar el almacén se requiere autenticar de nuevo. Para retención explícita, `CredentialStore.for_workbench` conserva solo el identificador público estable en un archivo de metadatos. El propietario cierra primero la sesión del agente, después el servicio de identidad y el almacén. El almacén anterior en disco queda limitado a pruebas OAuth independientes y no se admite al crear el agente. |
+| Consentimiento y herramientas | En SIWC, cada POST exige turno activo, consentimiento, lease vigente y ausencia de cancelación observada. La autorización cubre los envíos ya iniciados. La ruta finaliza al cerrar el proceso. El procesamiento de comandos, edición, Git, revisión, Undo, eventos y recuperación continúa en el harness y Workbench existentes. |
+
+**Riesgo residual aceptado para estos ensayos.** La conectividad del
+proceso puede ser más amplia que el proveedor autorizado. Las
+comprobaciones cubren la ruta de inferencia configurada. Un servidor
+hostil bajo la misma cuenta, lecturas de memoria, volcados, paginación,
+otras conexiones y el acceso a archivos privados quedan fuera de las
+garantías. MXC protege las herramientas según el perfil observado.
+El buffer por POST admite hasta 16 MiB y hay cuatro conexiones locales
+simultáneas por sesión. El transporte calificado llega a servicios
+sintéticos en loopback. La instalación deberá verificar explícitamente
+TLS, identidad del proveedor y transmisión del turno al incorporar la
+ruta HTTPS oficial. El OAuth sigue en MockTransport. La autorización
+actual termina antes del login, de la inferencia real y del uso privado.
+
+**Revisión independiente y compatibilidad.** La revisión de seguridad
+identificó la ventana entre la cancelación y el ACK de `turn/start`,
+la revalidación del lease en cada envío, el cierre de sockets y la
+estabilidad de la identidad pública para reanudar historiales. Se
+corrigieron y revisaron esos puntos. La revisión final confirmó la
+admisión antes de conectar al origen y de transmitir. Las 14 variantes
+autorizadas produjeron 14 conexiones TCP y 14 POST al origen. Las
+solicitudes denegadas no añadieron conexiones. El runtime conserva la
+edición sobre el proyecto y el perfil MXC. Una configuración antigua
+retenida que difiera de la configuración verificada se conserva y
+requiere abrir una sesión compatible. La reapertura entre instalaciones
+y su inferencia permanecen en la matriz D1/D2. Los cinco fallos
+heredados de renderizado matemático mantienen su registro anterior.
+
+**Validación del cambio `2223c94`.** Worktree
+`codex/authenticated-product-integration`, Python de `om_env`.
+Directorio de los recibos `notes/agent-runs/2026-11-23/`.
+
+| Comando | Resultado y recibo |
+| --- | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths tests/test_codex_responses_route.py tests/test_codex_siwc.py tests/test_codex_agent.py tests/test_a1_codex_offline_transport.py tests/gui/test_workbench_workspace_agent.py tests/gui/test_workbench_llm_generation_consent.py tests/gui/test_workbench_a1_source_authoring.py tests/gui/test_workbench_llm_context_preview.py tests/gui/test_workbench_sources_ux1.py tests/gui/test_workbench_scientific_results.py` | **152 PASS**, salida 0. Fixtures SIWC, HTTP local, protocolo, sesiones, Qt y regresiones A1/L7/UX3/C3. `pytest_sandbox_tests_test_codex_responses_route.py_tests_test_codex_siwc.py_tests_test_codex_agent.py_tests_te_205029.log`. |
+| `$env:PYXCYBSIM_A1_CODEX_EXE=(Resolve-Path 'notes/agent-runs/2026-11-23/a1-r6-agent-control/codex.exe').Path` seguido de `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths tests/test_codex_windows_boundaries.py tests/gui/test_workbench_codex_native.py` | **5 PASS**, salida 0. Codex 0.167.1 real, Qt Windows, MXC, una respuesta de control del callback, inferencia sintética. QSettings intactas en ambas suites. `pytest_sandbox_tests_test_codex_windows_boundaries.py_tests_gui_test_workbench_codex_native.py_205029.log`. |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`, `git diff --check` y `git diff --cached --check` | Salida 0. Comandos, origen de importación, huellas y referencias locales en `codex_product_phase3_synthetic_closeout.log`. |
 
 ## Roadmap execution handoff
 
@@ -897,11 +951,11 @@ ante OpenAI, uses cuenta o proveedor reales, transmitas datos privados,
 inicies Fase 4, reconstruyas artefactos aceptados, cambies main ni publiques.
 ```
 
-### Próximo prompt ejecutable — Fase 4 (condicionado)
+### Próximo prompt ejecutable — Fase 4 (pendiente de autorización)
 
-La prueba instalada depende de una frontera de piloto calificada
-offline. Esta definición no autoriza login, registro, red ni turnos.
-La aceptación de la ruta privada mantiene su propia puerta.
+La prueba instalada usará el alcance sintético revisado. El siguiente
+texto es una propuesta de autorización para D1/D2. La aceptación de
+la ruta privada mantiene su propia puerta.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -915,16 +969,18 @@ doc/documentation_lifecycle.md, el ejecutor action-execute-roadmap-phases,
 este roadmap y la guía release_candidate_windows. Verifica base, commits,
 entorno y huellas. Conserva la evidencia Fase 1–3, A1/R4 y R6.
 
-Puerta previa al login: califica con datos sintéticos la identidad del
-servidor, las ACL de host, servidor y herramientas, IPC, perfil MXC
-sin red y el egreso efectivo de OAuth, navegador y Responses.
-Verifica redirecciones, DNS, IPv4/IPv6 y proxies, con destinos
-permitidos y denegados. Si no puedes acotar los destinos de piloto,
-detente antes de autenticar. Una excepción para un invitado sintético
-con red más amplia exige permiso específico que enumere la
-ampliación, destinos o redes alcanzables, controles compensatorios y
-duración. El permiso de un piloto previo no se hereda. No habilites uso
-privado aunque el piloto pueda avanzar bajo una excepción.
+Antes de usar la cuenta, verifica en cada instalación desechable la
+identidad del servidor, la ausencia de datos privados y credenciales
+ajenas, el perfil MXC y la limpieza de procesos. Adapta la ruta de
+Responses al endpoint HTTPS oficial con verificación de certificado y
+hostname, conexión directa y rechazo de 3xx. Comprueba el caso permitido
+y un destino no autorizado con señuelos. Verifica el almacén renovable
+de sesión, su cierre, consentimiento y cancelación antes del envío.
+Para este piloto se autoriza conectividad del backend en el invitado
+durante la prueba. Registra destinos configurados y limitaciones de
+observación; la calificación cubre el contenido sintético enviado por
+la ruta autorizada. Conserva las herramientas MXC sin red en este
+perfil y mantén bloqueada la ruta privada.
 
 Autorizo compilación, instalación y desinstalación de dos candidatos
 nuevos D1 y D2, separados de A1 RC1 y L7 RC13, mediante los wrappers

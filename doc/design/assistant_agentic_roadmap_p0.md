@@ -679,7 +679,7 @@ de cambios externos durante un turno para Undo productivo. El perfil usado
 para el piloto no autoriza workspaces privados. El estado **PARTIAL**
 impide avanzar a la calificación instalada de R6.
 
-**R6 — BLOCKED por la puerta de R5.** La revisión e inventario
+**Estado anterior de R6 — BLOCKED por la puerta de R5.** La revisión e inventario
 preparatorios están registrados. D1/D2 del candidato A1 queda
 **NOT TESTED**. No se alteraron los artefactos aceptados de RC13.
 
@@ -748,6 +748,69 @@ A1, Apply y L7/UX3/C3 seleccionadas pasaron 188 pruebas, salida 0,
 `pytest_sandbox_tests_test_codex_agent.py_tests_test_a1_authenticated_pilot.py_tests_test_a1_windows_profile_pr_100416.log`.
 Los logs de 09:48, 09:51 y 09:53 conservan la prueba temprana y los
 ajustes de la selección del árbol y recepción de señales Qt.
+
+El uso explícito del enlace local parte del comando normal de Workbench.
+Se repite `--codex-review-path` para incluir rutas adicionales y
+ausencias conocidas. El endpoint debe implementar Responses sobre
+loopback. El ejecutable verificado se obtiene por separado.
+
+```powershell
+pyxcybsim-workbench --project-root C:\proyecto --codex-runtime C:\Codex\codex.exe --codex-local-port 8080 --codex-review-path sample.py
+```
+
+#### R6 — Candidato A1 local
+
+**R6 — TECHNICAL PASS del candidato D1/D2 para el alcance local.**
+
+El candidato `PyxCybSim-1.2.0-a1-rc1` fija la fuente `9552f8e`. La base
+RC13 se reconstruyó a partir de dos recibos del archivo local de
+preservación verificado y el ZIP aceptado de la release privada. El
+ZIP descargado concordó con la huella y tamaño registrados. Se
+conservaron el archivo de preservación, la release y los binarios
+aceptados. Los registros de consulta y recuperación son
+`a1_r6_rc13_release_inventory_100145.log` y
+`a1_r6_restore_rc13_100416.log`, salidas 0.
+
+`P build_release_candidate.py --candidate PyxCybSim-1.2.0-a1-rc1
+--iscc <ISCC de Inno Setup 6> --repackage-from
+dist/rc13-input/PyxCybSim-1.2.0-l7-rc13 --overlay-policy
+packaging/a1_rc13_overlay.json --upgrade-fixture-version 1.1.99`
+salió 0. `a1_r6_build_candidate_100741.log` conserva los parámetros,
+la proyección y cada paso. El delta exacto tiene 13 altas, 7 cambios
+y cero eliminaciones. Se conservaron 656 archivos nativos idénticos.
+La sonda de producto D1 y la verificación de equivalencia entre D1
+y la entrada del instalador salieron 0. Codex permanece opcional y
+separado del contenido distribuido.
+
+La revisión independiente de `b49db2d` y `9552f8e` verificó el
+pinning, el cierre ante fallo, la corroboración de metadatos y el
+delta. Su dictamen es favorable para el alcance local explícito.
+Conserva los límites de lectura, egress del listener y atribución
+externa descritos en R5. La decisión de calificación instalada se
+registra con los recibos de Windows Sandbox.
+
+| Calificación | Resultado |
+| --- | --- |
+| D1 portátil | SHA-256 `b9784feeb0f041a93e985a40fbb23b228628f5eaa8e65afaddf546249c725099`. Arranque, equivalencia y ejecución con el intérprete incluido. |
+| D2 instalador | SHA-256 `fb06793965922f64564dd3268627c9c92132509df89c794e23f8131e380da07b`. Instalación limpia, equivalencia del payload, inicio por accesos de Windows, retención de estado, desinstalación y preservación de archivo ajeno. |
+| Regresión de empaquetado | `P run_tests.py --scope sandbox --paths tests/test_documentary_repackaging.py tests/test_release_compliance.py tests/test_source_master_index.py tests/test_installed_llm_acceptance.py`. 37 PASS, salida 0, log `pytest_sandbox_tests_test_documentary_repackaging.py_tests_test_release_compliance.py_tests_test_source_master_101835.log`. |
+| Primera calificación instalada | `P run_monitored.py --label a1_r6_installed_base --review-after 60 --hard-timeout 1260 -- pwsh -NoProfile -File D/a1-r6-install-qualification.ps1`, salida 1. Canonical `packaging/windows_sandbox_acceptance.ps1`, instalación nueva sin Codex. 22 comprobaciones salieron 0. Las sondas del Assistant D1 y D2 fallaron en matemáticas con la cuenta predeterminada del invitado. Se conserva el recibo `a1-r6-installed-base/exit-codes.json` y el log `a1_r6_installed_base_101443.log`. El arranque inicial requirió `RemoteSigned` para el proceso de PowerShell desechable. |
+| Calificación como usuario estándar | `P run_monitored.py --label a1_r6_installed_agent --review-after 60 --hard-timeout 960 -- pwsh -NoProfile -File D/a1-r6-installed-agent-host.ps1`, salida 0 en `a1_r6_installed_agent_102235.log`. Windows Sandbox sin ruta por defecto. `a1-r6-agent-evidence/d1-assistant.json` y `d2-assistant.json` PASS, incluido matemáticas, PDF, ayuda y UI nativa. La sonda adicional recorrió el CLI instalado D1/D2 con Codex opcional fijado, proveedor simulado en loopback, edición directa, sincronización, diff, Undo y cierre. `actor.stdout.log` registra ambos resultados y la desinstalación D2. |
+
+Los comandos y recibos de esta ejecución están en
+`D = notes/agent-runs/2026-11-23`. La cuenta estándar y su configuración
+fueron desechables. La limpieza se verificó con el inventario de Windows
+Sandbox vacío. Los fallos del primer invitado se conservan como
+evidencia de entorno. El resultado de R6 corresponde a los mismos
+artefactos probados bajo el token de usuario estándar.
+
+**Recomendación al autor.** Revisar la aceptación técnica del candidato
+local de A1 con los límites de atribución y confidencialidad
+documentados. La evidencia combina el piloto autenticado R4 con
+ejecución instalada R6 del app-server real y proveedor simulado.
+Una ruta productiva autenticada para workspaces privados requiere
+su propia política de proveedor y protección del proceso servidor.
+La aceptación expresa del autor queda pendiente.
 
 #### Prompts de continuación R5 y R6
 

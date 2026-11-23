@@ -2,6 +2,7 @@ from contextlib import contextmanager, nullcontext
 from http.client import HTTPConnection
 from pathlib import Path
 import ssl
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,6 +10,7 @@ from core.llm._codex_frames import ProtocolError
 from gui.pyxcybsim_workbench import app
 from gui.pyxcybsim_workbench.services import codex_responses as route
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime
+from gui.pyxcybsim_workbench.services.codex_siwc import SiwcFixtureWorkspace
 from tests.test_codex_responses_route import listener
 
 
@@ -91,3 +93,24 @@ def test_installed_budget_survives_restart_and_prevents_second_turn(tmp_path):
 def test_pilot_entry_rejects_existing_projects_before_oauth(tmp_path):
     assert app.main(["--codex-siwc-pilot", "D1", "--codex-runtime", str(Path("codex.exe")),
                      "--project-root", str(tmp_path)]) == 2
+
+
+def test_tool_receipt_requires_runtime_result_in_selected_workspace(tmp_path):
+    observations = []
+    runtime = SimpleNamespace(report=lambda event, **data: observations.append(data))
+    pilot = SimpleNamespace(installed_pilot=True, _runtime=runtime,
+                            _grant=SimpleNamespace(directory=lambda: tmp_path))
+    item = {"type": "commandExecution", "status": "completed", "exitCode": 0,
+            "cwd": str(tmp_path), "command": "python -B -m unittest -v test_sample",
+            "aggregatedOutput": "Ran 1 test in 0.001s\n\nOK\n"}
+    SiwcFixtureWorkspace.record_tool(pilot, item)
+    SiwcFixtureWorkspace.record_tool(pilot, {**item, "aggregatedOutput": "command mentioned unittest"})
+    SiwcFixtureWorkspace.record_tool(pilot, {**item, "cwd": str(tmp_path.parent)})
+    SiwcFixtureWorkspace.record_tool(pilot, {**item, "command": "git diff -- sample.py",
+                                             "aggregatedOutput": "diff --git a/sample.py b/sample.py\n"})
+    assert observations == [
+        {"success": True, "unittest": True, "git_diff": False},
+        {"success": True, "unittest": False, "git_diff": False},
+        {"success": False, "unittest": True, "git_diff": False},
+        {"success": True, "unittest": False, "git_diff": True},
+    ]

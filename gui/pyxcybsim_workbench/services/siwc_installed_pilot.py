@@ -217,6 +217,8 @@ def _exercise(app, project, binding, runtime, git, report):
         report("recovery", restored=restored, concurrent_change_preserved=conflict)
         if not restored or not conflict or not report.test_command or not report.git_command:
             raise ProtocolError("siwc_installed_tools_or_undo_unqualified")
+        if not report.effective_model:
+            raise ProtocolError("siwc_provider_model_unconfirmed")
     finally:
         if page is not None:
             page.disconnect()

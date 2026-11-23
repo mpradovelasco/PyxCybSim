@@ -16,7 +16,7 @@ from core.llm._codex_frames import ProtocolError
 from core.llm.codex_agent import WorkspaceGrant
 from core.llm.siwc import SignInError
 from . import a1_windows_files as files
-from .codex_local_runtime import EXECUTABLE_HASH, RUNNER_HASH, LocalCodexRuntime, _check_identity
+from .codex_local_runtime import CODE_MODE_HOST_HASH, EXECUTABLE_HASH, RUNNER_HASH, LocalCodexRuntime, _check_identity
 from .codex_responses import responses_route, verify_responses_endpoint
 
 
@@ -33,11 +33,27 @@ def _utility(args):
     return result.stdout.strip()
 
 
+def _netbios_computer_name():
+    # The SAM account returned by whoami uses the NetBIOS computer name.
+    # Windows Sandbox's DNS hostname can be a longer, unrelated representation.
+    import ctypes
+    from ctypes import wintypes
+
+    name = ctypes.create_unicode_buffer(16)  # MAX_COMPUTERNAME_LENGTH + 1
+    size = wintypes.DWORD(len(name))
+    get_name = ctypes.WinDLL("kernel32", use_last_error=True).GetComputerNameW
+    get_name.argtypes = (wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD))
+    get_name.restype = wintypes.BOOL
+    if not get_name(name, ctypes.byref(size)) or not size.value:
+        raise ProtocolError("siwc_guest_identity_or_acl_unavailable")
+    return name.value
+
+
 def _standard_identity(form):
     whoami = _SYSTEM / "whoami.exe"
     user = list(csv.reader(_utility([whoami, "/user", "/fo", "csv", "/nh"]).splitlines()))
     groups = list(csv.reader(_utility([whoami, "/groups", "/fo", "csv", "/nh"]).splitlines()))
-    expected = f"{socket.gethostname()}\\PyxS4{form}".casefold()
+    expected = f"{_netbios_computer_name()}\\PyxS4{form}".casefold()
     if (len(user) != 1 or len(user[0]) != 2 or user[0][0].casefold() != expected
             or not user[0][1].startswith("S-1-5-21-")
             or not groups or any(len(row) != 4 for row in groups)
@@ -87,7 +103,8 @@ def check_guest(form, executable):
                 if data not in (form.encode("ascii"), (form + "\n").encode("ascii"), (form + "\r\n").encode("ascii")):
                     raise ProtocolError("siwc_guest_marker_mismatch")
                 _marker_acl(form)
-            for name, digest in (("codex.exe", EXECUTABLE_HASH), ("codex-command-runner.exe", RUNNER_HASH)):
+            for name, digest in (("codex.exe", EXECUTABLE_HASH), ("codex-command-runner.exe", RUNNER_HASH),
+                                 ("codex-code-mode-host.exe", CODE_MODE_HOST_HASH)):
                 path = expected.with_name(name)
                 with files.open_revision(path) as fd:
                     _check_identity(path, fd, digest)

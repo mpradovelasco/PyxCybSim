@@ -160,10 +160,17 @@ class SiwcFixtureWorkspace:
         if not self.installed_pilot or item.get("type") != "commandExecution":
             return
         command = item.get("command")
-        if isinstance(command, str):
-            self._runtime.report("agent-command", success=item.get("exitCode") == 0,
-                                 unittest="unittest" in command and "test_sample" in command,
-                                 git_diff="git" in command.lower() and "diff" in command)
+        output, cwd = item.get("aggregatedOutput"), item.get("cwd")
+        if isinstance(command, str) and isinstance(output, str):
+            lines = output.splitlines()
+            self._runtime.report("agent-command", success=item.get("exitCode") == 0
+                                 and item.get("status") == "completed" and isinstance(cwd, str)
+                                 and Path(cwd) == self._grant.directory(),
+                                 unittest="unittest" in command and "test_sample" in command
+                                 and any(fullmatch(r"Ran 1 test in [0-9.]+s", line) for line in lines)
+                                 and "OK" in lines,
+                                 git_diff="git" in command.lower() and "diff" in command
+                                 and "diff --git a/sample.py b/sample.py" in lines)
 
     @contextmanager
     def open(self, grant, on_approval):

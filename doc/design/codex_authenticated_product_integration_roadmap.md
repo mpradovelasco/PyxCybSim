@@ -1,7 +1,8 @@
 # Codex Authenticated Product Integration
 
 **Estado.** UX-A aceptada visualmente. Fase 1 de diseño y revisión
-independiente superada el 23-11-2026. La Fase 2 requiere autorización
+independiente superada el 23-11-2026. Fase 2 implementada para
+fixtures y runtime offline. La Fase 3 requiere autorización
 expresa. Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
@@ -381,9 +382,10 @@ siguen siendo decisiones separadas del login.
 
 ## Fase 2 — Sesión protegida, modelos y consentimiento
 
-**Estado.** Definida y pendiente de autorización expresa. Su primer
-incremento implementa el contrato con fixtures y runtime offline
-cuando proceda. La ruta remota queda bloqueada por defecto.
+**Estado.** Implementada con fixtures y runtime offline. El host
+solo admite el transporte HTTP simulado para OAuth y un proveedor de
+inferencia sintético en loopback para esta fase. La ruta remota sigue
+inhabilitada en el producto.
 
 **Dependencia.** Diseño aprobado y autorización de implementación.
 **Capa editable.** Adaptador y transporte Codex en `core/llm/`, servicios
@@ -409,8 +411,9 @@ modo local y las rutas L7 como opciones disponibles.
 | **UX-B2 — Cabecera compacta** | Conservar modo, proyecto, estado y configuración efectiva relevante. Mantener la indicación de uso del plan junto al compositor o selector cuando corresponda, con acceso a gestionar su uso. Trasladar versión de Codex, runtime, perfil MXC y metadatos extensos a Session o detalles. Probar ambos modos, accesibilidad y ancho reducido. |
 | **UX-B3 — Advertencia de Undo** | Usar un indicador visible y accesible cuando la reversión automática no sea segura, con detalle ampliable que conserve conflicto de revisión, concurrencia, atribución insuficiente y riesgo de sobrescritura. Undo permanece bloqueado en esos casos. Probar que la acción y la elección del usuario siguen la semántica A1. |
 
-Las tres mejoras se implementarán junto con sesión, catálogos y
-razonamiento en la vista Codex Agent de UX-A.
+Las tres mejoras comparten la vista Codex Agent de UX-A con sesión,
+catálogo y razonamiento. El uso efectivo del plan y el modelo que
+produzca una inferencia remota se mostrarán cuando puedan acreditarse.
 
 **Puerta.** Fixtures de cuenta elegible y no elegible, errores de inicio
 de sesión, matrices de modelos y esfuerzo, cambios de perfil y proyecto,
@@ -628,6 +631,62 @@ Se conserva `codex_product_phase1_documentation.log` bajo
 limitó al documento; el diseño conserva los resultados UX-A y
 no repitió pruebas funcionales ni realizó operaciones autenticadas.
 
+## Cierre de Fase 2
+
+**PASS con fixtures y app-server real offline.** Autorización de Fase 2
+recibida sobre `a0e40f1`. Implementación y pruebas en la rama
+`codex/authenticated-product-integration` (commit `d187b85`).
+
+| Capa | Evidencia |
+| --- | --- |
+| SIWC local | `core/llm/siwc.py` prepara la autorización con URI de loopback, PKCE S256, estado, nonce, cliente dinámico y permiso de uso del plan. El listener reserva `127.0.0.1` antes de entregar la URI, comprueba autoridad, ruta y estado y cierra tras el callback, la cancelación o el vencimiento del plazo. Las pruebas entregan el callback sintético. El producto carece todavía de una acción que abra el navegador para SIWC. |
+| Identidad y credenciales | `core/llm/_siwc_windows.py` verifica RS256 mediante Windows CNG y protege por usuario el estado en SQLite mediante DPAPI. El almacén serializa la renovación, invalida leases rotados y conserva un registro mínimo sin credenciales tras cerrar sesión. La revocación simulada distingue confirmada de indeterminada. No se instalaron dependencias. |
+| Transporte, consentimiento y continuidad | `core/llm/codex_agent.py`, `codex_local_runtime.py` y `codex_siwc.py` reutilizan el transporte y el launcher. La ruta SIWC de esta fase acepta exclusivamente el endpoint de inferencia sintético en loopback. La autorización por conversación, cuenta y proyecto se comprueba al despachar el turno y durante la espera. Se interrumpe al invalidar la autorización. Un fixture verifica reabrir un hilo compatible tras rotación sin repetir el turno. |
+| UX-B en UX-A | `assistant_workspace_agent.py` muestra «Simulated · no remote inference», separa configuración de los datos reportados por el runtime, ofrece catálogo y esfuerzos compatibles y registra modelo y razonamiento por turno cuando están disponibles. Session contiene los metadatos técnicos, el consentimiento y el cierre de sesión de la cuenta simulada. «Review only» explica por qué un cambio carece de Undo automático. Se mantienen Assistant convencional, edición directa, revisión, Undo condicionado y Apply opcional. |
+| Runtime y Qt nativo | Dos pruebas ejecutaron el app-server real, una con A1 loopback y otra con SIWC simulado. El stub de Responses recibió peticiones en streaming con `store: false` y sin `previous_response_id`, `tool_search` ni `programmatic_tool_calling`. Se observaron edición desde herramientas MXC, sincronización con editor y árbol, diff, Undo verificable, interrupción y desconexión. En la variante SIWC se observó el token señuelo en el stub y su ausencia en el entorno del comando. Se denegaron lecturas de canarios protegidos y escrituras fuera del workspace. |
+
+**Revisión independiente.** Un revisor separado encontró que una
+reautenticación pendiente podía restaurar credenciales tras logout y
+que otra instancia podía rotarlas entre la preparación y el envío.
+Se corrigieron con comparación transaccional de la revisión y una
+comprobación de credencial y consentimiento en el despacho. Se
+verificaron revocación durante la espera de confirmación y en reposo,
+esfuerzo predeterminado tras un cambio de modelo, metadatos por turno
+y fijación de configuración. El listener valida `state` antes de
+aceptar el callback, usa reserva exclusiva de Windows y comprueba el
+destino HTTP literal. Se añadieron pruebas para el bind competidor,
+el estado o destino incorrectos y la expiración.
+
+**Comandos y recibos.** Ejecución desde el worktree A1 con Python
+3.12.16 de `om_env`. Prefijo común `conda run --no-capture-output -n
+om_env python`. Los logs se conservan en `notes/agent-runs/2026-11-23`.
+
+| Comando después del prefijo, salvo Git | Resultado y recibo |
+| --- | --- |
+| `tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths tests/test_codex_siwc.py tests/test_codex_agent.py tests/test_a1_codex_offline_transport.py tests/gui/test_workbench_workspace_agent.py tests/gui/test_workbench_llm_generation_consent.py tests/gui/test_workbench_a1_source_authoring.py tests/gui/test_workbench_llm_context_preview.py tests/gui/test_workbench_sources_ux1.py tests/gui/test_workbench_scientific_results.py` | Salida 0, 146 aprobadas. Fixtures, Qt y regresiones focales de A1/L7, Sources y resultados. `pytest_sandbox_tests_test_codex_siwc.py_tests_test_codex_agent.py_tests_test_a1_codex_offline_transport.py_tes_194934.log`. |
+| `tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths tests/gui/test_workbench_codex_native.py` con `PYXCYBSIM_A1_CODEX_EXE` en el binario fijado de `a1-r6-agent-control` | Salida 0, 2 aprobadas. Qt Windows con app-server real 0.167.1 e inferencia simulada. `pytest_sandbox_tests_gui_test_workbench_codex_native.py_195007.log`. Se conservan las corridas fallidas de integración, incluido `pytest_sandbox_tests_gui_test_workbench_codex_native.py_194934.log`, cuyo último fallo fue una expectativa errónea del test sobre el código de logout. |
+| `tools/agent/check_notes_lifecycle.py` y `git diff --check` | Salida 0. `codex_product_phase2_documentation.log` incluye la comprobación de referencias. |
+
+El resultado heredado del renderizador matemático sigue abierto. La
+base anterior a UX-A reprodujo los cinco fallos. Este conjunto focal
+excluye esa suite y conserva su evidencia histórica. Los artefactos
+aceptados A1 y L7 RC13 y la semántica científica se preservan.
+
+**Límites.** OAuth, autorización, catálogo de cuenta y respuestas
+remotas se simularon. El login navegador real, la renovación durante un
+intercambio real, la elegibilidad y el uso del plan, el modelo que
+produzca inferencia real y D1/D2 autenticados siguen sin calificar. El
+plazo del listener limita la admisión. Tras aceptar el callback, el
+intercambio mock termina bajo el servicio de autenticación. Se debe
+verificar su cancelación y su ejecución fuera del hilo Qt antes de
+habilitar OAuth real. DPAPI y las denegaciones MXC observadas no
+acreditan aislamiento del app-server ni de otros procesos del mismo
+usuario. El stub en loopback no acredita filtrado de egreso, proxies,
+redirecciones ni el payload exacto de la ruta efectivamente servida
+por `api.openai.com`. Las puertas de las Fases 3 y 4 conservan esos
+requisitos. No se abrió un navegador de login ni se transmitió un
+turno o un proyecto a un proveedor.
+
 ## Roadmap execution handoff
 
 Ejecutor [action-execute-roadmap-phases](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
@@ -636,7 +695,7 @@ no habilita implementación. La continuación automática requiere
 invocar el ejecutor con `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`
 y respetar las autorizaciones y puertas de cada fase.
 
-### Próximo prompt ejecutable — Fase 2
+### Prompt ejecutado — Fase 2
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -699,4 +758,63 @@ de Fase 3. Detente tras el cierre de Fase 2.
 No abras un flujo OAuth real, registres la app ante OpenAI, pruebes
 una cuenta real, envíes datos, uses un proveedor remoto, cambies
 main, reconstruyas candidatos aceptados ni publiques.
+```
+
+### Próximo prompt ejecutable — Fase 3
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Autorizo Fase 3 de Codex Authenticated Product Integration para
+implementar y calificar offline la seguridad efectiva en Windows, la
+ejecución de herramientas y la recuperación. Trabaja en la rama
+local codex/authenticated-product-integration. Verifica su HEAD, la
+base A1 aceptada, las huellas del runtime y esquema fijados y el origen
+de los imports en om_env. Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y este roadmap.
+Usa Cierre de Fase 2 y los registros A1/R3, R4 y R6 como evidencia del
+alcance exacto ya probado. Conserva resultados, artefactos y diagnósticos.
+
+Implementa solo los ajustes de proceso, política e interfaz que exija
+la frontera de Fase 3. Evalúa mecanismos soportados para restringir
+al app-server con identidad y directorios de estado explícitos. Califica
+por separado servidor, host y procesos MXC. Aísla el almacén por usuario,
+el identificador de host, tokens, journals y handles de diagnóstico.
+Usa canarios sintéticos para probar ACL, lectura, escritura, junctions
+y symlinks, IPC, entorno, hijos, red y limpieza. Incluye control
+permitido y denegado para cada frontera. Comprueba el perfil aplicado,
+approval y cancelación sin ampliar permisos ni reemplazar el harness.
+Protege el callback y prepara gestión fuera del hilo Qt y cancelación
+del intercambio, con el navegador y la identidad simulados.
+
+Modela y prueba offline el egreso del servidor y la denegación de red
+para herramientas. Usa endpoints sintéticos controlados para comprobar
+destino y puerto, DNS, IPv4/IPv6, redirecciones y proxies aplicables.
+Registra qué parte impone el sistema y qué parte depende del runtime.
+Comprueba permiso y lease vigentes, alcance del historial y de salidas
+de herramientas, inspección sin secretos y cierre ante cambio de alcance.
+Separa el formato SIWC observado con loopback de cualquier comportamiento
+que requiera calificación posterior contra el proveedor oficial.
+
+Con app-server real offline, verifica desde Workbench herramientas,
+edición directa, Git local, diff, conflictos en Undo, editor y árbol,
+interrupción, plazo y reanudación o eliminación de hilos por cuenta,
+proyecto, perfil y runtime. Conserva UX-A/UX-B, A1 local, las rutas
+L7/UX3/C3 y el Apply opcional. Reusa las pruebas tests/test_codex_siwc.py,
+tests/test_codex_agent.py, tests/test_a1_codex_offline_transport.py y
+tests/gui/test_workbench_codex_native.py con las regresiones afectadas.
+Ejecuta tools/agent/run_tests.py --scope sandbox --paths con om_env,
+tools/agent/check_notes_lifecycle.py y git diff --check. Solicita revisión
+técnica y de seguridad independiente. Conserva comandos, códigos de
+salida, logs, identidad de ejecución y límites. Si algún acceso privado,
+egreso o secreto queda fuera del control comprobado, deja la ruta remota
+inhabilitada y registra el bloqueo sin rebajar la política.
+
+Actualiza este roadmap y prepara el prompt Fase 4, con autorización
+independiente para la cuenta, datos, destinos, formato D1/D2 y número de
+turnos. Detente tras Fase 3. No abras el OAuth real, registres la app
+ante OpenAI, uses cuenta o proveedor reales, transmitas datos privados,
+inicies Fase 4, reconstruyas artefactos aceptados, cambies main ni publiques.
 ```

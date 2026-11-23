@@ -3,11 +3,13 @@
 **Estado.** UX-A aceptada visualmente. Fase 1 de diseño y revisión
 independiente superada el 23-11-2026. Fase 2 implementada para
 fixtures y runtime offline. Fase 3 calificada para el piloto sintético
-en los dos límites acordados el 23-11-2026. Fase 4 tiene autorización
+en los dos límites acordados el 23-11-2026. Fase 4 contó con autorización
 para un turno sintético por formato. SIWC instalado D1/D2 quedó **PARTIAL**.
 En ambos formatos pasaron autenticación, permiso del plan, catálogo y
 revocación. Los dos turnos enviados al proveedor terminaron en `failed`.
-El cupo está agotado. El confinamiento productivo sigue **BLOCKED**. Véase el
+El cupo está agotado. La [recuperación diagnóstica offline](#recuperación-diagnóstica-de-fase-4)
+separó los fallos posibles y validó la instrumentación con Codex 0.167.1.
+La causa individual de los dos intentos sigue abierta. El confinamiento productivo sigue **BLOCKED**. Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
@@ -1266,4 +1268,175 @@ Documenta qué causas permite distinguir y qué sigue sin conocerse sobre
 los intentos reales. Detente antes de abrir el navegador, reconstruir
 candidatos o enviar otro turno. Toda repetición autenticada requiere
 nueva autorización expresa con cupo y formato.
+```
+
+### Recuperación diagnóstica de Fase 4
+
+**23-11-2026 · Diagnóstico offline validado. SIWC instalado D1 PARTIAL / D2 PARTIAL.**
+Se partió de `76bcea5`. Cada recibo RC2 acredita login, concesión de plan,
+catálogo de ocho modelos, selección de `gpt-6.1-sol`, una reserva, recepción
+de cabeceras HTTP 200 del proveedor y un turno fallido en Workbench.
+El modelo efectivo es desconocido en ambos. El editor reflejó el archivo
+original. No hubo comandos ni cambios observados. Los dos turnos siguen
+consumidos. Los paquetes, los recibos originales y la revocación se conservan.
+
+**Dónde se perdía la causa.** Workbench enviaba la instrucción por stdio al
+app-server. Este emitía uno o más POST de Responses al intermediario local
+durante un turno. El host comprobaba hilo, modelo, concesión y vigencia,
+añadía la credencial de acceso y enviaba el cuerpo al destino HTTPS oficial.
+RC2 registraba el estado del origen **antes** de comprobar el MIME. El
+observador reconocía únicamente tres terminales con JSON en una línea;
+omitía el evento `error`, el último evento útil, las diferencias entre EOF,
+timeout y rechazo local, y los detalles estructurados del fallo. A la vuelta,
+el adaptador descartaba la notificación RPC `error`, y el resumen de
+Workbench conservaba solo el estado de `turn/completed`.
+El intervalo histórico sin evidencia empieza en las cabeceras HTTP 200 y
+termina en el fallo de Codex comunicado a Workbench. Los dos formatos
+pueden haber fallado por motivos distintos.
+
+| Control offline | Observación del intermediario | Observación de Codex o Workbench |
+| --- | --- | --- |
+| Respuesta válida y herramienta local | SSE `response.completed` asociado a su POST; la solicitud siguiente incluye la salida | El 0.167.1 ejecuta PowerShell bajo MXC y termina `completed` |
+| Herramienta rechazada en stream HTTP 200 | `error`, `invalid_request_error`, parámetro normalizado `input` | Turno `failed`, categoría `other` |
+| Campo rechazado con HTTP 400 sintético | `unsupported_parameter`, `client_metadata` | Turno `failed`, categoría `other` |
+| SSE `response.failed` | Error de contexto del origen | Turno `failed`, `contextWindowExceeded` |
+| SSE `response.incomplete` | Motivo `max_output_tokens` | Turno `failed`, `other` |
+| HTTP 200 con JSON ordinario | Origen 200, MIME JSON, rechazo local 502 | Turno `failed`, `httpConnectionFailed` con 502 |
+| EOF antes del terminal, stream truncado o timeout | Se identifican etapa, bytes, último tipo observado y motivo | El EOF reproducido termina en `failed`; el deadline local y la caída de stdio se registran por separado |
+| Conflicto de ID, terminal sin ID, UTF-16 o envolvente inválida | Se conserva el flujo y se deniega el crédito de finalización | El runtime puede incluso terminar `completed` ante IDs contradictorios |
+| Interrupción de turno | Se mantienen las observaciones HTTP que existan | La notificación correlacionada `turn/completed` conserva `interrupted` |
+
+Los dos rechazos de campo/herramienta fueron programados en un proveedor
+loopback. Ninguno demuestra que el proveedor oficial rechace ese campo o
+herramienta. El MIME inesperado y el error SSE ya produjeron recibos
+indistinguibles al repetir la lógica **original** de RC2.
+
+**Corrección.** El intermediario entrega los bytes progresivamente y observa
+los bloques SSE completos, incluidos BOM UTF-8, CR/LF y varias líneas
+`data:`. El resultado incluye estado del origen, MIME y codificación
+clasificados, estado local, escritura y cabeceras, terminal, último evento
+reconocido, duración, cortes y causa de rechazo. Un límite de inspección
+(512 KiB por evento, 64 MiB o 210 s de observación por POST) declara la
+evidencia parcial y permite continuar el transporte. La conexión HTTPS
+tiene un plazo de 10 s, la lectura del origen 60 s de inactividad, el turno
+210 s y la espera de Workbench 235 s. Los plazos se miden por capa.
+El inicio de escritura sólo indica que se intentó enviar. Un fallo de
+escritura no permite recuperar automáticamente el cupo de inferencia.
+
+El adaptador coteja hilo y turno antes de registrar `error` y
+`turn/completed`. Conserva por separado la categoría del origen, la
+variante v2 `codexErrorInfo`, HTTP comunicado por Codex si existe,
+`willRetry`, el estado terminal y los errores locales de stdio.
+El modelo efectivo del turno requiere éxito en Workbench, debe aparecer
+en un terminal acreditado de la última petición autorizada y coincidir con
+el solicitado o su variante fechada. Un modelo
+distinto queda sin acreditar. Un POST puede completar la llamada a una
+herramienta y todavía quedar pendiente la respuesta final del turno.
+
+Cada ejecución y POST tiene una referencia local. El cotejo de IDs de
+Responses ocurre en memoria cuando ambos están presentes. El exportador
+sustituye las referencias por ordinales por archivo y sólo acepta
+categorías y magnitudes previstas. Dentro del invitado, ejecutar con el
+Python del candidato corregido
+`python -I -B export_siwc_turn_trace.py <ruta-al-pilot.jsonl>`
+y recoger su salida además del informe de calificación habitual. Este
+script está en `tools/agent/`. El colector histórico de RC2 filtra los
+nuevos eventos, por lo que por sí solo es insuficiente. El recibo excluye
+cuerpos, texto de error libre, cabeceras literales, tokens e IDs externos.
+
+**Contrato efectivo.** En el binario fijado, la primera petición del control
+usa HTTP/SSE, `store:false`, `stream:true`, guía de desarrollador, entrada
+del usuario y modelo explícito. La siguiente conserva el mensaje de progreso,
+la llamada y su salida en `input`. Ninguna usa `previous_response_id`
+ni los campos expresamente excluidos por SIWC. Se observaron
+`additional_tools` de los namespaces `functions` y `clock`,
+razonamiento con `effort` y `context` y la clave `client_metadata`.
+El catálogo fijado activa el modo Lite para el modelo ensayado, que envía
+su cabecera junto con esta forma de herramientas. Las pruebas no justifican
+eliminar campos, deshabilitar herramientas ni actualizar el runtime.
+La prueba de compatibilidad se limita a Windows, stdio, configuración y
+proveedor simulado. [Requisitos SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations.md) ·
+[Integración app-server](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server.md) ·
+[Referencia Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) ·
+[Catálogo de la revisión oficial](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/models-manager/models.json#L177-L196).
+
+**Revisión independiente.** Un revisor separado encontró falsos positivos
+con JSON UTF-16 y con un nombre SSE sin envolvente coincidente. Con el
+binario real comprobó además que un `response.completed` sin ID podía
+contabilizarse aunque el turno fallara. Se corrigieron los tres casos y
+se cotejaron también referencias contradictorias, límites de inspección,
+privacidad y preservación de bytes. Los intentos iniciales permanecen en
+los logs. El informe independiente está en el directorio operativo
+`notes/agent-runs/2026-11-23/phase4-boundary/post-200-independent-review.md`.
+
+**Validación y procedencia.** Implementación local `140a361`. Se comprobó
+el origen editable de `core`, Python 3.12.16 en `om_env`, el SHA-256
+del binario y del esquema v2, y ambas huellas de los paquetes RC2 de
+`a571702` frente al manifiesto. El inventario de comandos, salidas y logs,
+incluidos los intentos fallidos, está en
+`notes/agent-runs/2026-11-23/phase4-recovery/validaciones.json`.
+Los logs del wrapper que se indican por sufijo están en su directorio padre.
+
+| Ejecución | Resultado | Log |
+| --- | --- | --- |
+| Regresión de SIWC y del transporte, A1, Workbench, consentimiento, Source/Context Preview y resultados científicos. Incluye 3 controles SIWC del binario real por loopback | 208 pasaron, salida 0 | `…231223.log` |
+| Qt nativo de Windows, Workbench con app-server real, inferencia simulada y fronteras de Windows | 5 pasaron, salida 0 | `…231103.log` |
+| Focal final de intermediario, recepciones incompletas y errores, referencias y exportación | 45 pasaron, salida 0 | `…231410.log` |
+| Revisión independiente y addendum de atribución, incluidos 11 escenarios del app-server real | 33 pasaron, salida 0 | `…231133.log` |
+
+Las suites se solapan. La corrección final que distingue un tipo SSE
+desconocido de un bloque inválido pasó la focal y revisión estática.
+La prueba en un solo proceso Qt con casos offscreen y nativos registró
+dos fallos al observar la plataforma `offscreen` (`…230907.log`).
+Las ejecuciones separadas acreditan cada plataforma. La suite ampliada
+de renderizado matemático queda fuera de esta regresión focal; conserva
+sus cinco fallos heredados. Se mantienen A1 local, la calificación
+histórica L7 y `RDX3-RESULT-PROVENANCE-01` abierto.
+
+Comandos en el worktree de la rama, desde PowerShell. El wrapper guarda
+la invocación de pytest y sus argumentos completos, el intérprete y el
+código de salida en cada log.
+
+```powershell
+$env:PYXCYBSIM_A1_CODEX_EXE=(Get-Command codex.exe).Source
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths tests/test_siwc_pilot_preflight.py tests/test_codex_installed_pilot.py tests/test_codex_responses_route.py tests/test_codex_siwc.py tests/test_codex_agent.py tests/test_a1_codex_offline_transport.py tests/gui/test_workbench_workspace_agent.py tests/gui/test_workbench_llm_generation_consent.py tests/gui/test_workbench_a1_source_authoring.py tests/gui/test_workbench_llm_context_preview.py tests/gui/test_workbench_sources_ux1.py tests/gui/test_workbench_scientific_results.py tests/test_siwc_turn_diagnostics.py tests/test_codex_siwc_native_wire.py
+$env:PYXCYBSIM_A1_CODEX_EXE=(Resolve-Path 'notes/agent-runs/2026-11-23/a1-r6-agent-control/codex.exe').Path
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths tests/gui/test_workbench_codex_native.py tests/test_codex_windows_boundaries.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_codex_installed_pilot.py tests/test_codex_responses_route.py tests/test_siwc_turn_diagnostics.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths tests/test_siwc_turn_diagnostics.py notes/agent-runs/2026-11-23/phase4-boundary/test_diagnostic_observer_review.py notes/agent-runs/2026-11-23/phase4-boundary/test_recovery_actual_runtime.py
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --check
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+```
+
+### Próximo prompt ejecutable — reanudación instalada con cupo separado
+
+```text
+Autorizo exclusivamente la reanudación sintética de Fase 4 en la rama
+codex/authenticated-product-integration. Comprueba el commit de recuperación,
+el informe independiente y la limpieza del worktree. Conserva sin cambios
+los paquetes históricos. Construye candidatos D1 y D2 nuevos e identificados
+según el procedimiento canónico, verifica sus huellas y el runtime 0.167.1.
+Califica primero offline cada formato, la exportación de diagnósticos saneados
+y el control positivo de herramienta con el perfil MXC.
+
+Autorización de inferencia NUEVA y separada: máximo un turno sintético D1
+y, sólo si D1 completa su calificación, un turno sintético D2. Usa un
+Windows desechable, usuario estándar y proyecto sintético distinto por
+formato. Login SIWC oficial interactivo; sólo los recursos y el egreso
+autorizados en el piloto previo. Verifica TLS, ausencia de redirecciones
+y protección del secreto renovable. Antes de cada turno comprueba cuenta,
+consentimiento, catálogo, modelo seleccionado y presupuesto del formato.
+Reserva antes de enviar. Un intento fallido consume su cupo salvo evidencia
+concluyente de que la petición de inferencia nunca salió. No reintentes.
+
+Registra por separado autenticación, catálogos, correlación local de cada
+POST, último evento y terminal SSE, categoría de Codex, modelo efectivo y
+estado terminal del turno. Verifica comandos, edición, Git, diff, Undo,
+desconexión, revocación y limpieza. Exporta sólo el recibo ordinario
+saneado y la proyección de tools/agent/export_siwc_turn_trace.py. Ante un
+fallo de D1, detente y presenta la etapa y categoría acreditadas antes de
+gastar el turno D2. Califica D1 y D2 por separado. No usar datos privados,
+publicar, promover a main, cambiar runtime ni iniciar otra fase.
 ```

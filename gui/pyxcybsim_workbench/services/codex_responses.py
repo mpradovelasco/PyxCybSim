@@ -14,7 +14,7 @@ from time import monotonic
 
 from core.llm._codex_frames import ProtocolError
 from .codex_response_diagnostics import (
-    MAX_SECONDS, MAX_STREAM, RequestTrace, StreamObserver, error_code, error_param, response_headers,
+    MAX_SECONDS, MAX_STREAM, RequestTrace, StreamObserver, error_code, error_param, probe_sse_start, response_headers,
 )
 
 
@@ -237,7 +237,13 @@ def _route(connect, access, departure, *, report=None):
                     self.wfile.write(data)
                     trace.stage = "upstream"
                 return
-            if mime != "text/event-stream":
+            prefix = b""
+            if mime == "missing" and encoding == "identity" and report is not None:
+                buffered, outcome = probe_sse_start(response)
+                trace.emit("relay-media-probe", media_probe=outcome, prefix_bytes=len(buffered))
+                if outcome == "sse":
+                    prefix = buffered
+            if mime != "text/event-stream" and not prefix:
                 self.refuse(502, "unexpected_mime")
                 return
             if encoding != "identity":
@@ -250,7 +256,8 @@ def _route(connect, access, departure, *, report=None):
             observer = StreamObserver(trace) if report is not None else None
             while True:
                 trace.stage = "upstream"
-                chunk = response.read1(16384)
+                chunk = prefix or response.read1(16384)
+                prefix = b""
                 if not chunk:
                     if self.server.stopping:
                         trace.reason = "shutdown"

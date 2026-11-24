@@ -247,3 +247,32 @@ class StreamObserver:
 
     def incomplete(self):
         return bool(self.line or self.data or self.skip_line or self.skip_event or self.event_name)
+
+
+class _FirstEvent:
+    def __init__(self):
+        self.accepted = None
+        self.inspection_limited = False
+
+    def observe(self, data, event_name):
+        if self.accepted is None:
+            candidate = RequestTrace(None)
+            candidate.observe(data, event_name)
+            self.accepted = not candidate.malformed and bool(candidate.created_identity or candidate.terminal)
+
+
+def probe_sse_start(response):
+    """Buffer a bounded prefix and require a recognized first SSE event."""
+    first = _FirstEvent()
+    observer = StreamObserver(first)
+    prefix = bytearray()
+    deadline = monotonic() + MAX_SECONDS
+    while len(prefix) < MAX_EVENT and monotonic() < deadline:
+        chunk = response.read1(min(16384, MAX_EVENT - len(prefix)))
+        if not chunk:
+            return bytes(prefix), "unrecognized" if prefix else "empty"
+        prefix.extend(chunk)
+        observer.feed(chunk)
+        if first.accepted is not None:
+            return bytes(prefix), "sse" if first.accepted else "unrecognized"
+    return bytes(prefix), "limit"

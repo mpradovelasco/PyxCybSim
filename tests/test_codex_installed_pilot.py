@@ -190,6 +190,40 @@ def test_upstream_error_metadata_and_sanitized_downstream(monkeypatch, mime, enc
         assert dict(facts)["responses-error"]["param"] == json.loads(wire)["error"]["param"] == "tools"
 
 
+@pytest.mark.parametrize(("body", "outcome"), [
+    (b"\xef\xbb\xbf: keepalive\r\n\r\n"
+     b'event: response.created\r\ndata: {"type":"response.created","response":{"id":"private-ref"}}\r\n\r\n'
+     b'data: {"type":"response.completed","response":{"id":"private-ref","model":"synthetic"}}\n\n', "sse"),
+    (b'data: {"type":"error","code":"rate_limit_exceeded","message":"private body"}\n\n', "sse"),
+    (b'{"status":"private body"}', "unrecognized"),
+    (b'event: response.created\ndata: {"type":"response.created"}\n\n', "unrecognized"),
+    (b'event: response.created\ndata: {"type":"response.created","response":{"id":"private-ref"}}\n', "unrecognized"),
+    (b'data: broken\n\ndata: {"type":"error","code":"rate_limit_exceeded"}\n\n', "unrecognized"),
+    (b"", "empty"),
+    (b": keepalive\n\n" * 64, "limit"),
+])
+def test_missing_content_type_requires_recognized_sse_prefix(monkeypatch, body, outcome):
+    monkeypatch.setattr(diag, "MAX_EVENT", 256)
+
+    def origin(handler, _):
+        handler.send_response(200)
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    status, headers, wire, facts = relay_exchange(monkeypatch, origin)
+    http = dict(facts)["responses-http"]
+    probe = dict(facts)["relay-media-probe"]
+    assert http["mime"] == "missing" and http["status"] == 200
+    assert probe["media_probe"] == outcome and probe["prefix_bytes"] <= diag.MAX_EVENT
+    if outcome == "sse":
+        assert status == 200 and headers["Content-Type"] == "text/event-stream" and wire == body
+        assert facts[-1][1]["terminal"] in ("response.completed", "error")
+    else:
+        assert status == 502 and facts[-1][1]["reason"] == "unexpected_mime"
+        assert probe["prefix_bytes"] == min(len(body), diag.MAX_EVENT)
+
+
 @pytest.mark.parametrize("event,terminal,code", [
     ({"type": "error", "error": {"code": "rate_limit_exceeded", "message": "private detail",
                                 "param": "tools[2].private"}}, "error", "rate_limit_exceeded"),

@@ -28,12 +28,13 @@ REQUEST = "Read the local fixture with a tool and report the result."
 MARKER = "synthetic-workspace-marker"
 
 
-def send_events(handler, events):
+def send_events(handler, events, *, include_content_type=True):
     data = "".join(
         f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events
     ).encode("utf-8")
     handler.send_response(200)
-    handler.send_header("Content-Type", "text/event-stream")
+    if include_content_type:
+        handler.send_header("Content-Type", "text/event-stream")
     handler.send_header("Content-Length", str(len(data)))
     handler.end_headers()
     handler.wfile.write(data)
@@ -110,7 +111,8 @@ def declared_tools(request):
     return tools
 
 
-def test_native_preview_profile_and_tool_history(monkeypatch):
+@pytest.mark.parametrize("include_content_type", [True, False], ids=["sse-header", "missing-header"])
+def test_native_preview_profile_and_tool_history(monkeypatch, include_content_type):
     def provider(handler, _request, index):
         if index == 1:
             commentary = {"type": "message", "role": "assistant", "phase": "commentary", "id": "progress",
@@ -120,11 +122,11 @@ def test_native_preview_profile_and_tool_history(monkeypatch):
             item = {"type": "custom_tool_call", "namespace": "functions", "name": "exec",
                     "call_id": "synthetic-command",
                     "input": f"text(await tools.exec_command({json.dumps(command)}));"}
-            send_events(handler, completed(index, commentary, item))
+            send_events(handler, completed(index, commentary, item), include_content_type=include_content_type)
         else:
             item = {"type": "message", "role": "assistant", "id": "synthetic-summary", "phase": "final_answer",
                     "content": [{"type": "output_text", "text": "The synthetic check completed."}]}
-            send_events(handler, completed(index, item))
+            send_events(handler, completed(index, item), include_content_type=include_content_type)
 
     requests, facts, notices = run_native(monkeypatch, provider)
     assert notices[-1].params["turn"]["status"] == "completed"
@@ -153,6 +155,9 @@ def test_native_preview_profile_and_tool_history(monkeypatch):
     assert any(n.method == "item/completed" and n.params["item"].get("type") == "commandExecution"
                and n.params["item"]["exitCode"] == 0 for n in notices)
     assert [data["model"] for name, data in facts if name == "response.completed"] == [MODEL, MODEL]
+    assert [data["media_probe"] for name, data in facts if name == "relay-media-probe"] == (
+        [] if include_content_type else ["sse", "sse"]
+    )
     # Keep evidence structural. Values of client metadata, headers, instructions and IDs stay out of output.
     print("native synthetic success", json.dumps({
         "request_keys": sorted(requests[0]), "tool_namespaces": [tool["name"] for tool in declared_tools(requests[0])],

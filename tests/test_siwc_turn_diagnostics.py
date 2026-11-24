@@ -103,6 +103,7 @@ def test_guest_export_omits_unapproved_text_and_unrelated_records(tmp_path):
     path = tmp_path / "pilot.jsonl"
     receipt = _Receipt(path)
     receipt("responses-http", status=200, mime="application/json", encoding="private-encoding")
+    receipt("relay-media-probe", media_probe="empty", prefix_bytes=0, data="private body")
     receipt("relay-finished", stage="upstream", reason="private-reason", terminal=None, id_match=False,
             request_ref="a" * 16, sse_events=3, message="private-message", code="private-code")
     receipt("private-check", content="private-content")
@@ -110,8 +111,9 @@ def test_guest_export_omits_unapproved_text_and_unrelated_records(tmp_path):
     export(path, output)
     raw = output.getvalue()
     assert "private" not in raw
-    first, last = map(json.loads, raw.splitlines())
+    first, probe, last = map(json.loads, raw.splitlines())
     assert first["mime"] == "application/json" and first["status"] == 200
+    assert probe["media_probe"] == "empty" and probe["prefix_bytes"] == 0
     assert last["sse_events"] == 3 and last["request_ref"] == 1 and ("a" * 16) not in raw
     assert last["id_match"] is False and last["terminal"] is None
 

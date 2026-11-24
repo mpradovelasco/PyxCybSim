@@ -1587,3 +1587,133 @@ sintética autenticada por la ruta anterior y R6 ejecución instalada con
 Codex real y proveedor simulado. Los recibos RC2 confirmaron la
 comparación de principales en los dos formatos. El diseño conserva
 esas capacidades y requiere probarlas de nuevo con la frontera elegida.
+
+### A · Preparación offline de F4R RC4
+
+El worktree original estaba limpio en `1098d2d`, descendiente de
+`d44ac3d`. `env_check.py` y la comprobación canónica de `core` dieron
+salida 0 en Python 3.12.16 de `om_env`. Se verificaron el binario Codex
+0.167.1 y el esquema v2 por SHA-256. El runner y el host de Code Mode
+se verificaron por separado en la copia del fixture y el preflight.
+
+La revisión independiente de F4R RC2 detectó selección por defecto del
+catálogo y evidencia insuficiente de Git y árbol. `06318f9` fija
+`gpt-6.1-sol` antes de consentir y reservar. El piloto vuelve a validar
+modelo y esfuerzo al preparar el turno. La prueba de extremo a extremo
+reprodujo además el filtro del árbol y el rechazo de Undo para el
+fixture en CRLF. `b1064e5` usa un notebook sintético visible en
+Experiments y archivos de entrada LF para la atribución byte a byte.
+El control nativo verificó el nuevo nodo, el editor, test, diff, cuatro
+entradas Git, Undo de `sample.py` y preservación del cambio concurrente.
+Se mantuvo la protección de Undo. El revisor confirmó esta corrección
+contra la traza de loopback.
+
+El constructor canónico construyó ambos paquetes RC4, con fuente
+`b1064e5baa84bc555294d2efcd2727bc38254009`, overlay sobre A1 RC1 y
+equivalencia del payload de 17.983 archivos. Codex se provisiona como
+runtime opcional. El manifiesto `dist/candidates/PyxCybSim-1.2.0-siwc-f4r-rc4/release-candidate.json`
+registra la fuente, comandos, códigos y logs de cada etapa. Se verificaron
+las dos huellas contra los archivos congelados.
+
+| Artefacto F4R RC4 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| D1 portátil | 203903146 | `65707a69e1f0b501db42eeaeee278dd3c8a1734bac7ecad444592f1499c93919` |
+| D2 instalador por usuario | 143596713 | `bcfadc35d85fba34d0ea27041db1a150e49ac2c12fb3c9ceafcce45dd509baa2` |
+
+**Puerta A PASS para D1.** El invitado limpio D1 de RC4 ejecutó la matriz
+instalada de siete casos con app-server real y proveedor de loopback.
+Comprobó éxito, SSE error, HTTP 200 con JSON rechazado por el relay,
+incomplete, truncamiento, EOF y timeout. En host también se probaron
+eventos malformados, correlación y saneamiento e interrupción nativa.
+En el invitado pasaron arranque sin Codex, resolución instalada,
+Qt/edición/diff/Undo, Code Mode, los controles de principales y TLS
+contra discovery/JWKS y Responses. La comprobación no autenticada a
+Responses devolvió 401 con TLS 1.3. El control redirigido registró cero
+peticiones al destino alternativo. El pilotaje D2 limpio de F4R RC2
+verificó también instalación, retención de un señuelo y desinstalación.
+Las pruebas independientes de D2 RC4 corresponden a la etapa C.
+
+**Candidatos y fallos conservados.** La primera construcción F4R RC1
+devolvió 1 por acceso denegado a `subst`. El token gestionado permitió
+construir F4R RC2 y RC3, ambos con salida 0. Esos pares acreditan las
+pruebas locales registradas de sus fuentes. La calificación autenticada
+usa RC4. Las huellas históricas de ambos formatos SIWC RC2 y A1 RC1 y
+del D1 L7 RC13 coinciden con los manifiestos. La copia de entrada L7
+RC13 conserva la huella registrada de D2.
+
+### B · D1 autenticado con RC4
+
+**PARTIAL, turno original consumido.** La autenticación interactiva
+oficial completó el callback, concedió el permiso del plan y mostró ocho
+modelos en la intersección con el catálogo del runtime. El piloto
+seleccionó `gpt-6.1-sol` y reservó un único turno. En la petición
+correlacionada quedó acreditada la escritura hacia Responses. El
+proveedor devolvió **HTTP 200 sin `Content-Type`**. El intermediario
+respondió **502 `unexpected_mime`** antes de inspeccionar el cuerpo.
+Codex registró `httpConnectionFailed` con 502 y `turn/completed=failed`.
+No hubo modelo efectivo, herramientas, edición, diff ni Undo en ese
+turno. El cuerpo del origen seguía sin caracterizar y la causa de los
+dos fallos de SIWC RC2 sigue abierta.
+
+El piloto y el observador devolvieron 1. La exportación de trazas, el
+cierre del perfil de navegador, la desconexión, la revocación y la
+comprobación final de procesos terminaron correctamente. El inventario
+final de Windows Sandbox quedó vacío. Recibos separados
+`f4r-rc4-installed/d1-pilot-guest.txt`,
+`f4r-rc4-installed/d1-trace-guest.txt` y
+`f4r_rc4_d1_authenticated_101224.log` bajo `notes/agent-runs/2026-11-24/`.
+
+**Corrección offline.** Para HTTP 200 con MIME ausente y codificación
+identity, la ruta instalada puede comprobar un prefijo de hasta 512 KiB
+mediante el observador SSE. Admite un primer `response.created` con ID
+o un terminal reconocido en una trama completa. El relay conserva el
+prefijo y el resto de los bytes en orden y emite SSE hacia Codex.
+Respuestas vacías, sintaxis sin confirmar y exceso del límite conservan
+el rechazo. MIME explícito incompatible, redirecciones, credenciales,
+TLS y límites de consentimiento conservan los controles existentes.
+La proyección de trazas registra la categoría y cantidad examinada.
+No se registra el cuerpo.
+
+La matriz focal vía `run_tests.py` pasó con código 0 en
+`pytest_sandbox_tests_test_siwc_pilot_preflight.py_tests_test_codex_installed_pilot.py_tests_test_codex_respons_101948.log`.
+El piloto completo con Qt, Codex real y cuatro respuestas de loopback
+sin `Content-Type` pasó con código 0 en
+`pytest_sandbox_notes_agent-runs_2026-11-24_f4r-rc4-installed_test_pilot_without_mime.py_102023.log`.
+Esto reproduce el rechazo y la compatibilidad para SSE válido.
+La forma del cuerpo oficial requiere una observación autenticada.
+
+**Autorización adicional del 24-11-2026.** El autor aprobó exactamente
+un turno D1 adicional con la cuenta designada, `gpt-6.1-sol` y un
+proyecto sintético nuevo. El objetivo es distinguir el cuerpo recibido
+sin MIME y verificar el resultado completo si hay SSE válido. El nuevo
+candidato debe superar el gate offline e instalado antes de abrir
+SIWC. D2 conserva su turno original y requiere un PASS autenticado de
+D1. No se amplía el cupo para otros reintentos.
+
+### D · Evidencia de validación y revisión técnica
+
+Las ejecuciones se hicieron en el worktree de la campaña con
+`conda run --no-capture-output -n om_env python`. Los comandos completos
+figuran en las cabeceras de los logs bajo `notes/agent-runs/2026-11-24/`.
+
+| Validación | Resultado | Recibo |
+| --- | --- | --- |
+| `tools/agent/build_release_candidate.py`, vía `run_monitored.py` | RC4 salida 0. Equivalencia de la entrada del instalador e inventario exacto. | `f4r_candidate_build_offline_qualified_100244.log` y manifiesto RC4 |
+| `run_tests.py --scope sandbox --maxfail 0`, SIWC, relay, adaptador A1 y wire nativo | 175 pruebas, salida 0, incluye los dos casos del selector de modelo. | `pytest_sandbox_tests_test_siwc_pilot_preflight.py_tests_test_codex_installed_pilot.py_tests_test_codex_respons_095112.log` |
+| `run_tests.py --scope sandbox --maxfail 0`, Qt Windows y fronteras nativas | 5 pruebas, salida 0. Proceso separado de Qt offscreen. | `pytest_sandbox_tests_gui_test_workbench_codex_native.py_tests_test_codex_windows_boundaries.py_093721.log` |
+| `run_tests.py --scope sandbox --maxfail 0`, wrappers de distribución y L7 | 53 pruebas, salida 0. | `pytest_sandbox_tests_test_documentary_repackaging.py_tests_test_release_compliance.py_tests_test_source_master_093720.log` |
+| `run_tests.py --scope sandbox --maxfail 0`, Workbench, A1, UX-A/B, Sources, Context Preview y resultados | 116 pruebas, salida 0. | `pytest_sandbox_tests_test_a1_source_authoring.py_tests_test_llm_evidence_review.py_tests_gui_test_workbench_wo_094254.log` |
+| `run_tests.py --scope sandbox --maxfail 0`, control completo del piloto en Qt con Responses de loopback | 1 prueba, salida 0. Turno simulado, cuatro respuestas, dos herramientas de validación, árbol, estado Git, Undo y conflicto. | `pytest_sandbox_notes_agent-runs_2026-11-24_f4r-rc3-installed_test_pilot_e2e.py_100137.log` |
+| `run_tests.py --scope sandbox --maxfail 0`, focal final de diagnóstico, piloto y ruta | 47 pruebas, salida 0. | `pytest_sandbox_tests_test_siwc_turn_diagnostics.py_tests_test_codex_installed_pilot.py_tests_test_codex_respon_100618.log` |
+| D2 de F4R RC2, `stage-standard-format.ps1 -Form D2` y `finish-offline.ps1 -Form D2` bajo `run_monitored.py` | 0 y 0. Sin login ni inferencia. | `f4r_d2_offline_installed_094153.log` y `f4r_d2_offline_cleanup_095111.log` |
+| D1 de F4R RC4, `stage-standard-format.ps1 -Form D1` bajo `run_monitored.py` | Salida 0. Identidad, matriz SSE, L7/Qt y preflight instalado. | `f4r_rc4_d1_offline_100338.log` y recibos `f4r-rc4-installed` |
+| `run_tests.py --scope sandbox --maxfail 0 --timeout 1800 --paths tests/gui/test_workbench_llm_chat.py` | 32 aprobadas y los 5 fallos históricos del renderizador, salida 1. | `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_094314.log` |
+
+Los fallos iniciales de QSettings (WinError 5) y de montaje de ruta
+se resolvieron con el token gestionado. El primer control nativo
+carecía del host de Code Mode. Se recompuso el fixture con el binario
+fijado y se repitió la matriz. Se conservan los intentos, incluido el
+de atribución de Undo del fixture con CRLF. El delta desde `1098d2d`
+abarca piloto, prueba focal y roadmap. La comparación científica es
+estática. No se cambió la ejecución, unidades, modelos, observables,
+datasets ni métricas. Se conserva `RDX3-RESULT-PROVENANCE-01`.

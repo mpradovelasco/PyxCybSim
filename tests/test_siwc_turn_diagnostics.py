@@ -12,10 +12,24 @@ import pytest
 from core.llm._codex_frames import Disconnected, Notice, ProtocolError, ResponseError
 from core.llm.codex_agent import CodexSession, turn_error_facts
 from gui.pyxcybsim_workbench.services.codex_siwc import _Session
-from gui.pyxcybsim_workbench.services.siwc_installed_pilot import _Receipt
+from gui.pyxcybsim_workbench.services.siwc_installed_pilot import _Receipt, _select_pilot_model
 from tools.agent.export_siwc_turn_trace import export
 
 pytestmark = pytest.mark.sandbox
+
+
+@pytest.mark.parametrize("index", [2, -1])
+def test_installed_pilot_requires_requested_model(index):
+    picker = Mock()
+    picker.findData.return_value = index
+    if index < 0:
+        with pytest.raises(ProtocolError, match="siwc_pilot_model_unavailable"):
+            _select_pilot_model(picker)
+        picker.setCurrentIndex.assert_not_called()
+    else:
+        _select_pilot_model(picker)
+        picker.setCurrentIndex.assert_called_once_with(index)
+    picker.findData.assert_called_once_with("gpt-6.1-sol")
 
 
 def pilot_for_peer(path, notices):

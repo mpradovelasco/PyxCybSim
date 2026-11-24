@@ -31,6 +31,8 @@ _FILES = {
                        "    def test_double(self):\n        self.assertEqual(double(4), 8)\n"),
     "README.md": "# Synthetic doubling example\n\nThe function returns twice its input.\n",
 }
+_PILOT_MODEL = "gpt-6.1-sol"
+_CHANGE_NOTE = "CHANGE_NOTE.md"
 
 
 class _Receipt:
@@ -146,9 +148,17 @@ def _git(git, project, *args):
     return subprocess.run([str(git), *args], cwd=project, env=env, capture_output=True, timeout=15, check=True)
 
 
+def _select_pilot_model(picker):
+    index = picker.findData(_PILOT_MODEL)
+    if index < 0:
+        raise ProtocolError("siwc_pilot_model_unavailable")
+    picker.setCurrentIndex(index)
+
+
 def _exercise(app, project, binding, runtime, git, report):
     from ..app import create_workbench_window
-    from PySide6.QtWidgets import QPlainTextEdit
+    from ..widgets.project_tree import select_relative_path
+    from PySide6.QtWidgets import QPlainTextEdit, QTreeView
 
     window = create_workbench_window(project_root=project, explicit_project_root=True, workspace_agent_binding=binding)
     window.show()
@@ -161,11 +171,13 @@ def _exercise(app, project, binding, runtime, git, report):
         assistant.agent_mode_button.click()
         page = assistant.workspace_agent_page
         python = Path(sys.executable).with_name("python.exe")
-        task = ("Fix double() in sample.py with apply_patch. Also append a short sentence to README.md using "
-                "apply_patch explaining the corrected behavior. Keep the test unchanged. "
+        task = ("Inspect sample.py and its test, then fix double() in sample.py with apply_patch. "
+                f"Create {_CHANGE_NOTE} with apply_patch and write one sentence explaining the corrected behavior. "
+                "Leave the Git index, README and test unchanged. "
                 f"Use the shell to run & '{python}' -B -m unittest -v test_sample and "
                 f"& '{git}' diff -- sample.py. Summarize the test result.")
         assistant.question.setPlainText(task)
+        _select_pilot_model(page.model)
         # This driver has one pre-authorized synthetic task, scoped to the generated project.
         binding.siwc_fixture.consent(assistant.conversation.conversation_id, True)
         page.fixture_consent.setChecked(True)
@@ -194,6 +206,13 @@ def _exercise(app, project, binding, runtime, git, report):
                disk=modified, editor=editor_updated, diff=diff_visible)
         if status != "completed" or not report.completed or not modified or not diff_visible or not editor_updated:
             raise ProtocolError("siwc_installed_turn_unqualified")
+        tree = window.findChild(QTreeView, "project_tree")
+        try:
+            _until(app, lambda: tree is not None and select_relative_path(tree, _CHANGE_NOTE), seconds=8)
+        except ProtocolError:
+            report("tree-synchronized", new_file_visible=False)
+            raise ProtocolError("siwc_project_tree_not_synchronized") from None
+        report("tree-synchronized", new_file_visible=True)
         test_data, _ = read_pinned_revision(project / "test_sample.py", grant=binding.grant)
         if (test_data or b"").decode("utf-8").replace("\r\n", "\n") != _FILES["test_sample.py"]:
             raise ProtocolError("siwc_fixture_baseline_changed")
@@ -202,24 +221,29 @@ def _exercise(app, project, binding, runtime, git, report):
         with inspector.open(binding.grant, None) as session:
             result = session.command([str(python), "-B", "-m", "unittest", "-v", "test_sample"])
             git_result = session.command([str(git), "diff", "--no-ext-diff", "--no-textconv", "--", "sample.py"])
+            git_status = session.command([str(git), "status", "--porcelain=v1", "--untracked-files=all"])
             test_ok = result.exit_code == 0 and "Ran 1 test" in result.stderr + result.stdout
             git_ok = git_result.exit_code == 0 and "diff --git" in git_result.stdout
-            report("host-verification-mxc", test_passed=test_ok, git_diff=git_ok)
-            if not test_ok or not git_ok:
+            expected = ["A  README.md", "AM sample.py", "A  test_sample.py", f"?? {_CHANGE_NOTE}"]
+            status_lines = git_status.stdout.splitlines()
+            status_ok = git_status.exit_code == 0 and sorted(status_lines) == sorted(expected)
+            report("host-verification-mxc", test_passed=test_ok, git_diff=git_ok, git_status=status_ok,
+                   git_status_entries=len(status_lines))
+            if not test_ok or not git_ok or not status_ok:
                 raise ProtocolError("siwc_mxc_verification_failed")
         from PySide6.QtCore import Qt
-        readmes = page.files.findItems("README.md", Qt.MatchFlag.MatchExactly)
-        if len(readmes) != 1:
-            raise ProtocolError("siwc_readme_change_missing")
-        page.files.setCurrentItem(readmes[0])
-        readme = project / "README.md"
-        saved, revision = read_pinned_revision(readme, grant=binding.grant, inspect_undo_metadata=True)
+        notes = page.files.findItems(_CHANGE_NOTE, Qt.MatchFlag.MatchExactly)
+        if len(notes) != 1:
+            raise ProtocolError("siwc_change_note_missing")
+        page.files.setCurrentItem(notes[0])
+        note = project / _CHANGE_NOTE
+        saved, revision = read_pinned_revision(note, grant=binding.grant, inspect_undo_metadata=True)
         if not saved or revision is None or not page.restore_button.isEnabled():
-            raise ProtocolError("siwc_readme_change_unattributed")
+            raise ProtocolError("siwc_change_note_unattributed")
         before = saved + b"\nConcurrent synthetic edit.\n"
-        restore_change(binding.grant, FileChange(Path("README.md"), before, saved, revision), require_plain=True)
+        restore_change(binding.grant, FileChange(Path(_CHANGE_NOTE), before, saved, revision), require_plain=True)
         page.restore_button.click()
-        after, _ = read_pinned_revision(readme, grant=binding.grant)
+        after, _ = read_pinned_revision(note, grant=binding.grant)
         conflict = before == after and not page.restore_button.isEnabled()
         sources = page.files.findItems("sample.py", Qt.MatchFlag.MatchExactly)
         if len(sources) == 1:
@@ -289,7 +313,7 @@ def run_installed_pilot(form, executable, *, preflight_only):
             dialog.setLabelText("Loading models available to this ChatGPT account…")
             with ThreadPoolExecutor(1) as pool:
                 future = pool.submit(SiwcFixtureWorkspace.binding, auth, account.registration, runtime,
-                                     project, tuple(Path(name) for name in _FILES))
+                                     project, tuple(Path(name) for name in (*_FILES, _CHANGE_NOTE)))
                 _until(app, future.done, seconds=70, cancel=dialog.wasCanceled)
                 binding = future.result()
             report("model-catalog", available=len(binding.model_choices))

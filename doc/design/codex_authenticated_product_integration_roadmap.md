@@ -1518,3 +1518,72 @@ dos conclusiones independientes y las puertas pendientes. Confirma
 únicamente cambios locales autorizados. Mantén bloqueado el uso privado.
 Quedan fuera A2–A4, promoción a main, publicación y cambio de runtime.
 ```
+
+### P · Decisión sobre operación con proyectos privados
+
+**Diseño listo para revisión del autor. Habilitación productiva BLOCKED.**
+El revisor separado trabajó en paralelo y en solo lectura sobre
+`1098d2d`. Los controles históricos D1/D2 comprobaron que el app-server
+podía leer el canario externo del mismo usuario y su enlace físico.
+Windows denegó al servidor los canarios de otro principal. El primero
+es un riesgo concreto para datos ajenos al consentimiento, incluso en
+uso ordinario, y no invalida el piloto en un invitado sintético limpio.
+
+**Perfil ordinario recomendado.** Autorizar una cuenta y raíces canónicas
+seleccionadas durante un plazo explícito. Mantener edición, shell,
+subprocesos, Python, tests, Git, herramientas científicas y flujos largos
+en un perfil MXC verificado. Ejecutar el app-server con una identidad
+estándar separada y ACL ajustadas a las raíces aprobadas, el runtime y
+el estado que necesite, o con una frontera efectiva equivalente.
+Conservar la credencial renovable en memoria del host y limitar el
+egreso del servidor a rutas autorizadas. Cerrar por defecto la red de
+herramientas y habilitar acciones de red por propósito y destino tras
+autorización, a través de un intermediario o un perfil comprobado.
+
+**Perfil reforzado opcional.** Usar otra identidad preaprovisionada o un
+invitado dedicado con raíces de lectura explícitas, escritura en el
+proyecto, staging de runtimes y datos, egreso cerrado salvo el
+intermediario y retención desactivada por defecto. Ofrecer uso local
+cuando la transmisión remota sea incompatible con el proyecto.
+
+| Control | Garantía observada y límite |
+| --- | --- |
+| Windows | ACL por principal y Job para ciclo de proceso y handles seleccionados. El servidor del piloto usa el token de Workbench y el Job por sí solo no limita qué archivos abre por nombre. |
+| MXC | Aplicación comprobada a herramientas y descendientes para las rutas y destinos ensayados. El app-server tiene una frontera distinta. |
+| PyxCybSim | Comprueba cuenta, consentimiento, sesión, hilo y modelo antes de enviar por el intermediario. Mantiene la credencial renovable del piloto en memoria del host, verifica TLS y rechaza redirecciones. El control no acredita egreso del proceso completo ni filtra por procedencia cada byte del contenido. |
+| Codex | Configuración fijada, integración y red de herramientas del piloto acotadas. La ruta de proyecto y el proveedor configurado no constituyen una ACL ni una regla de red de Windows. |
+
+El perfil ordinario no exige defensa absoluta frente a un administrador
+o un proceso hostil arbitrario ya ejecutado por el mismo usuario.
+Conserva riesgos de instrucciones maliciosas, archivos mutables y
+borrados dentro del alcance, y de divulgación tras un envío autorizado.
+Los aliases y raíces compartidas, credenciales, otros proyectos, IPC,
+egreso no autorizado y estado ajeno al proyecto requieren controles
+efectivos y comprobación instalada. Para un alcance que no se pueda
+delimitar, la ruta privada se mantiene cerrada.
+
+**Consentimiento propuesto.** «Autorizar a Codex para [proyecto y raíces],
+con [cuenta] y el proveedor ChatGPT, hasta [vencimiento]. Puede leer y
+modificar el proyecto, ejecutar herramientas y enviar instrucciones,
+archivos accesibles, diffs, salidas e historial habilitado. Las
+modificaciones pueden incluir eliminaciones. Las operaciones de red
+adicionales requieren autorización aparte. Revocar bloquea envíos nuevos.
+Los datos ya enviados se rigen por las condiciones de la cuenta».
+
+**Mínimo antes de habilitar.** Implementar y calificar la frontera efectiva
+del servidor, las rutas de red separadas y el consentimiento vinculado
+a raíces y exclusiones realizables. En D1/D2 estándar, usar canarios
+sintéticos de archivos, aliases, credenciales, IPC y egreso por proceso
+con controles positivos y negativos. Verificar revocación, cambio de
+cuenta/proyecto, historia efímera y optativa, cancelación, caída y
+limpieza. Repetir edición, shell, Python, tests, Git, editor/árbol, diff,
+Undo y conflicto. Añadir un runtime científico por ruta autorizada,
+una tarea larga cancelable y una operación de red autorizada. Revisar
+consentimiento y elegibilidad de cuenta con el autor. La prueba de un
+proyecto privado queda sujeta a autorización separada.
+
+R3 acredita controles MXC con herramientas locales, R4 una inferencia
+sintética autenticada por la ruta anterior y R6 ejecución instalada con
+Codex real y proveedor simulado. Los recibos RC2 confirmaron la
+comparación de principales en los dos formatos. El diseño conserva
+esas capacidades y requiere probarlas de nuevo con la frontera elegida.

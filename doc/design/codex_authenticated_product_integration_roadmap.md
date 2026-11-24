@@ -1690,6 +1690,61 @@ candidato debe superar el gate offline e instalado antes de abrir
 SIWC. D2 conserva su turno original y requiere un PASS autenticado de
 D1. No se amplía el cupo para otros reintentos.
 
+**Candidato de recuperación F4R RC5.** El constructor canónico terminó
+con salida 0 en `f4r_candidate_build_headerless_sse_102232.log`. El
+manifiesto `dist/candidates/PyxCybSim-1.2.0-siwc-f4r-rc5/release-candidate.json`
+fija la fuente `befc1103d02cec14c7acb205a32e01f4bb38cc12`. Se
+verificaron las huellas y tamaños de los artefactos. Los binarios
+nativos se conservaron y el runtime Codex sigue siendo opcional.
+
+| Artefacto F4R RC5 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| D1 portátil | 203903560 | `e28c07063f5fbf9f5e1240f598c828ec068d45f6ffdb21d03a116cd9d35c9a2c` |
+| D2 instalador por usuario | 143603649 | `460f846a0b0c93441ba9135d464101324a5471453c21ad2379238e0f260ede77` |
+
+**D1 RC5, inferencia real PASS y calificación instalada PARTIAL.**
+RC5 pasó nueve casos instalados, incluido SSE sin cabecera y HTTP 200
+vacío, y el preflight TLS en usuario estándar. El turno adicional
+resolvió la incógnita del flujo oficial. Las cuatro peticiones de un
+solo turno recibieron HTTP 200 sin `Content-Type`, codificación
+identity y un prefijo SSE válido. Los cuatro streams terminaron en
+`response.completed` con IDs correlacionados. Workbench y Codex
+terminaron `completed` y se acreditó `gpt-6.1-sol`. Se observaron el
+test y diff ejecutados por el agente, las ediciones, el editor, el
+nodo nuevo del árbol y las cuatro entradas Git previstas.
+
+El chequeo independiente `host-verification-mxc` informó
+`test_passed=false`, con diff y estado Git correctos. El controlador
+terminó antes de Undo y del control de conflicto, con
+`siwc_mxc_verification_failed` y salida 1. Se confirmó la revocación,
+limpieza y destrucción del invitado. D1 consumió su turno de extensión.
+El recibo y la proyección saneada están en `f4r-rc5-installed`. Logs
+`f4r_rc5_d1_offline_102325.log` (0) y
+`f4r_rc5_d1_authenticated_103203.log` (1).
+
+**Corrección del verificador instalado.** Con el intérprete embebido
+de RC5, el comando original `-B -m unittest -v test_sample` falla al
+resolver `test_sample` porque el `._pth` fijado excluye el directorio
+actual. En el mismo binario y fixture, el modo discovery
+`-B -m unittest discover -s . -p test_sample.py -v` devuelve 0 y
+ejecuta una prueba satisfactoria. El piloto usa esta invocación para
+la herramienta y la verificación independiente. Registra código de
+salida, prueba detectada y resultado, sin incorporar la salida libre.
+Conserva el `._pth` y la verificación de revisiones de Undo.
+`f4r_rc5_embedded_unittest_103640.log` documenta ambos controles.
+El recorrido Qt completo con Responses sintético sin cabecera, Codex
+fijado y Python embebido para unittest verificó Git, árbol, Undo y
+conflicto. Salida 0 en
+`pytest_sandbox_notes_agent-runs_2026-11-24_f4r-rc5-installed_test_pilot_embedded.py_103756.log`.
+La revisión independiente confirmó el alcance.
+
+**Segunda extensión, 24-11-2026.** El autor autorizó otro D1 sintético
+en RC6. Se reserva un solo turno adicional y se exige el gate de
+instalación, diagnóstico y preflight antes de abrir SIWC. El criterio
+pendiente es comprobar el mismo turno real hasta el verificador de
+unittest embebido y Undo. D2 conserva el cupo original y su puerta
+PASS de D1. Cualquier otro turno requiere autorización expresa.
+
 ### D · Evidencia de validación y revisión técnica
 
 Las ejecuciones se hicieron en el worktree de la campaña con
@@ -1714,6 +1769,6 @@ se resolvieron con el token gestionado. El primer control nativo
 carecía del host de Code Mode. Se recompuso el fixture con el binario
 fijado y se repitió la matriz. Se conservan los intentos, incluido el
 de atribución de Undo del fixture con CRLF. El delta desde `1098d2d`
-abarca piloto, prueba focal y roadmap. La comparación científica es
+abarca piloto, relay, exportación de trazas, pruebas y roadmap. La comparación científica es
 estática. No se cambió la ejecución, unidades, modelos, observables,
 datasets ni métricas. Se conserva `RDX3-RESULT-PROVENANCE-01`.

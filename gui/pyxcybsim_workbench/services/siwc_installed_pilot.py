@@ -33,6 +33,7 @@ _FILES = {
 }
 _PILOT_MODEL = "gpt-6.1-sol"
 _CHANGE_NOTE = "experiments/change_note.ipynb"
+_TEST_ARGUMENTS = ("-B", "-m", "unittest", "discover", "-s", ".", "-p", "test_sample.py", "-v")
 
 
 class _Receipt:
@@ -175,7 +176,7 @@ def _exercise(app, project, binding, runtime, git, report):
                 f"Create {_CHANGE_NOTE} with apply_patch as a valid Jupyter notebook with one Markdown cell "
                 "explaining the corrected behavior in one sentence. "
                 "Leave the Git index, README and test unchanged. "
-                f"Use the shell to run & '{python}' -B -m unittest -v test_sample and "
+                f"Use the shell to run & '{python}' {' '.join(_TEST_ARGUMENTS)} and "
                 f"& '{git}' diff -- sample.py. Summarize the test result.")
         assistant.question.setPlainText(task)
         _select_pilot_model(page.model)
@@ -220,16 +221,18 @@ def _exercise(app, project, binding, runtime, git, report):
         from .codex_local_runtime import LocalCodexRuntime
         inspector = LocalCodexRuntime(runtime.executable, 1)
         with inspector.open(binding.grant, None) as session:
-            result = session.command([str(python), "-B", "-m", "unittest", "-v", "test_sample"])
+            result = session.command([str(python), *_TEST_ARGUMENTS])
             git_result = session.command([str(git), "diff", "--no-ext-diff", "--no-textconv", "--", "sample.py"])
             git_status = session.command([str(git), "status", "--porcelain=v1", "--untracked-files=all"])
-            test_ok = result.exit_code == 0 and "Ran 1 test" in result.stderr + result.stdout
+            test_lines = (result.stderr + "\n" + result.stdout).splitlines()
+            one_test = any(fullmatch(r"Ran 1 test in [0-9.]+s", line) for line in test_lines)
+            test_ok = result.exit_code == 0 and one_test and "OK" in test_lines
             git_ok = git_result.exit_code == 0 and "diff --git" in git_result.stdout
             expected = ["A  README.md", "AM sample.py", "A  test_sample.py", f"?? {_CHANGE_NOTE}"]
             status_lines = git_status.stdout.splitlines()
             status_ok = git_status.exit_code == 0 and sorted(status_lines) == sorted(expected)
-            report("host-verification-mxc", test_passed=test_ok, git_diff=git_ok, git_status=status_ok,
-                   git_status_entries=len(status_lines))
+            report("host-verification-mxc", test_passed=test_ok, test_exit_code=result.exit_code,
+                   test_reported_one=one_test, git_diff=git_ok, git_status=status_ok, git_status_entries=len(status_lines))
             if not test_ok or not git_ok or not status_ok:
                 raise ProtocolError("siwc_mxc_verification_failed")
         from PySide6.QtCore import Qt

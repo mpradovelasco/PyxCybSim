@@ -5,10 +5,12 @@
   "base_d1_sha256": "0500d6f5682c1c3a4c300c684c739d4c80a1d9812cc81f6c6734829221a5fe5b",
   "changed_files": [
     "BUILD-PROVENANCE.json",
+    "app/core/config/project_context.py",
     "app/gui/pyxcybsim_workbench/actions.py",
     "app/gui/pyxcybsim_workbench/main_window.py",
     "app/gui/pyxcybsim_workbench/resources/help/project-layout.md",
     "app/gui/pyxcybsim_workbench/services/action_policy.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
     "app/gui/pyxcybsim_workbench/services/external_editor_service.py",
     "app/gui/pyxcybsim_workbench/services/file_operation_service.py",
     "app/gui/pyxcybsim_workbench/widgets/source_editor.py",

@@ -2,11 +2,13 @@
 
 from pathlib import Path
 import json
+import os
 
 import pandas as pd
 import pytest
 
 from core.config import paths
+from core.config.project_context import project_marker
 from core.scenarios.experiment_specs import (
     parse_experiment_spec_file,
     run_experiment_spec_file,
@@ -17,6 +19,7 @@ from core.scenarios.experiment_specs.model_resolution import (
     resolve_experiment_model_module,
 )
 from gui.pyxcybsim_workbench import app
+from gui.pyxcybsim_workbench.services.codex_local_runtime import LocalCodexRuntime
 from gui.pyxcybsim_workbench.services.file_operation_service import delete_file, rename_file
 from gui.pyxcybsim_workbench.services.installed_example_service import (
     create_installed_example_working_copy,
@@ -67,6 +70,7 @@ def test_working_copy_preserves_the_lti_study(tmp_path, installed_lti):
     assert plan_source_editor(model).editable and plan_source_editor(experiment).editable
     assert not plan_source_editor(model.with_suffix(".py"), project_root=copy.root).editable
     assert not (copy.root / ".git").exists()
+    assert (copy.root / "pyproject.toml").is_file()
 
     # Execute only this generated fixture, outside the Workbench process.
     spec = parse_experiment_spec_file(experiment)
@@ -82,6 +86,40 @@ def test_working_copy_preserves_the_lti_study(tmp_path, installed_lti):
     for name, frame in master_result.metrics.items():
         pd.testing.assert_frame_equal(copy_result.metrics[name], frame)
     assert (installed_lti.model.read_bytes(), installed_lti.experiment.read_bytes()) == original
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Local Codex runs on Windows")
+def test_writable_agent_scope_excludes_the_installed_tree(tmp_path, installed_lti):
+    runtime = LocalCodexRuntime(tmp_path / "codex.exe", 12345)
+    install = paths.installation_tree_root()
+    for root in (install, install / "app", install.parent):
+        with pytest.raises(ValueError, match="outside the product installation"):
+            runtime.binding(root, (Path("example.py"),))
+    working = create_installed_example_working_copy(tmp_path)
+    relative = working.sources.model.relative_to(working.root)
+    assert runtime.binding(working.root, (relative,)).grant.directory() == working.root
+
+
+def test_bound_experiment_uses_readable_marker_when_settings_are_denied(
+    tmp_path, monkeypatch, installed_lti,
+):
+    copy = create_installed_example_working_copy(tmp_path)
+    protected = copy.root / ".pyxcybsim/config.json"
+    metadata = copy.root / "pyproject.toml"
+    path_exists = Path.exists
+
+    def exists(path, *args, **kwargs):
+        if path == protected:
+            raise PermissionError("Workbench settings are private")
+        return path_exists(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "exists", exists)
+    assert project_marker(copy.root) == "pyproject.toml"
+    spec = parse_experiment_spec_file(copy.sources.experiment)
+    assert validate_experiment_spec_model_bound(spec).ok
+    metadata.unlink()
+    with pytest.raises(PermissionError, match="Workbench settings are private"):
+        project_marker(copy.root)
 
 
 def test_installed_sources_are_inspectable_but_protected(tmp_path, installed_lti):

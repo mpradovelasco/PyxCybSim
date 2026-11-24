@@ -89,6 +89,10 @@ def create_installed_example_working_copy(parent: Path) -> ExampleWorkingCopy:
         generated = generate_model_module(sources.model, display_root=root)
         if generated.output_path != sources.model.with_suffix(".py"):
             raise ValueError("The copied model generated an unexpected module name.")
+        # Scientific tools under MXC discover the project through this marker.
+        # The Workbench's private state directory is outside their readable scope.
+        with (root / "pyproject.toml").open("x", encoding="utf-8") as stream:
+            stream.write("# PyxCybSim project root for model and experiment sources.\n")
         config = ensure_workbench_config(root, explicit_project_root=True)
         if not config.loaded:
             raise ValueError("Unable to mark the working copy as a PyxCybSim project.")

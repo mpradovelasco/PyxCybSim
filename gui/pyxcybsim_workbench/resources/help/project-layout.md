@@ -33,7 +33,10 @@ and experiment paths and opens each source for inspection. **Edit as Working
 Copy** creates a project in the parent folder you choose and opens both editable
 declarations. The copied experiment binds to the model generated from its
 copied declaration. The project records both original file paths and hashes in
-`.pyxcybsim/working_copy.json`.
+`.pyxcybsim/working_copy.json`. Its `pyproject.toml` marks the project root for
+scientific tools that run without access to Workbench's local settings.
+For an existing external project, the same `pyproject.toml` convention lets
+tools find the project even when its Workbench settings are protected.
 
 Upgrades may replace shipped examples and uninstall removes them.
 The working copy stays in the external folder you choose. The project tree is **not a merged view**

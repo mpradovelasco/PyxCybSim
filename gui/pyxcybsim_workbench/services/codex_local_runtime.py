@@ -9,6 +9,7 @@ from pathlib import Path
 from re import fullmatch
 from tempfile import TemporaryDirectory
 
+from core.config.paths import installation_tree_root
 from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.state import StateLocations
 
@@ -33,6 +34,16 @@ def _check_identity(path, descriptor, digest):
             raise ValueError(f"Codex {VERSION} runtime identity mismatch for {path.name}.")
 
 
+def _writable_project(grant):
+    project = grant.directory()
+    installed = installation_tree_root()
+    if installed is not None:
+        installed = installed.resolve()
+        if project.is_relative_to(installed) or installed.is_relative_to(project):
+            raise ValueError("Choose a Codex workspace outside the product installation tree.")
+    return project
+
+
 @dataclass(frozen=True)
 class LocalCodexRuntime:
     executable: Path
@@ -47,6 +58,7 @@ class LocalCodexRuntime:
         if os.name != "nt" or not self.installed_pilot and (type(self.port) is not int or not 1 <= self.port <= 65535):
             raise ValueError("Local Codex requires Windows and an explicit TCP port.")
         grant = WorkspaceGrant(project, writable=True)
+        _writable_project(grant)
         paths = tuple(dict.fromkeys(paths))
         if not paths or len(paths) > MAX_FILES:
             raise ValueError(f"Select between 1 and {MAX_FILES} paths to review.")
@@ -81,7 +93,7 @@ class LocalCodexRuntime:
 
         binary = self.executable.resolve(strict=True)
         runner = binary.with_name("codex-command-runner.exe")
-        project = grant.directory()
+        project = _writable_project(grant)
         if binary.is_relative_to(project):
             raise ValueError("The pinned Codex installation must be outside the workspace.")
         with ExitStack() as pins:
@@ -138,6 +150,14 @@ class LocalCodexRuntime:
         if os.environ.get("APPDATA"):
             sensitive.add(Path(os.environ["APPDATA"]))
         protected = "\n".join(f"{quote(str(path))} = \"deny\"" for path in sorted(sensitive))
+        installed = installation_tree_root()
+        installation_access = ""
+        if installed is not None:
+            installed = installed.resolve()
+            if installed != Path(runtime).resolve() and not any(
+                installed.is_relative_to(path.resolve()) for path in sensitive
+            ):
+                installation_access = f'{quote(str(installed))} = "read"\n'
         provider = self.session_type.siwc_provider if siwc_fixture else "pyxcybsim_loopback"
         model = "" if siwc_fixture else f'model = "{LOOPBACK_MODEL}"\n'
         fixture_features = ("multi_agent = false\nmulti_agent_v2 = false\nrespect_system_proxy = false\n"
@@ -185,7 +205,7 @@ extends = ":workspace"
 {quote(str(home))} = "deny"
 {quote(str(runtime))} = "read"
 {protected}
-[permissions.{PROFILE}.filesystem.":workspace_roots"]
+{installation_access}[permissions.{PROFILE}.filesystem.":workspace_roots"]
 ".env" = "deny"
 ".codex" = "deny"
 ".pyxcybsim" = "deny"

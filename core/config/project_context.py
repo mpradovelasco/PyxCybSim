@@ -60,9 +60,18 @@ def project_marker(directory: str | Path) -> str | None:
     """Return the marker that makes ``directory`` a project root, if any."""
 
     directory = Path(directory)
+    denied = None
     for marker in PROJECT_MARKERS:
-        if (directory / marker).exists():
-            return marker.as_posix()
+        try:
+            if (directory / marker).exists():
+                return marker.as_posix()
+        except PermissionError as exc:
+            denied = exc
+    if denied is not None:
+        # A readable marker in this directory proves ownership independently
+        # of protected settings. Without one, keep the denial rather than
+        # looking for a different owning project higher up the tree.
+        raise denied
     return None
 
 

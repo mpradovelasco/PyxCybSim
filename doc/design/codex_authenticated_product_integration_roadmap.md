@@ -7,9 +7,11 @@ en los dos límites acordados el 23-11-2026. Fase 4 contó con autorización
 para un turno sintético por formato. SIWC instalado D1/D2 quedó **PARTIAL**.
 En ambos formatos pasaron autenticación, permiso del plan, catálogo y
 revocación. Los dos turnos enviados al proveedor terminaron en `failed`.
-El cupo está agotado. La [recuperación diagnóstica offline](#recuperación-diagnóstica-de-fase-4)
+El cupo de RC2 está agotado. La [recuperación diagnóstica offline](#recuperación-diagnóstica-de-fase-4)
 separó los fallos posibles y validó la instrumentación con Codex 0.167.1.
-La causa individual de los dos intentos sigue abierta. El confinamiento productivo sigue **BLOCKED**. Véase el
+La causa individual de los dos intentos sigue abierta. [F4R](#f4r--recuperación-autenticada-d1d2-y-proyectos-privados)
+abre un cupo nuevo sujeto a puertas separadas por formato. La operación
+con proyectos privados sigue **BLOCKED**. Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
@@ -1410,7 +1412,9 @@ conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle
 git diff --check
 ```
 
-### Próximo prompt ejecutable — reanudación instalada con cupo separado
+### Prompt histórico — propuesta de reanudación instalada con cupo separado
+
+La autorización y las puertas vigentes se registran en F4R.
 
 ```text
 Autorizo exclusivamente la reanudación sintética de Fase 4 en la rama
@@ -1439,4 +1443,78 @@ saneado y la proyección de tools/agent/export_siwc_turn_trace.py. Ante un
 fallo de D1, detente y presenta la etapa y categoría acreditadas antes de
 gastar el turno D2. Califica D1 y D2 por separado. No usar datos privados,
 publicar, promover a main, cambiar runtime ni iniciar otra fase.
+```
+
+## F4R — Recuperación autenticada D1/D2 y proyectos privados
+
+**24-11-2026 · EN CURSO.** Una fase en la rama
+`codex/authenticated-product-integration`, con cuatro etapas secuenciales
+y una revisión independiente de solo lectura. Punto de partida `1098d2d`.
+D1 y D2 de RC2 conservan sus estados PARTIAL, huellas y recibos. El
+diagnóstico permite distinguir fallos en candidatos nuevos. Las causas de
+los turnos RC2 siguen abiertas.
+
+| Etapa | Trabajo y puerta |
+| --- | --- |
+| A · Preparación offline | Construir D1/D2 nuevos. Verificar importación, payload, manifiestos, Codex 0.167.1 y esquema v2. Comprobar arranque sin Codex, detección del runtime opcional e independencia de checkout y Conda. Con app-server real y proveedor sintético, probar SSE válido, errores SSE y JSON inesperado con HTTP 200, streams incompletos, inválidos, lentos e interrumpidos, correlación, saneamiento, herramienta, edición, sincronización, diff y Undo antes de enviar inferencia. |
+| B · D1 | En Windows limpio con usuario estándar y proyecto sintético nuevo, verificar SIWC oficial, TLS, cuenta, consentimiento, catálogo y modelo. Reservar y ejecutar un turno de inspección, edición acotada y validación. Exigir terminales, modelo efectivo, herramienta, archivo, prueba, Git, sincronización, diff, Undo o conflicto y limpieza. Ante un fallo, conservar D2 y diagnosticar offline. |
+| C · D2 | Tras PASS de D1, repetir en otro Windows limpio y otro proyecto sintético. Verificar instalación per-user, arranque, funcionamiento sin Codex, detección opcional, resolución instalada, sesión, revocación, limpieza, desinstalación y retención. D2 requiere evidencia propia. |
+| D · Cierre | Revisar técnica, seguridad, UX, ciencia y distribución. Repetir A1, L7/UX3/C3, UX-A/UX-B, SIWC, Workbench, edición, Git, diff y Undo. Documentar los fallos matemáticos heredados, el alcance de las pruebas y las puertas de aceptación y publicación. |
+| P · Revisión paralela | Un agente de solo lectura en el mismo estado Git documenta perfil ordinario y reforzado, garantías Windows/MXC/Workbench/Codex, consentimiento, credenciales, auditoría, red, ciclo de procesos, implementación mínima y validación pendiente con herramientas ordinarias. |
+
+Capas editables según evidencia: roadmap, pruebas, herramientas de
+calificación y correcciones focales del transporte, adaptador o Workbench.
+Manifiestos, recibos y candidatos proceden de los wrappers canónicos.
+Se conservan RC2, A1, L7 RC13, Apply supervisado, MXC, los contratos
+científicos y Undo condicionado a revisión y atribución.
+`RDX3-RESULT-PROVENANCE-01` sigue abierto.
+
+### Prompt ejecutable — F4R
+
+```text
+ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta F4R de doc/design/codex_authenticated_product_integration_roadmap.md
+con .github/prompts/action-execute-roadmap-phases.prompt.md. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+doc/documentation_lifecycle.md y doc/operations/release_candidate_windows.md.
+Localiza con git worktree list --porcelain la rama
+codex/authenticated-product-integration. Reconcíliala con 1098d2d y la
+base d44ac3d0c5211f6250ebac79bdbd7e444062b48f, conserva cambios ajenos y
+verifica el origen de core en om_env con env_check.py y la comprobación
+canónica de importación. Lee los registros F4, R3, R4, R6, UX-A/UX-B y el
+diagnóstico posterior a HTTP 200. Reutiliza el worktree original.
+
+Inicia P como revisión independiente de solo lectura en ese mismo estado
+Git. Entrega la decisión de diseño conforme a la tabla anterior. Si no
+hay delegación disponible, registra la revisión separada sin atribuir
+concurrencia.
+
+Sigue las puertas A–D. Construye un par nuevo con
+tools/agent/build_release_candidate.py y verifica manifiestos y huellas.
+Conserva RC2, A1 y L7 RC13. Usa binario y esquema fijados por
+tools/agent/a1_codex_offline.py. Ejecuta tools/agent/run_tests.py --scope
+sandbox para relay, diagnóstico, piloto y protocolo nativo, con Qt nativo
+en su propia ejecución. Reutiliza el stub de Responses y las sondas
+instaladas. Corrige y vuelve a calificar offline antes de inferencia.
+
+Cupo F4R separado de RC2: un turno D1 y un turno D2 como máximo. D2
+requiere PASS de D1. Usa invitados limpios independientes, con usuario
+estándar, sin compartidos del host, credenciales heredadas ni datos
+privados. Mantén MXC sin red para herramientas. Verifica TLS, cuenta,
+consentimiento, catálogo y modelo solicitado gpt-6.1-sol antes de
+reservar. El autor gestiona SIWC oficial en el navegador del invitado.
+Un fallo consume el cupo salvo prueba concluyente de que la petición
+no salió. Diagnostica offline ante fallo y conserva D2 si D1 falla. Una
+extensión requiere autorización expresa con etapa, diagnóstico,
+corrección probada, número de turnos y evidencia esperada de cada uno.
+
+Exporta la evidencia saneada con tools/agent/export_siwc_turn_trace.py
+y los recibos del piloto. Documenta D1/D2 por separado. Ejecuta
+regresiones A1, L7/UX3/C3 y UX-A/UX-B, check_notes_lifecycle.py y git
+diff --check. Registra fallos heredados, comandos, códigos, logs, las
+dos conclusiones independientes y las puertas pendientes. Confirma
+únicamente cambios locales autorizados. Mantén bloqueado el uso privado.
+Quedan fuera A2–A4, promoción a main, publicación y cambio de runtime.
 ```

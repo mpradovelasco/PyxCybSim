@@ -156,6 +156,10 @@ def _select_pilot_model(picker):
     picker.setCurrentIndex(index)
 
 
+def _review_only(page):
+    return page.undo_warning.isVisible() and not page.restore_button.isEnabled()
+
+
 def _exercise(app, project, binding, runtime, git, report):
     from ..app import create_workbench_window
     from ..widgets.project_tree import select_relative_path
@@ -242,21 +246,31 @@ def _exercise(app, project, binding, runtime, git, report):
         page.files.setCurrentItem(notes[0])
         note = project / _CHANGE_NOTE
         saved, revision = read_pinned_revision(note, grant=binding.grant, inspect_undo_metadata=True)
-        if not saved or revision is None or not page.restore_button.isEnabled():
-            raise ProtocolError("siwc_change_note_unattributed")
-        before = saved + b"\n"
-        restore_change(binding.grant, FileChange(Path(_CHANGE_NOTE), before, saved, revision), require_plain=True)
+        if not saved:
+            raise ProtocolError("siwc_change_note_missing")
+        note_review_only = _review_only(page)
+        expected_note = saved
+        if not note_review_only:
+            if revision is None or not page.restore_button.isEnabled():
+                raise ProtocolError("siwc_change_note_recovery_unverified")
+            expected_note = saved + b"\n"
+            restore_change(binding.grant, FileChange(Path(_CHANGE_NOTE), expected_note, saved, revision),
+                           require_plain=True)
         page.restore_button.click()
         after, _ = read_pinned_revision(note, grant=binding.grant)
-        conflict = before == after and not page.restore_button.isEnabled()
+        note_preserved = after == expected_note and _review_only(page)
         sources = page.files.findItems("sample.py", Qt.MatchFlag.MatchExactly)
-        if len(sources) == 1:
-            page.files.setCurrentItem(sources[0])
-            page.restore_button.click()
+        if len(sources) != 1:
+            raise ProtocolError("siwc_sample_change_missing")
+        page.files.setCurrentItem(sources[0])
+        page.restore_button.click()
         restored_data, _ = read_pinned_revision(source, grant=binding.grant)
-        restored = (restored_data or b"").decode("utf-8").replace("\r\n", "\n") == _FILES["sample.py"]
-        report("recovery", restored=restored, concurrent_change_preserved=conflict)
-        if not restored or not conflict or not report.test_command or not report.git_command:
+        restored = restored_data == _FILES["sample.py"].encode("utf-8")
+        source_review_only = restored_data == data and _review_only(page)
+        report("recovery", restored=restored, source_review_only=source_review_only,
+               note_review_only=note_review_only and note_preserved,
+               concurrent_change_preserved=not note_review_only and note_preserved)
+        if not (restored or source_review_only) or not note_preserved or not report.test_command or not report.git_command:
             raise ProtocolError("siwc_installed_tools_or_undo_unqualified")
         if not report.effective_model:
             raise ProtocolError("siwc_provider_model_unconfirmed")

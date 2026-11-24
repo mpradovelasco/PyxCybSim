@@ -1745,6 +1745,52 @@ pendiente es comprobar el mismo turno real hasta el verificador de
 unittest embebido y Undo. D2 conserva el cupo original y su puerta
 PASS de D1. Cualquier otro turno requiere autorización expresa.
 
+**Candidato F4R RC6.** Fuente `3b46557d27c85caced5cd990cd93bdd98d8d4294`.
+El constructor terminó con código 0 en
+`f4r_candidate_build_embedded_unittest_103944.log`. Se cotejaron
+tamaño, SHA-256 y manifiesto
+`dist/candidates/PyxCybSim-1.2.0-siwc-f4r-rc6/release-candidate.json`.
+La regresión focal final de piloto y relay dio 55 aprobadas y salida 0
+en el log `pytest_sandbox_tests_test_siwc_turn_diagnostics.py_tests_test_codex_installed_pilot.py_tests_test_codex_respon_104102.log`.
+
+| Artefacto F4R RC6 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| D1 portátil | 203903670 | `9ce776f4a3f366b3527d2c48c406bc12c5677f0b89b20e71a53f76c6c3547837` |
+| D2 instalador por usuario | 143596941 | `88d12cf6a6e7d2ac0fec8eb1413e471a8d47a96f0678c20119610811021bacb5` |
+
+**D1 RC6, inferencia y unittest embebido PASS, calificación PARTIAL.**
+El preflight instalado reprodujo el contraste de unittest con salida 0
+en `f4r_rc6_d1_offline_104036.log`. El turno real consumió la segunda
+extensión. Los cuatro terminales del proveedor y el terminal de
+Workbench acreditaron `gpt-6.1-sol`, ejecución de herramientas,
+edición, editor, árbol, diff y estado Git. Por primera vez pasó la
+verificación independiente de unittest en el mismo turno real
+(`test_exit_code=0`, una prueba). El controlador terminó con
+`siwc_change_note_unattributed` y salida 1 antes del recibo de
+recuperación. La revocación y la limpieza pasaron. Recibos
+`f4r-rc6-installed` y `f4r_rc6_d1_authenticated_104906.log`. El
+mecanismo concreto de escritura de la nota real no quedó registrado.
+
+**Criterio de recuperación corregido.** La calificación exige Undo
+seguro o evidencia explícita de conflicto o falta de atribución.
+El controlador rechazaba previamente una nota que no permitía Undo.
+El control nativo con nota creada por shell reprodujo el mismo código
+en `pytest_sandbox_notes_agent-runs_2026-11-24_f4r-rc6-installed_test_pilot_review_only.py_105257.log`.
+Ahora el controlador prueba que el aviso `Review only` está visible,
+Undo deshabilitado y los bytes preservados. Para una nota atribuida
+mantiene el control de revisión concurrente. Para un archivo fuente
+atribuido comprueba la restauración contra los bytes originales.
+La lógica de atribución y Undo de Workbench se conserva. Pasaron
+las tres variantes Qt nativas con runtime, Python embebido y
+proveedor de loopback. Recibo
+`pytest_sandbox_notes_agent-runs_2026-11-24_f4r-rc6-installed_test_pilot_review_only.py_105420.log`.
+
+**Tercera extensión, 24-11-2026.** El autor autorizó un D1 adicional
+en RC7, condicionado al preflight instalado. Debe observarse la
+recuperación del mismo turno real mediante Undo seguro o solo
+revisión preservada y visible. D2 conserva el turno inicialmente
+autorizado y requiere D1 PASS. El presupuesto no incluye otros turnos.
+
 ### D · Evidencia de validación y revisión técnica
 
 Las ejecuciones se hicieron en el worktree de la campaña con

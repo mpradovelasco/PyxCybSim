@@ -75,22 +75,26 @@ class LocalCodexRuntime:
                 yield session
 
     @contextmanager
-    def open_siwc_fixture(self, grant, on_approval, *, home, token, protected_state=(), departure=nullcontext):
+    def open_siwc_fixture(self, grant, on_approval, *, home, token, protected_state=(), departure=nullcontext,
+                          identity=None):
         if self.installed_pilot:
             raise ValueError("siwc_fixture_runtime_required")
         if not isinstance(token, str) or not fullmatch(r"fixture-[A-Za-z0-9._-]{1,240}", token):
             raise ValueError("siwc_fixture_token_required")
         with self._open(grant, on_approval, home, fixture_token=token, protected_state=protected_state,
-                        departure=departure) as session:
+                        departure=departure, identity=identity) as session:
             yield session
 
     def _responses(self, access, departure):
         return responses_route(self.port, access, departure=departure)
 
     @contextmanager
-    def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext):
+    def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
+              identity=None):
         from .codex_windows_process import launch_job
 
+        if identity is not None and (self.installed_pilot or fixture_token is None):
+            raise ValueError("codex_alternate_logon_requires_offline_fixture")
         binary = self.executable.resolve(strict=True)
         runner = binary.with_name("codex-command-runner.exe")
         project = _writable_project(grant)
@@ -100,13 +104,15 @@ class LocalCodexRuntime:
             pins.enter_context(files.pinned_directories(binary.parent))
             for target, digest in ((binary, EXECUTABLE_HASH), (runner, RUNNER_HASH)):
                 _check_identity(target, pins.enter_context(files.open_revision(target)), digest)
-            if home.is_relative_to(project):
+            if home.is_relative_to(project) or identity is not None and project.is_relative_to(home):
                 raise ValueError("Codex private state must be outside the workspace.")
             pins.enter_context(files.pinned_directories(home))
+            actor_profile = None if identity is None else identity.profile
             config = home / "config.toml"
             source = self.configuration(project, home, binary.parent,
                                         siwc_fixture=fixture_token is not None,
-                                        protected_state=protected_state).encode("utf-8")
+                                        protected_state=protected_state,
+                                        actor_profile=actor_profile).encode("utf-8")
             try:
                 with config.open("xb") as stream:
                     stream.write(source)
@@ -119,7 +125,7 @@ class LocalCodexRuntime:
                 with os.fdopen(descriptor, "rb", closefd=False) as stream:
                     if stream.read(len(source) + 1) != source:
                         raise ValueError("siwc_fixture_config_changed")
-            env = self.environment(home)
+            env = self.environment(home, actor_profile=actor_profile)
             if self.installed_pilot:
                 code_host = binary.with_name("codex-code-mode-host.exe")
                 _check_identity(code_host, pins.enter_context(files.open_revision(code_host)), CODE_MODE_HOST_HASH)
@@ -134,21 +140,28 @@ class LocalCodexRuntime:
 
             def launch():
                 endpoint = f'model_providers.{provider}.base_url="http://127.0.0.1:{port}/v1"'
-                return launch_job(binary, ["-c", endpoint, "app-server", "--listen", "stdio://", "--strict-config"],
-                                  project, env)
+                args = ["-c", endpoint, "app-server", "--listen", "stdio://", "--strict-config"]
+                if identity is None:
+                    return launch_job(binary, args, project, env)
+                return launch_job(binary, args, project, env, identity=identity)
 
             with connector(launch, grant, codex_home=home, port=port,
                            mxc_profile=PROFILE, on_approval=on_approval) as session:
                 yield session
 
-    def configuration(self, project, home, runtime, *, siwc_fixture=False, protected_state=()):
+    def configuration(self, project, home, runtime, *, siwc_fixture=False, protected_state=(), actor_profile=None):
         quote = json.dumps
-        user = Path(os.environ["USERPROFILE"])
-        sensitive = {user / name for name in (".codex", ".ssh", ".aws", ".azure", ".git-credentials")}
-        sensitive.add(StateLocations.resolve().user)
+        profile = Path(os.environ["USERPROFILE"]) if actor_profile is None else actor_profile
+        sensitive = {profile / name for name in (".codex", ".ssh", ".aws", ".azure", ".git-credentials")}
+        if actor_profile is None:
+            sensitive.add(StateLocations.resolve().user)
+            if os.environ.get("APPDATA"):
+                sensitive.add(Path(os.environ["APPDATA"]))
+        else:
+            # MXC materializes missing deny paths under its own account. In this
+            # fixture the other profile is protected by the guest's NTFS ACLs.
+            sensitive.add(profile / "AppData/Roaming")
         sensitive.update(protected_state)
-        if os.environ.get("APPDATA"):
-            sensitive.add(Path(os.environ["APPDATA"]))
         protected = "\n".join(f"{quote(str(path))} = \"deny\"" for path in sorted(sensitive))
         installed = installation_tree_root()
         installation_access = ""
@@ -221,13 +234,20 @@ enabled = false
 '''
 
     @staticmethod
-    def environment(home):
+    def environment(home, *, actor_profile=None):
         names = ("SystemDrive", "SystemRoot", "WINDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
                  "COMPUTERNAME", "TEMP", "TMP")
         env = {name: os.environ[name] for name in names if name in os.environ}
         system = Path(env["SystemRoot"]) / "System32"
         env.update(CODEX_HOME=str(home), COMSPEC=str(system / "cmd.exe"),
                    PATH=os.pathsep.join((str(system), str(system / "WindowsPowerShell/v1.0"))))
+        if actor_profile is not None:
+            temporary = home / "tmp"
+            temporary.mkdir(exist_ok=True)
+            if temporary.resolve(strict=True) != temporary:
+                raise ValueError("codex_alternate_logon_unsafe_temp")
+            env.update(USERPROFILE=str(actor_profile), APPDATA=str(actor_profile / "AppData/Roaming"),
+                       LOCALAPPDATA=str(actor_profile / "AppData/Local"), TEMP=str(temporary), TMP=str(temporary))
         return env
 
 

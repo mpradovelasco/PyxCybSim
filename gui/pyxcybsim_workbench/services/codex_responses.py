@@ -72,14 +72,14 @@ def verify_responses_endpoint():
             return {"host": "api.openai.com", "port": 443, "tls": tls, "status": response.status}
 
 
-def installed_responses_route(access, *, departure, report):
+def installed_responses_route(access, *, departure, report=None):
     if not isinstance(access, str) or not fullmatch(r"[A-Za-z0-9._~+/=-]{1,32768}", access):
         raise ProtocolError("siwc_invalid_access_lease")
-    return _route(_official_connection, access, departure, report=report)
+    return _route(_official_connection, access, departure, official=True, report=report)
 
 
 @contextmanager
-def _route(connect, access, departure, *, report=None):
+def _route(connect, access, departure, *, official=False, report=None):
     capability = token_urlsafe(32)
 
     class Responses(BaseHTTPRequestHandler):
@@ -151,7 +151,7 @@ def _route(connect, access, departure, *, report=None):
             headers = {"Content-Type": "application/json", "Accept": "text/event-stream", "Accept-Encoding": "identity"}
             if access is not None:
                 headers["Authorization"] = f"Bearer {access}"
-            if report is None:
+            if not official:
                 scope = departure()
             else:
                 try:
@@ -193,7 +193,7 @@ def _route(connect, access, departure, *, report=None):
                         trace.upstream_write_started = True
                         upstream.request("POST", "/v1/responses", body=body, headers=headers)
                         trace.upstream_write_completed = True
-                    wire.settimeout(PILOT_READ_TIMEOUT if report is not None else 30)
+                    wire.settimeout(PILOT_READ_TIMEOUT if official else 30)
                     with upstream.getresponse() as response:
                         trace.upstream_headers = True
                         self.forward_response(response)
@@ -211,7 +211,7 @@ def _route(connect, access, departure, *, report=None):
             if response.status != 200:
                 code = "unclassified"
                 param = None
-                if report is not None and mime == "application/json" and encoding == "identity":
+                if official and mime == "application/json" and encoding == "identity":
                     try:
                         problem = json.loads(response.read(16385))
                     except (UnicodeError, ValueError, RecursionError):
@@ -223,7 +223,7 @@ def _route(connect, access, departure, *, report=None):
                             code = error_code(problem)
                 trace.emit("responses-error", code=code, param=param)
                 status = response.status if 400 <= response.status < 600 else 502
-                if report is None:
+                if not official:
                     self.refuse(status, "upstream_http_error")
                 else:
                     trace.status, trace.reason = status, "upstream_http_error"
@@ -238,7 +238,7 @@ def _route(connect, access, departure, *, report=None):
                     trace.stage = "upstream"
                 return
             prefix = b""
-            if mime == "missing" and encoding == "identity" and report is not None:
+            if mime == "missing" and encoding == "identity" and official:
                 buffered, outcome = probe_sse_start(response)
                 trace.emit("relay-media-probe", media_probe=outcome, prefix_bytes=len(buffered))
                 if outcome == "sse":

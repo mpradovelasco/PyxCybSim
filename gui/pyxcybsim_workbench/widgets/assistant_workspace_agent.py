@@ -559,18 +559,16 @@ def install_workspace_agent(owner, window, binding):
 
         def finish_fixture_logout(self):
             self.fixture_logout_pending = False
-            if self.cleanup_failed:
-                self.status.setText("Agent cleanup failed. Sign-out could not finish.")
-                return
+            cleanup = "Agent cleanup failed. " if self.cleanup_failed else ""
             try:
                 revoked = binding.siwc_fixture.sign_out()
             except (ValueError, OSError):
-                self.status.setText("Sign-out failed.")
+                self.status.setText(f"{cleanup}Sign-out failed.")
                 return
             self.fixture_logged_out = True
             self.sign_out_action.setEnabled(False)
             signed_out = "Account signed out." if binding.siwc_fixture.installed_pilot else "Simulated account signed out."
-            self.status.setText(signed_out if revoked else "Local credentials cleared. Revocation unconfirmed.")
+            self.status.setText(cleanup + (signed_out if revoked else "Local credentials cleared. Revocation unconfirmed."))
             self._update_buttons()
 
         def populate_conversations(self):

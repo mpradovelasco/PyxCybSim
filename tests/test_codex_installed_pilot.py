@@ -14,12 +14,23 @@ from core.llm._codex_frames import ProtocolError
 from gui.pyxcybsim_workbench import app
 from gui.pyxcybsim_workbench.services import codex_responses as route
 from gui.pyxcybsim_workbench.services import codex_response_diagnostics as diag
-from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime
+from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, LocalCodexRuntime
 from gui.pyxcybsim_workbench.services.codex_siwc import SiwcFixtureWorkspace
 from tests.test_codex_responses_route import listener
 
 
 pytestmark = pytest.mark.sandbox
+
+
+@pytest.mark.parametrize("installed", [False, True], ids=["ordinary-local", "installed-pilot"])
+def test_alternate_logon_requires_an_offline_siwc_fixture(tmp_path, installed):
+    missing = tmp_path / "unused-codex.exe"
+    runtime = (InstalledSiwcRuntime(missing, None, report=None, budget=tmp_path / "unused-budget")
+               if installed else LocalCodexRuntime(missing, 1))
+    token = "fixture-unused" if installed else None
+    with pytest.raises(ValueError, match="codex_alternate_logon_requires_offline_fixture"):
+        with runtime._open(None, None, tmp_path, fixture_token=token, identity=object()):
+            pytest.fail("Alternate credentials must not be admitted by this runtime")
 
 
 def test_future_sse_types_and_explicit_default_message():
@@ -31,7 +42,8 @@ def test_future_sse_types_and_explicit_default_message():
     assert trace.terminal == "response.completed" and trace.malformed == 0
 
 
-def test_installed_route_preserves_stream_and_confirms_provider_model(monkeypatch):
+@pytest.mark.parametrize("observe", [True, False], ids=["with-reporter", "without-reporter"])
+def test_installed_route_preserves_stream_and_confirms_provider_model(monkeypatch, observe):
     facts = []
     contact = []
     @contextmanager
@@ -47,10 +59,13 @@ def test_installed_route_preserves_stream_and_confirms_provider_model(monkeypatc
         handler.end_headers()
         handler.wfile.write(b'data: {"type":"response.completed","response":{"id":"ref","model":"configured-synthetic-2026-01-01"}}\n\n')
     request = b'{"model":"configured-synthetic","store":false,"stream":true,"input":[]}'
+    def report(event, **data):
+        facts.append((event, data))
+
     with listener(origin) as port:
         monkeypatch.setattr(route, "_official_connection", lambda: HTTPConnection("127.0.0.1", port))
         with route.installed_responses_route("fixture-pilot", departure=departure,
-                report=lambda event, **data: facts.append((event, data))) as (local, cap):
+                report=report if observe else None) as (local, cap):
             client = HTTPConnection("127.0.0.1", local)
             try:
                 client.request("POST", "/v1/responses", b'{"store":true}', {"Authorization": f"Bearer {cap}"})
@@ -68,6 +83,9 @@ def test_installed_route_preserves_stream_and_confirms_provider_model(monkeypatc
             finally:
                 client.close()
     assert contact == [("/v1/responses", "Bearer fixture-pilot", request, "true")]
+    if not observe:
+        assert not facts
+        return
     requests = [data["request_ref"] for check, data in facts if check == "relay-request"]
     assert len(requests) == len(set(requests)) == 5
     assert [data["request_ref"] for check, data in facts if check == "relay-upstream-start"] == [requests[-1]]

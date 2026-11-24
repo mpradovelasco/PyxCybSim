@@ -41,8 +41,10 @@ def native_root():
         yield Path(directory).resolve()
 
 
-@pytest.mark.parametrize("siwc_mode", [False, True], ids=["a1-loopback", "siwc-fixture"])
-def test_native_workbench_runs_real_app_server_on_the_project(native_root, monkeypatch, request, siwc_mode):
+@pytest.mark.parametrize(("siwc_mode", "logout_cleanup_failed"), [(False, False), (True, False), (True, True)],
+                         ids=["a1-loopback", "siwc-fixture", "siwc-logout-cleanup-failed"])
+def test_native_workbench_runs_real_app_server_on_the_project(
+        native_root, monkeypatch, request, siwc_mode, logout_cleanup_failed):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QMessageBox, QPlainTextEdit, QTreeView
     from gui.pyxcybsim_workbench.widgets.project_tree import select_relative_path
@@ -252,8 +254,10 @@ def test_native_workbench_runs_real_app_server_on_the_project(native_root, monke
             until(app, lambda: agent.worker is None, timeout=20)
             assert not agent.cleanup_failed
             if siwc_mode:
+                agent.cleanup_failed = logout_cleanup_failed
                 agent.sign_out_action.trigger()
-                assert "Simulated account signed out." == agent.status.text()
+                cleanup = "Agent cleanup failed. " if logout_cleanup_failed else ""
+                assert agent.status.text() == cleanup + "Simulated account signed out."
                 assert not store.account(account.registration).plan_enabled
                 with pytest.raises(SignInError, match="siwc_sign_in_required"):
                     auth.lease(account.registration)

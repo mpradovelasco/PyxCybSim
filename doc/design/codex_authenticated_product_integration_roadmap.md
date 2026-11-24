@@ -2227,7 +2227,7 @@ Transmisión de fuentes privadas, A2–A4, promoción y publicación quedan
 fuera de esta ejecución.
 ```
 
-### Próximo prompt ejecutable — Cerrar la frontera de producto P1-A
+### Prompt ejecutado — Integrar el launcher alternativo de P1-A
 
 ```text
 ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
@@ -2280,4 +2280,147 @@ de actualizar estados y el próximo prompt. Un piloto autenticado nuevo
 requiere autorización con candidato, modelo, cuenta, datos y turnos.
 El cupo es cero hasta esa autorización. El uso privado real requiere
 consentimiento específico. A2–A4, promoción y publicación quedan fuera.
+```
+
+### P1-A · Integración offline del launcher Windows, 24-11-2026
+
+**PARTIAL.** El fixture SIWC offline de Workbench puede iniciar Codex
+0.167.1 con un SID local estándar distinto. El launcher usa el mismo
+transporte stdio y Job de A1. Antes de reanudar, comprueba el SID, el
+perfil y la ausencia del grupo Administradores en el token hijo. El
+Job se cierra y espera a que salga toda su población. El llamador
+entrega un buffer mutable de contraseña y el launcher lo borra
+después de la llamada a Windows. El aprovisionamiento del invitado es
+un fixture desechable. El uso privado autenticado sigue deshabilitado.
+
+La configuración MXC del fixture usa las rutas del perfil efectivo.
+El primer intento pasó el canal stdio y el relay y falló al intentar
+preparar una regla de denegación bajo el perfil inaccesible de
+Workbench. El segundo pasó la escritura de Python y recibió
+`Permission denied` al escribir `.git` con `git init`. El control
+posterior usa un repositorio sintético precreado, declara confianza
+Git para su raíz exacta y verifica `git status --short`. El perfil
+de Workbench se comprueba por separado mediante un canario DPAPI
+protegido por NTFS.
+
+El relay oficial comprueba cuerpo, hilo y modelo independientemente
+de que se configure un observador de diagnóstico. El cierre de
+sesión intenta revocar y limpiar las credenciales cuando el worker
+reporta un error de limpieza del proceso. La UI conserva ambos
+resultados. El caso de un worker que nunca notifica la finalización
+queda pendiente.
+
+| Comprobación | Resultado y evidencia en `notes/agent-runs/2026-11-24/` |
+| --- | --- |
+| `env_check.py` y comprobación aislada de imports con `python -I` | 0. Intérprete `C:/DesarrolloyDatos/Areas/Working/Python/om_env/python.exe`. `core` y `gui.pyxcybsim_workbench` resuelven en `notes/worktrees/a1-supervised-linear`. El editable existente ya era correcto. |
+| `run_monitored.py` y `p1-a-integrated/run_guest.ps1 -Form D1 -Mode CodexIdentity -Candidate dist/candidates/PyxCybSim-1.2.0-p1-workspace-rc3` | 0. Invitado limpio sin red externa. El llamador del launcher de Workbench y Codex usan cuentas estándar distintas. La copia extraída dentro del invitado incorpora los módulos de esta iteración. Canario positivo de proyecto, denegación de tres accesos a canarios protegidos, relay sintético, Python/MXC, estado de Git y vaciado del Job. Inventario Windows Sandbox vacío al cerrar. `p1_integrated_launcher_d1_fixture_seeded_git_210350.log`, recibo `p1-a-integrated/CodexIdentity-D1-210350/codex-identity.log`. Intentos previos con salida 1 en `p1_integrated_launcher_d1_fixture_205908.log` y `p1_integrated_launcher_d1_fixture_retry_210212.log`. |
+| Mismo wrapper con el control de revocación | 0. Segundo invitado limpio. Tras revocar el permiso sintético de salida, el turno de control terminó con el rechazo esperado y el contador de POST recibidos por el proveedor permaneció intacto. Se repitieron los controles de archivos, herramientas, ciencia y Job. `p1_integrated_launcher_d1_fixture_revocation_210610.log`, recibo `p1-a-integrated/CodexIdentity-D1-210611/codex-identity.log`. |
+| `run_tests.py --scope sandbox --maxfail 0 --timeout 480 --paths tests/test_codex_windows_boundaries.py tests/gui/test_workbench_codex_native.py` | 6 aprobadas, 0. Qt Windows, Codex 0.167.1, MXC y respuestas sintéticas. QSettings intactas. Incluye logout normal y con error de limpieza simulado. `pytest_sandbox_tests_test_codex_windows_boundaries.py_tests_gui_test_workbench_codex_native.py_205707.log`. |
+| `run_tests.py --scope sandbox`, A1, SIWC/F4R, UX-A/UX-B, consentimiento, vista previa, copia E/I y tutoriales científicos | 265 aprobadas, una deseleccionada, 0. `pytest_sandbox_tests_test_codex_agent.py_tests_test_codex_siwc.py_tests_test_codex_responses_route.py_tests_te_210212.log`. La ejecución anterior salió con 1 sobre la prueba de inventario del libro porque `book/chapters/10_modelica_integration.tex` está ausente en el worktree. Se conserva `…205946.log`. Los primeros intentos sin escalación fallaron antes de pytest con WinError 5 al leer QSettings. |
+| `run_tests.py --scope sandbox`, preflight y diagnóstico SIWC, empaquetado, proyecto explícito, fuentes y resultados | 107 aprobadas, 0. `pytest_sandbox_tests_test_siwc_pilot_preflight.py_tests_test_siwc_turn_diagnostics.py_tests_test_documentary_r_210831.log`. |
+| `run_tests.py --scope sandbox --paths tests/test_codex_installed_pilot.py` | 44 aprobadas, 0. El runtime local ordinario y el piloto oficial rechazan el launcher alternativo. `pytest_sandbox_tests_test_codex_installed_pilot.py_210922.log`. |
+| Regresión científica en host y en invitado | Se ejecutó la paridad cuantitativa de los cuatro casos LTI de P1-B en el host. El invitado validó `simple_tmdd_hybrid.modelspec` y el binding de `03_dynamic_nonlinear_baseline.experimentspec` bajo MXC, y ejecutó el ejemplo con runner FMU inyectado. `run_external_tutorials.py --mode fake-first` pasó ambos tutoriales en el host con 0, `external_tutorials_fake-first_summary_205459.json`. OpenModelica, FMU real y R/PKNCA real quedan fuera de esta evidencia. |
+| `check_notes_lifecycle.py` y `git diff --check` | 0. `p1_launcher_notes_lifecycle_210833.log` y comprobación Git del parche. |
+
+**Revisión independiente.** La revisión de seguridad verificó la
+creación suspendida, las comprobaciones del token previo a reanudación,
+la limpieza del Job y la admisión oficial con o sin observador. Siguen
+pendientes las ACL de Workbench, sus hilos futuros, escritorio e IPC
+y la herencia efectiva de handles con el launcher alternativo. La
+revisión funcional siguió dos rutas fuera de esas garantías. Bind/Lower
+y Run alcanzan Python editable dentro del host. File › Open Project
+y Edit as Working Copy abren ventanas que carecen de un binding de
+agente propio. RC3 acreditó los componentes E/I con ventanas de agente
+instrumentadas por separado. La nueva calificación debe ejercitar
+los menús y el agente sobre la misma ventana.
+
+**Puerta de producción pendiente.** Falta integrar el alta segura y
+revocable del SID, las ACL efectivas de raíz, dependencias, procesos e
+IPC, y la separación de las acciones científicas que ejecutan Python
+editable. Falta ligar el consentimiento de transmisión y el de
+ejecución local a los permisos efectivos, historial, cuenta y vigencia.
+El fixture actual valida Git status. Las operaciones que escriben
+metadatos Git y el uso de temporales escribibles requieren un alcance
+explícito y evidencia propia.
+
+La alternativa de red evaluada es una denegación WFP base exclusiva
+del SID del agente en una subcapa propia, con permisos dinámicos de
+mayor peso en esa subcapa para la identidad de aplicación y el
+destino autorizado.
+Cerrar la sesión que posee esos permisos devuelve el SID a la política
+base. La prueba histórica solo acredita un bloqueo dinámico por
+puerto. Microsoft documenta que la adición de filtros exige derechos
+en el contenedor y en la capa además de la subcapa. La implementación
+debe evaluar un intermediario local acotado con aprovisionamiento único
+y reversible y conservar el arbitraje de otros proveedores. El Job
+y el controlador de red deben fallar de forma segura ante la pérdida
+del intermediario. La evaluación es estática.
+[Ciclo de objetos WFP](https://learn.microsoft.com/en-us/windows/win32/fwp/object-management) ·
+[Arbitraje WFP](https://learn.microsoft.com/en-us/windows/win32/fwp/filter-arbitration) ·
+[Permisos de alta de filtros](https://learn.microsoft.com/en-us/windows/win32/api/fwpmu/nf-fwpmu-fwpmfilteradd0).
+
+**P1-C D1 y D2 · pendientes del PASS de P1-A.** El D1 extraído se
+usó como base del fixture de launcher, sin calificación E/I ni
+reubicación del perfil productivo. D2 conserva evidencia independiente
+RC3 de actualización, rechazo de archivo ajeno, desinstalación y
+retención para el perfil A1 offline. Se comprobaron los tres SHA-256
+de RC3 contra sus manifiestos con salida 0. P1-C empezará con candidatos
+nuevos. Los cinco fallos históricos de render matemático y
+`RDX3-RESULT-PROVENANCE-01` mantienen su seguimiento separado.
+
+La ejecución reutilizó el worktree `notes/worktrees/a1-supervised-linear`
+de `codex/authenticated-product-integration`, limpio al inicio. HEAD
+inicial `f5085b1fb2b1946e96b5e9308211257f1e22040d` y ancestro
+`d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, coincidente con
+`main` y `origin/main`. Cero turnos autenticados nuevos y cero
+transmisiones de proyectos privados.
+
+### Próximo prompt ejecutable — Completar las puertas P1-A y P1-C
+
+```text
+ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
+MAX_PHASES_PER_RUN = 2
+
+Retoma P1-A en doc/design/codex_authenticated_product_integration_roadmap.md
+con .github/prompts/action-execute-roadmap-phases.prompt.md. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+doc/documentation_lifecycle.md, doc/operations/release_candidate_windows.md
+y los cierres A1, F4R, P1-B y del launcher P1-A. Reutiliza el worktree de
+codex/authenticated-product-integration, comprueba Git y om_env.
+
+Completa la composición efectiva del SID estándar con alta, recursos
+y permisos revocables, DACL de host, hilos presentes y futuros e IPC.
+Conserva el launcher offline como prueba de regresión y califica
+la herencia efectiva. Evalúa con canarios el diseño WFP de denegación
+base y permisos dinámicos acotados al SID, aplicación y destino.
+Usa el relay SIWC existente y vincula la salida a un consentimiento
+de sesión sobre el alcance efectivo de proyecto, dependencias,
+lectura, escritura, historial, cuenta, proveedor y duración. Mantén
+separada y revocable la autorización de red para herramientas.
+Enlaza altas y retiradas al Job y prueba fallo, cancelación y cambio
+de proyecto antes de cualquier habilitación privada.
+
+Separa del host con credenciales las rutas Bind/Lower y Run que
+ejecutan Python editable. Reutiliza los servicios científicos y
+los contratos de resultados de Workbench. Vincula los menús Open
+Project y Edit as Working Copy con una sesión recién autorizada en
+la propia ventana, sin arrastrar la autorización anterior. Limita
+la edición a Workbench, core/llm, pruebas y calificación. Conserva
+las declaraciones, pipelines científicos, prompts y masters.
+Solicita revisión independiente de solo lectura. Ejecuta las pruebas
+focales, las sondas Windows estándar, check_notes_lifecycle.py y
+git diff --check. Mantén la ruta privada deshabilitada si falla
+cualquier control requerido.
+
+Solo después de P1-A PASS, construye nuevos D1 y D2 con
+build_release_candidate.py y califica E/I y seguridad en dos
+invitados estándar independientes. Conserva los cuatro LTI de P1-B
+y el control no lineal y fake-first. Identifica comandos, resultados,
+SHA-256, reubicación D1, actualización y desinstalación D2. Registra
+las puertas y commits locales. Tras PASS de ambas matrices prepara
+la solicitud para un primer turno privado circunscrito a un formato,
+candidato, cuenta, modelo, esfuerzo, proyecto, raíces, dependencias,
+datos, herramientas y resultados autorizados. El cupo real sigue en
+cero hasta autorización expresa. Conserva RC7, A1 RC1, L7 RC13 y
+P1 workspace RC1–RC3. A2–A4, promoción y publicación quedan fuera.
 ```

@@ -1980,6 +1980,7 @@ los comandos y sus descendientes.
 | `STARTUPINFOEX` con lista de handles | La composición ensayada con inicio de sesión alternativo devolvió WinError 87. Mantener la comprobación de IPC para cualquier transporte candidato. |
 | DACL explícita de proceso e hilo | Denegó los derechos de lectura/duplicación de proceso y de contexto del hilo ensayado sin perder stdio ni acceso al proyecto. El comparador tiene alcance de un proceso y un hilo. La cobertura del Workbench Qt, hilos futuros, objetos IPC y broker requiere prueba propia. |
 | Regla de Firewall por usuario para un puerto de loopback | La regla se registró y el control positivo se conectó. La cuenta del agente también alcanzó el puerto que debía bloquearse. La configuración ensayada no aporta una garantía de egreso. |
+| Filtros dinámicos WFP ALE por SID y puerto | El actor estándar llegó al puerto positivo y fue rechazado en el puerto protegido mediante IPv4 e IPv6. El actor Workbench conservó ambos controles positivos. El cierre de la sesión retiró los dos filtros y la sonda verificó su ausencia. Este resultado cubre solo los puertos de loopback ensayados. |
 | Codex 0.167.1 real bajo otro SID | El banco offline verificó el SID antes de reanudar, inició el app-server en un Job, comprobó la lectura permitida y denegada por el propio servidor y ejecutó Python con escritura y Git con MXC bajo el entorno del usuario del agente. Terminó el proceso al cerrar. El intento con rutas de perfil Workbench falló en MXC con WinError 5. |
 
 Los comparadores no cargaron credenciales SIWC. La configuración actual
@@ -1991,7 +1992,12 @@ mayor riesgo. Los permisos de lectura de dependencias y raíces deben
 formar parte de la autorización que se vuelve a comprobar en el relay.
 El binding que importa Python editable debe ejecutarse fuera del host
 que conserva las credenciales. También queda pendiente calificar egreso
-del servidor y red configurable de herramientas. El diagnóstico de
+del servidor y red configurable de herramientas. Los filtros WFP
+dinámicos requieren aprovisionamiento privilegiado y su vigencia
+depende de la sesión que los posee. La composición del producto debe
+vincular esa vigencia al Job del app-server y calificar identidad de
+aplicación, destino autorizado y cierre ante fallo del intermediario.
+El diagnóstico de
 Codex también advierte sobre patrones recursivos `**` de denegación.
 La protección de secretos anidados requiere controles efectivos y
 pruebas propias. Evaluar una política
@@ -2012,6 +2018,7 @@ y [Windows Filtering Platform ALE](https://learn.microsoft.com/en-us/windows/win
 
 ### P1-B · Fuentes editables y contexto de instalación
 
+**PASS en el alcance offline E/I de D1 y D2.**
 Los candidatos D1/D2 instalan el código y los ejemplos en `app/`, el
 intérprete en `python/` y las bibliotecas nativas en `native/`.
 `core/config/paths.py` delimita el árbol completo. El par LTI representativo
@@ -2091,6 +2098,83 @@ El inventario se recalcula antes de congelar un candidato nuevo.
 Se mantienen tanto la protección contra archivos ajenos como los
 artefactos históricos.
 
+**RC3** se construyó desde
+`bc84dd2db73a0876eb25ad8ed664ce534d1a2f87` en
+`p1_workspace_candidate_rc3_184721.log` (0). La revisión independiente
+comparó los **17 984** miembros del inventario con el manifiesto
+portátil sin diferencias y comprobó la conservación de **656** archivos
+nativos. Se cotejaron los tres artefactos con su manifiesto.
+
+| Artefacto RC3 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| D1 portátil | 204052065 | `3d32542c6145f27432633a4ba763e84df699ea61783a37c6d93b8e5a4e136d76` |
+| D2 instalador por usuario | 143601513 | `f97a7fab21f5152f639c383d58c201ba2d22062d6b208c6c054b2211724c6761` |
+| D2 fixture de actualización 1.1.99 | 143601468 | `36a0f4f17106038b65a66aa402682d2f80864b5e7a738a6ea52c1daa5af53394` |
+
+D1 RC3 completó el workspace E/I y la reubicación portátil en
+`p1_workspace_rc3_d1_185322.log` (0), con recibos
+`p1-workspace/Workspace-D1-185323`. Cada proyecto se resolvió también
+con el intérprete incluido tras mover el payload. El comparador de
+Codex comprobó los hashes de los prompts instalados y su
+inclusión en el primer POST sintético para la familia seleccionada.
+El agente leyó el `AGENTS.md` local explícitamente por herramienta.
+
+D2 RC3 completó su matriz propia en `p1_workspace_rc3_d2_185521.log`
+(0), con recibos `p1-workspace/Workspace-D2-185521`. El fixture de
+Inno 1.1.99 usa el mismo payload de aplicación y se registró en HKCU.
+El instalador RC3 actualizó ese registro a 1.2.0 y los dos estudios
+volvieron a validar y ejecutar. Setup rechazó un archivo ajeno al
+paquete, con salida 7 esperada para ese control. El desinstalador
+eliminó Python y el registro del producto. El archivo ajeno y las
+cuatro declaraciones externas conservaron sus bytes.
+
+| Formato y caso | Controles del Workspace Agent offline |
+| --- | --- |
+| D1 E | Selección de carpeta y modificación real del experimento. Python bajo MXC validó el vínculo y ejecutó el estudio. Git mostró el archivo modificado. Editor, árbol, diff, Undo byte a byte, conflicto preservado, cancelación y reapertura. |
+| D1 I | Inspección del par instalado y creación de una copia fuera del payload. Codex modificó el experimento copiado y validó/ejecutó el estudio bajo MXC. Editor, árbol, diff, Review only, cancelación y reapertura. Sin Git. |
+| D2 E | Selección independiente de carpeta, edición, Python/MXC, Git, editor, árbol, diff, Undo byte a byte, preservación del conflicto, cancelación y reapertura. |
+| D2 I | Inspección del par instalado, copia vinculada y edición del experimento copiado. Python/MXC, editor, árbol, diff, Review only, cancelación y reapertura. Sin Git. |
+
+Los cuatro casos usaron la proyección instalada seleccionada y leyeron
+`AGENTS.md` por herramienta. La carga implícita de ese archivo no se
+observó en el primer POST. Los controles MXC permitieron leer el modelo
+instalado y denegaron la escritura del canario en ese árbol. Ambos
+maestros conservaron sus bytes. D1 y D2 terminaron sin invitados
+residuales. El alcance es la ruta A1 offline y el par LTI. La matriz
+del perfil privado P1 sigue pendiente de integración y calificación.
+
+### Validación y revisión de P1
+
+Las órdenes se ejecutaron en `om_env`. Los logs debajo de
+`notes/agent-runs/2026-11-24/` contienen las líneas completas, los
+códigos, la fuente y los recibos. Los comparadores de cuenta y red no
+iniciaron sesiones SIWC ni consumieron inferencia.
+
+| Ejecución | Resultado y log |
+| --- | --- |
+| `env_check.py` y comprobación del origen de `core` | Salida 0, origen en el worktree de integración. |
+| `run_tests.py --scope sandbox` focal de fuentes, asociación, binding, GUI y piloto | 136 aprobadas, 0. `pytest_sandbox_tests_gui_test_workbench_installed_example.py_tests_gui_test_workbench_explicit_project_root.py_182237.log`. |
+| `run_tests.py --scope sandbox` de empaquetado y proyección | 43 aprobadas, 0. `pytest_sandbox_tests_test_documentary_repackaging.py_tests_test_release_compliance.py_tests_test_manage_prompt_184550.log`. |
+| `run_tests.py --scope sandbox` de A1, Workbench, SIWC, UX científico y empaquetado | 247 aprobadas, 0. `pytest_sandbox_tests_test_codex_responses_route.py_tests_gui_test_workbench_workspace_agent.py_tests_gui_test__190006.log`. |
+| `run_tests.py --scope sandbox --paths tests/gui/test_workbench_llm_chat.py --maxfail 0 --timeout 900` | 32 aprobadas y los mismos cinco fallos de render matemático, 1. `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_181622.log`. |
+| `run_monitored.py` y `run_guest.ps1 -Form D1 -Mode Identity` | Comparador de inicio alternativo y DACL, 0. `p1_secondary_logon_hardened_182236.log`. El control simple de Firewall no denegó el puerto en `p1_secondary_logon_egress_182634.log`. |
+| `run_monitored.py` y `run_guest.ps1 -Form D1 -Mode CodexIdentity` | App-server real con SID alternativo, Job, canarios y herramientas MXC, 0. `p1_alternate_real_codex_actor_env_183059.log`. |
+| `run_monitored.py` y `run_guest.ps1 -Form D1 -Mode WfpIdentity` | Filtros dinámicos, IPv4/IPv6 y retirada verificada, 0. `p1_wfp_ale_controls_184952.log`. |
+
+El revisor independiente de solo lectura cotejó el alcance F4R, los
+contratos de fuentes y recuperación, los comparadores Windows, el
+inventario D2 y las rutas Workbench. La cualificación del perfil privado
+requiere combinar los comparadores en la composición real de producto.
+
+Dos ejecuciones amplias anteriores registraron WinError 10053 en la
+sonda HTTP con una ruta de admisión inválida. El fixture enviaba un cuerpo
+contra una ruta que se cierra antes de leerlo. La sonda de estados
+HTTP usa una petición sin cuerpo para los rechazos por URL, host o
+capability. Los controles de revocación y redirección mantienen
+sus cuerpos y la comprobación de cero conexiones al destino alterno.
+La diferencia de cierre respecto a la revisión de RC3 es documental
+y del fixture de pruebas. El relay de producto conserva el código calificado.
+
 ### Prompt ejecutado — P1-A exploratorio y workspace offline P1-B/P1-C
 
 ```text
@@ -2156,7 +2240,7 @@ d44ac3d0c5211f6250ebac79bdbd7e444062b48f y el origen de imports de om_env.
 Lee AGENTS.md, .github/copilot-instructions.md,
 doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
 doc/operations/release_candidate_windows.md y los cierres de A1 y F4R.
-Conserva RC7, A1 RC1, L7 RC13 y P1 workspace RC1/RC2 con sus recibos.
+Conserva RC7, A1 RC1, L7 RC13 y P1 workspace RC1–RC3 con sus recibos.
 
 P1-A sigue parcial. Reproduce el comparador alternativo de SID, stdio,
 DACL, Job y MXC con las sondas de p1-workspace en los recibos del 24-11-2026.
@@ -2171,9 +2255,9 @@ Codex. Cualquier aprovisionamiento privilegiado debe ser explícito, acotado
 y reversible, con uso posterior desde una cuenta estándar.
 
 Califica egreso con una ruta positiva al relay y negativos al destino
-alterno en IPv4/IPv6. La regla simple de Windows Firewall por usuario
-ensayada no bloqueó loopback. Evalúa filtros WFP ALE por SID y aplicación
-u otro mecanismo soportado. Conserva la protección de red MXC y verifica
+alterno en IPv4/IPv6. Reutiliza la prueba WFP ALE por SID y puerto.
+Integra la identidad de aplicación, configuración autorizada y
+acoplamiento de ciclo de vida con el Job. Conserva la protección de red MXC y verifica
 una operación de red de herramienta autorizada por separado. Vincula
 consentimiento y caducidad a proyecto, identidad, proveedor y alcance de
 lectura/escritura efectivo. Verifica en cada salida del relay. Mantén login,
@@ -2191,7 +2275,7 @@ sondas Windows estándar, check_notes_lifecycle.py y git diff --check.
 
 Tras P1-A, califica P1-B/P1-C con el perfil efectivo en dos candidatos
 nuevos mediante build_release_candidate.py y los cuatro casos E/I D1/D2.
-Conserva la matriz offline de RC2 como regresión. Aplica las puertas antes
+Conserva la matriz offline de RC3 como regresión. Aplica las puertas antes
 de actualizar estados y el próximo prompt. Un piloto autenticado nuevo
 requiere autorización con candidato, modelo, cuenta, datos y turnos.
 El cupo es cero hasta esa autorización. El uso privado real requiere

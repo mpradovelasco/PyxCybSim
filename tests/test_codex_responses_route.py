@@ -40,10 +40,10 @@ def listener(action, *, accepted=None):
             thread.join()
 
 
-def post(port, token, path="/v1/responses", **extra):
+def post(port, token, path="/v1/responses", *, body=b"synthetic payload", **extra):
     client = HTTPConnection("127.0.0.1", port, timeout=3)
     try:
-        client.request("POST", path, body=b"synthetic payload",
+        client.request("POST", path, body=body,
                        headers={"Authorization": f"Bearer {token}", **extra})
         with client.getresponse() as response:
             return response.status, response.getheader("Location"), response.read()
@@ -75,10 +75,12 @@ def test_redirect_matrix_and_relay_admission():
 
     with listener(unexpected) as other, listener(origin, accepted=accepted) as port:
         with responses_route(port, "fixture-upstream", departure=departure) as (route, token):
+            # These rejections happen before the relay reads the body. Test
+            # the status without racing Windows TCP close against a body write.
             for path in ("/alternate", "//v1/responses", "/v1/responses?extra", f"http://127.0.0.1:{other}/"):
-                assert post(route, token, path)[0] == 404
-            assert post(route, token, Host="invalid.example")[0] == 404
-            assert post(route, "fixture-upstream")[0] == 403
+                assert post(route, token, path, body=b"")[0] == 404
+            assert post(route, token, Host="invalid.example", body=b"")[0] == 404
+            assert post(route, "fixture-upstream", body=b"")[0] == 403
             assert post(route, token)[0] == 403
             assert not controls and not accepted
             consent.set()

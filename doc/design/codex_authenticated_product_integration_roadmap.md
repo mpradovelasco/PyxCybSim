@@ -2375,7 +2375,7 @@ inicial `f5085b1fb2b1946e96b5e9308211257f1e22040d` y ancestro
 `main` y `origin/main`. Cero turnos autenticados nuevos y cero
 transmisiones de proyectos privados.
 
-### Próximo prompt ejecutable — Completar las puertas P1-A y P1-C
+### Prompt anterior — Completar las puertas P1-A y P1-C
 
 ```text
 ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
@@ -2423,4 +2423,137 @@ candidato, cuenta, modelo, esfuerzo, proyecto, raíces, dependencias,
 datos, herramientas y resultados autorizados. El cupo real sigue en
 cero hasta autorización expresa. Conserva RC7, A1 RC1, L7 RC13 y
 P1 workspace RC1–RC3. A2–A4, promoción y publicación quedan fuera.
+```
+
+### P1-A · Composición sintética de Workbench y exclusión de Python local
+
+**24-11-2026 · PARTIAL.** El perfil privado autenticado sigue cerrado.
+Se reutilizó `notes/worktrees/a1-supervised-linear` en
+`codex/authenticated-product-integration`, limpio en
+`05721f7410441b7de3f2facd69b011120d2d9f7b`, descendiente de
+`d44ac3d0c5211f6250ebac79bdbd7e444062b48f`. La fuente calificada quedó
+en el commit local `e0894b2750eede15b163add47f02bbd346387205`.
+La ejecución se detuvo en P1-A conforme al límite de una fase.
+
+| Frontera | Comportamiento del parche y límite |
+| --- | --- |
+| Workbench y ciencia | El piloto instalado establece el rol de credenciales antes de crear SIWC. El rol rige todo el proceso y es incompatible con haber admitido antes Python local. Bind/Lower interno, Run, snippets y arranque/reutilización de kernel quedan bloqueados en ese proceso con diagnóstico de aislamiento requerido. El análisis declarativo, la validación estática, el binding externo declarativo, la generación y la edición local conservan sus rutas. Falta servir las operaciones bloqueadas mediante un worker aislado y devolver el resultado completo a Monitor y a exportación. El rol carece de efecto entre instancias Windows independientes. |
+| Identidad, proyecto y estado | El controlador SIWC sintético admite un actor Windows ya provisionado para catálogo y turnos. El launcher mantiene comprobaciones de SID y perfil previo a la reanudación, stdio y Job. La raíz se fija mediante handles durante el lanzamiento alternativo y se revalida frente al grant. Cada proceso usa un estado temporal con ACL heredada del staging del fixture. El alta y retirada de ACL reales, alias en descendientes y dependencias legibles del producto siguen pendientes. |
+| Consentimiento y relay | El relay comprueba la autorización antes de conectar y otra vez antes de escribir el POST. Al desconectar, cerrar o abrir otro proyecto se revoca el permiso de la ventana anterior. La nueva ventana abre en modo local y necesita su propio binding. Un POST cuyo envío autorizado ya empezó puede completar la escritura. La comprobación sigue siendo de conversación, cuenta, raíz y vigencia. Falta vincular la autorización a dependencias, alcance NTFS, perfil e historial efectivos. |
+| Procesos, IPC y red | La frontera productiva de proceso, hilo e IPC sigue sin calificarse. La DACL predeterminada permitió históricamente al SID alternativo abrir el Workbench con `PROCESS_VM_READ` y consultar contexto de un hilo. El bloqueo WFP histórico cubre dos puertos de prueba. El filtro base por SID y destino, la distinción IPv4/IPv6, la revocación de canales activos y la vigencia del permiso vinculada al Job siguen pendientes para el producto. MXC mantiene su política propia para herramientas. |
+
+Los entry points inspeccionados fueron `main_window.py`, los widgets de
+experimento, editor, Monitor y agente, los servicios de binding, generación,
+snippets, kernels, launcher y SIWC/relay, y el resolver, lowering y ejecución
+de `core/scenarios/experiment_specs/`. La generación emite Python y el binding
+lo puede cargar. El análisis puramente declarativo continúa en Workbench.
+Los cambios abarcan la capa Workbench, pruebas y el arnés Windows.
+Se preservan unidades, dosis, grids, observables, semántica de solvers,
+ZOH y saltos de estado, modelos generados, datasets, métricas y límites de
+los runtimes externos. El par LTI mantiene los cuatro resultados de P1-B.
+
+**Revisión independiente de solo lectura.** Confirmó la exclusión dentro del
+proceso, la ruta sintética del launcher y la segunda admisión del relay.
+Se corrigieron el diagnóstico de rol, el guard de binding declarativo externo
+y la conservación de la identidad canónica del directorio de estado.
+La revisión mantiene como bloqueadores el worker científico, las DACL
+de proceso/hilos e IPC, la política de egreso y los grants efectivos
+revocables. El cierre ante un worker que no reporta terminación sigue abierto.
+
+#### Evidencia de ejecución
+
+Los logs y recibos están en `notes/agent-runs/2026-11-24/`. Los comandos
+Python se ejecutaron desde el worktree con
+`conda run --no-capture-output -n om_env python tools/agent/<wrapper>`.
+
+| Comando y alcance | Código y recibo |
+| --- | --- |
+| `env_check.py` e importación aislada con `python -I -c` de `core` y `gui.pyxcybsim_workbench` | 0 y 0. Origen en el worktree de integración. Intérprete `C:/DesarrolloyDatos/Areas/Working/Python/om_env/python.exe`. |
+| `run_tests.py --scope sandbox --maxfail 0 --timeout 480 --paths` sobre frontera de código, ejecución, servicios declarativos, Python, kernel, relay, SIWC y piloto instalado | 0, 87 aprobadas y dos deseleccionadas por marcador. QSettings intactas. `pytest_sandbox_tests_gui_test_workbench_project_code_boundary.py_tests_gui_test_workbench_execution_service.py_214347.log`. El primer intento ordinario recibió WinError 5 en el control previo de QSettings y se repitió mediante escalación gestionada. |
+| `run_tests.py --scope sandbox --maxfail 0 --timeout 600 --paths` sobre límites Windows, Workbench Codex nativo, Workspace Agent, ejemplo instalado, raíz explícita, Monitor y Codex Agent | 0, 78 aprobadas. Codex 0.167.1 y runner verificados por SHA-256. QSettings intactas. Incluye edición, diff, Undo, conflicto y paridad LTI de cuatro casos. `pytest_sandbox_tests_test_codex_windows_boundaries.py_tests_gui_test_workbench_codex_native.py_tests_gui_test__214056.log`. |
+| `run_monitored.py --review-after 60 --hard-timeout 620 --expected-max-duration 540 --label p1a_final_workbench_d1_lti_acl -- pwsh -NoProfile -NonInteractive -File notes/agent-runs/2026-11-24/p1-a-final/run_guest.ps1 -Form D1 -Mode CodexIdentity -Candidate dist/candidates/PyxCybSim-1.2.0-p1-workspace-rc3` | 0. `p1a_final_workbench_d1_lti_acl_214840.log` y `p1-a-final/CodexIdentity-D1-214841/`. RC3 se verificó contra su manifiesto antes de extraerlo. El overlay se aplicó sólo a la extracción del invitado. |
+| `run_external_tutorials.py --mode fake-first` | 0, dos tutoriales. `external_tutorials_fake-first_summary_213728.json`. Se usó runner FMU inyectado. OpenModelica, FMU real y R/PKNCA real quedan fuera de esta evidencia. |
+| `check_notes_lifecycle.py` y `git diff --check` | 0 y 0. `p1a_final_notes_lifecycle_214902.log` y comprobación Git del parche. |
+
+En el invitado, Workbench se ejecutó como usuario estándar con SID
+`S-1-5-21-2047949552-857980807-821054962-1000`. El launcher verificó el
+SID estándar `S-1-5-21-2047949552-857980807-821054962-1001` y el perfil
+de cada hijo antes de reanudarlo. La misma ventana Qt acreditó un turno
+sintético admitido, cero POST sin consentimiento y cero POST desde la
+ventana anterior tras File › Open Project. Los controles directos
+acreditaron lectura del canario autorizado, denegación del archivo privado
+y el canario DPAPI, stdio, Python con escritura y estado de Git bajo MXC.
+El proceso de comandos validó `simple_tmdd_hybrid` y el binding no lineal
+y ejecutó el ejemplo FMU fake-first. Un comando científico MXC verificó
+su SID, distinto del host, y rechazó la lectura de ambos canarios.
+Identificó un módulo Python editable por su procedencia de proyecto
+y ejecutó los cuatro casos LTI. Datasets y métricas coincidieron
+exactamente con el maestro y el comando salió con 0. Tras quitar la
+ACE del árbol LTI sintético el mismo comando devolvió 2, permiso
+denegado, con el app-server todavía activo. Esto acredita el bloqueo
+de nuevas aperturas de la copia. La operación se hizo
+mediante el comando directo del arnés. Bind/Lower y Run de la UI
+siguen pendientes de esa conexión.
+
+El Job quedó vacío, los tres procesos
+observados terminaron, los buffers de contraseña se borraron, el estado
+temporal desapareció y el inventario Windows Sandbox terminó vacío.
+La desaparición del invitado prueba limpieza del fixture. Quedan por
+calificar la retirada de ACL generales y la limpieza del broker en el
+host del producto. Un reintento arrancó el invitado y detectó `stdio_eof`
+al preparar el catálogo con el directorio temporal de ACL restrictiva
+(`p1a_final_workbench_d1_pwsh_214003.log`, 1). El ensayo de Qt con ACL
+heredada pasó (`p1a_final_workbench_d1_inherited_dacl_214251.log`, 0).
+El primer ensayo LTI encontró la ACL privada de la copia
+(`p1a_final_workbench_d1_lti_214603.log`, 1). El intento inicial con
+Windows PowerShell falló al resolver `Get-FileHash` antes de abrir el
+invitado (`p1a_final_workbench_d1_213929.log`, 1).
+
+Se conservaron los candidatos y cierres F4R RC7, P1 RC1–RC3, A1 RC1 y
+L7 RC13. Se usaron proyectos desechables, catálogo simulado y proveedor
+loopback sin red exterior. Cero inferencia real y cero transmisiones
+privadas.
+
+**Incidencias heredadas.** El render matemático tiene cinco fallos
+reproducidos en la base `036181e` con `math_renderer_unavailable`.
+Son `test_math_theme_cancellation_and_copy`,
+`test_chat_surface_attachment_audit_and_native_themes` y tres casos de
+`test_math_fallback_reasons_and_original` (dos de parseo y uno de límite).
+Véase `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_094314.log`
+(32 aprobadas, cinco fallos, 1). Por separado,
+`RDX3-RESULT-PROVENANCE-01` sigue abierto y conserva su puerta de
+procedencia en la [validación RDX3](../validation/rdx3_s4_integrated_qualification.md).
+
+### Próxima ejecución de P1-A
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Retoma únicamente P1-A del roadmap
+doc/design/codex_authenticated_product_integration_roadmap.md
+con .github/prompts/action-execute-roadmap-phases.prompt.md. Conserva el
+worktree, el perfil privado cerrado y el cupo de inferencia real en cero.
+Usa Codex 0.167.1 y un invitado Windows estándar sin red externa.
+
+Completa una composición acotada sobre una raíz sintética y el par LTI.
+Antes de reanudar al actor, verifica que el Job y su identidad no pueden
+abrir memoria, duplicar handles ni consultar o alterar contexto de hilos
+del host, incluidos los hilos creados después. Verifica también el IPC y
+la eliminación de los grants NTFS de proyecto y dependencias. Selecciona
+una política de egreso por SID y aplicación con permiso de relay y
+limpieza verificable en IPv4, IPv6 y descendientes, separada de MXC.
+Reutiliza el comando MXC o un worker confinado ya calificado para las
+operaciones de ciencia. Devuelve diagnósticos y resultados materializados
+mediante datos validados. Conserva Monitor, exportación, procedencia
+y cancelación. El guard de Workbench sigue activo ante fallo.
+
+En la misma ventana prueba Open Project, Edit as Working Copy y la
+renovación de alcance. Demuestra Run y Bind/Lower con los cuatro LTI,
+denegación de canarios de credenciales y cierre de canales y permisos.
+Usa simple_tmdd_hybrid y el runner FMU inyectado como regresiones
+acotadas. Conserva controles positivos y negativos por actor con
+comandos, códigos y recibos. Pide revisión independiente, ejecuta los
+wrappers focales, check_notes_lifecycle.py y git diff --check.
+Detente en P1-A. P1-C requiere el PASS y una nueva ejecución.
 ```

@@ -32,7 +32,7 @@ _FILES = {
     "README.md": "# Synthetic doubling example\n\nThe function returns twice its input.\n",
 }
 _PILOT_MODEL = "gpt-6.1-sol"
-_CHANGE_NOTE = "CHANGE_NOTE.md"
+_CHANGE_NOTE = "experiments/change_note.ipynb"
 
 
 class _Receipt:
@@ -172,7 +172,8 @@ def _exercise(app, project, binding, runtime, git, report):
         page = assistant.workspace_agent_page
         python = Path(sys.executable).with_name("python.exe")
         task = ("Inspect sample.py and its test, then fix double() in sample.py with apply_patch. "
-                f"Create {_CHANGE_NOTE} with apply_patch and write one sentence explaining the corrected behavior. "
+                f"Create {_CHANGE_NOTE} with apply_patch as a valid Jupyter notebook with one Markdown cell "
+                "explaining the corrected behavior in one sentence. "
                 "Leave the Git index, README and test unchanged. "
                 f"Use the shell to run & '{python}' -B -m unittest -v test_sample and "
                 f"& '{git}' diff -- sample.py. Summarize the test result.")
@@ -232,7 +233,7 @@ def _exercise(app, project, binding, runtime, git, report):
             if not test_ok or not git_ok or not status_ok:
                 raise ProtocolError("siwc_mxc_verification_failed")
         from PySide6.QtCore import Qt
-        notes = page.files.findItems(_CHANGE_NOTE, Qt.MatchFlag.MatchExactly)
+        notes = page.files.findItems(str(Path(_CHANGE_NOTE)), Qt.MatchFlag.MatchExactly)
         if len(notes) != 1:
             raise ProtocolError("siwc_change_note_missing")
         page.files.setCurrentItem(notes[0])
@@ -240,7 +241,7 @@ def _exercise(app, project, binding, runtime, git, report):
         saved, revision = read_pinned_revision(note, grant=binding.grant, inspect_undo_metadata=True)
         if not saved or revision is None or not page.restore_button.isEnabled():
             raise ProtocolError("siwc_change_note_unattributed")
-        before = saved + b"\nConcurrent synthetic edit.\n"
+        before = saved + b"\n"
         restore_change(binding.grant, FileChange(Path(_CHANGE_NOTE), before, saved, revision), require_plain=True)
         page.restore_button.click()
         after, _ = read_pinned_revision(note, grant=binding.grant)
@@ -304,8 +305,9 @@ def run_installed_pilot(form, executable, *, preflight_only):
             if not account.plan_enabled:
                 raise ProtocolError("siwc_plan_permission_unavailable")
             project = Path(stack.enter_context(TemporaryDirectory(prefix="PyxCybSim-Synthetic-", dir=Path.home())))
+            (project / _CHANGE_NOTE).parent.mkdir()
             for name, value in _FILES.items():
-                (project / name).write_text(value, encoding="utf-8")
+                (project / name).write_text(value, encoding="utf-8", newline="\n")
             git = executable.parent / "git/git.exe"
             _git(git, project, "init", "-q")
             _git(git, project, "add", "--", *_FILES)

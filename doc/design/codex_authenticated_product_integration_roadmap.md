@@ -1965,6 +1965,53 @@ opcional conserva sus propias puertas.
 | P1-B | Selección de proyecto externo y trabajo con ejemplos distribuidos. Abrir la fuente instalada y crear un par editable vinculado fuera del payload cuando la instalación es propietaria. Demostrar edición real, binding, árbol, editor, diff y recuperación. El trabajo local independiente puede avanzar mientras se califica P1-A. |
 | P1-C | Construir nuevos D1/D2 y calificar ambos casos en invitados Windows desechables, con controles de seguridad, reinstalación y ciclo de sesión. D1 y D2 necesitan recibos propios. Turnos reales y transmisión de datos privados necesitan sus respectivas autorizaciones específicas. |
 
+### P1-A · Frontera nativa en evaluación
+
+**PARTIAL · Habilitación privada bloqueada.** Se seleccionó como base
+una cuenta Windows estándar separada, stdio del app-server y Job con
+alta antes de reanudar. Los comparadores se ejecutaron en Windows Sandbox
+sin red externa, con dos cuentas estándar y archivos sintéticos.
+El Workbench conserva el login y el relay. MXC sigue gobernando
+los comandos y sus descendientes.
+
+| Comparador | Resultado observado |
+| --- | --- |
+| `CreateProcessWithLogonW` con `STARTUPINFO` | Otro SID, stdio bidireccional, lectura/escritura permitida en el proyecto y lectura denegada del archivo protegido. El evento heredable ajeno a stdio quedó inaccesible en el ensayo. La DACL predeterminada permitió abrir el proceso host con `PROCESS_VM_READ` y el hilo ensayado con acceso a su contexto. No se leyó memoria. |
+| `STARTUPINFOEX` con lista de handles | La composición ensayada con inicio de sesión alternativo devolvió WinError 87. Mantener la comprobación de IPC para cualquier transporte candidato. |
+| DACL explícita de proceso e hilo | Denegó los derechos de lectura/duplicación de proceso y de contexto del hilo ensayado sin perder stdio ni acceso al proyecto. El comparador tiene alcance de un proceso y un hilo. La cobertura del Workbench Qt, hilos futuros, objetos IPC y broker requiere prueba propia. |
+| Regla de Firewall por usuario para un puerto de loopback | La regla se registró y el control positivo se conectó. La cuenta del agente también alcanzó el puerto que debía bloquearse. La configuración ensayada no aporta una garantía de egreso. |
+| Codex 0.167.1 real bajo otro SID | El banco offline verificó el SID antes de reanudar, inició el app-server en un Job, comprobó la lectura permitida y denegada por el propio servidor y ejecutó Python con escritura y Git con MXC bajo el entorno del usuario del agente. Terminó el proceso al cerrar. El intento con rutas de perfil Workbench falló en MXC con WinError 5. |
+
+Los comparadores no cargaron credenciales SIWC. La configuración actual
+del producto sigue usando el token de Workbench para el app-server. La
+frontera de producto requiere proteger el proceso, los hilos y los IPC
+desde el arranque, validar la selección efectiva de proyecto y mantener
+autorizaciones distintas para operación local, transmisión y acciones de
+mayor riesgo. Los permisos de lectura de dependencias y raíces deben
+formar parte de la autorización que se vuelve a comprobar en el relay.
+El binding que importa Python editable debe ejecutarse fuera del host
+que conserva las credenciales. También queda pendiente calificar egreso
+del servidor y red configurable de herramientas. El diagnóstico de
+Codex también advierte sobre patrones recursivos `**` de denegación.
+La protección de secretos anidados requiere controles efectivos y
+pruebas propias. Evaluar una política
+ALE aplicada a la identidad de la aplicación y al SID sin extender la
+configuración al resto del equipo.
+
+La cuenta dedicada necesita un aprovisionamiento inicial y permisos
+explícitos para el proyecto, el binario y el estado de sesión. Git puede
+requerir configurar confianza para la raíz exacta al cambiar de
+propietario, y los runtimes del usuario requieren un alcance de lectura
+aprobado. Un perfil reforzado opcional sigue disponible como diseño
+independiente con más coste de aislamiento y mantenimiento.
+
+Referencias nativas
+[seguridad de objetos de proceso](https://learn.microsoft.com/en-us/windows/win32/procthread/process-security-and-access-rights),
+[inicio con otro principal](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createprocesswithlogonw)
+y [Windows Filtering Platform ALE](https://learn.microsoft.com/en-us/windows/win32/fwp/application-layer-enforcement--ale-).
+
+### P1-B · Fuentes editables y contexto de instalación
+
 Los candidatos D1/D2 instalan el código y los ejemplos en `app/`, el
 intérprete en `python/` y las bibliotecas nativas en `native/`.
 `core/config/paths.py` delimita el árbol completo. El par LTI representativo
@@ -1977,7 +2024,74 @@ experimento permiten resolver el módulo del proyecto conservando el
 contrato de binding. La propiedad de un directorio por el usuario de
 Windows no lo excluye por sí sola del ciclo de actualización/desinstalación.
 
-### Prompt ejecutable — P1-A y trabajo local independiente de P1-B
+**Implementado en `2dea28d` y `26d6d4e`.** File › Open Project asocia la
+carpeta externa con una ventana nueva y su propio contexto. File ›
+Installed LTI Example abre los maestros para inspección y muestra la ruta
+de origen. Edit as Working Copy crea un proyecto nuevo fuera de la
+instalación, conserva la estructura relativa, cambia únicamente el
+nombre del modelo y la referencia del experimento, y genera el módulo
+con el pipeline canónico. Los destinos y SHA-256 de origen quedan en
+`.pyxcybsim/working_copy.json`. La selección o copia local no inicia
+inferencia. El procedimiento soporta el par LTI identificado.
+
+RC1 demostró edición, sincronización, revisión y reapertura en D1 y D2.
+El intérprete incluido resolvió y ejecutó el estudio fuera de MXC.
+Dentro de MXC, PyxCybSim recibió WinError 5 al comprobar
+`.pyxcybsim/config.json`. RC2 registra el proyecto nuevo mediante un
+`pyproject.toml` legible y permite usar ese marcador en la misma carpeta
+si el anterior devuelve un error de permisos. La ausencia de un marcador
+accesible conserva el error. Las carpetas externas con un marcador
+público existente funcionan bajo ese mismo contrato. El acceso al estado
+privado de Workbench permanece denegado. El alcance de escritura de
+Codex excluye el árbol instalado y sus antecesores, y MXC permite leer la
+instalación cuando no se solapa con un área protegida.
+
+Unidades, orden de declaraciones, dimensiones, `K[dest, origin]`,
+observables, eventos, mallas de tiempo y dosis, ejecución, datasets y
+métricas conservan sus contratos. La comprobación de paridad ejecuta
+los cuatro casos LTI y compara sus datasets y métricas. La
+calificación utiliza el motor lineal instalado. Modelica, FMU y R/PKNCA
+quedan fuera de estas ejecuciones.
+
+### P1-C · Candidatos de workspace offline
+
+**PARTIAL.** `PyxCybSim-1.2.0-p1-workspace-rc1` se construyó desde
+`2dea28da4efc76ce06524fdae7ca83919291b746`. Se conserva como evidencia
+de la integración inicial y del diagnóstico MXC. El candidato
+`PyxCybSim-1.2.0-p1-workspace-rc2` procede de
+`26d6d4e8e6cf9263ecca03edad1942d8a51e89d1`. Ambos usan el overlay
+`packaging/p1_workspace_overlay.json` sobre F4R RC7 y conservan los
+componentes nativos. Se comprobaron tamaños y SHA-256 de RC2 frente a
+`release-candidate.json` tras la construcción.
+
+| Artefacto RC2 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| D1 portátil | 204051910 | `bc444a1e2a69021006570906192c74354a5ca2835ebd9ecdb061a5a71f6dfcb3` |
+| D2 instalador por usuario | 143601602 | `ed8d7757f25a159168e938f8cdd7a64fa4b0116c1b5aa0cf10366f2d84045d48` |
+| D2 fixture de actualización 1.1.99 | 143601557 | `5677067052094a96230716a1d252f1324fa6e8b5cb25163c3e0d6f03468c3564` |
+
+Los dos manifiestos se conservan en `dist/candidates/` con sus binarios.
+La construcción, el complemento de Inno y la equivalencia del payload
+terminaron con código 0 en
+`notes/agent-runs/2026-11-24/p1_workspace_candidate_rc2_182438.log`.
+Los invitados usan cuentas y orígenes sintéticos. El proveedor es
+determinista por loopback con app-server real. El cupo autenticado nuevo
+consumido es cero.
+
+RC2 D1 completó el workspace E/I y la reubicación portátil en
+`p1_workspace_rc2_d1_final_184129.log` (0). RC2 D2 completó su propio
+workspace E/I bajo el fixture per-user 1.1.99. La actualización devolvió
+7 en `p1_workspace_rc2_d2_lifecycle_184259.log` (wrapper 1). El log de
+Inno identificó `app/core/llm/authoring.py` como ajeno a la versión,
+aunque pertenece al payload. El inventario de rutas del invitado no
+registró adiciones durante el uso de Workbench. El overlay heredaba
+`D2-PAYLOAD-PATHS.txt` de una base anterior. La corrección se aplica en
+el generador de overlays con autorización explícita en el allowlist de P1.
+El inventario se recalcula antes de congelar un candidato nuevo.
+Se mantienen tanto la protección contra archivos ajenos como los
+artefactos históricos.
+
+### Prompt ejecutado — P1-A exploratorio y workspace offline P1-B/P1-C
 
 ```text
 ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
@@ -2027,4 +2141,59 @@ El cupo de turnos nuevos es cero. Un piloto nuevo requiere propuesta
 acotada y autorización expresa antes de cualquier inferencia real.
 Transmisión de fuentes privadas, A2–A4, promoción y publicación quedan
 fuera de esta ejecución.
+```
+
+### Próximo prompt ejecutable — Cerrar la frontera de producto P1-A
+
+```text
+ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
+MAX_PHASES_PER_RUN = 3
+
+Retoma P1-A en doc/design/codex_authenticated_product_integration_roadmap.md
+con .github/prompts/action-execute-roadmap-phases.prompt.md. Usa el worktree
+existente de codex/authenticated-product-integration. Verifica el ancestro
+d44ac3d0c5211f6250ebac79bdbd7e444062b48f y el origen de imports de om_env.
+Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+doc/operations/release_candidate_windows.md y los cierres de A1 y F4R.
+Conserva RC7, A1 RC1, L7 RC13 y P1 workspace RC1/RC2 con sus recibos.
+
+P1-A sigue parcial. Reproduce el comparador alternativo de SID, stdio,
+DACL, Job y MXC con las sondas de p1-workspace en los recibos del 24-11-2026.
+Mantén la cuenta estándar dedicada y evalúa la frontera real del host
+Workbench, incluidos proceso, hilos existentes/futuros e IPC. Protege
+los secretos antes de abrir el app-server. Fija SID y ejecutables antes de
+reanudar. Prepara el entorno y las ACL de proyecto y estado para el usuario
+efectivo del agente. Comprueba revocación, raíz anterior, aliases, Git y
+los canarios del principal ajeno. Mantén contexto de instalación legible
+y masters protegidos. El perfil ordinario conserva las herramientas de
+Codex. Cualquier aprovisionamiento privilegiado debe ser explícito, acotado
+y reversible, con uso posterior desde una cuenta estándar.
+
+Califica egreso con una ruta positiva al relay y negativos al destino
+alterno en IPv4/IPv6. La regla simple de Windows Firewall por usuario
+ensayada no bloqueó loopback. Evalúa filtros WFP ALE por SID y aplicación
+u otro mecanismo soportado. Conserva la protección de red MXC y verifica
+una operación de red de herramienta autorizada por separado. Vincula
+consentimiento y caducidad a proyecto, identidad, proveedor y alcance de
+lectura/escritura efectivo. Verifica en cada salida del relay. Mantén login,
+refresh y revocación en el host. Ejecuta binding de Python editable en
+un proceso autorizado que no aloje credenciales.
+
+Archivos editables según evidencia: composición Workbench/Codex/relay
+en gui/pyxcybsim_workbench/services/codex_*.py, app.py y widgets del
+Workspace Agent, core/llm, pruebas focales y tooling de calificación.
+Usa core/config/project_context.py, el registro de artefactos y servicios
+científicos de P1-B como contratos de lectura. No alteres los pipelines
+científicos ni la proyección de prompts. Pide revisión independiente
+de solo lectura. Ejecuta tools/agent/run_tests.py --scope sandbox, las
+sondas Windows estándar, check_notes_lifecycle.py y git diff --check.
+
+Tras P1-A, califica P1-B/P1-C con el perfil efectivo en dos candidatos
+nuevos mediante build_release_candidate.py y los cuatro casos E/I D1/D2.
+Conserva la matriz offline de RC2 como regresión. Aplica las puertas antes
+de actualizar estados y el próximo prompt. Un piloto autenticado nuevo
+requiere autorización con candidato, modelo, cuenta, datos y turnos.
+El cupo es cero hasta esa autorización. El uso privado real requiere
+consentimiento específico. A2–A4, promoción y publicación quedan fuera.
 ```

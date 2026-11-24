@@ -1,4 +1,6 @@
 """An allowlist cannot authorize changes to the accepted native payload."""
+from pathlib import Path
+
 import pytest
 
 from tools.agent.repackage_portable import check_delta
@@ -61,3 +63,19 @@ def test_allowlist_cannot_add_a_native_dependency():
     after = {**before, "app/added.dll": {"sha256": "new"}}
     with pytest.raises(ValueError, match="Native payload"):
         check_delta(before, after, {"added_files": ["app/added.dll"], "removed_files": [], "changed_files": []})
+
+
+def test_installer_compatibility_inventory_can_be_refreshed_after_app_overlay(tmp_path):
+    builder = repackage_portable.build_portable
+    original = Path("app") / "original.py"
+    added = Path("app") / "workspace.py"
+    (tmp_path / original).parent.mkdir()
+    (tmp_path / original).touch()
+    builder.write_d2_compatibility_inventory(tmp_path)
+    inventory = tmp_path / builder.D2_COMPATIBILITY_INVENTORY
+    (tmp_path / added).touch()
+    (tmp_path / original).unlink()
+    builder.write_d2_compatibility_inventory(tmp_path)
+    assert inventory.read_text(encoding="utf-8-sig").splitlines() == sorted(
+        ["BUILD-PROVENANCE.json", builder.D2_COMPATIBILITY_INVENTORY, str(added)]
+    )

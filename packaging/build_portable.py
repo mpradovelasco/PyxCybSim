@@ -1400,6 +1400,22 @@ def verify_prerequisites(repo_root: Path, conda_prefix: Path) -> dict:
             "msbuild": msbuild_version, "cmake": cmake_version, **build_tools}
 
 
+D2_COMPATIBILITY_INVENTORY = "D2-PAYLOAD-PATHS.txt"
+
+
+def write_d2_compatibility_inventory(out_dir: Path) -> None:
+    """Record the packaged paths used by Inno Setup's upgrade admission check."""
+    paths = {
+        str(path.relative_to(out_dir))
+        for path in out_dir.rglob("*")
+        if path.is_file() and "__pycache__" not in path.relative_to(out_dir).parts
+    }
+    paths.update(("BUILD-PROVENANCE.json", D2_COMPATIBILITY_INVENTORY))
+    (out_dir / D2_COMPATIBILITY_INVENTORY).write_text(
+        "\n".join(sorted(paths)) + "\n", encoding="utf-8-sig",
+    )
+
+
 def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
           wheel_dir: Path | None = None, runtime_lock: Path | None = None,
           math_native: Path | None = None, lxml_native: Path | None = None) -> dict:
@@ -1582,15 +1598,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
         "qt_replaceable": True,
         "qt_product_selection": qt_selection,
     }
-    compatibility_name = "D2-PAYLOAD-PATHS.txt"
-    compatibility_paths = [
-        str(path.relative_to(out_dir)) for path in out_dir.rglob("*")
-        if path.is_file() and "__pycache__" not in path.relative_to(out_dir).parts
-    ]
-    compatibility_paths.extend(["BUILD-PROVENANCE.json", compatibility_name])
-    (out_dir / compatibility_name).write_text(
-        "\n".join(sorted(compatibility_paths)) + "\n", encoding="utf-8-sig",
-    )
+    write_d2_compatibility_inventory(out_dir)
     (out_dir / "BUILD-PROVENANCE.json").write_text(
         json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
     )

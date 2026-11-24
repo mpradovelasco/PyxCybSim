@@ -111,6 +111,8 @@ def repackage(base: Path, out: Path, wheels: Path, cache: Path, policy_path: Pat
         shutil.copyfile(path, target)
     for name in ("THIRD_PARTY_NOTICES.md", "REPLACING-LXML.md"):
         shutil.copyfile(ROOT / name, out / name)
+    if build_portable.D2_COMPATIBILITY_INVENTORY in policy["changed_files"]:
+        build_portable.write_d2_compatibility_inventory(out)
     package_resources = build_portable.verify_package_resources(ROOT, wheel, out / "app")
     provenance = json.loads((out / "BUILD-PROVENANCE.json").read_bytes())
     base_source = provenance["source"]
@@ -122,7 +124,7 @@ def repackage(base: Path, out: Path, wheels: Path, cache: Path, policy_path: Pat
         "base_candidate": receipt["candidate"], "base_d1": d1, "base_source": base_source,
         "base_build_provenance_sha256": before["BUILD-PROVENANCE.json"]["sha256"],
         "policy_sha256": sha256(policy_path), "native_rebuilt": False,
-        "native_receipts_scope": "Inherited exact RC9 binaries; original build receipts retain their original source/toolchain identities"}
+        "native_receipts_scope": "Native binaries inherited byte for byte from the reviewed base candidate"}
     # Provenance is last, as required by the canonical freezer's mtime guard.
     (out / "BUILD-PROVENANCE.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     delta = check_delta(before, inventory(out), policy)

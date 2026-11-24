@@ -132,6 +132,10 @@ class NotebookKernelSession:
     def start(self) -> NotebookKernelInfo:
         """Start the persistent kernel if it is not already running."""
 
+        from .project_code_boundary import ISOLATION_REQUIRED, admit_local_project_code
+
+        if not admit_local_project_code():
+            raise NotebookKernelUnavailableError(ISOLATION_REQUIRED)
         if self.is_started:
             return self.info()
         dependency_status = check_notebook_kernel_dependencies()

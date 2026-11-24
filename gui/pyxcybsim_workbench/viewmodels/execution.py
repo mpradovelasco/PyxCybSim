@@ -28,6 +28,7 @@ class ExperimentExecutionFailureKind(StrEnum):
     PARSE = "parse"
     VALIDATION = "validation"
     MODEL_BINDING = "model_binding"
+    ISOLATION_REQUIRED = "isolation_required"
     EXTERNAL_OUT_OF_SCOPE = "external_out_of_scope"
     EXECUTION = "execution"
     INTERNAL = "internal"

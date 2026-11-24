@@ -1,6 +1,7 @@
 """Checks on the host's Responses admission and HTTP forwarding boundary."""
 
 from contextlib import contextmanager, nullcontext
+from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
@@ -94,6 +95,34 @@ def test_redirect_matrix_and_relay_admission():
         assert controls == [("/v1/responses", "Bearer fixture-upstream", b"synthetic payload")] * 14
         assert len(accepted) == 14
         assert destinations == []
+
+
+def test_revocation_between_connect_and_post_denies_the_body():
+    connected, revoked = Event(), Event()
+    received = []
+
+    class DelayedConnection(HTTPConnection):
+        def connect(self):
+            super().connect()
+            connected.set()
+            assert revoked.wait(2)
+
+    @contextmanager
+    def departure():
+        if revoked.is_set():
+            raise ProtocolError("test_revoked")
+        yield
+
+    with listener(lambda _handler, body: received.append(body)) as port:
+        with codex_responses._route(lambda: DelayedConnection("127.0.0.1", port), None, departure) as (relay, token):
+            with ThreadPoolExecutor(1) as client:
+                result = client.submit(post, relay, token)
+                try:
+                    assert connected.wait(2)
+                finally:
+                    revoked.set()
+                assert result.result(3)[0] == 403
+    assert received == []
 
 
 @pytest.mark.parametrize("pilot", [False, True], ids=["local-fixture", "installed-relay"])

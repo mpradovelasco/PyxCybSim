@@ -287,6 +287,7 @@ def _exercise(app, project, binding, runtime, git, report):
 
 def run_installed_pilot(form, executable, *, preflight_only):
     from ..app import create_application
+    from .project_code_boundary import ProjectCodeBoundaryError, enter_credential_host
     from PySide6.QtWidgets import QProgressDialog
 
     report = None
@@ -298,6 +299,8 @@ def run_installed_pilot(form, executable, *, preflight_only):
         budget = state / "turn-reserved"
         if not preflight_only and budget.exists():
             raise ProtocolError("siwc_pilot_turn_spent")
+        if not preflight_only:
+            enter_credential_host()
         with ExitStack() as stack:
             store = stack.enter_context(closing(CredentialStore.for_workbench(state)))
             auth = stack.enter_context(closing(SignInWithChatGPT.for_installed_pilot(store)))
@@ -344,7 +347,8 @@ def run_installed_pilot(form, executable, *, preflight_only):
         return 0
     except Exception as exc:
         # OAuth responses, callback URLs, user identities and provider payloads must never enter pilot receipts.
-        detail = str(exc) if isinstance(exc, (ProtocolError, SignInError)) else type(exc).__name__
+        detail = (str(exc) if isinstance(exc, (ProtocolError, SignInError, ProjectCodeBoundaryError))
+                  else type(exc).__name__)
         code = detail if fullmatch(r"[A-Za-z0-9_]{1,96}", detail) else "siwc_pilot_failed"
         if report is not None:
             report("failure", code=code)

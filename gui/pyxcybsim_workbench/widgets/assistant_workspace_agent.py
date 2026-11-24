@@ -536,8 +536,9 @@ def install_workspace_agent(owner, window, binding):
                                "to the local test provider for this conversation. No remote inference is enabled.")
                 checked = QMessageBox.question(self, title, message) == QMessageBox.StandardButton.Yes
             self.fixture_consent.setChecked(checked)
-            binding.siwc_fixture.consent(owner.conversation.conversation_id, checked)
-            if not checked:
+            if checked:
+                binding.siwc_fixture.consent(owner.conversation.conversation_id, True)
+            else:
                 self.disconnect()
 
         def sign_out_fixture(self):
@@ -802,10 +803,15 @@ def install_workspace_agent(owner, window, binding):
                 self.show_change(self.files.currentRow())
 
         def shutdown(self):
+            if binding.siwc_fixture is not None:
+                binding.siwc_fixture.revoke()
             if self.worker is not None:
                 self.worker.close()
 
         def disconnect(self):
+            if binding.siwc_fixture is not None:
+                binding.siwc_fixture.revoke()
+                self.fixture_consent.setChecked(False)
             if self.worker is not None and not self.disconnecting:
                 self.disconnecting = True
                 self.worker.close()

@@ -5,13 +5,16 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from re import fullmatch
+from shutil import rmtree
 from tempfile import TemporaryDirectory
 from threading import Lock
 from time import monotonic
+from uuid import uuid4
 
 from core.llm._codex_frames import Disconnected, ProtocolError, ResponseError
 from core.llm.codex_agent import WorkspaceGrant
 from core.llm.siwc import SignInError
+from .codex_windows_process import WindowsLogon
 
 
 @dataclass(frozen=True)
@@ -67,19 +70,34 @@ class Instruction:
     consent: _Consent
 
 
+@dataclass(frozen=True)
+class OfflineWindowsActor:
+    """Disposable guest provision for the synthetic SIWC composition."""
+
+    identity: WindowsLogon
+    state_root: Path
+    protected_state: tuple[Path, ...] = ()
+
+
 class SiwcFixtureWorkspace:
     """Bound to one account and one host workspace; explicit test composition."""
 
-    def __init__(self, auth, registration, runtime, grant, *, retained_home=None):
+    def __init__(self, auth, registration, runtime, grant, *, retained_home=None, offline_actor=None):
         if auth.store.path is not None:
             raise ProtocolError("siwc_session_only_store_required")
         self.installed_pilot = getattr(runtime, "installed_pilot", False)
         if self.installed_pilot != auth.installed_pilot:
             raise ProtocolError("siwc_runtime_auth_mode_mismatch")
+        if offline_actor is not None and (self.installed_pilot or retained_home is not None):
+            raise ProtocolError("siwc_alternate_actor_requires_disposable_fixture")
         self._auth = auth
         self.registration = registration
         self._runtime = runtime
         self._grant = grant
+        self._offline_actor = offline_actor
+        self._offline_state_identity = (
+            self._identity(self._offline_state_root()) if offline_actor is not None else None
+        )
         self._retained_home = retained_home
         self._retained_identity = self._identity(retained_home) if retained_home is not None else None
         self._consent = None
@@ -87,7 +105,7 @@ class SiwcFixtureWorkspace:
         self._lock = Lock()
 
     @classmethod
-    def binding(cls, auth, registration, runtime, project, paths, *, retained_home=None):
+    def binding(cls, auth, registration, runtime, project, paths, *, retained_home=None, offline_actor=None):
         from dataclasses import replace
 
         base = runtime.binding(project, paths)
@@ -107,12 +125,17 @@ class SiwcFixtureWorkspace:
             retained_home.mkdir(exist_ok=True)
             if retained_home.resolve(strict=True) != retained_home:
                 raise ProtocolError("siwc_fixture_unsafe_retained_home")
-        controller = cls(auth, registration, runtime, base.grant, retained_home=retained_home)
-        with TemporaryDirectory(prefix="siwc-catalog-") as path:
-            probe_grant = WorkspaceGrant(Path(path), writable=True)
-            probe = cls(auth, registration, runtime, probe_grant)
-            with probe.open(probe_grant, None) as session:
+        controller = cls(auth, registration, runtime, base.grant, retained_home=retained_home,
+                         offline_actor=offline_actor)
+        if offline_actor is not None:
+            with controller.open(base.grant, None) as session:
                 choices = session.discover()
+        else:
+            with TemporaryDirectory(prefix="siwc-catalog-") as path:
+                probe_grant = WorkspaceGrant(Path(path), writable=True)
+                probe = cls(auth, registration, runtime, probe_grant)
+                with probe.open(probe_grant, None) as session:
+                    choices = session.discover()
         return replace(base, open_session=controller.open, siwc_fixture=controller, model_choices=choices,
                        backend_label="Codex · MXC · Sign in with ChatGPT" if controller.installed_pilot else base.backend_label,
                        inference_label="Using ChatGPT plan · synthetic pilot" if controller.installed_pilot
@@ -179,8 +202,21 @@ class SiwcFixtureWorkspace:
         with ExitStack() as stack:
             home = self._retained_home
             if home is None:
-                path = stack.enter_context(TemporaryDirectory(prefix="siwc-"))
-                home = Path(path).resolve()
+                if self._offline_actor is None:
+                    path = stack.enter_context(TemporaryDirectory(prefix="siwc-"))
+                    home = Path(path).resolve()
+                else:
+                    from .a1_windows_files import pinned_directories
+
+                    staging = self._offline_state_root()
+                    stack.enter_context(pinned_directories(staging))
+                    if self._identity(staging) != self._offline_state_identity:
+                        raise ProtocolError("siwc_fixture_actor_state_changed")
+                    # Inherit the provisioned staging DACL. On Windows,
+                    # mkdtemp's 0700 can exclude the separate actor.
+                    home = staging / f"siwc-{uuid4().hex}"
+                    home.mkdir()
+                    stack.callback(rmtree, home)
             elif home.resolve(strict=True) != home or self._identity(home) != self._retained_identity:
                 raise ProtocolError("siwc_fixture_retained_home_changed")
             with ExitStack() as process:
@@ -189,6 +225,14 @@ class SiwcFixtureWorkspace:
                     yield session
                 finally:
                     session._finish_turn()
+
+    def _offline_state_root(self):
+        root = Path(self._offline_actor.state_root).absolute()
+        project = self._grant.directory()
+        if (root.resolve(strict=True) != root or not root.is_dir()
+                or root.is_relative_to(project) or project.is_relative_to(root)):
+            raise ProtocolError("siwc_fixture_unsafe_actor_state")
+        return root
 
     @staticmethod
     def _identity(path):
@@ -225,8 +269,11 @@ class _Session:
             raise ProtocolError("siwc_ephemeral_thread_expired")
         runtime = self.owner._runtime
         connect = runtime.open_siwc_pilot if self.owner.installed_pilot else runtime.open_siwc_fixture
+        actor = self.owner._offline_actor
+        options = {} if actor is None else {"identity": actor.identity, "protected_state": actor.protected_state}
         self.session = self.stack.enter_context(connect(
-            self.owner._grant, self.on_approval, home=self.home, token=lease.access, departure=self._provider_departure))
+            self.owner._grant, self.on_approval, home=self.home, token=lease.access,
+            departure=self._provider_departure, **options))
         self.generation = generation
         if self.thread_id is not None:
             self.session.open_retained_thread(self.thread_id, instructions=self.instructions,

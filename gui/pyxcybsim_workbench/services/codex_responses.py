@@ -1,6 +1,7 @@
 """One session's Responses route, with a host-owned upstream and authorization."""
 
 from contextlib import ExitStack, closing, contextmanager, nullcontext
+from functools import partial
 from hmac import compare_digest
 from http.client import HTTPConnection, HTTPException, HTTPSConnection, IncompleteRead
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -152,7 +153,7 @@ def _route(connect, access, departure, *, official=False, report=None):
             if access is not None:
                 headers["Authorization"] = f"Bearer {access}"
             if not official:
-                scope = departure()
+                scope = departure
             else:
                 try:
                     request = json.loads(body)
@@ -171,25 +172,28 @@ def _route(connect, access, departure, *, official=False, report=None):
                 headers.update({"User-Agent": "PyxCybSim/1.2.0", "originator": "PyxCybSim"})
                 if lite:
                     headers["x-openai-internal-codex-responses-lite"] = "true"
-                scope = departure(threads[0], request.get("model"))
+                scope = partial(departure, threads[0], request.get("model"))
             with ExitStack() as resources:
                 wire = None
                 try:
-                    with scope:
-                        trace.stage = "upstream"
-                        trace.emit("relay-upstream-start")
-                        upstream = resources.enter_context(closing(connect()))
-                        if report is not None:
-                            selected = request.get("model")
-                            if isinstance(selected, str) and fullmatch(r"[A-Za-z0-9./:_-]{1,128}", selected):
-                                trace.model = selected
-                        upstream.connect()
-                        wire = upstream.sock
-                        with self.server.lock:
-                            if self.server.stopping:
-                                trace.reason = "shutdown"
-                                return
-                            self.server.active.add(wire)
+                    with scope():
+                        pass
+                    trace.stage = "upstream"
+                    trace.emit("relay-upstream-start")
+                    upstream = resources.enter_context(closing(connect()))
+                    if report is not None:
+                        selected = request.get("model")
+                        if isinstance(selected, str) and fullmatch(r"[A-Za-z0-9./:_-]{1,128}", selected):
+                            trace.model = selected
+                    upstream.connect()
+                    wire = upstream.sock
+                    with self.server.lock:
+                        if self.server.stopping:
+                            trace.reason = "shutdown"
+                            return
+                        self.server.active.add(wire)
+                    # A connect can finish after project or account revocation.
+                    with scope():
                         trace.upstream_write_started = True
                         upstream.request("POST", "/v1/responses", body=body, headers=headers)
                         trace.upstream_write_completed = True

@@ -1,21 +1,29 @@
 """Probe the alternate Codex launcher using synthetic fixtures in Windows Sandbox."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
+import csv
 import ctypes as ct
-from dataclasses import replace
+from dataclasses import asdict, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
+from shutil import copyfile
+import subprocess
 import sys
 from threading import Event, Thread
+from time import monotonic, time
 from unittest.mock import patch
 
 from core.llm._codex_frames import ProtocolError, ResponseError
 from core.llm._siwc_windows import protect
 from core.llm.codex_agent import WorkspaceGrant
+from core.llm.siwc import Account, CredentialStore, RESOURCE, SCOPES, SignInWithChatGPT, _Credentials
+from gui.pyxcybsim_workbench.app import create_application, create_workbench_window
 from gui.pyxcybsim_workbench.services import codex_windows_process
 from gui.pyxcybsim_workbench.services.codex_local_runtime import LocalCodexRuntime
+from gui.pyxcybsim_workbench.services.codex_siwc import OfflineWindowsActor, SiwcFixtureWorkspace
 
 
 @contextmanager
@@ -56,7 +64,118 @@ def synthetic_provider(token, receipts):
             thread.join()
 
 
-def run(root, sid):
+def workbench_turn(runtime, identity, home, project, private, token, receipts):
+    """Exercise the Qt controller using a seeded session store and mocked catalog."""
+    import httpx
+    from PySide6.QtCore import QSettings, QThread
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    from gui.pyxcybsim_workbench.services.project_code_boundary import enter_credential_host
+
+    def catalog(request):
+        assert str(request.url) == f"{RESOURCE}/models"
+        assert request.headers["Authorization"] == f"Bearer {token}"
+        return httpx.Response(200, json={"models": [
+            {"slug": "gpt-6.1-sol", "display_name": "Offline model", "visibility": "list"},
+        ]})
+
+    def wait_for(predicate):
+        deadline = monotonic() + 45
+        while not predicate() and monotonic() < deadline:
+            app.processEvents()
+            QThread.msleep(10)
+        assert predicate(), page.status.text()
+
+    enter_credential_host()
+    registration = "p1-offline-registration"
+    account = Account(registration, "oaiapp_fixture", "synthetic", None, True)
+    credentials = _Credentials(account, token, None, "fixture-id", tuple(SCOPES.split()), time() + 1200)
+    layout = QSettings(str(project.parent / "evidence/workbench-layout.ini"), QSettings.Format.IniFormat)
+    app = create_application(["p1-a-offline-workbench"])
+    with closing(CredentialStore()) as store, closing(
+        SignInWithChatGPT(store, transport=httpx.MockTransport(catalog))
+    ) as auth, patch("gui.pyxcybsim_workbench.main_window._layout_settings", return_value=layout):
+        with store._transaction() as db:
+            store._write(db, registration, asdict(credentials))
+        actor = OfflineWindowsActor(identity, home, (private,))
+        binding = SiwcFixtureWorkspace.binding(auth, registration, runtime, project, (Path("inside.txt"),),
+                                               offline_actor=actor)
+        window = create_workbench_window(project_root=project, explicit_project_root=True,
+                                         workspace_agent_binding=binding)
+        window.show()
+        window._toggle_assistant(True)
+        assistant = window._llm_assist_panel.execution
+        assistant.agent_mode_button.click()
+        page = assistant.workspace_agent_page
+        try:
+            assistant.question.setPlainText("synthetic P1 launch check")
+            admitted = len(receipts)
+            page.run_button.click()
+            assert not page.active and len(receipts) == admitted
+            with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+                page.fixture_consent.trigger()
+            page.run_button.click()
+            assert page.active
+            wait_for(lambda: not page.active)
+            assert page.status.text().startswith("completed"), page.status.text()
+            assert len(receipts) > admitted and all(receipts[admitted:])
+            admitted = len(receipts)
+            new_project = Path.home() / "p1-other-project"
+            new_project.mkdir()
+            with patch.object(QFileDialog, "getExistingDirectory", return_value=str(new_project)):
+                window.findChild(QAction, "action_open_project").trigger()
+            projects = app._pyxcybsim_project_windows
+            other, = tuple(projects.values())
+            wait_for(lambda: page.worker is None)
+            assert not page.fixture_consent.isChecked() and not page.cleanup_failed
+            page.run_button.click()
+            assert not page.active and len(receipts) == admitted
+            assert other.property("project_root") == str(new_project.resolve())
+            other.close()
+        finally:
+            window.close()
+            wait_for(lambda: not window.isVisible())
+        assert not tuple(home.glob("siwc-*"))
+    print("Workbench Qt alternate SID: consent positive, project-switch revocation, state removed", flush=True)
+
+
+def lti_parity(experiment, private, private_profile, host_sid):
+    """Run from the MXC command process against the editable synthetic copy."""
+    import pandas as pd
+
+    from core.scenarios.experiment_specs import run_experiment_spec_file
+    from gui.pyxcybsim_workbench.services.installed_example_service import installed_example_sources
+
+    assert "ACCESS_TOKEN" not in os.environ
+    for path in (private, private_profile):
+        try:
+            path.read_bytes()
+        except PermissionError:
+            pass
+        else:
+            raise AssertionError("Protected canary unexpectedly readable inside the scientific command")
+    identity = subprocess.run(
+        [str(Path(os.environ["SystemRoot"]) / "System32/whoami.exe"), "/user", "/fo", "csv", "/nh"],
+        check=True, capture_output=True, text=True, timeout=10,
+    )
+    _, command_sid = next(csv.reader((identity.stdout.strip(),)))
+    assert command_sid.startswith("S-1-") and command_sid != host_sid
+    master = installed_example_sources()
+    original = run_experiment_spec_file(master.experiment)
+    editable = run_experiment_spec_file(experiment)
+    resolution = editable.provenance["model_resolution"]
+    assert resolution["kind"] == "project" and Path(resolution["path"]).is_relative_to(experiment.parents[3])
+    assert len(original.outcomes) == len(editable.outcomes) == 4
+    for left, right in ((editable.datasets, original.datasets), (editable.metrics, original.metrics)):
+        assert left and left.keys() == right.keys()
+        for name, frame in left.items():
+            pd.testing.assert_frame_equal(frame, right[name], check_exact=True)
+    print(f"Scientific command SID={command_sid}; protected file and DPAPI canaries denied")
+    print("Four editable LTI cases match distributed datasets and metrics exactly")
+
+
+def run(root, sid, *, workbench=False):
     import _winapi
 
     private = root / "workbench-only.txt"
@@ -95,11 +214,15 @@ def run(root, sid):
             raise ProtocolError("synthetic_departure_revoked")
         yield
 
-    with synthetic_provider(token, receipts) as port, patch.object(codex_windows_process, "launch_job", observe_launch):
+    stderr = root / "evidence/codex-native-stderr.log"
+    with synthetic_provider(token, receipts) as port, patch.object(
+        codex_windows_process, "launch_job", observe_launch
+    ), patch.object(codex_windows_process, "open", lambda *_: stderr.open("ab"), create=True):
         runtime = LocalCodexRuntime(binary, port)
         kernel = ct.WinDLL("kernel32", use_last_error=True)
         current = codex_windows_process._api(kernel, "GetCurrentProcess", ct.c_void_p)()
         workbench_sid = codex_windows_process._token_identity(kernel, current)
+        print(f"Workbench SID={workbench_sid}; pre-resume alternate SID must equal {sid}", flush=True)
         try:
             with runtime.open_siwc_fixture(grant, None, home=home, token=token,
                                            protected_state=(private,), identity=replace(identity, sid=workbench_sid)):
@@ -163,24 +286,55 @@ def run(root, sid):
                              "external_experimentspec_single_run_demo.py")])
             assert "runner backend: fake-fmu" in output and "success: True" in output
             print("alternate-MXC nonlinear validation and fake-first FMU passed", flush=True)
+            if workbench:
+                from gui.pyxcybsim_workbench.services.installed_example_service import (
+                    create_installed_example_working_copy,
+                )
 
-    assert len(pids) == 1
-    try:
-        handle = _winapi.OpenProcess(0x1000, False, pids[0])  # PROCESS_QUERY_LIMITED_INFORMATION
-    except OSError as error:
-        assert error.winerror == 87
-    else:
+                working = create_installed_example_working_copy(project)
+                script = copyfile(__file__, working.root / "p1_science_probe.py")
+                acl = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
+                args = [sys.executable, "-I", "-B", str(script), "--lti", str(working.sources.experiment),
+                        str(private), str(private_profile), workbench_sid]
+                try:
+                    subprocess.run([str(acl), str(working.root), "/grant:r", f"*{sid}:(OI)(CI)RX", "/T", "/Q"],
+                                   check=True, capture_output=True, timeout=20)
+                    output = command(args, timeout=90)
+                finally:
+                    subprocess.run([str(acl), str(working.root), "/remove:g", f"*{sid}", "/T", "/Q"],
+                                   check=True, capture_output=True, timeout=20)
+                assert "Four editable LTI cases match" in output
+                print(output.strip(), flush=True)
+                denied = session.command(args)
+                assert denied.exit_code != 0 and "Permission denied" in denied.stderr
+                print(f"Editable LTI fixture ACL withdrawn; repeat command exit={denied.exit_code}", flush=True)
+
+        if workbench:
+            workbench_turn(runtime, identity, home, project, private, token, receipts)
+
+    assert len(pids) == (3 if workbench else 1)
+    assert len(buffers) == len(pids) and all(not any(value != "\0" for value in buffer) for buffer in buffers)
+    for pid in pids:
         try:
-            assert _winapi.GetExitCodeProcess(handle) != 259  # STILL_ACTIVE
-        finally:
-            _winapi.CloseHandle(handle)
+            handle = _winapi.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        except OSError as error:
+            assert error.winerror == 87
+        else:
+            try:
+                assert _winapi.GetExitCodeProcess(handle) != 259  # STILL_ACTIVE
+            finally:
+                _winapi.CloseHandle(handle)
     print("alternate-job teardown passed", flush=True)
     private_profile.unlink()
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path)
-    parser.add_argument("sid")
-    arguments = parser.parse_args()
-    run(arguments.root, arguments.sid)
+    if sys.argv[1:2] == ["--lti"]:
+        lti_parity(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[5])
+    else:
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("root", type=Path)
+        parser.add_argument("sid")
+        parser.add_argument("--workbench", action="store_true")
+        arguments = parser.parse_args()
+        run(arguments.root, arguments.sid, workbench=arguments.workbench)

@@ -101,6 +101,9 @@ class LocalCodexRuntime:
         if binary.is_relative_to(project):
             raise ValueError("The pinned Codex installation must be outside the workspace.")
         with ExitStack() as pins:
+            if identity is not None:
+                pins.enter_context(files.pinned_directories(project))
+                grant.directory()
             pins.enter_context(files.pinned_directories(binary.parent))
             for target, digest in ((binary, EXECUTABLE_HASH), (runner, RUNNER_HASH)):
                 _check_identity(target, pins.enter_context(files.open_revision(target)), digest)

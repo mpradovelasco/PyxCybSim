@@ -283,6 +283,10 @@ def _connect_project_actions(window, actions, settings, current_root: Path) -> N
 
     def open_window(root: Path):
         project = create_main_window(settings=settings, project_root=root, explicit_project_root=True)
+        panel = getattr(window, "_llm_assist_panel", None)
+        agent = None if panel is None else getattr(panel.execution, "workspace_agent_page", None)
+        if agent is not None:
+            agent.disconnect()
         project.setWindowTitle(f"{root.name} — PyxCybSim Workbench")
         project.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         app = QApplication.instance()

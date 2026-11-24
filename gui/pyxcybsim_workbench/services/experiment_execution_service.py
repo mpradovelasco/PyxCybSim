@@ -27,6 +27,7 @@ from ..viewmodels.execution import (
     ExperimentExecutionStatus,
 )
 from .experimentspec_service import analyze_experiment_spec_file
+from .project_code_boundary import ISOLATION_REQUIRED, ISOLATION_REQUIRED_CODE
 from .result_artifact_service import summarize_experiment_run_result
 
 
@@ -129,12 +130,14 @@ def _preflight_path(path: Path) -> ExperimentExecutionResult | None:
 def _analysis_failure(path: Path, analysis) -> ExperimentExecutionResult:
     failure_kind = _failure_kind_from_diagnostics(analysis.diagnostics)
     summary = analysis.summary
+    isolation_required = failure_kind is ExperimentExecutionFailureKind.ISOLATION_REQUIRED
     return ExperimentExecutionResult(
         requested_path=path,
         source_path=path,
-        status=ExperimentExecutionStatus.FAILED,
+        status=ExperimentExecutionStatus.BLOCKED if isolation_required else ExperimentExecutionStatus.FAILED,
         failure_kind=failure_kind,
-        message="Experiment source analysis failed before execution.",
+        message=(ISOLATION_REQUIRED if isolation_required
+                 else "Experiment source analysis failed before execution."),
         experiment_name=None if summary is None else summary.name,
         diagnostics=analysis.diagnostics,
     )
@@ -169,5 +172,7 @@ def _failure_kind_from_diagnostics(diagnostics) -> ExperimentExecutionFailureKin
         if diagnostic.stage is DiagnosticStage.VALIDATION:
             return ExperimentExecutionFailureKind.VALIDATION
         if diagnostic.stage is DiagnosticStage.MODEL_BINDING:
+            if diagnostic.code == ISOLATION_REQUIRED_CODE:
+                return ExperimentExecutionFailureKind.ISOLATION_REQUIRED
             return ExperimentExecutionFailureKind.MODEL_BINDING
     return ExperimentExecutionFailureKind.INTERNAL

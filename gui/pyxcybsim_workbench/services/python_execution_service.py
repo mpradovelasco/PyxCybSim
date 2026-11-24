@@ -7,6 +7,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from .project_code_boundary import ISOLATION_REQUIRED, admit_local_project_code
+
 
 DEFAULT_TIMEOUT_SECONDS = 5.0
 
@@ -45,6 +47,8 @@ def run_python_snippet(request: PythonExecutionRequest) -> PythonExecutionResult
             stderr="",
             message="Execution skipped: no Python code was selected.",
         )
+    if not admit_local_project_code():
+        return PythonExecutionResult(False, None, "", "", ISOLATION_REQUIRED)
     cwd = None if request.cwd is None else str(Path(request.cwd))
     try:
         completed = subprocess.run(

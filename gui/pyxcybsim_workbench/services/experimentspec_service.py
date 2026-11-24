@@ -24,6 +24,7 @@ from ..viewmodels.diagnostics import (
     diagnostic_from_raw,
     diagnostics_from_exception_collection,
 )
+from .project_code_boundary import ISOLATION_REQUIRED, ISOLATION_REQUIRED_CODE, admit_local_project_code
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,15 @@ def _analyze_parsed_experiment_spec(
         diagnostics.append(diagnostic_from_exception(exc, stage=DiagnosticStage.VALIDATION))
 
     should_bind = model_bound or lower
+    if (should_bind and spec.external is None and not any(item.severity == "error" for item in diagnostics)
+            and not admit_local_project_code()):
+        diagnostics.append(WorkbenchDiagnostic(
+            severity="error",
+            message=ISOLATION_REQUIRED,
+            stage=DiagnosticStage.MODEL_BINDING,
+            code=ISOLATION_REQUIRED_CODE,
+            source_name=source_name,
+        ))
     if should_bind and not any(item.severity == "error" for item in diagnostics):
         try:
             model_binding_report = validate_experiment_spec_model_bound(spec)

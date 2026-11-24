@@ -10,8 +10,9 @@ revocación. Los dos turnos enviados al proveedor terminaron en `failed`.
 El cupo de RC2 está agotado. La [recuperación diagnóstica offline](#recuperación-diagnóstica-de-fase-4)
 separó los fallos posibles y validó la instrumentación con Codex 0.167.1.
 La causa individual de los dos intentos sigue abierta. [F4R](#f4r--recuperación-autenticada-d1d2-y-proyectos-privados)
-abre un cupo nuevo sujeto a puertas separadas por formato. La operación
-con proyectos privados sigue **BLOCKED**. Véase el
+cerró con **PASS técnico autenticado sintético D1/D2** en F4R RC7.
+La aceptación del autor conserva su puerta. La operación con
+proyectos privados sigue **BLOCKED**. Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
@@ -1447,7 +1448,8 @@ publicar, promover a main, cambiar runtime ni iniciar otra fase.
 
 ## F4R — Recuperación autenticada D1/D2 y proyectos privados
 
-**24-11-2026 · EN CURSO.** Una fase en la rama
+**24-11-2026 · PASS TÉCNICO D1/D2 RC7, ACEPTACIÓN DEL AUTOR PENDIENTE.**
+Una fase en la rama
 `codex/authenticated-product-integration`, con cuatro etapas secuenciales
 y una revisión independiente de solo lectura. Punto de partida `1098d2d`.
 D1 y D2 de RC2 conservan sus estados PARTIAL, huellas y recibos. El
@@ -1791,6 +1793,68 @@ recuperación del mismo turno real mediante Undo seguro o solo
 revisión preservada y visible. D2 conserva el turno inicialmente
 autorizado y requiere D1 PASS. El presupuesto no incluye otros turnos.
 
+**Candidato F4R RC7.** Fuente
+`e8b92ec50bb01c3b4277a342a043f169d4bd7b1c`, manifiesto
+`dist/candidates/PyxCybSim-1.2.0-siwc-f4r-rc7/release-candidate.json`.
+La construcción canónica dio salida 0 en
+`f4r_candidate_build_recovery_gate_105646.log`. Se comprobó la
+equivalencia de entrada D2 y las huellas y tamaños de los artefactos.
+La prueba de las tres rutas de recuperación con el código exacto de RC7
+dio salida 0 en
+`pytest_sandbox_notes_agent-runs_2026-11-24_f4r-rc6-installed_test_pilot_review_only.py_105645.log`.
+
+| Artefacto F4R RC7 | Bytes | SHA-256 |
+| --- | ---: | --- |
+| D1 portátil | 203903777 | `0500d6f5682c1c3a4c300c684c739d4c80a1d9812cc81f6c6734829221a5fe5b` |
+| D2 instalador por usuario | 143603589 | `8f5756f9944c2c39593f642952dd323b2dc5658f6f01bd5a41c787d307819f3c` |
+
+**D1 RC7, PASS técnico autenticado sintético.** El preflight instalado
+`f4r_rc7_d1_offline_105734.log` y el piloto
+`f4r_rc7_d1_authenticated_110616.log` terminaron con código 0. El
+invitado estándar, separado de los intentos anteriores, validó
+reloj, TLS, identidad, catálogo, permiso del plan y consentimiento
+precargado para la tarea. Un turno produjo cuatro terminales
+correlacionados de Responses con modelo efectivo `gpt-6.1-sol`.
+Codex y Workbench terminaron `completed`. El agente ejecutó unittest
+y Git, y el verificador embebido ejecutó una prueba con código 0.
+Se comprobó edición, sincronización de editor y árbol, diff, cuatro
+entradas Git, restauración byte a byte de `sample.py` y preservación
+del cambio concurrente en el notebook. Pasaron extracción saneada,
+desconexión, revocación y ausencia de procesos o invitados residuales.
+La evidencia D1 reside en `f4r-rc7-installed/d1-pilot-guest.txt`,
+`d1-trace-guest.txt` y `d1-stages-guest.txt`. El D1 autorizado
+inicialmente y las tres extensiones están consumidos. Se abre la
+puerta al único turno D2 original.
+
+### C · D2 RC7, PASS técnico autenticado sintético
+
+D2 verificó su huella y se instaló por usuario en otro invitado limpio
+con proyecto y cuenta Windows estándar propios. Arranque sin Codex,
+reconocimiento del runtime fijado opcional, imports instalados, L7/Qt,
+matriz SSE, unittest embebido, TLS y preflight terminaron con código 0.
+El intérprete y los recursos proceden del payload instalado.
+
+El login oficial completó callback, permiso del plan y catálogo de
+ocho candidatos. Se reservó un turno. Sus cuatro POST de Responses
+recibieron HTTP 200 sin `Content-Type`. Cada prefijo acreditó SSE,
+correlación y `response.completed`. El modelo efectivo
+`gpt-6.1-sol` completó la tarea. Se observaron herramientas, edición,
+unittest embebido con una prueba y código 0, Git diff y estado esperado,
+editor y árbol. Undo restauró la fuente byte a byte. Para el notebook,
+la revisión mostró el aviso, mantuvo Undo deshabilitado y preservó
+el archivo. Este resultado acredita solo revisión para ese archivo.
+
+Desconexión, revocación, borrado del perfil de navegador, desinstalación,
+retención del estado sintético fuera del payload y comprobación de
+procesos e invitados residuales pasaron. La retención instalada se
+verificó con un señuelo de estado de usuario. La reanudación de
+historial autenticado quedó fuera del piloto. El preflight
+`f4r_rc7_d2_offline_110939.log` y el piloto
+`f4r_rc7_d2_authenticated_111330.log` devolvieron 0.
+Recibos propios en `f4r-rc7-installed/d2-pilot-guest.txt`,
+`d2-trace-guest.txt`, `d2-stages-guest.txt` y
+`d2-authenticated-final.json`. El cupo D2 original quedó consumido.
+
 ### D · Evidencia de validación y revisión técnica
 
 Las ejecuciones se hicieron en el worktree de la campaña con
@@ -1818,3 +1882,56 @@ de atribución de Undo del fixture con CRLF. El delta desde `1098d2d`
 abarca piloto, relay, exportación de trazas, pruebas y roadmap. La comparación científica es
 estática. No se cambió la ejecución, unidades, modelos, observables,
 datasets ni métricas. Se conserva `RDX3-RESULT-PROVENANCE-01`.
+
+**Dictamen técnico independiente final.** El revisor de solo lectura
+cotejó las huellas del manifiesto RC7, la transferencia a invitados,
+salidas y recibos D1 y D2. Confirmó los dos PASS técnicos y el alcance
+de las recuperaciones. Las trazas saneadas tienen 30 entradas y cuatro
+peticiones ordinales por formato, sin cuerpos, tokens, cabeceras ni
+identificadores del proveedor. El manifiesto conserva la salida 1 de
+`ISCC /?` como `PASS (help banner)`. La compilación D2 y las
+equivalencias del payload devolvieron 0.
+
+| Ejecución final | Resultado | Log en `notes/agent-runs/2026-11-24/` |
+| --- | --- | --- |
+| `build_release_candidate.py --candidate PyxCybSim-1.2.0-siwc-f4r-rc7` bajo `run_monitored.py` | 0, ambos artefactos verificados contra el manifiesto. | `f4r_candidate_build_recovery_gate_105646.log` |
+| `run_tests.py --scope sandbox` con wire nativo y relay corregido | 184 aprobadas, salida 0. | `pytest_sandbox_tests_test_siwc_pilot_preflight.py_tests_test_codex_installed_pilot.py_tests_test_codex_respons_101948.log` |
+| `run_tests.py --scope sandbox` con Qt nativo y Python embebido, tres rutas de recuperación | 3 aprobadas, salida 0. | `pytest_sandbox_notes_agent-runs_2026-11-24_f4r-rc6-installed_test_pilot_review_only.py_105645.log` |
+| `stage-standard-format.ps1 -Form D1` y `run-approved-pilot.ps1 -Form D1` | 0 y 0. | `f4r_rc7_d1_offline_105734.log` y `f4r_rc7_d1_authenticated_110616.log` |
+| `stage-standard-format.ps1 -Form D2` y `run-approved-pilot.ps1 -Form D2` | 0 y 0. | `f4r_rc7_d2_offline_110939.log` y `f4r_rc7_d2_authenticated_111330.log` |
+
+La inferencia real acreditada corresponde a `gpt-6.1-sol` con el
+esfuerzo predeterminado del catálogo, una cuenta designada y la tarea
+sintética del controlador en Windows. Otros modelos, esfuerzos,
+reanudación autenticada y consentimiento manual de proyecto quedan
+sin calificación real. Los controles de geometría UX, interrupción,
+revocaciones simuladas y sesiones retenidas conservan su alcance
+offline. Se acreditaron revocación y limpieza en ambos formatos.
+El presupuesto total usado en F4R fue D1 cuatro turnos (uno inicial y
+tres extensiones expresas) y D2 un turno. Cada turno puede incluir
+varios POST en el mismo contexto de autorización.
+
+**Puertas restantes.** La aceptación del autor del resultado instalado
+es independiente. La decisión P queda lista para revisión y mantiene
+la habilitación privada bloqueada por el acceso efectivo del app-server
+a recursos del mismo usuario. Se conserva el alcance local aceptado de
+A1 y las evidencias L7. El límite de una fase cierra esta ejecución.
+
+### Prompt preparado — aceptación del alcance F4R
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Revisa para aceptación el cierre técnico de F4R en
+doc/design/codex_authenticated_product_integration_roadmap.md.
+Usa .github/prompts/action-execute-roadmap-phases.prompt.md para las
+puertas y el cierre. Reutiliza el worktree de
+codex/authenticated-product-integration. Lee el registro F4R y
+coteja fuente e8b92ec, manifiesto y recibos D1/D2 RC7.
+Informa por separado la conformidad del alcance sintético y la
+decisión del autor sobre el perfil privado propuesto en P.
+La revisión es de solo lectura salvo solicitud expresa de registrar
+la decisión. No implica nuevos turnos, transmisión de datos privados,
+habilitación productiva, publicación, promoción ni ejecución A2–A4.
+```

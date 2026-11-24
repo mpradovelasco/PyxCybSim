@@ -10,9 +10,10 @@ revocación. Los dos turnos enviados al proveedor terminaron en `failed`.
 El cupo de RC2 está agotado. La [recuperación diagnóstica offline](#recuperación-diagnóstica-de-fase-4)
 separó los fallos posibles y validó la instrumentación con Codex 0.167.1.
 La causa individual de los dos intentos sigue abierta. [F4R](#f4r--recuperación-autenticada-d1d2-y-proyectos-privados)
-cerró con **PASS técnico autenticado sintético D1/D2** en F4R RC7.
-La aceptación del autor conserva su puerta. La operación con
-proyectos privados sigue **BLOCKED**. Véase el
+cerró con **PASS / AUTHOR ACCEPTED** para el alcance autenticado
+sintético instalado D1/D2 de RC7. La operación con proyectos privados
+sigue **BLOCKED** y se aborda en [P1](#p1--integración-productiva-con-proyectos-privados).
+Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
 en `main` y `origin/main` tras el avance rápido de A1 el 23-11-2026.
@@ -1448,7 +1449,7 @@ publicar, promover a main, cambiar runtime ni iniciar otra fase.
 
 ## F4R — Recuperación autenticada D1/D2 y proyectos privados
 
-**24-11-2026 · PASS TÉCNICO D1/D2 RC7, ACEPTACIÓN DEL AUTOR PENDIENTE.**
+**24-11-2026 · CODEX SIWC AUTHENTICATED D1/D2 — PASS / AUTHOR ACCEPTED FOR SYNTHETIC INSTALLED SCOPE.**
 Una fase en la rama
 `codex/authenticated-product-integration`, con cuatro etapas secuenciales
 y una revisión independiente de solo lectura. Punto de partida `1098d2d`.
@@ -1911,13 +1912,25 @@ El presupuesto total usado en F4R fue D1 cuatro turnos (uno inicial y
 tres extensiones expresas) y D2 un turno. Cada turno puede incluir
 varios POST en el mismo contexto de autorización.
 
-**Puertas restantes.** La aceptación del autor del resultado instalado
-es independiente. La decisión P queda lista para revisión y mantiene
-la habilitación privada bloqueada por el acceso efectivo del app-server
-a recursos del mismo usuario. Se conserva el alcance local aceptado de
-A1 y las evidencias L7. El límite de una fase cierra esta ejecución.
+**Aceptación del autor, 24-11-2026.** El autor acepta F4R RC7 para
+SIWC y derecho del plan, inferencia con `gpt-6.1-sol` y esfuerzo
+predeterminado, app-server 0.167.1, ejecución local real (Python/unittest,
+Git, edición y validación), sincronización de editor y árbol, diff,
+Undo seguro, Review only, revocación, limpieza e integridad de ambos
+candidatos. D1 preservó la edición concurrente y D2 acreditó Review only
+con Undo deshabilitado en el notebook. La decisión abarca únicamente los
+invitados, cuenta, modelo, tarea y rutas calificadas. Proyectos privados,
+otros modelos/esfuerzos, reanudación autenticada y perfiles de aislamiento
+reforzados quedan fuera de la aceptación.
 
-### Prompt preparado — aceptación del alcance F4R
+Se cotejaron de nuevo tamaños y SHA-256 de los dos binarios con
+`release-candidate.json` de `e8b92ec50bb01c3b4277a342a043f169d4bd7b1c`,
+los recibos de cada invitado y el dictamen técnico independiente en
+`06c66cb`. Los artefactos y sus manifiestos conservan los bytes de RC7.
+La aceptación se registra en este roadmap. Se conserva el alcance local
+aceptado de A1 y la evidencia L7/UX3/C3.
+
+### Prompt histórico — aceptación del alcance F4R
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -1934,4 +1947,84 @@ decisión del autor sobre el perfil privado propuesto en P.
 La revisión es de solo lectura salvo solicitud expresa de registrar
 la decisión. No implica nuevos turnos, transmisión de datos privados,
 habilitación productiva, publicación, promoción ni ejecución A2–A4.
+```
+
+## P1 — Integración productiva con proyectos privados
+
+**24-11-2026 · IMPLEMENTACIÓN AUTORIZADA.** Se conserva la autoridad del
+Workbench sobre identidad, proyecto, consentimiento y auditoría. Codex
+gestiona sesión e inferencia, MXC gobierna las herramientas y sus
+descendientes, y los servicios científicos gobiernan validación y
+ejecución. El perfil ordinario debe conservar shell, Python, Git, edición
+multiarchivo, tareas largas, diff y recuperación. Un perfil reforzado
+opcional conserva sus propias puertas.
+
+| Incremento | Alcance y puerta |
+| --- | --- |
+| P1-A | Identidad estándar Windows separada o equivalente efectivo, ACL, IPC, límites de red, relay, consentimiento y cancelación. La puerta requiere controles positivos y negativos bajo token estándar y herramientas ordinarias. La ruta privada permanece cerrada hasta contar con esos controles. |
+| P1-B | Selección de proyecto externo y trabajo con ejemplos distribuidos. Abrir la fuente instalada y crear un par editable vinculado fuera del payload cuando la instalación es propietaria. Demostrar edición real, binding, árbol, editor, diff y recuperación. El trabajo local independiente puede avanzar mientras se califica P1-A. |
+| P1-C | Construir nuevos D1/D2 y calificar ambos casos en invitados Windows desechables, con controles de seguridad, reinstalación y ciclo de sesión. D1 y D2 necesitan recibos propios. Turnos reales y transmisión de datos privados necesitan sus respectivas autorizaciones específicas. |
+
+Los candidatos D1/D2 instalan el código y los ejemplos en `app/`, el
+intérprete en `python/` y las bibliotecas nativas en `native/`.
+`core/config/paths.py` delimita el árbol completo. El par LTI representativo
+está en `app/models/models_py/two_comp_depot.modelspec` y
+`app/experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`.
+El modelo generado original permanece administrado por el paquete.
+El resolver científico detecta la colisión si una copia genera el mismo
+módulo. Un nombre de modelo distinto y la referencia correspondiente del
+experimento permiten resolver el módulo del proyecto conservando el
+contrato de binding. La propiedad de un directorio por el usuario de
+Windows no lo excluye por sí sola del ciclo de actualización/desinstalación.
+
+### Prompt ejecutable — P1-A y trabajo local independiente de P1-B
+
+```text
+ROADMAP_EXECUTION_MODE = auto_continue_until_blocked
+MAX_PHASES_PER_RUN = 3
+
+Ejecuta P1 de doc/design/codex_authenticated_product_integration_roadmap.md
+con .github/prompts/action-execute-roadmap-phases.prompt.md. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+doc/documentation_lifecycle.md, doc/operations/release_candidate_windows.md
+y el cierre local de doc/design/assistant_agentic_roadmap_p0.md.
+Reutiliza codex/authenticated-product-integration y verifica ancestro
+d44ac3d0c5211f6250ebac79bdbd7e444062b48f, estado e imports de om_env.
+Preserva la evidencia F4R RC7, A1 RC1 y L7 RC13. Solicita revisión técnica,
+de seguridad, ciencia y UX de solo lectura en paralelo.
+
+P1-A. Inspecciona codex_windows_process, codex_local_runtime, codex_siwc,
+codex_responses y core/llm. Aplica la identidad, filesystem, IPC, red,
+consentimiento y matriz de aceptación P1-A. Limita cambios a esa
+composición, sus pruebas y herramientas de calificación. Mantén SIWC
+en el host y MXC para herramientas. Usa run_tests.py --scope sandbox con
+las pruebas focales y califica token, proceso, ACL y red nativos con
+controles positivos y negativos en un invitado estándar.
+
+P1-B. En paralelo con una limitación de P1-A, trabaja localmente sobre
+apertura de proyecto, Workbench, protección de origen instalado, copia
+de declaraciones y pruebas. Lee core/config/paths.py, project_context.py,
+model_resolution.py, el registro de artefactos, el editor y los servicios
+de generación. Reutiliza ambos parsers y genera el módulo de proyecto
+desde la fuente copiada. Demuestra resolución explícita hacia el módulo
+copiado preservando unidades, tiempos, estados/entradas, K[dest, origin],
+eventos, observables, grids, datasets y métricas. La validación que ejecuta
+Python de un proyecto requiere autorización de ejecución y una frontera
+distinta del host que conserva las credenciales. Ejecuta run_tests.py
+--scope sandbox con las pruebas focales de Workbench y resolución.
+
+P1-C. Con puertas previas satisfechas, usa build_release_candidate.py
+para un par D1/D2 nuevo. Califica en invitados estándar independientes
+con proyectos externos y copias de ejemplos instalados, incluyendo
+reapertura, cancelación, diff, Undo/conflicto, actualización y
+desinstalación. Empieza offline usando Codex real y proveedor sintético.
+Identifica candidatos, comandos, salidas y logs. Conserva los cinco
+fallos de render matemático como incidencia conocida. Ejecuta
+check_notes_lifecycle.py y git diff --check. Confirma localmente y
+actualiza estados y próximo prompt tras cada puerta.
+
+El cupo de turnos nuevos es cero. Un piloto nuevo requiere propuesta
+acotada y autorización expresa antes de cualquier inferencia real.
+Transmisión de fuentes privadas, A2–A4, promoción y publicación quedan
+fuera de esta ejecución.
 ```

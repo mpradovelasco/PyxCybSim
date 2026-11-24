@@ -263,11 +263,86 @@ def create_main_window(
     )
     _connect_workspace_focus_actions(window=window, actions=actions)
     _connect_workspace_menu_actions(window=window, actions=actions)
+    _connect_project_actions(window, actions, active_settings, resolved_project_root)
     _connect_workspace_diagnostic_forwarding(window=window, lower_tabs=lower_tabs)
     _restore_window_layout(window)
     _restore_assistant_layout(window)
     window.statusBar().showMessage(f"{active_settings.mode.value} mode")
     return window
+
+
+def _connect_project_actions(window, actions, settings, current_root: Path) -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+    from core.config.paths import is_inside_installation
+    from .services.installed_example_service import (
+        create_installed_example_working_copy,
+        installed_example_sources,
+    )
+
+    def open_window(root: Path):
+        project = create_main_window(settings=settings, project_root=root, explicit_project_root=True)
+        project.setWindowTitle(f"{root.name} — PyxCybSim Workbench")
+        project.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        app = QApplication.instance()
+        projects = getattr(app, "_pyxcybsim_project_windows", None)
+        if projects is None:
+            projects = app._pyxcybsim_project_windows = {}
+        key = id(project)
+        projects[key] = project
+        project.destroyed.connect(lambda: projects.pop(key, None))
+        project.show()
+        return project
+
+    def choose_project() -> None:
+        selected = QFileDialog.getExistingDirectory(window, "Open Project", str(current_root))
+        if not selected:
+            return
+        try:
+            root = Path(selected).resolve(strict=True)
+            if is_inside_installation(root):
+                raise ValueError("Choose a project outside the installation. Use Installed LTI Example to inspect the shipped pair.")
+            open_window(root)
+        except (OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.warning(window, "Open Project", str(exc))
+
+    def show_installed_example() -> None:
+        sources = installed_example_sources()
+        if sources is None:
+            QMessageBox.warning(window, "Installed LTI Example", "The shipped sources are unavailable.")
+            return
+        dialog = QMessageBox(window)
+        dialog.setWindowTitle("Installed LTI Example")
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(f"Installed model\n{sources.model}\n\nInstalled experiment\n{sources.experiment}")
+        dialog.setInformativeText("The experiment uses the model above. Create a working copy to edit both in your project.")
+        model_button = dialog.addButton("Inspect Model", QMessageBox.ButtonRole.ActionRole)
+        experiment_button = dialog.addButton("Inspect Experiment", QMessageBox.ButtonRole.ActionRole)
+        copy_button = dialog.addButton("Edit as Working Copy…", QMessageBox.ButtonRole.AcceptRole)
+        dialog.addButton(QMessageBox.StandardButton.Cancel)
+        dialog.exec()
+        if dialog.clickedButton() is model_button:
+            window._open_workbench_artifact_path(sources.model, explicit=True)
+        elif dialog.clickedButton() is experiment_button:
+            window._open_workbench_artifact_path(sources.experiment, explicit=True)
+        elif dialog.clickedButton() is copy_button:
+            selected = QFileDialog.getExistingDirectory(
+                window, "Choose Parent Folder for Working Copy", str(Path.home())
+            )
+            if selected:
+                try:
+                    copy = create_installed_example_working_copy(Path(selected))
+                    project = open_window(copy.root)
+                    project._open_workbench_artifact_path(copy.sources.model, explicit=True)
+                    project._open_workbench_artifact_path(copy.sources.experiment, explicit=True)
+                    project.statusBar().showMessage(f"Working copy saved in {copy.root}")
+                except (OSError, ValueError, RuntimeError) as exc:
+                    QMessageBox.warning(window, "Edit as Working Copy", str(exc))
+
+    actions["open_project"].triggered.connect(choose_project)
+    actions["installed_example"].setEnabled(installed_example_sources() is not None)
+    actions["installed_example"].triggered.connect(show_installed_example)
 
 
 def _connect_llm_assistance(window: Any, mode_selector: Any, project_root, *, workspace_agent_binding=None) -> None:
@@ -1658,8 +1733,8 @@ def _connect_project_tree_selection(
             project_root=project_root,
             allow_unknown_python_edit=active_mode_allows_python_edit(),
         )
-        apply_action_policy(action_policy_from_opening(workspace_plan))
         set_selected_artifact(path)
+        apply_action_policy(action_policy_from_opening(workspace_plan))
         window.setProperty("selected_artifact_path", str(path))
         window.setProperty("selected_artifact_kind", workspace_plan.source_opening.artifact_kind.value)
         window.setProperty("selected_workspace_target", workspace_plan.target.value)

@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.config.paths import is_inside_installation
+
 from ..modes import WorkbenchMode
 
 #: Shown wherever a detach affordance is unavailable only because of the mode.
@@ -133,6 +135,7 @@ def plan_artifact_action_policy(
     is_external = kind in EXTERNAL_ARTIFACT_KINDS or status == "external_artifact"
     is_python = resolved_path.suffix.lower() == ".py"
     is_notebook = resolved_path.suffix.lower() == ".ipynb" or "notebook" in kind
+    installed = is_inside_installation(resolved_path)
     generated_or_protected = (
         read_only_recommended
         or kind in GENERATED_ARTIFACT_KINDS
@@ -148,26 +151,26 @@ def plan_artifact_action_policy(
         authoritative_source_path=resolved_source,
         read_only_recommended=read_only_recommended,
         can_open=True,
-        can_open_external=True,
+        can_open_external=not installed,
         can_copy_path=True,
         can_reveal=True,
-        can_rename=not generated_or_protected,
-        can_delete=True,
+        can_rename=not installed and not generated_or_protected,
+        can_delete=not installed,
         delete_requires_protection_warning=generated_or_protected,
-        can_detach=kind in GENERATED_ARTIFACT_KINDS,
+        can_detach=not installed and kind in GENERATED_ARTIFACT_KINDS,
         can_open_authoritative_source=resolved_source is not None,
         can_open_in_experiment=(is_python or is_notebook) and target != "experiment",
         can_open_in_model=is_python and target != "model",
         can_refresh=True,
         can_validate_model=kind == "model_spec",
         can_lower_model=kind == "model_spec",
-        can_generate_python_model=kind == "model_spec",
+        can_generate_python_model=not installed and kind == "model_spec",
         can_open_generated_model_module=kind == "model_spec",
         can_validate_experiment=kind == "experiment_spec",
         can_bind_lower_experiment=kind == "experiment_spec",
         can_execute_experiment=kind == "experiment_spec",
-        can_generate_runner=kind == "experiment_spec",
-        can_generate_notebook=kind == "generated_experiment_runner",
+        can_generate_runner=not installed and kind == "experiment_spec",
+        can_generate_notebook=not installed and kind == "generated_experiment_runner",
         can_open_builder_json=is_builder,
         can_show_diagnostics=is_experiment or is_model or is_monitor,
         can_show_monitor_datasets=is_monitor,

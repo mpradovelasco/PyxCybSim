@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
+from core.config.paths import is_inside_installation
+
 from ..settings import WorkbenchSettings
 from .artifact_registry import ArtifactKind, classify_artifact
 from .source_status import SourceStatusInfo, classify_source_status
@@ -144,6 +146,9 @@ def launch_external_editor_request(
 ) -> ExternalEditorLaunchResult:
     """Launch an external editor request through a controlled adapter."""
 
+    if any(is_inside_installation(path) for path in request.paths):
+        message = "Open installed sources in Workbench or create an editable working copy."
+        return ExternalEditorLaunchResult(ok=False, argv=request.argv, message=message, error=message)
     missing = tuple(path for path in request.paths if not path.exists())
     if missing:
         return ExternalEditorLaunchResult(
@@ -225,6 +230,11 @@ def create_detached_copy(
     """Create a detached user-owned copy without mutating the source artifact."""
 
     source = Path(path)
+    if is_inside_installation(source):
+        message = "Create an editable working copy outside the installation."
+        return DetachedCopyResult(
+            ok=False, source_path=source, detached_path=None, message=message, error=message
+        )
     if source.suffix.lower() == ".ipynb":
         from .notebook_document_service import detach_notebook_copy
 

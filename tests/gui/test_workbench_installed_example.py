@@ -1,0 +1,158 @@
+"""The installed pair stays inspectable and binds from an editable copy."""
+
+from pathlib import Path
+import json
+
+import pandas as pd
+import pytest
+
+from core.config import paths
+from core.scenarios.experiment_specs import (
+    parse_experiment_spec_file,
+    run_experiment_spec_file,
+    validate_experiment_spec_model_bound,
+)
+from core.scenarios.experiment_specs.model_resolution import (
+    ModelResolutionKind,
+    resolve_experiment_model_module,
+)
+from gui.pyxcybsim_workbench import app
+from gui.pyxcybsim_workbench.services.file_operation_service import delete_file, rename_file
+from gui.pyxcybsim_workbench.services.installed_example_service import (
+    create_installed_example_working_copy,
+    installed_example_sources,
+)
+from gui.pyxcybsim_workbench.widgets.source_editor import plan_source_editor
+
+
+pytestmark = pytest.mark.sandbox
+_MODEL = Path("models/models_py/two_comp_depot.modelspec")
+_EXPERIMENT = Path("experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec")
+
+
+@pytest.fixture
+def installed_lti(tmp_path, monkeypatch):
+    checkout = paths.distribution_root()
+    installation = tmp_path / "Installed Workbench"
+    distribution = installation / "app"
+    interpreter = installation / "python" / "python.exe"
+    interpreter.parent.mkdir(parents=True)
+    interpreter.touch()
+    for relative in (_MODEL, _EXPERIMENT):
+        destination = distribution / relative
+        destination.parent.mkdir(parents=True)
+        # Real Windows packages ship CRLF. Check byte preservation in the copy.
+        content = (checkout / relative).read_text(encoding="utf-8").replace("\n", "\r\n")
+        destination.write_bytes(content.encode("utf-8"))
+    monkeypatch.setattr(paths, "installation_root", lambda: distribution)
+    monkeypatch.setattr(paths, "distribution_root", lambda: distribution)
+    return installed_example_sources()
+
+
+def test_working_copy_preserves_the_lti_study(tmp_path, installed_lti):
+    original = (installed_lti.model.read_bytes(), installed_lti.experiment.read_bytes())
+    copy = create_installed_example_working_copy(tmp_path)
+    model = copy.sources.model
+    experiment = copy.sources.experiment
+    assert model.read_bytes() == original[0].replace(
+        b"MODEL: TwoCompDepot\r\n", b"MODEL: TwoCompDepotWorkingCopy\r\n"
+    )
+    assert experiment.read_bytes() == original[1].replace(
+        b"module: models.models_py.two_comp_depot\r\n",
+        b"module: models.models_py.two_comp_depot_working_copy\r\n",
+    )
+    info = json.loads((copy.root / ".pyxcybsim/working_copy.json").read_text(encoding="utf-8"))
+    assert info["model"]["installed_source"] == str(installed_lti.model)
+    assert copy.root / info["experiment"]["editable_source"] == experiment
+    assert plan_source_editor(model).editable and plan_source_editor(experiment).editable
+    assert not plan_source_editor(model.with_suffix(".py"), project_root=copy.root).editable
+    assert not (copy.root / ".git").exists()
+
+    # Execute only this generated fixture, outside the Workbench process.
+    spec = parse_experiment_spec_file(experiment)
+    assert validate_experiment_spec_model_bound(spec).ok
+    resolution = resolve_experiment_model_module(spec).resolution
+    assert resolution.kind == ModelResolutionKind.PROJECT
+    assert resolution.path == str(model.with_suffix(".py"))
+    master_result = run_experiment_spec_file(installed_lti.experiment)
+    copy_result = run_experiment_spec_file(experiment)
+    assert len(copy_result.outcomes) == len(master_result.outcomes) == 4
+    for name, frame in master_result.datasets.items():
+        pd.testing.assert_frame_equal(copy_result.datasets[name], frame)
+    for name, frame in master_result.metrics.items():
+        pd.testing.assert_frame_equal(copy_result.metrics[name], frame)
+    assert (installed_lti.model.read_bytes(), installed_lti.experiment.read_bytes()) == original
+
+
+def test_installed_sources_are_inspectable_but_protected(tmp_path, installed_lti):
+    for source in (installed_lti.model, installed_lti.experiment):
+        plan = plan_source_editor(source)
+        assert plan.text and not plan.save_allowed
+        assert not plan.generation_available and not plan.experiment_runner_generation_available
+        assert not rename_file(source, "renamed" + source.suffix).ok
+        assert not delete_file(source).ok
+        assert source.is_file()
+    with pytest.raises(ValueError, match="outside"):
+        create_installed_example_working_copy(tmp_path / "Installed Workbench" / "python")
+
+
+def test_open_external_project_and_reopen_saved_edit(tmp_path, monkeypatch, installed_lti):
+    if not app.is_qt_available():
+        pytest.skip("Qt is unavailable")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton, QPlainTextEdit
+
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path / "settings"))
+    application = app.create_application(["test"])
+    choice = "Inspect Experiment"
+
+    def choose(dialog):
+        next(button for button in dialog.buttons() if button.text() == choice).click()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", choose)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_args: str(tmp_path))
+    window = app.create_workbench_window(project_root=tmp_path)
+    child = None
+    try:
+        installed_example = window.findChild(QAction, "action_installed_example")
+        assert installed_example.isEnabled()
+        installed_example.trigger()
+        assert Path(window.property("active_artifact_path")) == installed_lti.experiment
+        assert all(
+            editor.isReadOnly()
+            for editor in window._experiment_workspace_widget.findChildren(QPlainTextEdit)
+        )
+        choice = "Edit as Working Copy…"
+        installed_example.trigger()
+        child = next(iter(application._pyxcybsim_project_windows.values()))
+        project_root = Path(child.property("project_root"))
+        experiment = project_root / _EXPERIMENT
+        assert project_root.parent == tmp_path
+        assert Path(child.property("active_artifact_path")) == experiment
+        active = child._experiment_workspace_widget
+        editor = next(edit for edit in active.findChildren(QPlainTextEdit) if not edit.isReadOnly())
+        editor.appendPlainText("# Local project edit")
+        save = next(button for button in active.findChildren(QPushButton) if button.text() == "Save")
+        save.click()
+        assert "# Local project edit" in experiment.read_text(encoding="utf-8")
+        assert validate_experiment_spec_model_bound(parse_experiment_spec_file(experiment)).ok
+        child.close()
+        child = None
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_args: str(project_root))
+        window.findChild(QAction, "action_open_project").trigger()
+        child = next(
+            project for project in application._pyxcybsim_project_windows.values() if project.isVisible()
+        )
+        child._open_workbench_artifact_path(experiment, explicit=True)
+        assert any(
+            "# Local project edit" in edit.toPlainText()
+            for edit in child._experiment_workspace_widget.findChildren(QPlainTextEdit)
+        )
+    finally:
+        if child is not None:
+            child.close()
+        window.close()

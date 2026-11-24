@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
 
+from core.config.paths import is_inside_installation
+
 
 @dataclass(frozen=True)
 class FileOperationResult:
@@ -86,6 +88,8 @@ def rename_file(path: str | Path, new_name: str) -> FileOperationResult:
     """Rename one file within its current directory."""
 
     source = Path(path)
+    if is_inside_installation(source):
+        return FileOperationResult(False, "Installed files cannot be renamed from Workbench.", source)
     candidate_name = new_name.strip()
     if not candidate_name:
         return FileOperationResult(False, "Rename cancelled: empty file name.", source)
@@ -113,6 +117,8 @@ def delete_file(path: str | Path) -> FileOperationResult:
     """Delete one file after the caller has obtained user confirmation."""
 
     source = Path(path)
+    if is_inside_installation(source):
+        return FileOperationResult(False, "Installed files cannot be deleted from Workbench.", source)
     if not source.exists():
         return FileOperationResult(False, f"Delete skipped; file is already missing: {source}", source)
     if not source.is_file():

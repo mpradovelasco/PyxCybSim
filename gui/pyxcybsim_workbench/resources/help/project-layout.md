@@ -27,9 +27,16 @@ relative structure and required companion files when copying, for example
 `experiments/tutorial/bicmpk/`. Review each tutorial's runtime and path requirements:
 shipping its source does not install OpenModelica, Jupyter or R.
 
-Use an existing external folder with `--project-root`; user edits and generated
-artifacts belong there. Upgrades may replace shipped examples and uninstall removes
-them. Neither operation owns your external project. The project tree is **not a merged view**
+Use **File › Open Project** or `--project-root` to open an external folder for
+editing and generation. **File › Installed LTI Example** shows the shipped model
+and experiment paths and opens each source for inspection. **Edit as Working
+Copy** creates a project in the parent folder you choose and opens both editable
+declarations. The copied experiment binds to the model generated from its
+copied declaration. The project records both original file paths and hashes in
+`.pyxcybsim/working_copy.json`.
+
+Upgrades may replace shipped examples and uninstall removes them.
+The working copy stays in the external folder you choose. The project tree is **not a merged view**
 of the installation and your project: it shows only the selected project's files.
 Shipped model resolution remains available without copying every shipped model.
 

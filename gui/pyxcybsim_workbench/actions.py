@@ -36,8 +36,16 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         window,
         key="open_project",
         text="Open Project",
+        tooltip="Open a project folder in a new Workbench window.",
+    )
+    _add_action(
+        actions,
+        file_menu,
+        window,
+        key="installed_example",
+        text="Installed LTI Example…",
         enabled=False,
-        tooltip="Project picker is planned; launch with --project-root for now.",
+        tooltip="Inspect the shipped model and experiment or create an editable project.",
     )
     _add_action(
         actions,

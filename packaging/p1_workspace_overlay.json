@@ -1,0 +1,22 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-siwc-f4r-rc7",
+  "base_source": "e8b92ec50bb01c3b4277a342a043f169d4bd7b1c",
+  "base_d1_sha256": "0500d6f5682c1c3a4c300c684c739d4c80a1d9812cc81f6c6734829221a5fe5b",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/gui/pyxcybsim_workbench/actions.py",
+    "app/gui/pyxcybsim_workbench/main_window.py",
+    "app/gui/pyxcybsim_workbench/resources/help/project-layout.md",
+    "app/gui/pyxcybsim_workbench/services/action_policy.py",
+    "app/gui/pyxcybsim_workbench/services/external_editor_service.py",
+    "app/gui/pyxcybsim_workbench/services/file_operation_service.py",
+    "app/gui/pyxcybsim_workbench/widgets/source_editor.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [
+    "app/gui/pyxcybsim_workbench/services/installed_example_service.py"
+  ],
+  "removed_files": [],
+  "native_policy": "Keep every RC7 native file at its original path and SHA-256."
+}

@@ -8,6 +8,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from core.config.paths import is_inside_installation
+
 from ..app import require_qt_runtime
 from ..services.action_policy import DETACH_REQUIRES_ADVANCED_MESSAGE, effective_detach_allowed
 from ..services.artifact_registry import ArtifactKind, classify_artifact
@@ -166,6 +168,7 @@ def plan_source_editor(
     """Build a source editor plan without constructing Qt widgets."""
 
     artifact_path = Path(path)
+    installed = is_inside_installation(artifact_path)
     status = classify_source_status(
         artifact_path,
         project_root=None if project_root is None else Path(project_root),
@@ -179,6 +182,7 @@ def plan_source_editor(
     notebook_preview = artifact_path.suffix.lower() == ".ipynb"
     notebook_editable = (
         notebook_preview
+        and not installed
         and read_error is None
         and artifact_kind in {ArtifactKind.NOTEBOOK, ArtifactKind.DETACHED_NOTEBOOK}
         and status.status not in {
@@ -190,6 +194,7 @@ def plan_source_editor(
     )
     text_editable = (
         text_like
+        and not installed
         and not notebook_preview
         and read_error is None
         and (
@@ -203,12 +208,13 @@ def plan_source_editor(
     )
     editable = text_editable or notebook_editable
     declarative_kind = detect_declarative_source_kind(artifact_path)
-    generation_available = suffix_is_modelspec(artifact_path) and status.is_editable_source
+    generation_available = not installed and suffix_is_modelspec(artifact_path) and status.is_editable_source
     experiment_runner_generation_available = (
-        artifact_path.suffix.lower() == ".experimentspec" and status.is_editable_source
+        not installed and artifact_path.suffix.lower() == ".experimentspec" and status.is_editable_source
     )
     simulation_builder_generation_available = (
-        artifact_path.name.lower().endswith(".simulationbuilder.json")
+        not installed
+        and artifact_path.name.lower().endswith(".simulationbuilder.json")
         and status.is_editable_source
     )
     external_simulation_builder_generation_available = False
@@ -217,7 +223,8 @@ def plan_source_editor(
         if spec is not None and not diagnostics:
             external_simulation_builder_generation_available = is_external_builder_kind(spec.kind)
     notebook_generation_available = (
-        artifact_path.suffix.lower() == ".py"
+        not installed
+        and artifact_path.suffix.lower() == ".py"
         and status.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}
         and status.source_path is not None
         and status.source_path.suffix.lower() == ".experimentspec"
@@ -234,16 +241,15 @@ def plan_source_editor(
             SourceStatus.UNKNOWN,
         }
     )
-    reason = (
-        ""
-        if editable
-        else _read_only_reason(
+    if installed:
+        reason = "Installed source. Use a working copy for edits."
+    else:
+        reason = "" if editable else _read_only_reason(
             artifact_path,
             status,
             text_like=text_like,
             read_error=read_error,
         )
-    )
     return SourceEditorPlan(
         path=artifact_path,
         source_status=status,
@@ -399,7 +405,11 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
             "Advanced mode only. Runs selected Python text, or the whole buffer if nothing is selected."
         )
         header.addWidget(run_selection_button, 0)
-    if plan.path.suffix.lower() == ".ipynb" and plan.generated_from_path is not None:
+    if (
+        plan.path.suffix.lower() == ".ipynb"
+        and plan.generated_from_path is not None
+        and not is_inside_installation(plan.path)
+    ):
         detach_button = QPushButton("Detach")
         detach_button.setObjectName("source_editor_detach_notebook")
         widget.setProperty("generated_artifact_detachable", True)
@@ -2355,7 +2365,11 @@ def _save_text_source(
         status_label.setText("Save is disabled for this artifact.")
         return
     try:
-        Path(str(path_text)).write_text(editor.toPlainText(), encoding="utf-8")
+        path = Path(str(path_text))
+        if is_inside_installation(path):
+            status_label.setText("Save is disabled for installed sources.")
+            return
+        path.write_text(editor.toPlainText(), encoding="utf-8")
     except OSError as exc:
         status_label.setText(f"Save failed: {exc}")
         return

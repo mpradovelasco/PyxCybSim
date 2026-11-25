@@ -1962,8 +1962,9 @@ opcional conserva sus propias puertas.
 | Incremento | Alcance y puerta |
 | --- | --- |
 | P1-A | **PASS del perfil ordinario provisionado en composición sintética.** Identidades Windows separadas, ACL, IPC, grants NTFS recuperables, límites efectivos de red, relay, consentimiento, historial y cancelación. La ruta privada tiene su habilitación posterior. |
-| P1-B | Selección de proyecto externo y trabajo con ejemplos distribuidos. Abrir la fuente instalada y crear un par editable vinculado fuera del payload cuando la instalación es propietaria. Demostrar edición real, binding, árbol, editor, diff y recuperación. El trabajo local independiente puede avanzar mientras se califica P1-A. |
-| P1-C | Construir nuevos D1/D2 y calificar ambos casos en invitados Windows desechables, con controles de seguridad, reinstalación y ciclo de sesión. D1 y D2 necesitan recibos propios. Turnos reales y transmisión de datos privados necesitan sus respectivas autorizaciones específicas. |
+| P1-B | **PASS offline.** Selección de proyecto externo y trabajo con ejemplos distribuidos. Edición, binding, árbol, editor, diff y recuperación en un par editable fuera del payload. |
+| P1-C | **PASS técnico instalado en D1 y D2 RC3.** Recibos independientes de E/I, del perfil ordinario con proveedor sintético y del ciclo de vida. Aceptación del autor pendiente. [Cierre y evidencias](../validation/p1_installed_product_qualification.md). |
+| P1 Private Authenticated Pilot | **Preparado, pendiente de autorización específica.** Un turno real como máximo en D1 sobre una copia externa de alcance aprobado. |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3224,7 +3225,7 @@ rutas nominadas que se comprobaron por NTFS y MXC.
 La fase se detiene aquí. P1-C está preparado y requiere autorización
 explícita para comenzar.
 
-### Próximo prompt ejecutable · P1-C con el perfil integrado
+### Prompt ejecutado · P1-C con el perfil integrado
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -3282,4 +3283,120 @@ cinco fallos históricos de render matemático y RDX3-RESULT-PROVENANCE-01.
 Actualiza el roadmap y confirma localmente. El presupuesto de inferencia
 remota y transmisión privada es cero. Los candidatos quedan locales.
 Detente tras P1-C.
+```
+
+### P1-C · Cierre de la calificación instalada
+
+**25-11-2026 · PASS técnico instalado.** El par
+`PyxCybSim-1.2.0-p1-integrated-rc3` se construyó desde
+`b4e41a5bba4ee7eb63c56cd2940bdb749597d1ca`. La calificación
+preservó F4R RC7, P1 workspace RC1–RC3, A1 RC1 y L7 RC13.
+La aceptación del autor queda pendiente.
+[Cierre, manifiestos y recibos](../validation/p1_installed_product_qualification.md).
+
+| Puerta | Resultado instalado |
+| --- | --- |
+| A · Construcción | 0. `build_release_candidate.py` produjo D1 y derivó D2 de su extracción verificada. El inventario cotejó 17 992 archivos y 657 componentes nativos, incluida la adición del broker. `p1c_integrated_rc3_build_212800.log`. |
+| B · D1 | 0 y 0. Windows desechable, arranque local, E/I, perfil ordinario y D1 reubicado. `p1c_rc3_d1_ipv4_213452.log` y `p1c_rc3_d1_ipv6_relocated_213828.log`. |
+| C · D2 | 0 y 0. Windows desechable, instalación por usuario, actualización desde el fixture anterior y ensayo limpio con acceso de Inicio. E/I, archivo ajeno rechazado y desinstalación con datos externos preservados. `p1c_rc3_d2_ipv4_retention_214416.log` y `p1c_rc3_d2_ipv6_process_handles_215509.log`. |
+| D · Seguridad | Ambos formatos. SID separados, journal NTFS, denegación de canarios, relay y MXC con IPv4/IPv6, corte al caer el broker, consentimiento y limpieza. Se conserva el modelo ordinario de lecturas ambientales y escritorio compartido. |
+
+Los cuatro LTI acreditaron 40 CSV idénticos a la referencia tras
+Bind/Lower, Run y exportación de los casos E/I. `run_tests.py`
+devolvió 0 en dos regresiones focales con 178 y 5 aprobadas. Los
+dos tutoriales de `run_external_tutorials.py --mode fake-first`
+devolvieron 0. El cierre registra las deselecciones, conserva
+por separado los cinco fallos históricos del render matemático
+y `RDX3-RESULT-PROVENANCE-01`, y distingue los tutoriales fake-first
+de OpenModelica, FMU y R/PKNCA nativos. Las revisiones independientes
+cerraron los bloqueos materiales.
+
+P1-C se detuvo tras una fase, con cero turnos remotos nuevos y
+cero transmisiones de proyectos privados. El perfil general de
+proyectos privados sigue deshabilitado. El piloto requiere que
+el autor acepte P1-C y autorice expresamente su propio alcance.
+
+### Próximo prompt ejecutable · P1 Private Authenticated Pilot
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta únicamente P1 Private Authenticated Pilot después de que
+el autor acepte P1-C y autorice expresamente los campos de este
+prompt. El estado preparado mantiene el presupuesto remoto en cero.
+La propuesta es un máximo de un turno real en D1. Reutiliza el
+worktree de codex/authenticated-product-integration. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+doc/documentation_lifecycle.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+doc/design/codex_authenticated_product_integration_roadmap.md,
+doc/operations/release_candidate_windows.md y
+doc/validation/p1_installed_product_qualification.md. Conserva
+intactos los candidatos y recibos previos.
+
+El autor debe precisar y autorizar estos campos antes de habilitar
+la ruta remota o entregar contenido al proveedor:
+- La cuenta SIWC designada por alias no secreto, el ID exacto del
+  modelo, el esfuerzo y el destino autorizado del proveedor.
+- Las rutas exactas de la copia externa de un modelo y su experimento
+  asociado, su raíz de proyecto y sus SHA-256. Identifica las raíces
+  de lectura y escritura, dependencias, modos de acceso y exclusiones.
+- La tarea y los cambios admitidos en esa copia. Autoriza explícitamente
+  herramientas, operaciones y destinos. El permiso de red de
+  herramientas es independiente del relay y permanece cerrado salvo
+  autorización expresa.
+- El contenido transmisible. Especifica archivos y rangos, instrucciones,
+  prompt-files, metadatos, salidas de herramientas, resultados derivados
+  y cualquier otro contexto que deba llegar al proveedor. Todo contenido
+  fuera de la lista queda fuera de los POST. Las credenciales quedan
+  en Workbench y se usan sólo para autenticar el relay.
+- El tope de un turno D1, la tarea exacta del turno y su condición
+  de cancelación. Una vez iniciado, el turno consume el cupo aunque
+  falle o se cancele. Registra los POST de ese mismo turno y aplica
+  la autorización a cada envío. Cualquier nueva ejecución, ampliación
+  del alcance o uso de D2 requiere autorización propia.
+
+Referencia D1. Usa PyxCybSim-1.2.0-p1-integrated-rc3-portable-win64.zip,
+SHA-256 1b840062ac3cc460b5a369c78caa5f312b2f626daf0f883e6cac108925a15847,
+y los manifiestos de P1-C. Verifica fuentes, broker, runtime, esquema
+y orígenes. Ejecuta primero un arranque local y una comprobación
+offline de rutas, ACL, canarios, Workbench, los dos SID alternos,
+relay, WFP, consentimiento, validación, Send, cancelación y limpieza
+bajo un usuario estándar en Windows desechable. Usa datos sintéticos
+en el preflight. Para el piloto prepara sólo la copia privada externa
+autorizada y sus dependencias. Conserva los maestros y el payload.
+
+Antes de consumir el turno, comprueba offline que la admisión
+autenticada real pueda operar en el perfil ordinario con el mismo
+broker, SID alternos, Scientific Worker, control de contexto y
+revocación. P1-C aporta la composición sintética de loopback. El
+piloto autenticado histórico F4R aporta su propia composición. Si la
+composición autenticada y protegida falta en el D1 autorizado, cierra
+BLOCKED con la dependencia concreta y el cupo intacto. Cualquier
+cambio de producción u otro candidato necesita su alcance expreso.
+Conserva la autorización de contenido por POST y el control de egreso.
+Si no puede verificarse el contenido autorizado antes de enviar,
+cancela localmente con el cupo intacto.
+
+Tras superar esas puertas, inicia sesión con la cuenta autorizada
+dentro del invitado y aplica consentimiento específico de Workbench
+al proyecto y turno. Ejecuta una vez la tarea aprobada, sin
+fallback de modelo, reanudación ni reintento. Verifica herramientas
+y edición en la copia dentro del alcance, Bind/Lower y Run por el
+worker cuando correspondan y resultados locales. Revoca el
+consentimiento, cierra la sesión, verifica procesos, reglas, journal
+y cuentas. Registra hashes, comandos, códigos de salida, identidad
+pseudonimizada y cantidad de POST. Mantén tokens, cuerpos privados
+y contenido del proyecto fuera de los logs.
+
+Usa tools/agent/run_monitored.py para las sondas instaladas y
+tools/agent/run_tests.py para las pruebas de las fronteras afectadas.
+Ejecuta git diff --check y tools/agent/check_notes_lifecycle.py.
+El roadmap y el cierre del piloto son los archivos de documentación
+editables. Registra evidencia en notes/agent-runs, el presupuesto
+consumido y el estado técnico separado de la decisión del autor.
+Mantén local cualquier commit autorizado. Descarta D2, habilitación
+general, promoción, publicación y A2–A4 del alcance de este piloto.
+Detente después del cierre del piloto.
 ```

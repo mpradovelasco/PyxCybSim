@@ -322,6 +322,10 @@ perfil ordinario provisionado y a Codex oficial con proveedor
 sintético de loopback. La aceptación del autor queda pendiente.
 Se ejecutó una sola fase. El piloto autenticado privado tiene
 su prompt separado en el roadmap y requiere confirmación y
-autorización específica del autor. El uso general de proyectos
-privados sigue deshabilitado. Los candidatos y commits quedan
-locales.
+autorización específica del autor. La admisión autenticada
+histórica de F4R y la admisión ordinaria sintética de RC3 tienen
+composiciones independientes. RC3 rechaza combinar
+`InstalledSiwcRuntime` con el logon alterno. El piloto registra
+esa dependencia de preparación y verificación offline antes
+del turno. El uso general de proyectos privados sigue
+deshabilitado. Los candidatos y commits quedan locales.

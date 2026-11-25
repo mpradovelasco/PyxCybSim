@@ -3356,28 +3356,40 @@ la ruta remota o entregar contenido al proveedor:
   falle o se cancele. Registra los POST de ese mismo turno y aplica
   la autorización a cada envío. Cualquier nueva ejecución, ampliación
   del alcance o uso de D2 requiere autorización propia.
+- Si la autorización cubre la preparación offline de la composición
+  SIWC ordinaria y la construcción de un D1 nuevo para este piloto.
 
-Referencia D1. Usa PyxCybSim-1.2.0-p1-integrated-rc3-portable-win64.zip,
+Referencia D1. Verifica PyxCybSim-1.2.0-p1-integrated-rc3-portable-win64.zip,
 SHA-256 1b840062ac3cc460b5a369c78caa5f312b2f626daf0f883e6cac108925a15847,
-y los manifiestos de P1-C. Verifica fuentes, broker, runtime, esquema
-y orígenes. Ejecuta primero un arranque local y una comprobación
-offline de rutas, ACL, canarios, Workbench, los dos SID alternos,
-relay, WFP, consentimiento, validación, Send, cancelación y limpieza
-bajo un usuario estándar en Windows desechable. Usa datos sintéticos
-en el preflight. Para el piloto prepara sólo la copia privada externa
-autorizada y sus dependencias. Conserva los maestros y el payload.
+y los manifiestos de P1-C. Comprueba rama, limpieza, ascendencia,
+fuentes, broker, runtime, esquema y orígenes.
 
-Antes de consumir el turno, comprueba offline que la admisión
-autenticada real pueda operar en el perfil ordinario con el mismo
-broker, SID alternos, Scientific Worker, control de contexto y
-revocación. P1-C aporta la composición sintética de loopback. El
-piloto autenticado histórico F4R aporta su propia composición. Si la
-composición autenticada y protegida falta en el D1 autorizado, cierra
-BLOCKED con la dependencia concreta y el cupo intacto. Cualquier
-cambio de producción u otro candidato necesita su alcance expreso.
-Conserva la autorización de contenido por POST y el control de egreso.
-Si no puede verificarse el contenido autorizado antes de enviar,
-cancela localmente con el cupo intacto.
+La brecha de composición está en
+gui/pyxcybsim_workbench/services/codex_local_runtime.py.
+En el código de RC3, InstalledSiwcRuntime usa open_siwc_pilot sin
+identidad alterna. LocalCodexRuntime._open rechaza esa identidad
+para installed_pilot. En app.py, installed_fixture_binding prepara
+la composición ordinaria sintética de loopback. Usa como referencias
+las dos composiciones y conserva esa separación en el RC3 calificado.
+
+Si el autor autorizó la preparación offline, limita los cambios a
+la admisión explícita en Workbench, la composición SIWC/runtime/relay,
+la política del piloto y su validación focal. Mantén las fronteras
+Windows, el Scientific Worker, las instrucciones, el consentimiento
+y el bloqueo por defecto. Construye con build_release_candidate.py
+un D1 de nombre nuevo, registra sus huellas y revisa independencia
+de la ruta sintética, control de egreso y autorización por POST. Si
+la preparación requerida queda fuera del alcance autorizado, cierra
+BLOCKED con la brecha y el cupo intacto.
+
+En el D1 autorizado, ejecuta primero un arranque local y una
+comprobación offline con datos sintéticos de rutas, ACL, canarios,
+Workbench, los dos SID alternos, relay, WFP, consentimiento,
+validación, envío, cancelación y limpieza bajo un usuario estándar
+en Windows desechable. Si la admisión falla o el contenido
+autorizado no se puede verificar antes del envío, cancela localmente
+con el cupo intacto. Para el piloto prepara sólo la copia privada
+externa autorizada y sus dependencias. Conserva maestros y payload.
 
 Tras superar esas puertas, inicia sesión con la cuenta autorizada
 dentro del invitado y aplica consentimiento específico de Workbench
@@ -3390,11 +3402,15 @@ y cuentas. Registra hashes, comandos, códigos de salida, identidad
 pseudonimizada y cantidad de POST. Mantén tokens, cuerpos privados
 y contenido del proyecto fuera de los logs.
 
-Usa tools/agent/run_monitored.py para las sondas instaladas y
-tools/agent/run_tests.py para las pruebas de las fronteras afectadas.
-Ejecuta git diff --check y tools/agent/check_notes_lifecycle.py.
-El roadmap y el cierre del piloto son los archivos de documentación
-editables. Registra evidencia en notes/agent-runs, el presupuesto
+Usa om_env y tools/agent/run_monitored.py para las sondas instaladas.
+Usa tools/agent/run_tests.py --scope sandbox --paths con
+tests/test_siwc_pilot_preflight.py, tests/test_codex_installed_pilot.py,
+tests/test_codex_siwc.py, tests/test_codex_responses_route.py,
+tests/test_codex_windows_boundaries.py y
+tests/gui/test_workbench_scientific_worker.py según las rutas
+afectadas. Ejecuta git diff --check y tools/agent/check_notes_lifecycle.py.
+Edita el roadmap y doc/validation/p1_private_authenticated_pilot.md
+para el cierre. Registra evidencia en notes/agent-runs, el presupuesto
 consumido y el estado técnico separado de la decisión del autor.
 Mantén local cualquier commit autorizado. Descarta D2, habilitación
 general, promoción, publicación y A2–A4 del alcance de este piloto.

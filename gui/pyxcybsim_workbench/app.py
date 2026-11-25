@@ -71,6 +71,25 @@ def create_workbench_window(
     )
 
 
+def installed_fixture_binding(project_root, *, auth, registration, runtime, actor, project_policy):
+    """Bind an explicitly provisioned synthetic session to the installed Workbench entry point."""
+    from core.config.paths import distribution_root, installation_tree_root
+    from .services.codex_siwc import SiwcFixtureWorkspace
+
+    installed = installation_tree_root()
+    if (sys.platform != "win32" or not sys.flags.isolated or installed is None
+            or distribution_root() != installed / "app"
+            or Path(__file__).resolve().parents[2] != installed / "app"
+            or Path(sys.executable).resolve() != installed / "python" / "python.exe"):
+        raise ValueError("The synthetic ordinary fixture requires the embedded Windows Workbench runtime.")
+    bind = SiwcFixtureWorkspace.provisioned_projects(
+        auth, registration, runtime, actor, project_policy, prompt_families=("experimentspec",))
+    binding = bind(Path(project_root).resolve(strict=True))
+    if binding is None:
+        raise ValueError("The synthetic ordinary fixture requires an explicitly provisioned project.")
+    return binding
+
+
 def run(
     argv: Sequence[str] | None = None,
     *,

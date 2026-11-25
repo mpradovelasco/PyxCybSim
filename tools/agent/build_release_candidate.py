@@ -231,6 +231,8 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
         builder = [python, "tools/agent/repackage_portable.py", "--base-candidate", args.repackage_from.resolve(),
                    "--out", build_tree, "--wheel-dir", receipts, "--cache", args.cache.resolve(),
                    "--policy", args.overlay_policy.resolve()]
+        if args.p1_broker:
+            builder.extend(["--p1-broker", args.p1_broker.resolve()])
     candidate.step("d1_build", builder, 3600)
     if source_identity() != candidate.receipt["source"]:
         raise AgentToolError("Source changed during the D1 build")
@@ -325,6 +327,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runtime-lock", type=Path, help="Replay a saved runtime wheel receipt")
     parser.add_argument("--repackage-from", type=Path, help="Reuse a frozen candidate; build only the application wheel")
     parser.add_argument("--overlay-policy", type=Path, help="Reviewed exact delta allowlist for --repackage-from")
+    parser.add_argument("--p1-broker", type=Path, help="Verified broker binary for the P1 integrated overlay")
     parser.add_argument("--math-native", type=Path,
                         help="Reviewed native renderer build matching the tracked runtime lock")
     parser.add_argument("--lxml-native", type=Path,
@@ -334,6 +337,8 @@ def main(argv: list[str] | None = None) -> int:
     validate_name(parser, args.candidate)
     if args.conda_prefix is None:
         parser.error("--conda-prefix is required outside a Conda build environment")
+    if args.p1_broker and not args.repackage_from:
+        parser.error("--p1-broker requires --repackage-from and the P1 integrated overlay")
     if args.upgrade_fixture_version:
         current = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
         if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.upgrade_fixture_version):

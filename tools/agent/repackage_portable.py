@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if __package__ in (None, ""):
     sys.path.insert(0, str(ROOT))
 
-from tools.agent.build_release_candidate import extract_frozen, sha256, source_identity  # noqa: E402
+from tools.agent.build_release_candidate import extract_frozen, git, sha256, source_identity  # noqa: E402
 from tools.agent.license_audit import portable_native_file  # noqa: E402
 
 # packaging/ is a script directory, distinct from the installed packaging library.
@@ -24,6 +24,12 @@ _spec = importlib.util.spec_from_file_location("pyxcybsim_portable_builder", ROO
 build_portable = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = build_portable
 _spec.loader.exec_module(build_portable)
+
+_DOCUMENTARY_SCHEMA = "pyxcybsim-documentary-overlay-v1"
+_P1_SCHEMA = "pyxcybsim-p1-integrated-overlay-v1"
+_P1_POLICY = "packaging/p1_integrated_overlay.json"
+_BROKER_MEMBER = "native/pyxcybsim/p1_windows_egress.exe"
+_BROKER_SOURCE = "tools/agent/p1_windows_egress.cpp"
 
 
 def inventory(folder: Path) -> dict:
@@ -39,13 +45,39 @@ def check_delta(before: dict, after: dict, policy: dict) -> dict:
         raise ValueError(f"Unexpected overlay delta: added={sorted(added)}, removed={sorted(removed)}, changed={sorted(changed)}")
     native = {name: row for name, row in before.items() if portable_native_file(Path(name))}
     after_native = {name: row for name, row in after.items() if portable_native_file(Path(name))}
+    if policy.get("schema") == _P1_SCHEMA:
+        broker = policy["p1_broker"]
+        expected = {"bytes": broker["bytes"], "sha256": broker["sha256"]}
+        if _BROKER_MEMBER not in added or after_native.pop(_BROKER_MEMBER, None) != expected:
+            raise ValueError("P1 broker inventory differs from the reviewed addition")
     if not native or native != after_native:
         raise ValueError("Native payload identity changed")
     return {"added": sorted(added), "removed": sorted(removed), "changed": sorted(changed),
             "native_files_unchanged": len(native), "all_other_files_unchanged": len(before) - len(changed)}
 
 
-def repackage(base: Path, out: Path, wheels: Path, cache: Path, policy_path: Path) -> dict:
+def _verify_p1_broker(policy: dict, policy_path: Path, executable: Path | None) -> dict | None:
+    if policy["schema"] == _DOCUMENTARY_SCHEMA and executable is None:
+        return None
+    if policy["schema"] != _P1_SCHEMA or executable is None:
+        raise ValueError("The P1 integrated policy and its broker binary must be supplied together")
+    if (policy_path.resolve() != ROOT / _P1_POLICY
+            or not git("ls-files", "--error-unmatch", _P1_POLICY)
+            or build_portable.D2_COMPATIBILITY_INVENTORY not in policy["changed_files"]):
+        raise ValueError("P1 needs its tracked policy and a refreshed D2 inventory")
+    broker = policy["p1_broker"]
+    revision = broker["source_revision"]
+    blob = broker["source_blob"]
+    if (broker["path"] != _BROKER_MEMBER or _BROKER_MEMBER not in policy["added_files"]
+            or git("rev-parse", f"{revision}:{_BROKER_SOURCE}") != blob
+            or git("rev-parse", f"HEAD:{_BROKER_SOURCE}") != blob
+            or executable.stat().st_size != broker["bytes"] or sha256(executable) != broker["sha256"]):
+        raise ValueError("P1 broker binary or source differs from the reviewed policy")
+    return broker
+
+
+def repackage(base: Path, out: Path, wheels: Path, cache: Path, policy_path: Path, *,
+              p1_broker: Path | None = None) -> dict:
     base, out, wheels, cache = (path.resolve() for path in (base, out, wheels, cache))
     derived = (out.with_name(out.name + "-base-extraction"), out.with_name(out.name + "-application-wheel"))
     targets = (out, wheels, cache, *derived)
@@ -57,12 +89,14 @@ def repackage(base: Path, out: Path, wheels: Path, cache: Path, policy_path: Pat
     for index, path in enumerate(targets):
         if any(path.is_relative_to(other) or other.is_relative_to(path) for other in targets[index + 1:]):
             raise ValueError("Repackaging write targets must be separate")
-    policy = json.loads(policy_path.read_bytes())
-    if policy["schema"] != "pyxcybsim-documentary-overlay-v1":
+    policy_bytes = policy_path.read_bytes()
+    policy = json.loads(policy_bytes)
+    if policy["schema"] not in (_DOCUMENTARY_SCHEMA, _P1_SCHEMA):
         raise ValueError("Unrecognized overlay policy")
     source = source_identity()
     if source["status"]:
         raise ValueError("Commit the reviewed source before repackaging")
+    broker = _verify_p1_broker(policy, policy_path, p1_broker)
     if out.exists() or wheels.exists():
         raise FileExistsError("Use fresh payload and wheel directories")
     if not out.resolve().is_relative_to(ROOT / "dist"):
@@ -111,6 +145,11 @@ def repackage(base: Path, out: Path, wheels: Path, cache: Path, policy_path: Pat
         shutil.copyfile(path, target)
     for name in ("THIRD_PARTY_NOTICES.md", "REPLACING-LXML.md"):
         shutil.copyfile(ROOT / name, out / name)
+    if p1_broker is not None:
+        target = out / _BROKER_MEMBER
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with p1_broker.open("rb") as source_stream, target.open("xb") as target_stream:
+            shutil.copyfileobj(source_stream, target_stream)
     if build_portable.D2_COMPATIBILITY_INVENTORY in policy["changed_files"]:
         build_portable.write_d2_compatibility_inventory(out)
     package_resources = build_portable.verify_package_resources(ROOT, wheel, out / "app")
@@ -123,8 +162,12 @@ def repackage(base: Path, out: Path, wheels: Path, cache: Path, policy_path: Pat
     provenance["documentary_repackaging"] = {
         "base_candidate": receipt["candidate"], "base_d1": d1, "base_source": base_source,
         "base_build_provenance_sha256": before["BUILD-PROVENANCE.json"]["sha256"],
-        "policy_sha256": sha256(policy_path), "native_rebuilt": False,
+        "policy_sha256": hashlib.sha256(policy_bytes).hexdigest(), "native_rebuilt": False,
         "native_receipts_scope": "Native binaries inherited byte for byte from the reviewed base candidate"}
+    if broker is not None:
+        provenance["documentary_repackaging"]["p1_broker"] = broker
+        provenance["documentary_repackaging"]["native_receipts_scope"] = (
+            "Base native binaries inherited byte for byte, with one verified PyxCybSim broker addition")
     # Provenance is last, as required by the canonical freezer's mtime guard.
     (out / "BUILD-PROVENANCE.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     delta = check_delta(before, inventory(out), policy)
@@ -133,6 +176,8 @@ def repackage(base: Path, out: Path, wheels: Path, cache: Path, policy_path: Pat
     report = {"status": "PASS", "source": source, "base_candidate": receipt["candidate"],
               "base_d1_sha256": d1["sha256"], "project_wheel_sha256": sha256(wheel),
               "native_rebuilt": False, "delta": delta}
+    if broker is not None:
+        report["p1_broker"] = broker
     (wheels / "documentary-repackaging.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report))
     return report
@@ -145,8 +190,9 @@ def main():
     parser.add_argument("--wheel-dir", required=True, type=Path)
     parser.add_argument("--cache", required=True, type=Path)
     parser.add_argument("--policy", required=True, type=Path)
+    parser.add_argument("--p1-broker", type=Path)
     args = parser.parse_args()
-    repackage(args.base_candidate.resolve(), args.out.resolve(), args.wheel_dir.resolve(), args.cache.resolve(), args.policy.resolve())
+    repackage(args.base_candidate, args.out, args.wheel_dir, args.cache, args.policy, p1_broker=args.p1_broker)
 
 
 if __name__ == "__main__":

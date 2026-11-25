@@ -65,6 +65,24 @@ def test_allowlist_cannot_add_a_native_dependency():
         check_delta(before, after, {"added_files": ["app/added.dll"], "removed_files": [], "changed_files": []})
 
 
+def test_integrated_overlay_admits_only_the_pinned_broker():
+    broker = "native/pyxcybsim/p1_windows_egress.exe"
+    native = {"bytes": 10, "sha256": "original"}
+    pinned = {"bytes": 12, "sha256": "approved"}
+    before = {"app/original.dll": native}
+    after = {**before, broker: pinned}
+    policy = {"schema": "pyxcybsim-p1-integrated-overlay-v1", "p1_broker": pinned,
+              "added_files": [broker], "removed_files": [], "changed_files": []}
+    assert check_delta(before, after, policy)["native_files_unchanged"] == 1
+    with pytest.raises(ValueError, match="P1 broker inventory"):
+        check_delta(before, {**after, broker: {**pinned, "sha256": "other"}}, policy)
+    with pytest.raises(ValueError, match="Native payload"):
+        check_delta(before, {**after, "app/original.dll": pinned}, {**policy, "changed_files": list(before)})
+    with pytest.raises(ValueError, match="Native payload"):
+        check_delta(before, {**after, "app/unrelated.exe": pinned},
+                    {**policy, "added_files": [broker, "app/unrelated.exe"]})
+
+
 def test_installer_compatibility_inventory_can_be_refreshed_after_app_overlay(tmp_path):
     builder = repackage_portable.build_portable
     original = Path("app") / "original.py"

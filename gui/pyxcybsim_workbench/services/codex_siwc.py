@@ -142,7 +142,7 @@ class SiwcFixtureWorkspace:
         self._tool_approval = self._tool_stop = None
 
     @classmethod
-    def provisioned_projects(cls, auth, registration, runtime, actor, project_policy):
+    def provisioned_projects(cls, auth, registration, runtime, actor, project_policy, *, prompt_families=()):
         """Prepare fresh managed contexts for roots admitted by the launcher."""
         if runtime.network_broker is None or runtime.installed_pilot:
             raise ProtocolError("siwc_project_policy_requires_managed_local_runtime")
@@ -156,7 +156,7 @@ class SiwcFixtureWorkspace:
                 raise ProtocolError("siwc_scope_project_mismatch")
             binding = cls.binding(auth, registration, runtime, root, paths,
                                   offline_actor=replace(actor, project_scope=scope))
-            return replace(binding, project_binding=bind)
+            return replace(binding, project_binding=bind, prompt_families=prompt_families)
 
         return bind
 

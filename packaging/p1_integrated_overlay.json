@@ -1,0 +1,49 @@
+{
+  "schema": "pyxcybsim-p1-integrated-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-p1-workspace-rc3",
+  "base_source": "bc84dd2db73a0876eb25ad8ed664ce534d1a2f87",
+  "base_d1_sha256": "3d32542c6145f27432633a4ba763e84df699ea61783a37c6d93b8e5a4e136d76",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "D2-PAYLOAD-PATHS.txt",
+    "app/core/llm/codex_agent.py",
+    "app/gui/pyxcybsim_workbench/app.py",
+    "app/gui/pyxcybsim_workbench/main_window.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/services/codex_responses.py",
+    "app/gui/pyxcybsim_workbench/services/codex_siwc.py",
+    "app/gui/pyxcybsim_workbench/services/codex_windows_process.py",
+    "app/gui/pyxcybsim_workbench/services/experiment_execution_service.py",
+    "app/gui/pyxcybsim_workbench/services/experimentspec_service.py",
+    "app/gui/pyxcybsim_workbench/services/notebook_kernel_service.py",
+    "app/gui/pyxcybsim_workbench/services/python_execution_service.py",
+    "app/gui/pyxcybsim_workbench/services/result_artifact_service.py",
+    "app/gui/pyxcybsim_workbench/services/scientific_result_context.py",
+    "app/gui/pyxcybsim_workbench/services/siwc_installed_pilot.py",
+    "app/gui/pyxcybsim_workbench/viewmodels/execution.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py",
+    "app/gui/pyxcybsim_workbench/widgets/experiment_workspace.py",
+    "app/gui/pyxcybsim_workbench/widgets/monitor_workspace.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [
+    "app/gui/pyxcybsim_workbench/services/codex_windows_egress.py",
+    "app/gui/pyxcybsim_workbench/services/codex_windows_grants.py",
+    "app/gui/pyxcybsim_workbench/services/codex_windows_scope.py",
+    "app/gui/pyxcybsim_workbench/services/credential_host_windows.py",
+    "app/gui/pyxcybsim_workbench/services/project_code_boundary.py",
+    "app/gui/pyxcybsim_workbench/services/scientific_result_wire.py",
+    "app/gui/pyxcybsim_workbench/services/scientific_worker.py",
+    "native/pyxcybsim/p1_windows_egress.exe"
+  ],
+  "removed_files": [],
+  "native_policy": "Keep every RC3 native file at its original path and SHA-256. Add only the previously qualified PyxCybSim broker binary.",
+  "p1_broker": {
+    "path": "native/pyxcybsim/p1_windows_egress.exe",
+    "bytes": 211968,
+    "sha256": "ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27",
+    "source_revision": "c35a77467ef0ccfadd8ff50849d4017a57b5f38d",
+    "source_blob": "c1f6c0ce8e71751fe6021ea11689fbf324e03989",
+    "provenance": "P1-A2 broker v4, MSVC x64, /std:c++17 /W4 /EHsc /MT, fwpuclnt.lib and advapi32.lib"
+  }
+}

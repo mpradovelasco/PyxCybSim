@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import tempfile
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+from uuid import uuid4
 
 from core.config import paths
 from core.models_py.specs.generation import generate_model_module
@@ -74,7 +76,13 @@ def create_installed_example_working_copy(parent: Path) -> ExampleWorkingCopy:
         f"module: {_COPY_MODULE}",
     )
 
-    root = Path(tempfile.mkdtemp(prefix="PyxCybSim-LTI-", dir=parent))
+    if os.name == "nt":
+        from .credential_host_windows import create_private_project_directory
+
+        root = parent / f"PyxCybSim-LTI-{uuid4().hex[:12]}"
+        create_private_project_directory(root)
+    else:
+        root = Path(tempfile.mkdtemp(prefix="PyxCybSim-LTI-", dir=parent))
     sources = ExampleSources(root / _COPY_MODEL, root / _EXPERIMENT)
     try:
         for path, content in ((sources.model, model_text), (sources.experiment, experiment_text)):

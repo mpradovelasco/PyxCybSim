@@ -15,6 +15,7 @@
     "app/gui/pyxcybsim_workbench/services/codex_windows_process.py",
     "app/gui/pyxcybsim_workbench/services/experiment_execution_service.py",
     "app/gui/pyxcybsim_workbench/services/experimentspec_service.py",
+    "app/gui/pyxcybsim_workbench/services/installed_example_service.py",
     "app/gui/pyxcybsim_workbench/services/notebook_kernel_service.py",
     "app/gui/pyxcybsim_workbench/services/python_execution_service.py",
     "app/gui/pyxcybsim_workbench/services/result_artifact_service.py",

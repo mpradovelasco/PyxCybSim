@@ -46,22 +46,42 @@ class _SecurityAttributes(ct.Structure):
 
 
 @contextmanager
-def private_ipc_attributes(*, inherit_files=False):
-    """Allow Workbench and SYSTEM, optionally propagating rights to files."""
+def _security_attributes(dacl):
     kernel = ct.WinDLL("kernel32", use_last_error=True)
     advapi = ct.WinDLL("advapi32", use_last_error=True)
     convert = _api(advapi, "ConvertStringSecurityDescriptorToSecurityDescriptorW", wt.BOOL,
                    wt.LPCWSTR, wt.DWORD, ct.POINTER(_PTR), _PTR)
     free = _api(kernel, "LocalFree", _PTR, _PTR)
-    process = _api(kernel, "GetCurrentProcess", wt.HANDLE)()
-    owner = _token_identity(kernel, process)
     descriptor = _PTR()
-    flags = "OICI" if inherit_files else ""
-    _checked(convert(f"D:P(A;{flags};GA;;;SY)(A;{flags};GA;;;{owner})", 1, ct.byref(descriptor), None))
+    _checked(convert(dacl, 1, ct.byref(descriptor), None))
     try:
         yield _SecurityAttributes(ct.sizeof(_SecurityAttributes), descriptor, False)
     finally:
         free(descriptor)
+
+
+def _workbench_sid():
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    return _token_identity(kernel, _api(kernel, "GetCurrentProcess", wt.HANDLE)())
+
+
+@contextmanager
+def private_ipc_attributes(*, inherit_files=False):
+    """Allow Workbench and SYSTEM, optionally propagating rights to files."""
+    flags = "OICI" if inherit_files else ""
+    with _security_attributes(f"D:P(A;{flags};GA;;;SY)(A;{flags};GA;;;{_workbench_sid()})") as attributes:
+        yield attributes
+
+
+def create_private_project_directory(path):
+    """Keep Workbench's rights on files subsequently created by another SID."""
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    create = _api(kernel, "CreateDirectoryW", wt.BOOL, wt.LPCWSTR, ct.POINTER(_SecurityAttributes))
+    # A limited OWNER RIGHTS ACE suppresses the owner's implicit WRITE_DAC.
+    # The explicit Workbench SID keeps control when a tool replaces a file.
+    dacl = f"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{_workbench_sid()})(A;OICI;RC;;;OW)"
+    with _security_attributes(dacl) as attributes:
+        _checked(create(str(path), ct.byref(attributes)))
 
 
 def private_pipe():

@@ -36,6 +36,16 @@ _INHERITED = frozenset(("inherited-directory", "inherited-file"))
 _DIRECTORIES = frozenset(("directory", "inherited-directory"))
 _MAX_JOURNAL = 2 * 1024 * 1024
 _SID = re.compile(r"S-1-5-21-(?:[0-9]{1,10}-){3}[0-9]{1,10}")
+_OWNER_RIGHTS_SID = bytes.fromhex("01 01 00 00 00 00 00 03 04 00 00 00")  # S-1-3-4
+_OWNER_METADATA = 0x00120000  # READ_CONTROL and SYNCHRONIZE.
+
+
+def _check_owner_inheritance(entries):
+    for ace in entries:
+        kind, flags, _, mask = _ACE.unpack_from(ace)
+        if (kind == 0 and flags & 3 and ace[_ACE.size:] == _OWNER_RIGHTS_SID
+                and mask & ~_OWNER_METADATA):
+            raise OSError("codex_project_acl_owner_relative_access")
 
 
 def stamp(path, *, allow_links=False):
@@ -378,18 +388,24 @@ class GrantJournal:
         finally:
             pending.unlink(missing_ok=True)
 
-    def apply(self, entries):
+    def apply(self, entries, *, check_owner_inheritance=False):
         with _lock(self.root / "writer.lock", wait=5, expect_private=self._expect_private), ExitStack() as stack:
             inherited, planned = {}, []
             for entry in entries:
                 handle = stack.enter_context(_target(entry))
                 rule = self._acl.rule(entry.mode)
-                if rule in self._acl.entries(handle)[1]:
+                current = self._acl.entries(handle)[1]
+                if rule in current:
                     continue
                 if entry.mode == "directory":
+                    if check_owner_inheritance:
+                        _check_owner_inheritance(current)
                     for child in _inheriting_entries(entry.path):
                         with _target(child) as child_handle:
-                            if self._acl.rule(child.mode) not in self._acl.entries(child_handle)[1]:
+                            current = self._acl.entries(child_handle)[1]
+                            if check_owner_inheritance and child.mode == "inherited-directory":
+                                _check_owner_inheritance(current)
+                            if self._acl.rule(child.mode) not in current:
                                 inherited[child.device, child.file_id] = child
                 planned.append((entry, handle, rule))
             # Undo direct entries first. A child moved from the tree can still

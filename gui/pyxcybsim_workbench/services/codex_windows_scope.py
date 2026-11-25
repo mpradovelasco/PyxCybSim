@@ -214,7 +214,7 @@ class WindowsProjectScope:
                     raise ProtocolError("codex_project_scope_has_ambient_access")
                 entries.append(GrantEntry.for_path(path, "directory" if writable else "dependency"))
             stack.callback(withdraw)
-            journal.apply(entries)
+            journal.apply(entries, check_owner_inheritance=True)
             observed = verify()
             provider_actor = not scientific and not tool
             if provider_actor:

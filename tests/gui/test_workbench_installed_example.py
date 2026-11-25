@@ -88,6 +88,29 @@ def test_working_copy_preserves_the_lti_study(tmp_path, installed_lti):
     assert (installed_lti.model.read_bytes(), installed_lti.experiment.read_bytes()) == original
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows NTFS inheritance")
+def test_private_working_copy_keeps_explicit_workbench_authority(tmp_path, installed_lti):
+    from gui.pyxcybsim_workbench.services import codex_windows_grants as grants
+    from gui.pyxcybsim_workbench.services.credential_host_windows import _workbench_sid
+
+    copy = create_installed_example_working_copy(tmp_path)
+    acl = grants._FileAcl(_workbench_sid())
+    targets = ((copy.root, "directory"), (copy.sources.model, "inherited-file"))
+    for path, mode in targets:
+        with grants._target(grants.GrantEntry.for_path(path, mode)) as handle:
+            _, entries = acl.entries(handle)
+        workbench = [ace for ace in entries if ace[grants._ACE.size:] == acl._sid]
+        assert any(grants._ACE.unpack_from(ace)[3] == 0x1F01FF for ace in workbench)
+        owner = [ace for ace in entries if ace[grants._ACE.size:] == grants._OWNER_RIGHTS_SID]
+        assert owner and all(grants._ACE.unpack_from(ace)[3] == 0x20000 for ace in owner)
+        grants._check_owner_inheritance(entries)
+
+    sid = grants._OWNER_RIGHTS_SID
+    legacy = grants._ACE.pack(0, 3, grants._ACE.size + len(sid), 0x1F01FF) + sid
+    with pytest.raises(OSError, match="codex_project_acl_owner_relative_access"):
+        grants._check_owner_inheritance((legacy,))
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Local Codex runs on Windows")
 def test_writable_agent_scope_excludes_the_installed_tree(tmp_path, installed_lti):
     runtime = LocalCodexRuntime(tmp_path / "codex.exe", 12345)

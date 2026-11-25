@@ -1961,11 +1961,42 @@ opcional conserva sus propias puertas.
 
 | Incremento | Alcance y puerta |
 | --- | --- |
-| P1-A | Identidad estándar Windows separada o equivalente efectivo, ACL, IPC, límites de red, relay, consentimiento y cancelación. La puerta requiere controles positivos y negativos bajo token estándar y herramientas ordinarias. La ruta privada permanece cerrada hasta contar con esos controles. |
+| P1-A | **PASS del perfil ordinario provisionado en composición sintética.** Identidades Windows separadas, ACL, IPC, grants NTFS recuperables, límites efectivos de red, relay, consentimiento, historial y cancelación. La ruta privada tiene su habilitación posterior. |
 | P1-B | Selección de proyecto externo y trabajo con ejemplos distribuidos. Abrir la fuente instalada y crear un par editable vinculado fuera del payload cuando la instalación es propietaria. Demostrar edición real, binding, árbol, editor, diff y recuperación. El trabajo local independiente puede avanzar mientras se califica P1-A. |
 | P1-C | Construir nuevos D1/D2 y calificar ambos casos en invitados Windows desechables, con controles de seguridad, reinstalación y ciclo de sesión. D1 y D2 necesitan recibos propios. Turnos reales y transmisión de datos privados necesitan sus respectivas autorizaciones específicas. |
 
-### P1-A · Frontera nativa en evaluación
+### P1-A · Modelo ordinario revisado por el autor
+
+**25-11-2026 · Decisión del autor.** El límite de privacidad ordinario se
+basa en identidades Windows estándar separadas, protección acreditada de
+procesos, credenciales, archivos e IPC, y control efectivo de egreso. El
+perfil usa el escritorio compartido. Se acepta el riesgo residual de que
+el actor obtenga derechos sobre pantalla y portapapeles de `WinSta0`. Los
+recibos registran la apertura de handles con esos derechos. El alcance de
+lectura comprende también los recursos que la cuenta estándar puede leer
+por sus permisos ambientales. Esta política ofrece acceso más amplio que
+un confinamiento estricto al proyecto.
+
+La puerta vigente conserva los controles del SID, token, Job y DACL de
+proceso e hilos, el IPC seleccionado y el aislamiento de Python editable
+respecto de credenciales. Exige recuperar las ACE temporales en la próxima
+admisión tras caída, preservar las ACE ajenas, verificar autorización
+independiente de red de herramientas y acreditar la separación respecto
+del relay. El consentimiento cubre cuenta, proveedor, raíces y derechos
+medidos, lecturas ambientales, salidas e historial compatible, con
+revocación y revalidación antes de transmitir. Python, PowerShell, Git,
+Codex, Bind/Lower, Run, Monitor, diff y Undo deben conservar sus controles.
+Cierran la puerta las regresiones de ciclo de vida, los controles nativos
+positivos y negativos y la revisión independiente.
+
+Las sondas de estación privada y sesión 0 quedan como evidencia histórica.
+El perfil ordinario no depende de esos mecanismos. El autor permite una
+sola evaluación opcional reversible de los dos derechos de estación,
+condicionada a preservar las herramientas. Sin esa evaluación, los riesgos
+residuales ya documentados siguen dentro del alcance aprobado. Los
+proyectos privados y la inferencia remota conservan sus puertas propias.
+
+### P1-A · Frontera nativa en evaluación histórica
 
 **PARTIAL · Habilitación privada bloqueada.** Se seleccionó como base
 una cuenta Windows estándar separada, stdio del app-server y Job con
@@ -2847,6 +2878,8 @@ queda detrás de la puerta P1-A.
 ### P1-A2 · Admisión del actor y compatibilidad con MXC
 
 **25-11-2026 · P1-A PARTIAL. P1-A1 PASS sintético conservado.**
+Este recibo conserva la puerta de escritorio vigente durante ese ensayo.
+La decisión posterior del autor define el alcance ordinario actual.
 La ejecución continuó desde `bbcef85e45d4dd0f43af12fc873ab8aef28318ff` en
 `codex/authenticated-product-integration`. El árbol estaba limpio, la base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f` era ancestro y `om_env` cargó
@@ -2990,7 +3023,7 @@ F4R RC7, P1 workspace RC1–RC3, A1 RC1 y L7 RC13 conservan sus
 candidatos y recibos. Turnos reales y transmisiones de proyectos
 privados de esta ejecución, cero.
 
-#### Controles pendientes de la puerta productiva
+#### Controles pendientes en el cierre anterior
 
 - **Estación y aprovisionamiento.** Falta un contexto soportado por
   el Codex oficial que mantenga memoria, handles, DACL, IPC y escritorio
@@ -3020,3 +3053,233 @@ Python y Git nativos bajo MXC con el SID de actor. Una versión corregida
 requiere fijación y calificación explícitas antes de repetir la
 composición Workbench, Codex, worker y relay. El perfil privado
 autenticado sigue cerrado y P1-C depende de PASS de P1-A.
+
+### P1-A2 · Recuperación, red de herramientas y consentimiento ordinario
+
+El trabajo continúa desde `5922b9a2970484a28dfc2b1cea5d78b87067e218`
+bajo el modelo ordinario revisado. Workbench aloja las credenciales y
+mantiene su estación interactiva. Codex y el worker conservan sus SID
+estándar separados. El 0.167.1 fijado sigue gobernando los comandos por
+MXC. El worker conserva los servicios científicos y la procedencia
+del resultado. La pantalla y el portapapeles compartidos forman parte del
+riesgo residual aceptado. La evaluación opcional de esos derechos no se
+utilizó.
+
+**NTFS.** Workbench escribe el registro antes de mutar la DACL. Se
+mantiene bajo una carpeta con DACL privada e inherencia de Workbench
+y SYSTEM. Una reserva por SID y un bloqueo de escritura común al
+perfil coordinan las dos cuentas y las ventanas. La recuperación retira
+sólo las ACE exactas de la operación, por handle del objeto, y conserva
+las demás. Si cambia el nombre, vuelve a abrir el objeto original por
+volumen e ID. Las rutas presentadas como reemplazos conservan su ACL.
+El inventario registra también los objetos presentes al conceder un
+lease por herencia. Rechaza puntos de reanálisis y hardlinks con nombres
+fuera de la raíz. Un traslado dentro del volumen puede conservar la
+ACE heredada aunque el objeto quede fuera de la propagación del árbol.
+La recuperación quita primero la ACE directa del directorio y luego
+retira las ACE heredadas que persistan por ID. Usa
+`NtSetSecurityObject` para editar la DACL de ese objeto y verifica
+la lista exacta resultante. El comparador con `SetSecurityInfo`
+retiraba la ACE del lease y descartaba también una ACE anterior
+heredada del padre original. [SetSecurityInfo](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo)
+· [OpenFileById](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-openfilebyid)
+· [NtSetSecurityObject](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetsecurityobject).
+
+La retirada por herencia alcanza los archivos nuevos que permanecen
+en el árbol. Para mover desde otro programa un objeto recién creado
+fuera de las raíces administradas, el operador confiable debe cerrar
+primero la sesión. Ese movimiento externo queda fuera del registro
+previo de IDs. El control de salida de MXC se mide por separado.
+
+**Red independiente.** La acción de Workbench autoriza propósito,
+ejecutable, proyecto, IP literal, puerto y vigencia para una sola
+operación local. Abre un Job y un perfil MXC propios y usa
+`command/exec` sin abrir un hilo para el proveedor. El broker v4
+verifica la imagen a partir del handle fijado y concede sólo TCP por
+esa imagen, el SID reservado y el destino. El relay del servidor y
+la operación local usan permisos distintos. El botón de interrupción
+revoca el permiso y termina el Job. El resultado se muestra en
+Actividad. Los comandos ordinarios conservan su política de red
+predeterminada.
+
+La primera sonda del perfil de red vio `TokenIsAppContainer=1` con
+el SID dedicado e identificó conexiones aceptadas hacia los dos
+destinos de control. Se añadió una condición de pertenencia al SID
+dedicado a las ACE de capacidad de WFP. Así la denegación base se
+aplica también al token observado en MXC. El permiso temporal sigue
+clasificando por SID e imagen. El alcance de la operación comprende
+esa imagen bajo la cuenta reservada mientras el Job está autorizado.
+Los ensayos con restricción adicional por paquete o por grupo de
+paquetes se conservaron como comparadores, y prevaleció el control
+efectivo por SID, imagen y destino.
+[Condiciones WFP](https://learn.microsoft.com/en-us/windows/win32/fwp/filtering-condition-identifiers-)
+· [ACE condicionales](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-descriptor-definition-language-for-conditional-aces-).
+
+**Consentimiento.** Workbench vincula el proveedor, la cuenta,
+conversación, versión, perfil, identidad y proyecto con un recibo de
+derechos efectivos sobre la raíz, las dependencias nominadas y los
+recursos de runtime e instalación. Comprueba las exclusiones conocidas.
+El diálogo documenta las lecturas ambientales de la cuenta, las salidas
+de herramientas y la posible exposición de pantalla y portapapeles.
+El relay revalida el recibo y la cuenta antes de conectar y antes de
+escribir. La autorización del hilo vivo se vincula al permiso que lo
+creó. Se rechazan identificadores ajenos, un modelo diferente, el contexto
+retomado desde el proveedor y cuerpos JSON ambiguos. Una invalidación
+retira el permiso y detiene los flujos asociados. Los hilos retenidos
+de la ruta legada usan una clave que incluye también el sujeto de la
+cuenta. El perfil con actor estándar sólo usa su hilo vivo compatible.
+
+El launcher provisiona cada raíz por separado. `Open Project` y
+`Edit as Working Copy` revocan primero el contexto anterior y preparan
+fuera del hilo Qt el contexto nuevo que apruebe esa política. El
+descubrimiento es local. La ventana nueva obtiene otro ejecutor
+científico y sólo adquiere permiso de envío con su propio consentimiento
+de sesión. El editor local sigue disponible ante fallo del broker.
+
+La calificación es la composición sintética del código de Workbench,
+Codex 0.167.1, Scientific Worker y broker con D1 RC3 y un overlay. El
+punto de entrada usado es el de Workbench con provisión explícita
+pasada al launcher. Esa provisión es la entrada de la variante
+sintética. La vinculación de la provisión con nuevos candidatos D1/D2
+y su calificación tienen su puerta en P1-C. Inferencias remotas y
+proyectos privados transmitidos durante este trabajo, cero.
+
+#### Evidencia del perfil ordinario
+
+Se reutilizó `notes/worktrees/a1-supervised-linear` en
+`codex/authenticated-product-integration`. Al inicio, Git registró
+`5922b9a2970484a28dfc2b1cea5d78b87067e218`, un árbol limpio y ascendencia
+de `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`. Se leyeron
+`AGENTS.md`, las instrucciones de Copilot, la guía operativa, el contrato
+de notas, el ejecutor de fases y la operación Windows de candidatos.
+`om_env` cargó `core` y Workbench desde ese árbol.
+
+Los invitados usaron D1 P1 workspace RC3
+`3d32542c6145f27432633a4ba763e84df699ea61783a37c6d93b8e5a4e136d76`,
+Codex 0.167.1
+`c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`
+y broker v4
+`ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27`.
+El dominio sintético fue `S-1-5-21-2047949552-857980807-821054962`.
+Los RID observados fueron Workbench `1000`, Codex `1001` y el worker
+`1002`. El comando de red llevaba el RID `1001` y un token AppContainer.
+Los recibos contienen PID, SID, máscaras y códigos nativos.
+
+| Control | Resultado observado |
+| --- | --- |
+| Identidad, DACL, IPC y Job | Stdio bidireccional y arranque suspendido con token verificado. Un PID que no correspondía al handle se rechazó. La vista de token permitió consulta con derechos `0x8` y denegó duplicación. Se denegaron las aperturas de canarios, proceso de credenciales, hilos existentes y nuevos e IPC seleccionado desde los carriles medidos. |
+| Recuperación y revocación | Salida abrupta del host `86` con Job activo. Terminó el PID y quedó el registro. La nueva admisión recuperó proyecto, estado y una hoja movida por ID, con igualdad de las ACE restantes. Se denegaron dependencias en escritura, canarios y otro proyecto. Tras el cierre, ambos SID obtuvieron denegación de lectura y `WRITE_DAC=5` sobre la hoja creada por MXC. MXC denegó mover esa hoja al perfil propio de la cuenta. |
+| Red | Relay sintético y una operación de herramienta aprobada en su propio Job. El otro puerto, la otra familia y una imagen PowerShell con el mismo SID en el puerto permitido recibieron `10013`. La revocación desde Qt cerró la conexión activa de la herramienta. La caída de broker interrumpió el stream del relay. |
+| Cambio de proyecto | En IPv4 se cerró el stream de origen, se descartó el resultado científico tardío y el destino abrió otro hilo después de un consentimiento nuevo. `Edit as Working Copy` abrió el experimento editable, con ejecutor separado y una sesión sin consentimiento ni hilo heredado. En IPv6, tras caer el broker, `Open Project` abrió el destino para edición local. |
+| P1-A1 | Bind/Lower y Run desde Qt bajo `1002`, Monitor, exportación y procedencia. Los datasets y métricas de los cuatro casos LTI coinciden exactamente. Se ejercitaron error y cancelación. Validación focal de `simple_tmdd_hybrid` y FMU con runner inyectado. |
+| Herramientas | Python y PowerShell ejecutaron bajo MXC. Git escribió y revirtió el árbol y el índice. Las regresiones de Workbench cubrieron editor, árbol, diff, Undo y conflictos. La copia se abrió fuera del payload y se reutilizó la evidencia P1-B para la protección de maestros. |
+| Limpieza | Los recibos de invitado registraron Job, filtros dinámicos y guardas WFP retirados, servicio retirado y cuentas desechables eliminadas. El inventario final de Windows Sandbox quedó vacío. |
+
+Las rutas que siguen son relativas a
+`notes/agent-runs/2026-11-25/`. Cada wrapper deja en el log el
+comando completo y el estado final.
+
+| Wrapper o ensayo | Código y recibo |
+| --- | --- |
+| `run_monitored.py` y `run_guest.ps1 -Form D1 -Mode CodexIdentity -Candidate dist/candidates/PyxCybSim-1.2.0-p1-workspace-rc3`, IPv4 | 0. `p1a2_ordinary_effective_v4_195411.log` y `p1-a2-revised/CodexIdentity-D1-195411/`. |
+| Mismo comando, IPv6 y caída de broker | 0. `p1a2_ordinary_effective_broker_fault_v6_195822.log` y `p1-a2-revised/CodexIdentity-D1-195823/`. |
+| `run_tests.py --scope sandbox --maxfail 0 --timeout 600 --paths ...` | 253 aprobadas, 0. `pytest_sandbox_tests_test_a1_source_authoring.py_tests_test_a1_codex_offline_transport.py_tests_test_a1_authen_195118.log`. QSettings sin cambios. Incluye A1, SIWC/F4R, UX, relay, ACL, worker, editor, diffs y recuperación. |
+| `run_tests.py --scope sandbox tests/test_codex_windows_boundaries.py -k acl_` | 3 aprobadas y 5 deseleccionadas, 0. `pytest_sandbox_all_testpaths_194519.log`. |
+| `run_external_tutorials.py --mode fake-first` | 2 aprobadas, 0. `p1a2_ordinary_fake_first_192247.log`. Los dos tutoriales y el runner inyectado conservan clasificación fake-first. |
+| `env_check.py` y comprobación de imports con `python -I` | Ambos 0. `p1a2_ordinary_env_192616.log` y `p1a2_ordinary_imports_192623.log`. |
+| Compilación Windows del broker v4 | 0. `p1a2_ordinary_sid_image_build_192616.log`. |
+| `check_notes_lifecycle.py` y `git diff --check` | Ambos 0. `p1a2_ordinary_roadmap_closeout_200133.log` y comprobación Git local. |
+
+La ejecución separada de `run_tests.py --scope sandbox --paths
+tests/gui/test_workbench_llm_chat.py --maxfail 0 --timeout 300`
+devolvió 1 con 32 aprobadas y los cinco fallos históricos del renderizador
+matemático reproducidos en `036181e`.
+`pytest_sandbox_tests_gui_test_workbench_llm_chat.py_195522.log` conserva
+los diagnósticos, incluido `math_renderer_unavailable`.
+
+`RDX3-RESULT-PROVENANCE-01` conserva su seguimiento independiente en
+[la validación integrada RDX3](../validation/rdx3_s4_integrated_qualification.md).
+La procedencia de los resultados del worker se verificó dentro de P1-A1.
+
+La revisión independiente de solo lectura identificó la ACE heredada
+en un descendiente separado, el tratamiento del consentimiento tras
+un fallo de revalidación y la apertura sin contexto protegido en una
+segunda ventana. Se corrigieron y se repitieron los controles. La
+revisión final dejó como condiciones observar la copia editable con
+contexto propio y el editor local después de la caída del broker.
+Ambos recibos nativos concluyeron con 0. La revisión considera la
+calificación instalada una puerta de P1-C.
+
+**P1-A PASS · 25-11-2026.** P1-A1 conserva su PASS sintético y P1-A2
+cumple el alcance revisado del perfil ordinario con provisión explícita.
+El código calificado corresponde a
+`c35a77467ef0ccfadd8ff50849d4017a57b5f38d`. Los controles cubren los
+recursos y derechos medidos. El proceso estándar conserva sus lecturas
+ambientales y derechos de estación y escritorio compartidos, incluidos
+portapapeles y pantalla. Las sondas midieron apertura de handles, sin
+leer contenido. Los avisos del runtime fijado sobre globs de denegación
+recursivos siguen siendo visibles. Las exclusiones acreditadas son las
+rutas nominadas que se comprobaron por NTFS y MXC.
+
+La fase se detiene aquí. P1-C está preparado y requiere autorización
+explícita para comenzar.
+
+### Próximo prompt ejecutable · P1-C con el perfil integrado
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta únicamente P1-C de
+doc/design/codex_authenticated_product_integration_roadmap.md.
+Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y
+doc/operations/release_candidate_windows.md. Reutiliza el worktree
+codex/authenticated-product-integration. Verifica HEAD, limpieza,
+ascendencia de d44ac3d0c5211f6250ebac79bdbd7e444062b48f y presencia de
+c35a77467ef0ccfadd8ff50849d4017a57b5f38d. Comprueba el origen de imports en om_env.
+Conserva F4R RC7, P1 workspace RC1–RC3, A1 RC1 y L7 RC13.
+
+Usa la composición ordinaria sintética calificada en P1-A, con Codex
+oficial 0.167.1, Scientific Worker, broker v4 y proveedor de loopback.
+Conecta la provisión explícita de SiwcFixtureWorkspace.provisioned_projects
+al punto de entrada sintético instalado de los nuevos candidatos.
+Conserva la separación del host, SID estándar, DACL, IPC, Job, el
+registro NTFS, WFP y el consentimiento por ventana. Califica una puesta
+en marcha inicial acotada y reversible, seguida de uso como estándar.
+Usa el alcance ordinario aprobado para escritorio y WinSta0.
+
+Usa tools/agent/build_release_candidate.py y la receta operativa Windows
+para crear un nombre nuevo, PyxCybSim-1.2.0-p1-integrated-rc1 si está
+libre. Si el delta es apto para un overlay, registra una política
+revisada y explícita que incluya el broker y sus huellas. Si no, usa el
+constructor canónico con los exports nativos revisados. Congela D1 y
+deriva D2 de su extracción verificada. Registra los SHA-256, la revisión,
+el delta, el inventario y el fixture D2 1.1.99. Adapta la calificación
+de p1_windows_identity_probe.py para lanzar cada candidato desde su
+entrada instalada, con registro de la composición realmente cargada.
+
+Ejecuta los cuatro casos en invitados Windows desechables con usuarios
+estándar, datos sintéticos y red externa deshabilitada. D1-E y D2-E
+deben cubrir Open Project sobre una raíz externa, edición, índice Git,
+conflicto, diff, Undo y reapertura. D1-I y D2-I deben inspeccionar los
+maestros y crear una copia editable, ejecutar los cuatro LTI y comprobar
+paridad exacta y bytes originales. En ambos formatos, comprueba SID,
+IPC, memoria, ACL, alias, recuperación tras caída, egreso IPv4/IPv6,
+permiso independiente de red MXC, cambio de proyecto, revocación,
+consentimiento e historial y limpieza de procesos y reglas.
+Incluye Bind/Lower y Run, Monitor, exportación, cancelación y descarte
+de resultados tardíos. D1 acredita reubicación portátil. D2 acredita
+instalación por usuario, actualización, rechazo de un archivo ajeno,
+desinstalación y preservación de estado externo.
+
+Ejecuta la regresión focal canónica, run_external_tutorials.py en modo
+fake-first, revisión independiente, env_check.py, verificación de
+imports, check_notes_lifecycle.py y git diff --check. Registra cada
+caso E/I, identidades, logs, códigos y limpieza. Mantén separados los
+cinco fallos históricos de render matemático y RDX3-RESULT-PROVENANCE-01.
+Actualiza el roadmap y confirma localmente. El presupuesto de inferencia
+remota y transmisión privada es cero. Los candidatos quedan locales.
+Detente tras P1-C.
+```

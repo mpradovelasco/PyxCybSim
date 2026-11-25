@@ -266,7 +266,7 @@ def create_main_window(
     )
     _connect_workspace_focus_actions(window=window, actions=actions)
     _connect_workspace_menu_actions(window=window, actions=actions)
-    _connect_project_actions(window, actions, active_settings, resolved_project_root)
+    _connect_project_actions(window, actions, active_settings, resolved_project_root, workspace_agent_binding)
     _connect_workspace_diagnostic_forwarding(window=window, lower_tabs=lower_tabs)
     _restore_window_layout(window)
     _restore_assistant_layout(window)
@@ -274,8 +274,11 @@ def create_main_window(
     return window
 
 
-def _connect_project_actions(window, actions, settings, current_root: Path) -> None:
-    from PySide6.QtCore import Qt
+def _connect_project_actions(window, actions, settings, current_root: Path, current_binding) -> None:
+    from queue import Empty, SimpleQueue
+    from threading import Thread
+
+    from PySide6.QtCore import Qt, QTimer
     from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
     from core.config.paths import is_inside_installation
@@ -285,24 +288,72 @@ def _connect_project_actions(window, actions, settings, current_root: Path) -> N
     )
     from .widgets.experiment_workspace import cancel_isolated_experiment
 
-    def open_window(root: Path):
-        project = create_main_window(settings=settings, project_root=root, explicit_project_root=True)
+    def open_window(root: Path, *, working_copy=()):
+        title = "Edit as Working Copy" if working_copy else "Open Project"
         cancel_isolated_experiment(window._experiment_workspace_widget, discard=True)
         panel = getattr(window, "_llm_assist_panel", None)
         agent = None if panel is None else getattr(panel.execution, "workspace_agent_page", None)
         if agent is not None:
             agent.disconnect()
-        project.setWindowTitle(f"{root.name} — PyxCybSim Workbench")
-        project.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        app = QApplication.instance()
-        projects = getattr(app, "_pyxcybsim_project_windows", None)
-        if projects is None:
-            projects = app._pyxcybsim_project_windows = {}
-        key = id(project)
-        projects[key] = project
-        project.destroyed.connect(lambda: projects.pop(key, None))
-        project.show()
-        return project
+        factory = getattr(current_binding, "project_binding", None)
+
+        def show_project(binding=None, diagnostic=None):
+            try:
+                project = create_main_window(settings=settings, project_root=root, explicit_project_root=True,
+                                             workspace_agent_binding=binding)
+                project.setWindowTitle(f"{root.name} — PyxCybSim Workbench")
+                project.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+                app = QApplication.instance()
+                projects = getattr(app, "_pyxcybsim_project_windows", None)
+                if projects is None:
+                    projects = app._pyxcybsim_project_windows = {}
+                key = id(project)
+                projects[key] = project
+                project.destroyed.connect(lambda: projects.pop(key, None))
+                project.show()
+                for source in working_copy:
+                    project._open_workbench_artifact_path(source, explicit=True)
+                if diagnostic or working_copy:
+                    project.statusBar().showMessage(diagnostic or f"Working copy saved in {root}")
+            except (OSError, ValueError, RuntimeError) as exc:
+                QMessageBox.warning(window, title, str(exc))
+
+        if factory is None:
+            show_project()
+            return
+
+        deadline = perf_counter() + 3
+        result = SimpleQueue()
+
+        def prepare():
+            try:
+                binding = factory(root)
+                if binding is not None and (binding.grant.directory() != root
+                        or binding.siwc_fixture is current_binding.siwc_fixture
+                        or not getattr(binding.siwc_fixture, "has_managed_scope", False)):
+                    raise ValueError("codex_project_binding_scope_mismatch")
+                result.put((binding, None))
+            except Exception:
+                result.put((None, "The protected Codex workspace could not be opened."))
+
+        def receive():
+            try:
+                binding, diagnostic = result.get_nowait()
+            except Empty:
+                QTimer.singleShot(25, receive)
+            else:
+                show_project(binding, diagnostic)
+
+        def after_disconnect():
+            if agent is not None and agent.disconnecting and perf_counter() < deadline:
+                QTimer.singleShot(25, after_disconnect)
+            elif agent is not None and (agent.disconnecting or agent.cleanup_failed):
+                show_project(diagnostic="Codex is unavailable while the previous workspace is closing.")
+            else:
+                Thread(target=prepare, name="workbench-project-admission", daemon=True).start()
+                receive()
+
+        after_disconnect()
 
     def choose_project() -> None:
         selected = QFileDialog.getExistingDirectory(window, "Open Project", str(current_root))
@@ -342,10 +393,7 @@ def _connect_project_actions(window, actions, settings, current_root: Path) -> N
             if selected:
                 try:
                     copy = create_installed_example_working_copy(Path(selected))
-                    project = open_window(copy.root)
-                    project._open_workbench_artifact_path(copy.sources.model, explicit=True)
-                    project._open_workbench_artifact_path(copy.sources.experiment, explicit=True)
-                    project.statusBar().showMessage(f"Working copy saved in {copy.root}")
+                    open_window(copy.root, working_copy=(copy.sources.model, copy.sources.experiment))
                 except (OSError, ValueError, RuntimeError) as exc:
                     QMessageBox.warning(window, "Edit as Working Copy", str(exc))
 

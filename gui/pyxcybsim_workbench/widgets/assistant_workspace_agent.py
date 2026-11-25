@@ -42,6 +42,7 @@ class WorkspaceAgentBinding:
     siwc_fixture: object | None = None
     model_choices: tuple = ()
     scientific_executor: object | None = None
+    project_binding: Callable[[Path], WorkspaceAgentBinding | None] | None = None
 
     def __post_init__(self):
         if self.retention_scope is not None and not fullmatch(r"[0-9a-f]{64}", self.retention_scope):
@@ -61,6 +62,11 @@ _DELETE_RETAINED_THREAD = object()
 
 
 @dataclass(frozen=True)
+class _NetworkToolRequest:
+    approval: object
+
+
+@dataclass(frozen=True)
 class TurnResult:
     status: str
     changes: tuple[FileChange, ...]
@@ -74,10 +80,11 @@ class TurnResult:
 class _Worker:
     """Keep the protocol controller in one worker and reuse its thread across turns."""
 
-    def __init__(self, binding, *, remember_thread=None, resume_id=None):
+    def __init__(self, binding, *, remember_thread=None, resume_id=None, local_network=False):
         self.binding = binding
         self.remember_thread = remember_thread
         self.resume_id = resume_id
+        self.local_network = local_network
         self.progress = Queue(maxsize=128)
         self.approvals = Queue(maxsize=1)
         self.result = Queue(maxsize=1)
@@ -139,6 +146,33 @@ class _Worker:
         finally:
             self.closed.set()
 
+    def _review(self):
+        reader = partial(read_pinned_revision, grant=self.binding.grant,
+                         inspect_undo_metadata=self.binding.verify_edit_evidence)
+        return WorkspaceReview(self.binding.grant, self.binding.paths, reader=reader)
+
+    def _run_local_network_tool(self, request):
+        status, changes, incomplete = "cancelled", (), ()
+        review = None
+        if not self.cancelled.is_set():
+            try:
+                review = self._review()
+                reply = self.binding.siwc_fixture.run_local_network_tool(request.approval)
+                self._progress(reply.stdout)
+                self._progress(reply.stderr)
+                if not self.cancelled.is_set():
+                    status = "Local network tool completed" if not reply.exit_code else f"Local tool exit {reply.exit_code}"
+            except Exception as error:
+                status = "cancelled" if self.cancelled.is_set() else "Local network tool failed"
+                detail = str(error) if isinstance(error, ProtocolError) else type(error).__name__
+                self._progress(detail, "error")
+        if review is not None:
+            try:
+                changes, incomplete = review.inspect_changes()
+            except (OSError, ProtocolError, ValueError):
+                incomplete = review.paths
+        self.result.put_nowait(TurnResult(status, changes, None, None, incomplete))
+
     def _serve(self):
         with ExitStack() as connection:
             session = thread_id = None
@@ -151,6 +185,9 @@ class _Worker:
                         self.closing.set()
                         return
                     continue
+                if isinstance(request, _NetworkToolRequest):
+                    self._run_local_network_tool(request)
+                    return
                 status, changes = "cancelled", ()
                 edit_evidence = frozenset()
                 turn_id, incomplete = None, ()
@@ -163,9 +200,7 @@ class _Worker:
                     review = None
                     try:
                         if not deleting:
-                            reader = partial(read_pinned_revision, grant=self.binding.grant,
-                                             inspect_undo_metadata=self.binding.verify_edit_evidence)
-                            review = WorkspaceReview(self.binding.grant, self.binding.paths, reader=reader)
+                            review = self._review()
                         if session is None:
                             session = connection.enter_context(self.binding.open_session(
                                 self.binding.grant, self._approval,
@@ -292,7 +327,8 @@ def install_workspace_agent(owner, window, binding):
     from PySide6.QtCore import QLockFile, QSettings, Qt, QTimer
     from PySide6.QtGui import QShortcut, QTextCursor
     from PySide6.QtWidgets import (
-        QComboBox, QHBoxLayout, QLabel, QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+        QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+        QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
         QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget,
     )
 
@@ -334,6 +370,7 @@ def install_workspace_agent(owner, window, binding):
             self.deleting = False
             self.cleanup_failed = False
             self.fixture_logout_pending = self.fixture_logged_out = False
+            self.network_tool_action = None
             self.close_window = None
             self.thread_id = None
             self.reply_started = False
@@ -505,6 +542,8 @@ def install_workspace_agent(owner, window, binding):
                                                       "Allow simulated turn in this conversation")
                 self.fixture_consent.setCheckable(True)
                 self.fixture_consent.triggered.connect(self.toggle_consent)
+                if getattr(binding.siwc_fixture, "has_managed_scope", False):
+                    self.network_tool_action = menu.addAction("Run local network tool…", self.local_network_tool)
                 self.sign_out_action = menu.addAction("Sign out of ChatGPT…" if live else
                                                       "Sign out of simulated account…", self.sign_out_fixture)
                 if live:
@@ -533,11 +572,16 @@ def install_workspace_agent(owner, window, binding):
                                "to OpenAI for one pilot turn. Your ChatGPT plan usage limits apply.")
                 else:
                     title = "Allow simulated turn?"
-                    message = ("Instructions, authorized workspace data, tool output and thread history are available "
-                               "to the local test provider for this conversation. No remote inference is enabled.")
+                    message = ("The local test provider receives instructions, readable files, tool output and "
+                               "the current conversation's Codex context.")
+                    message += "\n\nProject\n" + str(binding.grant.root)
                     if dependencies := binding.siwc_fixture.read_dependencies:
-                        message += "\n\nProject: " + str(binding.grant.root)
-                        message += "\nRead-only dependencies:\n" + "\n".join(map(str, dependencies))
+                        message += "\n\nRead-only dependencies\n" + "\n".join(map(str, dependencies))
+                    if getattr(binding.siwc_fixture, "has_managed_scope", False):
+                        message += ("\n\nThe project and Codex session state are writable. Installed resources "
+                                    "and other resources readable by the dedicated Windows account may enter the "
+                                    "context. Screen and clipboard contents may be exposed on the shared desktop. "
+                                    "History is limited to the live Codex thread authorized for this conversation.")
                 checked = QMessageBox.question(self, title, message) == QMessageBox.StandardButton.Yes
             self.fixture_consent.setChecked(checked)
             if checked:
@@ -546,8 +590,56 @@ def install_workspace_agent(owner, window, binding):
                 except (OSError, ProtocolError) as exc:
                     self.fixture_consent.setChecked(False)
                     self.status.setText(str(exc))
+            elif self.worker is not None and self.worker.local_network:
+                binding.siwc_fixture.consent("", False)
             else:
                 self.disconnect()
+
+        def local_network_tool(self):
+            if not self.network_tool_action.isEnabled():
+                return
+            dialog = QDialog(self)
+            dialog.setObjectName("agent_local_network_tool_dialog")
+            dialog.setWindowTitle("Local network tool")
+            layout = QFormLayout(dialog)
+            fields = {}
+            for key, label in (("purpose", "Purpose"), ("executable", "Executable path"),
+                               ("address", "Destination IP"), ("port", "TCP port")):
+                fields[key] = QLineEdit(dialog, objectName=f"agent_network_{key}")
+                layout.addRow(label, fields[key])
+            arguments = QPlainTextEdit(dialog, objectName="agent_network_arguments")
+            arguments.setMaximumHeight(95)
+            layout.addRow("Arguments (one per line)", arguments)
+            layout.addRow(self.label("This approval covers one destination and one run. Output stays in local Activity."))
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+            buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Authorize and run")
+            buttons.accepted.connect(dialog.accept)
+            buttons.rejected.connect(dialog.reject)
+            layout.addRow(buttons)
+            if dialog.exec() != QDialog.DialogCode.Accepted or not self._in_scope() or self.worker is not None:
+                return
+            if not self._review_scope_ready():
+                return
+            try:
+                argv = [fields["executable"].text().strip(), *arguments.toPlainText().splitlines()]
+                approval = binding.siwc_fixture.approve_local_network_tool(
+                    argv, address=fields["address"].text().strip(), port=int(fields["port"].text()),
+                    purpose=fields["purpose"].text(),
+                )
+            except (OSError, ValueError, ProtocolError):
+                self.status.setText("The executable, project or destination could not be authorized.")
+                return
+            self.session_owner = owner.conversation.conversation_id
+            self.editor_saves.clear()
+            self.approval.clear()
+            self.worker = _Worker(binding, local_network=True)
+            self.active = True
+            self.status.setText("Running authorized local network tool…")
+            self.activity_toggle.setChecked(True)
+            self.worker.requests.put_nowait(_NetworkToolRequest(approval))
+            self._update_buttons()
+            owner.update_secondary_actions()
+            self.timer.start()
 
         def sign_out_fixture(self):
             if self.fixture_logged_out or self.fixture_logout_pending:
@@ -684,6 +776,10 @@ def install_workspace_agent(owner, window, binding):
             self.dismiss_button.setEnabled(not (self.active or self.disconnecting)
                                            and bool(self.revisions or self.incomplete))
             self.disconnect_action.setEnabled(self.worker is not None and not self.disconnecting)
+            if self.network_tool_action is not None:
+                self.network_tool_action.setEnabled(self.worker is None and not busy and not self.active
+                                                    and not (self.cleanup_failed or self.revisions or self.incomplete)
+                                                    and self._in_scope())
             self.new_conversation.setEnabled(not busy)
             self.switch_conversation.setEnabled(not busy and owner.session_selector.count() > 1)
             key = self._retention_key()
@@ -733,6 +829,18 @@ def install_workspace_agent(owner, window, binding):
             except (OSError, ProtocolError, TypeError, ValueError):
                 return False
 
+        def _review_scope_ready(self):
+            try:
+                for relative in binding.paths:
+                    path = review_path(binding.grant.directory(), relative)
+                    if any(widget.property("document_dirty") for widget, _ in _editors(window, path)):
+                        self.status.setText(f"Save or close the unsaved editor before running: {relative}")
+                        return False
+            except (OSError, ProtocolError, ValueError):
+                self.status.setText("The review scope changed.")
+                return False
+            return True
+
         def run(self):
             request = owner.question.toPlainText()
             if (self.active or self.revisions or self.incomplete or self.disconnecting or self.cleanup_failed
@@ -741,14 +849,7 @@ def install_workspace_agent(owner, window, binding):
                     or not self._in_scope() or not request.strip()):
                 self.status.setText("Open the bound project and enter a draft when the Assistant is idle.")
                 return
-            try:
-                for relative in binding.paths:
-                    path = review_path(binding.grant.directory(), relative)
-                    if any(widget.property("document_dirty") for widget, _ in _editors(window, path)):
-                        self.status.setText(f"Save or close the unsaved editor before running: {relative}")
-                        return
-            except (OSError, ProtocolError, ValueError):
-                self.status.setText("The review scope changed.")
+            if not self._review_scope_ready():
                 return
             payload = request
             if binding.siwc_fixture is not None:
@@ -796,6 +897,8 @@ def install_workspace_agent(owner, window, binding):
         def cancel(self):
             if self.active and not self.deleting:
                 self.worker.cancelled.set()
+                if self.worker.local_network:
+                    binding.siwc_fixture.revoke_local_network_tool()
                 self.status.setText("Cancellation requested")
 
         def note_editor_save(self, path):
@@ -969,6 +1072,7 @@ def install_workspace_agent(owner, window, binding):
             if result is not None:
                 self._receive_result(result)
             if self.worker.closed.is_set():
+                local_network = self.worker.local_network
                 try:
                     final_result = self.worker.result.get_nowait()
                 except Empty:
@@ -988,7 +1092,7 @@ def install_workspace_agent(owner, window, binding):
                 elif self.incomplete and self._owns_context():
                     self.status.setText("Agent disconnected. Review incomplete: "
                                         + ", ".join(path.as_posix() for path in self.incomplete))
-                elif not self.deleting:
+                elif not (self.deleting or local_network):
                     self.status.setText("Agent disconnected.")
                 self.deleting = False
                 if self.fixture_logout_pending:
@@ -999,7 +1103,7 @@ def install_workspace_agent(owner, window, binding):
                         QTimer.singleShot(0, close)
                 self.sync_context()
                 owner.update_secondary_actions()
-            elif not self.active and not (self.disconnecting or self.deleting):
+            elif not self.active and not (self.disconnecting or self.deleting or self.worker.local_network):
                 self.timer.stop()
 
         def _receive_result(self, result):

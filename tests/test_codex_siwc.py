@@ -626,6 +626,30 @@ def test_other_instance_revokes_prepared_dispatch(session_siwc, tmp_path):
     assert not runtime.started.is_set() and runtime.closed.is_set()
 
 
+def test_consent_is_bound_to_account_and_owner(session_siwc, tmp_path):
+    from dataclasses import asdict, replace
+
+    auth, store, provider = session_siwc
+    account = sign_in(auth, provider)
+    grant = WorkspaceGrant(tmp_path, writable=True)
+    first = SiwcFixtureWorkspace(auth, account.registration, Runtime(provider), grant)
+    second = SiwcFixtureWorkspace(auth, account.registration, Runtime(provider), grant)
+    for controller in (first, second):
+        controller.consent("same-conversation", True)
+    approval = first.instruction("same-conversation", "synthetic", provider.models[0], None).consent
+    with pytest.raises(ProtocolError, match="consent_expired"):
+        second.check(approval)
+    with store._transaction() as db:
+        current = store._credentials(db, account.registration)
+        store._write(db, account.registration, asdict(replace(current, account=replace(account, subject="other-user"))))
+    with pytest.raises(ProtocolError, match="consent_expired"):
+        first.check(approval)
+    with store._transaction() as db:
+        store._write(db, account.registration, asdict(current))
+    with pytest.raises(ProtocolError, match="consent_expired"):
+        first.check(approval)
+
+
 def test_workspace_requires_session_secrets_and_keeps_only_public_host_identity(tmp_path, siwc):
     from contextlib import closing
     import sqlite3

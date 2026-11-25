@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import ctypes as ct
 from ctypes import wintypes as wt
 from dataclasses import dataclass
+from ipaddress import ip_address
 from struct import Struct, pack
 from threading import Event, Thread
 from time import monotonic, sleep
@@ -12,11 +13,23 @@ from time import monotonic, sleep
 from .codex_windows_process import _api, _checked
 
 
-_PIPE = r"\\.\pipe\PyxCybSim.Wfp.v3"
-_SCIENCE_PIPE = r"\\.\pipe\PyxCybSim.Wfp.Science.v3"
+_PIPE = r"\\.\pipe\PyxCybSim.Wfp.v4"
+_SCIENCE_PIPE = r"\\.\pipe\PyxCybSim.Wfp.Science.v4"
 _HEARTBEAT_TIMEOUT = 2.0
 _REPLY = Struct("<QIIII")
 _ACTIVATED = Struct("<I")
+
+
+def tool_destination(address, port):
+    """Authorize one literal unicast TCP address and port."""
+    if not isinstance(address, str) or "%" in address or type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("codex_tool_network_destination")
+    address = ip_address(address)
+    if (address.is_unspecified or address.is_multicast or address.is_link_local
+            or getattr(address, "ipv4_mapped", None) is not None
+            or address.version == 4 and not 0 < address.packed[0] < 224):
+        raise ValueError("codex_tool_network_destination")
+    return address
 
 
 @dataclass(frozen=True)
@@ -32,14 +45,25 @@ class WindowsEgressBroker:
     ipv6: bool = False
 
     @contextmanager
-    def admit(self, process, pid, job, port=None):
-        """Hold the broker connection while the Job can reach this relay."""
+    def admit(self, process, pid, job, port=None, *, tool=None):
+        """Hold the broker connection for a relay, an offline worker or one local tool."""
         import _winapi
 
         kernel = ct.WinDLL("kernel32", use_last_error=True)
         peek = _api(kernel, "PeekNamedPipe", wt.BOOL, wt.HANDLE, ct.c_void_p, wt.DWORD,
                     ct.c_void_p, ct.POINTER(wt.DWORD), ct.c_void_p)
-        path, relay_port = (_SCIENCE_PIPE, 0) if port is None else (_PIPE, port)
+        if tool is None:
+            mode, address, image, ttl = (1 if port is None else 0), bytes(16), 0, 0
+            family, endpoint = (6 if self.ipv6 else 4), (port or 0)
+        else:
+            if port is not None:
+                raise ValueError("codex_tool_network_conflicts_with_relay")
+            destination, endpoint, image, until = tool
+            ttl = min(60000, int((until - monotonic()) * 1000))
+            if ttl < 1:
+                raise OSError("codex_tool_network_expired")
+            mode, family, address = 2, destination.version, destination.packed.ljust(16, b"\0")
+        path = _SCIENCE_PIPE if mode == 1 else _PIPE
         deadline = monotonic() + 3
         while True:
             try:
@@ -56,7 +80,7 @@ class WindowsEgressBroker:
                 if _finish_io(pending) != len(data):
                     raise OSError("codex_network_broker_short_write")
 
-            write(pack("<IIIIQQ", 3, pid, relay_port, 6 if self.ipv6 else 4, process, job))
+            write(pack("<IIIIQQII16sQ", 4, pid, endpoint, family, process, job, mode, ttl, address, image))
 
             def read_pending():
                 count = wt.DWORD()

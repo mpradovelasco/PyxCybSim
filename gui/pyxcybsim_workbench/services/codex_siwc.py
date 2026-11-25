@@ -1,8 +1,10 @@
 """Workbench SIWC adapter for local fixtures and the explicit installed pilot."""
 
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
-from hashlib import sha256
+from dataclasses import dataclass, replace
+from hashlib import file_digest, sha256
+from ipaddress import IPv4Address, IPv6Address
+import os
 from pathlib import Path
 from re import fullmatch
 from shutil import rmtree
@@ -12,9 +14,10 @@ from time import monotonic
 from uuid import uuid4
 
 from core.llm._codex_frames import Disconnected, ProtocolError, ResponseError
-from core.llm.codex_agent import WorkspaceGrant
+from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.siwc import SignInError
 from .codex_windows_process import WindowsLogon
+from .codex_windows_egress import tool_destination
 from .codex_windows_scope import WindowsProjectScope
 
 
@@ -61,7 +64,21 @@ class _Consent:
     registration: str
     revision: int
     until: float
-    scope: tuple = ()
+    scope: tuple
+    account: tuple
+    provider: str
+    history: str
+
+
+@dataclass(frozen=True)
+class _LocalToolApproval:
+    argv: tuple[str, ...]
+    address: IPv4Address | IPv6Address
+    port: int
+    purpose: str
+    until: float
+    scope: tuple
+    digest: str
 
 
 @dataclass(frozen=True)
@@ -122,11 +139,29 @@ class SiwcFixtureWorkspace:
         self._lock = Lock()
         self._routes_lock = Lock()
         self._route_signals = set()
+        self._tool_approval = self._tool_stop = None
+
+    @classmethod
+    def provisioned_projects(cls, auth, registration, runtime, actor, project_policy):
+        """Prepare fresh managed contexts for roots admitted by the launcher."""
+        if runtime.network_broker is None or runtime.installed_pilot:
+            raise ProtocolError("siwc_project_policy_requires_managed_local_runtime")
+
+        def bind(root):
+            provision = project_policy(root)
+            if provision is None:
+                return None
+            scope, paths = provision
+            if not isinstance(scope, WindowsProjectScope) or scope.project != root:
+                raise ProtocolError("siwc_scope_project_mismatch")
+            binding = cls.binding(auth, registration, runtime, root, paths,
+                                  offline_actor=replace(actor, project_scope=scope))
+            return replace(binding, project_binding=bind)
+
+        return bind
 
     @classmethod
     def binding(cls, auth, registration, runtime, project, paths, *, retained_home=None, offline_actor=None):
-        from dataclasses import replace
-
         base = runtime.binding(project, paths)
         retention = None
         if retained_home is not None:
@@ -137,7 +172,11 @@ class SiwcFixtureWorkspace:
                     or retained_home.is_relative_to(base.grant.directory())):
                 raise ProtocolError("siwc_fixture_unsafe_retained_home")
             info = retained_home.stat()
-            retention = sha256(repr(("siwc-fixture-full-scope-v1", registration, auth.store.host_id(),
+            account = auth.store.account(registration)
+            if account is None:
+                raise ProtocolError("siwc_account_unavailable")
+            retention = sha256(repr(("siwc-fixture-full-scope-v2", registration, account.client_id, account.subject,
+                                     auth.store.host_id(),
                                      str(retained_home), info.st_dev, info.st_ino, runtime,
                                      str(base.grant.root), cls._identity(base.grant.root))).encode("utf-8")).hexdigest()
             retained_home = retained_home / retention
@@ -167,25 +206,107 @@ class SiwcFixtureWorkspace:
                        retention_scope=retention, scientific_executor=executor)
 
     def consent(self, conversation, allowed):
-        if not allowed:
-            with self._routes_lock:
-                for signal in self._route_signals:
-                    signal.set()
         with self._lock:
-            self._revision += 1
-            self._consent = (_Consent(conversation, self._grant.directory(), self.registration,
-                                      self._revision, monotonic() + 1800, self._scope_authority()) if allowed else None)
+            self._invalidate_consent()
+            if allowed:
+                self._consent = _Consent(conversation, self._grant.directory(), self.registration,
+                                         self._revision, monotonic() + 1800, self._scope_authority(),
+                                         self._account_authority(), self._provider(), self._history_policy())
+
+    def _invalidate_consent(self):
+        # Caller owns the consent lock. Wake the watchdog before returning.
+        self._revision += 1
+        self._consent = None
+        with self._routes_lock:
+            for signal in self._route_signals:
+                signal.set()
 
     def _scope_authority(self):
         if self._project_scope is None:
             return ()
-        return (self._project_scope.authority(), self._runtime.network_broker)
+        from .codex_local_runtime import PROFILE, VERSION
+
+        return (self._project_scope.authority(), self._project_scope.actor_access(), self._runtime.network_broker,
+                self._offline_actor.identity.sid, self._offline_actor.identity.profile,
+                self._offline_actor.protected_state, self._runtime.executable, VERSION, PROFILE,
+                "standard-account-ambient-read-and-interactive-resources")
+
+    def _account_authority(self):
+        try:
+            account = self._auth.store.account(self.registration)
+        except SignInError as exc:
+            raise ProtocolError("siwc_account_unavailable") from exc
+        if account is None:
+            raise ProtocolError("siwc_account_unavailable")
+        if not account.plan_enabled:
+            raise ProtocolError("siwc_account_lease_expired_or_revoked")
+        return account.registration, account.client_id, account.subject, account.plan_enabled
+
+    def _provider(self):
+        return getattr(self._runtime, "session_type", CodexSession).siwc_provider
+
+    def _history_policy(self):
+        return "same-live-thread" if self._retained_home is None else "compatible-retained-thread"
 
     @property
     def read_dependencies(self):
         return () if self._project_scope is None else self._project_scope.dependencies
 
+    @property
+    def has_managed_scope(self):
+        return self._project_scope is not None
+
+    def approve_local_network_tool(self, argv, *, address, port, purpose):
+        """Record a local user approval, separately from provider consent."""
+        from . import a1_windows_files as files
+
+        if not self.has_managed_scope:
+            raise ProtocolError("codex_tool_network_not_provisioned")
+        if (not isinstance(argv, (tuple, list)) or not argv or any(not isinstance(arg, str) or "\0" in arg for arg in argv)
+                or not isinstance(purpose, str) or not 1 <= len(purpose.strip()) <= 160
+                or not purpose.isprintable()):
+            raise ValueError("codex_tool_network_operation")
+        target = tool_destination(address, port)
+        image = Path(argv[0])
+        if (not image.is_absolute() or image.resolve(strict=True) != image or image.suffix.lower() != ".exe"
+                or image.is_relative_to(self._grant.directory()) or image.is_relative_to(self._offline_state_root())):
+            raise ValueError("codex_tool_network_image_or_scope")
+        with files.pinned_directories(image.parent), files.open_revision(image) as fd:
+            files.require_plain_file(fd)
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                digest = file_digest(stream, "sha256").hexdigest()
+        with self._lock:
+            if self._tool_stop is not None:
+                raise ProtocolError("codex_tool_network_operation_active")
+            self._tool_approval = _LocalToolApproval((str(image), *argv[1:]), target, port, purpose.strip(),
+                                                      monotonic() + 60, self._project_scope.authority(), digest)
+            return self._tool_approval
+
+    def run_local_network_tool(self, approval):
+        with self._lock:
+            if (approval is None or approval is not self._tool_approval or approval.until <= monotonic()
+                    or approval.scope != self._project_scope.authority()):
+                raise ProtocolError("codex_tool_network_approval_missing_or_expired")
+            self._tool_approval = None
+            stop = self._tool_stop = Event()
+        actor = self._offline_actor
+        try:
+            with self._session_home() as home:
+                return self._runtime.run_local_network_tool(
+                    self._grant, approval, home=home, identity=actor.identity, project_scope=self._project_scope,
+                    protected_state=actor.protected_state, stop_signal=stop)
+        finally:
+            with self._lock:
+                self._tool_stop = None
+
+    def revoke_local_network_tool(self):
+        with self._lock:
+            self._tool_approval = None
+            if self._tool_stop is not None:
+                self._tool_stop.set()
+
     def revoke(self):
+        self.revoke_local_network_tool()
         self.consent("", False)
 
     def instruction(self, conversation, text, model, effort):
@@ -203,10 +324,17 @@ class SiwcFixtureWorkspace:
     @contextmanager
     def departure(self, consent):
         with self._lock:
-            if (self._consent != consent or consent.until <= monotonic()
-                    or consent.project != self._grant.directory() or consent.registration != self.registration
-                    or consent.scope != self._scope_authority()):
+            if self._consent is not consent:
                 raise ProtocolError("siwc_fixture_consent_expired")
+            try:
+                if (consent.until <= monotonic() or consent.project != self._grant.directory()
+                        or consent.registration != self.registration or consent.scope != self._scope_authority()
+                        or consent.account != self._account_authority() or consent.provider != self._provider()
+                        or consent.history != self._history_policy()):
+                    raise ProtocolError("siwc_fixture_consent_expired")
+            except (OSError, ProtocolError):
+                self._invalidate_consent()
+                raise
             yield
 
     def sign_out(self):
@@ -321,6 +449,7 @@ class _Session:
         self.effort = None
         self.sent_effort = False
         self.thread_id = self.instructions = None
+        self._thread_consent = None
         self.ephemeral = True
         self._turn_lock = Lock()
         self._active_request = None
@@ -350,6 +479,7 @@ class _Session:
                            stop_signal=self._route_stop, project_scope=self.owner._project_scope)
             if self.owner._project_scope is not None:
                 options["git_metadata"] = self.owner._project_scope.git_metadata
+                options["relay_scope"] = True
         self.session = self.stack.enter_context(connect(
             self.owner._grant, self.on_approval, home=self.home, token=lease.access,
             departure=self._provider_departure, **options))
@@ -370,7 +500,7 @@ class _Session:
         if not isinstance(request, Instruction):
             raise ProtocolError("siwc_fixture_instruction_required")
         self.owner.check(request.consent)
-        if self.request is not None and self.request.consent != request.consent and self.thread_id is not None:
+        if self.thread_id is not None and self._thread_consent is not request.consent:
             raise ProtocolError("siwc_thread_consent_changed")
         try:
             catalog = self.discover()
@@ -392,15 +522,19 @@ class _Session:
         self.thread_id = self.session.start_thread(instructions=instructions, ephemeral=ephemeral,
                                                    model=self.request.model, dispatch=self._departure,
                                                    on_poll=self._poll)
+        self._thread_consent = self.request.consent
         return self.thread_id
 
     def inspect_retained_thread(self, thread_id):
         return self.session.inspect_retained_thread(thread_id)
 
     def open_retained_thread(self, thread_id, *, instructions):
+        if self.owner._retained_home is None:
+            raise ProtocolError("siwc_fixture_retention_not_provisioned")
         self.instructions, self.ephemeral = instructions, False
         self.thread_id = self.session.open_retained_thread(thread_id, instructions=instructions,
             dispatch=self._departure, on_poll=self._poll)
+        self._thread_consent = self.request.consent
         return self.thread_id
 
     def delete_retained_thread(self, thread_id):
@@ -470,18 +604,20 @@ class _Session:
     @contextmanager
     def _provider_departure(self, thread_id=None, model=None):
         with self._turn_lock:
-            if self.owner.installed_pilot and (thread_id != self.thread_id or not thread_id
+            if (self.owner.installed_pilot or self.owner.has_managed_scope) and (thread_id != self.thread_id or not thread_id
                     or self.request is None or model != self.request.model):
-                raise ProtocolError("siwc_pilot_request_scope_mismatch")
+                raise ProtocolError("siwc_request_scope_mismatch")
             if (self._active_request is None or self._active_request is not self.request
+                    or self._thread_consent is not self.request.consent
                     or self._cancel is not None and self._cancel.is_set()):
                 raise ProtocolError("siwc_no_active_turn")
             with self.owner.departure(self.request.consent), self._check_lease():
                 scope = self.owner._project_scope
                 if scope is not None:
                     try:
-                        scope.verify_relay()
-                    except OSError as exc:
+                        scope.verify_relay(self.request.consent.scope[1])
+                    except (OSError, ProtocolError) as exc:
+                        self.owner._invalidate_consent()
                         raise ProtocolError("siwc_effective_scope_check_failed") from exc
                 yield
 

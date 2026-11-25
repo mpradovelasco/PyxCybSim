@@ -77,12 +77,12 @@ class _IPv6Server(_Server):
         super().server_bind()
 
 
-def responses_route(port, access, *, departure=nullcontext, stop_signal=None, ipv6=False):
+def responses_route(port, access, *, departure=nullcontext, stop_signal=None, ipv6=False, scoped=False):
     """Issue a local capability. Only the host can attach the upstream bearer."""
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("invalid_synthetic_provider_port")
     return _route(lambda: HTTPConnection("127.0.0.1", port, timeout=2), access, departure,
-                  stop_signal=stop_signal, ipv6=ipv6)
+                  stop_signal=stop_signal, ipv6=ipv6, scoped=scoped)
 
 
 def _official_connection():
@@ -109,8 +109,15 @@ def installed_responses_route(access, *, departure, report=None):
     return _route(_official_connection, access, departure, official=True, report=report)
 
 
+def _unique_json(entries):
+    result = dict(entries)
+    if len(result) != len(entries):
+        raise ValueError("duplicate_responses_key")
+    return result
+
+
 @contextmanager
-def _route(connect, access, departure, *, official=False, report=None, stop_signal=None, ipv6=False):
+def _route(connect, access, departure, *, official=False, report=None, stop_signal=None, ipv6=False, scoped=False):
     capability = token_urlsafe(32)
     relay_host = "[::1]" if ipv6 else "127.0.0.1"
 
@@ -183,14 +190,14 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
             headers = {"Content-Type": "application/json", "Accept": "text/event-stream", "Accept-Encoding": "identity"}
             if access is not None:
                 headers["Authorization"] = f"Bearer {access}"
-            if not official:
+            if not official and not scoped:
                 scope = departure
             else:
                 try:
-                    request = json.loads(body)
+                    request = json.loads(body, object_pairs_hook=_unique_json)
                     if (not isinstance(request, dict) or request.get("store") is not False
                             or request.get("stream") is not True or not isinstance(request.get("input"), list)
-                            or "previous_response_id" in request):
+                            or "previous_response_id" in request or "conversation" in request):
                         raise ValueError()
                 except (ValueError, UnicodeError, RecursionError):
                     self.refuse(400, "request_shape", "Invalid SIWC Responses request")
@@ -200,9 +207,10 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                 if len(threads) != 1 or lite not in ([], ["true"]):
                     self.refuse(403, "scope_denied", "Invalid Codex request scope")
                     return
-                headers.update({"User-Agent": "PyxCybSim/1.2.0", "originator": "PyxCybSim"})
-                if lite:
-                    headers["x-openai-internal-codex-responses-lite"] = "true"
+                if official:
+                    headers.update({"User-Agent": "PyxCybSim/1.2.0", "originator": "PyxCybSim"})
+                    if lite:
+                        headers["x-openai-internal-codex-responses-lite"] = "true"
                 scope = partial(departure, threads[0], request.get("model"))
             with ExitStack() as resources:
                 wire = None

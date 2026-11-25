@@ -5,13 +5,12 @@ import ctypes as ct
 from ctypes import wintypes as wt
 from pathlib import Path
 import os
-import stat
-import subprocess
 from threading import Lock
 
 from core.llm._codex_frames import ProtocolError
 
 from . import a1_windows_files as files
+from .codex_windows_grants import GrantEntry, GrantJournal, stamp as _stamp
 from .codex_windows_process import _api, _checked, _SidAndAttributes, _TokenGroups
 
 
@@ -91,28 +90,6 @@ def _effective_access(process, *, token_view=None):
         yield user_sid, logon_sid, rights
 
 
-def _stamp(path):
-    info = path.lstat()
-    if path.resolve(strict=True) != path:
-        raise OSError("codex_project_scope_alias")
-    identity = files._identity(info)
-    if stat.S_ISREG(info.st_mode) and info.st_nlink == 1 or stat.S_ISDIR(info.st_mode):
-        return path, *identity
-    raise OSError("codex_project_scope_unsafe_entry")
-
-
-def _change_grant(path, sid, mode=None, *, deny=False):
-    icacls = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
-    if mode is None:
-        values = ("/remove:d" if deny else "/remove:g", f"*{sid}")
-    else:
-        values = ("/deny" if deny else "/grant", f"*{sid}:{mode}")
-    result = subprocess.run([str(icacls), str(path), *values, "/L", "/Q"], stdin=subprocess.DEVNULL,
-                            capture_output=True, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
-    if result.returncode:
-        raise OSError(f"codex_project_acl_exit_{result.returncode}")
-
-
 class WindowsProjectScope:
     """Lease a project and nominated entries to a reserved, dedicated Windows account."""
 
@@ -135,8 +112,8 @@ class WindowsProjectScope:
             raise OSError("codex_project_scope_requires_file_entries")
         self._stamps = tuple(map(_stamp, (*roots, *self._excluded)))
         self._lock = Lock()
-        self._acl_lock = Lock()
         self._relay_verify = None
+        self._actor_access = None
 
     @property
     def project(self):
@@ -163,16 +140,25 @@ class WindowsProjectScope:
             raise ProtocolError("codex_project_scope_changed")
         return self._stamps, self._git_metadata
 
-    def verify_relay(self):
+    def actor_access(self):
+        with self._lock:
+            if self._actor_access is None:
+                raise ProtocolError("codex_project_scope_unmeasured")
+            return self._actor_access
+
+    def verify_relay(self, expected=None):
         with self._lock:
             if self._relay_verify is None:
                 raise ProtocolError("codex_project_scope_inactive")
-            self._relay_verify()
+            observed = self._relay_verify()
+            if observed != self._actor_access or expected is not None and observed != expected:
+                raise ProtocolError("codex_project_scope_access_changed")
 
     @contextmanager
-    def admit(self, process, home, *, scientific, token_view=None):
+    def admit(self, process, home, *, scientific, token_view=None, runtime_reads=(), tool=False):
         self.authority()
         grants = ((self.project, True), *((path, False) for path in self.dependencies), (home, True))
+        runtime_stamps = tuple(_stamp(path) for path in runtime_reads)
         if any(home.is_relative_to(path) or path.is_relative_to(home) for path, *_ in self._stamps):
             raise OSError("codex_project_scope_state_overlaps")
         with ExitStack() as stack:
@@ -189,6 +175,7 @@ class WindowsProjectScope:
             # Secondary Logon shares the desktop's logon SID. The dedicated
             # account SID differentiates rights between these reserved roles.
             sid, _, rights = stack.enter_context(_effective_access(process, token_view=token_view))
+            journal = stack.enter_context(GrantJournal(sid, rights, _READ_DATA | _MUTATE).reserve())
 
             def excluded():
                 for path in self.excluded:
@@ -198,40 +185,47 @@ class WindowsProjectScope:
             def verify():
                 self.authority()
                 excluded()
+                observed = []
                 for path, writable in grants:
                     current = rights(path)
                     if (not current & _READ_DATA or bool(current & _WRITE_DATA) != writable
                             or not writable and current & _MUTATE):
                         raise ProtocolError("codex_project_scope_rights_mismatch")
+                    if path != home:
+                        observed.append((path, current & (_READ_DATA | _MUTATE)))
+                for anchored in runtime_stamps:
+                    path = anchored[0]
+                    current = rights(path)
+                    if _stamp(path) != anchored or not current & _READ_DATA or current & _MUTATE:
+                        raise ProtocolError("codex_project_runtime_rights_mismatch")
+                    observed.append((anchored, current & (_READ_DATA | _MUTATE)))
+                return sid, tuple(observed)
 
-            excluded()
-            def withdraw(path, *, deny=False):
-                with self._acl_lock:
-                    _change_grant(path, sid, deny=deny)
+            def withdraw():
+                journal.recover()
+                for path, _ in grants:
                     if rights(path) & (_READ_DATA | _MUTATE):
                         raise ProtocolError("codex_project_scope_revocation_unverified")
 
-            with self._acl_lock:
-                for path in self._nested_exclusions:
-                    stack.callback(withdraw, path, deny=True)
-                    _change_grant(path, sid, "(OI)(CI)F" if path.is_dir() else "F", deny=True)
-                for path, writable in grants:
-                    if rights(path) & (_READ_DATA | _MUTATE):
-                        raise ProtocolError("codex_project_scope_has_ambient_access")
-                    access = "M" if writable else "RX"
-                    if path.is_dir():
-                        access = "(OI)(CI)" + access
-                    stack.callback(withdraw, path)
-                    _change_grant(path, sid, access)
-                verify()
-            if not scientific:
+            excluded()
+            entries = [GrantEntry.for_path(path, "exclusion") for path in self._nested_exclusions]
+            for path, writable in grants:
+                if rights(path) & (_READ_DATA | _MUTATE):
+                    raise ProtocolError("codex_project_scope_has_ambient_access")
+                entries.append(GrantEntry.for_path(path, "directory" if writable else "dependency"))
+            stack.callback(withdraw)
+            journal.apply(entries)
+            observed = verify()
+            provider_actor = not scientific and not tool
+            if provider_actor:
                 with self._lock:
                     if self._relay_verify is not None:
                         raise ProtocolError("codex_project_scope_already_active")
+                    self._actor_access = observed
                     self._relay_verify = verify
             try:
                 yield
             finally:
-                if not scientific:
+                if provider_actor:
                     with self._lock:
                         self._relay_verify = None

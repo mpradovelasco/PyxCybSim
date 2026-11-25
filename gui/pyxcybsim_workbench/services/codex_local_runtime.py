@@ -8,9 +8,11 @@ import os
 from pathlib import Path
 from re import fullmatch
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 from core.config.paths import installation_tree_root
-from core.llm.codex_agent import CodexSession, WorkspaceGrant
+from core.llm._codex_frames import ProtocolError
+from core.llm.codex_agent import CodexSession, LOCAL_TOOL_NETWORK_PROFILE, WorkspaceGrant
 from core.llm.state import StateLocations
 
 from . import a1_windows_files as files
@@ -80,23 +82,37 @@ class LocalCodexRuntime:
     @contextmanager
     def open_siwc_fixture(self, grant, on_approval, *, home, token, protected_state=(), departure=nullcontext,
                           identity=None, stop_signal=None, scientific=False, project_scope=None,
-                          git_metadata=False):
+                          git_metadata=False, relay_scope=False):
         if self.installed_pilot:
             raise ValueError("siwc_fixture_runtime_required")
         if not isinstance(token, str) or not fullmatch(r"fixture-[A-Za-z0-9._-]{1,240}", token):
             raise ValueError("siwc_fixture_token_required")
         with self._open(grant, on_approval, home, fixture_token=token, protected_state=protected_state,
                         departure=departure, identity=identity, stop_signal=stop_signal,
-                        scientific=scientific, project_scope=project_scope, git_metadata=git_metadata) as session:
+                        scientific=scientific, project_scope=project_scope, git_metadata=git_metadata,
+                        relay_scope=relay_scope) as session:
             yield session
 
-    def _responses(self, access, departure, *, stop_signal=None, ipv6=False):
-        return responses_route(self.port, access, departure=departure, stop_signal=stop_signal, ipv6=ipv6)
+    def _responses(self, access, departure, *, stop_signal=None, ipv6=False, scoped=False):
+        return responses_route(self.port, access, departure=departure, stop_signal=stop_signal, ipv6=ipv6, scoped=scoped)
+
+    def run_local_network_tool(self, grant, operation, *, home, identity, project_scope, protected_state, stop_signal):
+        """Use the official command endpoint with a local-only, single-operation lease."""
+        def deny_provider():
+            raise ProtocolError("codex_network_tool_has_no_provider_authority")
+
+        with self._open(grant, None, home, fixture_token="fixture-local-network-tool", departure=deny_provider,
+                        protected_state=protected_state, identity=identity, project_scope=project_scope,
+                        stop_signal=stop_signal, tool=operation) as session:
+            remaining = operation.until - monotonic()
+            if remaining <= 0 or stop_signal.is_set():
+                raise InterruptedError("codex_tool_network_revoked")
+            return session.command(operation.argv, timeout=remaining, cancellation=stop_signal)
 
     @contextmanager
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
               identity=None, stop_signal=None, scientific=False,
-              project_scope: WindowsProjectScope | None = None, git_metadata=False):
+              project_scope: WindowsProjectScope | None = None, git_metadata=False, tool=None, relay_scope=False):
         import ctypes
         from .codex_windows_process import _token_identity, launch_job
 
@@ -107,6 +123,9 @@ class LocalCodexRuntime:
             raise ValueError("codex_network_broker_requires_alternate_logon")
         if git_metadata and (broker is None or scientific):
             raise ValueError("codex_git_metadata_requires_agent_authority")
+        if tool is not None and (broker is None or project_scope is None or stop_signal is None or scientific):
+            raise ValueError("codex_tool_network_requires_managed_job")
+        profile = PROFILE if tool is None else LOCAL_TOOL_NETWORK_PROFILE
         if broker is not None and stop_signal is None:
             from threading import Event
 
@@ -117,6 +136,9 @@ class LocalCodexRuntime:
         project = _writable_project(grant)
         if project_scope is not None and (broker is None or project_scope.project != project):
             raise ValueError("codex_project_scope_requires_bound_broker")
+        if project_scope is not None and any(Path(path).absolute() not in project_scope.excluded
+                                             for path in protected_state):
+            raise ValueError("codex_project_scope_requires_effective_protected_paths")
         if binary.is_relative_to(project):
             raise ValueError("The pinned Codex installation must be outside the workspace.")
         with ExitStack() as pins:
@@ -126,6 +148,19 @@ class LocalCodexRuntime:
             pins.enter_context(files.pinned_directories(binary.parent))
             for target, digest in ((binary, EXECUTABLE_HASH), (runner, RUNNER_HASH)):
                 _check_identity(target, pins.enter_context(files.open_revision(target)), digest)
+            tool_lease = None
+            if tool is not None:
+                import msvcrt
+
+                image = Path(tool.argv[0])
+                if (image.resolve(strict=True) != image or image.is_relative_to(project)
+                        or image.is_relative_to(home.parent) or image in (binary, runner)
+                        or project_scope.authority() != tool.scope):
+                    raise ValueError("codex_tool_network_image_or_scope")
+                pins.enter_context(files.pinned_directories(image.parent))
+                descriptor = pins.enter_context(files.open_revision(image))
+                _check_identity(image, descriptor, tool.digest)
+                tool_lease = tool.address, tool.port, msvcrt.get_osfhandle(descriptor), tool.until
             if home.is_relative_to(project) or identity is not None and project.is_relative_to(home):
                 raise ValueError("Codex private state must be outside the workspace.")
             pins.enter_context(files.pinned_directories(home))
@@ -137,7 +172,7 @@ class LocalCodexRuntime:
                                         actor_profile=actor_profile,
                                         dependencies=() if project_scope is None
                                         else project_scope.dependencies,
-                                        git_metadata=git_metadata).encode("utf-8")
+                                        git_metadata=git_metadata, profile_id=profile).encode("utf-8")
             try:
                 with config.open("xb") as stream:
                     stream.write(source)
@@ -151,6 +186,10 @@ class LocalCodexRuntime:
                     if stream.read(len(source) + 1) != source:
                         raise ValueError("siwc_fixture_config_changed")
             env = self.environment(home, actor_profile=actor_profile)
+            installed = installation_tree_root()
+            runtime_reads = (binary.parent,)
+            if installed is not None and installed.resolve() != binary.parent:
+                runtime_reads += (installed.resolve(),)
             if self.installed_pilot:
                 code_host = binary.with_name("codex-code-mode-host.exe")
                 _check_identity(code_host, pins.enter_context(files.open_revision(code_host)), CODE_MODE_HOST_HASH)
@@ -158,6 +197,8 @@ class LocalCodexRuntime:
             relay_options = {} if stop_signal is None else {"stop_signal": stop_signal}
             if ipv6:
                 relay_options["ipv6"] = True
+            if relay_scope:
+                relay_options["scoped"] = True
             port, capability = pins.enter_context(self._responses(fixture_token, departure, **relay_options))
             env["ACCESS_TOKEN"] = capability
             provider = "pyxcybsim_loopback"
@@ -169,14 +210,16 @@ class LocalCodexRuntime:
             @contextmanager
             def admit(process, pid, job):
                 with ExitStack() as leases:
-                    admission = leases.enter_context(
-                        broker.admit(process, pid, job, None if scientific else port))
+                    options = {} if tool_lease is None else {"tool": tool_lease}
+                    relay = None if scientific or tool is not None else port
+                    admission = leases.enter_context(broker.admit(process, pid, job, relay, **options))
                     token = admission.token
                     if _token_identity(ctypes.WinDLL("kernel32", use_last_error=True), process, identity.profile,
                                        token_view=token) != identity.sid:
                         raise OSError("codex_logon_account_sid_mismatch")
                     if project_scope is not None:
-                        leases.enter_context(project_scope.admit(process, home, scientific=scientific, token_view=token))
+                        leases.enter_context(project_scope.admit(process, home, scientific=scientific, token_view=token,
+                                                                 runtime_reads=runtime_reads, tool=tool is not None))
                     if stop_signal is not None and stop_signal.is_set():
                         raise OSError("codex_launch_revoked")
                     admission.activate()
@@ -195,12 +238,12 @@ class LocalCodexRuntime:
                                   admission=None if broker is None else admit)
 
             with connector(launch, grant, codex_home=home, port=port,
-                           mxc_profile=PROFILE, on_approval=on_approval,
+                           mxc_profile=profile, on_approval=on_approval,
                            **({"ipv6": True} if ipv6 else {})) as session:
                 yield session
 
     def configuration(self, project, home, runtime, *, siwc_fixture=False, protected_state=(), actor_profile=None,
-                      dependencies=(), git_metadata=False):
+                      dependencies=(), git_metadata=False, profile_id=PROFILE):
         quote = json.dumps
         profile = Path(os.environ["USERPROFILE"]) if actor_profile is None else actor_profile
         sensitive = {profile / name for name in (".codex", ".ssh", ".aws", ".azure", ".git-credentials")}
@@ -233,8 +276,9 @@ class LocalCodexRuntime:
         if self.installed_pilot:
             fixture_features += "code_mode_host = true\ncode_mode_only = true\ntool_search = false\n"
             agents = "[agents]\nenabled = false\nmax_depth = 0\nmax_concurrent_threads_per_session = 1\n"
+        tool_network = "true" if profile_id == LOCAL_TOOL_NETWORK_PROFILE else "false"
         return f'''approval_policy = "never"
-default_permissions = "{PROFILE}"
+default_permissions = "{profile_id}"
 {model}model_provider = "{provider}"
 cli_auth_credentials_store = "file"
 web_search = "disabled"
@@ -263,15 +307,15 @@ trust_level = "untrusted"
 [shell_environment_policy]
 inherit = "core"
 exclude = ["CODEX_HOME", "ACCESS_TOKEN", "*TOKEN*", "*KEY*"]
-[permissions.{PROFILE}]
+[permissions.{profile_id}]
 extends = ":workspace"
-[permissions.{PROFILE}.filesystem]
+[permissions.{profile_id}.filesystem]
 ":tmpdir" = "deny"
 ":slash_tmp" = "deny"
 {quote(str(home))} = "deny"
 {quote(str(runtime))} = "read"
 {protected}
-{installation_access}{dependency_access}[permissions.{PROFILE}.filesystem.":workspace_roots"]
+{installation_access}{dependency_access}[permissions.{profile_id}.filesystem.":workspace_roots"]
 {metadata_access}".env" = "deny"
 ".codex" = "deny"
 ".pyxcybsim" = "deny"
@@ -282,8 +326,8 @@ extends = ":workspace"
 "**/*.pem" = "deny"
 "**/*.key" = "deny"
 "**/*.pfx" = "deny"
-[permissions.{PROFILE}.network]
-enabled = false
+[permissions.{profile_id}.network]
+enabled = {tool_network}
 '''
 
     @staticmethod

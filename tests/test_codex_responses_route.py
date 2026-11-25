@@ -125,6 +125,33 @@ def test_revocation_between_connect_and_post_denies_the_body():
     assert received == []
 
 
+def test_scoped_relay_accepts_only_one_current_thread_and_unambiguous_input():
+    received, accepted = [], []
+
+    @contextmanager
+    def departure(thread, model):
+        if (thread, model) != ("current-thread", "fixture-model"):
+            raise ProtocolError("fixture_scope_changed")
+        yield
+
+    def origin(handler, body):
+        received.append(body)
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream")
+        handler.end_headers()
+
+    request = b'{"input":[],"store":false,"stream":true,"model":"fixture-model"}'
+    with listener(origin, accepted=accepted) as port:
+        with responses_route(port, None, departure=departure, scoped=True) as (relay, capability):
+            assert post(relay, capability, body=request, **{"thread-id": "previous-thread"})[0] == 403
+            for extra in (b'"store":false,', b'"previous_response_id":"old",', b'"conversation":"old",'):
+                assert post(relay, capability, body=b"{" + extra + request[1:],
+                            **{"thread-id": "current-thread"})[0] == 400
+            assert not accepted
+            assert post(relay, capability, body=request, **{"thread-id": "current-thread"})[0] == 200
+    assert received == [request] and accepted == [True]
+
+
 def test_stop_signal_interrupts_the_active_route_before_teardown():
     from contextlib import closing
 

@@ -66,6 +66,79 @@ def test_job_runs_child_only_after_admission(tmp_path, admitted):
             _winapi.CloseHandle(observed)
 
 
+def test_acl_journal_recovers_original_file_id_after_rename(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from gui.pyxcybsim_workbench.services.codex_windows_grants import GrantEntry, GrantJournal, _target
+
+    root = tmp_path.resolve()
+    original, moved = root / "project", root / "moved"
+    original.mkdir()
+    monkeypatch.setattr(GrantJournal, "directory", staticmethod(lambda: root / "journal"))
+    journal = GrantJournal("S-1-5-21-100-200-300-400", lambda _: 0, 0xFFFFFFFF)
+    entry = GrantEntry.for_path(original, "directory")
+    with _target(entry) as handle:
+        before = journal._acl.entries(handle)
+    with journal.reserve():
+        journal.apply([entry])
+        assert journal.path.is_file()
+    original.rename(moved)
+    original.mkdir()
+    replacement = GrantEntry.for_path(original, "directory")
+    with _target(replacement) as handle:
+        replacement_acl = journal._acl.entries(handle)
+    with journal.reserve():
+        assert not journal.path.exists()
+    with _target(replace(entry, path=moved)) as handle:
+        assert journal._acl.entries(handle) == before
+    with _target(replacement) as handle:
+        assert journal._acl.entries(handle) == replacement_acl
+
+
+def test_acl_journal_recovers_child_moved_out_of_the_leased_tree(tmp_path, monkeypatch):
+    from gui.pyxcybsim_workbench.services.codex_windows_grants import GrantEntry, GrantJournal, _target
+
+    root = tmp_path.resolve()
+    project = root / "project"
+    project.mkdir()
+    leaf, moved = project / "source.txt", root / "moved.txt"
+    leaf.write_text("fixture", encoding="ascii")
+    monkeypatch.setattr(GrantJournal, "directory", staticmethod(lambda: root / "journal"))
+    journal = GrantJournal("S-1-5-21-100-200-300-400", lambda _: 0, 0xFFFFFFFF)
+    entry = GrantEntry.for_path(project, "directory")
+    rule = journal._acl.rule("directory")
+    with _target(entry) as handle:
+        journal._acl.edit(handle, rule[:4] + (0x80).to_bytes(4, "little") + rule[8:], add=True)
+    with _target(GrantEntry.for_path(leaf, "dependency")) as handle:
+        before = journal._acl.entries(handle)
+    with journal.reserve():
+        journal.apply([entry])
+        with _target(GrantEntry.for_path(leaf, "dependency")) as handle:
+            assert journal._acl.entries(handle) != before
+        leaf.rename(moved)
+    with journal.reserve():
+        assert not journal.path.exists()
+    with _target(GrantEntry.for_path(moved, "dependency")) as handle:
+        assert journal._acl.entries(handle) == before
+
+
+def test_acl_scope_refuses_hardlink_with_a_name_outside_project(tmp_path, monkeypatch):
+    from gui.pyxcybsim_workbench.services.codex_windows_grants import GrantEntry, GrantJournal
+
+    root = tmp_path.resolve()
+    project = root / "project"
+    project.mkdir()
+    outside = root / "outside.txt"
+    outside.write_text("fixture", encoding="ascii")
+    os.link(outside, project / "same-object.txt")
+    monkeypatch.setattr(GrantJournal, "directory", staticmethod(lambda: root / "journal"))
+    journal = GrantJournal("S-1-5-21-100-200-300-400", lambda _: 0, 0xFFFFFFFF)
+    with journal.reserve():
+        with pytest.raises(OSError, match="link_outside_scope"):
+            journal.apply([GrantEntry.for_path(project, "directory")])
+        assert not journal.path.exists()
+
+
 def test_native_app_server_and_mxc_have_different_boundaries(monkeypatch):
     binary = Path(os.environ["PYXCYBSIM_A1_CODEX_EXE"])
     inherited = {}

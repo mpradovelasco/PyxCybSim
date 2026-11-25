@@ -21,6 +21,7 @@ _CONTROL_METHODS = frozenset({
     "command/exec/terminate", "turn/interrupt",
 })
 _MXC_PROFILES = frozenset({"pyxcybsim-development", "pyxcybsim-confidential"})
+LOCAL_TOOL_NETWORK_PROFILE = "pyxcybsim-local-network-tool"
 _MXC_PREFLIGHT_METHODS = frozenset({"config/read", "windowsSandbox/readiness"})
 _APPROVALS = {
     "item/commandExecution/requestApproval": {"decision": "decline"},
@@ -128,7 +129,8 @@ class CodexSession:
 
     def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None,
                  loopback_port=None, siwc_fixture=False, ipv6=False):
-        if mxc_profile is not None and (mxc_profile not in _MXC_PROFILES or not grant.writable or fixture):
+        accepted_profile = mxc_profile in _MXC_PROFILES or siwc_fixture and mxc_profile == LOCAL_TOOL_NETWORK_PROFILE
+        if mxc_profile is not None and (not accepted_profile or not grant.writable or fixture):
             raise ValueError("invalid_mxc_workspace_profile")
         self.grant = grant
         self._fixture = fixture
@@ -174,7 +176,8 @@ class CodexSession:
     def for_siwc_fixture(cls, launch, grant, *, codex_home, port, mxc_profile, on_approval=None, timeout=20,
                          ipv6=False):
         """Exercise the SIWC provider shape against a synthetic loopback listener."""
-        if mxc_profile not in _MXC_PROFILES or type(port) is not int or not 1 <= port <= 65535:
+        if (mxc_profile not in (*_MXC_PROFILES, LOCAL_TOOL_NETWORK_PROFILE)
+                or type(port) is not int or not 1 <= port <= 65535):
             raise ValueError("invalid_siwc_loopback_authority")
         with cls._open(launch, grant, codex_home, on_approval, timeout, fixture=False,
                        mxc_profile=mxc_profile, loopback_port=port, siwc_fixture=True, ipv6=ipv6) as session:

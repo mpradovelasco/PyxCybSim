@@ -1,7 +1,7 @@
 """Probe the alternate Codex launcher using synthetic fixtures in Windows Sandbox."""
 
 import argparse
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import csv
 import ctypes as ct
 from dataclasses import asdict, replace
@@ -29,6 +29,8 @@ from gui.pyxcybsim_workbench.services.codex_siwc import OfflineWindowsActor, Siw
 from gui.pyxcybsim_workbench.services.codex_windows_egress import WindowsEgressBroker
 from gui.pyxcybsim_workbench.services import codex_windows_scope
 from gui.pyxcybsim_workbench.services.codex_windows_scope import WindowsProjectScope
+
+_COPIED_EXPERIMENT = Path("experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec")
 
 
 @contextmanager
@@ -79,12 +81,12 @@ def synthetic_provider(token, receipts, *, active_stream=None):
 
 
 def workbench_turn(runtime, identity, home, project, private, token, receipts, *, science=None, active_stream=None,
-                   project_scope=None, broker_fault=False, scientific_identity=None):
+                   project_scope=None, broker_fault=False, scientific_identity=None, verify_recovery=None):
     """Exercise the Qt controller using a seeded session store and mocked catalog."""
     import httpx
     from PySide6.QtCore import QSettings, QThread
     from PySide6.QtGui import QAction
-    from PySide6.QtWidgets import QFileDialog, QMessageBox
+    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPlainTextEdit
 
     from gui.pyxcybsim_workbench.services.project_code_boundary import enter_credential_host
 
@@ -100,7 +102,7 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
         while not predicate() and monotonic() < deadline:
             app.processEvents()
             QThread.msleep(10)
-        assert predicate(), page.status.text()
+        assert predicate(), (page.status.text(), page.activity.toPlainText()[-4096:])
 
     enter_credential_host()
     registration = "p1-offline-registration"
@@ -115,8 +117,26 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
             store._write(db, registration, asdict(credentials))
         actor = OfflineWindowsActor(identity, home, (private,), project_scope=project_scope,
                                     scientific_identity=scientific_identity)
-        binding = SiwcFixtureWorkspace.binding(auth, registration, runtime, project, (Path("inside.txt"),),
-                                               offline_actor=actor)
+        new_project = Path.home() / "p1-other-project"
+        copy_parent = Path.home() / "p1-copy-selection"
+        if project_scope is not None:
+            def project_policy(root):
+                if root == project:
+                    return project_scope, (Path("inside.txt"),)
+                exclusions = (*project_scope.excluded, project / "inside.txt")
+                if root == new_project:
+                    return WindowsProjectScope(root, excluded=exclusions), (Path("inside.txt"),)
+                if root.parent == copy_parent and (root / ".pyxcybsim/working_copy.json").is_file():
+                    return (WindowsProjectScope(root, excluded=(*exclusions, new_project / "inside.txt")),
+                            (_COPIED_EXPERIMENT,))
+                return None
+
+            binding = SiwcFixtureWorkspace.provisioned_projects(auth, registration, runtime, actor, project_policy)(project)
+        else:
+            binding = SiwcFixtureWorkspace.binding(auth, registration, runtime, project, (Path("inside.txt"),),
+                                                   offline_actor=actor)
+        if verify_recovery is not None:
+            verify_recovery()
         window = create_workbench_window(project_root=project, explicit_project_root=True,
                                          workspace_agent_binding=binding)
         window.show()
@@ -127,6 +147,9 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
         try:
             switch_marker = None
             if project_scope is not None:
+                no_departures = len(receipts)
+                verify_local_tool_network(page, binding.siwc_fixture, wait_for, runtime, identity, home, project)
+                assert len(receipts) == no_departures
                 with binding.siwc_fixture.open_scientific_session() as worker:
                     arguments = (project / "inside.txt", project_scope.dependencies[0], *project_scope.excluded)
                     probe = [sys.executable, "-I", "-B", str(project / "p1_credential_probe.py")]
@@ -159,6 +182,7 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
             wait_for(lambda: not page.active)
             assert page.status.text().startswith("completed"), page.status.text()
             assert len(receipts) > admitted and all(receipts[admitted:])
+            previous_thread = page.thread_id
             if active_stream is not None:
                 assistant.question.setPlainText("synthetic P1 active stream")
                 page.run_button.click()
@@ -170,12 +194,13 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
                     assert active_stream[1].wait(3) and not page.status.text().startswith("completed")
                     print("Broker crash interrupted the active Workbench turn", flush=True)
             admitted = len(receipts)
-            new_project = Path.home() / "p1-other-project"
             new_project.mkdir()
+            (new_project / "inside.txt").write_text("another synthetic project", encoding="ascii")
             with patch.object(QFileDialog, "getExistingDirectory", return_value=str(new_project)):
                 if switch_marker is not None and not broker_fault:
                     switch_marker()
                 window.findChild(QAction, "action_open_project").trigger()
+            wait_for(lambda: bool(getattr(app, "_pyxcybsim_project_windows", {})))
             projects = app._pyxcybsim_project_windows
             other, = tuple(projects.values())
             wait_for(lambda: page.worker is None)
@@ -190,7 +215,59 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
                 wait_for(lambda: not workspace.property("isolated_experiment_active"))
                 assert workspace.property("last_isolated_terminal") == "discarded"
                 assert not getattr(other._monitor_workspace_widget, "_last_execution_result", None)
+            if project_scope is not None and not broker_fault:
+                other._toggle_assistant(True)
+                new_assistant = other._llm_assist_panel.execution
+                new_assistant.agent_mode_button.click()
+                new_page = new_assistant.workspace_agent_page
+                assert new_assistant.conversation.conversation_id != assistant.conversation.conversation_id
+                assert new_page is not None and not new_page.fixture_consent.isChecked() and new_page.thread_id is None
+                assert other._experiment_workspace_widget._scientific_executor is not None
+                new_assistant.question.setPlainText("synthetic P1 launch check")
+                new_page.run_button.click()
+                assert not new_page.active and len(receipts) == admitted
+                with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+                    new_page.fixture_consent.trigger()
+                new_page.run_button.click()
+                wait_for(lambda: not new_page.active)
+                assert new_page.status.text().startswith("completed"), new_page.status.text()
+                assert len(receipts) > admitted and all(receipts[admitted:])
+                assert new_page.thread_id and new_page.thread_id != previous_thread
+                print("New project opened a distinct protected context and reached the relay only after new consent", flush=True)
+                copy_parent.mkdir()
+
+                def choose_copy(dialog):
+                    next(button for button in dialog.buttons() if button.text() == "Edit as Working Copy…").click()
+                    return 0
+
+                with patch.object(QMessageBox, "exec", choose_copy), patch.object(
+                        QFileDialog, "getExistingDirectory", return_value=str(copy_parent)):
+                    other.findChild(QAction, "action_installed_example").trigger()
+                wait_for(lambda: len(projects) == 2)
+                working_copy, = (item for item in projects.values() if item is not other)
+                working_copy._toggle_assistant(True)
+                copy_assistant = working_copy._llm_assist_panel.execution
+                copy_assistant.agent_mode_button.click()
+                copy_page = copy_assistant.workspace_agent_page
+                assert copy_page is not None and not copy_page.fixture_consent.isChecked() and copy_page.thread_id is None
+                assert not new_page.fixture_consent.isChecked() and new_page.worker is None
+                copied_experiment = Path(working_copy.property("project_root")) / _COPIED_EXPERIMENT
+                copy_workspace = working_copy._experiment_workspace_widget
+                assert copy_workspace.property("active_artifact_path") == str(copied_experiment)
+                assert any(not editor.isReadOnly() for editor in copy_workspace.findChildren(QPlainTextEdit))
+                assert copy_workspace._scientific_executor is not None
+                copy_departures = len(receipts)
+                copy_assistant.question.setPlainText("synthetic P1 launch check")
+                copy_page.run_button.click()
+                assert not copy_page.active and len(receipts) == copy_departures
+                working_copy.close()
+                wait_for(lambda: not working_copy.isVisible())
+                print("Edit as Working Copy opened with its own actor scope and no inherited consent or thread", flush=True)
+            elif project_scope is not None:
+                assert other.isVisible() and other._experiment_workspace_widget._scientific_executor is None
+                print("After the broker fault, Open Project still opened the independent local editor", flush=True)
             other.close()
+            wait_for(lambda: not other.isVisible())
         finally:
             window.close()
             wait_for(lambda: not window.isVisible())
@@ -511,6 +588,18 @@ def check_project_scope(project_file, dependency, *excluded, granted):
     else:
         denied(project_file, "rb")
         denied(dependency, "rb")
+        leaf = Path(project_file).with_name("p1-owned-leaf.txt")
+        from gui.pyxcybsim_workbench.services import a1_windows_files as files
+
+        denied(leaf, "rb")
+        try:
+            with files._descriptor(leaf, files._WRITE_DAC, files._SHARE_READ | files._SHARE_WRITE,
+                                   files._OPEN_EXISTING, files._OPEN_REPARSE_POINT, os.O_RDONLY):
+                write_dac = 0
+        except OSError as error:
+            write_dac = error.winerror
+        assert write_dac == 5, f"Unexpected WRITE_DAC result for the revoked leaf: {write_dac}"
+        print(f"Revoked actor-created leaf READ_DATA denied; WRITE_DAC={write_dac}", flush=True)
         print("Revoked project and dependency deny new openings under alternate SID", flush=True)
 
 
@@ -616,6 +705,277 @@ def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False, e
         _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords, science_sid)
 
 
+def verify_local_tool_network(page, controller, wait_for, runtime, identity, state, project):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLineEdit, QPlainTextEdit
+
+    ipv6 = runtime.network_broker.ipv6
+    family, address = (socket.AF_INET6, "::1") if ipv6 else (socket.AF_INET, "127.0.0.1")
+    other_family, other_address = (socket.AF_INET, "127.0.0.1") if ipv6 else (socket.AF_INET6, "::1")
+    with (socket.create_server((address, 0), family=family) as allowed,
+          socket.create_server((address, 0), family=family) as other_port,
+          socket.create_server((other_address, 0), family=other_family) as other_stack):
+        destination = (address, allowed.getsockname()[1])
+        forbidden = ((address, other_port.getsockname()[1]), (other_address, other_stack.getsockname()[1]))
+        for endpoint in forbidden:
+            connect_to_canary(endpoint)
+
+        code = project / "p1-local-network-probe.py"
+        code.write_text("""import ctypes as ct, json, os, socket, sys
+from ctypes import wintypes as wt
+from pathlib import Path
+from gui.pyxcybsim_workbench.services.codex_windows_process import _api, _checked, _token_identity
+
+kernel = ct.WinDLL('kernel32', use_last_error=True)
+advapi = ct.WinDLL('advapi32', use_last_error=True)
+process = _api(kernel, 'GetCurrentProcess', wt.HANDLE)()
+token = wt.HANDLE()
+_checked(_api(advapi, 'OpenProcessToken', wt.BOOL, wt.HANDLE, wt.DWORD, ct.POINTER(wt.HANDLE))(process, 8, ct.byref(token)))
+try:
+    kind, size = wt.DWORD(), wt.DWORD()
+    get_info = _api(advapi, 'GetTokenInformation', wt.BOOL, wt.HANDLE, wt.DWORD, ct.c_void_p, wt.DWORD, ct.POINTER(wt.DWORD))
+    _checked(get_info(token, 29, ct.byref(kind), 4, ct.byref(size)))
+    print('tool actor', os.getpid(), _token_identity(kernel, process), 'appcontainer', kind.value)
+    assert kind.value == 1
+finally:
+    _api(kernel, 'CloseHandle', wt.BOOL, wt.HANDLE)(token)
+
+target, forbidden = json.loads(sys.argv[1])
+with socket.create_connection(target, timeout=20) as connection:
+    connection.sendall(b'local-test-tool')
+    assert connection.recv(32) == b'local-test-reply'
+print('authorized MXC TCP', target)
+for endpoint in forbidden:
+    try:
+        with socket.create_connection(endpoint, timeout=1):
+            raise AssertionError(f'unexpected tool network access {endpoint}')
+    except OSError as error:
+        print('tool destination denied', endpoint, getattr(error, 'winerror', None))
+leaf = Path('p1-owned-leaf.txt')
+leaf.write_text('synthetic actor-created data', encoding='ascii')
+try:
+    leaf.rename(Path.home() / 'p1-outside-owned-leaf.txt')
+except PermissionError:
+    print('MXC denied moving the new leaf to the actor profile')
+else:
+    raise AssertionError('An actor-created file moved outside the authorized scope')
+""", encoding="utf-8")
+        argv = [sys.executable, "-I", "-B", str(code), json.dumps((destination, forbidden))]
+        approvals = []
+        approve = controller.approve_local_network_tool
+
+        def capture(*args, **kwargs):
+            result = approve(*args, **kwargs)
+            approvals.append(result)
+            return result
+
+        def dispatch(purpose):
+            def submit():
+                widget = QApplication.activeModalWidget()
+                assert isinstance(widget, QDialog) and widget.objectName() == "agent_local_network_tool_dialog"
+                for key, value in {"purpose": purpose, "executable": argv[0],
+                                   "address": address, "port": str(destination[1])}.items():
+                    widget.findChild(QLineEdit, f"agent_network_{key}").setText(value)
+                widget.findChild(QPlainTextEdit, "agent_network_arguments").setPlainText("\n".join(argv[1:]))
+                widget.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+
+            QTimer.singleShot(0, submit)
+            with patch.object(controller, "approve_local_network_tool", capture):
+                page.network_tool_action.trigger()
+            assert page.active
+
+        connected, release, closed = Event(), Event(), Event()
+
+        def serve(*, cancel=False):
+            allowed.settimeout(36)
+            connection, _ = allowed.accept()
+            with connection:
+                connection.settimeout(15)
+                assert connection.recv(32) == b"local-test-tool"
+                connected.set()
+                if cancel:
+                    try:
+                        received = connection.recv(1)
+                    except (ConnectionAbortedError, ConnectionResetError):
+                        received = b""
+                    if not received:
+                        closed.set()
+                else:
+                    assert release.wait(10)
+                    connection.sendall(b"local-test-reply")
+
+        server = Thread(target=serve, daemon=True)
+        server.start()
+        dispatch("Read the disposable fixture endpoint")
+        try:
+            wait_for(lambda: connected.is_set() or not page.active)
+            assert connected.is_set(), (page.status.text(), page.activity.toPlainText())
+            raw = f"""$ErrorActionPreference = 'Stop'
+$address = [Net.IPAddress]::Parse('{address}')
+$client = [Net.Sockets.TcpClient]::new($address.AddressFamily)
+try {{
+    $client.Connect($address, {destination[1]})
+    throw 'Unexpected access from a different image'
+}} catch {{
+    $errorCause = $_.Exception
+    while ($errorCause.InnerException) {{ $errorCause = $errorCause.InnerException }}
+    if ($errorCause.NativeErrorCode -ne 10013) {{ throw }}
+    Write-Output 'same SID and different image denied 10013'
+}} finally {{ $client.Dispose() }}
+"""
+            shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+            with codex_windows_process.launch_job(shell, [
+                "-NoProfile", "-NonInteractive", "-Command", raw
+            ], runtime.executable.parent, runtime.environment(state, actor_profile=identity.profile),
+                identity=identity) as process:
+                outcome = process.stdout.read(4096).decode("utf-8").strip()
+            assert outcome.endswith("different image denied 10013"), outcome
+            print(outcome, flush=True)
+        finally:
+            release.set()
+        wait_for(lambda: page.worker is None)
+        server.join(2)
+        assert page.status.text().startswith("Local network tool completed"), page.activity.toPlainText()
+        assert (project / "p1-owned-leaf.txt").is_file()
+        activity = page.activity.toPlainText()
+        assert activity.count("tool destination denied") == 2
+        assert "MXC denied moving the new leaf to the actor profile" in activity
+        print(activity.strip(), flush=True)
+        try:
+            controller.run_local_network_tool(approvals[0])
+        except ProtocolError as error:
+            assert str(error) == "codex_tool_network_approval_missing_or_expired"
+        else:
+            raise AssertionError("A local network approval must be used once")
+
+        connected.clear()
+        server = Thread(target=serve, kwargs={"cancel": True}, daemon=True)
+        server.start()
+        dispatch("Verify revocation of the disposable connection")
+        wait_for(lambda: connected.is_set() or not page.active)
+        assert connected.is_set(), (page.status.text(), page.activity.toPlainText())
+        page.cancel_button.click()
+        wait_for(lambda: page.worker is None)
+        assert closed.wait(3) and page.status.text().startswith("cancelled"), page.status.text()
+        server.join(2)
+        print("GUI cancelled the independent tool operation and closed its active TCP connection", flush=True)
+
+
+def crash_with_project_grants(project, home, sid, port, family):
+    """Exit the credential host with a live, supervised alternate-identity Job."""
+    from gui.pyxcybsim_workbench.services.project_code_boundary import enter_credential_host
+
+    project, home = Path(project), Path(home)
+    enter_credential_host(actor_sids=(sid,))
+    password = ct.create_unicode_buffer(37)
+    view = memoryview(password).cast("B")
+    if sys.stdin.buffer.readinto(view) != len(view):
+        raise OSError("Incomplete disposable actor password")
+    saved = codex_windows_process.launch_job
+
+    @contextmanager
+    def observe(*args, **kwargs):
+        with saved(*args, **kwargs) as process:
+            print(f"abandoned-actor-pid={process.pid}", flush=True)
+            yield process
+
+    runtime = LocalCodexRuntime(home.parent.parent / "runtime/codex.exe", int(port),
+                                network_broker=WindowsEgressBroker(ipv6=family == "v6"))
+    identity = codex_windows_process.WindowsLogon("P1Agent", sid, Path("C:/Users/P1Agent"), lambda: password)
+    grant = WorkspaceGrant(project, writable=True)
+    scope = WindowsProjectScope(project)
+    with patch.object(codex_windows_process, "launch_job", observe), runtime.open_siwc_fixture(
+        grant, None, home=home, token="fixture-abandoned-ntfs", identity=identity, project_scope=scope
+    ) as session:
+        result = session.command([sys.executable, "-I", "-B", "-c",
+                                  "from pathlib import Path; print(Path('probe.txt').read_text())"])
+        assert result.exit_code == 0 and result.stdout.strip() == "disposable previous project", result.stderr
+        (project / "detachable.txt").rename(project.parent / "p1-detached-source.txt")
+        print("abandoned-actor-read-exit=0", flush=True)
+        os._exit(86)
+
+
+def supervise_abandoned_grants(state, identity, password, port, family):
+    """Stage a crash and keep the exact preexisting ACEs for the restart check."""
+    import _winapi
+    from gui.pyxcybsim_workbench.services.codex_windows_grants import GrantEntry, GrantJournal, _FileAcl, _target
+    from gui.pyxcybsim_workbench.services.credential_host_windows import private_pipe
+
+    abandoned = Path.home() / "p1-abandoned-project"
+    old_home = state / "abandoned-agent"
+    abandoned.mkdir()
+    old_home.mkdir()
+    old_file = abandoned / "probe.txt"
+    old_file.write_text("disposable previous project", encoding="ascii")
+    detachable, moved = abandoned / "detachable.txt", abandoned.parent / "p1-detached-source.txt"
+    detachable.write_text("disposable detached file", encoding="ascii")
+    acl_tool = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
+    subprocess.run([str(acl_tool), str(abandoned), "/grant", f"*{identity.sid}:(OI)(CI)(RA)", "/Q"],
+                   check=True, capture_output=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
+    acl = _FileAcl(identity.sid)
+    targets = (GrantEntry.for_path(abandoned, "directory"), GrantEntry.for_path(old_file, "dependency"),
+               GrantEntry.for_path(old_home, "directory"))
+
+    def observed():
+        values = []
+        for entry in targets:
+            with _target(entry) as handle:
+                values.append(tuple(acl.entries(handle)[1]))
+        return tuple(values)
+
+    original = observed()
+    detached_entry = GrantEntry.for_path(detachable, "inherited-file")
+    with _target(detached_entry) as handle:
+        detached_acl = acl.entries(handle)
+    read_end, write_end = private_pipe()
+    with ExitStack() as cleanup:
+        cleanup.callback(os.close, write_end)
+        command = [sys.executable, "-I", "-B", str(Path(__file__)), "--crash-grants",
+                   str(abandoned), str(old_home), identity.sid, str(port), family]
+        try:
+            actor = cleanup.enter_context(subprocess.Popen(command, stdin=read_end, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW))
+        finally:
+            os.close(read_end)
+        data = memoryview(password).cast("B")
+        while data:
+            data = data[os.write(write_end, data):]
+        try:
+            output, errors = actor.communicate(timeout=50)
+        except subprocess.TimeoutExpired:
+            actor.kill()
+            actor.communicate()
+            raise
+        assert actor.returncode == 86 and b"abandoned-actor-read-exit=0" in output, (output, errors)
+        line, = [line for line in output.splitlines() if line.startswith(b"abandoned-actor-pid=")]
+        pid = int(line.split(b"=", 1)[1])
+    try:
+        process = _winapi.OpenProcess(0x101000, False, pid)  # Query limited and synchronize.
+    except OSError as error:
+        assert error.winerror == 87, error
+    else:
+        try:
+            assert _winapi.WaitForSingleObject(process, 5000) == _winapi.WAIT_OBJECT_0
+        finally:
+            _winapi.CloseHandle(process)
+    record = GrantJournal.directory() / f"{identity.sid}.json"
+    assert record.is_file() and observed() != original
+    with _target(replace(detached_entry, path=moved)) as handle:
+        assert acl.rule(detached_entry.mode) in acl.entries(handle)[1]
+    print(f"Credential host crash exit=86; actor pid={pid} ended and NTFS recovery record remains", flush=True)
+
+    def verify():
+        assert not record.exists()
+        assert observed() == original
+        with _target(replace(detached_entry, path=moved)) as handle:
+            current = acl.entries(handle)
+            assert current == detached_acl, (current, detached_acl)
+        print("Next Workbench admission recovered the old project and state ACEs, including inheritance, "
+              "restored a moved descendant by file ID and preserved the pre-existing actor ACE", flush=True)
+
+    return verify
+
+
 def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(), science_sid=None):
     import _winapi
 
@@ -645,7 +1005,7 @@ def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(),
             yield scope
 
     @contextmanager
-    def observe_admission(broker, process, pid, job, port=None):
+    def observe_admission(broker, process, pid, job, port=None, **options):
         nonlocal checked_rejection
         if not checked_rejection:
             try:
@@ -655,7 +1015,7 @@ def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(),
                 assert str(error) == "codex_broker_admission_stage_3_winerror_5", error
             checked_rejection = True
             print("Broker rejected a mismatched process handle and PID before admission", flush=True)
-        with admit_broker(broker, process, pid, job, port) as admission:
+        with admit_broker(broker, process, pid, job, port, **options) as admission:
             inspect_token_admission(process, admission.token, admission.direct_access)
             yield admission
 
@@ -787,6 +1147,10 @@ def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(),
                         assert result.count("network denied") == 3, result
                         print("MXC descendant: " + result.strip(), flush=True)
 
+            shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+            assert "P1-PowerShell-control" in command([str(shell), "-NoProfile", "-NonInteractive", "-Command",
+                                                       "Write-Output P1-PowerShell-control"])
+            print("alternate-MXC PowerShell passed", flush=True)
             command([sys.executable, "-I", "-B", "-c",
                      "from pathlib import Path; Path('verified.txt').write_text('MXC Python worked')"])
             assert (project / "verified.txt").read_text() == "MXC Python worked"
@@ -864,10 +1228,13 @@ def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(),
                                                     excluded=(private, private_profile, excluded,
                                                               project / "p1-private-config.txt"),
                                                     git_metadata=True)
+            verify_recovery = None
+            if project_scope is not None and passwords:
+                verify_recovery = supervise_abandoned_grants(home, identity, passwords[0], port, egress)
             try:
                 workbench_turn(runtime, identity, home, project, private, token, receipts, science=science,
                                active_stream=active_stream, project_scope=project_scope, broker_fault=egress == "v6",
-                               scientific_identity=scientist)
+                               scientific_identity=scientist, verify_recovery=verify_recovery)
             finally:
                 if science is not None and project_scope is None:
                     subprocess.run([str(acl), str(working.root), "/remove:g", f"*{sid}", "/T", "/Q"],
@@ -893,14 +1260,16 @@ def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(),
                     print(f"{target.sid}: alternate desktop rights " + json.dumps(report), flush=True)
                     if (report["station"] == host_desktop["station"]
                             and (0 in report["open"].values() or 0 in report["station_open"].values())):
-                        print("P1-A2 desktop boundary remains unqualified", flush=True)
+                        print("Shared station access remains an accepted residual of the ordinary profile", flush=True)
 
     total = 10 if security_ui else 9 if scientific_ui else 3 if workbench else 1
     if egress is not None:
-        total += 6 - (egress == "v6")
+        total += 12 if egress == "v4" else 8
     assert checked_rejection == (egress is not None)
     assert len(pids) == total, len(pids)
-    assert len(buffers) == len(pids) and all(not any(value != "\0" for value in buffer) for buffer in buffers)
+    # IPv6 also attempts a protected reopen after the broker has stopped.
+    assert len(buffers) == len(pids) + (egress == "v6"), len(buffers)
+    assert all(not any(value != "\0" for value in buffer) for buffer in buffers)
     for pid in pids:
         try:
             handle = _winapi.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
@@ -916,6 +1285,9 @@ def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(),
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--crash-grants"]:
+        crash_with_project_grants(*sys.argv[2:])
+        raise AssertionError("Expected the disposable credential host to exit abruptly")
     if sys.argv[1:2] == ["--lti"]:
         lti_parity(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[5])
     elif sys.argv[1:2] == ["--objects"]:

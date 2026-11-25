@@ -1,5 +1,5 @@
 // Build with MSVC: cl /std:c++17 /EHsc /W4 /MT p1_windows_egress.cpp fwpuclnt.lib advapi32.lib
-// The service lends a query-only token view and manages its own loopback lease.
+// The service lends a query-only token view and manages exact egress leases.
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <windows.h>
@@ -7,6 +7,7 @@
 #include <sddl.h>
 #include <aclapi.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstring>
@@ -16,8 +17,8 @@
 
 namespace {
 constexpr wchar_t name[] = L"PyxCybSimWfp";
-constexpr wchar_t pipe_name[] = LR"(\\.\pipe\PyxCybSim.Wfp.v3)";
-constexpr wchar_t science_pipe[] = LR"(\\.\pipe\PyxCybSim.Wfp.Science.v3)";
+constexpr wchar_t pipe_name[] = LR"(\\.\pipe\PyxCybSim.Wfp.v4)";
+constexpr wchar_t science_pipe[] = LR"(\\.\pipe\PyxCybSim.Wfp.Science.v4)";
 constexpr GUID sublayer_key = {0x98b018ff, 0x4d74, 0x473e, {0x97,0x7e,0x7b,0x79,0x20,0x26,0x19,0x6c}};
 constexpr GUID guard_keys[] = {
     {0x4c6f8902, 0xada1, 0x4b52, {0xba,0xc6,0xee,0x62,0x18,0xa5,0x43,0x10}},
@@ -30,7 +31,8 @@ const GUID* guard_layers[] = {
     &FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, &FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
 };
 constexpr unsigned guard_count = 4;
-constexpr DWORD version = 3;
+constexpr UINT16 guard_priority = 0xE000;
+constexpr DWORD version = 4;
 constexpr char heartbeat_byte = 'H';
 
 struct Handle {
@@ -92,9 +94,22 @@ bool local_user(const std::wstring& sid_string) {
     return valid;
 }
 
+std::wstring scope_user(const std::wstring& sid) {
+    // WFP checks capabilities as well as the user when a socket comes from
+    // an AppContainer. Keep every capability ACE conditional on this account.
+    const auto condition = L";(Member_of {SID(" + sid + L")}))";
+    return L"(A;;CC;;;" + sid + L")" +
+        L"(XA;;CC;;;WD" + condition +
+        L"(XA;;CC;;;AC" + condition +
+        L"(XA;;CC;;;S-1-15-2-2" + condition +
+        L"(XA;;CC;;;S-1-15-3-1" + condition +
+        L"(XA;;CC;;;S-1-15-3-2" + condition +
+        L"(XA;;CC;;;S-1-15-3-3" + condition;
+}
+
 bool guard_descriptor(Descriptor& sd, const std::wstring& actor, const std::wstring& scientist) {
     return actor != scientist && local_user(actor) && local_user(scientist)
-        && sd.parse(L"D:(A;;CC;;;" + actor + L")(A;;CC;;;" + scientist + L")");
+        && sd.parse(L"D:" + scope_user(actor) + scope_user(scientist));
 }
 
 FWPM_FILTER_CONDITION0 user_condition(FWP_BYTE_BLOB& sid) {
@@ -121,7 +136,8 @@ DWORD verify_guards(HANDLE engine, FWP_BYTE_BLOB& sid) {
     WfpMemory<FWPM_SUBLAYER0> layer;
     DWORD error = FwpmSubLayerGetByKey0(engine, &sublayer_key, &layer.value);
     if (error) return error;
-    if (!(layer.value->flags & FWPM_SUBLAYER_FLAG_PERSISTENT)) return ERROR_INVALID_DATA;
+    if (!(layer.value->flags & FWPM_SUBLAYER_FLAG_PERSISTENT) || layer.value->weight != guard_priority)
+        return ERROR_INVALID_DATA;
     for (unsigned i = 0; i < guard_count; ++i) {
         WfpMemory<FWPM_FILTER0> item;
         error = FwpmFilterGetByKey0(engine, &guard_keys[i], &item.value);
@@ -159,7 +175,7 @@ DWORD configure(const std::wstring& actor, const std::wstring& scientist, bool r
         layer.subLayerKey = sublayer_key;
         layer.displayData.name = const_cast<wchar_t*>(name);
         layer.flags = FWPM_SUBLAYER_FLAG_PERSISTENT;
-        layer.weight = 0xE000;
+        layer.weight = guard_priority;
         error = FwpmSubLayerAdd0(engine.value, &layer, nullptr);
         auto condition = user_condition(sid);
         for (unsigned i = 0; i < guard_count && !error; ++i) {
@@ -247,7 +263,10 @@ DWORD token_access(HANDLE actor, HANDLE caller, DWORD desired) {
     return allowed ? ERROR_SUCCESS : ERROR_ACCESS_DENIED;
 }
 
-DWORD permit(HANDLE engine, FWP_BYTE_BLOB& app, FWP_BYTE_BLOB& user, DWORD family, UINT16 port, UINT64& id) {
+using Address = std::array<BYTE, 16>;
+
+DWORD permit(HANDLE engine, FWP_BYTE_BLOB& app, FWP_BYTE_BLOB& user, DWORD family, UINT16 port,
+             const Address& destination, UINT64& id) {
     std::array<FWPM_FILTER_CONDITION0, 5> conditions{};
     conditions[0] = user_condition(user);
     conditions[1].fieldKey = FWPM_CONDITION_ALE_APP_ID;
@@ -259,15 +278,16 @@ DWORD permit(HANDLE engine, FWP_BYTE_BLOB& app, FWP_BYTE_BLOB& user, DWORD famil
     conditions[3].fieldKey = FWPM_CONDITION_IP_PROTOCOL;
     conditions[3].conditionValue.type = FWP_UINT8;
     conditions[3].conditionValue.uint8 = IPPROTO_TCP;
-    FWP_BYTE_ARRAY16 loopback6{};
-    loopback6.byteArray16[15] = 1;
+    FWP_BYTE_ARRAY16 ipv6{};
+    std::copy(destination.begin(), destination.end(), ipv6.byteArray16);
     conditions[4].fieldKey = FWPM_CONDITION_IP_REMOTE_ADDRESS;
     if (family == 4) {
         conditions[4].conditionValue.type = FWP_UINT32;
-        conditions[4].conditionValue.uint32 = 0x7F000001;
+        conditions[4].conditionValue.uint32 = (UINT32(destination[0]) << 24) | (UINT32(destination[1]) << 16) |
+            (UINT32(destination[2]) << 8) | UINT32(destination[3]);
     } else {
         conditions[4].conditionValue.type = FWP_BYTE_ARRAY16_TYPE;
-        conditions[4].conditionValue.byteArray16 = &loopback6;
+        conditions[4].conditionValue.byteArray16 = &ipv6;
     }
     for (auto& condition : conditions) condition.matchType = FWP_MATCH_EQUAL;
     auto filter = rule(*guard_layers[family == 4 ? 0 : 1], FWP_ACTION_PERMIT, 15);
@@ -276,11 +296,54 @@ DWORD permit(HANDLE engine, FWP_BYTE_BLOB& app, FWP_BYTE_BLOB& user, DWORD famil
     return FwpmFilterAdd0(engine, &filter, nullptr, &id);
 }
 
-struct Request { DWORD protocol; DWORD pid; DWORD port; DWORD family; UINT64 process; UINT64 job; };
+struct Request {
+    DWORD protocol, pid, port, family;
+    UINT64 process, job;
+    DWORD mode, ttl_ms;
+    Address address;
+    UINT64 tool_image;
+};
 struct Reply { UINT64 token; DWORD stage; DWORD error; DWORD query; DWORD duplicate; };
-static_assert(sizeof(Request) == 32 && sizeof(Reply) == 24);
+static_assert(sizeof(Request) == 64 && sizeof(Reply) == 24);
+
+bool valid_tool_address(const Address& address, DWORD family) {
+    auto zero = [](BYTE byte) { return byte == 0; };
+    if (family == 4) {
+        return address[0] > 0 && address[0] < 224 && !(address[0] == 169 && address[1] == 254) &&
+            std::all_of(address.begin() + 4, address.end(), zero);
+    }
+    return address[0] != 0xff && !(address[0] == 0xfe && (address[1] & 0xc0) == 0x80) &&
+        !std::all_of(address.begin(), address.end(), zero) &&
+        !(std::all_of(address.begin(), address.begin() + 10, zero) && address[10] == 0xff && address[11] == 0xff);
+}
+
+Address relay_address(DWORD family) {
+    Address result{};
+    if (family == 4) result[0] = 127;
+    result[family == 4 ? 3 : 15] = 1;
+    return result;
+}
 
 std::wstring owner_sid, actor_sid, science_sid, codex_path;
+
+DWORD tool_application(HANDLE client, const Request& request, const std::wstring& binary,
+                       Handle& image, WfpMemory<FWP_BYTE_BLOB>& app) {
+    if (!DuplicateHandle(client, reinterpret_cast<HANDLE>(request.tool_image), GetCurrentProcess(),
+                         &image.value, FILE_READ_ATTRIBUTES, FALSE, 0)) return GetLastError();
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (GetFileType(image.value) != FILE_TYPE_DISK || !GetFileInformationByHandle(image.value, &info) ||
+        info.nNumberOfLinks != 1 || (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+        return ERROR_ACCESS_DENIED;
+    wchar_t path[32768];
+    const DWORD size = GetFinalPathNameByHandleW(image.value, path, ARRAYSIZE(path), VOLUME_NAME_DOS);
+    if (!size) return GetLastError();
+    if (size >= ARRAYSIZE(path) || size < 8 || wcsncmp(path, LR"(\\?\)", 4) != 0 ||
+        path[5] != L':' || path[6] != L'\\') return ERROR_ACCESS_DENIED;
+    std::wstring resolved(path + 4, size - 4);
+    if (GetDriveTypeW(resolved.substr(0, 3).c_str()) != DRIVE_FIXED || resolved.find(L':', 2) != std::wstring::npos ||
+        _wcsicmp(resolved.c_str(), binary.c_str()) == 0) return ERROR_ACCESS_DENIED;
+    return FwpmGetAppIdFromFileName0(resolved.c_str(), &app.value);
+}
 
 DWORD verify_caller(HANDLE pipe, Handle& client, Handle& caller, ULONG& session) {
     ULONG pid = 0;
@@ -339,8 +402,14 @@ DWORD serve_lease(HANDLE pipe, HANDLE stop, const std::wstring& actor, const std
     if (error) return error;
     DWORD bytes = 0;
     if (!ReadFile(pipe, &request, sizeof(request), &bytes, nullptr) || bytes != sizeof(request) ||
-        request.protocol != version || (verify_only ? request.port != 0 : request.port < 1024 || request.port > 65535) ||
-        (request.family != 4 && request.family != 6)) return ERROR_INVALID_DATA;
+        request.protocol != version || request.mode > 2 || verify_only != (request.mode == 1) ||
+        (request.family != 4 && request.family != 6) || request.port > 65535) return ERROR_INVALID_DATA;
+    const bool tool = request.mode == 2;
+    if (tool ? (!request.port || !request.tool_image || !request.ttl_ms || request.ttl_ms > 60000 ||
+                !valid_tool_address(request.address, request.family))
+             : ((verify_only ? request.port != 0 : request.port < 1024) || request.tool_image || request.ttl_ms ||
+                request.address != Address{})) return ERROR_INVALID_DATA;
+    const ULONGLONG tool_deadline = GetTickCount64() + request.ttl_ms;
     Reply reply{};
     auto fail = [&](DWORD stage, DWORD error) {
         reply.stage = stage;
@@ -371,8 +440,14 @@ DWORD serve_lease(HANDLE pipe, HANDLE stop, const std::wstring& actor, const std
     if (!image_matches(process.value, binary)) return fail(5, ERROR_ACCESS_DENIED);
     if (!OpenProcessToken(process.value, TOKEN_QUERY | TOKEN_DUPLICATE | READ_CONTROL, &token.value))
         return fail(6, GetLastError());
-    if (!standard_actor(token.value, actor) || !sd.parse(L"D:(A;;CC;;;" + actor + L")"))
+    if (!standard_actor(token.value, actor) || !sd.parse(L"D:" + scope_user(actor)))
         return fail(6, ERROR_ACCESS_DENIED);
+    WfpMemory<FWP_BYTE_BLOB> tool_app;
+    Handle tool_image;
+    if (tool) {
+        error = tool_application(client.value, request, binary, tool_image, tool_app);
+        if (error) return fail(10, error);
+    }
     reply.query = token_access(token.value, caller.value, TOKEN_QUERY);
     reply.duplicate = token_access(token.value, caller.value, TOKEN_DUPLICATE);
     if (!DuplicateTokenEx(token.value, TOKEN_QUERY, nullptr, SecurityIdentification, TokenImpersonation, &view.value))
@@ -405,8 +480,9 @@ DWORD serve_lease(HANDLE pipe, HANDLE stop, const std::wstring& actor, const std
     auto user_guard = sd.blob();
     UINT64 filter_id = 0;
     error = verify_guards(engine.value, actor_guard);
-    if (!error && !verify_only) error = permit(engine.value, app, user_guard, request.family,
-                                               static_cast<UINT16>(request.port), filter_id);
+    if (!error && tool && GetTickCount64() >= tool_deadline) error = ERROR_TIMEOUT;
+    if (!error && !verify_only) error = permit(engine.value, tool ? *tool_app.value : app, user_guard, request.family,
+        static_cast<UINT16>(request.port), tool ? request.address : relay_address(request.family), filter_id);
     if (!WriteFile(pipe, &error, sizeof(error), &bytes, nullptr) || bytes != sizeof(error))
         return ERROR_BROKEN_PIPE;
     if (error) {
@@ -416,8 +492,13 @@ DWORD serve_lease(HANDLE pipe, HANDLE stop, const std::wstring& actor, const std
     char status = heartbeat_byte;
     bool exited = false;
     do {
+        if (tool && GetTickCount64() >= tool_deadline) return ERROR_TIMEOUT;
         DWORD available = 0;
-        if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) || available) return ERROR_BROKEN_PIPE;
+        if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) || available) {
+            if (filter_id) FwpmFilterDeleteById0(engine.value, filter_id);
+            if (WaitForSingleObject(process.value, 5000) != WAIT_OBJECT_0) return ERROR_PROCESS_ABORTED;
+            return ERROR_BROKEN_PIPE;
+        }
         if (!exited && WaitForSingleObject(process.value, 0) != WAIT_TIMEOUT) {
             if (filter_id) {
                 error = FwpmFilterDeleteById0(engine.value, filter_id);
@@ -453,9 +534,10 @@ DWORD WINAPI control(DWORD code, DWORD, void*, void*) {
 DWORD listen(HANDLE pipe, FWP_BYTE_BLOB& app, FWP_BYTE_BLOB& guard, bool verify_only) {
     while (WaitForSingleObject(stop_event.value, 0) == WAIT_TIMEOUT) {
         if (ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED) {
-            serve_lease(pipe, stop_event.value, verify_only ? science_sid : actor_sid,
-                        codex_path, app, guard, verify_only);
+            const DWORD error = serve_lease(pipe, stop_event.value, verify_only ? science_sid : actor_sid,
+                                            codex_path, app, guard, verify_only);
             DisconnectNamedPipe(pipe);
+            if (error == ERROR_PROCESS_ABORTED) return error;
         } else {
             const DWORD error = GetLastError();
             if (error == ERROR_NO_DATA) DisconnectNamedPipe(pipe);

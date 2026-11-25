@@ -46,8 +46,8 @@ class _SecurityAttributes(ct.Structure):
 
 
 @contextmanager
-def private_ipc_attributes():
-    """Allow the Workbench account and SYSTEM to open an IPC object by name."""
+def private_ipc_attributes(*, inherit_files=False):
+    """Allow Workbench and SYSTEM, optionally propagating rights to files."""
     kernel = ct.WinDLL("kernel32", use_last_error=True)
     advapi = ct.WinDLL("advapi32", use_last_error=True)
     convert = _api(advapi, "ConvertStringSecurityDescriptorToSecurityDescriptorW", wt.BOOL,
@@ -56,7 +56,8 @@ def private_ipc_attributes():
     process = _api(kernel, "GetCurrentProcess", wt.HANDLE)()
     owner = _token_identity(kernel, process)
     descriptor = _PTR()
-    _checked(convert(f"D:P(A;;GA;;;SY)(A;;GA;;;{owner})", 1, ct.byref(descriptor), None))
+    flags = "OICI" if inherit_files else ""
+    _checked(convert(f"D:P(A;{flags};GA;;;SY)(A;{flags};GA;;;{owner})", 1, ct.byref(descriptor), None))
     try:
         yield _SecurityAttributes(ct.sizeof(_SecurityAttributes), descriptor, False)
     finally:

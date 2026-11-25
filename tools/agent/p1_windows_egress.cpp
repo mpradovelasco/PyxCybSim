@@ -1,10 +1,11 @@
 // Build with MSVC: cl /std:c++17 /EHsc /W4 /MT p1_windows_egress.cpp fwpuclnt.lib advapi32.lib
-// The service only manages its own filters and an exact loopback relay lease.
+// The service lends a query-only token view and manages its own loopback lease.
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <windows.h>
 #include <fwpmu.h>
 #include <sddl.h>
+#include <aclapi.h>
 
 #include <array>
 #include <cstdio>
@@ -15,8 +16,8 @@
 
 namespace {
 constexpr wchar_t name[] = L"PyxCybSimWfp";
-constexpr wchar_t pipe_name[] = LR"(\\.\pipe\PyxCybSim.Wfp.v1)";
-constexpr wchar_t science_pipe[] = LR"(\\.\pipe\PyxCybSim.Wfp.Science.v1)";
+constexpr wchar_t pipe_name[] = LR"(\\.\pipe\PyxCybSim.Wfp.v3)";
+constexpr wchar_t science_pipe[] = LR"(\\.\pipe\PyxCybSim.Wfp.Science.v3)";
 constexpr GUID sublayer_key = {0x98b018ff, 0x4d74, 0x473e, {0x97,0x7e,0x7b,0x79,0x20,0x26,0x19,0x6c}};
 constexpr GUID guard_keys[] = {
     {0x4c6f8902, 0xada1, 0x4b52, {0xba,0xc6,0xee,0x62,0x18,0xa5,0x43,0x10}},
@@ -29,8 +30,7 @@ const GUID* guard_layers[] = {
     &FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, &FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
 };
 constexpr unsigned guard_count = 4;
-constexpr DWORD version = 1;
-constexpr char ready_byte = 'P';
+constexpr DWORD version = 3;
 constexpr char heartbeat_byte = 'H';
 
 struct Handle {
@@ -210,14 +210,41 @@ std::vector<BYTE> token_info(HANDLE token, TOKEN_INFORMATION_CLASS type) {
     return data;
 }
 
-bool process_matches(HANDLE process, const std::wstring& actor, const std::wstring& binary) {
+bool image_matches(HANDLE process, const std::wstring& binary) {
     wchar_t path[32768];
     DWORD size = ARRAYSIZE(path);
-    if (!QueryFullProcessImageNameW(process, 0, path, &size) || _wcsicmp(path, binary.c_str()) != 0) return false;
-    Handle token;
-    if (!OpenProcessToken(process, TOKEN_QUERY, &token.value)) return false;
-    auto user = token_info(token.value, TokenUser);
-    return !user.empty() && string_sid(reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid) == actor;
+    return QueryFullProcessImageNameW(process, 0, path, &size) && _wcsicmp(path, binary.c_str()) == 0;
+}
+
+std::wstring token_sid(HANDLE token) {
+    const auto user = token_info(token, TokenUser);
+    return user.empty() ? std::wstring{} : string_sid(reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid);
+}
+
+bool standard_actor(HANDLE token, const std::wstring& actor) {
+    if (token_sid(token) != actor) return false;
+    const auto data = token_info(token, TokenGroups);
+    if (data.empty()) return false;
+    const auto* groups = reinterpret_cast<const TOKEN_GROUPS*>(data.data());
+    for (DWORD i = 0; i < groups->GroupCount; ++i)
+        if (IsWellKnownSid(groups->Groups[i].Sid, WinBuiltinAdministratorsSid)) return false;
+    return true;
+}
+
+DWORD token_access(HANDLE actor, HANDLE caller, DWORD desired) {
+    Descriptor sd;
+    const auto result = GetSecurityInfo(actor, SE_KERNEL_OBJECT,
+        OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+        nullptr, nullptr, nullptr, nullptr, &sd.value);
+    if (result) return result;
+    GENERIC_MAPPING mapping{TOKEN_READ, TOKEN_WRITE, TOKEN_EXECUTE, TOKEN_ALL_ACCESS};
+    alignas(PRIVILEGE_SET) std::array<BYTE, 1024> storage{};
+    DWORD length = static_cast<DWORD>(storage.size()), granted = 0;
+    BOOL allowed = FALSE;
+    if (!AccessCheck(sd.value, caller, desired, &mapping,
+        reinterpret_cast<PRIVILEGE_SET*>(storage.data()), &length, &granted, &allowed))
+        return GetLastError();
+    return allowed ? ERROR_SUCCESS : ERROR_ACCESS_DENIED;
 }
 
 DWORD permit(HANDLE engine, FWP_BYTE_BLOB& app, FWP_BYTE_BLOB& user, DWORD family, UINT16 port, UINT64& id) {
@@ -249,39 +276,144 @@ DWORD permit(HANDLE engine, FWP_BYTE_BLOB& app, FWP_BYTE_BLOB& user, DWORD famil
     return FwpmFilterAdd0(engine, &filter, nullptr, &id);
 }
 
-struct Request { DWORD protocol; DWORD pid; DWORD port; DWORD family; };
+struct Request { DWORD protocol; DWORD pid; DWORD port; DWORD family; UINT64 process; UINT64 job; };
+struct Reply { UINT64 token; DWORD stage; DWORD error; DWORD query; DWORD duplicate; };
+static_assert(sizeof(Request) == 32 && sizeof(Reply) == 24);
 
 std::wstring owner_sid, actor_sid, science_sid, codex_path;
+
+DWORD verify_caller(HANDLE pipe, Handle& client, Handle& caller, ULONG& session) {
+    ULONG pid = 0;
+    if (!GetNamedPipeClientProcessId(pipe, &pid) || !GetNamedPipeClientSessionId(pipe, &session))
+        return GetLastError();
+    if (!ImpersonateNamedPipeClient(pipe)) return GetLastError();
+    const BOOL opened = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &caller.value);
+    const DWORD error = opened ? ERROR_SUCCESS : GetLastError();
+    if (!RevertToSelf()) std::terminate();
+    if (error) return error;
+    if (token_sid(caller.value) != owner_sid) return ERROR_ACCESS_DENIED;
+    client.value = OpenProcess(PROCESS_DUP_HANDLE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
+    if (!client.value) return GetLastError();
+    Handle token;
+    if (!OpenProcessToken(client.value, TOKEN_QUERY, &token.value)) return GetLastError();
+    DWORD actual = 0;
+    if (!ProcessIdToSessionId(pid, &actual)) return GetLastError();
+    if (token_sid(token.value) != owner_sid || actual != session ||
+        WaitForSingleObject(client.value, 0) != WAIT_TIMEOUT) return ERROR_ACCESS_DENIED;
+    return ERROR_SUCCESS;
+}
+
+DWORD verify_job(HANDLE client, const Request& request, HANDLE process) {
+    Handle job;
+    if (!DuplicateHandle(client, reinterpret_cast<HANDLE>(request.job), GetCurrentProcess(),
+                         &job.value, JOB_OBJECT_QUERY, FALSE, 0)) return GetLastError();
+    BOOL member = FALSE;
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
+    if (!IsProcessInJob(process, job.value, &member) ||
+        !QueryInformationJobObject(job.value, JobObjectExtendedLimitInformation, &limits, sizeof(limits), nullptr) ||
+        !QueryInformationJobObject(job.value, JobObjectBasicAccountingInformation, &accounting,
+                                  sizeof(accounting), nullptr)) return GetLastError();
+    if (!member || accounting.ActiveProcesses != 1 ||
+        limits.BasicLimitInformation.LimitFlags != JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        return ERROR_ACCESS_DENIED;
+    return ERROR_SUCCESS;
+}
+
+DWORD wait_message(HANDLE pipe, HANDLE stop, DWORD size, DWORD interval) {
+    const ULONGLONG deadline = GetTickCount64() + interval;
+    for (;;) {
+        DWORD available = 0;
+        if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr)) return GetLastError();
+        if (available == size) return ERROR_SUCCESS;
+        if (available > size) return ERROR_INVALID_DATA;
+        if (GetTickCount64() >= deadline) return ERROR_TIMEOUT;
+        if (WaitForSingleObject(stop, 20) != WAIT_TIMEOUT) return ERROR_CANCELLED;
+    }
+}
 
 DWORD serve_lease(HANDLE pipe, HANDLE stop, const std::wstring& actor, const std::wstring& binary,
                   FWP_BYTE_BLOB& app, FWP_BYTE_BLOB& actor_guard, bool verify_only) {
     Request request{};
-    const ULONGLONG deadline = GetTickCount64() + 2000;
-    for (;;) {
-        DWORD available = 0;
-        if (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr)) return GetLastError();
-        if (available == sizeof(request)) break;
-        if (available > sizeof(request) || GetTickCount64() >= deadline) return ERROR_INVALID_DATA;
-        if (WaitForSingleObject(stop, 20) != WAIT_TIMEOUT) return ERROR_CANCELLED;
-    }
+    DWORD error = wait_message(pipe, stop, sizeof(request), 2000);
+    if (error) return error;
     DWORD bytes = 0;
     if (!ReadFile(pipe, &request, sizeof(request), &bytes, nullptr) || bytes != sizeof(request) ||
         request.protocol != version || (verify_only ? request.port != 0 : request.port < 1024 || request.port > 65535) ||
         (request.family != 4 && request.family != 6)) return ERROR_INVALID_DATA;
-    Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, request.pid));
-    if (!process.value || WaitForSingleObject(process.value, 0) != WAIT_TIMEOUT) return ERROR_NOT_FOUND;
+    Reply reply{};
+    auto fail = [&](DWORD stage, DWORD error) {
+        reply.stage = stage;
+        reply.error = error;
+        bytes = 0;
+        if (WriteFile(pipe, &reply, sizeof(reply), &bytes, nullptr) && bytes == sizeof(reply)) {
+            // DisconnectNamedPipe discards unread output. Give the client a
+            // bounded time to read and close without blocking in a flush.
+            wait_message(pipe, stop, 1, 1000);
+        }
+        return error;
+    };
+    Handle client, caller, process;
+    ULONG session = 0;
+    error = verify_caller(pipe, client, caller, session);
+    if (error) return fail(2, error);
+    if (!DuplicateHandle(client.value, reinterpret_cast<HANDLE>(request.process), GetCurrentProcess(),
+                         &process.value, PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, 0))
+        return fail(3, GetLastError());
+    DWORD actual_session = 0;
+    if (GetProcessId(process.value) != request.pid || !ProcessIdToSessionId(request.pid, &actual_session) ||
+        actual_session != session || WaitForSingleObject(process.value, 0) != WAIT_TIMEOUT)
+        return fail(3, ERROR_ACCESS_DENIED);
+    error = verify_job(client.value, request, process.value);
+    if (error) return fail(4, error);  // The duplicate was closed before admission.
     Descriptor sd;
-    if (!process_matches(process.value, actor, binary) || !sd.parse(L"D:(A;;CC;;;" + actor + L")"))
-        return ERROR_ACCESS_DENIED;
+    Handle token, view;
+    if (!image_matches(process.value, binary)) return fail(5, ERROR_ACCESS_DENIED);
+    if (!OpenProcessToken(process.value, TOKEN_QUERY | TOKEN_DUPLICATE | READ_CONTROL, &token.value))
+        return fail(6, GetLastError());
+    if (!standard_actor(token.value, actor) || !sd.parse(L"D:(A;;CC;;;" + actor + L")"))
+        return fail(6, ERROR_ACCESS_DENIED);
+    reply.query = token_access(token.value, caller.value, TOKEN_QUERY);
+    reply.duplicate = token_access(token.value, caller.value, TOKEN_DUPLICATE);
+    if (!DuplicateTokenEx(token.value, TOKEN_QUERY, nullptr, SecurityIdentification, TokenImpersonation, &view.value))
+        return fail(7, GetLastError());
     Engine engine;
-    DWORD error = engine.open(true);
+    error = engine.open(true);
     if (!error) error = verify_guards(engine.value, actor_guard);
+    if (error) return fail(8, error);
+    HANDLE receiver = nullptr;
+    if (!DuplicateHandle(GetCurrentProcess(), view.value, client.value, &receiver, TOKEN_QUERY, FALSE, 0))
+        return fail(9, GetLastError());
+    reply.token = reinterpret_cast<UINT64>(receiver);
+    bytes = 0;
+    if (!WriteFile(pipe, &reply, sizeof(reply), &bytes, nullptr) || bytes != sizeof(reply)) {
+        // A message write either transfers the complete reply or no bytes.
+        // Close the unpublished handle only. From delivery onward the client owns it.
+        if (!bytes) {
+            Handle withheld;
+            DuplicateHandle(client.value, receiver, GetCurrentProcess(),
+                &withheld.value, 0, FALSE, DUPLICATE_CLOSE_SOURCE | DUPLICATE_SAME_ACCESS);
+        }
+        return ERROR_BROKEN_PIPE;
+    }
+    error = wait_message(pipe, stop, 1, 30000);
+    if (error) return error;
+    char activate = 0;
+    if (!ReadFile(pipe, &activate, 1, &bytes, nullptr) || bytes != 1 || activate != 'C' ||
+        WaitForSingleObject(process.value, 0) != WAIT_TIMEOUT ||
+        WaitForSingleObject(client.value, 0) != WAIT_TIMEOUT) return ERROR_ACCESS_DENIED;
     auto user_guard = sd.blob();
     UINT64 filter_id = 0;
+    error = verify_guards(engine.value, actor_guard);
     if (!error && !verify_only) error = permit(engine.value, app, user_guard, request.family,
                                                static_cast<UINT16>(request.port), filter_id);
-    if (error) return error;
-    char status = ready_byte;
+    if (!WriteFile(pipe, &error, sizeof(error), &bytes, nullptr) || bytes != sizeof(error))
+        return ERROR_BROKEN_PIPE;
+    if (error) {
+        wait_message(pipe, stop, 1, 1000);
+        return error;
+    }
+    char status = heartbeat_byte;
     bool exited = false;
     do {
         DWORD available = 0;
@@ -304,7 +436,6 @@ DWORD serve_lease(HANDLE pipe, HANDLE stop, const std::wstring& actor, const std
         if (!error && !verify_only) error = FwpmFilterGetById0(engine.value, filter_id, &filter.value);
         if (error) return error;
         if (!WriteFile(pipe, &status, 1, &bytes, nullptr) || bytes != 1) return ERROR_BROKEN_PIPE;
-        status = heartbeat_byte;
     } while (WaitForSingleObject(stop, 250) == WAIT_TIMEOUT);
     return ERROR_SUCCESS;
 }
@@ -337,7 +468,8 @@ DWORD listen(HANDLE pipe, FWP_BYTE_BLOB& app, FWP_BYTE_BLOB& guard, bool verify_
 
 HANDLE private_pipe(const wchar_t* path, SECURITY_ATTRIBUTES& attributes) {
     return CreateNamedPipeW(path, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
-        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 256, 256, 0, &attributes);
+        PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
+        1, 256, 256, 0, &attributes);
 }
 
 DWORD serve() {

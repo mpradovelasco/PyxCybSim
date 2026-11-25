@@ -97,7 +97,8 @@ class LocalCodexRuntime:
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
               identity=None, stop_signal=None, scientific=False,
               project_scope: WindowsProjectScope | None = None, git_metadata=False):
-        from .codex_windows_process import launch_job
+        import ctypes
+        from .codex_windows_process import _token_identity, launch_job
 
         if identity is not None and (self.installed_pilot or fixture_token is None):
             raise ValueError("codex_alternate_logon_requires_offline_fixture")
@@ -166,12 +167,20 @@ class LocalCodexRuntime:
                 connector = self.session_type.for_siwc_fixture
 
             @contextmanager
-            def admit(process, pid):
+            def admit(process, pid, job):
                 with ExitStack() as leases:
-                    healthy = leases.enter_context(broker.admit(pid, None if scientific else port))
+                    admission = leases.enter_context(
+                        broker.admit(process, pid, job, None if scientific else port))
+                    token = admission.token
+                    if _token_identity(ctypes.WinDLL("kernel32", use_last_error=True), process, identity.profile,
+                                       token_view=token) != identity.sid:
+                        raise OSError("codex_logon_account_sid_mismatch")
                     if project_scope is not None:
-                        leases.enter_context(project_scope.admit(process, home, scientific=scientific))
-                    yield healthy
+                        leases.enter_context(project_scope.admit(process, home, scientific=scientific, token_view=token))
+                    if stop_signal is not None and stop_signal.is_set():
+                        raise OSError("codex_launch_revoked")
+                    admission.activate()
+                    yield admission.healthy
 
             def launch():
                 host = "[::1]" if ipv6 else "127.0.0.1"

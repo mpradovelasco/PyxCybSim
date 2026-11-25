@@ -26,7 +26,7 @@ _MAXIMUM_ALLOWED = 0x02000000
 
 
 @contextmanager
-def _effective_access(process):
+def _effective_access(process, *, token_view=None):
     import _winapi
 
     advapi = ct.WinDLL("advapi32", use_last_error=True)
@@ -43,10 +43,13 @@ def _effective_access(process):
     release = _api(kernel, "LocalFree", ct.c_void_p, ct.c_void_p)
     token, impersonation = wt.HANDLE(), wt.HANDLE()
     with ExitStack() as stack:
-        _checked(open_token(process, 0xA, ct.byref(token)))  # TOKEN_QUERY | TOKEN_DUPLICATE
-        stack.callback(_winapi.CloseHandle, token.value)
-        _checked(duplicate(token, 2, ct.byref(impersonation)))  # SecurityImpersonation
-        stack.callback(_winapi.CloseHandle, impersonation.value)
+        if token_view is None:
+            _checked(open_token(process, 0xA, ct.byref(token)))  # TOKEN_QUERY | TOKEN_DUPLICATE
+            stack.callback(_winapi.CloseHandle, token.value)
+            _checked(duplicate(token, 2, ct.byref(impersonation)))  # SecurityImpersonation
+            stack.callback(_winapi.CloseHandle, impersonation.value)
+        else:
+            token = impersonation = wt.HANDLE(token_view)
         def token_value(kind):
             count = wt.DWORD()
             info(token, kind, None, 0, ct.byref(count))
@@ -167,7 +170,7 @@ class WindowsProjectScope:
             self._relay_verify()
 
     @contextmanager
-    def admit(self, process, home, *, scientific):
+    def admit(self, process, home, *, scientific, token_view=None):
         self.authority()
         grants = ((self.project, True), *((path, False) for path in self.dependencies), (home, True))
         if any(home.is_relative_to(path) or path.is_relative_to(home) for path, *_ in self._stamps):
@@ -185,7 +188,7 @@ class WindowsProjectScope:
                         raise ProtocolError("codex_project_scope_changed")
             # Secondary Logon shares the desktop's logon SID. The dedicated
             # account SID differentiates rights between these reserved roles.
-            sid, _, rights = stack.enter_context(_effective_access(process))
+            sid, _, rights = stack.enter_context(_effective_access(process, token_view=token_view))
 
             def excluded():
                 for path in self.excluded:

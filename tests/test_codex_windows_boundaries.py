@@ -27,6 +27,45 @@ pytestmark = [pytest.mark.sandbox, pytest.mark.skipif(
     reason="requires pinned Windows Codex and command runner")]
 
 
+@pytest.mark.parametrize("admitted", (False, True), ids=("rejected", "accepted"))
+def test_job_runs_child_only_after_admission(tmp_path, admitted):
+    import _winapi
+
+    marker = tmp_path / "resumed.txt"
+    program = "from pathlib import Path; import sys; Path(sys.argv[1]).write_text('resumed')"
+    current = _winapi.GetCurrentProcess()
+    observed = None
+
+    @contextmanager
+    def admission(process, pid, job):
+        nonlocal observed
+        assert pid > 0 and job
+        assert not marker.exists()
+        observed = _winapi.DuplicateHandle(current, process, current, 0, False, _winapi.DUPLICATE_SAME_ACCESS)
+        if not admitted:
+            raise OSError("synthetic_admission_denied")
+        yield lambda: True
+
+    try:
+        launch = codex_windows_process.launch_job(
+            Path(sys.executable), ["-I", "-B", "-c", program, str(marker)], tmp_path,
+            LocalCodexRuntime.environment(tmp_path), admission=admission,
+        )
+        if admitted:
+            with launch:
+                assert _winapi.WaitForSingleObject(observed, 5000) == _winapi.WAIT_OBJECT_0
+            assert marker.read_text() == "resumed"
+        else:
+            with pytest.raises(OSError, match="synthetic_admission_denied"), launch:
+                pytest.fail("The rejected child was admitted")
+            assert _winapi.WaitForSingleObject(observed, 0) == _winapi.WAIT_OBJECT_0
+            assert _winapi.GetExitCodeProcess(observed) == 1
+            assert not marker.exists()
+    finally:
+        if observed is not None:
+            _winapi.CloseHandle(observed)
+
+
 def test_native_app_server_and_mxc_have_different_boundaries(monkeypatch):
     binary = Path(os.environ["PYXCYBSIM_A1_CODEX_EXE"])
     inherited = {}

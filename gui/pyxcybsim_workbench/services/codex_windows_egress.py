@@ -1,19 +1,30 @@
 """Connect the suspended Codex process to the installed Windows relay policy."""
 
+from collections.abc import Callable
 from contextlib import contextmanager
 import ctypes as ct
 from ctypes import wintypes as wt
 from dataclasses import dataclass
-from struct import pack
+from struct import Struct, pack
 from threading import Event, Thread
 from time import monotonic, sleep
 
 from .codex_windows_process import _api, _checked
 
 
-_PIPE = r"\\.\pipe\PyxCybSim.Wfp.v1"
-_SCIENCE_PIPE = r"\\.\pipe\PyxCybSim.Wfp.Science.v1"
+_PIPE = r"\\.\pipe\PyxCybSim.Wfp.v3"
+_SCIENCE_PIPE = r"\\.\pipe\PyxCybSim.Wfp.Science.v3"
 _HEARTBEAT_TIMEOUT = 2.0
+_REPLY = Struct("<QIIII")
+_ACTIVATED = Struct("<I")
+
+
+@dataclass(frozen=True)
+class _Admission:
+    token: int
+    activate: Callable[[], None]
+    healthy: Callable[[], bool]
+    direct_access: tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -21,7 +32,7 @@ class WindowsEgressBroker:
     ipv6: bool = False
 
     @contextmanager
-    def admit(self, pid, port=None):
+    def admit(self, process, pid, job, port=None):
         """Hold the broker connection while the Job can reach this relay."""
         import _winapi
 
@@ -40,10 +51,12 @@ class WindowsEgressBroker:
                 sleep(0.025)
         try:
             _require_system_owner(kernel, pipe)
-            request = pack("<IIII", 1, pid, relay_port, 6 if self.ipv6 else 4)
-            pending, _ = _winapi.WriteFile(pipe, request, True)
-            if _finish_io(pending) != len(request):
-                raise OSError("codex_network_broker_short_write")
+            def write(data):
+                pending, _ = _winapi.WriteFile(pipe, data, True)
+                if _finish_io(pending) != len(data):
+                    raise OSError("codex_network_broker_short_write")
+
+            write(pack("<IIIIQQ", 3, pid, relay_port, 6 if self.ipv6 else 4, process, job))
 
             def read_pending():
                 count = wt.DWORD()
@@ -56,13 +69,22 @@ class WindowsEgressBroker:
                 _finish_io(pending)
                 return pending.getbuffer()
 
-            deadline = monotonic() + 3
-            while not (reply := read_pending()):
-                if monotonic() >= deadline:
-                    raise OSError("codex_network_admission_timeout")
-                sleep(0.025)
-            if reply[:1] != b"P" or reply[1:].strip(b"H"):
-                raise OSError("codex_network_admission_invalid")
+            def read_reply(size):
+                deadline = monotonic() + 3
+                data = bytearray()
+                while len(data) < size:
+                    data.extend(read_pending())
+                    if len(data) >= size:
+                        break
+                    if monotonic() >= deadline:
+                        raise OSError("codex_network_admission_timeout")
+                    sleep(0.025)
+                return data
+
+            reply = read_reply(_REPLY.size)
+            token, stage, error, direct_query, direct_duplicate = _REPLY.unpack_from(reply)
+            if stage or error or not token:
+                raise OSError(f"codex_broker_admission_stage_{stage}_winerror_{error}")
             finished, failed = Event(), Event()
 
             def watch():
@@ -78,13 +100,31 @@ class WindowsEgressBroker:
                     pass
                 failed.set()
 
-            monitor = Thread(target=watch, name="Codex WFP heartbeat", daemon=True)
-            monitor.start()
             try:
-                yield lambda: not failed.is_set()
+                if len(reply) != _REPLY.size:
+                    raise OSError("codex_network_admission_invalid")
+                _require_token_view(kernel, token)
+                monitor = Thread(target=watch, name="Codex WFP heartbeat", daemon=True)
+
+                def activate():
+                    if monitor.ident is not None:
+                        raise OSError("codex_network_lease_already_active")
+                    write(b"C")
+                    result = read_reply(_ACTIVATED.size)
+                    (error,) = _ACTIVATED.unpack_from(result)
+                    if error or result[_ACTIVATED.size:].strip(b"H"):
+                        raise OSError(f"codex_network_activation_winerror_{error}")
+                    monitor.start()
+
+                try:
+                    yield _Admission(token, activate, lambda: monitor.ident is not None and not failed.is_set(),
+                                     (direct_query, direct_duplicate))
+                finally:
+                    finished.set()
+                    if monitor.ident is not None:
+                        monitor.join()
             finally:
-                finished.set()
-                monitor.join()
+                _winapi.CloseHandle(token)
         finally:
             _winapi.CloseHandle(pipe)
 
@@ -100,6 +140,22 @@ def _finish_io(pending):
     if error:
         raise ct.WinError(error)
     return size
+
+
+def _require_token_view(kernel, token):
+    advapi = ct.WinDLL("advapi32", use_last_error=True)
+    handle_info = _api(kernel, "GetHandleInformation", wt.BOOL, wt.HANDLE, ct.POINTER(wt.DWORD))
+    token_info = _api(advapi, "GetTokenInformation", wt.BOOL, wt.HANDLE, wt.DWORD, ct.c_void_p,
+                      wt.DWORD, ct.POINTER(wt.DWORD))
+    flags = wt.DWORD()
+    _checked(handle_info(token, ct.byref(flags)))
+    if flags.value:
+        raise OSError("codex_broker_token_handle_flags")
+    for kind, expected in ((8, 2), (9, 1)):  # TokenImpersonation, SecurityIdentification.
+        value, length = wt.DWORD(), wt.DWORD()
+        _checked(token_info(token, kind, ct.byref(value), ct.sizeof(value), ct.byref(length)))
+        if value.value != expected:
+            raise OSError("codex_broker_token_scope")
 
 
 def _require_system_owner(kernel, pipe):

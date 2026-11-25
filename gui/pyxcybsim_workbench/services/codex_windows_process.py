@@ -72,7 +72,7 @@ def _checked(value):
     return value
 
 
-def _token_identity(kernel, process, profile=None):
+def _token_identity(kernel, process, profile=None, *, token_view=None):
     import _winapi
 
     advapi = ct.WinDLL("advapi32", use_last_error=True)
@@ -90,10 +90,11 @@ def _token_identity(kernel, process, profile=None):
         _checked(token_info(token, kind, buffer, size.value, ct.byref(size)))
         return buffer
 
-    token = wt.HANDLE()
-    _checked(open_token(process, 0x8, ct.byref(token)))  # TOKEN_QUERY
     with ExitStack() as stack:
-        stack.callback(_winapi.CloseHandle, token.value)
+        token = wt.HANDLE(token_view)
+        if token_view is None:
+            _checked(open_token(process, 0x8, ct.byref(token)))  # TOKEN_QUERY
+            stack.callback(_winapi.CloseHandle, token.value)
         user = info(1)  # TokenUser
         sid = wt.LPWSTR()
         _checked(sid_string(_SidAndAttributes.from_buffer(user).sid, ct.byref(sid)))
@@ -219,9 +220,12 @@ def launch_job(executable, args, cwd, environment, *, identity=None, stop_signal
             child_ends.callback(_winapi.CloseHandle, thread)
             try:
                 _checked(assign(job, process))
-                if identity is not None and _token_identity(kernel, process, identity.profile) != identity.sid:
+                # A broker-backed admission verifies the same suspended child
+                # with its query-only token view before it commits the lease.
+                if (identity is not None and admission is None
+                        and _token_identity(kernel, process, identity.profile) != identity.sid):
                     raise OSError("codex_logon_account_sid_mismatch")
-                healthy = policy.enter_context(admission(process, pid)) if admission is not None else None
+                healthy = policy.enter_context(admission(process, pid, job)) if admission is not None else None
                 if stop_signal is not None and stop_signal.is_set():
                     raise OSError("codex_launch_revoked")
                 if healthy is not None and not healthy():

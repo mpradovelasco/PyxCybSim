@@ -542,6 +542,48 @@ def check_scope_aliases(project, dependency):
     print("NTFS scope admission rejected a hardlinked dependency and a junction root", flush=True)
 
 
+def inspect_token_admission(process, token, predicted):
+    """Measure the real handles before resume, using synthetic accounts only."""
+    import _winapi
+    from ctypes import wintypes as wt
+
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    advapi = ct.WinDLL("advapi32", use_last_error=True)
+    api = codex_windows_process._api
+    nt = ct.WinDLL("ntdll")
+    basic = api(nt, "NtQueryObject", ct.c_long, wt.HANDLE, ct.c_int, ct.c_void_p, wt.DWORD, ct.c_void_p)
+    open_token = api(advapi, "OpenProcessToken", wt.BOOL, wt.HANDLE, wt.DWORD, ct.POINTER(wt.HANDLE))
+    duplicate = api(advapi, "DuplicateToken", wt.BOOL, wt.HANDLE, ct.c_int, ct.POINTER(wt.HANDLE))
+    get_pid = api(kernel, "GetProcessId", wt.DWORD, wt.HANDLE)
+    read_dacl = api(advapi, "GetSecurityInfo", wt.DWORD, wt.HANDLE, ct.c_int, wt.DWORD,
+                    ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.POINTER(ct.c_void_p))
+    release = api(kernel, "LocalFree", ct.c_void_p, ct.c_void_p)
+
+    def granted(handle):
+        values = (wt.DWORD * 14)()  # PUBLIC_OBJECT_BASIC_INFORMATION.
+        assert basic(handle, 0, ct.byref(values), ct.sizeof(values), None) == 0
+        return values[1]
+
+    opened = {}
+    for label, mask in (("query", 8), ("duplicate", 2)):
+        direct = wt.HANDLE()
+        ok = open_token(process, mask, ct.byref(direct))
+        opened[label] = 0 if ok else ct.get_last_error()
+        if ok:
+            _winapi.CloseHandle(direct.value)
+    unexpected = wt.HANDLE()
+    ok = duplicate(token, 1, ct.byref(unexpected))
+    if ok:
+        _winapi.CloseHandle(unexpected.value)
+    assert not ok and ct.get_last_error() == 5 and granted(token) == 8
+    sd = ct.c_void_p()
+    dacl_status = read_dacl(process, 6, 4, None, None, None, None, ct.byref(sd))
+    if sd:
+        release(sd)
+    print(f"suspended pid={get_pid(process)} process-access={granted(process):#x} process-DACL={dacl_status} "
+          f"direct={opened} token-DACL={predicted} broker-view-access=0x8 duplicate-denied", flush=True)
+
+
 @contextmanager
 def receive_guest_passwords(pipe):
     passwords = tuple(ct.create_unicode_buffer(37) for _ in range(2))
@@ -591,14 +633,31 @@ def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(),
     assert private.read_text() == "synthetic host"
     private_profile.write_bytes(protect(b"synthetic credential canary"))
     buffers, pids, receipts = [], [], []
+    checked_rejection = False
     launch_job = codex_windows_process.launch_job
     effective_access = codex_windows_scope._effective_access
+    admit_broker = WindowsEgressBroker.admit
 
     @contextmanager
-    def observe_scope(process):
-        with effective_access(process) as scope:
+    def observe_scope(process, **kwargs):
+        with effective_access(process, **kwargs) as scope:
             print(f"Verified effective user SID={scope[0]}; logon SID={scope[1]} for the NTFS admission", flush=True)
             yield scope
+
+    @contextmanager
+    def observe_admission(broker, process, pid, job, port=None):
+        nonlocal checked_rejection
+        if not checked_rejection:
+            try:
+                with admit_broker(broker, process, 0, job, port):
+                    raise AssertionError("The broker must reject a mismatched process handle and PID")
+            except OSError as error:
+                assert str(error) == "codex_broker_admission_stage_3_winerror_5", error
+            checked_rejection = True
+            print("Broker rejected a mismatched process handle and PID before admission", flush=True)
+        with admit_broker(broker, process, pid, job, port) as admission:
+            inspect_token_admission(process, admission.token, admission.direct_access)
+            yield admission
 
     def password(index=0):
         if not passwords:
@@ -637,6 +696,8 @@ def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(),
         codex_windows_process, "launch_job", observe_launch
     ), patch.object(
         codex_windows_scope, "_effective_access", observe_scope
+    ), patch.object(
+        WindowsEgressBroker, "admit", observe_admission
     ), patch.object(codex_windows_process, "open", lambda *_: stderr.open("ab"), create=True):
         broker = None if egress is None else WindowsEgressBroker(ipv6=egress == "v6")
         runtime = LocalCodexRuntime(binary, port, network_broker=broker)
@@ -837,6 +898,7 @@ def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(),
     total = 10 if security_ui else 9 if scientific_ui else 3 if workbench else 1
     if egress is not None:
         total += 6 - (egress == "v6")
+    assert checked_rejection == (egress is not None)
     assert len(pids) == total, len(pids)
     assert len(buffers) == len(pids) and all(not any(value != "\0" for value in buffer) for buffer in buffers)
     for pid in pids:

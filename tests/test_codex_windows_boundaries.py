@@ -122,6 +122,40 @@ def test_acl_journal_recovers_child_moved_out_of_the_leased_tree(tmp_path, monke
         assert journal._acl.entries(handle) == before
 
 
+@pytest.mark.parametrize("replace_file", (False, True), ids=("deleted", "replaced"))
+def test_acl_journal_recovers_retired_file_id(tmp_path, monkeypatch, replace_file):
+    from gui.pyxcybsim_workbench.services.codex_windows_grants import GrantEntry, GrantJournal, _target
+
+    root = tmp_path.resolve()
+    project = root / "project"
+    project.mkdir()
+    original = project / "index"
+    original.write_bytes(b"old synthetic index")
+    replacement = root / "candidate"
+    replacement.write_bytes(b"new synthetic index")
+    monkeypatch.setattr(GrantJournal, "directory", staticmethod(lambda: root / "journal"))
+    journal = GrantJournal("S-1-5-21-100-200-300-400", lambda _: 0, 0xFFFFFFFF)
+    target = GrantEntry.for_path(project, "directory")
+    with _target(target) as handle:
+        original_acl = journal._acl.entries(handle)
+    with journal.reserve():
+        journal.apply([target])
+        if replace_file:
+            replacement.replace(original)
+            with _target(GrantEntry.for_path(original, "dependency")) as handle:
+                replacement_acl = journal._acl.entries(handle)
+        else:
+            original.unlink()
+    with journal.reserve():
+        assert not journal.path.exists()
+    with _target(target) as handle:
+        assert journal._acl.entries(handle) == original_acl
+    if replace_file:
+        assert original.read_bytes() == b"new synthetic index"
+        with _target(GrantEntry.for_path(original, "dependency")) as handle:
+            assert journal._acl.entries(handle) == replacement_acl
+
+
 def test_acl_scope_refuses_hardlink_with_a_name_outside_project(tmp_path, monkeypatch):
     from gui.pyxcybsim_workbench.services.codex_windows_grants import GrantEntry, GrantJournal
 

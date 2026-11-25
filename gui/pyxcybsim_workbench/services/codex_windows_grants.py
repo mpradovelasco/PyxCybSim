@@ -228,15 +228,70 @@ def _inheriting_entries(root):
     return entries.values()
 
 
+def _file_id(file_id):
+    identity = _FileId(size=ct.sizeof(_FileId))
+    if file_id < 1 << 64:
+        identity.number.ntfs = ct.c_int64(file_id).value
+    else:
+        identity.kind = 2  # ExtendedFileIdType.
+        identity.number.extended[:] = file_id.to_bytes(16, "little")
+    return identity
+
+
+def _retired_ntfs_id(kernel, open_id, volume_fd, identity, flags):
+    """Confirm the observed NTFS response for a retired 64-bit identity."""
+    import msvcrt
+
+    if identity.kind != 0:
+        return False
+    hint = msvcrt.get_osfhandle(volume_fd)
+    filesystem = ct.create_unicode_buffer(16)
+    volume_info = _api(kernel, "GetVolumeInformationByHandleW", wt.BOOL, wt.HANDLE, wt.LPWSTR,
+                       wt.DWORD, ct.c_void_p, ct.c_void_p, ct.c_void_p, wt.LPWSTR, wt.DWORD)
+    if not volume_info(hint, None, 0, None, None, None, filesystem, len(filesystem)) or filesystem.value != "NTFS":
+        return False
+    sharing = files._SHARE_READ | files._SHARE_WRITE | 4  # FILE_SHARE_DELETE.
+    expected = files._identity(os.fstat(volume_fd))
+    control = _file_id(expected[1])
+    if control.kind != identity.kind:
+        return False
+    missing = wt.HANDLE(-1).value
+    handle = open_id(hint, ct.byref(control), 0, sharing, None, flags)
+    if handle == missing:
+        return False
+    try:
+        control_fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except OSError:
+        kernel.CloseHandle(handle)
+        raise
+    try:
+        if files._identity(os.fstat(control_fd)) != expected:
+            return False
+    finally:
+        os.close(control_fd)
+    handle = open_id(hint, ct.byref(identity), 0, sharing, None, flags)
+    error = ct.get_last_error()
+    if handle != missing:
+        kernel.CloseHandle(handle)
+        return False
+    return error in (2, 87)  # FILE_NOT_FOUND or the observed invalid retired NTFS reference.
+
+
 @contextmanager
 def _recovery_target(entry):
     """Find the original object on its volume if its name changed during a crash."""
     import msvcrt
 
+    name_changed = False
     try:
         current = stamp(entry.path, allow_links=entry.mode in _INHERITED)
+    except FileNotFoundError:
+        current = None
+        name_changed = True
     except OSError:
         current = None
+    else:
+        name_changed = current[1] == entry.device and current[2] != entry.file_id
     if current == (entry.path, entry.device, entry.file_id):
         with _target(entry) as handle:
             yield handle
@@ -247,19 +302,18 @@ def _recovery_target(entry):
         raise OSError("codex_project_acl_volume_changed")
     open_id = _api(kernel, "OpenFileById", wt.HANDLE, wt.HANDLE, ct.POINTER(_FileId),
                    wt.DWORD, wt.DWORD, ct.c_void_p, wt.DWORD)
-    identity = _FileId(size=ct.sizeof(_FileId))
-    if entry.file_id < 1 << 64:
-        identity.number.ntfs = ct.c_int64(entry.file_id).value
-    else:
-        identity.kind = 2  # ExtendedFileIdType.
-        identity.number.extended[:] = entry.file_id.to_bytes(16, "little")
+    identity = _file_id(entry.file_id)
     sharing = files._SHARE_READ | files._SHARE_WRITE
     flags = files._OPEN_REPARSE_POINT | files._BACKUP_SEMANTICS
     with files._descriptor(volume, 0x80, sharing | 4, files._OPEN_EXISTING, flags, os.O_RDONLY) as fd:
+        if files._identity(os.fstat(fd))[0] != entry.device:
+            raise OSError("codex_project_acl_volume_changed")
         handle = open_id(msvcrt.get_osfhandle(fd), ct.byref(identity), _ACCESS, sharing, None, flags)
         error = ct.get_last_error()
+        retired = (handle == wt.HANDLE(-1).value and error == 87 and name_changed and entry.mode == "inherited-file"
+                   and _retired_ntfs_id(kernel, open_id, fd, identity, flags))
     if handle == wt.HANDLE(-1).value:
-        if error == 2:
+        if error == 2 or retired:
             yield None  # The ID no longer exists on the confirmed volume.
             return
         raise ct.WinError(error)

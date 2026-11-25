@@ -15,6 +15,7 @@ from core.llm._codex_frames import Disconnected, ProtocolError, ResponseError
 from core.llm.codex_agent import WorkspaceGrant
 from core.llm.siwc import SignInError
 from .codex_windows_process import WindowsLogon
+from .codex_windows_scope import WindowsProjectScope
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ class _Consent:
     registration: str
     revision: int
     until: float
+    scope: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,8 @@ class OfflineWindowsActor:
     identity: WindowsLogon
     state_root: Path
     protected_state: tuple[Path, ...] = ()
+    project_scope: WindowsProjectScope | None = None
+    scientific_identity: WindowsLogon | None = None
 
 
 class SiwcFixtureWorkspace:
@@ -94,11 +98,20 @@ class SiwcFixtureWorkspace:
             from .project_code_boundary import require_protected_actor
 
             require_protected_actor(offline_actor.identity.sid)
+            scientist = offline_actor.scientific_identity
+            if (getattr(runtime, "network_broker", None) is not None
+                    and (scientist is None or scientist.sid == offline_actor.identity.sid)):
+                raise ProtocolError("siwc_distinct_scientific_actor_required")
+            if scientist is not None:
+                require_protected_actor(scientist.sid)
         self._auth = auth
         self.registration = registration
         self._runtime = runtime
         self._grant = grant
         self._offline_actor = offline_actor
+        self._project_scope = None if offline_actor is None else offline_actor.project_scope
+        if self._project_scope is not None and self._project_scope.project != grant.directory():
+            raise ProtocolError("siwc_scope_project_mismatch")
         self._offline_state_identity = (
             self._identity(self._offline_state_root()) if offline_actor is not None else None
         )
@@ -161,7 +174,16 @@ class SiwcFixtureWorkspace:
         with self._lock:
             self._revision += 1
             self._consent = (_Consent(conversation, self._grant.directory(), self.registration,
-                                      self._revision, monotonic() + 1800) if allowed else None)
+                                      self._revision, monotonic() + 1800, self._scope_authority()) if allowed else None)
+
+    def _scope_authority(self):
+        if self._project_scope is None:
+            return ()
+        return (self._project_scope.authority(), self._runtime.network_broker)
+
+    @property
+    def read_dependencies(self):
+        return () if self._project_scope is None else self._project_scope.dependencies
 
     def revoke(self):
         self.consent("", False)
@@ -182,7 +204,8 @@ class SiwcFixtureWorkspace:
     def departure(self, consent):
         with self._lock:
             if (self._consent != consent or consent.until <= monotonic()
-                    or consent.project != self._grant.directory() or consent.registration != self.registration):
+                    or consent.project != self._grant.directory() or consent.registration != self.registration
+                    or consent.scope != self._scope_authority()):
                 raise ProtocolError("siwc_fixture_consent_expired")
             yield
 
@@ -233,7 +256,9 @@ class SiwcFixtureWorkspace:
 
         with self._session_home() as home, self._runtime.open_siwc_fixture(
             self._grant, None, home=home, token="fixture-local-scientific-operation",
-            departure=deny_inference, identity=actor.identity, protected_state=actor.protected_state,
+            departure=deny_inference, identity=actor.scientific_identity or actor.identity,
+            protected_state=actor.protected_state, scientific=True,
+            project_scope=self._project_scope,
         ) as session:
             yield session
 
@@ -322,7 +347,9 @@ class _Session:
         if actor is not None:
             self._route_stop = self.stack.enter_context(self.owner._track_route())
             options.update(identity=actor.identity, protected_state=actor.protected_state,
-                           stop_signal=self._route_stop)
+                           stop_signal=self._route_stop, project_scope=self.owner._project_scope)
+            if self.owner._project_scope is not None:
+                options["git_metadata"] = self.owner._project_scope.git_metadata
         self.session = self.stack.enter_context(connect(
             self.owner._grant, self.on_approval, home=self.home, token=lease.access,
             departure=self._provider_departure, **options))
@@ -450,6 +477,12 @@ class _Session:
                     or self._cancel is not None and self._cancel.is_set()):
                 raise ProtocolError("siwc_no_active_turn")
             with self.owner.departure(self.request.consent), self._check_lease():
+                scope = self.owner._project_scope
+                if scope is not None:
+                    try:
+                        scope.verify_relay()
+                    except OSError as exc:
+                        raise ProtocolError("siwc_effective_scope_check_failed") from exc
                 yield
 
     def _finish_turn(self):

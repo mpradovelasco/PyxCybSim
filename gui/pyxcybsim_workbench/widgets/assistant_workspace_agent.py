@@ -535,10 +535,17 @@ def install_workspace_agent(owner, window, binding):
                     title = "Allow simulated turn?"
                     message = ("Instructions, authorized workspace data, tool output and thread history are available "
                                "to the local test provider for this conversation. No remote inference is enabled.")
+                    if dependencies := binding.siwc_fixture.read_dependencies:
+                        message += "\n\nProject: " + str(binding.grant.root)
+                        message += "\nRead-only dependencies:\n" + "\n".join(map(str, dependencies))
                 checked = QMessageBox.question(self, title, message) == QMessageBox.StandardButton.Yes
             self.fixture_consent.setChecked(checked)
             if checked:
-                binding.siwc_fixture.consent(owner.conversation.conversation_id, True)
+                try:
+                    binding.siwc_fixture.consent(owner.conversation.conversation_id, True)
+                except (OSError, ProtocolError) as exc:
+                    self.fixture_consent.setChecked(False)
+                    self.status.setText(str(exc))
             else:
                 self.disconnect()
 

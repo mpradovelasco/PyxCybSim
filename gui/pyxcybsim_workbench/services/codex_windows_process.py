@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import subprocess
+from threading import Event, RLock, Thread
 from time import monotonic, sleep
 from types import SimpleNamespace
 
@@ -142,7 +143,7 @@ def _create_with_logon(identity, executable, args, cwd, environment, handles):
 
 
 @contextmanager
-def launch_job(executable, args, cwd, environment, *, identity=None):
+def launch_job(executable, args, cwd, environment, *, identity=None, stop_signal=None, admission=None):
     import _winapi
     import msvcrt
 
@@ -164,15 +165,24 @@ def launch_job(executable, args, cwd, environment, *, identity=None):
     else:
         create_pipe = os.pipe
 
-    with ExitStack() as stack:
+    # Admission outlives the Job. A network exception must never be released
+    # while an admitted process can still execute during ordinary teardown.
+    with ExitStack() as policy, ExitStack() as stack:
         job = _checked(create(None, None))
         job_open = True
+        job_lock = RLock()
 
         def close_job():
             nonlocal job_open
-            if job_open:
-                job_open = False
-                _winapi.CloseHandle(job)
+            with job_lock:
+                if job_open:
+                    job_open = False
+                    _winapi.CloseHandle(job)
+
+        def terminate_job():
+            with job_lock:
+                if job_open and not terminate(job, 1):
+                    close_job()  # Independent KILL_ON_JOB_CLOSE fallback.
 
         stack.callback(close_job)
         limits = _ExtendedLimits()
@@ -211,26 +221,66 @@ def launch_job(executable, args, cwd, environment, *, identity=None):
                 _checked(assign(job, process))
                 if identity is not None and _token_identity(kernel, process, identity.profile) != identity.sid:
                     raise OSError("codex_logon_account_sid_mismatch")
+                healthy = policy.enter_context(admission(process, pid)) if admission is not None else None
+                if stop_signal is not None and stop_signal.is_set():
+                    raise OSError("codex_launch_revoked")
+                if healthy is not None and not healthy():
+                    raise OSError("codex_admission_lost")
                 if resume(thread) != 1:
                     raise OSError("codex_process_resume_failed")
             except BaseException:
                 _winapi.TerminateProcess(process, 1)
                 _winapi.WaitForSingleObject(process, 5000)
                 raise
-        try:
-            yield SimpleNamespace(stdin=stdin, stdout=stdout, pid=pid)
-        finally:
-            # Terminate the job before closing pipes so a stuck writer cannot
-            # prevent teardown. Wait for the entire population to reach zero.
-            _checked(terminate(job, 1))
-            deadline = monotonic() + 5
-            if _winapi.WaitForSingleObject(process, 5000) != 0:
-                raise OSError("codex_server_did_not_exit")
-            accounting = _Accounting()
-            while True:
-                _checked(query(job, 1, ct.byref(accounting), ct.sizeof(accounting), None))
-                if not accounting.active:
-                    break
-                if monotonic() >= deadline:
-                    raise OSError("codex_job_did_not_empty")
-                sleep(0.025)
+        with _watch_job(stop_signal, healthy, terminate_job):
+            try:
+                yield SimpleNamespace(stdin=stdin, stdout=stdout, pid=pid)
+            finally:
+                # Terminate the job before closing pipes so a stuck writer cannot
+                # prevent teardown. Wait for the entire population to reach zero.
+                terminate_job()
+                deadline = monotonic() + 5
+                if _winapi.WaitForSingleObject(process, 5000) != 0:
+                    raise OSError("codex_server_did_not_exit")
+                accounting = _Accounting()
+                while True:
+                    with job_lock:
+                        if not job_open:
+                            raise OSError("codex_job_population_unverified")
+                        _checked(query(job, 1, ct.byref(accounting), ct.sizeof(accounting), None))
+                    if not accounting.active:
+                        break
+                    if monotonic() >= deadline:
+                        raise OSError("codex_job_did_not_empty")
+                    sleep(0.025)
+
+
+@contextmanager
+def _watch_job(stop_signal, healthy, terminate):
+    if stop_signal is None and healthy is None:
+        yield
+        return
+
+    finished = Event()
+
+    def watch():
+        while not finished.is_set():
+            try:
+                revoked = (stop_signal is not None and stop_signal.is_set()) or (
+                    healthy is not None and not healthy())
+            except OSError:
+                revoked = True
+            if revoked:
+                if stop_signal is not None:
+                    stop_signal.set()
+                terminate()
+                return
+            finished.wait(0.05)
+
+    thread = Thread(target=watch, name="Codex Job watchdog", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        thread.join()

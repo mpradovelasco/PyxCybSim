@@ -96,7 +96,8 @@ def run_native(monkeypatch, provider):
             session.start_turn(REQUEST, model=MODEL)
             notices = list(session.turn_events(cancellation=Event(), timeout=35))
     assert headers == [("/v1/responses", True, "true")] * len(requests)
-    assert scopes == [(thread, MODEL)] * len(requests)
+    # Each forwarded request is checked before connecting and again at write.
+    assert scopes == [(thread, MODEL)] * (2 * len(requests))
     assert not root.exists()
     assert notices[-1].method == "turn/completed"
     return requests, facts, notices

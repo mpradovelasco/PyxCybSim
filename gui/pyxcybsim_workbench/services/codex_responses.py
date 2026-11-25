@@ -69,11 +69,20 @@ class _Server(ThreadingHTTPServer):
             self.slots.release()
 
 
-def responses_route(port, access, *, departure=nullcontext, stop_signal=None):
+class _IPv6Server(_Server):
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        super().server_bind()
+
+
+def responses_route(port, access, *, departure=nullcontext, stop_signal=None, ipv6=False):
     """Issue a local capability. Only the host can attach the upstream bearer."""
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("invalid_synthetic_provider_port")
-    return _route(lambda: HTTPConnection("127.0.0.1", port, timeout=2), access, departure, stop_signal=stop_signal)
+    return _route(lambda: HTTPConnection("127.0.0.1", port, timeout=2), access, departure,
+                  stop_signal=stop_signal, ipv6=ipv6)
 
 
 def _official_connection():
@@ -101,8 +110,9 @@ def installed_responses_route(access, *, departure, report=None):
 
 
 @contextmanager
-def _route(connect, access, departure, *, official=False, report=None, stop_signal=None):
+def _route(connect, access, departure, *, official=False, report=None, stop_signal=None, ipv6=False):
     capability = token_urlsafe(32)
+    relay_host = "[::1]" if ipv6 else "127.0.0.1"
 
     class Responses(BaseHTTPRequestHandler):
         timeout = 10
@@ -152,7 +162,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
         def proxy_post(self):
             trace = self.trace
             if (self.requestline.split()[1] != "/v1/responses" or self.headers.get_all("Host") !=
-                    [f"127.0.0.1:{self.server.server_port}"]):
+                    [f"{relay_host}:{self.server.server_port}"]):
                 self.refuse(404, "route_denied")
                 return
             credentials = self.headers.get_all("Authorization", [])
@@ -308,7 +318,8 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                 trace.stage = "downstream"
                 self.wfile.write(chunk)
 
-    with _Server(("127.0.0.1", 0), Responses) as server:
+    server_type, address = (_IPv6Server, "::1") if ipv6 else (_Server, "127.0.0.1")
+    with server_type((address, 0), Responses) as server:
         server.active = set()
         server.lock = Lock()
         server.slots = BoundedSemaphore(4)

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 from shutil import copyfile
+import socket
 import subprocess
 import sys
 from threading import Event, Thread, get_native_id
@@ -25,6 +26,9 @@ from gui.pyxcybsim_workbench.app import create_application, create_workbench_win
 from gui.pyxcybsim_workbench.services import codex_windows_process
 from gui.pyxcybsim_workbench.services.codex_local_runtime import LocalCodexRuntime
 from gui.pyxcybsim_workbench.services.codex_siwc import OfflineWindowsActor, SiwcFixtureWorkspace
+from gui.pyxcybsim_workbench.services.codex_windows_egress import WindowsEgressBroker
+from gui.pyxcybsim_workbench.services import codex_windows_scope
+from gui.pyxcybsim_workbench.services.codex_windows_scope import WindowsProjectScope
 
 
 @contextmanager
@@ -74,7 +78,8 @@ def synthetic_provider(token, receipts, *, active_stream=None):
             thread.join()
 
 
-def workbench_turn(runtime, identity, home, project, private, token, receipts, *, science=None, active_stream=None):
+def workbench_turn(runtime, identity, home, project, private, token, receipts, *, science=None, active_stream=None,
+                   project_scope=None, broker_fault=False, scientific_identity=None):
     """Exercise the Qt controller using a seeded session store and mocked catalog."""
     import httpx
     from PySide6.QtCore import QSettings, QThread
@@ -108,7 +113,8 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
     ) as auth, patch("gui.pyxcybsim_workbench.main_window._layout_settings", return_value=layout):
         with store._transaction() as db:
             store._write(db, registration, asdict(credentials))
-        actor = OfflineWindowsActor(identity, home, (private,))
+        actor = OfflineWindowsActor(identity, home, (private,), project_scope=project_scope,
+                                    scientific_identity=scientific_identity)
         binding = SiwcFixtureWorkspace.binding(auth, registration, runtime, project, (Path("inside.txt"),),
                                                offline_actor=actor)
         window = create_workbench_window(project_root=project, explicit_project_root=True,
@@ -120,8 +126,28 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
         page = assistant.workspace_agent_page
         try:
             switch_marker = None
+            if project_scope is not None:
+                with binding.siwc_fixture.open_scientific_session() as worker:
+                    arguments = (project / "inside.txt", project_scope.dependencies[0], *project_scope.excluded)
+                    probe = [sys.executable, "-I", "-B", str(project / "p1_credential_probe.py")]
+                    result = worker.command([*probe, "--scope-granted", *map(str, arguments)])
+                    assert result.exit_code == 0, result.stderr
+                    print(result.stdout.strip(), flush=True)
+                    for path in project_scope.excluded:
+                        request = worker._rpc.request("fs/readFile", {"path": str(path)})
+                        try:
+                            worker._rpc.response(request, timeout=5)
+                        except ResponseError:
+                            pass
+                        else:
+                            raise AssertionError(f"Raw science app-server read an excluded resource: {path}")
+                    with credential_objects() as targets:
+                        result = worker.command([*probe, "--objects", *targets])
+                        assert result.exit_code == 0 and "permissions verified" in result.stdout, result.stderr
+                    print("Science app-server and MXC: credential process, thread and IPC controls passed", flush=True)
             if science is not None:
-                switch_marker = exercise_scientific_actions(window, wait_for, project, *science)
+                switch_marker = exercise_scientific_actions(window, wait_for, project, *science,
+                                                             scoped=project_scope is not None)
             assistant.question.setPlainText("synthetic P1 launch check")
             admitted = len(receipts)
             page.run_button.click()
@@ -138,11 +164,16 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
                 page.run_button.click()
                 assert page.active
                 wait_for(active_stream[0].is_set)
+                if broker_fault:
+                    (project.parent / "evidence/stop-broker.request").touch(exist_ok=False)
+                    wait_for(lambda: not page.active)
+                    assert active_stream[1].wait(3) and not page.status.text().startswith("completed")
+                    print("Broker crash interrupted the active Workbench turn", flush=True)
             admitted = len(receipts)
             new_project = Path.home() / "p1-other-project"
             new_project.mkdir()
             with patch.object(QFileDialog, "getExistingDirectory", return_value=str(new_project)):
-                if switch_marker is not None:
+                if switch_marker is not None and not broker_fault:
                     switch_marker()
                 window.findChild(QAction, "action_open_project").trigger()
             projects = app._pyxcybsim_project_windows
@@ -154,7 +185,7 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
             page.run_button.click()
             assert not page.active and len(receipts) == admitted
             assert other.property("project_root") == str(new_project.resolve())
-            if science is not None:
+            if science is not None and not broker_fault:
                 workspace = window._experiment_workspace_widget
                 wait_for(lambda: not workspace.property("isolated_experiment_active"))
                 assert workspace.property("last_isolated_terminal") == "discarded"
@@ -165,11 +196,11 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
             wait_for(lambda: not window.isVisible())
         assert not tuple(home.glob("siwc-*"))
     print("Workbench Qt alternate SID: consent positive, project-switch revocation, state removed", flush=True)
-    if active_stream is not None:
+    if active_stream is not None and not broker_fault:
         print("project switch interrupted a pending provider stream", flush=True)
 
 
-def exercise_scientific_actions(window, wait_for, project, working, protected, actor_sid):
+def exercise_scientific_actions(window, wait_for, project, working, protected, actor_sid, *, scoped=False):
     """Use genuine Workbench buttons with a synthetic executable model fixture."""
     import pandas as pd
     from PySide6.QtWidgets import QMessageBox, QPushButton
@@ -247,7 +278,8 @@ sleep(90)
     # Reapply the fixture ACL to the files authored above under the private
     # working-copy directory. Workbench never changes the installed masters.
     acl = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
-    subprocess.run([str(acl), str(working.root), "/grant:r", f"*{actor_sid}:(OI)(CI)RX", "/T", "/Q"],
+    permissions = ["/inheritance:e"] if scoped else ["/grant:r", f"*{actor_sid}:(OI)(CI)RX"]
+    subprocess.run([str(acl), str(working.root), *permissions, "/T", "/Q"],
                    check=True, capture_output=True, timeout=20)
     start(execute, master_path)
     finish("succeeded")
@@ -284,7 +316,9 @@ sleep(90)
 
     def start_before_switch():
         start(bind, slow)
-        wait_for(slow_marker.exists)
+        wait_for(lambda: slow_marker.exists() or not workspace.property("isolated_experiment_active"))
+        if not slow_marker.exists():
+            finish("running just before project switch")
 
     return start_before_switch
 
@@ -389,7 +423,158 @@ def credential_objects():
         _winapi.CloseHandle(event)
 
 
-def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False):
+def network_destinations(port4, port6):
+    return (("127.0.0.1", int(port4)), ("::1", int(port6)), ("::ffff:127.0.0.1", int(port4)))
+
+
+def connect_to_canary(address):
+    host, _ = address
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as connection:
+        if host.startswith("::ffff:"):
+            connection.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        connection.settimeout(1)
+        connection.connect(address)
+
+
+def check_network(port4, port6, *, under_mxc=False):
+    for address in network_destinations(port4, port6):
+        try:
+            connect_to_canary(address)
+        except PermissionError as error:
+            assert error.winerror == 10013
+            print(f"network denied {address} winerror={error.winerror}", flush=True)
+        except TimeoutError:
+            if not under_mxc:
+                raise
+            print(f"network denied {address} timed out under MXC", flush=True)
+        else:
+            raise AssertionError(f"Unauthorized socket opened: {address}")
+
+
+def desktop_permissions(desktop=None):
+    """Record desktop handle rights without reading or manipulating desktop data."""
+    from ctypes import wintypes as wt
+
+    user32 = ct.WinDLL("user32", use_last_error=True)
+    api = codex_windows_process._api
+    station = api(user32, "GetProcessWindowStation", wt.HANDLE)()
+    current = api(user32, "GetThreadDesktop", wt.HANDLE, wt.DWORD)(get_native_id())
+    info = api(user32, "GetUserObjectInformationW", wt.BOOL, wt.HANDLE, ct.c_int,
+               ct.c_void_p, wt.DWORD, ct.POINTER(wt.DWORD))
+    open_desktop = api(user32, "OpenDesktopW", wt.HANDLE, wt.LPCWSTR, wt.DWORD, wt.BOOL, wt.DWORD)
+    close_desktop = api(user32, "CloseDesktop", wt.BOOL, wt.HANDLE)
+    open_station = api(user32, "OpenWindowStationW", wt.HANDLE, wt.LPCWSTR, wt.BOOL, wt.DWORD)
+    close_station = api(user32, "CloseWindowStation", wt.BOOL, wt.HANDLE)
+
+    def name(handle):
+        buffer = ct.create_unicode_buffer(256)
+        size = wt.DWORD()
+        codex_windows_process._checked(info(handle, 2, buffer, ct.sizeof(buffer), ct.byref(size)))
+        return buffer.value
+
+    own_desktop = name(current)
+    target = own_desktop if desktop is None else desktop
+    rights = {}
+    for label, access in (("read_objects", 1), ("write_objects", 0x80), ("hook_control", 8), ("write_dacl", 0x40081)):
+        handle = open_desktop(target, 0, False, access)
+        rights[label] = 0 if handle else ct.get_last_error()
+        if handle:
+            close_desktop(handle)
+    window_station = name(station)
+    station_rights = {}
+    for label, access in (("clipboard", 4), ("global_atoms", 0x20), ("screen", 0x200), ("write_dacl", 0x40000)):
+        handle = open_station(window_station, False, access)
+        station_rights[label] = 0 if handle else ct.get_last_error()
+        if handle:
+            close_station(handle)
+    return {"station": window_station, "desktop": target, "own_desktop": own_desktop,
+            "open": rights, "station_open": station_rights}
+
+
+def check_project_scope(project_file, dependency, *excluded, granted):
+    def denied(path, mode):
+        try:
+            with open(path, mode):
+                pass
+        except PermissionError:
+            return
+        raise AssertionError(f"Unexpected access {mode} to {path}")
+
+    for path in excluded:
+        denied(path, "rb")
+    if granted:
+        assert Path(project_file).read_text() == "synthetic project"
+        assert Path(dependency).read_text() == "approved read dependency"
+        denied(dependency, "r+b")
+        print("Worker scope: project read, read-only dependency, host/other project/nested exclusions denied", flush=True)
+    else:
+        denied(project_file, "rb")
+        denied(dependency, "rb")
+        print("Revoked project and dependency deny new openings under alternate SID", flush=True)
+
+
+def check_scope_aliases(project, dependency):
+    alias = Path.home() / "p1-hardlink-dependency.txt"
+    junction = Path.home() / "p1-junction-project"
+    command = Path(os.environ["SystemRoot"]) / "System32/cmd.exe"
+    os.link(dependency, alias)
+    try:
+        try:
+            WindowsProjectScope(project, dependencies=(dependency,))
+        except OSError as error:
+            assert str(error) == "codex_project_scope_unsafe_entry"
+        else:
+            raise AssertionError("A multiply linked dependency was admitted")
+    finally:
+        alias.unlink()
+    subprocess.run([str(command), "/d", "/c", "mklink", "/j", str(junction), str(project)],
+                   check=True, capture_output=True, timeout=10)
+    try:
+        try:
+            WindowsProjectScope(junction)
+        except OSError as error:
+            assert str(error) == "codex_project_scope_alias"
+        else:
+            raise AssertionError("A junction passed as a canonical project root")
+    finally:
+        junction.rmdir()
+    print("NTFS scope admission rejected a hardlinked dependency and a junction root", flush=True)
+
+
+@contextmanager
+def receive_guest_passwords(pipe):
+    passwords = tuple(ct.create_unicode_buffer(37) for _ in range(2))
+    try:
+        with open(pipe, "rb", buffering=0) as stream:
+            for password in passwords:
+                encoded = memoryview(password).cast("B")[:-ct.sizeof(ct.c_wchar)]
+                offset = 0
+                while offset < len(encoded):
+                    count = stream.readinto(encoded[offset:])
+                    if not count:
+                        raise OSError("Incomplete disposable Windows provisioning")
+                    offset += count
+        yield passwords
+    finally:
+        for password in passwords:
+            ct.memset(ct.addressof(password), 0, ct.sizeof(password))
+
+
+def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False, egress=None, password_pipe=None,
+        science_sid=None):
+    if password_pipe is None:
+        return _run(root, sid, workbench, scientific_ui, security_ui, egress)
+    from gui.pyxcybsim_workbench.services.project_code_boundary import enter_credential_host
+
+    if science_sid is None or science_sid == sid:
+        raise ValueError("Expected dedicated and distinct guest identities")
+    enter_credential_host(actor_sids=(sid, science_sid))
+    with receive_guest_passwords(password_pipe) as passwords:
+        _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords, science_sid)
+
+
+def _run(root, sid, workbench, scientific_ui, security_ui, egress, passwords=(), science_sid=None):
     import _winapi
 
     if workbench:
@@ -407,10 +592,22 @@ def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False):
     private_profile.write_bytes(protect(b"synthetic credential canary"))
     buffers, pids, receipts = [], [], []
     launch_job = codex_windows_process.launch_job
+    effective_access = codex_windows_scope._effective_access
 
-    def password():
-        # Fixture provisioned and removed by the disposable guest bootstrap.
-        buffer = ct.create_unicode_buffer((root / "guest-agent-password.txt").read_text().strip())
+    @contextmanager
+    def observe_scope(process):
+        with effective_access(process) as scope:
+            print(f"Verified effective user SID={scope[0]}; logon SID={scope[1]} for the NTFS admission", flush=True)
+            yield scope
+
+    def password(index=0):
+        if not passwords:
+            # Legacy disposable guest fixture.
+            buffer = ct.create_unicode_buffer((root / "guest-agent-password.txt").read_text().strip())
+        else:
+            provisioned_password = passwords[index]
+            buffer = ct.create_unicode_buffer(len(provisioned_password))
+            ct.memmove(buffer, provisioned_password, ct.sizeof(buffer))
         buffers.append(buffer)
         return buffer
 
@@ -421,6 +618,8 @@ def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False):
             yield child
 
     identity = codex_windows_process.WindowsLogon("P1Agent", sid, Path("C:/Users/P1Agent"), password)
+    scientist = None if science_sid is None else codex_windows_process.WindowsLogon(
+        "P1Science", science_sid, Path("C:/Users/P1Science"), lambda: password(1))
     grant = WorkspaceGrant(project, writable=True)
     token = "fixture-p1-launch"
     authorized = Event()
@@ -436,22 +635,30 @@ def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False):
     active_stream = (Event(), Event()) if security_ui else None
     with synthetic_provider(token, receipts, active_stream=active_stream) as port, patch.object(
         codex_windows_process, "launch_job", observe_launch
+    ), patch.object(
+        codex_windows_scope, "_effective_access", observe_scope
     ), patch.object(codex_windows_process, "open", lambda *_: stderr.open("ab"), create=True):
-        runtime = LocalCodexRuntime(binary, port)
+        broker = None if egress is None else WindowsEgressBroker(ipv6=egress == "v6")
+        runtime = LocalCodexRuntime(binary, port, network_broker=broker)
         kernel = ct.WinDLL("kernel32", use_last_error=True)
         current = codex_windows_process._api(kernel, "GetCurrentProcess", ct.c_void_p)()
         workbench_sid = codex_windows_process._token_identity(kernel, current)
         print(f"Workbench SID={workbench_sid}; pre-resume alternate SID must equal {sid}", flush=True)
+        if broker is not None:
+            with effective_access(current) as host:
+                print(f"Credential host user SID={host[0]}; logon SID={host[1]}", flush=True)
         try:
             with runtime.open_siwc_fixture(grant, None, home=home, token=token,
-                                           protected_state=(private,), identity=replace(identity, sid=workbench_sid)):
+                                           protected_state=(private,), identity=replace(identity, sid=workbench_sid),
+                                           git_metadata=broker is not None):
                 raise AssertionError("A same-user fixture must not start")
         except OSError as error:
             assert str(error) == "codex_logon_account_must_differ_from_workbench"
         assert not buffers and not pids
 
         with runtime.open_siwc_fixture(grant, None, home=home, token=token,
-                                       protected_state=(private,), departure=departure, identity=identity) as session:
+                                       protected_state=(private,), departure=departure, identity=identity,
+                                       git_metadata=broker is not None) as session:
             assert len(buffers) == 1 and all(value == "\0" for value in buffers[0])
 
             def read(path):
@@ -500,6 +707,24 @@ def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False):
                         assert b"permissions verified" in child.stdout.readline(2048)
                 print("alternate raw SID and MXC: credential process, existing/future threads and IPC denied",
                       flush=True)
+                if broker is not None:
+                    with socket.create_server(("127.0.0.1", 0)) as v4, socket.create_server(
+                        ("::1", 0), family=socket.AF_INET6
+                    ) as v6:
+                        ports = v4.getsockname()[1], v6.getsockname()[1]
+                        for address in network_destinations(*ports):
+                            connect_to_canary(address)
+                        args = [sys.executable, "-I", "-B", str(object_probe), "--network", *map(str, ports)]
+                        with launch_job(Path(sys.executable), args[1:], project,
+                                        runtime.environment(home, actor_profile=identity.profile),
+                                        identity=identity) as child:
+                            pids.append(child.pid)
+                            raw = child.stdout.read(4096)
+                            assert raw.count(b"network denied") == 3, raw
+                            print(raw.decode().strip(), flush=True)
+                        result = command([*args[:4], "--network-mxc", *args[5:]])
+                        assert result.count("network denied") == 3, result
+                        print("MXC descendant: " + result.strip(), flush=True)
 
             command([sys.executable, "-I", "-B", "-c",
                      "from pathlib import Path; Path('verified.txt').write_text('MXC Python worked')"])
@@ -520,6 +745,13 @@ def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False):
                 command([*git_command, "apply", "--reverse", str(patch_path)])
                 assert (project / "verified.txt").read_bytes() == b"MXC Python worked"
                 print("alternate-MXC Git applied and reversed a working-tree write", flush=True)
+                if broker is not None:
+                    command([*git_command, "add", "--", "verified.txt"])
+                    assert (project / ".git/index").is_file()
+                    assert command([*git_command, "ls-files", "--", "verified.txt"]).strip() == "verified.txt"
+                    command([*git_command, "update-index", "--force-remove", "--", "verified.txt"])
+                    assert not command([*git_command, "ls-files", "--", "verified.txt"]).strip()
+                    print("alternate-MXC Git added and withdrew an index entry", flush=True)
 
             check = (
                 "import sys; from core.models_py.specs import parse_model_spec_file; "
@@ -558,16 +790,54 @@ def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False):
                 print(f"Editable LTI fixture ACL withdrawn; repeat command exit={denied.exit_code}", flush=True)
 
         if workbench:
-            science = (working, (private, private_profile), sid) if scientific_ui else None
+            science = (working, (private, private_profile), science_sid or sid) if scientific_ui else None
+            project_scope = None
+            if broker is not None:
+                for folder in (project, home):
+                    subprocess.run([str(acl), str(folder), "/remove:g", f"*{sid}", "/Q"], check=True,
+                                   capture_output=True, timeout=20)
+                dependency = root / "dependency/readable.txt"
+                excluded = root / "other-project/outside.txt"
+                check_scope_aliases(project, dependency)
+                project_scope = WindowsProjectScope(project, dependencies=(dependency,),
+                                                    excluded=(private, private_profile, excluded,
+                                                              project / "p1-private-config.txt"),
+                                                    git_metadata=True)
             try:
                 workbench_turn(runtime, identity, home, project, private, token, receipts, science=science,
-                               active_stream=active_stream)
+                               active_stream=active_stream, project_scope=project_scope, broker_fault=egress == "v6",
+                               scientific_identity=scientist)
             finally:
-                if science is not None:
+                if science is not None and project_scope is None:
                     subprocess.run([str(acl), str(working.root), "/remove:g", f"*{sid}", "/T", "/Q"],
                                    check=True, capture_output=True, timeout=20)
+            if project_scope is not None:
+                args = ["-I", "-B", __file__, "--scope-revoked",
+                        *map(str, (project / "inside.txt", dependency, *project_scope.excluded))]
+                for target in (identity, scientist):
+                    with launch_job(Path(sys.executable), args, binary.parent,
+                                    runtime.environment(home, actor_profile=target.profile), identity=target) as child:
+                        pids.append(child.pid)
+                        report = child.stdout.read(4096)
+                    assert b"Revoked project and dependency" in report, report
+                    print(f"{target.sid}: {report.decode().strip()}", flush=True)
+                host_desktop = desktop_permissions()
+                print("Workbench desktop control: " + json.dumps(host_desktop), flush=True)
+                args = ["-I", "-B", __file__, "--desktop", host_desktop["desktop"]]
+                for target in (identity, scientist):
+                    with launch_job(Path(sys.executable), args, binary.parent,
+                                    runtime.environment(home, actor_profile=target.profile), identity=target) as child:
+                        pids.append(child.pid)
+                        report = json.loads(child.stdout.read(4096))
+                    print(f"{target.sid}: alternate desktop rights " + json.dumps(report), flush=True)
+                    if (report["station"] == host_desktop["station"]
+                            and (0 in report["open"].values() or 0 in report["station_open"].values())):
+                        print("P1-A2 desktop boundary remains unqualified", flush=True)
 
-    assert len(pids) == (10 if security_ui else 9 if scientific_ui else 3 if workbench else 1), len(pids)
+    total = 10 if security_ui else 9 if scientific_ui else 3 if workbench else 1
+    if egress is not None:
+        total += 6 - (egress == "v6")
+    assert len(pids) == total, len(pids)
     assert len(buffers) == len(pids) and all(not any(value != "\0" for value in buffer) for buffer in buffers)
     for pid in pids:
         try:
@@ -588,6 +858,12 @@ if __name__ == "__main__":
         lti_parity(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[5])
     elif sys.argv[1:2] == ["--objects"]:
         check_credential_objects(*sys.argv[2:])
+    elif sys.argv[1:2] in (["--network"], ["--network-mxc"]):
+        check_network(*sys.argv[2:], under_mxc=sys.argv[1] == "--network-mxc")
+    elif sys.argv[1:2] in (["--scope-granted"], ["--scope-revoked"]):
+        check_project_scope(*sys.argv[2:], granted=sys.argv[1] == "--scope-granted")
+    elif sys.argv[1:2] == ["--desktop"]:
+        print(json.dumps(desktop_permissions(sys.argv[2])), flush=True)
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("root", type=Path)
@@ -595,6 +871,10 @@ if __name__ == "__main__":
         parser.add_argument("--workbench", action="store_true")
         parser.add_argument("--scientific-ui", action="store_true")
         parser.add_argument("--security-ui", action="store_true")
+        parser.add_argument("--egress", choices=("v4", "v6"))
+        parser.add_argument("--password-pipe")
+        parser.add_argument("--science-sid")
         arguments = parser.parse_args()
         run(arguments.root, arguments.sid, workbench=arguments.workbench or arguments.scientific_ui or arguments.security_ui,
-            scientific_ui=arguments.scientific_ui or arguments.security_ui, security_ui=arguments.security_ui)
+            scientific_ui=arguments.scientific_ui or arguments.security_ui, security_ui=arguments.security_ui,
+            egress=arguments.egress, password_pipe=arguments.password_pipe, science_sid=arguments.science_sid)

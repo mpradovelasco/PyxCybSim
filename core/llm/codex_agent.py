@@ -127,13 +127,14 @@ class CodexSession:
     siwc_provider = "pyxcybsim_siwc_fixture"
 
     def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None,
-                 loopback_port=None, siwc_fixture=False):
+                 loopback_port=None, siwc_fixture=False, ipv6=False):
         if mxc_profile is not None and (mxc_profile not in _MXC_PROFILES or not grant.writable or fixture):
             raise ValueError("invalid_mxc_workspace_profile")
         self.grant = grant
         self._fixture = fixture
         self._mxc_profile = mxc_profile
         self._loopback_port = loopback_port
+        self._loopback_host = "[::1]" if ipv6 else "127.0.0.1"
         self._siwc_fixture = siwc_fixture
         self.session_model = None
         self._on_approval = on_approval
@@ -170,24 +171,25 @@ class CodexSession:
 
     @classmethod
     @contextmanager
-    def for_siwc_fixture(cls, launch, grant, *, codex_home, port, mxc_profile, on_approval=None, timeout=20):
+    def for_siwc_fixture(cls, launch, grant, *, codex_home, port, mxc_profile, on_approval=None, timeout=20,
+                         ipv6=False):
         """Exercise the SIWC provider shape against a synthetic loopback listener."""
         if mxc_profile not in _MXC_PROFILES or type(port) is not int or not 1 <= port <= 65535:
             raise ValueError("invalid_siwc_loopback_authority")
         with cls._open(launch, grant, codex_home, on_approval, timeout, fixture=False,
-                       mxc_profile=mxc_profile, loopback_port=port, siwc_fixture=True) as session:
+                       mxc_profile=mxc_profile, loopback_port=port, siwc_fixture=True, ipv6=ipv6) as session:
             yield session
 
     @classmethod
     @contextmanager
     def _open(cls, launch, grant, codex_home, on_approval, timeout, *, fixture, mxc_profile=None,
-              loopback_port=None, siwc_fixture=False):
+              loopback_port=None, siwc_fixture=False, ipv6=False):
         session = None
         try:
             with launch() as child:
                 session = cls(child.stdout, child.stdin, grant, fixture=fixture,
                               on_approval=on_approval, mxc_profile=mxc_profile, loopback_port=loopback_port,
-                              siwc_fixture=siwc_fixture)
+                              siwc_fixture=siwc_fixture, ipv6=ipv6)
                 session._initialize(codex_home, timeout)
                 yield session
         finally:
@@ -229,7 +231,7 @@ class CodexSession:
             provider = providers.get(name) if isinstance(providers, dict) else None
             if (config.get("model_provider") != name
                     or not isinstance(provider, dict)
-                    or provider.get("base_url") != f"http://127.0.0.1:{self._loopback_port}/v1"
+                    or provider.get("base_url") != f"http://{self._loopback_host}:{self._loopback_port}/v1"
                     or provider.get("requires_openai_auth") is not False
                     or provider.get("env_key") != "ACCESS_TOKEN"
                     or provider.get("supports_websockets") is not False

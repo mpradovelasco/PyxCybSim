@@ -2843,3 +2843,180 @@ El perfil privado autenticado queda cerrado. Turnos reales y
 transmisiones de proyectos privados en esta ejecución, cero. F4R RC7,
 P1 workspace RC1–RC3, A1 RC1 y L7 RC13 conservan sus recibos. P1-C
 queda detrás de la puerta P1-A.
+
+### P1-A2 · Admisión del actor y compatibilidad con MXC
+
+**25-11-2026 · P1-A PARTIAL. P1-A1 PASS sintético conservado.**
+La ejecución continuó desde `bbcef85e45d4dd0f43af12fc873ab8aef28318ff` en
+`codex/authenticated-product-integration`. El árbol estaba limpio, la base
+`d44ac3d0c5211f6250ebac79bdbd7e444062b48f` era ancestro y `om_env` cargó
+`core` y Workbench desde `notes/worktrees/a1-supervised-linear`.
+
+#### Token, orden de lanzamiento y protección
+
+El `WinError 5` del escritorio explícito se reprodujo con el hijo aún
+suspendido. Workbench estándar conservaba el handle del proceso con
+`0x1fffff` y leyó su DACL con código 0. `OpenProcessToken` devolvió 5
+al solicitar por separado `TOKEN_QUERY` y `TOKEN_DUPLICATE`. El broker
+obtuvo el descriptor del objeto token y `AccessCheck`, con el token
+del llamador de la tubería, denegó ambos derechos. La DACL del token
+explica el rechazo observado.
+[OpenProcessToken](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocesstoken)
+· [AccessCheck](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-accesscheck).
+
+El broker v3 autentica el extremo local y comprueba la cuenta
+Workbench configurada, sesión, PID, imagen fijada y SID estándar
+del hijo. Workbench crea el Job y el actor suspendido, y conserva
+stdio y la autoridad de reanudación. El broker consulta una copia
+acotada del Job, comprueba que contiene únicamente al actor y cierra
+su copia. Presta una vista `SecurityIdentification` no heredable
+con acceso efectivo `0x8` y duplicación denegada. Workbench verifica
+perfil, SID, ACL y revocación antes del commit. El broker revalida
+la denegación base y permite únicamente el relay solicitado para el
+carril Codex. El carril científico conserva la denegación de red.
+Workbench reanuda tras la confirmación y cierra el Job antes de devolver
+el lease. La autenticación de tubería tiene alcance de cuenta y sesión.
+Una pérdida del broker entre duplicar y entregar el handle puede dejar
+una vista de consulta abierta hasta que termine Workbench.
+
+#### Bloqueo de estación y alternativas comprobadas
+
+Workbench permaneció en `WinSta0`. El ayudante de prueba creó una
+estación no interactiva y dos escritorios privados. La comprobación
+de acceso previa a reanudar denegó a los actores la estación y el
+escritorio interactivos. Con derechos completos en la estación
+privada, `codex --version` dio 0 y la sesión del servidor completó
+`initialize`, turno sintético, stdio y revocación del relay.
+El primer comando MXC falló con `CreateProcessW` y WinError 5.
+
+Los escritorios dedicados dentro de `WinSta0` del ensayo `175550`
+seguían bajo la autoridad de la estación para el portapapeles. Con
+las denegaciones aplicadas en esa estación, `codex --version` venció
+sin salida. El ayudante que creó el hijo desde el escritorio privado
+en `175908` consiguió consulta directa del token y reprodujo ese
+vencimiento. [Derechos de estación](https://learn.microsoft.com/en-us/windows/win32/winstation/window-station-security-and-access-rights).
+
+Un escritorio privado llamado `Default` dio el mismo resultado.
+`cmd.exe /d /c echo P1-minimal-MXC` salió con 1 y stdout vacío.
+El BaseContainerRunner fijado inicializa `lpDesktop` a cero y
+adjunta PSEC a `CreateProcessW`. El error genérico 5 no identifica
+qué derecho de esa llamada faltó. Quedaron sin completar los controles
+de escritorio desde descendientes y la repetición del worker bajo
+esa estación.
+[Runner MXC b2112016](https://github.com/microsoft/mxc/blob/b21120168d70befe12356411423266bfef168446/src/mxc-sdk/src/backends/process_container/common/base_container_runner.rs#L644)
+· [Estaciones de ventanas](https://learn.microsoft.com/en-us/windows/win32/winstation/process-connection-to-a-window-station).
+
+El comparador del servicio ejecutó un supervisor Python con el SID
+estándar de P1Agent en sesión 0. El supervisor inició el Codex fijado
+en esa sesión con su adaptador local. `initialize`, `cmd.exe` y
+Python bajo MXC funcionaron. PowerShell y Git terminaron con
+`0xC0000142` (`STATUS_DLL_INIT_FAILED`) y sin salida. El comparador
+acredita compatibilidad parcial dentro de sesión 0. La ruta
+Workbench interactivo con actores en sesión 0 quedó sin calificar.
+Los launchers experimentales se archivaron como fixtures locales.
+[Estado NTSTATUS](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55)
+· [Incidencia BaseContainer #1465](https://github.com/microsoft/mxc/issues/1465).
+
+#### Recibos de la composición sintética
+
+El código del broker y el launcher de la composición sintética corresponde a
+`59750a57eac8bb4387ec7bdd1850f4b69d892afe`. Los ensayos reutilizaron D1
+RC3 con overlay, Codex 0.167.1 fijado y Windows Sandbox con red exterior
+deshabilitada. La SHA-256 de D1 fue
+`3d32542c6145f27432633a4ba763e84df699ea61783a37c6d93b8e5a4e136d76`.
+La del broker v3 final fue
+`abb80d089b092fb9ba56fb03b9a7ef87962f466aef62a03549fbfc1405978efc`.
+La del binario Codex fue
+`c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`.
+
+Los SID partieron de `S-1-5-21-2047949552-857980807-821054962`
+y terminaron en `1000` (Workbench), `1001` (Codex) y `1002`
+(worker). En los D1 exitosos el diagnóstico de ambos actores volvió a
+registrar aperturas del escritorio y estación interactivos. Los
+controles protegieron los canarios, la memoria y la duplicación de
+handles del host, el contexto de hilos iniciales y nuevos, y el IPC
+nombrado seleccionado. Stdio bidireccional y las operaciones ordinarias
+de Python y Git siguieron operativas. En IPv6 la caída del broker
+interrumpió un stream activo. Se retiraron los permisos WFP, el servicio y
+las cuentas, y se comprobó que no quedaban procesos ni invitados.
+
+En la misma Workbench D1, Bind/Lower y Run con P1Science conservaron
+procedencia editable, Monitor, exportación, diagnósticos, cancelación y
+descarte de resultados al cambiar de proyecto. Los cuatro casos LTI
+igualaron los datasets y métricas del maestro. También pasaron el
+control no lineal `simple_tmdd_hybrid` y FMU con runner inyectado.
+La suite Qt repitió editor, árbol, diff, Undo, conflictos y copias
+editables. Git escribió y revirtió tanto el árbol como el índice.
+
+| Control | Código y recibo bajo `notes/agent-runs/2026-11-25/` |
+| --- | --- |
+| Build MSVC v3 final | 0 · `p1a2_broker_v3_final_build_182254.log`. |
+| D1 IPv4, PID discordante, revocación y limpieza | 0 · `p1a2_broker_v3_d1_ipv4_182537.log`, `p1-a2-closeout/CodexIdentity-D1-182538/`. |
+| D1 IPv6, egreso, caída, revocación y limpieza | 0 · `p1a2_broker_v3_d1_ipv6_fault_182707.log`, `p1-a2-closeout/CodexIdentity-D1-182707/`. En los destinos de control operativos se vio `WSAEACCES 10013` en el actor directo y ausencia de conexión dentro del plazo MXC. |
+| Token con escritorio explícito | 1 · `p1a2_private_station_v4_174522.log`, `p1-a2-closeout/CodexIdentity-D1-174523/`. La vista prestada funcionó y `initialize` venció. |
+| Estación privada, derechos completos, escritorios Codex y Default | 1 y 1 · `p1a2_private_station_full_local_180151.log` y `p1a2_private_default_cmd_qualified_181236.log`. Recibos `180151` y `181237`. El ejecutable y el relay funcionaron, y falla MXC. |
+| Alternativa de sesión 0 | 1 · `p1a2_mxc_session_zero_commands_181954.log`, `p1-a2-closeout/CodexIdentity-D1-181954/session-zero-comparator.log`. Se observó la identidad estándar y los cuatro resultados de comandos. La alternativa S4U anterior terminó con acceso denegado en el aprovisionamiento (`181403`). |
+| Regresión local con Qt, SIWC/F4R, A1 y Codex fijado | 0 · 248 aprobadas, `pytest_sandbox_tests_test_a1_source_authoring.py_tests_test_a1_codex_offline_transport.py_tests_test_a1_authen_182256.log`. Incluye los dos controles nativos de admisión y reanudación del Job. QSettings idénticas al inicio y al final. |
+| Tutoriales externos fake-first | 0 · 2 aprobados, `external_tutorials_fake-first_summary_181916.json`. |
+| Entorno e imports aislados | 0 y 0 · `p1a2_closeout_env_181510.log` y `p1a2_closeout_imports_181909.log`. |
+| Ciclo de vida y parche Git | 0 y 0 · `p1a2_closeout_lifecycle_183023.log` y `git diff --check`. |
+
+El wrapper nativo repitió el comando siguiente con `v4` y `v6` en
+`p1-a2-closeout/staging/egress-family.txt`, y con la etiqueta indicada
+en cada recibo. Cada invitado conserva `identities.txt`,
+`fingerprints.json`, `stages.jsonl` e inventario final. El intento
+`182331` terminó con código 1 por el argumento nuevo `token_view`
+ausente en el observador de la sonda. Se corrigió y se repitieron
+ambas familias.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --review-after 60 --hard-timeout 620 --expected-max-duration 540 --label p1a2_broker_v3_d1_ipv4 -- pwsh -NoProfile -NonInteractive -File notes/agent-runs/2026-11-25/p1-a2-closeout/run_guest.ps1 -Form D1 -Mode CodexIdentity -Candidate dist/candidates/PyxCybSim-1.2.0-p1-workspace-rc3
+```
+
+La regresión local usó `run_tests.py --scope sandbox --maxfail 0 --timeout
+600 --paths`. El recibo incluye los diecisiete archivos y el Python
+efectivos. Los comparadores archivados se guardan bajo
+`p1-a2-closeout/` en `desktop-trial-source/`,
+`private-station-full-source/`, `private-station-default-source/` y
+`session-zero/`.
+
+Los cinco fallos históricos del render matemático se registraron en
+`036181e` como `math_renderer_unavailable`, con 32 aprobadas y código 1
+en `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_094314.log`.
+En un seguimiento independiente permanece abierto
+`RDX3-RESULT-PROVENANCE-01`. [Validación RDX3](../validation/rdx3_s4_integrated_qualification.md).
+
+F4R RC7, P1 workspace RC1–RC3, A1 RC1 y L7 RC13 conservan sus
+candidatos y recibos. Turnos reales y transmisiones de proyectos
+privados de esta ejecución, cero.
+
+#### Controles pendientes de la puerta productiva
+
+- **Estación y aprovisionamiento.** Falta un contexto soportado por
+  el Codex oficial que mantenga memoria, handles, DACL, IPC y escritorio
+  del host protegidos para los dos SID, y ejecute herramientas bajo MXC.
+  El aprovisionamiento v3 se ejercitó en el invitado desechable.
+- **Archivos.** El lease sintético comprueba los grants nominados y su
+  retirada ordinaria. Falta recuperación de ACE propias tras caída del
+  host y comprobación del alcance de lectura ambiental y alias.
+- **Red.** La excepción WFP de Codex y la denegación base del worker
+  conservan autoridades distintas. Sigue pendiente habilitar y acreditar
+  una operación de red MXC por propósito y destino.
+- **Consentimiento.** El relay revalida la salida y cierra el stream
+  al cambiar de proyecto. Falta acreditar que el conjunto de lecturas,
+  salidas e historial reenviable coincide con la autorización efectiva.
+
+La revisión independiente de solo lectura verificó el orden del commit
+y `ResumeThread`, la seguridad de la vista de consulta y los dos
+resultados de compatibilidad. Su hallazgo de comprobar revocación justo
+antes del commit quedó corregido. La calificación de la estación y el
+tratamiento anómalo de recursos siguen pendientes.
+
+El siguiente control mínimo es obtener soporte upstream para que
+BaseContainer/PSEC lance herramientas en un contexto no interactivo
+manteniendo cerrados pantalla, escritorio y portapapeles de la sesión
+del usuario. El criterio de selección es ejecutar `cmd.exe`, PowerShell,
+Python y Git nativos bajo MXC con el SID de actor. Una versión corregida
+requiere fijación y calificación explícitas antes de repetir la
+composición Workbench, Codex, worker y relay. El perfil privado
+autenticado sigue cerrado y P1-C depende de PASS de P1-A.

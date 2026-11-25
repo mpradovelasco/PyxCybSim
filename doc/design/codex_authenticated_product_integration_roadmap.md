@@ -2695,30 +2695,151 @@ independiente en el cierre anterior. No se consumieron turnos reales
 ni se transmitieron proyectos privados. P1-C queda pendiente de
 PASS y confirmación de una nueva ejecución.
 
-### Próximo prompt ejecutable — Lease productivo de P1-A2
+### P1-A2 · Lease de ejecución y bloqueo de escritorio
 
-```text
-ROADMAP_EXECUTION_MODE = stop_after_each_phase
-MAX_PHASES_PER_RUN = 1
+**25-11-2026 · P1-A PARTIAL. P1-A1 PASS sintético conservado.**
+El commit `42b39b03f8a082ee46296d9ba8b7c2df066b33df` integra las
+concesiones y el egreso con el launcher que usa Workbench. El worktree
+`notes/worktrees/a1-supervised-linear` continuó limpio desde
+`29b477b8610b16a8acfb99b9bc9654754dd5c852`, descendiente de la base
+`d44ac3d0c5211f6250ebac79bdbd7e444062b48f`.
 
-Retoma P1-A2 en doc/design/codex_authenticated_product_integration_roadmap.md
-con .github/prompts/action-execute-roadmap-phases.prompt.md. Reutiliza el
-worktree vigente, 0245584 y el cierre A2. Lee AGENTS.md, las instrucciones
-Copilot, la guía operativa y documentation_lifecycle.md. El perfil privado
-permanece cerrado y los turnos reales siguen en cero.
+#### Composición y evidencia efectiva
 
-Implementa un único lease en el launcher existente para el actor estándar
-y un proyecto sintético. Califica el aprovisionamiento, acceso NTFS al
-proyecto y dependencias, alias, metadatos Git, retirada de ACE propias y
-cierre forzado. Conserva el IPC stdio y verifica estación e herencia
-concurrente. Antes de reanudar, aplica egreso por SID/aplicación/destino
-con denegación base si cae el broker. Califica IPv4, IPv6, un permiso
-separado de red para MXC y desaparición de reglas de sesión. Usa los
-permisos efectivos y el historial para revalidar consentimiento.
+- **Identidad y ciclo de vida.** Workbench protege el proceso, los hilos
+  y el IPC explícito frente a los SID de usuario de P1Agent y P1Science.
+  Verifica el token estándar y el perfil de cada hijo suspendido antes de
+  reanudarlo. En D1 ambos actores y Workbench compartieron el SID de
+  logon, con SID de usuario distintos terminados en `1001`, `1002` y
+  `1000`, respectivamente. Las concesiones usan `TokenUser` y cada
+  cuenta tiene una reserva independiente en el broker. El invitado dio
+  de alta y retiró las tres cuentas. La entrega de las contraseñas
+  desechables usó una tubería privada y memoria temporal.
+- **Archivos.** Workbench comprueba identidades canónicas y derechos
+  del token suspendido mediante `AccessCheck`. Concede el proyecto y el
+  estado temporal en escritura y una dependencia externa en lectura.
+  La composición denegó archivos de otro proyecto, canarios del host y
+  una exclusión anidada. Rechazó una junction como raíz y una
+  dependencia con hardlink. Tras vaciar los Jobs, ambos SID perdieron
+  nuevas aperturas del proyecto y de la dependencia. El alcance
+  comprobado comprende la raíz provisionada y los archivos nominados.
+  Faltan un límite para lecturas ambientales en otros árboles, la
+  recuperación de ACE al perder Workbench y la calificación de alias
+  arbitrarios bajo la raíz.
+- **Egreso.** El broker de Windows instalado en el invitado mantiene
+  cuatro bloqueos WFP ALE persistentes para las dos cuentas. En una
+  sesión dinámica concede al Codex fijado TCP al relay exacto, por SID
+  de usuario, aplicación, dirección y puerto. El carril científico
+  verifica la base sin abrir una excepción. Workbench vigila la señal
+  del broker y finaliza el Job y el relay si se pierde. Los ensayos
+  permitieron el relay IPv4 e IPv6 y observaron `WSAEACCES 10013` en
+  listeners distintos y operativos de IPv4, IPv6 e IPv4 mapeada. Los
+  comandos MXC no establecieron esas conexiones en el plazo de prueba.
+  El ensayo IPv6 interrumpió un stream activo al terminar el broker a
+  la fuerza. La enumeración WFP comprobó que las excepciones se
+  retiraron y el desmontaje dejó el invitado sin sus filtros, servicio,
+  procesos y cuentas. El permiso WFP clasifica por cuenta e imagen y
+  depende de reservar la cuenta mientras dura el Job. Queda pendiente
+  el control positivo de un permiso de red independiente para
+  herramientas MXC.
+- **Consentimiento.** La asociación incluye cuenta, conversación,
+  raíz, dependencias, permisos de metadatos Git y perfil del broker.
+  El relay comprueba el ámbito medido y la cuenta antes de conectar y
+  antes de escribir. Open Project revoca la autorización y cierra el
+  stream. El selector abre el proyecto nuevo localmente con su propio
+  contexto. La calificación de transmisión productiva aún requiere
+  incluir todas las lecturas accesibles y el historial reenviable.
+- **Ciencia y compatibilidad.** D1 ejecutó Bind/Lower y Run desde
+  Workbench con P1Science. Los cuatro LTI de la copia editable
+  conservaron procedencia, datasets y métricas exactos frente al
+  maestro. Se verificaron Monitor, exportación, diagnósticos,
+  cancelación y descarte al cambiar de proyecto con un worker activo.
+  MXC ejecutó Python y Git con escritura y reversión del árbol y del
+  índice. La suite Qt incluyó edición, diff, Undo, conflictos y Edit as
+  Working Copy. El control de `simple_tmdd_hybrid` validó binding
+  no lineal y el ensayo FMU utilizó un runner inyectado. Se mantuvieron
+  el parser, IR, binding, lowering y ejecución científica existentes.
 
-Edita sólo Workbench, launcher/relay, pruebas y staging focal Windows.
-Reutiliza la evidencia y arnés P1-A1/A2, ejecuta las regresiones nativas
-afectadas, check_notes_lifecycle.py y git diff --check. Obtén revisión
-independiente. Conserva PARTIAL si falta una garantía. Detente en P1-A.
-P1-C requiere PASS y una orden nueva. Sin publicación ni promoción.
+#### Bloqueo de seguridad y revisión
+
+En `152207` P1Agent y P1Science abrieron `WinSta0\Default` con
+derechos sobre sus objetos y hooks. También abrieron la estación con
+derechos de portapapeles, pantalla y modificación de DACL. Las sondas
+solicitaron handles en el invitado sintético. La evidencia de memoria,
+hilos, proceso e IPC nombrado sigue siendo acotada a esos objetos.
+
+Dos variantes con escritorio privado, `151635` y `151927`, crearon
+el hijo suspendido y lo incorporaron al Job. El Workbench estándar
+recibió `WinError 5` en `OpenProcessToken(TOKEN_QUERY)` antes de
+reanudarlo, incluso al reducir las denegaciones de estación. La
+segunda variante verificó restauración de la DACL durante la salida.
+El parche final conserva la verificación obligatoria y la variante
+privada queda archivada en `private-desktop-151927/` con huellas.
+[Seguridad de estaciones](https://learn.microsoft.com/en-us/windows/win32/winstation/window-station-security-and-access-rights)
+· [OpenProcessToken](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-openprocesstoken).
+
+La revisión independiente de solo lectura confirmó la reserva antes
+de los grants, el cierre del Job y el alcance de los controles D1.
+Identificó la colisión de SID de logon, la necesidad de vigilar las
+guardias para ciencia y la admisión incorrecta de un código vacío por
+el primer wrapper. Se corrigieron los tres puntos y se repitieron
+los ensayos relevantes. La revisión mantuvo como bloqueante el
+escritorio compartido. La herencia concurrente completa de handles,
+la recuperación de ACL tras pérdida del proceso y el aprovisionamiento
+ordinario fuera del fixture siguen pendientes de calificación.
+
+#### Recibos y comandos
+
+Los recibos están en `notes/agent-runs/2026-11-25/`. Los ensayos D1
+usaron el RC3 existente con overlay de las fuentes de integración,
+Codex oficial 0.167.1 y Windows Sandbox sin red exterior. La SHA-256
+del D1 fue
+`3d32542c6145f27432633a4ba763e84df699ea61783a37c6d93b8e5a4e136d76`.
+La del broker fue
+`73d1005778d95c4ef3ec183166df8b4166359675b8ef8f7bbc955e6959e17a89`.
+El directorio de cada invitado guarda `identities.txt`,
+`fingerprints.json`, `stages.jsonl` y `final-inventory.json`.
+
+| Control | Código y recibo |
+| --- | --- |
+| Build focal del broker con MSVC | 0, `p1a2_build_egress_150602.log`. |
+| IPv4 final, concurrencia, revocación y desmontaje | 0, `p1a2_d1_final_v4_152207.log` y `p1-a2-definitive/CodexIdentity-D1-152207/`. El diagnóstico de escritorio registra la puerta abierta. |
+| IPv6 final y caída del broker con ambos SID | 0, `p1a2_d1_final_v6_crash_152423.log` y `p1-a2-definitive/CodexIdentity-D1-152423/`. |
+| Escritorio privado con dos máscaras | 1 y 1, `p1a2_d1_private_desktop_v4_151635.log` y `p1a2_d1_private_desktop_min_v4_151927.log`. |
+| Regresión local A1, SIWC/F4R, UX y Workbench | 246 aprobadas, 0, `pytest_sandbox_tests_test_a1_source_authoring.py_tests_test_a1_codex_offline_transport.py_tests_test_a1_authen_150644.log`. QSettings idénticas antes y después. |
+| Tutoriales externos fake-first | 2 aprobados, 0, `external_tutorials_fake-first_summary_144920.json`. |
+| `env_check.py` e imports con `python -I` | 0 y 0, `p1a2_final_env_152422.log` y `p1a2_final_imports_152430.log`. `core` y `gui.pyxcybsim_workbench` se cargan desde el worktree vigente. |
+| `check_notes_lifecycle.py` y `git diff --check` | 0 y 0, `p1a2_closeout_lifecycle_152704.log` y comprobación Git del cierre. |
+
+El comando nativo fue el siguiente, usando la familia indicada en
+`p1-a2-definitive/staging/egress-family.txt` y la etiqueta del recibo.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --review-after 60 --hard-timeout 620 --expected-max-duration 540 --label p1a2_d1_final_v4 -- pwsh -NoProfile -NonInteractive -File notes/agent-runs/2026-11-25/p1-a2-definitive/run_guest.ps1 -Form D1 -Mode CodexIdentity -Candidate dist/candidates/PyxCybSim-1.2.0-p1-workspace-rc3
 ```
+
+La regresión usó `run_tests.py --scope sandbox --maxfail 0 --timeout
+600 --paths` con Codex fijado en `PYXCYBSIM_A1_CODEX_EXE`. El recibo
+incluye los 17 archivos y el comando completo. La prueba del relay se
+alineó con las dos comprobaciones de autorización ya presentes en
+`29b477b`. Los cinco fallos históricos de render matemático
+(`math_renderer_unavailable`, reproducidos en `036181e`) y
+`RDX3-RESULT-PROVENANCE-01` conservan su seguimiento separado.
+
+#### Próximo incremento de P1-A
+
+Calificar una estación no interactiva y un escritorio separado para
+cada actor. El broker existente puede verificar imagen, SID y token
+del hijo suspendido y proporcionar a Workbench una vista de consulta
+para `AccessCheck`, con el Job y stdio como autoridad de Workbench.
+La aceptación requiere controles positivos del host y negativas de
+estación y escritorio para ambos actores, incluyendo portapapeles.
+Después se debe vincular el mismo lease al espacio de archivos
+efectivo y a la recuperación de grants, acreditar el permiso MXC
+independiente y hacer coincidir ese alcance con el consentimiento.
+[AccessCheck](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-accesscheck).
+
+El perfil privado autenticado queda cerrado. Turnos reales y
+transmisiones de proyectos privados en esta ejecución, cero. F4R RC7,
+P1 workspace RC1–RC3, A1 RC1 y L7 RC13 conservan sus recibos. P1-C
+queda detrás de la puerta P1-A.

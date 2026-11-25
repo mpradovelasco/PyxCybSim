@@ -2557,3 +2557,50 @@ comandos, códigos y recibos. Pide revisión independiente, ejecuta los
 wrappers focales, check_notes_lifecycle.py y git diff --check.
 Detente en P1-A. P1-C requiere el PASS y una nueva ejecución.
 ```
+
+### P1-A1 · Worker científico desde Workbench
+
+**25-11-2026 · PASS de la puerta de integración sintética A1.** Se
+reutilizó el worktree de `codex/authenticated-product-integration` en
+`86e36c2d714ebfec020ea27b6c41ac4f1b7ac255`. El perfil privado conserva
+su puerta P1-A2.
+
+Bind/Lower y Execute usan el mismo launcher, SID alternativo y comando
+MXC cuando Workbench recibe un actor separado provisionado. La sesión
+científica tiene su propio Job y relay sin autorización de transmisión
+y se abre sin pedir una credencial SIWC. El host fija la fuente guardada
+y correlaciona la respuesta con operación, solicitud y SHA-256. El
+resultado viaja por stdout como JSON limitado. Sólo se reconstruyen
+datos validados y tablas materializadas. Monitor, la captura explícita
+para Assistant y Export reutilizan sus servicios actuales. El host
+mantiene la autoridad sobre las rutas. El guard anterior sigue activo
+si falla o falta el ejecutor.
+
+La UI conserva el hilo de eventos durante el trabajo. Cancelación y
+cambio de fuente o proyecto impiden publicar una respuesta tardía.
+La entrega espera la salida del contexto del Job. Usar las mismas
+rutinas de binding, lowering y Run conserva contratos de solvers,
+unidades, tiempo, dosis, observables, datasets, métricas y procedencia.
+El transporte tiene límite de 16 MiB y el comando de 300 s. La prueba
+instalada califica el runtime empaquetado y los tamaños de sus fixtures.
+
+| Validación A1 | Resultado |
+| --- | --- |
+| `run_tests.py --scope sandbox --maxfail 0 --timeout 500 --paths tests/gui/test_workbench_scientific_worker.py tests/gui/test_workbench_project_code_boundary.py tests/gui/test_workbench_monitor_workspace.py tests/gui/test_workbench_execution_service.py tests/gui/test_workbench_scientific_results.py tests/test_codex_agent.py` | 45 aprobadas, salida 0. QSettings intactas. `pytest_sandbox_tests_gui_test_workbench_scientific_worker.py_tests_gui_test_workbench_project_code_boundary.py_134936.log`. |
+| `run_monitored.py --review-after 60 --hard-timeout 620 --expected-max-duration 540 --label p1a1_d1_scientific_ui_final -- pwsh -NoProfile -NonInteractive -File notes/agent-runs/2026-11-25/p1-a1-scientific-ui/run_guest.ps1 -Form D1 -Mode CodexIdentity -Candidate dist/candidates/PyxCybSim-1.2.0-p1-workspace-rc3` | Salida 0. `p1a1_d1_scientific_ui_final_134937.log` y `p1-a1-scientific-ui/CodexIdentity-D1-134937/`. D1 RC3 contrastado con su manifiesto y overlay en la extracción desechable. |
+| `env_check.py`, importación aislada y `run_external_tutorials.py --mode fake-first` | Salidas 0. Imports desde el worktree vigente. Dos tutoriales con runner simulado, `external_tutorials_fake-first_summary_134652.json`. |
+
+En la misma ventana se ejecutaron el maestro y la copia LTI. Se
+confirmaron los cuatro casos con igualdad exacta de datasets y métricas,
+provenance de módulo de proyecto, Monitor, exportación con manifiesto,
+error de binding, cancelación durante import y descarte al cambiar de
+proyecto. El módulo informa el SID del comando, coincide con P1Agent
+y recibió denegaciones al leer ambos canarios. El contexto del Job
+terminó y el inventario Sandbox quedó vacío. Los recibos incluyen las
+regresiones de `simple_tmdd_hybrid` y del FMU con runner inyectado.
+
+La revisión independiente corrigió nombres de artefactos con puntos,
+metadatos y diagnósticos, y acotó las garantías del transporte y de
+los canarios. Este ensayo califica la integración científica de A1.
+La autoridad de Windows sobre memoria, hilos, IPC, permisos generales
+y egreso pertenece a A2.

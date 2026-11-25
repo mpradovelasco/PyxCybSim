@@ -41,6 +41,7 @@ class WorkspaceAgentBinding:
     inference_label: str = "Local provider · inference unverified"
     siwc_fixture: object | None = None
     model_choices: tuple = ()
+    scientific_executor: object | None = None
 
     def __post_init__(self):
         if self.retention_scope is not None and not fullmatch(r"[0-9a-f]{64}", self.retention_scope):

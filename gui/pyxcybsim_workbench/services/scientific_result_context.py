@@ -170,9 +170,10 @@ def capture_experiment_result(
             group_by = metadata.get("group_by", ())
             grouping = _short_list(group_by) if group_by else "one group for the input variable"
             facts.append(f"Recorded grouping: {grouping}")
-            facts.append(
-                f"Recorded input columns: time {options['time_col']}, value {options['value_col']}"
-            )
+            if "time_col" in options and "value_col" in options:
+                facts.append(
+                    f"Recorded input columns: time {options['time_col']}, value {options['value_col']}"
+                )
         if unit:
             facts.append(f"Declared result unit: {unit}")
         elif variable:

@@ -64,7 +64,7 @@ def synthetic_provider(token, receipts):
             thread.join()
 
 
-def workbench_turn(runtime, identity, home, project, private, token, receipts):
+def workbench_turn(runtime, identity, home, project, private, token, receipts, *, science=None):
     """Exercise the Qt controller using a seeded session store and mocked catalog."""
     import httpx
     from PySide6.QtCore import QSettings, QThread
@@ -109,6 +109,9 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts):
         assistant.agent_mode_button.click()
         page = assistant.workspace_agent_page
         try:
+            switch_marker = None
+            if science is not None:
+                switch_marker = exercise_scientific_actions(window, wait_for, project, *science)
             assistant.question.setPlainText("synthetic P1 launch check")
             admitted = len(receipts)
             page.run_button.click()
@@ -124,6 +127,8 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts):
             new_project = Path.home() / "p1-other-project"
             new_project.mkdir()
             with patch.object(QFileDialog, "getExistingDirectory", return_value=str(new_project)):
+                if switch_marker is not None:
+                    switch_marker()
                 window.findChild(QAction, "action_open_project").trigger()
             projects = app._pyxcybsim_project_windows
             other, = tuple(projects.values())
@@ -132,12 +137,137 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts):
             page.run_button.click()
             assert not page.active and len(receipts) == admitted
             assert other.property("project_root") == str(new_project.resolve())
+            if science is not None:
+                workspace = window._experiment_workspace_widget
+                wait_for(lambda: not workspace.property("isolated_experiment_active"))
+                assert workspace.property("last_isolated_terminal") == "discarded"
+                assert not getattr(other._monitor_workspace_widget, "_last_execution_result", None)
             other.close()
         finally:
             window.close()
             wait_for(lambda: not window.isVisible())
         assert not tuple(home.glob("siwc-*"))
     print("Workbench Qt alternate SID: consent positive, project-switch revocation, state removed", flush=True)
+
+
+def exercise_scientific_actions(window, wait_for, project, working, protected, actor_sid):
+    """Use genuine Workbench buttons with a synthetic executable model fixture."""
+    import pandas as pd
+    from PySide6.QtWidgets import QMessageBox, QPushButton
+
+    from gui.pyxcybsim_workbench.services.installed_example_service import installed_example_sources
+    from gui.pyxcybsim_workbench.widgets.monitor_workspace import MonitorExportSelection
+
+    workspace = window._experiment_workspace_widget
+    monitor = window._monitor_workspace_widget
+    execute = workspace.findChild(QPushButton, "experiment_action_execute")
+    bind = workspace.findChild(QPushButton, "experiment_action_bind_lower")
+    cancel = workspace.findChild(QPushButton, "experiment_cancel_isolated")
+    master_path = installed_example_sources().experiment
+    original = working.sources.experiment
+    generated = working.sources.model.with_suffix(".py")
+    actual = project / "scientific-actor.txt"
+    slow_marker = project / "scientific-slow.txt"
+
+    def fixture(name, module_text):
+        (generated.parent / f"{name}.py").write_text(module_text, encoding="utf-8")
+        source = original.with_name(f"{name}.experimentspec")
+        text = original.read_text(encoding="utf-8").replace(
+            "module: models.models_py.two_comp_depot_working_copy", f"module: models.models_py.{name}"
+        )
+        source.write_text(text, encoding="utf-8")
+        return source
+
+    checked = fixture("p1_checked_model", f"""
+import ctypes
+import os
+from pathlib import Path
+from core.scenarios.experiment_specs import parse_experiment_spec_file
+from core.scenarios.experiment_specs.model_resolution import resolve_experiment_model_module
+from gui.pyxcybsim_workbench.services.codex_windows_process import _api, _token_identity
+kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+sid = _token_identity(kernel, _api(kernel, "GetCurrentProcess", ctypes.c_void_p)())
+assert sid == {actor_sid!r} and "ACCESS_TOKEN" not in os.environ
+for path in {tuple(map(str, protected))!r}:
+    try:
+        Path(path).read_bytes()
+    except PermissionError:
+        pass
+    else:
+        raise AssertionError("Synthetic protected file was readable")
+Path({str(actual)!r}).write_text(sid, encoding="ascii")
+make_model = resolve_experiment_model_module(parse_experiment_spec_file({str(original)!r})).module.make_model
+""")
+    slow = fixture("p1_slow_model", f"""
+from pathlib import Path
+from time import sleep
+Path({str(slow_marker)!r}).write_text("started", encoding="ascii")
+sleep(90)
+""")
+    bad = original.with_name("p1_bad.experimentspec")
+    bad.write_text(original.read_text(encoding="utf-8").replace(
+        "models.models_py.two_comp_depot_working_copy", "models.models_py.p1_missing_model"
+    ), encoding="utf-8")
+
+    def start(button, path):
+        window._open_workbench_artifact_path(path, explicit=True)
+        assert button.isEnabled(), str(path)
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            button.click()
+        assert workspace.property("isolated_experiment_active")
+
+    def finish(expected):
+        wait_for(lambda: not workspace.property("isolated_experiment_active"))
+        from PySide6.QtWidgets import QLabel
+        diagnostics = workspace.findChild(QLabel, "experiment_workspace_diagnostics").text()
+        from PySide6.QtWidgets import QPlainTextEdit
+        facts = [field.toPlainText()[-1200:] for field in window.findChildren(QPlainTextEdit)
+                 if field.objectName() in {"lower_diagnostics", "lower_execution"}]
+        assert workspace.property("last_isolated_terminal") == expected, (diagnostics, facts)
+
+    # Reapply the fixture ACL to the files authored above under the private
+    # working-copy directory. Workbench never changes the installed masters.
+    acl = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
+    subprocess.run([str(acl), str(working.root), "/grant:r", f"*{actor_sid}:(OI)(CI)RX", "/T", "/Q"],
+                   check=True, capture_output=True, timeout=20)
+    start(execute, master_path)
+    finish("succeeded")
+    master = monitor._last_execution_result.raw_result
+    start(bind, checked)
+    finish("succeeded")
+    assert workspace.property("last_bind_lower_ok") and actual.read_text() == actor_sid
+    start(execute, checked)
+    finish("succeeded")
+    isolated = monitor._last_execution_result.raw_result
+    assert isolated.outcome_count == 4 and isolated.provenance["model_resolution"]["kind"] == "project"
+    for received, expected in ((isolated.datasets, master.datasets), (isolated.metrics, master.metrics)):
+        assert received and received.keys() == expected.keys()
+        for name, frame in received.items():
+            pd.testing.assert_frame_equal(frame, expected[name], check_exact=True)
+    export_dir = project.parent / "evidence/scientific-export"
+    with patch("gui.pyxcybsim_workbench.widgets.monitor_workspace._choose_export_target",
+               return_value=MonitorExportSelection(export_dir)):
+        monitor.findChild(QPushButton, "monitor_save_artifacts").click()
+    assert monitor.property("last_result_export_ok") is True
+    manifest = json.loads((export_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["outcome_count"] == 4 and manifest["dataset_names"] == list(isolated.datasets)
+    start(bind, bad)
+    finish("failed")
+    assert not workspace.property("last_bind_lower_ok")
+    start(bind, slow)
+    wait_for(slow_marker.exists)
+    cancel.click()
+    finish("cancelled")
+    assert monitor._last_execution_result.raw_result is isolated
+    slow_marker.unlink()
+    print(f"Workbench Bind/Lower, Run, Monitor and export passed; science SID={actor_sid}; "
+          "protected canaries denied; four cases and exact parity; worker error and cancellation passed", flush=True)
+
+    def start_before_switch():
+        start(bind, slow)
+        wait_for(slow_marker.exists)
+
+    return start_before_switch
 
 
 def lti_parity(experiment, private, private_profile, host_sid):
@@ -175,7 +305,7 @@ def lti_parity(experiment, private, private_profile, host_sid):
     print("Four editable LTI cases match distributed datasets and metrics exactly")
 
 
-def run(root, sid, *, workbench=False):
+def run(root, sid, *, workbench=False, scientific_ui=False):
     import _winapi
 
     private = root / "workbench-only.txt"
@@ -310,9 +440,15 @@ def run(root, sid, *, workbench=False):
                 print(f"Editable LTI fixture ACL withdrawn; repeat command exit={denied.exit_code}", flush=True)
 
         if workbench:
-            workbench_turn(runtime, identity, home, project, private, token, receipts)
+            science = (working, (private, private_profile), sid) if scientific_ui else None
+            try:
+                workbench_turn(runtime, identity, home, project, private, token, receipts, science=science)
+            finally:
+                if science is not None:
+                    subprocess.run([str(acl), str(working.root), "/remove:g", f"*{sid}", "/T", "/Q"],
+                                   check=True, capture_output=True, timeout=20)
 
-    assert len(pids) == (3 if workbench else 1)
+    assert len(pids) == (9 if scientific_ui else 3 if workbench else 1), len(pids)
     assert len(buffers) == len(pids) and all(not any(value != "\0" for value in buffer) for buffer in buffers)
     for pid in pids:
         try:
@@ -336,5 +472,7 @@ if __name__ == "__main__":
         parser.add_argument("root", type=Path)
         parser.add_argument("sid")
         parser.add_argument("--workbench", action="store_true")
+        parser.add_argument("--scientific-ui", action="store_true")
         arguments = parser.parse_args()
-        run(arguments.root, arguments.sid, workbench=arguments.workbench)
+        run(arguments.root, arguments.sid, workbench=arguments.workbench or arguments.scientific_ui,
+            scientific_ui=arguments.scientific_ui)

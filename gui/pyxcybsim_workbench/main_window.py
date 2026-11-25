@@ -68,7 +68,7 @@ def create_main_window(
     from PySide6.QtWidgets import QComboBox, QLabel, QMainWindow, QSplitter, QVBoxLayout, QWidget
 
     from .services.project_tree_cache_service import ArtifactSnapshotCache
-    from .widgets.experiment_workspace import create_experiment_workspace
+    from .widgets.experiment_workspace import cancel_isolated_experiment, create_experiment_workspace
     from .widgets.info_panel import create_info_panel_widget
     from .widgets.mode_banner import create_mode_banner
     from .widgets.model_workspace import create_model_workspace
@@ -94,6 +94,7 @@ def create_main_window(
             if not _confirm_close_all_documents(self):
                 event.ignore()
                 return
+            cancel_isolated_experiment(self._experiment_workspace_widget, discard=True)
             if getattr(self, "_llm_assist_panel", None) is not None:
                 self._llm_assist_panel.shutdown(closing=True)
             _save_window_layout(self)
@@ -140,7 +141,9 @@ def create_main_window(
     project_panel.setMinimumWidth(230)
     window._selection_info_panel = info_panel
 
-    experiment_workspace = create_experiment_workspace()
+    experiment_workspace = create_experiment_workspace(
+        scientific_executor=getattr(workspace_agent_binding, "scientific_executor", None),
+    )
     model_workspace = create_model_workspace()
     window._experiment_workspace_widget = experiment_workspace
     window._model_workspace_widget = model_workspace
@@ -280,9 +283,11 @@ def _connect_project_actions(window, actions, settings, current_root: Path) -> N
         create_installed_example_working_copy,
         installed_example_sources,
     )
+    from .widgets.experiment_workspace import cancel_isolated_experiment
 
     def open_window(root: Path):
         project = create_main_window(settings=settings, project_root=root, explicit_project_root=True)
+        cancel_isolated_experiment(window._experiment_workspace_widget, discard=True)
         panel = getattr(window, "_llm_assist_panel", None)
         agent = None if panel is None else getattr(panel.execution, "workspace_agent_page", None)
         if agent is not None:

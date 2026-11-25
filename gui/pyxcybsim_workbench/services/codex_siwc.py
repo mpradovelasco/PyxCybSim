@@ -136,11 +136,16 @@ class SiwcFixtureWorkspace:
                 probe = cls(auth, registration, runtime, probe_grant)
                 with probe.open(probe_grant, None) as session:
                     choices = session.discover()
+        executor = None
+        if offline_actor is not None:
+            from .scientific_worker import ScientificExecutor
+
+            executor = ScientificExecutor(base.grant, controller.open_scientific_session)
         return replace(base, open_session=controller.open, siwc_fixture=controller, model_choices=choices,
                        backend_label="Codex · MXC · Sign in with ChatGPT" if controller.installed_pilot else base.backend_label,
                        inference_label="Using ChatGPT plan · synthetic pilot" if controller.installed_pilot
                                        else "Simulated · no remote inference", model_label=None,
-                       retention_scope=retention)
+                       retention_scope=retention, scientific_executor=executor)
 
     def consent(self, conversation, allowed):
         with self._lock:
@@ -199,6 +204,31 @@ class SiwcFixtureWorkspace:
     def open(self, grant, on_approval):
         if grant is not self._grant:
             raise ProtocolError("siwc_fixture_workspace_changed")
+        with self._session_home() as home, ExitStack() as process:
+            session = _Session(self, home, process, on_approval)
+            try:
+                yield session
+            finally:
+                session._finish_turn()
+
+    @contextmanager
+    def open_scientific_session(self):
+        """Run an explicit local operation without obtaining an account lease."""
+        actor = self._offline_actor
+        if actor is None:
+            raise ProtocolError("siwc_isolated_science_not_provisioned")
+
+        def deny_inference():
+            raise ProtocolError("siwc_scientific_session_has_no_provider_authority")
+
+        with self._session_home() as home, self._runtime.open_siwc_fixture(
+            self._grant, None, home=home, token="fixture-local-scientific-operation",
+            departure=deny_inference, identity=actor.identity, protected_state=actor.protected_state,
+        ) as session:
+            yield session
+
+    @contextmanager
+    def _session_home(self):
         with ExitStack() as stack:
             home = self._retained_home
             if home is None:
@@ -219,12 +249,7 @@ class SiwcFixtureWorkspace:
                     stack.callback(rmtree, home)
             elif home.resolve(strict=True) != home or self._identity(home) != self._retained_identity:
                 raise ProtocolError("siwc_fixture_retained_home_changed")
-            with ExitStack() as process:
-                session = _Session(self, home, process, on_approval)
-                try:
-                    yield session
-                finally:
-                    session._finish_turn()
+            yield home
 
     def _offline_state_root(self):
         root = Path(self._offline_actor.state_root).absolute()

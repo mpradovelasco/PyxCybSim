@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from concurrent.futures import Future
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Event, Thread
 from typing import Any
 
 from ..app import require_qt_runtime
@@ -39,7 +41,7 @@ EXPERIMENT_ACTIONS = (
 )
 
 
-def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> Any:
+def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None, *, scientific_executor=None) -> Any:
     """Create the top central workspace for experiment work."""
 
     active_plan = plan or ExperimentWorkspacePlan()
@@ -48,6 +50,8 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
     from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
     widget = QWidget()
+    widget._scientific_executor = scientific_executor
+    widget._isolated_job = None
     widget.setObjectName("experiment_workspace")
     widget.setProperty("simulation_builder_widgets_available", True)
     widget.setProperty("active_artifact_path", "" if active_plan.active_path is None else str(active_plan.active_path))
@@ -106,6 +110,13 @@ def create_experiment_workspace(plan: ExperimentWorkspacePlan | None = None) -> 
         elif key == "Generate Notebook":
             button.clicked.connect(lambda _checked=False, target=widget: _generate_active_notebook(target))
         actions.addWidget(button)
+    if scientific_executor is not None:
+        cancel = QPushButton("Cancel")
+        cancel.setObjectName("experiment_cancel_isolated")
+        cancel.setToolTip("Cancel the isolated experiment operation.")
+        cancel.hide()
+        cancel.clicked.connect(lambda: cancel_isolated_experiment(widget))
+        actions.addWidget(cancel)
     actions.addStretch(1)
     layout.addLayout(actions)
 
@@ -189,6 +200,9 @@ def _sync_active_document(workspace: Any) -> None:
 
     host = document_host_for_workspace(workspace)
     current = None if host is None else host.active_document()
+    job = workspace._isolated_job
+    if job is not None and (current is None or current.property("source_path") != job.path):
+        cancel_isolated_experiment(workspace, discard=True)
     status = workspace.findChild(QLabel, "experiment_workspace_status")
     diagnostics = workspace.findChild(QLabel, "experiment_workspace_diagnostics")
     if current is None:
@@ -223,17 +237,18 @@ def _update_action_buttons(workspace: Any, *, active_kind: str) -> None:
     from PySide6.QtWidgets import QPushButton
 
     is_experiment_source = active_kind == "experiment_spec"
+    can_execute = is_experiment_source and workspace._isolated_job is None
     tooltips = {
         "experiment_action_validate": (
             is_experiment_source,
             "Validate the active ExperimentSpec without executing it.",
         ),
         "experiment_action_bind_lower": (
-            is_experiment_source,
+            can_execute,
             "Bind and lower the active ExperimentSpec in memory without executing it.",
         ),
         "experiment_action_execute": (
-            is_experiment_source,
+            can_execute,
             "Execute the active internal ExperimentSpec through the existing execution service.",
         ),
         "experiment_action_generate_runner": (
@@ -280,7 +295,14 @@ def _bind_lower_active_experiment(workspace: Any) -> None:
     path_text = workspace.property("active_artifact_path") or ""
     if not path_text:
         return
+    if workspace._scientific_executor is not None:
+        _start_isolated_experiment(workspace, "bind", path_text)
+        return
     result = analyze_experiment_spec_file(path_text, model_bound=True, lower=True)
+    _show_bind_result(workspace, result)
+
+
+def _show_bind_result(workspace: Any, result) -> None:
     workspace.setProperty("last_bind_lower_ok", result.ok)
     message = _format_diagnostics(result.diagnostics, ok_message="Bind/lower passed.")
     _set_experiment_diagnostics(workspace, "Last bind/lower: passed." if result.ok else "Last bind/lower: diagnostics reported.")
@@ -374,6 +396,8 @@ def _execute_active_experiment(workspace: Any) -> None:
     path_text = workspace.property("active_artifact_path") or ""
     if not path_text:
         return
+    if workspace._isolated_job is not None:
+        return
     answer = QMessageBox.question(
         workspace,
         "Execute experiment?",
@@ -388,7 +412,14 @@ def _execute_active_experiment(workspace: Any) -> None:
         _set_experiment_diagnostics(workspace, "Last execution: cancelled.")
         _report_to_main_window_tab(workspace, "Execution", "Execution cancelled.")
         return
+    if workspace._scientific_executor is not None:
+        _start_isolated_experiment(workspace, "run", path_text)
+        return
     result = run_internal_experiment_spec(ExperimentExecutionRequest(path=path_text, validate=True))
+    _show_execution_result(workspace, result)
+
+
+def _show_execution_result(workspace: Any, result) -> None:
     workspace.setProperty("last_execution_status", result.status.value)
     workspace.setProperty("last_execution_failure_kind", result.failure_kind.value)
     message = _format_execution_result(result)
@@ -397,6 +428,94 @@ def _execute_active_experiment(workspace: Any) -> None:
     if result.diagnostics:
         _report_to_main_window_tab(workspace, "Diagnostics", _format_diagnostics(result.diagnostics, ok_message=""))
     _update_monitor_from_execution(workspace, result)
+
+
+@dataclass
+class _IsolatedJob:
+    path: str
+    result: Future
+    cancellation: Event
+    discard: bool = False
+
+
+def cancel_isolated_experiment(workspace, *, discard=False):
+    job = workspace._isolated_job
+    if job is not None:
+        job.discard |= discard
+        job.cancellation.set()
+        if not discard:
+            _set_experiment_diagnostics(workspace, "Cancelling isolated experiment…")
+
+
+def _start_isolated_experiment(workspace, operation, path):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QPushButton
+
+    if workspace._isolated_job is not None:
+        return
+    executor = workspace._scientific_executor
+    job = _IsolatedJob(path, Future(), Event())
+    workspace._isolated_job = job
+    workspace.setProperty("isolated_experiment_active", True)
+    workspace.setProperty("last_bind_lower_ok" if operation == "bind" else "last_execution_status",
+                          False if operation == "bind" else "running")
+    cancel = workspace.findChild(QPushButton, "experiment_cancel_isolated")
+    cancel.show()
+    _update_action_buttons(workspace, active_kind=workspace.property("active_artifact_kind"))
+    _set_experiment_diagnostics(workspace, "Binding and lowering in the isolated worker…" if operation == "bind"
+                               else "Running experiment in the isolated worker…")
+    timer = QTimer(workspace, interval=35)
+
+    def execute():
+        try:
+            job.result.set_result(executor.execute(operation, path, job.cancellation))
+        except Exception as exc:
+            job.result.set_exception(exc)
+
+    def poll():
+        if not job.result.done():
+            return
+        timer.stop()
+        timer.deleteLater()
+        workspace._isolated_job = None
+        workspace.setProperty("isolated_experiment_active", False)
+        cancel.hide()
+        _update_action_buttons(workspace, active_kind=workspace.property("active_artifact_kind"))
+        if job.discard or workspace.property("active_artifact_path") != path:
+            workspace.setProperty("last_isolated_terminal", "discarded")
+            if operation == "run":
+                workspace.setProperty("last_execution_status", "cancelled")
+            return
+        if job.cancellation.is_set():
+            workspace.setProperty("last_isolated_terminal", "cancelled")
+            if operation == "run":
+                workspace.setProperty("last_execution_status", "cancelled")
+            _set_experiment_diagnostics(workspace, "Isolated experiment cancelled.")
+            return
+        try:
+            result = job.result.result()
+        except Exception as exc:
+            message = f"Isolated experiment failed. {str(exc)[:400]}"
+            workspace.setProperty("last_isolated_terminal", "failed")
+            if operation == "run":
+                from ..viewmodels.execution import (
+                    ExperimentExecutionFailureKind, ExperimentExecutionResult, ExperimentExecutionStatus,
+                )
+
+                _show_execution_result(workspace, ExperimentExecutionResult(
+                    Path(path), ExperimentExecutionStatus.FAILED, ExperimentExecutionFailureKind.INTERNAL,
+                    message=message,
+                ))
+            else:
+                _set_experiment_diagnostics(workspace, "Last bind/lower: worker failed.")
+                _report_to_main_window_tab(workspace, "Diagnostics", message)
+            return
+        workspace.setProperty("last_isolated_terminal", "succeeded" if result.ok else "failed")
+        (_show_bind_result if operation == "bind" else _show_execution_result)(workspace, result)
+
+    timer.timeout.connect(poll)
+    timer.start()
+    Thread(target=execute, name="workbench-scientific-worker", daemon=True).start()
 
 
 def _format_diagnostics(diagnostics: tuple[Any, ...], *, ok_message: str) -> str:

@@ -465,12 +465,15 @@ class CodexSession:
                 return
         raise TimeoutError("codex_turn_deadline")
 
-    def command(self, argv, *, cwd=None, on_output=None, cancellation=None, timeout=15) -> CommandResult:
+    def command(self, argv, *, cwd=None, on_output=None, cancellation=None, timeout=15,
+                output_bytes_cap=64 * 1024) -> CommandResult:
         """Run an explicit host-selected argv through the Codex command sandbox."""
         self._require_idle()
         if (not isinstance(argv, (list, tuple)) or not argv
                 or any(not isinstance(arg, str) or "\0" in arg for arg in argv)
-                or not argv[0] or not 0 < timeout <= 300):
+                or not argv[0] or not 0 < timeout <= 300
+                or type(output_bytes_cap) is not int or not 1 <= output_bytes_cap <= 16 * 1024 * 1024
+                or on_output is None and output_bytes_cap > 64 * 1024):
             raise ValueError("invalid_codex_command")
         if cancellation is not None and cancellation.is_set():
             raise InterruptedError("codex_command_cancelled_before_start")
@@ -483,7 +486,8 @@ class CodexSession:
         params = {"command": argv, "cwd": str(self.grant.directory(cwd)),
                   **authority, "timeoutMs": max(1, int(timeout * 1000))}
         if not buffered:
-            params.update(processId=process_id, streamStdoutStderr=on_output is not None, outputBytesCap=64 * 1024)
+            params.update(processId=process_id, streamStdoutStderr=on_output is not None,
+                          outputBytesCap=output_bytes_cap)
         elif cancellation is not None:
             raise ProtocolError("windows_buffered_command_requires_deadline")
         request = self._request("command/exec", params)

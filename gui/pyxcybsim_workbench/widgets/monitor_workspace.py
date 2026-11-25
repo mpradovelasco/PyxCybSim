@@ -15,6 +15,7 @@ from ..services.monitor_capture_service import (
 from ..services.plot_service import build_monitor_plot_plan
 from ..services.result_artifact_service import (
     ResultArtifactTableData,
+    _safe_name,
     extract_experiment_result_tables,
     write_experiment_result_artifacts,
 )
@@ -613,7 +614,7 @@ def _save_latest_artifacts(workspace: Any) -> None:
     source_name = (
         "notebook_outputs"
         if captures
-        else (result.experiment_name or "experiment").replace(" ", "_")
+        else _safe_name(result.experiment_name or "experiment")[:128]
     )
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     default_dir = Path(str(export_root)) / f"{source_name}_{stamp}"

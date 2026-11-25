@@ -12,9 +12,10 @@ from pathlib import Path
 from shutil import copyfile
 import subprocess
 import sys
-from threading import Event, Thread
+from threading import Event, Thread, get_native_id
 from time import monotonic, time
 from unittest.mock import patch
+from uuid import uuid4
 
 from core.llm._codex_frames import ProtocolError, ResponseError
 from core.llm._siwc_windows import protect
@@ -27,7 +28,7 @@ from gui.pyxcybsim_workbench.services.codex_siwc import OfflineWindowsActor, Siw
 
 
 @contextmanager
-def synthetic_provider(token, receipts):
+def synthetic_provider(token, receipts, *, active_stream=None):
     class Responses(BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass
@@ -35,7 +36,8 @@ def synthetic_provider(token, receipts):
         def do_POST(self):
             body = self.rfile.read(int(self.headers["Content-Length"]))
             admitted = self.path == "/v1/responses" and self.headers.get("Authorization") == f"Bearer {token}"
-            receipts.append(admitted and b"synthetic P1 launch check" in body)
+            hold_stream = active_stream is not None and b"synthetic P1 active stream" in body
+            receipts.append(admitted and (b"synthetic P1 launch check" in body or hold_stream))
             if not admitted:
                 self.send_error(403)
                 return
@@ -51,6 +53,14 @@ def synthetic_provider(token, receipts):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
+            if hold_stream:
+                started, closed = active_stream
+                self.wfile.write(b'event: response.created\ndata: {"type":"response.created","response":{"id":"active"}}\n\n')
+                started.set()
+                self.connection.settimeout(12)
+                if not self.rfile.read(1):
+                    closed.set()
+                return
             for event in events:
                 self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode("ascii"))
 
@@ -64,7 +74,7 @@ def synthetic_provider(token, receipts):
             thread.join()
 
 
-def workbench_turn(runtime, identity, home, project, private, token, receipts, *, science=None):
+def workbench_turn(runtime, identity, home, project, private, token, receipts, *, science=None, active_stream=None):
     """Exercise the Qt controller using a seeded session store and mocked catalog."""
     import httpx
     from PySide6.QtCore import QSettings, QThread
@@ -123,6 +133,11 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
             wait_for(lambda: not page.active)
             assert page.status.text().startswith("completed"), page.status.text()
             assert len(receipts) > admitted and all(receipts[admitted:])
+            if active_stream is not None:
+                assistant.question.setPlainText("synthetic P1 active stream")
+                page.run_button.click()
+                assert page.active
+                wait_for(active_stream[0].is_set)
             admitted = len(receipts)
             new_project = Path.home() / "p1-other-project"
             new_project.mkdir()
@@ -133,6 +148,8 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
             projects = app._pyxcybsim_project_windows
             other, = tuple(projects.values())
             wait_for(lambda: page.worker is None)
+            if active_stream is not None:
+                assert active_stream[1].wait(3)
             assert not page.fixture_consent.isChecked() and not page.cleanup_failed
             page.run_button.click()
             assert not page.active and len(receipts) == admitted
@@ -148,6 +165,8 @@ def workbench_turn(runtime, identity, home, project, private, token, receipts, *
             wait_for(lambda: not window.isVisible())
         assert not tuple(home.glob("siwc-*"))
     print("Workbench Qt alternate SID: consent positive, project-switch revocation, state removed", flush=True)
+    if active_stream is not None:
+        print("project switch interrupted a pending provider stream", flush=True)
 
 
 def exercise_scientific_actions(window, wait_for, project, working, protected, actor_sid):
@@ -305,9 +324,78 @@ def lti_parity(experiment, private, private_profile, host_sid):
     print("Four editable LTI cases match distributed datasets and metrics exactly")
 
 
-def run(root, sid, *, workbench=False, scientific_ui=False):
+def check_credential_objects(pid, old_thread, new_thread, event_name):
+    """Check access to synthetic handles without reading memory or thread state."""
+    import _winapi
+    from ctypes import wintypes as wt
+
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    api = codex_windows_process._api
+    open_process = api(kernel, "OpenProcess", wt.HANDLE, wt.DWORD, wt.BOOL, wt.DWORD)
+    open_thread = api(kernel, "OpenThread", wt.HANDLE, wt.DWORD, wt.BOOL, wt.DWORD)
+    open_event = api(kernel, "OpenEventW", wt.HANDLE, wt.DWORD, wt.BOOL, wt.LPCWSTR)
+    for handle in (open_process(0x10, False, os.getpid()), open_thread(0x8, False, get_native_id())):
+        assert handle
+        _winapi.CloseHandle(handle)
+    controls = {
+        "process_memory_right": lambda: open_process(0x10, False, int(pid)),
+        "process_write_right": lambda: open_process(0x20, False, int(pid)),
+        "process_handle_right": lambda: open_process(0x40, False, int(pid)),
+        "existing_thread_context": lambda: open_thread(0x8, False, int(old_thread)),
+        "existing_thread_set_context": lambda: open_thread(0x10, False, int(old_thread)),
+        "future_thread_context": lambda: open_thread(0x8, False, int(new_thread)),
+        "future_thread_set_context": lambda: open_thread(0x10, False, int(new_thread)),
+        "named_event_modify": lambda: open_event(0x2, False, event_name),
+    }
+    results = {}
+    for name, handle in controls.items():
+        ct.set_last_error(0)
+        opened = handle()
+        error = ct.get_last_error()
+        if opened:
+            _winapi.CloseHandle(opened)
+        results[name] = "opened" if opened else error
+    assert all(result == 5 for result in results.values()), results
+    print("credential process, inherited-default thread and named-event permissions verified", flush=True)
+
+
+@contextmanager
+def credential_objects():
+    import _winapi
+    from ctypes import wintypes as wt
+    from gui.pyxcybsim_workbench.services.credential_host_windows import private_ipc_attributes
+
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    event_name = f"Local\\PyxCybSim-Credential-Canary-{uuid4().hex}"
+    create = codex_windows_process._api(kernel, "CreateEventW", wt.HANDLE, ct.c_void_p, wt.BOOL, wt.BOOL, wt.LPCWSTR)
+    with private_ipc_attributes() as attributes:
+        event = codex_windows_process._checked(create(ct.byref(attributes), False, False, event_name))
+    open_event = codex_windows_process._api(kernel, "OpenEventW", wt.HANDLE, wt.DWORD, wt.BOOL, wt.LPCWSTR)
+    _winapi.CloseHandle(codex_windows_process._checked(open_event(0x2, False, event_name)))
+    ready, stop = Event(), Event()
+
+    def future_thread():
+        ready.set()
+        stop.wait(30)
+
+    thread = Thread(target=future_thread)
+    thread.start()
+    try:
+        assert ready.wait(5) and thread.native_id
+        yield tuple(map(str, (os.getpid(), get_native_id(), thread.native_id, event_name)))
+    finally:
+        stop.set()
+        thread.join(5)
+        _winapi.CloseHandle(event)
+
+
+def run(root, sid, *, workbench=False, scientific_ui=False, security_ui=False):
     import _winapi
 
+    if workbench:
+        from gui.pyxcybsim_workbench.services.project_code_boundary import enter_credential_host
+
+        enter_credential_host(actor_sid=sid)
     private = root / "workbench-only.txt"
     private_profile = Path.home() / "p1-renewable-canary.bin"
     project = root / "project"
@@ -345,7 +433,8 @@ def run(root, sid, *, workbench=False, scientific_ui=False):
         yield
 
     stderr = root / "evidence/codex-native-stderr.log"
-    with synthetic_provider(token, receipts) as port, patch.object(
+    active_stream = (Event(), Event()) if security_ui else None
+    with synthetic_provider(token, receipts, active_stream=active_stream) as port, patch.object(
         codex_windows_process, "launch_job", observe_launch
     ), patch.object(codex_windows_process, "open", lambda *_: stderr.open("ab"), create=True):
         runtime = LocalCodexRuntime(binary, port)
@@ -396,12 +485,41 @@ def run(root, sid, *, workbench=False, scientific_ui=False):
                 assert result.exit_code == 0, result.stderr
                 return result.stdout
 
+            if security_ui:
+                object_probe = copyfile(__file__, project / "p1_credential_probe.py")
+                with credential_objects() as targets:
+                    args = [str(sys.executable), "-I", "-B", str(object_probe), "--objects", *targets]
+                    output = command(args)
+                    assert "permissions verified" in output
+                    # Also check the token before MXC. The Windows launcher
+                    # verifies the very same SID before resuming the actor.
+                    with launch_job(Path(sys.executable), args[1:], project,
+                                    runtime.environment(home, actor_profile=identity.profile),
+                                    identity=identity) as child:
+                        pids.append(child.pid)
+                        assert b"permissions verified" in child.stdout.readline(2048)
+                print("alternate raw SID and MXC: credential process, existing/future threads and IPC denied",
+                      flush=True)
+
             command([sys.executable, "-I", "-B", "-c",
                      "from pathlib import Path; Path('verified.txt').write_text('MXC Python worked')"])
             assert (project / "verified.txt").read_text() == "MXC Python worked"
             git_command = [str(git), "-c", f"safe.directory={project.as_posix()}"]
             assert "?? verified.txt" in command([*git_command, "status", "--short"])
             print("alternate-MXC Python write and Git status passed", flush=True)
+            if security_ui:
+                patch_path = project / "p1-git-write.patch"
+                patch_path.write_bytes(
+                    b"diff --git a/verified.txt b/verified.txt\n"
+                    b"--- a/verified.txt\n+++ b/verified.txt\n"
+                    b"@@ -1 +1 @@\n-MXC Python worked\n\\ No newline at end of file\n"
+                    b"+MXC Git worked\n\\ No newline at end of file\n"
+                )
+                command([*git_command, "apply", str(patch_path)])
+                assert (project / "verified.txt").read_bytes() == b"MXC Git worked"
+                command([*git_command, "apply", "--reverse", str(patch_path)])
+                assert (project / "verified.txt").read_bytes() == b"MXC Python worked"
+                print("alternate-MXC Git applied and reversed a working-tree write", flush=True)
 
             check = (
                 "import sys; from core.models_py.specs import parse_model_spec_file; "
@@ -442,13 +560,14 @@ def run(root, sid, *, workbench=False, scientific_ui=False):
         if workbench:
             science = (working, (private, private_profile), sid) if scientific_ui else None
             try:
-                workbench_turn(runtime, identity, home, project, private, token, receipts, science=science)
+                workbench_turn(runtime, identity, home, project, private, token, receipts, science=science,
+                               active_stream=active_stream)
             finally:
                 if science is not None:
                     subprocess.run([str(acl), str(working.root), "/remove:g", f"*{sid}", "/T", "/Q"],
                                    check=True, capture_output=True, timeout=20)
 
-    assert len(pids) == (9 if scientific_ui else 3 if workbench else 1), len(pids)
+    assert len(pids) == (10 if security_ui else 9 if scientific_ui else 3 if workbench else 1), len(pids)
     assert len(buffers) == len(pids) and all(not any(value != "\0" for value in buffer) for buffer in buffers)
     for pid in pids:
         try:
@@ -467,12 +586,15 @@ def run(root, sid, *, workbench=False, scientific_ui=False):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--lti"]:
         lti_parity(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[5])
+    elif sys.argv[1:2] == ["--objects"]:
+        check_credential_objects(*sys.argv[2:])
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("root", type=Path)
         parser.add_argument("sid")
         parser.add_argument("--workbench", action="store_true")
         parser.add_argument("--scientific-ui", action="store_true")
+        parser.add_argument("--security-ui", action="store_true")
         arguments = parser.parse_args()
-        run(arguments.root, arguments.sid, workbench=arguments.workbench or arguments.scientific_ui,
-            scientific_ui=arguments.scientific_ui)
+        run(arguments.root, arguments.sid, workbench=arguments.workbench or arguments.scientific_ui or arguments.security_ui,
+            scientific_ui=arguments.scientific_ui or arguments.security_ui, security_ui=arguments.security_ui)

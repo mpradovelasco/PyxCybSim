@@ -155,9 +155,14 @@ def launch_job(executable, args, cwd, environment, *, identity=None):
     query = _api(kernel, "QueryInformationJobObject", wt.BOOL, wt.HANDLE, ct.c_int,
                  ct.c_void_p, wt.DWORD, ct.c_void_p)
     if identity is not None:
+        from .credential_host_windows import private_pipe
+
         current = _api(kernel, "GetCurrentProcess", wt.HANDLE)()
         if _token_identity(kernel, current) == identity.sid:
             raise OSError("codex_logon_account_must_differ_from_workbench")
+        create_pipe = private_pipe
+    else:
+        create_pipe = os.pipe
 
     with ExitStack() as stack:
         job = _checked(create(None, None))
@@ -175,7 +180,7 @@ def launch_job(executable, args, cwd, environment, *, identity=None):
         _checked(configure(job, 9, ct.byref(limits), ct.sizeof(limits)))
         with ExitStack() as child_ends:
             def pipe(inbound):
-                read, write = os.pipe()
+                read, write = create_pipe()
                 child, parent = (read, write) if inbound else (write, read)
                 child_ends.callback(os.close, child)
                 stream = stack.enter_context(os.fdopen(parent, "wb" if inbound else "rb"))

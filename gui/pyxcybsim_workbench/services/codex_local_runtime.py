@@ -76,21 +76,21 @@ class LocalCodexRuntime:
 
     @contextmanager
     def open_siwc_fixture(self, grant, on_approval, *, home, token, protected_state=(), departure=nullcontext,
-                          identity=None):
+                          identity=None, stop_signal=None):
         if self.installed_pilot:
             raise ValueError("siwc_fixture_runtime_required")
         if not isinstance(token, str) or not fullmatch(r"fixture-[A-Za-z0-9._-]{1,240}", token):
             raise ValueError("siwc_fixture_token_required")
         with self._open(grant, on_approval, home, fixture_token=token, protected_state=protected_state,
-                        departure=departure, identity=identity) as session:
+                        departure=departure, identity=identity, stop_signal=stop_signal) as session:
             yield session
 
-    def _responses(self, access, departure):
-        return responses_route(self.port, access, departure=departure)
+    def _responses(self, access, departure, *, stop_signal=None):
+        return responses_route(self.port, access, departure=departure, stop_signal=stop_signal)
 
     @contextmanager
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
-              identity=None):
+              identity=None, stop_signal=None):
         from .codex_windows_process import launch_job
 
         if identity is not None and (self.installed_pilot or fixture_token is None):
@@ -133,7 +133,8 @@ class LocalCodexRuntime:
                 code_host = binary.with_name("codex-code-mode-host.exe")
                 _check_identity(code_host, pins.enter_context(files.open_revision(code_host)), CODE_MODE_HOST_HASH)
                 env["CODEX_CODE_MODE_HOST_PATH"] = str(code_host)
-            port, capability = pins.enter_context(self._responses(fixture_token, departure))
+            relay_options = {} if stop_signal is None else {"stop_signal": stop_signal}
+            port, capability = pins.enter_context(self._responses(fixture_token, departure, **relay_options))
             env["ACCESS_TOKEN"] = capability
             provider = "pyxcybsim_loopback"
             connector = CodexSession.for_loopback

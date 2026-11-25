@@ -32,12 +32,33 @@ class _Server(ThreadingHTTPServer):
         super().server_bind()
 
     def process_request(self, connection, address):
-        if not self.slots.acquire(blocking=False):
+        with self.lock:
+            accepted = not self.revoked() and self.slots.acquire(blocking=False)
+            if accepted:
+                self.active.add(connection)
+        if not accepted:
             self.shutdown_request(connection)
             return
-        with self.lock:
-            self.active.add(connection)
         super().process_request(connection, address)
+
+    def service_actions(self):
+        if self.stop_signal is not None and self.stop_signal.is_set():
+            self.stop_connections()
+
+    def revoked(self):
+        return self.stopping or (self.stop_signal is not None and self.stop_signal.is_set())
+
+    def stop_connections(self):
+        with self.lock:
+            if self.stopping:
+                return
+            self.stopping = True
+            connections = tuple(self.active)
+        for connection in connections:
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def process_request_thread(self, connection, address):
         try:
@@ -48,11 +69,11 @@ class _Server(ThreadingHTTPServer):
             self.slots.release()
 
 
-def responses_route(port, access, *, departure=nullcontext):
+def responses_route(port, access, *, departure=nullcontext, stop_signal=None):
     """Issue a local capability. Only the host can attach the upstream bearer."""
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError("invalid_synthetic_provider_port")
-    return _route(lambda: HTTPConnection("127.0.0.1", port, timeout=2), access, departure)
+    return _route(lambda: HTTPConnection("127.0.0.1", port, timeout=2), access, departure, stop_signal=stop_signal)
 
 
 def _official_connection():
@@ -80,7 +101,7 @@ def installed_responses_route(access, *, departure, report=None):
 
 
 @contextmanager
-def _route(connect, access, departure, *, official=False, report=None):
+def _route(connect, access, departure, *, official=False, report=None, stop_signal=None):
     capability = token_urlsafe(32)
 
     class Responses(BaseHTTPRequestHandler):
@@ -177,7 +198,8 @@ def _route(connect, access, departure, *, official=False, report=None):
                 wire = None
                 try:
                     with scope():
-                        pass
+                        if self.server.revoked():
+                            raise ProtocolError("responses_route_revoked")
                     trace.stage = "upstream"
                     trace.emit("relay-upstream-start")
                     upstream = resources.enter_context(closing(connect()))
@@ -188,12 +210,14 @@ def _route(connect, access, departure, *, official=False, report=None):
                     upstream.connect()
                     wire = upstream.sock
                     with self.server.lock:
-                        if self.server.stopping:
+                        if self.server.revoked():
                             trace.reason = "shutdown"
                             return
                         self.server.active.add(wire)
                     # A connect can finish after project or account revocation.
                     with scope():
+                        if self.server.revoked():
+                            raise ProtocolError("responses_route_revoked")
                         trace.upstream_write_started = True
                         upstream.request("POST", "/v1/responses", body=body, headers=headers)
                         trace.upstream_write_completed = True
@@ -289,18 +313,12 @@ def _route(connect, access, departure, *, official=False, report=None):
         server.lock = Lock()
         server.slots = BoundedSemaphore(4)
         server.stopping = False
+        server.stop_signal = stop_signal
         thread = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
         thread.start()
         try:
             yield server.server_port, capability
         finally:
-            with server.lock:
-                server.stopping = True
+            server.stop_connections()
             server.shutdown()
-            with server.lock:
-                for connection in server.active:
-                    try:
-                        connection.shutdown(socket.SHUT_RDWR)
-                    except OSError:
-                        pass
             thread.join()

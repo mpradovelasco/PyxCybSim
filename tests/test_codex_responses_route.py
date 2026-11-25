@@ -125,6 +125,33 @@ def test_revocation_between_connect_and_post_denies_the_body():
     assert received == []
 
 
+def test_stop_signal_interrupts_the_active_route_before_teardown():
+    from contextlib import closing
+
+    closed, revoke = Event(), Event()
+
+    def origin(handler, _):
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream")
+        handler.end_headers()
+        handler.wfile.write(b"data: first\n\n")
+        handler.connection.settimeout(4)
+        if not handler.rfile.read(1):
+            closed.set()
+
+    with listener(origin) as port, responses_route(port, None, stop_signal=revoke) as (relay, token):
+        with closing(HTTPConnection("127.0.0.1", relay, timeout=3)) as client:
+            client.request("POST", "/v1/responses", body=b"synthetic",
+                           headers={"Authorization": f"Bearer {token}"})
+            with client.getresponse() as response:
+                assert response.readline() == b"data: first\n"
+                revoke.set()
+                assert response.read() == b"\n"
+                assert closed.wait(2)
+            with pytest.raises(OSError):
+                post(relay, token)
+
+
 @pytest.mark.parametrize("pilot", [False, True], ids=["local-fixture", "installed-relay"])
 def test_stream_delivers_first_event_and_closes_pending_upstream(monkeypatch, pilot):
     upstream_closed = Event()

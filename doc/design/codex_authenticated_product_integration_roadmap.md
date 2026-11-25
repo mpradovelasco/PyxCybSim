@@ -2524,7 +2524,7 @@ Véase `pytest_sandbox_tests_gui_test_workbench_llm_chat.py_094314.log`
 `RDX3-RESULT-PROVENANCE-01` sigue abierto y conserva su puerta de
 procedencia en la [validación RDX3](../validation/rdx3_s4_integrated_qualification.md).
 
-### Próxima ejecución de P1-A
+### Prompt ejecutado — Continuación de P1-A
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -2592,7 +2592,7 @@ instalada califica el runtime empaquetado y los tamaños de sus fixtures.
 
 En la misma ventana se ejecutaron el maestro y la copia LTI. Se
 confirmaron los cuatro casos con igualdad exacta de datasets y métricas,
-provenance de módulo de proyecto, Monitor, exportación con manifiesto,
+procedencia de módulo de proyecto, Monitor, exportación con manifiesto,
 error de binding, cancelación durante import y descarte al cambiar de
 proyecto. El módulo informa el SID del comando, coincide con P1Agent
 y recibió denegaciones al leer ambos canarios. El contexto del Job
@@ -2604,3 +2604,121 @@ metadatos y diagnósticos, y acotó las garantías del transporte y de
 los canarios. Este ensayo califica la integración científica de A1.
 La autoridad de Windows sobre memoria, hilos, IPC, permisos generales
 y egreso pertenece a A2.
+
+### P1-A2 · Protección del host y revocación del relay
+
+**25-11-2026 · PARTIAL.** La composición sintética usa el mismo worker
+calificado en `0245584a7ef3f33a29fdcf42c69838365883a830`. El controlador
+con SID separado exige que Workbench lo haya protegido al entrar en
+el rol de credenciales. El arranque del fixture instala una ACE de
+denegación específica para el SID en el proceso, los hilos existentes
+y el DACL por defecto del token antes de crear el almacén SIWC. Esta
+operación conserva las ACE de los demás principales. Las tuberías
+anónimas del launcher alternativo se crean con descriptor explícito,
+con entrega de los extremos stdio al actor y con el Job de cierre.
+
+Una primera sonda con el SID estándar sin MXC negó derechos sobre el
+proceso y los hilos, pero permitió abrir un evento nombrado creado con
+el descriptor por defecto. La sonda posterior usa un descriptor explícito
+para el evento sintético. Esto valida ese patrón de IPC y el transporte
+stdio de la composición dentro del invitado. El inventario de IPC,
+estación, escritorio y la garantía de herencia en todos los launchers
+siguen abiertos.
+[Seguridad de tuberías anónimas](https://learn.microsoft.com/en-us/windows/win32/ipc/anonymous-pipe-security-and-access-rights).
+
+El relay alternativo recibe una señal de revocación que cierra sockets
+de subida y bajada incluso mientras otro hilo espera datos. La
+comprobación antes del POST vuelve a validar cuenta y autorización.
+File › Open Project corta el stream anterior y el Job se limpia. La
+ventana nueva necesita su propia autorización. La señal cubre el relay
+de la sesión sintética. Quedan por ligar el consentimiento al alcance
+NTFS y al historial efectivo y por imponer el egreso del app-server
+fuera del invitado.
+
+**Revisión independiente.** Confirmó ambos SID, stdio, el evento
+protegido, el cierre de stream y la limpieza. Separó la sonda de
+evento del IPC de producto. Se corrigió la admisión ante un error
+de `GetProcessIdOfThread`. Queda por verificar la herencia concurrente,
+la estación de ventanas y el cierre forzado si un worker no coopera.
+
+#### Comandos y recibos
+
+Los comandos se ejecutaron desde el worktree con
+`conda run --no-capture-output -n om_env python tools/agent/<wrapper>`.
+Los recibos se guardan en `notes/agent-runs/2026-11-25/`.
+
+| Ejecución | Resultado |
+| --- | --- |
+| Regresiones `run_tests.py --scope sandbox --maxfail 0 --timeout 600 --paths tests/test_codex_windows_boundaries.py tests/gui/test_workbench_codex_native.py tests/test_codex_siwc.py tests/test_codex_responses_route.py tests/test_codex_installed_pilot.py tests/gui/test_workbench_workspace_agent.py tests/gui/test_workbench_installed_example.py tests/gui/test_workbench_explicit_project_root.py tests/gui/test_workbench_result_artifacts.py` | 127 aprobadas, 0. Codex 0.167.1, A1 local, SIWC/F4R sintético, árbol, edición, diff, Undo y conflicto. `pytest_sandbox_tests_test_codex_windows_boundaries.py_tests_gui_test_workbench_codex_native.py_tests_test_code_135020.log`. |
+| `run_tests.py --scope sandbox --maxfail 0 --timeout 480 --paths tests/test_codex_responses_route.py tests/test_codex_siwc.py tests/test_codex_installed_pilot.py tests/gui/test_workbench_project_code_boundary.py tests/gui/test_workbench_scientific_worker.py` | 77 aprobadas, 0. Verifica además el cierre del stream por revocación antes del teardown. `pytest_sandbox_tests_test_codex_responses_route.py_tests_test_codex_siwc.py_tests_test_codex_installed_pilot.p_135953.log`. QSettings intactas en ambas suites. |
+| Ensayo D1 con objetos etiquetados, `p1a2_d1_named_controls_135731.log` | 1. Los cuatro derechos ensayados de proceso e hilos devolvieron acceso denegado. El evento predeterminado se pudo abrir sin MXC. Detalle en `p1-a2-host-boundary/CodexIdentity-D1-135731/codex-native-stderr.log`. |
+| Ensayo D1 con DACL explícita, `p1a2_d1_private_ipc_135952.log` | 0. SID estándar y MXC. Evento protegido, comunicación stdio, revocación durante stream y limpieza. |
+| Ensayo D1 con derechos de escritura y `git apply` reversible, `p1a2_d1_security_and_git_140238.log` | 0. `p1-a2-host-boundary/CodexIdentity-D1-140239/codex-identity.log`. Incluye acceso denegado al solicitar lectura y escritura de memoria, duplicación de handles y lectura y escritura de contexto para hilo inicial y futuro. Sólo se solicitó apertura de los handles. Git escribió y revirtió el árbol de trabajo. El índice y los metadatos de Git aún requieren su control específico. |
+| `run_monitored.py --review-after 60 --hard-timeout 620 --expected-max-duration 540 --label p1a2_d1_final_boundary -- pwsh -NoProfile -NonInteractive -File notes/agent-runs/2026-11-25/p1-a2-host-boundary/run_guest.ps1 -Form D1 -Mode CodexIdentity -Candidate dist/candidates/PyxCybSim-1.2.0-p1-workspace-rc3` | 0. Repite la composición después de corregir el tratamiento de error al consultar la identidad del hilo. `p1a2_d1_final_boundary_140501.log` y `p1-a2-host-boundary/CodexIdentity-D1-140501/`. |
+| `check_notes_lifecycle.py` y `git diff --check` | 0 y 0. `p1a2_notes_lifecycle_140543.log` y comprobación del parche final. |
+
+Los SID verificados fueron `S-1-5-21-2047949552-857980807-821054962-1000`
+para Workbench y `S-1-5-21-2047949552-857980807-821054962-1001` para
+el actor estándar y el comando científico. El launcher comprobó el
+token de cada proceso antes de reanudarlo. Se repitió la puerta
+científica en la misma ventana y se verificaron estado, Job e
+inventario Sandbox vacíos al cerrar. Las advertencias transitorias
+`0x80070520` del arranque del invitado se recuperaron en el wrapper.
+
+**Bloqueo productivo restante.** Falta un aprovisionador reversible de
+la identidad y un lease que mida y retire los permisos efectivos del
+proyecto y sus dependencias. La ACE de prueba de la copia LTI se retira
+y bloquea nuevas aperturas. Esa evidencia no cubre cambios de permisos
+concurrentes, alias de todas las dependencias ni grants del directorio
+padre. Falta también vincular el Job con una política de egreso efectiva
+por SID, aplicación y destino en IPv4 e IPv6. Al perder el controlador,
+el actor debe quedar en denegación. El relay permitido y una autorización
+separada para conectividad de herramientas requieren controles propios.
+Windows Sandbox sin red exterior y los comparadores WFP de noviembre
+siguen aportando evidencia acotada.
+
+El siguiente incremento mínimo es cerrar un único lease de proyecto
+y red en el launcher que ya usan Workbench y el worker. Debe
+instalarse y comprobarse antes de reanudar, ligar al Job una denegación
+base si falla el broker y retirar únicamente los grants propios. La
+revalidación del consentimiento debe usar ese recibo de ámbito
+efectivo. La prueba de cierre es un invitado con un proyecto sintético,
+una dependencia legible y otra denegada, un cambio de ventana durante
+la ejecución, relay y herramienta con autorizaciones distintas y
+pérdida controlada del broker. El alcance instalado y D1/D2 de P1-C
+quedan detrás de la puerta P1-A.
+
+**P1-A global · PARTIAL.** Se conserva la calificación A1 y se mantiene
+cerrado el perfil privado autenticado. Los cinco fallos heredados de
+render matemático y `RDX3-RESULT-PROVENANCE-01` conservan su registro
+independiente en el cierre anterior. No se consumieron turnos reales
+ni se transmitieron proyectos privados. P1-C queda pendiente de
+PASS y confirmación de una nueva ejecución.
+
+### Próximo prompt ejecutable — Lease productivo de P1-A2
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Retoma P1-A2 en doc/design/codex_authenticated_product_integration_roadmap.md
+con .github/prompts/action-execute-roadmap-phases.prompt.md. Reutiliza el
+worktree vigente, 0245584 y el cierre A2. Lee AGENTS.md, las instrucciones
+Copilot, la guía operativa y documentation_lifecycle.md. El perfil privado
+permanece cerrado y los turnos reales siguen en cero.
+
+Implementa un único lease en el launcher existente para el actor estándar
+y un proyecto sintético. Califica el aprovisionamiento, acceso NTFS al
+proyecto y dependencias, alias, metadatos Git, retirada de ACE propias y
+cierre forzado. Conserva el IPC stdio y verifica estación e herencia
+concurrente. Antes de reanudar, aplica egreso por SID/aplicación/destino
+con denegación base si cae el broker. Califica IPv4, IPv6, un permiso
+separado de red para MXC y desaparición de reglas de sesión. Usa los
+permisos efectivos y el historial para revalidar consentimiento.
+
+Edita sólo Workbench, launcher/relay, pruebas y staging focal Windows.
+Reutiliza la evidencia y arnés P1-A1/A2, ejecuta las regresiones nativas
+afectadas, check_notes_lifecycle.py y git diff --check. Obtén revisión
+independiente. Conserva PARTIAL si falta una garantía. Detente en P1-A.
+P1-C requiere PASS y una orden nueva. Sin publicación ni promoción.
+```

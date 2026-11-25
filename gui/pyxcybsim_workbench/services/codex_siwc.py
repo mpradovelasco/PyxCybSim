@@ -7,7 +7,7 @@ from pathlib import Path
 from re import fullmatch
 from shutil import rmtree
 from tempfile import TemporaryDirectory
-from threading import Lock
+from threading import Event, Lock
 from time import monotonic
 from uuid import uuid4
 
@@ -90,6 +90,10 @@ class SiwcFixtureWorkspace:
             raise ProtocolError("siwc_runtime_auth_mode_mismatch")
         if offline_actor is not None and (self.installed_pilot or retained_home is not None):
             raise ProtocolError("siwc_alternate_actor_requires_disposable_fixture")
+        if offline_actor is not None:
+            from .project_code_boundary import require_protected_actor
+
+            require_protected_actor(offline_actor.identity.sid)
         self._auth = auth
         self.registration = registration
         self._runtime = runtime
@@ -103,6 +107,8 @@ class SiwcFixtureWorkspace:
         self._consent = None
         self._revision = 0
         self._lock = Lock()
+        self._routes_lock = Lock()
+        self._route_signals = set()
 
     @classmethod
     def binding(cls, auth, registration, runtime, project, paths, *, retained_home=None, offline_actor=None):
@@ -148,6 +154,10 @@ class SiwcFixtureWorkspace:
                        retention_scope=retention, scientific_executor=executor)
 
     def consent(self, conversation, allowed):
+        if not allowed:
+            with self._routes_lock:
+                for signal in self._route_signals:
+                    signal.set()
         with self._lock:
             self._revision += 1
             self._consent = (_Consent(conversation, self._grant.directory(), self.registration,
@@ -259,6 +269,18 @@ class SiwcFixtureWorkspace:
             raise ProtocolError("siwc_fixture_unsafe_actor_state")
         return root
 
+    @contextmanager
+    def _track_route(self):
+        signal = Event()
+        with self._routes_lock:
+            self._route_signals.add(signal)
+        try:
+            yield signal
+        finally:
+            signal.set()
+            with self._routes_lock:
+                self._route_signals.remove(signal)
+
     @staticmethod
     def _identity(path):
         info = path.stat()
@@ -278,6 +300,7 @@ class _Session:
         self._turn_lock = Lock()
         self._active_request = None
         self._cancel = None
+        self._route_stop = None
 
     @property
     def session_model(self):
@@ -295,7 +318,11 @@ class _Session:
         runtime = self.owner._runtime
         connect = runtime.open_siwc_pilot if self.owner.installed_pilot else runtime.open_siwc_fixture
         actor = self.owner._offline_actor
-        options = {} if actor is None else {"identity": actor.identity, "protected_state": actor.protected_state}
+        options = {}
+        if actor is not None:
+            self._route_stop = self.stack.enter_context(self.owner._track_route())
+            options.update(identity=actor.identity, protected_state=actor.protected_state,
+                           stop_signal=self._route_stop)
         self.session = self.stack.enter_context(connect(
             self.owner._grant, self.on_approval, home=self.home, token=lease.access,
             departure=self._provider_departure, **options))
@@ -370,14 +397,19 @@ class _Session:
             raise ProtocolError(str(exc)) from None
 
     def _poll(self):
-        self.owner.check(self.request.consent)
-        if self.owner._auth.clock() >= self.lease.expires_at:
-            raise ProtocolError("siwc_token_expired")
-        now = monotonic()
-        if now >= self.next_account_check:
-            with self._check_lease():
-                pass
-            self.next_account_check = now + 1.0
+        try:
+            self.owner.check(self.request.consent)
+            if self.owner._auth.clock() >= self.lease.expires_at:
+                raise ProtocolError("siwc_token_expired")
+            now = monotonic()
+            if now >= self.next_account_check:
+                with self._check_lease():
+                    pass
+                self.next_account_check = now + 1.0
+        except (ProtocolError, OSError):
+            if self._route_stop is not None:
+                self._route_stop.set()
+            raise
 
     def usable_while_idle(self):
         if self.request is None:

@@ -1,0 +1,14 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-d1-siwc-rc2",
+  "base_source": "918b7558e5f2b1b489f6fcc8ac68ebc068f9bc6b",
+  "base_d1_sha256": "0e96d2dee4d589dcd0bfaad4d19f5f5bbe6c12be92120d3ca27c2f0c2014bec0",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/gui/pyxcybsim_workbench/services/siwc_installed_pilot.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [],
+  "removed_files": [],
+  "native_policy": "Reuse every D1 SIWC RC2 native component byte for byte."
+}

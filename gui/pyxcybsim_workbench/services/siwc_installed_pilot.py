@@ -406,7 +406,8 @@ def run_d1_from_authority():
                 raise ProtocolError("siwc_d1_authority_invalid")
             provenance = installed / "BUILD-PROVENANCE.json"
             proof = stack.enter_context(files.open_revision(provenance))
-            if sha256(files.read_revision(provenance, proof, 256 * 1024)[1]).hexdigest() != authority[
+            # The packaged provenance includes dependency inventories and can exceed 256 KiB.
+            if sha256(files.read_revision(provenance, proof, 2 * 1024 * 1024)[1]).hexdigest() != authority[
                 "payload_provenance_sha256"
             ]:
                 raise ProtocolError("siwc_d1_payload_provenance_mismatch")

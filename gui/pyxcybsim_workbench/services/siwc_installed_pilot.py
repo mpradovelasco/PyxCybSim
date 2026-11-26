@@ -361,6 +361,7 @@ def run_d1_from_authority():
     """Load the administrator-provisioned D1 marker before any OAuth activity."""
     import ctypes
     import csv
+    from hashlib import sha256
 
     from ..app import _require_installed_workbench, create_application
     from . import a1_windows_files as files
@@ -376,7 +377,7 @@ def run_d1_from_authority():
     root = Path(r"C:\ProgramData\PyxP1")
     marker = root / "d1-authority.json"
     try:
-        _require_installed_workbench()
+        installed = _require_installed_workbench()
         with ExitStack() as stack:
             stack.enter_context(files.pinned_directories(root))
             descriptor = stack.enter_context(files.open_revision(marker))
@@ -384,10 +385,16 @@ def run_d1_from_authority():
             files.require_plain_file(descriptor)
             authority = json.loads(files.read_revision(marker, descriptor, 12 * 1024)[1])
             required = {"mode", "project", "host_sid", "actor_sid", "scientific_sid", "account_sha256",
-                        "task_sha256", "agents_sha256", "ipv6", "git_metadata"}
+                        "task_sha256", "agents_sha256", "ipv6", "git_metadata", "payload_provenance_sha256"}
             if (type(authority) is not dict or authority.keys() != required or authority["mode"] != "live-d1"
                     or type(authority["ipv6"]) is not bool or type(authority["git_metadata"]) is not bool):
                 raise ProtocolError("siwc_d1_authority_invalid")
+            provenance = installed / "BUILD-PROVENANCE.json"
+            proof = stack.enter_context(files.open_revision(provenance))
+            if sha256(files.read_revision(provenance, proof, 256 * 1024)[1]).hexdigest() != authority[
+                "payload_provenance_sha256"
+            ]:
+                raise ProtocolError("siwc_d1_payload_provenance_mismatch")
             whoami = _SYSTEM / "whoami.exe"
             host = list(csv.reader(_utility([whoami, "/user", "/fo", "csv", "/nh"]).splitlines()))
             groups = list(csv.reader(_utility([whoami, "/groups", "/fo", "csv", "/nh"]).splitlines()))

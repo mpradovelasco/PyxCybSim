@@ -140,6 +140,11 @@ def test_native_dynamic_scientific_call_roundtrip(monkeypatch):
     assert notices[-1].params["turn"]["status"] == "completed"
     assert len(requests) == 2 and seen == [("bind", True)]
     assert any(expected in str(item.get("output", "")) for item in requests[-1]["input"])
+    turn_id = notices[-1].params["turn"]["id"]
+    for request in requests:
+        metadata = request["client_metadata"]
+        assert metadata["thread_id"] == notices[-1].params["threadId"]
+        assert metadata["turn_id"] == metadata["root_turn_id"] == turn_id
     print("D1 v2 dynamic tool roundtrip", json.dumps({
         "input_roles": [item.get("role") for item in requests[0]["input"] if item.get("type") == "message"],
         "has_environment_context": any(part.get("text", "").startswith("<environment_context>")

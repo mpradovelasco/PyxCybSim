@@ -14,6 +14,7 @@ from core.llm._codex_frames import ProtocolError
 from gui.pyxcybsim_workbench.services import codex_responses as relay
 from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, MODEL
 from gui.pyxcybsim_workbench.services.codex_local_runtime import _D1PilotSession
+from gui.pyxcybsim_workbench.services.codex_siwc import _Session
 from gui.pyxcybsim_workbench.services.codex_windows_scope import WindowsProjectScope
 from tests.test_codex_responses_route import listener, post
 
@@ -134,6 +135,31 @@ def test_revocation_after_connection_prevents_write(monkeypatch):
     assert connected.is_set() and not received
 
 
+def test_second_digest_check_rejects_changed_body_after_connect(monkeypatch):
+    received = []
+    connected = Event()
+    stop = Event()
+
+    class Connection(HTTPConnection):
+        def connect(self):
+            super().connect()
+            connected.set()
+
+    def observed_hash(body):
+        # Inject a changed digest at the second boundary. Production keeps
+        # the bytes buffer immutable between approval and the HTTP write.
+        return sha256(b"synthetic changed bytes" if connected.is_set() else body)
+
+    monkeypatch.setattr(relay, "sha256", observed_hash)
+    with listener(lambda _handler, body: received.append(body)) as upstream:
+        monkeypatch.setattr(relay, "_official_connection", lambda: Connection("127.0.0.1", upstream))
+        with relay.installed_responses_route("fixture-ignore", departure=departure, stop_signal=stop,
+                                             approve_body=lambda _thread, _req, body: sha256(body).hexdigest()
+                                            ) as (port, capability):
+            assert post(port, capability, body=encode(request_body()), **HEADERS)[0] == 403
+    assert connected.is_set() and stop.is_set() and not received
+
+
 def test_d1_rejects_unapproved_account_reasoning_and_opaque_context(tmp_path):
     pilot = fixture(tmp_path)
     pilot.require_account(SimpleNamespace(subject="account", plan_enabled=True))
@@ -167,3 +193,20 @@ def test_scientific_rpc_accepts_only_current_acknowledged_caller():
     assert session._deny_request(request)["success"]
     assert session._deny_request(request) is None
     assert executions == [("bind", "thread", "turn")]
+
+
+def test_post_waits_for_ack_and_rejects_cancelled_turn():
+    session = object.__new__(_Session)
+    session._route_stop = Event()
+    session._cancel = Event()
+    session._d1_turn_acknowledged = Event()
+    session._d1_turn_id = None
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(session._await_d1_turn_ack)
+        assert not pending.done()
+        session._d1_turn_id = "acknowledged"
+        session._d1_turn_acknowledged.set()
+        assert pending.result(timeout=1) == "acknowledged"
+    session._cancel.set()
+    with pytest.raises(ProtocolError, match="turn_not_acknowledged"):
+        session._await_d1_turn_ack()

@@ -126,11 +126,13 @@ class D1Admission:
                 raise ProtocolError("siwc_d1_post_context_mismatch")
             try:
                 environment = ElementTree.fromstring(context)
+                tags = [item.tag for item in environment]
                 if (Path(environment.findtext("cwd", "")) != self.root
                         or environment.findtext("shell") != "powershell"
                         or [Path(item.text) for item in environment.findall("filesystem/workspace_roots/root")]
                         != [self.root]
-                        or {item.tag for item in environment} - {"cwd", "shell", "current_date", "timezone", "filesystem"}):
+                        or len(tags) != len(set(tags))
+                        or set(tags) - {"cwd", "shell", "current_date", "timezone", "filesystem"}):
                     raise ValueError()
             except (ElementTree.ParseError, ValueError, TypeError) as exc:
                 raise ProtocolError("siwc_d1_post_context_mismatch") from exc

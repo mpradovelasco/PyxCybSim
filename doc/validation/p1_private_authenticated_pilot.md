@@ -231,3 +231,48 @@ entorno desechable y dejaron la política del invitado restaurada.
 Las cinco incidencias históricas del render matemático y
 `RDX3-RESULT-PROVENANCE-01` conservan su registro separado.
 [RDX3](rdx3_s4_integrated_qualification.md).
+
+## F. Recuperación de admisión D1
+
+La recuperación añade una entrada explícita de Workbench
+`--codex-siwc-d1`. El proceso embebido estándar exige el marcador
+`C:\ProgramData\PyxP1\d1-authority.json` de propietario y ACL
+administrativos, y el runtime Codex 0.167.1 fijado en
+`C:\ProgramData\PyxP1\runtime`. El bootstrap mantiene separados
+Workbench, `P1Agent` y `P1Science`. El preflight ejecuta un Job
+de cada actor para medir los permisos y el broker antes de OAuth.
+La igualdad de `BUILD-PROVENANCE.json` vincula la entrada al
+payload identificado por el bootstrap, que verifica el ZIP y la
+extracción completa con el manifiesto.
+
+El marcador consta de `mode` (`live-d1`), ruta absoluta `project`,
+`host_sid`, `actor_sid`, `scientific_sid`, `account_sha256`,
+`task_sha256`, `agents_sha256` (nulo si se prescinde de AGENTS),
+`payload_provenance_sha256`, `ipv6` y `git_metadata`. La huella de
+cuenta se mide sobre el identificador SIWC `sub` aprobado. La de
+tarea corresponde al UTF-8 de la instrucción exacta del editor.
+Los marcadores operativos y las credenciales se conservan fuera de
+Git. La provisión conserva las exclusiones nominadas del host y
+de otro proyecto. Los roles alternos sólo reciben la capacidad
+local del relay o una sesión de comando sin salida, según su rol.
+
+La propuesta de cada POST se mantiene en memoria y Workbench
+muestra su contenido y sus bytes UTF-8 completos para aprobar
+o detener. La aprobación vence y lleva la huella SHA-256 exacta.
+El relay vuelve a comprobar la huella, el acuse del turno stdio,
+modelo, autorización, lease y alcance al escribir. Las
+continuaciones conservan los identificadores y el prefijo de
+la entrada ya aprobada. Las salidas dinámicas requieren la
+revisión explícita de su procedencia dentro del ámbito medido.
+Una huella por sí sola acredita la identidad del cuerpo. La
+revisión de contenido, los grants por SID y el control de egreso
+tienen comprobaciones propias.
+
+El hilo v2 anuncia `pyxcybsim_bind` y `pyxcybsim_run` como
+operaciones de argumentos vacíos sobre el único experimento
+medido. El host verifica hilo, turno, petición y operador antes
+de abrir la sesión científica. El Worker valida el intercambio
+por identificador, operación y huella. Las tablas completas y
+su procedencia quedan disponibles en Monitor y exportación. El
+resultado del agente contiene el estado, códigos de diagnóstico
+y una proyección acotada de tablas y métricas del estudio.

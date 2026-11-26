@@ -519,6 +519,8 @@ class _Session:
         self.on_science_result = None
         self._d1_history = ()
         self._d1_post_identity = None
+        self._d1_turn_acknowledged = Event()
+        self._d1_turn_id = None
 
     @property
     def session_model(self):
@@ -603,6 +605,7 @@ class _Session:
 
     def _approve_post(self, thread_id, request, body):
         try:
+            turn_id = self._await_d1_turn_ack()
             with self._provider_departure(thread_id, request.get("model")):
                 self.owner.ordinary_pilot.validate_post(request, body, effort=self.effort,
                                                          task=self.request.text, instructions=self.instructions,
@@ -612,7 +615,7 @@ class _Session:
                     raise ProtocolError("siwc_d1_post_identity_missing")
                 identity = tuple(metadata.get(key) for key in ("thread_id", "session_id", "root_turn_id", "turn_id"))
                 if (identity[0] != thread_id or any(not isinstance(value, str) or not value for value in identity)
-                        or self.session._turn_id is not None and identity[-1] != self.session._turn_id
+                        or identity[2:] != (turn_id, turn_id)
                         or self._d1_post_identity is not None and self._d1_post_identity != identity):
                     raise ProtocolError("siwc_d1_post_identity_changed")
                 history = tuple(request["input"])
@@ -625,6 +628,8 @@ class _Session:
             digest = self.owner.ordinary_pilot.review(body, cancelled=lambda: (
                 self._route_stop.is_set() or self._cancel is None or self._cancel.is_set()))
             with self._provider_departure(thread_id, request.get("model")):
+                if self._d1_turn_id != turn_id:
+                    raise ProtocolError("siwc_d1_post_identity_changed")
                 self._d1_history = history
                 self._d1_post_identity = identity
             return digest
@@ -633,6 +638,18 @@ class _Session:
                 self._cancel.set()
             self._route_stop.set()
             raise ProtocolError("siwc_d1_post_denied") from None
+
+    def _await_d1_turn_ack(self):
+        # Codex may start the HTTP request while the stdio ack is still queued.
+        deadline = monotonic() + 8
+        while (not self._route_stop.is_set() and self._cancel is not None and not self._cancel.is_set()
+               and monotonic() < deadline):
+            if self._d1_turn_acknowledged.wait(0.05):
+                turn = self._d1_turn_id
+                if turn is not None:
+                    return turn
+                break
+        raise ProtocolError("siwc_d1_turn_not_acknowledged")
 
     def _scientific_call(self, operation, thread_id, turn_id):
         from .scientific_worker import ScientificExecutor
@@ -753,11 +770,16 @@ class _Session:
         self.sent_effort = self.sent_effort or self.effort is not None
         with self._turn_lock:
             self._active_request = request
+            self._d1_turn_acknowledged.clear()
+            self._d1_turn_id = None
         try:
             if self.owner.installed_pilot:
                 self.owner._runtime.reserve_turn()
             turn = self.session.start_turn(request.text, model=request.model, effort=self.effort,
                                           dispatch=self._departure, on_poll=self._poll)
+            if self.owner.ordinary_pilot is not None:
+                self._d1_turn_id = turn
+                self._d1_turn_acknowledged.set()
             if self.owner.installed_pilot:
                 self.owner._runtime.report("app-server-turn-accepted")
             return turn
@@ -778,6 +800,8 @@ class _Session:
                     or self._cancel is not None and self._cancel.is_set()
                     or self._route_stop is not None and self._route_stop.is_set()):
                 raise ProtocolError("siwc_no_active_turn")
+            if self._d1_post_identity is not None and self._d1_post_identity[-1] != self._d1_turn_id:
+                raise ProtocolError("siwc_d1_post_identity_changed")
             with self.owner.departure(self.request.consent), self._check_lease():
                 scope = self.owner._project_scope
                 if scope is not None:
@@ -802,6 +826,8 @@ class _Session:
             self._cancel = None
             self._d1_history = ()
             self._d1_post_identity = None
+            self._d1_turn_id = None
+            self._d1_turn_acknowledged.set()
 
     def turn_events(self, **kwargs):
         if self.owner.installed_pilot:

@@ -72,6 +72,8 @@ def _until(app, predicate, *, seconds, cancel=lambda: False):
             raise ProtocolError("siwc_pilot_cancelled_or_timed_out")
         sleep(0.03)
     app.processEvents()
+    if cancel():
+        raise ProtocolError("siwc_pilot_cancelled_or_timed_out")
 
 
 @contextmanager
@@ -124,8 +126,8 @@ def _guest_browser(url):
             thread.join()
 
 
-def _account(app, auth, dialog, report):
-    pending = auth.start_browser_sign_in()
+def _account(app, auth, dialog, report, registration=None):
+    pending = auth.start_browser_sign_in(registration)
     try:
         _until(app, pending.authorization.done, seconds=60, cancel=dialog.wasCanceled)
         url = pending.authorization.result().url
@@ -138,8 +140,16 @@ def _account(app, auth, dialog, report):
         return pending.completed.result()
     except BaseException:
         pending.cancel()
-        if pending.completed.done() and pending.completed.exception() is None:
-            report("logout-after-browser-error", revoked=auth.sign_out(pending.completed.result().registration))
+        # Let a racing token exchange retire its grant before closing the store.
+        _until(app, pending.completed.done, seconds=30)
+        error = pending.completed.exception()
+        if error is None:
+            revoked = auth.sign_out(pending.completed.result().registration)
+            report("logout-after-browser-error", revoked=revoked)
+            if not revoked:
+                raise ProtocolError("siwc_revocation_unconfirmed") from None
+        elif str(error) == "siwc_abandoned_grant_revocation_unconfirmed":
+            raise error from None
         raise
     finally:
         pending.cancel()
@@ -358,14 +368,14 @@ def run_installed_pilot(form, executable, *, preflight_only):
 
 
 def run_d1_from_authority():
-    """Load the administrator-provisioned D1 marker before any OAuth activity."""
+    """Load the administrator's local scope, which has no ChatGPT account authority."""
     import ctypes
     import csv
     from hashlib import sha256
 
     from ..app import _require_installed_workbench, create_application
     from . import a1_windows_files as files
-    from .codex_d1_pilot import D1Admission
+    from .codex_d1_pilot import D1Provision
     from .codex_siwc import OfflineWindowsActor
     from .codex_windows_egress import WindowsEgressBroker
     from .codex_windows_process import WindowsLogon
@@ -384,7 +394,7 @@ def run_d1_from_authority():
             require_marker_acl(root, marker)
             files.require_plain_file(descriptor)
             authority = json.loads(files.read_revision(marker, descriptor, 12 * 1024)[1])
-            required = {"mode", "project", "host_sid", "actor_sid", "scientific_sid", "account_sha256",
+            required = {"mode", "project", "host_sid", "actor_sid", "scientific_sid",
                         "task_sha256", "agents_sha256", "ipv6", "git_metadata", "payload_provenance_sha256"}
             if (type(authority) is not dict or authority.keys() != required or authority["mode"] != "live-d1"
                     or type(authority["ipv6"]) is not bool or type(authority["git_metadata"]) is not bool):
@@ -408,9 +418,9 @@ def run_d1_from_authority():
                 raise ProtocolError("siwc_d1_authority_project_mismatch")
             protected = (marker, root / "workbench-only.txt", root / "other-project" / "outside.txt")
             scope = WindowsProjectScope(project, excluded=protected, git_metadata=authority["git_metadata"])
-            admission = D1Admission(scope, authority["account_sha256"], authority["task_sha256"],
-                                    authority["actor_sid"], authority["scientific_sid"], authority["agents_sha256"])
-            enter_credential_host(actor_sids=(admission.actor_sid, admission.scientific_sid))
+            provision = D1Provision(scope, authority["task_sha256"], authority["actor_sid"],
+                                    authority["scientific_sid"], authority["agents_sha256"])
+            enter_credential_host(actor_sids=(provision.actor_sid, provision.scientific_sid))
             create_application(["PyxCybSim Workbench"])
 
             def actor_logon(username, actor_sid):
@@ -430,10 +440,10 @@ def run_d1_from_authority():
 
                 return WindowsLogon(username, actor_sid, Path(r"C:\Users") / username, copy_password)
 
-            agent = actor_logon("P1Agent", admission.actor_sid)
-            worker = actor_logon("P1Science", admission.scientific_sid)
+            agent = actor_logon("P1Agent", provision.actor_sid)
+            worker = actor_logon("P1Science", provision.scientific_sid)
             actor = OfflineWindowsActor(agent, root / "codex-state", protected, scope, worker)
-            return run_provisioned_d1_pilot(root / "runtime" / "codex.exe", actor=actor, admission=admission,
+            return run_provisioned_d1_pilot(root / "runtime" / "codex.exe", actor=actor, provision=provision,
                                             broker=WindowsEgressBroker(ipv6=authority["ipv6"]))
     except (OSError, ValueError, TypeError, RuntimeError, ProtocolError, SignInError) as exc:
         detail = str(exc)
@@ -441,11 +451,32 @@ def run_d1_from_authority():
         return 1
 
 
-def run_provisioned_d1_pilot(executable, *, actor, admission, broker):
+def _choose_d1_registration(saved):
+    from PySide6.QtWidgets import QMessageBox
+
+    prompt = QMessageBox()
+    prompt.setWindowTitle("PyxCybSim Workbench")
+    prompt.setText("Use your ChatGPT plan in Workbench.")
+    proceed = prompt.addButton("Continue with ChatGPT", QMessageBox.ButtonRole.AcceptRole)
+    different = None
+    if saved is not None:
+        different = prompt.addButton("Use a different account", QMessageBox.ButtonRole.ActionRole)
+    prompt.addButton(QMessageBox.StandardButton.Cancel)
+    prompt.setDefaultButton(proceed)
+    prompt.exec()
+    clicked = prompt.clickedButton()
+    if clicked is proceed:
+        return saved
+    if different is not None and clicked is different:
+        return None
+    raise ProtocolError("siwc_pilot_cancelled_or_timed_out")
+
+
+def run_provisioned_d1_pilot(executable, *, actor, provision, broker):
     """Installed entry for the approved Windows bootstrap with two provisioned actors."""
     from ..app import _require_installed_workbench, create_application, installed_d1_binding, run
     from . import a1_windows_files as files
-    from .codex_d1_pilot import D1Admission
+    from .codex_d1_pilot import D1Admission, D1Provision
     from .codex_local_runtime import CODE_MODE_HOST_HASH, EXECUTABLE_HASH, RUNNER_HASH, _check_identity, _writable_project
     from .codex_windows_egress import WindowsEgressBroker
     from .project_code_boundary import enter_credential_host
@@ -453,12 +484,12 @@ def run_provisioned_d1_pilot(executable, *, actor, admission, broker):
     from PySide6.QtWidgets import QProgressDialog
 
     _require_installed_workbench()
-    if (type(admission) is not D1Admission or not isinstance(broker, WindowsEgressBroker)
-            or actor.project_scope is not admission.scope or actor.identity.sid != admission.actor_sid
-            or getattr(actor.scientific_identity, "sid", None) != admission.scientific_sid):
+    if (type(provision) is not D1Provision or not isinstance(broker, WindowsEgressBroker)
+            or actor.project_scope is not provision.scope or actor.identity.sid != provision.actor_sid
+            or getattr(actor.scientific_identity, "sid", None) != provision.scientific_sid):
         raise ProtocolError("siwc_d1_managed_admission_required")
-    _writable_project(WorkspaceGrant(admission.root, writable=True))
-    with admission.pinned_inputs(), files.pinned_directories(executable.parent), ExitStack() as pinned:
+    _writable_project(WorkspaceGrant(provision.root, writable=True))
+    with provision.pinned_inputs(), files.pinned_directories(executable.parent), ExitStack() as pinned:
         for name, digest in ((executable.name, EXECUTABLE_HASH), ("codex-command-runner.exe", RUNNER_HASH),
                              ("codex-code-mode-host.exe", CODE_MODE_HOST_HASH)):
             binary = executable.with_name(name)
@@ -468,20 +499,25 @@ def run_provisioned_d1_pilot(executable, *, actor, admission, broker):
     budget = state / "turn-reserved"
     if budget.exists():
         raise ProtocolError("siwc_pilot_turn_spent")
-    enter_credential_host(actor_sids=(admission.actor_sid, admission.scientific_sid))
+    enter_credential_host(actor_sids=(provision.actor_sid, provision.scientific_sid))
     report = _Receipt(state / "pilot.jsonl")
-    runtime = InstalledSiwcRuntime(executable, None, report, budget, network_broker=broker, ordinary_pilot=admission)
-    preflight_d1_actors(runtime, actor)
-    report("d1-provisioned-actors", verified=True)
     with ExitStack() as stack:
+        report("d1-authority", state="pending")
+        stack.callback(report, "d1-authority", state="closed")
+        pending_runtime = InstalledSiwcRuntime(executable, None, report, budget, network_broker=broker,
+                                               ordinary_pilot=provision)
+        preflight_d1_actors(pending_runtime, actor)
+        report("d1-provisioned-actors", verified=True)
         store = stack.enter_context(closing(CredentialStore.for_workbench(state)))
         auth = stack.enter_context(closing(SignInWithChatGPT.for_installed_pilot(store)))
         app = create_application(["PyxCybSim Workbench"])
-        dialog = QProgressDialog("Preparing Sign in with ChatGPT…", "Cancel", 0, 0)
-        dialog.setWindowTitle("PyxCybSim · provisioned D1")
+        saved = store.saved_registration()
+        registration = _choose_d1_registration(saved)
+        dialog = QProgressDialog("Preparing to continue with ChatGPT…", "Cancel", 0, 0)
+        dialog.setWindowTitle("PyxCybSim Workbench")
         dialog.show()
         stack.callback(dialog.close)
-        account = _account(app, auth, dialog, report)
+        account = _account(app, auth, dialog, report, registration)
 
         controller = None
 
@@ -492,14 +528,19 @@ def run_provisioned_d1_pilot(executable, *, actor, admission, broker):
                 raise ProtocolError("siwc_revocation_unconfirmed")
 
         stack.callback(sign_out)
-        admission.require_account(account)
-        dialog.setLabelText("Checking available models and the isolated workspace…")
+        admission = D1Admission.bind(provision, auth, account)
+        dialog.setLabelText("Checking available models and workspace permissions…")
+        runtime = InstalledSiwcRuntime(executable, None, report, budget, network_broker=broker,
+                                       ordinary_pilot=admission)
         with ThreadPoolExecutor(1) as pool:
             future = pool.submit(installed_d1_binding, auth=auth, registration=account.registration,
                                  runtime=runtime, actor=actor)
             _until(app, future.done, seconds=70, cancel=dialog.wasCanceled)
             binding = future.result()
         controller = binding.siwc_fixture
+        admission.require_session(auth, account.registration)
+        store.remember_registration(account, expected=saved)
+        report("d1-authority", state="authenticated")
         dialog.hide()
         report("d1-bound", model_available=True)
         return run(project_root=admission.root, explicit_project_root=True, workspace_agent_binding=binding)
@@ -519,14 +560,6 @@ def preflight_d1_actors(runtime, actor):
     require_protected_actor(pilot.actor_sid)
     require_protected_actor(pilot.scientific_sid)
 
-    @contextmanager
-    def deny(*_):
-        raise ProtocolError("siwc_d1_preflight_has_no_egress")
-        yield
-
-    def reject_post(*_):
-        raise ProtocolError("siwc_d1_preflight_has_no_egress")
-
     with files.pinned_directories(actor.state_root), pilot.pinned_inputs(), ExitStack() as stack:
         for scientific in (False, True):
             home = actor.state_root / ("d1-preflight-" + token_hex(12))
@@ -534,10 +567,6 @@ def preflight_d1_actors(runtime, actor):
             stack.callback(rmtree, home)
             options = dict(home=home, identity=actor.scientific_identity if scientific else actor.identity,
                            project_scope=pilot.scope, protected_state=actor.protected_state, stop_signal=Event())
-            if scientific:
-                with runtime.open_d1_science(grant, **options):
-                    continue
-            with runtime.open_siwc_pilot(grant, None, token="fixture-d1-preflight", departure=deny,
-                                         approve_body=reject_post, relay_scope=True,
-                                         git_metadata=pilot.scope.git_metadata, **options):
-                pilot.scope.verify_relay()
+            with runtime.open_d1_preflight(grant, scientific=scientific, **options):
+                if not scientific:
+                    pilot.scope.verify_relay()

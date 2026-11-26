@@ -1,3 +1,4 @@
+from concurrent.futures import Future
 from contextlib import closing, contextmanager, nullcontext
 from http.client import HTTPConnection
 import json
@@ -14,12 +15,44 @@ from core.llm._codex_frames import ProtocolError
 from gui.pyxcybsim_workbench import app
 from gui.pyxcybsim_workbench.services import codex_responses as route
 from gui.pyxcybsim_workbench.services import codex_response_diagnostics as diag
+from gui.pyxcybsim_workbench.services import siwc_installed_pilot
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, LocalCodexRuntime
 from gui.pyxcybsim_workbench.services.codex_siwc import SiwcFixtureWorkspace
 from tests.test_codex_responses_route import listener
 
 
 pytestmark = pytest.mark.sandbox
+
+
+def test_browser_cancel_retires_an_account_returned_while_closing(monkeypatch):
+    authorized, completed = Future(), Future()
+    authorized.set_result(SimpleNamespace(url="fixture"))
+    order = []
+    browser = SimpleNamespace(authorization=authorized, completed=completed,
+                              cancel=lambda: order.append("cancel"))
+    auth = SimpleNamespace(start_browser_sign_in=lambda _: browser,
+                           sign_out=lambda registration: order.append(registration) or True)
+    dialog = SimpleNamespace(setLabelText=lambda _: None, wasCanceled=lambda: False)
+
+    @contextmanager
+    def navigation(_):
+        ready = Event()
+        ready.set()
+        yield ready
+
+    def until(_app, predicate, *, seconds, cancel=None):
+        if seconds == 300:
+            raise ProtocolError("siwc_pilot_cancelled_or_timed_out")
+        if seconds == 30:
+            assert order == ["cancel"]
+            completed.set_result(SimpleNamespace(registration="fixture-revoked"))
+        assert predicate()
+
+    monkeypatch.setattr(siwc_installed_pilot, "_guest_browser", navigation)
+    monkeypatch.setattr(siwc_installed_pilot, "_until", until)
+    with pytest.raises(ProtocolError, match="cancelled_or_timed_out"):
+        siwc_installed_pilot._account(None, auth, dialog, lambda *_args, **_facts: None)
+    assert order == ["cancel", "fixture-revoked", "cancel"]
 
 
 @pytest.mark.parametrize("installed", [False, True], ids=["ordinary-local", "installed-pilot"])

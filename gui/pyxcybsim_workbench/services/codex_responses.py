@@ -111,14 +111,14 @@ def installed_responses_route(access, *, departure, report=None, stop_signal=Non
                   stop_signal=stop_signal, ipv6=ipv6, approve_body=approve_body)
 
 
-def disabled_responses_route(*, stop_signal=None):
-    """Give a command-only session a local endpoint with no route to a provider."""
+def disabled_responses_route(*, stop_signal=None, ipv6=False):
+    """Bind a local endpoint with no route to a provider."""
     @contextmanager
     def denied():
         raise ProtocolError("siwc_scientific_session_has_no_provider_authority")
         yield
 
-    return _route(None, None, denied, stop_signal=stop_signal)
+    return _route(None, None, denied, stop_signal=stop_signal, ipv6=ipv6)
 
 
 def _unique_json(entries):

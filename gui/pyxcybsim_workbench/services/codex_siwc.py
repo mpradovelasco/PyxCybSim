@@ -129,6 +129,7 @@ class SiwcFixtureWorkspace:
                     or pilot.root != grant.directory() or offline_actor.identity.sid != pilot.actor_sid
                     or getattr(offline_actor.scientific_identity, "sid", None) != pilot.scientific_sid):
                 raise ProtocolError("siwc_d1_managed_admission_required")
+            pilot.require_session(auth, registration)
         elif offline_actor is not None and (self.installed_pilot or retained_home is not None):
             raise ProtocolError("siwc_alternate_actor_requires_disposable_fixture")
         if offline_actor is not None:
@@ -272,15 +273,14 @@ class SiwcFixtureWorkspace:
 
     def _account_authority(self):
         try:
-            account = self._auth.store.account(self.registration)
+            account = (self.ordinary_pilot.require_session(self._auth, self.registration)
+                       if self.ordinary_pilot is not None else self._auth.store.account(self.registration))
         except SignInError as exc:
             raise ProtocolError("siwc_account_unavailable") from exc
         if account is None:
             raise ProtocolError("siwc_account_unavailable")
         if not account.plan_enabled:
             raise ProtocolError("siwc_account_lease_expired_or_revoked")
-        if self.ordinary_pilot is not None:
-            self.ordinary_pilot.require_account(account)
         return account.registration, account.client_id, account.subject, account.plan_enabled
 
     def _provider(self):

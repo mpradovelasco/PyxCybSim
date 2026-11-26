@@ -16,7 +16,7 @@ from core.llm.codex_agent import CodexSession, LOCAL_TOOL_NETWORK_PROFILE, Works
 from core.llm.state import StateLocations
 
 from . import a1_windows_files as files
-from .codex_d1_pilot import D1Admission
+from .codex_d1_pilot import D1Admission, D1Provision
 from .codex_responses import disabled_responses_route, installed_responses_route, responses_route
 from .codex_windows_egress import WindowsEgressBroker
 from .codex_windows_scope import WindowsProjectScope
@@ -115,7 +115,7 @@ class LocalCodexRuntime:
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
               identity=None, stop_signal=None, scientific=False,
               project_scope: WindowsProjectScope | None = None, git_metadata=False, tool=None, relay_scope=False,
-              approve_body=None):
+              approve_body=None, preflight=False):
         import ctypes
         from .codex_windows_process import _token_identity, launch_job
 
@@ -123,10 +123,11 @@ class LocalCodexRuntime:
         pilot = self.ordinary_pilot
         if pilot is not None:
             expected_sid = pilot.scientific_sid if scientific else pilot.actor_sid
-            if (not self.installed_pilot or broker is None or identity is None or identity.sid != expected_sid
+            if (preflight != (type(pilot) is D1Provision)
+                    or not self.installed_pilot or broker is None or identity is None or identity.sid != expected_sid
                     or pilot.root != grant.directory() or project_scope is not pilot.scope or stop_signal is None
                     or fixture_token is None or tool is not None
-                    or (not scientific and (approve_body is None or not relay_scope
+                    or (not scientific and ((approve_body is None and not preflight) or not relay_scope
                                             or git_metadata != pilot.scope.git_metadata))):
                 raise ValueError("siwc_d1_runtime_scope_mismatch")
         elif identity is not None and (self.installed_pilot or fixture_token is None):
@@ -211,8 +212,8 @@ class LocalCodexRuntime:
                 relay_options["ipv6"] = True
             if relay_scope:
                 relay_options["scoped"] = True
-            if pilot is not None and scientific:
-                route = disabled_responses_route(stop_signal=stop_signal)
+            if pilot is not None and (scientific or preflight):
+                route = disabled_responses_route(stop_signal=stop_signal, ipv6=ipv6)
             else:
                 if approve_body is not None:
                     relay_options["approve_body"] = approve_body
@@ -423,7 +424,7 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
     report: object
     budget: Path
     installed_pilot = True
-    ordinary_pilot: D1Admission | None = field(default=None, kw_only=True)
+    ordinary_pilot: D1Provision | D1Admission | None = field(default=None, kw_only=True)
 
     @property
     def session_type(self):
@@ -431,7 +432,8 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
 
     def __post_init__(self):
         if self.ordinary_pilot is not None and (
-            type(self.ordinary_pilot) is not D1Admission or not isinstance(self.network_broker, WindowsEgressBroker)
+            type(self.ordinary_pilot) not in (D1Provision, D1Admission)
+            or not isinstance(self.network_broker, WindowsEgressBroker)
             or self.port is not None
         ):
             raise ValueError("siwc_d1_installed_broker_required")
@@ -439,28 +441,39 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
     def _responses(self, access, departure, *, stop_signal=None, ipv6=False, scoped=False, approve_body=None):
         if self.ordinary_pilot is None:
             return installed_responses_route(access, departure=departure, report=self.report)
+        if type(self.ordinary_pilot) is not D1Admission:
+            raise ValueError("siwc_d1_authentication_required")
         if not scoped or approve_body is None:
             raise ValueError("siwc_d1_post_approval_required")
         return installed_responses_route(access, departure=departure, report=self.report, stop_signal=stop_signal,
                                          ipv6=ipv6, approve_body=approve_body)
 
     def open_siwc_pilot(self, grant, on_approval, *, home, token, departure, **managed):
-        if managed and self.ordinary_pilot is None:
+        if managed and type(self.ordinary_pilot) is not D1Admission:
             raise ValueError("siwc_d1_managed_admission_required")
         return self._open(grant, on_approval, home, fixture_token=token, departure=departure, **managed)
 
+    def open_d1_preflight(self, grant, *, home, identity, project_scope, protected_state, stop_signal, scientific):
+        if type(self.ordinary_pilot) is not D1Provision:
+            raise ValueError("siwc_d1_preflight_requires_pending_authority")
+        return self._open(grant, None, home, fixture_token="fixture-d1-preflight", preflight=True,
+                          identity=identity, project_scope=project_scope, protected_state=protected_state,
+                          stop_signal=stop_signal, scientific=scientific, relay_scope=not scientific,
+                          git_metadata=not scientific and project_scope.git_metadata)
+
     def open_d1_science(self, grant, *, home, identity, project_scope, protected_state, stop_signal):
-        if self.ordinary_pilot is None:
+        if type(self.ordinary_pilot) is not D1Admission:
             raise ValueError("siwc_d1_managed_admission_required")
         return self._open(grant, None, home, fixture_token="fixture-local-scientific-operation", scientific=True,
                           identity=identity, protected_state=protected_state, project_scope=project_scope,
                           stop_signal=stop_signal)
 
     def reserve_turn(self):
+        if type(self.ordinary_pilot) is D1Provision:
+            raise ProtocolError("siwc_d1_authentication_required")
         try:
             with self.budget.open("x", encoding="ascii") as marker:
                 marker.write("1\n")
         except FileExistsError:
-            from core.llm._codex_frames import ProtocolError
             raise ProtocolError("siwc_pilot_turn_spent") from None
         self.report("turn-reserved", count=1)

@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from dataclasses import replace
 from hashlib import sha256
 from http.client import HTTPConnection
 import json
@@ -11,10 +12,12 @@ from types import SimpleNamespace
 import pytest
 
 from core.llm._codex_frames import ProtocolError
+from core.llm.siwc import Account
 from gui.pyxcybsim_workbench.services import codex_responses as relay
-from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, MODEL
-from gui.pyxcybsim_workbench.services.codex_local_runtime import _D1PilotSession
+from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, D1Provision, MODEL
+from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, _D1PilotSession
 from gui.pyxcybsim_workbench.services.codex_siwc import _Session
+from gui.pyxcybsim_workbench.services.codex_windows_egress import WindowsEgressBroker
 from gui.pyxcybsim_workbench.services.codex_windows_scope import WindowsProjectScope
 from tests.test_codex_responses_route import listener, post
 
@@ -38,13 +41,61 @@ def encode(body):
     return json.dumps(body).encode("utf-8")
 
 
-def fixture(tmp_path):
+ACCOUNT = Account("fixture-registration", "oaiapp_fixture", "account", None, True)
+
+
+def provisioned(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
     canary = tmp_path / "protected.txt"
     canary.touch()
-    return D1Admission(WindowsProjectScope(project.resolve(), excluded=(canary,)), digest("account"), digest(TASK),
+    return D1Provision(WindowsProjectScope(project.resolve(), excluded=(canary,)), digest(TASK),
                        "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002")
+
+
+def fixture(tmp_path):
+    store = SimpleNamespace(account=lambda _: ACCOUNT, host_id=lambda: "fixture-host")
+    return D1Admission.bind(provisioned(tmp_path), SimpleNamespace(installed_pilot=True, store=store), ACCOUNT)
+
+
+def test_pending_authority_has_no_provider_or_budget(tmp_path):
+    provision = provisioned(tmp_path)
+    budget = tmp_path / "turn-reserved"
+    pending = InstalledSiwcRuntime(tmp_path / "codex.exe", None, None, budget,
+                                   network_broker=WindowsEgressBroker(), ordinary_pilot=provision)
+    with pytest.raises(ProtocolError, match="authentication_required"):
+        pending.reserve_turn()
+    with pytest.raises(ValueError, match="authentication_required"):
+        pending._responses("fixture", departure)
+    with pytest.raises(ValueError, match="managed_admission_required"):
+        pending.open_d1_science(None, home=None, identity=None, project_scope=None,
+                                protected_state=(), stop_signal=None)
+    with pytest.raises(ValueError, match="runtime_scope_mismatch"):
+        with pending.open_siwc_pilot(None, None, home=tmp_path, token="fixture", departure=departure):
+            pytest.fail("Pending authority must not yield an inference session")
+    assert not budget.exists()
+
+
+def test_admission_is_bound_to_verified_account_and_workbench_store(tmp_path):
+    provision = provisioned(tmp_path)
+    store = SimpleNamespace(account=lambda _: ACCOUNT, host_id=lambda: "fixture-host")
+    auth = SimpleNamespace(installed_pilot=True, store=store)
+    with pytest.raises(ProtocolError, match="account_not_authorized"):
+        D1Admission.bind(provision, auth, None)
+    with pytest.raises(ProtocolError, match="account_not_authorized"):
+        D1Admission.bind(provision, auth, replace(ACCOUNT, plan_enabled=False))
+    admission = D1Admission.bind(provision, auth, ACCOUNT)
+    assert admission.require_session(auth, ACCOUNT.registration) == ACCOUNT
+    with pytest.raises(ProtocolError, match="account_not_authorized"):
+        admission.require_session(SimpleNamespace(store=store), ACCOUNT.registration)
+    with pytest.raises(ProtocolError, match="account_not_authorized"):
+        admission.require_session(auth, "foreign-registration")
+    store.account = lambda _: replace(ACCOUNT, client_id="oaiapp_different")
+    with pytest.raises(ProtocolError, match="account_not_authorized"):
+        admission.require_session(auth, ACCOUNT.registration)
+    auth.store = SimpleNamespace(account=lambda _: ACCOUNT, host_id=store.host_id)
+    with pytest.raises(ProtocolError, match="account_not_authorized"):
+        admission.require_session(auth, ACCOUNT.registration)
 
 
 @contextmanager
@@ -162,11 +213,11 @@ def test_second_digest_check_rejects_changed_body_after_connect(monkeypatch):
 
 def test_d1_rejects_unapproved_account_reasoning_and_opaque_context(tmp_path):
     pilot = fixture(tmp_path)
-    pilot.require_account(SimpleNamespace(subject="account", plan_enabled=True))
+    pilot.require_account(ACCOUNT)
     with pytest.raises(ProtocolError, match="account_not_authorized"):
-        pilot.require_account(SimpleNamespace(subject="other", plan_enabled=True))
+        pilot.require_account(replace(ACCOUNT, subject="other"))
     with pytest.raises(ProtocolError, match="account_not_authorized"):
-        pilot.require_account(SimpleNamespace(subject="account", plan_enabled=False))
+        pilot.require_account(replace(ACCOUNT, plan_enabled=False))
     with pytest.raises(ProtocolError, match="task_not_authorized"):
         pilot.require_task("different task")
     body = request_body()

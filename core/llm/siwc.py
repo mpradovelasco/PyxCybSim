@@ -108,6 +108,33 @@ class Account:
     plan_enabled: bool
 
 
+def _subject_sha256(subject):
+    try:
+        return sha256(subject.encode("utf-8")).hexdigest()
+    except UnicodeError:
+        raise SignInError("invalid_siwc_subject") from None
+
+
+@dataclass(frozen=True)
+class RegisteredAccount:
+    """Reauthorization reference. The subject is meaningful within the issued client."""
+
+    client_id: str = field(repr=False)
+    subject_sha256: str = field(repr=False)
+
+    def __post_init__(self):
+        _issued_client(self.client_id)
+        if not isinstance(self.subject_sha256, str) or not fullmatch(r"[0-9a-f]{64}", self.subject_sha256):
+            raise SignInError("invalid_siwc_registration")
+
+    @classmethod
+    def from_account(cls, account: Account):
+        return cls(account.client_id, _subject_sha256(account.subject))
+
+    def matches(self, client_id, subject):
+        return client_id == self.client_id and compare_digest(self.subject_sha256, _subject_sha256(subject))
+
+
 @dataclass(frozen=True)
 class _Credentials:
     account: Account
@@ -147,7 +174,7 @@ class _Attempt:
     nonce: str = field(repr=False)
     verifier: str = field(repr=False)
     deadline: float
-    account: Account | None
+    account: RegisteredAccount | None
     version: bytes | None
     cancelled: Event = field(repr=False)
     claimed: bool = False
@@ -167,15 +194,49 @@ class CredentialStore:
         self._memory = (sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
                         if self.path is None else None)
         self.persistent_host_id = None
+        self._workbench_metadata = None
 
     @classmethod
     def for_workbench(cls, state_directory):
-        """Persist only the public host identifier, so compatible history can be located after sign-in."""
-        with closing(cls(Path(state_directory) / "siwc-host-id.sqlite")) as metadata:
+        """Keep credentials in memory and protect sign-in metadata with user DPAPI."""
+        path = Path(state_directory) / "siwc-host-id.sqlite"
+        with closing(cls(path)) as metadata:
             host_id = metadata.host_id()
         store = cls()
         store.persistent_host_id = host_id
+        store._workbench_metadata = path
         return store
+
+    @contextmanager
+    def _registration_metadata(self):
+        if self._workbench_metadata is None:
+            raise SignInError("siwc_pilot_requires_workbench_store")
+        with closing(CredentialStore(self._workbench_metadata)) as metadata, metadata._transaction() as db:
+            if metadata._read(db, "host") != {"id": self.persistent_host_id}:
+                raise SignInError("siwc_host_registration_changed")
+            yield metadata, db
+
+    def saved_registration(self):
+        """Read the returning sign-in reference without activating an account."""
+        with self._registration_metadata() as (metadata, db):
+            value = metadata._read(db, "saved-registration")
+        if value is None:
+            return None
+        try:
+            return RegisteredAccount(**value)
+        except TypeError:
+            raise SignInError("invalid_siwc_registration") from None
+
+    def remember_registration(self, account: Account, *, expected: RegisteredAccount | None):
+        """Save only the issued client and its verified subject fingerprint."""
+        with self._transaction() as session:
+            if not account.plan_enabled or self._account(session, account.registration) != account:
+                raise SignInError("siwc_registration_not_verified")
+            with self._registration_metadata() as (metadata, db):
+                previous = None if expected is None else asdict(expected)
+                if metadata._read(db, "saved-registration") != previous:
+                    raise SignInError("siwc_registration_changed")
+                metadata._write(db, "saved-registration", asdict(RegisteredAccount.from_account(account)))
 
     def close(self):
         with self._lock:
@@ -335,12 +396,14 @@ class SignInWithChatGPT:
         if type(port) is not int or not 1 <= port <= 65535:
             raise SignInError("invalid_siwc_callback_port")
         account = hint = version = None
-        if registration is not None:
+        if isinstance(registration, RegisteredAccount):
+            account = registration
+        elif registration is not None:
             with self.store._transaction() as db:
                 value = self.store._read(db, registration)
                 if value is None:
                     raise SignInError("unknown_siwc_registration")
-                account = Account(**value["account"])
+                account = RegisteredAccount.from_account(Account(**value["account"]))
                 hint = value.get("identity")
                 version = self.store._version(db, registration)
         host_id = self.store.host_id()
@@ -386,7 +449,8 @@ class SignInWithChatGPT:
             raise SignInError("siwc_fixture_transport_required")
         return self._start_sign_in(registration, timeout)
 
-    def start_browser_sign_in(self, registration=None, *, timeout=300) -> PendingBrowserSignIn:
+    def start_browser_sign_in(self, registration: str | RegisteredAccount | None = None, *,
+                              timeout=300) -> PendingBrowserSignIn:
         """Reserve the callback before the UI opens the official URL in the system browser."""
         if not self.installed_pilot:
             raise SignInError("siwc_installed_pilot_required")
@@ -590,7 +654,7 @@ class SignInWithChatGPT:
     def _activate(self, attempt, client, reply):
         claims = self._claims(_string(reply, "id_token"), client, nonce=attempt.nonce, attempt=attempt)
         subject = _string(claims, "sub")
-        if attempt.account and subject != attempt.account.subject:
+        if attempt.account and not attempt.account.matches(client, subject):
             raise SignInError("siwc_identity_changed")
         registration = sha256(json.dumps([ISSUER, client, subject]).encode("ascii")).hexdigest()
         email = claims.get("email")

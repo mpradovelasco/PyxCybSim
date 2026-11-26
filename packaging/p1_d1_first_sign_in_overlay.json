@@ -1,0 +1,20 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-p1-d1-recovery-rc2",
+  "base_source": "4e3e2be8de1db93d58dc6397d9e394ded8336f21",
+  "base_d1_sha256": "29dc5b0c9f50794c13ae90d2a0a6706eca4e3f81b881942711efd0f6e5b80b27",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/core/llm/siwc.py",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_pilot.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/services/codex_responses.py",
+    "app/gui/pyxcybsim_workbench/services/codex_siwc.py",
+    "app/gui/pyxcybsim_workbench/services/siwc_installed_pilot.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [],
+  "removed_files": [],
+  "native_policy": "Reuse every Recovery RC2 native component byte for byte."
+}

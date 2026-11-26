@@ -13,6 +13,7 @@ from time import monotonic
 from xml.etree import ElementTree
 
 from core.llm._codex_frames import ProtocolError
+from core.llm.siwc import Account, CredentialStore, RegisteredAccount, SignInWithChatGPT
 
 from . import a1_windows_files as files
 from .codex_windows_scope import WindowsProjectScope
@@ -60,14 +61,14 @@ class PostReview:
 
 
 @dataclass(frozen=True)
-class D1Admission:
+class D1Provision:
+    """Local authority prepared before a Workbench process receives credentials."""
+
     scope: WindowsProjectScope
-    account_sha256: str
     task_sha256: str
     actor_sid: str
     scientific_sid: str
     agents_sha256: str | None = None
-    reviews: Queue = field(default_factory=lambda: Queue(1), repr=False, compare=False, init=False)
 
     def __post_init__(self):
         if (not isinstance(self.scope, WindowsProjectScope) or self.scope.dependencies or not self.scope.excluded
@@ -75,7 +76,7 @@ class D1Admission:
                 or not all(fullmatch(r"S-1-5-21-(?:[0-9]+-){3}[0-9]+", sid)
                            for sid in (self.actor_sid, self.scientific_sid))
                 or not all(fullmatch(r"[0-9a-f]{64}", digest) for digest in
-                           (self.account_sha256, self.task_sha256,
+                           (self.task_sha256,
                             self.agents_sha256 if self.agents_sha256 is not None else self.task_sha256))):
             raise ValueError("siwc_d1_invalid_admission")
 
@@ -86,11 +87,6 @@ class D1Admission:
     @property
     def inventory(self):
         return SOURCES if self.agents_sha256 is None else (*SOURCES, (Path("AGENTS.md"), self.agents_sha256))
-
-    def require_account(self, account):
-        if (account is None or not account.plan_enabled
-                or sha256(account.subject.encode("utf-8")).hexdigest() != self.account_sha256):
-            raise ProtocolError("siwc_d1_account_not_authorized")
 
     def require_task(self, text):
         if sha256(text.encode("utf-8")).hexdigest() != self.task_sha256:
@@ -199,6 +195,41 @@ class D1Admission:
             if (self.root / README).exists():
                 read(README)
             yield
+
+
+@dataclass(frozen=True, kw_only=True)
+class D1Admission(D1Provision):
+    """The live authority marker for one verified account and Workbench session."""
+
+    _auth: SignInWithChatGPT = field(repr=False, compare=False)
+    _store: CredentialStore = field(repr=False, compare=False)
+    _host_id: str = field(repr=False)
+    _registration: str = field(repr=False)
+    _identity: RegisteredAccount = field(repr=False)
+    reviews: Queue = field(default_factory=lambda: Queue(1), repr=False, compare=False, init=False)
+
+    @classmethod
+    def bind(cls, provision: D1Provision, auth: SignInWithChatGPT, account: Account):
+        if (type(provision) is not D1Provision or not auth.installed_pilot or type(account) is not Account
+                or not account.plan_enabled
+                or auth.store.account(account.registration) != account):
+            raise ProtocolError("siwc_d1_account_not_authorized")
+        return cls(provision.scope, provision.task_sha256, provision.actor_sid, provision.scientific_sid,
+                   provision.agents_sha256, _auth=auth, _store=auth.store, _host_id=auth.store.host_id(),
+                   _registration=account.registration, _identity=RegisteredAccount.from_account(account))
+
+    def require_session(self, auth, registration):
+        if (auth is not self._auth or auth.store is not self._store or registration != self._registration
+                or auth.store.host_id() != self._host_id):
+            raise ProtocolError("siwc_d1_account_not_authorized")
+        account = auth.store.account(registration)
+        self.require_account(account)
+        return account
+
+    def require_account(self, account):
+        if (account is None or not account.plan_enabled or account.registration != self._registration
+                or not self._identity.matches(account.client_id, account.subject)):
+            raise ProtocolError("siwc_d1_account_not_authorized")
 
     def review(self, body, *, cancelled, timeout=60):
         if cancelled():

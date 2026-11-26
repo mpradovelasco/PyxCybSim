@@ -584,7 +584,7 @@ def install_workspace_agent(owner, window, binding):
                     message = (
                         f"Project\n{pilot.root}\n\n{DESTINATION}\n"
                         f"{MODEL} · {binding.siwc_fixture.d1_effort} · {PROFILE}\n"
-                        f"Account fingerprint: {pilot.account_sha256[:12]}\n\n"
+                        "Signed in with ChatGPT\n\n"
                         f"Measured sources and controls\n{inventory}\nREADME.md (editable)\n\n"
                         "Tools read the installed PyxCybSim, Codex and Git runtimes. "
                         "The project and isolated session state are writable. Windows ambient reads "

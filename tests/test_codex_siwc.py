@@ -6,9 +6,9 @@ from pathlib import Path
 import socket
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from threading import Event, get_ident
-from time import monotonic, sleep
+from time import monotonic, sleep, time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
@@ -481,6 +481,95 @@ def test_returning_callback_does_not_resurrect_logged_out_registration(siwc):
         other.close()
     with pytest.raises(SignInError, match="sign_in_required"):
         auth.lease(account.registration)
+
+
+def test_workbench_reauthorizes_the_selected_verified_registration(tmp_path, monkeypatch):
+    provider = Provider()
+    provider.clock = time()
+    revoked = []
+
+    def official(_auth, method, url, *, data=None, headers=None):
+        if url == DISCOVERY:
+            return json.dumps({"issuer": ISSUER, "authorization_endpoint": siwc_module.AUTHORIZE,
+                               "token_endpoint": TOKEN, "revocation_endpoint": siwc_module.REVOKE,
+                               "jwks_uri": siwc_module.JWKS, "id_token_signing_alg_values_supported": ["RS256"]}).encode()
+        if url == siwc_module.JWKS:
+            return json.dumps({"keys": [getattr(provider, "key", {"kty": "RSA", "kid": "preflight"})]}).encode()
+        if url == siwc_module.REVOKE:
+            revoked.append(data["client_id"])
+            return b""
+        assert url == TOKEN
+        return provider(httpx.Request(method, url, data=data, headers=headers)).content
+
+    monkeypatch.setattr(SignInWithChatGPT, "_pilot_request", official)
+
+    def login(auth, saved=None):
+        pending = auth.start_browser_sign_in(saved)
+        browser = pending.authorization.result(timeout=5)
+        provider.prepare(browser)
+        request = parse_qs(urlsplit(browser.url).query)
+        assert request["ext_agent_host_id"] == [auth.store.host_id()]
+        assert "id_token_hint" not in request
+        if saved is None:
+            assert request["client_id"] == ["dynamic_agent_client"]
+            assert request["agent_name_hint"] == [siwc_module.APP_NAME]
+            target = callback(browser, client=provider.client)
+        else:
+            assert request["client_id"] == [saved.client_id]
+            assert "agent_name_hint" not in request
+            target = browser.callback + "?" + urlencode({"state": request["state"][0], "code": "synthetic-code"})
+        with httpx.Client(trust_env=False, timeout=4) as browser_client:
+            assert browser_client.get(target).status_code == 200
+        return pending.completed.result(timeout=8)
+
+    with closing(CredentialStore.for_workbench(tmp_path)) as store, closing(
+            SignInWithChatGPT.for_installed_pilot(store)) as auth:
+        host = store.host_id()
+        assert store.saved_registration() is None
+        first = login(auth)
+        assert first.plan_enabled
+        store.remember_registration(first, expected=None)
+        original = store.saved_registration()
+        assert original.client_id == first.client_id
+        assert auth.sign_out(first.registration)
+        with pytest.raises(SignInError, match="registration_not_verified"):
+            store.remember_registration(first, expected=original)
+
+    with closing(CredentialStore.for_workbench(tmp_path)) as store, closing(
+            SignInWithChatGPT.for_installed_pilot(store)) as auth:
+        assert store.host_id() == host and store.saved_registration() == original
+        assert store.accounts() == ()
+        provider.alter = ("sub", "different-signed-subject")
+        with pytest.raises(SignInError, match="identity_changed"):
+            login(auth, original)
+        assert store.accounts() == () and store.saved_registration() == original
+        provider.alter = None
+        provider.scopes = "openid profile email offline_access"
+        denied = login(auth, original)
+        assert not denied.plan_enabled
+        with pytest.raises(SignInError, match="registration_not_verified"):
+            store.remember_registration(denied, expected=original)
+        assert auth.sign_out(denied.registration) and store.saved_registration() == original
+
+    with closing(CredentialStore.for_workbench(tmp_path)) as store, closing(
+            SignInWithChatGPT.for_installed_pilot(store)) as auth:
+        provider.scopes = SCOPES
+        returning = login(auth, original)
+        assert returning.registration == first.registration
+        store.remember_registration(returning, expected=original)
+        assert auth.sign_out(returning.registration)
+        provider.client = "oaiapp_fixture_alternate"
+        switched = login(auth)
+        assert switched.subject == returning.subject and switched.registration != returning.registration
+        store.remember_registration(switched, expected=original)
+        with pytest.raises(SignInError, match="registration_changed"):
+            store.remember_registration(switched, expected=original)
+        assert store.saved_registration().client_id == switched.client_id
+        assert auth.sign_out(switched.registration)
+    assert revoked == ["oaiapp_fixture"] * 4 + ["oaiapp_fixture_alternate"]
+    persisted = (tmp_path / "siwc-host-id.sqlite").read_bytes()
+    assert all(value not in persisted for value in (b"synthetic-subject", b"fixture-access-a", b"fixture-refresh-a",
+                                                     b"synthetic@example.invalid", b"oaiapp_fixture"))
 
 
 def _models(provider):

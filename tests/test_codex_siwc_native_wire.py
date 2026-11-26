@@ -12,6 +12,7 @@ import pytest
 
 from core.llm.codex_agent import WorkspaceGrant, turn_error_facts
 from gui.pyxcybsim_workbench.services import codex_responses
+from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, PROFILE, _D1PilotSession
 from tests.test_codex_responses_route import listener
 
@@ -26,6 +27,7 @@ MODEL = "gpt-6.1-sol"
 GUIDE = "Use the synthetic demonstration project."
 REQUEST = "Read the local fixture with a tool and report the result."
 MARKER = "synthetic-workspace-marker"
+CORPUS_PATH = Path(__file__).parent / "fixtures" / "codex_responses_0_167_1.json"
 
 
 def send_events(handler, events, *, include_content_type=True):
@@ -40,19 +42,24 @@ def send_events(handler, events, *, include_content_type=True):
     handler.wfile.write(data)
 
 
-def completed(index, *items):
+def completed(index, *items, end_turn=None, full=False):
     response = {"id": f"fixture-{index}", "model": MODEL, "usage": {
         "input_tokens": 0, "input_tokens_details": None,
         "output_tokens": 0, "output_tokens_details": None, "total_tokens": 0,
     }}
+    if end_turn is not None:
+        response["end_turn"] = end_turn
+    if full:
+        response.update(status="completed", output=list(items))
     return [
         {"type": "response.created", "response": {"id": response["id"]}},
-        *({"type": "response.output_item.done", "item": item} for item in items),
+        *({"type": "response.output_item.done", "item": item, **({"output_index": i} if full else {})}
+          for i, item in enumerate(items)),
         {"type": "response.completed", "response": response},
     ]
 
 
-def run_native(monkeypatch, provider, *, scientific_call=None):
+def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None):
     requests = []
     facts = []
     scopes = []
@@ -72,8 +79,30 @@ def run_native(monkeypatch, provider, *, scientific_call=None):
 
     with TemporaryDirectory(prefix="siwc-wire-") as directory, listener(on_post) as port:
         monkeypatch.setattr(codex_responses, "_official_connection", lambda: HTTPConnection("127.0.0.1", port))
-        if scientific_call is not None:
+        if scientific_call is not None or d1_call is not None:
             monkeypatch.setattr(InstalledSiwcRuntime, "session_type", _D1PilotSession)
+        if d1_call is not None:
+            content = D1TurnContent()
+            stop = Event()
+
+            def approve_post(thread_id, actor_request, _):
+                meta = actor_request["client_metadata"]
+                return content.project(actor_request, thread=thread_id, turn=meta["turn_id"], effort="low",
+                                       guide=GUIDE, question=REQUEST, model=MODEL)
+
+            def scoped_route(runtime, access, departure, **_):
+                return codex_responses.installed_responses_route(
+                    access, departure=departure, report=runtime.report, stop_signal=stop, approve_body=approve_post,
+                    require_d1_post=True,
+                )
+
+            def tool(name, call, values, thread, turn):
+                assert bool(thread and turn) and content.tool_started(name, call, values)
+                text = d1_call(name, call, values)
+                content.tool_finished(call, text)
+                return {"success": True, "contentItems": [{"type": "inputText", "text": text}]}
+
+            monkeypatch.setattr(InstalledSiwcRuntime, "_responses", scoped_route)
         root = Path(directory).resolve()
         project, home, scratch = root / "project", root / "codex-home", root / "tool-temp"
         for path in (project, home, scratch):
@@ -88,6 +117,8 @@ def run_native(monkeypatch, provider, *, scientific_call=None):
                                      departure=authorized) as session:
             if scientific_call is not None:
                 session.set_scientific_call(scientific_call)
+            if d1_call is not None:
+                session.set_project_call(tool)
             with (home / "config.toml").open("rb") as source:
                 config = tomllib.load(source)
             assert config["windows"]["sandbox"] == "mxc"
@@ -97,14 +128,96 @@ def run_native(monkeypatch, provider, *, scientific_call=None):
             assert profile["wire_api"] == "responses"
             assert profile["supports_websockets"] is False and profile["requires_openai_auth"] is False
             thread = session.start_thread(instructions=GUIDE, model=MODEL)
-            session.start_turn(REQUEST, model=MODEL)
+            session.start_turn(REQUEST, model=MODEL, effort="low" if d1_call is not None else None)
             notices = list(session.turn_events(cancellation=Event(), timeout=35))
     assert headers == [("/v1/responses", True, "true")] * len(requests)
     # Each forwarded request is checked before connecting and again at write.
-    assert scopes == [(thread, MODEL)] * (2 * len(requests))
+    if d1_call is None:
+        assert scopes == [(thread, MODEL)] * (2 * len(requests))
+    else:
+        assert scopes and all(scope == (thread, MODEL) for scope in scopes)
     assert not root.exists()
     assert notices[-1].method == "turn/completed"
     return requests, facts, notices
+
+
+def test_native_d1_shared_corpus_through_scoped_relay(monkeypatch):
+    samples = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))["samples"]
+    effects = {}
+
+    def invoke(name, call, values):
+        assert call not in effects
+        effects[call] = (name, values)
+        return json.dumps({"verified_fixture_result": call})
+
+    def provider(handler, request, index):
+        assert len(request["input"]) >= 2 and request["parallel_tool_calls"] is False
+        assert request["store"] is False and request["stream"] is True
+        assert {tool["name"] for tool in request["tools"]} == {
+            "pyxcybsim_read", "pyxcybsim_bind", "pyxcybsim_check", "pyxcybsim_run", "pyxcybsim_note",
+        }
+        sample = samples[index - 1]
+        events = completed(index, *sample["output"], end_turn=sample["end_turn"], full=True)
+        if index == 1:
+            partial = {**sample["output"][0], "content": [], "status": "in_progress"}
+            events[1:1] = [
+                {"type": "response.output_item.added", "output_index": 0, "item": partial},
+                {"type": "response.output_text.delta", "item_id": partial["id"], "output_index": 0,
+                 "content_index": 0, "delta": "Checking the working copy."},
+            ]
+        send_events(handler, events)
+
+    requests, facts, notices = run_native(monkeypatch, provider, d1_call=invoke)
+    assert len(requests) == len(samples)
+    assert notices[-1].params["turn"]["status"] == "completed"
+    last_input = requests[-1]["input"]
+    expected_calls = [item for sample in samples for item in sample["output"] if item["type"] == "function_call"]
+    assert effects == {item["call_id"]: (item["name"], json.loads(item["arguments"])) for item in expected_calls}
+    for item in last_input:
+        if item["type"] == "function_call_output":
+            assert json.loads(item["output"]) == {"verified_fixture_result": item["call_id"]}
+    assert sum(item["type"] == "function_call_output" for item in last_input) == len(effects)
+    assert [item["call_id"] for item in last_input if item["type"] == "function_call_output"] == [
+        item["call_id"] for item in expected_calls
+    ]
+    wire = json.dumps(requests)
+    assert all(value not in wire for value in ("synthetic-provider-call-envelope", "reasoning.encrypted_content",
+                                              "<environment_context>", "internal_chat_message_metadata_passthrough"))
+    assert [record["request_ordinal"] for name, record in facts if name == "response.completed"] == list(
+        range(1, len(samples) + 1)
+    )
+    assert any(n.method == "item/agentMessage/delta" for n in notices)
+
+
+@pytest.mark.parametrize("scenario", ["unknown", "native-name", "native-custom", "opaque-continuity", "terminal"])
+def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenario):
+    corpus = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
+    call = corpus["samples"][1]["output"][1]
+    items = [{**call, "call_id": "valid-control"}]
+    if scenario == "native-custom":
+        items.append(corpus["standalone"][scenario])
+    elif scenario == "opaque-continuity":
+        items.insert(0, corpus["standalone"]["opaque-reasoning"])
+    elif scenario != "terminal":
+        items.append({**call, **corpus["call_mutations"][scenario], "id": "fc_invalid", "call_id": "invalid"})
+
+    def provider(handler, _request, index):
+        events = completed(index, *items, full=True)
+        if scenario == "terminal":
+            events[-1]["response"]["usage"]["input_tokens"] = True
+        send_events(handler, events)
+
+    def unexpected(*_):
+        pytest.fail("An unsealed response reached tool dispatch")
+
+    requests, facts, notices = run_native(monkeypatch, provider, d1_call=unexpected)
+    assert len(requests) == 1 and notices[-1].params["turn"]["status"] == "failed"
+    denial, = [info for name, info in facts if name == "d1-protocol-denied"]
+    assert denial["direction"] == "provider_in" and denial["request_ordinal"] == 1
+    assert denial["upstream_write_started"] is True
+    assert not any(n.method == "item/completed" and n.params["item"].get("type") == "commandExecution"
+                   for n in notices)
+    assert "unknown_fixture_extension" not in json.dumps(facts)
 
 
 def declared_tools(request):

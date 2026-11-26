@@ -115,7 +115,7 @@ class LocalCodexRuntime:
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
               identity=None, stop_signal=None, scientific=False,
               project_scope: WindowsProjectScope | None = None, git_metadata=False, tool=None, relay_scope=False,
-              approve_body=None, completed=None, preflight=False, local_check=False, renewal_root=None):
+              approve_body=None, preflight=False, local_check=False, renewal_root=None):
         import ctypes
         from .codex_windows_process import _token_identity, launch_job
 
@@ -218,8 +218,6 @@ class LocalCodexRuntime:
             else:
                 if approve_body is not None:
                     relay_options["approve_body"] = approve_body
-                if completed is not None:
-                    relay_options["completed"] = completed
                 route = self._responses(fixture_token, departure, **relay_options)
             port, capability = pins.enter_context(route)
             env["ACCESS_TOKEN"] = capability
@@ -469,16 +467,15 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
         ):
             raise ValueError("siwc_d1_installed_broker_required")
 
-    def _responses(self, access, departure, *, stop_signal=None, ipv6=False, scoped=False, approve_body=None,
-                   completed=None):
+    def _responses(self, access, departure, *, stop_signal=None, ipv6=False, scoped=False, approve_body=None):
         if self.ordinary_pilot is None:
             return installed_responses_route(access, departure=departure, report=self.report)
         if type(self.ordinary_pilot) is not D1Admission:
             raise ValueError("siwc_d1_authentication_required")
-        if not scoped or approve_body is None or completed is None:
+        if not scoped or approve_body is None:
             raise ValueError("siwc_d1_post_approval_required")
         return installed_responses_route(access, departure=departure, report=self.report, stop_signal=stop_signal,
-                                         ipv6=ipv6, approve_body=approve_body, completed=completed)
+                                         ipv6=ipv6, approve_body=approve_body, require_d1_post=True)
 
     def open_siwc_pilot(self, grant, on_approval, *, home, token, departure, **managed):
         if managed and type(self.ordinary_pilot) is not D1Admission:

@@ -1,10 +1,11 @@
 """Content-free diagnostics for one installed-pilot Responses request."""
 
-import json
 from hashlib import sha256
 from re import compile as compile_pattern, fullmatch
 from secrets import token_hex
 from time import monotonic
+
+from .codex_response_protocol import strict_json
 
 
 # Bound inspection independently of the streaming transport. Large nonterminal
@@ -19,6 +20,10 @@ OUTPUT_EVENTS = frozenset((
     "response.output_text.done", "response.content_part.added", "response.content_part.done",
     "response.function_call_arguments.delta", "response.function_call_arguments.done",
     "response.custom_tool_call_input.delta", "response.custom_tool_call_input.done",
+    "response.reasoning_summary_text.delta", "response.reasoning_summary_text.done",
+    "response.reasoning_summary_part.added", "response.reasoning_summary_part.done",
+    "response.reasoning_text.delta", "response.reasoning_text.done",
+    "response.refusal.delta", "response.refusal.done",
 ))
 SSE_EVENT_TYPES = OUTPUT_EVENTS | frozenset((*TERMINALS, "response.created", "response.in_progress"))
 ERROR_CODES = frozenset((
@@ -69,10 +74,12 @@ def response_headers(headers):
 
 
 class RequestTrace:
-    def __init__(self, reporter, *, completed=None):
+    def __init__(self, reporter):
         self.reporter = reporter
         self.started = monotonic()
         self.ref = token_hex(8)
+        self.ordinal = None
+        self.tool_intent = False
         self.stage = "admission"
         self.reason = "not_forwarded"
         self.status = None
@@ -84,16 +91,15 @@ class RequestTrace:
         self.inspection_limited = False
         self.observed_created = self.observed_in_progress = self.observed_output = False
         self.unknown_events = 0
-        self.upstream_write_started = self.upstream_write_completed = self.upstream_headers = False
+        self.upstream_connected = self.upstream_write_started = self.upstream_write_completed = self.upstream_headers = False
         self.downstream_headers_written = False
         self.created_identity = None
         self.id_match = None
-        self.completed = completed
-        self.output_items = []
-        self.output_item_bytes = 0
 
     def emit(self, check, **facts):
         if self.reporter is not None:
+            if self.ordinal is not None:
+                facts.update(request_ordinal=self.ordinal, turn_ordinal=1)
             self.reporter(check, request_ref=self.ref, elapsed_ms=int((monotonic() - self.started) * 1000),
                           **facts)
 
@@ -103,6 +109,7 @@ class RequestTrace:
                   malformed_events=self.malformed, inspection_limited=self.inspection_limited,
                   observed_created=self.observed_created, observed_in_progress=self.observed_in_progress,
                   observed_output=self.observed_output, unknown_events=self.unknown_events, id_match=self.id_match,
+                  upstream_connected=self.upstream_connected,
                   upstream_write_started=self.upstream_write_started,
                   upstream_write_completed=self.upstream_write_completed, upstream_headers=self.upstream_headers,
                   downstream_headers_written=self.downstream_headers_written)
@@ -119,7 +126,7 @@ class RequestTrace:
         try:
             if data == b"[DONE]":
                 return
-            event = json.loads(data.decode("utf-8"))
+            event = strict_json(data.decode("utf-8"))
         except (UnicodeError, ValueError, RecursionError):
             self.malformed += 1
             return
@@ -128,7 +135,7 @@ class RequestTrace:
             return
         kind = event.get("type")
         self.last_event = kind if isinstance(kind, str) and kind in SSE_EVENT_TYPES else "other"
-        if not isinstance(kind, str) or (event_name is not None and self.last_event != event_name):
+        if not isinstance(kind, str) or (event_name is not None and kind != event_name):
             self.malformed += 1
             return
         response = event.get("response")
@@ -144,14 +151,6 @@ class RequestTrace:
                 self.observed_in_progress = True
             elif kind in OUTPUT_EVENTS:
                 self.observed_output = True
-                if self.completed is not None and kind == "response.output_item.done":
-                    item = event.get("item")
-                    self.output_item_bytes += len(data)
-                    if (type(item) is not dict or len(self.output_items) >= 32 or self.terminal is not None
-                            or self.output_item_bytes > MAX_EVENT or self.inspection_limited):
-                        self.inspection_limited = True
-                    else:
-                        self.output_items.append(item)
             else:
                 self.unknown_events += 1
             return
@@ -190,12 +189,6 @@ class RequestTrace:
         elif kind == "response.incomplete":
             facts["code"] = error_code(response.get("incomplete_details"))
         self.emit(kind, **facts)
-        if self.completed is not None and kind == "response.completed":
-            verified = (self.id_match is True and confirmed == self.model and not self.inspection_limited
-                        and not self.malformed)
-            if verified:
-                self.completed(tuple(self.output_items))
-            self.output_items.clear()
 
 
 class StreamObserver:
@@ -253,7 +246,7 @@ class StreamObserver:
         if field == b"event":
             self.event_name = None
             if value and value != b"message":
-                self.event_name = next((tag for tag in SSE_EVENT_TYPES if tag.encode() == value), "other")
+                self.event_name = value.decode("utf-8", errors="replace")
         elif field == b"data":
             if len(self.data) + len(value) + 1 > MAX_EVENT:
                 self.trace.inspection_limited = self.skip_event = True

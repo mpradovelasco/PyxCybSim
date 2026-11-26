@@ -63,6 +63,11 @@ class _Receipt:
                 self.git_command |= facts["git_diff"]
             record = dict(check=check, trace_ref=self.trace_ref, trace_ms=int((monotonic() - self.started) * 1000))
             stream.write(json.dumps({**record, **facts}, ensure_ascii=True) + "\n")
+            if check in ("d1-protocol-denied", "d1-tool-denied", "d1-tool-finished", "d1-project-consent-revoked") or (
+                check == "d1-post-policy" and facts.get("decision") == "denied"
+            ):
+                stream.flush()
+                os.fsync(stream.fileno())
 
 
 def _until(app, predicate, *, seconds, cancel=lambda: False):

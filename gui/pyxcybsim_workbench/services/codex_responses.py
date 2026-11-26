@@ -15,9 +15,12 @@ from threading import BoundedSemaphore, Lock, Thread
 from time import monotonic
 
 from core.llm._codex_frames import ProtocolError
+from .codex_d1_content import D1Post, MAX_BYTES as D1_MAX_POST
+from .codex_d1_stream import D1ResponseStream
 from .codex_response_diagnostics import (
     MAX_SECONDS, MAX_STREAM, RequestTrace, StreamObserver, error_code, error_param, probe_sse_start, response_headers,
 )
+from .codex_response_protocol import CONTRACT, D1ProtocolError, strict_json
 
 
 PILOT_READ_TIMEOUT = 60
@@ -105,11 +108,11 @@ def verify_responses_endpoint():
 
 
 def installed_responses_route(access, *, departure, report=None, stop_signal=None, ipv6=False, approve_body=None,
-                              completed=None):
+                              require_d1_post=False):
     if not isinstance(access, str) or not fullmatch(r"[A-Za-z0-9._~+/=-]{1,32768}", access):
         raise ProtocolError("siwc_invalid_access_lease")
     return _route(_official_connection, access, departure, official=True, report=report,
-                  stop_signal=stop_signal, ipv6=ipv6, approve_body=approve_body, completed=completed)
+                  stop_signal=stop_signal, ipv6=ipv6, approve_body=approve_body, require_d1_post=require_d1_post)
 
 
 def disabled_responses_route(*, stop_signal=None, ipv6=False):
@@ -122,23 +125,12 @@ def disabled_responses_route(*, stop_signal=None, ipv6=False):
     return _route(None, None, denied, stop_signal=stop_signal, ipv6=ipv6)
 
 
-def _unique_json(entries):
-    result = dict(entries)
-    if len(result) != len(entries):
-        raise ValueError("duplicate_responses_key")
-    return result
-
-
-def _invalid_json_constant(_value):
-    raise ValueError("nonfinite_responses_value")
-
-
 @contextmanager
 def _route(connect, access, departure, *, official=False, report=None, stop_signal=None, ipv6=False, scoped=False,
-           approve_body=None, completed=None):
+           approve_body=None, require_d1_post=False):
     if approve_body is not None and (not official or stop_signal is None):
         raise ValueError("siwc_post_approval_requires_managed_relay")
-    if completed is not None and (approve_body is None or report is None):
+    if require_d1_post and (approve_body is None or report is None):
         raise ValueError("siwc_response_evidence_requires_managed_relay")
     capability = token_urlsafe(32)
     relay_host = "[::1]" if ipv6 else "127.0.0.1"
@@ -150,11 +142,24 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
             pass
 
         def do_POST(self):
-            self.trace = RequestTrace(report, completed=completed)
+            self.trace = RequestTrace(report)
             self.trace.emit("relay-request")
             try:
                 self.proxy_post()
-            except ProtocolError:
+            except ProtocolError as error:
+                if require_d1_post and getattr(self, "local_capability_verified", False):
+                    trace = self.trace
+                    facts = (error.facts() if isinstance(error, D1ProtocolError) else {
+                        "contract": CONTRACT, "direction": "post_out", "item_family": "request",
+                        "rule": "siwc_d1_post_denied", "tool_intent": False,
+                    })
+                    facts["tool_intent"] |= trace.tool_intent
+                    trace.emit("d1-protocol-denied", **facts, upstream_connected=trace.upstream_connected,
+                               upstream_write_started=trace.upstream_write_started, terminal=trace.terminal)
+                    if trace.downstream_headers_written:
+                        trace.reason = "scope_denied"
+                        stop_signal.set()
+                        return
                 try:
                     self.refuse(403, "scope_denied", "Turn authorization expired")
                 except OSError:
@@ -208,10 +213,15 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                 self.refuse(403, "capability_denied")
                 return
             self.local_capability_verified = True
+            if require_d1_post:
+                with self.server.lock:
+                    self.server.ordinal += 1
+                    trace.ordinal = self.server.ordinal
             lengths = self.headers.get_all("Content-Length", [])
+            max_post = D1_MAX_POST if require_d1_post else 16 * 1024 * 1024
             if (self.headers.get("Transfer-Encoding") is not None or len(lengths) != 1
                     or not lengths[0].isascii() or not lengths[0].isdigit() or len(lengths[0]) > 8
-                    or not 0 < int(lengths[0]) <= 16 * 1024 * 1024):
+                    or not 0 < int(lengths[0]) <= max_post):
                 self.refuse(413, "request_size")
                 return
             body = self.rfile.read(int(lengths[0]))
@@ -225,7 +235,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                 scope = departure
             else:
                 try:
-                    request = json.loads(body, object_pairs_hook=_unique_json, parse_constant=_invalid_json_constant)
+                    request = strict_json(body.decode("utf-8"))
                     if (not isinstance(request, dict) or request.get("store") is not False
                             or request.get("stream") is not True or not isinstance(request.get("input"), list)
                             or "previous_response_id" in request or "conversation" in request):
@@ -245,6 +255,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                 scope = partial(departure, threads[0], request.get("model"))
             with ExitStack() as resources:
                 wire = None
+                post = None
                 try:
                     approved = None
                     if approve_body is not None:
@@ -261,10 +272,12 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                         # The reviewer may wait for Qt. The consent and turn locks
                         # are held only during the authority checks, never here.
                         approved = approve_body(threads[0], request, body)
-                        if completed is not None:
-                            body, approved = approved
-                            if type(body) is not bytes:
+                        if require_d1_post:
+                            if type(approved) is not D1Post or type(approved.body) is not bytes:
                                 raise ProtocolError("siwc_post_body_not_approved")
+                            post = approved
+                            body, approved = post.body, post.digest
+                            post.content.verify_post(post)
                         if approved != sha256(body).hexdigest():
                             raise ProtocolError("siwc_post_body_not_approved")
                         trace.emit("relay-body-approved", sha256=approved, body_bytes=len(body))
@@ -279,6 +292,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                         if isinstance(selected, str) and fullmatch(r"[A-Za-z0-9./:_-]{1,128}", selected):
                             trace.model = selected
                     upstream.connect()
+                    trace.upstream_connected = True
                     wire = upstream.sock
                     with self.server.lock:
                         if self.server.revoked():
@@ -290,18 +304,20 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                         if (self.server.revoked()
                                 or approve_body is not None and sha256(body).hexdigest() != approved):
                             raise ProtocolError("responses_route_revoked")
+                        if post is not None:
+                            post.content.verify_post(post, dispatch=True)
                         trace.upstream_write_started = True
                         upstream.request("POST", "/v1/responses", body=body, headers=headers)
                         trace.upstream_write_completed = True
                     wire.settimeout(PILOT_READ_TIMEOUT if official else 30)
                     with upstream.getresponse() as response:
                         trace.upstream_headers = True
-                        self.forward_response(response)
+                        self.forward_response(response, scope, post)
                 finally:
                     with self.server.lock:
                         self.server.active.discard(wire)
 
-        def forward_response(self, response):
+        def forward_response(self, response, scope, post):
             trace = self.trace
             mime, encoding = response_headers(response.headers)
             trace.emit("responses-http", status=response.status, mime=mime, encoding=encoding)
@@ -354,6 +370,9 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
             observer = StreamObserver(trace) if report is not None else None
+            if post is not None:
+                self.forward_d1_stream(response, prefix, scope, post)
+                return
             while True:
                 trace.stage = "upstream"
                 chunk = prefix or response.read1(16384)
@@ -380,6 +399,41 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                 trace.stage = "downstream"
                 self.wfile.write(chunk)
 
+        def forward_d1_stream(self, response, prefix, scope, post):
+            trace = self.trace
+            gate = D1ResponseStream(post, trace.model)
+            observer = StreamObserver(gate)
+            while True:
+                trace.stage = "upstream"
+                chunk = prefix or response.read1(16384)
+                prefix = b""
+                if self.server.revoked():
+                    trace.reason = "shutdown"
+                    return
+                if not chunk:
+                    gate.require_terminal()
+                    return
+                trace.bytes += len(chunk)
+                if trace.bytes > MAX_STREAM or monotonic() - trace.started >= MAX_SECONDS:
+                    gate.inspection_limited = True
+                gate.require_within_limit()
+                try:
+                    observer.feed(chunk)
+                finally:
+                    trace.tool_intent = gate.requested_tool
+                gate.require_within_limit()
+                if gate.terminal == "response.completed":
+                    with scope():
+                        gate.seal()
+                for data, event_name in gate.drain():
+                    trace.observe(data, event_name)
+                    frame = b"data: " + b"\ndata: ".join(data.split(b"\n")) + b"\n\n"
+                    trace.stage = "downstream"
+                    self.wfile.write(frame)
+                if gate.terminal is not None:
+                    trace.reason = "finished"
+                    return
+
     server_type, address = (_IPv6Server, "::1") if ipv6 else (_Server, "127.0.0.1")
     with server_type((address, 0), Responses) as server:
         server.active = set()
@@ -387,6 +441,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
         server.slots = BoundedSemaphore(4)
         server.stopping = False
         server.post_lane = Lock()
+        server.ordinal = 0
         server.stop_signal = stop_signal
         thread = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
         thread.start()

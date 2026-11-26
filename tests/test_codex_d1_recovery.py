@@ -14,7 +14,8 @@ import pytest
 from core.llm._codex_frames import ProtocolError
 from core.llm.siwc import Account, CredentialStore, SignInWithChatGPT
 from gui.pyxcybsim_workbench.services import codex_responses as relay
-from gui.pyxcybsim_workbench.services.codex_d1_content import D1ToolWireError, D1TurnContent
+from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
+from gui.pyxcybsim_workbench.services.codex_response_protocol import D1ProtocolError
 from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, D1Provision, MODEL
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, _D1PilotSession
 from gui.pyxcybsim_workbench.services.codex_siwc import _Session
@@ -307,12 +308,14 @@ def test_project_consent_constructs_wire_only_from_attributed_sources(project_po
 
     request, auth = project_post
     policy = D1TurnContent()
-    raw, digest = policy.project(request, **auth)
-    assert digest == sha256(raw).hexdigest() and b"fixture-local-only" not in raw
+    post = policy.project(request, **auth)
+    raw = post.body
+    assert post.digest == sha256(raw).hexdigest() and b"fixture-local-only" not in raw
     assert b"pyxcybsim_bind" in raw
     function_call = {"type": "function_call", "name": "pyxcybsim_bind", "call_id": "fixture-bind", "arguments": "{}"}
-    summary = {"type": "reasoning", "summary": [{"type": "summary_text", "text": "Fixture summary"}]}
-    policy.response_completed([summary, function_call])
+    summary = {"type": "reasoning", "id": "rs_fixture_summary",
+               "summary": [{"type": "summary_text", "text": "Fixture summary"}]}
+    seal(policy, [summary, function_call])
     assert policy.tool_started("pyxcybsim_bind", "fixture-bind", {})
     assert not policy.tool_started("pyxcybsim_bind", "fixture-bind", {})
     policy.tool_finished("fixture-bind", "bounded-result")
@@ -325,23 +328,26 @@ def test_project_consent_constructs_wire_only_from_attributed_sources(project_po
         with pytest.raises(ProtocolError, match="provider_history"):
             policy.project(continuation, **auth)
     else:
-        raw, digest = policy.project(continuation, **auth)
-        assert digest == sha256(raw).hexdigest() and b"bounded-result" in raw
+        post = policy.project(continuation, **auth)
+        assert post.digest == sha256(post.body).hexdigest() and b"bounded-result" in post.body
 
 
-def test_project_tool_waits_for_verified_provider_terminal_and_can_cancel():
-    from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
+def seal(policy, items, *, continue_without_tools=False):
+    policy.response_completed(tuple(map(policy.provider_item, items)), ordinal=policy.ordinal,
+                              continue_without_tools=continue_without_tools)
 
-    cancellation = Event()
+
+def test_project_tool_requires_current_verified_provider_terminal(project_post):
+    request, auth = project_post
     policy = D1TurnContent()
-    with ThreadPoolExecutor(1) as pool:
-        pending = pool.submit(policy.wait_for_response, cancellation.is_set, 2)
-        assert not pending.done()
-        policy.response_completed([])
-        assert pending.result(timeout=1)
-    cancellation.set()
-    assert not policy.wait_for_response(cancellation.is_set)
-    assert not D1TurnContent().wait_for_response(lambda: False, 0)
+    call = {"type": "function_call", "name": "pyxcybsim_bind", "arguments": "{}", "call_id": "fixture-bind"}
+    post = policy.project(request, **auth)
+    assert not policy.tool_started(call["name"], call["call_id"], {})
+    with pytest.raises(D1ProtocolError, match="response_ordinal"):
+        policy.response_completed((policy.provider_item(call),), ordinal=post.ordinal + 1)
+    assert not policy.tool_started(call["name"], call["call_id"], {})
+    seal(policy, [call])
+    assert policy.tool_started(call["name"], call["call_id"], {})
 
 
 def admission_session(pilot, project_post, monkeypatch, *, initial=True):
@@ -361,20 +367,26 @@ def admission_session(pilot, project_post, monkeypatch, *, initial=True):
 
     def approve(body):
         try:
-            wire, checksum = session._approve_post(auth["thread"], body, encode(body))
+            post = session._approve_post(auth["thread"], body, encode(body))
         except ProtocolError as error:
             error.add_note(f"Synthetic policy code: {facts[-1][1].get('reason', 'unknown')}")
             raise
-        assert checksum == sha256(wire).hexdigest()
-        return json.loads(wire)
+        assert post.digest == sha256(post.body).hexdigest()
+        return json.loads(post.body)
 
     if initial:
         approve(request)
     return session._turn_content, request, approve, facts
 
 
-@pytest.mark.parametrize("form", ["assistant-arrays", "partial-answer", "reasoning-empty-content",
-                                 "reasoning-opaque", "tool-text-block"])
+def assert_post_denial(facts, reason, **fields):
+    event, receipt = facts[-1]
+    assert event == "d1-post-policy"
+    expected = dict(decision="denied", reason=reason, rule=reason, upstream_write_started=False, **fields)
+    assert expected.items() <= receipt.items()
+
+
+@pytest.mark.parametrize("form", ["assistant-arrays", "partial-answer", "reasoning-empty-content", "tool-text-block"])
 def test_d1_admits_attributed_native_continuation_forms(pilot, project_post, monkeypatch, form):
     content, request, approve, _ = admission_session(pilot, project_post, monkeypatch)
     if form.startswith("assistant") or form == "partial-answer":
@@ -385,23 +397,21 @@ def test_d1_admits_attributed_native_continuation_forms(pilot, project_post, mon
             provider["content"] = [{**material["content"][0], "annotations": [], "logprobs": []}]
         else:
             material["phase"] = provider["phase"] = "partial_answer"
-        content.response_completed([provider])
+        seal(content, [provider], continue_without_tools=True)
         actual = [json.loads(encode(provider))]
         expected = [material]
     elif form.startswith("reasoning"):
-        material = {"type": "reasoning", "summary": [{"type": "summary_text", "text": "Observed fixture summary"}]}
-        provider = {**material, "id": "rs_fixture", "status": "completed"}
-        if form == "reasoning-opaque":
-            provider["encrypted_content"] = "provider-fixture-envelope"
-        else:
-            provider["content"] = []
-        content.response_completed([provider])
+        material = {"type": "reasoning", "id": "rs_fixture",
+                    "summary": [{"type": "summary_text", "text": "Observed fixture summary"}]}
+        provider = {**material, "status": "completed"}
+        provider["content"] = []
+        seal(content, [provider], continue_without_tools=True)
         actual = [json.loads(encode(provider))]
         expected = [material]
     else:
         call = {"type": "function_call", "name": "pyxcybsim_bind", "arguments": "{}", "call_id": "fixture-bind"}
         output = {"type": "function_call_output", "call_id": "fixture-bind", "output": "Observed fixture result"}
-        content.response_completed([call])
+        seal(content, [call])
         assert content.tool_started("pyxcybsim_bind", "fixture-bind", {})
         content.tool_finished("fixture-bind", output["output"])
         actual = [call, {**output, "output": [{"type": "input_text", "text": output["output"]}]}]
@@ -411,13 +421,13 @@ def test_d1_admits_attributed_native_continuation_forms(pilot, project_post, mon
 
 
 @pytest.mark.parametrize(("change", "reason"), [
-    ("missing-envelope", "siwc_d1_content_reasoning_provenance"),
-    ("changed-envelope", "siwc_d1_content_reasoning_provenance"),
-    ("unobserved-envelope", "siwc_d1_content_reasoning_provenance"),
+    ("missing-envelope", "siwc_d1_content_reasoning_opaque_continuity"),
+    ("changed-envelope", "siwc_d1_content_reasoning_opaque_continuity"),
+    ("unobserved-envelope", "siwc_d1_content_reasoning_opaque_continuity"),
     ("nested-envelope", "siwc_d1_post_opaque_content"),
-    ("private-reasoning", "siwc_d1_content_model_output"),
-    ("nonempty-annotations", "siwc_d1_content_model_output"),
-    ("nonempty-logprobs", "siwc_d1_content_model_output"),
+    ("private-reasoning", "siwc_d1_content_reasoning_private_continuity"),
+    ("nonempty-annotations", "siwc_d1_content_message_metadata_continuity"),
+    ("nonempty-logprobs", "siwc_d1_content_message_metadata_continuity"),
     ("changed-message", "siwc_d1_content_provider_history"),
     ("changed-history", "siwc_d1_content_changed_history"),
     ("foreign-tool-text", "siwc_d1_content_provider_history"),
@@ -425,13 +435,13 @@ def test_d1_admits_attributed_native_continuation_forms(pilot, project_post, mon
 ])
 def test_d1_continuation_rejects_out_of_scope_material(pilot, project_post, monkeypatch, change, reason):
     content, request, approve, facts = admission_session(pilot, project_post, monkeypatch)
-    reasoning = {"type": "reasoning", "summary": [], "encrypted_content": "provider-fixture-envelope"}
+    reasoning = {"type": "reasoning", "id": "rs_fixture_policy", "summary": []}
     message = {"type": "message", "role": "assistant", "phase": "partial_answer",
                "content": [{"type": "output_text", "text": "Observed fixture progress"}]}
     call = {"type": "function_call", "name": "pyxcybsim_run", "arguments": "{}", "call_id": "fixture-run"}
-    if change == "unobserved-envelope":
-        reasoning = {"type": "reasoning", "summary": []}
-    content.response_completed([reasoning, message, call])
+    if change in ("missing-envelope", "changed-envelope"):
+        reasoning["encrypted_content"] = "provider-fixture-envelope"
+    seal(content, [reasoning, message, call])
     assert content.tool_started("pyxcybsim_run", "fixture-run", {})
     content.tool_finished("fixture-run", "workbench-result")
 
@@ -463,7 +473,7 @@ def test_d1_continuation_rejects_out_of_scope_material(pilot, project_post, monk
         approve({**request, "input": [*prefix, actor_reasoning, {**message, "content": [actor_block]}, call, {
             "type": "function_call_output", "call_id": "fixture-run", "output": output,
         }]})
-    assert facts[-1] == ("d1-post-policy", {"decision": "denied", "reason": reason})
+    assert_post_denial(facts, reason)
 
 
 def test_d1_cannot_send_provider_reasoning_on_first_post(pilot, project_post, monkeypatch):
@@ -472,18 +482,17 @@ def test_d1_cannot_send_provider_reasoning_on_first_post(pilot, project_post, mo
         approve({**request, "input": [*request["input"], {
             "type": "reasoning", "summary": [], "encrypted_content": "unrelated-fixture-envelope",
         }]})
-    assert facts[-1] == ("d1-post-policy", {"decision": "denied", "reason": "siwc_d1_content_context"})
+    assert_post_denial(facts, "siwc_d1_content_context")
 
 
 def test_d1_does_not_accept_reasoning_envelopes_reordered_with_equal_summaries(pilot, project_post, monkeypatch):
     content, request, approve, facts = admission_session(pilot, project_post, monkeypatch)
     first, second = ({"type": "reasoning", "summary": [], "encrypted_content": f"fixture-{index}"}
                      for index in range(2))
-    content.response_completed([first, second])
+    seal(content, [first, second], continue_without_tools=True)
     with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
         approve({**request, "input": [*request["input"], dict(second), dict(first)]})
-    assert facts[-1] == ("d1-post-policy", {"decision": "denied",
-                                          "reason": "siwc_d1_content_reasoning_provenance"})
+    assert_post_denial(facts, "siwc_d1_content_reasoning_opaque_continuity", origin="provider_item")
 
 
 def test_d1_rejects_all_calls_in_a_response_with_ambiguous_call_identity(pilot, project_post, monkeypatch):
@@ -491,12 +500,12 @@ def test_d1_rejects_all_calls_in_a_response_with_ambiguous_call_identity(pilot, 
     bind = {"type": "function_call", "name": "pyxcybsim_bind", "arguments": "{}", "call_id": "fixture"}
     run = {**bind, "name": "pyxcybsim_run"}
     check = {**bind, "name": "pyxcybsim_check", "call_id": "distinct"}
-    content.response_completed([bind, run, check])
-    assert content.wait_for_response(lambda: False)
+    with pytest.raises(D1ProtocolError, match="call_reuse"):
+        seal(content, [bind, run, check])
     assert not any(content.tool_started(item["name"], item["call_id"], {}) for item in (bind, run, check))
     with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
         approve({**request, "input": [*request["input"], bind, run, check]})
-    assert facts[-1] == ("d1-post-policy", {"decision": "denied", "reason": "siwc_d1_content_provider_history"})
+    assert_post_denial(facts, "siwc_d1_content_provider_history")
 
 
 @pytest.mark.parametrize("metadata", [
@@ -508,7 +517,7 @@ def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_p
     content, request, approve, _ = admission_session(pilot, project_post, monkeypatch)
     call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
             "call_id": "fixture-read"}
-    content.response_completed([{**call, **metadata}])
+    seal(content, [{**call, **metadata}])
     started = content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
     if started:
         content.tool_finished(call["call_id"], "measured-result")
@@ -539,27 +548,25 @@ def test_d1_rejects_tool_metadata_even_if_native_echo_omits_it(pilot, project_po
     content, request, approve, facts = admission_session(pilot, project_post, monkeypatch)
     call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
             "call_id": "fixture-read"}
-    content.response_completed([{**call, **metadata}])
-    with pytest.raises(D1ToolWireError, match=f"siwc_d1_content_tool_{code}") as failure:
-        content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
+    with pytest.raises(D1ProtocolError, match=f"siwc_d1_content_tool_{code}") as failure:
+        seal(content, [{**call, **metadata}])
     assert failure.value.origin == "provider_item"
+    assert not content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
     with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
         approve({**request, "input": [*request["input"], call]})
-    assert facts[-1] == ("d1-post-policy", {"decision": "denied",
-                                          "reason": f"siwc_d1_content_tool_{code}", "origin": "provider_item"})
+    assert_post_denial(facts, "siwc_d1_content_provider_history")
 
 
 def test_d1_reports_rejected_metadata_in_actor_echo(pilot, project_post, monkeypatch):
     content, request, approve, facts = admission_session(pilot, project_post, monkeypatch)
     call = {"type": "function_call", "name": "pyxcybsim_bind", "arguments": "{}", "call_id": "fixture-bind"}
-    content.response_completed([{**call, "caller": {"type": "direct"}, "async": False}])
+    seal(content, [{**call, "caller": {"type": "direct"}, "async": False}])
     assert content.tool_started(call["name"], call["call_id"], {})
     content.tool_finished(call["call_id"], "approved-bind-result")
     result = {"type": "function_call_output", "call_id": call["call_id"], "output": "approved-bind-result"}
     with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
         approve({**request, "input": [*request["input"], {**call, "async": True}, result]})
-    assert facts[-1] == ("d1-post-policy", {"decision": "denied", "reason": "siwc_d1_content_tool_async",
-                                          "origin": "actor_echo"})
+    assert_post_denial(facts, "siwc_d1_content_tool_async", origin="actor_echo")
 
 
 @pytest.mark.parametrize("metadata", [
@@ -574,7 +581,7 @@ def test_d1_admits_empty_codex_function_transport_fields(pilot, project_post, mo
     call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
             "call_id": "fixture-read"}
     observed = {**call, **metadata}
-    content.response_completed([observed])
+    seal(content, [observed])
     started = content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
     if started:
         content.tool_finished(call["call_id"], "measured-result")
@@ -590,7 +597,7 @@ def test_d1_drops_attributed_provider_tool_envelope(pilot, project_post, monkeyp
     call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
             "call_id": "fixture-read"}
     observed = {**call, "encrypted_content": "fixture-sealed-tool", "encrypted_function_args": []}
-    content.response_completed([observed])
+    seal(content, [observed])
     assert content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
     content.tool_finished(call["call_id"], "measured-result")
     result = {"type": "function_call_output", "call_id": call["call_id"], "output": "measured-result"}
@@ -598,6 +605,6 @@ def test_d1_drops_attributed_provider_tool_envelope(pilot, project_post, monkeyp
     if echo_envelope:
         with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
             approve(continuation)
-        assert facts[-1] == ("d1-post-policy", {"decision": "denied", "reason": "siwc_d1_post_opaque_content"})
+        assert_post_denial(facts, "siwc_d1_post_opaque_content")
     else:
         assert approve(continuation)["input"][-2:] == [call, result]

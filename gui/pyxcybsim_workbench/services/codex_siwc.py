@@ -20,7 +20,8 @@ from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.siwc import SignInError
 from .codex_connection import CodexConnection
 from .codex_d1_pilot import DESTINATION, EXPERIMENT, MODULE, README, MODEL as D1_MODEL, D1Admission
-from .codex_d1_content import D1ToolWireError, D1TurnContent, OPERATIONS
+from .codex_d1_content import D1TurnContent, OPERATIONS
+from .codex_response_protocol import CONTRACT, D1ProtocolError, strict_json
 from .codex_windows_process import WindowsLogon
 from .codex_windows_egress import tool_destination
 from .codex_windows_scope import WindowsProjectScope
@@ -619,7 +620,6 @@ class _Session:
                 options["relay_scope"] = True
         if self.owner.ordinary_pilot is not None:
             options["approve_body"] = self._approve_post
-            options["completed"] = self._response_evidence
         self.session = self.stack.enter_context(connect(
             self.owner._grant, self.on_approval, home=self.home, token=lease.access,
             departure=self._provider_departure, **options))
@@ -680,12 +680,15 @@ class _Session:
         return self.thread_id
 
     def _approve_post(self, thread_id, request, body):
+        ordinal = self._turn_content.ordinal + 1 if self._turn_content is not None else 1
         try:
             turn_id = self._await_d1_turn_ack()
             with self._provider_departure(thread_id, request.get("model")):
-                self.owner.ordinary_pilot.validate_post(request, body, effort=self.effort,
-                                                         task=self.request.text, instructions=self.instructions,
-                                                         bearer=self.lease.access, defer_reasoning_proof=True)
+                pilot = self.owner.ordinary_pilot
+                pilot.require_task(self.request.text)
+                policy = dict(effort=self.effort, task=self.request.text, instructions=self.instructions,
+                              bearer=self.lease.access)
+                pilot.validate_post(request, body, **policy, defer_reasoning_proof=True)
                 metadata = request.get("client_metadata")
                 if not isinstance(metadata, dict):
                     raise ProtocolError("siwc_d1_post_identity_missing")
@@ -694,36 +697,36 @@ class _Session:
                         or identity[2:] != (turn_id, turn_id)
                         or self._d1_post_identity is not None and self._d1_post_identity != identity):
                     raise ProtocolError("siwc_d1_post_identity_changed")
-                wire, digest = self._turn_content.project(
+                post = self._turn_content.project(
                     request, thread=thread_id, turn=turn_id, effort=self.effort, guide=self.instructions,
                     question=self.request.text, model=self.request.model,
                 )
+                pilot.validate_post(strict_json(post.body), post.body, **policy)
             if self.request.consent.review_posts:
-                if self._await_review(wire) != digest:
+                if self._await_review(post.body) != post.digest:
                     raise ProtocolError("siwc_d1_post_denied")
             with self._provider_departure(thread_id, request.get("model")):
                 if self._d1_turn_id != turn_id:
                     raise ProtocolError("siwc_d1_post_identity_changed")
                 self._d1_post_identity = identity
             self.owner.d1_diagnostic("d1-post-policy", decision="reviewed" if self.request.consent.review_posts else "auto")
-            return wire, digest
+            return post
         except (OSError, ProtocolError, ValueError, RecursionError) as exc:
+            reason = _d1_failure(exc)
+            facts = exc.facts() if isinstance(exc, D1ProtocolError) else {
+                "contract": CONTRACT, "rule": reason, "item_family": "request", "tool_intent": False,
+            }
+            self.owner.d1_diagnostic("d1-post-policy", **{
+                **facts, "decision": "denied", "reason": reason, "direction": "post_out",
+                "turn_ordinal": 1, "request_ordinal": ordinal, "upstream_connected": False,
+                "upstream_write_started": False,
+            })
             if self._cancel is not None:
                 self._cancel.set()
             self._route_stop.set()
-            reason = _d1_failure(exc)
-            facts = {"decision": "denied", "reason": reason}
-            if type(exc) is D1ToolWireError:
-                facts["origin"] = exc.origin
-            self.owner.d1_diagnostic("d1-post-policy", **facts)
             if self.on_post_denied is not None:
                 self.on_post_denied(reason)
             raise ProtocolError("siwc_d1_post_denied") from None
-
-    def _response_evidence(self, items):
-        content = self._turn_content
-        if content is not None:
-            content.response_completed(items)
 
     def _d1_cancelled(self):
         return self._route_stop.is_set() or self._cancel is None or self._cancel.is_set()
@@ -743,23 +746,25 @@ class _Session:
 
     def _project_call(self, name, call, values, thread, turn):
         content = self._turn_content
-        if content is None or name not in OPERATIONS:
-            self.owner.d1_diagnostic("d1-tool-denied", reason="unattributed_call")
-            return None
-        if not content.wait_for_response(self._d1_cancelled):
-            self.owner.d1_diagnostic("d1-tool-denied", reason="cancelled" if self._d1_cancelled() else "provider_deadline")
-            return None
+        reason = "unattributed_call"
         try:
-            claimed = not self._d1_cancelled() and content.tool_started(name, call, values)
-        except D1ToolWireError as exc:
-            self.owner.d1_diagnostic("d1-tool-denied", reason=_d1_failure(exc), origin=exc.origin)
-            return None
+            claimed = False
+            if content is not None and name in OPERATIONS and self._d1_turn_id == turn:
+                with self._provider_departure(thread, self.request.model):
+                    claimed = content.tool_started(name, call, values)
+        except (OSError, ProtocolError) as exc:
+            reason = _d1_failure(exc)
         if not claimed:
-            self.owner.d1_diagnostic("d1-tool-denied", reason="unattributed_call")
+            self.owner.d1_diagnostic(
+                "d1-tool-denied", reason=reason, rule=reason, contract=CONTRACT, direction="tool_dispatch",
+                item_family="function_call", tool_intent=True, turn_ordinal=1,
+                request_ordinal=content.ordinal if content is not None else None,
+            )
             return None
         operation, _, _ = OPERATIONS[name]
         started = monotonic()
-        self.owner.d1_diagnostic("d1-tool-start", operation=operation)
+        correlation = dict(turn_ordinal=1, request_ordinal=content.ordinal)
+        self.owner.d1_diagnostic("d1-tool-start", operation=operation, **correlation)
         outcome = "failed"
         try:
             if operation in ("bind", "run"):
@@ -767,12 +772,12 @@ class _Session:
             else:
                 response = self._workspace_tool(operation, values, thread, turn)
             outcome = "completed" if response["success"] else "failed"
-        except (InterruptedError, OSError, ProtocolError, ValueError, RuntimeError, TimeoutError) as exc:
+        except Exception as exc:
             outcome = _d1_failure(exc)
             response = _tool_reply(False, {"operation": operation, "status": outcome})
         content.tool_finished(call, response["contentItems"][0]["text"])
         self.owner.d1_diagnostic("d1-tool-finished", operation=operation, outcome=outcome,
-                                 elapsed_ms=int((monotonic() - started) * 1000))
+                                 elapsed_ms=int((monotonic() - started) * 1000), **correlation)
         return response
 
     def _workspace_tool(self, operation, values, thread, turn):
@@ -1088,6 +1093,7 @@ def _tool_reply(success, facts):
 def _d1_failure(exc):
     # Only application constants and exception categories enter the receipt.
     codes = {
+        "siwc_d1_task_not_authorized",
         "stdio_incoming_overflow", "invalid_codex_terminal_status", "invalid_codex_agent_message",
         "siwc_d1_post_cancelled", "siwc_d1_post_declined", "siwc_d1_review_deadline",
         "siwc_d1_post_review_busy", "siwc_d1_turn_not_acknowledged", "siwc_d1_post_unreviewable_content",
@@ -1105,11 +1111,10 @@ def _d1_failure(exc):
         "siwc_d1_content_tool_private_metadata",
         "siwc_d1_content_model_output", "siwc_d1_content_tool_result",
         "siwc_d1_content_unattributed", "siwc_d1_content_context", "siwc_d1_content_provider_history",
-        "siwc_d1_content_reasoning_provenance",
         "siwc_d1_content_identity", "siwc_d1_content_request_fields", "siwc_d1_content_changed_history",
         "siwc_d1_content_size",
     }
-    if type(exc) in (ProtocolError, D1ToolWireError) and str(exc) in codes:
+    if isinstance(exc, D1ProtocolError) or type(exc) is ProtocolError and str(exc) in codes:
         return str(exc)
     for category, label in ((TimeoutError, "deadline"), (InterruptedError, "cancelled"), (Disconnected, "stdio_closed"),
                             (ResponseError, "rpc_error"), (ProtocolError, "protocol_error"), (OSError, "io_error")):

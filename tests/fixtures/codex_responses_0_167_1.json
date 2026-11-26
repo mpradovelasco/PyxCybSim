@@ -1,0 +1,139 @@
+{
+  "samples": [
+    {
+      "end_turn": false,
+      "output": [
+        {
+          "type": "message",
+          "id": "legacy-progress",
+          "role": "assistant",
+          "phase": "commentary",
+          "status": "completed",
+          "content": [
+            {"type": "output_text", "text": "Checking the working copy.", "annotations": [], "logprobs": null}
+          ]
+        }
+      ]
+    },
+    {
+      "end_turn": false,
+      "output": [
+        {
+          "id": "rs_p1_fixture",
+          "type": "reasoning",
+          "summary": [{"text": "The project contains measured inputs.", "type": "summary_text"}],
+          "content": [],
+          "encrypted_content": null,
+          "status": "completed"
+        },
+        {
+          "arguments": "{ \"artifact\" : \"model\" }",
+          "name": "pyxcybsim_read",
+          "type": "function_call",
+          "id": "fc_p1_model",
+          "call_id": "fixture-read-model",
+          "status": "completed",
+          "caller": {"type": "direct"},
+          "async": false,
+          "namespace": "functions",
+          "encrypted_function_args": [],
+          "internal_chat_message_metadata_passthrough": {}
+        },
+        {
+          "type": "function_call",
+          "name": "pyxcybsim_read",
+          "arguments": "{\"artifact\":\"experiment\"}",
+          "call_id": "fixture-read-experiment",
+          "id": null,
+          "status": null,
+          "async": null,
+          "caller": null,
+          "namespace": null,
+          "encrypted_function_args": null
+        },
+        {
+          "type": "function_call",
+          "name": "pyxcybsim_read",
+          "arguments": "{\"artifact\":\"generated\"}",
+          "call_id": "fixture-read-generated",
+          "id": "",
+          "namespace": "",
+          "encrypted_content": "synthetic-provider-call-envelope"
+        }
+      ]
+    },
+    {
+      "end_turn": false,
+      "output": [
+        {
+          "type": "message",
+          "role": "assistant",
+          "phase": "partial_answer",
+          "id": "msg_p1_partial",
+          "content": [{"type": "output_text", "text": "The three sources were read."}]
+        },
+        {"type": "function_call", "name": "pyxcybsim_bind", "arguments": "{}", "call_id": "fixture-bind"},
+        {"type": "function_call", "name": "pyxcybsim_check", "arguments": "{}", "call_id": "fixture-check"}
+      ]
+    },
+    {
+      "end_turn": false,
+      "output": [
+        {"type": "function_call", "name": "pyxcybsim_run", "arguments": "{}", "call_id": "fixture-run"}
+      ]
+    },
+    {
+      "end_turn": false,
+      "output": [
+        {
+          "type": "function_call",
+          "name": "pyxcybsim_note",
+          "arguments": "{\"text\":\"D1 synthetic working-copy check.\"}",
+          "call_id": "fixture-note"
+        }
+      ]
+    },
+    {
+      "end_turn": true,
+      "output": [
+        {"type": "reasoning", "id": "rs_final_fixture", "summary": [], "encrypted_content": "synthetic-final-only-envelope"},
+        {
+          "type": "message",
+          "role": "assistant",
+          "phase": "final_answer",
+          "id": "msg_d1_final",
+          "content": [{"type": "output_text", "text": "The synthetic check completed."}]
+        }
+      ]
+    }
+  ],
+  "call_mutations": {
+    "unknown": {"unknown_fixture_extension": {"synthetic": true}},
+    "programmatic": {"caller": {"type": "program", "caller_id": "fixture-program"}},
+    "async": {"async": true},
+    "wrong-async-type": {"async": 0},
+    "scope": {"namespace": "other"},
+    "native-name": {"name": "exec_command", "arguments": "{\"cmd\":\"Write-Output synthetic-control\",\"login\":false}"},
+    "arguments": {"arguments": "{\"artifact\":\"../fixture.txt\"}"},
+    "duplicate-json": {"arguments": "{\"artifact\":\"model\",\"artifact\":\"experiment\"}"},
+    "status": {"status": "incomplete"},
+    "invalid-id": {"id": false},
+    "ciphertext-args": {"encrypted_function_args": ["synthetic-not-inspectable"]},
+    "private-metadata": {"internal_chat_message_metadata_passthrough": {"turn_id": "synthetic-foreign-turn"}}
+  },
+  "standalone": {
+    "local-result": {
+      "type": "function_call_output",
+      "call_id": "fixture-read-model",
+      "name": "pyxcybsim_read",
+      "status": "completed",
+      "caller": {"type": "direct"},
+      "output": [{"text": "{\"ok\":true}", "type": "input_text"}]
+    },
+    "other-result": {"type": "function_call_output", "call_id": "fixture-read-model", "output": "other result"},
+    "reference": {"type": "item_reference", "id": "msg_prior"},
+    "opaque-reasoning": {"type": "reasoning", "id": "rs_opaque", "summary": [], "encrypted_content": "synthetic-reasoning-envelope"},
+    "private-reasoning": {"type": "reasoning", "summary": [], "content": [{"type": "reasoning_text", "text": "Synthetic hidden text"}]},
+    "native-custom": {"type": "custom_tool_call", "namespace": "functions", "name": "exec", "call_id": "fixture-native", "input": "text('synthetic native control')"}
+  }
+}

@@ -3897,3 +3897,21 @@ la recuperación es **0 de 3**. Astra Ultra verificó el dictamen
 final sobre los recibos saneados.
 
 [Diagnóstico, candidato y evidencias](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1).
+
+### P1 D1 · Compatibilidad de protocolo y autorización del relay
+
+Fase focal autorizada sobre `78a639a`, con una única fase por ejecución y
+cero inferencia remota del producto. Abarca el protocolo Responses HTTP/SSE
+de Codex 0.167.1, verificación de procedencia y permisos, diagnósticos, corpus
+independiente, ensayos del app-server y calificación D1 sintética IPv4 e IPv6.
+La evidencia anterior y el perfil ordinario P1-A conservan su alcance.
+[Especificación de interfaces y fronteras](../architecture/codex_d1_responses_protocol.md).
+
+El mandato del autor `P1 Protocol Compatibility and Relay Authorization
+Recovery` es el prompt de ejecución de esta fase. Autoriza el refactor
+acotado del relay, la sesión y la proyección de diagnóstico, fixtures y
+pruebas, un candidato D1 nuevo y commits locales. Las fuentes declarativas
+LTI, su módulo de trabajo, el Scientific Worker, el runtime oficial, los
+recibos anteriores y las fronteras de Windows son referencias de solo lectura.
+El cierre requiere evidencia por invitado, cotejo P1-C, revisión arquitectónica
+y final independientes, y el dictamen del alcance offline alcanzado.

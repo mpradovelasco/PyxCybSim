@@ -12,13 +12,38 @@ import re
 
 from core.llm.codex_agent import TURN_ERROR_CATEGORIES
 from gui.pyxcybsim_workbench.services.codex_response_diagnostics import ERROR_CODES, PARAMS, SSE_EVENT_TYPES
+from gui.pyxcybsim_workbench.services.codex_response_protocol import (
+    CONTRACT, FIELD_FAMILIES, ITEM_FAMILIES, STRUCTURAL_TYPES,
+)
 
 CHECKS = frozenset("""
 turn-reserved relay-request relay-upstream-start responses-http responses-error relay-media-probe relay-finished
 response.completed response.failed response.incomplete error app-server-turn-accepted
 app-server-error app-server-terminal app-server-correlation app-server-wait
 app-server-wait-failed workbench-turn workbench-wait workbench-wait-expired
+d1-protocol-denied d1-post-policy d1-tool-denied d1-tool-start d1-tool-finished d1-project-consent-revoked
 """.split())
+RULES = (
+    {"siwc_d1_stream_" + name for name in """
+        missing_terminal json event_type event_shape model_mismatch identity terminal_shape item_index
+        item_identity terminal_identity terminal_output limit
+    """.split()}
+    | {"siwc_d1_content_" + name for name in """
+        tool_fields unknown_fields item_identity item_status tool_private_metadata tool_unsupported unattributed
+        tool_name tool_arguments tool_artifact tool_caller tool_async tool_namespace tool_call_id tool_encrypted_item
+        tool_encrypted_arguments tool_result call_reuse item_reuse response_ordinal opaque_shape
+        model_output reasoning_opaque_continuity reasoning_private_continuity reasoning_identity_continuity message_opaque_continuity
+        message_metadata_continuity identity request_fields changed_history context provider_history size
+    """.split()}
+    | set("""
+        siwc_d1_task_not_authorized siwc_d1_post_identity_changed siwc_d1_post_identity_missing
+        siwc_d1_post_context_mismatch siwc_d1_post_opaque_content siwc_d1_post_denied siwc_d1_post_shape
+        siwc_d1_post_input_type siwc_d1_post_message_type siwc_d1_post_unreviewable_content siwc_d1_post_declined
+        siwc_d1_post_cancelled siwc_d1_review_deadline siwc_d1_turn_not_acknowledged siwc_d1_post_review_busy
+        siwc_d1_project_revision_unavailable siwc_d1_scientific_caller_expired siwc_effective_scope_check_failed
+        siwc_no_active_turn siwc_fixture_consent_expired unattributed_call
+    """.split())
+)
 ENUMS = {
     "param": PARAMS,
     "last_event": set(SSE_EVENT_TYPES) | {"other"},
@@ -29,15 +54,26 @@ ENUMS = {
     "reason": set("""not_forwarded scope_denied timeout truncated transport_error route_denied capability_denied
         request_size request_truncated request_shape shutdown redirect upstream_http_error unexpected_mime
         unsupported_encoding response_id_mismatch inspection_partial finished eof_before_terminal deadline
-        stdio_closed rpc_error protocol_error local_error""".split()),
+        stdio_closed rpc_error protocol_error local_error io_error cancelled""".split()) | RULES,
     "terminal": {"response.completed", "response.failed", "response.incomplete", "error"},
     "mismatch": {"thread", "turn"},
     "status": {"completed", "failed", "interrupted", "other"},
+    "contract": {CONTRACT},
+    "direction": {"provider_in", "post_out", "tool_dispatch"},
+    "origin": {"provider_item", "actor_echo"},
+    "item_family": ITEM_FAMILIES,
+    "field_family": FIELD_FAMILIES,
+    "field_shape": set(STRUCTURAL_TYPES.values()) | {"other"},
+    "decision": {"auto", "reviewed", "denied"},
+    "rule": RULES | {"local_error", "protocol_error", "io_error", "deadline", "cancelled"},
+    "operation": {"read", "bind", "run", "note", "check"},
+    "outcome": RULES | {"completed", "failed", "local_error", "protocol_error", "io_error", "deadline", "cancelled"},
 }
 BOOLS = frozenset("""will_retry inspection_limited observed_created observed_in_progress observed_output
-    id_match upstream_write_started upstream_write_completed upstream_headers downstream_headers_written""".split())
+    id_match upstream_connected upstream_write_started upstream_write_completed upstream_headers
+    downstream_headers_written tool_intent""".split())
 COUNTS = frozenset("""trace_ms elapsed_ms deadline_ms sse_events sse_bytes malformed_events unknown_events
-    responses_completed count prefix_bytes""".split())
+    responses_completed count prefix_bytes request_ordinal turn_ordinal""".split())
 
 
 def project(record, references):
@@ -68,13 +104,19 @@ def project(record, references):
 
 
 def export(path, stream):
-    # Validate the entire bounded input before releasing any records.
+    # A process can stop mid-append. A torn final record cannot erase earlier evidence.
     with path.open("rb") as source:
         data = source.read(1024 * 1024 + 1)
     if len(data) > 1024 * 1024:
         raise ValueError("pilot_trace_size_limit")
     references = {"trace_ref": {}, "request_ref": {}}
-    records = [project(json.loads(line), references) for line in data.splitlines() if line.strip()]
+    lines = data.split(b"\n")
+    records = [project(json.loads(line), references) for line in lines[:-1] if line.strip()]
+    if lines[-1].strip():
+        try:
+            records.append(project(json.loads(lines[-1]), references))
+        except (ValueError, RecursionError):
+            pass
     for record in records:
         if record is not None:
             print(json.dumps(record, separators=(",", ":")), file=stream)

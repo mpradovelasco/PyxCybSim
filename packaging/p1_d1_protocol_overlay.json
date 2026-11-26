@@ -1,0 +1,22 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-d1-scope-rc3",
+  "base_source": "f16c5c6199f307aa3205848dc1f7f987806d6f5f",
+  "base_d1_sha256": "b003a24eab13d2195619f4776bffacdcdf7f9dfe63f1eaa2e774a6a28ad39d00",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_content.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_diagnostics.py",
+    "app/gui/pyxcybsim_workbench/services/codex_responses.py",
+    "app/gui/pyxcybsim_workbench/services/codex_siwc.py",
+    "app/gui/pyxcybsim_workbench/services/siwc_installed_pilot.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [
+    "app/gui/pyxcybsim_workbench/services/codex_d1_stream.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_protocol.py"
+  ],
+  "removed_files": [],
+  "native_policy": "Reuse the verified Scope RC3 broker, native dependencies and scientific payload byte for byte."
+}

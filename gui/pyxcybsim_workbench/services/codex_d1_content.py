@@ -1,12 +1,14 @@
 """Build the scoped D1 wire request from locally attributable inputs."""
 
+from dataclasses import dataclass, field
 from hashlib import sha256
 import json
 from re import fullmatch
-from threading import Event, Lock
-from time import monotonic
+from threading import Lock
 
 from core.llm._codex_frames import ProtocolError
+
+from .codex_response_protocol import D1ProtocolError, decode_item, json_identity
 
 
 BASE = ("You are the PyxCybSim Workbench agent for this project. Use the declared tools to inspect the "
@@ -25,15 +27,10 @@ OPERATIONS = {
 }
 MAX_ITEMS = 32
 MAX_BYTES = 512 * 1024
+MAX_CALLS = 12
 _CONTEXT = ("<skills_instructions>", "<permissions instructions>", "<collaboration_mode>")
 _IDS = ("thread_id", "session_id", "root_turn_id", "turn_id")
 _METADATA = frozenset((*_IDS, "x-codex-installation-id", "x-codex-turn-metadata", "x-codex-window-id"))
-
-
-class D1ToolWireError(ProtocolError):
-    def __init__(self, reason, origin):
-        super().__init__(reason)
-        self.origin = origin
 
 
 def schema(properties):
@@ -45,113 +42,33 @@ def wire_tools():
             for name, (_, text, properties) in OPERATIONS.items()]
 
 
-def _unique(pairs):
-    obj = dict(pairs)
-    if len(obj) != len(pairs):
-        raise ValueError("duplicate_json_key")
-    return obj
-
-
-def arguments(name, raw):
-    if not isinstance(name, str) or name not in OPERATIONS:
-        raise ProtocolError("siwc_d1_content_tool_name")
-    if not isinstance(raw, str) or len(raw) > 8192:
-        raise ProtocolError("siwc_d1_content_tool_arguments")
-    try:
-        values = json.loads(raw, object_pairs_hook=_unique)
-    except (ValueError, RecursionError):
-        raise ProtocolError("siwc_d1_content_tool_arguments") from None
+def _authorize_arguments(name, values):
+    if name not in OPERATIONS:
+        raise D1ProtocolError("siwc_d1_content_tool_name", "provider_item", "function_call", "name", name)
     operation, _, properties = OPERATIONS[name]
-    if type(values) is not dict or values.keys() != properties.keys():
-        raise ProtocolError("siwc_d1_content_tool_arguments")
+    if values.keys() != properties.keys():
+        raise D1ProtocolError("siwc_d1_content_tool_arguments", "provider_item", "function_call", "arguments", values)
     if operation == "read" and values["artifact"] not in ARTIFACTS:
-        raise ProtocolError("siwc_d1_content_tool_artifact")
+        raise D1ProtocolError("siwc_d1_content_tool_artifact", "provider_item", "function_call", "arguments", values)
     if operation == "note":
         text = values["text"]
         if (not isinstance(text, str) or not 0 < len(text.strip()) <= len(text) <= 1000
                 or not all(ch.isprintable() for ch in text)):
-            raise ProtocolError("siwc_d1_content_tool_arguments")
-    return operation, values
+            raise D1ProtocolError("siwc_d1_content_tool_arguments", "provider_item", "function_call", "arguments", values)
 
 
 def _message(role, text):
     return {"type": "message", "role": role, "content": [{"type": "input_text", "text": text}]}
 
 
-def _conversation_item(item, *, origin):
-    """Allow model output wire fields whose values can be compared exactly."""
-    kind = item.get("type")
-    if kind == "function_call":
-        if (set(item) - {"type", "name", "arguments", "call_id", "id", "status", "namespace", "encrypted_content",
-                         "caller", "async", "encrypted_function_args", "internal_chat_message_metadata_passthrough"}):
-            raise D1ToolWireError("siwc_d1_content_tool_fields", origin)
-        # The relay has already attributed the provider item to a completed
-        # response. The runtime can remove its envelope before echoing the
-        # call. Use only the clear operation and arguments for authority.
-        encrypted = item.get("encrypted_content")
-        if encrypted is not None and (origin != "provider_item" or type(encrypted) is not str or not encrypted):
-            raise D1ToolWireError("siwc_d1_content_tool_encrypted_item", origin)
-        # Codex can retain the empty forms of these transport fields.
-        # Neither field is authority for an operation or part of its wire projection.
-        if item.get("encrypted_function_args") not in (None, []):
-            raise D1ToolWireError("siwc_d1_content_tool_encrypted_arguments", origin)
-        if item.get("internal_chat_message_metadata_passthrough") not in (None, {}):
-            raise D1ToolWireError("siwc_d1_content_tool_private_metadata", origin)
-        if item.get("namespace") not in (None, ""):
-            raise D1ToolWireError("siwc_d1_content_tool_namespace", origin)
-        # Responses can annotate the direct, synchronous call. The pinned
-        # Codex runtime omits these defaults when it echoes the call.
-        if item.get("caller") not in (None, {"type": "direct"}):
-            raise D1ToolWireError("siwc_d1_content_tool_caller", origin)
-        async_call = item.get("async")
-        if async_call is not None and async_call is not False:
-            raise D1ToolWireError("siwc_d1_content_tool_async", origin)
-        call = item.get("call_id")
-        if not isinstance(call, str) or not fullmatch(r"[A-Za-z0-9_-]{1,128}", call):
-            raise D1ToolWireError("siwc_d1_content_tool_call_id", origin)
-        try:
-            arguments(item.get("name"), item.get("arguments"))
-        except ProtocolError as exc:
-            raise D1ToolWireError(str(exc), origin) from None
-        return {key: item[key] for key in ("type", "name", "arguments", "call_id")}
-    if kind == "message" and item.get("role") == "assistant":
-        content = item.get("content")
-        phase = item.get("phase")
-        if (set(item) - {"type", "role", "content", "phase", "id", "status", "encrypted_content"}
-                or item.get("encrypted_content") is not None
-                or phase not in (None, "commentary", "partial_answer", "final_answer") or type(content) is not list
-                or any(type(block) is not dict or set(block) - {"type", "text", "annotations", "logprobs"}
-                       or block.get("type") != "output_text" or type(block.get("text")) is not str
-                       or block.get("annotations") not in (None, []) or block.get("logprobs") not in (None, [])
-                       for block in content)):
-            raise ProtocolError("siwc_d1_content_model_output")
-        message = {"type": kind, "role": "assistant", "content": [
-            {"type": "output_text", "text": block["text"]} for block in content
-        ]}
-        if phase is not None:
-            message["phase"] = phase
-        return message
-    if kind == "reasoning":
-        summary = item.get("summary")
-        encrypted = item.get("encrypted_content")
-        if (set(item) - {"type", "summary", "id", "status", "content", "encrypted_content"}
-                or item.get("content") not in (None, [])
-                or encrypted is not None and (type(encrypted) is not str or not encrypted)
-                or type(summary) is not list
-                or any(type(block) is not dict or set(block) != {"type", "text"}
-                       or block["type"] != "summary_text" or type(block["text"]) is not str for block in summary)):
-            raise ProtocolError("siwc_d1_content_model_output")
-        return {"type": kind, "summary": summary}
-    if kind == "function_call_output" and set(item) <= {"type", "call_id", "output", "id"}:
-        output = item.get("output")
-        if type(output) is list and len(output) == 1:
-            block = output[0]
-            if type(block) is dict and block.keys() == {"type", "text"} and block["type"] == "input_text":
-                output = block["text"]
-        if not isinstance(output, str):
-            raise ProtocolError("siwc_d1_content_tool_result")
-        return {"type": kind, "call_id": item.get("call_id"), "output": output}
-    raise ProtocolError("siwc_d1_content_unattributed")
+@dataclass(frozen=True)
+class D1Post:
+    """Bytes constructed by the turn ledger and the authority to seal their response."""
+
+    body: bytes = field(repr=False)
+    digest: str
+    ordinal: int
+    content: "D1TurnContent" = field(repr=False)
 
 
 class D1TurnContent:
@@ -162,36 +79,55 @@ class D1TurnContent:
         self._submitted = ()
         self._wire_history = []
         self._provider_items = None
-        self._provider_ready = Event()
+        self._continue_without_tools = False
+        self._seen_calls = set()
+        self._seen_items = set()
         self._tool_results = {}
         self._inflight_calls = set()
+        self._pending_post = None
+        self.ordinal = 0
 
-    def response_completed(self, items):
-        items = tuple(items)
-        calls = [item.get("call_id") for item in items if item.get("type") == "function_call"]
+    def verify_post(self, post, *, dispatch=False):
         with self._lock:
-            self._provider_items = (
-                items if all(isinstance(call, str) for call in calls) and len(set(calls)) == len(calls) else None
-            )
-            self._provider_ready.set()
+            if self._pending_post is not post:
+                raise ProtocolError("siwc_post_body_not_approved")
+            if dispatch:
+                self._pending_post = None
 
-    def wait_for_response(self, cancelled, seconds=8):
-        deadline = monotonic() + seconds
-        while not cancelled() and monotonic() < deadline:
-            if self._provider_ready.wait(0.05):
-                return True
-        return False
+    @staticmethod
+    def provider_item(raw):
+        item = decode_item(raw, origin="provider_item")
+        if item.kind == "function_call":
+            _authorize_arguments(item.tool_name, item.arguments)
+        elif item.kind == "function_call_output":
+            raise D1ProtocolError("siwc_d1_content_tool_result", "provider_item", item.kind, "output")
+        return item
+
+    def response_completed(self, items, *, ordinal, continue_without_tools=False):
+        calls = [item.call_id for item in items if item.kind == "function_call"]
+        item_ids = [item.item_id for item in items if item.item_id is not None]
+        with self._lock:
+            if not self.ordinal or ordinal != self.ordinal or self._provider_items is not None:
+                raise D1ProtocolError("siwc_d1_content_response_ordinal", "provider_item", "stream", "response")
+            if (len(set(calls)) != len(calls) or self._seen_calls.intersection(calls)
+                    or len(self._seen_calls) + len(calls) > MAX_CALLS):
+                raise D1ProtocolError("siwc_d1_content_call_reuse", "provider_item", "function_call", "call_id", "")
+            if len(set(item_ids)) != len(item_ids) or self._seen_items.intersection(item_ids):
+                raise D1ProtocolError("siwc_d1_content_item_reuse", "provider_item", "stream", "id", "")
+            self._seen_calls.update(calls)
+            self._seen_items.update(item_ids)
+            self._provider_items = items
+            self._continue_without_tools = continue_without_tools
 
     def tool_started(self, name, call, values):
         with self._lock:
             if call in self._inflight_calls or call in self._tool_results or self._provider_items is None:
                 return False
             for item in self._provider_items:
-                if item.get("type") == "function_call" and (item.get("name"), item.get("call_id")) == (name, call):
-                    item = _conversation_item(item, origin="provider_item")
-                    if arguments(name, item["arguments"])[1] == values:
-                        self._inflight_calls.add(call)
-                        return True
+                if (item.kind == "function_call" and (item.tool_name, item.call_id) == (name, call)
+                        and item.arguments == values):
+                    self._inflight_calls.add(call)
+                    return True
             return False
 
     def tool_finished(self, call, response):
@@ -230,27 +166,32 @@ class D1TurnContent:
     def _continuation(self, items):
         if self._provider_items is None or not items:
             raise ProtocolError("siwc_d1_content_provider_history")
-        expected = []
-        reasoning_envelopes = {}
+        calls = {item.call_id: item.tool_name for item in self._provider_items if item.kind == "function_call"}
+        if (not calls and not self._continue_without_tools) or self._tool_results.keys() != calls.keys():
+            raise ProtocolError("siwc_d1_content_tool_result")
         for source in self._provider_items:
-            if source.get("type") == "function_call_output":
-                raise ProtocolError("siwc_d1_content_tool_result")
-            item = _conversation_item(source, origin="provider_item")
-            if item["type"] == "reasoning":
-                reasoning_envelopes[len(expected)] = source.get("encrypted_content")
-            expected.append(item)
-            if item["type"] == "function_call":
-                call = item["call_id"]
-                if call not in self._tool_results:
-                    raise ProtocolError("siwc_d1_content_tool_result")
-                expected.append({"type": "function_call_output", "call_id": call, "output": self._tool_results[call]})
-        if [_conversation_item(item, origin="actor_echo") for item in items] != expected:
+            if source.continuation_error is not None:
+                raise source.continuation_error
+        echoes = [decode_item(item, origin="actor_echo") for item in items]
+        for echo in echoes:
+            if echo.continuation_error is not None:
+                raise echo.continuation_error
+        output_count = len(self._provider_items)
+        if len(echoes) != output_count + len(calls) or any(
+            not source.matches(echo) for source, echo in zip(self._provider_items, echoes[:output_count])
+        ):
             raise ProtocolError("siwc_d1_content_provider_history")
-        # Ciphertext participates in local provenance only. The outgoing
-        # context uses the clear summary, as required by the project scope.
-        if any(items[index].get("encrypted_content") != envelope for index, envelope in reasoning_envelopes.items()):
-            raise ProtocolError("siwc_d1_content_reasoning_provenance")
-        return expected
+        results = []
+        for (call, name), echo in zip(calls.items(), echoes[output_count:]):
+            result = {"type": "function_call_output", "call_id": call, "output": self._tool_results[call]}
+            if echo.wire != result or echo.tool_name not in (None, name):
+                raise ProtocolError("siwc_d1_content_provider_history")
+            results.append(result)
+        # Responses requires the identity on a replayed reasoning entry. For
+        # other supported items the text or call_id carries the association.
+        observed = [dict(item.wire, id=item.item_id) if item.kind == "reasoning" else item.wire
+                    for item in self._provider_items]
+        return [*observed, *results]
 
     def project(self, request, *, thread, turn, effort, guide, question, model):
         meta = request.get("client_metadata")
@@ -263,13 +204,15 @@ class D1TurnContent:
         expected_fields = {"store": False, "stream": True, "tool_choice": "auto", "parallel_tool_calls": False,
                            "reasoning": {"effort": effort, "context": "all_turns"}, "text": {"verbosity": "low"}}
         if (set(request) - {*expected_fields, "model", "input", "include", "client_metadata", "prompt_cache_key"}
-                or any(request.get(key) != value for key, value in expected_fields.items())
+                or json_identity({key: request.get(key) for key in expected_fields}) != json_identity(expected_fields)
+                or request.get("model") != model
                 or request.get("include") not in ([], ["reasoning.encrypted_content"])
                 or request.get("prompt_cache_key") != thread):
             raise ProtocolError("siwc_d1_content_request_fields")
         items = tuple(request["input"])
         with self._lock:
-            if len(items) > MAX_ITEMS or items[:len(self._submitted)] != self._submitted:
+            snapshot = tuple(json_identity(item) for item in items)
+            if len(items) > MAX_ITEMS or snapshot[:len(self._submitted)] != self._submitted:
                 raise ProtocolError("siwc_d1_content_changed_history")
             if self._submitted:
                 addition = self._continuation(items[len(self._submitted):])
@@ -281,9 +224,10 @@ class D1TurnContent:
             wire = json.dumps(output, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode("ascii")
             if len(wire) > MAX_BYTES:
                 raise ProtocolError("siwc_d1_content_size")
-            self._submitted = items
+            self._submitted = snapshot
             self._wire_history.extend(addition)
             self._provider_items = None
-            self._provider_ready.clear()
             self._tool_results.clear()
-            return wire, sha256(wire).hexdigest()
+            self.ordinal += 1
+            self._pending_post = D1Post(wire, sha256(wire).hexdigest(), self.ordinal, self)
+            return self._pending_post

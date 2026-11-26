@@ -136,7 +136,7 @@ class SiwcFixtureWorkspace:
                     or getattr(offline_actor.scientific_identity, "sid", None) != pilot.scientific_sid):
                 raise ProtocolError("siwc_d1_managed_admission_required")
             account = pilot.require_session(auth, registration)
-            self._d1_account_text = account.email if account.email and account.email.isprintable() else "ChatGPT connected"
+            self._d1_account_text = account.email if account.email and account.email.isprintable() else None
             self.connection = getattr(runtime, "connection", None) or CodexConnection()
         elif offline_actor is not None and (self.installed_pilot or retained_home is not None):
             raise ProtocolError("siwc_alternate_actor_requires_disposable_fixture")

@@ -472,7 +472,21 @@ QMdiSubWindow::title {
 }
 
 QDialog QLabel,
-QMessageBox QLabel {
+QMessageBox QLabel,
+QDialog#codex_d1_project_consent QCheckBox,
+QDialog#codex_connection_duration QCheckBox {
+    color: ${text_color};
+}
+
+QDialog#codex_d1_project_consent QCheckBox::indicator:unchecked,
+QDialog#codex_connection_duration QCheckBox::indicator:unchecked {
+    border: 1px solid ${muted_text_color};
+    border-radius: 3px;
+    background: ${workspace_background};
+}
+
+QDialog#codex_connection_duration QDoubleSpinBox:enabled {
+    background: ${workspace_background};
     color: ${text_color};
 }
 

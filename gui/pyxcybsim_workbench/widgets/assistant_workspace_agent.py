@@ -666,7 +666,8 @@ def install_workspace_agent(owner, window, binding):
                 self.identity.setText(tr("ChatGPT disconnected", "ChatGPT desconectado"))
                 self.identity.setToolTip("")
                 return
-            self.identity.setText(f"{self.account_label} · {tr('ChatGPT plan', 'Plan ChatGPT')}")
+            plan = tr("ChatGPT plan", "Plan ChatGPT")
+            self.identity.setText(f"{self.account_label} · {plan}" if self.account_label else plan)
             self.identity.setToolTip(duration_label(self.connection.minutes))
 
         def change_duration(self):

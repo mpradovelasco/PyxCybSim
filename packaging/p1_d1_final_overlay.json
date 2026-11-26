@@ -6,6 +6,7 @@
   "changed_files": [
     "BUILD-PROVENANCE.json",
     "app/core/llm/siwc.py",
+    "app/gui/pyxcybsim_workbench/resources/styles/dark.qss",
     "app/gui/pyxcybsim_workbench/services/codex_d1_pilot.py",
     "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
     "app/gui/pyxcybsim_workbench/services/codex_siwc.py",

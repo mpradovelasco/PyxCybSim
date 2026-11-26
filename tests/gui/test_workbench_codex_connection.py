@@ -6,10 +6,12 @@ import pytest
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QLabel, QTabWidget, QToolButton
+from PySide6.QtWidgets import QApplication, QCheckBox, QDialogButtonBox, QDoubleSpinBox, QLabel, QTabWidget, QToolButton, QWidget
 
 from gui.pyxcybsim_workbench.services.codex_connection import CodexConnection, validate_duration
 from gui.pyxcybsim_workbench.services.codex_d1_pilot import PostReview
+from gui.pyxcybsim_workbench.services.theme_service import build_theme_application_plan
+from gui.pyxcybsim_workbench.services.workbench_config_service import WorkbenchConfig, WorkbenchThemeConfig
 from gui.pyxcybsim_workbench.widgets.codex_connection_dialogs import authorize_project, choose_duration, readme_review
 
 
@@ -119,6 +121,25 @@ def test_duration_setting_step_and_keep(application):
 
     QTimer.singleShot(50, keep)
     assert choose_duration(None, 270) == (True, None)
+
+
+def test_dark_theme_keeps_connection_checkbox_text_visible(application):
+    parent = QWidget()
+    config = WorkbenchConfig(theme=WorkbenchThemeConfig(name="dark"))
+    parent.setStyleSheet(build_theme_application_plan(config).stylesheet)
+    light_text = []
+
+    def inspect():
+        dialog = application.activeModalWidget()
+        control = dialog.findChild(QCheckBox, "codex_keep_connected")
+        pixels = control.grab().toImage()
+        light_text.append(any(pixels.pixelColor(x, y).lightness() >= 180
+                              for y in range(pixels.height()) for x in range(32, min(240, pixels.width()))))
+        dialog.reject()
+
+    QTimer.singleShot(50, inspect)
+    assert choose_duration(parent, 240) == (False, 240)
+    assert light_text == [True]
 
 
 def test_review_shows_the_exact_readme_revisions(application):

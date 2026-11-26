@@ -105,6 +105,8 @@ def authorize_project(parent, pilot, fixture):
     layout = QVBoxLayout(dialog)
     scroll = QScrollArea()
     scroll.setWidgetResizable(True)
+    scroll.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    scroll.setAccessibleName(tr("Project permissions and privacy", "Permisos y privacidad del proyecto"))
     scroll.setFrameShape(QScrollArea.Shape.NoFrame)
     scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     body = QWidget(scroll)
@@ -116,7 +118,7 @@ def authorize_project(parent, pilot, fixture):
     info.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
     info.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     for term, value in (
-        (tr("Account", "Cuenta"), fixture.d1_account_label()),
+        (tr("Account", "Cuenta"), fixture.d1_account_label() or tr("Connected account", "Cuenta conectada")),
         (tr("Project", "Proyecto"), pilot.root.name),
         (tr("Provider", "Proveedor"), "OpenAI · ChatGPT"),
         (tr("Model", "Modelo"), f"{MODEL} · {fixture.d1_effort}"),

@@ -1,9 +1,9 @@
 # P1 Private Authenticated Pilot · D1
 
-**Estado actual de Recovery RC2 · BLOCKED antes de OAuth.**
-El PASS offline fue aceptado por el autor. La admisión real
-requiere una huella de cuenta verificada mediante SIWC oficial.
-El cupo **1 de 1** permanece disponible. [Puerta de cuenta](#h-puerta-autenticada-de-recovery-rc2).
+La corrección del primer inicio de sesión está registrada en
+[I. Primer inicio de sesión SIWC en un solo flujo](#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo).
+Recovery RC2 conserva el PASS offline aceptado y su bloqueo
+histórico antes de OAuth. [Puerta de cuenta de Recovery RC2](#h-puerta-autenticada-de-recovery-rc2).
 
 ### Antecedente en RC3
 
@@ -516,3 +516,172 @@ autenticadas quedaron pendientes. Hubo cero logins, reservas,
 Sandbox estaba vacío. El cupo permanece **1 de 1** y RC2
 conserva sus bytes. El enrolamiento es una propuesta a
 autorizar por el autor antes de continuar.
+
+## I. Primer inicio de sesión SIWC en un solo flujo
+
+El autor autorizó el primer inicio normal con **Continue with ChatGPT**
+y sustituyó la propuesta anterior de enrolamiento independiente. La
+implementación partió de `c55916ac717b8f964b5fbee07e72df4b099de331`
+en el worktree `codex/authenticated-product-integration`. Los
+servicios SIWC, el launcher y el consentimiento de Workbench
+constituyen el alcance del cambio.
+
+### Admisión e identidad
+
+1. `D1Provision` carga el marcador administrativo de raíz,
+   tarea, perfil, procedencia del payload y SID locales.
+   El archivo conserva propietario y ACL administrativos.
+   El estado pendiente prueba ambos actores con el broker,
+   los Jobs, NTFS, MXC y un relay local sin proveedor. El
+   runtime pendiente rechaza sesiones de inferencia y reservas.
+2. Un solo flujo SIWC abre el navegador oficial bajo el
+   control del autor. El intercambio valida firma, emisor,
+   audiencia, cliente, vigencia y `nonce`. Workbench comprueba el
+   permiso del plan y calcula internamente la huella del
+   `sub` en el contexto del cliente emitido.
+3. `D1Admission` se vincula al servicio y almacén exactos en
+   memoria, al identificador del host, al registro de la cuenta
+   y a la provisión de Windows. La entrada valida el catálogo y
+   aplica la actualización transaccional de la referencia guardada
+   antes de publicar el estado autenticado a la interfaz. La
+   publicación es de sesión. El marcador administrativo permanece
+   de solo lectura. Cada sesión exige su propio consentimiento de
+   proyecto, un hilo vacío y aprobación de los bytes de cada POST.
+4. La referencia protegida por DPAPI conserva el cliente emitido
+   y la huella del último registro seleccionado. Se reutilizan el
+   cliente y el `ext_agent_host_id` para volver a esa cuenta. La
+   opción de cambiar de cuenta abre otro registro con selección
+   expresa. Un sujeto recibido en otro cliente pertenece a otro
+   registro. Los tokens permanecen en el almacén de sesión. El
+   rechazo o la cancelación cierran la autoridad y solicitan
+   revocación si hubo una concesión. El recibo registra una
+   revocación que no se pudo confirmar.
+   [Registro e inicio de sesión oficial](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
+
+La revisión independiente usó `gpt-6.2-astra`, esfuerzo `ultra`.
+Se añadió la comparación con la referencia original antes de
+actualizar DPAPI. Se comprobó la identidad del almacén en las
+guardas de consentimiento y egreso. Se restringió la admisión de
+D1 a una ventana para mantener la atribución de la cola de POST y
+la revocación. El flujo de cancelación espera al intercambio antes
+de cerrar el almacén.
+
+### Candidatos y pruebas locales
+
+| Comprobación | Resultado y evidencia |
+| --- | --- |
+| `build_release_candidate.py --d1-only --repackage-from` Recovery RC2 | Primer candidato `PyxCybSim-1.2.0-p1-d1-first-sign-in-rc1`, salida 1 por la sonda NumPy con una ruta demasiado larga. Inventario y extracción 0. `p1_d1_first_signin_rc1_build_114840.log`. |
+| Repetición canónica con nombre corto | `PyxCybSim-1.2.0-d1-siwc-rc2`, salida 0. `p1_d1_first_signin_rc2_build_115453.log`. |
+| `run_tests.py --scope sandbox` focal con Codex 0.167.1 | 105 aprobadas, salida 0. Primer registro, reautenticación, cambio de cuenta, identidad inesperada, permiso denegado, cancelación, revocación, aprobación por cuerpo y protocolo v2. `pytest_sandbox_tests_test_codex_d1_recovery.py_tests_test_codex_siwc.py_tests_test_codex_installed_pilot.py_te_114803.log`. |
+| `run_tests.py --scope sandbox --paths tests/gui/test_workbench_workspace_agent.py` | 13 aprobadas, salida 0. `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_114122.log`. |
+
+La fuente de construcción es
+`918b7558e5f2b1b489f6fcc8ac68ebc068f9bc6b`.
+El ZIP D1 tiene 204 024 116 bytes y SHA-256
+`0e96d2dee4d589dcd0bfaad4d19f5f5bbe6c12be92120d3ca27c2f0c2014bec0`.
+Se verificaron sus 17 993 miembros. Los 657 miembros nativos se
+heredaron byte a byte de Recovery RC2. El original Recovery RC2
+conserva SHA-256
+`29dc5b0c9f50794c13ae90d2a0a6706eca4e3f81b881942711efd0f6e5b80b27`.
+
+| Recibo del candidato de primer inicio | SHA-256 |
+| --- | --- |
+| `release-candidate.json` | `3fb36a7bba47ab1c8c3ba7e92ede4bcf2c7ea8a0d0db8bf042eb6dac028a6ae6` |
+| `portable-manifest.json` | `e40a6c55d3d0ff6bf398306ae5b7a217dd557ff8f343dfc629c27d5af19be48e` |
+| `shipped-dependencies.json` | `ecaead70d14c6579f812f21fca1ba59eb79ce2ff20550ebfef52e07c3a57291d` |
+| `BUILD-PROVENANCE.json` | `fe0af0e9ddeca1627853810a01f490433057a7d306ddb67ace267814ed0a1117` |
+
+### Calificación instalada
+
+Los dos invitados Windows estándar iniciaron D1 con Python
+embebido, fuera del checkout y Conda. El primer inicio instalado
+recorrió la ruta de provisión de Workbench con resultado de OAuth
+sintético. Los recibos observaron `pending → authenticated → closed`.
+La fase previa al callback probó los dos Jobs. Hubo cero
+escrituras de Responses y cero reservas en esta prueba de
+primer inicio y cierre. La comprobación local separada ejercitó
+las validaciones criptográficas y los callbacks del transporte
+oficial con un proveedor de prueba.
+
+En cada invitado Codex 0.167.1 hizo un turno de loopback con cinco
+POST aprobados individualmente. Codex solicitó Bind/Lower y Run al
+Worker bajo su SID. Los cuatro casos IV/DEPOT × 30/100 mg ejecutaron
+el módulo generado de la copia. Monitor exportó cinco CSV por
+invitado. Las diez tablas coinciden byte a byte con P1-C. También
+se observaron editor, README, Python, Git y diff. La atribución
+condujo a Review only en el ensayo y Undo se ejercitó en la
+regresión GUI separada.
+
+Cancelación y revocación impidieron nuevas escrituras. El
+rechazo de la continuación ajena conservó sólo el POST inicial
+sintético ya aprobado. El invitado IPv6 probó el portátil
+reubicado y la pérdida del broker sin escritura pendiente.
+Se retiraron Jobs, permisos, filtros y cuentas temporales. El
+inventario final quedó vacío en ambas ejecuciones.
+
+| Comprobación | Resultado y recibo |
+| --- | --- |
+| Windows instalado, IPv4 | 0. `p1_d1_first_signin_ipv4_120007.log`, invitado `d1-first-sign-in-v4-05b7e7a5`. |
+| Windows instalado, IPv6 | 0. `p1_d1_first_signin_ipv6_120258.log`, invitado `d1-first-sign-in-v6-aed6b4b4`. |
+| `compare-recovery-exports.ps1` | 0. `p1_d1_first_signin_parity_120532.log`. |
+| `env_check.py` y orígenes con `python -I -B` | 0 en ambos casos. `p1_d1_first_signin_env_114102.log`, `p1_d1_first_signin_imports_120350.log`. |
+
+Los comandos completos y códigos se conservan en
+`notes/agent-runs/2026-11-26/`. Los recibos de invitado se
+conservan bajo `p1-d1-first-sign-in/`. El renderizador matemático
+y `RDX3-RESULT-PROVENANCE-01` mantienen sus registros históricos
+separados.
+
+**Dictamen independiente · PASS offline.** Astra Ultra
+(`gpt-6.2-astra`, esfuerzo `ultra`) cotejó ambos ZIP y todos
+sus miembros. El delta coincide con diez cambios permitidos,
+cero altas y cero bajas. Verificó los ocho módulos Python
+contra Git, aplicando normalización CRLF a LF al módulo de
+runtime. Revisó estados de autoridad, cinco aprobaciones y
+terminales en cada invitado, separación del Worker, negativas
+de red y cierre. Confirmó la paridad byte a byte y los dos
+inventarios finales vacíos.
+
+### Puerta oficial y cierre del intento
+
+Tras el PASS offline se verificó otra vez el ZIP y se preparó
+el único invitado oficial `d1-live-v4-66a8a55c`. El arnés fijó la
+tarea del autor con SHA-256
+`01a398c02034f53a2b5de929849aec4dc50cc0738cd27f89ba7ba4e9249ae070`.
+El arranque normal, la extracción, la separación de cuentas y
+el servicio broker pasaron. El supervisor devolvió código 1
+antes de publicar `live-authority-provisioned`.
+
+La comprobación local del controlador exigía un estado Git
+limpio al publicar la copia. Su commit base incluía las dos
+declaraciones, el módulo generado y el README. Los controles
+autorizados `.pyxcybsim/config.json` y
+`.pyxcybsim/working_copy.json` seguían sin seguimiento.
+El Python embebido reprodujo el fallo al ejecutar la función
+exacta del arnés archivado. La preparación corregida incluye
+ambos controles en el commit base y publica la copia con Git
+limpio. El diagnóstico usó una copia temporal y terminó antes
+de ejecutar la aplicación. El ZIP conserva su huella.
+
+| Comprobación | Resultado y recibo |
+| --- | --- |
+| `run-live-guest.ps1` con el SHA-256 del candidato | 1. Bloqueo en la preparación del controlador antes de crear la autoridad, `p1_d1_first_signin_live_120717.log`. |
+| `diagnose_live_baseline.py` con Python embebido | 0. Reproducción del controlador original y verificación de preparación corregida, `p1_d1_first_signin_controller_baseline_121119.log`. |
+| Limpieza del invitado oficial | 0 en la retirada de procesos, filtros y cuentas. La equivalencia posterior comprobó 17 993 archivos. `d1-live-v4-66a8a55c/evidence/stages.jsonl` e inventario final vacío. |
+
+**Resultado autenticado · BLOCKED antes de OAuth.** El
+controlador sólo llama a Workbench después de publicar la copia
+y recibir la autoridad, pasos que quedaron pendientes en este
+intento. Hubo cero logins, cero reservas, cero `turn/start` y cero
+POST remotos. Cuenta, permiso del plan, modelo efectivo,
+consentimiento, ciencia autenticada y recuperación remota
+quedaron sin calificar. El cupo sigue en **1 de 1**. El recibo
+exclusivo del intento se conserva. El lanzamiento corregido
+requiere autorización expresa para un nuevo intento.
+
+Astra Ultra confirmó en revisión posterior la huella del
+controlador servido, el orden de las guardas, la reproducción
+local del fallo y la ausencia de una vía al proveedor antes de
+ese punto. El dictamen distingue el intento de lanzamiento y
+el turno privado. El primero quedó registrado en el host y el
+turno sigue disponible.

@@ -1965,7 +1965,8 @@ opcional conserva sus propias puertas.
 | P1-B | **PASS offline.** Selección de proyecto externo y trabajo con ejemplos distribuidos. Edición, binding, árbol, editor, diff y recuperación en un par editable fuera del payload. |
 | P1-C | **PASS técnico instalado en D1 y D2 RC3.** El autor aceptó el alcance instalado y sintético el 26-11-2026. [Cierre y evidencias](../validation/p1_installed_product_qualification.md). |
 | P1 D1 · Recuperación de admisión | **PASS offline en RC2.** Admisión P1-A, aprobación por POST, puente científico v2, IPv4/IPv6 y revisión independiente. [Dictamen y recibos](../validation/p1_private_authenticated_pilot.md#f-recuperación-de-admisión-d1). |
-| P1 Private Authenticated Pilot · D1 | **BLOCKED antes de OAuth en Recovery RC2.** Falta una huella de cuenta verificada mediante SIWC oficial para el marcador obligatorio. El PASS offline sigue acreditado y el cupo **1 de 1** está disponible. [Puerta de cuenta y enrolamiento propuesto](../validation/p1_private_authenticated_pilot.md#h-puerta-autenticada-de-recovery-rc2). |
+| P1 Private Authenticated Pilot · D1 con Recovery RC2 | **BLOCKED antes de OAuth en el candidato histórico.** La exigencia previa de una huella de cuenta queda sustituida por el primer inicio de sesión de la fila siguiente. [Puerta de cuenta de Recovery RC2](../validation/p1_private_authenticated_pilot.md#h-puerta-autenticada-de-recovery-rc2). |
+| P1 D1 · Primer inicio SIWC | **PASS offline. BLOCKED antes de OAuth** en el controlador del intento oficial. Cupo **1 de 1** disponible. [Candidato, pruebas y puerta autenticada](../validation/p1_private_authenticated_pilot.md#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo). |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3602,3 +3603,37 @@ continuidad requiere código de producto, se califica un candidato
 separado. La corrección queda pendiente de autorización. El
 renderizador matemático y `RDX3-RESULT-PROVENANCE-01` conservan
 sus registros independientes.
+
+### P1 D1 · Primer inicio de sesión SIWC
+
+El autor eligió un único inicio de sesión habitual. La propuesta
+histórica de enrolamiento independiente quedó sustituida. El
+marcador administrativo fija el perfil Windows y la copia LTI.
+Workbench verifica al usuario en SIWC y crea la autoridad de sesión
+con el registro validado y el permiso del plan. Los Jobs pendientes
+usan un endpoint local sin ruta de salida. La reautenticación
+reutiliza el cliente emitido y el identificador de host estable.
+El cambio explícito de cuenta recibe su propia autorización. El
+usuario selecciona la cuenta y aprueba el proyecto y cada POST.
+
+El nuevo D1 `PyxCybSim-1.2.0-d1-siwc-rc2` se construyó desde
+`918b7558e5f2b1b489f6fcc8ac68ebc068f9bc6b`. SHA-256
+`0e96d2dee4d589dcd0bfaad4d19f5f5bbe6c12be92120d3ca27c2f0c2014bec0`.
+Recovery RC2 permanece congelado. El primer intento de empaquetado
+queda como diagnóstico de longitud de ruta. La [validación D1](../validation/p1_private_authenticated_pilot.md#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo)
+registra los ensayos, la revisión y el estado del único turno.
+
+**PASS offline.** IPv4 e IPv6 verificaron la transición del
+primer inicio, cinco cuerpos aprobados en cada ensayo sintético
+y diez tablas LTI idénticas a P1-C. La retirada de Jobs, filtros
+y cuentas terminó con inventarios vacíos. Astra Ultra dio PASS
+offline tras examinar el ZIP, el delta y los recibos.
+
+**Puerta oficial · BLOCKED antes de OAuth.** El controlador
+del único intento rechazó la copia por dos archivos de control
+sin seguimiento. El diagnóstico con Python embebido reprodujo
+el fallo y verificó la inclusión de esos archivos en el commit
+base de la copia. El candidato continúa congelado. El invitado
+se cerró con inventario vacío. Hubo cero logins, reservas y POST
+remotos. Queda disponible **1 de 1**. Un nuevo lanzamiento del
+controlador requiere confirmación explícita del autor.

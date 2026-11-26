@@ -60,6 +60,38 @@ how logs are written. This document owns the **product** surface. Where both men
 artifact — `tools/agent/env_check.py`, for instance — the guide says how an agent uses it and
 this document says what it owns in the product's operational contract.
 
+### 1.4 ChatGPT connection in the provisioned D1 Codex workspace
+
+Choose **Continue with ChatGPT** to connect your account. The Codex workspace
+shows the account, ChatGPT plan and available model. In **Session**, choose
+**Authorize project for this session** to review the files and operations Codex can
+use. Open **Details and privacy** to see the full project path, dependencies,
+destination and Windows privacy conditions.
+
+**ChatGPT connection duration** is available in **Session** and in the
+Assistant's **Settings / workflows**. The default is four hours of inactivity,
+adjustable in 30-minute steps. Typing or sending an instruction and using the
+session controls restart the idle period. An active turn can finish before an
+expired connection closes. You can change the duration while the turn is running.
+
+**Keep me signed in** uses protected Windows storage to recover the account
+after Workbench restarts, subject to continued access from ChatGPT. Workbench
+closes its Codex and scientific worker processes when it shuts down. Approve
+the project again when starting a new Workbench session. Selecting a finite
+duration clears the saved renewable credential and keeps the current account
+connection in memory.
+
+Codex processes requests within the approved project scope automatically.
+When it asks to append a note to `README.md`, the dialog shows the exact text,
+the diff and the affected revision. Choose **Allow this change** or **Keep
+read-only**. **Review each POST** is an optional diagnostic control in
+**Details and privacy**.
+
+**Disconnect Codex from this project** closes the agent and removes the project
+permission. **Sign out of ChatGPT** also clears the account connection and
+requests revocation from the provider. Use **Continue with ChatGPT** the next
+time you open the provisioned workspace to connect an account again.
+
 ---
 
 ## 2. Operation ownership

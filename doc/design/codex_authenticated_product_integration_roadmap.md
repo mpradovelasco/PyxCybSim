@@ -1971,6 +1971,7 @@ opcional conserva sus propias puertas.
 | P1 Private Authenticated Pilot · D1 con Recovery RC2 | **BLOCKED antes de OAuth en el candidato histórico.** La exigencia previa de una huella de cuenta queda sustituida por el primer inicio de sesión de la fila siguiente. [Puerta de cuenta de Recovery RC2](../validation/p1_private_authenticated_pilot.md#h-puerta-autenticada-de-recovery-rc2). |
 | P1 D1 · Primer inicio SIWC | **PASS offline. BLOCKED antes de OAuth** en el controlador del intento oficial. Cupo **1 de 1** disponible. [Candidato, pruebas y puerta autenticada](../validation/p1_private_authenticated_pilot.md#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo). |
 | P1 D1 · Repetición controlada | [Preparación, candidato de recuperación, puerta SIWC y cierre](../validation/p1_private_authenticated_pilot.md#j-repetición-controlada-del-piloto-d1). |
+| P1 D1 · UX final y ciclo de conexión | **Puerta A PASS offline. Puerta B PARTIAL.** RC4 final, revisión Astra Ultra y un único turno autenticado consumido. [Calificación y cierre](../validation/p1_private_authenticated_pilot.md#l-ux-final-y-ciclo-de-conexión-de-d1). |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3762,3 +3763,44 @@ Actualiza el roadmap y el informe D1 y ejecuta env_check.py, imports,
 check_notes_lifecycle.py y git diff --check. Conserva commits locales.
 Sin reintentos, segundo turno, D2, publicación ni promoción a main.
 ```
+
+### P1 D1 · UX final, vigencia de la conexión y piloto autenticado
+
+La autorización del autor une la entrega de UX y el piloto autenticado
+en una fase. La puerta A exige calificación instalada y revisión
+independiente. Su PASS habilita la puerta B para un único `turn/start`
+nuevo, con inicio de sesión y consentimiento interactivos. El resultado
+auténtico histórico conserva **PARTIAL** y su cupo agotado.
+
+El candidato para esta fase es `PyxCybSim-1.2.0-d1-final-rc4`, fuente
+`c06f91d669642620d785b9f1dcdb6504cfe41a43` y SHA-256
+`009530b060c6ef42e101e3e7e56a75b6e0f0abc14fe37714848a26df15ebe81b`.
+El consentimiento compacto conserva el alcance de proyecto y un panel
+con su detalle. La revisión de README muestra la operación, el diff y
+ambas revisiones. La duración predeterminada de cuatro horas mide
+inactividad y admite pasos de media hora. El permiso de proyecto rige
+durante una sesión compatible. La opción **Mantener conectado** guarda
+el grant renovable bajo el usuario Windows y solicita otro consentimiento
+de proyecto al reiniciar. El relay mantiene la inspección automática de
+cada POST.
+
+**26-11-2026 · Puerta A PASS offline.** RC4 final superó los ensayos
+instalados IPv4 e IPv6, la recuperación de conexión persistente y el
+ensayo del lanzador hasta la pantalla anterior a OAuth. Astra Ultra
+(`gpt-6.2-astra`, esfuerzo `ultra`) confirmó el candidato y los
+recibos saneados. Cada turno sintético completó cinco POST sin
+diálogos de protocolo, el trabajo científico y el cierre de Qt y de
+los workers.
+
+**26-11-2026 · Puerta B PARTIAL.** Inicio oficial, derecho del plan,
+consentimiento y un POST real acreditados. Responses completó ese envío
+para `gpt-6.1-sol`, con `low` como esfuerzo seleccionado. La siguiente
+petición recibió `scope_denied` del relay antes de salir. Codex
+registró RPC `-32600` y Qt cerró con fallo del agente. El filtro de
+exportación omitió el subcódigo de admisión de esa continuación.
+En B quedaron sin acreditar el trabajo científico, las herramientas
+y la edición. El controlador acreditó la integridad de la copia,
+revocación y limpieza. La revisión final Astra Ultra confirmó
+**PARTIAL** y cupo **0 de 1**.
+
+[Candidato, comprobaciones y dictamen](../validation/p1_private_authenticated_pilot.md#l-ux-final-y-ciclo-de-conexión-de-d1).

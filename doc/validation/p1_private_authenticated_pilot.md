@@ -1144,3 +1144,179 @@ La compatibilidad de la petición proyectada con el proveedor
 oficial aún requiere un ensayo autorizado. La fase registró
 cero OAuth real y cero inferencia externa. El D1 autenticado
 histórico conserva **PARTIAL** y su cupo agotado.
+
+## L. UX final y ciclo de conexión de D1
+
+### Implementación y alcance
+
+El diálogo inicial muestra la cuenta, el nombre del proyecto, el proveedor,
+el modelo, las operaciones principales y la duración. **Detalles y privacidad**
+contiene la ruta absoluta, las dependencias, el destino, el alcance de lectura
+y los riesgos ambientales de Windows y del escritorio compartido WinSta0.
+Los textos siguen el idioma efectivo de Qt. La aprobación de una nota muestra
+el diff, el texto añadido, la versión anterior y la propuesta. Workbench coteja
+la revisión y la identidad de `README.md` antes de escribir un único anexo.
+
+La conexión de cuenta usa cuatro horas de inactividad por defecto y admite
+pasos de treinta minutos. La actividad explícita reinicia el reloj. El
+supervisor de Workbench procesa el vencimiento incluso con Assistant oculto
+y permite terminar el turno activo. Los sondeos y las continuaciones
+mantienen el último instante de actividad del usuario. El consentimiento
+pertenece a una sesión compatible del proyecto y queda sujeto a sus comprobaciones
+de cuenta, perfil, hilo, alcance, revocación y vigencia.
+
+**Mantener conectado** es una preferencia local de Qt. Workbench conserva
+por separado el último grant renovable verificado con DPAPI del usuario,
+ACL y bloqueo exclusivo de la ubicación. La memoria del host contiene el
+bearer activo. La reapertura valida la renovación con el cliente emitido
+y el host estable. El nuevo proceso solicita consentimiento para el
+proyecto. Seleccionar una duración finita retira la copia persistida y
+preserva la conexión activa en memoria. El cierre de sesión revoca el grant
+y retira la autoridad local.
+
+El sondeo previo al consentimiento usa un proyecto vacío, los dos SID
+provisionados y un relay sin destino de inferencia. El primer Job autorizado
+mide los permisos efectivos de la copia y el relay vuelve a comprobarlos
+en cada salida. El Scientific Worker conserva su SID y el canal de datos
+acotado. Se mantienen las declaraciones maestras y su semántica, incluida
+`K[dest, origin]`. La revisión de cada POST permanece disponible solo como
+diagnóstico opcional.
+
+### Candidato congelado y regresiones
+
+`PyxCybSim-1.2.0-d1-final-rc4` se construyó con el constructor canónico,
+desde `c06f91d669642620d785b9f1dcdb6504cfe41a43` y la base congelada
+`PyxCybSim-1.2.0-d1-ux-rc4`. El ZIP tiene 204 079 805 bytes y SHA-256
+`009530b060c6ef42e101e3e7e56a75b6e0f0abc14fe37714848a26df15ebe81b`.
+El manifiesto portátil tiene SHA-256
+`72e13c3784a509169578b97186aee276844c692484f7b5e934cbf79091403b4e`.
+La auditoría verifica los 17 997 archivos y la equivalencia de los componentes
+nativos y científicos frente a la base. La extracción y el smoke del producto
+arrancaron con Python embebido, fuera del checkout y de Conda.
+
+Se conservaron los candidatos intermedios. El diagnóstico de RC1 midió el
+permiso DELETE del ancla de volumen y confirmó la protección de las carpetas
+con entrada en un directorio padre. RC2 corrigió esa comprobación y protegió el
+grant renovado si falla su actualización en memoria. RC3 reutilizó la ACL
+privada existente para el proyecto vacío del catálogo. El diagnóstico
+instrumentado de RC2 se conserva por separado bajo `p1-d1-final-diag/`.
+RC4 corrige el contraste de las casillas que mostraron las capturas oscuras
+de RC3 y añade una regresión sobre el texto renderizado.
+
+La batería `p1_d1_final_rc4_regressions_193519.log` ejecutó 210 pruebas
+favorables, 18 omitidas por sus condiciones y código 0. Los recibos del
+constructor y el cotejo del ZIP están en `notes/agent-runs/2026-11-26/`.
+El ejecutor de fases, los contratos de instalación y los informes P1-A,
+P1-B y P1-C siguen siendo las referencias de su alcance.
+
+Si el proveedor rota una credencial y la respuesta se pierde, Workbench
+bloquea la renovación del valor anterior y solicita retirarlo. La
+revocación confirmada de ese valor deja indeterminado el estado de un
+sucesor que el host nunca recibió. La superficie ambiental y WinSta0
+siguen bajo los riesgos residuales ya aceptados para el perfil ordinario.
+Las incidencias históricas del renderizador matemático y
+`RDX3-RESULT-PROVENANCE-01` conservan registros independientes.
+
+### Evidencia instalada offline
+
+| Control | Evidencia del RC4 final |
+| --- | --- |
+| IPv4 con Codex 0.167.1 | `d1-first-sign-in-v4-79385f2c`, código 0. Diálogo en inglés, tema claro y cambio de 4 h a 4 h 30 min durante el turno. |
+| IPv6 con Codex 0.167.1 | `d1-first-sign-in-v6-c04523a2`, código 0. Diálogos en español, tema oscuro, escala efectiva 1,5625 y una aprobación concreta del README. |
+| Cuenta persistente | Reinicio con proceso distinto, rechazo concurrente de un segundo host, rotación, nueva autorización de proyecto y retirada del opt-in. Vencimiento y revocación con Assistant oculto. |
+| Consentimiento y POST | Un consentimiento de proyecto y cinco POST automáticos por invitado, con cero diálogos de protocolo. Se probó la denegación de contenido ajeno, la cancelación, la revocación, el plazo de revisión y la pérdida del broker. |
+| Ejecución científica y editor | Bind/Lower y Run bajo SID científico, cuatro casos, Monitor, exportación, Python, Git, sincronización de editor, árbol y diff. El instalado mostró Review only y los tests de escritorio cubrieron Undo seguro y conflictos. |
+| Paridad P1-C | Cinco tablas por invitado iguales byte a byte. Observaciones 56 filas, dosis 4 filas y 4 filas por métrica AUC, Cmax y Tmax. |
+| Cierre y revocación | Sin procesos de los actores, excepciones WFP, servicio ni cuentas temporales remanentes. Inventario final de Windows Sandbox vacío. |
+| Lanzador anterior a OAuth | `d1-rehearsal-v4-ed8f6f3a`, código 0. Llegó a **Continue with ChatGPT** mediante `--codex-siwc-d1`. Recibo `no_dispatch`, cero reservas, cero `turn/start`, cero POST y cierre del invitado. |
+
+Los recibos y capturas Qt están en
+`notes/agent-runs/2026-11-26/p1-d1-final/`. Los wrappers registraron código 0
+en `p1_d1_final_rc4_archive_193923.log`, `p1_d1_final_rc4_v4_193929.log`,
+`p1_d1_final_rc4_v6_194119.log` y `p1_d1_final_rc4_rehearsal_194325.log`.
+Los cotejos `p1_d1_final_rc4_receipts_ipv4_194354.log`,
+`p1_d1_final_rc4_receipts_ipv6_194533.log`,
+`p1_d1_final_rc4_parity_ipv4_194353.log` y
+`p1_d1_final_rc4_parity_ipv6_194534.log` completaron con código 0.
+`p1_d1_final_rc4_env_194206.log` y `p1_d1_final_rc4_imports_194205.log`
+confirman Python de `om_env` e imports aislados dentro del worktree.
+
+**Dictamen de la puerta A, 26-11-2026. PASS offline.** La revisión de solo
+lectura con Astra Ultra (`gpt-6.2-astra`, esfuerzo `ultra`) cotejó la
+huella en los tres invitados, los recibos de permisos, el ámbito de
+salida, las capturas Qt, la recuperación de cuenta, los cierres y las
+diez tablas. El ensayo del lanzador recuperó un error transitorio de
+entrada al canal de Windows Sandbox y cerró con `no_dispatch`. La
+revisión confirmó que la puerta A quedó satisfecha para este ZIP.
+
+El piloto autenticado usa una copia externa nueva de
+`models/models_py/two_comp_depot.modelspec` y
+`experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`.
+La instrucción de `p1-d1-final/live-task.txt` se midió antes de la
+reserva con SHA-256
+`b7d08f3bef5b84f60a2c64b9debf9bceae3deedaa8b4ce87408a77b4d62909eb`.
+El cupo nuevo de esta autorización conserva 1 de 1 antes de abrir B.
+
+### Puerta B. Único turno autenticado
+
+**26-11-2026 · PARTIAL. Cupo 0 de 1.** El invitado
+`d1-live-v4-686df02f` usó el ZIP calificado. Workbench acreditó el login
+oficial interactivo, el derecho del plan y el modelo del catálogo
+`gpt-6.1-sol` con esfuerzo predeterminado `low`. El autor consintió el
+proyecto en una conversación nueva a cuatro horas de inactividad y habilitó
+el anexo acotado de README en ese consentimiento. La revisión de cada POST
+quedó desactivada. La política se aplicó sin diálogos de protocolo.
+
+El controlador creó la copia externa `TwoCompDepotWorkingCopy` con el
+módulo `models.models_py.two_comp_depot_working_copy`. Comprobó las dos
+declaraciones, el vínculo al módulo generado y un Git base limpio
+(`28390b16e687b50e81c9a25413028866df97a407`).
+`copy-baseline.json` contiene los hashes del inventario y del control Git.
+
+| Fuente | SHA-256 |
+| --- | --- |
+| Modelo maestro instalado | `0a11a02f1cc6d74cc201fa2dcbbf5ecf31e0b41afb1ab27ddd46154eb225f4ba` |
+| Experimento maestro instalado | `55e03745125d5225e294c80bd16b18294ae3e20e1ea4e973a46d4817e7f144c1` |
+| Modelo de la copia | `9ebdd1cbfb4e0f63343f3c14ef4dca1278c38e1d1b1a1c1902e1a59849879b06` |
+| Experimento de la copia | `b2beafed12f132f545736d197fc64fa92e73d24990fb84c3fc9fcafd11d503f6` |
+| Python generado de la copia | `0bb618c2148a2e70545d670aee199a0bcf62015285e1cca6e43d0cdbe7da8d6d` |
+
+| Evidencia | Resultado autenticado |
+| --- | --- |
+| Reserva e inferencia | Una reserva, un `turn/start` aceptado y un POST remoto. El recibo `ef00497694b56279` correlaciona HTTP 200, `response.completed` y el modelo efectivo `gpt-6.1-sol`. |
+| Integridad de salida | 17 717 bytes aprobados automáticamente y escritos con SHA-256 `6c73dd6580774096a80c9823e23437df633ec56cc928e3574bb9a61fe607c942`. |
+| Continuación | El relay denegó localmente la petición `35b65a42481e486d` con `scope_denied` y HTTP 403. Los recibos acreditan cero escrituras para esa petición. |
+| Terminal Codex y Qt | `turn_events` devolvió RPC `-32600` 16 ms después de la denegación. Quedó sin acreditar `turn/completed`. Qt registró `agent_failed`, cero cambios y el worker del agente quedó cerrado. |
+| Herramientas y ciencia | Cero lecturas por el agente, cero Bind/Lower y Run y cero comprobaciones Python o Git acreditadas desde Codex. El controlador tampoco ejecutó ciencia. Cuatro casos, exportación y paridad quedan acreditados únicamente en los ensayos instalados con proveedor sintético. |
+| Edición y recuperación | README, declaraciones, módulo y control Git íntegros. El controlador comprobó editor y árbol. El turno quedó sin una modificación que se pudiera cotejar mediante diff o recuperar. |
+| Revocación y limpieza | Consentimiento revocado, logout confirmado y perfil de navegador retirado. Equivalencia del payload posterior al turno, cierre de procesos, retirada de excepciones y filtros WFP, servicio y cuentas. Inventario final vacío. |
+
+El rechazo se localizó en la admisión local de la continuación. El
+filtro de exportación del controlador omitió el subcódigo saneado
+`reason` de `d1-post-policy` que emite Workbench. La evidencia
+conservada permite identificar la capa y la denegación general. La regla
+exacta queda indeterminada. Se añadió ese campo al arnés de exportación
+después del cierre. Los recibos originales y el producto congelado
+conservan su contenido.
+
+El producto devolvió código 0 tras el cierre Qt, el controlador código 3
+al quedar sin terminal satisfactorio y el supervisor código 1. El cotejo
+offline de los recibos terminó con código 0 en
+`p1_d1_final_rc4_authenticated_receipts_195819.log`. El comando de
+lanzamiento, sus códigos y la retirada de recursos están en
+`p1_d1_final_rc4_live_194708.log` y en
+`p1-d1-final/d1-live-v4-686df02f/evidence/`.
+
+Astra Ultra (`gpt-6.2-astra`, esfuerzo `ultra`) revisó de solo lectura
+la cuenta y el permiso, el primer envío, la denegación local y el
+resultado de Codex. Confirmó **PARTIAL**, el modelo acreditado, la
+limitación de diagnóstico, la integridad y la limpieza. El esfuerzo
+`low` corresponde a la selección del catálogo. La evidencia del
+proveedor acredita el modelo. El cupo del piloto de esta fase quedó
+agotado con el único envío real.
+
+El cotejo final de la denegación y el cierre y
+`check_notes_lifecycle.py` devolvieron código 0, con recibos
+`p1_d1_final_closure_receipts_200110.log` y
+`p1_d1_final_closure_notes_200111.log`. La revisión de Git usó
+`git diff --check` antes del commit documental local.

@@ -1,7 +1,7 @@
 """Offline regression for the ordinary D1 admission, POST gate and v2 tool boundary."""
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from hashlib import sha256
 from http.client import HTTPConnection
@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from core.llm._codex_frames import ProtocolError
-from core.llm.siwc import Account
+from core.llm.siwc import Account, CredentialStore, SignInWithChatGPT
 from gui.pyxcybsim_workbench.services import codex_responses as relay
 from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, D1Provision, MODEL
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, _D1PilotSession
@@ -53,9 +53,18 @@ def provisioned(tmp_path):
                        "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002")
 
 
-def fixture(tmp_path):
-    store = SimpleNamespace(account=lambda _: ACCOUNT, host_id=lambda: "fixture-host")
-    return D1Admission.bind(provisioned(tmp_path), SimpleNamespace(installed_pilot=True, store=store), ACCOUNT)
+@pytest.fixture
+def verified_auth(monkeypatch):
+    with closing(CredentialStore()) as store:
+        store.persistent_host_id = "fixture-host"
+        monkeypatch.setattr(store, "account", lambda _: ACCOUNT)
+        with closing(SignInWithChatGPT.for_installed_pilot(store)) as auth:
+            yield auth
+
+
+@pytest.fixture
+def pilot(tmp_path, verified_auth):
+    return D1Admission.bind(provisioned(tmp_path), verified_auth, ACCOUNT)
 
 
 def test_pending_authority_has_no_provider_or_budget(tmp_path):
@@ -76,10 +85,12 @@ def test_pending_authority_has_no_provider_or_budget(tmp_path):
     assert not budget.exists()
 
 
-def test_admission_is_bound_to_verified_account_and_workbench_store(tmp_path):
+def test_admission_is_bound_to_verified_account_and_workbench_store(tmp_path, verified_auth):
     provision = provisioned(tmp_path)
-    store = SimpleNamespace(account=lambda _: ACCOUNT, host_id=lambda: "fixture-host")
-    auth = SimpleNamespace(installed_pilot=True, store=store)
+    auth = verified_auth
+    store = auth.store
+    with pytest.raises(ProtocolError, match="account_not_authorized"):
+        D1Admission.bind(provision, SimpleNamespace(installed_pilot=True, store=store), ACCOUNT)
     with pytest.raises(ProtocolError, match="account_not_authorized"):
         D1Admission.bind(provision, auth, None)
     with pytest.raises(ProtocolError, match="account_not_authorized"):
@@ -93,9 +104,12 @@ def test_admission_is_bound_to_verified_account_and_workbench_store(tmp_path):
     store.account = lambda _: replace(ACCOUNT, client_id="oaiapp_different")
     with pytest.raises(ProtocolError, match="account_not_authorized"):
         admission.require_session(auth, ACCOUNT.registration)
-    auth.store = SimpleNamespace(account=lambda _: ACCOUNT, host_id=store.host_id)
-    with pytest.raises(ProtocolError, match="account_not_authorized"):
-        admission.require_session(auth, ACCOUNT.registration)
+    with closing(CredentialStore()) as replacement:
+        replacement.persistent_host_id = store.host_id()
+        replacement.account = lambda _: ACCOUNT
+        auth.store = replacement
+        with pytest.raises(ProtocolError, match="account_not_authorized"):
+            admission.require_session(auth, ACCOUNT.registration)
 
 
 @contextmanager
@@ -105,8 +119,7 @@ def departure(thread, model):
     yield
 
 
-def test_initial_and_continuation_each_need_explicit_review(tmp_path, monkeypatch):
-    pilot = fixture(tmp_path)
+def test_initial_and_continuation_each_need_explicit_review(pilot, monkeypatch):
     received = []
     stop = Event()
 
@@ -137,8 +150,7 @@ def test_initial_and_continuation_each_need_explicit_review(tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize("mode", ["different-digest", "declined", "cancelled", "outside-tool-output"])
-def test_rejected_body_never_connects(tmp_path, monkeypatch, mode):
-    pilot = fixture(tmp_path)
+def test_rejected_body_never_connects(pilot, monkeypatch, mode):
     stop, user_cancel = Event(), Event()
     connections = []
     monkeypatch.setattr(relay, "_official_connection", lambda: connections.append(True))
@@ -211,8 +223,7 @@ def test_second_digest_check_rejects_changed_body_after_connect(monkeypatch):
     assert connected.is_set() and stop.is_set() and not received
 
 
-def test_d1_rejects_unapproved_account_reasoning_and_opaque_context(tmp_path):
-    pilot = fixture(tmp_path)
+def test_d1_rejects_unapproved_account_reasoning_and_opaque_context(pilot):
     pilot.require_account(ACCOUNT)
     with pytest.raises(ProtocolError, match="account_not_authorized"):
         pilot.require_account(replace(ACCOUNT, subject="other"))

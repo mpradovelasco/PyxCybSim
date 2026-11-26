@@ -210,8 +210,10 @@ class D1Admission(D1Provision):
 
     @classmethod
     def bind(cls, provision: D1Provision, auth: SignInWithChatGPT, account: Account):
-        if (type(provision) is not D1Provision or not auth.installed_pilot or type(account) is not Account
-                or not account.plan_enabled
+        if (type(provision) is not D1Provision or not isinstance(auth, SignInWithChatGPT)
+                or not auth.installed_pilot or not isinstance(auth.store, CredentialStore)
+                or auth.store.path is not None or auth.store.persistent_host_id is None
+                or type(account) is not Account or not account.plan_enabled
                 or auth.store.account(account.registration) != account):
             raise ProtocolError("siwc_d1_account_not_authorized")
         return cls(provision.scope, provision.task_sha256, provision.actor_sid, provision.scientific_sid,

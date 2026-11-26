@@ -100,6 +100,8 @@ def installed_fixture_binding(project_root, *, auth, registration, runtime, acto
 
 def installed_d1_binding(*, auth, registration, runtime, actor):
     """Bind one measured external copy from the installed, provisioned D1 entry point."""
+    from dataclasses import replace
+
     from .services.codex_d1_pilot import D1Admission, README
     from .services.codex_siwc import SiwcFixtureWorkspace
 
@@ -109,11 +111,8 @@ def installed_d1_binding(*, auth, registration, runtime, actor):
         raise ValueError("siwc_d1_managed_admission_required")
     with pilot.pinned_inputs():
         review = tuple(path for path, _ in pilot.inventory) + (README,)
-        bind = SiwcFixtureWorkspace.provisioned_projects(
-            auth, registration, runtime, actor, lambda root: (pilot.scope, review) if root == pilot.root else None,
-            prompt_families=("experimentspec",),
-        )
-        return bind(pilot.root)
+        binding = SiwcFixtureWorkspace.binding(auth, registration, runtime, pilot.root, review, offline_actor=actor)
+        return replace(binding, prompt_families=("experimentspec",))
 
 
 def run(

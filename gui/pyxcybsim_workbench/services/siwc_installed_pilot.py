@@ -141,7 +141,11 @@ def _account(app, auth, dialog, report, registration=None):
     except BaseException:
         pending.cancel()
         # Let a racing token exchange retire its grant before closing the store.
-        _until(app, pending.completed.done, seconds=30)
+        try:
+            _until(app, pending.completed.done, seconds=30)
+        except ProtocolError:
+            report("logout-after-browser-error", revoked=False)
+            raise ProtocolError("siwc_abandoned_grant_revocation_unconfirmed") from None
         error = pending.completed.exception()
         if error is None:
             revoked = auth.sign_out(pending.completed.result().registration)
@@ -149,6 +153,7 @@ def _account(app, auth, dialog, report, registration=None):
             if not revoked:
                 raise ProtocolError("siwc_revocation_unconfirmed") from None
         elif str(error) == "siwc_abandoned_grant_revocation_unconfirmed":
+            report("logout-after-browser-error", revoked=False)
             raise error from None
         raise
     finally:

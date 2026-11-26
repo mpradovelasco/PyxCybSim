@@ -14,7 +14,7 @@ import pytest
 from core.llm._codex_frames import ProtocolError
 from core.llm.siwc import Account, CredentialStore, SignInWithChatGPT
 from gui.pyxcybsim_workbench.services import codex_responses as relay
-from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
+from gui.pyxcybsim_workbench.services.codex_d1_content import D1ToolWireError, D1TurnContent
 from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, D1Provision, MODEL
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, _D1PilotSession
 from gui.pyxcybsim_workbench.services.codex_siwc import _Session
@@ -524,6 +524,14 @@ def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_p
     ({"async": 0}, "async"),
     ({"namespace": "foreign-fixture"}, "namespace"),
     ({"unknown": "foreign-fixture"}, "fields"),
+    ({"encrypted_content": ""}, "encrypted_item"),
+    ({"encrypted_content": ["opaque-fixture"]}, "encrypted_item"),
+    ({"encrypted_function_args": ["opaque-fixture"]}, "encrypted_arguments"),
+    ({"encrypted_function_args": [""]}, "encrypted_arguments"),
+    ({"encrypted_function_args": {}}, "encrypted_arguments"),
+    ({"internal_chat_message_metadata_passthrough": {"turn_id": "fixture-turn"}}, "private_metadata"),
+    ({"internal_chat_message_metadata_passthrough": {"turn_id": None}}, "private_metadata"),
+    ({"internal_chat_message_metadata_passthrough": []}, "private_metadata"),
     ({"arguments": '{"artifact":"foreign-fixture"}'}, "artifact"),
     ({"arguments": '{"artifact":"model","artifact":"experiment"}'}, "arguments"),
 ])
@@ -532,7 +540,9 @@ def test_d1_rejects_tool_metadata_even_if_native_echo_omits_it(pilot, project_po
     call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
             "call_id": "fixture-read"}
     content.response_completed([{**call, **metadata}])
-    assert not content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
+    with pytest.raises(D1ToolWireError, match=f"siwc_d1_content_tool_{code}") as failure:
+        content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
+    assert failure.value.origin == "provider_item"
     with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
         approve({**request, "input": [*request["input"], call]})
     assert facts[-1] == ("d1-post-policy", {"decision": "denied",
@@ -550,3 +560,44 @@ def test_d1_reports_rejected_metadata_in_actor_echo(pilot, project_post, monkeyp
         approve({**request, "input": [*request["input"], {**call, "async": True}, result]})
     assert facts[-1] == ("d1-post-policy", {"decision": "denied", "reason": "siwc_d1_content_tool_async",
                                           "origin": "actor_echo"})
+
+
+@pytest.mark.parametrize("metadata", [
+    {"encrypted_function_args": []},
+    {"internal_chat_message_metadata_passthrough": {}},
+    {"encrypted_function_args": [], "internal_chat_message_metadata_passthrough": {}},
+    {"encrypted_function_args": None, "internal_chat_message_metadata_passthrough": None},
+], ids=["empty-encrypted-arguments", "empty-passthrough", "combined", "null"])
+@pytest.mark.parametrize("retained", [True, False], ids=["retained", "omitted"])
+def test_d1_admits_empty_codex_function_transport_fields(pilot, project_post, monkeypatch, metadata, retained):
+    content, request, approve, _ = admission_session(pilot, project_post, monkeypatch)
+    call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
+            "call_id": "fixture-read"}
+    observed = {**call, **metadata}
+    content.response_completed([observed])
+    started = content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
+    if started:
+        content.tool_finished(call["call_id"], "measured-result")
+    result = {"type": "function_call_output", "call_id": call["call_id"], "output": "measured-result"}
+    echoed = json.loads(encode(observed if retained else call))
+    wire = approve({**request, "input": [*request["input"], echoed, result]})
+    assert started and wire["input"][-2:] == [call, result]
+
+
+@pytest.mark.parametrize("echo_envelope", [False, True], ids=["provider-only", "actor-opaque"])
+def test_d1_drops_attributed_provider_tool_envelope(pilot, project_post, monkeypatch, echo_envelope):
+    content, request, approve, facts = admission_session(pilot, project_post, monkeypatch)
+    call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
+            "call_id": "fixture-read"}
+    observed = {**call, "encrypted_content": "fixture-sealed-tool", "encrypted_function_args": []}
+    content.response_completed([observed])
+    assert content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
+    content.tool_finished(call["call_id"], "measured-result")
+    result = {"type": "function_call_output", "call_id": call["call_id"], "output": "measured-result"}
+    continuation = {**request, "input": [*request["input"], observed if echo_envelope else call, result]}
+    if echo_envelope:
+        with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
+            approve(continuation)
+        assert facts[-1] == ("d1-post-policy", {"decision": "denied", "reason": "siwc_d1_post_opaque_content"})
+    else:
+        assert approve(continuation)["input"][-2:] == [call, result]

@@ -83,8 +83,20 @@ def _conversation_item(item, *, origin):
     kind = item.get("type")
     if kind == "function_call":
         if (set(item) - {"type", "name", "arguments", "call_id", "id", "status", "namespace", "encrypted_content",
-                         "caller", "async"} or item.get("encrypted_content") is not None):
+                         "caller", "async", "encrypted_function_args", "internal_chat_message_metadata_passthrough"}):
             raise D1ToolWireError("siwc_d1_content_tool_fields", origin)
+        # The relay has already attributed the provider item to a completed
+        # response. The runtime can remove its envelope before echoing the
+        # call. Use only the clear operation and arguments for authority.
+        encrypted = item.get("encrypted_content")
+        if encrypted is not None and (origin != "provider_item" or type(encrypted) is not str or not encrypted):
+            raise D1ToolWireError("siwc_d1_content_tool_encrypted_item", origin)
+        # Codex can retain the empty forms of these transport fields.
+        # Neither field is authority for an operation or part of its wire projection.
+        if item.get("encrypted_function_args") not in (None, []):
+            raise D1ToolWireError("siwc_d1_content_tool_encrypted_arguments", origin)
+        if item.get("internal_chat_message_metadata_passthrough") not in (None, {}):
+            raise D1ToolWireError("siwc_d1_content_tool_private_metadata", origin)
         if item.get("namespace") not in (None, ""):
             raise D1ToolWireError("siwc_d1_content_tool_namespace", origin)
         # Responses can annotate the direct, synchronous call. The pinned
@@ -176,13 +188,10 @@ class D1TurnContent:
                 return False
             for item in self._provider_items:
                 if item.get("type") == "function_call" and (item.get("name"), item.get("call_id")) == (name, call):
-                    try:
-                        item = _conversation_item(item, origin="provider_item")
-                        if arguments(name, item["arguments"])[1] == values:
-                            self._inflight_calls.add(call)
-                            return True
-                    except ProtocolError:
-                        return False
+                    item = _conversation_item(item, origin="provider_item")
+                    if arguments(name, item["arguments"])[1] == values:
+                        self._inflight_calls.add(call)
+                        return True
             return False
 
     def tool_finished(self, call, response):

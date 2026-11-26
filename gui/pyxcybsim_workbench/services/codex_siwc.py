@@ -749,7 +749,12 @@ class _Session:
         if not content.wait_for_response(self._d1_cancelled):
             self.owner.d1_diagnostic("d1-tool-denied", reason="cancelled" if self._d1_cancelled() else "provider_deadline")
             return None
-        if self._d1_cancelled() or not content.tool_started(name, call, values):
+        try:
+            claimed = not self._d1_cancelled() and content.tool_started(name, call, values)
+        except D1ToolWireError as exc:
+            self.owner.d1_diagnostic("d1-tool-denied", reason=_d1_failure(exc), origin=exc.origin)
+            return None
+        if not claimed:
             self.owner.d1_diagnostic("d1-tool-denied", reason="unattributed_call")
             return None
         operation, _, _ = OPERATIONS[name]
@@ -1096,6 +1101,8 @@ def _d1_failure(exc):
         "siwc_d1_content_tool_fields", "siwc_d1_content_tool_namespace", "siwc_d1_content_tool_caller",
         "siwc_d1_content_tool_async", "siwc_d1_content_tool_call_id", "siwc_d1_content_tool_name",
         "siwc_d1_content_tool_arguments", "siwc_d1_content_tool_artifact",
+        "siwc_d1_content_tool_encrypted_item", "siwc_d1_content_tool_encrypted_arguments",
+        "siwc_d1_content_tool_private_metadata",
         "siwc_d1_content_model_output", "siwc_d1_content_tool_result",
         "siwc_d1_content_unattributed", "siwc_d1_content_context", "siwc_d1_content_provider_history",
         "siwc_d1_content_reasoning_provenance",

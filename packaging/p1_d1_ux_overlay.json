@@ -1,0 +1,24 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-d1-siwc-rc3",
+  "base_source": "9ef02fed47524abc4f5da942735bc689a49ca74c",
+  "base_d1_sha256": "fc5a7242528534069cd4e9a5d2be30c1a31579f07cdd2787bb9089ecbf191a7d",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/core/llm/codex_agent.py",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_pilot.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_diagnostics.py",
+    "app/gui/pyxcybsim_workbench/services/codex_responses.py",
+    "app/gui/pyxcybsim_workbench/services/codex_siwc.py",
+    "app/gui/pyxcybsim_workbench/services/codex_windows_grants.py",
+    "app/gui/pyxcybsim_workbench/services/codex_windows_scope.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [
+    "app/gui/pyxcybsim_workbench/services/codex_d1_content.py"
+  ],
+  "removed_files": [],
+  "native_policy": "Reuse every D1 SIWC RC3 native and scientific component byte for byte."
+}

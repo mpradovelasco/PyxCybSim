@@ -31,9 +31,14 @@ _MODES = {
     "exclusion": (1, 0, 0x1F01FF),  # Deny file access.
     "inherited-directory": (0, 0x13, 0x1301BF),
     "inherited-file": (0, 0x10, 0x1301BF),
+    "read-directory": (0, 3, 0x1200A9),
+    "read-inherited-directory": (0, 0x13, 0x1200A9),
+    "read-inherited-file": (0, 0x10, 0x1200A9),
 }
-_INHERITED = frozenset(("inherited-directory", "inherited-file"))
-_DIRECTORIES = frozenset(("directory", "inherited-directory"))
+_ROOTS = {"directory": "", "read-directory": "read-"}
+_INHERITED = frozenset(f"{prefix}inherited-{kind}" for prefix in _ROOTS.values()
+                       for kind in ("directory", "file"))
+_DIRECTORIES = _MODES.keys() - {"dependency", "exclusion", "inherited-file", "read-inherited-file"}
 _MAX_JOURNAL = 2 * 1024 * 1024
 _SID = re.compile(r"S-1-5-21-(?:[0-9]{1,10}-){3}[0-9]{1,10}")
 _OWNER_RIGHTS_SID = bytes.fromhex("01 01 00 00 00 00 00 03 04 00 00 00")  # S-1-3-4
@@ -200,7 +205,7 @@ def _target(entry):
         yield msvcrt.get_osfhandle(fd)
 
 
-def _inheriting_entries(root):
+def _inheriting_entries(root, *, prefix=""):
     """Inventory existing NTFS objects and reject aliases to outside the root."""
     def inaccessible(error):
         raise error
@@ -217,7 +222,7 @@ def _inheriting_entries(root):
                 mode = "inherited-file"
             else:
                 raise OSError("codex_project_scope_unsafe_entry")
-            entries.setdefault(identity, GrantEntry(path, *identity, mode))
+            entries.setdefault(identity, GrantEntry(path, *identity, prefix + mode))
             if mode == "inherited-file" and info.st_nlink > 1:
                 seen, expected = names.get(identity, (0, info.st_nlink))
                 if expected != info.st_nlink:
@@ -310,7 +315,8 @@ def _recovery_target(entry):
             raise OSError("codex_project_acl_volume_changed")
         handle = open_id(msvcrt.get_osfhandle(fd), ct.byref(identity), _ACCESS, sharing, None, flags)
         error = ct.get_last_error()
-        retired = (handle == wt.HANDLE(-1).value and error == 87 and name_changed and entry.mode == "inherited-file"
+        retired = (handle == wt.HANDLE(-1).value and error == 87 and name_changed
+                   and entry.mode in _INHERITED - _DIRECTORIES
                    and _retired_ntfs_id(kernel, open_id, fd, identity, flags))
     if handle == wt.HANDLE(-1).value:
         if error == 2 or retired:
@@ -451,13 +457,13 @@ class GrantJournal:
                 current = self._acl.entries(handle)[1]
                 if rule in current:
                     continue
-                if entry.mode == "directory":
+                if entry.mode in _ROOTS:
                     if check_owner_inheritance:
                         _check_owner_inheritance(current)
-                    for child in _inheriting_entries(entry.path):
+                    for child in _inheriting_entries(entry.path, prefix=_ROOTS[entry.mode]):
                         with _target(child) as child_handle:
                             current = self._acl.entries(child_handle)[1]
-                            if check_owner_inheritance and child.mode == "inherited-directory":
+                            if check_owner_inheritance and child.mode in _DIRECTORIES:
                                 _check_owner_inheritance(current)
                             if self._acl.rule(child.mode) not in current:
                                 inherited[child.device, child.file_id] = child

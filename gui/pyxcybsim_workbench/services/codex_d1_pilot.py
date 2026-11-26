@@ -51,6 +51,7 @@ class PostReview:
     text: str = field(repr=False)
     digest: str
     deadline: float
+    kind: str = "post"
     decision: Future = field(default_factory=Future, repr=False, compare=False)
 
     def resolve(self, allowed):
@@ -152,7 +153,7 @@ class D1Provision:
                 raise ProtocolError("siwc_d1_post_unreviewable_content")
 
     @contextmanager
-    def pinned_inputs(self):
+    def pinned_inputs(self, *, pin_readme=True):
         """Verify and hold the admitted declarations and generated Python revision."""
         from .installed_example_service import _source_receipt, installed_example_sources
 
@@ -192,7 +193,7 @@ class D1Provision:
             }
             if read(PROVENANCE) != (json.dumps(receipt, indent=2) + "\n").encode("utf-8").replace(b"\n", b"\r\n"):
                 raise ProtocolError("siwc_d1_working_copy_receipt_changed")
-            if (self.root / README).exists():
+            if pin_readme and (self.root / README).exists():
                 read(README)
             yield
 
@@ -233,10 +234,10 @@ class D1Admission(D1Provision):
                 or not self._identity.matches(account.client_id, account.subject)):
             raise ProtocolError("siwc_d1_account_not_authorized")
 
-    def review(self, body, *, cancelled, timeout=60):
+    def review(self, body, *, cancelled, timeout=60, kind="post"):
         if cancelled():
             raise ProtocolError("siwc_d1_post_cancelled")
-        proposal = PostReview(body.decode("utf-8"), sha256(body).hexdigest(), monotonic() + timeout)
+        proposal = PostReview(body.decode("utf-8"), sha256(body).hexdigest(), monotonic() + timeout, kind)
         try:
             self.reviews.put_nowait(proposal)
         except Full as exc:
@@ -250,6 +251,6 @@ class D1Admission(D1Provision):
                 if digest != proposal.digest:
                     raise ProtocolError("siwc_d1_post_declined")
                 return digest
-            raise ProtocolError("siwc_d1_post_cancelled")
+            raise ProtocolError("siwc_d1_post_cancelled" if cancelled() else "siwc_d1_review_deadline")
         finally:
             proposal.decision.cancel()

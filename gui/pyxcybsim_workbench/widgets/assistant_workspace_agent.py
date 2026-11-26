@@ -141,13 +141,22 @@ class _Worker:
         self.cancelled.set()
         self.closing.set()
 
+    def _d1_diagnostic(self, event, **facts):
+        if getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
+            self.binding.siwc_fixture.d1_diagnostic(event, **facts)
+
     def _run(self):
         try:
             self._serve()
-        except Exception:
+        except Exception as exc:
             self.cleanup_failed = True
+            if getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
+                from ..services.codex_siwc import _d1_failure
+
+                self._d1_diagnostic("d1-agent-worker-error", reason=_d1_failure(exc))
         finally:
             self.closed.set()
+            self._d1_diagnostic("d1-agent-worker-closed", cleanup_failed=self.cleanup_failed)
 
     def _review(self):
         reader = partial(read_pinned_revision, grant=self.binding.grant,
@@ -332,7 +341,7 @@ def install_workspace_agent(owner, window, binding):
     from PySide6.QtCore import QLockFile, QSettings, Qt, QTimer
     from PySide6.QtGui import QShortcut, QTextCursor
     from PySide6.QtWidgets import (
-        QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+        QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
         QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget,
         QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget,
     )
@@ -389,6 +398,8 @@ def install_workspace_agent(owner, window, binding):
             header.addWidget(self.create_session_menu())
             layout.addLayout(header)
             self.identity = self.label(binding.inference_label)
+            if getattr(binding.siwc_fixture, "ordinary_pilot", None) is not None:
+                self.identity.setText(f"{binding.siwc_fixture.d1_account_label()} · ChatGPT plan")
             self.backend_model = None
             self.rerouted_model = None
             layout.addWidget(self.identity)
@@ -545,7 +556,7 @@ def install_workspace_agent(owner, window, binding):
             if binding.siwc_fixture is not None:
                 live = binding.siwc_fixture.installed_pilot
                 pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
-                label = ("Allow one D1 turn" if pilot is not None else
+                label = ("Authorize project for this session…" if pilot is not None else
                          "Allow synthetic pilot turn" if live else "Allow simulated turn in this conversation")
                 self.fixture_consent = menu.addAction(label)
                 self.fixture_consent.setCheckable(True)
@@ -574,23 +585,10 @@ def install_workspace_agent(owner, window, binding):
 
         def toggle_consent(self, checked):
             pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
+            review_posts = edit_readme = False
             if checked:
                 if pilot is not None:
-                    from ..services.codex_d1_pilot import DESTINATION, MODEL
-                    from ..services.codex_local_runtime import PROFILE
-
-                    title = "Authorize one D1 turn?"
-                    inventory = "\n".join(str(path) for path, _digest in pilot.inventory)
-                    message = (
-                        f"Project\n{pilot.root}\n\n{DESTINATION}\n"
-                        f"{MODEL} · {binding.siwc_fixture.d1_effort} · {PROFILE}\n"
-                        "Signed in with ChatGPT\n\n"
-                        f"Measured sources and controls\n{inventory}\nREADME.md (editable)\n\n"
-                        "Tools read the installed PyxCybSim, Codex and Git runtimes. "
-                        "The project and isolated session state are writable. Windows ambient reads "
-                        "and the shared desktop remain in scope for local access. The thread starts empty. "
-                        "Review every POST separately. Send only material whose origin and scope you can verify."
-                    )
+                    checked, review_posts, edit_readme = self.authorize_d1_project(pilot)
                 elif binding.siwc_fixture.installed_pilot:
                     title = "Use your ChatGPT plan?"
                     message = ("Send this synthetic project's instructions, files, tool output and thread context "
@@ -609,17 +607,12 @@ def install_workspace_agent(owner, window, binding):
                                     "History is limited to the live Codex thread authorized for this conversation.")
                 if pilot is None:
                     checked = QMessageBox.question(self, title, message) == QMessageBox.StandardButton.Yes
-                else:
-                    prompt = QMessageBox(QMessageBox.Icon.Question, title, message, parent=self)
-                    prompt.setTextFormat(Qt.TextFormat.PlainText)
-                    prompt.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-                    prompt.setDefaultButton(QMessageBox.StandardButton.No)
-                    checked = prompt.exec() == QMessageBox.StandardButton.Yes
             self.fixture_consent.setChecked(checked)
             if checked:
                 try:
                     options = {} if pilot is None else {"model": self.model.currentData(),
-                                                       "effort": self.effort.currentData()}
+                                                       "effort": self.effort.currentData(),
+                                                       "review_posts": review_posts, "edit_readme": edit_readme}
                     binding.siwc_fixture.consent(owner.conversation.conversation_id, True, **options)
                 except (OSError, ProtocolError) as exc:
                     self.fixture_consent.setChecked(False)
@@ -628,6 +621,48 @@ def install_workspace_agent(owner, window, binding):
                 binding.siwc_fixture.consent("", False)
             else:
                 self.disconnect()
+
+        def authorize_d1_project(self, pilot):
+            from ..services.codex_d1_pilot import DESTINATION, MODEL
+
+            fixture = binding.siwc_fixture
+            dialog = QDialog(self)
+            dialog.setObjectName("codex_d1_project_consent")
+            dialog.setWindowTitle("Authorize Codex for this project")
+            dialog.resize(650, 465)
+            layout = QVBoxLayout(dialog)
+            info = QFormLayout()
+            info.addRow("Account", self.label(f"{fixture.d1_account_label()} · ChatGPT plan"))
+            info.addRow("Provider", self.label(DESTINATION))
+            info.addRow("Project", self.label(str(pilot.root)))
+            info.addRow("Model", self.label(f"{MODEL} · {fixture.d1_effort}"))
+            layout.addLayout(info)
+            layout.addWidget(self.label(
+                "Codex can send the instruction you type, Workbench guidance, the measured model and experiment, "
+                "scientific results and the verified results of the listed tools. The conversation starts empty."
+            ))
+            layout.addWidget(self.label(
+                "Tools can read the measured project files, validate and run the experiment, and perform fixed "
+                "Python and Git checks. Windows may still expose local system resources and the shared desktop "
+                "to isolated processes. Only the listed data can go to the provider."
+            ))
+            layout.addWidget(self.label(
+                "Approval lasts up to 30 minutes for this project and conversation. "
+                "Revoke it from Session or disconnect at any time."
+            ))
+            allow_edit = QCheckBox("Allow Codex to append a note to README.md")
+            review = QCheckBox("Review each POST (diagnostics)")
+            review.setToolTip("Show the exact outgoing request before sending it. The scope checks still apply.")
+            layout.addWidget(allow_edit)
+            layout.addWidget(review)
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+            allow = buttons.addButton("Authorize project", QDialogButtonBox.ButtonRole.AcceptRole)
+            allow.setAutoDefault(False)
+            buttons.rejected.connect(dialog.reject)
+            buttons.accepted.connect(dialog.accept)
+            layout.addWidget(buttons)
+            accepted = dialog.exec() == QDialog.DialogCode.Accepted
+            return accepted, review.isChecked(), allow_edit.isChecked()
 
         def local_network_tool(self):
             if not self.network_tool_action.isEnabled():
@@ -930,6 +965,7 @@ def install_workspace_agent(owner, window, binding):
 
         def cancel(self):
             if self.active and not self.deleting:
+                self.worker._d1_diagnostic("d1-cancel-requested", from_ui="cancel")
                 self.worker.cancelled.set()
                 if self.worker.local_network:
                     binding.siwc_fixture.revoke_local_network_tool()
@@ -959,6 +995,7 @@ def install_workspace_agent(owner, window, binding):
                 self.fixture_consent.setChecked(False)
             if self.worker is not None and not self.disconnecting:
                 self.disconnecting = True
+                self.worker._d1_diagnostic("d1-cancel-requested", from_ui="disconnect")
                 self.worker.close()
                 self.status.setText("Disconnecting agent…")
                 self._update_buttons()
@@ -1171,7 +1208,7 @@ def install_workspace_agent(owner, window, binding):
             pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
             if pilot is None:
                 return
-            eligible = (self.active and self._owns_context() and not self.disconnecting
+            eligible = (self.worker is not None and self.active and self._owns_context() and not self.disconnecting
                         and not self.worker.cancelled.is_set())
             if self.post_dialog is not None:
                 proposal, dialog = self.post_dialog
@@ -1186,25 +1223,35 @@ def install_workspace_agent(owner, window, binding):
                 proposal.resolve(False)
                 return
             dialog = QDialog(self)
-            dialog.setObjectName("codex_d1_post_review")
-            dialog.setWindowTitle("Review D1 Responses POST")
-            dialog.resize(940, 620)
+            readme = proposal.kind == "readme"
+            dialog.setObjectName("codex_d1_scope_expansion" if readme else "codex_d1_post_review")
+            dialog.setWindowTitle("Allow a README edit?" if readme else "Review D1 Responses POST")
+            dialog.resize(600, 270) if readme else dialog.resize(940, 620)
             layout = QVBoxLayout(dialog)
-            label = QLabel(f"SHA-256 {proposal.digest}\n"
-                           "Approve only if every field and tool result falls within the consented scope.")
+            label = QLabel(
+                "Codex wants to append the following note to README.md to record the work performed. "
+                "This approval applies only to this edit." if readme else
+                f"SHA-256 {proposal.digest}\nApprove only if every field and tool result falls within the consented scope."
+            )
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
             layout.addWidget(label)
-            tabs = QTabWidget(dialog)
-            for name, body in (("Content", json.dumps(json.loads(proposal.text), ensure_ascii=False, indent=2)),
-                               ("Exact UTF-8 body", proposal.text)):
+            if readme:
                 view = QPlainTextEdit(readOnly=True)
-                view.setPlainText(body)
-                tabs.addTab(view, name)
-            layout.addWidget(tabs)
+                view.setPlainText(proposal.text)
+                layout.addWidget(view)
+            else:
+                tabs = QTabWidget(dialog)
+                for name, body in (("Content", json.dumps(json.loads(proposal.text), ensure_ascii=False, indent=2)),
+                                   ("Exact UTF-8 body", proposal.text)):
+                    view = QPlainTextEdit(readOnly=True)
+                    view.setPlainText(body)
+                    tabs.addTab(view, name)
+                layout.addWidget(tabs)
             buttons = QDialogButtonBox(dialog)
-            approve = buttons.addButton("Authorize this POST", QDialogButtonBox.ButtonRole.AcceptRole)
-            stop = buttons.addButton("Stop turn", QDialogButtonBox.ButtonRole.RejectRole)
+            approve = buttons.addButton("Authorize this edit" if readme else "Authorize this POST",
+                                        QDialogButtonBox.ButtonRole.AcceptRole)
+            stop = buttons.addButton("Keep read-only" if readme else "Stop turn", QDialogButtonBox.ButtonRole.RejectRole)
             approve.setAutoDefault(False)
             stop.setDefault(True)
             buttons.accepted.connect(dialog.accept)
@@ -1213,7 +1260,8 @@ def install_workspace_agent(owner, window, binding):
 
             def finished(result):
                 self.post_dialog = None
-                proposal.resolve(result == QDialog.DialogCode.Accepted and self.active and self._owns_context()
+                proposal.resolve(result == QDialog.DialogCode.Accepted and self.worker is not None
+                                 and self.active and self._owns_context()
                                  and not self.disconnecting and not self.worker.cancelled.is_set())
                 dialog.deleteLater()
 
@@ -1223,6 +1271,9 @@ def install_workspace_agent(owner, window, binding):
 
         def _receive_result(self, result):
             self.active = False
+            if getattr(binding.siwc_fixture, "ordinary_pilot", None) is not None:
+                binding.siwc_fixture.d1_diagnostic("d1-ui-turn-result", status=result.status,
+                                                  changed_files=len(result.changes))
             if result.status == "retained_thread_deleted":
                 self.status.setText("Retained agent thread deleted." if self._forget_reference(self.session_retention_key)
                                     else "Retained agent thread deleted. The local reference could not be cleared.")

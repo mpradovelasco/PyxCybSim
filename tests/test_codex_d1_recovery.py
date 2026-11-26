@@ -272,3 +272,68 @@ def test_post_waits_for_ack_and_rejects_cancelled_turn():
     session._cancel.set()
     with pytest.raises(ProtocolError, match="turn_not_acknowledged"):
         session._await_d1_turn_ack()
+
+
+@pytest.fixture
+def project_post():
+    from gui.pyxcybsim_workbench.services.codex_d1_content import BASE
+
+    thread = "00000000-0000-4000-8000-000000000001"
+    turn = "00000000-0000-4000-8000-000000000002"
+    request = {
+        "model": MODEL, "store": False, "stream": True, "include": ["reasoning.encrypted_content"],
+        "text": {"verbosity": "low"}, "tool_choice": "auto", "parallel_tool_calls": False,
+        "reasoning": {"effort": "low", "context": "all_turns"},
+        "client_metadata": {"thread_id": thread, "session_id": thread, "root_turn_id": turn, "turn_id": turn,
+                            "x-codex-turn-metadata": "fixture-local-only"},
+        "prompt_cache_key": thread,
+        "input": [
+            {"type": "message", "role": "developer", "content": [
+                {"type": "input_text", "text": BASE},
+                {"type": "input_text", "text": "<skills_instructions>fixture-local-only</skills_instructions>"},
+            ]},
+            {"type": "message", "role": "user", "content": [{"type": "input_text", "text": TASK}]},
+        ],
+    }
+    return request, dict(thread=thread, turn=turn, effort="low", guide=None, question=TASK, model=MODEL)
+
+
+@pytest.mark.parametrize("foreign", (False, True))
+def test_project_consent_constructs_wire_only_from_attributed_sources(project_post, foreign):
+    from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
+
+    request, auth = project_post
+    policy = D1TurnContent()
+    raw, digest = policy.project(request, **auth)
+    assert digest == sha256(raw).hexdigest() and b"fixture-local-only" not in raw
+    assert b"pyxcybsim_bind" in raw
+    function_call = {"type": "function_call", "name": "pyxcybsim_bind", "call_id": "fixture-bind", "arguments": "{}"}
+    policy.response_completed([function_call])
+    assert policy.tool_started("pyxcybsim_bind", "fixture-bind", {})
+    assert not policy.tool_started("pyxcybsim_bind", "fixture-bind", {})
+    policy.tool_finished("fixture-bind", "bounded-result")
+    continuation = {**request, "input": [*request["input"], function_call, {
+        "type": "function_call_output", "call_id": "fixture-bind",
+        "output": "unrelated-fixture-data" if foreign else "bounded-result",
+    }]}
+    if foreign:
+        with pytest.raises(ProtocolError, match="provider_history"):
+            policy.project(continuation, **auth)
+    else:
+        raw, digest = policy.project(continuation, **auth)
+        assert digest == sha256(raw).hexdigest() and b"bounded-result" in raw
+
+
+def test_project_tool_waits_for_verified_provider_terminal_and_can_cancel():
+    from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
+
+    cancellation = Event()
+    policy = D1TurnContent()
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(policy.wait_for_response, cancellation.is_set, 2)
+        assert not pending.done()
+        policy.response_completed([])
+        assert pending.result(timeout=1)
+    cancellation.set()
+    assert not policy.wait_for_response(cancellation.is_set)
+    assert not D1TurnContent().wait_for_response(lambda: False, 0)

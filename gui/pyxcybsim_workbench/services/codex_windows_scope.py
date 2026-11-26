@@ -10,7 +10,7 @@ from threading import Lock
 from core.llm._codex_frames import ProtocolError
 
 from . import a1_windows_files as files
-from .codex_windows_grants import GrantEntry, GrantJournal, stamp as _stamp
+from .codex_windows_grants import GrantEntry, GrantJournal, _inheriting_entries, stamp as _stamp
 from .codex_windows_process import _api, _checked, _SidAndAttributes, _TokenGroups
 
 
@@ -155,9 +155,10 @@ class WindowsProjectScope:
                 raise ProtocolError("codex_project_scope_access_changed")
 
     @contextmanager
-    def admit(self, process, home, *, scientific, token_view=None, runtime_reads=(), tool=False):
+    def admit(self, process, home, *, scientific, token_view=None, runtime_reads=(), tool=False,
+              readonly_project=False):
         self.authority()
-        grants = ((self.project, True), *((path, False) for path in self.dependencies), (home, True))
+        grants = ((self.project, not readonly_project), *((path, False) for path in self.dependencies), (home, True))
         runtime_stamps = tuple(_stamp(path) for path in runtime_reads)
         if any(home.is_relative_to(path) or path.is_relative_to(home) for path, *_ in self._stamps):
             raise OSError("codex_project_scope_state_overlaps")
@@ -182,9 +183,16 @@ class WindowsProjectScope:
                     if rights(path) & (_READ_DATA | _MUTATE):
                         raise ProtocolError("codex_project_scope_exclusion_accessible")
 
+            def check_project_children(forbidden):
+                if readonly_project:
+                    for entry in _inheriting_entries(self.project):
+                        if rights(entry.path) & forbidden:
+                            raise ProtocolError("codex_project_child_rights_mismatch")
+
             def verify():
                 self.authority()
                 excluded()
+                check_project_children(_MUTATE)
                 observed = []
                 for path, writable in grants:
                     current = rights(path)
@@ -206,13 +214,16 @@ class WindowsProjectScope:
                 for path, _ in grants:
                     if rights(path) & (_READ_DATA | _MUTATE):
                         raise ProtocolError("codex_project_scope_revocation_unverified")
+                check_project_children(_READ_DATA | _MUTATE)
 
             excluded()
+            check_project_children(_READ_DATA | _MUTATE)
             entries = [GrantEntry.for_path(path, "exclusion") for path in self._nested_exclusions]
             for path, writable in grants:
                 if rights(path) & (_READ_DATA | _MUTATE):
                     raise ProtocolError("codex_project_scope_has_ambient_access")
-                entries.append(GrantEntry.for_path(path, "directory" if writable else "dependency"))
+                mode = "directory" if writable else ("read-directory" if path == self.project else "dependency")
+                entries.append(GrantEntry.for_path(path, mode))
             stack.callback(withdraw)
             journal.apply(entries, check_owner_inheritance=True)
             observed = verify()

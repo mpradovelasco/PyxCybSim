@@ -69,7 +69,7 @@ def response_headers(headers):
 
 
 class RequestTrace:
-    def __init__(self, reporter):
+    def __init__(self, reporter, *, completed=None):
         self.reporter = reporter
         self.started = monotonic()
         self.ref = token_hex(8)
@@ -88,6 +88,8 @@ class RequestTrace:
         self.downstream_headers_written = False
         self.created_identity = None
         self.id_match = None
+        self.completed = completed
+        self.output_items = []
 
     def emit(self, check, **facts):
         if self.reporter is not None:
@@ -141,6 +143,12 @@ class RequestTrace:
                 self.observed_in_progress = True
             elif kind in OUTPUT_EVENTS:
                 self.observed_output = True
+                if self.completed is not None and kind == "response.output_item.done":
+                    item = event.get("item")
+                    if type(item) is not dict or len(self.output_items) >= 32 or self.terminal is not None:
+                        self.inspection_limited = True
+                    else:
+                        self.output_items.append(item)
             else:
                 self.unknown_events += 1
             return
@@ -179,6 +187,12 @@ class RequestTrace:
         elif kind == "response.incomplete":
             facts["code"] = error_code(response.get("incomplete_details"))
         self.emit(kind, **facts)
+        if self.completed is not None and kind == "response.completed":
+            verified = (self.id_match is True and confirmed == self.model and not self.inspection_limited
+                        and not self.malformed)
+            if verified:
+                self.completed(tuple(self.output_items))
+            self.output_items.clear()
 
 
 class StreamObserver:

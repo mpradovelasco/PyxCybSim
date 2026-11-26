@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 from re import fullmatch
 from shutil import rmtree
+import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Lock
 from time import monotonic
@@ -17,7 +18,8 @@ from uuid import uuid4
 from core.llm._codex_frames import Disconnected, ProtocolError, ResponseError
 from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.siwc import SignInError
-from .codex_d1_pilot import DESTINATION, EXPERIMENT, MODULE, MODEL as D1_MODEL, D1Admission
+from .codex_d1_pilot import DESTINATION, EXPERIMENT, MODULE, README, MODEL as D1_MODEL, D1Admission
+from .codex_d1_content import D1TurnContent, OPERATIONS
 from .codex_windows_process import WindowsLogon
 from .codex_windows_egress import tool_destination
 from .codex_windows_scope import WindowsProjectScope
@@ -71,6 +73,8 @@ class _Consent:
     provider: str
     history: str
     d1_effort: str | None = None
+    review_posts: bool = False
+    edit_readme: bool = False
 
 
 @dataclass(frozen=True)
@@ -239,7 +243,7 @@ class SiwcFixtureWorkspace:
                                         else "Simulated · no remote inference"), model_label=None,
                        retention_scope=retention, scientific_executor=executor)
 
-    def consent(self, conversation, allowed, *, model=None, effort=None):
+    def consent(self, conversation, allowed, *, model=None, effort=None, review_posts=False, edit_readme=False):
         with self._lock:
             self._invalidate_consent()
             if allowed:
@@ -248,18 +252,24 @@ class SiwcFixtureWorkspace:
                         raise ProtocolError("siwc_d1_model_or_effort_not_authorized")
                     with self.ordinary_pilot.pinned_inputs():
                         pass
-                self._consent = _Consent(conversation, self._grant.directory(), self.registration,
-                                         self._revision, monotonic() + 1800, self._scope_authority(),
-                                         self._account_authority(), self._provider(), self._history_policy(),
-                                         self.d1_effort)
+                consent = _Consent(conversation, self._grant.directory(), self.registration,
+                                   self._revision, monotonic() + 1800, self._scope_authority(),
+                                   self._account_authority(), self._provider(), self._history_policy(),
+                                   self.d1_effort, review_posts, edit_readme)
+                if self.ordinary_pilot is not None:
+                    self._runtime.report("d1-project-consent", review_posts=review_posts, edit_readme=edit_readme)
+                self._consent = consent
 
     def _invalidate_consent(self):
         # Caller owns the consent lock. Wake the watchdog before returning.
+        had_consent = self._consent is not None
         self._revision += 1
         self._consent = None
         with self._routes_lock:
             for signal in self._route_signals:
                 signal.set()
+        if had_consent and self.ordinary_pilot is not None:
+            self._runtime.report("d1-project-consent-revoked")
 
     def _scope_authority(self):
         if self._project_scope is None:
@@ -397,6 +407,14 @@ class SiwcFixtureWorkspace:
     def effective_model(self):
         return self._runtime.report.effective_model if self.installed_pilot else None
 
+    def d1_diagnostic(self, event, **facts):
+        if self.ordinary_pilot is not None:
+            self._runtime.report(event, **facts)
+
+    def d1_account_label(self):
+        account = self.ordinary_pilot.require_session(self._auth, self.registration)
+        return account.email if account.email and all(ch.isprintable() for ch in account.email) else "ChatGPT connected"
+
     def record_tool(self, item):
         if not self.installed_pilot or item.get("type") != "commandExecution":
             return
@@ -517,7 +535,7 @@ class _Session:
         self._cancel = None
         self._route_stop = None
         self.on_science_result = None
-        self._d1_history = ()
+        self._turn_content = None
         self._d1_post_identity = None
         self._d1_turn_acknowledged = Event()
         self._d1_turn_id = None
@@ -548,11 +566,12 @@ class _Session:
                 options["relay_scope"] = True
         if self.owner.ordinary_pilot is not None:
             options["approve_body"] = self._approve_post
+            options["completed"] = self._response_evidence
         self.session = self.stack.enter_context(connect(
             self.owner._grant, self.on_approval, home=self.home, token=lease.access,
             departure=self._provider_departure, **options))
         if self.owner.ordinary_pilot is not None:
-            self.session.set_scientific_call(self._scientific_call)
+            self.session.set_project_call(self._project_call)
         self.generation = generation
         if self.thread_id is not None:
             self.session.open_retained_thread(self.thread_id, instructions=self.instructions,
@@ -618,26 +637,142 @@ class _Session:
                         or identity[2:] != (turn_id, turn_id)
                         or self._d1_post_identity is not None and self._d1_post_identity != identity):
                     raise ProtocolError("siwc_d1_post_identity_changed")
-                history = tuple(request["input"])
-                if self._d1_history:
-                    if len(history) <= len(self._d1_history) or history[:len(self._d1_history)] != self._d1_history:
-                        raise ProtocolError("siwc_d1_post_history_changed")
-                elif any(item["type"] not in ("additional_tools", "message") or item.get("role") == "assistant"
-                         for item in history):
-                    raise ProtocolError("siwc_d1_post_prior_history")
-            digest = self.owner.ordinary_pilot.review(body, cancelled=lambda: (
-                self._route_stop.is_set() or self._cancel is None or self._cancel.is_set()))
+                wire, digest = self._turn_content.project(
+                    request, thread=thread_id, turn=turn_id, effort=self.effort, guide=self.instructions,
+                    question=self.request.text, model=self.request.model,
+                )
+            if self.request.consent.review_posts:
+                if self._await_review(wire) != digest:
+                    raise ProtocolError("siwc_d1_post_denied")
             with self._provider_departure(thread_id, request.get("model")):
                 if self._d1_turn_id != turn_id:
                     raise ProtocolError("siwc_d1_post_identity_changed")
-                self._d1_history = history
                 self._d1_post_identity = identity
-            return digest
-        except (OSError, ProtocolError, ValueError):
+            self.owner.d1_diagnostic("d1-post-policy", decision="reviewed" if self.request.consent.review_posts else "auto")
+            return wire, digest
+        except (OSError, ProtocolError, ValueError, RecursionError) as exc:
             if self._cancel is not None:
                 self._cancel.set()
             self._route_stop.set()
+            self.owner.d1_diagnostic("d1-post-policy", decision="denied", reason=_d1_failure(exc))
             raise ProtocolError("siwc_d1_post_denied") from None
+
+    def _response_evidence(self, items):
+        content = self._turn_content
+        if content is not None:
+            content.response_completed(items)
+
+    def _d1_cancelled(self):
+        return self._route_stop.is_set() or self._cancel is None or self._cancel.is_set()
+
+    def _await_review(self, body, *, kind="post"):
+        start = monotonic()
+        self.owner.d1_diagnostic("d1-review-start", kind=kind, deadline_ms=60000)
+        outcome = "approved"
+        try:
+            return self.owner.ordinary_pilot.review(body, cancelled=self._d1_cancelled, kind=kind)
+        except ProtocolError as exc:
+            outcome = _d1_failure(exc)
+            raise
+        finally:
+            self.owner.d1_diagnostic("d1-review-finished", kind=kind, outcome=outcome,
+                                     elapsed_ms=int((monotonic() - start) * 1000))
+
+    def _project_call(self, name, call, values, thread, turn):
+        content = self._turn_content
+        if content is None or name not in OPERATIONS:
+            self.owner.d1_diagnostic("d1-tool-denied", reason="unattributed_call")
+            return None
+        if not content.wait_for_response(self._d1_cancelled):
+            self.owner.d1_diagnostic("d1-tool-denied", reason="cancelled" if self._d1_cancelled() else "provider_deadline")
+            return None
+        if self._d1_cancelled() or not content.tool_started(name, call, values):
+            self.owner.d1_diagnostic("d1-tool-denied", reason="unattributed_call")
+            return None
+        operation, _, _ = OPERATIONS[name]
+        started = monotonic()
+        self.owner.d1_diagnostic("d1-tool-start", operation=operation)
+        outcome = "failed"
+        try:
+            if operation in ("bind", "run"):
+                response = self._scientific_call(operation, thread, turn)
+            else:
+                response = self._workspace_tool(operation, values, thread, turn)
+            outcome = "completed" if response["success"] else "failed"
+        except (InterruptedError, OSError, ProtocolError, ValueError, RuntimeError, TimeoutError) as exc:
+            outcome = _d1_failure(exc)
+            response = _tool_reply(False, {"operation": operation, "status": outcome})
+        content.tool_finished(call, response["contentItems"][0]["text"])
+        self.owner.d1_diagnostic("d1-tool-finished", operation=operation, outcome=outcome,
+                                 elapsed_ms=int((monotonic() - started) * 1000))
+        return response
+
+    def _workspace_tool(self, operation, values, thread, turn):
+        from .agent_workspace_changes import read_pinned_revision
+
+        grant = self.owner._grant
+        if operation == "note":
+            return self._append_readme(values["text"], thread, turn)
+        with self._provider_departure(thread, self.request.model):
+            if self._d1_turn_id != turn:
+                raise ProtocolError("siwc_d1_scientific_caller_expired")
+            if operation == "read":
+                relative = {"model": MODULE.with_suffix(".modelspec"), "experiment": EXPERIMENT,
+                            "generated": MODULE}[values["artifact"]]
+                data, _ = read_pinned_revision(grant.root / relative, grant=grant)
+                return _tool_reply(True, {"path": relative.as_posix(), "text": data.decode("utf-8"),
+                                          "sha256": sha256(data).hexdigest()})
+        return self._local_checks(thread, turn)
+
+    def _append_readme(self, note, thread, turn):
+        from core.llm._codex_workspace import FileChange
+        from .agent_workspace_changes import RevisionConflict, read_pinned_revision, restore_change
+
+        grant = self.owner._grant
+        with self._provider_departure(thread, self.request.model):
+            original, revision = read_pinned_revision(grant.root / README, grant=grant, inspect_undo_metadata=True)
+            if original is None or revision is None or len(original) > 64 * 1024:
+                raise ProtocolError("siwc_d1_readme_revision_unavailable")
+        if not self.request.consent.edit_readme:
+            self._await_review(note.encode("utf-8"), kind="readme")
+        eol = b"\r\n" if b"\r\n" in original else b"\n"
+        padding = b"" if original.endswith(eol * 2) else eol if original.endswith(eol) else eol * 2
+        amended = original + padding + note.encode("utf-8") + eol
+        with self._provider_departure(thread, self.request.model, pin_readme=False):
+            if self._d1_turn_id != turn:
+                raise ProtocolError("siwc_d1_scientific_caller_expired")
+            try:
+                if restore_change(grant, FileChange(README, amended, original, revision), require_plain=True):
+                    raise ProtocolError("siwc_d1_readme_recovery_required")
+            except RevisionConflict:
+                raise ProtocolError("siwc_d1_readme_revision_conflict") from None
+        return _tool_reply(True, {"path": README.as_posix(), "status": "updated"})
+
+    def _local_checks(self, thread, turn):
+        actor = self.owner._offline_actor
+        git = self.owner._runtime.executable.parent / "git" / "git.exe"
+        with (self.owner._session_home() as home, self.owner._track_route() as stop,
+              self.owner._runtime.open_d1_local_check(
+                  self.owner._grant, home=home, identity=actor.scientific_identity,
+                  project_scope=self.owner._project_scope,
+                  protected_state=actor.protected_state, stop_signal=stop) as session):
+            cancellation = _ScienceCancellation(lambda: stop.is_set() or self._d1_cancelled())
+            python = session.command(
+                [sys.executable, "-I", "-B", "-c", "import sys; assert sys.flags.isolated"],
+                timeout=15, cancellation=cancellation, output_bytes_cap=4096,
+            )
+            git_result = session.command(
+                [str(git), "--no-optional-locks", "-c", f"safe.directory={self.owner._grant.root.as_posix()}",
+                 "-c", "core.fsmonitor=false", "-c", "core.hooksPath=NUL",
+                 "diff", "--no-ext-diff", "--no-textconv", "--check", "--", "README.md"],
+                timeout=15, cancellation=cancellation, output_bytes_cap=4096,
+            )
+        with self._provider_departure(thread, self.request.model):
+            if self._d1_turn_id != turn:
+                raise ProtocolError("siwc_d1_scientific_caller_expired")
+            outcomes = {"python_ok": python.exit_code == 0, "git_ok": git_result.exit_code == 0}
+            self.owner.d1_diagnostic("d1-local-checks", **outcomes)
+            return _tool_reply(all(outcomes.values()), outcomes)
 
     def _await_d1_turn_ack(self):
         # Codex may start the HTTP request while the stdio ack is still queued.
@@ -653,10 +788,6 @@ class _Session:
 
     def _scientific_call(self, operation, thread_id, turn_id):
         from .scientific_worker import ScientificExecutor
-
-        def reply(success, facts):
-            return {"success": success, "contentItems": [{"type": "inputText",
-                    "text": json.dumps(facts, ensure_ascii=True, allow_nan=False)}]}
 
         def stopped():
             if self._cancel is None or self._cancel.is_set() or self._route_stop.is_set():
@@ -699,14 +830,16 @@ class _Session:
                              datasets={name: {table: len(frame) for table, frame in artifact.tables.items()}
                                        for name, artifact in run.dataset_artifacts.items()},
                              metrics={name: frame.to_dict("records") for name, frame in run.metrics.items()})
-            response = reply(result.ok, facts)
+            response = _tool_reply(result.ok, facts)
             with check_caller():
                 self.owner._runtime.report("d1-scientific-tool", operation=operation, succeeded=result.ok)
                 if self.on_science_result is not None:
                     self.on_science_result((self.request.consent, operation, result))
                 return response
-        except (InterruptedError, OSError, ProtocolError, RuntimeError, ValueError, KeyError):
-            return reply(False, {"operation": operation, "status": "unavailable"})
+        except (InterruptedError, OSError, ProtocolError, RuntimeError, ValueError, KeyError) as exc:
+            reason = _d1_failure(exc)
+            self.owner.d1_diagnostic("d1-scientific-tool-failed", operation=operation, reason=reason)
+            return _tool_reply(False, {"operation": operation, "status": reason})
 
     def inspect_retained_thread(self, thread_id):
         return self.session.inspect_retained_thread(thread_id)
@@ -772,6 +905,7 @@ class _Session:
             self._active_request = request
             self._d1_turn_acknowledged.clear()
             self._d1_turn_id = None
+            self._turn_content = D1TurnContent() if self.owner.ordinary_pilot is not None else None
         try:
             if self.owner.installed_pilot:
                 self.owner._runtime.reserve_turn()
@@ -790,7 +924,7 @@ class _Session:
             raise
 
     @contextmanager
-    def _provider_departure(self, thread_id=None, model=None):
+    def _provider_departure(self, thread_id=None, model=None, *, pin_readme=True):
         with self._turn_lock:
             if (self.owner.installed_pilot or self.owner.has_managed_scope) and (thread_id != self.thread_id or not thread_id
                     or self.request is None or model != self.request.model):
@@ -815,7 +949,7 @@ class _Session:
                 else:
                     with ExitStack() as pinned:
                         try:
-                            pinned.enter_context(self.owner.ordinary_pilot.pinned_inputs())
+                            pinned.enter_context(self.owner.ordinary_pilot.pinned_inputs(pin_readme=pin_readme))
                         except OSError as exc:
                             raise ProtocolError("siwc_d1_project_revision_unavailable") from exc
                         yield
@@ -824,7 +958,7 @@ class _Session:
         with self._turn_lock:
             self._active_request = None
             self._cancel = None
-            self._d1_history = ()
+            self._turn_content = None
             self._d1_post_identity = None
             self._d1_turn_id = None
             self._d1_turn_acknowledged.set()
@@ -862,4 +996,36 @@ class _Session:
                 rpc_code = exc.code
         elif isinstance(exc, ProtocolError):
             reason = "protocol_error"
-        self.owner._runtime.report("app-server-wait-failed", stage=stage, reason=reason, rpc_code=rpc_code)
+        self.owner._runtime.report("app-server-wait-failed", stage=stage, reason=reason, rpc_code=rpc_code,
+                                   detail=_d1_failure(exc))
+
+
+def _tool_reply(success, facts):
+    return {"success": success, "contentItems": [{"type": "inputText",
+            "text": json.dumps(facts, ensure_ascii=True, allow_nan=False)}]}
+
+
+def _d1_failure(exc):
+    # Only application constants and exception categories enter the receipt.
+    codes = {
+        "stdio_incoming_overflow", "invalid_codex_terminal_status", "invalid_codex_agent_message",
+        "siwc_d1_post_cancelled", "siwc_d1_post_declined", "siwc_d1_review_deadline",
+        "siwc_d1_post_review_busy", "siwc_d1_turn_not_acknowledged", "siwc_d1_post_unreviewable_content",
+        "siwc_d1_post_identity_changed", "siwc_d1_post_identity_missing", "siwc_d1_post_context_mismatch",
+        "siwc_d1_post_opaque_content", "siwc_d1_post_shape", "siwc_d1_readme_revision_unavailable",
+        "siwc_d1_readme_recovery_required", "siwc_d1_readme_revision_conflict",
+        "siwc_fixture_consent_expired", "siwc_no_active_turn",
+        "siwc_effective_scope_check_failed", "siwc_d1_project_revision_unavailable",
+        "siwc_d1_scientific_caller_expired", "siwc_d1_scientific_provenance_mismatch",
+        "siwc_d1_content_tool", "siwc_d1_content_model_output", "siwc_d1_content_tool_result",
+        "siwc_d1_content_unattributed", "siwc_d1_content_context", "siwc_d1_content_provider_history",
+        "siwc_d1_content_identity", "siwc_d1_content_request_fields", "siwc_d1_content_changed_history",
+        "siwc_d1_content_size",
+    }
+    if type(exc) is ProtocolError and str(exc) in codes:
+        return str(exc)
+    for category, label in ((TimeoutError, "deadline"), (InterruptedError, "cancelled"), (Disconnected, "stdio_closed"),
+                            (ResponseError, "rpc_error"), (ProtocolError, "protocol_error"), (OSError, "io_error")):
+        if isinstance(exc, category):
+            return label
+    return "local_error"

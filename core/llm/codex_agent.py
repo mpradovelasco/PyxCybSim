@@ -423,8 +423,12 @@ class CodexSession:
             if on_poll is not None:
                 on_poll()
             if cancellation.is_set() and not interrupted:
+                if on_diagnostic is not None:
+                    on_diagnostic("app-server-interrupt-started")
                 self.interrupt_turn(timeout=min(remaining, 5))
                 interrupted = True
+                if on_diagnostic is not None:
+                    on_diagnostic("app-server-interrupt-ack")
             try:
                 notice = self._rpc.event(min(remaining, _POLL_SECONDS))
             except TimeoutError:

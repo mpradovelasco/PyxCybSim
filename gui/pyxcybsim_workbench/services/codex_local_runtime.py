@@ -115,7 +115,7 @@ class LocalCodexRuntime:
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
               identity=None, stop_signal=None, scientific=False,
               project_scope: WindowsProjectScope | None = None, git_metadata=False, tool=None, relay_scope=False,
-              approve_body=None, preflight=False):
+              approve_body=None, completed=None, preflight=False, local_check=False):
         import ctypes
         from .codex_windows_process import _token_identity, launch_job
 
@@ -127,14 +127,14 @@ class LocalCodexRuntime:
                     or not self.installed_pilot or broker is None or identity is None or identity.sid != expected_sid
                     or pilot.root != grant.directory() or project_scope is not pilot.scope or stop_signal is None
                     or fixture_token is None or tool is not None
-                    or (not scientific and ((approve_body is None and not preflight) or not relay_scope
+                    or (not scientific and ((approve_body is None and not (preflight or local_check)) or not relay_scope
                                             or git_metadata != pilot.scope.git_metadata))):
                 raise ValueError("siwc_d1_runtime_scope_mismatch")
         elif identity is not None and (self.installed_pilot or fixture_token is None):
             raise ValueError("codex_alternate_logon_requires_offline_fixture")
         if broker is not None and identity is None:
             raise ValueError("codex_network_broker_requires_alternate_logon")
-        if git_metadata and (broker is None or scientific):
+        if git_metadata and (broker is None or scientific and not local_check):
             raise ValueError("codex_git_metadata_requires_agent_authority")
         if tool is not None and (broker is None or project_scope is None or stop_signal is None or scientific):
             raise ValueError("codex_tool_network_requires_managed_job")
@@ -185,7 +185,8 @@ class LocalCodexRuntime:
                                         actor_profile=actor_profile,
                                         dependencies=() if project_scope is None
                                         else project_scope.dependencies,
-                                        git_metadata=git_metadata, profile_id=profile).encode("utf-8")
+                                        git_metadata=git_metadata, git_readonly=local_check,
+                                        profile_id=profile).encode("utf-8")
             try:
                 with config.open("xb") as stream:
                     stream.write(source)
@@ -212,11 +213,13 @@ class LocalCodexRuntime:
                 relay_options["ipv6"] = True
             if relay_scope:
                 relay_options["scoped"] = True
-            if pilot is not None and (scientific or preflight):
+            if pilot is not None and (scientific or preflight or local_check):
                 route = disabled_responses_route(stop_signal=stop_signal, ipv6=ipv6)
             else:
                 if approve_body is not None:
                     relay_options["approve_body"] = approve_body
+                if completed is not None:
+                    relay_options["completed"] = completed
                 route = self._responses(fixture_token, departure, **relay_options)
             port, capability = pins.enter_context(route)
             env["ACCESS_TOKEN"] = capability
@@ -230,15 +233,18 @@ class LocalCodexRuntime:
             def admit(process, pid, job):
                 with ExitStack() as leases:
                     options = {} if tool_lease is None else {"tool": tool_lease}
-                    relay = None if scientific or tool is not None else port
+                    relay = None if scientific or local_check or tool is not None else port
                     admission = leases.enter_context(broker.admit(process, pid, job, relay, **options))
                     token = admission.token
                     if _token_identity(ctypes.WinDLL("kernel32", use_last_error=True), process, identity.profile,
                                        token_view=token) != identity.sid:
                         raise OSError("codex_logon_account_sid_mismatch")
                     if project_scope is not None:
-                        leases.enter_context(project_scope.admit(process, home, scientific=scientific, token_view=token,
-                                                                 runtime_reads=runtime_reads, tool=tool is not None))
+                        scope_options = {"readonly_project": True} if pilot is not None else {}
+                        leases.enter_context(project_scope.admit(
+                            process, home, scientific=scientific, token_view=token,
+                            runtime_reads=runtime_reads, tool=tool is not None, **scope_options,
+                        ))
                     if stop_signal is not None and stop_signal.is_set():
                         raise OSError("codex_launch_revoked")
                     admission.activate()
@@ -262,7 +268,7 @@ class LocalCodexRuntime:
                 yield session
 
     def configuration(self, project, home, runtime, *, siwc_fixture=False, protected_state=(), actor_profile=None,
-                      dependencies=(), git_metadata=False, profile_id=PROFILE):
+                      dependencies=(), git_metadata=False, git_readonly=False, profile_id=PROFILE):
         quote = json.dumps
         profile = Path(os.environ["USERPROFILE"]) if actor_profile is None else actor_profile
         sensitive = {profile / name for name in (".codex", ".ssh", ".aws", ".azure", ".git-credentials")}
@@ -277,7 +283,7 @@ class LocalCodexRuntime:
         sensitive.update(protected_state)
         protected = "\n".join(f"{quote(str(path))} = \"deny\"" for path in sorted(sensitive))
         dependency_access = "".join(f'{quote(str(path))} = "read"\n' for path in dependencies)
-        metadata_access = '".git" = "write"\n' if git_metadata else ""
+        metadata_access = f'".git" = "{"read" if git_readonly else "write"}"\n' if git_metadata else ""
         installed = installation_tree_root()
         installation_access = ""
         if installed is not None:
@@ -293,8 +299,10 @@ class LocalCodexRuntime:
         retries = "request_max_retries = 0\nstream_max_retries = 0\n" if self.installed_pilot else ""
         agents = ""
         if self.installed_pilot:
-            fixture_features += "code_mode_host = true\ncode_mode_only = true\ntool_search = false\n"
+            mode = "true" if self.ordinary_pilot is None else "false"
+            fixture_features += f"code_mode_host = {mode}\ncode_mode_only = {mode}\ntool_search = false\n"
             agents = "[agents]\nenabled = false\nmax_depth = 0\nmax_concurrent_threads_per_session = 1\n"
+        shell_tool = "true" if self.ordinary_pilot is None else "false"
         tool_network = "true" if profile_id == LOCAL_TOOL_NETWORK_PROFILE else "false"
         return f'''approval_policy = "never"
 default_permissions = "{profile_id}"
@@ -310,7 +318,7 @@ exporter = "none"
 trace_exporter = "none"
 metrics_exporter = "none"
 [features]
-shell_tool = true
+shell_tool = {shell_tool}
 apps = false
 {fixture_features}{agents}[windows]
 sandbox = "mxc"
@@ -375,18 +383,32 @@ class _PilotSession(CodexSession):
 
 
 class _D1PilotSession(_PilotSession):
-    """The two v2 dynamic tools are available only to the admitted live stdio thread."""
+    """Expose bounded v2 dynamic tools on the admitted stdio thread."""
 
     _operations = {"pyxcybsim_bind": "bind", "pyxcybsim_run": "run"}
     _scientific_call = None
+    _project_call = None
 
     def set_scientific_call(self, handler):
         self._scientific_call = handler
         self._scientific_calls = set()
         self._scientific_requests = set()
 
+    def set_project_call(self, handler):
+        self.set_scientific_call(None)
+        self._project_call = handler
+
     def _thread_params(self, instructions):
         params = super()._thread_params(instructions)
+        if self._project_call is not None:
+            from .codex_d1_content import BASE, OPERATIONS, schema
+
+            params["baseInstructions"] = BASE
+            params["dynamicTools"] = [
+                {"type": "function", "name": name, "description": description, "inputSchema": schema(properties),
+                 "deferLoading": False}
+                for name, (_, description, properties) in OPERATIONS.items()
+            ]
         if self._scientific_call is not None:
             descriptions = {
                 "bind": "Validate, bind and lower the designated PyxCybSim LTI experiment.",
@@ -403,18 +425,21 @@ class _D1PilotSession(_PilotSession):
         if request.method != "item/tool/call":
             return super()._deny_request(request)
         params = request.params or {}
-        if (self._scientific_call is None or self._turn_id is None
+        if (self._scientific_call is None and self._project_call is None or self._turn_id is None
                 or params.get("threadId") != self._thread_id or params.get("turnId") != self._turn_id
-                or params.get("namespace") is not None or params.get("arguments") != {}
+                or params.get("namespace") is not None or type(params.get("arguments")) is not dict
                 or set(params) - {"threadId", "turnId", "tool", "callId", "namespace", "arguments"}):
             return None
         tool, call = params.get("tool"), params.get("callId")
-        if (not isinstance(tool, str) or tool not in self._operations or not isinstance(call, str)
+        if (not isinstance(tool, str) or not isinstance(call, str)
                 or not fullmatch(r"[a-zA-Z0-9_-]{1,128}", call) or call in self._scientific_calls
-                or request.request_id in self._scientific_requests or len(self._scientific_calls) >= 4):
+                or request.request_id in self._scientific_requests or len(self._scientific_calls) >= 12
+                or self._project_call is None and (tool not in self._operations or params["arguments"])):
             return None
         self._scientific_calls.add(call)
         self._scientific_requests.add(request.request_id)
+        if self._project_call is not None:
+            return self._project_call(tool, call, params["arguments"], self._thread_id, self._turn_id)
         return self._scientific_call(self._operations[tool], self._thread_id, self._turn_id)
 
 
@@ -438,15 +463,16 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
         ):
             raise ValueError("siwc_d1_installed_broker_required")
 
-    def _responses(self, access, departure, *, stop_signal=None, ipv6=False, scoped=False, approve_body=None):
+    def _responses(self, access, departure, *, stop_signal=None, ipv6=False, scoped=False, approve_body=None,
+                   completed=None):
         if self.ordinary_pilot is None:
             return installed_responses_route(access, departure=departure, report=self.report)
         if type(self.ordinary_pilot) is not D1Admission:
             raise ValueError("siwc_d1_authentication_required")
-        if not scoped or approve_body is None:
+        if not scoped or approve_body is None or completed is None:
             raise ValueError("siwc_d1_post_approval_required")
         return installed_responses_route(access, departure=departure, report=self.report, stop_signal=stop_signal,
-                                         ipv6=ipv6, approve_body=approve_body)
+                                         ipv6=ipv6, approve_body=approve_body, completed=completed)
 
     def open_siwc_pilot(self, grant, on_approval, *, home, token, departure, **managed):
         if managed and type(self.ordinary_pilot) is not D1Admission:
@@ -467,6 +493,13 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
         return self._open(grant, None, home, fixture_token="fixture-local-scientific-operation", scientific=True,
                           identity=identity, protected_state=protected_state, project_scope=project_scope,
                           stop_signal=stop_signal)
+
+    def open_d1_local_check(self, grant, *, home, identity, project_scope, protected_state, stop_signal):
+        if type(self.ordinary_pilot) is not D1Admission:
+            raise ValueError("siwc_d1_managed_admission_required")
+        return self._open(grant, None, home, fixture_token="fixture-local-d1-check", local_check=True, scientific=True,
+                          identity=identity, project_scope=project_scope, protected_state=protected_state,
+                          stop_signal=stop_signal, relay_scope=True, git_metadata=project_scope.git_metadata)
 
     def reserve_turn(self):
         if type(self.ordinary_pilot) is D1Provision:

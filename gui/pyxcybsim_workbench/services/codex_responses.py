@@ -104,11 +104,12 @@ def verify_responses_endpoint():
             return {"host": "api.openai.com", "port": 443, "tls": tls, "status": response.status}
 
 
-def installed_responses_route(access, *, departure, report=None, stop_signal=None, ipv6=False, approve_body=None):
+def installed_responses_route(access, *, departure, report=None, stop_signal=None, ipv6=False, approve_body=None,
+                              completed=None):
     if not isinstance(access, str) or not fullmatch(r"[A-Za-z0-9._~+/=-]{1,32768}", access):
         raise ProtocolError("siwc_invalid_access_lease")
     return _route(_official_connection, access, departure, official=True, report=report,
-                  stop_signal=stop_signal, ipv6=ipv6, approve_body=approve_body)
+                  stop_signal=stop_signal, ipv6=ipv6, approve_body=approve_body, completed=completed)
 
 
 def disabled_responses_route(*, stop_signal=None, ipv6=False):
@@ -134,9 +135,11 @@ def _invalid_json_constant(_value):
 
 @contextmanager
 def _route(connect, access, departure, *, official=False, report=None, stop_signal=None, ipv6=False, scoped=False,
-           approve_body=None):
+           approve_body=None, completed=None):
     if approve_body is not None and (not official or stop_signal is None):
         raise ValueError("siwc_post_approval_requires_managed_relay")
+    if completed is not None and (approve_body is None or report is None):
+        raise ValueError("siwc_response_evidence_requires_managed_relay")
     capability = token_urlsafe(32)
     relay_host = "[::1]" if ipv6 else "127.0.0.1"
 
@@ -147,7 +150,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
             pass
 
         def do_POST(self):
-            self.trace = RequestTrace(report)
+            self.trace = RequestTrace(report, completed=completed)
             self.trace.emit("relay-request")
             try:
                 self.proxy_post()
@@ -241,22 +244,21 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                 try:
                     approved = None
                     if approve_body is not None:
-                        with self.server.lock:
-                            if self.server.reviewing:
-                                raise ProtocolError("siwc_d1_review_already_active")
-                            self.server.reviewing = True
-
-                        def finish_review():
-                            with self.server.lock:
-                                self.server.reviewing = False
-
-                        resources.callback(finish_review)
+                        deadline = monotonic() + 8
+                        while not self.server.post_lane.acquire(timeout=0.05):
+                            if self.server.revoked() or monotonic() >= deadline:
+                                raise ProtocolError("siwc_d1_post_lane_deadline")
+                        resources.callback(self.server.post_lane.release)
                         with scope():
                             if self.server.revoked():
                                 raise ProtocolError("responses_route_revoked")
                         # The reviewer may wait for Qt. The consent and turn locks
                         # are held only during the authority checks, never here.
                         approved = approve_body(threads[0], request, body)
+                        if completed is not None:
+                            body, approved = approved
+                            if type(body) is not bytes:
+                                raise ProtocolError("siwc_post_body_not_approved")
                         if approved != sha256(body).hexdigest():
                             raise ProtocolError("siwc_post_body_not_approved")
                         trace.emit("relay-body-approved", sha256=approved, body_bytes=len(body))
@@ -378,7 +380,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
         server.lock = Lock()
         server.slots = BoundedSemaphore(4)
         server.stopping = False
-        server.reviewing = False
+        server.post_lane = Lock()
         server.stop_signal = stop_signal
         thread = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
         thread.start()

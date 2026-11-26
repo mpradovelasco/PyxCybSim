@@ -572,7 +572,9 @@ def test_workbench_reauthorizes_the_selected_verified_registration(tmp_path, mon
                                                      b"synthetic@example.invalid", b"oaiapp_fixture"))
 
 
-@pytest.mark.parametrize("restart", ["rotation", "ambiguous", "changed-identity", "plan-lost", "disconnected"])
+@pytest.mark.parametrize("restart", [
+    "rotation", "ambiguous", "changed-identity", "plan-lost", "disconnected", "memory-write-fails",
+])
 def test_workbench_recovers_only_authorized_renewable_grants(tmp_path, monkeypatch, restart):
     from gui.pyxcybsim_workbench.services.siwc_renewal_windows import renewable_store
 
@@ -604,8 +606,12 @@ def test_workbench_recovers_only_authorized_renewable_grants(tmp_path, monkeypat
             return b""
         assert url == TOKEN and method == "POST"
         assert data["client_id"] == provider.client and data["resource"] == RESOURCE
-        assert data["refresh_token"] == "fixture-refresh-a"
-        refreshes.append(data["refresh_token"])
+        supplied = data["refresh_token"]
+        refreshes.append(supplied)
+        if restart == "memory-write-fails" and supplied == "fixture-refresh-b":
+            return json.dumps({"access_token": "fixture-access-c", "refresh_token": "fixture-refresh-c",
+                               "expires_in": 7200, "token_type": "Bearer"}).encode()
+        assert supplied == "fixture-refresh-a"
         if restart == "ambiguous":
             raise SignInError("siwc_exchange_unavailable")
         response = {"access_token": "fixture-access-b", "refresh_token": "fixture-refresh-b",
@@ -631,7 +637,28 @@ def test_workbench_recovers_only_authorized_renewable_grants(tmp_path, monkeypat
                 assert auth.restore_renewable(keep=False) is None
             else:
                 assert auth.restore_renewable(keep=True) == account
-                assert auth.lease(account.registration).access == "fixture-access-b"
+                access = auth.lease(account.registration)
+                assert access.access == "fixture-access-b"
+                if restart == "memory-write-fails":
+                    write = store._write
+
+                    def rejected_memory_write(db, key, value):
+                        if key == account.registration and value.get("access") == "fixture-access-c":
+                            raise SignInError("siwc_store_unavailable")
+                        return write(db, key, value)
+
+                    monkeypatch.setattr(store, "_write", rejected_memory_write)
+                    with pytest.raises(SignInError, match="siwc_store_unavailable"):
+                        auth.lease(account.registration, minimum_lifetime=3601)
+                    assert store._read_renewable()[1].refresh == "fixture-refresh-c"
+                    assert not store.account(account.registration).plan_enabled
+                    with pytest.raises(SignInError, match="siwc_renewal_requires_recovery"):
+                        auth.lease(account.registration, minimum_lifetime=3601)
+                    with pytest.raises(SignInError, match="siwc_renewal_requires_recovery"):
+                        with auth.unchanged_lease(account.registration, access):
+                            pytest.fail("The previous access lease must not leave Workbench")
+                    with pytest.raises(SignInError, match="siwc_renewal_requires_recovery"):
+                        store.discard_renewable(account.registration)
                 assert auth.sign_out(account.registration)
                 with pytest.raises(SignInError, match="sign_in_required"):
                     auth.lease(account.registration)
@@ -641,9 +668,35 @@ def test_workbench_recovers_only_authorized_renewable_grants(tmp_path, monkeypat
         with closing(SignInWithChatGPT.for_installed_pilot(store)) as auth:
             assert auth.restore_renewable(keep=True) is None
             assert store.accounts() == ()
-    assert refreshes == ([] if restart == "disconnected" else ["fixture-refresh-a"])
-    expected = "fixture-refresh-a" if restart in ("ambiguous", "disconnected") else "fixture-refresh-b"
+    assert refreshes == {"disconnected": [], "memory-write-fails": [
+        "fixture-refresh-a", "fixture-refresh-b",
+    ]}.get(restart, ["fixture-refresh-a"])
+    expected = {"ambiguous": "fixture-refresh-a", "disconnected": "fixture-refresh-a",
+                "memory-write-fails": "fixture-refresh-c"}.get(restart, "fixture-refresh-b")
     assert retired == [expected]
+
+
+def test_renewal_rejects_removable_profile_paths_and_volume_child_delete(monkeypatch):
+    from gui.pyxcybsim_workbench.services import siwc_renewal_windows
+
+    profile = Path("C:/Users/TestHost")
+    private = profile / "AppData/Local/PyxCybSim/private-renewal"
+    volume = Path(private.anchor)
+    permissions = {volume: 0x00010006}
+
+    @contextmanager
+    def access(_process, *, token_view):
+        yield "actor", None, lambda path: permissions.get(path, 0)
+
+    monkeypatch.setattr(siwc_renewal_windows, "_effective_access", access)
+    siwc_renewal_windows.require_private_ancestors(None, 0, private)
+    permissions[volume] |= 0x40
+    with pytest.raises(PermissionError, match="parent_replaceable"):
+        siwc_renewal_windows.require_private_ancestors(None, 0, private)
+    permissions[volume] = 0x00010006
+    permissions[profile] = 0x00010000
+    with pytest.raises(PermissionError, match="parent_replaceable"):
+        siwc_renewal_windows.require_private_ancestors(None, 0, private)
 
 
 def _models(provider):

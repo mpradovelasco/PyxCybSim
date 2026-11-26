@@ -15,10 +15,14 @@ from .credential_host_windows import _SecurityAttributes, _workbench_sid, privat
 
 def require_private_ancestors(process, token, root):
     """Deny the actor the ability to replace an ancestor when the host is closed."""
-    replacement_rights = 0x000D0040  # DELETE, WRITE_DAC, WRITE_OWNER, FILE_DELETE_CHILD
+    delete = 0x00010000
+    control_or_delete_child = 0x000C0040  # WRITE_DAC, WRITE_OWNER, FILE_DELETE_CHILD
     with _effective_access(process, token_view=token) as (_, _, rights):
-        if any(rights(path) & replacement_rights for path in (root, *root.parents)):
-            raise PermissionError("siwc_renewal_parent_replaceable")
+        for path in (root, *root.parents):
+            # The volume root has no directory entry that can be removed or renamed.
+            forbidden = control_or_delete_child if path == path.parent else control_or_delete_child | delete
+            if rights(path) & forbidden:
+                raise PermissionError("siwc_renewal_parent_replaceable")
         if rights(root) & 0x0006 or rights(root.parent) & 0x0004:
             raise PermissionError("siwc_renewal_parent_writable")
 

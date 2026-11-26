@@ -718,6 +718,8 @@ def install_workspace_agent(owner, window, binding):
                             "Se guardó la preferencia. La conexión actual no pudo actualizar su almacenamiento protegido.",
                         ))
                         self.update_sections()
+                        if minutes is not None and not (self.fixture_logout_pending or self.fixture_logged_out):
+                            self.request_account_close()
             if self.connection.idle_closed and not (self.fixture_logout_pending or self.fixture_logged_out):
                 self.account_expired = True
                 self.request_account_close()

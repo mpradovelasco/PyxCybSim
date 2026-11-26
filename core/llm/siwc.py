@@ -204,6 +204,8 @@ class CredentialStore:
         self._workbench_metadata = None
         self._renewal_path = None
         self._durable_registration = None
+        self._blocked_registration = None
+        self._retired_registration = None
 
     @classmethod
     def for_workbench(cls, state_directory, *, renewal_path=None):
@@ -252,13 +254,13 @@ class CredentialStore:
         if self._renewal_path is None:
             raise SignInError("siwc_renewal_store_unavailable")
         with self._transaction() as session:
+            self._require_unblocked(registration)
             current = self._credentials(session, registration)
             if (not current.refresh or "offline_access" not in current.scopes or not current.account.plan_enabled
                     or self.saved_registration() != RegisteredAccount.from_account(current.account)):
                 raise SignInError("siwc_renewal_not_authorized")
             previous = self._read_renewable()
-            if previous is not None and (previous[0] != "ready" or previous[1].account != current.account
-                                         or previous[1].refresh != current.refresh):
+            if previous is not None and previous != self._ready_entry(current):
                 raise SignInError("siwc_renewal_already_present")
             self._write_renewable(current, "ready")
             self._durable_registration = registration
@@ -268,10 +270,25 @@ class CredentialStore:
         with self._transaction() as db:
             if self._durable_registration != registration:
                 return
-            saved = self._read_renewable()
-            if saved is None or saved[0] != "ready" or saved[1].account != self._credentials(db, registration).account:
-                raise SignInError("siwc_local_revocation_unconfirmed")
-            self._clear_renewable()
+            try:
+                self._require_unblocked(registration)
+                self._require_current_renewable(self._credentials(db, registration))
+                self._clear_renewable()
+            except (SignInError, OSError):
+                self._blocked_registration = registration
+                raise
+
+    def _require_unblocked(self, registration):
+        if self._blocked_registration == registration:
+            raise SignInError("siwc_renewal_requires_recovery")
+
+    @staticmethod
+    def _ready_entry(current):
+        return "ready", _RenewableGrant(current.account, current.refresh, current.scopes)
+
+    def _require_current_renewable(self, current):
+        if self._read_renewable() != self._ready_entry(current):
+            raise SignInError("siwc_renewal_requires_recovery")
 
     def _write_renewable(self, current, phase):
         with closing(CredentialStore(self._renewal_path)) as renewal, renewal._transaction() as db:
@@ -399,7 +416,11 @@ class CredentialStore:
 
     def _account(self, db, registration):
         value = self._read(db, registration)
-        return Account(**value["account"]) if value else None
+        if value is None:
+            return None
+        if self._blocked_registration == registration:
+            value["account"]["plan_enabled"] = False
+        return Account(**value["account"])
 
     def _credentials(self, db, registration):
         value = self._read(db, registration)
@@ -748,6 +769,10 @@ class SignInWithChatGPT:
                 self.store._write(db, registration, asdict(credentials))
                 # Cancellation and the final commit have one ordering point.
                 db.commit()
+                if self.store._blocked_registration == registration:
+                    self.store._blocked_registration = None
+                if self.store._retired_registration == registration:
+                    self.store._retired_registration = None
         return credentials.account
 
     def _json(self, method, url, **kwargs):
@@ -907,8 +932,15 @@ class SignInWithChatGPT:
                 return None
             previous = _Credentials(account, "", parked.refresh, "", parked.scopes, 0)
             current = self._rotate_renewable(previous, 90)
-            self.store._write(db, account.registration, asdict(current))
             self.store._durable_registration = account.registration
+            try:
+                self.store._write(db, account.registration, asdict(current))
+                db.commit()
+            except (SignInError, OSError, sqlite3.Error):
+                self.store._blocked_registration = account.registration
+                if not self._revoke_renewable(self.store._ready_entry(current)[1]):
+                    raise SignInError("siwc_revocation_unconfirmed") from None
+                raise
         return current.account
 
     def _revoke_renewable(self, grant):
@@ -917,14 +949,17 @@ class SignInWithChatGPT:
         except (SignInError, OSError):
             if self._revoke_refresh(grant.account.client_id, grant.refresh):
                 self.store._clear_renewable()
+                self.store._retired_registration = grant.account.registration
                 return True
             raise SignInError("siwc_local_revocation_unconfirmed") from None
         if not self._revoke_refresh(grant.account.client_id, grant.refresh):
             return False
         self.store._clear_renewable()
+        self.store._retired_registration = grant.account.registration
         return True
 
     def _rotate_renewable(self, previous, minimum_lifetime):
+        self.store._require_current_renewable(previous)
         parked = _RenewableGrant(previous.account, previous.refresh, previous.scopes)
         self.store._write_renewable(parked, "rotating")
         try:
@@ -960,6 +995,7 @@ class SignInWithChatGPT:
         """Return a process lease. Refresh once across instances and never retry a turn."""
         self._require_transport()
         with self.store._transaction() as db:
+            self.store._require_unblocked(registration)
             current = self.store._credentials(db, registration)
             if not current.account.plan_enabled:
                 raise SignInError("siwc_plan_not_enabled")
@@ -969,13 +1005,14 @@ class SignInWithChatGPT:
                 if self.store._durable_registration == registration:
                     try:
                         current = self._rotate_renewable(current, minimum_lifetime)
-                    except (SignInError, OSError):
-                        self._disable_account(db, current.account)
+                        self.store._write(db, registration, asdict(current))
                         db.commit()
+                    except (SignInError, OSError, sqlite3.Error):
+                        self.store._blocked_registration = registration
                         raise
                 else:
                     current = self._refresh(current)
-                self.store._write(db, registration, asdict(current))
+                    self.store._write(db, registration, asdict(current))
             version = self.store._version(db, registration)
         if not current.account.plan_enabled:
             raise SignInError("siwc_plan_not_enabled")
@@ -987,6 +1024,7 @@ class SignInWithChatGPT:
     def unchanged_lease(self, registration, lease):
         """Serialize admission against credentials being rotated or removed."""
         with self.store._transaction() as db:
+            self.store._require_unblocked(registration)
             if self.store._version(db, registration) != lease.version or self.clock() >= lease.expires_at:
                 raise SignInError("siwc_account_lease_expired_or_revoked")
             yield
@@ -1027,11 +1065,23 @@ class SignInWithChatGPT:
         self.cancel()
         with self.store._transaction() as db:
             if self.store._durable_registration == registration:
-                account = self.store._account(db, registration)
-                self._disable_account(db, account)
-                db.commit()
+                self.store._blocked_registration = registration
                 saved = self.store._read_renewable()
-                return saved is not None and self._revoke_renewable(saved[1])
+                revoked = False
+                try:
+                    account = self.store._account(db, registration)
+                    if account is not None:
+                        self._disable_account(db, account)
+                        db.commit()
+                finally:
+                    if saved is not None:
+                        revoked = self._revoke_renewable(saved[1])
+                if revoked:
+                    self.store._blocked_registration = None
+                return revoked
+            if self.store._retired_registration == registration:
+                self.store._blocked_registration = registration
+                return True
             current = self.store._credentials(db, registration)
             self._disable_account(db, current.account)
             db.commit()

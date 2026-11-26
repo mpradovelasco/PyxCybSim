@@ -1972,7 +1972,7 @@ opcional conserva sus propias puertas.
 | P1 D1 · Primer inicio SIWC | **PASS offline. BLOCKED antes de OAuth** en el controlador del intento oficial. Cupo **1 de 1** disponible. [Candidato, pruebas y puerta autenticada](../validation/p1_private_authenticated_pilot.md#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo). |
 | P1 D1 · Repetición controlada | [Preparación, candidato de recuperación, puerta SIWC y cierre](../validation/p1_private_authenticated_pilot.md#j-repetición-controlada-del-piloto-d1). |
 | P1 D1 · UX final y ciclo de conexión | **Puerta A PASS offline. Puerta B PARTIAL.** RC4 final, revisión Astra Ultra y un único turno autenticado consumido. [Calificación y cierre](../validation/p1_private_authenticated_pilot.md#l-ux-final-y-ciclo-de-conexión-de-d1). |
-| P1 D1 · Recuperación de alcance autenticado | **Scope RC1 y RC2 PASS offline. Dos turnos PARTIAL.** Un único turno adicional autorizado, sujeto a la puerta de recuperación. [Diagnóstico y calificación](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1). |
+| P1 D1 · Recuperación de alcance autenticado | **Scope RC3 PASS offline. D1 autenticado PARTIAL.** Tres turnos consumidos, cupo 0 de 3. [Diagnóstico y calificación](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1). |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3865,5 +3865,35 @@ Los dos turnos de la autorización original figuran consumidos.
 El autor autorizó un único turno adicional. Su uso conserva
 una corrección reproducible, calificación instalada, revisión
 independiente y consentimiento para el mismo alcance.
+
+**26-11-2026 · Scope RC3 PASS offline.** El candidato
+`PyxCybSim-1.2.0-d1-scope-rc3` parte de
+`f16c5c6199f307aa3205848dc1f7f987806d6f5f`.
+Su ZIP tiene SHA-256
+`b003a24eab13d2195619f4776bffacdcdf7f9dfe63f1eaa2e774a6a28ad39d00`.
+RC2 reprodujo la rama de rechazo de `provider_item` con tres
+formas de llamada del protocolo fijado. RC3 proyecta desde la
+operación visible atribuida al SSE y descarta decoraciones
+vacías y un sobre presente solo en el ítem del proveedor.
+Un sobre en la continuación del actor sigue bloqueado. Las
+pruebas instaladas acreditaron ocho POST por familia, seis
+negativos antes de ejecutar herramientas, paridad LTI y
+cierre. Astra Ultra confirmó las huellas y el ensayo del
+lanzador sin despacho. La puerta deja intacto el turno adicional.
+
+**26-11-2026 · Cierre autenticado PARTIAL.** El primer
+lanzamiento de RC3 cerró antes de OAuth con `no_dispatch`.
+La reapertura ordenada por el autor usó el mismo ZIP y completó
+SIWC, permiso del plan, consentimiento y el primer POST para
+`gpt-6.1-sol`. Workbench detectó una clave no admitida en la
+llamada de herramienta del SSE (`provider_item`) y bloqueó su
+ejecución y la continuación antes de transmitir. El recibo
+preserva `siwc_d1_content_tool_fields` y RPC `-32600`.
+Qt cerró con fallo del agente y cero cambios. La paridad de
+los cuatro casos LTI corresponde a los ensayos offline.
+Quedaron acreditados la revocación y el inventario vacío.
+El turno adicional quedó `spent`. El cupo acumulado de
+la recuperación es **0 de 3**. Astra Ultra verificó el dictamen
+final sobre los recibos saneados.
 
 [Diagnóstico, candidato y evidencias](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1).

@@ -1596,3 +1596,159 @@ resultado. La autorización original registra dos turnos consumidos.
 La ampliación habilita un solo turno pendiente y conserva la
 puerta offline, la revisión independiente, el alcance del proyecto
 y el consentimiento interactivo.
+
+### Recuperación del transporte de llamadas de Codex 0.167.1
+
+El código de protocolo fijado define `encrypted_function_args` como lista
+opcional de cadenas y prueba que `[]` se conserva en el ciclo de
+deserialización y serialización. La misma representación de llamada
+admite un sobre opcional y el campo de metadatos del runtime. [Tipo
+de llamada fijado](https://github.com/openai/codex/blob/rust-v0.167.1/codex-rs/protocol/src/models.rs#L1063-L1088)
+· [Prueba del array vacío](https://github.com/openai/codex/blob/rust-v0.167.1/codex-rs/protocol/src/models.rs#L3261-L3273).
+
+En RC2 instalado, tres proveedores sintéticos por separado incluyeron
+un array `encrypted_function_args` vacío, un objeto de metadatos
+literalmente vacío y un sobre en el ítem de llamada del proveedor.
+Los tres reprodujeron `siwc_d1_content_tool_fields` con origen
+`provider_item`, HTTP 403 local antes de escribir, RPC `-32600`
+y cero herramientas. Los tres llegaron a esa regla después de
+HTTP 200 y `response.completed`. La reproducción acota una
+incompatibilidad con formas que admite el runtime fijado. El campo
+concreto del turno real RC2 queda indeterminado.
+
+La proyección admite los dos campos vacíos o nulos y los excluye del
+cuerpo saliente. El sobre no vacío se admite solo en el ítem de llamada
+original de un SSE completado y correlacionado. La operación se autoriza
+mediante el nombre, el identificador de llamada y los argumentos en claro,
+cotejados con el RPC del turno y con el inventario de Workbench. El
+sobre se descarta sin descifrarlo y el relay conserva su entrega
+original del SSE a Codex local. La prueba distingue esa entrega
+entrante de la continuación saliente. El preflight conserva el rechazo
+de cualquier sobre no nulo en el POST del actor. Los argumentos
+cifrados poblados, los metadatos poblados y las llamadas programáticas,
+asíncronas o ambiguas se deniegan. [Manejo del sobre en Codex
+0.167.1](https://github.com/openai/codex/blob/rust-v0.167.1/codex-rs/protocol/src/models.rs#L1263-L1299).
+
+Workbench guarda únicamente el subcódigo y el origen de una
+denegación estructural. La continuación conserva el origen del ítem
+validado y la regla concreta. El registro excluye los valores de los
+campos, los argumentos y el cuerpo de la solicitud.
+
+| Identidad del turno adicional | Valor |
+| --- | --- |
+| Candidato D1 | `PyxCybSim-1.2.0-d1-scope-rc3` |
+| Fuente | `f16c5c6199f307aa3205848dc1f7f987806d6f5f` |
+| ZIP | 204 081 022 bytes. SHA-256 `b003a24eab13d2195619f4776bffacdcdf7f9dfe63f1eaa2e774a6a28ad39d00`. |
+| Manifiesto portátil | SHA-256 `609721269a143bfb7aa4a9e7407d97e8b53ebe7290ecc5e4fc4ecc077f65ecc1`. |
+| Manifiesto de entrega | SHA-256 `aa96639e83fd982cafc2651178829f6403462fcbd821df79c6a89dc0b1dc801c`. |
+
+| Control | Código y evidencia |
+| --- | --- |
+| Reproducción unitaria RC2 | 1 esperado, tres rechazos y 46 pruebas favorables. `p1_d1_scope_rc2_wire_unit_red_213444.log`. |
+| Reproducción instalada RC2 con args vacíos | 1 esperado. `d1-first-sign-in-v4-5a3a1d93`, `p1_d1_scope_rc2_wire_arguments_red_213348.log`. |
+| Reproducción instalada RC2 con metadatos vacíos | 1 esperado. `d1-first-sign-in-v4-ee5bfe00`, `p1_d1_scope_rc2_wire_metadata_red_213457.log`. |
+| Reproducción instalada RC2 con sobre entrante | 1 esperado. `d1-first-sign-in-v4-7f17bee5`, `p1_d1_scope_rc2_wire_ciphertext_red_213616.log`. |
+| Focal RC3 y regresión seleccionada con runtime nativo | 0. 64 focales y 277 pruebas en la regresión. `p1_d1_scope_rc3_provider_focused_213930.log`, `p1_d1_scope_rc3_final_regressions_214052.log` y `p1_d1_scope_rc3_final_gui_native_214216.log`. |
+| Construcción, extracción, arranque y cotejo de ZIP | 0 ambos. `p1_d1_scope_rc3_build_214003.log` y `p1_d1_scope_rc3_archive_214627.log`. El delta frente a RC2 se limita a dos módulos de proyección y diagnóstico, procedencia y `RECORD`. |
+| RC3 instalado en IPv4 | 0. `d1-first-sign-in-v4-24ddf1ec`, `p1_d1_scope_rc3_installed_v4_214627.log`. |
+| RC3 instalado en IPv6 | 0. `d1-first-sign-in-v6-ae092563`, `p1_d1_scope_rc3_installed_v6_214856.log`. |
+| Recibos y paridad IPv4 | 0 ambos. `p1_d1_scope_rc3_receipts_v4_214856.log` y `p1_d1_scope_rc3_parity_v4_214855.log`. |
+| Recibos y paridad IPv6 | 0 ambos. `p1_d1_scope_rc3_receipts_v6_215115.log` y `p1_d1_scope_rc3_parity_v6_215115.log`. |
+| Ensayo exacto anterior a OAuth | 0. `d1-rehearsal-v4-e388ae2e`, `p1_d1_scope_rc3_rehearsal_215116.log`. |
+| Entorno e imports de cierre | 0 ambos en `om_env`. `p1_d1_scope_rc3_closure_env_214948.log` y `p1_d1_scope_rc3_closure_imports_214949.log`. |
+
+Los invitados con RC3 registraron ocho POST sintéticos correlacionados
+con las huellas del receptor y los terminales de Responses. Se
+acreditaron `turn/completed`, Qt `completed` y cierre del worker.
+El receptor recibió los argumentos en claro y los resultados de
+herramienta previstos. Comprobó la exclusión de las decoraciones
+de llamada y los sobres en los ocho cuerpos. Se completaron las
+tres lecturas medidas, Bind/Lower, Run, Python, Git y la edición
+acotada. Hubo un consentimiento por proyecto, cero diálogos de
+protocolo y una autorización de anexo concreta en IPv6.
+
+Los seis casos de denegación de herramienta acreditaron el
+subcódigo de `provider_item` antes del arranque de la herramienta
+y de una segunda escritura. Los dos escenarios opacos adicionales
+cubrieron argumentos cifrados poblados y metadatos poblados.
+También se comprobó un sobre de proveedor de estructura inválida.
+La prueba focal acreditó el rechazo del sobre reiterado por el
+actor. Los cuatro casos LTI y las cinco tablas por invitado
+coincidieron con P1-C. Se verificaron Monitor, exportación, editor,
+árbol, diff, Review only, revocación y cierre con inventarios vacíos.
+Las evidencias están en `p1-d1-scope-wire-recovery/`.
+
+**26-11-2026 · PASS offline del turno adicional.** Astra Ultra
+(`gpt-6.2-astra`, esfuerzo `ultra`) cotejó la fuente, el ZIP, los
+tres escenarios de reproducción, ambas familias y la paridad.
+El ensayo exacto conservó los dos recibos anteriores `spent`
+y cerró con `no_dispatch`, cero reservas nuevas, cero POST y
+navegador sin abrir. La tarea conserva el SHA-256 medido
+`01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2`.
+
+### Apertura de RC3 sin despacho y reapertura
+
+El primer lanzamiento RC3, `d1-live-v4-e55674c4`, quedó
+**BLOCKED antes de OAuth** tras la espera de intervención.
+El controlador acreditó el diálogo previo al login y el cierre
+`siwc_pilot_cancelled_or_timed_out`. Host, controlador y producto
+devolvieron 1 por el cierre. Los recibos acreditan navegador sin
+abrir, cero reservas, cero turnos aceptados y cero POST. El
+supervisor emitió `no_dispatch`, retiró los recursos del invitado y
+verificó el inventario final vacío y la equivalencia del payload.
+Los sondeos de conectividad previos quedaron en `stages.jsonl`.
+`p1_d1_scope_rc3_live_additional_215327.log` conserva el comando y
+los códigos. Astra Ultra revisó el cierre de solo lectura.
+
+Por orden del autor se abrió de nuevo el mismo ZIP calificado
+en un invitado nuevo. Los dos recibos previos `spent` y el
+recibo `no_dispatch` de RC3 conservaron el presupuesto de tres
+turnos concedidos, dos consumidos y uno disponible para la
+reapertura. La tarea, el perfil y el alcance permanecieron medidos
+con las mismas huellas.
+
+### Turno autenticado adicional con Scope RC3
+
+**26-11-2026 · PARTIAL.** En `d1-live-v4-b0027366`, Workbench
+acreditó inicio oficial SIWC, plan habilitado y elegibilidad de
+`gpt-6.1-sol`. El catálogo seleccionó `low` como esfuerzo
+predeterminado. El autor consintió un proyecto efímero nuevo
+con cuatro horas de inactividad y el anexo puntual del README.
+La revisión por POST quedó desactivada y hubo cero diálogos
+de protocolo.
+
+| Control | Evidencia del turno adicional |
+| --- | --- |
+| Reserva y despacho | Una reserva, un `turn/start` aceptado y un POST remoto. |
+| Responses | `0864ea23aa0628ed` correlacionó HTTP 200, `response.completed`, ID concordante y modelo efectivo `gpt-6.1-sol`. El POST de 17 755 bytes se aprobó con SHA-256 `62e13a8c60481e51c100ac27e1f7dec67e06858b794e2d1f0b078d9a5df31f53`. |
+| Rechazo antes de herramienta | `d1-tool-denied` registró `siwc_d1_content_tool_fields` y `provider_item` al completarse el primer Responses. |
+| Rechazo de continuación | `e68ff9f36c830cca` recibió el mismo subcódigo y origen, HTTP 403 `scope_denied` y cero aperturas de conexión o escrituras para esa petición. |
+| Terminal del agente | RPC `-32600` en `turn_events`. Qt `agent_failed`, cero archivos modificados y cierre del worker del agente con `cleanup_failed=false`. Faltó acreditar `turn/completed`. |
+| Herramientas y ciencia | Cero lecturas, Bind/Lower, Run, Python, Git o anexos realizados por Codex. El controlador verificó integridad de la copia, estado Git, editor y árbol. Registró cero estudios ejecutados y cero exportaciones propias. La paridad LTI de RC3 queda acreditada en los invitados instalados sintéticos. |
+| Revocación y limpieza | Proyecto revocado, logout confirmado, perfil de navegador retirado y autoridad cerrada. Se verificaron equivalencia de payload, retirada de procesos, filtros y excepciones WFP, servicio y cuentas. Inventario final vacío. |
+| Códigos y cupo | Host 1, controlador 3, producto 0 tras cerrar. `p1_d1_scope_rc3_live_reopened_221611.log`. Cotejo saneado 0 en `p1_d1_scope_rc3_reopened_receipts_222328.log`. Recibo `spent`. |
+
+En RC3, `_conversation_item` emite `siwc_d1_content_tool_fields`
+exclusivamente cuando la `function_call` contiene una o más
+claves fuera de su lista admitida. Los controles del sobre y de
+los argumentos cifrados tienen subcódigos separados. El origen
+`provider_item` localiza la condición en la llamada observada
+en el SSE, antes de ejecutar la herramienta y de comparar el eco
+de Codex. El recibo guarda el subcódigo y el origen. El nombre
+de la clave queda indeterminado.
+
+**Cierre de la recuperación autenticada · PARTIAL.** Los
+recibos acreditan tres turnos concedidos y tres consumidos, uno
+por candidato RC1, RC2 y RC3. El lanzamiento RC3 sin despacho
+queda registrado aparte. La inferencia real se acreditó con un
+POST completado por turno. La ejecución científica, la paridad,
+la edición y la recuperación se acreditaron en la calificación
+offline. La campaña cierra con cupo disponible **0 de 3**.
+
+La revisión final de Astra Ultra, con `gpt-6.2-astra` y
+esfuerzo `ultra`, confirmó **PARTIAL**, los cuatro recibos de
+cupo, la condición de campos de RC3 y el cierre de los invitados.
+`check_notes_lifecycle.py` y `git diff --check 9b0d79d`
+devolvieron 0. Los recibos de verificación son
+`p1_d1_scope_closure_lifecycle_222500.log` y
+`p1_d1_scope_closure_git_222459.log`.

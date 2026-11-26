@@ -90,6 +90,7 @@ class RequestTrace:
         self.id_match = None
         self.completed = completed
         self.output_items = []
+        self.output_item_bytes = 0
 
     def emit(self, check, **facts):
         if self.reporter is not None:
@@ -145,7 +146,9 @@ class RequestTrace:
                 self.observed_output = True
                 if self.completed is not None and kind == "response.output_item.done":
                     item = event.get("item")
-                    if type(item) is not dict or len(self.output_items) >= 32 or self.terminal is not None:
+                    self.output_item_bytes += len(data)
+                    if (type(item) is not dict or len(self.output_items) >= 32 or self.terminal is not None
+                            or self.output_item_bytes > MAX_EVENT or self.inspection_limited):
                         self.inspection_limited = True
                     else:
                         self.output_items.append(item)

@@ -90,6 +90,13 @@ def _conversation_item(item):
                        or block["type"] != "output_text" or type(block["text"]) is not str for block in content)):
             raise ProtocolError("siwc_d1_content_model_output")
         return {key: item[key] for key in ("type", "role", "content", "phase") if item.get(key) is not None}
+    if kind == "reasoning":
+        summary = item.get("summary")
+        if (set(item) - {"type", "summary", "id", "status"} or type(summary) is not list
+                or any(type(block) is not dict or set(block) != {"type", "text"}
+                       or block["type"] != "summary_text" or type(block["text"]) is not str for block in summary)):
+            raise ProtocolError("siwc_d1_content_model_output")
+        return {"type": kind, "summary": summary}
     if kind == "function_call_output" and set(item) <= {"type", "call_id", "output", "id"}:
         output = item.get("output")
         if not isinstance(output, str):

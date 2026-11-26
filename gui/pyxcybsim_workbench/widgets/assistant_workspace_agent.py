@@ -110,6 +110,17 @@ class _Worker:
         except Full:
             pass
 
+    def _blocked_d1_post(self, reason):
+        if reason.startswith("siwc_d1_content_"):
+            detail = "A continuation requested content or tools outside the verified project scope."
+        elif reason == "siwc_d1_review_deadline":
+            detail = "Review expired before the request was sent."
+        elif reason in {"siwc_d1_post_cancelled", "siwc_d1_post_declined"}:
+            detail = "The request was stopped during review."
+        else:
+            detail = "Project authorization could not be verified."
+        self._progress(detail, "scope_error")
+
     def _event(self, notice):
         params = notice.params or {}
         if notice.method == "item/agentMessage/delta" and isinstance(params.get("delta"), str):
@@ -219,6 +230,7 @@ class _Worker:
                             ))
                             if getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
                                 session.on_science_result = self.science_results.put_nowait
+                                session.on_post_denied = self._blocked_d1_post
                         if deleting:
                             if self.closing.is_set():
                                 self.result.put_nowait(TurnResult("cancelled", (), None, None))
@@ -1127,9 +1139,9 @@ def install_workspace_agent(owner, window, binding):
                 elif kind == "progress":
                     if self.active and not (self.worker.cancelled.is_set() or self.disconnecting):
                         self.status.setText(text)
-                elif kind in ("log", "error"):
+                elif kind in ("log", "error", "scope_error"):
                     self.activity.appendPlainText(text)
-                    if kind == "error" and self._owns_context():
+                    if kind in ("error", "scope_error") and self._owns_context():
                         self.approval.setText(text)
             try:
                 approval = self.worker.approvals.get_nowait()

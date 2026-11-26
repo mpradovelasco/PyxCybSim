@@ -535,6 +535,7 @@ class _Session:
         self._cancel = None
         self._route_stop = None
         self.on_science_result = None
+        self.on_post_denied = None
         self._turn_content = None
         self._d1_post_identity = None
         self._d1_turn_acknowledged = Event()
@@ -654,7 +655,10 @@ class _Session:
             if self._cancel is not None:
                 self._cancel.set()
             self._route_stop.set()
-            self.owner.d1_diagnostic("d1-post-policy", decision="denied", reason=_d1_failure(exc))
+            reason = _d1_failure(exc)
+            self.owner.d1_diagnostic("d1-post-policy", decision="denied", reason=reason)
+            if self.on_post_denied is not None:
+                self.on_post_denied(reason)
             raise ProtocolError("siwc_d1_post_denied") from None
 
     def _response_evidence(self, items):

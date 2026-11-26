@@ -247,6 +247,8 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                         deadline = monotonic() + 8
                         while not self.server.post_lane.acquire(timeout=0.05):
                             if self.server.revoked() or monotonic() >= deadline:
+                                trace.emit("relay-post-lane-closed", reason=(
+                                    "cancelled" if self.server.revoked() else "deadline"))
                                 raise ProtocolError("siwc_d1_post_lane_deadline")
                         resources.callback(self.server.post_lane.release)
                         with scope():

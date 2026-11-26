@@ -1320,3 +1320,171 @@ El cotejo final de la denegación y el cierre y
 `p1_d1_final_closure_receipts_200110.log` y
 `p1_d1_final_closure_notes_200111.log`. La revisión de Git usó
 `git diff --check` antes del commit documental local.
+
+## M. Recuperación de alcance autenticado D1
+
+### Diagnóstico y corrección
+
+El turno autenticado histórico de la sección L conserva su dictamen
+**PARTIAL**. Se acreditaron la identidad SIWC, el plan, el modelo
+`gpt-6.1-sol`, un POST con HTTP 200 y `response.completed`, y un rechazo
+local de la continuación. La exportación de aquel turno omitió
+`d1-post-policy.reason`. El motivo concreto de la denegación histórica
+queda indeterminado.
+
+El nuevo arnés recupera el campo enumerado `reason`. En el RC4 final
+congelado, Codex 0.167.1 y Responses sintético reprodujeron la misma
+secuencia externa con un sobre de razonamiento de prueba. La primera
+petición terminó en HTTP 200 y `response.completed`. La segunda se
+rechazó en admisión con `siwc_d1_post_opaque_content`, HTTP 403 y
+`upstream_write_started=false`. El app-server devolvió RPC `-32600`,
+Qt notificó `agent_failed` y el worker cerró. El wrapper terminó con
+código 1, esperado para la reproducción. Los recibos están en
+`p1-d1-scope/d1-first-sign-in-v4-18bd4cff/evidence/same-window-runtime.jsonl`.
+La prueba focal del código original reprodujo cinco denegaciones,
+incluidas las variantes con arrays vacíos, `partial_answer`, razonamiento
+y el resultado de herramienta en un bloque de texto.
+
+`D1Provision.validate_post` permite cotejar provisionalmente un sobre
+cifrado solo en un ítem directo de razonamiento. `D1TurnContent`
+verifica que su valor y posición coincidan con la respuesta completada
+del mismo turno. El relay construye un cuerpo nuevo con el resumen
+visible y descarta el sobre. El proyector conserva `partial_answer`,
+canoniza los arrays vacíos de texto y compara un bloque `input_text`
+unitario con el resultado local exacto y su `call_id`. Un lote con
+`call_id` repetidos queda invalidado antes de habilitar herramientas.
+El prefijo original, las identidades de cuenta, modelo, hilo y turno,
+el consentimiento y las comprobaciones de alcance efectivo, digest,
+vigencia y revocación siguen requeridos antes de escribir. El arnés
+exporta subcódigos y eventos saneados conforme a su lista de campos.
+
+El protocolo fijado admite `partial_answer` y los campos de
+razonamiento usados en los fixtures. La modalidad sin almacenamiento
+puede devolver razonamiento cifrado. [Esquema de Codex 0.167.1](https://github.com/openai/codex/blob/rust-v0.167.1/codex-rs/protocol/src/models.rs#L911-L926) · [Responses sin almacenamiento](https://developers.openai.com/api/docs/guides/reasoning#preserve-reasoning-without-stored-responses).
+
+### Candidato
+
+| Identidad | Valor |
+| --- | --- |
+| D1 | `PyxCybSim-1.2.0-d1-scope-rc1` |
+| Fuente | `ddf8f8d2e6a980c34ba932a87b72a732ca39c331` |
+| ZIP | 204 080 362 bytes. SHA-256 `508c07583a4f5ce59ce538bd9245a06f8132ed628b7d238eae5c5a649d6fedd8`. |
+| Manifiesto portátil | SHA-256 `37fb82c04c1fa083abb0d047ebc554bedbbec1cbd36d94e7666e9ce7aee04ed1`. |
+| Manifiesto de entrega | SHA-256 `c87014a147fc270981c7397c44754d783d2bd348c13e81ff3895c2d8af810cc9`. |
+| Delta del producto | Tres módulos de admisión y proyección, `BUILD-PROVENANCE.json` y `RECORD`. El cotejo verificó 17 997 entradas, incluidas 657 nativas y las declaraciones científicas. |
+
+Se cotejaron los ZIP históricos `d1-final-rc4` y `d1-ux-rc4`
+contra las huellas registradas. El constructor validó extracción y arranque
+con Python embebido. El modelo maestro, la variante extendida, el binding
+de la copia y la convención `K[dest, origin]` conservan su semántica.
+
+### Calificación offline
+
+Los logs indicados se guardan bajo `notes/agent-runs/2026-11-26/`.
+
+| Control | Código y evidencia |
+| --- | --- |
+| `env_check.py` e imports aislados de `om_env` | 0 ambos. `p1_d1_scope_environment_201449.log` y `p1_d1_scope_imports_201454.log`. |
+| Reproducción focal sobre el código de RC4 | 1 esperado. Cinco denegaciones reproducidas y quince pruebas favorables en `p1_d1_scope_rc4_reproduction_202156.log`. |
+| Reproducción en instalación RC4 y Codex 0.167.1 | 1 esperado. `p1_d1_scope_rc4_installed_reproduction_202518.log`. |
+| `run_tests.py` con Codex 0.167.1 | 244 pruebas favorables. Tres pruebas de GUI exigieron el backend Windows y terminaron con código 0 en la repetición nativa. `p1_d1_scope_regressions_native_203107.log` y `p1_d1_scope_gui_native_windows_203304.log`. |
+| `build_release_candidate.py --d1-only --repackage-from` y auditoría | 0 ambos. `p1_d1_scope_rc1_build_203128.log` y `p1_d1_scope_rc1_archive_203708.log`. |
+| D1 instalado, IPv4 | 0. `d1-first-sign-in-v4-5949d329`, `p1_d1_scope_rc1_installed_v4_203709.log`. |
+| D1 instalado, IPv6 | 0. `d1-first-sign-in-v6-f70b6ce0`, `p1_d1_scope_rc1_installed_v6_203953.log`. |
+| Cotejo de recibos saneados | 0 ambos. `p1_d1_scope_rc1_receipts_v4_203953.log` y `p1_d1_scope_rc1_receipts_v6_204241.log`. |
+| Paridad de exportaciones P1-C | 0 ambos. `p1_d1_scope_rc1_parity_v4_203953.log` y `p1_d1_scope_rc1_parity_v6_204239.log`. |
+| Ensayo del lanzador anterior a OAuth | 0. `d1-rehearsal-v4-e1a9bbb1`, `p1_d1_scope_rc1_rehearsal_204213.log`. |
+| Integridad de la instrucción al pasar por Qt | 0. `p1_d1_scope_task_qt_roundtrip_204358.log`. |
+
+En cada invitado Windows, Codex 0.167.1 utilizó el relay instalado
+y un proveedor sintético en loopback. Ambos turnos acreditaron
+nueve POST automáticos, nueve terminales Responses, un
+`turn/completed` de Codex, Qt `completed` y cierre del worker.
+El receptor calculó la huella de cada cuerpo recibido y la cotejó
+con la decisión del relay. El contexto siguiente incorporó las dos
+respuestas de razonamiento con el mismo resumen y valores opacos
+distintos. En los nueve cuerpos salientes se comprobó la ausencia
+del campo y de los dos valores opacos. La ejecución conservó el
+historial atribuible en las continuaciones posteriores.
+
+Hubo un consentimiento de proyecto por invitado y cero diálogos de
+protocolo. IPv6 mostró una autorización específica para anexar la
+nota al README. Las pruebas sintéticas acreditaron la denegación
+`siwc_d1_content_tool` sin una segunda escritura, además de
+cancelación, revocación, rechazo explícito y caducidad en el modo
+diagnóstico. IPv6 cubrió la pérdida del broker y el reinicio de la
+conexión. Las pruebas focales cubrieron el intercambio de sobres,
+la modificación del historial, el resultado ajeno y las llamadas
+de identidad ambigua. Las comprobaciones de Jobs, permisos, filtros,
+cuentas y procesos cerraron con el inventario de invitados vacío.
+
+Codex leyó los tres artefactos medidos, llamó a Bind/Lower y Run
+bajo el SID científico, ejecutó Python y Git y solicitó la nota.
+Los controladores verificaron la procedencia, el árbol, el editor,
+el estado Git y el diff, y exportaron resultados desde Monitor.
+En cada invitado se ejecutaron los cuatro casos LTI y coincidieron
+byte a byte con P1-C las cinco tablas de observaciones, dosis, AUC,
+Cmax y Tmax. Las capturas de consentimiento y resultado están en
+`evidence/screenshots/` de los dos invitados. IPv6 incluye la
+captura de la ampliación para README.
+
+El lanzador con los insumos del piloto abrió la pantalla **Continue
+with ChatGPT** en un invitado sin red y canceló la pantalla. Los
+recibos `controller-terminal.json` y `budget-proof.json` acreditan
+`no_dispatch`, cero reservas, cero turnos aceptados, cero escrituras
+y ausencia de apertura del navegador. La huella SHA-256 de
+`p1-d1-scope/live-task.txt` es
+`01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2`.
+
+**26-11-2026 · PASS offline.** Astra Ultra, con agente de revisión
+configurado como `gpt-6.2-astra` y esfuerzo `ultra`, verificó en solo
+lectura la corrección de `call_id`, el ZIP y su huella, los recibos
+de ambos invitados, la paridad y el lanzador exacto. El dictamen
+confirmó la puerta instalada y la integridad del cupo previo a
+autenticación. El cupo de recuperación habilita un primer turno
+y reserva el segundo para un fallo reproducible, corregido y
+calificado con otra revisión independiente.
+
+### Primer turno autenticado con Scope RC1
+
+**26-11-2026 · PARTIAL.** Scope RC1 abrió SIWC en el invitado
+`d1-live-v4-3f4c50fa`. Workbench confirmó el permiso del plan y
+seleccionó `gpt-6.1-sol` con el esfuerzo predeterminado
+`low`. El autor consintió una copia efímera nueva, cuatro horas
+de inactividad y el anexo acotado de README. La revisión de cada POST
+quedó desactivada. El hash de la tarea coincidió con el del ensayo.
+
+| Control | Evidencia autenticada del primer intento |
+| --- | --- |
+| Reserva y proveedor | Una reserva y un `turn/start` aceptado. El POST `ea06e539dc8d6763` terminó con HTTP 200, `response.completed`, ID concordante y modelo efectivo `gpt-6.1-sol`. El relay aprobó 17 755 bytes con SHA-256 `a1747050842759b1627fd8123e7a45c6c41e32dbac0937cef7e3675c0231bbed`. |
+| Continuación | Al recibir el terminal de Responses, Workbench registró `d1-tool-denied` con `unattributed_call`. La petición `8614dbf97a9cdc2f` recibió HTTP 403 `scope_denied` en admisión y el subcódigo `siwc_d1_content_tool`. El recibo acredita cero escrituras para esa petición. |
+| Terminales y herramientas | RPC `-32600` en `turn_events`. Qt registró `agent_failed`, cero operaciones científicas o locales y cero cambios. El terminal de Codex quedó sin acreditar. El worker cerró con `cleanup_failed=false`. |
+| Controlador y recuperación | Verificó estado Git y fuentes íntegras, editor y árbol. Registró cero ejecuciones científicas propias y el proyecto quedó sin cambios que recuperar o exportar. |
+| Cierre | Revocación de proyecto y logout confirmados. Perfil de navegador retirado, equivalencia del payload, limpieza de procesos, servicio, filtros y cuentas y lista final de invitados vacía. |
+| Consumo | Un turno consumido. El wrapper devolvió 1, el controlador 3 y el producto 0 tras cerrar. `p1_d1_scope_rc1_live_first_204517.log`. El cotejo saneado terminó con 0 en `p1_d1_scope_rc1_real_first_receipts_205637.log`. |
+
+Astra Ultra verificó en solo lectura la cronología, el consumo y
+el cierre. El subcódigo localiza el rechazo en la comprobación de una
+`function_call`. El recibo agrupa validaciones de campos, contexto,
+identificadores y argumentos. La subregla concreta del turno queda
+indeterminada. El recibo permanece sin cuerpos ni datos de cuenta.
+
+### Corrección para la contingencia
+
+El contrato público de Responses admite `caller: {"type":"direct"}`
+y `async: false` en una llamada directa. El Rust de Codex 0.167.1
+representa la llamada del actor sin esos dos campos. El validador de
+RC1 rechazaba el ítem original del proveedor cuando incluía cualquiera
+de ellos. La prueba focal reprodujo cada campo y su combinación con
+`siwc_d1_content_tool`. El invitado con RC1 congelado reprodujo
+además el ciclo completo de la denegación con ambos campos y una
+lectura válida del modelo autorizado. [Esquema Responses](https://developers.openai.com/api/reference/resources/responses/methods/retrieve) · [Tipo fijado de Codex](https://github.com/openai/codex/blob/rust-v0.167.1/codex-rs/protocol/src/models.rs).
+
+El nuevo validador verifica el contexto directo y el indicador
+síncrono y elimina ambos campos al comparar y reconstruir el
+cuerpo autorizado. Conserva la coincidencia de nombre, `call_id`,
+argumentos y resultado local. El contexto programático, el modo
+asíncrono, los campos desconocidos y las operaciones fuera de
+ámbito quedan denegados. El recibo distingue mediante constantes la
+regla de llamada y si la validación se produjo sobre el ítem del
+proveedor o sobre el eco de Codex.

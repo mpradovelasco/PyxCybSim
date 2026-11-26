@@ -1972,6 +1972,7 @@ opcional conserva sus propias puertas.
 | P1 D1 · Primer inicio SIWC | **PASS offline. BLOCKED antes de OAuth** en el controlador del intento oficial. Cupo **1 de 1** disponible. [Candidato, pruebas y puerta autenticada](../validation/p1_private_authenticated_pilot.md#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo). |
 | P1 D1 · Repetición controlada | [Preparación, candidato de recuperación, puerta SIWC y cierre](../validation/p1_private_authenticated_pilot.md#j-repetición-controlada-del-piloto-d1). |
 | P1 D1 · UX final y ciclo de conexión | **Puerta A PASS offline. Puerta B PARTIAL.** RC4 final, revisión Astra Ultra y un único turno autenticado consumido. [Calificación y cierre](../validation/p1_private_authenticated_pilot.md#l-ux-final-y-ciclo-de-conexión-de-d1). |
+| P1 D1 · Recuperación de alcance autenticado | **Puerta A PASS offline. Primer turno PARTIAL.** Scope RC1 y revisión Astra Ultra. [Diagnóstico y calificación](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1). |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3804,3 +3805,51 @@ revocación y limpieza. La revisión final Astra Ultra confirmó
 **PARTIAL** y cupo **0 de 1**.
 
 [Candidato, comprobaciones y dictamen](../validation/p1_private_authenticated_pilot.md#l-ux-final-y-ciclo-de-conexión-de-d1).
+
+### P1 D1 · Recuperación de alcance autenticado
+
+La evidencia del RC4 autenticado sitúa `scope_denied` en la
+admisión local de la continuación y conserva RPC `-32600`.
+El subcódigo se omitió en el recibo histórico. El RC4 instalado
+reprodujo la secuencia con Codex 0.167.1 y Responses sintético.
+El fixture registró `siwc_d1_post_opaque_content` y cero
+escrituras para la continuación.
+
+`PyxCybSim-1.2.0-d1-scope-rc1`, fuente
+`ddf8f8d2e6a980c34ba932a87b72a732ca39c331`, usa el ZIP
+SHA-256 `508c07583a4f5ce59ce538bd9245a06f8132ed628b7d238eae5c5a649d6fedd8`.
+La política coteja localmente el razonamiento cifrado por procedencia
+y retira el sobre del cuerpo saliente. Proyecta el texto y la fase
+observados, admite la representación equivalente de un resultado
+local y bloquea lotes con identidades de llamada ambiguas. Conserva
+la aprobación automática por proyecto y los límites de procedencia,
+permisos, hilo, turno, cuenta, modelo, vigencia y revocación.
+
+**26-11-2026 · Puerta A PASS offline.** IPv4 e IPv6 completaron
+nueve POST sintéticos cada uno con cero diálogos de protocolo.
+Se acreditaron los terminales de Responses y Codex, cierre de Qt
+y workers, Bind/Lower, Run y paridad exacta de las cinco tablas
+LTI de P1-C por invitado. Astra Ultra confirmó la puerta
+instalada, los negativos y el ensayo del lanzador con
+`no_dispatch` e inventario vacío.
+
+El cupo de esta recuperación es independiente del histórico
+agotado. Habilita un primer turno tras la puerta A. El segundo
+queda condicionado a un fallo identificado, una corrección reproducible
+y otro PASS offline con revisión independiente.
+
+**26-11-2026 · Primer turno PARTIAL.** SIWC real, permiso del
+plan, consentimiento de proyecto y un POST completado con
+`gpt-6.1-sol` acreditados. La continuación quedó bloqueada
+antes de salir con `siwc_d1_content_tool`. Codex devolvió
+RPC `-32600` y el cierre de Qt dejó cero herramientas y cambios
+ejecutados. Se acreditaron revocación y limpieza. El intento
+consumió uno de los dos turnos de la recuperación.
+
+Astra Ultra localizó la validación de la llamada y confirmó la
+incompatibilidad reproducible de RC1 con los metadatos de
+llamada directa de Responses. El recibo autenticado conserva
+el subcódigo de llamada. El campo exacto que disparó la regla en
+el turno queda indeterminado.
+
+[Diagnóstico, candidato y evidencias](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1).

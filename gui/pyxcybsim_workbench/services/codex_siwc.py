@@ -20,7 +20,7 @@ from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.siwc import SignInError
 from .codex_connection import CodexConnection
 from .codex_d1_pilot import DESTINATION, EXPERIMENT, MODULE, README, MODEL as D1_MODEL, D1Admission
-from .codex_d1_content import D1TurnContent, OPERATIONS
+from .codex_d1_content import D1ToolWireError, D1TurnContent, OPERATIONS
 from .codex_windows_process import WindowsLogon
 from .codex_windows_egress import tool_destination
 from .codex_windows_scope import WindowsProjectScope
@@ -712,7 +712,10 @@ class _Session:
                 self._cancel.set()
             self._route_stop.set()
             reason = _d1_failure(exc)
-            self.owner.d1_diagnostic("d1-post-policy", decision="denied", reason=reason)
+            facts = {"decision": "denied", "reason": reason}
+            if type(exc) is D1ToolWireError:
+                facts["origin"] = exc.origin
+            self.owner.d1_diagnostic("d1-post-policy", **facts)
             if self.on_post_denied is not None:
                 self.on_post_denied(reason)
             raise ProtocolError("siwc_d1_post_denied") from None
@@ -1090,13 +1093,16 @@ def _d1_failure(exc):
         "siwc_fixture_consent_expired", "siwc_no_active_turn",
         "siwc_effective_scope_check_failed", "siwc_d1_project_revision_unavailable",
         "siwc_d1_scientific_caller_expired", "siwc_d1_scientific_provenance_mismatch",
-        "siwc_d1_content_tool", "siwc_d1_content_model_output", "siwc_d1_content_tool_result",
+        "siwc_d1_content_tool_fields", "siwc_d1_content_tool_namespace", "siwc_d1_content_tool_caller",
+        "siwc_d1_content_tool_async", "siwc_d1_content_tool_call_id", "siwc_d1_content_tool_name",
+        "siwc_d1_content_tool_arguments", "siwc_d1_content_tool_artifact",
+        "siwc_d1_content_model_output", "siwc_d1_content_tool_result",
         "siwc_d1_content_unattributed", "siwc_d1_content_context", "siwc_d1_content_provider_history",
         "siwc_d1_content_reasoning_provenance",
         "siwc_d1_content_identity", "siwc_d1_content_request_fields", "siwc_d1_content_changed_history",
         "siwc_d1_content_size",
     }
-    if type(exc) is ProtocolError and str(exc) in codes:
+    if type(exc) in (ProtocolError, D1ToolWireError) and str(exc) in codes:
         return str(exc)
     for category, label in ((TimeoutError, "deadline"), (InterruptedError, "cancelled"), (Disconnected, "stdio_closed"),
                             (ResponseError, "rpc_error"), (ProtocolError, "protocol_error"), (OSError, "io_error")):

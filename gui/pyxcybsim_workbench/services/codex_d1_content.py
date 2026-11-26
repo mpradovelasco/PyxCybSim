@@ -30,6 +30,12 @@ _IDS = ("thread_id", "session_id", "root_turn_id", "turn_id")
 _METADATA = frozenset((*_IDS, "x-codex-installation-id", "x-codex-turn-metadata", "x-codex-window-id"))
 
 
+class D1ToolWireError(ProtocolError):
+    def __init__(self, reason, origin):
+        super().__init__(reason)
+        self.origin = origin
+
+
 def schema(properties):
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
@@ -47,22 +53,24 @@ def _unique(pairs):
 
 
 def arguments(name, raw):
-    if not isinstance(name, str) or name not in OPERATIONS or not isinstance(raw, str) or len(raw) > 8192:
-        raise ProtocolError("siwc_d1_content_tool")
+    if not isinstance(name, str) or name not in OPERATIONS:
+        raise ProtocolError("siwc_d1_content_tool_name")
+    if not isinstance(raw, str) or len(raw) > 8192:
+        raise ProtocolError("siwc_d1_content_tool_arguments")
     try:
         values = json.loads(raw, object_pairs_hook=_unique)
     except (ValueError, RecursionError):
-        raise ProtocolError("siwc_d1_content_tool") from None
+        raise ProtocolError("siwc_d1_content_tool_arguments") from None
     operation, _, properties = OPERATIONS[name]
     if type(values) is not dict or values.keys() != properties.keys():
-        raise ProtocolError("siwc_d1_content_tool")
+        raise ProtocolError("siwc_d1_content_tool_arguments")
     if operation == "read" and values["artifact"] not in ARTIFACTS:
-        raise ProtocolError("siwc_d1_content_tool")
+        raise ProtocolError("siwc_d1_content_tool_artifact")
     if operation == "note":
         text = values["text"]
         if (not isinstance(text, str) or not 0 < len(text.strip()) <= len(text) <= 1000
                 or not all(ch.isprintable() for ch in text)):
-            raise ProtocolError("siwc_d1_content_tool")
+            raise ProtocolError("siwc_d1_content_tool_arguments")
     return operation, values
 
 
@@ -70,17 +78,29 @@ def _message(role, text):
     return {"type": "message", "role": role, "content": [{"type": "input_text", "text": text}]}
 
 
-def _conversation_item(item):
+def _conversation_item(item, *, origin):
     """Allow model output wire fields whose values can be compared exactly."""
     kind = item.get("type")
     if kind == "function_call":
-        if (set(item) - {"type", "name", "arguments", "call_id", "id", "status", "namespace", "encrypted_content"}
-                or item.get("namespace") or item.get("encrypted_content") is not None):
-            raise ProtocolError("siwc_d1_content_tool")
+        if (set(item) - {"type", "name", "arguments", "call_id", "id", "status", "namespace", "encrypted_content",
+                         "caller", "async"} or item.get("encrypted_content") is not None):
+            raise D1ToolWireError("siwc_d1_content_tool_fields", origin)
+        if item.get("namespace") not in (None, ""):
+            raise D1ToolWireError("siwc_d1_content_tool_namespace", origin)
+        # Responses can annotate the direct, synchronous call. The pinned
+        # Codex runtime omits these defaults when it echoes the call.
+        if item.get("caller") not in (None, {"type": "direct"}):
+            raise D1ToolWireError("siwc_d1_content_tool_caller", origin)
+        async_call = item.get("async")
+        if async_call is not None and async_call is not False:
+            raise D1ToolWireError("siwc_d1_content_tool_async", origin)
         call = item.get("call_id")
         if not isinstance(call, str) or not fullmatch(r"[A-Za-z0-9_-]{1,128}", call):
-            raise ProtocolError("siwc_d1_content_tool")
-        arguments(item.get("name"), item.get("arguments"))
+            raise D1ToolWireError("siwc_d1_content_tool_call_id", origin)
+        try:
+            arguments(item.get("name"), item.get("arguments"))
+        except ProtocolError as exc:
+            raise D1ToolWireError(str(exc), origin) from None
         return {key: item[key] for key in ("type", "name", "arguments", "call_id")}
     if kind == "message" and item.get("role") == "assistant":
         content = item.get("content")
@@ -157,7 +177,7 @@ class D1TurnContent:
             for item in self._provider_items:
                 if item.get("type") == "function_call" and (item.get("name"), item.get("call_id")) == (name, call):
                     try:
-                        item = _conversation_item(item)
+                        item = _conversation_item(item, origin="provider_item")
                         if arguments(name, item["arguments"])[1] == values:
                             self._inflight_calls.add(call)
                             return True
@@ -206,7 +226,7 @@ class D1TurnContent:
         for source in self._provider_items:
             if source.get("type") == "function_call_output":
                 raise ProtocolError("siwc_d1_content_tool_result")
-            item = _conversation_item(source)
+            item = _conversation_item(source, origin="provider_item")
             if item["type"] == "reasoning":
                 reasoning_envelopes[len(expected)] = source.get("encrypted_content")
             expected.append(item)
@@ -215,7 +235,7 @@ class D1TurnContent:
                 if call not in self._tool_results:
                     raise ProtocolError("siwc_d1_content_tool_result")
                 expected.append({"type": "function_call_output", "call_id": call, "output": self._tool_results[call]})
-        if [_conversation_item(item) for item in items] != expected:
+        if [_conversation_item(item, origin="actor_echo") for item in items] != expected:
             raise ProtocolError("siwc_d1_content_provider_history")
         # Ciphertext participates in local provenance only. The outgoing
         # context uses the clear summary, as required by the project scope.

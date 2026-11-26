@@ -497,3 +497,56 @@ def test_d1_rejects_all_calls_in_a_response_with_ambiguous_call_identity(pilot, 
     with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
         approve({**request, "input": [*request["input"], bind, run, check]})
     assert facts[-1] == ("d1-post-policy", {"decision": "denied", "reason": "siwc_d1_content_provider_history"})
+
+
+@pytest.mark.parametrize("metadata", [
+    {"caller": {"type": "direct"}},
+    {"async": False},
+    {"caller": {"type": "direct"}, "async": False},
+], ids=["direct-caller", "synchronous", "combined"])
+def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_post, monkeypatch, metadata):
+    content, request, approve, _ = admission_session(pilot, project_post, monkeypatch)
+    call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
+            "call_id": "fixture-read"}
+    content.response_completed([{**call, **metadata}])
+    started = content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
+    if started:
+        content.tool_finished(call["call_id"], "measured-result")
+    output = {"type": "function_call_output", "call_id": call["call_id"], "output": "measured-result"}
+    wire = approve({**request, "input": [*request["input"], call, output]})
+    assert started and wire["input"][-2:] == [call, output]
+
+
+@pytest.mark.parametrize(("metadata", "code"), [
+    ({"caller": {"type": "program", "caller_id": "fixture-program"}}, "caller"),
+    ({"caller": {"type": "direct", "extra": "foreign-fixture"}}, "caller"),
+    ({"async": True}, "async"),
+    ({"async": 0}, "async"),
+    ({"namespace": "foreign-fixture"}, "namespace"),
+    ({"unknown": "foreign-fixture"}, "fields"),
+    ({"arguments": '{"artifact":"foreign-fixture"}'}, "artifact"),
+    ({"arguments": '{"artifact":"model","artifact":"experiment"}'}, "arguments"),
+])
+def test_d1_rejects_tool_metadata_even_if_native_echo_omits_it(pilot, project_post, monkeypatch, metadata, code):
+    content, request, approve, facts = admission_session(pilot, project_post, monkeypatch)
+    call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
+            "call_id": "fixture-read"}
+    content.response_completed([{**call, **metadata}])
+    assert not content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
+    with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
+        approve({**request, "input": [*request["input"], call]})
+    assert facts[-1] == ("d1-post-policy", {"decision": "denied",
+                                          "reason": f"siwc_d1_content_tool_{code}", "origin": "provider_item"})
+
+
+def test_d1_reports_rejected_metadata_in_actor_echo(pilot, project_post, monkeypatch):
+    content, request, approve, facts = admission_session(pilot, project_post, monkeypatch)
+    call = {"type": "function_call", "name": "pyxcybsim_bind", "arguments": "{}", "call_id": "fixture-bind"}
+    content.response_completed([{**call, "caller": {"type": "direct"}, "async": False}])
+    assert content.tool_started(call["name"], call["call_id"], {})
+    content.tool_finished(call["call_id"], "approved-bind-result")
+    result = {"type": "function_call_output", "call_id": call["call_id"], "output": "approved-bind-result"}
+    with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
+        approve({**request, "input": [*request["input"], {**call, "async": True}, result]})
+    assert facts[-1] == ("d1-post-policy", {"decision": "denied", "reason": "siwc_d1_content_tool_async",
+                                          "origin": "actor_echo"})

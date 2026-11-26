@@ -572,6 +572,80 @@ def test_workbench_reauthorizes_the_selected_verified_registration(tmp_path, mon
                                                      b"synthetic@example.invalid", b"oaiapp_fixture"))
 
 
+@pytest.mark.parametrize("restart", ["rotation", "ambiguous", "changed-identity", "plan-lost", "disconnected"])
+def test_workbench_recovers_only_authorized_renewable_grants(tmp_path, monkeypatch, restart):
+    from gui.pyxcybsim_workbench.services.siwc_renewal_windows import renewable_store
+
+    state = tmp_path.resolve()
+    with renewable_store(state) as path, closing(CredentialStore.for_workbench(state, renewal_path=path)) as store:
+        provider = Provider()
+        with closing(SignInWithChatGPT(store, transport=httpx.MockTransport(provider),
+                                       clock=lambda: provider.clock)) as fixture:
+            account = sign_in(fixture, provider)
+            store.remember_registration(account, expected=None)
+            store.preserve_renewable(account.registration)
+        assert all(raw not in path.read_bytes() for raw in (
+            b"fixture-access-a", b"fixture-refresh-a", b"synthetic-subject", provider.token.encode("ascii"),
+        ))
+        host = store.host_id()
+
+    refreshes, retired = [], []
+    revocation_available = restart != "changed-identity"
+
+    def official(_auth, method, url, *, data=None, headers=None):
+        if url == DISCOVERY:
+            return json.dumps({"issuer": ISSUER, "authorization_endpoint": siwc_module.AUTHORIZE,
+                               "token_endpoint": TOKEN, "revocation_endpoint": siwc_module.REVOKE,
+                               "jwks_uri": siwc_module.JWKS, "id_token_signing_alg_values_supported": ["RS256"]}).encode()
+        if url == siwc_module.REVOKE:
+            if not revocation_available:
+                raise SignInError("siwc_endpoint_http_403")
+            retired.append(data["token"])
+            return b""
+        assert url == TOKEN and method == "POST"
+        assert data["client_id"] == provider.client and data["resource"] == RESOURCE
+        assert data["refresh_token"] == "fixture-refresh-a"
+        refreshes.append(data["refresh_token"])
+        if restart == "ambiguous":
+            raise SignInError("siwc_exchange_unavailable")
+        response = {"access_token": "fixture-access-b", "refresh_token": "fixture-refresh-b",
+                    "expires_in": 3600, "token_type": "Bearer"}
+        if restart == "changed-identity":
+            response["id_token"] = "synthetic-wrong-identity"
+        if restart == "plan-lost":
+            response["scope"] = "openid profile email offline_access"
+        return json.dumps(response).encode()
+
+    monkeypatch.setattr(SignInWithChatGPT, "_pilot_request", official)
+    monkeypatch.setattr(SignInWithChatGPT, "_claims", lambda *_: {"sub": "different-subject"})
+    failures = {"ambiguous": "exchange_unavailable", "changed-identity": "abandoned_grant_revocation_unconfirmed",
+                "plan-lost": "plan_not_enabled"}
+    with renewable_store(state) as path, closing(CredentialStore.for_workbench(state, renewal_path=path)) as store:
+        assert store.host_id() == host and store.accounts() == ()
+        with closing(SignInWithChatGPT.for_installed_pilot(store)) as auth:
+            if restart in failures:
+                with pytest.raises(SignInError, match=failures[restart]):
+                    auth.restore_renewable(keep=True)
+                assert store.accounts() == ()
+            elif restart == "disconnected":
+                assert auth.restore_renewable(keep=False) is None
+            else:
+                assert auth.restore_renewable(keep=True) == account
+                assert auth.lease(account.registration).access == "fixture-access-b"
+                assert auth.sign_out(account.registration)
+                with pytest.raises(SignInError, match="sign_in_required"):
+                    auth.lease(account.registration)
+
+    revocation_available = True
+    with renewable_store(state) as path, closing(CredentialStore.for_workbench(state, renewal_path=path)) as store:
+        with closing(SignInWithChatGPT.for_installed_pilot(store)) as auth:
+            assert auth.restore_renewable(keep=True) is None
+            assert store.accounts() == ()
+    assert refreshes == ([] if restart == "disconnected" else ["fixture-refresh-a"])
+    expected = "fixture-refresh-a" if restart in ("ambiguous", "disconnected") else "fixture-refresh-b"
+    assert retired == [expected]
+
+
 def _models(provider):
     return tuple({"model": model, "defaultReasoningEffort": "medium",
                   "supportedReasoningEfforts": [{"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]}

@@ -146,6 +146,13 @@ class _Credentials:
 
 
 @dataclass(frozen=True)
+class _RenewableGrant:
+    account: Account = field(repr=False)
+    refresh: str = field(repr=False)
+    scopes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class AccessLease:
     access: str = field(repr=False)
     version: bytes = field(repr=False)
@@ -195,16 +202,19 @@ class CredentialStore:
                         if self.path is None else None)
         self.persistent_host_id = None
         self._workbench_metadata = None
+        self._renewal_path = None
+        self._durable_registration = None
 
     @classmethod
-    def for_workbench(cls, state_directory):
-        """Keep credentials in memory and protect sign-in metadata with user DPAPI."""
+    def for_workbench(cls, state_directory, *, renewal_path=None):
+        """Use an in-memory lease store and optionally a locked, host-private renewal store."""
         path = Path(state_directory) / "siwc-host-id.sqlite"
         with closing(cls(path)) as metadata:
             host_id = metadata.host_id()
         store = cls()
         store.persistent_host_id = host_id
         store._workbench_metadata = path
+        store._renewal_path = renewal_path
         return store
 
     @contextmanager
@@ -237,6 +247,76 @@ class CredentialStore:
                 if metadata._read(db, "saved-registration") != previous:
                     raise SignInError("siwc_registration_changed")
                 metadata._write(db, "saved-registration", asdict(RegisteredAccount.from_account(account)))
+
+    def preserve_renewable(self, registration):
+        if self._renewal_path is None:
+            raise SignInError("siwc_renewal_store_unavailable")
+        with self._transaction() as session:
+            current = self._credentials(session, registration)
+            if (not current.refresh or "offline_access" not in current.scopes or not current.account.plan_enabled
+                    or self.saved_registration() != RegisteredAccount.from_account(current.account)):
+                raise SignInError("siwc_renewal_not_authorized")
+            previous = self._read_renewable()
+            if previous is not None and (previous[0] != "ready" or previous[1].account != current.account
+                                         or previous[1].refresh != current.refresh):
+                raise SignInError("siwc_renewal_already_present")
+            self._write_renewable(current, "ready")
+            self._durable_registration = registration
+
+    def discard_renewable(self, registration):
+        """Remove persistence while retaining the verified lease in this process."""
+        with self._transaction() as db:
+            if self._durable_registration != registration:
+                return
+            saved = self._read_renewable()
+            if saved is None or saved[0] != "ready" or saved[1].account != self._credentials(db, registration).account:
+                raise SignInError("siwc_local_revocation_unconfirmed")
+            self._clear_renewable()
+
+    def _write_renewable(self, current, phase):
+        with closing(CredentialStore(self._renewal_path)) as renewal, renewal._transaction() as db:
+            db.execute("PRAGMA secure_delete = ON")
+            renewal._write(db, "renewable", {
+                "schema": 1, "phase": phase, "issuer": ISSUER, "resource": RESOURCE, "host": self.host_id(),
+                "account": asdict(current.account), "refresh": current.refresh, "scopes": current.scopes,
+            })
+
+    def _clear_renewable(self):
+        with closing(CredentialStore(self._renewal_path)) as renewal, renewal._transaction() as db:
+            db.execute("PRAGMA secure_delete = ON")
+            db.execute("DELETE FROM entries WHERE key = 'renewable'")
+        self._durable_registration = None
+
+    def _read_renewable(self):
+        if self._renewal_path is None:
+            raise SignInError("siwc_renewal_store_unavailable")
+        if not self._renewal_path.exists():
+            return None
+        with closing(CredentialStore(self._renewal_path)) as renewal, renewal._transaction() as db:
+            value = renewal._read(db, "renewable")
+        if value is None:
+            return None
+        phase = value.get("phase")
+        if (value.get("schema") != 1 or value.get("issuer") != ISSUER or value.get("resource") != RESOURCE
+                or value.get("host") != self.host_id() or phase not in ("ready", "rotating", "revoking")):
+            raise SignInError("siwc_renewal_scope_changed")
+        try:
+            account = Account(**value["account"])
+        except (KeyError, TypeError):
+            raise SignInError("invalid_siwc_renewal") from None
+        saved = self.saved_registration()
+        scopes = value.get("scopes")
+        if (saved is None or not isinstance(account.subject, str) or not saved.matches(account.client_id, account.subject)
+                or self._registration_id(account.client_id, account.subject) != account.registration
+                or account.plan_enabled is not True or not isinstance(scopes, list)
+                or any(not isinstance(scope, str) for scope in scopes)
+                or not {PLAN, "resource.invoke", "offline_access"}.issubset(scopes)):
+            raise SignInError("siwc_renewal_registration_changed")
+        return phase, _RenewableGrant(account, _bearer(value, "refresh"), tuple(scopes))
+
+    @staticmethod
+    def _registration_id(client, subject):
+        return sha256(json.dumps([ISSUER, client, subject]).encode("ascii")).hexdigest()
 
     def close(self):
         with self._lock:
@@ -427,7 +507,7 @@ class SignInWithChatGPT:
                                                          ).rstrip(b"=").decode("ascii")}
             if account is None:
                 query["agent_name_hint"] = APP_NAME
-            elif hint is not None:
+            elif hint:
                 query["id_token_hint"] = hint
             self._attempt = attempt
         return BrowserAuthorization(f"{AUTHORIZE}?{urlencode(query)}", callback)
@@ -656,7 +736,7 @@ class SignInWithChatGPT:
         subject = _string(claims, "sub")
         if attempt.account and not attempt.account.matches(client, subject):
             raise SignInError("siwc_identity_changed")
-        registration = sha256(json.dumps([ISSUER, client, subject]).encode("ascii")).hexdigest()
+        registration = self.store._registration_id(client, subject)
         email = claims.get("email")
         account = Account(registration, client, subject, email if isinstance(email, str) else None, False)
         credentials = self._token_set(reply, account)
@@ -791,6 +871,91 @@ class SignInWithChatGPT:
         account = Account(account.registration, account.client_id, account.subject, account.email, PLAN in scopes)
         return _Credentials(account, _bearer(reply, "access_token"), refresh, identity, scopes, self.clock() + lifetime)
 
+    def _refresh(self, current, *, retire_new=None):
+        account = current.account
+        reply = self._json("POST", TOKEN, data={"grant_type": "refresh_token", "client_id":
+                           account.client_id, "refresh_token": current.refresh, "resource": RESOURCE})
+        try:
+            if "id_token" in reply:
+                claims = self._claims(_string(reply, "id_token"), account.client_id)
+                if claims.get("sub") != account.subject:
+                    raise SignInError("siwc_identity_changed")
+            return self._token_set(reply, account, current)
+        except SignInError:
+            if self.installed_pilot and "refresh_token" in reply:
+                refresh = _bearer(reply, "refresh_token")
+                revoked = (self._revoke_refresh(account.client_id, refresh) if retire_new is None else
+                           retire_new(_RenewableGrant(account, refresh, current.scopes)))
+                if not revoked:
+                    raise SignInError("siwc_abandoned_grant_revocation_unconfirmed") from None
+            raise
+
+    def restore_renewable(self, *, keep):
+        """Restore with the issued client and current provider authorization, before admission."""
+        self._require_transport()
+        with self.store._transaction() as db:
+            saved = self.store._read_renewable()
+            if saved is None:
+                return None
+            phase, parked = saved
+            account = parked.account
+            if self.store._stored(db, account.registration) is not None:
+                raise SignInError("siwc_renewal_account_already_active")
+            if not keep or phase != "ready":
+                if not self._revoke_renewable(parked):
+                    raise SignInError("siwc_revocation_unconfirmed")
+                return None
+            previous = _Credentials(account, "", parked.refresh, "", parked.scopes, 0)
+            current = self._rotate_renewable(previous, 90)
+            self.store._write(db, account.registration, asdict(current))
+            self.store._durable_registration = account.registration
+        return current.account
+
+    def _revoke_renewable(self, grant):
+        try:
+            self.store._write_renewable(grant, "revoking")
+        except (SignInError, OSError):
+            if self._revoke_refresh(grant.account.client_id, grant.refresh):
+                self.store._clear_renewable()
+                return True
+            raise SignInError("siwc_local_revocation_unconfirmed") from None
+        if not self._revoke_refresh(grant.account.client_id, grant.refresh):
+            return False
+        self.store._clear_renewable()
+        return True
+
+    def _rotate_renewable(self, previous, minimum_lifetime):
+        parked = _RenewableGrant(previous.account, previous.refresh, previous.scopes)
+        self.store._write_renewable(parked, "rotating")
+        try:
+            current = self._refresh(previous, retire_new=self._revoke_renewable)
+        except SignInError as exc:
+            # A transport error may follow a write. Keep the previous grant only
+            # for retirement, and never attempt the same rotation on restart.
+            definitive = {"siwc_token_invalid_grant", "siwc_token_invalid_client", "siwc_token_invalid_scope",
+                          "siwc_token_access_denied", "siwc_token_unauthorized_client", "siwc_identity_changed"}
+            if (str(exc) in definitive and self.store._read_renewable() is not None
+                    and not self._revoke_renewable(parked)):
+                raise SignInError("siwc_revocation_unconfirmed") from None
+            raise
+        rotated = (_RenewableGrant(previous.account, current.refresh, previous.scopes)
+                   if current.refresh else parked)
+        if not current.account.plan_enabled or not current.refresh or "offline_access" not in current.scopes:
+            if not self._revoke_renewable(rotated):
+                raise SignInError("siwc_revocation_unconfirmed")
+            raise SignInError("siwc_plan_not_enabled")
+        if current.expires_at <= self.clock() + minimum_lifetime:
+            if not self._revoke_renewable(rotated):
+                raise SignInError("siwc_revocation_unconfirmed")
+            raise SignInError("siwc_token_too_short")
+        try:
+            self.store._write_renewable(current, "ready")
+        except (SignInError, OSError):
+            if not self._revoke_renewable(rotated):
+                raise SignInError("siwc_revocation_unconfirmed") from None
+            raise
+        return current
+
     def lease(self, registration, *, minimum_lifetime=90):
         """Return a process lease. Refresh once across instances and never retry a turn."""
         self._require_transport()
@@ -801,13 +966,15 @@ class SignInWithChatGPT:
             if current.expires_at <= self.clock() + minimum_lifetime:
                 if not current.refresh:
                     raise SignInError("siwc_sign_in_required")
-                updated = self._json("POST", TOKEN, data={"grant_type": "refresh_token", "client_id":
-                                     current.account.client_id, "refresh_token": current.refresh, "resource": RESOURCE})
-                if "id_token" in updated:
-                    claims = self._claims(_string(updated, "id_token"), current.account.client_id)
-                    if claims.get("sub") != current.account.subject:
-                        raise SignInError("siwc_identity_changed")
-                current = self._token_set(updated, current.account, current)
+                if self.store._durable_registration == registration:
+                    try:
+                        current = self._rotate_renewable(current, minimum_lifetime)
+                    except (SignInError, OSError):
+                        self._disable_account(db, current.account)
+                        db.commit()
+                        raise
+                else:
+                    current = self._refresh(current)
                 self.store._write(db, registration, asdict(current))
             version = self.store._version(db, registration)
         if not current.account.plan_enabled:
@@ -836,30 +1003,40 @@ class SignInWithChatGPT:
         return tuple((_string(row, "slug"), _string(row, "display_name")) for row in rows
                      if isinstance(row, dict) and row.get("visibility") == "list")
 
+    def _revoke_refresh(self, client, refresh) -> bool:
+        if not refresh:
+            return False
+        try:
+            url = _issuer_endpoint(_string(self._discovery(), "revocation_endpoint"))
+            payload = {"token": refresh, "token_type_hint": "refresh_token", "client_id": client}
+            try:
+                self._request("POST", url, data=payload)
+            except SignInError as error:
+                if (not self.installed_pilot or str(error) != "siwc_exchange_unavailable"
+                        and not str(error).startswith("siwc_endpoint_http_5")):
+                    raise
+                sleep(0.25)
+                self._request("POST", url, data=payload)
+            return True
+        except SignInError:
+            return False
+
     def sign_out(self, registration) -> bool:
         """Clear this account's local credentials even when revocation is unconfirmed."""
         self._require_transport()
         self.cancel()
         with self.store._transaction() as db:
+            if self.store._durable_registration == registration:
+                account = self.store._account(db, registration)
+                self._disable_account(db, account)
+                db.commit()
+                saved = self.store._read_renewable()
+                return saved is not None and self._revoke_renewable(saved[1])
             current = self.store._credentials(db, registration)
-            revoked = False
-            if current.refresh:
-                try:
-                    url = _issuer_endpoint(_string(self._discovery(), "revocation_endpoint"))
-                    payload = {"token": current.refresh, "token_type_hint": "refresh_token",
-                               "client_id": current.account.client_id}
-                    try:
-                        self._request("POST", url, data=payload)
-                    except SignInError as error:
-                        if (not self.installed_pilot or str(error) != "siwc_exchange_unavailable"
-                                and not str(error).startswith("siwc_endpoint_http_5")):
-                            raise
-                        sleep(0.25)
-                        self._request("POST", url, data=payload)
-                    revoked = True
-                except SignInError:
-                    pass
-            account = current.account
-            self.store._write(db, registration, {"account": asdict(Account(
-                account.registration, account.client_id, account.subject, account.email, False))})
-            return revoked
+            self._disable_account(db, current.account)
+            db.commit()
+            return self._revoke_refresh(current.account.client_id, current.refresh)
+
+    def _disable_account(self, db, account):
+        self.store._write(db, account.registration, {"account": asdict(Account(
+            account.registration, account.client_id, account.subject, account.email, False))})

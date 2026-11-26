@@ -53,6 +53,7 @@ class PostReview:
     deadline: float
     kind: str = "post"
     decision: Future = field(default_factory=Future, repr=False, compare=False)
+    revisions: tuple[str, str] | None = field(default=None, repr=False)
 
     def resolve(self, allowed):
         try:
@@ -237,10 +238,11 @@ class D1Admission(D1Provision):
                 or not self._identity.matches(account.client_id, account.subject)):
             raise ProtocolError("siwc_d1_account_not_authorized")
 
-    def review(self, body, *, cancelled, timeout=60, kind="post"):
+    def review(self, body, *, cancelled, timeout=60, kind="post", revisions=None):
         if cancelled():
             raise ProtocolError("siwc_d1_post_cancelled")
-        proposal = PostReview(body.decode("utf-8"), sha256(body).hexdigest(), monotonic() + timeout, kind)
+        proposal = PostReview(body.decode("utf-8"), sha256(body).hexdigest(), monotonic() + timeout, kind,
+                              revisions=revisions)
         try:
             self.reviews.put_nowait(proposal)
         except Full as exc:

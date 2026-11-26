@@ -18,6 +18,7 @@ from uuid import uuid4
 from core.llm._codex_frames import Disconnected, ProtocolError, ResponseError
 from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.siwc import SignInError
+from .codex_connection import CodexConnection
 from .codex_d1_pilot import DESTINATION, EXPERIMENT, MODULE, README, MODEL as D1_MODEL, D1Admission
 from .codex_d1_content import D1TurnContent, OPERATIONS
 from .codex_windows_process import WindowsLogon
@@ -67,7 +68,7 @@ class _Consent:
     project: Path
     registration: str
     revision: int
-    until: float
+    until: float | None
     scope: tuple
     account: tuple
     provider: str
@@ -125,6 +126,7 @@ class SiwcFixtureWorkspace:
         if self.installed_pilot != auth.installed_pilot:
             raise ProtocolError("siwc_runtime_auth_mode_mismatch")
         self.ordinary_pilot = getattr(runtime, "ordinary_pilot", None)
+        self.connection = None
         if self.ordinary_pilot is not None:
             pilot = self.ordinary_pilot
             if (type(pilot) is not D1Admission or not self.installed_pilot or offline_actor is None
@@ -133,7 +135,9 @@ class SiwcFixtureWorkspace:
                     or pilot.root != grant.directory() or offline_actor.identity.sid != pilot.actor_sid
                     or getattr(offline_actor.scientific_identity, "sid", None) != pilot.scientific_sid):
                 raise ProtocolError("siwc_d1_managed_admission_required")
-            pilot.require_session(auth, registration)
+            account = pilot.require_session(auth, registration)
+            self._d1_account_text = account.email if account.email and account.email.isprintable() else "ChatGPT connected"
+            self.connection = getattr(runtime, "connection", None) or CodexConnection()
         elif offline_actor is not None and (self.installed_pilot or retained_home is not None):
             raise ProtocolError("siwc_alternate_actor_requires_disposable_fixture")
         if offline_actor is not None:
@@ -216,7 +220,10 @@ class SiwcFixtureWorkspace:
                 raise ProtocolError("siwc_fixture_unsafe_retained_home")
         controller = cls(auth, registration, runtime, base.grant, retained_home=retained_home,
                          offline_actor=offline_actor)
-        if offline_actor is not None:
+        if controller.ordinary_pilot is not None:
+            lease = auth.lease(registration, minimum_lifetime=250)
+            choices = model_choices(auth.catalog(registration, lease), runtime.codex_catalog)
+        elif offline_actor is not None:
             with controller.open(base.grant, None) as session:
                 choices = session.discover()
         else:
@@ -248,12 +255,15 @@ class SiwcFixtureWorkspace:
             self._invalidate_consent()
             if allowed:
                 if self.ordinary_pilot is not None:
+                    if not self.connection.available:
+                        raise ProtocolError("siwc_connection_closed")
                     if model != D1_MODEL or self.d1_effort is None or effort not in (None, self.d1_effort):
                         raise ProtocolError("siwc_d1_model_or_effort_not_authorized")
                     with self.ordinary_pilot.pinned_inputs():
                         pass
+                until = monotonic() + 1800 if self.connection is None else None
                 consent = _Consent(conversation, self._grant.directory(), self.registration,
-                                   self._revision, monotonic() + 1800, self._scope_authority(),
+                                   self._revision, until, self._scope_authority(),
                                    self._account_authority(), self._provider(), self._history_policy(),
                                    self.d1_effort, review_posts, edit_readme)
                 if self.ordinary_pilot is not None:
@@ -276,7 +286,10 @@ class SiwcFixtureWorkspace:
             return ()
         from .codex_local_runtime import PROFILE, VERSION
 
-        return (self._project_scope.authority(), self._project_scope.actor_access(), self._runtime.network_broker,
+        # D1 measures the actor on its first authorized job. The scope above
+        # fixes the root and readonly policy before any grants are installed.
+        access = self._project_scope.actor_access() if self.ordinary_pilot is None else None
+        return (self._project_scope.authority(), access, self._runtime.network_broker,
                 self._offline_actor.identity.sid, self._offline_actor.identity.profile,
                 self._offline_actor.protected_state, self._runtime.executable, VERSION, PROFILE,
                 "standard-account-ambient-read-and-interactive-resources")
@@ -381,10 +394,12 @@ class SiwcFixtureWorkspace:
     @contextmanager
     def departure(self, consent):
         with self._lock:
-            if self._consent is not consent:
+            if consent is None or self._consent is not consent:
                 raise ProtocolError("siwc_fixture_consent_expired")
             try:
-                if (consent.until <= monotonic() or consent.project != self._grant.directory()
+                if (consent.until is not None and consent.until <= monotonic()
+                        or self.connection is not None and not self.connection.available
+                        or consent.project != self._grant.directory()
                         or consent.registration != self.registration or consent.scope != self._scope_authority()
                         or consent.account != self._account_authority() or consent.provider != self._provider()
                         or consent.history != self._history_policy()):
@@ -397,11 +412,38 @@ class SiwcFixtureWorkspace:
     def sign_out(self):
         self.revoke()
         if self.ordinary_pilot is not None:
+            self.connection.disconnect()
             with self._d1_logout_lock:
                 if self._d1_revoked is None:
                     self._d1_revoked = self._auth.sign_out(self.registration)
                 return self._d1_revoked
         return self._auth.sign_out(self.registration)
+
+    def preserve_connection(self):
+        self.revoke()
+        with self._d1_logout_lock:
+            if self._d1_revoked is not None or not self.connection.available or self.connection.minutes is not None:
+                return False
+            self._auth.store.preserve_renewable(self.registration)
+            self.connection.disconnect()
+            return True
+
+    def configure_connection(self, minutes):
+        with self._d1_logout_lock:
+            if minutes is None:
+                if self.connection.available and self._d1_revoked is None:
+                    self._auth.store.preserve_renewable(self.registration)
+                self.connection.configure(None)
+            else:
+                try:
+                    if self.connection.available and self._d1_revoked is None:
+                        self._auth.store.discard_renewable(self.registration)
+                finally:
+                    self.connection.configure(minutes)
+
+    @property
+    def d1_turn_spent(self):
+        return self.ordinary_pilot is not None and self._runtime.budget.exists()
 
     @property
     def effective_model(self):
@@ -412,8 +454,7 @@ class SiwcFixtureWorkspace:
             self._runtime.report(event, **facts)
 
     def d1_account_label(self):
-        account = self.ordinary_pilot.require_session(self._auth, self.registration)
-        return account.email if account.email and all(ch.isprintable() for ch in account.email) else "ChatGPT connected"
+        return self._d1_account_text
 
     def record_tool(self, item):
         if not self.installed_pilot or item.get("type") != "commandExecution":
@@ -435,12 +476,16 @@ class SiwcFixtureWorkspace:
     def open(self, grant, on_approval):
         if grant is not self._grant:
             raise ProtocolError("siwc_fixture_workspace_changed")
-        with self._session_home() as home, ExitStack() as process:
-            session = _Session(self, home, process, on_approval)
-            try:
+        session = None
+        try:
+            with self._session_home() as home, ExitStack() as process:
+                session = _Session(self, home, process, on_approval)
                 yield session
-            finally:
+        finally:
+            if session is not None:
                 session._finish_turn()
+                if session.connection_turn:
+                    self.connection.end_turn()
 
     @contextmanager
     def open_scientific_session(self):
@@ -540,12 +585,15 @@ class _Session:
         self._d1_post_identity = None
         self._d1_turn_acknowledged = Event()
         self._d1_turn_id = None
+        self.connection_turn = False
+        self._d1_note_requested = False
+        self._d1_actor_access = None
 
     @property
     def session_model(self):
         return self.session.session_model
 
-    def _connect(self, lease):
+    def _connect(self, lease, *, consent=None):
         # Digest used only in memory. Avoid exposing the token in receipts or errors.
         generation = sha256(lease.access.encode("ascii")).digest()
         self.lease = lease
@@ -559,7 +607,11 @@ class _Session:
         actor = self.owner._offline_actor
         options = {}
         if actor is not None:
-            self._route_stop = self.stack.enter_context(self.owner._track_route())
+            if self.owner.ordinary_pilot is not None:
+                with self.owner.departure(consent):
+                    self._route_stop = self.stack.enter_context(self.owner._track_route())
+            else:
+                self._route_stop = self.stack.enter_context(self.owner._track_route())
             options.update(identity=actor.identity, protected_state=actor.protected_state,
                            stop_signal=self._route_stop, project_scope=self.owner._project_scope)
             if self.owner._project_scope is not None:
@@ -572,20 +624,24 @@ class _Session:
             self.owner._grant, self.on_approval, home=self.home, token=lease.access,
             departure=self._provider_departure, **options))
         if self.owner.ordinary_pilot is not None:
+            scope = self.owner._project_scope
+            self._d1_actor_access = scope.actor_access()
+            scope.verify_relay(self._d1_actor_access)
+            self.owner.d1_diagnostic("d1-project-rights-bound")
             self.session.set_project_call(self._project_call)
         self.generation = generation
         if self.thread_id is not None:
             self.session.open_retained_thread(self.thread_id, instructions=self.instructions,
                                               dispatch=self._departure, on_poll=self._poll)
 
-    def discover(self):
+    def discover(self, *, consent=None):
         auth, registration = self.owner._auth, self.owner.registration
         if self.owner.ordinary_pilot is not None:
             self.owner._account_authority()
         lease = (auth.lease(registration, minimum_lifetime=250) if self.owner.installed_pilot
                  else auth.lease(registration))
         catalog = auth.catalog(registration, lease)
-        self._connect(lease)
+        self._connect(lease, consent=consent)
         return model_choices(catalog, self.session.model_catalog())
 
     def prepare(self, request, *, cancellation=None):
@@ -595,7 +651,7 @@ class _Session:
         if self.thread_id is not None and self._thread_consent is not request.consent:
             raise ProtocolError("siwc_thread_consent_changed")
         try:
-            catalog = self.discover()
+            catalog = self.discover(consent=request.consent)
         except SignInError as exc:
             raise ProtocolError(str(exc)) from None
         choice = next((item for item in catalog if item.slug == request.model), None)
@@ -669,12 +725,12 @@ class _Session:
     def _d1_cancelled(self):
         return self._route_stop.is_set() or self._cancel is None or self._cancel.is_set()
 
-    def _await_review(self, body, *, kind="post"):
+    def _await_review(self, body, *, kind="post", revisions=None):
         start = monotonic()
         self.owner.d1_diagnostic("d1-review-start", kind=kind, deadline_ms=60000)
         outcome = "approved"
         try:
-            return self.owner.ordinary_pilot.review(body, cancelled=self._d1_cancelled, kind=kind)
+            return self.owner.ordinary_pilot.review(body, cancelled=self._d1_cancelled, kind=kind, revisions=revisions)
         except ProtocolError as exc:
             outcome = _d1_failure(exc)
             raise
@@ -734,14 +790,18 @@ class _Session:
 
         grant = self.owner._grant
         with self._provider_departure(thread, self.request.model):
+            if self._d1_note_requested:
+                raise ProtocolError("siwc_d1_readme_operation_already_requested")
+            self._d1_note_requested = True
             original, revision = read_pinned_revision(grant.root / README, grant=grant, inspect_undo_metadata=True)
             if original is None or revision is None or len(original) > 64 * 1024:
                 raise ProtocolError("siwc_d1_readme_revision_unavailable")
-        if not self.request.consent.edit_readme:
-            self._await_review(note.encode("utf-8"), kind="readme")
         eol = b"\r\n" if b"\r\n" in original else b"\n"
         padding = b"" if original.endswith(eol * 2) else eol if original.endswith(eol) else eol * 2
         amended = original + padding + note.encode("utf-8") + eol
+        if not self.request.consent.edit_readme:
+            self._await_review(note.encode("utf-8"), kind="readme",
+                               revisions=(original.decode("utf-8"), amended.decode("utf-8")))
         with self._provider_departure(thread, self.request.model, pin_readme=False):
             if self._d1_turn_id != turn:
                 raise ProtocolError("siwc_d1_scientific_caller_expired")
@@ -905,6 +965,10 @@ class _Session:
         if request is not self.request or self.thread_id is None:
             raise ProtocolError("siwc_fixture_turn_not_prepared")
         self.sent_effort = self.sent_effort or self.effort is not None
+        if self.owner.connection is not None:
+            if not self.owner.connection.begin_turn():
+                raise ProtocolError("siwc_connection_closed")
+            self.connection_turn = True
         with self._turn_lock:
             self._active_request = request
             self._d1_turn_acknowledged.clear()
@@ -944,7 +1008,11 @@ class _Session:
                 scope = self.owner._project_scope
                 if scope is not None:
                     try:
-                        scope.verify_relay(self.request.consent.scope[1])
+                        access = (self.request.consent.scope[1] if self.owner.ordinary_pilot is None
+                                  else self._d1_actor_access)
+                        if access is None:
+                            raise ProtocolError("siwc_project_actor_unmeasured")
+                        scope.verify_relay(access)
                     except (OSError, ProtocolError) as exc:
                         self.owner._invalidate_consent()
                         raise ProtocolError("siwc_effective_scope_check_failed") from exc

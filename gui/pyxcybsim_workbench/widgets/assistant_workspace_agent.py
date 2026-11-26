@@ -350,13 +350,15 @@ def _synchronize(window, grant, changes):
 
 
 def install_workspace_agent(owner, window, binding):
-    from PySide6.QtCore import QLockFile, QSettings, Qt, QTimer
+    from PySide6.QtCore import QEvent, QLockFile, QSettings, Qt, QTimer
     from PySide6.QtGui import QShortcut, QTextCursor
     from PySide6.QtWidgets import (
-        QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+        QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
         QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget,
         QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget,
     )
+    from ..services.codex_connection import load_duration, save_duration
+    from .codex_connection_dialogs import authorize_project, choose_duration, duration_label, readme_review, tr
 
     def retained_path(key, extension):
         root = StateLocations.resolve().user / "workspace-agent-threads"
@@ -396,6 +398,10 @@ def install_workspace_agent(owner, window, binding):
             self.deleting = False
             self.cleanup_failed = False
             self.fixture_logout_pending = self.fixture_logged_out = False
+            self.connection = getattr(binding.siwc_fixture, "connection", None)
+            self.account_expired = False
+            self.logout_results = None
+            self.duration_results = None
             self.network_tool_action = None
             self.close_window = None
             self.post_dialog = None
@@ -410,8 +416,9 @@ def install_workspace_agent(owner, window, binding):
             header.addWidget(self.create_session_menu())
             layout.addLayout(header)
             self.identity = self.label(binding.inference_label)
-            if getattr(binding.siwc_fixture, "ordinary_pilot", None) is not None:
-                self.identity.setText(f"{binding.siwc_fixture.d1_account_label()} · ChatGPT plan")
+            if self.connection is not None:
+                self.account_label = binding.siwc_fixture.d1_account_label()
+                self.update_connection_label()
             self.backend_model = None
             self.rerouted_model = None
             layout.addWidget(self.identity)
@@ -514,6 +521,14 @@ def install_workspace_agent(owner, window, binding):
             self.run_shortcut.activated.connect(self.run_button.click)
             self.timer = QTimer(self, interval=25)
             self.timer.timeout.connect(self.poll)
+            if self.connection is not None:
+                self.connection_timer = QTimer(self, interval=500)
+                self.connection_timer.timeout.connect(self.check_connection)
+                self.connection_timer.start()
+                owner.question.installEventFilter(self)
+                self.duration_setting = self.button(duration_label(self.connection.minutes), self.change_duration)
+                owner.settings_form.addRow(tr("ChatGPT connection duration", "Duración de la conexión ChatGPT"),
+                                           self.duration_setting)
             self.files.currentRowChanged.connect(self.show_change)
             self.sync_context()
 
@@ -558,6 +573,8 @@ def install_workspace_agent(owner, window, binding):
             control.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView))
             control.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             menu = QMenu(control)
+            if self.connection is not None:
+                menu.aboutToShow.connect(self.connection.touch)
             control.setMenu(menu)
             self.new_conversation = menu.addAction("New conversation", lambda: self.change_conversation(owner.clear_session))
             self.switch_conversation = menu.addMenu("Switch conversation")
@@ -573,6 +590,9 @@ def install_workspace_agent(owner, window, binding):
                 self.fixture_consent = menu.addAction(label)
                 self.fixture_consent.setCheckable(True)
                 self.fixture_consent.triggered.connect(self.toggle_consent)
+                if self.connection is not None:
+                    self.duration_action = menu.addAction(
+                        tr("ChatGPT connection duration…", "Duración de la conexión ChatGPT…"), self.change_duration)
                 if getattr(binding.siwc_fixture, "has_managed_scope", False) and pilot is None:
                     self.network_tool_action = menu.addAction("Run local network tool…", self.local_network_tool)
                 self.sign_out_action = menu.addAction("Sign out of ChatGPT…" if live else
@@ -583,7 +603,9 @@ def install_workspace_agent(owner, window, binding):
                     menu.addAction("Manage usage", lambda: QDesktopServices.openUrl(
                         QUrl("https://chatgpt.com/settings/usage")))
                 self.consent_conversation = owner.conversation.conversation_id
-            self.disconnect_action = menu.addAction("Disconnect agent", self.disconnect)
+            self.disconnect_action = menu.addAction(
+                tr("Disconnect Codex from this project", "Desconectar Codex de este proyecto")
+                if self.connection is not None else "Disconnect agent", self.disconnect)
             self.retain_thread = menu.addAction("Retain Codex thread")
             self.retain_thread.setCheckable(True)
             self.retain_thread.setToolTip("Keep one server-owned thread for this project and execution profile.")
@@ -600,7 +622,11 @@ def install_workspace_agent(owner, window, binding):
             review_posts = edit_readme = False
             if checked:
                 if pilot is not None:
-                    checked, review_posts, edit_readme = self.authorize_d1_project(pilot)
+                    if not self.connection.touch():
+                        self.fixture_consent.setChecked(False)
+                        return
+                    checked, review_posts, edit_readme = authorize_project(self, pilot, binding.siwc_fixture)
+                    checked = checked and self.connection.touch()
                 elif binding.siwc_fixture.installed_pilot:
                     title = "Use your ChatGPT plan?"
                     message = ("Send this synthetic project's instructions, files, tool output and thread context "
@@ -633,48 +659,79 @@ def install_workspace_agent(owner, window, binding):
                 binding.siwc_fixture.consent("", False)
             else:
                 self.disconnect()
+            self._update_buttons()
 
-        def authorize_d1_project(self, pilot):
-            from ..services.codex_d1_pilot import DESTINATION, MODEL
+        def update_connection_label(self):
+            if self.fixture_logged_out or self.fixture_logout_pending:
+                self.identity.setText(tr("ChatGPT disconnected", "ChatGPT desconectado"))
+                self.identity.setToolTip("")
+                return
+            self.identity.setText(f"{self.account_label} · {tr('ChatGPT plan', 'Plan ChatGPT')}")
+            self.identity.setToolTip(duration_label(self.connection.minutes))
 
-            fixture = binding.siwc_fixture
-            dialog = QDialog(self)
-            dialog.setObjectName("codex_d1_project_consent")
-            dialog.setWindowTitle("Authorize Codex for this project")
-            dialog.resize(650, 465)
-            layout = QVBoxLayout(dialog)
-            info = QFormLayout()
-            info.addRow("Account", self.label(f"{fixture.d1_account_label()} · ChatGPT plan"))
-            info.addRow("Provider", self.label(DESTINATION))
-            info.addRow("Project", self.label(str(pilot.root)))
-            info.addRow("Model", self.label(f"{MODEL} · {fixture.d1_effort}"))
-            layout.addLayout(info)
-            layout.addWidget(self.label(
-                "Codex can send the instruction you type, Workbench guidance, the measured model and experiment, "
-                "scientific results and the verified results of the listed tools. The conversation starts empty."
-            ))
-            layout.addWidget(self.label(
-                "Tools can read the measured project files, validate and run the experiment, and perform fixed "
-                "Python and Git checks. Windows may still expose local system resources and the shared desktop "
-                "to isolated processes. Only the listed data can go to the provider."
-            ))
-            layout.addWidget(self.label(
-                "Approval lasts up to 30 minutes for this project and conversation. "
-                "Revoke it from Session or disconnect at any time."
-            ))
-            allow_edit = QCheckBox("Allow Codex to append a note to README.md")
-            review = QCheckBox("Review each POST (diagnostics)")
-            review.setToolTip("Show the exact outgoing request before sending it. The scope checks still apply.")
-            layout.addWidget(allow_edit)
-            layout.addWidget(review)
-            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-            allow = buttons.addButton("Authorize project", QDialogButtonBox.ButtonRole.AcceptRole)
-            allow.setAutoDefault(False)
-            buttons.rejected.connect(dialog.reject)
-            buttons.accepted.connect(dialog.accept)
-            layout.addWidget(buttons)
-            accepted = dialog.exec() == QDialog.DialogCode.Accepted
-            return accepted, review.isChecked(), allow_edit.isChecked()
+        def change_duration(self):
+            self.connection.touch()
+            accepted, minutes = choose_duration(self, load_duration())
+            if not accepted:
+                return
+            try:
+                save_duration(minutes)
+            except OSError:
+                self.status.setText(tr("Could not save the connection preference.",
+                                       "No se pudo guardar la preferencia de conexión."))
+                return
+            self.duration_action.setEnabled(False)
+            self.duration_setting.setEnabled(False)
+            pending = self.duration_results = Queue(1)
+
+            def configure():
+                try:
+                    binding.siwc_fixture.configure_connection(minutes)
+                except (ValueError, OSError):
+                    pending.put_nowait((minutes, False))
+                else:
+                    pending.put_nowait((minutes, True))
+
+            Thread(target=configure, daemon=True).start()
+
+        def eventFilter(self, watched, event):
+            if (watched is owner.question and self.isVisible() and event.spontaneous()
+                    and event.type() in (QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress, QEvent.Type.InputMethod)):
+                self.connection.touch()
+            return super().eventFilter(watched, event)
+
+        def check_connection(self):
+            if self.duration_results is not None:
+                try:
+                    minutes, applied = self.duration_results.get_nowait()
+                except Empty:
+                    pass
+                else:
+                    self.duration_results = None
+                    self.duration_action.setEnabled(True)
+                    self.duration_setting.setEnabled(True)
+                    self.duration_setting.setText(duration_label(minutes))
+                    self.update_connection_label()
+                    if not applied:
+                        self.approval.setText(tr(
+                            "The preference was saved. The current connection could not update its protected storage.",
+                            "Se guardó la preferencia. La conexión actual no pudo actualizar su almacenamiento protegido.",
+                        ))
+                        self.update_sections()
+            if self.connection.idle_closed and not (self.fixture_logout_pending or self.fixture_logged_out):
+                self.account_expired = True
+                self.request_account_close()
+            if self.logout_results is not None:
+                try:
+                    revoked = self.logout_results.get_nowait()
+                except Empty:
+                    return
+                self.logout_results = None
+                self.show_logout_result(revoked)
+            if (self.close_window is not None and self.worker is None and self.duration_results is None
+                    and not self.cleanup_failed):
+                close, self.close_window = self.close_window, None
+                QTimer.singleShot(0, close)
 
         def local_network_tool(self):
             if not self.network_tool_action.isEnabled():
@@ -730,27 +787,54 @@ def install_workspace_agent(owner, window, binding):
                                     "Stop this agent and clear its local session credentials."
                                     ) != QMessageBox.StandardButton.Yes:
                 return
+            self.request_account_close()
+
+        def request_account_close(self):
+            if self.connection is not None:
+                self.connection.disconnect()
             binding.siwc_fixture.revoke()
             self.fixture_consent.setChecked(False)
             self.fixture_consent.setEnabled(False)
             self.fixture_logout_pending = True
+            if self.connection is not None:
+                self.update_connection_label()
             if self.worker is not None:
                 self.disconnect()
             else:
                 self.finish_fixture_logout()
 
         def finish_fixture_logout(self):
+            def sign_out():
+                try:
+                    return binding.siwc_fixture.sign_out()
+                except (ValueError, OSError):
+                    return None
+
+            if self.connection is not None:
+                pending = self.logout_results = Queue(1)
+                Thread(target=lambda: pending.put_nowait(sign_out()), daemon=True).start()
+                self.status.setText(tr("Disconnecting ChatGPT…", "Desconectando ChatGPT…"))
+                self._update_buttons()
+                return
+            self.show_logout_result(sign_out())
+
+        def show_logout_result(self, revoked):
             self.fixture_logout_pending = False
             cleanup = "Agent cleanup failed. " if self.cleanup_failed else ""
-            try:
-                revoked = binding.siwc_fixture.sign_out()
-            except (ValueError, OSError):
-                self.status.setText(f"{cleanup}Sign-out failed.")
-                return
             self.fixture_logged_out = True
             self.sign_out_action.setEnabled(False)
+            if self.connection is not None:
+                self.update_connection_label()
             signed_out = "Account signed out." if binding.siwc_fixture.installed_pilot else "Simulated account signed out."
-            self.status.setText(cleanup + (signed_out if revoked else "Local credentials cleared. Revocation unconfirmed."))
+            if self.account_expired:
+                signed_out = tr("ChatGPT disconnected after inactivity.", "ChatGPT se desconectó por inactividad.")
+            if revoked is None:
+                signed_out = tr("Codex stopped. The saved connection could not be cleared.",
+                                "Codex se detuvo. No se pudo eliminar la conexión guardada.")
+            elif not revoked:
+                signed_out = tr("ChatGPT disconnected locally. Provider revocation could not be confirmed.",
+                                "ChatGPT se desconectó en este equipo. El proveedor no confirmó la revocación.")
+            self.status.setText(cleanup + signed_out)
             self._update_buttons()
 
         def populate_conversations(self):
@@ -846,6 +930,8 @@ def install_workspace_agent(owner, window, binding):
             self.run_button.setEnabled(not (self.active or self.revisions or self.incomplete or self.cleanup_failed
                                             or self.disconnecting or assistant_pending or self.fixture_logged_out
                                             or self.fixture_logout_pending
+                                            or self.connection is not None and
+                                            (not self.connection.available or binding.siwc_fixture.d1_turn_spent)
                                             or self.model is not None and self.model.currentIndex() < 0)
                                        and self._in_scope())
             self.cancel_button.setEnabled(self.active and not (self.disconnecting or self.deleting))
@@ -856,7 +942,8 @@ def install_workspace_agent(owner, window, binding):
                                            and binding.grant.writable)
             self.dismiss_button.setEnabled(not (self.active or self.disconnecting)
                                            and bool(self.revisions or self.incomplete))
-            self.disconnect_action.setEnabled(self.worker is not None and not self.disconnecting)
+            project_allowed = self.connection is not None and self.fixture_consent.isChecked()
+            self.disconnect_action.setEnabled((self.worker is not None or project_allowed) and not self.disconnecting)
             if self.network_tool_action is not None:
                 self.network_tool_action.setEnabled(self.worker is None and not busy and not self.active
                                                     and not (self.cleanup_failed or self.revisions or self.incomplete)
@@ -932,6 +1019,9 @@ def install_workspace_agent(owner, window, binding):
                 return
             if not self._review_scope_ready():
                 return
+            if self.connection is not None and (binding.siwc_fixture.d1_turn_spent or not self.connection.touch()):
+                self._update_buttons()
+                return
             payload = request
             if binding.siwc_fixture is not None:
                 try:
@@ -977,6 +1067,8 @@ def install_workspace_agent(owner, window, binding):
 
         def cancel(self):
             if self.active and not self.deleting:
+                if self.connection is not None:
+                    self.connection.touch()
                 self.worker._d1_diagnostic("d1-cancel-requested", from_ui="cancel")
                 self.worker.cancelled.set()
                 if self.worker.local_network:
@@ -1010,8 +1102,8 @@ def install_workspace_agent(owner, window, binding):
                 self.worker._d1_diagnostic("d1-cancel-requested", from_ui="disconnect")
                 self.worker.close()
                 self.status.setText("Disconnecting agent…")
-                self._update_buttons()
                 self.timer.start()
+            self._update_buttons()
 
         def delete_retained(self):
             confirmed = self._confirm_retained_action(self.delete_thread, "Delete agent thread",
@@ -1107,6 +1199,9 @@ def install_workspace_agent(owner, window, binding):
 
         def defer_window_close(self, close):
             if self.worker is None:
+                if self.logout_results is not None or self.duration_results is not None:
+                    self.close_window = close
+                    return True
                 return False
             self.close_window = close
             self.disconnect()
@@ -1182,7 +1277,7 @@ def install_workspace_agent(owner, window, binding):
                 self.deleting = False
                 if self.fixture_logout_pending:
                     self.finish_fixture_logout()
-                if self.close_window is not None:
+                if self.close_window is not None and self.logout_results is None and self.duration_results is None:
                     close, self.close_window = self.close_window, None
                     if not self.cleanup_failed:
                         QTimer.singleShot(0, close)
@@ -1237,25 +1332,17 @@ def install_workspace_agent(owner, window, binding):
             if not eligible or proposal.decision.done():
                 proposal.resolve(False)
                 return
-            dialog = QDialog(self)
-            readme = proposal.kind == "readme"
-            dialog.setObjectName("codex_d1_scope_expansion" if readme else "codex_d1_post_review")
-            dialog.setWindowTitle("Allow a README edit?" if readme else "Review D1 Responses POST")
-            dialog.resize(600, 270) if readme else dialog.resize(940, 620)
-            layout = QVBoxLayout(dialog)
-            label = QLabel(
-                "Codex wants to append the following note to README.md to record the work performed. "
-                "This approval applies only to this edit." if readme else
-                f"SHA-256 {proposal.digest}\nApprove only if every field and tool result falls within the consented scope."
-            )
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setWordWrap(True)
-            layout.addWidget(label)
-            if readme:
-                view = QPlainTextEdit(readOnly=True)
-                view.setPlainText(proposal.text)
-                layout.addWidget(view)
+            if proposal.kind == "readme":
+                dialog = readme_review(self, proposal)
             else:
+                dialog = QDialog(self)
+                dialog.setObjectName("codex_d1_post_review")
+                dialog.setWindowTitle("Review D1 Responses POST")
+                dialog.resize(940, 620)
+                layout = QVBoxLayout(dialog)
+                layout.addWidget(self.label(
+                    f"SHA-256 {proposal.digest}\nApprove only if every field and tool result falls within the consented scope."
+                ))
                 tabs = QTabWidget(dialog)
                 for name, body in (("Content", json.dumps(json.loads(proposal.text), ensure_ascii=False, indent=2)),
                                    ("Exact UTF-8 body", proposal.text)):
@@ -1263,18 +1350,19 @@ def install_workspace_agent(owner, window, binding):
                     view.setPlainText(body)
                     tabs.addTab(view, name)
                 layout.addWidget(tabs)
-            buttons = QDialogButtonBox(dialog)
-            approve = buttons.addButton("Authorize this edit" if readme else "Authorize this POST",
-                                        QDialogButtonBox.ButtonRole.AcceptRole)
-            stop = buttons.addButton("Keep read-only" if readme else "Stop turn", QDialogButtonBox.ButtonRole.RejectRole)
-            approve.setAutoDefault(False)
-            stop.setDefault(True)
-            buttons.accepted.connect(dialog.accept)
-            buttons.rejected.connect(dialog.reject)
-            layout.addWidget(buttons)
+                buttons = QDialogButtonBox(dialog)
+                approve = buttons.addButton("Authorize this POST", QDialogButtonBox.ButtonRole.AcceptRole)
+                stop = buttons.addButton("Stop turn", QDialogButtonBox.ButtonRole.RejectRole)
+                approve.setAutoDefault(False)
+                stop.setDefault(True)
+                buttons.accepted.connect(dialog.accept)
+                buttons.rejected.connect(dialog.reject)
+                layout.addWidget(buttons)
 
             def finished(result):
                 self.post_dialog = None
+                if result == QDialog.DialogCode.Accepted:
+                    self.connection.touch()
                 proposal.resolve(result == QDialog.DialogCode.Accepted and self.worker is not None
                                  and self.active and self._owns_context()
                                  and not self.disconnecting and not self.worker.cancelled.is_set())

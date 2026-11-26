@@ -1,0 +1,112 @@
+"""Account idleness, independent of project grants and OAuth leases."""
+
+from threading import Lock
+from time import monotonic
+
+
+DEFAULT_IDLE_MINUTES = 240
+MAX_IDLE_MINUTES = 30 * 2_000_000
+_PREFERENCE = "codex/chatgpt-idle-minutes"
+
+
+def validate_duration(minutes):
+    if minutes is not None and (type(minutes) is not int or not 30 <= minutes <= MAX_IDLE_MINUTES or minutes % 30):
+        raise ValueError("invalid_codex_connection_duration")
+    return minutes
+
+
+def load_duration():
+    from PySide6.QtCore import QSettings
+
+    raw = QSettings().value(_PREFERENCE, str(DEFAULT_IDLE_MINUTES))
+    if raw == "keep":
+        return None
+    try:
+        return validate_duration(int(raw))
+    except (TypeError, ValueError):
+        return DEFAULT_IDLE_MINUTES
+
+
+def save_duration(minutes):
+    from PySide6.QtCore import QSettings
+
+    settings = QSettings()
+    settings.setValue(_PREFERENCE, "keep" if minutes is None else str(validate_duration(minutes)))
+    settings.sync()
+    if settings.status() != QSettings.Status.NoError:
+        raise OSError("codex_connection_preference_not_saved")
+
+
+class CodexConnection:
+    def __init__(self, minutes=DEFAULT_IDLE_MINUTES, *, clock=monotonic):
+        self._lock = Lock()
+        self._clock = clock
+        self._minutes = validate_duration(minutes)
+        self._last_activity = clock()
+        self._active = False
+        self._connected = True
+        self._idle_closed = False
+
+    def _expired(self, now):
+        return (not self._active and self._minutes is not None
+                and now >= self._last_activity + self._minutes * 60)
+
+    @property
+    def minutes(self):
+        with self._lock:
+            return self._minutes
+
+    @property
+    def available(self):
+        with self._lock:
+            return self._connected and not self._expired(self._clock())
+
+    @property
+    def idle_closed(self):
+        with self._lock:
+            return self._idle_closed
+
+    def touch(self):
+        with self._lock:
+            now = self._clock()
+            if not self._connected or self._expired(now):
+                return False
+            self._last_activity = now
+            return True
+
+    def configure(self, minutes):
+        validate_duration(minutes)
+        with self._lock:
+            now = self._clock()
+            if self._connected and not self._expired(now):
+                self._last_activity = now
+            elif self._connected:
+                # A preference can be chosen after expiry, but cannot revive
+                # authority that has already elapsed.
+                return False
+            self._minutes = minutes
+            return True
+
+    def begin_turn(self):
+        with self._lock:
+            now = self._clock()
+            if self._active or not self._connected or self._expired(now):
+                return False
+            self._active = True
+            return True
+
+    def end_turn(self):
+        with self._lock:
+            self._active = False
+
+    def expire(self):
+        with self._lock:
+            if not self._connected or not self._expired(self._clock()):
+                return False
+            self._connected = False
+            self._idle_closed = True
+            return True
+
+    def disconnect(self):
+        with self._lock:
+            self._connected = False

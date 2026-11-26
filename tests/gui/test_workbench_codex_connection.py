@@ -1,0 +1,135 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("PySide6")
+from PySide6.QtCore import QLocale, Qt, QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QLabel, QTabWidget, QToolButton
+
+from gui.pyxcybsim_workbench.services.codex_connection import CodexConnection, validate_duration
+from gui.pyxcybsim_workbench.services.codex_d1_pilot import PostReview
+from gui.pyxcybsim_workbench.widgets.codex_connection_dialogs import authorize_project, choose_duration, readme_review
+
+
+pytestmark = pytest.mark.sandbox
+
+
+@pytest.fixture
+def application():
+    return QApplication.instance() or QApplication([])
+
+
+def test_connection_ignores_automatic_activity_and_waits_for_active_turn():
+    now = 0
+    connection = CodexConnection(clock=lambda: now)
+    assert connection.minutes == 240
+    now = 4 * 3600 - 1
+    assert connection.available and connection.touch()
+    assert connection.begin_turn()
+    assert connection.configure(30)
+    now += 35 * 60
+    assert connection.available and not connection.expire()
+    connection.end_turn()
+    assert not connection.available
+    assert connection.expire() and connection.idle_closed
+    assert not connection.touch()
+    assert connection.configure(None)
+    assert not connection.begin_turn()
+
+
+def test_keep_still_requires_a_live_connection():
+    now = 0
+    connection = CodexConnection(30, clock=lambda: now)
+    now += 1799
+    assert connection.configure(None)
+    now += 365 * 86400
+    assert connection.available and not connection.expire()
+    connection.disconnect()
+    assert not connection.available
+    assert validate_duration(30) == 30
+    assert validate_duration(270) == 270
+    with pytest.raises(ValueError):
+        validate_duration(235)
+
+
+@pytest.mark.parametrize(("locale", "title", "details", "approve"), (
+    ("en-US", "Authorize Codex for this project", "Details and privacy", "Authorize project"),
+    ("es-ES", "Autorizar Codex para este proyecto", "Detalles y privacidad", "Autorizar proyecto"),
+))
+def test_consent_details_are_keyboard_accessible(application, locale, title, details, approve):
+    previous = QLocale()
+    QLocale.setDefault(QLocale(locale))
+    project = SimpleNamespace(root=Path("C:/example/private-data/Short project"))
+    dependency = Path("C:/test/dependency.txt")
+    fixture = SimpleNamespace(connection=CodexConnection(), d1_effort="low", read_dependencies=(dependency,),
+                              d1_account_label=lambda: "fixture@example.invalid")
+    evidence = {}
+
+    def inspect():
+        modal = application.activeModalWidget()
+        toggle = modal.findChild(QToolButton, "codex_project_privacy_details")
+        buttons = modal.findChild(QDialogButtonBox)
+        evidence["title"] = modal.windowTitle()
+        evidence["details"] = toggle.text()
+        evidence["compact_height"] = modal.height()
+        evidence["initial"] = [label.text() for label in modal.findChildren(QLabel) if label.isVisible()]
+        evidence["safe_default"] = next(button.text() for button in buttons.buttons() if button.isDefault())
+        toggle.setFocus()
+        QTest.keyClick(toggle, Qt.Key.Key_Space)
+        evidence["expanded"] = [label.text() for label in modal.findChildren(QLabel) if label.isVisible()]
+        evidence["approve"] = next(button.text() for button in buttons.buttons()
+                                   if buttons.buttonRole(button) == QDialogButtonBox.ButtonRole.AcceptRole)
+        evidence["diagnostic"] = modal.findChild(QCheckBox, "codex_review_each_post").isChecked()
+        QTest.keyClick(modal, Qt.Key.Key_Escape)
+
+    try:
+        QTimer.singleShot(50, inspect)
+        assert authorize_project(None, project, fixture) == (False, False, False)
+    finally:
+        QLocale.setDefault(previous)
+    assert evidence["title"] == title and evidence["details"] == details and evidence["approve"] == approve
+    assert evidence["safe_default"] in ("Cancel", "Cancelar")
+    assert "Short project" in evidence["initial"] and "low" in "\n".join(evidence["initial"])
+    assert str(project.root) not in "\n".join(evidence["initial"])
+    expanded = "\n".join(evidence["expanded"])
+    assert str(project.root) in expanded and str(dependency) in expanded and "WinSta0" in expanded
+    assert not evidence["diagnostic"]
+
+
+def test_duration_setting_step_and_keep(application):
+    seen = []
+
+    def choose():
+        dialog = application.activeModalWidget()
+        hours = dialog.findChild(QDoubleSpinBox)
+        seen.append((hours.minimum(), hours.singleStep(), hours.value()))
+        hours.stepUp()
+        dialog.accept()
+
+    QTimer.singleShot(50, choose)
+    assert choose_duration(None, 240) == (True, 270)
+    assert seen == [(0.5, 0.5, 4.0)]
+
+    def keep():
+        dialog = application.activeModalWidget()
+        dialog.findChild(QCheckBox).click()
+        dialog.accept()
+
+    QTimer.singleShot(50, keep)
+    assert choose_duration(None, 270) == (True, None)
+
+
+def test_review_shows_the_exact_readme_revisions(application):
+    original, amended = "# Model\n", "# Model\n\nSynthetic note.\n"
+    proposal = PostReview("Synthetic note.", "fixture", 0, "readme", revisions=(original, amended))
+    review = readme_review(None, proposal)
+    assert review.objectName() == "codex_d1_scope_expansion"
+    tabs = review.findChild(QTabWidget)
+    assert tabs.count() == 4
+    assert "+Synthetic note." in tabs.widget(0).toPlainText()
+    assert tabs.widget(1).toPlainText() == proposal.text
+    assert tabs.widget(2).toPlainText() == original
+    assert tabs.widget(3).toPlainText() == amended
+    review.reject()

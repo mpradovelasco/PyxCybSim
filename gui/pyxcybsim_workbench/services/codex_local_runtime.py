@@ -115,7 +115,7 @@ class LocalCodexRuntime:
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
               identity=None, stop_signal=None, scientific=False,
               project_scope: WindowsProjectScope | None = None, git_metadata=False, tool=None, relay_scope=False,
-              approve_body=None, completed=None, preflight=False, local_check=False):
+              approve_body=None, completed=None, preflight=False, local_check=False, renewal_root=None):
         import ctypes
         from .codex_windows_process import _token_identity, launch_job
 
@@ -239,6 +239,10 @@ class LocalCodexRuntime:
                     if _token_identity(ctypes.WinDLL("kernel32", use_last_error=True), process, identity.profile,
                                        token_view=token) != identity.sid:
                         raise OSError("codex_logon_account_sid_mismatch")
+                    if preflight and renewal_root is not None:
+                        from .siwc_renewal_windows import require_private_ancestors
+
+                        require_private_ancestors(process, token, renewal_root)
                     if project_scope is not None:
                         scope_options = {"readonly_project": True} if pilot is not None else {}
                         leases.enter_context(project_scope.admit(
@@ -450,6 +454,8 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
     budget: Path
     installed_pilot = True
     ordinary_pilot: D1Provision | D1Admission | None = field(default=None, kw_only=True)
+    connection: object | None = field(default=None, kw_only=True, repr=False)
+    codex_catalog: tuple = field(default=(), kw_only=True, repr=False)
 
     @property
     def session_type(self):
@@ -479,13 +485,14 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
             raise ValueError("siwc_d1_managed_admission_required")
         return self._open(grant, on_approval, home, fixture_token=token, departure=departure, **managed)
 
-    def open_d1_preflight(self, grant, *, home, identity, project_scope, protected_state, stop_signal, scientific):
+    def open_d1_preflight(self, grant, *, home, identity, project_scope, protected_state, stop_signal, scientific,
+                          renewal_root):
         if type(self.ordinary_pilot) is not D1Provision:
             raise ValueError("siwc_d1_preflight_requires_pending_authority")
         return self._open(grant, None, home, fixture_token="fixture-d1-preflight", preflight=True,
                           identity=identity, project_scope=project_scope, protected_state=protected_state,
                           stop_signal=stop_signal, scientific=scientific, relay_scope=not scientific,
-                          git_metadata=not scientific and project_scope.git_metadata)
+                          git_metadata=not scientific and project_scope.git_metadata, renewal_root=renewal_root)
 
     def open_d1_science(self, grant, *, home, identity, project_scope, protected_state, stop_signal):
         if type(self.ordinary_pilot) is not D1Admission:

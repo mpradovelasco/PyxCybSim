@@ -38,7 +38,7 @@ def pilot_for_peer(path, notices):
     session._thread_id, session._turn_id = "private-thread", "private-turn"
     session._rpc.event.side_effect = notices
     receipt = _Receipt(path)
-    owner = SimpleNamespace(installed_pilot=True, _runtime=SimpleNamespace(report=receipt))
+    owner = SimpleNamespace(installed_pilot=True, ordinary_pilot=None, _runtime=SimpleNamespace(report=receipt))
     pilot = _Session(owner, None, None, None)
     pilot.session = session
     pilot._poll = lambda: None

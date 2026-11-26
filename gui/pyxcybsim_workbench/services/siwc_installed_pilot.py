@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing, contextmanager
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -482,11 +483,14 @@ def run_provisioned_d1_pilot(executable, *, actor, provision, broker):
     """Installed entry for the approved Windows bootstrap with two provisioned actors."""
     from ..app import _require_installed_workbench, create_application, installed_d1_binding, run
     from . import a1_windows_files as files
+    from .codex_connection import CodexConnection, load_duration
     from .codex_d1_pilot import D1Admission, D1Provision
     from .codex_local_runtime import CODE_MODE_HOST_HASH, EXECUTABLE_HASH, RUNNER_HASH, _check_identity, _writable_project
     from .codex_windows_egress import WindowsEgressBroker
     from .project_code_boundary import enter_credential_host
+    from .siwc_renewal_windows import renewable_store
     from core.llm.codex_agent import WorkspaceGrant
+    from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QProgressDialog
 
     _require_installed_workbench()
@@ -503,41 +507,81 @@ def run_provisioned_d1_pilot(executable, *, actor, provision, broker):
     state = Path(os.environ["LOCALAPPDATA"]) / "PyxCybSim" / "siwc-pilot" / "ordinary-d1"
     state.mkdir(parents=True, exist_ok=True)
     budget = state / "turn-reserved"
-    if budget.exists():
-        raise ProtocolError("siwc_pilot_turn_spent")
     enter_credential_host(actor_sids=(provision.actor_sid, provision.scientific_sid))
     report = _Receipt(state / "pilot.jsonl")
     with ExitStack() as stack:
+        renewal_path = stack.enter_context(renewable_store(state))
         report("d1-authority", state="pending")
         stack.callback(report, "d1-authority", state="closed")
         pending_runtime = InstalledSiwcRuntime(executable, None, report, budget, network_broker=broker,
                                                ordinary_pilot=provision)
-        preflight_d1_actors(pending_runtime, actor)
-        report("d1-provisioned-actors", verified=True)
-        store = stack.enter_context(closing(CredentialStore.for_workbench(state)))
+        protected_renewal = (renewal_path.parent / "boundary.canary",)
+        if renewal_path.exists():
+            protected_renewal += (renewal_path,)
+        codex_catalog = preflight_d1_actors(pending_runtime, actor, protected_renewal=protected_renewal)
+        report("d1-provisioned-actors", verified=True, private_renewal_verified=True)
+        store = stack.enter_context(closing(CredentialStore.for_workbench(state, renewal_path=renewal_path)))
         auth = stack.enter_context(closing(SignInWithChatGPT.for_installed_pilot(store)))
         app = create_application(["PyxCybSim Workbench"])
+        minutes = load_duration()
         saved = store.saved_registration()
-        registration = _choose_d1_registration(saved)
-        dialog = QProgressDialog("Preparing to continue with ChatGPT…", "Cancel", 0, 0)
+        dialog = QProgressDialog("Connecting to ChatGPT…", "Cancel", 0, 0)
         dialog.setWindowTitle("PyxCybSim Workbench")
-        dialog.show()
         stack.callback(dialog.close)
-        account = _account(app, auth, dialog, report, registration)
-
+        account = None
         controller = None
+        closed_normally = False
 
-        def sign_out():
+        def close_account():
+            if account is None:
+                return
+            if closed_normally and controller is not None:
+                try:
+                    if controller.preserve_connection():
+                        report("d1-account-closed", renewable_preserved=True)
+                        return
+                except (OSError, SignInError):
+                    report("d1-account-closed", renewable_preserved=False)
+                    revoked = controller.sign_out()
+                    report("logout", revoked=revoked)
+                    raise ProtocolError("siwc_renewal_save_failed") from None
             revoked = auth.sign_out(account.registration) if controller is None else controller.sign_out()
             report("logout", revoked=revoked)
             if not revoked:
                 raise ProtocolError("siwc_revocation_unconfirmed")
 
-        stack.callback(sign_out)
+        stack.callback(close_account)
+        if renewal_path.exists():
+            dialog.show()
+            with ThreadPoolExecutor(1) as pool:
+                future = pool.submit(auth.restore_renewable, keep=minutes is None)
+                try:
+                    _until(app, future.done, seconds=70, cancel=dialog.wasCanceled)
+                finally:
+                    try:
+                        account = future.result()
+                    except SignInError as exc:
+                        if str(exc) not in {"siwc_token_invalid_grant", "siwc_token_invalid_client",
+                                            "siwc_token_invalid_scope", "siwc_token_access_denied",
+                                            "siwc_token_unauthorized_client", "siwc_plan_not_enabled",
+                                            "siwc_token_too_short", "siwc_identity_changed"}:
+                            raise
+                        report("d1-connection-restored", restored=False)
+            dialog.hide()
+        if account is None:
+            registration = _choose_d1_registration(saved)
+            dialog.setLabelText("Preparing to continue with ChatGPT…")
+            dialog.show()
+            account = _account(app, auth, dialog, report, registration)
+        else:
+            report("d1-connection-restored", restored=True)
+            dialog.show()
+
         admission = D1Admission.bind(provision, auth, account)
         dialog.setLabelText("Checking available models and workspace permissions…")
         runtime = InstalledSiwcRuntime(executable, None, report, budget, network_broker=broker,
-                                       ordinary_pilot=admission)
+                                       ordinary_pilot=admission, connection=CodexConnection(minutes),
+                                       codex_catalog=codex_catalog)
         with ThreadPoolExecutor(1) as pool:
             future = pool.submit(installed_d1_binding, auth=auth, registration=account.registration,
                                  runtime=runtime, actor=actor)
@@ -549,17 +593,37 @@ def run_provisioned_d1_pilot(executable, *, actor, provision, broker):
         report("d1-authority", state="authenticated")
         dialog.hide()
         report("d1-bound", model_available=True)
-        return run(project_root=admission.root, explicit_project_root=True, workspace_agent_binding=binding)
+
+        def revoke_idle_account():
+            try:
+                confirmed = controller.sign_out()
+            except (OSError, SignInError):
+                confirmed = False
+            report("d1-account-idle", revoked=confirmed)
+
+        def check_idle():
+            if controller.connection.expire():
+                Thread(target=revoke_idle_account, daemon=True).start()
+
+        idle_supervisor = QTimer(app, interval=500)
+        idle_supervisor.timeout.connect(check_idle)
+        idle_supervisor.start()
+        stack.callback(idle_supervisor.deleteLater)
+        stack.callback(idle_supervisor.stop)
+        result = run(project_root=admission.root, explicit_project_root=True, workspace_agent_binding=binding)
+        closed_normally = result == 0
+        return result
 
 
-def preflight_d1_actors(runtime, actor):
-    """Verify the two real jobs and their scoped grants without an account or a turn."""
+def preflight_d1_actors(runtime, actor, *, protected_renewal):
+    """Probe the two jobs and local catalog in an empty workspace without a provider route."""
     from . import a1_windows_files as files
+    from .codex_d1_pilot import CONFIG, PROVENANCE, README
+    from .codex_windows_scope import WindowsProjectScope
     from .project_code_boundary import require_protected_actor
     from core.llm.codex_agent import WorkspaceGrant
 
     pilot = runtime.ordinary_pilot
-    grant = WorkspaceGrant(pilot.root, writable=True)
     if (actor.state_root.resolve(strict=True) != actor.state_root or not actor.state_root.is_dir()
             or actor.state_root.is_relative_to(pilot.root) or pilot.root.is_relative_to(actor.state_root)):
         raise ProtocolError("siwc_d1_state_scope_mismatch")
@@ -567,12 +631,21 @@ def preflight_d1_actors(runtime, actor):
     require_protected_actor(pilot.scientific_sid)
 
     with files.pinned_directories(actor.state_root), pilot.pinned_inputs(), ExitStack() as stack:
+        root = Path(stack.enter_context(TemporaryDirectory(prefix="d1-check-project-", dir=actor.state_root)))
+        nominated = (*[path for path, _ in pilot.inventory], CONFIG, PROVENANCE, README)
+        protected = (*actor.protected_state, *protected_renewal, *(pilot.root / path for path in nominated))
+        scope = WindowsProjectScope(root, excluded=protected)
+        probe = replace(runtime, ordinary_pilot=replace(pilot, scope=scope))
+        grant = WorkspaceGrant(root, writable=True)
         for scientific in (False, True):
             home = actor.state_root / ("d1-preflight-" + token_hex(12))
             home.mkdir()
             stack.callback(rmtree, home)
             options = dict(home=home, identity=actor.scientific_identity if scientific else actor.identity,
-                           project_scope=pilot.scope, protected_state=actor.protected_state, stop_signal=Event())
-            with runtime.open_d1_preflight(grant, scientific=scientific, **options):
+                           project_scope=scope, protected_state=protected, stop_signal=Event())
+            with probe.open_d1_preflight(grant, scientific=scientific, renewal_root=protected_renewal[0].parent,
+                                         **options) as session:
                 if not scientific:
-                    pilot.scope.verify_relay()
+                    scope.verify_relay()
+                    catalog = tuple(session.model_catalog())
+        return catalog

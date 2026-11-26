@@ -94,16 +94,18 @@ class D1Provision:
         if sha256(text.encode("utf-8")).hexdigest() != self.task_sha256:
             raise ProtocolError("siwc_d1_task_not_authorized")
 
-    def validate_post(self, request, body, *, effort, task, instructions, bearer):
+    def validate_post(self, request, body, *, effort, task, instructions, bearer, defer_reasoning_proof=False):
         reasoning = request.get("reasoning")
         if (len(body) > MAX_POST or set(request) - _POST_FIELDS
                 or type(reasoning) is not dict or reasoning.get("effort") != effort
                 or body.startswith(b"\xef\xbb\xbf")):
             raise ProtocolError("siwc_d1_post_shape")
         users, developers = [], []
+        direct_items = set()
         for item in request["input"]:
             if type(item) is not dict or item.get("type") not in _INPUT_TYPES:
                 raise ProtocolError("siwc_d1_post_input_type")
+            direct_items.add(id(item))
             if item["type"] == "message":
                 role = item.get("role")
                 content = item.get("content")
@@ -140,8 +142,13 @@ class D1Provision:
             item = values.pop()
             if type(item) is dict:
                 opaque = item.keys() & _OPAQUE_FIELDS
-                if item.get("type") == "reasoning" and item.get("encrypted_content") is None:
-                    opaque.discard("encrypted_content")
+                if "encrypted_content" in opaque and id(item) in direct_items:
+                    kind, encrypted = item["type"], item["encrypted_content"]
+                    model_output = kind in ("reasoning", "function_call") or (
+                        kind == "message" and item.get("role") == "assistant")
+                    needs_proof = defer_reasoning_proof and kind == "reasoning" and type(encrypted) is str and bool(encrypted)
+                    if (encrypted is None and model_output) or needs_proof:
+                        opaque.remove("encrypted_content")
                 if opaque or item.get("type") in (
                     "input_image", "input_file", "input_audio", "item_reference"
                 ):

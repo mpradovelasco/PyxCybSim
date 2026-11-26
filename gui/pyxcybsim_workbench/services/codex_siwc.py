@@ -685,7 +685,7 @@ class _Session:
             with self._provider_departure(thread_id, request.get("model")):
                 self.owner.ordinary_pilot.validate_post(request, body, effort=self.effort,
                                                          task=self.request.text, instructions=self.instructions,
-                                                         bearer=self.lease.access)
+                                                         bearer=self.lease.access, defer_reasoning_proof=True)
                 metadata = request.get("client_metadata")
                 if not isinstance(metadata, dict):
                     raise ProtocolError("siwc_d1_post_identity_missing")
@@ -1084,13 +1084,15 @@ def _d1_failure(exc):
         "siwc_d1_post_cancelled", "siwc_d1_post_declined", "siwc_d1_review_deadline",
         "siwc_d1_post_review_busy", "siwc_d1_turn_not_acknowledged", "siwc_d1_post_unreviewable_content",
         "siwc_d1_post_identity_changed", "siwc_d1_post_identity_missing", "siwc_d1_post_context_mismatch",
-        "siwc_d1_post_opaque_content", "siwc_d1_post_shape", "siwc_d1_readme_revision_unavailable",
+        "siwc_d1_post_opaque_content", "siwc_d1_post_shape", "siwc_d1_post_input_type", "siwc_d1_post_message_type",
+        "siwc_d1_readme_revision_unavailable",
         "siwc_d1_readme_recovery_required", "siwc_d1_readme_revision_conflict",
         "siwc_fixture_consent_expired", "siwc_no_active_turn",
         "siwc_effective_scope_check_failed", "siwc_d1_project_revision_unavailable",
         "siwc_d1_scientific_caller_expired", "siwc_d1_scientific_provenance_mismatch",
         "siwc_d1_content_tool", "siwc_d1_content_model_output", "siwc_d1_content_tool_result",
         "siwc_d1_content_unattributed", "siwc_d1_content_context", "siwc_d1_content_provider_history",
+        "siwc_d1_content_reasoning_provenance",
         "siwc_d1_content_identity", "siwc_d1_content_request_fields", "siwc_d1_content_changed_history",
         "siwc_d1_content_size",
     }

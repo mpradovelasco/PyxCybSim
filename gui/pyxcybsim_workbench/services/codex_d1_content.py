@@ -74,7 +74,8 @@ def _conversation_item(item):
     """Allow model output wire fields whose values can be compared exactly."""
     kind = item.get("type")
     if kind == "function_call":
-        if set(item) - {"type", "name", "arguments", "call_id", "id", "status", "namespace"} or item.get("namespace"):
+        if (set(item) - {"type", "name", "arguments", "call_id", "id", "status", "namespace", "encrypted_content"}
+                or item.get("namespace") or item.get("encrypted_content") is not None):
             raise ProtocolError("siwc_d1_content_tool")
         call = item.get("call_id")
         if not isinstance(call, str) or not fullmatch(r"[A-Za-z0-9_-]{1,128}", call):
@@ -84,16 +85,26 @@ def _conversation_item(item):
     if kind == "message" and item.get("role") == "assistant":
         content = item.get("content")
         phase = item.get("phase")
-        if (set(item) - {"type", "role", "content", "phase", "id", "status"}
-                or phase not in (None, "commentary", "final_answer") or type(content) is not list
-                or any(type(block) is not dict or set(block) != {"type", "text"}
-                       or block["type"] != "output_text" or type(block["text"]) is not str for block in content)):
+        if (set(item) - {"type", "role", "content", "phase", "id", "status", "encrypted_content"}
+                or item.get("encrypted_content") is not None
+                or phase not in (None, "commentary", "partial_answer", "final_answer") or type(content) is not list
+                or any(type(block) is not dict or set(block) - {"type", "text", "annotations", "logprobs"}
+                       or block.get("type") != "output_text" or type(block.get("text")) is not str
+                       or block.get("annotations") not in (None, []) or block.get("logprobs") not in (None, [])
+                       for block in content)):
             raise ProtocolError("siwc_d1_content_model_output")
-        return {key: item[key] for key in ("type", "role", "content", "phase") if item.get(key) is not None}
+        message = {"type": kind, "role": "assistant", "content": [
+            {"type": "output_text", "text": block["text"]} for block in content
+        ]}
+        if phase is not None:
+            message["phase"] = phase
+        return message
     if kind == "reasoning":
         summary = item.get("summary")
+        encrypted = item.get("encrypted_content")
         if (set(item) - {"type", "summary", "id", "status", "content", "encrypted_content"}
-                or item.get("content") is not None or item.get("encrypted_content") is not None
+                or item.get("content") not in (None, [])
+                or encrypted is not None and (type(encrypted) is not str or not encrypted)
                 or type(summary) is not list
                 or any(type(block) is not dict or set(block) != {"type", "text"}
                        or block["type"] != "summary_text" or type(block["text"]) is not str for block in summary)):
@@ -101,6 +112,10 @@ def _conversation_item(item):
         return {"type": kind, "summary": summary}
     if kind == "function_call_output" and set(item) <= {"type", "call_id", "output", "id"}:
         output = item.get("output")
+        if type(output) is list and len(output) == 1:
+            block = output[0]
+            if type(block) is dict and block.keys() == {"type", "text"} and block["type"] == "input_text":
+                output = block["text"]
         if not isinstance(output, str):
             raise ProtocolError("siwc_d1_content_tool_result")
         return {"type": kind, "call_id": item.get("call_id"), "output": output}
@@ -120,8 +135,12 @@ class D1TurnContent:
         self._inflight_calls = set()
 
     def response_completed(self, items):
+        items = tuple(items)
+        calls = [item.get("call_id") for item in items if item.get("type") == "function_call"]
         with self._lock:
-            self._provider_items = tuple(items)
+            self._provider_items = (
+                items if all(isinstance(call, str) for call in calls) and len(set(calls)) == len(calls) else None
+            )
             self._provider_ready.set()
 
     def wait_for_response(self, cancelled, seconds=8):
@@ -183,10 +202,13 @@ class D1TurnContent:
         if self._provider_items is None or not items:
             raise ProtocolError("siwc_d1_content_provider_history")
         expected = []
+        reasoning_envelopes = {}
         for source in self._provider_items:
             if source.get("type") == "function_call_output":
                 raise ProtocolError("siwc_d1_content_tool_result")
             item = _conversation_item(source)
+            if item["type"] == "reasoning":
+                reasoning_envelopes[len(expected)] = source.get("encrypted_content")
             expected.append(item)
             if item["type"] == "function_call":
                 call = item["call_id"]
@@ -195,6 +217,10 @@ class D1TurnContent:
                 expected.append({"type": "function_call_output", "call_id": call, "output": self._tool_results[call]})
         if [_conversation_item(item) for item in items] != expected:
             raise ProtocolError("siwc_d1_content_provider_history")
+        # Ciphertext participates in local provenance only. The outgoing
+        # context uses the clear summary, as required by the project scope.
+        if any(items[index].get("encrypted_content") != envelope for index, envelope in reasoning_envelopes.items()):
+            raise ProtocolError("siwc_d1_content_reasoning_provenance")
         return expected
 
     def project(self, request, *, thread, turn, effort, guide, question, model):

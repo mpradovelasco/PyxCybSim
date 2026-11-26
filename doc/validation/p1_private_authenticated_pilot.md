@@ -4,6 +4,8 @@ La corrección del primer inicio de sesión está registrada en
 [I. Primer inicio de sesión SIWC en un solo flujo](#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo).
 La continuación autorizada figura en
 [J. Repetición controlada del piloto D1](#j-repetición-controlada-del-piloto-d1).
+La recuperación de la experiencia y del diagnóstico está en
+[K. Consentimiento de sesión y recuperación diagnóstica de D1](#k-consentimiento-de-sesión-y-recuperación-diagnóstica-de-d1).
 Recovery RC2 conserva el PASS offline aceptado y su bloqueo
 histórico antes de OAuth. [Puerta de cuenta de Recovery RC2](#h-puerta-autenticada-de-recovery-rc2).
 
@@ -940,3 +942,205 @@ matemático y de `RDX3-RESULT-PROVENANCE-01`.
 
 **Cupo D1 consumido, 0 de 1.** El resultado cierra esta
 fase. Una nueva fase requiere autorización del autor.
+
+## K. Consentimiento de sesión y recuperación diagnóstica de D1
+
+### Qué puede concluirse de RC3
+
+El app-server aceptó el turno a los 517 406 ms de su
+recibo. Responses completó tres peticiones a los
+527 328, 541 437 y 563 547 ms. El último relay terminó
+a los 563 640 ms con escritura completa e identidad
+correlacionada. Logout y el cierre de autoridad
+ocurrieron a los 567 031 ms. Los 49,6 s entre aceptación
+y cierre descartan el agotamiento íntegro del plazo
+ordinario de espera de Codex de 210 s. Los recibos no
+permiten reconstruir las esperas de aprobación,
+cancelaciones, errores de RPC o excepciones del worker.
+
+El observador de la aplicación ya emitía
+`app-server-wait`, `app-server-wait-failed`,
+`app-server-error` y `app-server-correlation`. El
+arnés de ese intento conservaba el terminal si se
+observaba y omitía estas categorías. El controlador
+encontró la página inactiva y sin worker, verificó los
+archivos y cerró la ventana. El detalle que terminó el
+worker no sobrevivió en el recibo. Los dos
+`agent-command success=false` eran comprobaciones
+compuestas de cwd, estado y código. No acreditan el
+programa ni la causa del fallo. Bind/Lower se observó
+a los 549 750 ms. La evidencia conservada no permite
+atribuir el cierre a los diálogos por POST.
+
+### Consentimiento y procedencia automática
+
+La vista Codex Agent muestra la cuenta conectada y el
+plan localmente. El consentimiento deja visibles el
+proveedor, la raíz y el modelo, las categorías de datos,
+las operaciones, los riesgos ambientales de Windows y
+la revocación. Caduca como máximo a los 30 minutos.
+**Review each POST (diagnostics)** empieza desactivado.
+Una capacidad adicional concreta permite autorizar
+una nota en README cuando la sesión empezó sin ese
+permiso. Se coteja la revisión original al escribir.
+Una raíz diferente requiere su propia admisión. El
+envío se interrumpe al encontrar contenido sin fuente
+acreditable, también con la revisión diagnóstica activa.
+
+El relay conserva la validación de cuenta, proveedor,
+consentimiento, NTFS, perfil, leases, hilo, turno,
+modelo, esfuerzo e historial. Construye el cuerpo
+saliente desde instrucciones del host, texto de
+Workbench, esquemas de las operaciones acotadas y
+resultados atribuibles. Los metadatos auxiliares,
+definiciones de herramientas y andamiaje de contexto
+generados por Codex quedan locales. El relay compara
+cada continuación con el prefijo de Codex y los
+resultados recibidos del proveedor y de las operaciones
+ligadas al turno. Una huella coteja el cuerpo exacto
+proyectado antes de escribir. La huella no sustituye
+la procedencia.
+
+Las herramientas dinámicas v2 ofrecen lectura del
+inventario medido, Bind/Lower, Run, una revisión
+acotada del README y comprobaciones fijas de Python y
+Git. El proceso de credenciales conserva la edición
+del README y la coteja por revisión. Los dos SID
+aislados reciben lectura sobre el proyecto. Bind/Lower,
+Run y las comprobaciones de proceso conservan el Job
+aislado y carecen de ruta al proveedor. La sesión
+ordinaria de D1 conserva su expediente y reserva de
+un solo turno. La conexión persiste en Workbench
+durante la sesión. Workbench mantiene en memoria los
+tokens renovables y guarda con DPAPI de usuario el
+registro verificado y el identificador estable del host.
+Recordar la cuenta entre reinicios con un token
+renovable persistente requeriría una decisión separada
+sobre almacenamiento, caducidad y revocación al cerrar.
+Se conserva el contrato de credenciales vigente.
+
+Los diagnósticos nuevos identifican decisión de contenido,
+espera de revisión, estado de herramienta, código
+estructurado del app-server, interrupción, resultado Qt y
+cierre del worker. Se excluyen cuerpos, instrucciones,
+salidas completas, tokens y cabeceras sensibles.
+
+### Candidato y calificación
+
+El constructor canónico congeló
+`PyxCybSim-1.2.0-d1-ux-rc4` desde
+`4581913e2261149c0e0abd22e95acdcf852b92d2`.
+El ZIP pesa 203 960 124 bytes y su SHA-256 es
+`2719c1682a7e92493e095db38149d45dc7972e5a7a2aa25e4ff1af56172d933a`.
+El manifiesto coteja 17 994 miembros. La receta
+`packaging/p1_d1_ux_overlay.json` enumera 11 cambios
+y un alta respecto de `PyxCybSim-1.2.0-d1-siwc-rc3`.
+Los 657 componentes nativos y las fuentes científicas
+conservan sus bytes. Se verificaron el arranque con el
+Python embebido fuera del checkout, la extracción y la
+equivalencia antes y después de la prueba instalada.
+
+El primer empaquetado de UX se detuvo al detectar
+la edición simultánea del borrador de este informe.
+El siguiente build se ejecutó con el árbol limpio.
+Los dos invitados del candidato intermedio de UX
+acreditaron cinco POST y el terminal de Codex. El
+observador de prueba de esos dos ensayos no exponía
+`effective_model` y Qt registró `agent_failed`
+después del terminal. El arnés final usa el `_Receipt`
+del producto y exige también estado `completed` en
+Qt. La sonda nativa del resumen mostró que Codex
+serializa `content` y `encrypted_content` nulos.
+El candidato final admite esos marcadores vacíos y
+coteja el resumen con la salida observada. Un valor
+opaco no nulo interrumpe el envío.
+
+El invitado `ce3e8620` de UX RC3 recibió los cinco
+POST y mostró `completed` en la interfaz. El arnés
+agotó su espera de retirada del worker. La sonda
+reprodujo el orden en que `AgentPage.poll` podía recibir
+el resultado y detener el temporizador antes de
+observar `worker.closed`. RC4 conserva el sondeo para
+D1 hasta que el cierre se confirma. Las sesiones
+reutilizables conservan su comportamiento inactivo.
+El arnés instalado introduce una demora de cierre de
+350 ms y conserva el recibo saneado también al fallar.
+Esta carrera queda registrada por separado del
+resultado autenticado incompleto de noviembre.
+
+| Comprobación | Código y recibo |
+| --- | --- |
+| `env_check.py` e imports aislados en `om_env` | 0 ambos. `p1_d1_ux_env_170140.log` y `p1_d1_ux_imports_170141.log`. |
+| `run_tests.py --scope sandbox` para SIWC, relay, Windows, A1, empaquetado y Workbench nativo | 0. 192 aprobadas. `pytest_sandbox_tests_test_codex_d1_recovery.py_tests_test_codex_responses_route.py_tests_test_codex_siwc_nativ_171157.log`. |
+| Sonda de resumen con Codex 0.167.1 y Responses sintético | 0. `p1_d1_ux_wire_summary_fixed_165401.log`. |
+| Reproducción IPv4 instalada de la carrera en UX RC3 | 1 en el supervisor. Cinco POST y estado Qt completado. `p1_d1_ux_rc3_ipv4_170538.log`. |
+| Sonda del sondeo y cierre de Workbench antes y después del arreglo | 0. `p1_d1_ux_cleanup_timer_171157.log`. |
+| `build_release_candidate.py --d1-only` y verificación del delta | 0. `release_PyxCybSim-1.2.0-d1-ux-rc4_*.log` y `p1_d1_ux_rc4_archive_171726.log`. |
+
+Los recibos del invitado, capturas nativas, comandos y
+huellas de la campaña se conservan en
+`notes/agent-runs/2026-11-26/p1-d1-ux-recovery/`.
+
+### Resultado instalado y revisión independiente
+
+**PASS offline del candidato UX RC4.** Windows Sandbox
+ejecutó Codex 0.167.1 sobre la copia externa con red
+exterior deshabilitada y Responses en loopback. En cada
+invitado el inicio simulado y el turno usaron el binding
+de la misma ventana. La autoridad pasó de pendiente a
+autenticada antes del consentimiento y de la única
+reserva sintética.
+
+Cada turno tuvo cinco POST admitidos automáticamente,
+cinco terminales `response.completed` correlacionados,
+un `turn/completed` de Codex y un resultado `completed`
+en Qt. Hubo una autorización de proyecto por invitado y
+cero diálogos por POST. En IPv4, el autor del fixture
+incluyó la edición del README en la autorización inicial.
+En IPv6, la sesión empezó en sólo lectura y el fixture
+aprobó después el anexo concreto mostrado por Workbench.
+Ambos invitados procesaron 62 señales del temporizador
+de Qt mientras el segundo intercambio seguía en curso.
+El worker confirmó el cierre tras la demora sintética.
+
+Codex invocó Bind/Lower y Run mediante el SID científico,
+anexó la nota y ejecutó las comprobaciones fijas de Python
+y Git. El controlador comprobó el binding al módulo de la
+copia, los cuatro casos, el árbol, el editor y el diff, y
+solicitó la exportación en Monitor. Se obtuvo **Review only**
+para el README. Se cotejaron los cinco CSV de cada invitado
+con P1-C, con 56 filas de observaciones y cuatro de dosis,
+AUC, Cmax y Tmax. Las diez tablas coinciden byte a byte.
+
+El cambio de proyecto revocó el consentimiento anterior
+y la raíz nueva quedó fuera del agente provisionado. Una
+continuación fuera de alcance se rechazó tras el primer
+envío legítimo del fixture. Cancelación, revocación,
+rechazo explícito, caducidad de la revisión con plazo de
+prueba y pérdida del broker se distinguieron en los recibos
+y dejaron cero escrituras. Ambos invitados revocaron la
+sesión y cerraron con inventario vacío y equivalencia de
+payload tras el ensayo.
+
+| Comprobación | Código y recibo |
+| --- | --- |
+| RC4 instalado en IPv4 | 0. Invitado `d1-first-sign-in-v4-8a528e44`. `p1_d1_ux_rc4_ipv4_171726.log`. |
+| RC4 instalado en IPv6 y ampliación concreta | 0. Invitado `d1-first-sign-in-v6-bf5a9204`. `p1_d1_ux_rc4_ipv6_172022.log`. |
+| Cotejo de los recibos con `audit_guest.py` | 0 ambos. `p1_d1_ux_rc4_receipts_ipv4_172022.log` y `p1_d1_ux_rc4_receipts_ipv6_172335.log`. |
+| Paridad con `compare_export.py` | 0 ambos. `p1_d1_ux_rc4_parity_ipv4_172021.log` y `p1_d1_ux_rc4_parity_ipv6_172335.log`. |
+| `check_notes_lifecycle.py` y `git diff --check 1a37fd5` | 0 ambos. `p1_d1_ux_closure_lifecycle_172507.log` y `p1_d1_ux_closure_git_172505.log`. |
+
+Las capturas nativas `project-consent.png` y
+`codex-agent-completed.png` están en `evidence/screenshots/`
+de los dos invitados. El mismo directorio de IPv6 contiene
+`scope-expansion.png`. Los timestamps por POST, huellas y
+terminales están en `same-window-runtime.jsonl`.
+
+La revisión de solo lectura con **Astra Ultra**
+(`gpt-6.2-astra`, esfuerzo `ultra`) cotejó ZIP, manifiesto,
+alcance de salida, ACL de los descendientes, cierre Qt y
+recibos de ambos invitados. Confirmó **PASS offline**.
+La compatibilidad de la petición proyectada con el proveedor
+oficial aún requiere un ensayo autorizado. La fase registró
+cero OAuth real y cero inferencia externa. El D1 autenticado
+histórico conserva **PARTIAL** y su cupo agotado.

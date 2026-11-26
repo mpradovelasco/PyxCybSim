@@ -3681,3 +3681,84 @@ se retiraron procesos, filtros y cuentas, y el invitado cerró
 con inventario vacío. Astra Ultra confirmó el dictamen sobre los
 recibos saneados. El cupo D1 queda en **0 de 1**. La fase se
 cierra sin reintento, D2 ni promoción.
+
+### P1 D1 · Consentimiento de sesión y diagnóstico del turno
+
+Se conserva el dictamen autenticado histórico **PARTIAL**
+con el cupo consumido. Los tres terminales de Responses
+precedieron el cierre en unos 3,4 s. Falta evidencia para
+atribuir el cierre del worker a una causa concreta. Los
+recibos de la nueva composición distinguen el terminal
+del proveedor, `turn/completed`, el estado de Qt, las
+esperas, las denegaciones, los fallos de herramientas y
+la limpieza.
+
+El candidato `PyxCybSim-1.2.0-d1-ux-rc4` establece un
+consentimiento de proyecto y sesión para el perfil
+ordinario. La vista Codex Agent ofrece revisión por POST
+como diagnóstico opcional. El relay autoriza
+automáticamente los datos atribuibles al turno y
+construye los bytes de salida desde las fuentes
+admitidas. Las herramientas dinámicas exponen operaciones
+acotadas, incluido el permiso específico para anexar una
+nota cuando el autor autorizó sólo lectura. Workbench
+conserva la custodia de credenciales y el Worker usa el
+SID científico y una ruta sin proveedor.
+El sondeo de Qt verifica la finalización del worker
+después de recibir el resultado.
+[Validación de la recuperación y del consentimiento](../validation/p1_private_authenticated_pilot.md#k-consentimiento-de-sesión-y-recuperación-diagnóstica-de-d1).
+
+**26-11-2026 · PASS offline.** RC4 pasó IPv4 e IPv6 con
+Codex 0.167.1 y Responses sintético. Cada invitado
+acreditó cinco POST sin diálogo de protocolo, un
+consentimiento inicial y finalización de Codex, Qt y
+worker. IPv6 añadió una única autorización para el
+anexo al README. Los cuatro casos LTI y las cinco
+tablas por invitado coinciden con P1-C. Astra Ultra
+confirmó el dictamen, la integridad del ZIP y el cierre
+de ambos invitados.
+
+#### Autorización propuesta para repetir D1 con UX RC4
+
+Texto para aprobación expresa del autor. El cupo del
+ensayo autenticado anterior sigue agotado.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Autorizo exclusivamente un nuevo turn/start autenticado D1 con
+PyxCybSim-1.2.0-d1-ux-rc4. Usa el worktree existente de
+codex/authenticated-product-integration y lee AGENTS.md,
+.github/copilot-instructions.md, el ejecutor de fases, este roadmap
+y doc/validation/p1_private_authenticated_pilot.md, sección K.
+
+Verifica el ZIP congelado, fuente 4581913e2261149c0e0abd22e95acdcf852b92d2
+y SHA-256 2719c1682a7e92493e095db38149d45dc7972e5a7a2aa25e4ff1af56172d933a.
+Reutiliza Codex 0.167.1 y el entorno ordinario calificado. Prepara en
+Windows Sandbox limpio una copia externa nueva de TwoCompDepot y su
+experimento 01_lti_fixed_dose_datasets, con las mismas raíces y sin
+historial. Conserva las fuentes maestras y comprueba las fronteras.
+
+Usa Continue with ChatGPT con intervención del autor. Verifica cuenta,
+plan y gpt-6.1-sol con el esfuerzo predeterminado del catálogo antes
+de reservar. Detente si falta el modelo autorizado o una comprobación.
+Obtén una autorización de proyecto expresa en Workbench. Deja
+Review each POST desactivado para el ensayo de UX ordinaria y pide
+una decisión concreta cuando la operación amplíe el alcance.
+
+Prepara la instrucción exacta y registra su SHA-256 antes de reservar.
+Pide inspeccionar las declaraciones y el módulo de la copia,
+validar, ejecutar Bind/Lower y Run con el SID científico, verificar
+los cuatro casos, anexar una nota al README si se permite y ejecutar
+los checks fijos de Python y Git. Preserva la semántica científica.
+
+Envía un único turn/start y sus continuaciones dentro del alcance.
+Interrumpe ante contenido sin procedencia o caducidad de la autoridad.
+Conserva recibos saneados por POST, terminales de Responses y Codex,
+estado Qt, herramientas, paridad, diff, Review only o recuperación,
+revocación y cierre. Solicita revisión independiente Astra Ultra.
+Actualiza el roadmap y el informe D1 y ejecuta env_check.py, imports,
+check_notes_lifecycle.py y git diff --check. Conserva commits locales.
+Sin reintentos, segundo turno, D2, publicación ni promoción a main.
+```

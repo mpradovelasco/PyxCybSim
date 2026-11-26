@@ -16,7 +16,8 @@ from core.llm.codex_agent import CodexSession, LOCAL_TOOL_NETWORK_PROFILE, Works
 from core.llm.state import StateLocations
 
 from . import a1_windows_files as files
-from .codex_responses import installed_responses_route, responses_route
+from .codex_d1_pilot import D1Admission
+from .codex_responses import disabled_responses_route, installed_responses_route, responses_route
 from .codex_windows_egress import WindowsEgressBroker
 from .codex_windows_scope import WindowsProjectScope
 
@@ -55,6 +56,7 @@ class LocalCodexRuntime:
     network_broker: WindowsEgressBroker | None = field(default=None, kw_only=True)
     session_type = CodexSession
     installed_pilot = False
+    ordinary_pilot = None
 
     def binding(self, project, paths):
         from ..widgets.assistant_workspace_agent import WorkspaceAgentBinding
@@ -112,13 +114,23 @@ class LocalCodexRuntime:
     @contextmanager
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
               identity=None, stop_signal=None, scientific=False,
-              project_scope: WindowsProjectScope | None = None, git_metadata=False, tool=None, relay_scope=False):
+              project_scope: WindowsProjectScope | None = None, git_metadata=False, tool=None, relay_scope=False,
+              approve_body=None):
         import ctypes
         from .codex_windows_process import _token_identity, launch_job
 
-        if identity is not None and (self.installed_pilot or fixture_token is None):
-            raise ValueError("codex_alternate_logon_requires_offline_fixture")
         broker = self.network_broker
+        pilot = self.ordinary_pilot
+        if pilot is not None:
+            expected_sid = pilot.scientific_sid if scientific else pilot.actor_sid
+            if (not self.installed_pilot or broker is None or identity is None or identity.sid != expected_sid
+                    or pilot.root != grant.directory() or project_scope is not pilot.scope or stop_signal is None
+                    or fixture_token is None or tool is not None
+                    or (not scientific and (approve_body is None or not relay_scope
+                                            or git_metadata != pilot.scope.git_metadata))):
+                raise ValueError("siwc_d1_runtime_scope_mismatch")
+        elif identity is not None and (self.installed_pilot or fixture_token is None):
+            raise ValueError("codex_alternate_logon_requires_offline_fixture")
         if broker is not None and identity is None:
             raise ValueError("codex_network_broker_requires_alternate_logon")
         if git_metadata and (broker is None or scientific):
@@ -199,7 +211,13 @@ class LocalCodexRuntime:
                 relay_options["ipv6"] = True
             if relay_scope:
                 relay_options["scoped"] = True
-            port, capability = pins.enter_context(self._responses(fixture_token, departure, **relay_options))
+            if pilot is not None and scientific:
+                route = disabled_responses_route(stop_signal=stop_signal)
+            else:
+                if approve_body is not None:
+                    relay_options["approve_body"] = approve_body
+                route = self._responses(fixture_token, departure, **relay_options)
+            port, capability = pins.enter_context(route)
             env["ACCESS_TOKEN"] = capability
             provider = "pyxcybsim_loopback"
             connector = CodexSession.for_loopback
@@ -355,19 +373,88 @@ class _PilotSession(CodexSession):
         return {**super()._thread_params(instructions), "allowProviderModelFallback": False}
 
 
+class _D1PilotSession(_PilotSession):
+    """The two v2 dynamic tools are available only to the admitted live stdio thread."""
+
+    _operations = {"pyxcybsim_bind": "bind", "pyxcybsim_run": "run"}
+    _scientific_call = None
+
+    def set_scientific_call(self, handler):
+        self._scientific_call = handler
+        self._scientific_calls = set()
+        self._scientific_requests = set()
+
+    def _thread_params(self, instructions):
+        params = super()._thread_params(instructions)
+        if self._scientific_call is not None:
+            descriptions = {
+                "bind": "Validate, bind and lower the designated PyxCybSim LTI experiment.",
+                "run": "Run the designated LTI experiment and return structured scientific results.",
+            }
+            params["dynamicTools"] = [{
+                "type": "function", "name": name, "description": descriptions[operation],
+                "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+                "deferLoading": False,
+            } for name, operation in self._operations.items()]
+        return params
+
+    def _deny_request(self, request):
+        if request.method != "item/tool/call":
+            return super()._deny_request(request)
+        params = request.params or {}
+        if (self._scientific_call is None or self._turn_id is None
+                or params.get("threadId") != self._thread_id or params.get("turnId") != self._turn_id
+                or params.get("namespace") is not None or params.get("arguments") != {}
+                or set(params) - {"threadId", "turnId", "tool", "callId", "namespace", "arguments"}):
+            return None
+        tool, call = params.get("tool"), params.get("callId")
+        if (not isinstance(tool, str) or tool not in self._operations or not isinstance(call, str)
+                or not fullmatch(r"[a-zA-Z0-9_-]{1,128}", call) or call in self._scientific_calls
+                or request.request_id in self._scientific_requests or len(self._scientific_calls) >= 4):
+            return None
+        self._scientific_calls.add(call)
+        self._scientific_requests.add(request.request_id)
+        return self._scientific_call(self._operations[tool], self._thread_id, self._turn_id)
+
+
 @dataclass(frozen=True)
 class InstalledSiwcRuntime(LocalCodexRuntime):
     """Only composed by the disposable, single-turn installed qualification."""
     report: object
     budget: Path
     installed_pilot = True
-    session_type = _PilotSession
+    ordinary_pilot: D1Admission | None = field(default=None, kw_only=True)
 
-    def _responses(self, access, departure):
-        return installed_responses_route(access, departure=departure, report=self.report)
+    @property
+    def session_type(self):
+        return _PilotSession if self.ordinary_pilot is None else _D1PilotSession
 
-    def open_siwc_pilot(self, grant, on_approval, *, home, token, departure):
-        return self._open(grant, on_approval, home, fixture_token=token, departure=departure)
+    def __post_init__(self):
+        if self.ordinary_pilot is not None and (
+            type(self.ordinary_pilot) is not D1Admission or not isinstance(self.network_broker, WindowsEgressBroker)
+            or self.port is not None
+        ):
+            raise ValueError("siwc_d1_installed_broker_required")
+
+    def _responses(self, access, departure, *, stop_signal=None, ipv6=False, scoped=False, approve_body=None):
+        if self.ordinary_pilot is None:
+            return installed_responses_route(access, departure=departure, report=self.report)
+        if not scoped or approve_body is None:
+            raise ValueError("siwc_d1_post_approval_required")
+        return installed_responses_route(access, departure=departure, report=self.report, stop_signal=stop_signal,
+                                         ipv6=ipv6, approve_body=approve_body)
+
+    def open_siwc_pilot(self, grant, on_approval, *, home, token, departure, **managed):
+        if managed and self.ordinary_pilot is None:
+            raise ValueError("siwc_d1_managed_admission_required")
+        return self._open(grant, on_approval, home, fixture_token=token, departure=departure, **managed)
+
+    def open_d1_science(self, grant, *, home, identity, project_scope, protected_state, stop_signal):
+        if self.ordinary_pilot is None:
+            raise ValueError("siwc_d1_managed_admission_required")
+        return self._open(grant, None, home, fixture_token="fixture-local-scientific-operation", scientific=True,
+                          identity=identity, protected_state=protected_state, project_scope=project_scope,
+                          stop_signal=stop_signal)
 
     def reserve_turn(self):
         try:

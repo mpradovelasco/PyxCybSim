@@ -1,0 +1,220 @@
+"""Scope and in-memory POST review for the single external D1 pilot."""
+
+from concurrent.futures import Future, InvalidStateError
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, field
+from hashlib import sha256
+import json
+from math import isfinite
+from pathlib import Path
+from queue import Full, Queue
+from re import fullmatch
+from time import monotonic
+from xml.etree import ElementTree
+
+from core.llm._codex_frames import ProtocolError
+
+from . import a1_windows_files as files
+from .codex_windows_scope import WindowsProjectScope
+
+
+MODEL = "gpt-6.1-sol"
+DESTINATION = "https://api.openai.com/v1/responses"
+EXPERIMENT = Path("experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec")
+MODULE = Path("models/models_py/two_comp_depot_working_copy.py")
+README = Path("README.md")
+SOURCES = (
+    (MODULE.with_suffix(".modelspec"), "9ebdd1cbfb4e0f63343f3c14ef4dca1278c38e1d1b1a1c1902e1a59849879b06"),
+    (EXPERIMENT, "b2beafed12f132f545736d197fc64fa92e73d24990fb84c3fc9fcafd11d503f6"),
+    (MODULE, "0bb618c2148a2e70545d670aee199a0bcf62015285e1cca6e43d0cdbe7da8d6d"),
+    (Path("pyproject.toml"), "504c3a2cf0aee663b06d114ae845448b448122dfd50b30b9aa058a839abdb6aa"),
+)
+CONFIG = Path(".pyxcybsim/config.json")
+PROVENANCE = Path(".pyxcybsim/working_copy.json")
+_CONTROLS = {README, CONFIG, PROVENANCE}
+_CONFIG_SHA256 = "8b9ed20a6e8a01fd951253c33b3be3b7805c306c2d16d1c462df011525877e26"
+MAX_POST = 512 * 1024
+_POST_FIELDS = {
+    "client_metadata", "include", "input", "instructions", "model", "parallel_tool_calls",
+    "prompt_cache_key", "reasoning", "store", "stream", "text", "tool_choice", "tools",
+}
+_INPUT_TYPES = {
+    "additional_tools", "message", "reasoning", "function_call", "function_call_output",
+    "custom_tool_call", "custom_tool_call_output",
+}
+_OPAQUE_FIELDS = {"encrypted_content", "file_id", "file_data", "audio", "image_url", "url", "previous_response_id"}
+
+
+@dataclass(frozen=True)
+class PostReview:
+    text: str = field(repr=False)
+    digest: str
+    deadline: float
+    decision: Future = field(default_factory=Future, repr=False, compare=False)
+
+    def resolve(self, allowed):
+        try:
+            self.decision.set_result(self.digest if allowed else None)
+        except InvalidStateError:
+            pass
+
+
+@dataclass(frozen=True)
+class D1Admission:
+    scope: WindowsProjectScope
+    account_sha256: str
+    task_sha256: str
+    actor_sid: str
+    scientific_sid: str
+    agents_sha256: str | None = None
+    reviews: Queue = field(default_factory=lambda: Queue(1), repr=False, compare=False, init=False)
+
+    def __post_init__(self):
+        if (not isinstance(self.scope, WindowsProjectScope) or self.scope.dependencies or not self.scope.excluded
+                or self.actor_sid == self.scientific_sid
+                or not all(fullmatch(r"S-1-5-21-(?:[0-9]+-){3}[0-9]+", sid)
+                           for sid in (self.actor_sid, self.scientific_sid))
+                or not all(fullmatch(r"[0-9a-f]{64}", digest) for digest in
+                           (self.account_sha256, self.task_sha256,
+                            self.agents_sha256 if self.agents_sha256 is not None else self.task_sha256))):
+            raise ValueError("siwc_d1_invalid_admission")
+
+    @property
+    def root(self):
+        return self.scope.project
+
+    @property
+    def inventory(self):
+        return SOURCES if self.agents_sha256 is None else (*SOURCES, (Path("AGENTS.md"), self.agents_sha256))
+
+    def require_account(self, account):
+        if (account is None or not account.plan_enabled
+                or sha256(account.subject.encode("utf-8")).hexdigest() != self.account_sha256):
+            raise ProtocolError("siwc_d1_account_not_authorized")
+
+    def require_task(self, text):
+        if sha256(text.encode("utf-8")).hexdigest() != self.task_sha256:
+            raise ProtocolError("siwc_d1_task_not_authorized")
+
+    def validate_post(self, request, body, *, effort, task, instructions, bearer):
+        reasoning = request.get("reasoning")
+        if (len(body) > MAX_POST or set(request) - _POST_FIELDS
+                or type(reasoning) is not dict or reasoning.get("effort") != effort
+                or body.startswith(b"\xef\xbb\xbf")):
+            raise ProtocolError("siwc_d1_post_shape")
+        users, developers = [], []
+        for item in request["input"]:
+            if type(item) is not dict or item.get("type") not in _INPUT_TYPES:
+                raise ProtocolError("siwc_d1_post_input_type")
+            if item["type"] == "message":
+                role = item.get("role")
+                content = item.get("content")
+                if (role not in ("developer", "assistant", "user") or type(content) is not list
+                        or any(type(block) is not dict or block.get("type") not in ("input_text", "output_text")
+                               or type(block.get("text")) is not str for block in content)):
+                    raise ProtocolError("siwc_d1_post_message_type")
+                if role == "user":
+                    users.extend(block["text"] for block in content)
+                elif role == "developer":
+                    developers.extend(block["text"] for block in content)
+        if (not users or users[-1] != task or len(users) > 2
+                or instructions and not any(instructions in text for text in developers)):
+            raise ProtocolError("siwc_d1_post_context_mismatch")
+        if len(users) == 2:
+            context = users[0]
+            if not context.startswith("<environment_context>") or "<!" in context:
+                raise ProtocolError("siwc_d1_post_context_mismatch")
+            try:
+                environment = ElementTree.fromstring(context)
+                if (Path(environment.findtext("cwd", "")) != self.root
+                        or environment.findtext("shell") != "powershell"
+                        or [Path(item.text) for item in environment.findall("filesystem/workspace_roots/root")]
+                        != [self.root]
+                        or {item.tag for item in environment} - {"cwd", "shell", "current_date", "timezone", "filesystem"}):
+                    raise ValueError()
+            except (ElementTree.ParseError, ValueError, TypeError) as exc:
+                raise ProtocolError("siwc_d1_post_context_mismatch") from exc
+
+        values = [request]
+        while values:
+            item = values.pop()
+            if type(item) is dict:
+                if item.keys() & _OPAQUE_FIELDS or item.get("type") in (
+                    "input_image", "input_file", "input_audio", "item_reference"
+                ):
+                    raise ProtocolError("siwc_d1_post_opaque_content")
+                values.extend(item.keys())
+                values.extend(item.values())
+            elif type(item) is list:
+                values.extend(item)
+            elif isinstance(item, str):
+                if bearer in item or any(not ch.isprintable() and ch not in "\r\n\t" for ch in item):
+                    raise ProtocolError("siwc_d1_post_unreviewable_content")
+            elif type(item) is float and not isfinite(item):
+                raise ProtocolError("siwc_d1_post_unreviewable_content")
+
+    @contextmanager
+    def pinned_inputs(self):
+        """Verify and hold the admitted declarations and generated Python revision."""
+        from .installed_example_service import _source_receipt, installed_example_sources
+
+        expected = {**dict(self.inventory), CONFIG: _CONFIG_SHA256}
+        allowed = set(expected) | _CONTROLS
+        directories = {parent for path in allowed for parent in path.parents}
+        with ExitStack() as stack:
+            def read(relative):
+                source = self.root / relative
+                fd = stack.enter_context(files.open_revision(source))
+                files.require_plain_file(fd)
+                return files.read_revision(source, fd, 128 * 1024)[1]
+
+            stack.enter_context(files.pinned_directories(self.root))
+            pending = [self.root]
+            while pending:
+                for entry in pending.pop().iterdir():
+                    relative = entry.relative_to(self.root)
+                    if entry.is_symlink() or entry.is_junction():
+                        raise ProtocolError("siwc_d1_unexpected_project_entry")
+                    if relative == Path(".git") and self.scope.git_metadata and entry.is_dir():
+                        continue
+                    if entry.is_dir() and relative in directories:
+                        stack.enter_context(files.pinned_directories(entry))
+                        pending.append(entry)
+                    elif relative not in allowed or not entry.is_file():
+                        raise ProtocolError("siwc_d1_unexpected_project_entry")
+            for relative, digest in expected.items():
+                if sha256(read(relative)).hexdigest() != digest:
+                    raise ProtocolError("siwc_d1_source_changed")
+            masters = installed_example_sources()
+            if masters is None:
+                raise ProtocolError("siwc_d1_working_copy_required")
+            receipt = {
+                "model": _source_receipt(masters.model, masters.model.read_bytes(), MODULE.with_suffix(".modelspec")),
+                "experiment": _source_receipt(masters.experiment, masters.experiment.read_bytes(), EXPERIMENT),
+            }
+            if read(PROVENANCE) != (json.dumps(receipt, indent=2) + "\n").encode("utf-8").replace(b"\n", b"\r\n"):
+                raise ProtocolError("siwc_d1_working_copy_receipt_changed")
+            if (self.root / README).exists():
+                read(README)
+            yield
+
+    def review(self, body, *, cancelled, timeout=60):
+        if cancelled():
+            raise ProtocolError("siwc_d1_post_cancelled")
+        proposal = PostReview(body.decode("utf-8"), sha256(body).hexdigest(), monotonic() + timeout)
+        try:
+            self.reviews.put_nowait(proposal)
+        except Full as exc:
+            raise ProtocolError("siwc_d1_post_review_busy") from exc
+        try:
+            while not cancelled() and monotonic() < proposal.deadline:
+                try:
+                    digest = proposal.decision.result(timeout=0.05)
+                except TimeoutError:
+                    continue
+                if digest != proposal.digest:
+                    raise ProtocolError("siwc_d1_post_declined")
+                return digest
+            raise ProtocolError("siwc_d1_post_cancelled")
+        finally:
+            proposal.decision.cancel()

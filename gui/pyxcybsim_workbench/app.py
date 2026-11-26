@@ -71,23 +71,49 @@ def create_workbench_window(
     )
 
 
-def installed_fixture_binding(project_root, *, auth, registration, runtime, actor, project_policy):
-    """Bind an explicitly provisioned synthetic session to the installed Workbench entry point."""
+def _require_installed_workbench():
     from core.config.paths import distribution_root, installation_tree_root
-    from .services.codex_siwc import SiwcFixtureWorkspace
 
     installed = installation_tree_root()
     if (sys.platform != "win32" or not sys.flags.isolated or installed is None
             or distribution_root() != installed / "app"
             or Path(__file__).resolve().parents[2] != installed / "app"
             or Path(sys.executable).resolve() != installed / "python" / "python.exe"):
-        raise ValueError("The synthetic ordinary fixture requires the embedded Windows Workbench runtime.")
+        raise ValueError("The installed pilot requires the embedded Windows Workbench runtime.")
+    return installed
+
+
+def installed_fixture_binding(project_root, *, auth, registration, runtime, actor, project_policy):
+    """Bind an explicitly provisioned synthetic session to the installed Workbench entry point."""
+    from .services.codex_siwc import SiwcFixtureWorkspace
+
+    _require_installed_workbench()
+    if getattr(runtime, "ordinary_pilot", None) is not None:
+        raise ValueError("The synthetic fixture requires a synthetic runtime.")
     bind = SiwcFixtureWorkspace.provisioned_projects(
         auth, registration, runtime, actor, project_policy, prompt_families=("experimentspec",))
     binding = bind(Path(project_root).resolve(strict=True))
     if binding is None:
         raise ValueError("The synthetic ordinary fixture requires an explicitly provisioned project.")
     return binding
+
+
+def installed_d1_binding(*, auth, registration, runtime, actor):
+    """Bind one measured external copy from the installed, provisioned D1 entry point."""
+    from .services.codex_d1_pilot import D1Admission, README
+    from .services.codex_siwc import SiwcFixtureWorkspace
+
+    _require_installed_workbench()
+    pilot = getattr(runtime, "ordinary_pilot", None)
+    if type(pilot) is not D1Admission:
+        raise ValueError("siwc_d1_managed_admission_required")
+    with pilot.pinned_inputs():
+        review = tuple(path for path, _ in pilot.inventory) + (README,)
+        bind = SiwcFixtureWorkspace.provisioned_projects(
+            auth, registration, runtime, actor, lambda root: (pilot.scope, review) if root == pilot.root else None,
+            prompt_families=("experimentspec",),
+        )
+        return bind(pilot.root)
 
 
 def run(
@@ -138,6 +164,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     # concrete folder, as it did when the option defaulted to the cwd.
     explicit_project_root = parsed.project_root is not None
     project_root = parsed.project_root.resolve() if explicit_project_root else Path.cwd()
+    if parsed.codex_siwc_d1:
+        if explicit_project_root or parsed.codex_runtime or parsed.codex_local_port is not None or parsed.codex_review_path:
+            print("Provisioned D1 takes its project and runtime from the Windows authority file.", file=sys.stderr)
+            return 2
+        from .services.siwc_installed_pilot import run_d1_from_authority
+        return run_d1_from_authority()
     form = parsed.codex_siwc_pilot or parsed.codex_siwc_preflight
     if form is not None:
         if (not parsed.codex_runtime or explicit_project_root or parsed.codex_local_port is not None
@@ -199,6 +231,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     pilot = parser.add_mutually_exclusive_group()
     pilot.add_argument("--codex-siwc-pilot", choices=("D1", "D2"), help="Run the installed synthetic SIWC pilot.")
     pilot.add_argument("--codex-siwc-preflight", choices=("D1", "D2"), help="Check pilot readiness before login.")
+    pilot.add_argument("--codex-siwc-d1", action="store_true", help="Open the explicitly provisioned D1 SIWC pilot.")
     parser.add_argument("--codex-local-port", type=int, help="Port of an explicitly authorized loopback provider.")
     parser.add_argument("--codex-review-path", type=Path, action="append",
                         help="Project-relative file or expected new file to review. Repeat for other paths.")

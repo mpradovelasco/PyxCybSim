@@ -1,0 +1,233 @@
+# P1 Private Authenticated Pilot · D1
+
+**26-11-2026 · BLOCKED antes de SIWC.** El autor aceptó la calificación
+técnica instalada y sintética de P1-C y autorizó hasta un turno D1 sobre
+la copia LTI con el perfil ordinario de P1-A. La puerta offline acreditó
+la identidad del candidato, la ejecución científica y la composición
+sintética. La admisión de la composición autenticada y la autorización
+del contenido por POST quedaron bloqueadas. El cupo sigue disponible.
+[Roadmap](../design/codex_authenticated_product_integration_roadmap.md).
+
+## A. Candidato y contexto
+
+Validación de entorno y documentación en las capas de distribución
+Windows, integración Workbench/SIWC, fronteras de procesos y
+orquestación científica. Se reutilizó el worktree
+`notes/worktrees/a1-supervised-linear` de
+`codex/authenticated-product-integration`, limpio al entrar con
+`bfa55efef35f34a7aa8f2916be044cd18d858ab7`. Las comprobaciones de
+ascendencia devolvieron 0 para `main` local (`d44ac3d`), P1-A
+(`c35a774`) y la revisión de build RC3 (`b4e41a5`). La comparación
+de las dos declaraciones con `main` y la comparación de las rutas
+de composición revisadas con el build RC3 quedaron vacías.
+
+Se inspeccionaron `AGENTS.md`, `.github/copilot-instructions.md`,
+`doc/guia_operativa_agentes_pyxcybsim.md`, `doc/documentation_lifecycle.md`,
+`.github/prompts/action-execute-roadmap-phases.prompt.md`, el roadmap,
+el prompt de entrada, `doc/operations/release_candidate_windows.md` y
+el [cierre de P1-C](p1_installed_product_qualification.md). La auditoría
+incluyó ambas declaraciones, `app.py`, `codex_agent.py`, la política de
+overlay, el generador, los servicios de copia, SIWC, relay, alcance
+Windows y Worker, los controles GUI y los arneses de P1-C.
+
+El ZIP portátil de `PyxCybSim-1.2.0-p1-integrated-rc3` tiene
+204 226 392 bytes, 17 992 miembros y procede de
+`b4e41a5bba4ee7eb63c56cd2940bdb749597d1ca`.
+El auditor cotejó los bytes y SHA-256 de cada miembro contra
+`portable-manifest.json`, las identidades del ZIP contra ambos
+manifiestos y los dos maestros contra el checkout.
+
+| Artefacto | SHA-256 |
+| --- | --- |
+| D1 ZIP | `1b840062ac3cc460b5a369c78caa5f312b2f626daf0f883e6cac108925a15847` |
+| `release-candidate.json` | `e4e2becec3bbfb783b39f261e30d69922c5d0f5bd23790a250518010cfbce13b` |
+| `portable-manifest.json` | `031dbe4429392b9bf0e59defc44a021a6847ad55a8fd8944811eed126be2ecbe` |
+| `shipped-dependencies.json` | `019b5ef37a20e164a2d2126a6521ce23cdb8d0c632a3fb1ce463ed838401fd69` |
+| Broker WFP v4 del payload | `ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27` |
+| Runtime opcional congelado | `ce8d8fc5db59062fdba65ec8a894c84afa5846d4a38a7528f3a07829eaf703a3` |
+| `codex.exe` 0.167.1 | `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3` |
+| Esquema de app-server v2 | `b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d` |
+
+Los artefactos aceptados de A1, L7, F4R y P1 se conservaron. Se
+usó el ZIP aceptado para cada extracción offline. La recuperación de
+producto y un candidato sucesor quedan como trabajo separado.
+
+## B. Copia, aislamiento e instrucciones comprobadas
+
+Windows Sandbox `10.0.26100` sin red externa, redirecciones ni
+carpetas personales del host. El arnés mapeó exclusivamente entradas
+sintéticas de lectura y una salida de evidencias. Workbench abrió
+desde el lanzador nativo con su Python incluido, sin checkout ni
+Conda en el invitado. La provisión inicial se limitó al invitado
+desechable. Los recibos acreditan usuarios estándar y SID distintos
+para Workbench, el app-server y el Scientific Worker.
+
+En I, Workbench inspeccionó los maestros y usó *Edit as Working Copy*.
+La raíz temporal registrada por `d1-working-copy.json` quedó bajo
+`%USERPROFILE%\P1C-Projects\working-copies\PyxCybSim-LTI-<id>` del
+invitado, fuera del checkout y del payload. Los únicos cambios
+de declaración fueron `MODEL: TwoCompDepotWorkingCopy` y
+`MODEL.module: models.models_py.two_comp_depot_working_copy`.
+El experimento conservó `factory: make_model`, `variant: extended`
+y `kind: linear`. El servicio produjo el módulo con el generador
+canónico y escribió `.pyxcybsim/working_copy.json` con las referencias
+de origen. El controlador midió por separado los archivos de la copia.
+
+| Fuente o derivado | SHA-256 |
+| --- | --- |
+| Maestro `models/models_py/two_comp_depot.modelspec` | `0a11a02f1cc6d74cc201fa2dcbbf5ecf31e0b41afb1ab27ddd46154eb225f4ba` |
+| Maestro `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec` | `55e03745125d5225e294c80bd16b18294ae3e20e1ea4e973a46d4817e7f144c1` |
+| Maestro generado `models/models_py/two_comp_depot.py` | `ca8c9f1d687a566ad573f94fd51ce0d24d6423f3247d1b0ed160ce938168f7f3` |
+| Copia `models/models_py/two_comp_depot_working_copy.modelspec` | `9ebdd1cbfb4e0f63343f3c14ef4dca1278c38e1d1b1a1c1902e1a59849879b06` |
+| Copia `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec` | `b2beafed12f132f545736d197fc64fa92e73d24990fb84c3fc9fcafd11d503f6` |
+| Módulo generado de la copia | `0bb618c2148a2e70545d670aee199a0bcf62015285e1cca6e43d0cdbe7da8d6d` |
+
+El inventario previo a editar añadió únicamente `pyproject.toml`,
+`.pyxcybsim/config.json` y `.pyxcybsim/working_copy.json` a las dos
+declaraciones y al módulo. En el ensayo posterior el arnés añadió un
+`AGENTS.md` sintético y un script de comprobación. El `AGENTS.md` del
+checkout rigió la operación local. El del fixture fue creado por el
+arnés con un encabezado sintético y leído por MXC, SHA-256
+`eb55becbd8083513cfaafaa5771274e13e0f0f26bb47759ec4fbcd96d140d376`.
+
+| Límite ejercitado | Alcance de la prueba |
+| --- | --- |
+| Escritura | Raíz externa y estado efímero propio de los actores, según los grants; la prueba de Git habilitó `.git` sólo en E. |
+| Lectura | Payload e intérprete del producto, runtime de Codex y Git, copia, dependencia sintética `C:\ProgramData\PyxP1\dependency\readable.txt` y recursos ambientales de la cuenta estándar. |
+| Exclusiones | Canarios del host y de perfil, de otro proyecto y de configuración privada. Se verificaron DACL, token, IPC, denegación de lectura, grants temporales y recuperación del journal. |
+| MXC y WFP | Perfil `pyxcybsim-development`, host `mxc` y red de herramientas cerrada por defecto. Puertos de loopback autorizados bajo sus leases y denegación en controles IPv4, IPv6 e IPv4 mapeado. La concesión sintética de red para una operación fue independiente del relay. |
+| Riesgos aceptados | Lecturas ambientales y `WinSta0` compartido, incluidos derechos medidos de pantalla y portapapeles. Los avisos de MXC sobre globs recursivos siguen vigentes. |
+
+El proveedor simulado observó los tres cuerpos de la familia
+`experimentspec` en el primer POST. Se revisaron sus fuentes y el
+pin de la proyección. Los SHA-256 que siguen identifican los cuerpos
+proyectados, con sus correspondientes fuentes versionadas.
+
+| Fuente | SHA-256 del cuerpo proyectado |
+| --- | --- |
+| `.github/copilot-instructions.md` | `1e53d8452c9bf8e6ce08efdaed63cf3c69a93ceb39bde7b3f84d83f3608bc365` |
+| `.github/prompts/create-experiment-spec.prompt.md` | `65821332878aa4369e6dac434c945030719fc0cd8943930ab9935a9876b3f067` |
+| `.github/prompts/flow-study.prompt.md` | `70f90b0a3f06bd4bad91e3dfae76324093cb6db8de91d1c34205a4664cf44180` |
+
+El consentimiento sintético abrió la sesión en su ventana y raíz.
+El arnés verificó ausencia inicial de permiso e hilo, rechazo del envío
+sin consentimiento, revocación, cancelación y nueva autoridad al
+cambiar de proyecto. Este inventario registra los accesos medidos y el
+contenido comprobado en loopback. El perfil ordinario tiene derechos
+ambientales adicionales y el relay real carece de verificación de los
+bytes autorizados. La pantalla real de consentimiento queda pendiente.
+
+## C. Ciencia local y atribución
+
+El arnés usó las acciones Workbench **Bind/Lower** y **Run** bajo el
+SID de Scientific Worker. Los validadores declarativos de la copia
+pasaron y la procedencia registró `model_resolution.kind=project` y el
+módulo generado bajo la raíz I. Bind/Lower y Run precedieron a la
+edición sintética en I. Se ejecutó por separado el maestro instalado
+como referencia. Se compararon de forma exacta las tablas de datos y
+métricas, incluidos los artefactos de dosis. Monitor exportó a la ruta
+de evidencias exterior al payload. Se verificaron también errores del
+Worker, cancelación y descarte tardío.
+
+La única transformación materializada fue de identidad y vínculo.
+Se conservaron `K[dest, origin]`, parámetros, dimensiones, unidades,
+estados `Ac`, `Ap`, `Adep`, entradas `u_c`, `u_dep`, observables
+`Cp` y `A_total`, dosis, eventos, `state_jump`, malla 0–24 h en pasos
+de 1 h, motor lineal serial, definición de datasets y métricas. La
+paridad acreditada corresponde a la realización extendida nominal y a
+la política exacta de P1-C. OpenModelica, FMU y R/PKNCA quedan fuera de
+esta validación nativa Python.
+
+| Caso | AUC de Cp (h·mg/L) | Cmax (mg/L) | Tmax (h) |
+| --- | ---: | ---: | ---: |
+| IV 30 mg | 16.304345594403774 | 3.0 | 0.0 |
+| DEPOT 30 mg | 15.626939428494344 | 1.5809115318153637 | 2.0 |
+| IV 100 mg | 54.347818681800916 | 10.0 | 0.0 |
+| DEPOT 100 mg | 52.08979821249079 | 5.2697051252763325 | 2.0 |
+
+El proveedor simulado indicó las operaciones de Codex. El app-server
+real ejecutó las herramientas MXC, incluidos PowerShell, edición de un
+comentario sintético, Python con validación del binding y Git en E.
+Workbench mostró el editor, árbol y diff. E verificó Undo exacto,
+sustitución del índice y protección frente a una edición concurrente.
+I verificó Review only y reapertura desde disco. El controlador
+restauró los bytes previos de la declaración I, cotejó los maestros y
+retuvo los recibos. Los resultados científicos pertenecen a la
+ejecución local de Workbench coordinada por el controlador.
+
+## D. Dictamen de admisión y revisión independiente
+
+La revisión independiente de solo lectura se ejecutó con
+`gpt-6.2-astra`, esfuerzo `ultra` seleccionado por el orquestador.
+Inspeccionó el código y las declaraciones sobre `bfa55ef`, derivó
+independientemente las dos huellas de copia y cotejó evidencia saneada
+de ZIP, procedencia y cuatro casos. Identificó estos bloqueos materiales.
+
+1. `app.py` rechaza una raíz externa en el piloto SIWC instalado.
+   `siwc_installed_pilot.py` crea el fixture histórico con su propia
+   tarea. `codex_local_runtime.py` y `codex_siwc.py` rechazan combinar
+   ese modo con el actor alterno y el binding ordinario que aporta el
+   Worker. La composición sintética sólo admite la ruta de loopback.
+2. `codex_responses.py` comprueba forma JSON, `store:false`,
+   streaming, hilo y modelo. La comprobación en `codex_siwc.py`
+   cubre autorización vigente, cancelación y lease, y en composición
+   ordinaria también los permisos efectivos. El relay reenvía los bytes
+   originales del cuerpo sin comprobar que sus instrucciones, salidas
+   de herramientas, metadatos y demás contexto encajen en lo consentido.
+   El cuadro de consentimiento de la ruta real describe el fixture
+   histórico. La selección de archivos para revisión no acota
+   físicamente las lecturas del actor ni lo que puede aparecer en un POST.
+3. `experiment_workspace.py` tiene un camino válido al Worker y
+   `scientific_worker.py` correlaciona la solicitud con operación,
+   respuesta y SHA-256. `codex_agent.py` no anuncia ni despacha esa
+   operación como herramienta del agente. Un Run desde la ventana y un
+   comando Python bajo el SID de Codex son evidencias distintas de una
+   ejecución del Worker iniciada desde el turno.
+
+La recuperación requiere un D1 nuevo y calificado, con admisión
+explícita, consentimiento ligado a la copia medida, comparación del
+contenido autorizado antes de cada escritura del relay y una operación
+del Worker acotada para el agente. Esos cambios necesitan validación
+propia con Codex fijado, proveedor de loopback, continuaciones del
+mismo turno y ambos SID, preservando WFP, NTFS, MXC, revocación y el
+perfil de red de herramientas. Los riesgos residuales aceptados de
+`WinSta0` y de lectura ambiental tienen alcance separado.
+
+El borrador exacto del turno quedó en `p1-d1-turn-draft.txt`, SHA-256
+`72d597428ce28eac23f054848d358359bbffb0bfa120eb5844a92a10659dc633`.
+El único cambio documental propuesto allí es `README.md`. El archivo
+es evidencia operativa del preflight. El turno requerirá contrastar
+la instrucción, los prompts proyectados y el inventario con el
+consentimiento del D1 que efectivamente se califique.
+
+| Estado autenticado de esta campaña | Evidencia |
+| --- | --- |
+| Autor y cuenta | Autorización D1 condicionada. Cuenta, elegibilidad, plan y catálogo pendientes de login oficial. |
+| Modelo y destinatario | Solicitado `gpt-6.1-sol` con esfuerzo por defecto de catálogo y SIWC oficial. Modelo efectivo y permiso de egreso remotos sin acreditar. |
+| Consentimiento e historial | Cero consentimientos reales. Sólo ventana y sesión efímera probadas con fixture sintético. |
+| Presupuesto y terminales | Cero reservas, `turn/start` reales, POST remotos y terminales autenticados observados. Queda disponible **1 de 1** turnos. |
+| Cambios y recuperación | Cero modificaciones atribuibles a inferencia real. Revocación y limpieza únicamente sintéticas. |
+| Revisión posterior autenticada | Sin ensayo real para revisar. Los controles locales incluyen cierre sintético, equivalencia de payload y recibos del controlador. |
+
+## E. Recibos de ejecución
+
+Los logs y los scripts específicos del ensayo se retienen como
+evidencia operativa en `notes/agent-runs/2026-11-26/`. Las cabeceras
+del wrapper contienen los comandos completos. Las sondas de Windows
+Sandbox usaron escalación gestionada para el acceso legítimo al
+entorno desechable y dejaron la política del invitado restaurada.
+
+| Comprobación | Código, resultado y recibo |
+| --- | --- |
+| `run_monitored.py` → `python -I -B notes/agent-runs/2026-11-26/p1-d1-archive-audit.py` | 0. 17 992 miembros y dos maestros. `p1_d1_archive_audit_093927.log`. |
+| `run_monitored.py` → `p1-c-run-guest.ps1 -Form D1 -Family v4` | 1 en el primer arnés tras exportar, por elegir un documento distinto del activo en el editor. `p1_d1_offline_ipv4_093928.log`, `p1d1-v4-75d7ce40`. El inventario de invitados quedó vacío. |
+| Mismo arnés con selección del documento activo | 0. `p1_d1_offline_ipv4_recheck_094252.log`, `p1d1-v4-5cdca384`. Ciclo IPv4, ciencia, revisión, revocación, retiro de procesos, filtros, servicio y cuentas. |
+| Mismo arnés con IPv6 y portátil reubicado | 0. `p1_d1_offline_ipv6_094714.log`, `p1d1-v6-113faadf`. Corte del stream por caída del broker, editor local disponible y limpieza acreditada. |
+| Cotejo de ciencia `p1-d1-parity.ps1` | 0. Los 20 CSV de cuatro exportaciones E/I coinciden en bytes con la referencia instalada. `p1_d1_parity_095054.log`. |
+| `env_check.py` e imports con `python -I -B` | 0 y 0. `p1_d1_environment_093927.log` y `p1_d1_import_origins_094436.log`. Python 3.12.16 en `om_env`. Los imports resolvieron al worktree y la CLI opcional `ruff` estaba ausente. |
+| `manage_prompt_projection.py --check` | 0. `p1_d1_prompt_projection_094436.log`. |
+| `run_tests.py --scope sandbox --maxfail 0 --timeout 300 --paths` para preflight, piloto, SIWC, relay, Worker y copia | 90 aprobadas, 0, QSettings intacto tras escalación gestionada. `pytest_sandbox_tests_test_siwc_pilot_preflight.py_tests_test_codex_installed_pilot.py_tests_test_codex_siwc.py_094252.log`. El primer comando encontró `WinError 5` en la captura previa de QSettings. |
+
+Las cinco incidencias históricas del render matemático y
+`RDX3-RESULT-PROVENANCE-01` conservan su registro separado.
+[RDX3](rdx3_s4_integrated_qualification.md).

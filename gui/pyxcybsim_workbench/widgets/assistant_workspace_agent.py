@@ -87,6 +87,7 @@ class _Worker:
         self.local_network = local_network
         self.progress = Queue(maxsize=128)
         self.approvals = Queue(maxsize=1)
+        self.science_results = Queue(maxsize=4)
         self.result = Queue(maxsize=1)
         self.requests = Queue(maxsize=1)
         self.closing = Event()
@@ -128,6 +129,8 @@ class _Worker:
             if kind == "agentMessage" and notice.method == "item/completed" and isinstance(item.get("text"), str):
                 self._progress(item["text"], "reply_final")
         elif notice.method in {"item/commandExecution/outputDelta", "item/fileChange/outputDelta"}:
+            if getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
+                return
             delta = params.get("delta")
             if isinstance(delta, str):
                 self._progress(delta)
@@ -205,6 +208,8 @@ class _Worker:
                             session = connection.enter_context(self.binding.open_session(
                                 self.binding.grant, self._approval,
                             ))
+                            if getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
+                                session.on_science_result = self.science_results.put_nowait
                         if deleting:
                             if self.closing.is_set():
                                 self.result.put_nowait(TurnResult("cancelled", (), None, None))
@@ -277,7 +282,7 @@ class _Worker:
                             incomplete = review.paths
                 self.result.put_nowait(TurnResult(status, changes, receipt_thread, turn_id, incomplete,
                                                   edit_evidence, inference))
-                if deleting:
+                if deleting or getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
                     return
 
 
@@ -328,7 +333,7 @@ def install_workspace_agent(owner, window, binding):
     from PySide6.QtGui import QShortcut, QTextCursor
     from PySide6.QtWidgets import (
         QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-        QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+        QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget,
         QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget,
     )
 
@@ -372,6 +377,7 @@ def install_workspace_agent(owner, window, binding):
             self.fixture_logout_pending = self.fixture_logged_out = False
             self.network_tool_action = None
             self.close_window = None
+            self.post_dialog = None
             self.thread_id = None
             self.reply_started = False
             layout = QVBoxLayout(self)
@@ -538,11 +544,13 @@ def install_workspace_agent(owner, window, binding):
             menu.addAction("Session details…", self.show_session_details)
             if binding.siwc_fixture is not None:
                 live = binding.siwc_fixture.installed_pilot
-                self.fixture_consent = menu.addAction("Allow synthetic pilot turn" if live else
-                                                      "Allow simulated turn in this conversation")
+                pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
+                label = ("Allow one D1 turn" if pilot is not None else
+                         "Allow synthetic pilot turn" if live else "Allow simulated turn in this conversation")
+                self.fixture_consent = menu.addAction(label)
                 self.fixture_consent.setCheckable(True)
                 self.fixture_consent.triggered.connect(self.toggle_consent)
-                if getattr(binding.siwc_fixture, "has_managed_scope", False):
+                if getattr(binding.siwc_fixture, "has_managed_scope", False) and pilot is None:
                     self.network_tool_action = menu.addAction("Run local network tool…", self.local_network_tool)
                 self.sign_out_action = menu.addAction("Sign out of ChatGPT…" if live else
                                                       "Sign out of simulated account…", self.sign_out_fixture)
@@ -565,8 +573,25 @@ def install_workspace_agent(owner, window, binding):
             return control
 
         def toggle_consent(self, checked):
+            pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
             if checked:
-                if binding.siwc_fixture.installed_pilot:
+                if pilot is not None:
+                    from ..services.codex_d1_pilot import DESTINATION, MODEL
+                    from ..services.codex_local_runtime import PROFILE
+
+                    title = "Authorize one D1 turn?"
+                    inventory = "\n".join(str(path) for path, _digest in pilot.inventory)
+                    message = (
+                        f"Project\n{pilot.root}\n\n{DESTINATION}\n"
+                        f"{MODEL} · {binding.siwc_fixture.d1_effort} · {PROFILE}\n"
+                        f"Account fingerprint: {pilot.account_sha256[:12]}\n\n"
+                        f"Measured sources and controls\n{inventory}\nREADME.md (editable)\n\n"
+                        "Tools read the installed PyxCybSim, Codex and Git runtimes. "
+                        "The project and isolated session state are writable. Windows ambient reads "
+                        "and the shared desktop remain in scope for local access. The thread starts empty. "
+                        "Review every POST separately. Send only material whose origin and scope you can verify."
+                    )
+                elif binding.siwc_fixture.installed_pilot:
                     title = "Use your ChatGPT plan?"
                     message = ("Send this synthetic project's instructions, files, tool output and thread context "
                                "to OpenAI for one pilot turn. Your ChatGPT plan usage limits apply.")
@@ -582,11 +607,20 @@ def install_workspace_agent(owner, window, binding):
                                     "and other resources readable by the dedicated Windows account may enter the "
                                     "context. Screen and clipboard contents may be exposed on the shared desktop. "
                                     "History is limited to the live Codex thread authorized for this conversation.")
-                checked = QMessageBox.question(self, title, message) == QMessageBox.StandardButton.Yes
+                if pilot is None:
+                    checked = QMessageBox.question(self, title, message) == QMessageBox.StandardButton.Yes
+                else:
+                    prompt = QMessageBox(QMessageBox.Icon.Question, title, message, parent=self)
+                    prompt.setTextFormat(Qt.TextFormat.PlainText)
+                    prompt.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+                    prompt.setDefaultButton(QMessageBox.StandardButton.No)
+                    checked = prompt.exec() == QMessageBox.StandardButton.Yes
             self.fixture_consent.setChecked(checked)
             if checked:
                 try:
-                    binding.siwc_fixture.consent(owner.conversation.conversation_id, True)
+                    options = {} if pilot is None else {"model": self.model.currentData(),
+                                                       "effort": self.effort.currentData()}
+                    binding.siwc_fixture.consent(owner.conversation.conversation_id, True, **options)
                 except (OSError, ProtocolError) as exc:
                     self.fixture_consent.setChecked(False)
                     self.status.setText(str(exc))
@@ -1030,6 +1064,8 @@ def install_workspace_agent(owner, window, binding):
             return True
 
         def poll(self):
+            self.poll_post_review()
+            self.poll_scientific_results()
             while True:
                 try:
                     kind, text = self.worker.progress.get_nowait()
@@ -1092,7 +1128,7 @@ def install_workspace_agent(owner, window, binding):
                 elif self.incomplete and self._owns_context():
                     self.status.setText("Agent disconnected. Review incomplete: "
                                         + ", ".join(path.as_posix() for path in self.incomplete))
-                elif not (self.deleting or local_network):
+                elif not (self.deleting or local_network or getattr(binding.siwc_fixture, "ordinary_pilot", None)):
                     self.status.setText("Agent disconnected.")
                 self.deleting = False
                 if self.fixture_logout_pending:
@@ -1105,6 +1141,85 @@ def install_workspace_agent(owner, window, binding):
                 owner.update_secondary_actions()
             elif not self.active and not (self.disconnecting or self.deleting or self.worker.local_network):
                 self.timer.stop()
+
+        def poll_scientific_results(self):
+            if getattr(binding.siwc_fixture, "ordinary_pilot", None) is None:
+                return
+            from .experiment_workspace import _show_bind_result, _show_execution_result
+
+            while True:
+                try:
+                    consent, operation, result = self.worker.science_results.get_nowait()
+                except Empty:
+                    return
+                if (not self.active or not self._owns_context() or self.disconnecting
+                        or self.worker.cancelled.is_set()):
+                    continue
+                try:
+                    binding.siwc_fixture.check(consent)
+                except (OSError, ProtocolError):
+                    continue
+                workspace = window._experiment_workspace_widget
+                workspace.setProperty("last_isolated_terminal", "succeeded" if result.ok else "failed")
+                if operation == "bind":
+                    workspace.setProperty("last_bind_lower_ok", result.ok)
+                    _show_bind_result(workspace, result)
+                else:
+                    _show_execution_result(workspace, result)
+
+        def poll_post_review(self):
+            pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
+            if pilot is None:
+                return
+            eligible = (self.active and self._owns_context() and not self.disconnecting
+                        and not self.worker.cancelled.is_set())
+            if self.post_dialog is not None:
+                proposal, dialog = self.post_dialog
+                if not eligible or proposal.decision.done():
+                    dialog.reject()
+                return
+            try:
+                proposal = pilot.reviews.get_nowait()
+            except Empty:
+                return
+            if not eligible or proposal.decision.done():
+                proposal.resolve(False)
+                return
+            dialog = QDialog(self)
+            dialog.setObjectName("codex_d1_post_review")
+            dialog.setWindowTitle("Review D1 Responses POST")
+            dialog.resize(940, 620)
+            layout = QVBoxLayout(dialog)
+            label = QLabel(f"SHA-256 {proposal.digest}\n"
+                           "Approve only if every field and tool result falls within the consented scope.")
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+            layout.addWidget(label)
+            tabs = QTabWidget(dialog)
+            for name, body in (("Content", json.dumps(json.loads(proposal.text), ensure_ascii=False, indent=2)),
+                               ("Exact UTF-8 body", proposal.text)):
+                view = QPlainTextEdit(readOnly=True)
+                view.setPlainText(body)
+                tabs.addTab(view, name)
+            layout.addWidget(tabs)
+            buttons = QDialogButtonBox(dialog)
+            approve = buttons.addButton("Authorize this POST", QDialogButtonBox.ButtonRole.AcceptRole)
+            stop = buttons.addButton("Stop turn", QDialogButtonBox.ButtonRole.RejectRole)
+            approve.setAutoDefault(False)
+            stop.setDefault(True)
+            buttons.accepted.connect(dialog.accept)
+            buttons.rejected.connect(dialog.reject)
+            layout.addWidget(buttons)
+
+            def finished(result):
+                self.post_dialog = None
+                proposal.resolve(result == QDialog.DialogCode.Accepted and self.active and self._owns_context()
+                                 and not self.disconnecting and not self.worker.cancelled.is_set())
+                dialog.deleteLater()
+
+            self.post_dialog = proposal, dialog
+            dialog.finished.connect(finished)
+            dialog.open()
 
         def _receive_result(self, result):
             self.active = False

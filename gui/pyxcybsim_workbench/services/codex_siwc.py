@@ -4,6 +4,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from hashlib import file_digest, sha256
 from ipaddress import IPv4Address, IPv6Address
+import json
 import os
 from pathlib import Path
 from re import fullmatch
@@ -16,6 +17,7 @@ from uuid import uuid4
 from core.llm._codex_frames import Disconnected, ProtocolError, ResponseError
 from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.siwc import SignInError
+from .codex_d1_pilot import DESTINATION, EXPERIMENT, MODULE, MODEL as D1_MODEL, D1Admission
 from .codex_windows_process import WindowsLogon
 from .codex_windows_egress import tool_destination
 from .codex_windows_scope import WindowsProjectScope
@@ -68,6 +70,7 @@ class _Consent:
     account: tuple
     provider: str
     history: str
+    d1_effort: str | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +103,14 @@ class OfflineWindowsActor:
     scientific_identity: WindowsLogon | None = None
 
 
+@dataclass(frozen=True)
+class _ScienceCancellation:
+    stopped: object
+
+    def is_set(self):
+        return self.stopped()
+
+
 class SiwcFixtureWorkspace:
     """Bound to one account and one host workspace; explicit test composition."""
 
@@ -109,7 +120,16 @@ class SiwcFixtureWorkspace:
         self.installed_pilot = getattr(runtime, "installed_pilot", False)
         if self.installed_pilot != auth.installed_pilot:
             raise ProtocolError("siwc_runtime_auth_mode_mismatch")
-        if offline_actor is not None and (self.installed_pilot or retained_home is not None):
+        self.ordinary_pilot = getattr(runtime, "ordinary_pilot", None)
+        if self.ordinary_pilot is not None:
+            pilot = self.ordinary_pilot
+            if (type(pilot) is not D1Admission or not self.installed_pilot or offline_actor is None
+                    or retained_home is not None or offline_actor.project_scope is not pilot.scope
+                    or not offline_actor.protected_state
+                    or pilot.root != grant.directory() or offline_actor.identity.sid != pilot.actor_sid
+                    or getattr(offline_actor.scientific_identity, "sid", None) != pilot.scientific_sid):
+                raise ProtocolError("siwc_d1_managed_admission_required")
+        elif offline_actor is not None and (self.installed_pilot or retained_home is not None):
             raise ProtocolError("siwc_alternate_actor_requires_disposable_fixture")
         if offline_actor is not None:
             from .project_code_boundary import require_protected_actor
@@ -140,14 +160,20 @@ class SiwcFixtureWorkspace:
         self._routes_lock = Lock()
         self._route_signals = set()
         self._tool_approval = self._tool_stop = None
+        self.d1_effort = None
+        self._d1_logout_lock = Lock()
+        self._d1_revoked = None
 
     @classmethod
     def provisioned_projects(cls, auth, registration, runtime, actor, project_policy, *, prompt_families=()):
         """Prepare fresh managed contexts for roots admitted by the launcher."""
-        if runtime.network_broker is None or runtime.installed_pilot:
+        pilot = getattr(runtime, "ordinary_pilot", None)
+        if runtime.network_broker is None or runtime.installed_pilot and pilot is None:
             raise ProtocolError("siwc_project_policy_requires_managed_local_runtime")
 
         def bind(root):
+            if pilot is not None and root != pilot.root:
+                return None
             provision = project_policy(root)
             if provision is None:
                 return None
@@ -195,23 +221,36 @@ class SiwcFixtureWorkspace:
                 with probe.open(probe_grant, None) as session:
                     choices = session.discover()
         executor = None
+        if controller.ordinary_pilot is not None:
+            choices = tuple(choice for choice in choices if choice.slug == D1_MODEL and choice.default is not None)
+            if len(choices) != 1:
+                raise ProtocolError("siwc_d1_catalog_default_unverified")
+            controller.d1_effort = choices[0].default
         if offline_actor is not None:
             from .scientific_worker import ScientificExecutor
 
-            executor = ScientificExecutor(base.grant, controller.open_scientific_session)
+            fixed_source = None if controller.ordinary_pilot is None else base.grant.directory() / EXPERIMENT
+            executor = ScientificExecutor(base.grant, controller.open_scientific_session, fixed_source=fixed_source)
         return replace(base, open_session=controller.open, siwc_fixture=controller, model_choices=choices,
                        backend_label="Codex · MXC · Sign in with ChatGPT" if controller.installed_pilot else base.backend_label,
-                       inference_label="Using ChatGPT plan · synthetic pilot" if controller.installed_pilot
-                                       else "Simulated · no remote inference", model_label=None,
+                       inference_label=("Using ChatGPT plan · D1" if controller.ordinary_pilot is not None else
+                                        "Using ChatGPT plan · synthetic pilot" if controller.installed_pilot
+                                        else "Simulated · no remote inference"), model_label=None,
                        retention_scope=retention, scientific_executor=executor)
 
-    def consent(self, conversation, allowed):
+    def consent(self, conversation, allowed, *, model=None, effort=None):
         with self._lock:
             self._invalidate_consent()
             if allowed:
+                if self.ordinary_pilot is not None:
+                    if model != D1_MODEL or self.d1_effort is None or effort not in (None, self.d1_effort):
+                        raise ProtocolError("siwc_d1_model_or_effort_not_authorized")
+                    with self.ordinary_pilot.pinned_inputs():
+                        pass
                 self._consent = _Consent(conversation, self._grant.directory(), self.registration,
                                          self._revision, monotonic() + 1800, self._scope_authority(),
-                                         self._account_authority(), self._provider(), self._history_policy())
+                                         self._account_authority(), self._provider(), self._history_policy(),
+                                         self.d1_effort)
 
     def _invalidate_consent(self):
         # Caller owns the consent lock. Wake the watchdog before returning.
@@ -240,9 +279,13 @@ class SiwcFixtureWorkspace:
             raise ProtocolError("siwc_account_unavailable")
         if not account.plan_enabled:
             raise ProtocolError("siwc_account_lease_expired_or_revoked")
+        if self.ordinary_pilot is not None:
+            self.ordinary_pilot.require_account(account)
         return account.registration, account.client_id, account.subject, account.plan_enabled
 
     def _provider(self):
+        if self.ordinary_pilot is not None:
+            return DESTINATION
         return getattr(self._runtime, "session_type", CodexSession).siwc_provider
 
     def _history_policy(self):
@@ -260,7 +303,7 @@ class SiwcFixtureWorkspace:
         """Record a local user approval, separately from provider consent."""
         from . import a1_windows_files as files
 
-        if not self.has_managed_scope:
+        if not self.has_managed_scope or self.ordinary_pilot is not None:
             raise ProtocolError("codex_tool_network_not_provisioned")
         if (not isinstance(argv, (tuple, list)) or not argv or any(not isinstance(arg, str) or "\0" in arg for arg in argv)
                 or not isinstance(purpose, str) or not 1 <= len(purpose.strip()) <= 160
@@ -315,6 +358,10 @@ class SiwcFixtureWorkspace:
         if consent is None or consent.conversation != conversation:
             raise ProtocolError("siwc_fixture_requires_consent")
         self.check(consent)
+        if self.ordinary_pilot is not None:
+            if model != D1_MODEL or effort not in (None, consent.d1_effort):
+                raise ProtocolError("siwc_d1_model_or_effort_not_authorized")
+            self.ordinary_pilot.require_task(text)
         return Instruction(text, model, effort, consent)
 
     def check(self, consent):
@@ -339,6 +386,11 @@ class SiwcFixtureWorkspace:
 
     def sign_out(self):
         self.revoke()
+        if self.ordinary_pilot is not None:
+            with self._d1_logout_lock:
+                if self._d1_revoked is None:
+                    self._d1_revoked = self._auth.sign_out(self.registration)
+                return self._d1_revoked
         return self._auth.sign_out(self.registration)
 
     @property
@@ -378,6 +430,15 @@ class SiwcFixtureWorkspace:
         actor = self._offline_actor
         if actor is None:
             raise ProtocolError("siwc_isolated_science_not_provisioned")
+
+        if self.ordinary_pilot is not None:
+            with (self.ordinary_pilot.pinned_inputs(), self._session_home() as home, self._track_route() as stop_signal,
+                  self._runtime.open_d1_science(self._grant, home=home, identity=actor.scientific_identity,
+                                                project_scope=self._project_scope,
+                                                protected_state=actor.protected_state,
+                                                stop_signal=stop_signal) as session):
+                yield session
+            return
 
         def deny_inference():
             raise ProtocolError("siwc_scientific_session_has_no_provider_authority")
@@ -455,6 +516,9 @@ class _Session:
         self._active_request = None
         self._cancel = None
         self._route_stop = None
+        self.on_science_result = None
+        self._d1_history = ()
+        self._d1_post_identity = None
 
     @property
     def session_model(self):
@@ -480,9 +544,13 @@ class _Session:
             if self.owner._project_scope is not None:
                 options["git_metadata"] = self.owner._project_scope.git_metadata
                 options["relay_scope"] = True
+        if self.owner.ordinary_pilot is not None:
+            options["approve_body"] = self._approve_post
         self.session = self.stack.enter_context(connect(
             self.owner._grant, self.on_approval, home=self.home, token=lease.access,
             departure=self._provider_departure, **options))
+        if self.owner.ordinary_pilot is not None:
+            self.session.set_scientific_call(self._scientific_call)
         self.generation = generation
         if self.thread_id is not None:
             self.session.open_retained_thread(self.thread_id, instructions=self.instructions,
@@ -490,6 +558,8 @@ class _Session:
 
     def discover(self):
         auth, registration = self.owner._auth, self.owner.registration
+        if self.owner.ordinary_pilot is not None:
+            self.owner._account_authority()
         lease = (auth.lease(registration, minimum_lifetime=250) if self.owner.installed_pilot
                  else auth.lease(registration))
         catalog = auth.catalog(registration, lease)
@@ -510,6 +580,10 @@ class _Session:
         if choice is None or request.effort is not None and request.effort not in choice.efforts:
             raise ProtocolError("siwc_model_or_effort_unavailable")
         self.effort = request.effort if request.effort is not None else choice.default
+        if self.owner.ordinary_pilot is not None:
+            self.owner.ordinary_pilot.require_task(request.text)
+            if request.model != D1_MODEL or self.effort != request.consent.d1_effort or choice.default != self.effort:
+                raise ProtocolError("siwc_d1_model_or_effort_not_authorized")
         if self.effort is None and self.sent_effort:
             raise ProtocolError("siwc_reasoning_default_unverified")
         self.request = request
@@ -522,8 +596,100 @@ class _Session:
         self.thread_id = self.session.start_thread(instructions=instructions, ephemeral=ephemeral,
                                                    model=self.request.model, dispatch=self._departure,
                                                    on_poll=self._poll)
+        if self.owner.ordinary_pilot is not None and self.session.session_model != self.request.model:
+            raise ProtocolError("siwc_d1_effective_thread_model_mismatch")
         self._thread_consent = self.request.consent
         return self.thread_id
+
+    def _approve_post(self, thread_id, request, body):
+        try:
+            with self._provider_departure(thread_id, request.get("model")):
+                self.owner.ordinary_pilot.validate_post(request, body, effort=self.effort,
+                                                         task=self.request.text, instructions=self.instructions,
+                                                         bearer=self.lease.access)
+                metadata = request.get("client_metadata")
+                if not isinstance(metadata, dict):
+                    raise ProtocolError("siwc_d1_post_identity_missing")
+                identity = tuple(metadata.get(key) for key in ("thread_id", "session_id", "root_turn_id", "turn_id"))
+                if (identity[0] != thread_id or any(not isinstance(value, str) or not value for value in identity)
+                        or self.session._turn_id is not None and identity[-1] != self.session._turn_id
+                        or self._d1_post_identity is not None and self._d1_post_identity != identity):
+                    raise ProtocolError("siwc_d1_post_identity_changed")
+                history = tuple(request["input"])
+                if self._d1_history:
+                    if len(history) <= len(self._d1_history) or history[:len(self._d1_history)] != self._d1_history:
+                        raise ProtocolError("siwc_d1_post_history_changed")
+                elif any(item["type"] not in ("additional_tools", "message") or item.get("role") == "assistant"
+                         for item in history):
+                    raise ProtocolError("siwc_d1_post_prior_history")
+            digest = self.owner.ordinary_pilot.review(body, cancelled=lambda: (
+                self._route_stop.is_set() or self._cancel is None or self._cancel.is_set()))
+            with self._provider_departure(thread_id, request.get("model")):
+                self._d1_history = history
+                self._d1_post_identity = identity
+            return digest
+        except (OSError, ProtocolError, ValueError):
+            if self._cancel is not None:
+                self._cancel.set()
+            self._route_stop.set()
+            raise ProtocolError("siwc_d1_post_denied") from None
+
+    def _scientific_call(self, operation, thread_id, turn_id):
+        from .scientific_worker import ScientificExecutor
+
+        def reply(success, facts):
+            return {"success": success, "contentItems": [{"type": "inputText",
+                    "text": json.dumps(facts, ensure_ascii=True, allow_nan=False)}]}
+
+        def stopped():
+            if self._cancel is None or self._cancel.is_set() or self._route_stop.is_set():
+                return True
+            try:
+                self._poll()
+            except (OSError, ProtocolError):
+                return True
+            return False
+
+        pilot = self.owner.ordinary_pilot
+        def check_caller():
+            if self.session._turn_id != turn_id or stopped():
+                raise ProtocolError("siwc_d1_scientific_caller_expired")
+            return self._provider_departure(thread_id, self.request.model)
+
+        try:
+            with check_caller():
+                source = self.owner._grant.directory() / EXPERIMENT
+                if operation not in ("bind", "run") or source != pilot.root / EXPERIMENT:
+                    raise ProtocolError("siwc_d1_scientific_scope_mismatch")
+            executor = ScientificExecutor(self.owner._grant, self.owner.open_scientific_session,
+                                          timeout=90, fixed_source=source)
+            result = executor.execute(operation, source, _ScienceCancellation(stopped))
+            facts = {"operation": operation, "status": "succeeded" if result.ok else "failed",
+                     "diagnostics": [diag.code for diag in result.diagnostics
+                                     if isinstance(diag.code, str) and fullmatch(r"[A-Za-z0-9_]{1,80}", diag.code)],
+                     "source_sha256": dict(pilot.inventory)[EXPERIMENT]}
+            if operation == "run" and result.ok:
+                run = result.raw_result
+                resolution = run.provenance["model_resolution"]
+                if (resolution["kind"] != "project" or Path(resolution["path"]) != pilot.root / MODULE
+                        or run.outcome_count != 4 or set(run.metrics) != {"auc_cp", "cmax_cp", "tmax_cp"}
+                        or set(run.dataset_artifacts) != {"observations", "doses"}):
+                    raise ProtocolError("siwc_d1_scientific_provenance_mismatch")
+                fields = ["original_arm", "dose_value", "metric", "kind", "value", "unit"]
+                if any(list(frame.columns) != fields or len(frame) != 4 for frame in run.metrics.values()):
+                    raise ProtocolError("siwc_d1_metric_shape_mismatch")
+                facts.update(cases=run.outcome_count, model=MODULE.as_posix(),
+                             datasets={name: {table: len(frame) for table, frame in artifact.tables.items()}
+                                       for name, artifact in run.dataset_artifacts.items()},
+                             metrics={name: frame.to_dict("records") for name, frame in run.metrics.items()})
+            response = reply(result.ok, facts)
+            with check_caller():
+                self.owner._runtime.report("d1-scientific-tool", operation=operation, succeeded=result.ok)
+                if self.on_science_result is not None:
+                    self.on_science_result((self.request.consent, operation, result))
+                return response
+        except (InterruptedError, OSError, ProtocolError, RuntimeError, ValueError, KeyError):
+            return reply(False, {"operation": operation, "status": "unavailable"})
 
     def inspect_retained_thread(self, thread_id):
         return self.session.inspect_retained_thread(thread_id)
@@ -609,7 +775,8 @@ class _Session:
                 raise ProtocolError("siwc_request_scope_mismatch")
             if (self._active_request is None or self._active_request is not self.request
                     or self._thread_consent is not self.request.consent
-                    or self._cancel is not None and self._cancel.is_set()):
+                    or self._cancel is not None and self._cancel.is_set()
+                    or self._route_stop is not None and self._route_stop.is_set()):
                 raise ProtocolError("siwc_no_active_turn")
             with self.owner.departure(self.request.consent), self._check_lease():
                 scope = self.owner._project_scope
@@ -619,12 +786,22 @@ class _Session:
                     except (OSError, ProtocolError) as exc:
                         self.owner._invalidate_consent()
                         raise ProtocolError("siwc_effective_scope_check_failed") from exc
-                yield
+                if self.owner.ordinary_pilot is None:
+                    yield
+                else:
+                    with ExitStack() as pinned:
+                        try:
+                            pinned.enter_context(self.owner.ordinary_pilot.pinned_inputs())
+                        except OSError as exc:
+                            raise ProtocolError("siwc_d1_project_revision_unavailable") from exc
+                        yield
 
     def _finish_turn(self):
         with self._turn_lock:
             self._active_request = None
             self._cancel = None
+            self._d1_history = ()
+            self._d1_post_identity = None
 
     def turn_events(self, **kwargs):
         if self.owner.installed_pilot:
@@ -633,6 +810,9 @@ class _Session:
             self.owner._runtime.report("app-server-wait", deadline_ms=int(kwargs["timeout"] * 1000))
         try:
             for event in self.session.turn_events(on_poll=self._poll, **kwargs):
+                if self.owner.ordinary_pilot is not None and event.method == "model/rerouted":
+                    self._route_stop.set()
+                    raise ProtocolError("siwc_d1_model_rerouted")
                 if event.method == "turn/completed":
                     self._finish_turn()
                 yield event

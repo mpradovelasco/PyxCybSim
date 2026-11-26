@@ -1,0 +1,169 @@
+"""Offline regression for the ordinary D1 admission, POST gate and v2 tool boundary."""
+
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from hashlib import sha256
+from http.client import HTTPConnection
+import json
+from threading import Event
+from types import SimpleNamespace
+
+import pytest
+
+from core.llm._codex_frames import ProtocolError
+from gui.pyxcybsim_workbench.services import codex_responses as relay
+from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, MODEL
+from gui.pyxcybsim_workbench.services.codex_local_runtime import _D1PilotSession
+from gui.pyxcybsim_workbench.services.codex_windows_scope import WindowsProjectScope
+from tests.test_codex_responses_route import listener, post
+
+
+pytestmark = pytest.mark.sandbox
+HEADERS = {"thread-id": "d1-thread"}
+TASK = "Run the admitted LTI study."
+
+
+def digest(value):
+    return sha256(value.encode("utf-8")).hexdigest()
+
+
+def request_body(*, extra=(), effort="medium"):
+    return {"store": False, "stream": True, "model": MODEL,
+            "reasoning": {"effort": effort}, "input": [
+                {"type": "message", "role": "user", "content": [{"type": "input_text", "text": TASK}]}, *extra]}
+
+
+def encode(body):
+    return json.dumps(body).encode("utf-8")
+
+
+def fixture(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    canary = tmp_path / "protected.txt"
+    canary.touch()
+    return D1Admission(WindowsProjectScope(project.resolve(), excluded=(canary,)), digest("account"), digest(TASK),
+                       "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002")
+
+
+@contextmanager
+def departure(thread, model):
+    if thread != "d1-thread" or model != MODEL:
+        raise ProtocolError("scope_changed")
+    yield
+
+
+def test_initial_and_continuation_each_need_explicit_review(tmp_path, monkeypatch):
+    pilot = fixture(tmp_path)
+    received = []
+    stop = Event()
+
+    def origin(handler, body):
+        received.append(body)
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream")
+        handler.end_headers()
+
+    def approve(_thread, _request, body):
+        return pilot.review(body, cancelled=stop.is_set)
+
+    with listener(origin) as upstream, ThreadPoolExecutor(1) as pool:
+        monkeypatch.setattr(relay, "_official_connection", lambda: HTTPConnection("127.0.0.1", upstream))
+        with relay.installed_responses_route("fixture-ignore", departure=departure, stop_signal=stop,
+                                             approve_body=approve) as (port, capability):
+            first = encode(request_body())
+            continuation = encode(request_body(extra=({"type": "function_call_output", "call_id": "fixture",
+                                                        "output": "approved result"},)))
+            for body in (first, continuation):
+                pending = pool.submit(post, port, capability, body=body, **HEADERS)
+                proposed = pilot.reviews.get(timeout=2)
+                assert proposed.digest == sha256(body).hexdigest()
+                assert body not in received
+                proposed.resolve(True)
+                assert pending.result(timeout=3)[0] == 200
+            assert received == [first, continuation]
+
+
+@pytest.mark.parametrize("mode", ["different-digest", "declined", "cancelled", "outside-tool-output"])
+def test_rejected_body_never_connects(tmp_path, monkeypatch, mode):
+    pilot = fixture(tmp_path)
+    stop, user_cancel = Event(), Event()
+    connections = []
+    monkeypatch.setattr(relay, "_official_connection", lambda: connections.append(True))
+
+    def approve(_thread, _request, body):
+        if mode == "different-digest":
+            return sha256(encode(request_body())).hexdigest()
+        return pilot.review(body, cancelled=user_cancel.is_set)
+
+    extra = {"type": "function_call_output", "call_id": "fixture", "output": "outside the approved fixture"}
+    body = encode(request_body(extra=(extra,)))
+    with (ThreadPoolExecutor(1) as pool,
+          relay.installed_responses_route("fixture-ignore", departure=departure, stop_signal=stop,
+                                          approve_body=approve) as (port, capability)):
+        future = pool.submit(post, port, capability, body=body, **HEADERS)
+        if mode != "different-digest":
+            proposed = pilot.reviews.get(timeout=2)
+            if mode == "cancelled":
+                user_cancel.set()
+            else:
+                proposed.resolve(False)
+        assert future.result(timeout=3)[0] == 403
+    assert not connections and stop.is_set()
+
+
+def test_revocation_after_connection_prevents_write(monkeypatch):
+    received, connected = [], Event()
+    stop = Event()
+
+    class Connection(HTTPConnection):
+        def connect(self):
+            super().connect()
+            connected.set()
+            stop.set()
+
+    with listener(lambda _handler, body: received.append(body)) as upstream:
+        monkeypatch.setattr(relay, "_official_connection", lambda: Connection("127.0.0.1", upstream))
+        with relay.installed_responses_route("fixture-ignore", departure=departure, stop_signal=stop,
+                                             approve_body=lambda _thread, _req, body: sha256(body).hexdigest()
+                                            ) as (port, capability):
+            try:
+                assert post(port, capability, body=encode(request_body()), **HEADERS)[0] == 403
+            except (ConnectionError, OSError):
+                assert stop.is_set()
+    assert connected.is_set() and not received
+
+
+def test_d1_rejects_unapproved_account_reasoning_and_opaque_context(tmp_path):
+    pilot = fixture(tmp_path)
+    pilot.require_account(SimpleNamespace(subject="account", plan_enabled=True))
+    with pytest.raises(ProtocolError, match="account_not_authorized"):
+        pilot.require_account(SimpleNamespace(subject="other", plan_enabled=True))
+    with pytest.raises(ProtocolError, match="account_not_authorized"):
+        pilot.require_account(SimpleNamespace(subject="account", plan_enabled=False))
+    with pytest.raises(ProtocolError, match="task_not_authorized"):
+        pilot.require_task("different task")
+    body = request_body()
+    pilot.validate_post(body, encode(body), effort="medium", task=TASK, instructions=None, bearer="fixture-bearer")
+    with pytest.raises(ProtocolError, match="post_shape"):
+        pilot.validate_post(body, encode(body), effort="high", task=TASK, instructions=None, bearer="fixture-bearer")
+    body["input"].append({"type": "reasoning", "encrypted_content": "unreviewable"})
+    with pytest.raises(ProtocolError, match="opaque_content"):
+        pilot.validate_post(body, encode(body), effort="medium", task=TASK, instructions=None, bearer="fixture-bearer")
+
+
+def test_scientific_rpc_accepts_only_current_acknowledged_caller():
+    session = object.__new__(_D1PilotSession)
+    session._thread_id, session._turn_id = "thread", None
+    executions = []
+    session.set_scientific_call(lambda *args: executions.append(args) or {"success": True, "contentItems": []})
+    request = SimpleNamespace(method="item/tool/call", request_id=2,
+                              params={"threadId": "thread", "turnId": "turn", "callId": "a",
+                                      "tool": "pyxcybsim_bind", "arguments": {}})
+    assert session._deny_request(request) is None
+    session._turn_id = "turn"
+    assert session._deny_request(SimpleNamespace(**{**vars(request), "params": {
+        **request.params, "arguments": {"path": "other.experimentspec"}}})) is None
+    assert session._deny_request(request)["success"]
+    assert session._deny_request(request) is None
+    assert executions == [("bind", "thread", "turn")]

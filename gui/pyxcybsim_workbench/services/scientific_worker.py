@@ -44,15 +44,18 @@ def _source_scope(grant, source):
 class ScientificExecutor:
     """Host adapter. The opener owns the isolated command session and its job."""
 
-    def __init__(self, grant, open_command_session, *, timeout=300):
+    def __init__(self, grant, open_command_session, *, timeout=300, fixed_source=None):
         self.grant = grant
         self._open = open_command_session
         self._timeout = timeout
+        self._fixed_source = fixed_source
 
     def execute(self, operation, path, cancellation):
         if operation not in ("bind", "run"):
             raise ValueError("Unsupported scientific operation.")
         source = _source_scope(self.grant, path)
+        if self._fixed_source is not None and source != self._fixed_source:
+            raise ValueError("The experiment source differs from the D1 admission.")
         executable = Path(sys.executable).resolve(strict=True)
         if executable.is_relative_to(self.grant.directory()):
             raise ValueError("The scientific runtime must be outside the editable project.")

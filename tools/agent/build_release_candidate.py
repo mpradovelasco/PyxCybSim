@@ -137,8 +137,12 @@ class Candidate:
             lines.extend(["", f"Detalle: {self.receipt['error']}"])
         lines.extend([
             "", "## Calificación pendiente de evidencia independiente", "",
-            "- Instalación, equivalencia instalada, acceso desde Inicio, actualización y",
-            "  desinstalación de D2 en host limpio. Comprobación completa de D1 en host limpio.",
+        ])
+        if self.receipt.get("forms") != ["D1"]:
+            lines.extend(["- Instalación, equivalencia instalada, acceso desde Inicio, actualización y",
+                          "  desinstalación de D2 en host limpio."])
+        lines.extend([
+            "- Comprobación completa de D1 en host limpio.",
             "- Rutas de proveedor real, licencias y avisos, contención y mantenimiento de",
             "  binarios nativos, y aceptación del autor para este candidato.",
             "- Los hashes identifican los artefactos generados en esta ejecución.",
@@ -195,15 +199,16 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
     build_tree = output / "portable-build"
     receipts = output / "wheels"
     prefix = args.conda_prefix.resolve()
-    iscc = args.iscc.resolve()
+    iscc = None if args.d1_only else args.iscc.resolve()
     python = sys.executable
     if not args.repackage_from:
         check_build_environment(prefix)
-    iss_snapshot = output / INSTALLER.name
-    iss_snapshot.write_bytes((ROOT / INSTALLER).read_bytes())
-    candidate.receipt["installer_source_sha256"] = sha256(iss_snapshot)
+    if not args.d1_only:
+        iss_snapshot = output / INSTALLER.name
+        iss_snapshot.write_bytes((ROOT / INSTALLER).read_bytes())
+        candidate.receipt["installer_source_sha256"] = sha256(iss_snapshot)
     compiler = None
-    if iscc.is_file():
+    if iscc is not None and iscc.is_file():
         compiler = candidate.step("inno_preflight", [iscc, "/?"], 60, required=False)
         preflight = ROOT / candidate.receipt["steps"][-1]["log"]
         recognized = "Inno Setup 6 Command-Line Compiler" in preflight.read_text(encoding="utf-8")
@@ -280,6 +285,15 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
         600, required=False,
     )
 
+    if args.d1_only:
+        candidate.receipt["forms"] = ["D1"]
+        if source_identity() != candidate.receipt["source"]:
+            raise AgentToolError("Source changed while preparing the D1 candidate")
+        if smoke or audit:
+            raise AgentToolError(f"Candidate retained with open checks: D1 probe={smoke}, inventory={audit}")
+        candidate.receipt["result"] = "CANDIDATE BUILT / INDEPENDENT ACCEPTANCE PENDING"
+        return 0
+
     if compiler != 0:
         raise AgentToolError(f"Inno Setup 6 unavailable at {iscc}; D1 artifacts retained")
     if source_identity() != candidate.receipt["source"]:
@@ -321,7 +335,8 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", required=True, help="Explicit, unused candidate name")
-    parser.add_argument("--iscc", required=True, type=Path, help="Path to Inno Setup 6 ISCC.exe")
+    parser.add_argument("--iscc", type=Path, help="Path to Inno Setup 6 ISCC.exe")
+    parser.add_argument("--d1-only", action="store_true", help="Build and verify the portable D1 archive only")
     parser.add_argument("--conda-prefix", type=Path, default=os.environ.get("CONDA_PREFIX"))
     parser.add_argument("--cache", type=Path, default=ROOT / "dist/_build_cache")
     parser.add_argument("--runtime-lock", type=Path, help="Replay a saved runtime wheel receipt")
@@ -335,6 +350,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--upgrade-fixture-version", help="Explicit older version for a test-only D2 fixture")
     args = parser.parse_args(argv)
     validate_name(parser, args.candidate)
+    if args.d1_only:
+        if args.iscc or args.upgrade_fixture_version:
+            parser.error("--d1-only excludes installer inputs")
+    elif args.iscc is None:
+        parser.error("--iscc is required unless --d1-only is selected")
     if args.conda_prefix is None:
         parser.error("--conda-prefix is required outside a Conda build environment")
     if args.p1_broker and not args.repackage_from:

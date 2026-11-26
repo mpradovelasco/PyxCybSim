@@ -12,7 +12,7 @@ import pytest
 
 from core.llm.codex_agent import WorkspaceGrant, turn_error_facts
 from gui.pyxcybsim_workbench.services import codex_responses
-from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, PROFILE
+from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, PROFILE, _D1PilotSession
 from tests.test_codex_responses_route import listener
 
 
@@ -52,7 +52,7 @@ def completed(index, *items):
     ]
 
 
-def run_native(monkeypatch, provider):
+def run_native(monkeypatch, provider, *, scientific_call=None):
     requests = []
     facts = []
     scopes = []
@@ -72,6 +72,8 @@ def run_native(monkeypatch, provider):
 
     with TemporaryDirectory(prefix="siwc-wire-") as directory, listener(on_post) as port:
         monkeypatch.setattr(codex_responses, "_official_connection", lambda: HTTPConnection("127.0.0.1", port))
+        if scientific_call is not None:
+            monkeypatch.setattr(InstalledSiwcRuntime, "session_type", _D1PilotSession)
         root = Path(directory).resolve()
         project, home, scratch = root / "project", root / "codex-home", root / "tool-temp"
         for path in (project, home, scratch):
@@ -84,6 +86,8 @@ def run_native(monkeypatch, provider):
         grant = WorkspaceGrant(project, writable=True)
         with runtime.open_siwc_pilot(grant, None, home=home, token="fixture-no-account",
                                      departure=authorized) as session:
+            if scientific_call is not None:
+                session.set_scientific_call(scientific_call)
             with (home / "config.toml").open("rb") as source:
                 config = tomllib.load(source)
             assert config["windows"]["sandbox"] == "mxc"
@@ -110,6 +114,41 @@ def declared_tools(request):
             assert item.get("role") == "developer"
             tools.extend(item["tools"])
     return tools
+
+
+def test_native_dynamic_scientific_call_roundtrip(monkeypatch):
+    seen = []
+    expected = "synthetic scientific result"
+
+    def science(operation, thread, turn):
+        seen.append((operation, bool(thread and turn)))
+        return {"success": True, "contentItems": [{"type": "inputText", "text": expected}]}
+
+    def provider(handler, request, index):
+        if index == 1:
+            tools = declared_tools(request)
+            direct = any(tool.get("name") == "pyxcybsim_bind" for tool in tools)
+            item = ({"type": "function_call", "name": "pyxcybsim_bind", "call_id": "d1-bind", "arguments": "{}"}
+                    if direct else {"type": "custom_tool_call", "namespace": "functions", "name": "exec",
+                                    "call_id": "d1-bind", "input": "text(await tools.pyxcybsim_bind({}));"})
+        else:
+            item = {"type": "message", "role": "assistant", "id": "d1-finished",
+                    "content": [{"type": "output_text", "text": "Synthetic check complete."}]}
+        send_events(handler, completed(index, item))
+
+    requests, _facts, notices = run_native(monkeypatch, provider, scientific_call=science)
+    assert notices[-1].params["turn"]["status"] == "completed"
+    assert len(requests) == 2 and seen == [("bind", True)]
+    assert any(expected in str(item.get("output", "")) for item in requests[-1]["input"])
+    print("D1 v2 dynamic tool roundtrip", json.dumps({
+        "input_roles": [item.get("role") for item in requests[0]["input"] if item.get("type") == "message"],
+        "has_environment_context": any(part.get("text", "").startswith("<environment_context>")
+                                       for item in requests[0]["input"] if item.get("role") == "user"
+                                       for part in item["content"]),
+        "history_prefix": requests[1]["input"][:len(requests[0]["input"])] == requests[0]["input"],
+        "request_types": [sorted({item["type"] for item in request["input"]}) for request in requests],
+        "client_metadata_keys": sorted(requests[0].get("client_metadata", {})),
+    }))
 
 
 @pytest.mark.parametrize("include_content_type", [True, False], ids=["sse-header", "missing-header"])

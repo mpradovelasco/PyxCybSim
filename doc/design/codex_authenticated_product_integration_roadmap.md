@@ -1963,8 +1963,8 @@ opcional conserva sus propias puertas.
 | --- | --- |
 | P1-A | **PASS del perfil ordinario provisionado en composición sintética.** Identidades Windows separadas, ACL, IPC, grants NTFS recuperables, límites efectivos de red, relay, consentimiento, historial y cancelación. La ruta privada tiene su habilitación posterior. |
 | P1-B | **PASS offline.** Selección de proyecto externo y trabajo con ejemplos distribuidos. Edición, binding, árbol, editor, diff y recuperación en un par editable fuera del payload. |
-| P1-C | **PASS técnico instalado en D1 y D2 RC3.** Recibos independientes de E/I, del perfil ordinario con proveedor sintético y del ciclo de vida. Aceptación del autor pendiente. [Cierre y evidencias](../validation/p1_installed_product_qualification.md). |
-| P1 Private Authenticated Pilot | **Preparado, pendiente de autorización específica.** Un turno real como máximo en D1 sobre una copia externa de alcance aprobado. |
+| P1-C | **PASS técnico instalado en D1 y D2 RC3.** El autor aceptó el alcance instalado y sintético el 26-11-2026. [Cierre y evidencias](../validation/p1_installed_product_qualification.md). |
+| P1 Private Authenticated Pilot · D1 | **BLOCKED antes de SIWC.** Copia LTI y ejecución local acreditadas. RC3 carece de admisión autenticada con el perfil ordinario y de autorización del contenido de cada POST. Cupo disponible de 1 turno. [Dictamen y recibos](../validation/p1_private_authenticated_pilot.md). |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3316,7 +3316,7 @@ cero transmisiones de proyectos privados. El perfil general de
 proyectos privados sigue deshabilitado. El piloto requiere que
 el autor acepte P1-C y autorice expresamente su propio alcance.
 
-### Próximo prompt ejecutable · P1 Private Authenticated Pilot
+### Prompt de entrada conservado · P1 Private Authenticated Pilot
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -3416,3 +3416,75 @@ Mantén local cualquier commit autorizado. Descarta D2, habilitación
 general, promoción, publicación y A2–A4 del alcance de este piloto.
 Detente después del cierre del piloto.
 ```
+
+### P1 Private Authenticated Pilot · Dictamen D1
+
+**26-11-2026 · BLOCKED en la puerta A.** El autor aceptó P1-C en el
+alcance técnico instalado y sintético de RC3 y autorizó este D1
+condicionado a superar el preflight. Se reutilizó el worktree
+`codex/authenticated-product-integration` en `bfa55ef`. El ZIP
+`PyxCybSim-1.2.0-p1-integrated-rc3-portable-win64.zip` conservó el
+SHA-256 `1b840062ac3cc460b5a369c78caa5f312b2f626daf0f883e6cac108925a15847`.
+Su manifiesto cotejó 17 992 miembros. El broker, Codex 0.167.1,
+el runtime opcional y el esquema v2 coincidieron con los pins de P1-C.
+
+Los maestros `models/models_py/two_comp_depot.modelspec` y
+`experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`
+coincidieron con el worktree y con el ZIP. *Edit as Working Copy*
+produjo `TwoCompDepotWorkingCopy` en una raíz del invitado exterior al
+payload y al checkout. El experimento cambió sólo
+`MODEL.module` a `models.models_py.two_comp_depot_working_copy`.
+El [informe de validación](../validation/p1_private_authenticated_pilot.md)
+registra las huellas de cada fuente, del módulo y de los manifiestos.
+En el perfil ordinario sintético las raíces efectivas comprendieron la
+copia y el estado efímero, con el runtime, el payload y una dependencia
+sintética en lectura. Las lecturas ambientales y `WinSta0` conservaron
+el alcance residual aceptado. Se verificaron las exclusiones nominadas
+y la proyección de instrucciones enviada al proveedor de loopback.
+
+Workbench ejecutó Bind/Lower y Run con el SID científico sobre la copia
+y verificó `model_resolution.kind=project` y la ruta del módulo generado.
+Los cuatro casos IV/DEPOT × 30/100 mg reprodujeron exactamente las tablas
+de observaciones, dosis, AUC, Cmax y Tmax del maestro. Los resultados se
+verificaron en Monitor y se exportaron fuera del payload. El ensayo
+sintético observó herramientas MXC, Python, Git, revisión, cancelación,
+Undo en E y Review only en I. El controlador inició el Worker desde
+Workbench y cotejó las huellas, la procedencia y la limpieza.
+
+La revisión independiente de solo lectura usó `gpt-6.2-astra` con
+esfuerzo `ultra`. Confirmó que la admisión instalada real de RC3
+rechaza el actor alterno, crea su propio fixture y carece del vínculo con
+la copia y el Worker. El relay comprueba hilo, modelo, lease y forma de
+solicitud, pero su decisión carece del contenido que reenviaría. La
+interfaz del agente tampoco publica una operación del Worker. La
+recuperación necesita una composición explícita en un D1 distinto,
+autorización verificable antes de cada POST y una operación científica
+acotada del host que preserve el SID científico.
+
+La cuenta y el permiso SIWC, el consentimiento real y el modelo efectivo
+quedaron sin calificar. Se solicitó `gpt-6.1-sol` con esfuerzo por defecto
+del catálogo en la autorización. Se registraron cero sesiones SIWC
+oficiales, reservas, `turn/start` reales y POST remotos, por lo que queda
+disponible **1 de 1** turnos. La revocación, el cierre de procesos y la
+retirada de grants, filtros y cuentas se acreditaron en la composición
+sintética. El cierre documental conserva el candidato original y la
+evidencia bajo `notes/agent-runs/2026-11-26/`. Los fallos históricos del
+render matemático y `RDX3-RESULT-PROVENANCE-01` conservan registros propios.
+
+La continuación requiere calificar offline un D1 de recuperación
+identificado, según las condiciones del prompt de entrada y los
+bloqueos de este dictamen. Cualquier ejecución posterior requiere
+confirmación del autor. El piloto D2 queda condicionado a un PASS D1
+y a su propia autorización.
+
+### P1 D1 · Recuperación de admisión autenticada
+
+La autorización del 26-11-2026 delimita una fase de implementación y
+preflight offline. Afecta al launcher instalado, los servicios
+SIWC/relay, el consentimiento de Workbench y la conexión entre el
+app-server v2 y el Worker. Las declaraciones LTI, el motor y el perfil
+P1-A siguen siendo las fuentes de autoridad. El constructor identifica
+un D1 distinto con la misma base nativa RC3. El criterio de salida
+combina un solo turno sintético, autorización previa de cada POST,
+operaciones científicas acotadas y revisión independiente. El
+presupuesto remoto durante esta fase es cero.

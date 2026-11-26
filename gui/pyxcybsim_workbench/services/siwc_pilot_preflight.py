@@ -62,14 +62,17 @@ def _standard_identity(form):
 
 
 def _marker_acl(form):
+    require_marker_acl(_ROOT, _ROOT / f"{form}.pilot")
+
+
+def require_marker_acl(root, marker):
     # A disposable guest bootstrap provisions this flat, admin-owned policy.
     # Reject writable allow ACEs even when a separate deny ACE might override one.
     script = r"""
 $ErrorActionPreference = 'Stop'
-$root = 'C:\ProgramData\PyxS4'
 $sid = [System.Security.Principal.SecurityIdentifier]
 $trusted = @('S-1-5-18', 'S-1-5-32-544')
-foreach ($path in @($root, (Join-Path $root 'FORM.pilot'))) {
+foreach ($path in @(ROOT_PATH, MARKER_PATH)) {
     $acl = Get-Acl -LiteralPath $path
     if ($acl.GetOwner($sid).Value -notin $trusted) { exit 2 }
     $descriptor = [System.Security.AccessControl.RawSecurityDescriptor]::new($acl.Sddl)
@@ -82,8 +85,10 @@ foreach ($path in @($root, (Join-Path $root 'FORM.pilot'))) {
 }
 Write-Output 'marker-readonly'
 """
+    quoted_root, quoted_marker = ("'" + str(path).replace("'", "''") + "'" for path in (root, marker))
+    script = script.replace("ROOT_PATH", quoted_root).replace("MARKER_PATH", quoted_marker)
     if _utility([_SYSTEM / "WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-NonInteractive",
-                 "-Command", script.replace("FORM", form)]) != "marker-readonly":
+                 "-Command", script]) != "marker-readonly":
         raise ProtocolError("siwc_guest_marker_acl_mismatch")
 
 

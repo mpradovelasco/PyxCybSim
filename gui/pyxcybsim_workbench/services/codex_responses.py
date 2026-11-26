@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack, closing, contextmanager, nullcontext
 from functools import partial
+from hashlib import sha256
 from hmac import compare_digest
 from http.client import HTTPConnection, HTTPException, HTTPSConnection, IncompleteRead
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -103,10 +104,21 @@ def verify_responses_endpoint():
             return {"host": "api.openai.com", "port": 443, "tls": tls, "status": response.status}
 
 
-def installed_responses_route(access, *, departure, report=None):
+def installed_responses_route(access, *, departure, report=None, stop_signal=None, ipv6=False, approve_body=None):
     if not isinstance(access, str) or not fullmatch(r"[A-Za-z0-9._~+/=-]{1,32768}", access):
         raise ProtocolError("siwc_invalid_access_lease")
-    return _route(_official_connection, access, departure, official=True, report=report)
+    return _route(_official_connection, access, departure, official=True, report=report,
+                  stop_signal=stop_signal, ipv6=ipv6, approve_body=approve_body)
+
+
+def disabled_responses_route(*, stop_signal=None):
+    """Give a command-only session a local endpoint with no route to a provider."""
+    @contextmanager
+    def denied():
+        raise ProtocolError("siwc_scientific_session_has_no_provider_authority")
+        yield
+
+    return _route(None, None, denied, stop_signal=stop_signal)
 
 
 def _unique_json(entries):
@@ -116,8 +128,15 @@ def _unique_json(entries):
     return result
 
 
+def _invalid_json_constant(_value):
+    raise ValueError("nonfinite_responses_value")
+
+
 @contextmanager
-def _route(connect, access, departure, *, official=False, report=None, stop_signal=None, ipv6=False, scoped=False):
+def _route(connect, access, departure, *, official=False, report=None, stop_signal=None, ipv6=False, scoped=False,
+           approve_body=None):
+    if approve_body is not None and (not official or stop_signal is None):
+        raise ValueError("siwc_post_approval_requires_managed_relay")
     capability = token_urlsafe(32)
     relay_host = "[::1]" if ipv6 else "127.0.0.1"
 
@@ -160,6 +179,10 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
             except OSError:
                 self.trace.stage = "downstream"
                 raise
+            finally:
+                if (approve_body is not None and getattr(self, "local_capability_verified", False)
+                        and reason in {"scope_denied", "request_shape", "request_size", "request_truncated"}):
+                    stop_signal.set()
 
         def end_headers(self):
             super().end_headers()
@@ -177,6 +200,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                     credentials[0].encode("latin-1"), f"Bearer {capability}".encode("ascii")):
                 self.refuse(403, "capability_denied")
                 return
+            self.local_capability_verified = True
             lengths = self.headers.get_all("Content-Length", [])
             if (self.headers.get("Transfer-Encoding") is not None or len(lengths) != 1
                     or not lengths[0].isascii() or not lengths[0].isdigit() or len(lengths[0]) > 8
@@ -194,7 +218,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                 scope = departure
             else:
                 try:
-                    request = json.loads(body, object_pairs_hook=_unique_json)
+                    request = json.loads(body, object_pairs_hook=_unique_json, parse_constant=_invalid_json_constant)
                     if (not isinstance(request, dict) or request.get("store") is not False
                             or request.get("stream") is not True or not isinstance(request.get("input"), list)
                             or "previous_response_id" in request or "conversation" in request):
@@ -215,6 +239,27 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
             with ExitStack() as resources:
                 wire = None
                 try:
+                    approved = None
+                    if approve_body is not None:
+                        with self.server.lock:
+                            if self.server.reviewing:
+                                raise ProtocolError("siwc_d1_review_already_active")
+                            self.server.reviewing = True
+
+                        def finish_review():
+                            with self.server.lock:
+                                self.server.reviewing = False
+
+                        resources.callback(finish_review)
+                        with scope():
+                            if self.server.revoked():
+                                raise ProtocolError("responses_route_revoked")
+                        # The reviewer may wait for Qt. The consent and turn locks
+                        # are held only during the authority checks, never here.
+                        approved = approve_body(threads[0], request, body)
+                        if approved != sha256(body).hexdigest():
+                            raise ProtocolError("siwc_post_body_not_approved")
+                        trace.emit("relay-body-approved", sha256=approved, body_bytes=len(body))
                     with scope():
                         if self.server.revoked():
                             raise ProtocolError("responses_route_revoked")
@@ -234,7 +279,8 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                         self.server.active.add(wire)
                     # A connect can finish after project or account revocation.
                     with scope():
-                        if self.server.revoked():
+                        if (self.server.revoked()
+                                or approve_body is not None and sha256(body).hexdigest() != approved):
                             raise ProtocolError("responses_route_revoked")
                         trace.upstream_write_started = True
                         upstream.request("POST", "/v1/responses", body=body, headers=headers)
@@ -332,6 +378,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
         server.lock = Lock()
         server.slots = BoundedSemaphore(4)
         server.stopping = False
+        server.reviewing = False
         server.stop_signal = stop_signal
         thread = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
         thread.start()

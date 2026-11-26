@@ -1972,7 +1972,7 @@ opcional conserva sus propias puertas.
 | P1 D1 · Primer inicio SIWC | **PASS offline. BLOCKED antes de OAuth** en el controlador del intento oficial. Cupo **1 de 1** disponible. [Candidato, pruebas y puerta autenticada](../validation/p1_private_authenticated_pilot.md#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo). |
 | P1 D1 · Repetición controlada | [Preparación, candidato de recuperación, puerta SIWC y cierre](../validation/p1_private_authenticated_pilot.md#j-repetición-controlada-del-piloto-d1). |
 | P1 D1 · UX final y ciclo de conexión | **Puerta A PASS offline. Puerta B PARTIAL.** RC4 final, revisión Astra Ultra y un único turno autenticado consumido. [Calificación y cierre](../validation/p1_private_authenticated_pilot.md#l-ux-final-y-ciclo-de-conexión-de-d1). |
-| P1 D1 · Recuperación de alcance autenticado | **Puerta A PASS offline. Primer turno PARTIAL.** Scope RC1 y revisión Astra Ultra. [Diagnóstico y calificación](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1). |
+| P1 D1 · Recuperación de alcance autenticado | **Scope RC1 y RC2 PASS offline. Dos turnos PARTIAL.** Un único turno adicional autorizado, sujeto a la puerta de recuperación. [Diagnóstico y calificación](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1). |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3851,5 +3851,19 @@ incompatibilidad reproducible de RC1 con los metadatos de
 llamada directa de Responses. El recibo autenticado conserva
 el subcódigo de llamada. El campo exacto que disparó la regla en
 el turno queda indeterminado.
+
+**26-11-2026 · Contingencia Scope RC2 PARTIAL.** El candidato
+`PyxCybSim-1.2.0-d1-scope-rc2` superó IPv4, IPv6, paridad
+LTI, ensayo del lanzador y revisión Astra Ultra. El segundo
+turno real acreditó login, plan, consentimiento y un POST
+completado. La continuación recibió `siwc_d1_content_tool_fields`
+con origen `provider_item`. El recibo sitúa el rechazo en los
+campos de la llamada del proveedor antes de evaluar su eco.
+Se acreditaron el cierre del worker, revocación y limpieza.
+Los dos turnos de la autorización original figuran consumidos.
+
+El autor autorizó un único turno adicional. Su uso conserva
+una corrección reproducible, calificación instalada, revisión
+independiente y consentimiento para el mismo alcance.
 
 [Diagnóstico, candidato y evidencias](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1).

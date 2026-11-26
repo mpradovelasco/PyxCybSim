@@ -1488,3 +1488,111 @@ asíncrono, los campos desconocidos y las operaciones fuera de
 ámbito quedan denegados. El recibo distingue mediante constantes la
 regla de llamada y si la validación se produjo sobre el ítem del
 proveedor o sobre el eco de Codex.
+
+El indicador asíncrono ausente o nulo se trata como síncrono y se
+elimina junto con el valor booleano `false`. El entero `0` y
+otros valores quedan denegados. El contexto de llamada ausente,
+nulo o exactamente directo se normaliza sin retransmitirlo.
+
+| Identidad de la contingencia | Valor |
+| --- | --- |
+| D1 | `PyxCybSim-1.2.0-d1-scope-rc2` |
+| Fuente | `87f8a5f5823ece311280f8d4249846a7598ebf89` |
+| ZIP | 204 080 731 bytes. SHA-256 `45dcb941c8cd328511565e738bc043ed755e1342c1e5c68d634cf5e33aada681`. |
+| Manifiesto portátil | SHA-256 `e91454566053e567f522b54ef5eb5ae1b352d64d5a15c601ae3e5e0ca9467e5f`. |
+| Manifiesto de entrega | SHA-256 `d926dc09d74a9de778ce3c2cafe5942ffc22c620bfe4dbff795f9f0c5b04ba53`. |
+| Delta frente al RC1 | Proyección de contenido, diagnóstico de SIWC, procedencia del build y `RECORD`. La auditoría cotejó 17 997 entradas y confirmó la equivalencia de los componentes nativos y científicos. |
+
+| Control de la contingencia | Código y evidencia |
+| --- | --- |
+| Reproducción RC1 individual y combinada en la batería focal | 1 esperado, tres rechazos y 34 pruebas favorables. `p1_d1_scope_rc1_tool_codec_red_210205.log`. |
+| Reproducción instalada RC1 con ambos campos | 1 esperado. `d1-first-sign-in-v4-b1425e7c`, `p1_d1_scope_rc1_direct_call_reproduction_210027.log`. |
+| Reproducción instalada RC1 con `caller` y con `async` por separado | 1 esperado en ambos. `d1-first-sign-in-v4-767ec537` y `d1-first-sign-in-v4-7cd8872a`, `p1_d1_scope_rc1_only_caller_210554.log` y `p1_d1_scope_rc1_only_async_210726.log`. |
+| Focal RC2 | 0, 46 pruebas favorables. `p1_d1_scope_rc2_tool_focused_210523.log`. |
+| Regresión RC2 con Codex 0.167.1 y Qt | 256 pruebas favorables. Las tres pruebas que requieren Qt Windows pasaron en el proceso nativo dedicado, código 0. `p1_d1_scope_rc2_regressions_native_210554.log` y `p1_d1_scope_rc2_gui_native_windows_210908.log`. |
+| Constructor canónico y cotejo de los ZIP | 0 ambos. `p1_d1_scope_rc2_build_210702.log` y `p1_d1_scope_rc2_archive_211359.log`. |
+| RC2 instalado en IPv4 | 0. `d1-first-sign-in-v4-aa79f00e`, `p1_d1_scope_rc2_installed_v4_211400.log`. |
+| RC2 instalado en IPv6 | 0. `d1-first-sign-in-v6-6ac4c422`, `p1_d1_scope_rc2_installed_v6_211613.log`. |
+| Recibos y paridad RC2 IPv4 | 0 ambos. `p1_d1_scope_rc2_receipts_v4_211618.log` y `p1_d1_scope_rc2_parity_v4_211615.log`. |
+| Recibos y paridad RC2 IPv6 | 0 ambos. `p1_d1_scope_rc2_receipts_v6_211851.log` y `p1_d1_scope_rc2_parity_v6_211850.log`. |
+| Ensayo exacto de la contingencia anterior a OAuth | 0. `d1-rehearsal-v4-64eccb1c`, `p1_d1_scope_rc2_rehearsal_211825.log`. |
+
+Las tres reproducciones instaladas conservaron HTTP 200 y
+`response.completed`, `unattributed_call`, la denegación local
+`siwc_d1_content_tool` con HTTP 403 y RPC `-32600`. En cada
+invitado se comprobó el cierre. Los recibos de la contingencia
+se guardan en `notes/agent-runs/2026-11-26/p1-d1-scope-contingency/`.
+
+RC2 completó ocho POST sintéticos por familia, uno por decisión
+automática, con las huellas concordantes en el receptor. Codex invocó
+las tres lecturas, Bind/Lower, Run, Python, Git y el anexo al README.
+El receptor verificó la proyección del contexto y la exclusión del
+sobre cifrado y los indicadores de llamada. Se acreditaron un
+consentimiento por proyecto, cero diálogos de protocolo, una
+autorización específica de edición en IPv6 y los terminales completos.
+En cada familia, las cinco tablas de los cuatro estudios LTI
+coincidieron byte a byte con P1-C. Monitor, exportación, editor, árbol,
+diff y Review only quedaron documentados en sus recibos.
+
+Los tres negativos de herramientas se denegaron con los subcódigos
+`siwc_d1_content_tool_artifact`, `siwc_d1_content_tool_caller` y
+`siwc_d1_content_tool_async`, con origen `provider_item`. Cada
+continuación registró cero escrituras y cero herramientas ejecutadas.
+También se verificaron cancelación, revocación, cambio de proyecto,
+pérdida del broker en IPv6, ACL y retirada de procesos, filtros,
+servicio y cuentas. Ambos inventarios finales quedaron vacíos.
+
+**26-11-2026 · PASS offline de la contingencia.** Astra Ultra,
+con agente configurado como `gpt-6.2-astra` y esfuerzo `ultra`,
+confirmó la normalización, las reproducciones de los dos campos
+por separado y juntos, los positivos y negativos instalados,
+la paridad, el consentimiento y la limpieza de IPv4 e IPv6.
+El ensayo exacto comprobó la tarea medida, el ZIP, la fuente y
+el bloqueo común de campaña. Cerró con `no_dispatch`, cero
+reservas, cero turnos, cero POST, navegador sin abrir e inventario
+vacío. El recibo del turno RC1 conserva `spent`, con un solo
+turno de contingencia disponible al abrir la puerta autenticada.
+
+### Segundo turno autenticado con Scope RC2
+
+**26-11-2026 · PARTIAL.** El invitado `d1-live-v4-7a16b8b5`
+autenticó la cuenta, comprobó el plan y seleccionó
+`gpt-6.1-sol` con el esfuerzo predeterminado `low`. El autor
+consintió el nuevo proyecto efímero con cuatro horas de inactividad,
+el anexo acotado al README y cero diálogos de protocolo.
+
+| Control | Evidencia autenticada del segundo turno |
+| --- | --- |
+| Reserva y proveedor | Una reserva, un `turn/start` aceptado y un POST. `b1f5196360ffd288` correlacionó HTTP 200, `response.completed`, ID concordante y el modelo efectivo `gpt-6.1-sol`. El relay aprobó 17 755 bytes con SHA-256 `7d9f7b7b0a17c9e6b863bd11ba8d1233c02299c6ec3c34c8a98d0479abeef31e`. |
+| Denegación de continuación | `443aac5a4509f62a` registró HTTP 403 `scope_denied` con `siwc_d1_content_tool_fields` y origen `provider_item`, con cero escrituras y sin abrir conexión para esa petición. Workbench había registrado `unattributed_call` al cerrar Responses. |
+| Codex, Qt y herramientas | RPC `-32600` en `turn_events`, sin `turn/completed`. Qt `agent_failed`, cero cambios y cierre del worker acreditado. Cero operaciones de lectura, Bind/Lower, Run, Python, Git o nota ejecutadas por el agente. |
+| Controlador y ciencia | Verificó árbol, sincronización del editor, integridad de la copia y control Git. Registró cero ejecuciones propias y cero exportaciones. La paridad de los cuatro casos queda acreditada en los dos ensayos instalados sintéticos. |
+| Revocación y cierre | Consentimiento revocado, logout confirmado, perfil de navegador retirado y autoridad cerrada. Equivalencia de payload posterior, retirada de procesos, filtros y excepciones WFP, servicio y cuentas. Inventario final vacío. |
+| Códigos y presupuesto | `p1_d1_scope_rc2_live_contingency_212045.log`. Host 1, controlador 3, producto 0 tras cerrar y recibo `spent`. El cotejo saneado terminó con código 0 en `p1_d1_scope_rc2_contingency_receipts_212857.log`. |
+
+`_conversation_item` valida el ítem `function_call` observado
+en el SSE antes de comparar el eco de Codex. La rama acreditada
+cubre una o más claves ajenas a la lista del proyector, un
+`encrypted_content` no nulo, o ambos. El recibo permite ubicar
+esa rama, con el nombre concreto del campo indeterminado.
+
+Astra Ultra (`gpt-6.2-astra`, esfuerzo `ultra`) verificó en
+solo lectura ambos resultados y confirmó **PARTIAL** con dos
+recibos `spent`. La copia conserva los hashes de las declaraciones
+maestras y de los tres insumos de la copia indicados en la
+sección L. Ambos recibos acreditan un terminal de Responses y
+el bloqueo de la continuación antes de escribir, con el trabajo
+científico, Python, Git y la edición pendientes de evidencia real.
+El esfuerzo `low` es el seleccionado en el catálogo.
+
+Los riesgos residuales de WinSta0 y del entorno Windows siguen
+los términos aprobados de P1-A. El renderizador matemático y
+`RDX3-RESULT-PROVENANCE-01` conservan registros independientes.
+
+### Ampliación de la autorización
+
+El autor autorizó un turno adicional después del segundo
+resultado. La autorización original registra dos turnos consumidos.
+La ampliación habilita un solo turno pendiente y conserva la
+puerta offline, la revisión independiente, el alcance del proyecto
+y el consentimiento interactivo.

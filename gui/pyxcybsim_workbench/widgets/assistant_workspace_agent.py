@@ -1188,7 +1188,10 @@ def install_workspace_agent(owner, window, binding):
                         QTimer.singleShot(0, close)
                 self.sync_context()
                 owner.update_secondary_actions()
-            elif not self.active and not (self.disconnecting or self.deleting or self.worker.local_network):
+            elif (not self.active and not (self.disconnecting or self.deleting or self.worker.local_network)
+                  and getattr(binding.siwc_fixture, "ordinary_pilot", None) is None):
+                # Reusable agents can stay idle. A D1 worker always exits after
+                # its result, so keep polling until its cleanup is visible.
                 self.timer.stop()
 
         def poll_scientific_results(self):

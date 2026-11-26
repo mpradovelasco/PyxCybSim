@@ -620,6 +620,7 @@ def preflight_d1_actors(runtime, actor, *, protected_renewal):
     from . import a1_windows_files as files
     from .codex_d1_pilot import CONFIG, PROVENANCE, README
     from .codex_windows_scope import WindowsProjectScope
+    from .credential_host_windows import create_private_project_directory
     from .project_code_boundary import require_protected_actor
     from core.llm.codex_agent import WorkspaceGrant
 
@@ -631,8 +632,10 @@ def preflight_d1_actors(runtime, actor, *, protected_renewal):
     require_protected_actor(pilot.scientific_sid)
 
     with files.pinned_directories(actor.state_root), pilot.pinned_inputs(), ExitStack() as stack:
-        root = Path(stack.enter_context(TemporaryDirectory(prefix="d1-check-project-", dir=actor.state_root)))
-        nominated = (*[path for path, _ in pilot.inventory], CONFIG, PROVENANCE, README)
+        root = actor.state_root / ("d1-check-project-" + token_hex(12))
+        create_private_project_directory(root)
+        stack.callback(rmtree, root)
+        nominated = (*tuple(path for path, _ in pilot.inventory), CONFIG, PROVENANCE, README)
         protected = (*actor.protected_state, *protected_renewal, *(pilot.root / path for path in nominated))
         scope = WindowsProjectScope(root, excluded=protected)
         probe = replace(runtime, ordinary_pilot=replace(pilot, scope=scope))

@@ -138,7 +138,10 @@ class D1Provision:
         while values:
             item = values.pop()
             if type(item) is dict:
-                if item.keys() & _OPAQUE_FIELDS or item.get("type") in (
+                opaque = item.keys() & _OPAQUE_FIELDS
+                if item.get("type") == "reasoning" and item.get("encrypted_content") is None:
+                    opaque.discard("encrypted_content")
+                if opaque or item.get("type") in (
                     "input_image", "input_file", "input_audio", "item_reference"
                 ):
                     raise ProtocolError("siwc_d1_post_opaque_content")

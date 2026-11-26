@@ -155,7 +155,11 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
             try:
                 self.proxy_post()
             except ProtocolError:
-                self.refuse(403, "scope_denied", "Turn authorization expired")
+                try:
+                    self.refuse(403, "scope_denied", "Turn authorization expired")
+                except OSError:
+                    # Revocation may already have closed the downstream socket.
+                    pass
             except (OSError, HTTPException) as error:
                 stage = self.trace.stage
                 if self.server.stopping:

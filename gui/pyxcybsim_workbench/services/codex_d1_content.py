@@ -92,7 +92,9 @@ def _conversation_item(item):
         return {key: item[key] for key in ("type", "role", "content", "phase") if item.get(key) is not None}
     if kind == "reasoning":
         summary = item.get("summary")
-        if (set(item) - {"type", "summary", "id", "status"} or type(summary) is not list
+        if (set(item) - {"type", "summary", "id", "status", "content", "encrypted_content"}
+                or item.get("content") is not None or item.get("encrypted_content") is not None
+                or type(summary) is not list
                 or any(type(block) is not dict or set(block) != {"type", "text"}
                        or block["type"] != "summary_text" or type(block["text"]) is not str for block in summary)):
             raise ProtocolError("siwc_d1_content_model_output")

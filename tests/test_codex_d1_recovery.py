@@ -235,7 +235,9 @@ def test_d1_rejects_unapproved_account_reasoning_and_opaque_context(pilot):
     pilot.validate_post(body, encode(body), effort="medium", task=TASK, instructions=None, bearer="fixture-bearer")
     with pytest.raises(ProtocolError, match="post_shape"):
         pilot.validate_post(body, encode(body), effort="high", task=TASK, instructions=None, bearer="fixture-bearer")
-    body["input"].append({"type": "reasoning", "encrypted_content": "unreviewable"})
+    body["input"].append({"type": "reasoning", "summary": [], "encrypted_content": None})
+    pilot.validate_post(body, encode(body), effort="medium", task=TASK, instructions=None, bearer="fixture-bearer")
+    body["input"][-1]["encrypted_content"] = "unreviewable"
     with pytest.raises(ProtocolError, match="opaque_content"):
         pilot.validate_post(body, encode(body), effort="medium", task=TASK, instructions=None, bearer="fixture-bearer")
 
@@ -308,11 +310,13 @@ def test_project_consent_constructs_wire_only_from_attributed_sources(project_po
     assert digest == sha256(raw).hexdigest() and b"fixture-local-only" not in raw
     assert b"pyxcybsim_bind" in raw
     function_call = {"type": "function_call", "name": "pyxcybsim_bind", "call_id": "fixture-bind", "arguments": "{}"}
-    policy.response_completed([function_call])
+    summary = {"type": "reasoning", "summary": [{"type": "summary_text", "text": "Fixture summary"}]}
+    policy.response_completed([summary, function_call])
     assert policy.tool_started("pyxcybsim_bind", "fixture-bind", {})
     assert not policy.tool_started("pyxcybsim_bind", "fixture-bind", {})
     policy.tool_finished("fixture-bind", "bounded-result")
-    continuation = {**request, "input": [*request["input"], function_call, {
+    continuation = {**request, "input": [*request["input"],
+        {**summary, "content": None, "encrypted_content": None}, function_call, {
         "type": "function_call_output", "call_id": "fixture-bind",
         "output": "unrelated-fixture-data" if foreign else "bounded-result",
     }]}

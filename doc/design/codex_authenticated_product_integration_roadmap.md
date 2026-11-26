@@ -1965,7 +1965,7 @@ opcional conserva sus propias puertas.
 | P1-B | **PASS offline.** Selección de proyecto externo y trabajo con ejemplos distribuidos. Edición, binding, árbol, editor, diff y recuperación en un par editable fuera del payload. |
 | P1-C | **PASS técnico instalado en D1 y D2 RC3.** El autor aceptó el alcance instalado y sintético el 26-11-2026. [Cierre y evidencias](../validation/p1_installed_product_qualification.md). |
 | P1 D1 · Recuperación de admisión | **PASS offline en RC2.** Admisión P1-A, aprobación por POST, puente científico v2, IPv4/IPv6 y revisión independiente. [Dictamen y recibos](../validation/p1_private_authenticated_pilot.md#f-recuperación-de-admisión-d1). |
-| P1 Private Authenticated Pilot · D1 | **Pendiente de puerta autenticada.** Se conserva el bloqueo histórico de RC3. RC2 está calificado offline. Cupo disponible de 1 turno y continuación condicionada a confirmación del autor. |
+| P1 Private Authenticated Pilot · D1 | **BLOCKED antes de OAuth en Recovery RC2.** Falta una huella de cuenta verificada mediante SIWC oficial para el marcador obligatorio. El PASS offline sigue acreditado y el cupo **1 de 1** está disponible. [Puerta de cuenta y enrolamiento propuesto](../validation/p1_private_authenticated_pilot.md#h-puerta-autenticada-de-recovery-rc2). |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3522,7 +3522,9 @@ identifican los comandos, resultados y límites.
 La continuación requiere confirmación del autor. El login,
 catálogo y permiso reales se califican en la puerta siguiente.
 
-### Próximo prompt ejecutable · Retomar el único piloto autenticado D1
+### Prompt conservado · Piloto autenticado D1 con la cuenta aprovisionada
+
+Su ejecución queda condicionada al cierre de la puerta de cuenta.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -3570,3 +3572,33 @@ Cualquier recuperación posterior requiere autorización del autor.
 El ciclo termina en D1 con commits locales. Quedan fuera D2,
 publicación, promoción, turnos SIWC adicionales y otros proyectos.
 ```
+
+### P1 D1 · Cierre de la puerta autenticada de Recovery RC2
+
+**26-11-2026 · BLOCKED antes de OAuth.** El autor aceptó el PASS
+offline de Recovery RC2 y autorizó su único turno autenticado.
+La auditoría de integridad confirmó la revisión de build y el
+SHA-256 aceptados. El autor confirmó que carecía de la huella
+de la cuenta. Los recibos oficiales consultados acreditan
+históricamente login y permiso de plan, con la identidad omitida
+de sus proyecciones saneadas. La revisión independiente con
+`gpt-6.2-astra`, esfuerzo `ultra`, confirmó el orden de la guarda.
+
+`run_d1_from_authority` exige `account_sha256` en el marcador
+administrativo antes de abrir SIWC. `D1Admission.require_account`
+vuelve a comparar la identidad validada y exige permiso del plan
+antes de habilitar el catálogo del piloto. Los resultados
+instalados IPv4/IPv6, las herramientas, la paridad LTI y la
+recuperación de RC2 conservan su alcance offline. Esta fase
+terminó con cero logins, reservas, `turn/start` y POST de
+Responses. Sigue disponible **1 de 1**.
+
+La [propuesta de enrolamiento](../validation/p1_private_authenticated_pilot.md#enrolamiento-inicial-propuesto)
+reutiliza el flujo oficial para producir localmente la huella y
+mantiene deshabilitada la inferencia. Empezaría por un aprovisionador
+independiente del ZIP, previa autorización del autor y verificación
+de continuidad de la identidad con la admisión de RC2. Si esa
+continuidad requiere código de producto, se califica un candidato
+separado. La corrección queda pendiente de autorización. El
+renderizador matemático y `RDX3-RESULT-PROVENANCE-01` conservan
+sus registros independientes.

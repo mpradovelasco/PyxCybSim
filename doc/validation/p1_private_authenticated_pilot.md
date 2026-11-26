@@ -1,5 +1,12 @@
 # P1 Private Authenticated Pilot · D1
 
+**Estado actual de Recovery RC2 · BLOCKED antes de OAuth.**
+El PASS offline fue aceptado por el autor. La admisión real
+requiere una huella de cuenta verificada mediante SIWC oficial.
+El cupo **1 de 1** permanece disponible. [Puerta de cuenta](#h-puerta-autenticada-de-recovery-rc2).
+
+### Antecedente en RC3
+
 **26-11-2026 · BLOCKED antes de SIWC.** El autor aceptó la calificación
 técnica instalada y sintética de P1-C y autorizó hasta un turno D1 sobre
 la copia LTI con el perfil ordinario de P1-A. La puerta offline acreditó
@@ -390,3 +397,122 @@ autor y consentimiento explícito en Workbench. Los resultados
 y las aprobaciones de loopback corresponden al fixture sintético.
 El contenido opaco o de procedencia incierta queda sujeto al
 rechazo previsto por la política de egreso.
+
+## H. Puerta autenticada de Recovery RC2
+
+El autor aceptó la calificación offline de RC2 y autorizó un
+turno real condicionado a la admisión, el consentimiento de
+proyecto y la aprobación previa de cada POST. Se reutilizó el
+worktree de `codex/authenticated-product-integration`, limpio
+al entrar en `95d68c57dbc053f6375239d5bf62a59b901fda5f`. La revisión
+de construcción de RC2 y `main` local son ancestros del HEAD de
+entrada. La auditoría fue de distribución Windows e identidad
+de Workbench. El flujo de ejecución científica y las
+declaraciones originales quedan cubiertos por la evidencia
+offline de las secciones anteriores.
+
+### Huella de cuenta y punto de bloqueo
+
+El autor confirmó que carecía de la huella de la cuenta. Se
+examinaron por nombres de campos 42 recibos saneados de fase 4,
+F4R y la recuperación de D1. Siete contienen el evento histórico
+de autenticación con permiso de plan. Ninguno contiene una
+huella de cuenta. Las proyecciones saneadas de F4R conservan
+eventos y estados del flujo. La evidencia RC2 de cuenta y proveedor
+es sintética. La búsqueda se limitó a los recibos y manifiestos
+de la campaña.
+
+La entrada `--codex-siwc-d1` llama a `run_d1_from_authority`.
+Esta función comprueba propietario, ACL y contrato con claves
+exactas de `C:\ProgramData\PyxP1\d1-authority.json` antes
+de abrir SIWC. Al construir `D1Admission`,
+el contrato exige `account_sha256` con 64 dígitos hexadecimales
+en minúsculas. Después del login oficial, `require_account`
+exige permiso del plan e igualdad con el SHA-256 del `sub`
+exacto codificado en UTF-8, antes del binding y del catálogo.
+`SignInWithChatGPT._activate` deriva otro identificador para su
+almacén con emisor, cliente y sujeto. Su valor es incompatible
+con el campo `account_sha256`.
+[Composición instalada](../../gui/pyxcybsim_workbench/services/siwc_installed_pilot.py)
+· [Contrato de admisión](../../gui/pyxcybsim_workbench/services/codex_d1_pilot.py)
+· [Flujo de identidad](../../core/llm/siwc.py).
+
+`gpt-6.2-astra`, esfuerzo `ultra`, hizo una revisión
+independiente de solo lectura. Confirmó el bloqueo antes de
+OAuth y cotejó los seis recibos F4R RC7 de piloto, etapas y
+traza de ambos formatos. Los recibos de piloto acreditan
+autenticación, permiso del plan y revocación históricos. Las
+seis proyecciones omiten la huella. El revisor confirmó que
+el registro dinámico de cliente deja por acreditar la
+continuidad del `sub` entre logins separados.
+
+### Enrolamiento inicial propuesto
+
+1. Autorizar por separado un aprovisionador local de solo
+   autenticación, ejecutado en el host protegido de un invitado
+   estándar limpio. Reutilizar `SignInWithChatGPT.for_installed_pilot`,
+   el navegador oficial y `CredentialStore` en memoria. El autor
+   selecciona la cuenta en el proveedor y confirma esa selección
+   en el aprovisionador.
+2. Aceptar la identidad después del callback con `state` y
+   PKCE y de las comprobaciones de firma RS256 con JWKS
+   oficial, emisor, audiencia, cliente autorizado, expiración
+   y `nonce`. Calcular localmente SHA-256 del `sub` exacto
+   en UTF-8. La pantalla y el recibo muestran sólo estados
+   de validación, aprobación y cierre. El `sub`, correo y
+   credenciales se mantienen en memoria del host.
+3. En el flujo separado, revocar la concesión, cerrar el
+   almacén y el navegador efímero y entregar la huella
+   únicamente al aprovisionador administrativo local por
+   un canal autenticado ligado al intento. Completar el
+   marcador con los demás campos medidos y la misma ACL
+   exigida por RC2. Cancelación, identidad inválida o
+   revocación sin confirmar impiden publicar el marcador.
+   El enrolamiento queda fuera del catálogo, relay, Jobs de
+   Codex, reserva y `turn/start`.
+4. Para usar RC2 sin cambiar el ZIP, acreditar que el
+   enrolamiento y la admisión oficial usan un contexto de
+   cliente compatible y comprobar de nuevo la huella al
+   admitir. La vía congelada solicita un cliente dinámico
+   y sólo conserva el identificador público del host. Si
+   dos logins separados carecen de esa continuidad, la
+   corrección mínima de producto separa enrolamiento y
+   activación de D1 en un candidato distinto. La activación
+   debe requerir otra decisión explícita, el marcador
+   administrativo, la identidad validada en el mismo
+   contexto SIWC y todas las guardas existentes. En un
+   enrolamiento independiente se revoca y cierra la sesión.
+
+### Verificación y cierre
+
+Se cotejaron los 17 993 miembros con el manifiesto y las cinco
+fuentes de la admisión e identidad con el commit de build.
+Coincidieron las huellas del ZIP, los manifiestos, los dos
+maestros, Codex 0.167.1, runner, Code Mode Host, esquema v2
+y broker. La instrucción exacta del autor quedó preparada en
+UTF-8 con LF y sin salto final. Su SHA-256 es
+`01a398c02034f53a2b5de929849aec4dc50cc0738cd27f89ba7ba4e9249ae070`.
+
+Los logs se conservan en `notes/agent-runs/2026-11-26/`.
+Los wrappers se ejecutaron en `om_env` mediante
+`conda run --no-capture-output -n om_env python`.
+
+| Comprobación | Resultado y log |
+| --- | --- |
+| `run_monitored.py` con `d1-authenticated/audit_admission.py` | 0. Recibos saneados, pines y manifiesto frente al ZIP. `p1_d1_authenticated_gate_111747.log`. |
+| `run_monitored.py` con `packaging/verify_payload_equivalence.py` | 0. Los 17 993 archivos de la extracción de preparación son idénticos al ZIP. `p1_d1_authenticated_extraction_111747.log`. |
+| `run_monitored.py` con `env_check.py` e imports aislados `python -I -B` | 0 ambos. SIWC, Workbench y Worker importados desde el worktree. `p1_d1_authenticated_env_111747.log` y `p1_d1_authenticated_imports_111840.log`. |
+| `check_notes_lifecycle.py` y `git diff --check` | 0 ambos. `p1_d1_authenticated_lifecycle_112042.log` y comparación Git local. |
+| `wsb.exe list --raw` | 0 con ejecución gestionada. Inventario inicial y final vacío. |
+
+**Resultado autenticado · BLOCKED.** Se detuvo antes de
+provisionar un nuevo invitado y su copia externa, lanzar
+Workbench o iniciar OAuth. El modelo solicitado era
+`gpt-6.1-sol` con esfuerzo por defecto del catálogo. Cuenta,
+catálogo, modelo efectivo, consentimiento de proyecto y por
+POST, herramientas, ejecución científica y recuperación
+autenticadas quedaron pendientes. Hubo cero logins, reservas,
+`turn/start` y POST remotos. El inventario final de Windows
+Sandbox estaba vacío. El cupo permanece **1 de 1** y RC2
+conserva sus bytes. El enrolamiento es una propuesta a
+autorizar por el autor antes de continuar.

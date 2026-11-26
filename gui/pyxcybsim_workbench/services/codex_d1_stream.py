@@ -88,6 +88,7 @@ class D1ResponseStream:
         self.requested_tool = False
         self.response_id = None
         self.terminal = None
+        self.observed_terminal = None
         self.continue_without_tools = False
         self.added = {}
         self.done = {}
@@ -106,6 +107,8 @@ class D1ResponseStream:
         kind = event.get("type") if type(event) is dict else None
         if type(kind) is not str or event_name is not None and event_name != kind:
             raise _error("event_type", "type", kind)
+        if kind in _TERMINALS:
+            self.observed_terminal = kind
         for name in _STRING_FIELDS:
             if event.get(name) is not None and type(event[name]) is not str:
                 raise _error("event_shape", name, event[name])

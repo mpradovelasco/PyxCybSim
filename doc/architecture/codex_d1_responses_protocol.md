@@ -49,4 +49,24 @@ decodificar, incluso en valores auxiliares. Así un terminal malformado a
 ojos de Codex queda fuera de la evidencia que habilita llamadas.
 [Lectura del modelo y procesamiento SSE](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/codex-api/src/sse/responses.rs)
 
+El recibo de D1 distingue el terminal reconocido del proveedor
+(`provider_terminal`) del terminal entregado (`terminal`). Un fallo de
+autoridad al sellar se atribuye al proveedor entrante y registra
+`siwc_d1_stream_terminal_authority`, junto con el estado de conexión y
+escritura que ya tenía esa petición.
+
 El corpus independiente alimenta las pruebas de contrato y de app-server real mediante el proveedor sintético existente. Las mutaciones cambian una propiedad a la vez y verifican la presencia o ausencia de ejecución y escrituras. Las trazas se escriben en el punto de decisión y su exportación proyecta diagnósticos permitidos aun cuando el último registro esté incompleto. Los ensayos D1 usan un candidato nuevo, invitados IPv4 e IPv6 independientes, la copia de trabajo LTI y las cinco tablas de P1-C. Los recibos se vinculan al código, esquema, binario y ZIP concretos.
+
+| Contrato | Positivo representativo | Negativo representativo | Referencia principal |
+| --- | --- | --- | --- |
+| SSE, orden y terminal | CRLF partido entre lecturas, deltas, varios índices, snapshot terminal equivalente y `end_turn=false` | JSON repetido, truncado o ilegible en serde, índices conflictivos, estado y salida discordantes, modelos de cabecera y terminal cruzados | [Eventos Responses](https://developers.openai.com/api/docs/guides/streaming-responses) · [SSE fijado](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/codex-api/src/sse/responses.rs) |
+| Llamada, alias y argumentos | Identidades opcionales, caller directo, variantes vacías y nulas, namespaces equivalentes, orden JSON alternativo | Caller programático, asincronía activa, namespace operativo, nombre o argumentos ajenos, identidad reutilizada, metadatos opacos poblados | [Responses Create](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Tipos fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs) |
+| Texto y razonamiento | Comentario, respuesta parcial, respuesta final, resumen identificado y sobre de razonamiento en terminal local | Cambio de fase, texto o ID, valores opacos necesarios para continuar, anotaciones pobladas sin equivalencia | [Razonamiento sin almacenamiento](https://developers.openai.com/api/docs/guides/reasoning#preserve-reasoning-without-stored-responses) · [Preparación del historial](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1050-L1184) |
+| Herramienta y continuidad | Varios RPC dinámicos, coincidencia por `call_id`, respuesta textual o bloque unitario, resultados en el orden que Codex registra | Resultado huérfano o sustituido, nombre opcional en conflicto, referencia, intento de ejecutar una llamada nativa fuera de D1 | [Esquema de respuestas v2](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/app-server-protocol/schema/json/DynamicToolCallResponse.json) · [Drenaje de resultados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/session/turn.rs#L2684-L2705) |
+| Sesión y egreso | Tarea y guía medidas, prefijo JSON íntegro, permiso de un uso, progreso con consentimiento de sesión | Petición reconstruida con un digest propio, otro proyecto/cuenta/hilo, cambio de historial, revocación y corte antes de escribir | [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Corpus independiente](../../tests/fixtures/codex_responses_0_167_1.json) |
+
+El corpus se usa en las pruebas de componente, en el proveedor de la prueba
+nativa y en el controlador de invitados. El fichero define las muestras y
+mutaciones de Responses. Los scripts verifican separadamente el resultado del
+RPC v2, la proyección de continuidad y el contenido recibido en el loopback.
+La [calificación del piloto](../validation/p1_private_authenticated_pilot.md#n-compatibilidad-de-protocolo-y-autorización-d1) identifica la fuente y los recibos.

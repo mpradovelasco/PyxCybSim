@@ -11,6 +11,7 @@ import tomllib
 import pytest
 
 from core.llm.codex_agent import WorkspaceGrant, turn_error_facts
+from core.llm._codex_frames import ProtocolError
 from gui.pyxcybsim_workbench.services import codex_responses
 from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, PROFILE, _D1PilotSession
@@ -61,7 +62,7 @@ def completed(index, *items, end_turn=None, full=False):
     ]
 
 
-def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None):
+def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, reject_terminal_scope=False):
     requests = []
     facts = []
     scopes = []
@@ -77,6 +78,8 @@ def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None):
     @contextmanager
     def authorized(thread, model):
         scopes.append((thread, model))
+        if reject_terminal_scope and len(scopes) == 4:
+            raise ProtocolError("fixture_authority_expired")
         yield
 
     with TemporaryDirectory(prefix="siwc-wire-") as directory, listener(on_post) as port:
@@ -193,7 +196,7 @@ def test_native_d1_shared_corpus_through_scoped_relay(monkeypatch):
 
 @pytest.mark.parametrize("scenario", [
     "unknown", "native-name", "native-custom", "opaque-continuity", "terminal", "http-model",
-    "terminal-unicode", "terminal-depth",
+    "terminal-unicode", "terminal-depth", "terminal-authority",
 ])
 def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenario):
     corpus = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
@@ -222,7 +225,8 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
     def unexpected(*_):
         pytest.fail("An unsealed response reached tool dispatch")
 
-    requests, facts, notices = run_native(monkeypatch, provider, d1_call=unexpected)
+    requests, facts, notices = run_native(monkeypatch, provider, d1_call=unexpected,
+                                          reject_terminal_scope=scenario == "terminal-authority")
     assert len(requests) == 1 and notices[-1].params["turn"]["status"] == "failed"
     denial, = [info for name, info in facts if name == "d1-protocol-denied"]
     assert denial["direction"] == "provider_in" and denial["request_ordinal"] == 1
@@ -231,6 +235,10 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
         assert denial["rule"] == "siwc_d1_stream_model_mismatch" and denial["field_family"] == "headers"
     if scenario in ("terminal-unicode", "terminal-depth"):
         assert denial["rule"] == "siwc_d1_stream_json" and denial["tool_intent"] is True
+    if scenario in ("terminal-authority", "opaque-continuity"):
+        assert denial["provider_terminal"] == "response.completed" and denial["terminal"] is None
+    if scenario == "terminal-authority":
+        assert denial["rule"] == "siwc_d1_stream_terminal_authority"
     assert not any(n.method == "item/completed" and n.params["item"].get("type") == "commandExecution"
                    for n in notices)
     assert "unknown_fixture_extension" not in json.dumps(facts)

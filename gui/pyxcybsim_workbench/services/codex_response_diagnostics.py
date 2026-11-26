@@ -84,6 +84,7 @@ class RequestTrace:
         self.reason = "not_forwarded"
         self.status = None
         self.terminal = None
+        self.provider_terminal = None
         self.last_event = None
         self.model = None
         self.events = self.bytes = 0
@@ -105,7 +106,8 @@ class RequestTrace:
 
     def finish(self):
         self.emit("relay-finished", stage=self.stage, reason=self.reason, status=self.status,
-                  terminal=self.terminal, last_event=self.last_event, sse_events=self.events, sse_bytes=self.bytes,
+                  terminal=self.terminal, provider_terminal=self.provider_terminal, last_event=self.last_event,
+                  sse_events=self.events, sse_bytes=self.bytes,
                   malformed_events=self.malformed, inspection_limited=self.inspection_limited,
                   observed_created=self.observed_created, observed_in_progress=self.observed_in_progress,
                   observed_output=self.observed_output, unknown_events=self.unknown_events, id_match=self.id_match,

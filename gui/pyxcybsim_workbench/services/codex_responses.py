@@ -155,7 +155,8 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                     })
                     facts["tool_intent"] |= trace.tool_intent
                     trace.emit("d1-protocol-denied", **facts, upstream_connected=trace.upstream_connected,
-                               upstream_write_started=trace.upstream_write_started, terminal=trace.terminal)
+                               upstream_write_started=trace.upstream_write_started, terminal=trace.terminal,
+                               provider_terminal=trace.provider_terminal)
                     if trace.downstream_headers_written:
                         trace.reason = "scope_denied"
                         stop_signal.set()
@@ -423,15 +424,22 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                     observer.feed(chunk)
                 finally:
                     trace.tool_intent = gate.requested_tool
+                    trace.provider_terminal = gate.observed_terminal
                 gate.require_within_limit()
                 if gate.terminal == "response.completed":
-                    with scope():
-                        gate.seal()
+                    try:
+                        with scope():
+                            gate.seal()
+                    except D1ProtocolError:
+                        raise
+                    except (OSError, ProtocolError):
+                        raise D1ProtocolError("siwc_d1_stream_terminal_authority", "provider_item", "stream",
+                                              "response") from None
                 for data, event_name in gate.drain():
-                    trace.observe(data, event_name)
                     frame = b"data: " + b"\ndata: ".join(data.split(b"\n")) + b"\n\n"
                     trace.stage = "downstream"
                     self.wfile.write(frame)
+                    trace.observe(data, event_name)
                 if gate.terminal is not None:
                     trace.reason = "finished"
                     return

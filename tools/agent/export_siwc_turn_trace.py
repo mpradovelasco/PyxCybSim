@@ -26,7 +26,7 @@ d1-protocol-denied d1-post-policy d1-tool-denied d1-tool-start d1-tool-finished 
 RULES = (
     {"siwc_d1_stream_" + name for name in """
         missing_terminal json event_type event_shape model_mismatch identity terminal_shape item_index
-        item_identity terminal_identity terminal_output limit
+        item_identity terminal_identity terminal_output terminal_authority limit
     """.split()}
     | {"siwc_d1_content_" + name for name in """
         tool_fields unknown_fields item_identity item_status tool_private_metadata tool_unsupported unattributed
@@ -56,6 +56,7 @@ ENUMS = {
         unsupported_encoding response_id_mismatch inspection_partial finished eof_before_terminal deadline
         stdio_closed rpc_error protocol_error local_error io_error cancelled""".split()) | RULES,
     "terminal": {"response.completed", "response.failed", "response.incomplete", "error"},
+    "provider_terminal": {"response.completed", "response.failed", "response.incomplete", "error"},
     "mismatch": {"thread", "turn"},
     "status": {"completed", "failed", "interrupted", "other"},
     "contract": {CONTRACT},
@@ -92,7 +93,8 @@ def project(record, references):
             result[name] = value
         elif name == "rpc_code" and type(value) is int and -32768 <= value <= -32000:
             result[name] = value
-        elif name in ("status", "codex_http_status", "rpc_code", "terminal", "param", "last_event") and value is None:
+        elif name in ("status", "codex_http_status", "rpc_code", "terminal", "provider_terminal", "param",
+                      "last_event") and value is None:
             result[name] = None
         elif name in ENUMS and isinstance(value, str) and value in ENUMS[name]:
             result[name] = value

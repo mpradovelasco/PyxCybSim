@@ -11,8 +11,11 @@ El cupo de RC2 está agotado. La [recuperación diagnóstica offline](#recuperac
 separó los fallos posibles y validó la instrumentación con Codex 0.167.1.
 La causa individual de los dos intentos sigue abierta. [F4R](#f4r--recuperación-autenticada-d1d2-y-proyectos-privados)
 cerró con **PASS / AUTHOR ACCEPTED** para el alcance autenticado
-sintético instalado D1/D2 de RC7. La operación con proyectos privados
-sigue **BLOCKED** y se aborda en [P1](#p1--integración-productiva-con-proyectos-privados).
+sintético instalado D1/D2 de RC7. El primer piloto privado D1 de
+[P1](#p1--integración-productiva-con-proyectos-privados) cerró
+**PARTIAL** con autenticación, inferencia real y Bind/Lower. El
+turno autorizado se consumió y el flujo científico completo
+sigue pendiente de calificación.
 Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
@@ -1967,6 +1970,7 @@ opcional conserva sus propias puertas.
 | P1 D1 · Recuperación de admisión | **PASS offline en RC2.** Admisión P1-A, aprobación por POST, puente científico v2, IPv4/IPv6 y revisión independiente. [Dictamen y recibos](../validation/p1_private_authenticated_pilot.md#f-recuperación-de-admisión-d1). |
 | P1 Private Authenticated Pilot · D1 con Recovery RC2 | **BLOCKED antes de OAuth en el candidato histórico.** La exigencia previa de una huella de cuenta queda sustituida por el primer inicio de sesión de la fila siguiente. [Puerta de cuenta de Recovery RC2](../validation/p1_private_authenticated_pilot.md#h-puerta-autenticada-de-recovery-rc2). |
 | P1 D1 · Primer inicio SIWC | **PASS offline. BLOCKED antes de OAuth** en el controlador del intento oficial. Cupo **1 de 1** disponible. [Candidato, pruebas y puerta autenticada](../validation/p1_private_authenticated_pilot.md#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo). |
+| P1 D1 · Repetición controlada | [Preparación, candidato de recuperación, puerta SIWC y cierre](../validation/p1_private_authenticated_pilot.md#j-repetición-controlada-del-piloto-d1). |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3637,3 +3641,43 @@ base de la copia. El candidato continúa congelado. El invitado
 se cerró con inventario vacío. Hubo cero logins, reservas y POST
 remotos. Queda disponible **1 de 1**. Un nuevo lanzamiento del
 controlador requiere confirmación explícita del autor.
+
+### P1 D1 · Repetición controlada
+
+La autorización siguiente permitió corregir y repetir la
+preparación con prueba de que el turno seguía disponible.
+El controlador verificó los siete archivos de la copia
+incluidos los controles de configuración y procedencia.
+La entrada real halló que RC2 rechazaba el tamaño de
+`BUILD-PROVENANCE.json` antes de OAuth. El candidato separado
+`PyxCybSim-1.2.0-d1-siwc-rc3` se construyó desde `9ef02fe`
+con el ajuste focal y sin cambios de binarios nativos,
+maestros ni controles de consentimiento. El informe
+conserva los recibos del RC2 y el cotejo del sucesor.
+[Validación de la repetición controlada](../validation/p1_private_authenticated_pilot.md#j-repetición-controlada-del-piloto-d1).
+
+**PASS offline para RC3.** El controlador exacto llegó a
+**Continue with ChatGPT** y canceló antes de OAuth. La
+repetición sintética conservó cinco POST de loopback, cuatro
+casos LTI e inventario vacío. Astra Ultra confirmó el
+cotejo, la paridad y el cupo íntegro antes de abrir el
+invitado oficial.
+
+**26-11-2026 · PARTIAL autenticado.** Dos lanzamientos
+terminaron por verificación TLS con prueba de cero despachos.
+Tras ajustar el preflight estándar de Windows, el autor inició
+sesión y consintió la copia externa. El catálogo ofreció
+`gpt-6.1-sol` con `low` predeterminado. Codex aceptó un único
+`turn/start`. Tres POST con aprobación individual por
+SHA-256 terminaron con HTTP 200 y `response.completed` del
+modelo solicitado. El Worker acreditó Bind/Lower.
+
+El recibo carece del terminal del turno de Codex. Quedaron sin
+acreditar Run, los cuatro casos con inferencia real, la
+exportación y las operaciones de edición y recuperación.
+Los cuatro casos LTI y los cinco CSV idénticos a P1-C siguen
+acreditados en la prueba sintética. La sesión oficial se revocó,
+se retiraron procesos, filtros y cuentas, y el invitado cerró
+con inventario vacío. Astra Ultra confirmó el dictamen sobre los
+recibos saneados. El cupo D1 queda en **0 de 1**. La fase se
+cierra sin reintento, D2 ni promoción.

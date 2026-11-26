@@ -2,6 +2,8 @@
 
 La corrección del primer inicio de sesión está registrada en
 [I. Primer inicio de sesión SIWC en un solo flujo](#i-primer-inicio-de-sesión-siwc-en-un-solo-flujo).
+La continuación autorizada figura en
+[J. Repetición controlada del piloto D1](#j-repetición-controlada-del-piloto-d1).
 Recovery RC2 conserva el PASS offline aceptado y su bloqueo
 histórico antes de OAuth. [Puerta de cuenta de Recovery RC2](#h-puerta-autenticada-de-recovery-rc2).
 
@@ -685,3 +687,256 @@ local del fallo y la ausencia de una vía al proveedor antes de
 ese punto. El dictamen distingue el intento de lanzamiento y
 el turno privado. El primero quedó registrado en el host y el
 turno sigue disponible.
+
+## J. Repetición controlada del piloto D1
+
+El autor autorizó recuperar incidencias instrumentales y
+repetir lanzamientos con evidencia de que el único turno
+seguía disponible. La fase partió del worktree
+`codex/authenticated-product-integration` en
+`a02d6168e4f514a592a27e45213a52b1d52cab83`, limpio y
+descendiente del build original y de `main` local. Entorno
+e imports de SIWC, Workbench, Worker y working copy
+devolvieron 0 desde `om_env`.
+
+### Copia de trabajo y controlador
+
+`create_installed_example_working_copy` genera el
+`.pyxcybsim/config.json` mediante `ensure_workbench_config`
+después de validar las fuentes y generar el módulo local.
+Luego escribe `.pyxcybsim/working_copy.json` con rutas y
+huellas de procedencia. Ambos son archivos de control
+legítimos del proyecto. El estado privado de Workbench y
+las credenciales quedan fuera de la raíz editable. La
+preparación anterior los dejaba sin seguimiento porque
+su `git add` incluía sólo el README, el manifiesto del
+proyecto y los árboles de modelo y experimento. Por ello
+fallaba la aserción de `git status --porcelain` vacío.
+
+El controlador prepara ahora una copia nueva y exige
+exactamente siete archivos versionados. Comprueba los dos
+controles, la declaración de modelo, el módulo generado,
+la declaración de experimento, `pyproject.toml` y el README.
+Vuelve a validar modelo y experimento, comprueba el binding
+de proyecto y compara las huellas de ambos maestros antes
+y después. El Git del controlador utiliza una copia del
+directorio Git anterior al turno para verificar el diff
+del trabajo editado. El arnés clasifica en memoria las
+notificaciones de comandos del agente y conserva sólo
+categoría, raíz y código de salida.
+
+Los lanzamientos quedan serializados y archivan una
+intención y un estado terminal de cupo ligado al candidato.
+Sólo se admite una repetición con inventario vacío y prueba
+positiva de que la autoridad de ejecución nunca se publicó,
+o de que el producto cerró sin reserva ni intento de egreso.
+Una reserva, posible escritura o estado indeterminado
+bloquea cualquier nuevo lanzamiento. Para comenzar en modo
+oficial, el wrapper exige un ensayo cerrado con los hashes
+idénticos de los insumos. La aprobación de proyecto y de
+cada POST sigue en Workbench bajo control del autor.
+
+### Defecto de producto y candidato de recuperación
+
+El controlador de RC2 alcanzó el marcador de autoridad y
+la entrada real `--codex-siwc-d1`. La admisión se detuvo
+antes de crear el estado SIWC. El `BUILD-PROVENANCE.json`
+congelado mide 550 436 bytes y el lector imponía 256 KiB.
+El segundo ensayo del mismo RC2 observó
+`source_size_limit`, el retorno 1 del producto y cero
+intentos de conexión o envío. Esta guarda no se ejecutaba
+en la prueba anterior que llamaba directamente al servicio
+ya provisionado.
+
+El arreglo de producto eleva a 2 MiB sólo la lectura del
+documento de procedencia fijado. La comprobación de
+identidad y SHA-256 del descriptor se conserva. El
+constructor canónico creó
+`PyxCybSim-1.2.0-d1-siwc-rc3` desde
+`9ef02fed47524abc4f5da942735bc689a49ca74c`
+con la receta `packaging/p1_d1_siwc_provenance_overlay.json`.
+El ZIP pesa 204 024 162 bytes y su SHA-256 es
+`fc5a7242528534069cd4e9a5d2be30c1a31579f07cdd2787bb9089ecbf191a7d`.
+Los 17 993 miembros de los dos ZIP coinciden con sus
+manifiestos. El delta es el módulo de admisión, el recibo
+de procedencia y el `RECORD` del paquete. Los 657 binarios
+nativos, los maestros y el resto de miembros conservan sus
+bytes. RC2 sigue con SHA-256
+`0e96d2dee4d589dcd0bfaad4d19f5f5bbe6c12be92120d3ca27c2f0c2014bec0`.
+
+| Comprobación | Código y recibo |
+| --- | --- |
+| `env_check.py` e imports aislados | 0 ambos. `p1_d1_relaunch_environment_122723.log` y `p1_d1_relaunch_imports_122723.log`. |
+| Auditoría del RC2, runtime Codex 0.167.1, esquema y broker | 0. `p1_d1_relaunch_archive_123403.log`. |
+| Entrada instalada RC2 con el controlador exacto | 1 en ambos. El segundo conservó diagnóstico de `source_size_limit`. `p1_d1_relaunch_rehearsal_123405.log` y `p1_d1_relaunch_rc2_diagnostic_124111.log`. |
+| Constructor canónico D1 | 0. `p1_d1_relaunch_rc3_build_124109.log`. |
+| Regresión focal canónica con Codex 0.167.1 | 80 aprobadas, 0. `pytest_sandbox_tests_test_codex_d1_recovery.py_tests_test_codex_installed_pilot.py_tests_test_codex_responses__124110.log`. |
+
+Los logs se conservan en `notes/agent-runs/2026-11-26/`;
+los controladores, resultados y estados terminales se conservan
+en `p1-d1-controlled-relaunch/`.
+
+### Puerta offline del candidato RC3
+
+El invitado `d1-rehearsal-v4-cad5feb5` utilizó el Python
+embebido y el mismo controlador y tarea del lanzamiento real.
+Probó la preparación completa, autoridad administrativa y
+entrada real, incluidos los dos actores y el broker. Llegó
+a **Continue with ChatGPT** y canceló en ese diálogo. La
+red exterior estaba deshabilitada y el arnés llevaba una
+guarda adicional sobre la función de inicio OAuth. Se
+registraron `pending → closed`, configuración Git limpia,
+huellas de maestros intactas, cero navegador, reservas,
+`turn/start` y POST. El retorno 1 de Workbench se debió a
+la cancelación deliberada. El ensayo y supervisor cerraron
+con código 0 e inventario vacío.
+
+El invitado `d1-first-sign-in-v4-ab1c2f6d` repitió con RC3
+el primer inicio sintético, el Worker separado, Bind/Lower y
+Run, cinco POST sometidos a revisión de prueba, Monitor,
+exportación, Python, Git y revisión de la edición. Los
+cinco CSV coinciden byte a byte con P1-C. Se reprodujeron
+las negativas de alcance, cancelación, revocación y
+continuación ajena, y el cierre sin procesos, filtros ni
+cuentas. Se conservó la evidencia IPv6 ya calificada sobre
+la composición y binarios idénticos de RC2. El ajuste de
+RC3 actúa antes de seleccionar la familia del broker.
+
+| Comprobación | Código y recibo |
+| --- | --- |
+| Cotejo de ZIP y delta | 0. `p1_d1_relaunch_rc3_inventory_124641.log`. |
+| Ensayo de la entrada exacta | 0. `p1_d1_relaunch_rc3_rehearsal_124640.log`. |
+| Invitado sintético IPv4 | 0. `p1_d1_relaunch_rc3_ipv4_124807.log`. |
+| Paridad de los casos LTI | 0. `p1_d1_relaunch_rc3_parity_125037.log`. |
+
+Astra Ultra (`gpt-6.2-astra`, esfuerzo `ultra`) confirmó
+en solo lectura los 17 993 miembros de ambos ZIP, el
+delta, el ensayo pendiente de autenticación, el turno
+sintético, la paridad y ambos inventarios finales. Dictamen
+**PASS offline para la apertura oficial**, con **1 de 1**
+turnos privados disponibles a la salida de la puerta.
+
+### Primer lanzamiento oficial y recuperación TLS
+
+El invitado `d1-live-v4-b6f0c5f9` llegó a **Continue
+with ChatGPT**. Falló en la verificación TLS preliminar
+con `siwc_tls_verification_failed` antes de abrir el
+navegador oficial. El producto devolvió 1. Se observaron
+la autoridad pendiente y el cierre de ambos actores.
+El estado terminal acreditó cero reservas, turnos
+aceptados y contactos del relay con el proveedor. El
+invitado se cerró y el inventario quedó vacío.
+
+El arnés añadió la comprobación de reloj en el invitado
+y dos GET públicos de descubrimiento y claves con la
+validación de Windows bajo la cuenta estándar de
+Workbench. Verifica luego TLS con el mismo Python
+embebido del producto. La prueba de Responses es un GET
+público sin cuerpo ni autenticación. La comprobación
+usa la confianza normal del sistema y no modifica RC3.
+El ensayo del arnés actualizado
+`d1-rehearsal-v4-4a9fe7c7` llegó al diálogo normal
+y canceló sin abrir el navegador. Acreditó cero
+reservas o despachos, un desfase de reloj de 4 s y
+cierre con inventario vacío. Astra Ultra cotejó los
+insumos y emitió **PASS offline para repetir**.
+
+| Comprobación | Código y recibo |
+| --- | --- |
+| Primer lanzamiento oficial, verificación TLS preliminar | 1. `p1_d1_relaunch_rc3_live_125132.log` y `d1-live-v4-b6f0c5f9/evidence/budget-proof.json`. |
+| Ensayo con el arnés TLS actualizado | 0. `p1_d1_relaunch_tls_rehearsal_125540.log` y `d1-rehearsal-v4-4a9fe7c7/evidence/budget-proof.json`. |
+
+En el invitado `d1-live-v4-8c32aa61`, Windows y el
+runtime embebido validaron los endpoints de identidad.
+El runtime rechazó la cadena TLS de `api.openai.com`
+con código 20. El controlador cerró antes de entregar
+las credenciales locales o publicar la autoridad D1.
+El registro saneado `public-tls.json` distingue ambos
+destinos. La limpieza devolvió 0 en los controles de
+procesos, broker, filtros y cuentas. El supervisor
+devolvió 1 y el recibo acreditó `no_dispatch` e inventario
+vacío en `p1_d1_relaunch_rc3_live_tls_125843.log`.
+Astra Ultra revisó el recibo y la extensión del preflight
+de Windows al mismo GET público de Responses. La política
+sigue exigiendo TLS válido y un estado HTTP 401 o 405.
+
+El ensayo `d1-rehearsal-v4-40b4bc14` verificó el arnés
+actualizado en una instalación nueva con la red exterior
+desactivada. Llegó al diálogo y cerró con código 0,
+inventario vacío y cero despachos. El comando y el
+código de salida están en
+`p1_d1_relaunch_responses_tls_rehearsal_130053.log`.
+
+### Apertura después del preflight TLS
+
+El invitado `d1-live-v4-47030d4d` llegó al diálogo
+**Continue with ChatGPT** con las dos comprobaciones
+TLS activas. Tras el inicio interactivo, Workbench
+mostró la copia externa y el catálogo oficial con
+`gpt-6.1-sol`, cuyo esfuerzo predeterminado era
+`low`. El controlador registró modelo y esfuerzo en
+`live-model.json` al comprobar una conversación
+nueva, con el consentimiento aún desmarcado.
+
+El invitado verificó ambos destinos con Windows y el
+runtime embebido. El GET público de Responses devolvió
+401 sobre TLS 1.3. El navegador oficial operó con un
+perfil efímero y Workbench registró su eliminación.
+La autoridad pasó de `pending` a `authenticated` sólo
+después de verificar la identidad, el permiso del plan
+y el modelo. El autor dio el consentimiento de proyecto
+en Workbench sobre la copia y sus dependencias medidas.
+El controlador entregó una sola vez la tarea SHA-256
+`01a398c02034f53a2b5de929849aec4dc50cc0738cd27f89ba7ba4e9249ae070`.
+Constan una reserva y un único `turn/start` aceptado en
+una conversación nueva y efímera.
+
+Cada POST tuvo una aprobación interactiva ligada a los
+bytes exactos. El recibo conserva huellas y correlaciones.
+Los tres POST acreditan escritura completa, HTTP 200,
+`response.completed` de `gpt-6.1-sol` e identidad del
+evento terminal coincidente.
+
+| Referencia del POST | Bytes | SHA-256 aprobado |
+| --- | ---: | --- |
+| `f44d895f7efbe125` | 69 466 | `eafff04832426c34060d095b2f9509b57aa8c928f84bb828508b39f27a99db6d` |
+| `df57fd1603b896f5` | 77 182 | `5aa8c648c412a5f7a172110e357e730d120452bb443e5b7373b9eb87acc05b62` |
+| `dd00edad64bebcc6` | 79 670 | `d4cf7286cde277bdc01ff3b4be13813f09c4b5fa3e6217ff659f79be05a78c7a` |
+
+### Cierre del turno real
+
+| Área | Evidencia y dictamen |
+| --- | --- |
+| Preparación y controlador | **PASS.** Validación declarativa y binding a `models.models_py.two_comp_depot_working_copy`. Siete archivos en el commit base, Git limpio y huellas de los maestros y las fuentes científicas cotejadas. La copia conserva estados, unidades, matrices `K[dest, origin]`, dosis, grids y semántica numérica. |
+| Autenticación, plan y modelo | **PASS.** Navegador oficial y autoridad vinculada a la cuenta verificada. El catálogo confirmó `gpt-6.1-sol` con `low` predeterminado. Responses acreditó el modelo efectivo en los tres terminales del proveedor. |
+| Consentimiento y POST | **PASS.** Consentimiento interactivo del proyecto y una aprobación por cuerpo en cada uno de los tres POST correlacionados al único turno. Los recibos excluyen cuerpos, tokens y cabeceras sensibles. |
+| Inferencia y terminal de Codex | **PARTIAL.** Tres respuestas reales completadas en el proveedor. El recibo carece del terminal `app-server-terminal` del turno. Workbench devolvió 0 al cerrar la aplicación. El controlador devolvió 3 y el supervisor del invitado devolvió 1. |
+| Worker, datasets y métricas | **PARTIAL.** Codex invocó Bind/Lower con éxito en el Scientific Worker. Quedaron sin acreditar Run, resultados de los cuatro casos, Monitor y exportación en el turno real. El controlador registró cero ejecuciones científicas. Los cinco CSV idénticos a P1-C corresponden al ensayo sintético. |
+| Edición, Python, Git y recuperación | **Sin acreditar en inferencia real.** Dos operaciones de comando registraron `success=false`. Los recibos carecen de una comprobación Python o Git exitosa atribuible al agente. El controlador verificó que el README, las fuentes científicas y los controles Git medidos conservaron sus bytes. La edición, sincronización de árbol, diff y Undo o Review only quedaron sin ejercicio sobre un cambio real. |
+| Revocación y limpieza | **PASS.** Logout con revocación confirmada, estado `closed`, cero procesos de las cuentas temporales, retiro de filtros y broker, eliminación de cuentas y cierre de Windows Sandbox con inventario vacío. Los 17 993 archivos instalados pasaron la comprobación posterior de equivalencia. |
+
+El arnés conservaba el terminal de Codex si se observaba,
+pero su proyección omitía las categorías saneadas de espera,
+fallo y correlación del app-server. La causa del cierre
+quedó indeterminada. La versión local del arnés conserva
+ahora esas categorías y sus campos estructurados. El
+controlador y los recibos servidos al invitado quedaron
+archivados con sus huellas.
+
+| Comprobación | Código y recibo |
+| --- | --- |
+| `run-live-guest.ps1 -Mode Live` con RC3 | 1, cierre ordinario del supervisor. `p1_d1_relaunch_rc3_live_responses_tls_130245.log` y recibos de `d1-live-v4-47030d4d/evidence`. |
+| `audit_live_receipt.py` sobre el invitado oficial | 0. `p1_d1_relaunch_receipts_131633.log`. Coteja estados, correlación por POST, paridad de fuentes, atribución científica, cupo y limpieza. El código 0 acredita la consistencia de los recibos para PARTIAL. |
+| `check_notes_lifecycle.py` en `om_env` | 0. `p1_d1_relaunch_lifecycle_final_131818.log`. |
+| `git diff --check` | 0. `p1_d1_relaunch_git_diff_check_131819.log`. |
+
+Astra Ultra (`gpt-6.2-astra`, esfuerzo `ultra`) revisó en
+solo lectura los recibos saneados y confirmó el dictamen
+**PARTIAL**. Los controles observados carecen de indicios
+de un incidente de seguridad. La revisión se limita a la
+evidencia conservada. Quedan los riesgos ambientales del
+perfil ordinario y el registro separado del renderizador
+matemático y de `RDX3-RESULT-PROVENANCE-01`.
+
+**Cupo D1 consumido, 0 de 1.** El resultado cierra esta
+fase. Una nueva fase requiere autorización del autor.

@@ -276,3 +276,117 @@ por identificador, operación y huella. Las tablas completas y
 su procedencia quedan disponibles en Monitor y exportación. El
 resultado del agente contiene el estado, códigos de diagnóstico
 y una proyección acotada de tablas y métricas del estudio.
+
+## G. Candidatos y evidencia de recuperación
+
+| Artefacto | Revisión y SHA-256 |
+| --- | --- |
+| RC1 D1, diagnóstico | `5275106eb6eea184d52b2a2e800220aa82036cb4`, `3ac74c7de0038b64c894917428f2a8d7b239ea3d312828a911c05b518e2fb74e` |
+| RC2 D1, 204 274 436 bytes | `4e3e2be8de1db93d58dc6397d9e394ded8336f21`, `29dc5b0c9f50794c13ae90d2a0a6706eca4e3f81b881942711efd0f6e5b80b27` |
+| RC2 `release-candidate.json` | `87c04d2499b68b5be155ab31cb39d554983fc3c5790e7a14560c7f2111eacf5e` |
+| RC2 `portable-manifest.json` | `55c79ee1ecc87f65118e3f697e541313212e474916ea6dc8d73992809a940eed` |
+| RC2 `shipped-dependencies.json` | `6036282169f807261401c0734b55c6564aa3ec083a9ab830a2014f173b9a7a64` |
+| RC2 `BUILD-PROVENANCE.json` | `6369fa046a6e337e051f43a4c9cd2ac9b6297d711ec73cec9644201ce7654972` |
+| Code Mode Host opcional 0.167.1 | `04d0d08f2001b8a2cb6f08a3872fc51d15373303817972f35e21177dbed44d08` |
+
+El overlay versionado reutiliza RC3 y conserva 17 981 miembros,
+incluidos los 657 archivos nativos. En RC2
+hay 11 miembros modificados, un alta y cero bajas. La fuente de
+build estaba limpia y el ZIP RC3 conserva su huella aceptada.
+El constructor se ejecutó con `--d1-only` y el emplazamiento
+separado de cada candidato. El esquema, el ejecutable y el runner
+de Codex conservan los pins de RC3. El arnés provisiona además el
+Code Mode Host ya fijado y verificado como dependencia de esta
+ruta. El primer intento RC1 detectó su ausencia en el runtime
+opcional histórico que usaba el arnés. La repetición con ese
+componente terminó con código 0.
+
+La revisión independiente de solo lectura seleccionó
+`gpt-6.2-astra` con esfuerzo `ultra`. Confirmó la interfaz del
+esquema v2, comprobó el diff y detectó una carrera entre el
+primer POST y el acuse stdio. RC2 espera el acuse fuera de los
+locks y exige que el turno y el turno raíz del cuerpo coincidan
+con el ID aceptado. La sonda del ejecutable fijado comprobó
+esa correspondencia observando el terminal Codex. La revisión
+revalidó la corrección, los pines del payload y las guardas
+de identidad. Contrastó cada uno de los 17 993 miembros del ZIP
+RC2 con el manifiesto y las nueve fuentes Python del delta con
+los blobs Git de la revisión de build. Ambos cotejos
+concluyeron con código 0.
+
+### Pruebas y atribución
+
+Los invitados IPv4 e IPv6 con Windows `10.0.26100` iniciaron
+Workbench desde D1 con Python embebido. El arnés usó una copia externa de las
+declaraciones fijadas y un transporte de Responses exclusivamente
+de loopback. En cada invitado el turno positivo tuvo cinco POST, inicial y cuatro
+continuaciones, cada uno aprobado con una huella que el peer
+sintético volvió a cotejar contra los bytes recibidos. La
+calificación del código de protocolo y del transporte se hizo
+con Codex 0.167.1 real. La cuenta, catálogo y proveedor fueron
+simulados. El arranque de la entrada D1 con autoridad ausente
+quedó rechazado antes de OAuth.
+
+El app-server inició ambas operaciones v2 sobre el estudio
+autorizado. Workbench abrió el Job del SID científico y mostró
+en Monitor los resultados validados por el Worker. El módulo
+resuelto fue el generado bajo la raíz de la copia. Las
+continuaciones recibieron los resúmenes de binding y ejecución.
+Se verificaron cuatro casos, los datasets de observaciones y
+dosis, las tres métricas y la exportación. Se ejecutaron también
+edición de `README.md`, Python embebido y Git desde las herramientas
+MXC. La prueba de shell acreditó ausencia de `ACCESS_TOKEN` y
+`OPENAI_API_KEY` en las herramientas. Workbench mostró el diff y
+aplicó **Review only** según la atribución obtenida. La regresión
+GUI ejercitó sincronización del editor, Undo verificable y
+preservación de una edición concurrente.
+
+El invitado rechazó una raíz, cuenta, modelo, esfuerzo y
+provisión sin broker incompatibles. En turnos sintéticos
+independientes, la cancelación y revocación durante la vista
+previa dejaron cero escrituras upstream. La continuación con
+salida deliberadamente fuera del alcance recibió rechazo del
+revisor simulado. El peer recibió sólo el POST inicial
+previamente aprobado. Las pruebas focales separadas cubrieron
+la discrepancia de bytes antes de escritura y la revocación
+entre conexión y envío. Los sockets locales cerrados durante
+las negativas emitieron avisos de desconexión de Windows. En
+IPv6 se reubicó físicamente el portátil y se detuvo el broker
+real durante una aprobación. La petición pendiente dejó cero
+escrituras. Ambos invitados acreditaron salida 0, retirada de
+Jobs, filtros y cuentas, e inventario final vacío. El cotejo
+exacto reprodujo los cinco CSV por invitado de la referencia
+instalada. Cada tabla de observaciones tiene 56 filas. Las de
+dosis y métricas tienen cuatro filas cada una.
+
+| Comprobación | Código, resultado y recibo |
+| --- | --- |
+| `build_release_candidate.py --d1-only --repackage-from` RC1 y RC2 | 0 ambos. `p1_d1_recovery_rc1_build_102809.log` y `p1_d1_recovery_rc2_build_104309.log`. El constructor verificó proyección, extracción, sonda embebida e inventario. |
+| RC1 IPv4 | 1 por Code Mode Host ausente y 0 al incorporar el binario fijado. `p1_d1_recovery_rc1_ipv4_103611.log` y `p1_d1_recovery_rc1_ipv4_sidecar_103900.log`. |
+| RC2 `run_tests.py --scope sandbox` focal | 117 aprobadas, 0. `pytest_sandbox_tests_test_codex_d1_recovery.py_tests_test_codex_siwc_native_wire.py_tests_test_documentary_rep_104309.log`. |
+| `run_tests.py --scope sandbox --paths tests/gui/test_workbench_workspace_agent.py` | 13 aprobadas, 0. `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_105121.log`. QSettings quedó intacto en ambas regresiones. |
+| `p1-c-run-guest.ps1 -Form D1 -Family v4` | 0. `p1_d1_recovery_rc2_ipv4_105121.log`, `d1-recovery-v4-1c8809b2`. |
+| `p1-c-run-guest.ps1 -Form D1 -Family v6` | 0. `p1_d1_recovery_rc2_ipv6_105500.log`, `d1-recovery-v6-afc31465`. Reubicación, caída del broker y limpieza. |
+| `compare-recovery-exports.ps1 -IPv4 d1-recovery-v4-1c8809b2 -IPv6 d1-recovery-v6-afc31465` | 0. Diez CSV idénticos a la referencia LTI. `p1_d1_recovery_rc2_exact_parity_105748.log`. |
+| `env_check.py` e imports aislados de `om_env` | 0 y 0. `p1_d1_recovery_environment_102853.log` y `p1_d1_recovery_final_imports_105943.log`. `core`, Workbench y Scientific Worker resolvieron al worktree. |
+| `check_notes_lifecycle.py` y `git diff --check` | 0 y 0. `p1_d1_recovery_final_lifecycle_105943.log` y comparación Git local. |
+
+Los comandos completos, códigos y recibos se conservan bajo
+`notes/agent-runs/2026-11-26/`. El arnés dedicado quedó en
+`p1-d1-recovery-run/`. Se preservó el perfil ordinario P1-A y
+los riesgos aceptados de acceso ambiental y escritorio
+compartido. La recuperación mantuvo `K[dest, origin]`, unidades,
+malla, eventos, `state_jump`, observables y contratos cuantitativos.
+El alcance es nativo Python. OpenModelica, FMU y R/PKNCA quedaron
+fuera del ensayo.
+
+**PASS offline en RC2 y revisión independiente PASS.** El
+marcador productivo de autoridad, el login oficial, el permiso
+de la cuenta y el modelo efectivo del proveedor quedan para la
+puerta autenticada. Se registraron cero reservas reales,
+`turn/start` autenticados y POST remotos. El cupo **1 de 1**
+sigue disponible. La continuación requiere confirmación del
+autor y consentimiento explícito en Workbench. Los resultados
+y las aprobaciones de loopback corresponden al fixture sintético.
+El contenido opaco o de procedencia incierta queda sujeto al
+rechazo previsto por la política de egreso.

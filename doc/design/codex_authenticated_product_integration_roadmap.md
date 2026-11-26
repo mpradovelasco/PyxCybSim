@@ -1964,7 +1964,8 @@ opcional conserva sus propias puertas.
 | P1-A | **PASS del perfil ordinario provisionado en composición sintética.** Identidades Windows separadas, ACL, IPC, grants NTFS recuperables, límites efectivos de red, relay, consentimiento, historial y cancelación. La ruta privada tiene su habilitación posterior. |
 | P1-B | **PASS offline.** Selección de proyecto externo y trabajo con ejemplos distribuidos. Edición, binding, árbol, editor, diff y recuperación en un par editable fuera del payload. |
 | P1-C | **PASS técnico instalado en D1 y D2 RC3.** El autor aceptó el alcance instalado y sintético el 26-11-2026. [Cierre y evidencias](../validation/p1_installed_product_qualification.md). |
-| P1 Private Authenticated Pilot · D1 | **BLOCKED antes de SIWC.** Copia LTI y ejecución local acreditadas. RC3 carece de admisión autenticada con el perfil ordinario y de autorización del contenido de cada POST. Cupo disponible de 1 turno. [Dictamen y recibos](../validation/p1_private_authenticated_pilot.md). |
+| P1 D1 · Recuperación de admisión | **PASS offline en RC2.** Admisión P1-A, aprobación por POST, puente científico v2, IPv4/IPv6 y revisión independiente. [Dictamen y recibos](../validation/p1_private_authenticated_pilot.md#f-recuperación-de-admisión-d1). |
+| P1 Private Authenticated Pilot · D1 | **Pendiente de puerta autenticada.** Se conserva el bloqueo histórico de RC3. RC2 está calificado offline. Cupo disponible de 1 turno y continuación condicionada a confirmación del autor. |
 
 ### P1-A · Modelo ordinario revisado por el autor
 
@@ -3488,3 +3489,84 @@ un D1 distinto con la misma base nativa RC3. El criterio de salida
 combina un solo turno sintético, autorización previa de cada POST,
 operaciones científicas acotadas y revisión independiente. El
 presupuesto remoto durante esta fase es cero.
+
+**26-11-2026 · PASS offline.** La admisión explícita combina el
+relay SIWC y el broker ordinario. Vincula una raíz externa
+provisionada, dos SID protegidos, la cuenta autorizada y el
+modelo con esfuerzo por defecto. Workbench confirma cada cuerpo
+por separado antes de escribirlo. El relay verifica la huella
+exacta y consulta el lease, el acuse y el alcance activos. Las
+operaciones v2 de binding y ejecución abren el Worker científico
+y muestran resultados en Monitor.
+
+`PyxCybSim-1.2.0-p1-d1-recovery-rc2` se construyó como D1 desde
+`4e3e2be8de1db93d58dc6397d9e394ded8336f21`. SHA-256 del ZIP
+`29dc5b0c9f50794c13ae90d2a0a6706eca4e3f81b881942711efd0f6e5b80b27`.
+El cotejo independiente verificó el manifiesto y los 17 993
+miembros, incluidos los 657 nativos heredados de RC3.
+
+Los dos invitados estándar ejecutaron Codex 0.167.1 con Responses
+simulado. Cada positivo tuvo cinco POST y dos llamadas v2
+efectivas al Worker. Los diez CSV fueron idénticos a la
+referencia LTI P1-C. Hubo rechazo en las negativas de cuenta,
+alcance, perfil y modelo. Cancelación, revocación y caída del
+broker evitaron escrituras pendientes. Se verificaron Python,
+Git, Review only por atribución y Undo en su regresión GUI.
+La revisión de solo lectura con `gpt-6.2-astra`, esfuerzo
+`ultra`, dio PASS offline de RC2 después de revisar la
+correlación del acuse y verificar el archivo congelado. Los
+[recibos detallados](../validation/p1_private_authenticated_pilot.md#g-candidatos-y-evidencia-de-recuperación)
+identifican los comandos, resultados y límites.
+
+**Cierre de una sola fase.** El turno real sigue disponible.
+La continuación requiere confirmación del autor. El login,
+catálogo y permiso reales se califican en la puerta siguiente.
+
+### Próximo prompt ejecutable · Retomar el único piloto autenticado D1
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Retoma únicamente P1 Private Authenticated Pilot D1 tras la
+confirmación del autor sobre el alcance y el candidato RC2.
+Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+doc/design/codex_authenticated_product_integration_roadmap.md,
+doc/operations/release_candidate_windows.md,
+doc/validation/p1_installed_product_qualification.md y
+doc/validation/p1_private_authenticated_pilot.md. Aplica el prompt
+de entrada D1 conservado en este roadmap con la vía provisionada
+RC2. Usa sólo el worktree codex/authenticated-product-integration.
+
+Verifica el D1 PyxCybSim-1.2.0-p1-d1-recovery-rc2, revisión
+4e3e2be8de1db93d58dc6397d9e394ded8336f21, ZIP SHA-256
+29dc5b0c9f50794c13ae90d2a0a6706eca4e3f81b881942711efd0f6e5b80b27,
+manifiesto, extracción, runtime opcional y Code Mode Host fijado.
+Acredita Windows estándar limpio, perfil ordinario y copia externa
+del modelo two_comp_depot y del experimento 01_lti_fixed_dose_datasets.
+Prepara el marcador de autoridad según el informe de validación.
+Confirma huella de cuenta, tarea exacta y su huella, copia, prompts,
+SIDs, raíces, archivos protegidos y destinatario antes de habilitar
+la admisión. Conserva los originales y los candidatos históricos.
+
+Arranca el Workbench provisionado mediante --codex-siwc-d1. El autor
+maneja el login oficial. Verifica cuenta, plan, modelo gpt-6.1-sol,
+esfuerzo por defecto del catálogo, perfil e hilo efímero. Verifica
+cupo disponible y consentimiento efectivo del autor antes de la
+reserva. Usa un único turn/start. Exige revisión local y aprobación
+explícita de cada POST del mismo turno. Cancela si un cuerpo carece
+de alcance acreditable o cambia la autoridad. Mantén cerrada la
+red de herramientas. Conserva recibos saneados, huellas, procedencia,
+resultados científicos, diff, recuperación, revocación y limpieza.
+Solicita revisión independiente Astra Ultra. Antes del cierre
+ejecuta env_check.py, comprobación de imports, check_notes_lifecycle.py
+y git diff --check. Actualiza este roadmap y la validación específica.
+
+El turno fallido consume el cupo si hubo posibilidad de transmisión.
+El cupo se conserva si los recibos excluyen toda escritura de inferencia.
+Cualquier recuperación posterior requiere autorización del autor.
+El ciclo termina en D1 con commits locales. Quedan fuera D2,
+publicación, promoción, turnos SIWC adicionales y otros proyectos.
+```

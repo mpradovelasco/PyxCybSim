@@ -16,6 +16,7 @@ from core.llm._codex_frames import ProtocolError
 from core.llm.siwc import Account, CredentialStore, RegisteredAccount, SignInWithChatGPT
 
 from . import a1_windows_files as files
+from .codex_response_protocol import D1ProtocolError
 from .codex_windows_scope import WindowsProjectScope
 
 
@@ -103,10 +104,11 @@ class D1Provision:
         users, developers = [], []
         direct_items = set()
         for item in request["input"]:
-            if type(item) is not dict or item.get("type") not in _INPUT_TYPES:
-                raise ProtocolError("siwc_d1_post_input_type")
+            kind = item.get("type") if type(item) is dict else item
+            if type(item) is not dict or type(kind) is not str or kind not in _INPUT_TYPES:
+                raise D1ProtocolError("siwc_d1_post_input_type", "actor_echo", "request", "type", kind)
             direct_items.add(id(item))
-            if item["type"] == "message":
+            if kind == "message":
                 role = item.get("role")
                 content = item.get("content")
                 if (role not in ("developer", "assistant", "user") or type(content) is not list

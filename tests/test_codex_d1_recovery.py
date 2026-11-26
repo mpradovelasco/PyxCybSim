@@ -386,6 +386,15 @@ def assert_post_denial(facts, reason, **fields):
     assert expected.items() <= receipt.items()
 
 
+@pytest.mark.parametrize(("value", "shape"), [([], "array"), ({}, "object"), (True, "boolean")])
+def test_d1_structured_actor_discriminator_has_a_denial_receipt(pilot, project_post, monkeypatch, value, shape):
+    _, request, approve, facts = admission_session(pilot, project_post, monkeypatch, initial=False)
+    with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
+        approve({**request, "input": [*request["input"], {"type": value}]})
+    assert_post_denial(facts, "siwc_d1_post_input_type", direction="post_out", origin="actor_echo",
+                       item_family="request", field_family="type", field_shape=shape)
+
+
 @pytest.mark.parametrize("form", ["assistant-arrays", "partial-answer", "reasoning-empty-content", "tool-text-block"])
 def test_d1_admits_attributed_native_continuation_forms(pilot, project_post, monkeypatch, form):
     content, request, approve, _ = admission_session(pilot, project_post, monkeypatch)

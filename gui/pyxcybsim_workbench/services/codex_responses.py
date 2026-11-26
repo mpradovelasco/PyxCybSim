@@ -16,7 +16,7 @@ from time import monotonic
 
 from core.llm._codex_frames import ProtocolError
 from .codex_d1_content import D1Post, MAX_BYTES as D1_MAX_POST
-from .codex_d1_stream import D1ResponseStream
+from .codex_d1_stream import D1ResponseStream, require_http_model
 from .codex_response_diagnostics import (
     MAX_SECONDS, MAX_STREAM, RequestTrace, StreamObserver, error_code, error_param, probe_sse_start, response_headers,
 )
@@ -354,6 +354,8 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                     trace.stage = "upstream"
                 return
             prefix = b""
+            if post is not None:
+                require_http_model(response.headers, trace.model)
             if mime == "missing" and encoding == "identity" and official:
                 buffered, outcome = probe_sse_start(response)
                 trace.emit("relay-media-probe", media_probe=outcome, prefix_bytes=len(buffered))

@@ -42,4 +42,11 @@ verifica la identidad del handler registrado según su propio esquema. Un
 terminal con `end_turn=false` puede autorizar una extensión atestiguada sin
 herramientas. [Normalización de IDs](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1175-L1184) · [Pruebas de namespace](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/tools/router_tests.rs#L340-L381)
 
+La correlación de modelo comprueba las cabeceras HTTP del proveedor, las
+cabeceras dentro del SSE y el modelo del terminal antes de sellar. Los
+escalares Unicode y el límite de contenedores de serde se comprueban al
+decodificar, incluso en valores auxiliares. Así un terminal malformado a
+ojos de Codex queda fuera de la evidencia que habilita llamadas.
+[Lectura del modelo y procesamiento SSE](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/codex-api/src/sse/responses.rs)
+
 El corpus independiente alimenta las pruebas de contrato y de app-server real mediante el proveedor sintético existente. Las mutaciones cambian una propiedad a la vez y verifican la presencia o ausencia de ejecución y escrituras. Las trazas se escriben en el punto de decisión y su exportación proyecta diagnósticos permitidos aun cuando el último registro esté incompleto. Los ensayos D1 usan un candidato nuevo, invitados IPv4 e IPv6 independientes, la copia de trabajo LTI y las cinco tablas de P1-C. Los recibos se vinculan al código, esquema, binario y ZIP concretos.

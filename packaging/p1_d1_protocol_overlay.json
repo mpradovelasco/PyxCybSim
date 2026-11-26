@@ -6,6 +6,7 @@
   "changed_files": [
     "BUILD-PROVENANCE.json",
     "app/gui/pyxcybsim_workbench/services/codex_d1_content.py",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_pilot.py",
     "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
     "app/gui/pyxcybsim_workbench/services/codex_response_diagnostics.py",
     "app/gui/pyxcybsim_workbench/services/codex_responses.py",

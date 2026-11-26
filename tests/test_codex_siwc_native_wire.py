@@ -30,13 +30,15 @@ MARKER = "synthetic-workspace-marker"
 CORPUS_PATH = Path(__file__).parent / "fixtures" / "codex_responses_0_167_1.json"
 
 
-def send_events(handler, events, *, include_content_type=True):
+def send_events(handler, events, *, include_content_type=True, http_model=None):
     data = "".join(
         f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events
     ).encode("utf-8")
     handler.send_response(200)
     if include_content_type:
         handler.send_header("Content-Type", "text/event-stream")
+    if http_model is not None:
+        handler.send_header("OpenAI-Model", http_model)
     handler.send_header("Content-Length", str(len(data)))
     handler.end_headers()
     handler.wfile.write(data)
@@ -189,7 +191,10 @@ def test_native_d1_shared_corpus_through_scoped_relay(monkeypatch):
     assert any(n.method == "item/agentMessage/delta" for n in notices)
 
 
-@pytest.mark.parametrize("scenario", ["unknown", "native-name", "native-custom", "opaque-continuity", "terminal"])
+@pytest.mark.parametrize("scenario", [
+    "unknown", "native-name", "native-custom", "opaque-continuity", "terminal", "http-model",
+    "terminal-unicode", "terminal-depth",
+])
 def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenario):
     corpus = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
     call = corpus["samples"][1]["output"][1]
@@ -198,14 +203,21 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
         items.append(corpus["standalone"][scenario])
     elif scenario == "opaque-continuity":
         items.insert(0, corpus["standalone"]["opaque-reasoning"])
-    elif scenario != "terminal":
+    elif scenario in corpus["call_mutations"]:
         items.append({**call, **corpus["call_mutations"][scenario], "id": "fc_invalid", "call_id": "invalid"})
 
     def provider(handler, _request, index):
         events = completed(index, *items, full=True)
         if scenario == "terminal":
             events[-1]["response"]["usage"]["input_tokens"] = True
-        send_events(handler, events)
+        elif scenario == "terminal-unicode":
+            events[-1]["response"]["fixture_extension"] = "\ud800"
+        elif scenario == "terminal-depth":
+            deep = None
+            for _ in range(128):
+                deep = [deep]
+            events[-1]["response"]["fixture_extension"] = deep
+        send_events(handler, events, http_model="alternate-fixture" if scenario == "http-model" else None)
 
     def unexpected(*_):
         pytest.fail("An unsealed response reached tool dispatch")
@@ -215,9 +227,14 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
     denial, = [info for name, info in facts if name == "d1-protocol-denied"]
     assert denial["direction"] == "provider_in" and denial["request_ordinal"] == 1
     assert denial["upstream_write_started"] is True
+    if scenario == "http-model":
+        assert denial["rule"] == "siwc_d1_stream_model_mismatch" and denial["field_family"] == "headers"
+    if scenario in ("terminal-unicode", "terminal-depth"):
+        assert denial["rule"] == "siwc_d1_stream_json" and denial["tool_intent"] is True
     assert not any(n.method == "item/completed" and n.params["item"].get("type") == "commandExecution"
                    for n in notices)
     assert "unknown_fixture_extension" not in json.dumps(facts)
+    assert "alternate-fixture" not in json.dumps(facts)
 
 
 def declared_tools(request):

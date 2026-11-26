@@ -10,6 +10,7 @@ from core.llm._codex_frames import ProtocolError
 
 CONTRACT = "d1-responses/codex-0.167.1/v1"
 DIRECT_NAMESPACES = (None, "", "functions")
+_JSON_CONTAINER_LIMIT = 127
 _PRIVATE_METADATA = "internal_chat_message_metadata_passthrough"
 _IDENTITY = {"type", "id", "status", _PRIVATE_METADATA}
 _CALL_METADATA = {"namespace", "caller"}
@@ -73,7 +74,28 @@ def strict_json(source):
             raise ValueError("nonfinite_json_value")
         return result
 
-    return json.loads(source, object_pairs_hook=unique, parse_float=number, parse_constant=number)
+    result = json.loads(source, object_pairs_hook=unique, parse_float=number, parse_constant=number)
+    # Match the fixed serde_json default container budget. Reject unpaired
+    # surrogates even in fields that Codex parses through serde_json::Value.
+    pending = [(result, 0)]
+    while pending:
+        value, depth = pending.pop()
+        if type(value) is str:
+            value.encode("utf-8")
+        elif type(value) in (dict, list):
+            if depth >= _JSON_CONTAINER_LIMIT:
+                raise ValueError("json_container_limit")
+            if type(value) is dict:
+                for key in value:
+                    key.encode("utf-8")
+                value = value.values()
+            pending.extend((child, depth + 1) for child in value)
+        elif type(value) is int and value.bit_length() >= 1024:
+            try:
+                float(value)
+            except OverflowError:
+                raise ValueError("nonfinite_json_value") from None
+    return result
 
 
 def valid_call_id(value):

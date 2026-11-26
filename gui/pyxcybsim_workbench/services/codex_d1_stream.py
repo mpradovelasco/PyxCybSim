@@ -55,6 +55,14 @@ def _check_model_headers(headers, model):
                 raise _error("model_mismatch", "headers", value)
 
 
+def require_http_model(headers, model):
+    """Check the original HTTP model signal before the relay drops upstream headers."""
+    for name in _MODEL_HEADERS:
+        values = headers.get_all(name, [])
+        if any(value != model for value in values):
+            raise _error("model_mismatch", "headers", values)
+
+
 def _replay_data(raw):
     # These values may be absent from the permitted wire projection. They
     # still distinguish two different observations of the same output item.

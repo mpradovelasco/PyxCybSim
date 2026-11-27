@@ -3934,6 +3934,10 @@ confirmación del autor antes de cualquier fase posterior.
 
 ### Prompt independiente · Un turno autenticado D1 tras autorización nueva
 
+Este prompt queda como registro del alcance validado en Protocol RC3.
+La propuesta posterior de este roadmap documenta el candidato con
+continuidad cifrada y el consentimiento adicional.
+
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1
@@ -3979,4 +3983,61 @@ del único turno. Cierra con revocación e inventario vacío. Registra la
 clasificación, comandos, códigos, logs y huellas en el roadmap y el piloto.
 El alcance de esta autorización futura es D1 y un turno. D2, promoción,
 publicación y fases A2–A4 requieren sus propias autorizaciones.
+```
+
+## P1 — Continuidad cifrada de Responses en el mismo turno D1
+
+**PASS offline**, 27-11-2026. Se conserva Protocol RC3 y su dictamen. El
+candidato `PyxCybSim-1.2.0-d1-reasoning-rc1` usa la fuente `483c065`.
+La comprobación instalada IPv4 e IPv6 completó seis POST con tres
+sobres distintos distribuidos en dos respuestas y sus continuaciones.
+Ambos invitados completaron siete operaciones, los terminales de
+Responses, Codex y Qt, el cierre del worker y la paridad byte a byte de
+las cinco tablas P1-C. El presupuesto de inferencia real sigue en cero.
+[Contrato v2](../architecture/codex_d1_responses_protocol.md#continuidad-cifrada-autorizada) · [Calificación y dictamen](../validation/p1_private_authenticated_pilot.md#o-continuidad-cifrada-d1-con-consentimiento-separado)
+
+### Propuesta para autorizar un único turno D1
+
+La ejecución queda condicionada a una nueva aprobación explícita del autor.
+
+```text
+Autorizo un único turno autenticado D1 de confirmación con
+PyxCybSim-1.2.0-d1-reasoning-rc1, fuente
+483c06585da58ef60280050729bb32106ed53512, ZIP SHA-256
+f3f4649e681bca5968aa75041e31ed19e5be1d9152f0ccdf779a4e640f8b552e,
+Codex oficial 0.167.1 y el perfil ordinario P1-A. La autorización abarca
+un solo turn/start para gpt-6.1-sol con esfuerzo low y las continuaciones
+requeridas de ese mismo turno en https://api.openai.com/v1/responses.
+
+Antes de OAuth, si hace falta, y de reservar el turno, coteja la fuente,
+los inventarios y huellas del ZIP, del broker, de Codex y del esquema v2,
+los dos recibos instalados, la paridad offline P1-C y el contrato SIWC
+HTTP/SSE vigente. Usa únicamente SIWC oficial. Confirma
+store:false, stream:true, catálogo functions en input.additional_tools,
+ausencia de estado referenciado y la regla de continuidad stateless.
+Verifica la copia externa canónica de models/models_py/two_comp_depot.modelspec y
+experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec,
+el módulo generado, la tarea medida y las identidades Windows. Acredita la cuenta y el plan
+seleccionados, el lease, el modelo, el esfuerzo y un cupo D1 autorizado
+antes del despacho. Si alguna puerta falla, registra BLOCKED sin reservar.
+
+Autorizo las lecturas medidas del proyecto y sus resultados, Bind/Lower
+y Run por el Scientific Worker aislado, las comprobaciones fijas de
+Python y Git y un anexo reversible al README. Autoriza la retransmisión
+al mismo origen OpenAI únicamente de ítems reasoning.encrypted_content
+recibidos por TLS autenticado y sellados en un response.completed de
+la misma cuenta, modelo, proyecto, hilo y turno. Activa explícitamente
+el control separado de Workbench. Conserva el ID, el resumen, el orden
+y los bytes opacos cotejados con el eco de Codex. La autorización excluye
+descifrado, modificación, registro, ejecución, sobres de otro origen o
+turno y contenido opaco de herramientas.
+
+Conserva los diagnósticos saneados. Acredita la retransmisión, los
+terminales de Responses, Codex y Qt, el cierre del worker, los cuatro
+casos LTI y la paridad de las cinco tablas con P1-C, el diff y Review
+only o Undo. Registra el resultado, el consumo y la limpieza. En
+ausencia de un sobre cifrado que requiera continuidad, deja esa
+confirmación como PARTIAL. Una denegación o PARTIAL cierra el intento
+sin repetirlo. Revoca el consentimiento y el lease. El alcance es D1,
+sin D2, promoción, publicación ni apertura de otras fases.
 ```

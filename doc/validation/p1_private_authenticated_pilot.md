@@ -1952,3 +1952,136 @@ El prompt para una confirmación futura está en el
 [roadmap](../design/codex_authenticated_product_integration_roadmap.md#prompt-independiente--un-turno-autenticado-d1-tras-autorización-nueva)
 y requiere una nueva autorización del autor. La ejecución se detiene al
 cierre de esta fase.
+
+## O. Continuidad cifrada D1 con consentimiento separado
+
+Se reutilizó el worktree local `codex/authenticated-product-integration`
+limpio en `d7131f0`, con `main` como ancestro en `d44ac3d`.
+`om_env` cargó `core`, Workbench y sus servicios del worktree verificado.
+Protocol RC3 mantiene el PASS offline de la sección N. Su ZIP conserva
+SHA-256 `bd0bcdfe0fa439e1043a1416c127294d3cb605a989075be68c9a9bc7ea73fa39`.
+El recibo autenticado histórico tampoco identifica el campo que produjo
+la última denegación de herramientas.
+
+### Contrato y controles
+
+Responses documenta la retransmisión de ítems de razonamiento completados
+con `encrypted_content` para continuar con `store: false`. Codex 0.167.1
+mantiene el sobre y el ID estable en el eco. Workbench ofrece un control
+desmarcado para permitir devolver a OpenAI únicamente esos ítems durante
+el mismo turno. El catálogo de cinco operaciones se declara en
+`input.additional_tools`, agrupado bajo `functions` según SIWC y
+Responses Lite. [Contrato v2 y fuentes](../architecture/codex_d1_responses_protocol.md#continuidad-cifrada-autorizada)
+
+El ledger y el permiso de una sola escritura vinculan los bytes salientes
+al POST que recibió la respuesta por TLS con cadena y nombre verificados.
+El sello exige el terminal correlacionado bajo el consentimiento, lease,
+cuenta, proyecto, modelo, hilo y turno activos. La proyección toma los
+valores y el orden del proveedor, cotejados con el eco de Codex y la
+parte anterior del historial. La huella del cuerpo verifica integridad.
+La vista manual oculta los sobres antes de encolar la revisión Qt y los
+recibos con sobres omiten la huella del cuerpo. El alcance del permiso
+termina con el turno efímero. La confianza del sistema en TLS, la memoria
+de proceso y los riesgos aceptados de WinSta0 y lectura ambiental siguen
+siendo parte del perfil ordinario P1-A.
+
+| Control | Evidencia |
+| --- | --- |
+| Variantes legítimas | Dos ítems con el mismo resumen, tres sobres finalizados en dos respuestas, valores opcionales ausentes, nulos y vacíos, varios RPC, resultados y secuencia de replay por POST `0, 0, 2, 3, 3, 3`. Se conserva el valor UTF-8 de cada sobre y se excluye el de `output_item.added`. |
+| Identidad y contenido | Rechazo del ID legacy o intercambiado, sobre quitado o modificado, resumen alterado, orden cruzado, historial cambiado, cuerpo inicial opaco y permiso de otro ledger aunque cuerpo y ordinal coincidan. |
+| Terminal y autoridad | Verificación de cancelación o revocación, snapshot terminal discordante, terminal de error o ausente y razonamiento privado poblado. Las llamadas se mantienen pendientes hasta el sello del terminal. |
+| Transporte | Positivo con TLS validado y CA desechable solo en loopback. Negativos de HTTP en claro, certificado no confiable, nombre distinto, TLS sin verificación y revocación después del handshake. Los negativos de transporte acreditan cero escrituras. |
+| Privacidad | Control Qt independiente de las herramientas y de la revisión por POST, vista censurada, alias y cantidades en los recibos, hilo efímero y ausencia de persistencia del rollout en la prueba nativa. |
+
+### Validación local y artefacto
+
+Usando `conda run --no-capture-output -n om_env`, el wrapper
+`tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths ...`
+completó **551 pruebas seleccionadas**, salida 0, y en un proceso separado
+**3 pruebas Qt nativas**, salida 0. Las regresiones incluyen A1, Codex
+fijado, SIWC, mediación Windows, Workbench, Scientific Worker, híbridos,
+runner externo inyectado y empaquetado. Los comandos exactos y el guard
+de QSettings figuran en `pytest_sandbox_tests_test_a1_authenticated_pilot.py_tests_test_a1_codex_offline_transport.py_tests_test_codex__092408.log`
+y `pytest_sandbox_tests_gui_test_workbench_codex_native.py_092546.log` bajo
+`notes/agent-runs/2026-11-27`. Los cinco fallos heredados del renderizador
+matemático y `RDX3-RESULT-PROVENANCE-01` se mantienen como expedientes
+independientes, fuera de la selección. La comprobación de entorno, los
+imports aislados y el ciclo documental devolvieron 0 en
+`p1_d1_reasoning_env_092630.log`, `p1_d1_reasoning_imports_092637.log`
+y `p1_d1_reasoning_lifecycle_092641.log`.
+
+| Artefacto | Identidad verificada |
+| --- | --- |
+| D1 | `PyxCybSim-1.2.0-d1-reasoning-rc1`, fuente `483c06585da58ef60280050729bb32106ed53512`, 204 234 084 bytes, ZIP SHA-256 `f3f4649e681bca5968aa75041e31ed19e5be1d9152f0ccdf779a4e640f8b552e` |
+| Codex | `0.167.1`, ejecutable SHA-256 `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3` |
+| Esquema app-server v2 | SHA-256 `b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d` |
+
+El constructor canónico `tools/agent/build_release_candidate.py --d1-only`
+aplicó [el overlay declarado](../../packaging/p1_d1_reasoning_replay_overlay.json).
+La auditoría recalculó los 17 999 archivos de cada ZIP, validó los
+cambios esperados y comprobó los componentes nativos, las dependencias y
+los recursos científicos frente a Protocol RC3. Los comandos exactos
+figuran en `p1_d1_reasoning_build_092522.log` y
+`p1_d1_reasoning_audit_candidate_093101.log`, ambos con salida 0.
+
+### D1 instalado y paridad científica
+
+Los invitados Windows desechables se ejecutaron en secuencia y sin
+Internet. Workbench usó su Python embebido desde una cuenta estándar.
+Los recibos acreditan las identidades separadas de Codex y Scientific
+Worker, el broker, las reglas de red, el inventario instalado y la
+independencia de checkout y Conda. En IPv6 también se probó traslado de
+la carpeta, reapertura con consentimiento renovable de cuenta y pérdida
+del broker. El permiso de proyecto exigió una nueva elección al reabrir.
+
+| Familia | Evidencia local bajo `notes/agent-runs/2026-11-27` | Resultado |
+| --- | --- | --- |
+| IPv4 | `p1_d1_reasoning_guest_v4_093101.log`, `p1_d1_reasoning_audit_v4_093404.log`, `p1_d1_reasoning_lti_v4_093408.log` y `p1-d1-reasoning-qualification/d1-reasoning-v4-6047bc89/evidence` | Tres salidas 0, seis POST con TLS verificado, cinco CSV iguales a P1-C, inventario final vacío |
+| IPv6 | `p1_d1_reasoning_guest_v6_093403.log`, `p1_d1_reasoning_audit_v6_093718.log`, `p1_d1_reasoning_lti_v6_093721.log` y `p1-d1-reasoning-qualification/d1-reasoning-v6-8bf68331/evidence` | Tres salidas 0, seis POST con TLS verificado, cinco CSV iguales a P1-C, inventario final vacío |
+
+En cada invitado se validó el origen de los dos archivos declarativos y
+del módulo generado de la copia canónica, tres lecturas, Bind/Lower, Run,
+Python y Git fijos y un anexo de README. Se acreditaron los cuatro casos
+LTI, 56 filas de observaciones y cuatro filas en las tablas de dosis, AUC,
+Cmax y Tmax. Los cinco CSV coincidieron byte a byte con el P1-C de
+`notes/agent-runs/2026-11-25/p1c-D1-v4-fc89074b/evidence/case-I-export`.
+El proyecto mantuvo sus unidades, dosis, observables, grids y métricas.
+
+Se verificaron los terminales de Responses, Codex y Qt y el cierre del
+worker. Cada invitado tuvo un diálogo de permiso inicial y cero diálogos
+de POST. El editor, el árbol, el diff y Review only funcionaron con la
+atribución observada. En IPv6 el anexo requirió un diálogo de alcance
+propio y la interfaz se comprobó en español con tema oscuro y escala 1,25.
+Los negativos acreditaron cero cuerpo con TLS no confiable, cero
+herramientas con sobres sin consentimiento o terminal discordante y
+cierre antes de ejecutar tras revocación o cancelación. La clave
+sintética quedó fuera de la carpeta montada antes de lanzar las
+identidades aisladas. Entre los procesos ordinarios, la copia de
+servicio se limitó a la cuenta de Workbench. Se retiraron procesos,
+filtros y cuentas temporales.
+
+`tools/agent/export_siwc_turn_trace.py` devolvió 0 en las ocho
+proyecciones de recibos de los dos invitados. Los archivos
+`*-sanitized.jsonl` conservan cantidades, ordinales, contrato y reglas
+de denegación, con los marcadores opacos excluidos.
+
+### Revisión independiente y dictamen
+
+La revisión arquitectónica pidió vincular el sello al permiso de
+escritura y a TLS, preservar la identidad estable, mantener el bloqueo
+de razonamiento privado y redactar la vista antes de Qt. También
+encontró la discrepancia de catálogo de RC3 frente a SIWC. La revisión
+final verificó esas correcciones, los nueve módulos Python del ZIP frente
+a Git, el aislamiento de la clave de pruebas, los dos invitados y la
+paridad LTI. Encontró cero marcadores de sobres sintéticos en 46
+archivos de trazas y diagnóstico. El dictamen fue favorable, sin
+hallazgos materiales abiertos. Se reutilizaron los revisores de solo
+lectura solicitados con `gpt-6.2-astra` y esfuerzo `ultra`. Su entorno
+reportó Codex basado en GPT-6 y carecía de atestación del modelo y esfuerzo
+efectivos.
+
+**PASS offline** para el alcance D1 instalado con Responses sintético y
+continuidad de razonamiento cifrado. La campaña consumió **cero turnos de
+inferencia real**. La confirmación del comportamiento del proveedor real
+queda sujeta a una autorización nueva de un solo turno.
+[Propuesta de autorización](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-autorizar-un-único-turno-d1).

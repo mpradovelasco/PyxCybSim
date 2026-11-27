@@ -16,8 +16,9 @@ sintético instalado D1/D2 de RC7. El primer piloto privado D1 de
 **PARTIAL** con autenticación, inferencia real y Bind/Lower. El
 turno autorizado se consumió. La
 [calificación D1 de Metadata RC1](#p1-d1--política-del-relay-y-metadatos-internos-de-responses)
-cerró con PASS offline y paridad científica P1-C. La confirmación
-del flujo completo con una cuenta y un proveedor reales sigue pendiente.
+cerró con PASS offline y paridad científica P1-C. La
+[confirmación autenticada de Metadata RC1](#p1-d1--cierre-de-la-confirmación-autenticada-de-metadata-rc1)
+cerró PARTIAL con paridad P1-C y un bloqueo de mensaje en el octavo POST.
 Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
@@ -4472,3 +4473,28 @@ es cero. La propuesta sirve para una ejecución posterior.
   según atribución. Conservar recibos saneados, revocar y verificar
   limpieza en cualquier resultado. Cerrar localmente y devolver
   PASS, PARTIAL o BLOCKED al autor para su decisión.
+
+## P1 D1 — Cierre de la confirmación autenticada de Metadata RC1
+
+**PARTIAL autenticado, 27-11-2026. Cupo consumido 1/1.** Rehearsal
+cerró con cero reservas, turnos y POST. El único Live acreditó SIWC,
+consentimientos separados, `gpt-6.1-sol` y esfuerzo solicitado `low`.
+Siete de ocho POST por TLS completaron los terminales y acreditaron
+siete llamadas con atribución canonicalizada por v6. Las operaciones
+incluyeron Bind/Lower y Run aislados, cuatro casos LTI, cinco CSV
+idénticos a P1-C, Python, Git y un anexo a README con diff y
+Review only.
+
+El octavo POST obtuvo HTTP 200 y se bloqueó por
+`siwc_d1_content_unknown_fields` en un `message` del proveedor.
+La clave y su posición en el mensaje siguen indeterminadas.
+Responses quedó sin terminal observado, admitido ni entregado en
+ese POST. Codex y Qt cerraron en `failed`. El replay real quedó
+sin ejercicio verificable. Pasaron revocación y limpieza final.
+[Dictamen, comandos y recibos](../validation/p1_private_authenticated_pilot.md#w-confirmación-autenticada-de-metadata-rc1)
+
+Metadata RC1 conserva su calificación offline, fuente y ZIP
+congelados. La fase termina sin reintentos. Una eventual revisión
+offline del tipado de `ResponseItem::Message` y de sus bloques
+`output_text` queda a decisión del autor. D1 autenticado sigue
+sin PASS y MB-1 conserva esa dependencia.

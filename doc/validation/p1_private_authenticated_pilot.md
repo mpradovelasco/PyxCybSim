@@ -2993,3 +2993,97 @@ La calificación cubre Codex 0.167.1 y el contrato v6 con TLS sintético.
 Queda pendiente la compatibilidad con la cuenta y el proveedor real en
 la [confirmación de Metadata RC1](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-un-único-turno-d1-con-metadata-rc1),
 condicionada a una nueva autorización.
+
+## W. Confirmación autenticada de Metadata RC1
+
+**PARTIAL autenticado, 27-11-2026. Cupo consumido 1/1.** Candidato
+`PyxCybSim-1.2.0-d1-metadata-rc1`, fuente
+`45e25315363aacbe8c3e6d1b5be9019eb71f8b2b`, ZIP SHA-256
+`eddd1ac3676ca24e22a796e1682872542525f9a597aea83767ee9bb34d77093d`.
+El PASS offline de la sección V se conserva. El alcance editable del
+cierre se limitó a este informe y al roadmap.
+
+### Admisión y presupuesto
+
+Pasaron el cotejo del ZIP y sus blobs Git, el runtime oficial
+Codex 0.167.1, el esquema v2, el broker, las fronteras Windows,
+las dos auditorías offline y la paridad P1-C de IPv4 e IPv6.
+El arnés de la sección U se copió a una campaña nueva con pins
+de Metadata RC1, siete recibos históricos y filtrado saneado de
+los recibos de v6.
+
+Rehearsal `d1-rehearsal-v4-f7bc85ac` llegó al diálogo con red
+desactivada y cerró con salida 0, inventario vacío y `no_dispatch`.
+Registró cero aperturas de navegador, reservas, turnos y POST.
+Live `d1-live-v4-e84d69fe` usó los mismos once insumos, huellas y tamaños
+y un testigo de lanzamiento exclusivo del host. Pasaron las sondas
+públicas OIDC/JWKS y TLS previas a SIWC, la equivalencia del payload,
+los SID separados, las DACL de autoridad, el broker y WFP. Cada
+invitado creó una copia externa nueva del par TwoCompDepot/LTI,
+con su módulo asociado y Git limpio. La tarea conservó SHA-256
+`01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2`.
+
+El autor completó SIWC y aceptó proyecto, anexo de README y
+continuidad cifrada en el control independiente, inicialmente
+desmarcado. Se verificaron plan, catálogo, lease, hilo efímero,
+`gpt-6.1-sol`, esfuerzo solicitado `low` y `review_posts=false`.
+El supervisor reservó y Codex aceptó exactamente un `turn/start`.
+El relay autorizó automáticamente ocho POST del mismo turno por
+TLS verificado. Los ocho se escribieron completos y recibieron
+HTTP 200. Hubo cero reintentos y cero diálogos por POST.
+
+### Resultado acreditado
+
+| Frontera | Resultado |
+| --- | --- |
+| Responses, POST 1–7 | Siete terminales `response.completed` observados, admitidos y entregados. Modelo efectivo `gpt-6.1-sol` en esos siete terminales. Siete llamadas con atribución del proveedor proyectada, operación validada y entrega registrada. Hubo 21 observaciones de ítem, entre `added`, `done` e inventario terminal. |
+| Responses, POST 8 | V6 emitió `siwc_d1_content_unknown_fields` en `provider_in`, familia `message`, campo desconocido de forma `object`, `tool_intent=false`. El relay cerró con `scope_denied`. Terminal observado, admitido y entregado nulos. Cero llamadas entregadas en esa respuesta. |
+| Codex y Qt | Ambos cerraron en `failed`, tras las operaciones de los siete POST previos. Codex registró `will_retry=false`. Qt reportó un archivo modificado. El worker de Workbench cerró con `cleanup_failed=false`. |
+| Herramientas y ciencia | Tres lecturas, Bind/Lower y Run con Scientific Worker aislado, comprobaciones Python y Git, y un anexo a README. Se acreditó el SID y cierre de ambos Jobs científicos. Cuatro casos LTI sobre el módulo de la copia. La exportación del controlador produjo cinco CSV idénticos byte a byte a P1-C. Las entradas científicas y los controles Git se conservaron. |
+| Cambios | README fue el único cambio en la copia. Diff y editor sincronizados, con Review only según atribución. |
+| Continuidad | Cero sobres sellados en las siete respuestas admitidas y cero retransmisiones en los ocho POST. La respuesta rechazada no llegó a sellarse. El replay real quedó sin ejercicio verificable. |
+| Cierre | Se revocaron proyecto y SIWC. Se retiraron el perfil efímero del navegador, procesos, WFP, broker y cuentas temporales. Se verificaron equivalencia del payload, restauración de la política de ejecución e inventario final vacío. |
+
+El recibo no identifica la clave, su valor ni si pertenecía a la
+envoltura de `message` o a un bloque `output_text`. El código fijado
+emite la misma categoría saneada en ambas posiciones. La ruta de
+código sitúa el fallo en `response.output_item.done`. El evento
+`added` del mensaje difiere su interpretación y el relay habría
+marcado un terminal antes de cotejar su inventario. La compatibilidad
+de la atribución de `function_call` queda acreditada para las siete
+llamadas de este intento. El bloqueo pendiente pertenece al contrato
+de mensajes. [Contrato Responses v6](../architecture/codex_d1_responses_protocol.md)
+
+### Recibos y comandos
+
+Los recibos están en
+`notes/agent-runs/2026-11-27/p1-d1-metadata-confirmation/d1-live-v4-e84d69fe/evidence`.
+Los logs bajo `notes/agent-runs/2026-11-27` contienen los comandos
+exactos y sus salidas.
+
+| Control | Evidencia |
+| --- | --- |
+| `env_check.py`, orígenes y sintaxis del arnés | 0 en `d1_live_metadata_env_194025.log`, `d1_live_metadata_imports_194204.log` y `d1_live_metadata_syntax_194204.log`. |
+| ZIP y artefactos fijados | 0 en `d1_live_metadata_archive_194026.log` y `d1_live_metadata_frozen_194203.log`. |
+| Admisión offline IPv4/IPv6 y paridad P1-C | 0 en `d1_live_metadata_admission_{v4,v6}_194026.log` y `d1_live_metadata_parity_{v4,v6}_194029.log`. |
+| Rehearsal y Live | 0 en `d1_live_metadata_rehearsal_194221.log`. Live 1 en `d1_live_metadata_authenticated_194433.log`, con controlador 3 y producto 0. |
+| Paridad P1-C autenticada y auditor de recibos | 0 en `d1_live_metadata_parity_195001.log` y `d1_live_metadata_receipts_195003.log`. El auditor clasificó PARTIAL. |
+| Inventario final y consistencia documental | Inventario vacío, 0 en `d1_live_metadata_inventory_195000.log`. Comprobaciones de cierre en `d1_live_metadata_closure_*.log`. |
+
+| Recibo | SHA-256 |
+| --- | --- |
+| `budget-proof.json` | `d4e2eeb770f3ce49f7a19a847aab41cf85320930d2222f72db2ee942ef69e00f` |
+| `live-pilot-receipt.json` | `33a09d40c68c1f35d92224e338644fee1fcefca66ba8045410b2a65994b7ac0f` |
+| `controller-terminal.json` | `46792aee7bbc78e263c38c856c768d5c2dda4d36032c970562c64cf064d1331e` |
+| `project-consent.json` | `495f1ea5eb31897e617b12280658e5cc82870e71e93a161bd8d652a605f08807` |
+| `function-call-observations.json` | `ef221f1634587e6137fdf2bbe2579c647a100dd431d75d46bc00e66c808cd44f` |
+| `reasoning-observations.json` | `825e95e1b76231a3590e685e18fb6b8c9207576ef7072f29ca2679a0b6ddf015` |
+| `final-inventory.json` | `90255a0b24d45da9c2280c4628d0e08d80902949213f5f5f76d7f282b678a6bb` |
+| `host-launch-witness.json` en el directorio de campaña | `9e067579d786d63ae3ea8dc625460ecb60aa26a76c6307e26500c7eed39c7a2c` |
+
+La revisión independiente de solo lectura confirmó admisión, consumo
+único, las siete llamadas canonicalizadas, el diagnóstico del octavo
+POST, la paridad y la limpieza. Modelo y esfuerzo de revisión
+heredados de la sesión, sin selección explícita ni atestación
+efectiva. La fase queda cerrada y cualquier continuación requiere
+una decisión independiente del autor.

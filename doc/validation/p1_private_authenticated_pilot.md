@@ -3090,7 +3090,8 @@ una decisión independiente del autor.
 
 ## X. Conformidad integral de ResponseItem y calificación de Items RC1
 
-**PASS offline, 27-11-2026. Confirmación autenticada pendiente.**
+**PASS offline, 27-11-2026.** El resultado posterior se documenta en
+la [confirmación autenticada](#y-confirmación-autenticada-de-items-rc1).
 
 La recuperación parte de `fae5247`. Conserva el PARTIAL autenticado
 de Metadata RC1 y su evidencia de siete operaciones y paridad P1-C.
@@ -3249,3 +3250,97 @@ cinco tablas de cada invitado contra P1-C. El modelo y esfuerzo de
 revisión se heredaron de la sesión y carecen de atestación efectiva.
 La compatibilidad con proveedor real y el replay real quedan
 pendientes de la [confirmación autenticada](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-un-único-turno-d1-con-items-rc1).
+
+## Y. Confirmación autenticada de Items RC1
+
+**PARTIAL autenticado, 27-11-2026. Cupo consumido 1/1.** Candidato
+`PyxCybSim-1.2.0-d1-items-rc1`, fuente
+`6ed711073bc94274c05c607749f5d0d59448c0d3`, ZIP SHA-256
+`4458f247696c7c23b0e9be2365a016d9b199ca2f9bc419422a25e51dbaa435ff`.
+Se conserva el PASS offline de la sección X y el contrato Responses v7.
+
+### Admisión y consumo
+
+Se cotejaron los 18 000 archivos del ZIP, su overlay, sus blobs Git,
+el broker, el esquema v2, Codex oficial 0.167.1, los orígenes de
+importación en `om_env` y las actas IPv4 e IPv6, con los cinco CSV
+idénticos a P1-C en cada invitado. La campaña usó una copia nueva
+del arnés histórico con pins v7 y ocho recibos previos verificados.
+El comprobante de mensaje registra solo ordinal, fase, conteos y
+el resultado del cotejo en memoria con Qt.
+
+Rehearsal `d1-rehearsal-v4-f0a14a35` cerró con salida 0 y
+`no_dispatch`. Alcanzó el diálogo con red desactivada y tuvo
+cero aperturas de navegador, reservas, turnos y POST. Live
+`d1-live-v4-7d1d3ee4` usó los mismos once insumos, huellas y tamaños
+y un testigo exclusivo del host. Pasaron las puertas de Windows,
+SID separados, DACL, WFP, broker, equivalencia del payload y las
+sondas públicas OIDC/JWKS y TLS sin credenciales. El invitado creó
+la copia externa de TwoCompDepot/LTI con módulo asociado y Git
+limpio. La tarea conservó SHA-256
+`01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2`.
+
+El autor realizó SIWC y aprobó el proyecto, el anexo acotado a
+README y la continuidad cifrada mediante el control separado,
+inicialmente desmarcado. El supervisor verificó plan, catálogo,
+lease, hilo efímero, `gpt-6.1-sol`, esfuerzo solicitado `low` y
+`review_posts=false`. Una reserva y un `turn/start` aceptado
+consumieron el cupo. Ocho POST automáticos del mismo turno se
+escribieron completos por TLS verificado y obtuvieron HTTP 200.
+Hubo cero reintentos y cero diálogos de autorización por POST.
+
+### Resultado y límite del diagnóstico
+
+| Frontera | Evidencia |
+| --- | --- |
+| Responses | Ocho terminales `response.completed` observados, admitidos y entregados. Modelo efectivo `gpt-6.1-sol` en los ocho. Siete llamadas validadas, canonicalizadas y entregadas, con atribución proyectada. Cero denegaciones del protocolo Responses. |
+| Mensaje final | En el octavo POST se acreditaron `added` y `done` de un `message` de fase `final_answer`, con un bloque final y proyección del ítem. Se acreditaron su sellado y la entrega de la respuesta al app-server. El cotejo del texto completo con el sufijo visible en Qt devolvió falso. |
+| App-server y Qt | `app-server-wait-failed` registró `stage=turn_events`, `reason=protocol_error` y `detail=stdio_incoming_overflow`, en el mismo milisegundo de traza que la entrega del octavo terminal. El cliente quedó sin terminal de turno acreditado de Codex. Qt cerró en `agent_failed`, con un archivo modificado. El worker de Workbench cerró con `cleanup_failed=false`. |
+| Herramientas y ciencia | Pasaron tres lecturas, Bind/Lower, Run, Python y Git y el anexo de README. Se comprobaron los SID y el cierre de ambos Jobs científicos. Cuatro casos LTI en la copia externa y exportación desde Workbench. Los cinco CSV coincidieron byte a byte con P1-C. |
+| Integridad de cambios | README fue el único cambio. Se verificaron diff, editor sincronizado y Review only. Las entradas científicas y los controles Git de la copia conservaron su huella. |
+| Continuidad cifrada | Los ocho sellados acreditaron cero sobres cifrados. Los ocho POST acreditaron cero retransmisiones. La continuación ordinaria sí se ejercitó. El replay cifrado autenticado quedó sin ejercicio. |
+| Limpieza | Revocación de proyecto y SIWC, retirada del perfil efímero, cierre de workers y procesos, retirada del broker, WFP y cuentas temporales, equivalencia del payload, restauración de la política de ejecución e inventario final vacío. |
+
+El error procede de la cola de entrada JSONL de `StdioRpc` en
+`core/llm/_codex_stdio.py`. El lector usa `put_nowait` con capacidad
+de 64 entradas y señala `stdio_incoming_overflow` si la cola se
+llena. La coincidencia temporal es compatible con una ráfaga de
+notificaciones al liberar los deltas retenidos, hipótesis pendiente
+de reproducción sintética. El recibo carece del tamaño y la
+composición de la ráfaga. La observación sitúa el punto de fallo
+después de la admisión Responses y antes de acreditar el terminal
+en el cliente. [Contrato v7](../architecture/codex_d1_responses_protocol.md)
+
+### Comandos y custodia
+
+Los recibos saneados quedan en
+`notes/agent-runs/2026-11-27/p1-d1-items-confirmation/d1-live-v4-7d1d3ee4/evidence`.
+Los logs bajo `notes/agent-runs/2026-11-27` registran los comandos
+exactos y sus salidas.
+
+| Comprobación | Salida y log |
+| --- | --- |
+| Entorno, orígenes Python y sintaxis del arnés | 0 en `d1_live_items_env_203601.log`, `d1_live_items_imports_203815.log` y `d1_live_items_syntax_203816.log`. |
+| Integridad del ZIP, código, broker, runtime y esquema | 0 en `d1_live_items_archive_203602.log` y `d1_live_items_frozen_203815.log`. |
+| Actas IPv4/IPv6 y CSV P1-C offline | 0 en `d1_live_items_admission_{v4,v6}_203602.log` y `d1_live_items_parity_{v4,v6}_203604.log`. |
+| Rehearsal y Live | Rehearsal 0 en `d1_live_items_rehearsal_203835.log`. Live 1 en `d1_live_items_authenticated_204016.log`, con controlador 3 y producto 0. |
+| Auditoría, CSV autenticados e inventario final | 0 en `d1_live_items_receipts_205043.log`, `d1_live_items_parity_205041.log` y `d1_live_items_inventory_205042.log`. El auditor clasificó PARTIAL. |
+| Consistencia de cierre | `check_notes_lifecycle.py`, proyección de prompts y Git en `d1_live_items_closure_*.log`. |
+
+| Recibo | SHA-256 |
+| --- | --- |
+| `budget-proof.json` | `eca56bb4206b51e7f4cb8c1a770fcc7d8dc08969132b0e25126c06e70b825946` |
+| `live-pilot-receipt.json` | `99cee1e366c6fa43291bfb4aaf2108fe2264741f03b697045e16330e12415281` |
+| `controller-terminal.json` | `46792aee7bbc78e263c38c856c768d5c2dda4d36032c970562c64cf064d1331e` |
+| `message-observations.json` | `806297165721e54994d6a7973a9e48acc1c68b9757a49d27ae1a5bb77fcb8ff9` |
+| `live-controller-outcome.json` | `6e9ee2e2aa9d1e977396a933d834fc9d1a881000f6ebe790ae433e70543be427` |
+| `reasoning-observations.json` | `c003c668736ab9614d0b74b47dd8f617931a979b098f3572648027bd3b5909f4` |
+| `final-inventory.json` | `90255a0b24d45da9c2280c4628d0e08d80902949213f5f5f76d7f282b678a6bb` |
+| `host-launch-witness.json` de la campaña | `c0a71cb9e9945df448c516b41b03d311e3ae60e640bc9fcf53a5978ce0cb1cd2` |
+
+La revisión independiente de solo lectura confirmó el dictamen
+PARTIAL, el testigo del único consumo, los terminales Responses,
+el punto de fallo en la cola de entrada, las cinco comparaciones
+CSV directas contra P1-C y la limpieza. El modelo y el esfuerzo
+de revisión se heredaron de la sesión y carecen de atestación
+efectiva. La decisión de continuar queda en manos del autor.

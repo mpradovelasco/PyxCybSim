@@ -20,7 +20,8 @@ cerró con PASS offline y paridad científica P1-C. La
 [confirmación autenticada de Metadata RC1](#p1-d1--cierre-de-la-confirmación-autenticada-de-metadata-rc1)
 cerró PARTIAL con paridad P1-C y un bloqueo de mensaje en el octavo POST.
 La [calificación de Items RC1](#p1-d1--conformidad-integral-de-responseitem-y-mensajes-finales)
-cerró PASS offline. Su confirmación autenticada está pendiente.
+cerró PASS offline. Su [confirmación autenticada](#p1-d1--cierre-de-la-confirmación-autenticada-de-items-rc1)
+cerró PARTIAL tras completar Responses y la ejecución científica.
 Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
@@ -4571,3 +4572,29 @@ continuaciones y cero reintentos.
   emite. Cerrar con recibos saneados, revocación, inventario vacío,
   revisión independiente y commits locales del informe y roadmap.
   Devolver el dictamen al autor para la siguiente decisión.
+
+## P1 D1 — Cierre de la confirmación autenticada de Items RC1
+
+**PARTIAL autenticado, 27-11-2026. Cupo consumido 1/1.** Después
+de Rehearsal con cero reservas, turnos y POST, el único Live
+acreditó SIWC, los consentimientos separados, `gpt-6.1-sol` y
+esfuerzo solicitado `low`. Se completaron ocho POST por TLS
+verificado y sus terminales Responses. El octavo entregó al
+app-server el mensaje de fase `final_answer` bajo v7. Pasaron
+las siete operaciones, Bind/Lower y Run aislados, cuatro casos
+LTI, cinco CSV idénticos a P1-C, Python, Git y la revisión del
+único anexo de README.
+
+El cliente registró `stdio_incoming_overflow` en `turn_events`
+al terminar el octavo POST. No quedó acreditado el terminal
+de Codex ni el texto completo visible en Qt. Qt registró
+`agent_failed`. Los sellados no incluyeron sobres cifrados.
+Pasaron revocación, cierre de workers e inventario vacío.
+[Dictamen, comandos y recibos](../validation/p1_private_authenticated_pilot.md#y-confirmación-autenticada-de-items-rc1)
+
+El ZIP de Items RC1 y su PASS offline se conservan. La fase
+termina sin reintentos. La posible siguiente fase queda a
+decisión del autor y se limitaría a reproducir y calificar
+offline la presión de entrada JSONL al entregar una respuesta
+larga, conservando correlación, límites y cancelación. D1
+autenticado sigue sin PASS y MB-1 conserva esa dependencia.

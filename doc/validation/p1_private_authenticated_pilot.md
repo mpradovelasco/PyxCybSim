@@ -2724,3 +2724,99 @@ las extensiones que Serde ignora dentro del perfil fijado. Formas
 operativas, inválidas o sin equivalencia demostrada conservan el cierre.
 La confirmación con un proveedor y una cuenta reales constituye la
 [siguiente puerta autorizable](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-un-único-turno-d1-con-conformance-rc1).
+
+## U. Confirmación autenticada de Conformance RC1
+
+**PARTIAL autenticado, 27-11-2026. Cupo consumido 1/1.** El invitado
+Live IPv4 usó exclusivamente `PyxCybSim-1.2.0-d1-conformance-rc1`,
+fuente `c9b7800a587490b49af0749aa8d756c89216983e` y ZIP SHA-256
+`551ade19343d5b779f27f19bc5edb4feee4141586ea1181df933ade626fcd556`.
+Se conservaron los artefactos congelados, el contrato v5 y el PASS offline
+de la sección T. No se abrió otro intento.
+
+### Admisión, autorización y consumo
+
+Se verificaron el inventario y los blobs Git del ZIP, Codex 0.167.1,
+el esquema v2, el broker, `om_env`, los orígenes de importación y la
+paridad P1-C de ambos invitados sintéticos. El arnés de la sección S se
+copió a un directorio nuevo con los pins de Conformance RC1. El supervisor
+exigió el opt-in de README antes de armar el turno y añadió un testigo
+exclusivo del lanzamiento en el host, fuera de los mapeos del invitado.
+El testigo liga el intento y la huella del lanzador. El presupuesto nuevo
+se verificó contra seis recibos históricos separados.
+
+Rehearsal `d1-rehearsal-v4-734f154c` llegó al diálogo SIWC con red
+desactivada y cerró con `no_dispatch`, navegador cerrado y cero
+reservas, turnos aceptados y POST. Los manifiestos de Rehearsal y Live
+coinciden en archivos, huellas y tamaños. En Live pasaron las sondas públicas
+OIDC/JWKS y TLS sin credenciales. Se verificaron las identidades
+separadas, la renovación bajo su identidad, las DACL, WFP y la imagen
+protegida del broker. El invitado creó y validó declarativamente una
+copia externa de TwoCompDepot y su experimento LTI, con módulo asociado
+y Git limpio en `0fa72c11b458fed97fdf3af933dbe3472324d95b`. La tarea
+conservó SHA-256
+`01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2`.
+
+El autor completó SIWC, autorizó el proyecto y dio su conformidad al
+anexo de README. El control separado de razonamiento cifrado se observó
+inicialmente desmarcado y el autor lo aceptó. Se verificaron catálogo,
+plan, lease, hilo efímero, `gpt-6.1-sol`, esfuerzo `low` y
+`review_posts=false` antes de armar el despacho. Codex aceptó un
+`turn/start`. El relay aprobó automáticamente un POST de 17 903 bytes,
+lo escribió íntegramente por TLS verificado y recibió HTTP 200. Hubo
+cero diálogos de revisión por POST, cero continuaciones y cero reintentos.
+
+### Resultado y alcance acreditado
+
+| Capa | Evidencia autenticada |
+| --- | --- |
+| Responses | Turno 1, petición 1. El relay v5 denegó `siwc_d1_content_tool_private_metadata`, en `provider_in`, familia `function_call`, campo `internal_chat_message_metadata_passthrough`, forma `object`. Cerró con `scope_denied`. Terminal observado, admitido y entregado en `null`. Modelo efectivo sin atestación. |
+| Codex y Qt | Ambos terminaron en `failed`. Codex registró `will_retry=false`. Qt reportó cero cambios. Cerró el worker de Workbench con `cleanup_failed=false`. |
+| Herramientas y ciencia | Cero llamadas acreditadas. Lecturas del agente, Bind/Lower, Run, Scientific Worker, cuatro casos LTI, Python y Git del agente, exportación y paridad P1-C autenticada quedaron sin ejercicio. La validación declarativa y el Git inicial fueron del controlador. Se preservaron las entradas científicas y el Git de la copia. |
+| Continuidad y cambios | Cero sobres sellados y cero retransmisiones. El corte previo al terminal dejó la continuidad sin ocasión de ejercitarse. README intacto y editor sincronizado. Sin anexo, diff del agente ni Review only o Undo. |
+| Revocación y limpieza | Se revocaron proyecto y SIWC. Se retiraron perfil efímero de navegador, procesos, broker, filtros WFP y cuentas temporales. Se comprobó la identidad del payload al cierre, la restauración de la política del invitado y el inventario vacío del host. |
+
+Para un objeto de proveedor de esa familia, `decode_item` de la fuente
+congelada filtra primero los miembros que Serde ignora. La denegación
+acredita al menos una opción reconocida con valor no nulo entre
+`turn_id`, `create_time`, `content_item_kinds` y `content_item_metadata`.
+El recibo carece de la clave exacta y su valor. La ausencia de un
+terminal observado acota el fallo a `response.output_item.added`
+o `response.output_item.done`.
+La regla específica v5 se distingue de la denegación por campo
+desconocido de la sección S. La relación entre sus cargas permanece
+indeterminada. [Contrato de metadatos](../architecture/codex_d1_responses_protocol.md#objeto-auxiliar-y-diagnóstico-de-entrada)
+
+### Recibos y revisión
+
+Los recibos quedan bajo
+`notes/agent-runs/2026-11-27/p1-d1-conformance-confirmation/d1-live-v4-ec8e24cc/evidence`.
+
+| Recibo | SHA-256 |
+| --- | --- |
+| `budget-proof.json` | `16ee4332ed059033abf54d58c0dcae2b86470959af5f6f998f3bd33dba9366ee` |
+| `live-pilot-receipt.json` | `cf72fd279dd1b400b10abb0279f295947ac91346854cf4b2fc89ceb5e16a931e` |
+| `controller-terminal.json` | `76f393d4c6cbaedab81a46aead75e7719b7e115f97c678e1c5998fd8cdba5a67` |
+| `project-consent.json` | `495f1ea5eb31897e617b12280658e5cc82870e71e93a161bd8d652a605f08807` |
+| `final-inventory.json` | `90255a0b24d45da9c2280c4628d0e08d80902949213f5f5f76d7f282b678a6bb` |
+| `host-launch-witness.json` en el directorio de campaña | `77a21e094b38a03c582caf0c17cc651016f9d89f84c694243efa726da06e916b` |
+
+Los logs de `notes/agent-runs/2026-11-27` conservan los comandos
+exactos y las salidas en `COMMAND=` y `EXIT_CODE=`.
+
+| Comprobación | Logs y salida |
+| --- | --- |
+| `env_check.py` e imports aislados | 0 en `d1_live_conformance_env_184803.log` y `d1_live_conformance_imports_184831.log`. |
+| Inventario del ZIP y cotejo Git, broker, runtime y esquema | 0 en `d1_live_conformance_archive_184831.log` y `d1_live_conformance_frozen_185009.log`. |
+| Auditoría de invitados y paridad offline | 0 en `d1_live_conformance_evidence_v4_185009.log`, `d1_live_conformance_evidence_v6_185009.log`, `d1_live_conformance_parity_v4_185009.log` y `d1_live_conformance_parity_v6_185009.log`. |
+| `run-live-guest.ps1 -Mode Rehearsal` | 0 en `d1_live_conformance_rehearsal_185045.log`. |
+| `run-live-guest.ps1 -Mode Live` | 1 en `d1_live_conformance_authenticated_185308.log`. Controlador 3, producto 0. |
+| `audit_live_final.py` y `wsb.exe list --raw` | 0 en `d1_live_conformance_receipts_185644.log` y `d1_live_conformance_inventory_185641.log`. |
+| Consistencia documental y Git | `check_notes_lifecycle.py` y `git diff --check` en los logs `d1_live_conformance_closure_*.log`. |
+
+La revisión independiente de solo lectura confirmó Rehearsal, el único
+consumo, el diagnóstico de protocolo, el alcance científico sin
+ejercicio y la limpieza. La llamada de revisión heredó modelo y
+esfuerzo sin selección explícita ni atestación efectiva. La ejecución
+se detiene tras este dictamen, con la decisión de continuación en
+manos del autor.

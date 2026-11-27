@@ -4311,9 +4311,9 @@ criterios de aceptación.
 
 ### Propuesta para un único turno D1 con Conformance RC1
 
-**Pendiente de autorización independiente del autor.** La propuesta
-fija el ZIP anterior, Codex 0.167.1, `gpt-6.1-sol` y esfuerzo `low`.
-El siguiente prompt solo queda habilitado por esa autorización.
+**Autorización utilizada, 27-11-2026.** La propuesta fijó el ZIP
+anterior, Codex 0.167.1, `gpt-6.1-sol` y esfuerzo `low`. El prompt
+queda como referencia del alcance de la ejecución cerrada.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -4372,3 +4372,27 @@ y paridad P1-C, check_notes_lifecycle.py y git diff --check. Cierra solo
 con commits locales. La autorización termina en D1. MB-1, MB-2, MB-3,
 D2, A2–A4 y la publicación quedan fuera de esta fase.
 ```
+
+## P1 D1 — Cierre de la confirmación autenticada de Conformance RC1
+
+**PARTIAL autenticado, 27-11-2026. Cupo consumido 1/1.** Rehearsal cerró
+sin reserva ni despacho. El único invitado Live verificó SIWC,
+catálogo, plan, lease, los consentimientos del autor y el despacho
+de `gpt-6.1-sol` con esfuerzo solicitado `low`. El único POST se
+escribió por TLS verificado y obtuvo HTTP 200.
+
+El relay v5 detuvo la respuesta por
+`siwc_d1_content_tool_private_metadata` en una `function_call` entrante.
+El objeto `internal_chat_message_metadata_passthrough` incluyó al
+menos una opción que el tipo fijado reconoce con un valor no nulo.
+La opción exacta y su valor permanecen indeterminados. Responses
+quedó sin terminal observado, admitido ni entregado. Codex y Qt
+cerraron en `failed`. Las herramientas, la ejecución científica y la
+continuidad cifrada quedaron sin ejercicio autenticado. Revocación y
+limpieza verificadas. [Informe y recibos](../validation/p1_private_authenticated_pilot.md#u-confirmación-autenticada-de-conformance-rc1)
+
+La fase termina con cero reintentos. Conformance RC1 conserva su PASS
+offline y su ZIP congelado. Una nueva fase requeriría autorización del
+autor. El diagnóstico offline de las opciones de atribución reconocidas
+es el punto de partida para una eventual recuperación. MB-1 sigue
+condicionado al PASS autenticado y a una autorización posterior.

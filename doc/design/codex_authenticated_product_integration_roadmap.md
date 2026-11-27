@@ -4610,3 +4610,49 @@ instalado de ocho POST en dos invitados Windows independientes, con
 presión de eventos en el octavo, terminales acreditados de Responses y
 Codex, estado `completed` de Qt y cotejo del texto final y de la paridad
 científica P1-C. El presupuesto de OAuth e inferencia para la fase es cero.
+
+**PASS offline, 27-11-2026.** Candidato
+`PyxCybSim-1.2.0-d1-jsonl-rc2`, fuente
+`be712a525061a19a65a1c3db42d255d4ac90b938`, ZIP SHA-256
+`c5276317fb385a19e3371eab42791f9ab7bbba46f93ac071b8bb0f740c1112b3`.
+Los dos invitados Windows independientes IPv4 e IPv6 completaron
+ocho POST por TLS sintético, siete operaciones, terminales de Responses,
+Codex y Qt, cierre de los workers y paridad P1-C de los cinco CSV.
+El último mensaje atravesó 960 deltas SSE y se mostró íntegro una vez
+en Qt. El límite de 64 entradas se mantuvo. El dictamen autenticado de
+Items RC1 sigue siendo PARTIAL, con su cupo consumido.
+[Informe, límites, comandos y recibos](../validation/p1_private_authenticated_pilot.md#z-recuperación-offline-del-transporte-jsonl-de-codex)
+
+### Propuesta de confirmación autenticada para JSONL RC2
+
+La ejecución exige autorización independiente del autor. La propuesta
+cubre una fase en modo `stop_after_each_phase`, con un único
+`turn/start` nuevo, las continuaciones del mismo turno y cero reintentos.
+
+- **Admisión.** Usar el ZIP, fuente y SHA-256 indicados arriba, junto
+  con Codex oficial 0.167.1, esquema v2, contrato Responses v7 e
+  invariantes de transporte. Cotejar manifiestos, runtime, broker,
+  identidades Windows, evidencias IPv4/IPv6 y paridad P1-C. Exigir
+  Rehearsal previo con los mismos insumos, red externa desactivada y
+  cero credenciales, reservas, turnos y POST. Cualquier fallo previo
+  cierra la fase antes de reservar.
+- **Proyecto y ajustes.** Preparar una copia externa nueva del par
+  TwoCompDepot/LTI y usar `live-task.txt`, SHA-256
+  `01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2`.
+  Autorizar las tres lecturas, Bind/Lower, Run, Python, Git, exportación y
+  un único anexo de README. Mantener `gpt-6.1-sol`, esfuerzo `low`,
+  hilo efímero, `review_posts=false`, autorización automática del relay
+  y alcance medido.
+- **Consentimientos.** El autor realiza SIWC y aprueba proyecto,
+  edición y continuidad cifrada por separado. El control de
+  retransmisión empieza desmarcado y se limita a sobres completados,
+  auténticos y correlacionados dentro del turno con consentimiento
+  expreso. Una reserva con posible transmisión consume el cupo.
+- **Evidencia y cierre.** Acreditar modelo, TLS, continuaciones, las
+  tres capas terminales y el texto final visible por cotejo local
+  saneado. Registrar los contadores JSONL, la entrega y el replay
+  auténtico si el proveedor lo emite. Exigir ambas operaciones aisladas
+  y su cierre, cuatro casos LTI, cinco CSV idénticos a P1-C,
+  comprobaciones Python y Git, README, diff y Review only o Undo según
+  atribución. Cerrar con recibos, revocación, inventario vacío, revisión
+  independiente y commits locales. Presentar el dictamen al autor.

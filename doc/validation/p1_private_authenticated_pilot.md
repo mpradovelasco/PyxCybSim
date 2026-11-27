@@ -3344,3 +3344,156 @@ el punto de fallo en la cola de entrada, las cinco comparaciones
 CSV directas contra P1-C y la limpieza. El modelo y el esfuerzo
 de revisión se heredaron de la sesión y carecen de atestación
 efectiva. La decisión de continuar queda en manos del autor.
+
+
+## Z. Recuperación offline del transporte JSONL de Codex
+
+La fase parte de `069ed68` en `codex/authenticated-product-integration`.
+El PASS offline de Items RC1 y su PARTIAL autenticado se conservaron con
+sus recibos y presupuesto originales. OAuth, inferencia real, reservas
+Live y POST reales de recuperación fueron cero.
+
+### Causa demostrada y contrato
+
+El recibo histórico acreditó los ocho `response.completed`, la entrega
+de `final_answer` y las siete operaciones. El lector JSONL de Items RC1
+abortó al encontrar ocupadas sus 64 plazas. Su error de transporte
+impedía que el receptor recuperase lo encolado. La identidad del frame que
+desbordó, la causa del retraso de ese consumidor y la posible emisión del
+terminal por el proceso quedaron sin atribuir. El control A/B reproducible
+detuvo el consumidor y obtuvo 64 eventos encolados y fallo al leer el
+frame 65 en Items RC1, con el RPC y el terminal todavía pendientes en la
+entrada sintética. Qt tenía además una cola de presentación independiente
+con descarte por saturación y recorte de cadenas.
+
+El [contrato JSONL](../architecture/codex_jsonl_transport.md) define los
+presupuestos de 64 entradas y 8 MiB por etapa, el drenaje FIFO,
+los plazos de contrapresión, la agrupación literal por identidad, el
+ACK de cancelación concurrente con el consumo y la conciliación de
+`item/completed` con el resumen del terminal. La secuencia adversaria
+de 512 deltas de comando conservó los valores binarios, el indicador de
+límite, una solicitud del servidor, un RPC intercalado y el terminal,
+con contrapresión medida. Se verificaron también saturación por bytes,
+EOF y cierre, plazos agotados, tramas Unicode, avisos de otro hilo y turno,
+reutilización de sesión y cancelación con ACK antes o después del terminal.
+Una segunda prueba llenó la cola durante un servicio serial y acreditó
+la entrega en orden de 90 avisos sin agrupación. El control de expiración
+dio `stdio_backpressure_deadline`. La ventana adicional solo se concede
+durante `item/tool/call`.
+
+El relay Responses sigue en v7. La auditoría del archivo compara con
+Items RC1 el inventario y los blobs de Git. El overlay solo permite los
+tres módulos Python de transporte y presentación, la procedencia de
+build y `RECORD`. La configuración Windows, sus identidades, broker,
+MXC, servicios, fuentes, módulos científicos y referencias P1-C se
+conservan byte a byte.
+
+
+### Dictamen y procedencia
+
+**PASS offline, 27-11-2026, para `PyxCybSim-1.2.0-d1-jsonl-rc2`.**
+Fuente `be712a525061a19a65a1c3db42d255d4ac90b938`. ZIP de
+204100954 bytes, SHA-256
+`c5276317fb385a19e3371eab42791f9ab7bbba46f93ac071b8bb0f740c1112b3`.
+Los 18000 archivos de la carga D1 pasaron la aceptación de inventario
+y equivalencia. La auditoría independiente cotejó los tres blobs Python
+con Git. El empaquetado preliminar de JSONL RC1 quedó retenido cuando el
+constructor detectó el cambio de fuente al incorporar la corrección de
+la ventana de herramienta. Su ZIP y recibo se conservaron. La
+calificación se realizó exclusivamente con RC2.
+
+Cada invitado ejecutó Codex oficial 0.167.1, binario SHA-256
+`c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`,
+esquema v2 SHA-256
+`b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d`
+y proveedor TLS sintético loopback, con red externa desactivada. Ambos
+acreditaron 8 de 8 POST, terminales recibidos, admitidos y entregados,
+7 operaciones, `turn/completed` de Codex y `completed` de Qt. El
+octavo POST incluyó 960 deltas SSE de `final_answer` repartidos en
+320 líneas y 10240 bytes UTF-8. El arnés reconstruyó los deltas
+literalmente, cotejó identidad y fase y verificó el sufijo exacto,
+incluido el salto de línea final, una sola vez en Workbench.
+
+| Métrica saneada del caso positivo | Windows IPv4 | Windows IPv6 |
+| --- | ---: | ---: |
+| Notificaciones nativas de texto en el turno | 964 | 964 |
+| Agrupaciones en entrada | 955 | 945 |
+| Pico en entrada y en notificaciones pendientes | 8 / 18 | 8 / 18 |
+| Pico de bytes JSONL en cada etapa | 116390 | 44070 |
+| Edad máxima en entrada y en notificaciones, ms | 31 / 109 | 31 / 141 |
+| Esperas del productor | 0 | 0 |
+| Terminales decodificados, encolados en ambas etapas y extraídos | 1 / 1 / 1 / 1 | 1 / 1 / 1 / 1 |
+| Máximo tiempo de callback, ms | 4875 | 5156 |
+| Mensajes finalizados en Workbench / instantáneas / descartes de presentación | 3 / 3 / 0 | 3 / 6 / 0 |
+| Escenarios negativos instalados | 28 | 29 |
+
+La contrapresión se observó en el caso mixto determinista, cuya cola
+alcanzó 64 entradas, con 8 esperas y 47 ms totales de espera. El ensayo
+nativo adicional con consumidor detenido 200 ms recibió 966 deltas
+JSONL, agrupó 963 y extrajo un terminal tanto con el proveedor directo
+como con la proyección v7. Los invitados acreditaron presión de deltas
+en el recorrido instalado y agrupación suficiente para evitar esperas
+del productor. Los informes de flujo no retienen texto del proveedor.
+
+La retransmisión opaca después del consentimiento separado fue
+`[0, 0, 2, 3, 3, 3, 3, 3]` por POST. Pasaron Bind/Lower y Run
+aislados, cierre de ambos Scientific Workers, cuatro casos LTI, Python,
+Git, anexo acotado de README, diff y Review only según atribución.
+Cada invitado cotejó directamente los cinco CSV contra P1-C con
+igualdad byte a byte. Pasaron denegaciones de permisos, identidad,
+argumentos, egreso y TLS, además de cancelación, revocación y limpieza.
+IPv6 incluyó caída del broker con cero escrituras, y arrancó en español
+con modo oscuro. Ambos invitados retiraron procesos, Jobs, filtros WFP,
+broker y cuentas temporales, restauraron la política de ejecución y
+dejaron inventario vacío. Los dos arranques recuperaron el error
+transitorio `0x80070520` mediante el runner.
+
+### Comandos, códigos y huellas
+
+Los logs de `notes/agent-runs/2026-11-27` guardan la línea de comando
+exacta y la salida de cada wrapper. Las filas con más de un comando
+nombran un log por ejecución.
+
+| Control | Código y log |
+| --- | --- |
+| Reproducción sobre Items RC1 con `run_tests.py --scope sandbox --paths tests/test_codex_jsonl_flow.py --timeout 90` | 1 esperado, `pytest_sandbox_tests_test_codex_jsonl_flow.py_205929.log`. |
+| Regresión canónica `run_tests.py --scope sandbox`, 698 pruebas sobre RC2 | 0, `pytest_sandbox_tests_test_codex_jsonl_flow.py_tests_test_a1_authenticated_pilot.py_tests_test_a1_codex_offline_211900.log`. |
+| Presión durante servicio de herramienta, diagnósticos y cliente, 46 pruebas | 0, `pytest_sandbox_tests_test_codex_jsonl_flow.py_tests_test_codex_agent.py_tests_test_siwc_turn_diagnostics.py_211824.log`. |
+| Qt nativo, tres pruebas de Codex y catorce del agente Workspace | 0 y 0, `pytest_sandbox_tests_gui_test_workbench_codex_native.py_211317.log` y `pytest_sandbox_tests_gui_test_workbench_workspace_agent.py_212135.log`. Cotejo de Unicode y salto final con `QTextCursor` en `d1_jsonl_qt_exact_text_211935.log`, 0. |
+| `env_check.py` con Python 3.12.16 de `om_env`, imports aislados y verificación histórica | 0, `d1_jsonl_rc2_environment_212025.log`, `d1_jsonl_rc2_origins_212024.log` y `d1_jsonl_predecessor_205720.log`. Ruff opcional no estaba instalado. |
+| Constructor canónico `build_release_candidate.py --d1-only --candidate PyxCybSim-1.2.0-d1-jsonl-rc2 --repackage-from dist/candidates/PyxCybSim-1.2.0-d1-items-rc1 --overlay-policy packaging/p1_d1_jsonl_overlay.json` | 0, `d1_jsonl_rc2_build_211900.log`, con nueve pasos de salida 0 en `release-candidate.json`. El smoke D1 local base pasó en `release_PyxCybSim-1.2.0-d1-jsonl-rc2_d1_product_212512.log`. |
+| RC1 JSONL preliminar y auditoría de ZIP RC2 | 1 en `d1_jsonl_build_211405.log` por revisión de fuente distinta. 0 en `d1_jsonl_rc2_archive_212557.log`. |
+| Runner D1, `p1-c-run-guest.ps1 -Form D1` con ZIP RC2, runtime, esquema y TLS fijados | 0 y 0, `d1_jsonl_guest_v4_212613.log` y `d1_jsonl_guest_v6_212916.log`. |
+| `audit_guest.py`, `audit_projections.py` y `compare_export.py` | 0 en `d1_jsonl_audit_v4_212915.log`, `d1_jsonl_{projection,export}_v4_212916.log` y `d1_jsonl_{audit,projection,export}_v6_213225.log`. |
+| `wsb.exe list --raw` y consistencia documental | Inventario vacío con salida 0 en `d1_jsonl_inventory_213224.log`. Controles con `check_notes_lifecycle.py`, `manage_prompt_projection.py --check` y `git diff --check` en los logs `d1_jsonl_close_*`. |
+
+Los recibos se conservan bajo
+`notes/agent-runs/2026-11-27/p1-d1-jsonl-qualification`, en
+`d1-jsonl-v4-42ad99cf/evidence` y `d1-jsonl-v6-49d03a74/evidence`.
+Cada comparación de CSV registra las cinco huellas en su log de exportación.
+
+| Artefacto | SHA-256 |
+| --- | --- |
+| `release-candidate.json` | `348293244f6bd6035fb372541ae0aaad6bd5e44965298f71d2677d0333d6c8aa` |
+| `portable-manifest.json` | `af375eb1e2210863f4ea2931fc04ffd6527f8f6dc23ae9afe957cd56b25f6b47` |
+| `same-window-runtime.jsonl`, IPv4 | `6ddc6fcd3ea9c4c41bf4f91c31e92db00bff8f0590670a4b5861af5a8e9165d4` |
+| `same-window-runtime.jsonl`, IPv6 | `af51367859ecbdc785937cbea8879c297daa30e5d6fdd206919af412b5425ec0` |
+| `codex-identity.log`, IPv4 | `7673ace1b0453e932b0449394b5083455339fcff439df9037fba2c619ae630cb` |
+| `codex-identity.log`, IPv6 | `388ffaa30279db48d3bf01b98d4c404f7dbc8ec7285778129133eb0f8c3ad21b` |
+| `final-inventory.json`, ambos invitados | `64f116c3d2cade5061c257494a24ce2951a9e551ec62f867b177fb4bbe250aca` |
+
+La revisión independiente de solo lectura dio dictamen favorable al
+flujo, la ejecución serial y la conciliación de terminales. Cotejó
+ambos recibos instalados, la diferencia exacta del ZIP, las huellas
+y la paridad científica P1-C. Modelo y esfuerzo de revisión heredados,
+sin atestación efectiva.
+
+El proveedor real y la retransmisión de sobres auténticos siguen
+pendientes de confirmación. Bajo presión sostenida, un servicio de
+herramienta de más de 100 s, incluido arranque y cierre, puede
+agotar el plazo de transporte y producir un fallo explícito aunque
+el comando científico siga dentro de su propio plazo. La prueba
+instalada mide el recorrido acotado del par TwoCompDepot/LTI. La
+[propuesta de un único turno](../design/codex_authenticated_product_integration_roadmap.md#propuesta-de-confirmación-autenticada-para-jsonl-rc2)
+queda sometida a una nueva autorización. La fase offline consumió
+cero OAuth y cero inferencia real.

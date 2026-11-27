@@ -30,8 +30,12 @@ a 4096 caracteres. [Recibo histórico](../validation/p1_private_authenticated_pi
   el material admitido. Los objetos Python y el almacenamiento del pipe
   tienen su propio coste. La cola de escritura y las solicitudes RPC
   pendientes conservan 16 plazas cada una.
-- El lector espera capacidad un máximo de 10 s por frame y deja de leer
-  mientras espera. La contrapresión se propaga al pipe. Mantiene una sola
+- El lector deja de leer mientras espera capacidad. El plazo ordinario
+  es de 10 s por frame. Durante `item/tool/call` se reserva la ventana
+  de servicio de hasta 90 s desde su inicio y hasta 10 s adicionales
+  para reanudar el drenaje. El callback usa sus plazos propios y trabaja
+  con los servicios locales, sin depender del lector JSONL. La
+  contrapresión se propaga al pipe. Mantiene una sola
   lectura pendiente. Al superar ese plazo declara
   `stdio_backpressure_deadline` y el controlador cierra el intercambio.
   EOF limpio marca la entrada y deja drenar todos los frames admitidos.

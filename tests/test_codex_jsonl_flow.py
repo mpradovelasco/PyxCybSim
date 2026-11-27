@@ -143,6 +143,41 @@ def test_byte_budget_and_eof_preserve_terminal():
         rpc.close()
 
 
+@pytest.mark.parametrize("tool_expires", [False, True])
+def test_pressure_during_serial_tool_callback(monkeypatch, tool_expires):
+    monkeypatch.setattr(_codex_stdio, "MAX_BACKPRESSURE", 0.10)
+    monkeypatch.setattr(_codex_stdio, "TOOL_CALLBACK_BUDGET", 0.15 if tool_expires else 2)
+    tool = {"method": "item/tool/call", "id": "server-tool", "params": {}}
+    method = "item/reasoning/summaryTextDelta"
+    wire = FiniteBurst([tool, *(notice(method, index=n) for n in range(90)), terminal()])
+    wire.resume.set()
+    observed = []
+
+    def service(request):
+        observed.append(request.request_id)
+        wait_for_pressure(rpc)
+        if tool_expires:
+            rpc._threads[0].join(1)
+        else:
+            sleep(0.25)
+        return {"success": True}
+
+    rpc = StdioRpc(wire, BytesIO(), on_server_request=service)
+    try:
+        wire.start.set()
+        if tool_expires:
+            with pytest.raises(ProtocolError, match="stdio_backpressure_deadline"):
+                rpc.event(2)
+        else:
+            assert [rpc.event(2).params["index"] for _ in range(90)] == list(range(90))
+            assert rpc.event(2).method == "turn/completed"
+            assert rpc.flow_metrics()["server_callback_max_ms"] >= 250
+        assert observed == ["server-tool"]
+        assert rpc.flow_metrics()["incoming"]["peak_depth"] == MAX_BUFFERED
+    finally:
+        rpc.close()
+
+
 @pytest.mark.parametrize("expire", [False, True])
 def test_backpressure_is_bounded_and_close_wakes_reader(monkeypatch, expire):
     monkeypatch.setattr(_codex_stdio, "MAX_BACKPRESSURE", 0.12 if expire else 4)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 from collections import deque
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from queue import Empty, Full, Queue
 from threading import Condition, Lock, Thread
@@ -18,6 +19,7 @@ MAX_BUFFERED = 64
 MAX_PENDING = 16
 MAX_BUFFERED_BYTES = 8 * 1024 * 1024
 MAX_BACKPRESSURE = 10
+TOOL_CALLBACK_BUDGET = 90
 _TEXT_METHOD = "item/agentMessage/delta"
 _TEXT_IDS = ("threadId", "turnId", "itemId")
 _METERED_METHODS = frozenset({
@@ -73,6 +75,7 @@ class _FrameBuffer:
         self._ended = False
         self._closed = False
         self._merge = False
+        self._consumer_ready_by = 0.0
         self._peak_depth = self._peak_bytes = self._merged = self._terminal_enqueued = 0
         self._waits = 0
         self._wait_seconds = self._max_delay = 0.0
@@ -92,7 +95,7 @@ class _FrameBuffer:
                             self._frames.append(frame)
                             self._merge = True
                             break
-                    remaining = started + timeout - time.monotonic()
+                    remaining = max(started, self._consumer_ready_by) + timeout - time.monotonic()
                     if remaining <= 0:
                         raise Full
                     if not waited:
@@ -128,6 +131,20 @@ class _FrameBuffer:
     def barrier(self):
         with self._changed:
             self._merge = False
+
+    @contextmanager
+    def servicing_tool(self, started):
+        # The serial controller services the tool independently of this pipe.
+        # Preserve the queued traffic across its authorized service window.
+        with self._changed:
+            self._consumer_ready_by = started + TOOL_CALLBACK_BUDGET
+            self._changed.notify_all()
+        try:
+            yield
+        finally:
+            with self._changed:
+                self._consumer_ready_by = time.monotonic()
+                self._changed.notify_all()
 
     def finish(self, *, close=False):
         with self._changed:
@@ -274,8 +291,11 @@ class StdioRpc:
             elif isinstance(message, ServerRequest):
                 self._notices.barrier()
                 started = time.monotonic()
+                service = (self._incoming.servicing_tool(started)
+                           if message.method == "item/tool/call" else nullcontext())
                 try:
-                    result = self._on_server_request(message)
+                    with service:
+                        result = self._on_server_request(message)
                 finally:
                     with self._meter:
                         self._server_ms = max(self._server_ms, round((time.monotonic() - started) * 1000))

@@ -4396,3 +4396,24 @@ offline y su ZIP congelado. Una nueva fase requeriría autorización del
 autor. El diagnóstico offline de las opciones de atribución reconocidas
 es el punto de partida para una eventual recuperación. MB-1 sigue
 condicionado al PASS autenticado y a una autorización posterior.
+
+## P1 D1 — Política del relay y metadatos internos de Responses
+
+Fase offline autorizada desde `fbee8f1`, con una sola fase y cero
+inferencia real. El PARTIAL de Conformance RC1 identifica atribución
+poblada en una llamada del proveedor. La decisión del autor es
+canonicalizar esa atribución según el contrato de Codex 0.167.1 y
+verificar la operación y su autoridad por las puertas de D1.
+
+Editar la frontera Responses, sus pruebas y corpus, el overlay
+exacto y la documentación. Usar el arnés de invitados y los recibos
+históricos como referencias de solo lectura. Contrastar las cargas
+originales y proyectadas con el binario oficial por TLS sintético.
+Calificar un sucesor D1 en Windows IPv4 e IPv6 con regresión
+canónica, Qt nativa, paridad P1-C y revisión independiente.
+Conservar el Scientific Worker, MXC, WFP, el consentimiento separado
+de continuidad cifrada y los candidatos y recibos previos.
+
+Registrar el dictamen y, si pasa offline, preparar una nueva
+propuesta de confirmación sometida a otra autorización. El alcance
+se detiene en D1, sin OAuth, D2, MB-1 a MB-3, A2–A4 ni publicación.

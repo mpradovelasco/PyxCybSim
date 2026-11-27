@@ -21,7 +21,7 @@ from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.siwc import SignInError
 from .codex_connection import CodexConnection
 from .codex_d1_pilot import DESTINATION, EXPERIMENT, MODULE, README, MODEL as D1_MODEL, D1Admission
-from .codex_d1_content import D1TurnContent, OPERATIONS
+from .codex_d1_content import D1TurnContent, OPERATIONS, actor_input_without_call_attribution
 from .codex_response_protocol import CONTRACT, D1ProtocolError
 from .codex_windows_process import WindowsLogon
 from .codex_windows_egress import tool_destination
@@ -836,7 +836,8 @@ class _Session:
                 pilot.require_task(self.request.text)
                 policy = dict(effort=self.effort, task=self.request.text, instructions=self.instructions,
                               bearer=self.lease.access)
-                pilot.validate_post(request, body, **policy, defer_reasoning_proof=True)
+                admission_view = {**request, "input": list(actor_input_without_call_attribution(request["input"]))}
+                pilot.validate_post(admission_view, body, **policy, defer_reasoning_proof=True)
                 metadata = request.get("client_metadata")
                 if not isinstance(metadata, dict):
                     raise ProtocolError("siwc_d1_post_identity_missing")
@@ -1287,7 +1288,7 @@ def _d1_failure(exc):
         "siwc_d1_content_tool_async", "siwc_d1_content_tool_call_id", "siwc_d1_content_tool_name",
         "siwc_d1_content_tool_arguments", "siwc_d1_content_tool_artifact",
         "siwc_d1_content_tool_encrypted_item", "siwc_d1_content_tool_encrypted_arguments",
-        "siwc_d1_content_tool_private_metadata",
+        "siwc_d1_content_tool_private_metadata", "siwc_d1_content_tool_metadata_shape",
         "siwc_d1_content_model_output", "siwc_d1_content_tool_result",
         "siwc_d1_content_unattributed", "siwc_d1_content_context", "siwc_d1_content_provider_history",
         "siwc_d1_content_identity", "siwc_d1_content_request_fields", "siwc_d1_content_changed_history",

@@ -119,7 +119,7 @@
     "status": {"status": "incomplete"},
     "invalid-id": {"id": false},
     "ciphertext-args": {"encrypted_function_args": ["synthetic-not-inspectable"]},
-    "private-metadata": {"internal_chat_message_metadata_passthrough": {"turn_id": "synthetic-foreign-turn"}}
+    "malformed-metadata": {"internal_chat_message_metadata_passthrough": {"turn_id": false}}
   },
   "standalone": {
     "local-result": {

@@ -89,6 +89,7 @@ class RequestTrace:
         self.last_event = None
         self.model = None
         self.events = self.bytes = 0
+        self.function_items_delivered = 0
         self.malformed = 0
         self.inspection_limited = False
         self.observed_created = self.observed_in_progress = self.observed_output = False
@@ -111,6 +112,7 @@ class RequestTrace:
                   terminal=self.terminal, provider_terminal=self.provider_terminal,
                   accepted_terminal=self.accepted_terminal, last_event=self.last_event,
                   sse_events=self.events, sse_bytes=self.bytes,
+                  function_items_delivered=self.function_items_delivered,
                   malformed_events=self.malformed, inspection_limited=self.inspection_limited,
                   observed_created=self.observed_created, observed_in_progress=self.observed_in_progress,
                   observed_output=self.observed_output, unknown_events=self.unknown_events, id_match=self.id_match,
@@ -157,6 +159,9 @@ class RequestTrace:
                 self.observed_in_progress = True
             elif kind in OUTPUT_EVENTS:
                 self.observed_output = True
+                item = event.get("item")
+                if kind == "response.output_item.done" and isinstance(item, dict) and item.get("type") == "function_call":
+                    self.function_items_delivered += 1
             else:
                 self.unknown_events += 1
             return

@@ -85,42 +85,62 @@ def test_actor_extensions_reject_without_field_names_or_values(extra):
     assert "fixture-extension-canary" not in repr(facts)
 
 
-@pytest.mark.parametrize("metadata", [
-    {"turn_id": "fixture-other-turn"},
-    {"create_time": 1.5},
-    {"content_item_kinds": []},
-    {"content_item_metadata": []},
-    True,
-])
-def test_metadata_with_attribution_or_invalid_type_remains_denied(metadata):
+@pytest.mark.parametrize("variant", CALL_FIELDS["invalid_metadata"])
+def test_metadata_with_rust_type_errors_remains_denied(variant):
+    metadata = CALL_FIELDS["invalid_metadata"][variant]
     call = {**CALL_FIELDS["public_call"], "internal_chat_message_metadata_passthrough": metadata}
-    with pytest.raises(D1ProtocolError, match="tool_private_metadata"):
+    with pytest.raises(D1ProtocolError, match="tool_metadata_shape"):
         decode_item(call, origin="provider_item")
 
 
-def test_function_metadata_projects_only_options_that_serde_reads(project_post):
+def test_function_metadata_is_removed_at_every_boundary(project_post):
     request, context = project_post
     content = D1TurnContent()
-    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    observations = []
+    gate = D1ResponseStream(content.project(request, **context), MODEL,
+                            report=lambda event, **facts: observations.append((event, facts)))
     observer = StreamObserver(gate, wire_positions=True)
     name = "internal_chat_message_metadata_passthrough"
-    options = CALL_FIELDS["pinned_empty_metadata"]
+    options = CALL_FIELDS["pinned_populated_metadata"]
     source = {**EXTENSIONS["call"], name: {**options, **EXTENSIONS["ignored_metadata"]}}
+    added = {**DONE, "type": "response.output_item.added",
+             "item": {**source, "status": "in_progress", "arguments": "", name: []}}
     done = {**DONE, "item": source}
-    terminal = {**COMPLETE, "response": {**COMPLETE["response"], "output": [source]}}
-    observer.feed(sse(CREATED) + sse(done) + sse(terminal))
+    terminal = {**COMPLETE, "response": {**COMPLETE["response"],
+                                       "output": [{**source, name: CALL_FIELDS["defaulted_metadata"]}]}}
+    observer.feed(sse(CREATED) + sse(added) + sse(done) + sse(terminal))
     assert [json.loads(data) for data, _ in gate.drain()] == [CREATED]
+    assert not content.tool_started(source["name"], source["call_id"], {"artifact": "model"})
     gate.seal()
     delivered = [json.loads(data) for data, _ in gate.drain()]
-    assert delivered[0]["item"] == delivered[1]["response"]["output"][0] == {**source, name: options}
-    with pytest.raises(D1ProtocolError, match="tool_private_metadata"):
-        decode_item(source, origin="actor_echo")
+    assert delivered[0]["item"] == {**EXTENSIONS["call"], "status": "in_progress", "arguments": ""}
+    assert delivered[1]["item"] == delivered[2]["response"]["output"][0] == EXTENSIONS["call"]
+    assert [(event, row["item_position"], row["item_phase"], row["decoded"],
+             row["operation_validated"], row["metadata_present"], row["metadata_projected"])
+            for event, row in observations] == [
+        ("d1-function-item", 0, "added", True, False, True, True),
+        ("d1-function-item", 0, "done", True, True, True, True),
+        ("d1-function-item", 0, "terminal", True, True, True, True),
+    ]
+    assert "fixture-attribution-canary" not in json.dumps(observations)
     assert content.tool_started(source["name"], source["call_id"], {"artifact": "model"})
     result = {"type": "function_call_output", "call_id": source["call_id"], "output": "fixture-result"}
     content.tool_finished(source["call_id"], result["output"])
     echo = {**EXTENSIONS["call"], name: options}
     post = content.project({**request, "input": [*request["input"], echo, result]}, **context)
-    assert name not in json.loads(post.body)["input"][-2]
+    assert json.loads(post.body)["input"][-2]["arguments"] == source["arguments"]
+    assert name not in json.dumps(json.loads(post.body)["input"])
+    other = {**EXTENSIONS["call"], "id": "fc_next", "call_id": "next"}
+    seal(content, [other])
+    assert content.tool_started(other["name"], other["call_id"], {"artifact": "model"})
+    content.tool_finished(other["call_id"], "next-result")
+    prefix = [*request["input"], {**echo, name: {"turn_id": "changed-fixture-attribution"}}, result]
+    output = {"type": "function_call_output", "call_id": other["call_id"], "output": "next-result"}
+    with pytest.raises(ProtocolError, match="changed_history"):
+        content.project({**request, "input": [*prefix[:-2], {**prefix[-2], "arguments": "{}"}, result, other, output]},
+                        **context)
+    post = content.project({**request, "input": [*prefix, other, output]}, **context)
+    assert name not in json.dumps(json.loads(post.body)["input"])
 
 
 @pytest.mark.parametrize("variant", ["order", "swapped-result", "crossed-id", "foreign-name", "changed-call", "omit-id"])

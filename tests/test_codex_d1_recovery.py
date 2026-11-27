@@ -527,7 +527,10 @@ def test_d1_rejects_all_calls_in_a_response_with_ambiguous_call_identity(pilot, 
     {"internal_chat_message_metadata_passthrough": {"turn_id": None}},
     {"executionContext": {"mode": "foreign-fixture"}},
     {"internal_chat_message_metadata_passthrough": {"unknown_option": None}},
-], ids=["direct-caller", "synchronous", "combined", "empty-optional-metadata", "extension", "metadata-extension"])
+    {"internal_chat_message_metadata_passthrough": {"turn_id": "fixture-turn"}},
+    {"internal_chat_message_metadata_passthrough": []},
+], ids=["direct-caller", "synchronous", "combined", "empty-optional-metadata", "extension", "metadata-extension",
+        "populated-metadata", "positional-metadata"])
 def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_post, monkeypatch, metadata):
     content, request, approve, _ = admission_session(pilot, project_post, monkeypatch)
     call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
@@ -552,8 +555,8 @@ def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_p
     ({"encrypted_function_args": ["opaque-fixture"]}, "encrypted_arguments"),
     ({"encrypted_function_args": [""]}, "encrypted_arguments"),
     ({"encrypted_function_args": {}}, "encrypted_arguments"),
-    ({"internal_chat_message_metadata_passthrough": {"turn_id": "fixture-turn"}}, "private_metadata"),
-    ({"internal_chat_message_metadata_passthrough": []}, "private_metadata"),
+    ({"internal_chat_message_metadata_passthrough": {"turn_id": 7}}, "metadata_shape"),
+    ({"internal_chat_message_metadata_passthrough": "invalid-container"}, "metadata_shape"),
     ({"arguments": '{"artifact":"foreign-fixture"}'}, "artifact"),
     ({"arguments": '{"artifact":"model","artifact":"experiment"}'}, "arguments"),
 ])
@@ -580,6 +583,28 @@ def test_d1_reports_rejected_metadata_in_actor_echo(pilot, project_post, monkeyp
     with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
         approve({**request, "input": [*request["input"], {**call, "async": True}, result]})
     assert_post_denial(facts, "siwc_d1_content_tool_async", origin="actor_echo")
+
+
+@pytest.mark.parametrize("external_field", [False, True])
+def test_d1_post_discarded_call_attribution_cannot_alter_transmission(pilot, project_post, monkeypatch, external_field):
+    content, request, approve, facts = admission_session(pilot, project_post, monkeypatch)
+    call = {"type": "function_call", "name": "pyxcybsim_bind", "arguments": "{}", "call_id": "fixture-bind"}
+    inert = {"type": "input_file", "file_id": "fixture-private", "encrypted_content": "fixture-discarded"}
+    evidence = {"turn_id": "fixture-turn", "provider_extra": inert}
+    seal(content, [{**call, "internal_chat_message_metadata_passthrough": evidence}])
+    assert content.tool_started(call["name"], call["call_id"], {})
+    content.tool_finished(call["call_id"], "approved-bind-result")
+    result = {"type": "function_call_output", "call_id": call["call_id"], "output": "approved-bind-result"}
+    echo = {**call, "internal_chat_message_metadata_passthrough": evidence}
+    if external_field:
+        echo["file_id"] = inert["file_id"]
+    continued = {**request, "input": [*request["input"], echo, result]}
+    if external_field:
+        with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
+            approve(continued)
+        assert_post_denial(facts, "siwc_d1_post_opaque_content")
+    else:
+        assert approve(continued)["input"][-2:] == [call, result]
 
 
 @pytest.mark.parametrize("metadata", [

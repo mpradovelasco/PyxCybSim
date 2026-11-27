@@ -8,25 +8,20 @@ from re import fullmatch
 from core.llm._codex_frames import ProtocolError
 
 
-CONTRACT = "d1-responses/codex-0.167.1/v5"
+CONTRACT = "d1-responses/codex-0.167.1/v6"
 DIRECT_NAMESPACES = (None, "", "functions")
 _JSON_CONTAINER_LIMIT = 127
-_PRIVATE_METADATA = "internal_chat_message_metadata_passthrough"
-# Option fields that pinned Codex actually deserializes. Populated values
-# can affect attribution and are outside this profile.
-_READABLE_METADATA = frozenset({
-    "turn_id", "create_time", "content_item_kinds", "content_item_metadata",
-})
-_IDENTITY = {"type", "id", "status", _PRIVATE_METADATA}
+INTERNAL_ATTRIBUTION = "internal_chat_message_metadata_passthrough"
+_IDENTITY = {"type", "id", "status", INTERNAL_ATTRIBUTION}
 _CALL_METADATA = {"namespace", "caller"}
-# ResponseItem::FunctionCall in rust-v0.167.1. Responses caller and async
-# are validated by D1 but are absent from this Serde variant.
+# D1 projection of ResponseItem::FunctionCall in rust-v0.167.1. Rust
+# does not read caller or async. Attribution is erased before Codex.
 _NATIVE_CALL_FIELDS = (
     "type", "id", "status", "name", "namespace", "arguments", "call_id",
-    "encrypted_content", "encrypted_function_args", _PRIVATE_METADATA,
+    "encrypted_content", "encrypted_function_args",
 )
 _FIELDS = {
-    "function_call": frozenset(_NATIVE_CALL_FIELDS) | {"caller", "async"},
+    "function_call": frozenset(_NATIVE_CALL_FIELDS) | {"caller", "async", INTERNAL_ATTRIBUTION},
     "function_call_output": _IDENTITY | _CALL_METADATA | {"call_id", "name", "output"},
     "message": _IDENTITY | {"role", "phase", "content", "encrypted_content"},
     "reasoning": _IDENTITY | {"summary", "content", "encrypted_content"},
@@ -70,12 +65,33 @@ class D1ProtocolError(ProtocolError):
         }
 
 
-def _canonical_function_call(item, metadata):
-    """Build the Codex representation from the validated fields of its Serde variant."""
-    wire = {name: item[name] for name in _NATIVE_CALL_FIELDS if name in item}
-    if _PRIVATE_METADATA in wire:
-        wire[_PRIVATE_METADATA] = metadata
-    return wire
+def strip_function_call_attribution(item, *, origin):
+    """Check the pinned Serde rejection surface and erase call attribution."""
+    if INTERNAL_ATTRIBUTION not in item:
+        return item
+    metadata = item[INTERNAL_ATTRIBUTION]
+    # The derived struct accepts maps and up to four positional options. Only
+    # turn_id and create_time have hard type errors. The content options use
+    # DefaultOnError and the host-owned tool record fields skip deserialization.
+    if type(metadata) is dict:
+        turn_id, create_time = metadata.get("turn_id"), metadata.get("create_time")
+    elif type(metadata) is list and len(metadata) <= 4:
+        turn_id, create_time = (metadata + [None, None])[:2]
+    elif metadata is None:
+        turn_id = create_time = None
+    else:
+        raise D1ProtocolError("siwc_d1_content_tool_metadata_shape", origin, "function_call",
+                              INTERNAL_ATTRIBUTION, metadata)
+    if ((turn_id is not None and type(turn_id) is not str)
+            or (create_time is not None and type(create_time) not in (int, float))):
+        raise D1ProtocolError("siwc_d1_content_tool_metadata_shape", origin, "function_call",
+                              INTERNAL_ATTRIBUTION, metadata)
+    return {name: value for name, value in item.items() if name != INTERNAL_ATTRIBUTION}
+
+
+def _canonical_function_call(item):
+    """Project a validated call without rebuilding its literal arguments."""
+    return {name: item[name] for name in _NATIVE_CALL_FIELDS if name in item}
 
 
 def strict_json(source):
@@ -192,18 +208,13 @@ def decode_item(item, *, origin, partial=False):
     status = item.get("status")
     if status not in (None, "completed") and not (partial and kind == "function_call" and status == "in_progress"):
         raise error("item_status", "status", status)
-    metadata = item.get(_PRIVATE_METADATA)
-    if kind == "function_call" and origin == "provider_item" and type(metadata) is dict:
-        # Serde skips unknown and host-owned members of this struct. Retain
-        # the presence of the struct and validate the options it reads.
-        metadata = {name: metadata[name] for name in _READABLE_METADATA if name in metadata}
-    null_metadata = (kind == "function_call" and type(metadata) is dict and metadata.keys() <= _READABLE_METADATA
-                     and all(value is None for value in metadata.values()))
-    if metadata not in (None, {}) and not null_metadata:
-        raise error("tool_private_metadata", _PRIVATE_METADATA, metadata)
+    if kind == "function_call":
+        item = strip_function_call_attribution(item, origin=origin)
+    elif item.get(INTERNAL_ATTRIBUTION) not in (None, {}):
+        raise error("tool_private_metadata", INTERNAL_ATTRIBUTION, item[INTERNAL_ATTRIBUTION])
 
     if kind in ("function_call", "function_call_output"):
-        return _decode_function(item, kind, item_id or None, origin, error, metadata=metadata, partial=partial)
+        return _decode_function(item, kind, item_id or None, origin, error, partial=partial)
 
     encrypted = item.get("encrypted_content")
     if encrypted is not None and (type(encrypted) is not str or not encrypted):
@@ -262,7 +273,7 @@ def decode_item(item, *, origin, partial=False):
     return ResponseItem(kind, item_id or None, wire, continuation_error=blocked)
 
 
-def _decode_function(item, kind, item_id, origin, error, *, metadata, partial):
+def _decode_function(item, kind, item_id, origin, error, *, partial):
     caller = item.get("caller")
     if caller not in (None, {"type": "direct"}):
         raise error("tool_caller", "caller", caller)
@@ -305,6 +316,6 @@ def _decode_function(item, kind, item_id, origin, error, *, metadata, partial):
             values = function_arguments(raw)
         except ProtocolError:
             raise error("tool_arguments", "arguments", raw) from None
-    codex_call = _canonical_function_call(item, metadata) if origin == "provider_item" else None
+    codex_call = _canonical_function_call(item) if origin == "provider_item" else None
     wire = {"type": kind, "name": name, "arguments": raw, "call_id": call}
     return ResponseItem(kind, item_id, wire, values, name, codex_call=codex_call)

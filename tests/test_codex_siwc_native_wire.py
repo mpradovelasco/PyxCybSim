@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from core.llm import codex_agent
 from core.llm.codex_agent import WorkspaceGrant, turn_error_facts
 from core.llm._codex_frames import ProtocolError
 from gui.pyxcybsim_workbench.services import codex_responses
@@ -71,7 +72,7 @@ def completed(index, *items, end_turn=None, full=False):
 
 
 def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, reject_terminal_scope=False,
-               tls=None, direct_fixture=False, native_inputs=None):
+               tls=None, direct_fixture=False, native_inputs=None, observe_raw=False):
     requests = []
     facts = []
     scopes = []
@@ -151,6 +152,13 @@ def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, rej
                 session.set_scientific_call(scientific_call)
             if d1_call is not None:
                 session.set_project_call(tool)
+            if observe_raw:
+                original_params = session._thread_params
+                monkeypatch.setattr(session, "_thread_params", lambda instructions: {
+                    **original_params(instructions), "experimentalRawEvents": True,
+                })
+                monkeypatch.setattr(codex_agent, "_TURN_EVENTS",
+                                    codex_agent._TURN_EVENTS | {"rawResponseItem/completed"})
             with (home / "config.toml").open("rb") as source:
                 config = tomllib.load(source)
             assert config["windows"]["sandbox"] == "mxc"
@@ -193,8 +201,15 @@ def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch, tmp_path):
         for i, extra in enumerate(variants)
     ]
     name = "internal_chat_message_metadata_passthrough"
-    options = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))["pinned_empty_metadata"]
-    raw_calls[0][name] = {**options, **corpus["ignored_metadata"]}
+    fields = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))
+    populated = fields["pinned_populated_metadata"]
+    variants_metadata = [
+        populated, fields["pinned_empty_metadata"], fields["defaulted_metadata"], [],
+        [populated[key] for key in ("turn_id", "create_time", "content_item_kinds", "content_item_metadata")],
+        None, {**corpus["ignored_metadata"], "cell_id": "fixture-attribution-canary"},
+    ]
+    for call, metadata in zip(raw_calls, variants_metadata):
+        call[name] = metadata
     expected = [(row["name"], row["call_id"], json.loads(row["arguments"])) for row in raw_calls]
 
     def provider(handler, _request, ordinal):
@@ -229,17 +244,40 @@ def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch, tmp_path):
 
         with monkeypatch.context() as patch:
             posts, diagnostics, notices = run_native(patch, provider, d1_call=inert_tool,
-                                                     direct_fixture=direct, native_inputs=inputs, tls=tmp_path)
+                                                     direct_fixture=direct, native_inputs=inputs, tls=tmp_path,
+                                                     observe_raw=True)
         assert len(posts) == len(inputs) == 3
         assert sorted(invocations, key=lambda row: row[1]) == expected
         assert notices[-1].params["turn"]["status"] == "completed"
         assert "fixture-extension-canary" not in json.dumps(diagnostics)
+        assert "fixture-attribution-canary" not in json.dumps(diagnostics)
+        recorded = [notice.params["item"] for notice in notices if notice.method == "rawResponseItem/completed"
+                    and notice.params["item"]["type"] == "function_call"]
+        assert [item["call_id"] for item in recorded] == [call["call_id"] for call in raw_calls]
+        for item in recorded:
+            assert not {"cell_id", "executed_tool_calls", "tool_calls_complete", "future_attribution"} & item.get(name, {}).keys()
+        for index in (0, 4):
+            attribution = recorded[index].get(name, {})
+            if direct:
+                assert all(attribution[key] == populated[key] for key in (
+                    "turn_id", "create_time", "content_item_kinds", "content_item_metadata",
+                ))
+            else:
+                assert not {"create_time", "content_item_kinds", "content_item_metadata"} & attribution.keys()
+                assert attribution.get("turn_id") != populated["turn_id"]
+        assert not {"content_item_kinds", "content_item_metadata"} & recorded[2].get(name, {}).keys()
         histories = [[item for item in history if item["type"] in ("function_call", "function_call_output")]
                      for history in inputs]
         assert "fixture-extension-canary" not in json.dumps(histories)
+        assert all(name not in item for history in histories for item in history)
         if not direct:
             assert "fixture-extension-canary" not in json.dumps(posts)
             assert all(name not in item for post in posts for item in post["input"] if item["type"] == "function_call")
+            decoded = [row for event, row in diagnostics if event == "d1-function-item"]
+            assert len(decoded) == 3 * len(raw_calls)
+            assert sum(row["metadata_projected"] for row in decoded) == 3 * len(variants_metadata)
+            assert sum(row["operation_validated"] for row in decoded) == 2 * len(raw_calls)
+            assert sum(row["function_items_delivered"] for event, row in diagnostics if event == "relay-finished") == len(raw_calls)
         generated = {}
         comparable = []
         for history in histories:
@@ -266,6 +304,34 @@ def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch, tmp_path):
     results = [item for item in normalized_history[-1] if item["type"] == "function_call_output"]
     assert [item["call_id"] for item in results] == [source["call_id"] for source in raw_calls]
     assert [item["output"] for item in results] == [f"fixture-result:{source['call_id']}" for source in raw_calls]
+
+
+def test_native_raw_decoder_rejects_malformed_attribution(monkeypatch):
+    fields = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))
+    calls = [
+        {**fields["public_call"], "id": f"fc_invalid_{index}", "call_id": f"invalid-{index}",
+         "internal_chat_message_metadata_passthrough": metadata}
+        for index, metadata in enumerate(fields["invalid_metadata"].values())
+    ]
+    final = {"type": "message", "role": "assistant", "id": "msg_decoder_probe",
+             "content": [{"type": "output_text", "text": "Fixture completed."}]}
+
+    def provider(handler, _request, index):
+        assert index == 1
+        send_events(handler, completed(index, *calls, final, end_turn=True, full=True))
+
+    effects = []
+
+    def tool(*call):
+        effects.append(call)
+        return "unexpected fixture effect"
+
+    requests, _, notices = run_native(monkeypatch, provider, d1_call=tool, direct_fixture=True, observe_raw=True)
+    assert not effects and len(requests) == 1
+    assert notices[-1].params["turn"]["status"] == "completed"
+    recorded = [notice.params["item"] for notice in notices if notice.method == "rawResponseItem/completed"]
+    assert any(item.get("id") == final["id"] for item in recorded)
+    assert all(item["type"] != "function_call" for item in recorded)
 
 
 def test_native_d1_shared_corpus_through_scoped_relay(monkeypatch):
@@ -325,7 +391,7 @@ def test_native_d1_replays_completed_ciphertext_through_verified_tls(monkeypatch
     samples = add_reasoning(json.loads(CORPUS_PATH.read_text(encoding="utf-8"))["samples"], reasoning)
     field_corpus = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))
     call = next(item for item in samples[1]["output"] if item["type"] == "function_call")
-    call["internal_chat_message_metadata_passthrough"] = field_corpus["pinned_empty_metadata"]
+    call["internal_chat_message_metadata_passthrough"] = field_corpus["pinned_populated_metadata"]
     call.update(json.loads(EXTENSIONS_PATH.read_text(encoding="utf-8"))["suggestive"][-1])
     effects = {}
 
@@ -372,7 +438,7 @@ def test_native_d1_replays_completed_ciphertext_through_verified_tls(monkeypatch
     ("status", "content_item_status"),
     ("invalid-id", "content_item_identity"),
     ("ciphertext-args", "content_tool_encrypted_arguments"),
-    ("private-metadata", "content_tool_private_metadata"),
+    ("malformed-metadata", "content_tool_metadata_shape"),
     ("duplicate-call", "content_call_reuse"),
     ("duplicate-item", "content_item_reuse"),
     ("terminal-call-id", "stream_terminal_output"),
@@ -434,6 +500,11 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
         assert denial["rule"] == "siwc_d1_stream_json" and denial["tool_intent"] is True
     if scenario in ("terminal-authority", "opaque-continuity"):
         assert denial["provider_terminal"] == "response.completed" and denial["terminal"] is None
+    if scenario in ("malformed-metadata", "native-name"):
+        checks = [facts for name, facts in facts if name == "d1-function-item"]
+        assert [(row["item_position"], row["decoded"], row["operation_validated"]) for row in checks] == [
+            (0, True, True), (1, scenario == "native-name", False),
+        ]
     assert not any(n.method in ("item/started", "item/completed")
                    and n.params["item"].get("type") in ("commandExecution", "dynamicToolCall")
                    for n in notices)

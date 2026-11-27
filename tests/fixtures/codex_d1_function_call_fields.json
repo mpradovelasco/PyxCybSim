@@ -16,6 +16,27 @@
     "content_item_kinds": null,
     "content_item_metadata": null
   },
+  "pinned_populated_metadata": {
+    "turn_id": "fixture-attribution-canary",
+    "create_time": 1700000000.25,
+    "content_item_kinds": ["tool_call"],
+    "content_item_metadata": [{"provenance": {"type": "tool", "namespace": "functions"}}],
+    "cell_id": {"irrelevant": "fixture-attribution-canary"},
+    "executed_tool_calls": [{"name": "pyxcybsim_run", "arguments": "{}"}],
+    "tool_calls_complete": true,
+    "future_attribution": {"name": "pyxcybsim_run", "async": true, "permission": "fixture-attribution-canary"}
+  },
+  "defaulted_metadata": {
+    "content_item_kinds": [42],
+    "content_item_metadata": [{"provenance": {"type": "future_fixture_provenance"}}]
+  },
+  "invalid_metadata": {
+    "container": true,
+    "turn-id": {"turn_id": false},
+    "creation-time": {"create_time": "fixture-attribution-canary"},
+    "positional-type": [false],
+    "positional-length": [null, null, null, null, null]
+  },
   "extensions_without_contract": [
     {
       "key": "trace_details",

@@ -422,7 +422,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
 
         def forward_d1_stream(self, response, prefix, scope, post):
             trace = self.trace
-            gate = D1ResponseStream(post, trace.model)
+            gate = D1ResponseStream(post, trace.model, report=trace.emit)
             denial = None
 
             def observe(data, event_name, start, end):

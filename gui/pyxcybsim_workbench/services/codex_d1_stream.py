@@ -3,7 +3,7 @@
 import json
 
 from .codex_d1_content import MAX_BYTES, MAX_ITEMS
-from .codex_response_protocol import D1ProtocolError, decode_item, json_identity, strict_json
+from .codex_response_protocol import CONTRACT, INTERNAL_ATTRIBUTION, D1ProtocolError, decode_item, json_identity, strict_json
 
 
 _TERMINALS = {"response.completed", "response.failed", "response.incomplete", "error"}
@@ -91,9 +91,10 @@ def _is_function_call(item):
 class D1ResponseStream:
     """Separate protocol evidence from the diagnostic observer of its delivery."""
 
-    def __init__(self, post, model):
+    def __init__(self, post, model, *, report=None):
         self.post = post
         self.model = model
+        self.report = report
         self.ready = []
         self.deferred = []
         self.retained_from = None
@@ -196,6 +197,23 @@ class D1ResponseStream:
         if kind in _TERMINALS:
             self.observed_terminal = kind
 
+    def _interpret_item(self, raw, index, phase):
+        decoded = operation_validated = False
+        try:
+            item = decode_item(raw, origin="provider_item", partial=phase == "added")
+            decoded = True
+            if phase != "added":
+                self.post.content.authorize_provider_item(item)
+                operation_validated = True
+            return item
+        finally:
+            if self.report is not None and _is_function_call(raw):
+                metadata_present = INTERNAL_ATTRIBUTION in raw
+                self.report("d1-function-item", contract=CONTRACT, direction="provider_in",
+                            item_family="function_call", item_position=index, item_phase=phase,
+                            decoded=decoded, operation_validated=operation_validated,
+                            metadata_present=metadata_present, metadata_projected=decoded and metadata_present)
+
     def _item(self, kind, event):
         raw = event.get("item")
         if self.response_id is None or type(raw) is not dict:
@@ -213,7 +231,7 @@ class D1ResponseStream:
                 raise _error("item_index", "output_index", index)
             if function:
                 # A prefix is a string in Serde, but cannot prove an operation.
-                item = decode_item(raw, origin="provider_item", partial=True)
+                item = self._interpret_item(raw, index, "added")
                 self._item_reference(event, item)
                 self.added[index] = item.codex_call
                 return self.added[index]
@@ -234,7 +252,7 @@ class D1ResponseStream:
                 raw = {**raw, "id": added_id}
             elif raw["id"] != added_id:
                 raise _error("item_identity", "id", raw.get("id"))
-        item = self.post.content.provider_item(raw)
+        item = self._interpret_item(raw, index, "done")
         self._item_reference(event, item)
         if function and added:
             prefix, final = self.argument_updates.pop(index, (added["arguments"], None))
@@ -306,7 +324,7 @@ class D1ResponseStream:
         changed = False
         for index, raw in enumerate(output):
             source, replay_data = self.done[index]
-            snapshot = self.post.content.provider_item(raw)
+            snapshot = self._interpret_item(raw, index, "terminal")
             if (source.item_id != snapshot.item_id or not source.matches(snapshot)
                     or json_identity(replay_data) != json_identity(_replay_data(raw, snapshot))):
                 raise _error("terminal_output", "output", output)

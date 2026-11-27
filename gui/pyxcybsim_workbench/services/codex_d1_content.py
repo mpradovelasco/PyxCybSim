@@ -8,7 +8,7 @@ from threading import Lock
 
 from core.llm._codex_frames import ProtocolError
 
-from .codex_response_protocol import D1ProtocolError, decode_item, json_identity
+from .codex_response_protocol import D1ProtocolError, decode_item, json_identity, strip_function_call_attribution
 
 
 BASE = ("You are the PyxCybSim Workbench agent for this project. Use the declared tools to inspect the "
@@ -59,6 +59,15 @@ def _authorize_arguments(name, values):
 
 def _message(role, text):
     return {"type": "message", "role": role, "content": [{"type": "input_text", "text": text}]}
+
+
+def actor_input_without_call_attribution(items):
+    """Retain all actor input except typed function-call attribution."""
+    return tuple(
+        strip_function_call_attribution(item, origin="actor_echo")
+        if type(item) is dict and item.get("type") == "function_call" else item
+        for item in items
+    )
 
 
 @dataclass(frozen=True)
@@ -126,11 +135,15 @@ class D1TurnContent:
     @staticmethod
     def provider_item(raw):
         item = decode_item(raw, origin="provider_item")
+        D1TurnContent.authorize_provider_item(item)
+        return item
+
+    @staticmethod
+    def authorize_provider_item(item):
         if item.kind == "function_call":
             _authorize_arguments(item.tool_name, item.arguments)
         elif item.kind == "function_call_output":
             raise D1ProtocolError("siwc_d1_content_tool_result", "provider_item", item.kind, "output")
-        return item
 
     def response_completed(self, items, *, ordinal, continue_without_tools=False, post=None, response_id=None):
         calls = [item.call_id for item in items if item.kind == "function_call"]
@@ -285,7 +298,7 @@ class D1TurnContent:
                 or request.get("include") not in ([], ["reasoning.encrypted_content"])
                 or request.get("prompt_cache_key") != thread):
             raise ProtocolError("siwc_d1_content_request_fields")
-        items = tuple(request["input"])
+        items = actor_input_without_call_attribution(request["input"])
         with self._lock:
             identity = thread, turn, model, effort
             if self._closed or (self._identity is not None and self._identity != identity):

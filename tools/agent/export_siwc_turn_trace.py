@@ -29,7 +29,7 @@ response.completed response.failed response.incomplete error app-server-turn-acc
 app-server-error app-server-terminal app-server-correlation app-server-wait
 app-server-wait-failed workbench-turn workbench-wait workbench-wait-expired
 d1-protocol-denied d1-post-policy d1-tool-denied d1-tool-start d1-tool-finished d1-project-consent-revoked
-d1-project-consent d1-turn-settings-verified
+d1-project-consent d1-turn-settings-verified d1-function-item
 """.split())
 RULES = (
     {"siwc_d1_stream_" + name for name in """
@@ -37,7 +37,7 @@ RULES = (
         item_identity item_arguments terminal_identity terminal_output terminal_authority limit
     """.split()}
     | {"siwc_d1_content_" + name for name in """
-        tool_fields unknown_fields item_identity item_status tool_private_metadata tool_unsupported unattributed
+        tool_fields unknown_fields item_identity item_status tool_private_metadata tool_metadata_shape tool_unsupported unattributed
         tool_name tool_arguments tool_artifact tool_caller tool_async tool_namespace tool_call_id tool_encrypted_item
         tool_encrypted_arguments tool_result call_reuse item_reuse response_ordinal response_reuse opaque_shape
         model_output reasoning_opaque_continuity reasoning_private_continuity reasoning_identity_continuity message_opaque_continuity
@@ -70,10 +70,12 @@ ENUMS = {
     "accepted_terminal": {"response.completed", "response.failed", "response.incomplete", "error"},
     "mismatch": {"thread", "turn"},
     "status": {"completed", "failed", "interrupted", "other"},
-    "contract": {CONTRACT, "d1-responses/codex-0.167.1/v1", "d1-responses/codex-0.167.1/v2", _V3},
+    "contract": {CONTRACT, "d1-responses/codex-0.167.1/v1", "d1-responses/codex-0.167.1/v2", _V3,
+                 "d1-responses/codex-0.167.1/v4", "d1-responses/codex-0.167.1/v5"},
     "direction": {"provider_in", "post_out", "tool_dispatch"},
     "origin": {"provider_item", "actor_echo"},
     "item_family": ITEM_FAMILIES,
+    "item_phase": {"added", "done", "terminal"},
     "field_family": FIELD_FAMILIES,
     "field_shape": set(STRUCTURAL_TYPES.values()) | {"other"},
     "decision": {"auto", "reviewed", "denied"},
@@ -84,9 +86,11 @@ ENUMS = {
 }
 BOOLS = frozenset("""will_retry inspection_limited observed_created observed_in_progress observed_output
     id_match upstream_connected upstream_write_started upstream_write_completed upstream_headers
-    downstream_headers_written tool_intent upstream_tls_verified replay_reasoning review_posts ephemeral""".split())
+    downstream_headers_written tool_intent upstream_tls_verified replay_reasoning review_posts ephemeral
+    decoded operation_validated metadata_present metadata_projected""".split())
 COUNTS = frozenset("""trace_ms elapsed_ms deadline_ms sse_events sse_bytes malformed_events unknown_events
-    responses_completed count prefix_bytes request_ordinal turn_ordinal replayed_reasoning_items""".split())
+    responses_completed count prefix_bytes request_ordinal turn_ordinal replayed_reasoning_items
+    item_position function_items_delivered""".split())
 
 
 def project(record, references):

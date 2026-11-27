@@ -4076,5 +4076,61 @@ Python de proyecto y al despacho de `turn/start`. Cubrir permiso,
 revocación y llamadas concurrentes sin impedir edición o análisis
 declarativo. Calificar un D1 nuevo con el constructor canónico,
 Responses sintético, IPv4 e IPv6, paridad P1-C y revisión independiente.
-El ZIP Reasoning RC1 queda como base congelada. El cierre y, si procede,
-una propuesta para un futuro turno D1 se registran en este roadmap.
+**PASS offline, 27-11-2026. Consumo real 0.** La fuente
+`5c183e01ef57a972a3fa7fc4143e545a7e207244` produjo el candidato
+`PyxCybSim-1.2.0-d1-execution-rc1`, ZIP SHA-256
+`6e54e5e699f77504bec6bcbce92d989c9c039549308bb21249e05fdd68d7f57d`.
+La calificación IPv4 e IPv6 completó Codex y Qt con Responses
+sintético, replay cifrado, siete operaciones por turno y cierre
+del worker. Las cinco tablas LTI coincidieron byte a byte con P1-C.
+Los controles de Run directo, despacho, revocación y pérdida del
+broker cerraron de forma segura. La revisión independiente fue favorable.
+[Informe D1 y recibos](../validation/p1_private_authenticated_pilot.md#q-recuperación-del-protocolo-y-puerta-de-ejecución-d1).
+
+El contrato v3 admite únicamente el objeto auxiliar cuya equivalencia
+confirma el runtime fijado y muestra terminal recibido, admitido y
+enviado por separado. El campo del intento autenticado permanece
+indeterminado. Reasoning RC1 y sus recibos se conservaron íntegros.
+La fase se cierra en este punto.
+
+### Propuesta para un único turno D1 con Execution RC1
+
+**Pendiente de autorización independiente del autor.** La propuesta
+comprende un único `turn/start` autenticado con `gpt-6.1-sol` y
+esfuerzo `low`. El cupo nuevo se contabilizaría por separado de los
+turnos históricos. El único paquete elegible sería el ZIP identificado
+arriba, con Codex oficial 0.167.1.
+
+1. Antes de iniciar SIWC, cotejar la fuente y las huellas del ZIP, el
+   broker, Codex y el esquema v2, los dos recibos de D1 instalado y
+   la paridad P1-C. Confirmar el contrato vigente HTTP/SSE con
+   `store: false`, `stream: true` e historial en `input`, el
+   catálogo y el ámbito de red y proceso. Preparar una copia externa
+   nueva de `models/models_py/two_comp_depot.modelspec` y
+   `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`,
+   con el módulo de esa copia y la misma tarea medida que la sección P.
+2. Incluir en `d1-authority.json` protegido
+   `"turn_requirements":{"effort":"low","replay_reasoning":true,"review_posts":false}`.
+   El autor completaría SIWC y aceptaría el consentimiento de proyecto
+   y la opción separada de continuidad cifrada, inicialmente
+   desmarcada. La puerta común del producto cotejaría las elecciones,
+   la tarea exacta, el hilo efímero, MXC, el modelo, el lease y el
+   presupuesto antes de la única reserva. Una puerta fallida cerraría
+   el intento antes de reservar.
+3. El alcance de herramientas comprendería lectura y validación,
+   Bind/Lower y Run aislados, Python y Git acotados, exportación LTI y
+   anexo reversible a README. El permiso cifrado abarcaría únicamente
+   ítems `reasoning.encrypted_content` completados, exactos, recibidos
+   por TLS autenticado y correlacionados con el mismo origen oficial,
+   cuenta, modelo, proyecto, hilo y turno. El permiso excluye sobres
+   arbitrarios, descifrado, registro, contenido opaco de herramientas
+   y ampliaciones de permisos.
+4. Verificar el resultado atribuido al agente, cinco CSV, diff y
+   recuperación. Cotejar el terminal de Responses en las tres
+   observaciones, los terminales de Codex y Qt y el cierre del
+   worker. Registrar retransmisión solo si ocurrió. Si se
+   observara una nueva denegación o no hubiera evidencia de
+   continuidad cifrada, cerrar con el resultado que corresponda.
+   Una reserva con posible transmisión consumiría el único cupo.
+   El alcance tiene cero reintentos y termina con revocación y
+   limpieza en D1.

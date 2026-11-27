@@ -2168,3 +2168,138 @@ Se mantiene el PASS offline de la sección O. La confirmación autenticada
 queda cerrada con cupo **0 de 1**. Las pruebas reales de continuidad y
 ciencia quedan pendientes de resolver y calificar offline la
 incompatibilidad de `function_call` antes de plantear otra autorización.
+
+## Q. Recuperación del protocolo y puerta de ejecución D1
+
+Fase única del 27-11-2026 en `codex/authenticated-product-integration`,
+desde `7e128a9779d3ed115b1d4b52874fca6e017591d3`. Consumo real **0**. Se
+conservaron los candidatos y los recibos anteriores, incluido Reasoning RC1
+con SHA-256 `f3f4649e681bca5968aa75041e31ed19e5be1d9152f0ccdf779a4e640f8b552e`.
+
+### Causa, contrato y cobertura
+
+El recibo de la sección P demuestra que un campo de forma `object` de
+una `function_call` del proveedor disparó `siwc_d1_content_tool_fields`.
+La clave concreta y el terminal situado después de los bytes leídos
+quedaron indeterminados. El cotejo con Codex 0.167.1 y Responses permitió
+aceptar una equivalencia concreta, el objeto interno con opciones
+reconocidas y nulas. Una opción poblada, un campo de ejecución ignorado
+por Serde y toda extensión sin equivalencia acreditada siguen cerrados.
+El nombre literal en el recibo se restringe a etiquetas predeclaradas.
+[Contrato v3 y fuentes primarias](../architecture/codex_d1_responses_protocol.md#objeto-auxiliar-y-diagnóstico-de-entrada).
+
+El [corpus adicional](../../tests/fixtures/codex_d1_function_call_fields.json)
+proviene de la forma pública, las opciones del tipo fijado y mutaciones
+independientes. Incluye un objeto de traza y otro de ejecución sin
+contrato, cuyos valores no se conservan, más una clave multirenglón y un
+identificador privado con sintaxis válida. Las pruebas de fragmentación
+separan un terminal observado en el bloque ya recibido, uno admitido y
+uno entregado a Codex. Cuando el terminal quedaba en el siguiente bloque,
+la prueba verificó que el relay no lo leyó. Se preservan TLS,
+`store: false`, `stream: true`, el contexto en `input`, la atribución de
+sobres cifrados y el alcance de herramientas del contrato anterior.
+
+El control periódico del supervisor solo protegía su propia pulsación.
+Además, la resolución de modelos en `core` tenía una entrada fuera del
+guard de la GUI, y la apertura directa del worker no requería una
+concesión activa. El rol del proceso se decide antes de descubrir o
+importar el módulo. El worker valida el lease y consentimiento antes de
+abrir, despachar y entregar resultados, con una sola apertura por RPC y
+vigilancia del Job Windows. El dispatch común reserva el turno después
+de verificar MXC, el hilo y la tarea exactos, el lease y los ajustes
+medidos de campaña. La edición local y la validación declarativa siguen
+disponibles. Las pruebas ejercitan competencia entre llamadas, revocación
+entre apertura y despacho, expiración y rotación del lease durante una
+orden, cambios de argumentos, hilo, esfuerzo y elecciones de consentimiento.
+
+### Fuente, candidato y regresiones
+
+| Control | Resultado y recibo bajo `notes/agent-runs/2026-11-27` |
+| --- | --- |
+| Fuente | `5c183e01ef57a972a3fa7fc4143e545a7e207244`. Overlay canónico desde Reasoning RC1. [Política de overlay](../../packaging/p1_d1_execution_gateway_overlay.json) |
+| ZIP D1 | `PyxCybSim-1.2.0-d1-execution-rc1`, 204 238 406 bytes, SHA-256 `6e54e5e699f77504bec6bcbce92d989c9c039549308bb21249e05fdd68d7f57d`. Constructor `--d1-only`, código 0 en `p1_d1_execution_build_111325.log`. Inventario de 18 000 archivos, con 15 cambios y un archivo añadido frente a Reasoning RC1. Cotejo código 0 en `p1_d1_execution_audit_candidate_111942.log`. Los 14 módulos del overlay coinciden byte a byte con el checkout. El primer cotejo directo con Git, `p1_d1_execution_audit_candidate_111843.log`, devolvió 1 debido a un fin de línea CRLF de `codex_local_runtime.py`. El segundo comprobó la normalización de Git y la identidad exacta con el checkout. |
+| Codex y esquema v2 | Codex oficial `0.167.1`, binario SHA-256 `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`. Esquema SHA-256 `b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d`. Broker SHA-256 `ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27`. |
+| Regresión | `tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths ...` con Codex fijado. 612 pruebas y 3 Qt nativas en procesos separados, ambos con salida 0 y QSettings sin cambios. `pytest_sandbox_tests_test_a1_authenticated_pilot.py_tests_test_a1_codex_offline_transport.py_tests_test_codex__111327.log` y `pytest_sandbox_tests_gui_test_workbench_codex_native.py_111702.log`. |
+| Entorno | `env_check.py` y comprobación `python -I -B` de los orígenes de `core`, Workbench y servicios, ambos con salida 0. `p1_d1_execution_env_111412.log` y `p1_d1_execution_imports_111412.log`. |
+
+Los logs incluyen comandos completos y códigos. La batería cubre A1,
+adaptador D1, SIWC, herramientas y sesiones Codex, Qt, mediación Windows,
+Scientific Worker, modelos, híbridos y empaquetado. La prueba externa
+usó runner inyectado. Los cinco fallos heredados de render matemático y
+`RDX3-RESULT-PROVENANCE-01` quedan fuera de la selección y conservan sus
+expedientes independientes.
+
+### D1 instalado y ciencia
+
+Ambos invitados desechables arrancaron con Python embebido desde la
+cuenta estándar y con red externa desactivada. La calificación usó el
+app-server oficial, el broker y Responses sintético por TLS de loopback.
+Cada ejecución positiva completó seis POST. Los tres indicadores de
+terminal coincidieron y Codex y Qt terminaron en `completed`. Hubo un
+consentimiento de proyecto, cero diálogos de POST y retransmisión de
+`0, 0, 2, 3, 3, 3` sobres comprobados por POST. El proveedor sintético
+presentó a Codex el objeto auxiliar con opciones nulas durante una
+llamada y se verificó su ausencia en las continuaciones recibidas.
+
+| Familia | Directorio de recibos bajo `notes/agent-runs/2026-11-27/p1-d1-compatibility-qualification` | Logs bajo `notes/agent-runs/2026-11-27` |
+| --- | --- | --- |
+| IPv4 | `d1-execution-v4-f655d031/evidence` | `p1_d1_execution_guest_v4_111844.log`, `p1_d1_execution_audit_v4_112143.log`, `p1_d1_execution_lti_v4_112142.log`, `p1_d1_execution_export_v4_112255.log`. Cuatro salidas 0. |
+| IPv6 | `d1-execution-v6-d17fdd50/evidence` | `p1_d1_execution_guest_v6_112142.log`, `p1_d1_execution_audit_v6_112451.log`, `p1_d1_execution_lti_v6_112451.log`, `p1_d1_execution_export_v6_112450.log`. Cuatro salidas 0. |
+
+En cada invitado se verificaron la copia externa de las declaraciones
+canónicas y el origen del módulo generado. Codex hizo las tres lecturas,
+Bind/Lower y Run, Python y Git fijos y el anexo de README. Se verificó
+el cierre de ambos Jobs científicos y del worker del agente. El
+controlador exportó desde Qt el resultado del Run atribuido al agente.
+Las cinco tablas coinciden byte a byte con
+`notes/agent-runs/2026-11-25/p1c-D1-v4-fc89074b/evidence/case-I-export`,
+con los cuatro estudios LTI, 56 observaciones y cuatro filas en cada
+tabla de dosis, AUC, Cmax y Tmax. Editor, árbol, diff y Review only
+conservaron la atribución del anexo. Se retiraron procesos, filtros,
+reglas, servicio y cuentas temporales. Los dos inventarios finales
+quedaron vacíos.
+
+Los 25 controles de denegación IPv4 y los 26 IPv6 incluyen cancelación,
+revocación, origen TLS inválido y las mutaciones del corpus. El cambio
+de proyecto revocó el consentimiento anterior. El Execute de Qt y las
+entradas directas de Bind y Run se detuvieron sin abrir un worker ni
+reservar antes del consentimiento.
+Cambiar el permiso cifrado en IPv4 y habilitar revisión de POST en IPv6
+bloquearon el despacho antes de reserva y con cero escrituras. En
+IPv6 también se verificaron traslado, reapertura que vuelve a exigir
+consentimiento de proyecto y pérdida del broker. Los cuatro objetos
+desconocidos por familia se denegaron antes de ejecutar herramientas. En esos
+casos se observó el terminal de Responses en el bloque recibido y no
+se admitió ni se entregó a Codex. El exportador comprobó 54 proyecciones
+de recibos. El cotejo de 64 trazas y logs no encontró marcadores
+privados, la credencial sintética ni los valores de los sobres.
+
+El control documental, `git diff --check` y `wsb.exe list --raw`
+devolvieron 0. Los recibos son `p1_d1_execution_lifecycle_112742.log`,
+`p1_d1_execution_git_diff_112741.log` y
+`p1_d1_execution_inventory_112741.log`.
+
+### Revisión y dictamen
+
+La revisión arquitectónica identificó las entradas de ciencia fuera
+de la interfaz y la reserva anterior a la validación final de MXC.
+La revisión de seguridad pidió restringir los nombres del diagnóstico,
+vigilar el lease durante Run, inmovilizar los argumentos, consumir
+una apertura por RPC y cotejar el hilo exacto y la política de campaña
+antes de reservar. Estas correcciones se incluyeron en la fuente
+congelada y se volvieron a probar. El revisor independiente de solo
+lectura verificó ambos invitados, el ZIP, las denegaciones, los
+terminales y las cinco tablas. El dictamen fue favorable y sin
+hallazgos materiales abiertos en este alcance. Se solicitó
+`gpt-6.2-astra` con esfuerzo `ultra`. El entorno identifica Codex
+basado en GPT-6, sin atestación de variante ni esfuerzo efectivos.
+
+**PASS offline** para este candidato D1 con Responses sintético.
+La calificación conserva los riesgos residuales ya aceptados de
+WinSta0 y lecturas ambientales. La entrada D1 instalada fija el rol
+del proceso antes de abrir credenciales. La fábrica genérica de
+credenciales presupone que su llamante ha fijado ese rol. Sigue
+indeterminada la clave observada en la ejecución real de la sección P.
+El adaptador mantiene cerradas las extensiones sin equivalencia
+acreditada. La confirmación con el proveedor real requiere
+[una autorización independiente](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-un-único-turno-d1-con-execution-rc1).

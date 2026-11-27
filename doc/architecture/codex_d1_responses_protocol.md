@@ -30,7 +30,7 @@ Codex interpreta los ítems finalizados en el evento `response.output_item.done`
 
 La llamada con un sobre auxiliar del proveedor y argumentos completos en claro puede interpretarse según la operación visible cuando Codex descarta ese sobre para este proveedor. En un eco del actor el sobre de una llamada queda fuera de alcance. El permiso de v2 cubre exclusivamente `reasoning.encrypted_content` y se define abajo. [Tipos y pruebas de serialización fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs#L1060-L1204) · [Preparación del POST en Codex](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1050-L1167) · [Continuidad de herramientas](https://developers.openai.com/api/docs/guides/function-calling)
 
-### Proyección tipada de function_call
+### Objeto auxiliar y diagnóstico de entrada
 
 Responses documenta `type`, `id`, `name`, `call_id`, `arguments`, `status`,
 `namespace`, `async` y `caller` para `function_call`. El tipo fijado de
@@ -44,6 +44,8 @@ valor poblado o un campo ajeno a esas opciones sigue bloqueado. Los
 campos `cell_id`, `executed_tool_calls` y `tool_calls_complete` son
 ignorados en la deserialización fijada. La política D1 los rechaza aun
 así, porque representan datos de ejecución o atribución. [Responses Create](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Tipos fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs#L1003-L1042) · [Cliente fijado](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1086-L1123)
+
+### Proyección tipada de function_call
 
 En v4, el relay construye el ítem SSE con el tag y los nueve miembros de
 `ResponseItem::FunctionCall`. Conserva los valores tipados, incluidos

@@ -2303,3 +2303,141 @@ indeterminada la clave observada en la ejecución real de la sección P.
 El adaptador mantiene cerradas las extensiones sin equivalencia
 acreditada. La confirmación con el proveedor real requiere
 [una autorización independiente](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-un-único-turno-d1-con-execution-rc1).
+
+## R. Normalización semántica de function_call
+
+Fase única del 27-11-2026 desde
+`a6fa7f0a65bd70c5be192f4c741c5552c3f6c1e8` en
+`codex/authenticated-product-integration`. Consumo real **0**.
+Execution RC1 conserva el SHA-256
+`6e54e5e699f77504bec6bcbce92d989c9c039549308bb21249e05fdd68d7f57d`.
+
+### Equivalencia y autoridad
+
+La denegación de la sección P conserva la forma `object`. La clave
+recibida sigue indeterminada. El cambio de v4 se apoya en el tipo
+`ResponseItem::FunctionCall` del commit Rust fijado
+`0a94398fa60c4fac0e7659e4213a0a36e613dd46`. Serde descarta miembros
+ajenos al tipo. El relay valida la representación, aplica la política
+D1 y entrega a Codex solo la proyección tipada de `added`, `done` y el
+snapshot completado. Se preservan el nombre, la cadena literal de
+argumentos, `call_id`, los IDs presentes, índices y orden. Un fallo
+descarta las llamadas retenidas. [Contrato v4](../architecture/codex_d1_responses_protocol.md#proyección-tipada-de-function_call).
+
+La decisión de ejecución conserva el catálogo autorizado, los
+argumentos permitidos, el vínculo con proyecto, hilo, turno y RPC y
+el lease. Se deniegan caller programático, asincronía activa, argumentos
+cifrados poblados, namespace ajeno, atribución privada y señales de
+ejecución o autorización reconocibles en extensiones anidadas. El
+eco del actor y el tratamiento del razonamiento cifrado mantienen
+sus contratos. Una extensión descartada carece de ruta al SSE que usa
+Codex, a los argumentos, a los resultados, al historial retransmitido
+y a los diagnósticos literales.
+
+| Prueba | Evidencia y criterio |
+| --- | --- |
+| Equivalencia independiente | `test_native_raw_and_normalized_calls_are_equivalent` ejecutó el binario oficial 0.167.1 sin modificar con dos ramas sintéticas y el mismo perfil MXC, esfuerzo, hilo efímero y herramienta inerte. Ocho variantes en dos tandas y tres POST por rama. Mismas llamadas por `call_id`, argumentos, historial ordenado y resultados. Los ocho IDs explícitos se cotejaron literalmente. Los IDs generados de resultado se comprobaron por correspondencia estable y única dentro de cada rama. |
+| Corpus y límites | Objetos anidados, arrays, texto, nulos, escalares, claves nuevas, valor grande, repetición, UTF-8, profundidad y retención de SSE crudo. Los positivos cotejan el SSE y el POST. Los negativos cubren cambios de argumentos, IDs, índices y cierres, campos operativos, `ToolSpec` anidado y progreso de herramientas fuera de catálogo. [Corpus](../../tests/fixtures/codex_d1_function_call_extensions.json) |
+| Regresión final | `tools/agent/run_tests.py --scope sandbox --maxfail 0 --paths ...`, con Codex fijado. 641 pruebas y 3 Qt nativas en procesos separados, código 0 y QSettings sin cambios. Comandos exactos en `pytest_sandbox_tests_test_a1_authenticated_pilot.py_tests_test_a1_codex_offline_transport.py_tests_test_codex__124335.log` y `pytest_sandbox_tests_gui_test_workbench_codex_native.py_124510.log`. |
+| Entorno | `env_check.py` y orígenes aislados de `core`, Workbench y servicios. Salida 0 en `p1_d1_semantic_env_124008.log` y `p1_d1_semantic_imports_124006.log`. |
+
+Los dos primeros pases focales de la fase registraron el error del
+comparador al exigir orden de despacho de los RPC e igualdad entre
+IDs generados por dos procesos. Se corrigieron esos criterios y se
+adaptó el helper de pruebas de razonamiento para pasar por el
+enmarcador SSE. Las dos salidas 1 quedan en los logs focales con sufijos
+`123319` y `123757`. Los cinco errores heredados de render matemático
+y `RDX3-RESULT-PROVENANCE-01` quedan fuera de la selección. Las
+regresiones externas seleccionadas usaron runner inyectado.
+
+### Candidato congelado
+
+El constructor canónico `build_release_candidate.py --d1-only` produjo
+`PyxCybSim-1.2.0-d1-semantic-rc1` desde
+`285b09a32688f64f0a9995c439508bf05c779a6e`. El ZIP tiene 204 204 109
+bytes y SHA-256
+`4f5639e1f20413cf9e3ac37f98b6f3b967e17b9324814ae09af55f5fe0b84113`.
+El comando completo y los pasos con salida 0 están en
+`p1_d1_semantic_build_124334.log` bajo `notes/agent-runs/2026-11-27`.
+[Overlay respecto de Execution RC1](../../packaging/p1_d1_function_call_semantics_overlay.json).
+
+Codex 0.167.1 conserva el SHA-256
+`c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`.
+Esquema v2 y broker conservan
+`b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d`
+y `ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27`,
+respectivamente. El inventario tiene 18 000 archivos. Los cuatro
+módulos de producto modificados corresponden a Git byte a byte.
+Los componentes de Windows, las puertas comunes de Run, el worker
+y el contenido científico conservan los bytes de Execution RC1.
+El cotejo independiente de ambos ZIP devolvió 0 en
+`p1_d1_semantic_audit_candidate_124936.log`. El overlay contiene seis
+entradas modificadas, incluido el registro de distribución y la
+procedencia, con cero altas o bajas del inventario.
+
+### Calificación instalada y resultados
+
+Los dos Windows Sandbox independientes se ejecutaron con el Python
+embebido, cuenta estándar, identidades separadas y red externa
+desactivada. Responses fue sintético en loopback con TLS verificado.
+Cada turno positivo completó seis POST y confirmó los terminales
+observado, admitido y entregado de cada uno. Codex y Qt llegaron a
+`completed`. Se comprobaron siete llamadas con extensiones en el
+proveedor, sus eventos SSE canonicalizados y la ausencia de las
+extensiones en las continuaciones. Las siete conservaron sus
+argumentos literales y el `call_id`. La proyección SSE conservó los
+IDs presentes y las formas sin ID. Se verificó la retransmisión
+cifrada con recuentos `0, 0, 2, 3, 3, 3` y el consentimiento
+independiente. Hubo un diálogo de proyecto y cero diálogos de POST.
+
+| Familia | Recibos bajo `notes/agent-runs/2026-11-27/p1-d1-semantic-qualification` | Logs bajo `notes/agent-runs/2026-11-27` |
+| --- | --- | --- |
+| IPv4 | `d1-semantic-v4-ed64d689/evidence` | `p1_d1_semantic_guest_v4_124936.log`, `p1_d1_semantic_audit_v4_125225.log`, `p1_d1_semantic_lti_v4_125225.log`, `p1_d1_semantic_export_v4_125225.log`. Cuatro salidas 0. |
+| IPv6 | `d1-semantic-v6-81c4c626/evidence` | `p1_d1_semantic_guest_v6_125225.log`, `p1_d1_semantic_audit_v6_125546.log`, `p1_d1_semantic_lti_v6_125547.log`, `p1_d1_semantic_export_v6_125546.log`. Cuatro salidas 0. |
+
+Se acreditaron las tres lecturas, Bind/Lower, Run, las comprobaciones
+Python y Git, el anexo a README con diff y Review only, y el cierre
+de los dos Jobs científicos y del worker de Workbench. La procedencia
+del Run apunta al módulo generado de la copia externa. La exportación
+por Qt del resultado del agente reprodujo los cuatro casos LTI y
+cinco CSV byte a byte frente a P1-C. Las tablas tienen 56 observaciones
+y cuatro filas cada una en dosis, AUC, Cmax y Tmax. El controlador
+realizó la exportación y el cotejo, y Codex realizó las operaciones
+de herramienta.
+
+Se verificaron 29 controles negativos en IPv4 y 30 en IPv6. Las nueve
+variantes operativas de extensión se denegaron antes de ejecutar
+herramientas. Los recibos conservan solo los clasificadores y la
+forma estructural. También pasaron los controles de Run antes de
+consentimiento, ajustes incorrectos antes del despacho, cancelación,
+revocación y pérdida del broker en IPv6. El exportador comprobó 62
+proyecciones de recibos y se escanearon 72 trazas y logs sin los
+marcadores auxiliares, los sobres ni la credencial sintética.
+El inventario de invitados quedó vacío. `wsb.exe list --raw` devolvió
+0 en `p1_d1_semantic_inventory_125545.log`.
+El control documental y `git diff --check` devolvieron 0 en
+`p1_d1_semantic_lifecycle_125722.log` y
+`p1_d1_semantic_git_diff_125724.log`.
+
+### Revisión y dictamen
+
+La revisión de arquitectura separó los campos tipados de la
+autorización, pidió retener desde `added`, conservar los IDs sin
+completarlos y cotejar los argumentos literales en el terminal. La
+revisión de seguridad verificó la corrección del límite en bytes SSE
+crudos, el bloqueo de progreso nativo fuera de catálogo, los tipos de
+resultado y `ToolSpec` anidados y el cotejo del nombre en el progreso.
+También revisó el comparador, inventario y huellas del ZIP, las dos
+calificaciones instaladas y la paridad científica. El dictamen de
+solo lectura fue favorable. Se solicitó `gpt-6.2-astra` con esfuerzo
+`ultra`. El entorno carecía de atestación de variante y esfuerzo efectivos.
+
+**PASS offline** para D1 Semantic RC1 con Codex 0.167.1 y Responses
+sintético. Una extensión descartada aporta cero datos a la operación.
+Los campos que el runtime y la política necesitan siguen sujetos a
+validación. El campo histórico permanece indeterminado. Cualquier
+cambio del tipo nativo o del catálogo requiere volver a cotejar el
+contrato y repetir la prueba diferencial. El perfil conserva los
+riesgos residuales de WinSta0 y lecturas ambientales ya aceptados.
+La [propuesta de confirmación](../design/codex_authenticated_product_integration_roadmap.md#condiciones-para-autorizar-un-único-d1-con-semantic-rc1)
+queda pendiente de autorización independiente del autor.

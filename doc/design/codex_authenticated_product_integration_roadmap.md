@@ -4145,10 +4145,67 @@ campos tipados del proveedor antes de entregar SSE y cotejará
 presentes. La política de autoridad y la continuidad cifrada conservan
 su propia validación.
 
-El incremento se limita al adaptador, su corpus, pruebas, calificación
-y documentación. El comparador ejecutará el binario fijado con
-Responses sintético y herramientas inertes. La aceptación exige
-equivalencia, cierre seguro y calificación D1 IPv4 e IPv6 con paridad
-P1-C. Presupuesto de inferencia real cero. El resultado y las
-condiciones de una eventual confirmación independiente quedarán
-registrados en este apartado.
+El incremento se limitó al adaptador, su corpus, pruebas, calificación
+y documentación. El comparador con Codex oficial corroboró ocho
+variantes en las ramas original y proyectada. La calificación instalada
+IPv4 e IPv6 completó siete llamadas por turno, continuidad cifrada,
+terminales de Responses, Codex y Qt y cierre del worker. Las cinco
+tablas LTI coincidieron byte a byte con P1-C.
+[Validación y recibos](../validation/p1_private_authenticated_pilot.md#r-normalización-semántica-de-function_call).
+
+**PASS offline, 27-11-2026. Consumo de inferencia real cero.** La
+revisión independiente cerró sin hallazgos materiales para el alcance
+ensayado. La identidad del campo real de la sección P permanece
+indeterminada. Execution RC1 y los candidatos anteriores se conservaron.
+La fase termina aquí. El siguiente paso requiere aprobación del autor.
+
+### Condiciones para autorizar un único D1 con Semantic RC1
+
+Propuesta pendiente de aprobación independiente. Sus condiciones
+aplican al candidato `PyxCybSim-1.2.0-d1-semantic-rc1`, fuente
+`285b09a32688f64f0a9995c439508bf05c779a6e`, ZIP SHA-256
+`4f5639e1f20413cf9e3ac37f98b6f3b967e17b9324814ae09af55f5fe0b84113`.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+P1 D1 — Confirmación autenticada de Semantic RC1
+
+Tras una autorización nueva del autor, ejecuta exactamente un turn/start
+en D1 con gpt-6.1-sol y esfuerzo low. Usa solo el ZIP congelado
+PyxCybSim-1.2.0-d1-semantic-rc1 de la fuente
+285b09a32688f64f0a9995c439508bf05c779a6e y SHA-256
+4f5639e1f20413cf9e3ac37f98b6f3b967e17b9324814ae09af55f5fe0b84113.
+
+Reutiliza el worktree codex/authenticated-product-integration. Lee
+AGENTS.md, el ejecutor de fases y la sección R de
+doc/validation/p1_private_authenticated_pilot.md. Mantén el candidato
+en solo lectura. Antes de OAuth y del despacho, coteja el ZIP, los
+manifiestos, el broker, Codex 0.167.1, el esquema v2, ambos invitados,
+P1-C, el contrato v4 y SIWC HTTP/SSE con store:false y stream:true.
+Prepara una copia externa nueva del par canónico TwoCompDepot y
+01_lti_fixed_dose_datasets, su módulo generado y la tarea exacta
+medida en la sección P. Comprueba las identidades estándar y aisladas,
+los permisos efectivos y que el cupo nuevo esté separado de los
+recibos históricos. Ante una puerta fallida, cierra sin reservar.
+
+Solo el autor realizará SIWC y aceptará el consentimiento de proyecto.
+Comprueba catálogo, plan, modelo y lease antes de reservar. En
+d1-authority.json protegido fija effort=low, replay_reasoning=true y
+review_posts=false bajo turn_requirements. Exige el opt-in separado de
+razonamiento cifrado. Ese permiso cubre solo sobres exactos de la
+misma cuenta, proveedor, modelo, proyecto, hilo y turno, recibidos
+por TLS autenticado y sellados en una respuesta completada. Conserva
+el hilo efímero y las puertas comunes de Run y turn/start.
+
+El alcance de herramientas es lectura y validación, Bind/Lower y Run
+aislados, verificaciones acotadas Python y Git, exportación y anexo
+reversible a README con diff y Review only o Undo. Verifica las
+continuaciones del mismo turno, la retransmisión si ocurre, los
+terminales de Responses, Codex y Qt, el cierre de workers y la paridad
+de los cinco CSV. Una reserva con posible transmisión consume el
+único cupo. Cierra ante denegación o PARTIAL, conserva solo recibos
+saneados y revoca y limpia. Cero reintentos. El alcance termina en D1
+y comprende solo el informe, la validación y los commits locales.
+```

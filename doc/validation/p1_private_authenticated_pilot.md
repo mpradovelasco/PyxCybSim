@@ -2440,4 +2440,160 @@ cambio del tipo nativo o del catálogo requiere volver a cotejar el
 contrato y repetir la prueba diferencial. El perfil conserva los
 riesgos residuales de WinSta0 y lecturas ambientales ya aceptados.
 La [propuesta de confirmación](../design/codex_authenticated_product_integration_roadmap.md#condiciones-para-autorizar-un-único-d1-con-semantic-rc1)
-queda pendiente de autorización independiente del autor.
+quedó pendiente al cerrar la calificación offline. Su ejecución autorizada
+se documenta en la [sección S](#s-confirmación-autenticada-de-semantic-rc1).
+
+## S. Confirmación autenticada de Semantic RC1
+
+**PARTIAL, 27-11-2026. Cupo nuevo consumido 1/1 y cero reintentos.**
+El único invitado D1 autenticado, IPv4, fue `d1-live-v4-6001a42f`.
+SIWC, la comprobación del plan y del catálogo, los consentimientos y
+el egreso autorizado se acreditaron. El relay cerró la respuesta en el
+primer POST ante una `function_call` denegada por el contrato v4.
+La calificación offline IPv4 e IPv6 consta en la sección R.
+
+### Admisión y candidato
+
+La rama local `codex/authenticated-product-integration` arrancó limpia
+en `4e2a510ba395deff953f7fc3275a5f8ef626fd88`. `main`, en
+`d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, era ancestro. Los imports
+aislados de `core`, Workbench y los servicios Codex y científicos en
+`om_env` procedían del mismo worktree. Se cotejaron las instrucciones
+canónicas, el ejecutor de fases, el contrato v4, la sección R y las
+operaciones de distribución mediante los archivos de ese worktree.
+
+Se usó exclusivamente `PyxCybSim-1.2.0-d1-semantic-rc1`, fuente
+`285b09a32688f64f0a9995c439508bf05c779a6e`, ZIP de 204 204 109 bytes
+y SHA-256 `4f5639e1f20413cf9e3ac37f98b6f3b967e17b9324814ae09af55f5fe0b84113`.
+Se cotejaron los manifiestos, el inventario, la procedencia Git de los
+módulos y los binarios fijados. La extracción D1 presentó 18 000 archivos
+idénticos al ZIP antes y después de Workbench. El SHA-256 del ZIP volvió
+a coincidir tras el cierre. Las huellas de referencia son las siguientes.
+
+| Componente | SHA-256 |
+| --- | --- |
+| Codex 0.167.1, `runtime/codex.exe` | `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3` |
+| Esquema oficial app-server v2 | `b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d` |
+| Broker Windows `p1_windows_egress.exe` | `ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27` |
+| Python embebido `python/python.exe` | `68e047de3721e6a905f72d8e338e90961ebb19616e2104ace94761b796b0fb1c` |
+| Módulo `scientific_worker.py` | `2b0748c0f6176a149a2064c373ec3e443c7aac0cbc443c79bd1c0a842bc115cf` |
+| Tarea exacta autorizada | `01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2` |
+
+Se reauditaron los recibos instalados IPv4/IPv6 de la sección R
+y la paridad previa de las cinco tablas con P1-C. El ensayo de
+admisión `d1-rehearsal-v4-941bc831`, con red desactivada, llegó al
+diálogo SIWC y cerró con `no_dispatch`, sin apertura de navegador y
+con cero reservas, turnos aceptados y escrituras. Antes de abrir SIWC
+en el invitado Live, las sondas GET públicas y sin credenciales
+validaron OIDC/JWKS y TLS a `api.openai.com`. Se confirmó
+`store:false`, `stream:true`, herramientas compatibles y continuidad
+HTTP/SSE sin identificador remoto de respuesta previo.
+[Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) ·
+[Codex app-server y SIWC](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) ·
+[Continuidad de razonamiento en Responses](https://developers.openai.com/api/docs/guides/reasoning#preserve-reasoning-without-stored-responses)
+
+Workbench, Codex y el rol científico se aprovisionaron con cuentas
+estándar separadas. Se comprobó la renovación bajo sus identidades,
+el ámbito efectivo del agente al abrir el proyecto y el broker WFP
+con su imagen protegida. La copia externa de `TwoCompDepotWorkingCopy`
+quedó declarativamente validada y limpia en Git. El inventario inicial
+incluyó `two_comp_depot_working_copy.py` y el binding de la copia.
+Las fuentes maestras y las entradas científicas se verificaron íntegras
+al cierre. No se ejercitó la identidad efectiva de un Scientific
+Worker en ejecución.
+
+El autor completó SIWC y autorizó el proyecto en Workbench. El control
+separado de continuidad cifrada se observó inicialmente desmarcado y
+el autor lo aceptó. También autorizó el anexo a README. La autoridad
+protegida exigía `low`, `replay_reasoning=true` y
+`review_posts=false`. Se verificaron catálogo, lease, tarea medida,
+hilo efímero y ausencia de reserva antes de armar Run. La integración
+volvió a comprobar los ajustes antes de la única reserva. Codex
+aceptó un `turn/start`. La selección `gpt-6.1-sol` y `low` quedó acreditada
+localmente. El modelo efectivo en el proveedor quedó sin confirmar.
+
+### Proveedor, Codex, Qt y operaciones
+
+| Capa | Evidencia autenticada |
+| --- | --- |
+| Egreso | Un POST automático de 17 903 bytes al destino oficial. Conexión TLS verificada y escritura completa. HTTP 200. Cero diálogos POST y cero continuaciones. |
+| Responses | Ordinal turno 1 y petición 1. El relay observó `siwc_d1_content_tool_fields`, dirección `provider_in`, familia `function_call`, campo `unknown_field` y forma `object`. Cerró con `scope_denied`. Los terminales observado, admitido y entregado quedaron en `null`. |
+| Codex y Qt | `turn/completed` con estado `failed`. Qt reportó `failed` y cero cambios. Codex registró `will_retry=false`. El worker de Workbench cerró con `cleanup_failed=false`. |
+| Continuidad cifrada | Cero ítems cifrados sellados y cero retransmisiones acreditadas. La interrupción anterior al terminal impide determinar qué habría producido una respuesta completa. |
+| Ciencia y herramientas | Cero llamadas de herramienta acreditadas. Bind/Lower, Run, worker científico, cuatro casos LTI, cinco exportaciones, paridad autenticada P1-C, Python y Git quedaron sin ejercitar. La validación declarativa y el Git inicial fueron preparación del controlador. |
+| Editor | README y entradas científicas intactos. Se verificaron el árbol y la sincronización del editor al cierre. El anexo, el diff y Review only o Undo quedaron sin ejercitar. |
+
+En la fuente congelada, `decode_item` solo emite esa regla para una
+`function_call` de proveedor si `_operational_extension` detecta una
+coincidencia. La coincidencia puede darse en el nombre de la clave,
+en una propiedad anidada o en un discriminante de tipo anidado. El
+recibo acredita la aplicación de esa heurística y la forma de la
+extensión. El nombre, la rama exacta de coincidencia, el evento SSE
+específico y el significado operativo quedan indeterminados. La
+identidad con el campo de la sección P también queda indeterminada.
+El relay cerró antes de observar un terminal en los bytes procesados.
+El recibo preserva clasificadores y ordinales sin cuerpos, valores
+privados ni contenido cifrado.
+[Decodificación y clasificación en la fuente congelada](../../gui/pyxcybsim_workbench/services/codex_response_protocol.py)
+
+### Limpieza, recibos y revisión independiente
+
+Se revocaron el consentimiento de proyecto y SIWC. Se retiró el
+perfil efímero del navegador. El supervisor verificó ausencia de
+procesos de Workbench o de los actores, retiro de broker, filtros WFP
+y cuentas temporales, y equivalencia del payload tras la ejecución.
+Se restauró la política de ejecución del invitado. Su cierre y
+`wsb.exe list --raw` confirmaron inventario vacío. Pasaron la revocación
+y la limpieza del intento. El perfil ordinario conserva los riesgos
+residuales aceptados de WinSta0 y lecturas ambientales.
+
+El recibo de entrada separó el cupo nuevo de cinco recibos históricos
+verificados, cuatro con `spent` y uno con `no_dispatch`. El cupo se
+consumió con una reserva y posibilidad de transmisión. El testigo
+exclusivo fuera de los mapeos del invitado coteja la intención y el
+lanzador. El lanzador verifica su marca de intención dentro del área
+de evidencia mapeada y su candado de campaña vive en el host. El
+testigo acredita esta ejecución única. Una cuota global entre
+invitados queda fuera del alcance acreditado.
+
+Los recibos quedan bajo
+`notes/agent-runs/2026-11-27/p1-d1-semantic-confirmation/d1-live-v4-6001a42f/evidence`.
+
+| Recibo | SHA-256 |
+| --- | --- |
+| `budget-proof.json` | `e39353e0d7f3be64fefd48b041d4366d76e2eeb3a42e97df2484e466414f35fb` |
+| `live-pilot-receipt.json` | `0700ed0b8da2f6f7c712c8b9affe45e4f485ca372f8741012c0cdb8009cb2990` |
+| `controller-terminal.json` | `76f393d4c6cbaedab81a46aead75e7719b7e115f97c678e1c5998fd8cdba5a67` |
+| `project-consent.json` | `495f1ea5eb31897e617b12280658e5cc82870e71e93a161bd8d652a605f08807` |
+| `final-inventory.json` | `90255a0b24d45da9c2280c4628d0e08d80902949213f5f5f76d7f282b678a6bb` |
+| Testigo del host `host-launch-witness.json` en el directorio de campaña | `464c20582cce624b948defad33d48e9369967d721055e27eba34673b9c5e25f2` |
+
+Los logs bajo `notes/agent-runs/2026-11-27` conservan los comandos
+exactos en `COMMAND=` y la salida de `tools/agent/run_monitored.py`
+ejecutado en `om_env`.
+
+| Comprobación | Log | Salida |
+| --- | --- | --- |
+| `tools/agent/env_check.py` e imports con `python -I -B` | `p1_d1_auth_semantic_env_134500.log`, `p1_d1_auth_semantic_imports_134501.log` | 0 ambos |
+| Auditoría del ZIP y procedencia Git, runtime y broker | `p1_d1_auth_semantic_archive_134500.log`, `p1_d1_auth_semantic_frozen_sources_135542.log` | 0 ambos |
+| Reauditoría D1 sintética IPv4 e IPv6 con `audit_guest.py` | `p1_d1_auth_semantic_previous_v4_134500.log`, `p1_d1_auth_semantic_previous_v6_134501.log` | 0 ambos |
+| Cotejo de exportaciones offline con `compare_export.py` | `p1_d1_auth_semantic_p1c_v4_134500.log`, `p1_d1_auth_semantic_p1c_v6_134501.log` | 0 ambos |
+| `run-live-guest.ps1 -Mode Rehearsal` y `-Mode Live` | `p1_d1_auth_semantic_rehearsal_135447.log`, `p1_d1_auth_semantic_live_135648.log` | 0 y 1. En Live, controlador 3, producto 0. |
+| `audit_live_final.py` y `wsb.exe list --raw` | `p1_d1_auth_semantic_receipts_140205.log`, `p1_d1_auth_semantic_inventory_140204.log` | 0 ambos |
+| `tools/agent/check_notes_lifecycle.py` y `git diff --check` | `p1_d1_auth_semantic_lifecycle_140605.log`, `p1_d1_auth_semantic_git_diff_140604.log` | 0 ambos |
+
+Dos revisiones de solo lectura corroboraron la admisión del único
+despacho y el dictamen final **PARTIAL autenticado**. La primera pidió
+separar la continuidad cifrada sin oportunidad de ejercicio de una
+retransmisión fallida y aclaró el alcance del testigo del host. La
+segunda cotejó la reserva, el único POST, la regla, la ausencia de
+terminales de Responses, el fallo de Codex y Qt y la limpieza.
+Se solicitó `gpt-6.2-astra` con esfuerzo `ultra`. El runtime carecía
+de atestación de variante y esfuerzo efectivos.
+
+La fase concluye con el cupo gastado y el candidato preservado. El
+recibo actual permite localizar la rama del validador, pero agrega las
+distintas causas de coincidencia. Antes de plantear otra confirmación,
+queda pendiente distinguir esas causas con clasificadores acotados
+y pruebas offline contra el contrato fijado. Una variante ambigua
+mantiene el rechazo.

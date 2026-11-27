@@ -4161,7 +4161,7 @@ La fase termina aquí. El siguiente paso requiere aprobación del autor.
 
 ### Condiciones para autorizar un único D1 con Semantic RC1
 
-Propuesta pendiente de aprobación independiente. Sus condiciones
+Propuesta aprobada para la ejecución única documentada más abajo. Sus condiciones
 aplican al candidato `PyxCybSim-1.2.0-d1-semantic-rc1`, fuente
 `285b09a32688f64f0a9995c439508bf05c779a6e`, ZIP SHA-256
 `4f5639e1f20413cf9e3ac37f98b6f3b967e17b9324814ae09af55f5fe0b84113`.
@@ -4209,3 +4209,31 @@ de los cinco CSV. Una reserva con posible transmisión consume el
 saneados y revoca y limpia. Cero reintentos. El alcance termina en D1
 y comprende solo el informe, la validación y los commits locales.
 ```
+
+## P1 D1 — Cierre de la confirmación autenticada de Semantic RC1
+
+**PARTIAL autenticado, 27-11-2026. Cupo consumido 1/1.** El candidato
+congelado `PyxCybSim-1.2.0-d1-semantic-rc1`, fuente
+`285b09a32688f64f0a9995c439508bf05c779a6e`, conservó su SHA-256
+`4f5639e1f20413cf9e3ac37f98b6f3b967e17b9324814ae09af55f5fe0b84113`
+y su calificación offline. El único invitado Live usó IPv4 y
+Codex 0.167.1.
+
+Pasaron SIWC, plan, catálogo, consentimientos y verificación previa de
+hilo efímero y esfuerzo `low`. Hubo un `turn/start` y un POST
+autorizado por TLS al proveedor oficial, HTTP 200. El relay aplicó
+`siwc_d1_content_tool_fields` a un campo desconocido de forma
+`object` en una `function_call` entrante. No se observó, admitió ni
+entregó un terminal Responses. Codex y Qt terminaron en `failed`.
+Quedaron sin acreditar el modelo efectivo, las herramientas, la
+continuidad cifrada, la ejecución y la paridad científica autenticadas.
+Pasaron revocación, cierre del worker de Workbench y limpieza.
+[Informe D1 y recibos](../validation/p1_private_authenticated_pilot.md#s-confirmación-autenticada-de-semantic-rc1)
+
+La revisión independiente corroboró el diagnóstico y el consumo
+del único turno. El clasificador de extensiones operativas agrupa
+coincidencias de clave, propiedad anidada y discriminante de tipo.
+El nombre y la semántica del campo quedan indeterminados. La
+confirmación termina aquí con cero reintentos. Para plantear otro
+piloto hace falta cerrar offline la distinción diagnóstica y la
+compatibilidad demostrable, y obtener una autorización independiente.

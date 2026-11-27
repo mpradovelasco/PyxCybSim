@@ -3,19 +3,17 @@
 from dataclasses import dataclass, field
 import json
 from math import isfinite
-from re import compile, fullmatch
-from unicodedata import normalize
+from re import fullmatch
 
 from core.llm._codex_frames import ProtocolError
 
 
-CONTRACT = "d1-responses/codex-0.167.1/v4"
+CONTRACT = "d1-responses/codex-0.167.1/v5"
 DIRECT_NAMESPACES = (None, "", "functions")
 _JSON_CONTAINER_LIMIT = 127
 _PRIVATE_METADATA = "internal_chat_message_metadata_passthrough"
-# Option fields that pinned Codex actually deserializes. Null is None and
-# serializes as absent. Populated attribution, and warehouse fields the
-# runtime skips on input, never acquire D1 authority.
+# Option fields that pinned Codex actually deserializes. Populated values
+# can affect attribution and are outside this profile.
 _READABLE_METADATA = frozenset({
     "turn_id", "create_time", "content_item_kinds", "content_item_metadata",
 })
@@ -42,26 +40,6 @@ _CONTEXT_ITEMS = frozenset((
     "item_reference", "agent_message", "additional_tools", "compaction", "context_compaction",
     "configuration_update", "compaction_trigger",
 ))
-# Discard open-ended extensions only when they carry no recognizable
-# operational claims. This is a D1 restriction, independent of Serde.
-_FIELD_WORDS = compile(r"[A-Z]+(?=[A-Z][a-z]|[^a-zA-Z]|$)|[A-Z]?[a-z]+|[0-9]+")
-_OPERATION_WORDS = frozenset("""
-    action approval args argument arguments argv async authority authorization caller capabilities capability
-    command credential credentials cwd delegate delegation dispatch encrypted environment execute execution executor
-    lease namespace permission permissions policy privilege privileges sandbox scope shell token
-""".split())
-_OPERATION_FIELDS = frozenset(
-    name.replace("_", "") for name in (*_FIELDS["function_call"], "approval_request_id", "executed_tool_calls",
-                                       "tool_calls_complete", "cell_id", "tool_choice", "tool_calls", "thread_id",
-                                       "turn_id", "tool_name", "previous_response_id", "session_id", "parameters",
-                                       "input", "tool")
-)
-_OPERATION_KINDS = frozenset(kind.replace("_", "") for kind in _OTHER_TOOLS | _CONTEXT_ITEMS | {
-    "function_call", "function_call_output", "custom_tool_call_output", "computer_call_output",
-    "shell_call_output", "apply_patch_call_output", "mcp_approval_response",
-    # ToolSpec in the fixed Rust client also identifies declarations of capability.
-    "function", "namespace", "tool_search", "web_search", "custom",
-})
 ITEM_FAMILIES = frozenset((*_FIELDS, "unsupported_tool", "context", "unknown_item", "stream", "request"))
 FIELD_FAMILIES = frozenset(set().union(*_FIELDS.values()) | {
     "unknown_field", "annotations", "logprobs", "text", "output_index", "response", "event", "input",
@@ -92,36 +70,12 @@ class D1ProtocolError(ProtocolError):
         }
 
 
-def native_function_call(validated):
-    """Project an already validated input item onto the fixed Serde fields."""
-    return {name: validated[name] for name in _NATIVE_CALL_FIELDS if name in validated}
-
-
-def _operational_extension(key, value):
-    # Recognize protocol spellings in snake case, camel case and separated
-    # form, including compatibility characters. Values are never reported.
-    def words(name):
-        return [word.casefold() for word in _FIELD_WORDS.findall(normalize("NFKC", name))]
-
-    top = words(key)
-    if _OPERATION_WORDS.intersection(top) or "".join(top) in _OPERATION_FIELDS:
-        return True
-    pending = [value]
-    while pending:
-        part = pending.pop()
-        if type(part) is list:
-            pending.extend(part)
-        elif type(part) is dict:
-            for nested, child in part.items():
-                tokens = words(nested)
-                label = "".join(tokens)
-                if (_OPERATION_WORDS.intersection(tokens)
-                        or label in _OPERATION_FIELDS and label not in ("type", "name", "id", "status")):
-                    return True
-                if label == "type" and type(child) is str and "".join(words(child)) in _OPERATION_KINDS:
-                    return True
-                pending.append(child)
-    return False
+def _canonical_function_call(item, metadata):
+    """Build the Codex representation from the validated fields of its Serde variant."""
+    wire = {name: item[name] for name in _NATIVE_CALL_FIELDS if name in item}
+    if _PRIVATE_METADATA in wire:
+        wire[_PRIVATE_METADATA] = metadata
+    return wire
 
 
 def strict_json(source):
@@ -191,6 +145,7 @@ class ResponseItem:
     tool_name: str | None = field(default=None, repr=False)
     continuation_error: D1ProtocolError | None = field(default=None, repr=False, compare=False)
     reasoning_ciphertext: str | None = field(default=None, repr=False)
+    codex_call: dict | None = field(default=None, repr=False)
 
     @property
     def call_id(self):
@@ -225,10 +180,11 @@ def decode_item(item, *, origin, partial=False):
     if family not in _FIELDS:
         rule = "tool_unsupported" if family == "unsupported_tool" else "unattributed"
         raise error(rule, "type", kind)
-    for key in item.keys() - _FIELDS[kind]:
-        if kind != "function_call" or origin != "provider_item" or _operational_extension(key, item[key]):
+    if kind != "function_call" or origin != "provider_item":
+        extra = item.keys() - _FIELDS[kind]
+        if extra:
             rule = "tool_fields" if kind == "function_call" else "unknown_fields"
-            raise error(rule, "unknown_field", item[key])
+            raise error(rule, "unknown_field", item[min(extra)])
 
     item_id = item.get("id")
     if item_id is not None and (type(item_id) is not str or len(item_id) > 512):
@@ -237,13 +193,17 @@ def decode_item(item, *, origin, partial=False):
     if status not in (None, "completed") and not (partial and kind == "function_call" and status == "in_progress"):
         raise error("item_status", "status", status)
     metadata = item.get(_PRIVATE_METADATA)
+    if kind == "function_call" and origin == "provider_item" and type(metadata) is dict:
+        # Serde skips unknown and host-owned members of this struct. Retain
+        # the presence of the struct and validate the options it reads.
+        metadata = {name: metadata[name] for name in _READABLE_METADATA if name in metadata}
     null_metadata = (kind == "function_call" and type(metadata) is dict and metadata.keys() <= _READABLE_METADATA
                      and all(value is None for value in metadata.values()))
     if metadata not in (None, {}) and not null_metadata:
         raise error("tool_private_metadata", _PRIVATE_METADATA, metadata)
 
     if kind in ("function_call", "function_call_output"):
-        return _decode_function(item, kind, item_id or None, origin, error, partial=partial)
+        return _decode_function(item, kind, item_id or None, origin, error, metadata=metadata, partial=partial)
 
     encrypted = item.get("encrypted_content")
     if encrypted is not None and (type(encrypted) is not str or not encrypted):
@@ -302,7 +262,7 @@ def decode_item(item, *, origin, partial=False):
     return ResponseItem(kind, item_id or None, wire, continuation_error=blocked)
 
 
-def _decode_function(item, kind, item_id, origin, error, *, partial):
+def _decode_function(item, kind, item_id, origin, error, *, metadata, partial):
     caller = item.get("caller")
     if caller not in (None, {"type": "direct"}):
         raise error("tool_caller", "caller", caller)
@@ -345,4 +305,6 @@ def _decode_function(item, kind, item_id, origin, error, *, partial):
             values = function_arguments(raw)
         except ProtocolError:
             raise error("tool_arguments", "arguments", raw) from None
-    return ResponseItem(kind, item_id, {"type": kind, "name": name, "arguments": raw, "call_id": call}, values, name)
+    codex_call = _canonical_function_call(item, metadata) if origin == "provider_item" else None
+    wire = {"type": kind, "name": name, "arguments": raw, "call_id": call}
+    return ResponseItem(kind, item_id, wire, values, name, codex_call=codex_call)

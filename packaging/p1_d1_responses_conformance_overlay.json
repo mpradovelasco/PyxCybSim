@@ -1,0 +1,15 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-d1-semantic-rc1",
+  "base_source": "285b09a32688f64f0a9995c439508bf05c779a6e",
+  "base_d1_sha256": "4f5639e1f20413cf9e3ac37f98b6f3b967e17b9324814ae09af55f5fe0b84113",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_stream.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_protocol.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [],
+  "removed_files": [],
+  "native_policy": "Reuse the frozen D1 native components, scientific payload and Execution RC1 safeguards byte for byte."
+}

@@ -3,7 +3,7 @@
 import json
 
 from .codex_d1_content import MAX_BYTES, MAX_ITEMS
-from .codex_response_protocol import D1ProtocolError, decode_item, json_identity, native_function_call, strict_json
+from .codex_response_protocol import D1ProtocolError, decode_item, json_identity, strict_json
 
 
 _TERMINALS = {"response.completed", "response.failed", "response.incomplete", "error"}
@@ -70,7 +70,7 @@ def require_http_model(headers, model):
             raise _error("model_mismatch", "headers", values)
 
 
-def _replay_data(raw):
+def _replay_data(raw, item):
     # These values may be absent from the permitted wire projection. They
     # still distinguish two different observations of the same output item.
     if raw["type"] == "reasoning":
@@ -79,8 +79,8 @@ def _replay_data(raw):
         return raw.get("encrypted_content"), [
             (block.get("annotations") or [], block.get("logprobs") or []) for block in raw["content"]
         ]
-    if raw["type"] == "function_call":
-        return raw["arguments"], raw.get("encrypted_content")
+    if item.codex_call is not None:
+        return item.codex_call["arguments"], item.codex_call.get("encrypted_content")
     return ()
 
 
@@ -215,7 +215,7 @@ class D1ResponseStream:
                 # A prefix is a string in Serde, but cannot prove an operation.
                 item = decode_item(raw, origin="provider_item", partial=True)
                 self._item_reference(event, item)
-                self.added[index] = native_function_call(raw)
+                self.added[index] = item.codex_call
                 return self.added[index]
             if raw.get("type") not in ("message", "reasoning"):
                 self.post.content.provider_item(raw)
@@ -238,11 +238,12 @@ class D1ResponseStream:
         self._item_reference(event, item)
         if function and added:
             prefix, final = self.argument_updates.pop(index, (added["arguments"], None))
-            if not raw["arguments"].startswith(prefix) or final is not None and final != raw["arguments"]:
-                raise _error("item_arguments", "arguments", raw["arguments"])
-        self.done[index] = (item, _replay_data(raw))
+            arguments = item.wire["arguments"]
+            if not arguments.startswith(prefix) or final is not None and final != arguments:
+                raise _error("item_arguments", "arguments", arguments)
+        self.done[index] = (item, _replay_data(raw, item))
         self.items.append(item)
-        return native_function_call(raw) if function else None
+        return item.codex_call
 
     @staticmethod
     def _item_reference(event, item):
@@ -307,13 +308,11 @@ class D1ResponseStream:
             source, replay_data = self.done[index]
             snapshot = self.post.content.provider_item(raw)
             if (source.item_id != snapshot.item_id or not source.matches(snapshot)
-                    or json_identity(replay_data) != json_identity(_replay_data(raw))):
+                    or json_identity(replay_data) != json_identity(_replay_data(raw, snapshot))):
                 raise _error("terminal_output", "output", output)
-            if snapshot.kind == "function_call":
-                function = native_function_call(raw)
-                if function != raw:
-                    output[index] = function
-                    changed = True
+            if snapshot.codex_call is not None and snapshot.codex_call != raw:
+                output[index] = snapshot.codex_call
+                changed = True
         return changed
 
     def seal(self):

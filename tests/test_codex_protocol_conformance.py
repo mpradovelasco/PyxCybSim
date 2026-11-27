@@ -74,30 +74,53 @@ def test_operational_mutations_have_no_claim(project_post, variant):
     assert "field_key" not in facts
 
 
-@pytest.mark.parametrize("extra", EXTENSIONS["operational"])
-def test_operational_extensions_reject_without_field_names_or_values(extra):
+@pytest.mark.parametrize("extra", EXTENSIONS["suggestive"])
+def test_actor_extensions_reject_without_field_names_or_values(extra):
     call = {**EXTENSIONS["call"], **extra}
-    with pytest.raises(D1ProtocolError, match="tool_fields") as provider:
-        decode_item(call, origin="provider_item")
-    assert provider.value.facts()["field_family"] == "unknown_field"
-    assert "field_key" not in provider.value.facts()
-    assert next(iter(extra)) not in json.dumps(provider.value.facts(), ensure_ascii=False)
-    assert "fixture-extension-canary" not in repr(provider.value.facts())
-    with pytest.raises(D1ProtocolError) as actor:
+    with pytest.raises(D1ProtocolError, match="tool_fields") as actor:
         decode_item(call, origin="actor_echo")
-    assert "field_key" not in actor.value.facts()
+    facts = actor.value.facts()
+    assert facts["field_family"] == "unknown_field" and "field_key" not in facts
+    assert next(iter(extra)) not in json.dumps(facts, ensure_ascii=False)
+    assert "fixture-extension-canary" not in repr(facts)
 
 
 @pytest.mark.parametrize("metadata", [
     {"turn_id": "fixture-other-turn"},
+    {"create_time": 1.5},
     {"content_item_kinds": []},
-    {"tool_calls_complete": None},
-    {"fixture_extension": None},
+    {"content_item_metadata": []},
+    True,
 ])
-def test_present_metadata_requires_more_than_the_empty_option_equivalence(metadata):
+def test_metadata_with_attribution_or_invalid_type_remains_denied(metadata):
     call = {**CALL_FIELDS["public_call"], "internal_chat_message_metadata_passthrough": metadata}
     with pytest.raises(D1ProtocolError, match="tool_private_metadata"):
         decode_item(call, origin="provider_item")
+
+
+def test_function_metadata_projects_only_options_that_serde_reads(project_post):
+    request, context = project_post
+    content = D1TurnContent()
+    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    observer = StreamObserver(gate, wire_positions=True)
+    name = "internal_chat_message_metadata_passthrough"
+    options = CALL_FIELDS["pinned_empty_metadata"]
+    source = {**EXTENSIONS["call"], name: {**options, **EXTENSIONS["ignored_metadata"]}}
+    done = {**DONE, "item": source}
+    terminal = {**COMPLETE, "response": {**COMPLETE["response"], "output": [source]}}
+    observer.feed(sse(CREATED) + sse(done) + sse(terminal))
+    assert [json.loads(data) for data, _ in gate.drain()] == [CREATED]
+    gate.seal()
+    delivered = [json.loads(data) for data, _ in gate.drain()]
+    assert delivered[0]["item"] == delivered[1]["response"]["output"][0] == {**source, name: options}
+    with pytest.raises(D1ProtocolError, match="tool_private_metadata"):
+        decode_item(source, origin="actor_echo")
+    assert content.tool_started(source["name"], source["call_id"], {"artifact": "model"})
+    result = {"type": "function_call_output", "call_id": source["call_id"], "output": "fixture-result"}
+    content.tool_finished(source["call_id"], result["output"])
+    echo = {**EXTENSIONS["call"], name: options}
+    post = content.project({**request, "input": [*request["input"], echo, result]}, **context)
+    assert name not in json.loads(post.body)["input"][-2]
 
 
 @pytest.mark.parametrize("variant", ["order", "swapped-result", "crossed-id", "foreign-name", "changed-call", "omit-id"])
@@ -155,7 +178,7 @@ COMPLETE = {"type": "response.completed", "response": {
 
 
 @pytest.mark.parametrize("extension", [
-    *EXTENSIONS["auxiliary"], CORPUS["call_mutations"]["unknown"],
+    *EXTENSIONS["auxiliary"], *EXTENSIONS["suggestive"], CORPUS["call_mutations"]["unknown"],
     {f"assay_{index:02x}_sample": {"label": "fixture-extension-canary"} for index in range(32)},
     {"large_observation": "fixture-extension-canary" * 3000},
 ])
@@ -366,7 +389,7 @@ def test_d1_terminal_observation_is_separate_from_delivery(monkeypatch, project_
     content, facts = D1TurnContent(), []
     call = dict(CALL_FIELDS["public_call"])
     if case != "delivered":
-        call.update(EXTENSIONS["operational"][0])
+        call.update(CORPUS["call_mutations"]["programmatic"])
     frame = sse(CREATED) + sse({**DONE, "item": call})
     terminal = sse({**COMPLETE, "response": {**COMPLETE["response"], "output": [call]}})
     chunks = iter([frame, terminal] if case == "never-read" else [frame + terminal])
@@ -469,7 +492,7 @@ def test_tool_exception_is_attributed_to_the_current_call_and_receipt(tmp_path, 
 def test_sanitized_denial_remains_readable_after_an_interrupted_append(tmp_path):
     receipt = _Receipt(tmp_path / "trace.jsonl")
     with pytest.raises(D1ProtocolError) as denied:
-        decode_item({**READ, **EXTENSIONS["operational"][0]}, origin="provider_item")
+        decode_item({**READ, **EXTENSIONS["suggestive"][0]}, origin="actor_echo")
     receipt("d1-protocol-denied", **denied.value.facts(), request_ordinal=1, turn_ordinal=1,
             upstream_connected=True, upstream_write_started=True)
     with receipt.path.open("ab") as stream:

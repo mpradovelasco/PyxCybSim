@@ -4237,3 +4237,60 @@ El nombre y la semántica del campo quedan indeterminados. La
 confirmación termina aquí con cero reintentos. Para plantear otro
 piloto hace falta cerrar offline la distinción diagnóstica y la
 compatibilidad demostrable, y obtener una autorización independiente.
+
+## P1 D1 — Conformidad tipada de Responses y calificación offline
+
+Fase única autorizada desde `f5c0501`, con presupuesto de inferencia
+real cero. Semantic RC1 queda congelado con su confirmación PARTIAL
+y su cupo agotado.
+
+### Prompt de ejecución de la fase
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo P1 D1 — Conformidad tipada de Responses y calificación
+offline, en doc/design/codex_authenticated_product_integration_roadmap.md.
+Aplica AGENTS.md, .github/copilot-instructions.md y
+.github/prompts/action-execute-roadmap-phases.prompt.md. Lee el contrato
+Responses, el informe D1 y el procedimiento de candidatos Windows.
+Verifica el worktree codex/authenticated-product-integration, el cierre
+f5c0501, om_env, los orígenes importados y Codex oficial 0.167.1.
+
+Limita los cambios al decodificador y proyector de ítems, el SSE D1,
+sus pruebas y corpus, la calificación, el overlay exacto y doc/.
+Clasifica function_call mediante el tipado fijado. Valida los campos
+operativos y proyecta el SSE antes de entregarlo tras el terminal
+admitido. Conserva la autoridad de herramientas, el historial y la
+procedencia de razonamiento cifrado. La frontera científica y el
+aislamiento Windows de Execution RC1 permanecen como referencias de
+solo lectura. Conserva todos los candidatos y recibos históricos.
+
+Contrasta las cargas originales y proyectadas con el app-server
+oficial y Responses sintético. Construye un candidato D1 con el
+constructor canónico y califícalo en invitados Windows independientes
+IPv4 e IPv6, incluidos los controles de autoridad, limpieza y paridad
+de cinco CSV con P1-C. Usa env_check.py, run_tests.py, las pruebas Qt
+nativas, check_notes_lifecycle.py, los controles de consistencia del
+repositorio y git diff --check. Registra versiones, huellas, comandos,
+salidas, cobertura y revisión técnica y científica independiente.
+
+Actualiza el contrato, el informe D1 y este roadmap. Registra la
+decisión multibackend como ADR, con MB-1 dependiente del PASS autenticado
+de D1 y de otra autorización. Difiriere MB-1, MB-2 y MB-3. Solo con
+PASS offline, documenta la propuesta para un único turno autenticado.
+Conserva la rama local y cierra la fase sin inferencia real, D2,
+A2–A4 ni publicación. El autor debe autorizar cualquier fase siguiente.
+```
+
+### Decisión de arquitectura posterior a D1
+
+Codex es el backend principal inicial y el agente sigue siendo
+opcional. La [ADR de backends agénticos](../decisions/adr_agent_backends.md)
+registra MB-1 para la interfaz común, MB-2 para OpenCode offline con
+versión fijada y MB-3 para distribución, selección y autenticación.
+Los tres incrementos están planificados. MB-1 requiere el PASS
+autenticado de Codex D1 y otra autorización del autor. MB-2 depende
+de MB-1 y MB-3 de MB-2, cada uno con su propia autorización y
+criterios de aceptación.

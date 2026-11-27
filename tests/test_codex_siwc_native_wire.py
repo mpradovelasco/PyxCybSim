@@ -9,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 import tomllib
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -175,14 +175,16 @@ def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, rej
     return requests, facts, notices
 
 
-def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch):
+def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch, tmp_path):
     executable = Path(os.environ["PYXCYBSIM_A1_CODEX_EXE"])
     with executable.open("rb") as stream:
         assert file_digest(stream, "sha256").hexdigest() == "c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3"
+    create_tls_fixture(tmp_path, Path(sys.prefix) / "Library" / "bin" / "openssl.exe")
     corpus = json.loads(EXTENSIONS_PATH.read_text(encoding="utf-8"))
+    values = ({"label": "fixture-extension-canary"}, [True, None], "fixture-extension-canary", 3.25, False, None)
     variants = [
-        *corpus["auxiliary"],
-        {f"measured_blob_{i:02x}": {"caption": "fixture-extension-canary"} for i in range(7, 16)},
+        *({f"fixture_{uuid4().hex}": value} for value in values),
+        {key: value for extra in corpus["suggestive"] for key, value in extra.items()},
         {"large_sample": "fixture-extension-canary" * 2048},
     ]
     raw_calls = [
@@ -190,6 +192,9 @@ def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch):
          "caller": {"type": "direct"}, "async": False}
         for i, extra in enumerate(variants)
     ]
+    name = "internal_chat_message_metadata_passthrough"
+    options = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))["pinned_empty_metadata"]
+    raw_calls[0][name] = {**options, **corpus["ignored_metadata"]}
     expected = [(row["name"], row["call_id"], json.loads(row["arguments"])) for row in raw_calls]
 
     def provider(handler, _request, ordinal):
@@ -224,7 +229,7 @@ def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch):
 
         with monkeypatch.context() as patch:
             posts, diagnostics, notices = run_native(patch, provider, d1_call=inert_tool,
-                                                     direct_fixture=direct, native_inputs=inputs)
+                                                     direct_fixture=direct, native_inputs=inputs, tls=tmp_path)
         assert len(posts) == len(inputs) == 3
         assert sorted(invocations, key=lambda row: row[1]) == expected
         assert notices[-1].params["turn"]["status"] == "completed"
@@ -232,6 +237,9 @@ def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch):
         histories = [[item for item in history if item["type"] in ("function_call", "function_call_output")]
                      for history in inputs]
         assert "fixture-extension-canary" not in json.dumps(histories)
+        if not direct:
+            assert "fixture-extension-canary" not in json.dumps(posts)
+            assert all(name not in item for post in posts for item in post["input"] if item["type"] == "function_call")
         generated = {}
         comparable = []
         for history in histories:
@@ -318,7 +326,7 @@ def test_native_d1_replays_completed_ciphertext_through_verified_tls(monkeypatch
     field_corpus = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))
     call = next(item for item in samples[1]["output"] if item["type"] == "function_call")
     call["internal_chat_message_metadata_passthrough"] = field_corpus["pinned_empty_metadata"]
-    call.update(json.loads(EXTENSIONS_PATH.read_text(encoding="utf-8"))["auxiliary"][0])
+    call.update(json.loads(EXTENSIONS_PATH.read_text(encoding="utf-8"))["suggestive"][-1])
     effects = {}
 
     def invoke(name, call, values):
@@ -353,12 +361,29 @@ def test_native_d1_replays_completed_ciphertext_through_verified_tls(monkeypatch
     assert "fixture-seal::" not in json.dumps(facts)
 
 
-@pytest.mark.parametrize("scenario", [
-    "unknown-operational", "unknown-nested-operational", "native-name", "native-custom",
-    "opaque-continuity", "terminal", "http-model",
-    "terminal-unicode", "terminal-depth", "terminal-authority",
+@pytest.mark.parametrize(("scenario", "rule"), [
+    ("native-name", "content_tool_name"),
+    ("native-custom", "content_tool_unsupported"),
+    ("arguments", "content_tool_artifact"),
+    ("duplicate-json", "content_tool_arguments"),
+    ("scope", "content_tool_namespace"),
+    ("async", "content_tool_async"),
+    ("programmatic", "content_tool_caller"),
+    ("status", "content_item_status"),
+    ("invalid-id", "content_item_identity"),
+    ("ciphertext-args", "content_tool_encrypted_arguments"),
+    ("private-metadata", "content_tool_private_metadata"),
+    ("duplicate-call", "content_call_reuse"),
+    ("duplicate-item", "content_item_reuse"),
+    ("terminal-call-id", "stream_terminal_output"),
+    ("opaque-continuity", "content_reasoning_opaque_continuity"),
+    ("terminal", "stream_terminal_shape"),
+    ("http-model", "stream_model_mismatch"),
+    ("terminal-unicode", "stream_json"),
+    ("terminal-depth", "stream_json"),
+    ("terminal-authority", "stream_terminal_authority"),
 ])
-def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenario):
+def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenario, rule):
     corpus = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
     call = corpus["samples"][1]["output"][1]
     items = [{**call, "call_id": "valid-control"}]
@@ -366,15 +391,17 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
         items.append(corpus["standalone"][scenario])
     elif scenario == "opaque-continuity":
         items.insert(0, corpus["standalone"]["opaque-reasoning"])
-    elif scenario in ("unknown-operational", "unknown-nested-operational"):
-        fields = json.loads(EXTENSIONS_PATH.read_text(encoding="utf-8"))
-        index = 0 if scenario == "unknown-operational" else 3
-        items.append({**fields["call"], **fields["operational"][index]})
+    elif scenario == "duplicate-call":
+        items.append({**items[0], "id": "fc_duplicate"})
+    elif scenario == "duplicate-item":
+        items.append({**items[0], "call_id": "duplicate-item"})
     elif scenario in corpus["call_mutations"]:
-        items.append({**call, **corpus["call_mutations"][scenario], "id": "fc_invalid", "call_id": "invalid"})
+        items.append({**call, "id": "fc_invalid", "call_id": "invalid", **corpus["call_mutations"][scenario]})
 
     def provider(handler, _request, index):
         events = completed(index, *items, full=True)
+        if scenario == "terminal-call-id":
+            events[-1]["response"]["output"][0] = {**items[0], "call_id": "changed-call"}
         if scenario == "terminal":
             events[-1]["response"]["usage"]["input_tokens"] = True
         elif scenario == "terminal-unicode":
@@ -386,14 +413,20 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
             events[-1]["response"]["fixture_extension"] = deep
         send_events(handler, events, http_model="alternate-fixture" if scenario == "http-model" else None)
 
-    def unexpected(*_):
-        pytest.fail("An unsealed response reached tool dispatch")
+    effects = []
+
+    def unexpected(*call):
+        effects.append(call)
+        return "unexpected-tool-effect"
 
     requests, facts, notices = run_native(monkeypatch, provider, d1_call=unexpected,
                                           reject_terminal_scope=scenario == "terminal-authority")
+    assert not effects
     assert len(requests) == 1 and notices[-1].params["turn"]["status"] == "failed"
     denial, = [info for name, info in facts if name == "d1-protocol-denied"]
     assert denial["direction"] == "provider_in" and denial["request_ordinal"] == 1
+    assert denial["rule"] == f"siwc_d1_{rule}"
+    assert denial["accepted_terminal"] is None and denial["terminal"] is None
     assert denial["upstream_write_started"] is True
     if scenario == "http-model":
         assert denial["rule"] == "siwc_d1_stream_model_mismatch" and denial["field_family"] == "headers"
@@ -401,15 +434,9 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
         assert denial["rule"] == "siwc_d1_stream_json" and denial["tool_intent"] is True
     if scenario in ("terminal-authority", "opaque-continuity"):
         assert denial["provider_terminal"] == "response.completed" and denial["terminal"] is None
-    if scenario == "terminal-authority":
-        assert denial["rule"] == "siwc_d1_stream_terminal_authority"
-    assert not any(n.method == "item/completed" and n.params["item"].get("type") == "commandExecution"
+    assert not any(n.method in ("item/started", "item/completed")
+                   and n.params["item"].get("type") in ("commandExecution", "dynamicToolCall")
                    for n in notices)
-    if scenario in ("unknown-operational", "unknown-nested-operational"):
-        assert denial["rule"] == "siwc_d1_content_tool_fields" and "field_key" not in denial
-        assert denial["field_shape"] == ("array" if scenario == "unknown-nested-operational" else "object")
-        assert denial["terminal"] is None
-        assert denial["accepted_terminal"] is None
     assert "synthetic-private-value" not in json.dumps(facts)
     assert "alternate-fixture" not in json.dumps(facts)
 

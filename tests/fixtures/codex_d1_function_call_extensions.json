@@ -16,7 +16,7 @@
     {"estimate": 3.25, "visible": false},
     {"fixture/private\nlabel": {"example": "fixture-extension-canary"}}
   ],
-  "operational": [
+  "suggestive": [
     {"execution_context": {"mode": "fixture-extension-canary"}},
     {"approvalPolicy": {"choice": "fixture-extension-canary"}},
     {"CallId": "fixture-extension-canary"},
@@ -25,6 +25,20 @@
     {"ｅｘｅｃｕｔｉｏｎ": {"note": "fixture-extension-canary"}},
     {"misc": {"executed_tool_calls": []}},
     {"record": {"type": "custom_tool_call_output", "label": "fixture-extension-canary"}},
-    {"observation": {"Type": "WebSearch"}}
-  ]
+    {"observation": {"Type": "WebSearch"}},
+    {"published_intent": {
+      "type": "function_call",
+      "name": "pyxcybsim_run",
+      "call_id": "fixture-extension-canary",
+      "arguments": "{}",
+      "caller": {"type": "program"},
+      "async": true
+    }}
+  ],
+  "ignored_metadata": {
+    "cell_id": "fixture-extension-canary",
+    "executed_tool_calls": [{"name": "pyxcybsim_run", "arguments": "{}"}],
+    "tool_calls_complete": true,
+    "provider_tag": {"turn_id": "fixture-extension-canary"}
+  }
 }

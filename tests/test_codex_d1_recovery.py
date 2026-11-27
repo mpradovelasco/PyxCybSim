@@ -525,7 +525,9 @@ def test_d1_rejects_all_calls_in_a_response_with_ambiguous_call_identity(pilot, 
     {"async": False},
     {"caller": {"type": "direct"}, "async": False},
     {"internal_chat_message_metadata_passthrough": {"turn_id": None}},
-], ids=["direct-caller", "synchronous", "combined", "empty-optional-metadata"])
+    {"executionContext": {"mode": "foreign-fixture"}},
+    {"internal_chat_message_metadata_passthrough": {"unknown_option": None}},
+], ids=["direct-caller", "synchronous", "combined", "empty-optional-metadata", "extension", "metadata-extension"])
 def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_post, monkeypatch, metadata):
     content, request, approve, _ = admission_session(pilot, project_post, monkeypatch)
     call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
@@ -545,14 +547,12 @@ def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_p
     ({"async": True}, "async"),
     ({"async": 0}, "async"),
     ({"namespace": "foreign-fixture"}, "namespace"),
-    ({"executionContext": {"mode": "foreign-fixture"}}, "fields"),
     ({"encrypted_content": ""}, "encrypted_item"),
     ({"encrypted_content": ["opaque-fixture"]}, "encrypted_item"),
     ({"encrypted_function_args": ["opaque-fixture"]}, "encrypted_arguments"),
     ({"encrypted_function_args": [""]}, "encrypted_arguments"),
     ({"encrypted_function_args": {}}, "encrypted_arguments"),
     ({"internal_chat_message_metadata_passthrough": {"turn_id": "fixture-turn"}}, "private_metadata"),
-    ({"internal_chat_message_metadata_passthrough": {"unknown_option": None}}, "private_metadata"),
     ({"internal_chat_message_metadata_passthrough": []}, "private_metadata"),
     ({"arguments": '{"artifact":"foreign-fixture"}'}, "artifact"),
     ({"arguments": '{"artifact":"model","artifact":"experiment"}'}, "arguments"),

@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
+from time import sleep
 import tomllib
 from uuid import UUID, uuid4
 
@@ -20,7 +21,9 @@ from gui.pyxcybsim_workbench.services import codex_responses
 from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, PROFILE, _D1PilotSession
 from tests.d1_loopback_tls import create_tls_fixture, local_https, server_context
-from tests.d1_reasoning_fixtures import add_reasoning, assert_reasoning_replay, eight_post_samples, partial_reasoning, text_events
+from tests.d1_reasoning_fixtures import (
+    add_reasoning, assert_reasoning_replay, eight_post_samples, partial_reasoning, pressure_fragments, text_events,
+)
 from tests.test_codex_responses_route import listener
 
 
@@ -73,7 +76,7 @@ def completed(index, *items, end_turn=None, full=False):
 
 
 def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, reject_terminal_scope=False,
-               tls=None, direct_fixture=False, native_inputs=None, observe_raw=False):
+               tls=None, direct_fixture=False, native_inputs=None, observe_raw=False, flow_pressure=None):
     requests = []
     facts = []
     scopes = []
@@ -170,7 +173,13 @@ def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, rej
             assert profile["supports_websockets"] is False and profile["requires_openai_auth"] is False
             thread = session.start_thread(instructions=GUIDE, model=MODEL, ephemeral=d1_call is not None)
             session.start_turn(REQUEST, model=MODEL, effort="low" if d1_call is not None else None)
-            notices = list(session.turn_events(cancellation=Event(), timeout=35))
+            def pause_consumer():
+                if flow_pressure.is_set():
+                    flow_pressure.clear()
+                    sleep(0.20)
+
+            flow = {"on_poll": pause_consumer, "on_diagnostic": runtime.report} if flow_pressure is not None else {}
+            notices = list(session.turn_events(cancellation=Event(), timeout=35, **flow))
             if tls is not None:
                 assert not list((home / "sessions").rglob("*.jsonl"))
     assert headers == [("/v1/responses", True, "true")] * len(requests)
@@ -307,9 +316,14 @@ def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch, tmp_path):
     assert [item["output"] for item in results] == [f"fixture-result:{source['call_id']}" for source in raw_calls]
 
 
-def test_native_eight_posts_preserve_typed_messages_and_last_text(monkeypatch, tmp_path):
+@pytest.mark.parametrize("under_pressure", [False, True])
+def test_native_eight_posts_preserve_typed_messages_and_last_text(monkeypatch, tmp_path, under_pressure):
     create_tls_fixture(tmp_path, Path(sys.prefix) / "Library" / "bin" / "openssl.exe")
     messages = json.loads(MESSAGES_PATH.read_text(encoding="utf-8"))
+    pressure = Event() if under_pressure else None
+    pieces = pressure_fragments() if under_pressure else None
+    if pieces is not None:
+        messages["final"]["content"][0]["text"] = "".join(pieces)
     base = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))["samples"]
     replay = json.loads(REPLAY_PATH.read_text(encoding="utf-8"))
     replay["expected"].extend([replay["expected"][-1]] * 2)
@@ -327,7 +341,9 @@ def test_native_eight_posts_preserve_typed_messages_and_last_text(monkeypatch, t
         for index in reversed(range(len(sample["output"]))):
             item = sample["output"][index]
             if item["type"] == "message":
-                events[index + 1:index + 1] = text_events(item, index)
+                events[index + 1:index + 1] = text_events(item, index, fragments=pieces if ordinal == 8 else None)
+        if pressure is not None and ordinal == 8:
+            pressure.set()
         send_events(handler, events)
 
     def observed(direct):
@@ -339,7 +355,8 @@ def test_native_eight_posts_preserve_typed_messages_and_last_text(monkeypatch, t
 
         with monkeypatch.context() as patch:
             posts, facts, notices = run_native(patch, provider, d1_call=tool, direct_fixture=direct,
-                                               native_inputs=native_inputs, tls=tmp_path, observe_raw=True)
+                                               native_inputs=native_inputs, tls=tmp_path, observe_raw=True,
+                                               flow_pressure=pressure)
         assert len(posts) == 8 and len(effects) == 7
         assert notices[-1].params["turn"]["status"] == "completed"
         completed_responses = [row for event, row in facts if event == "response.completed"]
@@ -365,6 +382,12 @@ def test_native_eight_posts_preserve_typed_messages_and_last_text(monkeypatch, t
             for ordinal, post in enumerate(posts, 1):
                 assert_reasoning_replay(post["input"], replay, ordinal)
             assert not any("future_" in json.dumps(post) for post in posts)
+        if pressure is not None:
+            stats, = [row for event, row in facts if event == "app-server-jsonl-flow"]
+            assert stats["decoded"]["item/agentMessage/delta"] > 4 * 64
+            assert stats["incoming"]["merged"] > 0
+            assert stats["terminal_taken"] == stats["incoming"]["terminal_enqueued"] == 1
+            print("NATIVE_JSONL", json.dumps(stats, sort_keys=True))
         return items, histories, effects
 
     assert observed(True) == observed(False)

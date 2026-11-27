@@ -23,7 +23,14 @@ def eight_post_samples(samples, messages):
     return [{"output": items, "end_turn": ordinal == 8} for ordinal, items in enumerate(ordered, 1)]
 
 
-def text_events(message, index):
+def pressure_fragments():
+    """Straddle Unicode and line boundaries across hundreds of valid SSE deltas."""
+    return [part for row in range(320) for part in (
+        f"Assay {row:03d}: cafe", "\u0301, sample ", "\U0001f9ea.\n",
+    )]
+
+
+def text_events(message, index, *, fragments=None):
     reference = {"output_index": index, "item_id": message["id"]}
     added = {**message, "content": [], "status": "in_progress"}
     yield {"type": "response.output_item.added", "item": added, **reference}
@@ -32,7 +39,7 @@ def text_events(message, index):
         middle = len(text) // 2
         yield from (
             {"type": "response.output_text.delta", "content_index": part, "delta": delta, **reference}
-            for delta in (text[:middle], text[middle:])
+            for delta in ((text[:middle], text[middle:]) if fragments is None else fragments)
         )
         yield {"type": "response.output_text.done", "content_index": part, "text": text, **reference}
 

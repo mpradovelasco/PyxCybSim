@@ -12,10 +12,11 @@ from test_experiment_spec_parser import CANONICAL_SPEC
 from test_model_spec_parser_linear import COMPLETE_LINEAR_SPEC
 
 from core.llm.codex_agent import CodexSession, WorkspaceGrant
+from core.llm._codex_frames import Notice, ProtocolError
 from core.llm._codex_workspace import WorkspaceReview
 from gui.pyxcybsim_workbench.main_window import create_main_window
 from gui.pyxcybsim_workbench.services.agent_workspace_changes import restore_change
-from gui.pyxcybsim_workbench.widgets.assistant_workspace_agent import WorkspaceAgentBinding
+from gui.pyxcybsim_workbench.widgets.assistant_workspace_agent import WorkspaceAgentBinding, _TurnText, _Worker
 from tests.gui.test_workbench_a1_source_authoring import no_network as no_network
 from tests.gui.test_workbench_llm_execution import qt as offscreen_qt
 from tests.gui.test_workbench_llm_execution import until
@@ -116,7 +117,9 @@ for line in sys.stdin:
         frame("item/agentMessage/delta", delta="Fixture task " + task, **identity)
         reply = {"turn": {"id": turn_id}}
         if task != "Cancel the workspace":
-            frame("turn/completed", threadId=params["threadId"], turn={"id": turn_id, "status": status})
+            final = {"id": identity["itemId"], "type": "agentMessage", "text": "Fixture task " + task}
+            frame("turn/completed", threadId=params["threadId"],
+                  turn={"id": turn_id, "status": status, "itemsView": "summary", "items": [final]})
     elif method == "turn/interrupt":
         frame("turn/completed", threadId=params["threadId"], turn={"id": params["turnId"], "status": "interrupted"})
     else:
@@ -467,6 +470,29 @@ def test_window_close_waits_for_workspace_disconnect(qt, open_workspace):
     assert window.isVisible()
     until(qt, lambda: not window.isVisible(), timeout=10)
     assert worker.closed.is_set() and not worker.cleanup_failed
+
+
+def test_agent_message_terminal_summary_reconciles_text_and_detects_conflict():
+    worker = _Worker.__new__(_Worker)
+    worker.reply_text = _TurnText()
+    identity = ("thread", "turn", "message")
+    worker.reply_text.accept(identity, "Cafe")
+    full = "Cafe\u0301 🧪\n"
+
+    def terminal(text, items_view="summary"):
+        items = [{"type": "agentMessage", "id": "message", "text": text}] if items_view == "summary" else []
+        return Notice("turn/completed", {"threadId": "thread", "turn": {
+            "id": "turn", "status": "completed", "items": items, "itemsView": items_view,
+        }})
+
+    with pytest.raises(ProtocolError, match="workbench_turn_text_unconfirmed"):
+        worker._event(terminal(None, "notLoaded"))
+    worker._event(terminal(full))
+    assert worker.reply_text.snapshot() == "\nCodex\n" + full
+    worker._event(terminal(full))
+    assert worker.reply_text.snapshot() is None
+    with pytest.raises(ProtocolError, match="workbench_turn_text_after_completion"):
+        worker._event(terminal("Different message"))
 
 
 def test_review_restore_after_rename_and_new_conflicting_file(tmp_path):

@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import stat
 from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from re import fullmatch
@@ -417,24 +417,52 @@ class CodexSession:
             self._call("turn/interrupt", {"threadId": self._thread_id, "turnId": self._turn_id}, timeout)
 
     def turn_events(self, *, cancellation: Event, timeout=60, on_poll=None, on_diagnostic=None) -> Iterator[Notice]:
+        try:
+            with ExitStack() as pending:
+                yield from self._turn_events(cancellation=cancellation, timeout=timeout, on_poll=on_poll,
+                                             on_diagnostic=on_diagnostic, pending=pending)
+        finally:
+            if on_diagnostic is not None:
+                on_diagnostic("app-server-jsonl-flow", **self._rpc.flow_metrics())
+
+    def _turn_events(self, *, cancellation, timeout, on_poll, on_diagnostic, pending):
         if self._turn_id is None:
             raise ProtocolError("codex_turn_not_active")
         deadline = monotonic() + timeout
-        interrupted = False
+        interrupt_request = None
+        interrupt_deadline = None
+        awaiting_terminal_ack = None
         reported_mismatches = set()
         while (remaining := deadline - monotonic()) > 0:
             if on_poll is not None:
                 on_poll()
-            if cancellation.is_set() and not interrupted:
+            if cancellation.is_set() and interrupt_deadline is None:
                 if on_diagnostic is not None:
                     on_diagnostic("app-server-interrupt-started")
-                self.interrupt_turn(timeout=min(remaining, 5))
-                interrupted = True
+                interrupt_request = self._request("turn/interrupt", {
+                    "threadId": self._thread_id, "turnId": self._turn_id,
+                })
+                pending.callback(self._rpc.abandon_response, interrupt_request)
+                interrupt_deadline = min(deadline, monotonic() + 5)
+            if interrupt_request is not None and self._rpc.response_ready(interrupt_request):
+                self._rpc.response(interrupt_request, timeout=0)
+                interrupt_request = None
                 if on_diagnostic is not None:
                     on_diagnostic("app-server-interrupt-ack")
+                if awaiting_terminal_ack is not None:
+                    yield awaiting_terminal_ack
+                    return
+            if interrupt_request is not None and monotonic() >= interrupt_deadline:
+                raise TimeoutError("codex_interrupt_deadline")
             try:
-                notice = self._rpc.event(min(remaining, _POLL_SECONDS))
+                poll = min(remaining, _POLL_SECONDS)
+                if interrupt_request is None:
+                    notice = self._rpc.event(poll)
+                else:
+                    notice = self._rpc.event(poll, until_response=interrupt_request)
             except TimeoutError:
+                continue
+            if notice is None or awaiting_terminal_ack is not None:
                 continue
             error_notice = notice.method == "error" and on_diagnostic is not None
             if notice.method not in _TURN_EVENTS and not error_notice:
@@ -467,6 +495,9 @@ class CodexSession:
                 self._turn_id = None
                 if on_diagnostic:
                     on_diagnostic("app-server-terminal", status=turn["status"], **turn_error_facts(turn.get("error")))
+                if interrupt_request is not None:
+                    awaiting_terminal_ack = notice
+                    continue
             elif notice.method == "item/agentMessage/delta" and (
                     not isinstance(params.get("delta"), str) or not _id(params, "itemId")):
                 raise ProtocolError("invalid_codex_agent_message")

@@ -15,6 +15,9 @@ indeterminados. V7 aplica una política común a los ítems admitidos.
 
 ## Interfaces y fronteras
 
+La entrega posterior al app-server y a Workbench sigue el
+[contrato de transporte JSONL y cierre de turno](codex_jsonl_transport.md).
+
 | Frontera | Entrada | Resultado y autoridad |
 | --- | --- | --- |
 | Decodificación | SSE incremental con límites de tiempo y tamaño y JSON UTF-8 sin claves repetidas | El relay correlaciona respuesta, índice de ítem cuando esté presente, modelo y petición. Comprueba profundidad, escalares y framing aunque parte del contenido se descarte después. |

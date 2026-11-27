@@ -4598,3 +4598,15 @@ decisión del autor y se limitaría a reproducir y calificar
 offline la presión de entrada JSONL al entregar una respuesta
 larga, conservando correlación, límites y cancelación. D1
 autenticado sigue sin PASS y MB-1 conserva esa dependencia.
+
+## P1 D1 — Recuperación del transporte JSONL y cierre de turno
+
+La fase offline autorizada parte del cierre de Items RC1 `069ed68`.
+El [contrato de transporte](../architecture/codex_jsonl_transport.md)
+define contrapresión, límites por entradas y bytes, correlación, ACK de
+cancelación y entrega íntegra a Workbench. Responses v7 y la autoridad de
+las operaciones D1 se preservan. La aceptación exige repetir el recorrido
+instalado de ocho POST en dos invitados Windows independientes, con
+presión de eventos en el octavo, terminales acreditados de Responses y
+Codex, estado `completed` de Qt y cotejo del texto final y de la paridad
+científica P1-C. El presupuesto de OAuth e inferencia para la fase es cero.

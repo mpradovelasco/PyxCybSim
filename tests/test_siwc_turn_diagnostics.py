@@ -35,6 +35,7 @@ def test_installed_pilot_requires_requested_model(index):
 def pilot_for_peer(path, notices):
     session = CodexSession.__new__(CodexSession)
     session._rpc = Mock()
+    session._rpc.flow_metrics.return_value = {}
     session._thread_id, session._turn_id = "private-thread", "private-turn"
     session._rpc.event.side_effect = notices
     receipt = _Receipt(path)
@@ -62,7 +63,7 @@ def test_only_correlated_codex_events_enter_receipt(tmp_path, status):
     records = [json.loads(line) for line in raw.splitlines()]
     assert [r["check"] for r in records] == [
         "app-server-wait", "app-server-correlation", "app-server-correlation", "app-server-error",
-        "app-server-terminal",
+        "app-server-terminal", "app-server-jsonl-flow",
     ]
     assert records[0]["deadline_ms"] == 210000
     assert [r["mismatch"] for r in records[1:3]] == ["thread", "turn"]
@@ -97,6 +98,22 @@ def test_late_tool_response_cannot_supply_the_final_requests_model(tmp_path):
     receipt("response.completed", request_ref=final, model="second")
     receipt("response.completed", request_ref=earlier, model="first")
     assert receipt.effective_model == "second" and receipt.completed == 2
+
+
+def test_flow_projection_keeps_only_fixed_categories_and_numeric_metrics(tmp_path):
+    path = tmp_path / "pilot.jsonl"
+    _Receipt(path)("app-server-jsonl-flow",
+                   decoded={"turn/completed": 1, "rpc_reply": "private", "private-method": 1},
+                   incoming={"peak_depth": 64, "private": 3, "peak_bytes": True},
+                   notifications={"max_age_ms": 25, "bytes": -1}, flow_failure="stdio_backpressure_deadline")
+    projected = StringIO()
+    export(path, projected)
+    exported = json.loads(projected.getvalue())
+    assert "private" not in projected.getvalue()
+    assert exported["decoded"] == {"turn/completed": 1}
+    assert exported["incoming"] == {"peak_depth": 64}
+    assert exported["notifications"] == {"max_age_ms": 25}
+    assert exported["flow_failure"] == "stdio_backpressure_deadline"
 
 
 def test_guest_export_omits_unapproved_text_and_unrelated_records(tmp_path):
@@ -140,7 +157,7 @@ def test_turn_deadline_and_future_codex_errors_are_safe(tmp_path):
     with pytest.raises(TimeoutError):
         list(pilot_for_peer(path, []).turn_events(cancellation=Event(), timeout=0))
     records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    assert [r["check"] for r in records] == ["app-server-wait", "app-server-wait-failed"]
+    assert [r["check"] for r in records] == ["app-server-wait", "app-server-jsonl-flow", "app-server-wait-failed"]
     assert records[-1]["reason"] == "deadline"
     for info in ("private-code", {"private-variant": {}}, [], {"httpConnectionFailed": "private"}):
         assert turn_error_facts(dict(codexErrorInfo=info)) == {"codex_error": "unclassified", "codex_http_status": None}

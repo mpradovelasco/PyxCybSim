@@ -8,10 +8,11 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 from queue import Empty, Full, Queue
 from re import fullmatch
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 
 from core.llm._codex_frames import ProtocolError
 from core.llm._codex_workspace import FileChange, WorkspaceReview, review_path
@@ -77,6 +78,76 @@ class TurnResult:
     inference: dict | None = None
 
 
+class _TurnText:
+    """Hold the current turn independently of the presentation queue."""
+
+    MAX_BYTES = 2 * 1024 * 1024
+    MAX_ITEMS = 64
+
+    def __init__(self):
+        self._lock = Lock()
+        self.reset()
+
+    def reset(self):
+        with self._lock:
+            self._items = {}
+            self._bytes = self._peak_bytes = self._updates = self._finalized = self._snapshots = 0
+            self._dirty = False
+
+    def accept(self, identity, text, *, final=False):
+        if not all(isinstance(part, str) and part for part in identity):
+            raise ProtocolError("invalid_codex_agent_message")
+        try:
+            size = len(text.encode("utf-8"))
+            identity_size = sum(len(part.encode("utf-8")) for part in identity)
+        except UnicodeError:
+            raise ProtocolError("invalid_codex_agent_message") from None
+        with self._lock:
+            previous = self._items.get(identity)
+            if previous is None:
+                if len(self._items) >= self.MAX_ITEMS or self._bytes + identity_size + size > self.MAX_BYTES:
+                    raise ProtocolError("workbench_turn_text_limit")
+                self._bytes += identity_size
+                previous = StringIO(), 0, False
+            body, previous_size, completed = previous
+            if completed:
+                if final and body.getvalue() == text:
+                    return
+                raise ProtocolError("workbench_turn_text_after_completion")
+            total = self._bytes + size - (previous_size if final else 0)
+            if total > self.MAX_BYTES:
+                raise ProtocolError("workbench_turn_text_limit")
+            if final:
+                body = StringIO()
+                previous_size = 0
+                self._finalized += 1
+            body.write(text)
+            self._items[identity] = body, previous_size + size, final
+            self._bytes = total
+            self._peak_bytes = max(self._peak_bytes, total)
+            self._updates += 1
+            self._dirty = True
+
+    def snapshot(self):
+        with self._lock:
+            if not self._dirty:
+                return None
+            self._dirty = False
+            self._snapshots += 1
+            parts = (body.getvalue() for body, _, _ in self._items.values())
+            return "".join("\nCodex\n" + text for text in parts if text)
+
+    def require_final(self):
+        with self._lock:
+            if any(not completed for _, _, completed in self._items.values()):
+                raise ProtocolError("workbench_turn_text_unconfirmed")
+
+    def metrics(self):
+        with self._lock:
+            return dict(items=len(self._items), peak_bytes=self._peak_bytes, updates=self._updates,
+                        finalized=self._finalized, snapshots=self._snapshots)
+
+
 class _Worker:
     """Keep the protocol controller in one worker and reuse its thread across turns."""
 
@@ -86,7 +157,10 @@ class _Worker:
         self.resume_id = resume_id
         self.local_network = local_network
         self.progress = Queue(maxsize=128)
-        self.approvals = Queue(maxsize=1)
+        self.control = Queue(maxsize=64)
+        self.reply_text = _TurnText()
+        self.control_failed = Event()
+        self.presentation_dropped = 0
         self.science_results = Queue(maxsize=4)
         self.result = Queue(maxsize=1)
         self.requests = Queue(maxsize=1)
@@ -97,18 +171,20 @@ class _Worker:
         Thread(target=self._run, name="workbench-workspace-agent", daemon=True).start()
 
     def _progress(self, line, kind="log"):
+        presentation = kind in ("log", "progress")
         try:
-            self.progress.put_nowait((kind, line[:4096]))
+            target = self.progress if presentation else self.control
+            target.put_nowait((kind, line[:4096] if presentation else line))
         except Full:
-            pass
+            if presentation:
+                self.presentation_dropped += 1
+            else:
+                self.control_failed.set()
+                self.cancelled.set()
 
     def _approval(self, notice):
         line = f"Tool approval declined: {notice.method}"
-        self._progress(line)
-        try:
-            self.approvals.put_nowait(line)
-        except Full:
-            pass
+        self._progress(line, "approval")
 
     def _blocked_d1_post(self, reason):
         if reason.startswith("siwc_d1_content_"):
@@ -124,7 +200,8 @@ class _Worker:
     def _event(self, notice):
         params = notice.params or {}
         if notice.method == "item/agentMessage/delta" and isinstance(params.get("delta"), str):
-            self._progress(params["delta"], "reply")
+            self.reply_text.accept((params.get("threadId"), params.get("turnId"), params.get("itemId")),
+                                   params["delta"])
         elif notice.method in {"item/started", "item/completed"} and isinstance(params.get("item"), dict):
             item = params["item"]
             kind = item.get("type")
@@ -136,9 +213,18 @@ class _Worker:
             if label and notice.method == "item/started":
                 self._progress(label, "progress")
                 if kind == "agentMessage":
-                    self._progress("", "reply_start")
-            if kind == "agentMessage" and notice.method == "item/completed" and isinstance(item.get("text"), str):
-                self._progress(item["text"], "reply_final")
+                    self.reply_text.accept((params.get("threadId"), params.get("turnId"), item.get("id")), "")
+            if kind == "agentMessage" and notice.method == "item/completed":
+                self._final_message(params.get("threadId"), params.get("turnId"), item)
+        elif notice.method == "turn/completed" and params["turn"]["status"] == "completed":
+            turn = params["turn"]
+            items = turn.get("items", [])
+            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+                raise ProtocolError("invalid_codex_agent_message")
+            for item in items:
+                if item.get("type") == "agentMessage":
+                    self._final_message(params.get("threadId"), turn["id"], item)
+            self.reply_text.require_final()
         elif notice.method in {"item/commandExecution/outputDelta", "item/fileChange/outputDelta"}:
             if getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
                 return
@@ -147,6 +233,11 @@ class _Worker:
                 self._progress(delta)
         elif notice.method == "model/rerouted" and isinstance(params.get("toModel"), str):
             self._progress(params["toModel"], "reroute")
+
+    def _final_message(self, thread_id, turn_id, item):
+        if not isinstance(item.get("text"), str):
+            raise ProtocolError("invalid_codex_agent_message")
+        self.reply_text.accept((thread_id, turn_id, item.get("id")), item["text"], final=True)
 
     def close(self):
         self.cancelled.set()
@@ -301,6 +392,12 @@ class _Worker:
                                 edit_evidence = review.verified_changes(changes)
                         except (OSError, ProtocolError, ValueError):
                             incomplete = review.paths
+                if self.control_failed.is_set():
+                    status = "agent_failed"
+                    self.closing.set()
+                self._d1_diagnostic("d1-workbench-output", **self.reply_text.metrics(),
+                                    presentation_dropped=self.presentation_dropped,
+                                    control_limit=self.control_failed.is_set())
                 self.result.put_nowait(TurnResult(status, changes, receipt_thread, turn_id, incomplete,
                                                   edit_evidence, inference))
                 if deleting or getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
@@ -406,7 +503,7 @@ def install_workspace_agent(owner, window, binding):
             self.close_window = None
             self.post_dialog = None
             self.thread_id = None
-            self.reply_started = False
+            self.reply_position = 0
             layout = QVBoxLayout(self)
 
             header = QHBoxLayout()
@@ -434,7 +531,7 @@ def install_workspace_agent(owner, window, binding):
             layout.addWidget(self.assistant_pending)
 
             self.output = QPlainTextEdit(readOnly=True)
-            self.output.document().setMaximumBlockCount(256)
+            self.output.setUndoRedoEnabled(False)
             self.output.setAccessibleName("Codex conversation")
             self.output.setPlaceholderText("Your instructions and Codex replies appear here.")
             self.output.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
@@ -1060,12 +1157,15 @@ def install_workspace_agent(owner, window, binding):
             self.active = True
             self.editor_saves.clear()
             self.approval.clear()
-            self.reply_started = False
+            self.worker.reply_text.reset()
             self.rerouted_model = None
             self._update_buttons()
             owner.update_secondary_actions()
+            if self.output.document().characterCount() > 256 * 1024:
+                self.output.setPlainText(self.output.toPlainText()[-256 * 1024:])
             separator = "" if self.output.document().isEmpty() else "\n"
             self.output.appendPlainText(f"{separator}You\n{request[:4096]}")
+            self.reply_position = self.output.document().characterCount() - 1
             self.status.setText("Agent running")
             self.worker.cancelled.clear()
             self.worker.requests.put_nowait(payload)
@@ -1216,22 +1316,16 @@ def install_workspace_agent(owner, window, binding):
         def poll(self):
             self.poll_post_review()
             self.poll_scientific_results()
-            while True:
+            self._show_reply_text()
+            for _ in range(64):
                 try:
-                    kind, text = self.worker.progress.get_nowait()
+                    kind, text = self.worker.control.get_nowait()
                 except Empty:
-                    break
-                if kind == "reply_start":
-                    self.reply_started = False
-                elif kind == "reply" or (kind == "reply_final" and not self.reply_started):
-                    if not self.reply_started:
-                        self.output.appendPlainText("\nCodex\n" + text)
-                        self.reply_started = True
-                    else:
-                        self.output.moveCursor(QTextCursor.MoveOperation.End)
-                        self.output.insertPlainText(text)
-                        self.output.ensureCursorVisible()
-                elif kind == "thread":
+                    try:
+                        kind, text = self.worker.progress.get_nowait()
+                    except Empty:
+                        break
+                if kind == "thread":
                     self.thread_id = text
                 elif kind == "session_model":
                     self.backend_model = text
@@ -1244,27 +1338,26 @@ def install_workspace_agent(owner, window, binding):
                     self.activity.appendPlainText(text)
                     if kind in ("error", "scope_error") and self._owns_context():
                         self.approval.setText(text)
-            try:
-                approval = self.worker.approvals.get_nowait()
-            except Empty:
-                pass
-            else:
-                self.approval.setText("\n".join(filter(None, (self.approval.text(), approval))))
+                elif kind == "approval":
+                    self.activity.appendPlainText(text)
+                    self.approval.setText(text)
+            if self.worker.control_failed.is_set() and self._owns_context():
+                self.approval.setText("Agent event limit reached.")
             self.update_sections()
+            closed = self.worker.closed.is_set()
             try:
                 result = self.worker.result.get_nowait()
             except Empty:
                 result = None
+            if not self.worker.control.empty():
+                if result is not None:
+                    self.worker.result.put_nowait(result)
+                return
             if result is not None:
+                self._show_reply_text()
                 self._receive_result(result)
-            if self.worker.closed.is_set():
+            if closed:
                 local_network = self.worker.local_network
-                try:
-                    final_result = self.worker.result.get_nowait()
-                except Empty:
-                    pass
-                else:
-                    self._receive_result(final_result)
                 self.cleanup_failed = self.worker.cleanup_failed
                 if self.retention_lock is not None and not self.cleanup_failed:
                     self._release_retention()
@@ -1289,11 +1382,22 @@ def install_workspace_agent(owner, window, binding):
                         QTimer.singleShot(0, close)
                 self.sync_context()
                 owner.update_secondary_actions()
-            elif (not self.active and not (self.disconnecting or self.deleting or self.worker.local_network)
+            elif (not self.active and not (self.disconnecting or self.deleting or self.worker.local_network
+                                           or self.worker.closing.is_set())
                   and getattr(binding.siwc_fixture, "ordinary_pilot", None) is None):
                 # Reusable agents can stay idle. A D1 worker always exits after
                 # its result, so keep polling until its cleanup is visible.
                 self.timer.stop()
+
+        def _show_reply_text(self):
+            text = self.worker.reply_text.snapshot()
+            if text is not None:
+                cursor = self.output.textCursor()
+                cursor.setPosition(self.reply_position)
+                cursor.movePosition(QTextCursor.MoveOperation.End, QTextCursor.MoveMode.KeepAnchor)
+                cursor.insertText(text)
+                self.output.setTextCursor(cursor)
+                self.output.ensureCursorVisible()
 
         def poll_scientific_results(self):
             if getattr(binding.siwc_fixture, "ordinary_pilot", None) is None:

@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 
+from core.llm._codex_stdio import FLOW_FAILURES, _METERED_METHODS
 from core.llm.codex_agent import TURN_ERROR_CATEGORIES
 from gui.pyxcybsim_workbench.services.codex_response_diagnostics import ERROR_CODES, PARAMS, SSE_EVENT_TYPES
 from gui.pyxcybsim_workbench.services.codex_response_protocol import CONTRACT, FIELD_FAMILIES, ITEM_FAMILIES, STRUCTURAL_TYPES
@@ -27,6 +28,7 @@ CHECKS = frozenset("""
 turn-reserved relay-request relay-upstream-start responses-http responses-error relay-media-probe relay-finished
 response.completed response.failed response.incomplete error app-server-turn-accepted
 app-server-error app-server-terminal app-server-correlation app-server-wait
+app-server-jsonl-flow app-server-interrupt-started app-server-interrupt-ack d1-workbench-output
 app-server-wait-failed workbench-turn workbench-wait workbench-wait-expired
 d1-protocol-denied d1-post-policy d1-tool-denied d1-tool-start d1-tool-finished d1-project-consent-revoked
 d1-project-consent d1-turn-settings-verified d1-function-item
@@ -87,10 +89,17 @@ ENUMS = {
 BOOLS = frozenset("""will_retry inspection_limited observed_created observed_in_progress observed_output
     id_match upstream_connected upstream_write_started upstream_write_completed upstream_headers
     downstream_headers_written tool_intent upstream_tls_verified replay_reasoning review_posts ephemeral
-    decoded operation_validated metadata_present metadata_projected""".split())
+    decoded operation_validated metadata_present metadata_projected control_limit""".split())
 COUNTS = frozenset("""trace_ms elapsed_ms deadline_ms sse_events sse_bytes malformed_events unknown_events
     responses_completed count prefix_bytes request_ordinal turn_ordinal replayed_reasoning_items
-    item_position function_items_delivered""".split())
+    item_position function_items_delivered wire_bytes read_span_ms terminal_taken server_callback_max_ms
+    items peak_bytes updates finalized snapshots presentation_dropped""".split())
+FLOW_GROUPS = {
+    "decoded": _METERED_METHODS | {"rpc_reply", "other_request", "other_notice"},
+    "incoming": frozenset("""depth bytes peak_depth peak_bytes merged producer_waits
+        producer_wait_ms max_age_ms terminal_enqueued""".split()),
+}
+FLOW_GROUPS["notifications"] = FLOW_GROUPS["incoming"]
 
 
 def project(record, references):
@@ -104,6 +113,12 @@ def project(record, references):
         elif name in BOOLS and (type(value) is bool or value is None):
             result[name] = value
         elif name in COUNTS and type(value) is int and 0 <= value <= 2**53:
+            result[name] = value
+        elif record["check"] == "app-server-jsonl-flow" and name in FLOW_GROUPS and isinstance(value, dict):
+            result[name] = {key: count for key, count in value.items()
+                            if key in FLOW_GROUPS[name] and type(count) is int and 0 <= count <= 2**53}
+        elif (record["check"] == "app-server-jsonl-flow" and name == "flow_failure"
+              and (value is None or type(value) is str and value in FLOW_FAILURES)):
             result[name] = value
         elif name in ("status", "codex_http_status") and type(value) is int and 100 <= value <= 599:
             result[name] = value

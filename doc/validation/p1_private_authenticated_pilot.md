@@ -8,6 +8,8 @@ La recuperación de la experiencia y del diagnóstico está en
 [K. Consentimiento de sesión y recuperación diagnóstica de D1](#k-consentimiento-de-sesión-y-recuperación-diagnóstica-de-d1).
 Recovery RC2 conserva el PASS offline aceptado y su bloqueo
 histórico antes de OAuth. [Puerta de cuenta de Recovery RC2](#h-puerta-autenticada-de-recovery-rc2).
+La frontera y la calificación offline del adaptador están en
+[N. Compatibilidad de protocolo y autorización D1](#n-compatibilidad-de-protocolo-y-autorización-d1).
 
 ### Antecedente en RC3
 
@@ -1752,3 +1754,201 @@ cupo, la condición de campos de RC3 y el cierre de los invitados.
 devolvieron 0. Los recibos de verificación son
 `p1_d1_scope_closure_lifecycle_222500.log` y
 `p1_d1_scope_closure_git_222459.log`.
+
+## N. Compatibilidad de protocolo y autorización D1
+
+### Causa y frontera
+
+El último intento autenticado de Scope RC3 acreditó el primer
+`response.completed` y una denegación local de la continuación con
+`siwc_d1_content_tool_fields` y origen `provider_item`. Sigue indeterminado
+el campo que disparó la regla. La inspección de `78a639a` mostró que
+`_conversation_item` combinaba forma y significado del ítem, autorización
+de capacidades y proyección del historial. El relay entregaba a Codex el
+evento capaz de despachar herramientas nativas antes del control del RPC
+dinámico.
+
+El contrato `d1-responses/codex-0.167.1/v1` se fija al tag
+`rust-v0.167.1`, commit `0a94398fa60c4fac0e7659e4213a0a36e613dd46`.
+El relay retiene eventos ejecutables hasta validar el terminal. El host
+coteja llamada, argumentos y resultado local por `call_id`, y reconstruye
+el egreso con un permiso de un solo uso. Conserva las comprobaciones de
+cuenta, proyecto, actor, archivos medidos, hilo, turno, lease, revocación
+y destino antes de conectar y escribir. El diagnóstico distingue el
+terminal observado del entregado y usa clasificadores sin valores privados.
+[Contrato, interfaces y matriz de conformidad](../architecture/codex_d1_responses_protocol.md).
+
+Responses documenta el replay de `reasoning.encrypted_content` para
+continuidad stateless. El consentimiento ordinario vigente limita el egreso
+a las categorías mostradas en Workbench. Cuando continuar exige el sobre,
+el relay emite `siwc_d1_content_reasoning_opaque_continuity` antes del
+despacho. Un terminal sin continuación puede mostrar el resultado local.
+Se conservan los riesgos aceptados de WinSta0 y las lecturas ambientales.
+[Razonamiento en Responses](https://developers.openai.com/api/docs/guides/reasoning#preserve-reasoning-without-stored-responses)
+· [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+
+### Candidato, runtime y corpus
+
+| Artefacto | Identidad o SHA-256 |
+| --- | --- |
+| Candidato congelado | `PyxCybSim-1.2.0-d1-protocol-rc3`, fuente `a8079ecbb1d4ed189cc7b2065636145514550884`. |
+| ZIP, 204 196 306 bytes y 17 999 miembros | `bd0bcdfe0fa439e1043a1416c127294d3cb605a989075be68c9a9bc7ea73fa39` |
+| Manifiesto portátil | `7128390dbeb8a82aaf00d32600f2f22c11cec549d8c45cc8e8d128b4a6377f6f` |
+| Manifiesto de entrega | `59abe3688ca0f7847649d869a4b1e603430ddc49391cd94a9210e5891eca18bf` |
+| Inventario de dependencias | `1c6fb16f07d795db301bd48006350b8d9762474134a517ba5c90f7defb3404d9` |
+| Recibo de arranque D1 | `917577ad8679964131171255beddbd4ce5c432d8886e92823935c04f80ae72a5` |
+| Broker nativo heredado | `ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27` |
+| Runtime opcional congelado | `ce8d8fc5db59062fdba65ec8a894c84afa5846d4a38a7528f3a07829eaf703a3` |
+| `codex.exe` 0.167.1 | `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3` |
+| Esquema v2, regenerado e idéntico al fijado | `b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d` |
+| Corpus de Responses | `9b98831bb86b36f2c8a08cc9296879f02c1736be26dd29920e39fce701b9291c`. [Fixture](../../tests/fixtures/codex_responses_0_167_1.json). |
+
+El constructor canónico reconstruyó el wheel de aplicación con el overlay
+`packaging/p1_d1_protocol_overlay.json` sobre Scope RC3. Verificó extracción,
+arranque con Python embebido y equivalencia de payload antes y después del
+smoke. El inventario contiene 70 distribuciones, 657 ficheros nativos y 449
+avisos o licencias. El cotejo independiente comparó también los nueve
+módulos Python nuevos o modificados con los blobs de la fuente congelada.
+
+Protocol RC1 y RC2 conservan sus ZIP, manifiestos y registros. RC1 hizo la
+pasada IPv4 de comprobación del controlador
+(`p1_d1_protocol_rc1_installed_v4_002247.log`). RC2 completó ambos invitados
+(`p1_d1_protocol_rc2_installed_v4_004701.log` y
+`p1_d1_protocol_rc2_installed_v6_005004.log`). Los dos candidatos quedan
+como evidencia intermedia. La calificación definitiva usa la fuente y
+los recibos de Protocol RC3.
+
+### Interoperabilidad y ciencia
+
+El corpus independiente se comparte entre los tests de componente, el
+ensayo de Codex nativo y el controlador de invitados. Las seis muestras
+incluyen deltas, varias llamadas por respuesta, resultados por `call_id`,
+continuación con `end_turn=false` sin herramienta, razonamiento claro
+y un terminal local con sobre. Los negativos cubren ampliación de
+capacidades, campos desconocidos, cabeceras contradictorias, terminales
+malformados, cruce de identidades, sustitución de resultados, historial
+y egreso sin permiso del ledger.
+
+La copia de trabajo usa
+`models/models_py/two_comp_depot.modelspec` y
+`experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`.
+Bind/Lower y Run usan el Scientific Worker con identidad Windows separada.
+La procedencia registra resolución de modelo de proyecto en
+`models/models_py/two_comp_depot_working_copy.py`. El control LTI comprueba
+cuatro casos. El catálogo D1 comprende también las comprobaciones fijas
+de Python y Git y la edición de README con diff y Review only según la
+atribución. El perfil general de Workbench conserva shell, MXC, edición
+directa y Undo condicionado a revisiones.
+
+| Tabla de referencia P1-C | Filas | SHA-256 |
+| --- | ---: | --- |
+| Observaciones | 56 | `77038cf55ac9ae9795a25ad5d69c1d5a01e6e567ac0841fd32fa7cf7a147f7b8` |
+| Dosis | 4 | `e5f73344db5305971c2812b2e7a5eadcbd5c31fbb4bc3e8454110c4185fbbfa5` |
+| AUC | 4 | `1d2298fbfae6b3bc22a9254edfc03237b1274a866947203ff5c1167c099d2024` |
+| Cmax | 4 | `79a8ddeeb0c61b0ac5fa67b38fb33f6dce2725d0ec9f3b7ecf7ffa48f751d31b` |
+| Tmax | 4 | `bf65259aeeaf13dd768a9672bf02af90c5a336795f4c70174292a3346879bbc5` |
+
+### Recibos y validación
+
+Los logs de `notes/agent-runs/2026-11-27/` conservan `COMMAND=`, el
+directorio, el intérprete y el código de salida. Los recibos de invitados
+están bajo `p1-d1-protocol-qualification/`. El entorno se verificó en
+`om_env`. La resolución con `python -I` confirmó `core`, Workbench,
+SIWC, relay, protocolo, SSE y Scientific Worker desde este worktree.
+
+| Control | Código y evidencia |
+| --- | --- |
+| Focal de protocolo y diagnóstico con Codex real | 0, 177 casos. `pytest_sandbox_tests_test_codex_d1_recovery.py_tests_test_codex_protocol_conformance.py_tests_test_codex_siwc__005339.log`. |
+| Regresión canónica A1, F4R, P1, MXC, Workbench, ciencia y distribución | 0 en ambos grupos. 530 pruebas en `pytest_sandbox_tests_test_a1_authenticated_pilot.py_tests_test_a1_codex_offline_transport.py_tests_test_codex__005531.log` y tres Qt nativas en `pytest_sandbox_tests_gui_test_workbench_codex_native.py_005504.log`. |
+| Entorno e imports aislados | 0 ambos. `p1_d1_protocol_final_env_005850.log` y `p1_d1_protocol_final_imports_005850.log`. |
+| Esquema v2 regenerado | 0. `p1_d1_protocol_schema_002200.log`. |
+| Constructor D1, extracción, arranque e inventario | 0. `p1_d1_protocol_rc3_build_005504.log`. Cotejo independiente de ZIP y overlay, 0, `p1_d1_protocol_rc3_archive_010707.log`. |
+| Instalado IPv4 | 0. Invitado `d1-first-sign-in-v4-b0297838`, `p1_d1_protocol_rc3_installed_v4_010707.log`. Cotejo de recibos y cinco CSV, 0 ambos, `p1_d1_protocol_rc3_receipts_v4_010943.log` y `p1_d1_protocol_rc3_parity_v4_010943.log`. |
+| Instalado IPv6 | 0. Invitado independiente `d1-first-sign-in-v6-5f8079b7`, `p1_d1_protocol_rc3_installed_v6_010940.log`. Cotejo de recibos y cinco CSV, 0 ambos, `p1_d1_protocol_rc3_receipts_v6_011225.log` y `p1_d1_protocol_rc3_parity_v6_011225.log`. |
+| Exportación saneada de denegación | 0. `p1_d1_protocol_rc3_safe_denial_010943.log` conserva `provider_terminal=response.completed`, `terminal=null`, la regla, la clasificación y el ordinal sin el valor del sobre. |
+| Ciclo documental y espacios Git | 0 ambos con `check_notes_lifecycle.py` y `git diff --check 78a639a`. `p1_d1_protocol_closure_lifecycle_011408.log` y `p1_d1_protocol_closure_diff_011408.log`. |
+
+Cada invitado ejecutó el candidato con cuenta estándar, Python embebido
+y proveedor local en la familia IP ensayada. Los turnos principales
+terminaron con seis POST correlacionados, siete operaciones, terminales
+de Responses, `turn/completed`, Qt `completed` y worker cerrado. El
+cotejo de egreso verificó las huellas del receptor y cero diálogos por
+POST. IPv6 verificó reanudación de conexión sintética, un consentimiento
+puntual de anexo y el control de caída del broker con cero escrituras
+y cero herramientas en la petición que tenía pendiente la revisión.
+Cada invitado exportó las cinco tablas de los cuatro casos LTI y el
+cotejo binario devolvió 0. Los inventarios de Windows Sandbox quedaron
+vacíos y la equivalencia del payload se verificó tras la ejecución.
+
+Los grupos de regresión seleccionados terminaron sin saltos ni
+deselecciones. Qt nativo se ejecutó en otro proceso después de identificar
+la reutilización de `QApplication` offscreen en la primera agrupación.
+Los controles de regresión incluyen `simple_tmdd_hybrid` y el runner FMU
+inyectado. Modelica, FMU y R/PKNCA reales quedan fuera del ensayo. Los cinco
+fallos heredados del renderizador matemático y
+`RDX3-RESULT-PROVENANCE-01` conservan sus expedientes independientes.
+
+La prueba de caída de Qt verificó la lectura de un recibo después de una
+salida abrupta de un proceso Qt. El cierre de Codex y la excepción de
+herramienta se verificaron por separado, con terminales y causas
+saneados. Los invitados comprobaron cancelación y revocación mientras
+estaba pendiente el terminal, expiración del plazo de revisión, cambio
+de proyecto y pérdida del broker. Los controles de egreso verificaron
+escrituras y herramientas por separado, y los de cierre verificaron
+retirada de procesos, filtros y cuentas temporales.
+
+### Revisión independiente
+
+La revisión arquitectónica encontró que el RPC v2 solo mediaba herramientas
+dinámicas y que se necesitaba una puerta previa a entregar eventos
+ejecutables. También señaló el cotejo de metadatos del eco, la pérdida
+de IDs legacy, el seguimiento con `end_turn=false` y el riesgo de
+sellar un terminal incompatible. Se incorporaron esos controles y
+sus regresiones en `682caca`.
+
+La revisión final detectó una señal HTTP de modelo sin cotejar, divergencias
+de JSON aceptado por serde y un discriminante de actor que eludía el
+recibo. Se corrigieron en `ef2c5ba`. La comprobación instalada de RC2
+mostró además un fallo de atribución al sellar tras cancelación.
+`a8079ec` distinguió el terminal observado del entregado y añadió la
+regresión de falta de autoridad al sellar. Se reconstruyeron y verificaron
+el ZIP y los módulos de la fuente final. Las dos revisiones se lanzaron de
+solo lectura con configuración `gpt-6.2-astra` y esfuerzo `ultra`.
+El registro de orquestación acredita la configuración solicitada.
+El runtime del revisor carece de una atestación adicional de modelo y
+esfuerzo efectivos.
+
+### Fuentes y alcance del cambio
+
+La auditoría inspeccionó `AGENTS.md`, `.github/copilot-instructions.md`,
+`doc/guia_operativa_agentes_pyxcybsim.md`, `doc/documentation_lifecycle.md`,
+`.github/prompts/action-execute-roadmap-phases.prompt.md`,
+el roadmap, este piloto y `doc/operations/release_candidate_windows.md`.
+Contrastó relay, sesión SIWC, RPC en `core/llm/codex_agent.py`, v2 dinámico,
+Scientific Worker y el controlador instalado con las declaraciones y los
+recibos P1-C. La base `78a639a` estaba limpia y llevaba 69 commits sobre
+`main`, cuyo HEAD `d44ac3d` era ancestro común.
+
+El cambio abarca los módulos `codex_d1_*`, `codex_response_*`,
+`codex_responses.py`, `codex_siwc.py`, `codex_local_runtime.py` y la
+persistencia de `siwc_installed_pilot.py`. Incluye el exportador de
+trazas, el corpus, los tests, el overlay y la documentación de arquitectura
+y calificación. Se conservan declaraciones, código generado, resolución
+del modelo, unidades, dosis, observables, tiempo, solvers, semántica
+ZOH, datasets y métricas.
+
+### Dictamen del 27-11-2026
+
+**PASS offline para el alcance D1 calificado.** La revisión independiente
+confirmó el corpus y la fuente final, ambos invitados, controles negativos,
+paridad científica, integridad y saneamiento. Cerró los cuatro hallazgos
+del ciclo final y constató cero hallazgos materiales pendientes. La
+restricción de continuidad que exige un sobre de razonamiento sigue
+asociada al consentimiento vigente.
+
+La fase consumió **cero turnos reales**. Se conserva el dictamen
+autenticado histórico de Scope RC3 y el cupo agotado de la recuperación.
+El prompt para una confirmación futura está en el
+[roadmap](../design/codex_authenticated_product_integration_roadmap.md#prompt-independiente--un-turno-autenticado-d1-tras-autorización-nueva)
+y requiere una nueva autorización del autor. La ejecución se detiene al
+cierre de esta fase.

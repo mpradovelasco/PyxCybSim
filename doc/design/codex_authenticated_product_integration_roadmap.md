@@ -3915,3 +3915,68 @@ LTI, su módulo de trabajo, el Scientific Worker, el runtime oficial, los
 recibos anteriores y las fronteras de Windows son referencias de solo lectura.
 El cierre requiere evidencia por invitado, cotejo P1-C, revisión arquitectónica
 y final independientes, y el dictamen del alcance offline alcanzado.
+
+**27-11-2026 · PASS offline.** `PyxCybSim-1.2.0-d1-protocol-rc3`,
+fuente `a8079ecbb1d4ed189cc7b2065636145514550884`, pasó los ensayos de
+Codex 0.167.1 real y el ciclo completo D1 en invitados IPv4 e IPv6.
+Cada turno principal completó seis POST con herramientas y terminales de
+Responses, Codex y Qt. Las cinco tablas de los cuatro casos LTI
+coincidieron con P1-C. La regresión final pasó 530 + 3 pruebas y el
+dictamen independiente confirmó el candidato congelado y sus recibos.
+
+El relay vincula la ejecución a un terminal verificado y el egreso a los
+bytes construidos por el host. Una continuación que requiere
+razonamiento cifrado permanece bloqueada bajo el consentimiento vigente.
+El campo responsable en el intento histórico de Scope RC3 sigue
+indeterminado. La fase cierra con presupuesto real **0** y requiere
+confirmación del autor antes de cualquier fase posterior.
+[Evidencia, huellas y revisión](../validation/p1_private_authenticated_pilot.md#n-compatibilidad-de-protocolo-y-autorización-d1).
+
+### Prompt independiente · Un turno autenticado D1 tras autorización nueva
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Fase P1 D1 de confirmación autenticada. Usa este prompt solo con una
+autorización nueva y explícita del autor para un turno. Conserva los tres
+recibos históricos de recuperación consumidos. Lee AGENTS.md,
+.github/copilot-instructions.md y
+.github/prompts/action-execute-roadmap-phases.prompt.md. Lee esta sección
+del roadmap, doc/architecture/codex_d1_responses_protocol.md y la sección N
+de doc/validation/p1_private_authenticated_pilot.md. Usa el worktree local
+codex/authenticated-product-integration y conserva los candidatos.
+
+Fija PyxCybSim-1.2.0-d1-protocol-rc3, fuente
+a8079ecbb1d4ed189cc7b2065636145514550884, ZIP SHA-256
+bd0bcdfe0fa439e1043a1416c127294d3cb605a989075be68c9a9bc7ea73fa39.
+Verifica inventario, identidad de los módulos, Codex oficial 0.167.1, esquema
+v2, broker, cuenta estándar, revocación y perfil ordinario P1-A. Coteja
+los dos recibos instalados y las cinco tablas de los cuatro casos con P1-C.
+Si cambian bytes de producto, repite la calificación offline afectada.
+
+Antes del despacho, acredita con las fuentes primarias vigentes que el
+modelo gpt-6.1-sol con esfuerzo low puede continuar en el contrato
+HTTP/SSE SIWC dentro del consentimiento aprobado. Verifica el tratamiento
+del razonamiento cifrado stateless. El adaptador bloquea un sobre requerido
+por una continuación. Si la evidencia de compatibilidad falta o requiere
+ampliar el consentimiento, registra BLOCKED antes de OAuth y de reservar el
+turno. La superación de la prueba sintética acredita solo su alcance offline.
+
+Con las puertas anteriores acreditadas, prepara la copia externa canónica
+de models/models_py/two_comp_depot.modelspec y
+experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec.
+Verifica procedencia, módulo generado de la copia, tarea medida, alcance
+de herramientas, destino, modelo, esfuerzo, lease y presupuesto. Usa el
+lanzador D1 y el SIWC oficial con consentimiento ordinario de sesión.
+Dentro del único turno, ejecuta Bind/Lower, Run y las comprobaciones fijas
+Python y Git. Realiza el anexo reversible del README con el consentimiento
+del autor. Acredita los terminales de Responses, Codex y Qt, el cierre del
+worker, la paridad de las cinco tablas, diff y Review only o Undo.
+
+Ante una denegación, conserva los recibos saneados y el estado de consumo
+del único turno. Cierra con revocación e inventario vacío. Registra la
+clasificación, comandos, códigos, logs y huellas en el roadmap y el piloto.
+El alcance de esta autorización futura es D1 y un turno. D2, promoción,
+publicación y fases A2–A4 requieren sus propias autorizaciones.
+```

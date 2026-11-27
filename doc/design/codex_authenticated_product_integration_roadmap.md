@@ -14,8 +14,10 @@ cerró con **PASS / AUTHOR ACCEPTED** para el alcance autenticado
 sintético instalado D1/D2 de RC7. El primer piloto privado D1 de
 [P1](#p1--integración-productiva-con-proyectos-privados) cerró
 **PARTIAL** con autenticación, inferencia real y Bind/Lower. El
-turno autorizado se consumió y el flujo científico completo
-sigue pendiente de calificación.
+turno autorizado se consumió. La
+[calificación D1 de Metadata RC1](#p1-d1--política-del-relay-y-metadatos-internos-de-responses)
+cerró con PASS offline y paridad científica P1-C. La confirmación
+del flujo completo con una cuenta y un proveedor reales sigue pendiente.
 Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
@@ -4417,3 +4419,56 @@ de continuidad cifrada y los candidatos y recibos previos.
 Registrar el dictamen y, si pasa offline, preparar una nueva
 propuesta de confirmación sometida a otra autorización. El alcance
 se detiene en D1, sin OAuth, D2, MB-1 a MB-3, A2–A4 ni publicación.
+
+**PASS offline, 27-11-2026. D1 autenticado pendiente.** Metadata RC1
+completó la comparación con Codex 0.167.1 y el recorrido instalado
+por TLS sintético en dos invitados Windows independientes. En ambos
+se acreditaron siete llamadas, seis POST, cierre de los workers y
+paridad P1-C. Los controles de autorización y limpieza pasaron.
+La revisión independiente emitió PASS offline. Se preservaron las
+fuentes científicas, candidatos y recibos anteriores. El presupuesto
+real de esta fase quedó en cero.
+[Calificación y recibos](../validation/p1_private_authenticated_pilot.md#v-política-de-metadatos-internos-y-metadata-rc1-offline)
+
+### Propuesta para un único turno D1 con Metadata RC1
+
+La puerta exige PASS offline documentado y autorización posterior
+independiente del autor. El intento autenticado de Conformance RC1
+permanece PARTIAL y consumido. El presupuesto para esta fase offline
+es cero. La propuesta sirve para una ejecución posterior.
+
+- **Candidato y admisión.** Usar `PyxCybSim-1.2.0-d1-metadata-rc1`,
+  fuente `45e25315363aacbe8c3e6d1b5be9019eb71f8b2b` y ZIP SHA-256
+  `eddd1ac3676ca24e22a796e1682872542525f9a597aea83767ee9bb34d77093d`.
+  Verificar el inventario, Codex oficial 0.167.1, esquema v2, broker,
+  huellas, ambos recibos offline y paridad P1-C de la sección V.
+  Copiar el arnés de la sección U a una campaña nueva, con pins v6.
+  Exigir Rehearsal sin credenciales ni red, con cero reservas,
+  turnos y POST, antes de habilitar Live.
+- **Proyecto y tarea.** Usar una copia externa nueva de
+  `models/models_py/two_comp_depot.modelspec` y
+  `experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec`,
+  con módulo asociado y Git limpio. Usar `live-task.txt` ya medido,
+  SHA-256
+  `01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2`,
+  para lecturas, validación, Bind/Lower, Run, Python, Git, exportación
+  y un anexo acotado a README.
+- **Autoridad y cupo.** El autor realiza SIWC y acepta proyecto,
+  anexo y el control separado de continuidad cifrada, inicialmente
+  desmarcado. Medir cuenta, catálogo y plan, modelo `gpt-6.1-sol`,
+  esfuerzo `low`, SID, DACL, broker, MXC, WFP, lease e hilo efímero.
+  Usar `d1-authority.json` protegido con consentimiento de replay
+  verificable y `review_posts=false`. Conservar autorización automática
+  del relay. Abrir un testigo de host para un único `turn/start` y sus
+  continuaciones. Cualquier puerta previa fallida cierra sin reserva.
+  Una reserva con posible transmisión consume el cupo. Cero reintentos.
+- **Evidencia y cierre.** Acreditar cuenta, modelo efectivo, TLS,
+  terminales Responses observado, admitido y entregado, Codex y Qt.
+  Registrar categorías saneadas de atribución y operación. Conservar
+  la continuidad legítima de `reasoning.encrypted_content` completado
+  y correlacionado dentro del turno, byte a byte si lo emite el
+  proveedor. Exigir cierre del Scientific Worker, cuatro casos LTI,
+  cinco CSV idénticos a P1-C, Python y Git, diff y Review only o Undo
+  según atribución. Conservar recibos saneados, revocar y verificar
+  limpieza en cualquier resultado. Cerrar localmente y devolver
+  PASS, PARTIAL o BLOCKED al autor para su decisión.

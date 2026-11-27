@@ -2820,3 +2820,176 @@ ejercicio y la limpieza. La llamada de revisión heredó modelo y
 esfuerzo sin selección explícita ni atestación efectiva. La ejecución
 se detiene tras este dictamen, con la decisión de continuación en
 manos del autor.
+
+## V. Política de metadatos internos y Metadata RC1 offline
+
+**PASS offline, 27-11-2026. Confirmación autenticada pendiente.**
+
+La fase parte de `fbee8f1` y conserva los candidatos y recibos de las
+secciones S a U. El único intento autenticado de Conformance RC1
+permanece PARTIAL y su cupo consumido. Para Metadata RC1 se usaron
+proveedores sintéticos locales por TLS. Inferencia real, reservas
+autenticadas y OAuth real durante la fase: cero.
+
+### Equivalencia de protocolo y autorización
+
+El [contrato v6](../architecture/codex_d1_responses_protocol.md) separa
+la decodificación de `function_call`, la proyección canónica y la
+autorización de la operación. Se comparó el binario oficial Codex
+0.167.1 con la fuente fijada. El tipo admite atribución nula, un mapa
+tipado y la secuencia posicional compatible con Serde. `turn_id` y
+`create_time` comprueban sus tipos. `content_item_kinds` y
+`content_item_metadata` aplican `DefaultOnError`. `cell_id`,
+`executed_tool_calls` y `tool_calls_complete` se omiten al deserializar.
+La proyección elimina toda esa atribución y las extensiones que Serde
+ignora. Preserva la identidad, la herramienta y los argumentos
+literales. [Tipos de Codex 0.167.1](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs)
+
+El comparador alimentó al app-server oficial con ítems originales del
+corpus y con sus proyecciones. Comparó las notificaciones de
+deserialización, herramienta, `call_id`, argumentos, efecto local del
+callback e historial de la siguiente petición. También ejercitó formas
+que el runtime rechaza. Las `dynamicTools` autorizadas por D1 tienen
+`NativeReview::Disabled` en Codex. Las revisiones de Workbench se
+mantienen bajo la autoridad del host. En el hilo efímero, Codex puede
+atribuir un turno a un ítem de su historial en memoria. Codex elimina
+esa atribución al preparar el POST del proveedor D1 y el relay coteja el
+eco y el prefijo con la misma proyección. Los controles del POST siguen
+aplicándose a los campos que realmente se transmiten.
+
+Ante un terminal válido, el relay coteja las representaciones
+correlacionadas y comprueba la capacidad y los argumentos antes de
+entregar una llamada. El recibo distingue la familia y posición, la
+decodificación, la atribución descartada, la validación de la operación,
+el terminal observado, admitido y escrito y el resultado de herramienta.
+La huella del cuerpo se omite cuando contiene razonamiento opaco.
+La proyección del exportador admite recibos históricos.
+
+### Candidato y fuente
+
+| Elemento | Identidad |
+| --- | --- |
+| Candidato D1 | `PyxCybSim-1.2.0-d1-metadata-rc1`, fuente `45e25315363aacbe8c3e6d1b5be9019eb71f8b2b` |
+| ZIP portátil Win64 | SHA-256 `eddd1ac3676ca24e22a796e1682872542525f9a597aea83767ee9bb34d77093d`, 204 204 032 bytes y 18 000 archivos |
+| Base del overlay | Conformance RC1, la huella congelada de la sección U |
+| Codex oficial 0.167.1 | Fuente `0a94398fa60c4fac0e7659e4213a0a36e613dd46`, ejecutable Win64 SHA-256 `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3` |
+| ZIP del runtime | SHA-256 `ce8d8fc5db59062fdba65ec8a894c84afa5846d4a38a7528f3a07829eaf703a3` |
+| Esquema app-server v2 | SHA-256 `b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d` |
+| Broker Windows | SHA-256 `ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27` |
+| Ejecución científica | Python embebido SHA-256 `68e047de3721e6a905f72d8e338e90961ebb19616e2104ace94761b796b0fb1c` y `scientific_worker.py` SHA-256 `2b0748c0f6176a149a2064c373ec3e443c7aac0cbc443c79bd1c0a842bc115cf`, heredados de Conformance RC1 |
+
+El constructor canónico se ejecutó con `--d1-only --repackage-from` y
+`packaging/p1_d1_metadata_overlay.json`. La auditoría cotejó los
+inventarios y los seis módulos del relay byte a byte contra Git.
+Las otras dos diferencias del ZIP corresponden a procedencia y
+`RECORD`. El resto del payload, incluido el runtime de ejecución
+aislada, conservó sus bytes.
+
+### Calificación instalada y paridad P1-C
+
+Los invitados `d1-metadata-v4-9236c1b3` y `d1-metadata-v6-9974a4de`
+arrancaron por separado con red externa desactivada. En cada invitado,
+el turno positivo del app-server oficial completó seis POST por TLS
+verificado con autorización automática y `review_posts=false`.
+El proveedor sintético suministró siete llamadas, seis con extensiones
+y una de control. Tres incluyeron atribución tipada poblada, con
+mapas y secuencias. La traza registra 21 observaciones de ítem,
+nueve proyecciones de atribución, 14 validaciones de operación en
+`done` e inventario terminal, y siete entregas después de admitir
+los terminales. El caso positivo quedó libre de la denegación histórica.
+Los seis terminales de Responses se observaron, admitieron y
+entregaron. Codex y Qt cerraron en `completed`.
+
+La continuidad cifrada requirió consentimiento independiente,
+inicialmente desmarcado. Las continuaciones enviaron exactamente los
+sobres autorizados del mismo turno, con cantidades
+`[0, 0, 2, 3, 3, 3]` por POST. El proveedor sintético cotejó sus
+valores con el corpus. El auditor verificó la ausencia de marcadores
+de atribución privada y de contenido opaco en las trazas y recibos.
+
+Se verificaron SID separados, DACL, custodia del broker, WFP y la
+denegación de Bind/Lower y Run antes del consentimiento desde UI y
+servicio. Desde Codex ambas operaciones usaron el Scientific Worker
+autorizado y cerraron sus Jobs. Cada turno produjo cuatro casos LTI,
+tres lecturas, las comprobaciones fijas de Python y Git y un anexo
+acotado a README. Ambos invitados mostraron diff y Review only según
+la atribución disponible. IPv6 también ejercitó la aprobación separada
+del anexo. El arranque ordinario de Workbench se verificó aparte.
+
+IPv4 e IPv6 cotejaron los cinco CSV byte a byte con la referencia
+`notes/agent-runs/2026-11-25/p1c-D1-v4-fc89074b/evidence/case-I-export`.
+Coincidieron 56 filas de observaciones, cuatro de eventos de dosis
+y cuatro en cada métrica `auc_cp`, `cmax_cp` y `tmax_cp`. Los logs de
+exportación registran las cinco huellas. Se preservaron las
+declaraciones y entradas científicas, los solvers, las dosis, los
+observables, los grids, las unidades, los datasets y las métricas.
+La evidencia científica corresponde a LTI local. Modelica/FMU y
+R/PKNCA quedan fuera de esta calificación.
+
+Los 25 controles IPv4 y 26 IPv6 cubrieron atribución mal tipada,
+identidades, argumentos y modalidades no autorizadas, correlación,
+cancelación, revocación y TLS sin confianza. Los casos de entrada
+alcanzaron como máximo el POST sintético inicial autorizado,
+sin herramientas ni continuaciones. Los bloqueos de egreso y la
+caída inducida del broker IPv6 dejaron cero escrituras. Cerraron
+los procesos, los Jobs y el broker, se retiraron WFP y las cuentas
+temporales, y la política de ejecución y el inventario se
+restauraron al cierre de cada invitado.
+
+### Comandos y evidencia local
+
+Los logs están bajo `notes/agent-runs/2026-11-27`. Cada log incluye el
+comando efectivo en `COMMAND=` y su salida en `EXIT_CODE=`. Las
+comprobaciones del host se lanzaron con
+`conda run --no-capture-output -n om_env` en Windows 11 compilación
+26300, Python 3.12.16, Qt 6.11.3 y OpenSSL 3.6.5.
+
+| Comprobación | Log y salida |
+| --- | --- |
+| `env_check.py`, orígenes locales de core, Workbench y Scientific Worker | 0 en `d1_metadata_env_190733.log` y `d1_metadata_imports_191702.log`. Ruff opcional ausente. |
+| Versiones del host y fixture TLS nuevo | 0 en `d1_metadata_versions_193120.log` y `d1_metadata_tls_191702.log`. |
+| `run_tests.py --scope sandbox`, fronteras de Codex, Workbench, ciencia y distribución | 669 pasaron, 0 en `pytest_sandbox_tests_test_a1_authenticated_pilot.py_tests_test_a1_codex_offline_transport.py_tests_test_codex__191659.log`. |
+| Qt nativa, `tests/gui/test_workbench_codex_native.py` | 3 pasaron, 0 en `pytest_sandbox_tests_gui_test_workbench_codex_native.py_191950.log`. |
+| Regresión de prompts y rutas manuales de Workbench | 103 pasaron, 0 en `pytest_sandbox_tests_test_llm_prompts.py_tests_test_manage_prompt_projection.py_tests_gui_test_workbench_decla_193142.log`. Las tres suites registraron una advertencia de deprecación de Dash. |
+| `build_release_candidate.py` y auditoría de ZIP | 0 en `d1_metadata_build_191948.log` y `d1_metadata_audit_zip_192624.log`. Pasaron apertura del producto, equivalencia posapertura e inventario exacto. |
+| Lanzamiento y cierre de Windows IPv4 | 0 en `d1_metadata_guest_v4_192625.log`. |
+| Lanzamiento y cierre de Windows IPv6 | 0 en `d1_metadata_guest_v6_192936.log`. |
+| Auditoría de recibos, proyección saneada y CSV | 0 en `d1_metadata_{audit,projection,export}_v4_192936.log` y `d1_metadata_{audit,projection,export}_v6_193247.log`. |
+| Inventario final de Windows Sandbox | 0, vacío, en `d1_metadata_inventory_193246.log`. |
+| Ciclo de vida de notes y proyección canónica | 0 en `d1_metadata_closure_notes_193142.log` y `d1_metadata_closure_prompt_193018.log`. |
+| Git y preservación de fuentes científicas | `git diff --check`, `git diff --check fbee8f1` y `git diff --exit-code fbee8f1 -- core models experiments` en los logs `d1_metadata_closure_git_*.log`. |
+
+El arranque de ambos invitados registró el error transitorio
+`0x80070520` antes de que el canal del invitado estuviera listo.
+El reintento de inicialización del propio arnés recuperó el canal.
+Ambas ejecuciones cerraron con salida 0 y sin timeout.
+
+Los recibos quedan en `p1-d1-metadata-qualification/`, bajo el
+directorio de logs. SHA-256 de los archivos principales en cada
+subdirectorio `evidence`.
+
+| Recibo | IPv4 | IPv6 |
+| --- | --- | --- |
+| `same-window-runtime.jsonl` | `97ce0118a017b3928f15c1fe9823179e42598b3d80040d78d3b5bd223a8566e9` | `4cc8fe92f5c0a3a3bb734dd41f583a637a0dc9af074a8044fd09952e477b2def` |
+| `codex-identity.log` | `3990d0be62507f507e9d79a0b632b9ee3f050837bb971f4ead9f915a3990822d` | `3ef4ff01b4a6545bb9eff205abebd1c65c9cfbb15c785abee6fd8b13aed4ead8` |
+| `final-inventory.json` | `64f116c3d2cade5061c257494a24ce2951a9e551ec62f867b177fb4bbe250aca` | `64f116c3d2cade5061c257494a24ce2951a9e551ec62f867b177fb4bbe250aca` |
+
+### Dictamen independiente y siguiente puerta
+
+La revisión de solo lectura detectó inicialmente que el preflight del
+POST inspeccionaba la atribución descartable del eco. Se corrigió esa
+ruta y se verificaron tanto la admisión de la atribución como el
+rechazo de las mismas claves en campos transmisibles. La revisión
+conjunta cotejó las dos huellas de candidato, los seis módulos del
+overlay, los recibos de ambos invitados y las cinco tablas directamente
+contra P1-C. El dictamen fue PASS offline, con las garantías de
+ejecución, autorización y limpieza cubiertas. La revisión se solicitó
+a un subagente de solo lectura con modelo y esfuerzo heredados, sin
+selección explícita. La identidad efectiva del modelo revisor carece
+de atestación independiente.
+
+La opción exacta del intento autenticado anterior sigue indeterminada.
+La calificación cubre Codex 0.167.1 y el contrato v6 con TLS sintético.
+Queda pendiente la compatibilidad con la cuenta y el proveedor real en
+la [confirmación de Metadata RC1](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-un-único-turno-d1-con-metadata-rc1),
+condicionada a una nueva autorización.

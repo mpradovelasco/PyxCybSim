@@ -619,13 +619,15 @@ def install_workspace_agent(owner, window, binding):
 
         def toggle_consent(self, checked):
             pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
-            review_posts = edit_readme = False
+            review_posts = edit_readme = replay_reasoning = False
             if checked:
                 if pilot is not None:
                     if not self.connection.touch():
                         self.fixture_consent.setChecked(False)
                         return
-                    checked, review_posts, edit_readme = authorize_project(self, pilot, binding.siwc_fixture)
+                    checked, review_posts, edit_readme, replay_reasoning = authorize_project(
+                        self, pilot, binding.siwc_fixture,
+                    )
                     checked = checked and self.connection.touch()
                 elif binding.siwc_fixture.installed_pilot:
                     title = "Use your ChatGPT plan?"
@@ -650,7 +652,8 @@ def install_workspace_agent(owner, window, binding):
                 try:
                     options = {} if pilot is None else {"model": self.model.currentData(),
                                                        "effort": self.effort.currentData(),
-                                                       "review_posts": review_posts, "edit_readme": edit_readme}
+                                                       "review_posts": review_posts, "edit_readme": edit_readme,
+                                                       "replay_reasoning": replay_reasoning}
                     binding.siwc_fixture.consent(owner.conversation.conversation_id, True, **options)
                 except (OSError, ProtocolError) as exc:
                     self.fixture_consent.setChecked(False)
@@ -1347,8 +1350,17 @@ def install_workspace_agent(owner, window, binding):
                     f"SHA-256 {proposal.digest}\nApprove only if every field and tool result falls within the consented scope."
                 ))
                 tabs = QTabWidget(dialog)
+                raw_tab = "Exact UTF-8 body"
+                if proposal.redacted_reasoning:
+                    layout.addWidget(self.label(tr(
+                        "The preview hides the encrypted reasoning covered by project consent. "
+                        "The SHA-256 identifies the exact request.",
+                        "La vista oculta el razonamiento cifrado cubierto por el consentimiento del proyecto. "
+                        "El SHA-256 identifica la petición exacta.",
+                    )))
+                    raw_tab = tr("Redacted UTF-8 preview", "Vista UTF-8 censurada")
                 for name, body in (("Content", json.dumps(json.loads(proposal.text), ensure_ascii=False, indent=2)),
-                                   ("Exact UTF-8 body", proposal.text)):
+                                   (raw_tab, proposal.text)):
                     view = QPlainTextEdit(readOnly=True)
                     view.setPlainText(body)
                     tabs.addTab(view, name)

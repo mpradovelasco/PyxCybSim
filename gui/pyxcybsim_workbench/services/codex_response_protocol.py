@@ -8,7 +8,7 @@ from re import fullmatch
 from core.llm._codex_frames import ProtocolError
 
 
-CONTRACT = "d1-responses/codex-0.167.1/v1"
+CONTRACT = "d1-responses/codex-0.167.1/v2"
 DIRECT_NAMESPACES = (None, "", "functions")
 _JSON_CONTAINER_LIMIT = 127
 _PRIVATE_METADATA = "internal_chat_message_metadata_passthrough"
@@ -127,6 +127,7 @@ class ResponseItem:
     arguments: dict | None = field(default=None, repr=False)
     tool_name: str | None = field(default=None, repr=False)
     continuation_error: D1ProtocolError | None = field(default=None, repr=False, compare=False)
+    reasoning_ciphertext: str | None = field(default=None, repr=False)
 
     @property
     def call_id(self):
@@ -135,6 +136,9 @@ class ResponseItem:
     def matches(self, echo):
         if self.kind != echo.kind:
             return False
+        if self.reasoning_ciphertext is not None or echo.reasoning_ciphertext is not None:
+            return (self.item_id == echo.item_id and self.reasoning_ciphertext == echo.reasoning_ciphertext
+                    and self.wire == echo.wire)
         if self.item_id is not None and self.item_id != echo.item_id:
             prefix, _, suffix = self.item_id.partition("_")
             if echo.item_id is not None or (prefix and suffix):
@@ -194,11 +198,14 @@ def decode_item(item, *, origin):
             )
         ):
             raise error("model_output", "content", content)
-        blocked = (error("reasoning_opaque_continuity", "encrypted_content", encrypted) if encrypted else
-                   error("reasoning_private_continuity", "content", content) if content else
-                   error("reasoning_identity_continuity", "id", item_id)
-                   if origin == "provider_item" and not item_id else None)
-        return ResponseItem(kind, item_id or None, {"type": kind, "summary": summary}, continuation_error=blocked)
+        prefix, _, suffix = (item_id or "").partition("_")
+        blocked = None
+        if content:
+            blocked = error("reasoning_private_continuity", "content", content)
+        elif (encrypted and not (prefix and suffix)) or origin == "provider_item" and not item_id:
+            blocked = error("reasoning_identity_continuity", "id", item_id)
+        return ResponseItem(kind, item_id or None, {"type": kind, "summary": summary},
+                            continuation_error=blocked, reasoning_ciphertext=encrypted)
 
     if item.get("role") != "assistant":
         raise error("model_output", "role", item.get("role"))

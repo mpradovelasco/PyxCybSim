@@ -136,6 +136,18 @@ def authorize_project(parent, pilot, fixture):
     allow_edit = QCheckBox(tr("Allow one note at the end of README.md", "Permitir una nota al final de README.md"))
     allow_edit.setObjectName("codex_allow_readme_note")
     content.addWidget(allow_edit)
+    replay = QCheckBox(tr("Allow sending encrypted reasoning back to OpenAI",
+                         "Permitir devolver a OpenAI el razonamiento cifrado"))
+    replay.setObjectName("codex_allow_reasoning_replay")
+    replay_scope = tr(
+        "Only encrypted reasoning already received from OpenAI can be sent back to continue the same turn. "
+        "The permission is separate from tool access.",
+        "Solo se puede devolver a OpenAI el razonamiento cifrado que ya envió para continuar el mismo turno. "
+        "Este permiso es independiente del acceso a herramientas.",
+    )
+    replay.setAccessibleDescription(replay_scope)
+    content.addWidget(replay)
+    content.addWidget(_label(replay_scope))
     details = QToolButton(dialog)
     details.setObjectName("codex_project_privacy_details")
     details.setText(tr("Details and privacy", "Detalles y privacidad"))
@@ -160,11 +172,11 @@ def authorize_project(parent, pilot, fixture):
     ).format(destination=DESTINATION), selectable=True))
     expanded.addWidget(_label(tr(
         "Windows gives isolated processes limited access to local resources and to the shared desktop (WinSta0), "
-        "which can expose screen or clipboard data. Only the project data and tool results listed above may be sent. "
+        "which can expose screen or clipboard data. Outgoing content is limited to the scope above. "
         "The agent's network access is limited to the relay.",
         "Windows da a los procesos aislados acceso limitado a recursos locales y al escritorio compartido (WinSta0), "
-        "lo que puede exponer datos de pantalla o del portapapeles. Solo se pueden enviar los datos del proyecto y "
-        "los resultados indicados arriba. El acceso de red del agente se limita al relay.",
+        "lo que puede exponer datos de pantalla o del portapapeles. El contenido saliente se limita al ámbito "
+        "descrito arriba. El acceso de red del agente se limita al relay.",
     )))
     review = QCheckBox(tr("Review each POST (diagnostics)", "Revisar cada POST (diagnóstico)"))
     review.setObjectName("codex_review_each_post")
@@ -179,12 +191,12 @@ def authorize_project(parent, pilot, fixture):
     def show_details(visible):
         details.setArrowType(Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow)
         panel.setVisible(visible)
-        _size(dialog, 545, 610 if visible else 365)
+        _size(dialog, 550, 640 if visible else 455)
 
     details.toggled.connect(show_details)
     show_details(False)
     accepted = dialog.exec() == QDialog.DialogCode.Accepted
-    return accepted, review.isChecked(), allow_edit.isChecked()
+    return accepted, review.isChecked(), allow_edit.isChecked(), replay.isChecked()
 
 
 def readme_review(parent, proposal):

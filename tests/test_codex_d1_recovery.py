@@ -6,6 +6,8 @@ from dataclasses import replace
 from hashlib import sha256
 from http.client import HTTPConnection
 import json
+from pathlib import Path
+import sys
 from threading import Event
 from types import SimpleNamespace
 
@@ -15,12 +17,14 @@ from core.llm._codex_frames import ProtocolError
 from core.llm.siwc import Account, CredentialStore, SignInWithChatGPT
 from gui.pyxcybsim_workbench.services import codex_responses as relay
 from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
+from gui.pyxcybsim_workbench.services.codex_d1_stream import D1ResponseStream
 from gui.pyxcybsim_workbench.services.codex_response_protocol import D1ProtocolError
 from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, D1Provision, MODEL
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, _D1PilotSession
 from gui.pyxcybsim_workbench.services.codex_siwc import _Session
 from gui.pyxcybsim_workbench.services.codex_windows_egress import WindowsEgressBroker
 from gui.pyxcybsim_workbench.services.codex_windows_scope import WindowsProjectScope
+from tests.d1_loopback_tls import create_tls_fixture, local_https, server_context
 from tests.test_codex_responses_route import listener, post
 
 
@@ -430,8 +434,6 @@ def test_d1_admits_attributed_native_continuation_forms(pilot, project_post, mon
 
 
 @pytest.mark.parametrize(("change", "reason"), [
-    ("missing-envelope", "siwc_d1_content_reasoning_opaque_continuity"),
-    ("changed-envelope", "siwc_d1_content_reasoning_opaque_continuity"),
     ("unobserved-envelope", "siwc_d1_content_reasoning_opaque_continuity"),
     ("nested-envelope", "siwc_d1_post_opaque_content"),
     ("private-reasoning", "siwc_d1_content_reasoning_private_continuity"),
@@ -448,8 +450,6 @@ def test_d1_continuation_rejects_out_of_scope_material(pilot, project_post, monk
     message = {"type": "message", "role": "assistant", "phase": "partial_answer",
                "content": [{"type": "output_text", "text": "Observed fixture progress"}]}
     call = {"type": "function_call", "name": "pyxcybsim_run", "arguments": "{}", "call_id": "fixture-run"}
-    if change in ("missing-envelope", "changed-envelope"):
-        reasoning["encrypted_content"] = "provider-fixture-envelope"
     seal(content, [reasoning, message, call])
     assert content.tool_started("pyxcybsim_run", "fixture-run", {})
     content.tool_finished("fixture-run", "workbench-result")
@@ -458,9 +458,7 @@ def test_d1_continuation_rejects_out_of_scope_material(pilot, project_post, monk
     actor_block = dict(message["content"][0])
     output = [{"type": "input_text", "text": "workbench-result"}]
     prefix = list(request["input"])
-    if change == "missing-envelope":
-        actor_reasoning.pop("encrypted_content")
-    elif change in ("changed-envelope", "unobserved-envelope"):
+    if change == "unobserved-envelope":
         actor_reasoning["encrypted_content"] = "unrelated-fixture-envelope"
     elif change == "nested-envelope":
         actor_block["encrypted_content"] = "unrelated-fixture-envelope"
@@ -494,14 +492,16 @@ def test_d1_cannot_send_provider_reasoning_on_first_post(pilot, project_post, mo
     assert_post_denial(facts, "siwc_d1_content_context")
 
 
-def test_d1_does_not_accept_reasoning_envelopes_reordered_with_equal_summaries(pilot, project_post, monkeypatch):
-    content, request, approve, facts = admission_session(pilot, project_post, monkeypatch)
-    first, second = ({"type": "reasoning", "summary": [], "encrypted_content": f"fixture-{index}"}
-                     for index in range(2))
-    seal(content, [first, second], continue_without_tools=True)
-    with pytest.raises(ProtocolError, match="siwc_d1_post_denied"):
-        approve({**request, "input": [*request["input"], dict(second), dict(first)]})
-    assert_post_denial(facts, "siwc_d1_content_reasoning_opaque_continuity", origin="provider_item")
+def test_d1_blocks_reasoning_envelopes_before_tools_without_replay_permission(project_post):
+    request, authority = project_post
+    content = D1TurnContent()
+    content.project(request, **authority)
+    reasoning = {"type": "reasoning", "id": "rs_fixture", "summary": [], "encrypted_content": "fixture-envelope"}
+    call = {"type": "function_call", "name": "pyxcybsim_bind", "arguments": "{}", "call_id": "fixture"}
+    with pytest.raises(D1ProtocolError, match="siwc_d1_content_reasoning_opaque_continuity") as denial:
+        seal(content, [reasoning, call])
+    assert denial.value.facts()["origin"] == "provider_item"
+    assert not content.tool_started(call["name"], call["call_id"], {})
 
 
 def test_d1_rejects_all_calls_in_a_response_with_ambiguous_call_identity(pilot, project_post, monkeypatch):
@@ -617,3 +617,222 @@ def test_d1_drops_attributed_provider_tool_envelope(pilot, project_post, monkeyp
         assert_post_denial(facts, "siwc_d1_post_opaque_content")
     else:
         assert approve(continuation)["input"][-2:] == [call, result]
+
+
+@pytest.fixture
+def opacity_corpus():
+    path = Path(__file__).parent / "fixtures" / "codex_d1_reasoning_replay.json"
+    return json.loads(path.read_text(encoding="utf-8"))["reasoning"]
+
+
+def load_response(stream, items, *, terminal_output=None, terminal="response.completed", indexes=None):
+    response_id = f"resp_fixture_{stream.post.ordinal}"
+    stream.observe(encode({"type": "response.created", "response": {"id": response_id}}), None)
+    for index, item in zip(indexes or range(len(items)), items):
+        stream.observe(encode({"type": "response.output_item.done", "output_index": index, "item": item}), None)
+    if terminal is not None:
+        response = {"id": response_id, "model": MODEL, "end_turn": False,
+                    "output": items if terminal_output is None else terminal_output}
+        stream.observe(encode({"type": terminal, "response": response}), None)
+
+
+@pytest.mark.parametrize("mutation", ["removed", "changed", "swapped", "summary", "different-turn"])
+def test_ciphertext_echo_requires_the_same_attested_item(project_post, opacity_corpus, mutation):
+    request, authority = project_post
+    ledger = D1TurnContent(replay_reasoning=True)
+    post = ledger.project(request, **authority)
+    ledger.verify_post(post, dispatch=True, authenticated_tls=True)
+    with pytest.raises(ProtocolError, match="not_approved"):
+        ledger.verify_post(post, dispatch=True, authenticated_tls=True)
+    stream = D1ResponseStream(post, MODEL)
+    first, second, other = opacity_corpus
+    load_response(stream, [first, second])
+    stream.seal()
+    echoes = [dict(first), dict(second)]
+    if mutation == "removed":
+        echoes[0].pop("encrypted_content")
+    elif mutation == "changed":
+        echoes[0]["encrypted_content"] += "x"
+    elif mutation == "swapped":
+        echoes.reverse()
+    elif mutation == "summary":
+        echoes[0]["summary"] = [{"type": "summary_text", "text": "Other summary"}]
+    elif mutation == "different-turn":
+        echoes[0] = other
+    with pytest.raises(D1ProtocolError, match="reasoning_provenance") as denial:
+        ledger.project({**request, "input": [*request["input"], *echoes]}, **authority)
+    assert denial.value.facts()["direction"] == "post_out"
+    assert "fixture-seal" not in repr(denial.value.facts())
+    valid = ledger.project({**request, "input": [*request["input"], first, second]}, **authority)
+    assert valid.replayed_reasoning_items == 2
+
+
+@pytest.mark.parametrize(("fault", "reason"), [
+    ("terminal-contents", "terminal_output"),
+    ("out-of-order", "item_index"),
+    ("legacy-id", "reasoning_identity_continuity"),
+    ("private-content", "reasoning_private_continuity"),
+    ("foreign-permit", "reasoning_provenance"),
+    ("revoked", "response_ordinal"),
+    ("failed", "provider_history"),
+    ("missing-terminal", "missing_terminal"),
+])
+def test_ciphertext_requires_the_current_successful_response(project_post, opacity_corpus, fault, reason):
+    request, authority = project_post
+    ledger = D1TurnContent(replay_reasoning=True)
+    post = ledger.project(request, **authority)
+    ledger.verify_post(post, dispatch=True, authenticated_tls=True)
+    first, second, other = opacity_corpus
+    items, snapshot, indexes, terminal = [first, second], None, None, "response.completed"
+    if fault == "terminal-contents":
+        snapshot = [{**first, "encrypted_content": other["encrypted_content"]}, second]
+    elif fault == "out-of-order":
+        indexes = [1, 0]
+    elif fault == "legacy-id":
+        items[0] = {**first, "id": "fixture"}
+    elif fault == "private-content":
+        items[0] = {**first, "content": [{"type": "reasoning_text", "text": "fixture private"}]}
+    elif fault == "foreign-permit":
+        # Identical bytes and ordinal in a separate ledger are not authority.
+        twin = D1TurnContent(replay_reasoning=True).project(request, **authority)
+        assert twin.body == post.body and twin.ordinal == post.ordinal
+        post = replace(twin, content=ledger)
+    elif fault == "revoked":
+        ledger.close()
+    elif fault == "failed":
+        terminal = "response.failed"
+    elif fault == "missing-terminal":
+        terminal = None
+    stream = D1ResponseStream(post, MODEL)
+    with pytest.raises(ProtocolError, match=reason):
+        load_response(stream, items, terminal_output=snapshot, terminal=terminal, indexes=indexes)
+        stream.require_terminal()
+        stream.seal()
+        ledger.project({**request, "input": [*request["input"], first, second]}, **authority)
+
+
+def test_ciphertext_cannot_be_injected_on_first_post_or_moved_to_a_new_turn(project_post, opacity_corpus):
+    request, authority = project_post
+    ledger = D1TurnContent(replay_reasoning=True)
+    first = opacity_corpus[0]
+    forged = {**request, "input": [*request["input"], first]}
+    with pytest.raises(ProtocolError, match="content_context"):
+        ledger.project(forged, **authority)
+    post = ledger.project(request, **authority)
+    ledger.verify_post(post, dispatch=True, authenticated_tls=True)
+    stream = D1ResponseStream(post, MODEL)
+    load_response(stream, [first])
+    stream.seal()
+    other_turn = "00000000-0000-4000-8000-000000000003"
+    forged["client_metadata"] = {**request["client_metadata"], "turn_id": other_turn, "root_turn_id": other_turn}
+    with pytest.raises(ProtocolError, match="content_identity"):
+        ledger.project(forged, **{**authority, "turn": other_turn})
+
+
+def test_ciphertext_in_the_cumulative_history_is_unchangeable(project_post, opacity_corpus):
+    request, authority = project_post
+    first, _, third = opacity_corpus
+    ledger = D1TurnContent(replay_reasoning=True)
+    for item in (first, third):
+        permit = ledger.project(request, **authority)
+        ledger.verify_post(permit, dispatch=True, authenticated_tls=True)
+        stream = D1ResponseStream(permit, MODEL)
+        load_response(stream, [item])
+        stream.seal()
+        request = {**request, "input": [*request["input"], item]}
+    initial, task, old, latest = request["input"]
+    changed = {**old, "encrypted_content": old["encrypted_content"] + "x"}
+    with pytest.raises(ProtocolError, match="changed_history"):
+        ledger.project({**request, "input": [initial, task, changed, latest]}, **authority)
+    permit = ledger.project(request, **authority)
+    assert permit.replayed_reasoning_items == 2
+    assert json.loads(permit.body)["input"][-2]["encrypted_content"] == first["encrypted_content"]
+
+
+def test_post_review_redacts_ciphertext_before_qt_and_attests_exact_wire(pilot, opacity_corpus):
+    item = opacity_corpus[0]
+    body = encode(request_body(extra=(item,)))
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(pilot.review, body, cancelled=lambda: False)
+        proposal = pilot.reviews.get(timeout=2)
+        try:
+            preview = json.loads(proposal.text)["input"][-1]
+            assert preview == {**item, "encrypted_content": "[sealed reasoning]"}
+            assert proposal.redacted_reasoning == 1 and item["encrypted_content"] not in repr(proposal)
+            assert proposal.digest == sha256(body).hexdigest()
+        finally:
+            proposal.resolve(True)
+        assert pending.result(timeout=2) == sha256(body).hexdigest()
+
+
+@pytest.fixture(scope="module")
+def responses_tls_material(tmp_path_factory):
+    directory = tmp_path_factory.mktemp("d1-responses-tls")
+    openssl = Path(sys.prefix) / "Library" / "bin" / "openssl.exe" if sys.platform == "win32" else "openssl"
+    create_tls_fixture(directory, openssl)
+    return directory
+
+
+@pytest.mark.parametrize("transport", ["plaintext", "untrusted", "wrong-name", "unverified", "revoked"])
+def test_opted_in_relay_refuses_before_http_write(
+    monkeypatch, project_post, responses_tls_material, opacity_corpus, transport,
+):
+    request, authority = project_post
+    ledger = D1TurnContent(replay_reasoning=True)
+    stop, written, reports = Event(), [], []
+    if transport == "revoked":
+        # Cancellation of a continuation that already has an attested envelope.
+        first = ledger.project(request, **authority)
+        ledger.verify_post(first, dispatch=True, authenticated_tls=True)
+        stream = D1ResponseStream(first, MODEL)
+        load_response(stream, opacity_corpus[:1])
+        stream.seal()
+        request = {**request, "input": [*request["input"], opacity_corpus[0]]}
+
+    def origin(handler, body):
+        written.append(body)
+        handler.send_error(500)
+
+    @contextmanager
+    def scoped(thread, model):
+        assert thread == authority["thread"] and model == MODEL
+        if stop.is_set():
+            raise ProtocolError("fixture_revoked")
+        yield
+
+    tls = None if transport == "plaintext" else server_context(responses_tls_material)
+    with listener(origin, tls=tls) as upstream:
+        def connection():
+            if transport == "plaintext":
+                return HTTPConnection("127.0.0.1", upstream)
+            if transport == "revoked":
+                connection = local_https("127.0.0.1", upstream, responses_tls_material)
+                connect = connection.connect
+
+                def connect_then_revoke():
+                    connect()
+                    stop.set()
+
+                connection.connect = connect_then_revoke
+                return connection
+            return local_https("127.0.0.1", upstream, responses_tls_material,
+                               peer="other.invalid" if transport == "wrong-name" else "api.openai.com",
+                               trust=transport != "untrusted", verify=transport != "unverified")
+
+        monkeypatch.setattr(relay, "_official_connection", connection)
+        with relay.installed_responses_route(
+            "fixture-bearer", departure=scoped, stop_signal=stop, require_d1_post=True,
+            approve_body=lambda _thread, actor, _raw: ledger.project(actor, **authority),
+            report=lambda check, **fields: reports.append((check, fields)),
+        ) as (port, capability):
+            if transport == "revoked":
+                with pytest.raises(OSError):
+                    post(port, capability, body=encode(request), **{"thread-id": authority["thread"]})
+            else:
+                assert post(port, capability, body=encode(request), **{"thread-id": authority["thread"]})[0] == 403
+    assert not written
+    finished, = [fields for check, fields in reports if check == "relay-finished"]
+    assert finished["upstream_write_started"] is False
+    if transport != "revoked":
+        denied, = [fields for check, fields in reports if check == "d1-protocol-denied"]
+        assert denied["rule"] == "siwc_d1_replay_transport"

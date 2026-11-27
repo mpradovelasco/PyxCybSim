@@ -16,7 +16,8 @@ from core.llm._codex_frames import ProtocolError
 from core.llm.siwc import Account, CredentialStore, RegisteredAccount, SignInWithChatGPT
 
 from . import a1_windows_files as files
-from .codex_response_protocol import D1ProtocolError
+from .codex_d1_content import D1Post
+from .codex_response_protocol import D1ProtocolError, strict_json
 from .codex_windows_scope import WindowsProjectScope
 
 
@@ -55,6 +56,7 @@ class PostReview:
     kind: str = "post"
     decision: Future = field(default_factory=Future, repr=False, compare=False)
     revisions: tuple[str, str] | None = field(default=None, repr=False)
+    redacted_reasoning: int = 0
 
     def resolve(self, allowed):
         try:
@@ -165,6 +167,13 @@ class D1Provision:
             elif type(item) is float and not isfinite(item):
                 raise ProtocolError("siwc_d1_post_unreviewable_content")
 
+    def validate_projected_post(self, post, **policy):
+        if type(post) is not D1Post:
+            raise ProtocolError("siwc_post_body_not_approved")
+        post.content.verify_post(post)
+        self.validate_post(strict_json(post.body.decode("utf-8")), post.body, **policy,
+                           defer_reasoning_proof=post.replayed_reasoning_items > 0)
+
     @contextmanager
     def pinned_inputs(self, *, pin_readme=True):
         """Verify and hold the admitted declarations and generated Python revision."""
@@ -250,8 +259,18 @@ class D1Admission(D1Provision):
     def review(self, body, *, cancelled, timeout=60, kind="post", revisions=None):
         if cancelled():
             raise ProtocolError("siwc_d1_post_cancelled")
-        proposal = PostReview(body.decode("utf-8"), sha256(body).hexdigest(), monotonic() + timeout, kind,
-                              revisions=revisions)
+        preview = body.decode("utf-8")
+        hidden = 0
+        if kind == "post":
+            request = strict_json(preview)
+            for item in request.get("input", []):
+                if item.get("type") == "reasoning" and item.get("encrypted_content") is not None:
+                    item["encrypted_content"] = "[sealed reasoning]"
+                    hidden += 1
+            if hidden:
+                preview = json.dumps(request, ensure_ascii=True, separators=(",", ":"))
+        proposal = PostReview(preview, sha256(body).hexdigest(), monotonic() + timeout, kind,
+                              revisions=revisions, redacted_reasoning=hidden)
         try:
             self.reviews.put_nowait(proposal)
         except Full as exc:

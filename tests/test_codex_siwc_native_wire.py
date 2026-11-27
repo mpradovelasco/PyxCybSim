@@ -4,6 +4,7 @@ from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 import tomllib
@@ -15,6 +16,8 @@ from core.llm._codex_frames import ProtocolError
 from gui.pyxcybsim_workbench.services import codex_responses
 from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, PROFILE, _D1PilotSession
+from tests.d1_loopback_tls import create_tls_fixture, local_https, server_context
+from tests.d1_reasoning_fixtures import add_reasoning, assert_reasoning_replay, partial_reasoning
 from tests.test_codex_responses_route import listener
 
 
@@ -29,6 +32,7 @@ GUIDE = "Use the synthetic demonstration project."
 REQUEST = "Read the local fixture with a tool and report the result."
 MARKER = "synthetic-workspace-marker"
 CORPUS_PATH = Path(__file__).parent / "fixtures" / "codex_responses_0_167_1.json"
+REPLAY_PATH = CORPUS_PATH.with_name("codex_d1_reasoning_replay.json")
 
 
 def send_events(handler, events, *, include_content_type=True, http_model=None):
@@ -62,7 +66,8 @@ def completed(index, *items, end_turn=None, full=False):
     ]
 
 
-def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, reject_terminal_scope=False):
+def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, reject_terminal_scope=False,
+               tls=None):
     requests = []
     facts = []
     scopes = []
@@ -82,12 +87,18 @@ def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, rej
             raise ProtocolError("fixture_authority_expired")
         yield
 
-    with TemporaryDirectory(prefix="siwc-wire-") as directory, listener(on_post) as port:
-        monkeypatch.setattr(codex_responses, "_official_connection", lambda: HTTPConnection("127.0.0.1", port))
+    context = server_context(tls) if tls is not None else None
+    with TemporaryDirectory(prefix="siwc-wire-") as directory, listener(on_post, tls=context) as port:
+        def connection():
+            if tls is not None:
+                return local_https("127.0.0.1", port, tls)
+            return HTTPConnection("127.0.0.1", port)
+
+        monkeypatch.setattr(codex_responses, "_official_connection", connection)
         if scientific_call is not None or d1_call is not None:
             monkeypatch.setattr(InstalledSiwcRuntime, "session_type", _D1PilotSession)
         if d1_call is not None:
-            content = D1TurnContent()
+            content = D1TurnContent(replay_reasoning=tls is not None)
             stop = Event()
 
             def approve_post(thread_id, actor_request, _):
@@ -132,9 +143,11 @@ def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, rej
             profile = config["model_providers"][config["model_provider"]]
             assert profile["wire_api"] == "responses"
             assert profile["supports_websockets"] is False and profile["requires_openai_auth"] is False
-            thread = session.start_thread(instructions=GUIDE, model=MODEL)
+            thread = session.start_thread(instructions=GUIDE, model=MODEL, ephemeral=d1_call is not None)
             session.start_turn(REQUEST, model=MODEL, effort="low" if d1_call is not None else None)
             notices = list(session.turn_events(cancellation=Event(), timeout=35))
+            if tls is not None:
+                assert not list((home / "sessions").rglob("*.jsonl"))
     assert headers == [("/v1/responses", True, "true")] * len(requests)
     # Each forwarded request is checked before connecting and again at write.
     if d1_call is None:
@@ -158,7 +171,10 @@ def test_native_d1_shared_corpus_through_scoped_relay(monkeypatch):
     def provider(handler, request, index):
         assert len(request["input"]) >= 2 and request["parallel_tool_calls"] is False
         assert request["store"] is False and request["stream"] is True
-        assert {tool["name"] for tool in request["tools"]} == {
+        assert "tools" not in request
+        namespace, = declared_tools(request)
+        assert namespace["type"] == "namespace" and namespace["name"] == "functions"
+        assert {tool["name"] for tool in namespace["tools"]} == {
             "pyxcybsim_read", "pyxcybsim_bind", "pyxcybsim_check", "pyxcybsim_run", "pyxcybsim_note",
         }
         sample = samples[index - 1]
@@ -192,6 +208,44 @@ def test_native_d1_shared_corpus_through_scoped_relay(monkeypatch):
         range(1, len(samples) + 1)
     )
     assert any(n.method == "item/agentMessage/delta" for n in notices)
+
+
+def test_native_d1_replays_completed_ciphertext_through_verified_tls(monkeypatch, tmp_path):
+    create_tls_fixture(tmp_path, Path(sys.prefix) / "Library" / "bin" / "openssl.exe")
+    reasoning = json.loads(REPLAY_PATH.read_text(encoding="utf-8"))
+    samples = add_reasoning(json.loads(CORPUS_PATH.read_text(encoding="utf-8"))["samples"], reasoning)
+    effects = {}
+
+    def invoke(name, call, values):
+        assert call not in effects
+        effects[call] = (name, values)
+        return json.dumps({"verified_fixture_result": call})
+
+    def provider(handler, request, index):
+        sample = samples[index - 1]
+        events = completed(index, *sample["output"], end_turn=sample["end_turn"], full=True)
+        if index == 2:
+            events.insert(1, partial_reasoning(sample["output"][0], reasoning["partial_ciphertext"]))
+        send_events(handler, events)
+
+    requests, facts, notices = run_native(monkeypatch, provider, d1_call=invoke, tls=tmp_path)
+    assert len(requests) == len(samples)
+    assert notices[-1].params["turn"]["status"] == "completed"
+    counts = [len(ids) for ids in reasoning["expected"]]
+    for index, request in enumerate(requests, start=1):
+        assert request["store"] is False and request["stream"] is True
+        assert not {"previous_response_id", "conversation", "include", "tools"} & request.keys()
+        assert_reasoning_replay(request["input"], reasoning, index)
+        assert reasoning["partial_ciphertext"] not in json.dumps(request)
+    assert len(effects) == 7
+    for item in requests[-1]["input"]:
+        if item["type"] == "function_call_output":
+            assert json.loads(item["output"]) == {"verified_fixture_result": item["call_id"]}
+    assert [data["replayed_reasoning_items"] for name, data in facts if name == "relay-body-approved"] == counts
+    assert all("sha256" not in data for name, data in facts
+               if name == "relay-body-approved" and data["replayed_reasoning_items"])
+    assert len([data for name, data in facts if name == "relay-finished" and data["upstream_tls_verified"]]) == len(samples)
+    assert "fixture-seal::" not in json.dumps(facts)
 
 
 @pytest.mark.parametrize("scenario", [

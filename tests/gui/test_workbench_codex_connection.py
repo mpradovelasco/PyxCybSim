@@ -84,11 +84,14 @@ def test_consent_details_are_keyboard_accessible(application, locale, title, det
         evidence["approve"] = next(button.text() for button in buttons.buttons()
                                    if buttons.buttonRole(button) == QDialogButtonBox.ButtonRole.AcceptRole)
         evidence["diagnostic"] = modal.findChild(QCheckBox, "codex_review_each_post").isChecked()
+        replay = modal.findChild(QCheckBox, "codex_allow_reasoning_replay")
+        evidence["replay_default"] = replay.isChecked()
+        assert "OpenAI" in replay.text() and "OpenAI" in replay.accessibleDescription()
         QTest.keyClick(modal, Qt.Key.Key_Escape)
 
     try:
         QTimer.singleShot(50, inspect)
-        assert authorize_project(None, project, fixture) == (False, False, False)
+        assert authorize_project(None, project, fixture) == (False, False, False, False)
     finally:
         QLocale.setDefault(previous)
     assert evidence["title"] == title and evidence["details"] == details and evidence["approve"] == approve
@@ -97,7 +100,23 @@ def test_consent_details_are_keyboard_accessible(application, locale, title, det
     assert str(project.root) not in "\n".join(evidence["initial"])
     expanded = "\n".join(evidence["expanded"])
     assert str(project.root) in expanded and str(dependency) in expanded and "WinSta0" in expanded
-    assert not evidence["diagnostic"]
+    assert not evidence["diagnostic"] and not evidence["replay_default"]
+
+
+def test_allowing_encrypted_replay_leaves_tool_and_review_choices_unchecked(application):
+    project = SimpleNamespace(root=Path("C:/example/project"))
+    fixture = SimpleNamespace(connection=CodexConnection(), d1_effort="low", read_dependencies=(),
+                              d1_account_label=lambda: "fixture@example.invalid")
+
+    def accept():
+        modal = application.activeModalWidget()
+        replay = modal.findChild(QCheckBox, "codex_allow_reasoning_replay")
+        replay.setFocus()
+        QTest.keyClick(replay, Qt.Key.Key_Space)
+        modal.accept()
+
+    QTimer.singleShot(50, accept)
+    assert authorize_project(None, project, fixture) == (True, False, False, True)
 
 
 def test_duration_setting_step_and_keep(application):

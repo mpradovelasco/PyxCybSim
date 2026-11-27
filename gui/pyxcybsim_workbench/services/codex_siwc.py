@@ -21,7 +21,7 @@ from core.llm.siwc import SignInError
 from .codex_connection import CodexConnection
 from .codex_d1_pilot import DESTINATION, EXPERIMENT, MODULE, README, MODEL as D1_MODEL, D1Admission
 from .codex_d1_content import D1TurnContent, OPERATIONS
-from .codex_response_protocol import CONTRACT, D1ProtocolError, strict_json
+from .codex_response_protocol import CONTRACT, D1ProtocolError
 from .codex_windows_process import WindowsLogon
 from .codex_windows_egress import tool_destination
 from .codex_windows_scope import WindowsProjectScope
@@ -77,6 +77,7 @@ class _Consent:
     d1_effort: str | None = None
     review_posts: bool = False
     edit_readme: bool = False
+    replay_reasoning: bool = False
 
 
 @dataclass(frozen=True)
@@ -251,10 +252,13 @@ class SiwcFixtureWorkspace:
                                         else "Simulated · no remote inference"), model_label=None,
                        retention_scope=retention, scientific_executor=executor)
 
-    def consent(self, conversation, allowed, *, model=None, effort=None, review_posts=False, edit_readme=False):
+    def consent(self, conversation, allowed, *, model=None, effort=None, review_posts=False, edit_readme=False,
+                replay_reasoning=False):
         with self._lock:
             self._invalidate_consent()
             if allowed:
+                if type(replay_reasoning) is not bool or (replay_reasoning and self.ordinary_pilot is None):
+                    raise ProtocolError("siwc_d1_reasoning_consent_scope")
                 if self.ordinary_pilot is not None:
                     if not self.connection.available:
                         raise ProtocolError("siwc_connection_closed")
@@ -266,9 +270,10 @@ class SiwcFixtureWorkspace:
                 consent = _Consent(conversation, self._grant.directory(), self.registration,
                                    self._revision, until, self._scope_authority(),
                                    self._account_authority(), self._provider(), self._history_policy(),
-                                   self.d1_effort, review_posts, edit_readme)
+                                   self.d1_effort, review_posts, edit_readme, replay_reasoning)
                 if self.ordinary_pilot is not None:
-                    self._runtime.report("d1-project-consent", review_posts=review_posts, edit_readme=edit_readme)
+                    self._runtime.report("d1-project-consent", review_posts=review_posts, edit_readme=edit_readme,
+                                         replay_reasoning=replay_reasoning)
                 self._consent = consent
 
     def _invalidate_consent(self):
@@ -701,15 +706,17 @@ class _Session:
                     request, thread=thread_id, turn=turn_id, effort=self.effort, guide=self.instructions,
                     question=self.request.text, model=self.request.model,
                 )
-                pilot.validate_post(strict_json(post.body), post.body, **policy)
+                pilot.validate_projected_post(post, **policy)
             if self.request.consent.review_posts:
                 if self._await_review(post.body) != post.digest:
                     raise ProtocolError("siwc_d1_post_denied")
             with self._provider_departure(thread_id, request.get("model")):
-                if self._d1_turn_id != turn_id:
+                if self._d1_turn_id != turn_id or self._turn_content is not post.content:
                     raise ProtocolError("siwc_d1_post_identity_changed")
+                self._turn_content.verify_post(post)
                 self._d1_post_identity = identity
-            self.owner.d1_diagnostic("d1-post-policy", decision="reviewed" if self.request.consent.review_posts else "auto")
+            self.owner.d1_diagnostic("d1-post-policy", decision="reviewed" if self.request.consent.review_posts else "auto",
+                                     replayed_reasoning_items=post.replayed_reasoning_items)
             return post
         except (OSError, ProtocolError, ValueError, RecursionError) as exc:
             reason = _d1_failure(exc)
@@ -986,7 +993,8 @@ class _Session:
             self._active_request = request
             self._d1_turn_acknowledged.clear()
             self._d1_turn_id = None
-            self._turn_content = D1TurnContent() if self.owner.ordinary_pilot is not None else None
+            if self.owner.ordinary_pilot is not None:
+                self._turn_content = D1TurnContent(replay_reasoning=request.consent.replay_reasoning)
         try:
             if self.owner.installed_pilot:
                 self.owner._runtime.reserve_turn()
@@ -1043,6 +1051,8 @@ class _Session:
         with self._turn_lock:
             self._active_request = None
             self._cancel = None
+            if self._turn_content is not None:
+                self._turn_content.close()
             self._turn_content = None
             self._d1_post_identity = None
             self._d1_turn_id = None

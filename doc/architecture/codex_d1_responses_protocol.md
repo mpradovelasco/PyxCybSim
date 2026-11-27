@@ -2,7 +2,7 @@
 
 ## Autoridad y evidencia de partida
 
-El contrato `d1-responses/codex-0.167.1/v1` cubre el relay administrado del piloto D1, con Responses HTTP en streaming y el app-server oficial por stdio. El tag anotado `rust-v0.167.1` apunta al commit `0a94398fa60c4fac0e7659e4213a0a36e613dd46`. Las declaraciones científicas, el módulo generado, los servicios del Scientific Worker y las fronteras de proceso, escritorio y red conservan sus contratos. [Release de Codex](https://github.com/openai/codex/releases/tag/rust-v0.167.1) · [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Configuración SIWC de app-server](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+El contrato `d1-responses/codex-0.167.1/v2` cubre el relay administrado del piloto D1, con Responses HTTP en streaming y el app-server oficial por stdio. Protocol RC3 conserva sus evidencias bajo el contrato histórico `v1`. El tag anotado `rust-v0.167.1` apunta al commit `0a94398fa60c4fac0e7659e4213a0a36e613dd46`. Las declaraciones científicas, el módulo generado, los servicios del Scientific Worker y las fronteras de proceso, escritorio y red conservan sus contratos. [Release de Codex](https://github.com/openai/codex/releases/tag/rust-v0.167.1) · [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Configuración SIWC de app-server](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
 
 El último recibo autenticado de Scope RC3 sitúa `siwc_d1_content_tool_fields` en `provider_item` tras un primer `response.completed`. `_conversation_item` mezclaba la clasificación del formato de entrada, la decisión sobre argumentos de proyecto y la reconstrucción del historial. También se usaba al llegar `item/tool/call`, después de que Codex ya hubiera recibido los eventos del proveedor. La lista de campos mezclaba Shapes de Responses, campos que Rust descarta y campos que Rust conserva. El nombre y el tipo del campo real quedaron indeterminados. Las variantes del corpus únicamente prueban sus propios casos. [Recibo de Scope RC3](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1)
 
@@ -25,10 +25,10 @@ Codex interpreta los ítems finalizados en el evento `response.output_item.done`
 | Llamada de función | `name`, `call_id` y JSON de argumentos visibles. La ausencia, `null` y los valores documentados de caller directo y ejecución síncrona representan el mismo alcance. `id` identifica el ítem de Responses y `call_id` el enlace con el resultado y RPC. Codex puede generar el ID de ítem ausente o vacío. | Caller programático, asincronía, namespace operativo, argumentos cifrados poblados, estado final incompleto e ítems ejecutables fuera del catálogo quedan cerrados. Se cotejan IDs presentes y se rechaza la reutilización de `call_id` en el historial vivo. |
 | Resultado de función | Texto o bloque único `input_text` equivalente al texto exacto del resultado creado por el host. El nombre opcional, cuando esté presente, debe corroborar la herramienta. | Se deniegan resultados del proveedor, resultados huérfanos, otro `call_id`, contenido de imagen/archivo y sustituciones. Codex registra los ítems del proveedor y después drena los resultados en orden de llamada. |
 | Asistente | Conserva texto visible y fase `commentary`, `partial_answer` o `final_answer`. Ausencia y `null` dejan la fase sin especificar. Los arrays vacíos de anotaciones y logprobs no añaden contexto. | Las anotaciones pobladas, el replay opaco y otros bloques requieren contrato de transformación propio para una continuación. |
-| Razonamiento | Conserva el resumen visible. El contenido de razonamiento y su sobre se clasifican de forma explícita. | El contrato stateless exige el sobre para reproducir el razonamiento que lo contiene. El consentimiento D1 vigente excluye el egreso opaco. Si el turno exige continuar con ese ítem, se deniega con causa específica. Un terminal sin continuación puede conservarse como resultado local. |
+| Razonamiento | Conserva el resumen visible. El permiso separado de v2 admite la retransmisión del sobre atestiguado y su identidad exacta en el mismo turno. | La ausencia de consentimiento, la falta de evidencia TLS y de terminal, el ID no preservable y el contenido privado poblado cierran la continuación. Un terminal sin continuación puede conservarse como resultado local. |
 | Metadatos y extensiones | Las formas vacías que Rust serializa y elimina para este proveedor se normalizan cuando su vacío está acreditado. | Metadatos con atribución, referencias, variables ambientales y campos desconocidos se clasifican sin valores y quedan fuera de la proyección. El campo desconocido se comunica por familia y tipo estructural. |
 
-La llamada con un sobre auxiliar del proveedor y argumentos completos en claro puede interpretarse según la operación visible cuando Codex descarta ese sobre para este proveedor. En un eco del actor el sobre queda fuera de alcance. Las razones para preservar `reasoning.encrypted_content` son distintas: el cliente fijado conserva el campo en el historial, el proveedor lo documenta para la continuidad stateless y el consentimiento actual carece de esa autorización. El bloqueo explícito reemplaza la retirada silenciosa del sobre de razonamiento. [Tipos y pruebas de serialización fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs#L1060-L1204) · [Preparación del POST en Codex](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1050-L1167) · [Responses create](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Responses retrieve](https://developers.openai.com/api/reference/resources/responses/methods/retrieve) · [Continuidad de razonamiento](https://developers.openai.com/api/docs/guides/reasoning#preserve-reasoning-without-stored-responses) · [Continuidad de herramientas](https://developers.openai.com/api/docs/guides/function-calling)
+La llamada con un sobre auxiliar del proveedor y argumentos completos en claro puede interpretarse según la operación visible cuando Codex descarta ese sobre para este proveedor. En un eco del actor el sobre de una llamada queda fuera de alcance. El permiso de v2 cubre exclusivamente `reasoning.encrypted_content` y se define abajo. [Tipos y pruebas de serialización fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs#L1060-L1204) · [Preparación del POST en Codex](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1050-L1167) · [Continuidad de herramientas](https://developers.openai.com/api/docs/guides/function-calling)
 
 ## Calificación requerida
 
@@ -61,7 +61,7 @@ El corpus independiente alimenta las pruebas de contrato y de app-server real me
 | --- | --- | --- | --- |
 | SSE, orden y terminal | CRLF partido entre lecturas, deltas, varios índices, snapshot terminal equivalente y `end_turn=false` | JSON repetido, truncado o ilegible en serde, índices conflictivos, estado y salida discordantes, modelos de cabecera y terminal cruzados | [Eventos Responses](https://developers.openai.com/api/docs/guides/streaming-responses) · [SSE fijado](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/codex-api/src/sse/responses.rs) |
 | Llamada, alias y argumentos | Identidades opcionales, caller directo, variantes vacías y nulas, namespaces equivalentes, orden JSON alternativo | Caller programático, asincronía activa, namespace operativo, nombre o argumentos ajenos, identidad reutilizada, metadatos opacos poblados | [Responses Create](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Tipos fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs) |
-| Texto y razonamiento | Comentario, respuesta parcial, respuesta final, resumen identificado y sobre de razonamiento en terminal local | Cambio de fase, texto o ID, valores opacos necesarios para continuar, anotaciones pobladas sin equivalencia | [Razonamiento sin almacenamiento](https://developers.openai.com/api/docs/guides/reasoning#preserve-reasoning-without-stored-responses) · [Preparación del historial](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1050-L1184) |
+| Texto y razonamiento | Comentario, respuesta parcial, respuesta final, resumen identificado y sobres completados en varias continuaciones con consentimiento | Cambio de fase, texto, ID, orden o bytes del sobre, razonamiento de otro turno, anotaciones pobladas sin equivalencia | [Razonamiento sin almacenamiento](https://developers.openai.com/api/docs/guides/reasoning#preserve-reasoning-without-stored-responses) · [Preparación del historial](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1050-L1184) |
 | Herramienta y continuidad | Varios RPC dinámicos, coincidencia por `call_id`, respuesta textual o bloque unitario, resultados en el orden que Codex registra | Resultado huérfano o sustituido, nombre opcional en conflicto, referencia, intento de ejecutar una llamada nativa fuera de D1 | [Esquema de respuestas v2](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/app-server-protocol/schema/json/DynamicToolCallResponse.json) · [Drenaje de resultados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/session/turn.rs#L2684-L2705) |
 | Sesión y egreso | Tarea y guía medidas, prefijo JSON íntegro, permiso de un uso, progreso con consentimiento de sesión | Petición reconstruida con un digest propio, otro proyecto/cuenta/hilo, cambio de historial, revocación y corte antes de escribir | [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Corpus independiente](../../tests/fixtures/codex_responses_0_167_1.json) |
 
@@ -70,3 +70,48 @@ nativa y en el controlador de invitados. El fichero define las muestras y
 mutaciones de Responses. Los scripts verifican separadamente el resultado del
 RPC v2, la proyección de continuidad y el contenido recibido en el loopback.
 La [calificación del piloto](../validation/p1_private_authenticated_pilot.md#n-compatibilidad-de-protocolo-y-autorización-d1) identifica la fuente y los recibos.
+
+## Continuidad cifrada autorizada
+
+SIWC sobre HTTP exige `store: false`, `stream: true` y el contexto
+necesario en `input`. Para continuar a partir de una respuesta que contiene
+razonamiento cifrado, Responses requiere el ítem completado con su sobre.
+El API puede incluirlo aunque se omita `include`. La fuente es
+`response.output_item.done`, ya que el sobre de `output_item.added` puede
+estar incompleto. Codex 0.167.1 conserva el sobre de `Reasoning` al
+construir el historial para el proveedor personalizado, pide el valor
+legacy en `include` y elimina los IDs legacy sin prefijo. Un terminal
+local que no requiere otro POST carece de necesidad de replay.
+[SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Responses Create](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Razonamiento stateless](https://developers.openai.com/api/docs/guides/reasoning#preserve-reasoning-without-stored-responses) · [Cliente HTTP fijado](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1086-L1184).
+
+El relay declara el catálogo local al inicio de `input` en un único
+`additional_tools` de desarrollador, agrupado bajo el namespace
+`functions`. Esa forma cumple el requisito de SIWC y sigue Responses Lite
+del cliente fijado. El host construye ese catálogo de las mismas cinco
+operaciones medidas y descarta las declaraciones que le entrega el actor.
+[Construcción de Responses Lite](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1047-L1085) · [Agrupación de herramientas fijada](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/tools/src/tool_spec.rs#L95-L140) · [SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+
+| Frontera | Condición para la retransmisión |
+| --- | --- |
+| Consentimiento | El control separado de Workbench nace desmarcado. La elección pertenece a la sesión de proyecto, cuenta y modelo activos y solo se usa en un turno D1 efímero. Las capacidades de herramientas siguen su propio catálogo y comprobaciones. |
+| Origen | El relay comprueba TLS con verificación de cadena y nombre para el origen fijo de Responses. La respuesta se vincula al permiso de escritura de un uso del POST corriente. Identidad de respuesta e inventario se cotejan al completar el SSE bajo la misma autoridad activa. |
+| Ítem | Se conservan `type`, `id` estable, `summary` ordenado y `encrypted_content` exacto. El actor debe devolver el mismo ítem en su posición. Solo se normalizan metadatos opcionales cuya equivalencia admite Codex, como el estado completado de salida y el campo `content` vacío. El texto de razonamiento privado poblado queda fuera de alcance. |
+| Historial | El contexto conserva los ítems atestiguados en el orden de Codex y los resultados locales que les siguen. Cada continuación puede incluir los sobres ya autorizados del mismo turno. Un turno nuevo, revocado o cerrado pierde sus pruebas de procedencia. |
+| Egreso | El host reconstruye el cuerpo a partir del ledger y verifica otra vez la autoridad de sesión y el par TLS justo antes de escribir. Un hash comprueba integridad del POST. La procedencia depende de la conexión autenticada, la correlación y el cotejo exacto. |
+| Observación | El diagnóstico registra cantidades, decisión, verificación TLS y reglas de denegación. El recibo de aprobación omite el digest de los POST con sobres. La revisión manual muestra una vista con los sobres ocultos y mantiene en memoria el digest del cuerpo exacto para verificar la decisión. |
+
+El límite total de bytes del POST sigue aplicándose al historial cifrado.
+TLS autentica el origen y protege el transporte. El significado y el
+contenido del sobre siguen bajo la responsabilidad de Responses. Workbench
+trabaja con el valor UTF-8 como dato opaco y mantiene las evidencias de
+replay en memoria del turno. El cierre retira sus referencias, con las
+limitaciones de la memoria de proceso y los riesgos residuales de Windows
+ya aceptados.
+
+El [corpus de continuidad cifrada](../../tests/fixtures/codex_d1_reasoning_replay.json)
+fija los ítems finalizados, sus bytes, un fragmento parcial distinto y
+las secuencias esperadas de IDs por POST. La CA desechable pertenece
+solo a los contextos SSL de las pruebas en loopback. Las pruebas
+rechazan certificado no confiable, nombre incorrecto, cifrado sin
+verificación, HTTP en claro, revocación entre handshake y escritura,
+terminal discordante y sobres sin atribución.

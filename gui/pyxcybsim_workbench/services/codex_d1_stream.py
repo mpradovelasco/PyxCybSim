@@ -173,6 +173,8 @@ class D1ResponseStream:
         added_id = added.get("id")
         if added_id not in (None, ""):
             if raw.get("id") in (None, ""):
+                if raw.get("type") == "reasoning" and raw.get("encrypted_content") is not None:
+                    raise _error("item_identity", "id", raw.get("id"))
                 raw = {**raw, "id": added_id}
             elif raw["id"] != added_id:
                 raise _error("item_identity", "id", raw.get("id"))
@@ -198,14 +200,13 @@ class D1ResponseStream:
             _check_terminal_usage(response)
             if set(self.done) != set(range(len(self.done))):
                 raise _error("item_index", "output_index")
+            if (any(item.reasoning_ciphertext is not None for item in self.items)
+                    and tuple(self.done) != tuple(range(len(self.done)))):
+                raise _error("item_index", "output_index")
             output = response.get("output")
             if "output" in response and not self._matches_output(output):
                 raise _error("terminal_output", "output", output)
             self.continue_without_tools = end_turn is False
-            if self.hold_tools or self.continue_without_tools:
-                for item in self.items:
-                    if item.continuation_error is not None:
-                        raise item.continuation_error
             self.ready.extend(self.deferred)
         self.deferred.clear()
         self.hold_tools = False
@@ -226,6 +227,7 @@ class D1ResponseStream:
         if self.terminal == "response.completed":
             self.post.content.response_completed(
                 tuple(self.items), ordinal=self.post.ordinal, continue_without_tools=self.continue_without_tools,
+                post=self.post, response_id=self.response_id,
             )
 
     def drain(self):

@@ -16,7 +16,7 @@ pytestmark = pytest.mark.sandbox
 
 
 @contextmanager
-def listener(action, *, accepted=None):
+def listener(action, *, accepted=None, tls=None):
     class Server(ThreadingHTTPServer):
         def get_request(self):
             connection = super().get_request()
@@ -32,6 +32,8 @@ def listener(action, *, accepted=None):
             pass
 
     with Server(("127.0.0.1", 0), Origin) as server:
+        if tls is not None:
+            server.socket = tls.wrap_socket(server.socket, server_side=True)
         thread = Thread(target=server.serve_forever, args=(0.03,), daemon=True)
         thread.start()
         try:

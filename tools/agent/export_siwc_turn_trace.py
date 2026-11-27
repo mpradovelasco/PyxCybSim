@@ -22,6 +22,7 @@ response.completed response.failed response.incomplete error app-server-turn-acc
 app-server-error app-server-terminal app-server-correlation app-server-wait
 app-server-wait-failed workbench-turn workbench-wait workbench-wait-expired
 d1-protocol-denied d1-post-policy d1-tool-denied d1-tool-start d1-tool-finished d1-project-consent-revoked
+d1-project-consent
 """.split())
 RULES = (
     {"siwc_d1_stream_" + name for name in """
@@ -31,9 +32,9 @@ RULES = (
     | {"siwc_d1_content_" + name for name in """
         tool_fields unknown_fields item_identity item_status tool_private_metadata tool_unsupported unattributed
         tool_name tool_arguments tool_artifact tool_caller tool_async tool_namespace tool_call_id tool_encrypted_item
-        tool_encrypted_arguments tool_result call_reuse item_reuse response_ordinal opaque_shape
+        tool_encrypted_arguments tool_result call_reuse item_reuse response_ordinal response_reuse opaque_shape
         model_output reasoning_opaque_continuity reasoning_private_continuity reasoning_identity_continuity message_opaque_continuity
-        message_metadata_continuity identity request_fields changed_history context provider_history size
+        message_metadata_continuity identity request_fields changed_history context provider_history size reasoning_provenance
     """.split()}
     | set("""
         siwc_d1_task_not_authorized siwc_d1_post_identity_changed siwc_d1_post_identity_missing
@@ -41,7 +42,7 @@ RULES = (
         siwc_d1_post_input_type siwc_d1_post_message_type siwc_d1_post_unreviewable_content siwc_d1_post_declined
         siwc_d1_post_cancelled siwc_d1_review_deadline siwc_d1_turn_not_acknowledged siwc_d1_post_review_busy
         siwc_d1_project_revision_unavailable siwc_d1_scientific_caller_expired siwc_effective_scope_check_failed
-        siwc_no_active_turn siwc_fixture_consent_expired unattributed_call
+        siwc_no_active_turn siwc_fixture_consent_expired siwc_d1_replay_transport unattributed_call
     """.split())
 )
 ENUMS = {
@@ -59,7 +60,7 @@ ENUMS = {
     "provider_terminal": {"response.completed", "response.failed", "response.incomplete", "error"},
     "mismatch": {"thread", "turn"},
     "status": {"completed", "failed", "interrupted", "other"},
-    "contract": {CONTRACT},
+    "contract": {CONTRACT, "d1-responses/codex-0.167.1/v1"},
     "direction": {"provider_in", "post_out", "tool_dispatch"},
     "origin": {"provider_item", "actor_echo"},
     "item_family": ITEM_FAMILIES,
@@ -72,9 +73,9 @@ ENUMS = {
 }
 BOOLS = frozenset("""will_retry inspection_limited observed_created observed_in_progress observed_output
     id_match upstream_connected upstream_write_started upstream_write_completed upstream_headers
-    downstream_headers_written tool_intent""".split())
+    downstream_headers_written tool_intent upstream_tls_verified replay_reasoning""".split())
 COUNTS = frozenset("""trace_ms elapsed_ms deadline_ms sse_events sse_bytes malformed_events unknown_events
-    responses_completed count prefix_bytes request_ordinal turn_ordinal""".split())
+    responses_completed count prefix_bytes request_ordinal turn_ordinal replayed_reasoning_items""".split())
 
 
 def project(record, references):

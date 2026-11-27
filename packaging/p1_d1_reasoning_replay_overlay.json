@@ -1,0 +1,22 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-d1-protocol-rc3",
+  "base_source": "a8079ecbb1d4ed189cc7b2065636145514550884",
+  "base_d1_sha256": "bd0bcdfe0fa439e1043a1416c127294d3cb605a989075be68c9a9bc7ea73fa39",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_content.py",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_pilot.py",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_stream.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_diagnostics.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_protocol.py",
+    "app/gui/pyxcybsim_workbench/services/codex_responses.py",
+    "app/gui/pyxcybsim_workbench/services/codex_siwc.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py",
+    "app/gui/pyxcybsim_workbench/widgets/codex_connection_dialogs.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [],
+  "removed_files": [],
+  "native_policy": "Reuse Protocol RC3 native components, dependencies and scientific payload byte for byte."
+}

@@ -1,0 +1,26 @@
+{
+  "source": "Responses ReasoningItem and streaming output_item.done; Codex rust-v0.167.1 ResponseItem::Reasoning",
+  "reasoning": [
+    {
+      "type": "reasoning", "id": "rs_fixture_first",
+      "summary": [{"type": "summary_text", "text": "A synthetic planning step."}],
+      "content": [], "status": "completed", "encrypted_content": "fixture-seal::a/01+=="
+    },
+    {
+      "encrypted_content": "fixture-seal::b/02+==", "status": null, "content": null,
+      "summary": [{"text": "A synthetic planning step.", "type": "summary_text"}],
+      "id": "rs_fixture_second", "type": "reasoning"
+    },
+    {
+      "type": "reasoning", "id": "rs_fixture_third", "summary": [],
+      "encrypted_content": "fixture-seal::c/03+=="
+    }
+  ],
+  "partial_ciphertext": "fixture-partial::must-not-be-replayed",
+  "expected": [
+    [], [], ["rs_fixture_first", "rs_fixture_second"],
+    ["rs_fixture_first", "rs_fixture_second", "rs_fixture_third"],
+    ["rs_fixture_first", "rs_fixture_second", "rs_fixture_third"],
+    ["rs_fixture_first", "rs_fixture_second", "rs_fixture_third"]
+  ]
+}

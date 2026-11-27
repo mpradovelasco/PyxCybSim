@@ -24,6 +24,7 @@ from .codex_response_protocol import CONTRACT, D1ProtocolError, strict_json
 
 
 PILOT_READ_TIMEOUT = 60
+_RESPONSES_HOST = "api.openai.com"
 
 
 class _Server(ThreadingHTTPServer):
@@ -92,7 +93,13 @@ def responses_route(port, access, *, departure=nullcontext, stop_signal=None, ip
 def _official_connection():
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.load_default_certs()
-    return HTTPSConnection("api.openai.com", 443, timeout=10, context=context)
+    return HTTPSConnection(_RESPONSES_HOST, 443, timeout=10, context=context)
+
+
+def _authenticated_responses_tls(wire):
+    return (isinstance(wire, ssl.SSLSocket) and wire.server_hostname == _RESPONSES_HOST
+            and wire.context.check_hostname and wire.context.verify_mode == ssl.CERT_REQUIRED
+            and bool(wire.getpeercert()))
 
 
 def verify_responses_endpoint():
@@ -155,6 +162,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                     })
                     facts["tool_intent"] |= trace.tool_intent
                     trace.emit("d1-protocol-denied", **facts, upstream_connected=trace.upstream_connected,
+                               upstream_tls_verified=trace.upstream_tls_verified,
                                upstream_write_started=trace.upstream_write_started, terminal=trace.terminal,
                                provider_terminal=trace.provider_terminal)
                     if trace.downstream_headers_written:
@@ -281,7 +289,9 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                             post.content.verify_post(post)
                         if approved != sha256(body).hexdigest():
                             raise ProtocolError("siwc_post_body_not_approved")
-                        trace.emit("relay-body-approved", sha256=approved, body_bytes=len(body))
+                        replayed = post.replayed_reasoning_items if post is not None else 0
+                        trace.emit("relay-body-approved", body_bytes=len(body), replayed_reasoning_items=replayed,
+                                   **({} if replayed else {"sha256": approved}))
                     with scope():
                         if self.server.revoked():
                             raise ProtocolError("responses_route_revoked")
@@ -292,7 +302,12 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                         selected = request.get("model")
                         if isinstance(selected, str) and fullmatch(r"[A-Za-z0-9./:_-]{1,128}", selected):
                             trace.model = selected
-                    upstream.connect()
+                    try:
+                        upstream.connect()
+                    except ssl.SSLCertVerificationError:
+                        if post is None:
+                            raise
+                        raise D1ProtocolError("siwc_d1_replay_transport", "actor_echo", "request", "headers") from None
                     trace.upstream_connected = True
                     wire = upstream.sock
                     with self.server.lock:
@@ -306,7 +321,8 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                                 or approve_body is not None and sha256(body).hexdigest() != approved):
                             raise ProtocolError("responses_route_revoked")
                         if post is not None:
-                            post.content.verify_post(post, dispatch=True)
+                            trace.upstream_tls_verified = _authenticated_responses_tls(wire)
+                            post.content.verify_post(post, dispatch=True, authenticated_tls=trace.upstream_tls_verified)
                         trace.upstream_write_started = True
                         upstream.request("POST", "/v1/responses", body=body, headers=headers)
                         trace.upstream_write_completed = True
@@ -315,6 +331,8 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                         trace.upstream_headers = True
                         self.forward_response(response, scope, post)
                 finally:
+                    if post is not None:
+                        post.content.release_post(post)
                     with self.server.lock:
                         self.server.active.discard(wire)
 

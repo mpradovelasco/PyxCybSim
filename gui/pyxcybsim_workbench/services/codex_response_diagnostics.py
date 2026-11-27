@@ -93,6 +93,7 @@ class RequestTrace:
         self.observed_created = self.observed_in_progress = self.observed_output = False
         self.unknown_events = 0
         self.upstream_connected = self.upstream_write_started = self.upstream_write_completed = self.upstream_headers = False
+        self.upstream_tls_verified = False
         self.downstream_headers_written = False
         self.created_identity = None
         self.id_match = None
@@ -112,6 +113,7 @@ class RequestTrace:
                   observed_created=self.observed_created, observed_in_progress=self.observed_in_progress,
                   observed_output=self.observed_output, unknown_events=self.unknown_events, id_match=self.id_match,
                   upstream_connected=self.upstream_connected,
+                  upstream_tls_verified=self.upstream_tls_verified,
                   upstream_write_started=self.upstream_write_started,
                   upstream_write_completed=self.upstream_write_completed, upstream_headers=self.upstream_headers,
                   downstream_headers_written=self.downstream_headers_written)

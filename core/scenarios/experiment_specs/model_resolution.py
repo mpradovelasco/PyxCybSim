@@ -34,6 +34,7 @@ from core.config.project_context import (
     ProjectContext,
     project_context_for_spec,
 )
+from core.project_code_boundary import ISOLATION_REQUIRED, admit_local_project_code
 
 from .diagnostics import ExperimentSpecError
 from .ir import ExperimentSpec
@@ -55,6 +56,7 @@ class ModelResolutionFailure(StrEnum):
     AMBIGUOUS = "ambiguous"
     SHADOWED = "shadowed"
     IMPORT_FAILED = "import_failed"
+    ISOLATION_REQUIRED = "isolated_project_execution_required"
 
 
 class ModelResolutionError(ExperimentSpecError):
@@ -128,6 +130,11 @@ def resolve_model_module(
             failure=ModelResolutionFailure.IMPORT_FAILED,
             declared_module=declared_module,
         )
+    # find_spec on a dotted name can import parent packages, even when the
+    # eventual model will be loaded from a pinned project file.
+    if not admit_local_project_code():
+        raise ModelResolutionError(ISOLATION_REQUIRED, failure=ModelResolutionFailure.ISOLATION_REQUIRED,
+                                   declared_module=declared_module)
     project_file = _project_candidate(parts, context)
     shipped_file = _shipped_candidate(parts)
     importable = _importable_origin(declared_module)

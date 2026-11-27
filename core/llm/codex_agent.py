@@ -403,11 +403,14 @@ class CodexSession:
             "threadId": self._thread_id, "input": [{"type": "text", "text": text, "text_elements": []}],
             "cwd": cwd, **authority,
         }
-        with dispatch():
+        with self._turn_dispatch_context(dispatch, params):
             request = self._request("turn/start", params)
         result = self._rpc.response(request, timeout, on_poll=on_poll)
         self._turn_id = _nested_id(result, "turn")
         return self._turn_id
+
+    def _turn_dispatch_context(self, dispatch, _params):
+        return dispatch()
 
     def interrupt_turn(self, *, timeout=5):
         if self._turn_id is not None:
@@ -475,7 +478,7 @@ class CodexSession:
         raise TimeoutError("codex_turn_deadline")
 
     def command(self, argv, *, cwd=None, on_output=None, cancellation=None, timeout=15,
-                output_bytes_cap=64 * 1024) -> CommandResult:
+                output_bytes_cap=64 * 1024, dispatch=nullcontext) -> CommandResult:
         """Run an explicit host-selected argv through the Codex command sandbox."""
         self._require_idle()
         if (not isinstance(argv, (list, tuple)) or not argv
@@ -499,7 +502,8 @@ class CodexSession:
                           outputBytesCap=output_bytes_cap)
         elif cancellation is not None:
             raise ProtocolError("windows_buffered_command_requires_deadline")
-        request = self._request("command/exec", params)
+        with dispatch():
+            request = self._request("command/exec", params)
         terminate_request = None
 
         def on_notice(notice):

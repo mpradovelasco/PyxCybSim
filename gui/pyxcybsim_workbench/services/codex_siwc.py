@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
+from functools import partial
 from hashlib import file_digest, sha256
 from ipaddress import IPv4Address, IPv6Address
 import json
@@ -118,6 +119,83 @@ class _ScienceCancellation:
         return self.stopped()
 
 
+@dataclass(frozen=True)
+class _D1WorkerCaller:
+    session: "_Session"
+    thread: str
+    turn: str
+    name: str
+    call: str
+    permit: object
+
+    @contextmanager
+    def departure(self):
+        session = self.session
+        request = session.request
+        if request is None:
+            raise ProtocolError("siwc_d1_scientific_caller_expired")
+        with session._provider_departure(self.thread, request.model):
+            content = session._turn_content
+            if (session._d1_turn_id != self.turn or session.session._turn_id != self.turn
+                    or content is None or not content.worker_current(self.name, self.call, self.permit)):
+                raise ProtocolError("siwc_d1_scientific_caller_expired")
+            yield
+
+
+class _D1WorkerAuthority:
+    """One active worker under a live project grant and an optional claimed RPC."""
+
+    def __init__(self, owner, departure, stop_signal, operation, consent, lease):
+        self.owner = owner
+        self._departure = departure
+        self.stop_signal = stop_signal
+        self.operation = operation
+        self._consent = consent
+        self._lease = lease
+        self._count = 0
+
+    @contextmanager
+    def checked(self):
+        with self._departure():
+            if self.owner._d1_worker is not self or self.stop_signal.is_set():
+                raise ProtocolError("siwc_d1_scientific_no_authority")
+            yield
+
+    def live(self):
+        # The Windows Job watchdog runs independently of the command reader.
+        owner = self.owner
+        if (owner._d1_worker is not self or self.stop_signal.is_set() or owner._consent is not self._consent
+                or not owner.connection.available or owner._auth.clock() >= self._lease.expires_at):
+            return False
+        try:
+            with owner._auth.unchanged_lease(owner.registration, self._lease):
+                return True
+        except (SignInError, OSError):
+            return False
+
+    @contextmanager
+    def command(self, argv):
+        with self.checked():
+            if self.operation == "check":
+                expected = self.owner._local_check_commands()
+                allowed = self._count < len(expected) and tuple(argv) == expected[self._count]
+            else:
+                from . import scientific_worker
+
+                pilot = self.owner.ordinary_pilot
+                operations = ("bind", "run") if self.operation is None else (self.operation,)
+                allowed = (self._count == 0 and len(argv) == 9
+                           and tuple(argv[:5]) == (str(Path(sys.executable).resolve(strict=True)), "-I", "-B", "-m",
+                                                  scientific_worker.__name__)
+                           and argv[5] in operations and fullmatch(r"[0-9a-f]{32}", argv[6])
+                           and argv[7] == str(pilot.root / EXPERIMENT)
+                           and argv[8] == dict(pilot.inventory)[EXPERIMENT])
+            if not allowed:
+                raise ProtocolError("siwc_d1_command_scope")
+            self._count += 1
+            yield
+
+
 class SiwcFixtureWorkspace:
     """Bound to one account and one host workspace; explicit test composition."""
 
@@ -169,6 +247,8 @@ class SiwcFixtureWorkspace:
         self._revision = 0
         self._lock = Lock()
         self._routes_lock = Lock()
+        self._d1_worker_lane = Lock()
+        self._d1_worker = None
         self._route_signals = set()
         self._tool_approval = self._tool_stop = None
         self.d1_effort = None
@@ -495,17 +575,13 @@ class SiwcFixtureWorkspace:
 
     @contextmanager
     def open_scientific_session(self):
-        """Run an explicit local operation without obtaining an account lease."""
+        """Open the worker for an explicit local Bind or Run."""
         actor = self._offline_actor
         if actor is None:
             raise ProtocolError("siwc_isolated_science_not_provisioned")
 
         if self.ordinary_pilot is not None:
-            with (self.ordinary_pilot.pinned_inputs(), self._session_home() as home, self._track_route() as stop_signal,
-                  self._runtime.open_d1_science(self._grant, home=home, identity=actor.scientific_identity,
-                                                project_scope=self._project_scope,
-                                                protected_state=actor.protected_state,
-                                                stop_signal=stop_signal) as session):
+            with self._open_d1_worker() as session:
                 yield session
             return
 
@@ -519,6 +595,72 @@ class SiwcFixtureWorkspace:
             project_scope=self._project_scope,
         ) as session:
             yield session
+
+    @contextmanager
+    def _open_d1_worker(self, caller=None):
+        if self.ordinary_pilot is None or self._offline_actor is None:
+            raise ProtocolError("siwc_d1_scientific_no_authority")
+        if caller is None:
+            with self._lock:
+                consent = self._consent
+            if consent is None:
+                raise ProtocolError("siwc_d1_scientific_no_authority")
+            with self.departure(consent):
+                self.ordinary_pilot.require_turn_settings(consent, consent.d1_effort, ephemeral=True)
+                try:
+                    lease = self._auth.lease(self.registration, minimum_lifetime=0, allow_refresh=False)
+                except SignInError as exc:
+                    raise ProtocolError("siwc_d1_scientific_no_authority") from exc
+
+            @contextmanager
+            def departure():
+                try:
+                    with self.departure(consent), self._auth.unchanged_lease(self.registration, lease):
+                        yield
+                except SignInError as exc:
+                    raise ProtocolError("siwc_d1_scientific_no_authority") from exc
+
+            operation = None
+        else:
+            if (type(caller) is not _D1WorkerCaller or caller.session.owner is not self
+                    or caller.name not in ("pyxcybsim_bind", "pyxcybsim_run", "pyxcybsim_check")
+                    or caller.session.request is None or caller.session.lease is None):
+                raise ProtocolError("siwc_d1_scientific_no_authority")
+            departure = caller.departure
+            operation = OPERATIONS[caller.name][0]
+            consent, lease = caller.session.request.consent, caller.session.lease
+        if not self._d1_worker_lane.acquire(blocking=False):
+            raise ProtocolError("siwc_d1_scientific_busy")
+        try:
+            with ExitStack() as stack:
+                with departure():
+                    if caller is not None:
+                        caller.session._turn_content.open_worker(caller.name, caller.call, caller.permit)
+                    stop = stack.enter_context(self._track_route())
+                    authority = _D1WorkerAuthority(self, departure, stop, operation, consent, lease)
+                    self._d1_worker = authority
+                stack.enter_context(self.ordinary_pilot.pinned_inputs())
+                home = stack.enter_context(self._session_home())
+                actor = self._offline_actor
+                opener = self._runtime.open_d1_local_check if operation == "check" else self._runtime.open_d1_science
+                with opener(self._grant, home=home, identity=actor.scientific_identity,
+                            project_scope=self._project_scope, protected_state=actor.protected_state,
+                            stop_signal=stop, authority=authority) as session:
+                    yield session
+                    with authority.checked():
+                        pass
+        finally:
+            self._d1_worker = None
+            self._d1_worker_lane.release()
+
+    def _local_check_commands(self):
+        git = self._runtime.executable.parent / "git" / "git.exe"
+        return (
+            (sys.executable, "-I", "-B", "-c", "import sys; assert sys.flags.isolated"),
+            (str(git), "--no-optional-locks", "-c", f"safe.directory={self._grant.root.as_posix()}",
+             "-c", "core.fsmonitor=false", "-c", "core.hooksPath=NUL",
+             "diff", "--no-ext-diff", "--no-textconv", "--check", "--", "README.md"),
+        )
 
     @contextmanager
     def _session_home(self):
@@ -594,6 +736,7 @@ class _Session:
         self.connection_turn = False
         self._d1_note_requested = False
         self._d1_actor_access = None
+        self._dispatch_turn = self._turn_departure
 
     @property
     def session_model(self):
@@ -624,7 +767,7 @@ class _Session:
                 options["git_metadata"] = self.owner._project_scope.git_metadata
                 options["relay_scope"] = True
         if self.owner.ordinary_pilot is not None:
-            options["approve_body"] = self._approve_post
+            options.update(approve_body=self._approve_post, turn_dispatch=self._dispatch_turn)
         self.session = self.stack.enter_context(connect(
             self.owner._grant, self.on_approval, home=self.home, token=lease.access,
             departure=self._provider_departure, **options))
@@ -775,7 +918,9 @@ class _Session:
         outcome = "failed"
         try:
             if operation in ("bind", "run"):
-                response = self._scientific_call(operation, thread, turn)
+                response = self._scientific_call(operation, thread, turn, call=call)
+            elif operation == "check":
+                response = self._local_checks(thread, turn, call=call)
             else:
                 response = self._workspace_tool(operation, values, thread, turn)
             outcome = "completed" if response["success"] else "failed"
@@ -802,7 +947,7 @@ class _Session:
                 data, _ = read_pinned_revision(grant.root / relative, grant=grant)
                 return _tool_reply(True, {"path": relative.as_posix(), "text": data.decode("utf-8"),
                                           "sha256": sha256(data).hexdigest()})
-        return self._local_checks(thread, turn)
+        raise ProtocolError("siwc_d1_command_scope")
 
     def _append_readme(self, note, thread, turn):
         from core.llm._codex_workspace import FileChange
@@ -832,28 +977,25 @@ class _Session:
                 raise ProtocolError("siwc_d1_readme_revision_conflict") from None
         return _tool_reply(True, {"path": README.as_posix(), "status": "updated"})
 
-    def _local_checks(self, thread, turn):
-        actor = self.owner._offline_actor
-        git = self.owner._runtime.executable.parent / "git" / "git.exe"
-        with (self.owner._session_home() as home, self.owner._track_route() as stop,
-              self.owner._runtime.open_d1_local_check(
-                  self.owner._grant, home=home, identity=actor.scientific_identity,
-                  project_scope=self.owner._project_scope,
-                  protected_state=actor.protected_state, stop_signal=stop) as session):
-            cancellation = _ScienceCancellation(lambda: stop.is_set() or self._d1_cancelled())
-            python = session.command(
-                [sys.executable, "-I", "-B", "-c", "import sys; assert sys.flags.isolated"],
-                timeout=15, cancellation=cancellation, output_bytes_cap=4096,
-            )
-            git_result = session.command(
-                [str(git), "--no-optional-locks", "-c", f"safe.directory={self.owner._grant.root.as_posix()}",
-                 "-c", "core.fsmonitor=false", "-c", "core.hooksPath=NUL",
-                 "diff", "--no-ext-diff", "--no-textconv", "--check", "--", "README.md"],
-                timeout=15, cancellation=cancellation, output_bytes_cap=4096,
-            )
+    def _claim_worker(self, name, thread, turn, call):
+        if call is None or self.request is None:
+            raise ProtocolError("siwc_d1_scientific_no_authority")
         with self._provider_departure(thread, self.request.model):
-            if self._d1_turn_id != turn:
+            if (turn is None or self._d1_turn_id != turn or self.session._turn_id != turn
+                    or self._turn_content is None):
                 raise ProtocolError("siwc_d1_scientific_caller_expired")
+            permit = self._turn_content.claim_worker(name, call)
+            return _D1WorkerCaller(self, thread, turn, name, call, permit)
+
+    def _local_checks(self, thread, turn, *, call=None):
+        caller = self._claim_worker("pyxcybsim_check", thread, turn, call)
+        with self.owner._open_d1_worker(caller) as session:
+            cancellation = _ScienceCancellation(self._d1_cancelled)
+            python, git_result = (
+                session.command(argv, timeout=15, cancellation=cancellation, output_bytes_cap=4096)
+                for argv in self.owner._local_check_commands()
+            )
+        with caller.departure():
             outcomes = {"python_ok": python.exit_code == 0, "git_ok": git_result.exit_code == 0}
             self.owner.d1_diagnostic("d1-local-checks", **outcomes)
             return _tool_reply(all(outcomes.values()), outcomes)
@@ -870,7 +1012,7 @@ class _Session:
                 break
         raise ProtocolError("siwc_d1_turn_not_acknowledged")
 
-    def _scientific_call(self, operation, thread_id, turn_id):
+    def _scientific_call(self, operation, thread_id, turn_id, *, call=None):
         from .scientific_worker import ScientificExecutor
 
         def stopped():
@@ -883,17 +1025,16 @@ class _Session:
             return False
 
         pilot = self.owner.ordinary_pilot
-        def check_caller():
-            if self.session._turn_id != turn_id or stopped():
-                raise ProtocolError("siwc_d1_scientific_caller_expired")
-            return self._provider_departure(thread_id, self.request.model)
 
         try:
-            with check_caller():
+            if operation not in ("bind", "run"):
+                raise ProtocolError("siwc_d1_scientific_scope_mismatch")
+            caller = self._claim_worker(f"pyxcybsim_{operation}", thread_id, turn_id, call)
+            with caller.departure():
                 source = self.owner._grant.directory() / EXPERIMENT
-                if operation not in ("bind", "run") or source != pilot.root / EXPERIMENT:
+                if source != pilot.root / EXPERIMENT:
                     raise ProtocolError("siwc_d1_scientific_scope_mismatch")
-            executor = ScientificExecutor(self.owner._grant, self.owner.open_scientific_session,
+            executor = ScientificExecutor(self.owner._grant, partial(self.owner._open_d1_worker, caller),
                                           timeout=90, fixed_source=source)
             result = executor.execute(operation, source, _ScienceCancellation(stopped))
             facts = {"operation": operation, "status": "succeeded" if result.ok else "failed",
@@ -915,7 +1056,7 @@ class _Session:
                                        for name, artifact in run.dataset_artifacts.items()},
                              metrics={name: frame.to_dict("records") for name, frame in run.metrics.items()})
             response = _tool_reply(result.ok, facts)
-            with check_caller():
+            with caller.departure():
                 self.owner._runtime.report("d1-scientific-tool", operation=operation, succeeded=result.ok)
                 if self.on_science_result is not None:
                     self.on_science_result((self.request.consent, operation, result))
@@ -944,10 +1085,37 @@ class _Session:
     @contextmanager
     def _departure(self):
         with self.owner.departure(self.request.consent), self._check_lease():
-            minimum = 230 if self.owner.installed_pilot else 70
-            if self.owner._auth.clock() + minimum >= self.lease.expires_at:
-                raise ProtocolError("siwc_token_expired_before_turn")
+            self._check_turn_lifetime()
             yield
+
+    def _check_turn_lifetime(self):
+        minimum = 230 if self.owner.installed_pilot else 70
+        if self.owner._auth.clock() + minimum >= self.lease.expires_at:
+            raise ProtocolError("siwc_token_expired_before_turn")
+
+    @contextmanager
+    def _turn_departure(self, *rpc):
+        # CodexSession has verified MXC and constructed the exact RPC before
+        # entering this context. Keep authority through the stdio write.
+        pilot = self.owner.ordinary_pilot
+        if pilot is not None:
+            with self._provider_departure(self.thread_id, self.request.model):
+                if rpc != (self.thread_id, self.request.text, self.request.model, self.effort, self.ephemeral):
+                    raise ProtocolError("siwc_d1_turn_dispatch_mismatch")
+                self._check_turn_lifetime()
+                pilot.require_task(self.request.text)
+                consent = self.request.consent
+                pilot.require_turn_settings(consent, self.effort, ephemeral=self.ephemeral)
+                if pilot.turn_requirements is not None:
+                    self.owner._runtime.report("d1-turn-settings-verified", effort=self.effort, ephemeral=self.ephemeral,
+                                               replay_reasoning=consent.replay_reasoning, review_posts=consent.review_posts)
+                self.owner._runtime.reserve_turn()
+                yield
+        else:
+            with self._departure():
+                if self.owner.installed_pilot:
+                    self.owner._runtime.reserve_turn()
+                yield
 
     @contextmanager
     def _check_lease(self):
@@ -996,10 +1164,8 @@ class _Session:
             if self.owner.ordinary_pilot is not None:
                 self._turn_content = D1TurnContent(replay_reasoning=request.consent.replay_reasoning)
         try:
-            if self.owner.installed_pilot:
-                self.owner._runtime.reserve_turn()
             turn = self.session.start_turn(request.text, model=request.model, effort=self.effort,
-                                          dispatch=self._departure, on_poll=self._poll)
+                                          dispatch=self._dispatch_turn, on_poll=self._poll)
             if self.owner.ordinary_pilot is not None:
                 self._d1_turn_id = turn
                 self._d1_turn_acknowledged.set()
@@ -1008,6 +1174,9 @@ class _Session:
             return turn
         except BaseException as exc:
             self._finish_turn()
+            if self.connection_turn:
+                self.owner.connection.end_turn()
+                self.connection_turn = False
             if self.owner.installed_pilot and isinstance(exc, Exception):
                 self._report_rpc_failure("turn_start", exc)
             raise
@@ -1123,6 +1292,8 @@ def _d1_failure(exc):
         "siwc_d1_content_unattributed", "siwc_d1_content_context", "siwc_d1_content_provider_history",
         "siwc_d1_content_identity", "siwc_d1_content_request_fields", "siwc_d1_content_changed_history",
         "siwc_d1_content_size",
+        "siwc_d1_scientific_busy", "siwc_d1_scientific_no_authority", "siwc_d1_command_scope",
+        "siwc_d1_turn_dispatch_mismatch", "siwc_d1_turn_settings_mismatch",
     }
     if isinstance(exc, D1ProtocolError) or type(exc) is ProtocolError and str(exc) in codes:
         return str(exc)

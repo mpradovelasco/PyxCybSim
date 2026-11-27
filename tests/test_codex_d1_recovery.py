@@ -14,15 +14,17 @@ from types import SimpleNamespace
 import pytest
 
 from core.llm._codex_frames import ProtocolError
-from core.llm.siwc import Account, CredentialStore, SignInWithChatGPT
+from core.llm.codex_agent import WorkspaceGrant
+from core.llm.siwc import Account, CredentialStore, SignInError, SignInWithChatGPT
 from gui.pyxcybsim_workbench.services import codex_responses as relay
 from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
 from gui.pyxcybsim_workbench.services.codex_d1_stream import D1ResponseStream
 from gui.pyxcybsim_workbench.services.codex_response_protocol import D1ProtocolError
-from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, D1Provision, MODEL
+from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, D1Provision, D1TurnRequirements, EXPERIMENT, MODEL
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, _D1PilotSession
-from gui.pyxcybsim_workbench.services.codex_siwc import _Session
+from gui.pyxcybsim_workbench.services.codex_siwc import OfflineWindowsActor, SiwcFixtureWorkspace, _Session
 from gui.pyxcybsim_workbench.services.codex_windows_egress import WindowsEgressBroker
+from gui.pyxcybsim_workbench.services.codex_windows_process import _watch_job
 from gui.pyxcybsim_workbench.services.codex_windows_scope import WindowsProjectScope
 from tests.d1_loopback_tls import create_tls_fixture, local_https, server_context
 from tests.test_codex_responses_route import listener, post
@@ -521,7 +523,8 @@ def test_d1_rejects_all_calls_in_a_response_with_ambiguous_call_identity(pilot, 
     {"caller": {"type": "direct"}},
     {"async": False},
     {"caller": {"type": "direct"}, "async": False},
-], ids=["direct-caller", "synchronous", "combined"])
+    {"internal_chat_message_metadata_passthrough": {"turn_id": None}},
+], ids=["direct-caller", "synchronous", "combined", "empty-optional-metadata"])
 def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_post, monkeypatch, metadata):
     content, request, approve, _ = admission_session(pilot, project_post, monkeypatch)
     call = {"type": "function_call", "name": "pyxcybsim_read", "arguments": '{"artifact":"model"}',
@@ -548,7 +551,7 @@ def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_p
     ({"encrypted_function_args": [""]}, "encrypted_arguments"),
     ({"encrypted_function_args": {}}, "encrypted_arguments"),
     ({"internal_chat_message_metadata_passthrough": {"turn_id": "fixture-turn"}}, "private_metadata"),
-    ({"internal_chat_message_metadata_passthrough": {"turn_id": None}}, "private_metadata"),
+    ({"internal_chat_message_metadata_passthrough": {"unknown_option": None}}, "private_metadata"),
     ({"internal_chat_message_metadata_passthrough": []}, "private_metadata"),
     ({"arguments": '{"artifact":"foreign-fixture"}'}, "artifact"),
     ({"arguments": '{"artifact":"model","artifact":"experiment"}'}, "arguments"),
@@ -836,3 +839,260 @@ def test_opted_in_relay_refuses_before_http_write(
     if transport != "revoked":
         denied, = [fields for check, fields in reports if check == "d1-protocol-denied"]
         assert denied["rule"] == "siwc_d1_replay_transport"
+
+
+@pytest.fixture
+def worker_workspace(tmp_path, pilot, verified_auth, monkeypatch):
+    from gui.pyxcybsim_workbench.services import project_code_boundary
+
+    monkeypatch.setattr(project_code_boundary, "require_protected_actor", lambda _sid: None)
+    monkeypatch.setattr(D1Provision, "pinned_inputs", lambda *_args, **_kwargs: nullcontext())
+    runtime = InstalledSiwcRuntime(tmp_path / "codex.exe", None, lambda *_args, **_kwargs: None,
+                                   tmp_path / "turn-reserved", network_broker=WindowsEgressBroker(),
+                                   ordinary_pilot=pilot)
+    grant = WorkspaceGrant(pilot.root, writable=True)
+    state = tmp_path / "state"
+    state.mkdir()
+    actor = OfflineWindowsActor(
+        SimpleNamespace(sid=pilot.actor_sid, profile=tmp_path / "actor"), state.resolve(),
+        pilot.scope.excluded, pilot.scope, SimpleNamespace(sid=pilot.scientific_sid, profile=tmp_path / "scientist"),
+    )
+    workspace = SiwcFixtureWorkspace(verified_auth, ACCOUNT.registration, runtime, grant, offline_actor=actor)
+    workspace.d1_effort = "low"
+    lease = SimpleNamespace(expires_at=verified_auth.clock() + 600)
+    valid = Event()
+    valid.set()
+
+    def current(_registration, **options):
+        assert options == {"minimum_lifetime": 0, "allow_refresh": False}
+        if not valid.is_set():
+            raise SignInError("fixture_lease_expired")
+        return lease
+
+    @contextmanager
+    def unchanged(_registration, candidate):
+        if not valid.is_set() or candidate is not lease:
+            raise SignInError("fixture_lease_expired")
+        yield
+
+    monkeypatch.setattr(verified_auth, "lease", current)
+    monkeypatch.setattr(verified_auth, "unchanged_lease", unchanged)
+    return workspace, valid
+
+
+def test_scientific_entry_points_deny_before_consent_and_when_lease_is_inactive(worker_workspace):
+    workspace, lease = worker_workspace
+    runtime, actor = workspace._runtime, workspace._offline_actor
+    with pytest.raises(ProtocolError, match="no_authority"):
+        with workspace.open_scientific_session():
+            pytest.fail("A local worker opened without project consent")
+    with pytest.raises(ProtocolError, match="no_authority"):
+        with runtime.open_d1_science(workspace._grant, home=actor.state_root, identity=actor.scientific_identity,
+                                    project_scope=actor.project_scope, protected_state=actor.protected_state,
+                                    stop_signal=Event()):
+            pytest.fail("The runtime accepted a direct worker without the live authority")
+    turn = _Session(workspace, None, None, None)
+    assert turn._scientific_call("run", "thread", "turn")["success"] is False
+    workspace.consent("fixture", True, model=MODEL)
+    lease.clear()
+    with pytest.raises(ProtocolError, match="no_authority"):
+        with workspace.open_scientific_session():
+            pytest.fail("A local worker opened with an inactive lease")
+
+
+def test_d1_worker_authority_is_exclusive_and_rechecked_at_command(worker_workspace, monkeypatch):
+    workspace, _ = worker_workspace
+    entered, release, dispatched = Event(), Event(), []
+
+    @contextmanager
+    def open_isolated(_runtime, grant, *, authority, **_):
+        with authority.checked():
+            entered.set()
+        assert release.wait(5)
+        session = object.__new__(_D1PilotSession)
+        session._restrict_d1_commands = True
+        session._worker_authority = authority
+        session._turn_id = session._mxc_profile = session._platform_os = None
+        session.grant = grant
+        session._request = lambda method, _params: dispatched.append(method)
+        yield session
+
+    monkeypatch.setattr(InstalledSiwcRuntime, "open_d1_science", open_isolated)
+    workspace.consent("fixture", True, model=MODEL)
+    source = workspace.ordinary_pilot.root / EXPERIMENT
+    argv = [str(Path(sys.executable).resolve()), "-I", "-B", "-m",
+            "gui.pyxcybsim_workbench.services.scientific_worker", "run", "0" * 32,
+            str(source), dict(workspace.ordinary_pilot.inventory)[EXPERIMENT]]
+
+    def run():
+        with workspace.open_scientific_session() as session:
+            session.command(argv)
+
+    with ThreadPoolExecutor(1) as pool:
+        active = pool.submit(run)
+        try:
+            assert entered.wait(5)
+            with pytest.raises(ProtocolError, match="scientific_busy"):
+                with workspace.open_scientific_session():
+                    pytest.fail("Competing science work acquired the same lane")
+            workspace.revoke()
+        finally:
+            release.set()
+        with pytest.raises(ProtocolError, match="consent_expired"):
+            active.result(timeout=5)
+    assert not dispatched
+    assert workspace._d1_worker is None
+
+
+@pytest.mark.parametrize("loss", ["expiry", "credential-version"])
+def test_d1_scientific_job_loses_lease_while_a_command_is_pending(worker_workspace, monkeypatch, loss):
+    workspace, valid = worker_workspace
+    written, terminated = Event(), Event()
+
+    @contextmanager
+    def open_isolated(_runtime, grant, *, authority, stop_signal, **_):
+        session = object.__new__(_D1PilotSession)
+        session._restrict_d1_commands = True
+        session._worker_authority = authority
+        session._turn_id = session._mxc_profile = session._platform_os = None
+        session._thread_id, session._loopback_port = "fixture-worker-thread", None
+        session.grant = grant
+        session._request = lambda _method, _params: written.set()
+
+        def response(*_args, **_):
+            assert terminated.wait(5) and stop_signal.is_set()
+            raise ProtocolError("fixture_job_terminated")
+
+        session._rpc = SimpleNamespace(response=response)
+        with _watch_job(stop_signal, authority.live, terminated.set):
+            yield session
+
+    monkeypatch.setattr(InstalledSiwcRuntime, "open_d1_science", open_isolated)
+    workspace.consent("fixture", True, model=MODEL)
+    pilot = workspace.ordinary_pilot
+    argv = [str(Path(sys.executable).resolve()), "-I", "-B", "-m",
+            "gui.pyxcybsim_workbench.services.scientific_worker", "run", "0" * 32,
+            str(pilot.root / EXPERIMENT), dict(pilot.inventory)[EXPERIMENT]]
+
+    def run():
+        with workspace.open_scientific_session() as session:
+            with pytest.raises(ProtocolError, match="turn_dispatch_mismatch"):
+                session.start_turn(TASK, model=MODEL)
+            session.command(argv)
+
+    with ThreadPoolExecutor(1) as pool:
+        future = pool.submit(run)
+        assert written.wait(5)
+        if loss == "expiry":
+            monkeypatch.setattr(workspace._auth, "clock", lambda: float("inf"))
+        else:
+            valid.clear()
+        with pytest.raises(ProtocolError, match="fixture_job_terminated"):
+            future.result(timeout=5)
+    assert terminated.is_set() and workspace._d1_worker is None
+
+
+def test_d1_command_snapshots_arguments_before_authorizing_and_writing(tmp_path):
+    session = object.__new__(_D1PilotSession)
+    session._restrict_d1_commands = True
+    session._turn_id = session._mxc_profile = session._platform_os = None
+    session.grant = WorkspaceGrant(tmp_path, writable=True)
+    original = ["fixture-binary", "authorized-argument"]
+    frozen = tuple(original)
+    session._request = lambda method, params: (method, params["command"])
+
+    @contextmanager
+    def authorization(argv):
+        assert argv == frozen
+        original[-1] = "modified-argument"
+        yield
+
+    def response(request, *_args, **_):
+        assert request == ("command/exec", frozen)
+        return {"exitCode": 0, "stdout": "", "stderr": ""}
+
+    session._worker_authority = SimpleNamespace(command=authorization)
+    session._rpc = SimpleNamespace(response=response)
+    assert session.command(original).exit_code == 0
+
+
+def test_d1_worker_rpc_can_open_only_one_job():
+    content = D1TurnContent()
+    call = {"type": "function_call", "name": "pyxcybsim_run", "arguments": "{}", "call_id": "fixture-run"}
+    content.ordinal = 1
+    seal(content, [call])
+    assert content.tool_started("pyxcybsim_run", "fixture-run", {})
+    permit = content.claim_worker("pyxcybsim_run", "fixture-run")
+    content.open_worker("pyxcybsim_run", "fixture-run", permit)
+    assert content.worker_current("pyxcybsim_run", "fixture-run", permit)
+    with pytest.raises(ProtocolError, match="no_authority"):
+        content.open_worker("pyxcybsim_run", "fixture-run", permit)
+    content.tool_finished("fixture-run", "fixture-output")
+    assert not content.worker_current("pyxcybsim_run", "fixture-run", permit)
+
+
+@pytest.mark.parametrize("fault", ["mxc", "revoked", "expiring", "changed-argv", "wrong-effort", "other-thread",
+                                  "replay-disabled", "review-enabled", "non-ephemeral", "stdio", None])
+def test_turn_reserves_only_with_current_authority_after_runtime_verification(monkeypatch, fault):
+    sequence = []
+    pilot = SimpleNamespace(require_task=lambda _text: None, turn_requirements=D1TurnRequirements("low", True, False))
+    pilot.require_turn_settings = lambda *args, **kwargs: D1Provision.require_turn_settings(pilot, *args, **kwargs)
+    owner = SimpleNamespace(
+        _runtime=SimpleNamespace(reserve_turn=lambda: sequence.append("reserve"), report=lambda *_args, **_kwargs: None),
+        _auth=SimpleNamespace(clock=lambda: 0), ordinary_pilot=pilot,
+        installed_pilot=True, connection=None,
+    )
+    session = _Session(owner, None, None, None)
+    consent = SimpleNamespace(replay_reasoning=fault != "replay-disabled", review_posts=fault == "review-enabled")
+    session.request = SimpleNamespace(text=TASK, model=MODEL, consent=consent)
+    session.thread_id = "fixture-thread"
+    session.effort = "medium" if fault == "wrong-effort" else "low"
+    session.ephemeral = fault != "non-ephemeral"
+    session.lease = SimpleNamespace(expires_at=230 if fault == "expiring" else 1000)
+
+    @contextmanager
+    def departure(_thread, _model):
+        sequence.append("authority")
+        if fault == "revoked":
+            raise ProtocolError("fixture_revoked")
+        yield
+
+    def start(text, *, dispatch, model, effort, **_):
+        sequence.append("mxc")
+        if fault == "mxc":
+            raise ProtocolError("fixture_mxc")
+        thread = "other-thread" if fault == "other-thread" else session.thread_id
+        with dispatch(thread, "other fixture task" if fault == "changed-argv" else text,
+                      model, effort, session.ephemeral):
+            sequence.append("write")
+            if fault == "stdio":
+                raise OSError("fixture_stdio")
+        return "fixture-turn"
+
+    session.session = SimpleNamespace(start_turn=start)
+    monkeypatch.setattr(session, "_provider_departure", departure)
+    if fault is None:
+        assert session.start_turn(session.request) == "fixture-turn"
+    else:
+        with pytest.raises((ProtocolError, OSError)):
+            session.start_turn(session.request)
+    expected = {
+        "mxc": ["mxc"], "revoked": ["mxc", "authority"], "expiring": ["mxc", "authority"],
+        **dict.fromkeys(("changed-argv", "wrong-effort", "other-thread", "replay-disabled", "review-enabled", "non-ephemeral"),
+                        ["mxc", "authority"]),
+        "stdio": ["mxc", "authority", "reserve", "write"], None: ["mxc", "authority", "reserve", "write"],
+    }
+    assert sequence == expected[fault]
+
+
+@pytest.mark.parametrize("settings", [None, {"effort": "low"}, {"effort": "low", "replay_reasoning": 1,
+                                                                  "review_posts": False}])
+def test_d1_authority_rejects_missing_or_untyped_campaign_settings(settings):
+    with pytest.raises(ValueError, match="siwc_d1_authority_invalid"):
+        D1TurnRequirements.from_authority(settings)
+
+
+def test_d1_copies_campaign_settings_into_the_account_bound_admission(tmp_path, verified_auth):
+    expected = D1TurnRequirements.from_authority({"effort": "low", "replay_reasoning": True, "review_posts": False})
+    provision = replace(provisioned(tmp_path), turn_requirements=expected)
+    assert D1Admission.bind(provision, verified_auth, ACCOUNT).turn_requirements is expected

@@ -85,6 +85,7 @@ class RequestTrace:
         self.status = None
         self.terminal = None
         self.provider_terminal = None
+        self.accepted_terminal = None
         self.last_event = None
         self.model = None
         self.events = self.bytes = 0
@@ -107,7 +108,8 @@ class RequestTrace:
 
     def finish(self):
         self.emit("relay-finished", stage=self.stage, reason=self.reason, status=self.status,
-                  terminal=self.terminal, provider_terminal=self.provider_terminal, last_event=self.last_event,
+                  terminal=self.terminal, provider_terminal=self.provider_terminal,
+                  accepted_terminal=self.accepted_terminal, last_event=self.last_event,
                   sse_events=self.events, sse_bytes=self.bytes,
                   malformed_events=self.malformed, inspection_limited=self.inspection_limited,
                   observed_created=self.observed_created, observed_in_progress=self.observed_in_progress,
@@ -198,8 +200,9 @@ class RequestTrace:
 class StreamObserver:
     """Read SSE framing incrementally without delaying bytes destined for Codex."""
 
-    def __init__(self, trace):
+    def __init__(self, trace, *, observe=None):
         self.trace = trace
+        self.observe = trace.observe if observe is None else observe
         self.line = bytearray()
         self.data = bytearray()
         self.event_name = None
@@ -237,7 +240,7 @@ class StreamObserver:
             line = line.removeprefix(b"\xef\xbb\xbf")
         if not line:
             if not self.skip_event and self.data:
-                self.trace.observe(self.data[:-1], self.event_name)
+                self.observe(self.data[:-1], self.event_name)
             self.data.clear()
             self.skip_event = False
             self.event_name = None

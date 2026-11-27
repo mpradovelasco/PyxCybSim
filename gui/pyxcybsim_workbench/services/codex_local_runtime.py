@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, field
+from functools import partial
 from hashlib import file_digest
 import json
 import os
@@ -115,7 +116,8 @@ class LocalCodexRuntime:
     def _open(self, grant, on_approval, home, *, fixture_token=None, protected_state=(), departure=nullcontext,
               identity=None, stop_signal=None, scientific=False,
               project_scope: WindowsProjectScope | None = None, git_metadata=False, tool=None, relay_scope=False,
-              approve_body=None, preflight=False, local_check=False, renewal_root=None):
+              approve_body=None, preflight=False, local_check=False, renewal_root=None, worker_authority=None,
+              turn_dispatch=None):
         import ctypes
         from .codex_windows_process import _token_identity, launch_job
 
@@ -127,9 +129,25 @@ class LocalCodexRuntime:
                     or not self.installed_pilot or broker is None or identity is None or identity.sid != expected_sid
                     or pilot.root != grant.directory() or project_scope is not pilot.scope or stop_signal is None
                     or fixture_token is None or tool is not None
+                    or (turn_dispatch is not None if preflight or scientific else not callable(turn_dispatch))
                     or (not scientific and ((approve_body is None and not (preflight or local_check)) or not relay_scope
                                             or git_metadata != pilot.scope.git_metadata))):
                 raise ValueError("siwc_d1_runtime_scope_mismatch")
+            if scientific and not preflight:
+                from .codex_siwc import _D1WorkerAuthority
+
+                if type(worker_authority) is not _D1WorkerAuthority:
+                    raise ProtocolError("siwc_d1_scientific_no_authority")
+                owner = worker_authority.owner
+                actor = owner._offline_actor
+                if (owner._runtime is not self or owner.ordinary_pilot is not pilot
+                        or owner._grant is not grant or owner._project_scope is not project_scope
+                        or actor is None or actor.scientific_identity is not identity
+                        or actor.protected_state != protected_state or worker_authority.stop_signal is not stop_signal
+                        or local_check != (worker_authority.operation == "check")):
+                    raise ProtocolError("siwc_d1_scientific_no_authority")
+                with worker_authority.checked():
+                    pass
         elif identity is not None and (self.installed_pilot or fixture_token is None):
             raise ValueError("codex_alternate_logon_requires_offline_fixture")
         if broker is not None and identity is None:
@@ -250,7 +268,10 @@ class LocalCodexRuntime:
                     if stop_signal is not None and stop_signal.is_set():
                         raise OSError("codex_launch_revoked")
                     admission.activate()
-                    yield admission.healthy
+                    if worker_authority is None:
+                        yield admission.healthy
+                    else:
+                        yield lambda: admission.healthy() and worker_authority.live()
 
             def launch():
                 host = "[::1]" if ipv6 else "127.0.0.1"
@@ -267,6 +288,10 @@ class LocalCodexRuntime:
             with connector(launch, grant, codex_home=home, port=port,
                            mxc_profile=profile, on_approval=on_approval,
                            **({"ipv6": True} if ipv6 else {})) as session:
+                if pilot is not None:
+                    session._restrict_d1_commands = True
+                    session._worker_authority = worker_authority
+                    session._turn_dispatch = turn_dispatch
                 yield session
 
     def configuration(self, project, home, runtime, *, siwc_fixture=False, protected_state=(), actor_profile=None,
@@ -390,6 +415,30 @@ class _D1PilotSession(_PilotSession):
     _operations = {"pyxcybsim_bind": "bind", "pyxcybsim_run": "run"}
     _scientific_call = None
     _project_call = None
+    _restrict_d1_commands = False
+    _worker_authority = None
+    _turn_dispatch = None
+
+    def command(self, argv, *, dispatch=nullcontext, **options):
+        if self._restrict_d1_commands:
+            if self._worker_authority is None or dispatch is not nullcontext or options.get("cwd") is not None:
+                raise ProtocolError("siwc_d1_scientific_no_authority")
+            if type(argv) not in (list, tuple):
+                raise ValueError("invalid_codex_command")
+            argv = tuple(argv)
+            if any(type(arg) is not str for arg in argv):
+                raise ValueError("invalid_codex_command")
+            dispatch = partial(self._worker_authority.command, argv)
+        return super().command(argv, dispatch=dispatch, **options)
+
+    def _turn_dispatch_context(self, dispatch, params):
+        if not self._restrict_d1_commands:
+            return super()._turn_dispatch_context(dispatch, params)
+        if self._turn_dispatch is None or dispatch is not self._turn_dispatch:
+            raise ProtocolError("siwc_d1_turn_dispatch_mismatch")
+        thread = params["threadId"]
+        return dispatch(thread, params["input"][0]["text"], params.get("model"), params.get("effort"),
+                        self._threads.get(thread))
 
     def set_scientific_call(self, handler):
         self._scientific_call = handler
@@ -491,19 +540,20 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
                           stop_signal=stop_signal, scientific=scientific, relay_scope=not scientific,
                           git_metadata=not scientific and project_scope.git_metadata, renewal_root=renewal_root)
 
-    def open_d1_science(self, grant, *, home, identity, project_scope, protected_state, stop_signal):
+    def open_d1_science(self, grant, *, home, identity, project_scope, protected_state, stop_signal, authority=None):
         if type(self.ordinary_pilot) is not D1Admission:
             raise ValueError("siwc_d1_managed_admission_required")
         return self._open(grant, None, home, fixture_token="fixture-local-scientific-operation", scientific=True,
                           identity=identity, protected_state=protected_state, project_scope=project_scope,
-                          stop_signal=stop_signal)
+                          stop_signal=stop_signal, worker_authority=authority)
 
-    def open_d1_local_check(self, grant, *, home, identity, project_scope, protected_state, stop_signal):
+    def open_d1_local_check(self, grant, *, home, identity, project_scope, protected_state, stop_signal, authority=None):
         if type(self.ordinary_pilot) is not D1Admission:
             raise ValueError("siwc_d1_managed_admission_required")
         return self._open(grant, None, home, fixture_token="fixture-local-d1-check", local_check=True, scientific=True,
                           identity=identity, project_scope=project_scope, protected_state=protected_state,
-                          stop_signal=stop_signal, relay_scope=True, git_metadata=project_scope.git_metadata)
+                          stop_signal=stop_signal, relay_scope=True, git_metadata=project_scope.git_metadata,
+                          worker_authority=authority)
 
     def reserve_turn(self):
         if type(self.ordinary_pilot) is D1Provision:

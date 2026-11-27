@@ -1,0 +1,26 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-d1-reasoning-rc1",
+  "base_source": "483c06585da58ef60280050729bb32106ed53512",
+  "base_d1_sha256": "f3f4649e681bca5968aa75041e31ed19e5be1d9152f0ccdf779a4e640f8b552e",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/core/llm/codex_agent.py",
+    "app/core/llm/siwc.py",
+    "app/core/scenarios/experiment_specs/model_resolution.py",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_content.py",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_pilot.py",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_stream.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_diagnostics.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_protocol.py",
+    "app/gui/pyxcybsim_workbench/services/codex_responses.py",
+    "app/gui/pyxcybsim_workbench/services/codex_siwc.py",
+    "app/gui/pyxcybsim_workbench/services/project_code_boundary.py",
+    "app/gui/pyxcybsim_workbench/services/siwc_installed_pilot.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": ["app/core/project_code_boundary.py"],
+  "removed_files": [],
+  "native_policy": "Reuse Reasoning RC1 native components, runtime dependencies and scientific payload byte for byte."
+}

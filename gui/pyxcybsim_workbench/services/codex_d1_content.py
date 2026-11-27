@@ -88,7 +88,8 @@ class D1TurnContent:
         self._seen_items = set()
         self._seen_responses = set()
         self._tool_results = {}
-        self._inflight_calls = set()
+        self._inflight_calls = {}
+        self._worker_openings = set()
         self._pending_post = None
         self._tls_post = None
         self._replayed_reasoning_items = 0
@@ -113,6 +114,7 @@ class D1TurnContent:
             self._provider_items = self._pending_post = self._tls_post = None
             self._tool_results.clear()
             self._inflight_calls.clear()
+            self._worker_openings.clear()
 
     def release_post(self, post):
         with self._lock:
@@ -169,15 +171,35 @@ class D1TurnContent:
             for item in self._provider_items:
                 if (item.kind == "function_call" and (item.tool_name, item.call_id) == (name, call)
                         and item.arguments == values):
-                    self._inflight_calls.add(call)
+                    self._inflight_calls[call] = name, None
                     return True
             return False
 
     def tool_finished(self, call, response):
         with self._lock:
             if not self._closed:
-                self._inflight_calls.remove(call)
+                del self._inflight_calls[call]
+                self._worker_openings.discard(call)
                 self._tool_results[call] = response
+
+    def claim_worker(self, name, call):
+        with self._lock:
+            if self._inflight_calls.get(call) != (name, None):
+                raise ProtocolError("siwc_d1_scientific_no_authority")
+            permit = object()
+            self._inflight_calls[call] = name, permit
+            return permit
+
+    def worker_current(self, name, call, permit):
+        with self._lock:
+            return permit is not None and self._inflight_calls.get(call) == (name, permit)
+
+    def open_worker(self, name, call, permit):
+        with self._lock:
+            if (permit is None or self._inflight_calls.get(call) != (name, permit)
+                    or call in self._worker_openings):
+                raise ProtocolError("siwc_d1_scientific_no_authority")
+            self._worker_openings.add(call)
 
     def _first_input(self, items, guide, question):
         # Native scaffolding belongs to the local runtime. It is never copied

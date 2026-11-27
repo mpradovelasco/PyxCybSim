@@ -8,10 +8,16 @@ from re import fullmatch
 from core.llm._codex_frames import ProtocolError
 
 
-CONTRACT = "d1-responses/codex-0.167.1/v2"
+CONTRACT = "d1-responses/codex-0.167.1/v3"
 DIRECT_NAMESPACES = (None, "", "functions")
 _JSON_CONTAINER_LIMIT = 127
 _PRIVATE_METADATA = "internal_chat_message_metadata_passthrough"
+# Option fields that pinned Codex actually deserializes. Null is None and
+# serializes as absent. Populated attribution, and warehouse fields the
+# runtime skips on input, never acquire D1 authority.
+_READABLE_METADATA = frozenset({
+    "turn_id", "create_time", "content_item_kinds", "content_item_metadata",
+})
 _IDENTITY = {"type", "id", "status", _PRIVATE_METADATA}
 _CALL_METADATA = {"namespace", "caller"}
 _FIELDS = {
@@ -36,29 +42,48 @@ FIELD_FAMILIES = frozenset(set().union(*_FIELDS.values()) | {
     "unknown_field", "annotations", "logprobs", "text", "output_index", "response", "event", "input",
     "model", "delta", "item_id", "response_id", "summary_index", "content_index", "usage", "end_turn", "headers",
 })
+# Adjacent protocol vocabulary and independent corpus labels. These names
+# classify a misplaced field for audit only. Arbitrary JSON keys can carry
+# private data even when they look like identifiers.
+_REPORTABLE_FIELD_KEYS = FIELD_FAMILIES | frozenset({
+    "approval_request_id", "description", "environment", "error", "execution", "function",
+    "metadata", "parameters", "recipient", "result", "schema", "server_label", "strict",
+    "tool", "tool_calls", "tools", "trace_details", "execution_context", "unknown_fixture_extension",
+})
 STRUCTURAL_TYPES = {
     type(None): "null", bool: "boolean", str: "string", list: "array", dict: "object",
     int: "integer", float: "number",
 }
 
 
+def diagnostic_field_key(key):
+    """Keep a predeclared public field label when its spelling matches."""
+    return key if type(key) is str and key in _REPORTABLE_FIELD_KEYS else None
+
+
 class D1ProtocolError(ProtocolError):
     """Carry only application-defined classifiers across the audit boundary."""
 
-    def __init__(self, rule, origin, family, field_name, value=None):
+    def __init__(self, rule, origin, family, field_name, value=None, *, wire_key=None):
         super().__init__(rule)
         self.origin = origin
         self.family = family
         self.field = field_name
         self.shape = STRUCTURAL_TYPES.get(type(value), "other")
+        self.field_key = (
+            diagnostic_field_key(wire_key) if origin == "provider_item" and family == "function_call" else None
+        )
 
     def facts(self):
-        return {
+        facts = {
             "contract": CONTRACT, "origin": self.origin,
             "direction": "provider_in" if self.origin == "provider_item" else "post_out",
             "item_family": self.family, "field_family": self.field, "field_shape": self.shape,
             "rule": str(self), "tool_intent": self.family in ("function_call", "unsupported_tool"),
         }
+        if self.field_key is not None:
+            facts["field_key"] = self.field_key
+        return facts
 
 
 def strict_json(source):
@@ -156,8 +181,8 @@ def decode_item(item, *, origin):
               "unsupported_tool" if type(kind) is str and kind in _OTHER_TOOLS else
               "context" if type(kind) is str and kind in _CONTEXT_ITEMS else "unknown_item")
 
-    def error(rule, name, value):
-        return D1ProtocolError(f"siwc_d1_content_{rule}", origin, family, name, value)
+    def error(rule, name, value, *, wire_key=None):
+        return D1ProtocolError(f"siwc_d1_content_{rule}", origin, family, name, value, wire_key=wire_key)
 
     if family not in _FIELDS:
         rule = "tool_unsupported" if family == "unsupported_tool" else "unattributed"
@@ -165,7 +190,8 @@ def decode_item(item, *, origin):
     extras = sorted(set(item) - _FIELDS[kind])
     if extras:
         rule = "tool_fields" if kind == "function_call" else "unknown_fields"
-        raise error(rule, "unknown_field", item[extras[0]])
+        key = extras[0]
+        raise error(rule, "unknown_field", item[key], wire_key=key)
 
     item_id = item.get("id")
     if item_id is not None and (type(item_id) is not str or len(item_id) > 512):
@@ -174,7 +200,9 @@ def decode_item(item, *, origin):
     if status not in (None, "completed"):
         raise error("item_status", "status", status)
     metadata = item.get(_PRIVATE_METADATA)
-    if metadata not in (None, {}):
+    null_metadata = (kind == "function_call" and type(metadata) is dict and metadata.keys() <= _READABLE_METADATA
+                     and all(value is None for value in metadata.values()))
+    if metadata not in (None, {}) and not null_metadata:
         raise error("tool_private_metadata", _PRIVATE_METADATA, metadata)
 
     if kind in ("function_call", "function_call_output"):

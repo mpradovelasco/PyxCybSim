@@ -991,7 +991,7 @@ class SignInWithChatGPT:
             raise
         return current
 
-    def lease(self, registration, *, minimum_lifetime=90):
+    def lease(self, registration, *, minimum_lifetime=90, allow_refresh=True):
         """Return a process lease. Refresh once across instances and never retry a turn."""
         self._require_transport()
         with self.store._transaction() as db:
@@ -1000,7 +1000,7 @@ class SignInWithChatGPT:
             if not current.account.plan_enabled:
                 raise SignInError("siwc_plan_not_enabled")
             if current.expires_at <= self.clock() + minimum_lifetime:
-                if not current.refresh:
+                if not allow_refresh or not current.refresh:
                     raise SignInError("siwc_sign_in_required")
                 if self.store._durable_registration == registration:
                     try:

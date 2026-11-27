@@ -386,7 +386,7 @@ def run_d1_from_authority():
 
     from ..app import _require_installed_workbench, create_application
     from . import a1_windows_files as files
-    from .codex_d1_pilot import D1Provision
+    from .codex_d1_pilot import D1Provision, D1TurnRequirements
     from .codex_siwc import OfflineWindowsActor
     from .codex_windows_egress import WindowsEgressBroker
     from .codex_windows_process import WindowsLogon
@@ -406,10 +406,12 @@ def run_d1_from_authority():
             files.require_plain_file(descriptor)
             authority = json.loads(files.read_revision(marker, descriptor, 12 * 1024)[1])
             required = {"mode", "project", "host_sid", "actor_sid", "scientific_sid",
-                        "task_sha256", "agents_sha256", "ipv6", "git_metadata", "payload_provenance_sha256"}
+                        "task_sha256", "agents_sha256", "ipv6", "git_metadata", "payload_provenance_sha256",
+                        "turn_requirements"}
             if (type(authority) is not dict or authority.keys() != required or authority["mode"] != "live-d1"
                     or type(authority["ipv6"]) is not bool or type(authority["git_metadata"]) is not bool):
                 raise ProtocolError("siwc_d1_authority_invalid")
+            turn_requirements = D1TurnRequirements.from_authority(authority["turn_requirements"])
             provenance = installed / "BUILD-PROVENANCE.json"
             proof = stack.enter_context(files.open_revision(provenance))
             # The packaged provenance includes dependency inventories and can exceed 256 KiB.
@@ -431,7 +433,8 @@ def run_d1_from_authority():
             protected = (marker, root / "workbench-only.txt", root / "other-project" / "outside.txt")
             scope = WindowsProjectScope(project, excluded=protected, git_metadata=authority["git_metadata"])
             provision = D1Provision(scope, authority["task_sha256"], authority["actor_sid"],
-                                    authority["scientific_sid"], authority["agents_sha256"])
+                                    authority["scientific_sid"], authority["agents_sha256"],
+                                    turn_requirements=turn_requirements)
             enter_credential_host(actor_sids=(provision.actor_sid, provision.scientific_sid))
             create_application(["PyxCybSim Workbench"])
 

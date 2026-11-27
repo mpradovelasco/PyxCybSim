@@ -66,6 +66,26 @@ class PostReview:
 
 
 @dataclass(frozen=True)
+class D1TurnRequirements:
+    """Turn settings fixed by the supervisor before installed Workbench starts."""
+
+    effort: str
+    replay_reasoning: bool
+    review_posts: bool
+
+    def __post_init__(self):
+        if (type(self.effort) is not str or self.effort not in ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+                or type(self.replay_reasoning) is not bool or type(self.review_posts) is not bool):
+            raise ValueError("siwc_d1_authority_invalid")
+
+    @classmethod
+    def from_authority(cls, settings):
+        if type(settings) is not dict or settings.keys() != {"effort", "replay_reasoning", "review_posts"}:
+            raise ValueError("siwc_d1_authority_invalid")
+        return cls(**settings)
+
+
+@dataclass(frozen=True)
 class D1Provision:
     """Local authority prepared before a Workbench process receives credentials."""
 
@@ -74,9 +94,11 @@ class D1Provision:
     actor_sid: str
     scientific_sid: str
     agents_sha256: str | None = None
+    turn_requirements: D1TurnRequirements | None = field(default=None, kw_only=True)
 
     def __post_init__(self):
         if (not isinstance(self.scope, WindowsProjectScope) or self.scope.dependencies or not self.scope.excluded
+                or self.turn_requirements is not None and type(self.turn_requirements) is not D1TurnRequirements
                 or self.actor_sid == self.scientific_sid
                 or not all(fullmatch(r"S-1-5-21-(?:[0-9]+-){3}[0-9]+", sid)
                            for sid in (self.actor_sid, self.scientific_sid))
@@ -96,6 +118,14 @@ class D1Provision:
     def require_task(self, text):
         if sha256(text.encode("utf-8")).hexdigest() != self.task_sha256:
             raise ProtocolError("siwc_d1_task_not_authorized")
+
+    def require_turn_settings(self, consent, effort, *, ephemeral):
+        expected = self.turn_requirements
+        if expected is not None and (
+            ephemeral is not True or effort != expected.effort or consent.replay_reasoning is not expected.replay_reasoning
+            or consent.review_posts is not expected.review_posts
+        ):
+            raise ProtocolError("siwc_d1_turn_settings_mismatch")
 
     def validate_post(self, request, body, *, effort, task, instructions, bearer, defer_reasoning_proof=False):
         reasoning = request.get("reasoning")
@@ -240,7 +270,8 @@ class D1Admission(D1Provision):
                 or auth.store.account(account.registration) != account):
             raise ProtocolError("siwc_d1_account_not_authorized")
         return cls(provision.scope, provision.task_sha256, provision.actor_sid, provision.scientific_sid,
-                   provision.agents_sha256, _auth=auth, _store=auth.store, _host_id=auth.store.host_id(),
+                   provision.agents_sha256, turn_requirements=provision.turn_requirements,
+                   _auth=auth, _store=auth.store, _host_id=auth.store.host_id(),
                    _registration=account.registration, _identity=RegisteredAccount.from_account(account))
 
     def require_session(self, auth, registration):

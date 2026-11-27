@@ -164,7 +164,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                     trace.emit("d1-protocol-denied", **facts, upstream_connected=trace.upstream_connected,
                                upstream_tls_verified=trace.upstream_tls_verified,
                                upstream_write_started=trace.upstream_write_started, terminal=trace.terminal,
-                               provider_terminal=trace.provider_terminal)
+                               provider_terminal=trace.provider_terminal, accepted_terminal=trace.accepted_terminal)
                     if trace.downstream_headers_written:
                         trace.reason = "scope_denied"
                         stop_signal.set()
@@ -423,7 +423,19 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
         def forward_d1_stream(self, response, prefix, scope, post):
             trace = self.trace
             gate = D1ResponseStream(post, trace.model)
-            observer = StreamObserver(gate)
+            denial = None
+
+            def observe(data, event_name):
+                nonlocal denial
+                if denial is not None:
+                    gate.inspect_after_denial(data, event_name)
+                    return
+                try:
+                    gate.observe(data, event_name)
+                except D1ProtocolError as error:
+                    denial = error
+
+            observer = StreamObserver(gate, observe=observe)
             while True:
                 trace.stage = "upstream"
                 chunk = prefix or response.read1(16384)
@@ -443,6 +455,8 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                 finally:
                     trace.tool_intent = gate.requested_tool
                     trace.provider_terminal = gate.observed_terminal
+                if denial is not None:
+                    raise denial
                 gate.require_within_limit()
                 if gate.terminal == "response.completed":
                     try:
@@ -453,6 +467,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                     except (OSError, ProtocolError):
                         raise D1ProtocolError("siwc_d1_stream_terminal_authority", "provider_item", "stream",
                                               "response") from None
+                trace.accepted_terminal = gate.terminal
                 for data, event_name in gate.drain():
                     frame = b"data: " + b"\ndata: ".join(data.split(b"\n")) + b"\n\n"
                     trace.stage = "downstream"

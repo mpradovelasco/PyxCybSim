@@ -13,7 +13,7 @@ import re
 from core.llm.codex_agent import TURN_ERROR_CATEGORIES
 from gui.pyxcybsim_workbench.services.codex_response_diagnostics import ERROR_CODES, PARAMS, SSE_EVENT_TYPES
 from gui.pyxcybsim_workbench.services.codex_response_protocol import (
-    CONTRACT, FIELD_FAMILIES, ITEM_FAMILIES, STRUCTURAL_TYPES,
+    CONTRACT, FIELD_FAMILIES, ITEM_FAMILIES, STRUCTURAL_TYPES, diagnostic_field_key,
 )
 
 CHECKS = frozenset("""
@@ -22,7 +22,7 @@ response.completed response.failed response.incomplete error app-server-turn-acc
 app-server-error app-server-terminal app-server-correlation app-server-wait
 app-server-wait-failed workbench-turn workbench-wait workbench-wait-expired
 d1-protocol-denied d1-post-policy d1-tool-denied d1-tool-start d1-tool-finished d1-project-consent-revoked
-d1-project-consent
+d1-project-consent d1-turn-settings-verified
 """.split())
 RULES = (
     {"siwc_d1_stream_" + name for name in """
@@ -43,6 +43,8 @@ RULES = (
         siwc_d1_post_cancelled siwc_d1_review_deadline siwc_d1_turn_not_acknowledged siwc_d1_post_review_busy
         siwc_d1_project_revision_unavailable siwc_d1_scientific_caller_expired siwc_effective_scope_check_failed
         siwc_no_active_turn siwc_fixture_consent_expired siwc_d1_replay_transport unattributed_call
+        siwc_d1_scientific_no_authority siwc_d1_scientific_busy siwc_d1_command_scope
+        siwc_d1_turn_dispatch_mismatch siwc_d1_turn_settings_mismatch
     """.split())
 )
 ENUMS = {
@@ -58,22 +60,24 @@ ENUMS = {
         stdio_closed rpc_error protocol_error local_error io_error cancelled""".split()) | RULES,
     "terminal": {"response.completed", "response.failed", "response.incomplete", "error"},
     "provider_terminal": {"response.completed", "response.failed", "response.incomplete", "error"},
+    "accepted_terminal": {"response.completed", "response.failed", "response.incomplete", "error"},
     "mismatch": {"thread", "turn"},
     "status": {"completed", "failed", "interrupted", "other"},
-    "contract": {CONTRACT, "d1-responses/codex-0.167.1/v1"},
+    "contract": {CONTRACT, "d1-responses/codex-0.167.1/v1", "d1-responses/codex-0.167.1/v2"},
     "direction": {"provider_in", "post_out", "tool_dispatch"},
     "origin": {"provider_item", "actor_echo"},
     "item_family": ITEM_FAMILIES,
     "field_family": FIELD_FAMILIES,
     "field_shape": set(STRUCTURAL_TYPES.values()) | {"other"},
     "decision": {"auto", "reviewed", "denied"},
+    "effort": {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"},
     "rule": RULES | {"local_error", "protocol_error", "io_error", "deadline", "cancelled"},
     "operation": {"read", "bind", "run", "note", "check"},
     "outcome": RULES | {"completed", "failed", "local_error", "protocol_error", "io_error", "deadline", "cancelled"},
 }
 BOOLS = frozenset("""will_retry inspection_limited observed_created observed_in_progress observed_output
     id_match upstream_connected upstream_write_started upstream_write_completed upstream_headers
-    downstream_headers_written tool_intent upstream_tls_verified replay_reasoning""".split())
+    downstream_headers_written tool_intent upstream_tls_verified replay_reasoning review_posts ephemeral""".split())
 COUNTS = frozenset("""trace_ms elapsed_ms deadline_ms sse_events sse_bytes malformed_events unknown_events
     responses_completed count prefix_bytes request_ordinal turn_ordinal replayed_reasoning_items""".split())
 
@@ -94,9 +98,15 @@ def project(record, references):
             result[name] = value
         elif name == "rpc_code" and type(value) is int and -32768 <= value <= -32000:
             result[name] = value
-        elif name in ("status", "codex_http_status", "rpc_code", "terminal", "provider_terminal", "param",
+        elif name in ("status", "codex_http_status", "rpc_code", "terminal", "provider_terminal",
+                      "accepted_terminal", "param",
                       "last_event") and value is None:
             result[name] = None
+        elif (name == "field_key" and record["check"] == "d1-protocol-denied"
+              and record.get("origin") == "provider_item" and record.get("item_family") == "function_call"
+              and record.get("field_family") == "unknown_field"
+              and record.get("rule") == "siwc_d1_content_tool_fields" and diagnostic_field_key(value) is not None):
+            result[name] = value
         elif name in ENUMS and isinstance(value, str) and value in ENUMS[name]:
             result[name] = value
         elif name == "code" and isinstance(value, str) and value in ERROR_CODES | {"unclassified"}:

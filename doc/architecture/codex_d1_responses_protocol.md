@@ -2,7 +2,7 @@
 
 ## Autoridad y evidencia de partida
 
-El contrato `d1-responses/codex-0.167.1/v2` cubre el relay administrado del piloto D1, con Responses HTTP en streaming y el app-server oficial por stdio. Protocol RC3 conserva sus evidencias bajo el contrato histórico `v1`. El tag anotado `rust-v0.167.1` apunta al commit `0a94398fa60c4fac0e7659e4213a0a36e613dd46`. Las declaraciones científicas, el módulo generado, los servicios del Scientific Worker y las fronteras de proceso, escritorio y red conservan sus contratos. [Release de Codex](https://github.com/openai/codex/releases/tag/rust-v0.167.1) · [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Configuración SIWC de app-server](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+El contrato `d1-responses/codex-0.167.1/v3` cubre el relay administrado del piloto D1, con Responses HTTP en streaming y el app-server oficial por stdio. Protocol RC3 y Reasoning RC1 conservan sus recibos históricos en `v1` y `v2`, respectivamente. El tag anotado `rust-v0.167.1` apunta al commit `0a94398fa60c4fac0e7659e4213a0a36e613dd46`. Las declaraciones científicas, el módulo generado, los servicios del Scientific Worker y las fronteras de proceso, escritorio y red conservan sus contratos. [Release de Codex](https://github.com/openai/codex/releases/tag/rust-v0.167.1) · [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Configuración SIWC de app-server](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
 
 El último recibo autenticado de Scope RC3 sitúa `siwc_d1_content_tool_fields` en `provider_item` tras un primer `response.completed`. `_conversation_item` mezclaba la clasificación del formato de entrada, la decisión sobre argumentos de proyecto y la reconstrucción del historial. También se usaba al llegar `item/tool/call`, después de que Codex ya hubiera recibido los eventos del proveedor. La lista de campos mezclaba Shapes de Responses, campos que Rust descarta y campos que Rust conserva. El nombre y el tipo del campo real quedaron indeterminados. Las variantes del corpus únicamente prueban sus propios casos. [Recibo de Scope RC3](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1)
 
@@ -29,6 +29,67 @@ Codex interpreta los ítems finalizados en el evento `response.output_item.done`
 | Metadatos y extensiones | Las formas vacías que Rust serializa y elimina para este proveedor se normalizan cuando su vacío está acreditado. | Metadatos con atribución, referencias, variables ambientales y campos desconocidos se clasifican sin valores y quedan fuera de la proyección. El campo desconocido se comunica por familia y tipo estructural. |
 
 La llamada con un sobre auxiliar del proveedor y argumentos completos en claro puede interpretarse según la operación visible cuando Codex descarta ese sobre para este proveedor. En un eco del actor el sobre de una llamada queda fuera de alcance. El permiso de v2 cubre exclusivamente `reasoning.encrypted_content` y se define abajo. [Tipos y pruebas de serialización fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs#L1060-L1204) · [Preparación del POST en Codex](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1050-L1167) · [Continuidad de herramientas](https://developers.openai.com/api/docs/guides/function-calling)
+
+### Objeto auxiliar y diagnóstico de entrada
+
+Responses documenta `type`, `id`, `name`, `call_id`, `arguments`, `status`,
+`namespace`, `async` y `caller` para `function_call`. El tipo fijado de
+Codex contempla además `encrypted_content`, `encrypted_function_args` e
+`internal_chat_message_metadata_passthrough`. En este último, admite
+`turn_id`, `create_time`, `content_item_kinds` y `content_item_metadata`
+como opciones. Sus valores `null` se deserializan como `None`, se omiten al
+serializar y representan el mismo estado que un objeto vacío. v3 admite
+esa equivalencia y excluye el objeto auxiliar del siguiente POST. Un
+valor poblado o un campo ajeno a esas opciones sigue bloqueado. Los
+campos `cell_id`, `executed_tool_calls` y `tool_calls_complete` son
+ignorados en la deserialización fijada. La política D1 los rechaza aun
+así, porque representan datos de ejecución o atribución. [Responses Create](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Tipos fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs#L1003-L1042) · [Cliente fijado](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1086-L1123)
+
+El recibo real de Reasoning RC1 conserva la forma `object`, pero no
+identifica el campo rechazado. El [corpus v3](../../tests/fixtures/codex_d1_function_call_fields.json)
+cubre una extensión de traza y otra de ejecución, ambas sin contrato y
+denegadas antes de cualquier llamada. `field_key` solo puede contener
+una etiqueta literal predeclarada de protocolo o del corpus. Una clave
+desconocida puede ser un dato privado, incluso con ortografía de
+identificador. En ese caso el recibo conserva regla, dirección, familia,
+forma y ordinal, con `field_key` ausente. El exportador aplica el mismo
+vocabulario y no conserva valores ni el cuerpo.
+
+`provider_terminal` indica un terminal SSE observado en los bytes
+recibidos. Después de una denegación se inspecciona el resto del bloque
+ya leído solo para clasificar terminales. `accepted_terminal` indica que
+el relay validó el terminal y `terminal` que terminó de escribirlo a
+Codex. Si el terminal estaba en bytes que no se llegaron a leer, su
+recepción queda indeterminada. El terminal de app-server y el resultado
+Qt tienen recibos propios.
+
+### Puertas comunes de ejecución
+
+El resolver de modelos en `core` adquiere el rol de ejecución local
+antes de descubrir o importar módulos, incluso cuando hay caché. La
+reserva del rol de host de credenciales usa el mismo bloqueo. El host
+autenticado conserva la edición y la inspección declarativa. Bind/Lower
+y Run usan el Scientific Worker bajo la identidad aislada medida.
+
+La ruta de ciencia toma un carril exclusivo, valida el consentimiento y
+el lease actuales, y registra su señal de revocación antes de abrir la
+sesión. Para una herramienta del agente también exige el RPC correlacionado
+y consume una apertura por `call_id`. El runtime comprueba identidad,
+broker, proyecto y permiso. El despacho coteja una instantánea inmutable
+de los argumentos y los insumos fijados. El Job de Windows vigila el
+consentimiento y el lease junto con el broker durante el comando. Los
+resultados están sujetos a una última comprobación. El lease de la ruta
+local de ciencia se comprueba sin solicitar renovación al proveedor.
+
+El modo instalado de confirmación lee `turn_requirements` del manifiesto
+protegido `d1-authority.json`. Verifica el esfuerzo, el carácter efímero
+del hilo y las dos elecciones de proyecto, retransmisión cifrada y
+revisión por POST. La puerta de `turn/start` es la misma si el botón,
+Ctrl+Enter o el controlador originan la solicitud. Comprueba MXC, la
+tarea exacta, los ajustes, el lease y la autoridad de proyecto antes de
+reservar, y mantiene la autoridad hasta escribir el RPC. Las sesiones
+de preflight y ciencia carecen del permiso de despacho. Tras reservar,
+un resultado incierto del transporte conserva el cupo consumido.
 
 ## Calificación requerida
 

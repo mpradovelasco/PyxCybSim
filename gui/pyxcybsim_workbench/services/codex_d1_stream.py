@@ -98,15 +98,7 @@ class D1ResponseStream:
     def observe(self, data, event_name):
         if self.terminal is not None:
             return
-        if data == b"[DONE]":
-            raise _error("missing_terminal", "event")
-        try:
-            event = strict_json(data.decode("utf-8"))
-        except (UnicodeError, ValueError, RecursionError):
-            raise _error("json", "event", "") from None
-        kind = event.get("type") if type(event) is dict else None
-        if type(kind) is not str or event_name is not None and event_name != kind:
-            raise _error("event_type", "type", kind)
+        kind, event = self._decode_event(data, event_name)
         if kind in _TERMINALS:
             self.observed_terminal = kind
         for name in _STRING_FIELDS:
@@ -146,6 +138,30 @@ class D1ResponseStream:
             self.deferred.append((data, event_name))
         else:
             self.ready.append((data, event_name))
+
+    @staticmethod
+    def _decode_event(data, event_name):
+        if data == b"[DONE]":
+            raise _error("missing_terminal", "event")
+        try:
+            event = strict_json(data.decode("utf-8"))
+        except (UnicodeError, ValueError, RecursionError):
+            raise _error("json", "event", "") from None
+        kind = event.get("type") if type(event) is dict else None
+        if type(kind) is not str or event_name is not None and event_name != kind:
+            raise _error("event_type", "type", kind)
+        return kind, event
+
+    def inspect_after_denial(self, data, event_name):
+        """Classify a terminal in already-read bytes without granting authority."""
+        if self.observed_terminal is not None:
+            return
+        try:
+            kind, _ = self._decode_event(data, event_name)
+        except D1ProtocolError:
+            return
+        if kind in _TERMINALS:
+            self.observed_terminal = kind
 
     def _item(self, kind, event):
         raw = event.get("item")

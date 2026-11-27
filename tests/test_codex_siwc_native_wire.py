@@ -33,6 +33,7 @@ REQUEST = "Read the local fixture with a tool and report the result."
 MARKER = "synthetic-workspace-marker"
 CORPUS_PATH = Path(__file__).parent / "fixtures" / "codex_responses_0_167_1.json"
 REPLAY_PATH = CORPUS_PATH.with_name("codex_d1_reasoning_replay.json")
+CALL_FIELDS_PATH = CORPUS_PATH.with_name("codex_d1_function_call_fields.json")
 
 
 def send_events(handler, events, *, include_content_type=True, http_model=None):
@@ -214,6 +215,9 @@ def test_native_d1_replays_completed_ciphertext_through_verified_tls(monkeypatch
     create_tls_fixture(tmp_path, Path(sys.prefix) / "Library" / "bin" / "openssl.exe")
     reasoning = json.loads(REPLAY_PATH.read_text(encoding="utf-8"))
     samples = add_reasoning(json.loads(CORPUS_PATH.read_text(encoding="utf-8"))["samples"], reasoning)
+    field_corpus = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))
+    call = next(item for item in samples[1]["output"] if item["type"] == "function_call")
+    call["internal_chat_message_metadata_passthrough"] = field_corpus["pinned_empty_metadata"]
     effects = {}
 
     def invoke(name, call, values):
@@ -249,7 +253,8 @@ def test_native_d1_replays_completed_ciphertext_through_verified_tls(monkeypatch
 
 
 @pytest.mark.parametrize("scenario", [
-    "unknown", "native-name", "native-custom", "opaque-continuity", "terminal", "http-model",
+    "unknown", "unknown-auxiliary", "unknown-operational", "native-name", "native-custom",
+    "opaque-continuity", "terminal", "http-model",
     "terminal-unicode", "terminal-depth", "terminal-authority",
 ])
 def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenario):
@@ -260,6 +265,11 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
         items.append(corpus["standalone"][scenario])
     elif scenario == "opaque-continuity":
         items.insert(0, corpus["standalone"]["opaque-reasoning"])
+    elif scenario in ("unknown-auxiliary", "unknown-operational"):
+        field_corpus = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))
+        index = 0 if scenario == "unknown-auxiliary" else 1
+        extension = field_corpus["extensions_without_contract"][index]
+        items.append({**field_corpus["public_call"], extension["key"]: extension["object"]})
     elif scenario in corpus["call_mutations"]:
         items.append({**call, **corpus["call_mutations"][scenario], "id": "fc_invalid", "call_id": "invalid"})
 
@@ -295,7 +305,14 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
         assert denial["rule"] == "siwc_d1_stream_terminal_authority"
     assert not any(n.method == "item/completed" and n.params["item"].get("type") == "commandExecution"
                    for n in notices)
-    assert "unknown_fixture_extension" not in json.dumps(facts)
+    if scenario in ("unknown", "unknown-auxiliary", "unknown-operational"):
+        assert denial["field_key"] == {
+            "unknown": "unknown_fixture_extension", "unknown-auxiliary": "trace_details",
+            "unknown-operational": "execution_context",
+        }[scenario]
+        assert denial["field_shape"] == "object" and denial["terminal"] is None
+        assert denial["accepted_terminal"] is None
+    assert "synthetic-private-value" not in json.dumps(facts)
     assert "alternate-fixture" not in json.dumps(facts)
 
 

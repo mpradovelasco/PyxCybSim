@@ -4063,3 +4063,18 @@ La corrección y la calificación offline del contrato de entrada de
 `function_call` quedan como prerrequisito para plantear otra confirmación.
 El alcance se detiene aquí. Cualquier fase nueva requiere autorización
 explícita del autor.
+
+## P1 — Recuperación final del protocolo D1 y puerta de ejecución
+
+Fase autorizada desde `7e128a9`, con una sola fase y presupuesto real cero.
+Contrastar `function_call` con Responses y Codex 0.167.1. Conservar el
+diagnóstico saneado, la distinción entre terminal recibido y entregado
+y el rechazo de extensiones sin equivalencia comprobada.
+
+Aplicar la autoridad en las fronteras que pueden importar o ejecutar
+Python de proyecto y al despacho de `turn/start`. Cubrir permiso,
+revocación y llamadas concurrentes sin impedir edición o análisis
+declarativo. Calificar un D1 nuevo con el constructor canónico,
+Responses sintético, IPv4 e IPv6, paridad P1-C y revisión independiente.
+El ZIP Reasoning RC1 queda como base congelada. El cierre y, si procede,
+una propuesta para un futuro turno D1 se registran en este roadmap.

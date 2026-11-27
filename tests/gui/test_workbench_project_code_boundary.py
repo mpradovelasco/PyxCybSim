@@ -1,8 +1,13 @@
 """Regression controls for the credential host's executable entry points."""
 
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import pytest
+from core import project_code_boundary as process_boundary
+from core.scenarios.experiment_specs import parse_experiment_spec_file, validate_experiment_spec
+from core.scenarios.experiment_specs import model_resolution
 
 from gui.pyxcybsim_workbench.services import project_code_boundary as boundary
 from gui.pyxcybsim_workbench.services.experiment_execution_service import run_internal_experiment_spec
@@ -26,8 +31,9 @@ EXPERIMENT = (Path(__file__).resolve().parents[2] /
 
 @pytest.fixture(autouse=True)
 def fresh_process_role(monkeypatch):
-    monkeypatch.setattr(boundary, "_credential_host", False)
-    monkeypatch.setattr(boundary, "_local_code_admitted", False)
+    monkeypatch.setattr(process_boundary, "_credential_host", False)
+    monkeypatch.setattr(process_boundary, "_protected_actors", frozenset())
+    monkeypatch.setattr(process_boundary, "_local_code_admitted", False)
 
 
 def test_credential_process_preserves_static_analysis_and_blocks_local_code(monkeypatch, tmp_path):
@@ -58,3 +64,38 @@ def test_process_that_admitted_local_code_cannot_later_hold_credentials():
     assert result.ok and result.model_binding_report.ok
     with pytest.raises(boundary.ProjectCodeBoundaryError, match="siwc_requires_fresh_workbench_process"):
         boundary.enter_credential_host()
+
+
+def test_direct_core_resolution_denies_before_python_discovery(monkeypatch):
+    spec = parse_experiment_spec_file(EXPERIMENT)
+    boundary.enter_credential_host()
+    assert validate_experiment_spec(spec).ok
+
+    def unexpected(*_args):
+        pytest.fail("A credential host reached Python module discovery")
+
+    monkeypatch.setattr(model_resolution, "_importable_origin", unexpected)
+    with pytest.raises(model_resolution.ModelResolutionError) as blocked:
+        model_resolution.resolve_experiment_model_factory(spec)
+    assert blocked.value.failure is model_resolution.ModelResolutionFailure.ISOLATION_REQUIRED
+
+
+def test_model_resolution_reserves_process_before_discovery(monkeypatch):
+    reached, release = Event(), Event()
+
+    def pause_discovery(_name):
+        reached.set()
+        assert release.wait(5)
+        raise RuntimeError("test stops before discovery")
+
+    monkeypatch.setattr(model_resolution, "_importable_origin", pause_discovery)
+    with ThreadPoolExecutor(1) as pool:
+        operation = pool.submit(model_resolution.resolve_model_module, "fixture.model", context=None)
+        try:
+            assert reached.wait(5)
+            with pytest.raises(boundary.ProjectCodeBoundaryError, match="requires_fresh_workbench"):
+                boundary.enter_credential_host()
+        finally:
+            release.set()
+        with pytest.raises(RuntimeError, match="test stops"):
+            operation.result(timeout=5)

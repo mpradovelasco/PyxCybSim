@@ -1,0 +1,41 @@
+{
+  "public_call": {
+    "type": "function_call",
+    "id": "fc_schema_probe",
+    "call_id": "call_schema_probe",
+    "name": "pyxcybsim_read",
+    "namespace": "functions",
+    "arguments": "{\"artifact\":\"model\"}",
+    "status": "completed",
+    "async": false,
+    "caller": {"type": "direct"}
+  },
+  "pinned_empty_metadata": {
+    "turn_id": null,
+    "create_time": null,
+    "content_item_kinds": null,
+    "content_item_metadata": null
+  },
+  "extensions_without_contract": [
+    {
+      "key": "trace_details",
+      "object": {"label": "synthetic-private-value"},
+      "expected_report_key": "trace_details"
+    },
+    {
+      "key": "execution_context",
+      "object": {"mode": "synthetic-other-authority"},
+      "expected_report_key": "execution_context"
+    },
+    {
+      "key": "fixture/line\ncontent",
+      "object": {"detail": "synthetic-private-value"},
+      "expected_report_key": null
+    },
+    {
+      "key": "private_fixture_identifier",
+      "object": {"detail": "synthetic-private-value"},
+      "expected_report_key": null
+    }
+  ]
+}

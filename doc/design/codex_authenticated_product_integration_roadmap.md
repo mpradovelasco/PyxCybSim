@@ -4656,3 +4656,53 @@ cubre una fase en modo `stop_after_each_phase`, con un único
   comprobaciones Python y Git, README, diff y Review only o Undo según
   atribución. Cerrar con recibos, revocación, inventario vacío, revisión
   independiente y commits locales. Presentar el dictamen al autor.
+
+### Rehearsal de JSONL RC2 cerrado
+
+**PASS de admisión, 27-11-2026.** El recibo `d1-rehearsal-v4-5e732295`
+acredita `no_dispatch`, con cero OAuth, reservas, turnos y POST.
+La integridad del D1 portátil y los recibos offline IPv4/IPv6 se
+verificaron. Los controles complementarios acreditaron retención
+antes de autorizar y cancelación a los 97 s bajo presión. La
+[validación AA](../validation/p1_private_authenticated_pilot.md#aa-rehearsal-de-confirmación-de-jsonl-rc2)
+separa los tres niveles de evidencia. La
+[ADR multibackend](../decisions/adr_agent_backends.md) ya registra MB-1,
+MB-2 y MB-3 con sus dependencias y autorizaciones pendientes.
+
+#### Puerta Live pendiente de autorización expresa
+
+La fase siguiente queda preparada con la propuesta anterior. Solo una
+autorización expresa habilita `run-live-guest.ps1 -Mode Live` del
+arnés `notes/agent-runs/2026-11-27/p1-d1-jsonl-rc2-confirmation`,
+SHA-256 del runner
+`bd5fa284a30dd5041c33695bb8059f4a965239b7b756e3b24870f2fb8d8afb85`.
+El runner exige la identidad del candidato, el recibo cerrado de
+Rehearsal con insumos idénticos y ausencia de otra intención Live de
+esta campaña. Usar el modo `stop_after_each_phase`, máximo una fase,
+el modelo `gpt-6.1-sol` y esfuerzo `low`. El cupo propuesto es un
+`turn/start` con continuaciones correlacionadas del mismo turno y
+cero reintentos. La preparación actual mantiene ese cupo sin autorizar.
+
+Detenerse antes de reservar si cambian el insumo, el protocolo, el
+modelo, el aislamiento, el lease o el consentimiento. El autor realiza
+SIWC personalmente y acepta por separado proyecto, edición de README
+y continuidad cifrada, con el último control inicialmente desmarcado.
+Después de una posible transmisión, el cupo queda consumido ante
+cualquier resultado. Detener el turno ante denegación, pérdida de
+autoridad, terminal incoherente, vencimiento del transporte o
+cancelación. Cancelar el trabajo activo, revocar los consentimientos,
+cerrar sesión y retirar el perfil efímero del navegador, cerrar Jobs y
+workers, retirar broker, WFP y cuentas y confirmar inventario vacío.
+Conservar solo los recibos saneados previstos.
+
+- **PASS.** Autoridad verificada, recorrido autenticado completo,
+  terminales congruentes en Responses, JSONL y Qt, texto final exacto,
+  paridad de los cinco CSV, cambios dentro del ámbito y limpieza
+  verificada. Si se ofrecen sobres auténticos que requieren
+  continuación, acreditar su retransmisión correlacionada. Si el
+  proveedor no los emite, registrar ese control como no ejercitado.
+- **PARTIAL.** Cupo consumido, evidencia útil y limpieza acreditada,
+  con al menos una condición de PASS pendiente.
+- **FAILED.** Admisión fallida con cero despacho, ejecución sin
+  resultado útil, presupuesto indeterminado o limpieza sin acreditar.
+  Una reserva con posible transmisión conserva el cupo consumido.

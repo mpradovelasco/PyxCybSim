@@ -3497,3 +3497,83 @@ instalada mide el recorrido acotado del par TwoCompDepot/LTI. La
 [propuesta de un único turno](../design/codex_authenticated_product_integration_roadmap.md#propuesta-de-confirmación-autenticada-para-jsonl-rc2)
 queda sometida a una nueva autorización. La fase offline consumió
 cero OAuth y cero inferencia real.
+
+## AA. Rehearsal de confirmación de JSONL RC2
+
+**PASS de admisión en Rehearsal, 27-11-2026.** Un invitado Windows IPv4
+cerró `d1-rehearsal-v4-5e732295` con `no_dispatch`. El runner y el
+controlador devolvieron 0. El producto devolvió 1 por el cierre esperado
+del diálogo de inicio de sesión, con `siwc_pilot_cancelled_or_timed_out`.
+El adaptador de autenticación se mantuvo bloqueado, con la red externa
+desactivada. Se observaron cero OAuth, credenciales del proveedor,
+navegadores, reservas, turnos, POST y operaciones del catálogo. La
+credencial efímera de Windows se limitó a la preparación de las
+identidades locales. El aviso de inicio de sesión se cerró antes del
+consentimiento interactivo de proyecto, edición y continuidad cifrada.
+
+Se cotejaron el ZIP D1 portátil, los dos manifiestos, el árbol de 18000
+archivos antes y después, los 11 insumos del invitado y las huellas de
+los siete módulos cargados. El candidato se mantuvo en
+`be712a525061a19a65a1c3db42d255d4ac90b938`, SHA-256
+`c5276317fb385a19e3371eab42791f9ab7bbba46f93ac071b8bb0f740c1112b3`,
+con Codex 0.167.1 y Responses v7. El portador D1 es el ZIP, con
+lanzador nativo y prueba de apertura. Un instalador D2 queda fuera de
+esta calificación. Se verificaron la copia externa nueva, Git limpio,
+el modelo generado y el experimento TwoCompDepot/LTI. Los 34 pasos
+del invitado fueron satisfactorios, incluida la provisión y retirada
+de ACL, broker, guardas WFP y cuentas temporales. La autoridad pasó de
+`pending` a `closed`, sin procesos de actor pendientes, con
+política de ejecución restaurada e inventario vacío.
+
+### Controles offline complementarios
+
+Los recibos instalados IPv4 e IPv6 se reauditaron sin abrir nuevos
+invitados. Conservan los ocho POST TLS sintéticos por familia,
+contrapresión y agrupación según cada ensayo, terminales Responses,
+Codex y Qt, paridad P1-C, Jobs, leases, cancelación, revocación,
+broker/WFP y cierre del Scientific Worker. En un control nuevo de
+loopback, Codex 0.167.1 recibió una respuesta de fixture con 960 deltas
+SSE y una llamada retenida. La llamada solo produjo un efecto después
+del terminal válido. Se extrajo un terminal Codex y se mantuvo el
+texto literal. Con un terminal inválido se observaron cero efectos y
+cero continuaciones.
+
+Una prueba separada del transporte congelado conservó su ventana
+real de 90 s más 10 s y saturó las 64 entradas, con un proceso hijo
+de prueba por caso. A los 95 s entregó 90 avisos en orden y terminal
+`completed`. A los 97 s procesó un `turn/interrupt`, su ACK y el
+terminal `interrupted`. En 100,031 s registró
+`stdio_backpressure_deadline` y suprimió el resultado de la
+herramienta. Los tres procesos hijos se recogieron y los hilos de
+transporte cerraron. Esta prueba usa un proceso sintético para aislar
+el plazo real. El cierre de Scientific Workers y sus Jobs se acredita
+por separado en los recibos instalados y en los controles de pérdida
+de lease. Un callback científico válido que exceda la ventana bajo
+presión puede agotar el transporte antes de completar.
+
+La evidencia autenticada de Items RC1 mantiene su dictamen PARTIAL y
+su cupo consumido. La reproducción del frame 65 caracteriza una cola
+JSONL llena. La denegación histórica del campo de tipo objeto tiene
+su propia evidencia. El proveedor, las comprobaciones de cuenta y los
+sobres cifrados auténticos de JSONL RC2 siguen pendientes de Live.
+
+| Control | Salida y log bajo `notes/agent-runs/2026-11-27` |
+| --- | --- |
+| `run-live-guest.ps1 -Mode Rehearsal` con ZIP, runtime y esquema fijados | 0, `d1_jsonl_rc2_rehearsal_214102.log`. |
+| Procedencia y auditoría de recibos | 0, `d1_jsonl_rc2_rehearsal_frozen_214100.log` y `d1_jsonl_rc2_rehearsal_receipt_final_214718.log`. |
+| Reauditoría de las campañas offline | 0, `d1_jsonl_rc2_rehearsal_ipv4_reuse_214650.log` y `d1_jsonl_rc2_rehearsal_ipv6_reuse_214650.log`. |
+| `run_tests.py --scope sandbox`, transporte, Responses, retención y Windows | 0, 163 pruebas en `pytest_sandbox_tests_test_codex_jsonl_flow.py_tests_test_codex_siwc_native_wire.py_tests_test_codex_d1_recover_214214.log`. |
+| Retención de herramientas con presión y callbacks con plazo real | 0, `d1_jsonl_rc2_retention_native_214508.log` y `d1_jsonl_rc2_callback_window_214214.log`. |
+| `wsb.exe list --raw` posterior | 0, inventario vacío en `d1_jsonl_rc2_rehearsal_inventory_214610.log`. |
+
+El primer lanzamiento del control de retención se detuvo en la carga
+de módulos antes de iniciar Codex. El control ejecutado usó resolución
+de módulos desde la raíz. El lector de recibos se ajustó al formato
+UTF-16 y a las columnas de PowerShell. Estos ajustes del arnés no
+generaron nuevos Rehearsal ni cambios de producto. El recibo de cupo
+`budget-proof.json` tiene SHA-256
+`e8d215f9df4e55815256a2168d978fa523010a93174af78effd6b16f2d85d11d`.
+El de los insumos, `fingerprints.json`, tiene SHA-256
+`e321d6738771471390bd01a59b433334150b7795c5a2d0508d4975e39249ed56`.
+Ambos quedan en
+`notes/agent-runs/2026-11-27/p1-d1-jsonl-rc2-confirmation/d1-rehearsal-v4-5e732295/evidence`.

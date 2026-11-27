@@ -3087,3 +3087,165 @@ POST, la paridad y la limpieza. Modelo y esfuerzo de revisión
 heredados de la sesión, sin selección explícita ni atestación
 efectiva. La fase queda cerrada y cualquier continuación requiere
 una decisión independiente del autor.
+
+## X. Conformidad integral de ResponseItem y calificación de Items RC1
+
+**PASS offline, 27-11-2026. Confirmación autenticada pendiente.**
+
+La recuperación parte de `fae5247`. Conserva el PARTIAL autenticado
+de Metadata RC1 y su evidencia de siete operaciones y paridad P1-C.
+El recibo de la sección W registra un objeto desconocido en
+`message`. Su nombre, valor y posición efectiva siguen
+indeterminados. La fase se ejecuta con proveedor sintético local,
+sin OAuth, reservas ni inferencia reales.
+
+### Contrato y oráculo
+
+La [política v7](../architecture/codex_d1_responses_protocol.md)
+proyecta la forma tipada de cada ítem admitido en la entrada del
+proveedor, sus snapshots y el eco de Codex. Conserva las variantes
+de fase, el texto, los IDs pertinentes y los arrays tipados de
+`output_text`. Una extensión ignorada en la envoltura o en un
+bloque se descarta. Los elementos de `annotations` y `logprobs`
+se conservan como datos JSON, incluidos arrays vacíos, booleanos
+y decimales de precisión superior a un float binario. Cuando
+esos arrays contienen referencias opacas, adjuntos o caracteres
+fuera de la política de egreso, el resultado local puede
+conservarlos. Si la respuesta requiere una continuación, el relay
+deniega antes de despachar una herramienta. El POST derivado se
+verifica otra vez bajo la autoridad del turno.
+
+La atribución tipada de mensaje y razonamiento se mantiene en el
+historial efímero de Codex y queda fuera del POST y de la autoridad
+PyxCybSim. Las llamadas conservan la semántica v6 para atribución,
+identidad y argumentos literales. El razonamiento mantiene
+consentimiento y procedencia separados. El estado incompleto de
+un ítem impide usar su sobre en una continuación.
+
+El binario oficial 0.167.1 recorrió dos brazos por TLS sintético,
+uno con la entrada original y otro con el relay v7. Ambos completaron
+ocho POST y siete callbacks inertes. Se compararon notificaciones
+`rawResponseItem/completed`, deltas, fases presentes y ausentes,
+atribución tipada del mensaje, historial efectivo de Codex,
+órdenes de llamada, argumentos y efectos. Pasó además la variante
+de solo texto sin fase. Los controles negativos comprobaron cambios
+de tipo, identidad, fase, orden y texto, valores estructurados
+alterados, modalidades ajenas, e inventario divergente. Se probó el
+cierre previo al despacho de una llamada si la continuación contiene
+un recurso opaco, metadata no revisable o un sobre incompleto.
+
+### Artefactos y controles del host
+
+| Elemento | Identidad o evidencia |
+| --- | --- |
+| Candidato | `PyxCybSim-1.2.0-d1-items-rc1`, fuente `6ed711073bc94274c05c607749f5d0d59448c0d3` |
+| ZIP D1 portátil | SHA-256 `4458f247696c7c23b0e9be2365a016d9b199ca2f9bc419422a25e51dbaa435ff`, 204 097 348 bytes, 18 000 archivos |
+| Candidato predecesor | Metadata RC1, misma huella y evidencia autenticada de la sección W |
+| Runtime | Codex 0.167.1 oficial, commit `0a94398fa60c4fac0e7659e4213a0a36e613dd46`, ejecutable `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3` |
+| ZIP del runtime, esquema v2 y broker | Huellas fijadas en la sección V, revalidadas con el verificador y el arnés |
+
+El constructor canónico usó `--d1-only --repackage-from` y
+`packaging/p1_d1_items_overlay.json`. La auditoría corroboró cinco
+blobs Git y dos cambios de procedencia y `RECORD`. La ejecución
+aislada, el contenido científico y el resto del payload se heredaron
+byte a byte. La auditoría Git de `core`, `models` y `experiments`
+terminó con salida 0.
+
+Los logs de `notes/agent-runs/2026-11-27` conservan `COMMAND=` y
+`EXIT_CODE=`. Las comprobaciones del host se lanzaron con
+`conda run --no-capture-output -n om_env`.
+
+| Control | Salida y log |
+| --- | --- |
+| Entorno, orígenes Python y preservación de Metadata RC1 | 0 en `d1_items_env_195630.log`, `d1_items_imports_195630.log` y `d1_items_predecessor_195630.log`. |
+| Regresión general de fronteras y distribución | 685 pasaron con 0 en `pytest_sandbox_tests_test_a1_authenticated_pilot.py_tests_test_a1_codex_offline_transport.py_tests_test_codex__201233.log`. |
+| Regresión focal del commit congelado, incluidos los comparadores del binario y el último control de metadata | 262 pasaron con 0 en `pytest_sandbox_tests_test_codex_protocol_conformance.py_tests_test_codex_siwc_native_wire.py_tests_test_codex__201517.log`. |
+| Qt nativa, prompts y rutas manuales | 3 y 103 pasaron con 0 en `pytest_sandbox_tests_gui_test_workbench_codex_native.py_202710.log` y `pytest_sandbox_tests_test_llm_prompts.py_tests_test_manage_prompt_projection.py_tests_gui_test_workbench_decla_201611.log`. |
+| TLS local nuevo, sintaxis del arnés y proyección de prompts | 0 en `d1_items_tls_201017.log`, `d1_items_harness_syntax_201307.log` y `d1_items_closure_prompts_201611.log`. |
+| Construcción, apertura del producto y auditoría ZIP | 0 en `d1_items_build_201432.log` y `d1_items_audit_zip_202135.log`. |
+
+Durante el desarrollo, el corpus anterior detectó expectativas
+obsoletas para los arrays y un fallo al entregar un terminal fallido
+tras retención. Se corrigieron el orden de entrega y las expectativas.
+El comparador de solo texto se ajustó al ID objetivo de Codex.
+El primer wrapper Qt omitió sus tres casos porque faltaba el pin del
+ejecutable. Se repitió con `PYXCYBSIM_A1_CODEX_EXE` y se ejecutaron
+los tres casos. La revisión del arnés también corrigió la búsqueda
+de claves ignoradas para limitarla a los ítems de mensaje.
+Las corridas finales registraron una advertencia de deprecación
+de Dash. Las pruebas con el binario apuntaron a loopback.
+
+### Ejecución instalada en Windows
+
+IPv4 `d1-items-v4-73ee92f4` e IPv6 `d1-items-v6-bb84f5a1`
+se iniciaron por separado con red externa desactivada y Codex
+0.167.1. Cada turno sintético completó ocho POST por TLS y siete
+operaciones. Los ocho terminales de Responses quedaron observados,
+admitidos y entregados. Codex y Qt cerraron en `completed`.
+Los siete ítems ejecutables se entregaron después de sellar su
+terminal y después de verificar la capacidad. De las 21 observaciones
+de llamada, nueve descartaron atribución de proveedor y 14 fueron
+validaciones en `done` e inventario terminal.
+
+La octava respuesta correlacionó `added`, dos deltas,
+`output_text.done`, `output_item.done` y el inventario terminal.
+Se comprobó el ID, el orden de los bloques, `final_answer` y el texto
+visible en Qt. El fixture contenía extensiones tanto en `message`
+como en `output_text`. El comentario anterior probó la permanencia
+de los arrays estructurados con su texto y fase en el historial
+saliente. El turno verificó replay autorizado con las cantidades
+`[0, 0, 2, 3, 3, 3, 3, 3]` y cotejo byte a byte de los sobres
+en el loopback. El auditor verificó la ausencia de los marcadores
+auxiliares y los sobres sintéticos en recibos y trazas.
+
+Los dos invitados ejecutaron Bind/Lower y Run desde Codex por el
+Scientific Worker de SID separado y cerraron ambos Jobs. Antes
+del consentimiento, la UI y el servicio bloquearon ambas operaciones.
+Cada turno produjo cuatro casos LTI, tres lecturas, comprobaciones
+fijas de Python y Git y un anexo de README, con diff y Review only.
+Pasó también el arranque ordinario de Workbench. Los cinco CSV de
+cada invitado son idénticos byte a byte a la referencia P1-C
+`notes/agent-runs/2026-11-25/p1c-D1-v4-fc89074b/evidence/case-I-export`.
+Son 56 filas de observaciones y cuatro por eventos de dosis y por
+las métricas `auc_cp`, `cmax_cp` y `tmax_cp`. La ejecución
+científica acreditada es LTI local. Modelica/FMU y R/PKNCA están
+fuera del alcance ejecutado.
+
+Pasaron 28 controles negativos en IPv4 y 29 en IPv6. Incluyen
+identidad, argumentos, tipos y referencias de mensaje, inventario
+discordante, cancelación, revocación y TLS sin confianza. Los tres
+controles nuevos de mensaje escribieron solo su POST inicial
+sintético y autorizado. Quedaron sin despacho de herramienta ni
+continuaciones. Los bloqueos de egreso y la caída inducida del
+broker IPv6 dejaron cero escrituras en sus controles. Los
+invitados cerraron procesos y Jobs, retiraron broker, filtros WFP
+y cuentas temporales, verificaron la equivalencia del payload y
+restauraron la política de ejecución. El arranque recuperó el
+error transitorio de sesión `0x80070520` por la ruta normal del
+arnés. El inventario final del host quedó vacío.
+
+| Control | Salida y log |
+| --- | --- |
+| Invitado Windows IPv4 | 0 en `d1_items_guest_v4_202136.log`. |
+| Invitado Windows IPv6 | 0 en `d1_items_guest_v6_202513.log`. |
+| Auditoría y proyección IPv4 | 0 en `d1_items_audit_v4_202511.log` y `d1_items_projection_v4_202511.log`. |
+| Auditoría y proyección IPv6 | 0 en `d1_items_audit_v6_202847.log` y `d1_items_projection_v6_202847.log`. |
+| CSV contra P1-C y huellas de cada tabla | 0 en `d1_items_export_v4_202512.log` y `d1_items_export_v6_202846.log`. |
+| Inventario final Windows Sandbox | 0, vacío, en `d1_items_inventory_202847.log`. |
+| Ciclo documental y Git | `check_notes_lifecycle.py`, `git diff --check` y cotejo de fuentes científicas en `d1_items_closure_*.log`. |
+
+Los recibos quedan bajo `notes/agent-runs/2026-11-27/p1-d1-items-qualification`.
+SHA-256 de los archivos principales dentro de `evidence`.
+
+| Recibo | IPv4 | IPv6 |
+| --- | --- | --- |
+| `same-window-runtime.jsonl` | `6e4d2dbc094a26bf8d4ac7c78115f8c34cab2728e02e19254d4f417d631e0040` | `0306756daa3b09de746a26ede1993bf8d03bdc3286ebd6ca44d107e27231c297` |
+| `codex-identity.log` | `f4554fdbffe2652abd4b76bc2aacd2212479b3c395609bc970294ded7b1061d1` | `7a0d6cbfd85d19d8124cc2f6246b682625e1e8ea09fbbae8d33ec87e196b6f4c` |
+| `final-inventory.json` | `64f116c3d2cade5061c257494a24ce2951a9e551ec62f867b177fb4bbe250aca` | `64f116c3d2cade5061c257494a24ce2951a9e551ec62f867b177fb4bbe250aca` |
+
+La revisión independiente emitió PASS offline. Cotejó el contrato, el diff, los controles
+del oráculo y los recibos de IPv4 e IPv6. Comparó directamente las
+cinco tablas de cada invitado contra P1-C. El modelo y esfuerzo de
+revisión se heredaron de la sesión y carecen de atestación efectiva.
+La compatibilidad con proveedor real y el replay real quedan
+pendientes de la [confirmación autenticada](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-un-único-turno-d1-con-items-rc1).

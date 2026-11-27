@@ -19,6 +19,8 @@ turno autorizado se consumió. La
 cerró con PASS offline y paridad científica P1-C. La
 [confirmación autenticada de Metadata RC1](#p1-d1--cierre-de-la-confirmación-autenticada-de-metadata-rc1)
 cerró PARTIAL con paridad P1-C y un bloqueo de mensaje en el octavo POST.
+La [calificación de Items RC1](#p1-d1--conformidad-integral-de-responseitem-y-mensajes-finales)
+cerró PASS offline. Su confirmación autenticada está pendiente.
 Véase el
 [registro de Fase 4](#registro-de-fase-4). Base
 `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`, verificada
@@ -4521,3 +4523,51 @@ deltas y terminales Responses, Codex y Qt. Calificar replay sintético,
 controles adversarios, cuatro casos LTI, cinco CSV P1-C, revisión y
 limpieza. Un PASS offline admite documentar una propuesta posterior,
 sujeta a autorización independiente. Esta fase cierra en D1.
+
+**PASS offline, 27-11-2026.** Items RC1 completó ocho POST por TLS
+sintético en IPv4 e IPv6, incluida la entrega del mensaje final a
+Qt. Pasaron los siete efectos autorizados, el replay sintético,
+cuatro casos LTI, cinco CSV idénticos a P1-C y la limpieza.
+Se preservaron Metadata RC1 y sus recibos históricos.
+[Calificación, recibos y revisión](../validation/p1_private_authenticated_pilot.md#x-conformidad-integral-de-responseitem-y-calificación-de-items-rc1)
+
+### Propuesta para un único turno D1 con Items RC1
+
+La ejecución queda condicionada al PASS offline de Items RC1 y a
+una autorización nueva del autor. Metadata RC1 conserva su intento
+PARTIAL y consumido. Esta propuesta cubre una sola fase en modo
+`stop_after_each_phase`, con un único `turn/start`, sus
+continuaciones y cero reintentos.
+
+- **Admisión.** Usar exclusivamente `PyxCybSim-1.2.0-d1-items-rc1`,
+  fuente `6ed711073bc94274c05c607749f5d0d59448c0d3`, ZIP SHA-256
+  `4458f247696c7c23b0e9be2365a016d9b199ca2f9bc419422a25e51dbaa435ff`,
+  contrato v7 y Codex 0.167.1. Revalidar huellas, inventario,
+  esquema v2, broker, cambios acotados y ambos recibos offline
+  con paridad P1-C. Reusar una copia nueva del arnés de la
+  sección W, fijar los pins v7 y separar el nuevo cupo de todos los
+  recibos históricos. Exigir Rehearsal con insumos idénticos, red
+  desactivada, cero credenciales, reservas, turnos y POST.
+- **Proyecto.** Preparar la copia externa nueva de TwoCompDepot/LTI
+  con módulo asociado y Git limpio. Usar la tarea medida
+  `live-task.txt`, SHA-256
+  `01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2`.
+  Autorizar las tres lecturas, Bind/Lower, Run, Python, Git,
+  exportación y un único anexo acotado a README.
+- **Puerta del autor.** El autor realiza SIWC y acepta proyecto,
+  anexo y continuidad cifrada por separado, con el control
+  de replay inicialmente desmarcado. Verificar plan, catálogo,
+  lease, MXC, broker, SID/DACL y modelo `gpt-6.1-sol` con esfuerzo
+  `low`. Mantener hilo efímero, `review_posts=false` y aprobación
+  automática del relay. Cualquier precondición fallida cierra
+  antes de reservar. Una reserva con posible transmisión consume
+  el único cupo.
+- **Evidencia.** Acreditar TLS, modelo efectivo, todas las
+  continuaciones, mensaje final completo y terminales de Responses,
+  Codex y Qt. Reproducir cuatro casos LTI y cinco CSV iguales byte
+  a byte a P1-C. Verificar cierre de Scientific Worker, Python,
+  Git y README con diff y Review only o Undo. Registrar por separado
+  el replay de sobres auténticos del mismo turno si el proveedor los
+  emite. Cerrar con recibos saneados, revocación, inventario vacío,
+  revisión independiente y commits locales del informe y roadmap.
+  Devolver el dictamen al autor para la siguiente decisión.

@@ -4729,3 +4729,25 @@ incluidos recuento erróneo, terminal ausente y texto truncado. Ejecutar
 un único Rehearsal canónico con los insumos corregidos y acreditar
 `no_dispatch` e inventario vacío. Mantener congelado el candidato y
 detenerse antes de Live para presentar el dictamen al autor.
+
+### Arnés corregido y Rehearsal cerrado el 28-11-2026
+
+**PASS de admisión sin despacho.** El Rehearsal
+`d1-rehearsal-v4-4f460883` confirmó los insumos corregidos y el
+inventario vacío. Los controles sintéticos cubrieron la exportación de
+contadores JSONL y la comparación exacta del texto Qt. El
+[informe AC](../validation/p1_private_authenticated_pilot.md#ac-rehearsal-con-el-arnés-de-evidencia-jsonl-corregido)
+registra comandos, resultados y huellas. El candidato JSONL RC2
+y su fuente `be712a5` conservan la identidad congelada.
+
+La siguiente fase, cuando el autor la autorice expresamente, es la
+confirmación D1 de un único `turn/start` y cero reintentos, en modo
+`stop_after_each_phase` y máximo una fase. Aplicar la propuesta de
+confirmación para JSONL RC2, sus consentimientos y criterios de cierre.
+Usar el runner `run-live-guest.ps1 -Mode Live` de
+`notes/agent-runs/2026-11-28/p1-d1-jsonl-rc2-receipt-confirmation`
+con el Rehearsal de esa misma carpeta y los mismos insumos.
+Verificar la huella del auditor y del recolector en el informe AC
+antes del lanzamiento. Mantener Codex 0.167.1, `gpt-6.1-sol`, `low`,
+el D1 portátil y el presupuesto diferenciado. La fase offline terminó
+con cero OAuth e inferencia real.

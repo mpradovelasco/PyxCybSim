@@ -3613,3 +3613,49 @@ La acción de cierre es corregir exclusivamente la proyección saneada
 del arnés, verificarla con recibos sintéticos y ejecutar un Rehearsal
 sin despacho con esos insumos. El ZIP y el código del candidato
 permanecen congelados. La corrección requiere una fase aparte.
+
+## AC. Rehearsal con el arnés de evidencia JSONL corregido
+
+**PASS de admisión, 28-11-2026.** El único Rehearsal de esta fase fue
+`d1-rehearsal-v4-4f460883`. Cerró con `no_dispatch` y cero OAuth,
+reservas, turnos y POST. Se verificaron los 34 pasos de invitado, los
+11 insumos, siete módulos cargados, la equivalencia del D1 y el
+inventario final vacío. El aviso de inicio de sesión se cerró con la
+red externa desactivada. El candidato, fuente y ZIP mantienen sus
+huellas verificadas en AA. La copia del arnés anterior se conserva.
+
+El recolector ahora proyecta `app-server-jsonl-flow` mediante una
+lista de contadores enteros y categorías fijas de fallo. El auditor
+exige una cadena única y ordenada desde aceptación hasta terminal
+Codex, contadores JSONL y resultado Qt. Exige exactamente un terminal
+decodificado, encolado en ambas etapas y extraído. El controlador
+compara en memoria la respuesta Qt completa, desde la posición UTF-16
+que separa el prompt de la respuesta, con los mensajes sellados.
+Conserva espacios, tabulaciones y saltos finales en el cotejo.
+El recibo conserva solo el modo de comparación y su resultado.
+
+El control conjunto del recolector y auditor pasó 12 casos de cadena y
+nueve casos de texto con Qt nativo en Windows. Los negativos incluyeron
+terminal ausente, duplicado y fuera de orden, contadores erróneos o de
+tipo booleano, campos privados y truncado de espacios y saltos.
+El único insumo del invitado que difiere del Rehearsal de AA es
+`live-identity.py`, con SHA-256
+`6ef72d161f004a52caf89e808af930cd2bd97dc21ac21c5a57ba476745784cad`.
+El auditor del host tiene SHA-256
+`a4180458cadfb4207df19d82dd7dfeca59d6a90968050ece3727cc55cb53b0a4`.
+
+| Control | Salida y log bajo `notes/agent-runs/2026-11-28` |
+| --- | --- |
+| `check_receipt_chain.py`, fixtures de recibo y Qt nativo | 0, `d1_jsonl_rc2_receipt_chain_004950.log`. |
+| `run-live-guest.ps1 -Mode Rehearsal`, con el mismo ZIP, runtime y esquema fijados | 0, `d1_jsonl_rc2_corrected_rehearsal_005028.log`. El canal recuperó el error transitorio de Windows Sandbox durante el arranque del mismo invitado. |
+| `audit_rehearsal.py` e inventario host con `wsb.exe list --raw` | 0, `d1_jsonl_rc2_corrected_receipt_005215.log` y `d1_jsonl_rc2_corrected_inventory_005214.log`. |
+
+Los recibos quedan en
+`notes/agent-runs/2026-11-28/p1-d1-jsonl-rc2-receipt-confirmation/d1-rehearsal-v4-4f460883/evidence`.
+`budget-proof.json` tiene SHA-256
+`1e5b94e9081324f837dad7bfdd64fb5824426de52e073acdee5e147b6867070d`
+y `fingerprints.json` tiene SHA-256
+`0a8eb91bdbe6e41a995e9f850554457a4d38045dc0d5d440e168aa414b1eb251`.
+El Rehearsal acredita la admisión sin despacho. La exportación de los
+terminales y el cotejo Qt se ejercitaron con fixtures. La prueba con el
+proveedor real queda pendiente de autorización expresa.

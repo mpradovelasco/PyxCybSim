@@ -73,6 +73,11 @@ se demuestra con el deserializador SSE y el router de Codex fijado.
 · [BaseModel](https://github.com/openai/openai-python/blob/main/src/openai/_models.py)
 · [Adaptador OpenCode](https://github.com/anomalyco/opencode/blob/740bd1d732fc857957f3d3ea1f1ce2c682d9b18e/packages/ai/src/protocols/open-responses.ts)
 
+Una versión distinta de Codex requiere verificar otra vez el
+deserializador, el router y la continuidad antes de admitirla. Una
+variante que altere el tipado, la identidad, la autoridad o la
+correlación permanece bloqueada hasta demostrar su equivalencia.
+
 El relay comprueba la correlación de entrada de `added`, los eventos
 de argumentos y `done`. Un argumento parcial debe ser un prefijo del
 final y un cierre de argumentos debe coincidir literalmente. El relay

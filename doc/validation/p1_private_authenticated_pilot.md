@@ -2597,3 +2597,130 @@ distintas causas de coincidencia. Antes de plantear otra confirmación,
 queda pendiente distinguir esas causas con clasificadores acotados
 y pruebas offline contra el contrato fijado. Una variante ambigua
 mantiene el rechazo.
+
+## T. Conformidad tipada de Responses y calificación D1 offline
+
+**PASS offline, 27-11-2026. D1 autenticado pendiente.** El candidato
+`PyxCybSim-1.2.0-d1-conformance-rc1` se calificó con el app-server oficial
+0.167.1 y Responses sintético por TLS en loopback. Consumo de inferencia
+real del producto cero. El PARTIAL autenticado y el cupo consumido de
+Semantic RC1 permanecen documentados en la sección S.
+
+### Protocolo y comparación con el binario oficial
+
+El [contrato v5](../architecture/codex_d1_responses_protocol.md) define
+la proyección de `function_call` del proveedor según la revisión
+`0a94398fa60c4fac0e7659e4213a0a36e613dd46` de Codex. El relay entrega
+`added`, `done` y el inventario terminal con los miembros validados.
+Las propiedades ignoradas por Serde quedan fuera de los eventos
+reescritos, del catálogo y del historial autorizado. Los campos
+operativos de Responses, incluidos `async` y `caller`, siguen sujetos
+a comprobación. Los ecos del actor conservan la validación estricta.
+
+El [comparador nativo](../../tests/test_codex_siwc_native_wire.py) pasó
+ocho variantes originales y proyectadas por la lectura SSE del binario
+fijado, con una herramienta inerte y dos continuaciones por rama. Usó
+claves generadas para objeto, array, texto, número, booleano y nulo,
+un valor grande, y señuelos de campos operativos anidados e identidades
+alternativas. También contrastó opciones y miembros ignorados de
+los metadatos tipados. Coincidieron las invocaciones, los IDs explícitos,
+los argumentos literales y los historiales del actor. Los IDs de resultado
+generados conservaron la asociación única por `call_id`. Los controles
+rechazaron herramientas, argumentos, identidades, estados y modalidades
+operativas fuera de contrato sin despacho ni continuaciones. La prueba
+TLS de razonamiento cotejó el contenido opaco exacto y omitió sus valores
+de los recibos.
+
+### Candidato y procedencia
+
+| Insumo | Identidad comprobada |
+| --- | --- |
+| Fuente del candidato | `c9b7800a587490b49af0749aa8d756c89216983e` en `codex/authenticated-product-integration`, descendiente de `f5c0501`. |
+| ZIP D1 | `PyxCybSim-1.2.0-d1-conformance-rc1-portable-win64.zip`, 204 311 367 bytes, SHA-256 `551ade19343d5b779f27f19bc5edb4feee4141586ea1181df933ade626fcd556`. |
+| Base y overlay | Semantic RC1, SHA-256 `4f5639e1f20413cf9e3ac37f98b6f3b967e17b9324814ae09af55f5fe0b84113`. Los 18 000 archivos conservan el inventario. Cambiaron los dos módulos del relay, la procedencia y `RECORD`. [Overlay](../../packaging/p1_d1_responses_conformance_overlay.json) |
+| App-server oficial | `codex-cli 0.167.1`, SHA-256 `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`. Esquema v2 regenerado, SHA-256 `b1e5d17224b9d9732b5976012438ba78e2cf7e418b67f8f8a5f5cffe301b875d`. |
+| Runtime del invitado | `runtime.zip` SHA-256 `ce8d8fc5db59062fdba65ec8a894c84afa5846d4a38a7528f3a07829eaf703a3`. Broker SHA-256 `ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27`. |
+| Ejecución científica | Python embebido SHA-256 `68e047de3721e6a905f72d8e338e90961ebb19616e2104ace94761b796b0fb1c` y `scientific_worker.py` SHA-256 `2b0748c0f6176a149a2064c373ec3e443c7aac0cbc443c79bd1c0a842bc115cf`, iguales a Semantic RC1. |
+
+### Invitados Windows y paridad científica
+
+Cada invitado arrancó de forma independiente con su red externa
+desactivada. En cada turno positivo hubo seis POST por TLS verificado,
+siete llamadas, seis variantes originales con extensiones y una
+llamada base. La captura posterior al sellado verificó las
+representaciones exactas para Codex. Las continuaciones conservaron
+`[0, 0, 2, 3, 3, 3]` sobres cifrados por POST con consentimiento
+separado y procedencia exacta. Los seis terminales Responses quedaron
+observados, admitidos y entregados. Codex y Qt cerraron en `completed`.
+
+Se acreditaron los SID separados, los permisos efectivos, la
+denegación de Bind/Lower y Run antes del consentimiento desde UI y
+servicio, y ambas operaciones a través del Scientific Worker
+autorizado desde Codex. Cerraron ambos Jobs científicos y el worker de
+Workbench. Cada turno produjo cuatro casos LTI, las comprobaciones
+fijas de Python y Git y un anexo a README con diff. Los dos invitados
+mostraron Review only según la atribución disponible. El arranque
+ordinario de Workbench se comprobó aparte.
+
+Las dos exportaciones coinciden byte a byte con
+`notes/agent-runs/2026-11-25/p1c-D1-v4-fc89074b/evidence/case-I-export`.
+Se cotejaron 56 filas de observaciones y cuatro filas en cada CSV de
+dosis y métricas `auc_cp`, `cmax_cp` y `tmax_cp`. Los logs de exportación
+registran SHA-256 por tabla. Las fuentes científicas, los datos de entrada,
+las unidades, las dosis, los observables, los grids, los solvers, los
+datasets y las métricas se preservaron. La evidencia de ejecución es
+LTI local en Scientific Worker bajo Windows. Los runtimes de
+Modelica/FMU y R/PKNCA quedan fuera de esta calificación.
+
+Los 25 controles IPv4 y 26 IPv6 incluyeron cancelación y revocación
+durante la retención y la revisión, mutaciones operativas y de terminal,
+TLS sin confianza y requisitos de campaña. Los controles que
+necesitaban una respuesta sintética tuvieron el POST inicial autorizado
+y ninguna continuación. Los controles de egreso y la caída inducida
+del broker IPv6 dejaron cero escrituras. Se verificaron la limpieza de
+Jobs y procesos, el retiro de WFP y cuentas temporales y el inventario
+vacío tras cerrar cada invitado.
+
+### Comandos, recibos y revisión
+
+Los logs bajo `notes/agent-runs/2026-11-27` registran `COMMAND=` y
+`EXIT_CODE=`. Se ejecutaron desde el worktree con `om_env`, Python
+3.12.16, Qt 6.11.3 y OpenSSL 3.6.5 en el host. Los recibos completos,
+el arnés, sus insumos y las proyecciones quedan en
+`p1-d1-conformance-qualification/` bajo ese directorio.
+
+| Comprobación | Evidencia y salida |
+| --- | --- |
+| `env_check.py`, imports aislados, versiones y esquema | 0 en `d1_conformance_env_150207.log`, `d1_typed_imports_144142.log`, `d1_conformance_versions_145939.log` y `d1_conformance_schema_145729.log`. |
+| Regresión canónica `run_tests.py --scope sandbox` y Qt nativa | 664 y 3 pruebas pasaron con salida 0. QSettings conservados. `pytest_sandbox_tests_test_a1_authenticated_pilot.py_tests_test_a1_codex_offline_transport.py_tests_test_codex__145623.log` y `pytest_sandbox_tests_gui_test_workbench_codex_native.py_145940.log`. |
+| Constructor `build_release_candidate.py --d1-only` y auditoría del ZIP | 0 en `d1_conformance_build_145825.log` y `d1_conformance_audit_zip_150453.log`. Cotejo exacto de fuente y payload en instalación normal y después del arranque. |
+| Windows IPv4 | `d1-conformance-v4-7587ea29/evidence`. Salida 0 en `d1_conformance_guest_v4_150433.log`, `d1_conformance_audit_v4_150811.log`, `d1_conformance_lti_v4_150811.log` y `d1_conformance_export_v4_150811.log`. |
+| Windows IPv6 | `d1-conformance-v6-12ff27e9/evidence`. Salida 0 en `d1_conformance_guest_v6_150748.log`, `d1_conformance_audit_v6_151128.log`, `d1_conformance_lti_v6_151128.log` y `d1_conformance_export_v6_151128.log`. |
+| Inventario del host `wsb.exe list --raw` | 0, vacío, en `d1_conformance_inventory_151128.log`. |
+| Consistencia de cierre | `check_notes_lifecycle.py`, `manage_prompt_projection.py --check` y `git diff --check f5c0501` en los logs `d1_conformance_closure_*.log`. |
+
+La primera corrida focal devolvió 1 por cuatro expectativas de v4 en
+las pruebas, corregidas en sus respectivos casos de conformidad
+(`pytest_sandbox_tests_test_codex_protocol_conformance.py_tests_test_codex_siwc_native_wire.py_tests_test_codex__145044.log`).
+El primer generador TLS con Python aislado devolvió 1 porque el
+paquete de pruebas carecía de importación instalada. La repetición
+ejecutó el helper del repositorio por ruta y devolvió 0 en
+`d1_conformance_tls_fixture_145729.log`. El conjunto final pasó sin
+cambios en el entorno ni en las guardas de producción.
+
+La revisión independiente de solo lectura contrastó Serde, SSE,
+router y cliente HTTP de Codex fijado con la proyección, la retención
+hasta admisión, las capacidades, el historial y las puertas científicas
+de PyxCybSim. Recalculó las huellas de ambos ZIP y cotejó los dos
+manifiestos de entrada, los recibos de terminales y cierre, los
+controles instalados y la paridad P1-C. La revisión respalda el
+PASS offline del candidato. El modelo y el esfuerzo se heredaron de la
+sesión, sin variante ni esfuerzo explícitos. El runtime revisor carece
+de atestación efectiva. Las huellas de Semantic RC1 y de los seis
+recibos de cierre de la sección S se volvieron a cotejar.
+
+El campo que produjo el PARTIAL real sigue indeterminado. V5 cubre
+las extensiones que Serde ignora dentro del perfil fijado. Formas
+operativas, inválidas o sin equivalencia demostrada conservan el cierre.
+La confirmación con un proveedor y una cuenta reales constituye la
+[siguiente puerta autorizable](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-un-único-turno-d1-con-conformance-rc1).

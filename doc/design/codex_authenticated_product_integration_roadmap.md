@@ -4244,6 +4244,20 @@ Fase única autorizada desde `f5c0501`, con presupuesto de inferencia
 real cero. Semantic RC1 queda congelado con su confirmación PARTIAL
 y su cupo agotado.
 
+**PASS offline, 27-11-2026.** El contrato v5 separa el tipado y la
+proyección de `function_call` de la autoridad de herramientas y
+continuaciones. La fuente `c9b7800a587490b49af0749aa8d756c89216983e`
+produjo el D1 `PyxCybSim-1.2.0-d1-conformance-rc1`, ZIP SHA-256
+`551ade19343d5b779f27f19bc5edb4feee4141586ea1181df933ade626fcd556`.
+Pasaron las regresiones, Qt nativa, el comparador con Codex oficial y
+la calificación en Windows IPv4 e IPv6. Cada invitado completó seis
+POST TLS sintéticos, siete llamadas y cuatro casos LTI. Los cinco
+CSV coincidieron byte a byte con P1-C. La revisión independiente
+corroboró la compatibilidad, las fronteras y la evidencia científica.
+El campo real de Semantic RC1 sigue indeterminado. D1 autenticado
+queda pendiente y esta fase se cierra con cero turnos reales.
+[Validación y recibos](../validation/p1_private_authenticated_pilot.md#t-conformidad-tipada-de-responses-y-calificación-d1-offline)
+
 ### Prompt de ejecución de la fase
 
 ```text
@@ -4294,3 +4308,67 @@ Los tres incrementos están planificados. MB-1 requiere el PASS
 autenticado de Codex D1 y otra autorización del autor. MB-2 depende
 de MB-1 y MB-3 de MB-2, cada uno con su propia autorización y
 criterios de aceptación.
+
+### Propuesta para un único turno D1 con Conformance RC1
+
+**Pendiente de autorización independiente del autor.** La propuesta
+fija el ZIP anterior, Codex 0.167.1, `gpt-6.1-sol` y esfuerzo `low`.
+El siguiente prompt solo queda habilitado por esa autorización.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo P1 D1 — Confirmación autenticada de Conformance RC1,
+tras obtener la autorización nueva del autor para un único turn/start
+y cero reintentos. Reutiliza el worktree codex/authenticated-product-integration.
+Lee AGENTS.md, .github/copilot-instructions.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md, la propuesta de
+este roadmap y las secciones S y T de
+doc/validation/p1_private_authenticated_pilot.md. El alcance editable
+de cierre es el informe D1 y el roadmap. Los recibos históricos,
+el candidato y las fuentes científicas son referencias de solo lectura.
+
+Usa exclusivamente PyxCybSim-1.2.0-d1-conformance-rc1, fuente
+c9b7800a587490b49af0749aa8d756c89216983e, ZIP SHA-256
+551ade19343d5b779f27f19bc5edb4feee4141586ea1181df933ade626fcd556.
+Reconcilia el inventario, las huellas del ZIP, broker, runtime y esquema
+v2 de la sección T, ambas calificaciones sintéticas y la paridad P1-C.
+Prepara un controlador nuevo en notes/agent-runs con el arnés histórico
+de la sección S como referencia de solo lectura. Mide las entradas,
+actualiza sus pins exclusivamente para el candidato y contrato v5,
+y prueba su admisión en modo Rehearsal sin credencial ni despacho.
+
+Usa una copia externa nueva de models/models_py/two_comp_depot.modelspec y
+experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec
+con el módulo generado asociado a la copia. Reusa la tarea medida
+de la sección S, live-task.txt con SHA-256
+01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2.
+Comprueba Git limpio, identidades, MXC, DACL, broker, red y autoridad
+previa al OAuth y al despacho. Cualquier precondición fallida cierra
+sin reservar. Separa el nuevo cupo de los recibos históricos.
+
+Solo el autor completa SIWC y acepta el consentimiento de ese proyecto
+y la edición acotada de README. El consentimiento de continuidad
+cifrada es independiente e inicialmente desmarcado. En el manifiesto
+protegido d1-authority.json fija turn_requirements con effort=low,
+replay_reasoning=true y review_posts=false. Verifica catálogo y plan
+de la cuenta, modelo gpt-6.1-sol, lease, hilo efímero y tarea medida
+antes de armar el único despacho. Usa HTTP/SSE con store=false,
+stream=true e historial atestiguado del mismo turno.
+
+Exige evidencia de TLS, modelo efectivo, terminal Responses observado,
+admitido y escrito, terminales Codex y Qt, continuaciones y replay
+cifrado exacto cuando sea emitido. Acredita las tres lecturas, Bind/Lower
+y Run aislados, cierre de workers, cuatro casos LTI y cinco CSV byte a
+byte frente a P1-C, Python y Git fijos y un anexo autorizado a README
+con diff y Review only o Undo según atribución. Registra PASS, PARTIAL
+o BLOCKED según la evidencia y conserva solo recibos saneados. Una
+reserva con posible transmisión consume el cupo. Ante denegación,
+cierra el intento, revoca y limpia sin reintentar.
+
+Ejecuta env_check.py, las comprobaciones de origen, el auditor de recibos
+y paridad P1-C, check_notes_lifecycle.py y git diff --check. Cierra solo
+con commits locales. La autorización termina en D1. MB-1, MB-2, MB-3,
+D2, A2–A4 y la publicación quedan fuera de esta fase.
+```

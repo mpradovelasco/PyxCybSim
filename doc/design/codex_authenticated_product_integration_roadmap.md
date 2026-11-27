@@ -4041,3 +4041,25 @@ confirmación como PARTIAL. Una denegación o PARTIAL cierra el intento
 sin repetirlo. Revoca el consentimiento y el lease. El alcance es D1,
 sin D2, promoción, publicación ni apertura de otras fases.
 ```
+
+## P1 — Cierre de la confirmación autenticada de Reasoning RC1
+
+**PARTIAL, 27-11-2026. Cupo nuevo 0 de 1.** El autor aceptó la
+calificación offline y autorizó un turno separado. El candidato
+`PyxCybSim-1.2.0-d1-reasoning-rc1`, fuente `483c065`, se ejecutó
+sin cambios. El turno verificó el login SIWC, el catálogo de la cuenta,
+`gpt-6.1-sol` con esfuerzo solicitado `low`, el consentimiento explícito
+de razonamiento y el primer POST por TLS autenticado.
+
+El relay denegó una `function_call` entrante con un campo desconocido
+de forma `object` antes de observar el terminal de Responses. Codex y Qt
+cerraron con `failed`. Quedaron sin acreditar el modelo servido, la
+retransmisión cifrada real, las herramientas y la paridad científica
+autenticada. Hubo un turno aceptado y un POST, sin reintento. La revocación
+y el inventario final se verificaron. El [informe D1](../validation/p1_private_authenticated_pilot.md#p-confirmación-autenticada-de-reasoning-rc1)
+documenta los recibos y la revisión independiente.
+
+La corrección y la calificación offline del contrato de entrada de
+`function_call` quedan como prerrequisito para plantear otra confirmación.
+El alcance se detiene aquí. Cualquier fase nueva requiere autorización
+explícita del autor.

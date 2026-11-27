@@ -2085,3 +2085,86 @@ continuidad de razonamiento cifrado. La campaña consumió **cero turnos de
 inferencia real**. La confirmación del comportamiento del proveedor real
 queda sujeta a una autorización nueva de un solo turno.
 [Propuesta de autorización](../design/codex_authenticated_product_integration_roadmap.md#propuesta-para-autorizar-un-único-turno-d1).
+
+## P. Confirmación autenticada de Reasoning RC1
+
+**27-11-2026 · PARTIAL. Cupo de confirmación consumido 1 de 1.** El autor
+aceptó el PASS offline y concedió un turno independiente. El worktree
+partió limpio de `2dbcb6b`. Se usó
+`PyxCybSim-1.2.0-d1-reasoning-rc1`, fuente
+`483c06585da58ef60280050729bb32106ed53512`, ZIP SHA-256
+`f3f4649e681bca5968aa75041e31ed19e5be1d9152f0ccdf779a4e640f8b552e` y Codex
+oficial 0.167.1. Se conservaron el candidato y los recibos históricos.
+El supervisor verificó por huella tres recibos históricos `spent` y uno
+`no_dispatch`, fuera de la contabilidad de la confirmación.
+
+### Puertas y ejecución
+
+| Control previo | Resultado |
+| --- | --- |
+| ZIP y runtime | Inventarios y manifiestos cotejados. Los nueve módulos modificados coinciden byte a byte con Git. Los módulos heredados también coinciden salvo un CRLF de `codex_local_runtime.py`, idéntico al ZIP predecesor y equivalente al blob de Git tras normalizar ese salto. Broker SHA-256 `ad13c83dece4e21e578374f1194664d27c244de25b4cf13fc94c6eb019a48b27`. Binario y esquema v2 conservan las huellas de la sección O. |
+| Calificación previa | Se reauditaron ambos invitados y las cinco tablas P1-C por familia. Pasaron las 205 pruebas focales con el runtime fijado, con guard de QSettings conforme. |
+| Contrato SIWC | HTTP/SSE con `store: false`, `stream: true`, catálogo acotado en `input.additional_tools` e historial en `input`. Los sondeos públicos desde el usuario estándar y el Python embebido pasaron. Responses respondió 401 al GET sin credencial por TLS 1.3. [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Razonamiento stateless](https://developers.openai.com/api/docs/guides/reasoning#preserve-reasoning-without-stored-responses) |
+| Proyecto | El invitado real creó una copia externa de las declaraciones canónicas y del Python generado. Acreditó los hashes de maestros y copia de la sección L, validación de declaraciones, vínculo del módulo y Git base limpio `702cd5f295cfea2fe2a5154b7269de096b7250bd`. La tarea de `live-task.txt` conserva SHA-256 `01ee2947e8d30ee9e0ea7e077e4655d8cb16fd5d4ac48e3d1e58e7ec8b8d1ec2`. |
+| Identidades y cupo | El ensayo `d1-rehearsal-v4-badd9916` alcanzó el diálogo oficial con red y OAuth cerrados, cero reservas, cero RPC de turno y cero POST. Los 11 insumos del ensayo coincidieron con los del invitado real. El invitado comprobó las identidades aisladas, el broker y los permisos efectivos. La campaña real arrancó con un cupo nuevo de 1. |
+| Cuenta y consentimiento | El autor hizo login SIWC y autorizó el proyecto, el opt-in separado de razonamiento y el anexo acotado. `Review each POST` permaneció desactivado. Antes de que el supervisor pulsara Run verificó plan, catálogo de cuenta, `gpt-6.1-sol`, `low`, lease, tarea, alcance y marcador de presupuesto ausente. La preparación del producto volvió a comprobar permisos y catálogo. |
+
+El único invitado Live fue `d1-live-v4-41eb019c`. La reserva, la
+aceptación de `turn/start` y el POST fueron únicos. El relay escribió
+17 903 bytes con TLS autenticado, recibió HTTP 200 y saneó la decisión
+bajo el contrato `d1-responses/codex-0.167.1/v2`.
+
+| Evidencia autenticada | Resultado |
+| --- | --- |
+| Responses | En la petición `bc770e2d6a105b3c`, una `function_call` entrante produjo `siwc_d1_content_tool_fields`, familia `unknown_field` y forma `object`. El recibo carece de nombre y valor del campo. La denegación precedió al terminal observado de Responses. |
+| Modelo y esfuerzo | `gpt-6.1-sol` y `low` quedaron acreditados como selección elegible y solicitud. Faltó un terminal del proveedor para acreditar el modelo servido. El esfuerzo efectivo tampoco quedó acreditado. |
+| Razonamiento | El primer POST incluyó cero sobres. El relay no selló una respuesta completada y el turno no llegó a una continuación. La evidencia deja indeterminada la aparición de un sobre en el flujo real antes del rechazo. |
+| Codex y Workbench | Ambos cerraron con estado `failed`. App-server emitió `will_retry=false`. Cero diálogos de POST y cero segunda petición. El worker del agente cerró con `cleanup_failed=false`. |
+| Herramientas y ciencia | Ninguna llamada llegó a la autorización ni a la ejecución. Bind/Lower, Run, cierre de un Scientific Worker de estudio, Python, Git y exportación quedan sin evidencia real. El controlador acreditó la integridad de la copia, editor y árbol y realizó cero ejecuciones científicas propias. README sin cambios. Diff de edición, recuperación y paridad de exportación quedan sin evidencia real. |
+| Revocación y limpieza | Consentimiento revocado y logout confirmado. Perfil temporal del navegador, procesos, excepciones, filtros, servicio y cuentas retirados. Equivalencia del payload antes y después, código 0. Inventario final vacío. |
+
+### Recibos, revisión y cierre
+
+Los recibos saneados están bajo
+`notes/agent-runs/2026-11-27/p1-d1-reasoning-confirmation/d1-live-v4-41eb019c/evidence/`.
+`budget-proof.json` registra `spent`, SHA-256
+`6e18ae9ab3b951f63ad7257586406e5c53f50a0e8e862d4056bf771efacb78c4`.
+`live-pilot-receipt.json` conserva SHA-256
+`4ba5d19c9601473978732357f7d95349f9de941db7e606e729d8dddfa92d956a`.
+El producto devolvió código 0 al cerrar la aplicación, el controlador 3
+y el supervisor 1. El cotejo posterior devolvió 0 con dictamen PARTIAL.
+
+Los comandos exactos y códigos figuran en los logs bajo
+`notes/agent-runs/2026-11-27/`. La batería focal terminó con 0 en
+`pytest_sandbox_tests_test_codex_d1_recovery.py_tests_test_codex_protocol_conformance.py_tests_test_codex_siwc__101447.log`.
+Los cotejos de ZIP, ambos invitados y P1-C terminaron con 0 en
+`p1_d1_auth_reasoning_archive_101447.log`,
+`p1_d1_auth_reasoning_previous_v4_101456.log`,
+`p1_d1_auth_reasoning_previous_v6_101504.log`,
+`p1_d1_auth_reasoning_p1c_v4_101501.log` y
+`p1_d1_auth_reasoning_p1c_v6_101508.log`. El primer cotejo de blobs
+devolvió 1 en `p1_d1_auth_reasoning_frozen_source_102126.log`. El
+cotejo de bytes heredados, Git, broker y runtime devolvió 0 en
+`p1_d1_auth_reasoning_frozen_source_102307.log`. Ensayo 0 en
+`p1_d1_auth_reasoning_rehearsal_102311.log`, Live 1 en
+`p1_d1_auth_reasoning_live_102554.log` y auditoría 0 en
+`p1_d1_auth_reasoning_receipts_103211.log`.
+El entorno y los imports aislados devolvieron 0 en
+`p1_d1_auth_reasoning_env_101448.log` y
+`p1_d1_auth_reasoning_imports_101503.log`.
+
+La revisión independiente de solo lectura confirmó el dictamen y la
+limitación de diagnóstico. Señaló que una activación manual de Run o
+Ctrl+Enter puede adelantarse al control periódico del supervisor.
+Este intento conserva el resguardo escrito por el controlador justo
+antes de su clic y de la única reserva. Para una calificación futura,
+el punto de entrada común debe cubrir ambas vías. El producto conserva
+una última comprobación de MXC y lease posterior al marcador de reserva,
+de modo que una reserva puede quedar sin RPC aceptado. Se solicitó
+`gpt-6.2-astra` con esfuerzo `ultra` y el entorno solo acreditó Codex
+basado en GPT-6, sin atestación de variante ni esfuerzo.
+
+Se mantiene el PASS offline de la sección O. La confirmación autenticada
+queda cerrada con cupo **0 de 1**. Las pruebas reales de continuidad y
+ciencia quedan pendientes de resolver y calificar offline la
+incompatibilidad de `function_call` antes de plantear otra autorización.

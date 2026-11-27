@@ -200,9 +200,11 @@ class RequestTrace:
 class StreamObserver:
     """Read SSE framing incrementally without delaying bytes destined for Codex."""
 
-    def __init__(self, trace, *, observe=None):
+    def __init__(self, trace, *, observe=None, wire_positions=False):
         self.trace = trace
         self.observe = trace.observe if observe is None else observe
+        self.wire_positions = wire_positions
+        self.bytes_read = self.frame_start = 0
         self.line = bytearray()
         self.data = bytearray()
         self.event_name = None
@@ -210,13 +212,17 @@ class StreamObserver:
         self.first = True
 
     def feed(self, chunk):
+        offset = self.bytes_read
+        self.bytes_read += len(chunk)
         start = 0
         if self.skip_lf and chunk.startswith(b"\n"):
             start = 1
+            if self.frame_start == offset:
+                self.frame_start += 1
         self.skip_lf = False
         for match in NEWLINE.finditer(chunk, start):
             self.add_line_bytes(chunk[start:match.start()])
-            self.end_line()
+            self.end_line(offset + match.end())
             start = match.end()
             self.skip_lf = start == len(chunk) and chunk[-1] == 13
         self.add_line_bytes(chunk[start:])
@@ -230,7 +236,7 @@ class StreamObserver:
         else:
             self.line.extend(part)
 
-    def end_line(self):
+    def end_line(self, position):
         line, self.line = self.line, bytearray()
         if self.skip_line:
             self.skip_line = False
@@ -240,7 +246,11 @@ class StreamObserver:
             line = line.removeprefix(b"\xef\xbb\xbf")
         if not line:
             if not self.skip_event and self.data:
-                self.observe(self.data[:-1], self.event_name)
+                if self.wire_positions:
+                    self.observe(self.data[:-1], self.event_name, self.frame_start, position)
+                else:
+                    self.observe(self.data[:-1], self.event_name)
+            self.frame_start = position
             self.data.clear()
             self.skip_event = False
             self.event_name = None

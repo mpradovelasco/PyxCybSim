@@ -1,0 +1,17 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-d1-execution-rc1",
+  "base_source": "5c183e01ef57a972a3fa7fc4143e545a7e207244",
+  "base_d1_sha256": "6e54e5e699f77504bec6bcbce92d989c9c039549308bb21249e05fdd68d7f57d",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/gui/pyxcybsim_workbench/services/codex_d1_stream.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_diagnostics.py",
+    "app/gui/pyxcybsim_workbench/services/codex_response_protocol.py",
+    "app/gui/pyxcybsim_workbench/services/codex_responses.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [],
+  "removed_files": [],
+  "native_policy": "Reuse Execution RC1 native components, scientific payload, runtime dependencies and execution guards byte for byte."
+}

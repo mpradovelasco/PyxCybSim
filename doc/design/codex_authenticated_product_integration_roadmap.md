@@ -4134,3 +4134,21 @@ arriba, con Codex oficial 0.167.1.
    Una reserva con posible transmisión consumiría el único cupo.
    El alcance tiene cero reintentos y termina con revocación y
    limpieza en D1.
+
+## P1 — Normalización semántica de llamadas D1
+
+Fase offline única desde `a6fa7f0`. El contrato de entrada se acota al
+tipo `ResponseItem::FunctionCall` de Codex 0.167.1 y a la autorización
+D1 existente. Execution RC1 queda congelado. El relay proyectará los
+campos tipados del proveedor antes de entregar SSE y cotejará
+`added`, `done` y la salida terminal cuando estas formas estén
+presentes. La política de autoridad y la continuidad cifrada conservan
+su propia validación.
+
+El incremento se limita al adaptador, su corpus, pruebas, calificación
+y documentación. El comparador ejecutará el binario fijado con
+Responses sintético y herramientas inertes. La aceptación exige
+equivalencia, cierre seguro y calificación D1 IPv4 e IPv6 con paridad
+P1-C. Presupuesto de inferencia real cero. El resultado y las
+condiciones de una eventual confirmación independiente quedarán
+registrados en este apartado.

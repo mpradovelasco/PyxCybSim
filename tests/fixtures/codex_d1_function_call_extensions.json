@@ -1,0 +1,30 @@
+{
+  "call": {
+    "type": "function_call",
+    "id": "fc_extension_probe",
+    "status": "completed",
+    "name": "pyxcybsim_read",
+    "namespace": "functions",
+    "arguments": "{ \"artifact\" : \"model\" }",
+    "call_id": "extension-probe"
+  },
+  "auxiliary": [
+    {"trace_details": {"label": "fixture-extension-canary", "samples": [{"status": "collected", "value": 7}, null]}},
+    {"observations": [false, "fixture-extension-canary", {"caption": "sample", "id": "fixture-assay"}]},
+    {"annotation_note": "fixture-extension-canary"},
+    {"optional_sample": null},
+    {"estimate": 3.25, "visible": false},
+    {"fixture/private\nlabel": {"example": "fixture-extension-canary"}}
+  ],
+  "operational": [
+    {"execution_context": {"mode": "fixture-extension-canary"}},
+    {"approvalPolicy": {"choice": "fixture-extension-canary"}},
+    {"CallId": "fixture-extension-canary"},
+    {"nested_assay": [{"detail": {"caller": {"type": "fixture-extension-canary"}}}]},
+    {"bogus_record": {"type": "function_call_output", "label": "fixture-extension-canary"}},
+    {"ｅｘｅｃｕｔｉｏｎ": {"note": "fixture-extension-canary"}},
+    {"misc": {"executed_tool_calls": []}},
+    {"record": {"type": "custom_tool_call_output", "label": "fixture-extension-canary"}},
+    {"observation": {"Type": "WebSearch"}}
+  ]
+}

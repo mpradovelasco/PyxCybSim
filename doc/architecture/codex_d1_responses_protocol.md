@@ -2,7 +2,7 @@
 
 ## Autoridad y evidencia de partida
 
-El contrato `d1-responses/codex-0.167.1/v3` cubre el relay administrado del piloto D1, con Responses HTTP en streaming y el app-server oficial por stdio. Protocol RC3 y Reasoning RC1 conservan sus recibos históricos en `v1` y `v2`, respectivamente. El tag anotado `rust-v0.167.1` apunta al commit `0a94398fa60c4fac0e7659e4213a0a36e613dd46`. Las declaraciones científicas, el módulo generado, los servicios del Scientific Worker y las fronteras de proceso, escritorio y red conservan sus contratos. [Release de Codex](https://github.com/openai/codex/releases/tag/rust-v0.167.1) · [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Configuración SIWC de app-server](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
+El contrato `d1-responses/codex-0.167.1/v4` cubre el relay administrado del piloto D1, con Responses HTTP en streaming y el app-server oficial por stdio. Protocol RC3, Reasoning RC1 y Execution RC1 conservan sus recibos históricos en `v1`, `v2` y `v3`, respectivamente. El tag anotado `rust-v0.167.1` apunta al commit `0a94398fa60c4fac0e7659e4213a0a36e613dd46`. Las declaraciones científicas, el módulo generado, los servicios del Scientific Worker y las fronteras de proceso, escritorio y red conservan sus contratos. [Release de Codex](https://github.com/openai/codex/releases/tag/rust-v0.167.1) · [Límites SIWC](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) · [Configuración SIWC de app-server](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server)
 
 El último recibo autenticado de Scope RC3 sitúa `siwc_d1_content_tool_fields` en `provider_item` tras un primer `response.completed`. `_conversation_item` mezclaba la clasificación del formato de entrada, la decisión sobre argumentos de proyecto y la reconstrucción del historial. También se usaba al llegar `item/tool/call`, después de que Codex ya hubiera recibido los eventos del proveedor. La lista de campos mezclaba Shapes de Responses, campos que Rust descarta y campos que Rust conserva. El nombre y el tipo del campo real quedaron indeterminados. Las variantes del corpus únicamente prueban sus propios casos. [Recibo de Scope RC3](../validation/p1_private_authenticated_pilot.md#m-recuperación-de-alcance-autenticado-d1)
 
@@ -10,7 +10,7 @@ El último recibo autenticado de Scope RC3 sitúa `siwc_d1_content_tool_fields` 
 
 | Frontera | Entrada | Resultado y autoridad |
 | --- | --- | --- |
-| Transporte | SSE incremental con límites de tiempo y tamaño, JSON UTF-8 sin claves repetidas, eventos parciales y terminales | El relay correlaciona respuesta, índice de ítem cuando esté presente, modelo y petición. Los deltas de progreso carecen de autoridad. El relay retiene el primer evento ejecutable y los siguientes hasta verificar `response.completed`, incluido el inventario de salida cuando el proveedor lo suministra. |
+| Transporte | SSE incremental con límites de tiempo y tamaño, JSON UTF-8 sin claves repetidas, eventos parciales y terminales | El relay correlaciona respuesta, índice de ítem cuando esté presente, modelo y petición. Retiene desde el primer evento de llamada, incluido `added`, hasta sellar `response.completed` y cotejar la salida suministrada. Los deltas de progreso carecen de autoridad. |
 | Protocolo | Ítems finalizados del proveedor y ecos del actor | Clasificación pura de mensaje, razonamiento, llamada, resultado, referencia o variante sin soporte. Las representaciones equivalentes tienen la misma proyección. Una denegación identifica dirección, familia, regla y tipo estructural con vocabulario fijo. |
 | Capacidades | Llamada directa visible, nombre, `call_id`, argumentos tipados y resultado del actor | Solo las capacidades del consentimiento D1 pueden reservarse. El RPC v2 acredita hilo, turno, tool, argumentos y llamada. El host cruza el RPC con la respuesta verificada, reclama la llamada una vez y registra su propio resultado. La ejecución conserva las comprobaciones de lease, proyecto, revisión medida, broker y worker separado. |
 | Continuación | Prefijo de la petición previa, nuevos ítems completados y resultados locales | El prefijo se coteja íntegro. La extensión conserva el orden atestiguado por Codex, las identidades de llamada y el texto exacto de cada resultado. El POST se deriva de guía y tarea locales, ítems autorizados y resultados propios. |
@@ -26,11 +26,11 @@ Codex interpreta los ítems finalizados en el evento `response.output_item.done`
 | Resultado de función | Texto o bloque único `input_text` equivalente al texto exacto del resultado creado por el host. El nombre opcional, cuando esté presente, debe corroborar la herramienta. | Se deniegan resultados del proveedor, resultados huérfanos, otro `call_id`, contenido de imagen/archivo y sustituciones. Codex registra los ítems del proveedor y después drena los resultados en orden de llamada. |
 | Asistente | Conserva texto visible y fase `commentary`, `partial_answer` o `final_answer`. Ausencia y `null` dejan la fase sin especificar. Los arrays vacíos de anotaciones y logprobs no añaden contexto. | Las anotaciones pobladas, el replay opaco y otros bloques requieren contrato de transformación propio para una continuación. |
 | Razonamiento | Conserva el resumen visible. El permiso separado de v2 admite la retransmisión del sobre atestiguado y su identidad exacta en el mismo turno. | La ausencia de consentimiento, la falta de evidencia TLS y de terminal, el ID no preservable y el contenido privado poblado cierran la continuación. Un terminal sin continuación puede conservarse como resultado local. |
-| Metadatos y extensiones | Las formas vacías que Rust serializa y elimina para este proveedor se normalizan cuando su vacío está acreditado. | Metadatos con atribución, referencias, variables ambientales y campos desconocidos se clasifican sin valores y quedan fuera de la proyección. El campo desconocido se comunica por familia y tipo estructural. |
+| Metadatos y extensiones | En `function_call` del proveedor se descartan los campos adicionales que ignora Serde cuando el objeto supera la validación de D1. Las formas nulas documentadas conservan su interpretación. | Las declaraciones de ejecución o autoridad detectables se deniegan. El eco del actor y los otros tipos conservan el contrato estricto. La traza usa familia y forma estructural. |
 
 La llamada con un sobre auxiliar del proveedor y argumentos completos en claro puede interpretarse según la operación visible cuando Codex descarta ese sobre para este proveedor. En un eco del actor el sobre de una llamada queda fuera de alcance. El permiso de v2 cubre exclusivamente `reasoning.encrypted_content` y se define abajo. [Tipos y pruebas de serialización fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs#L1060-L1204) · [Preparación del POST en Codex](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1050-L1167) · [Continuidad de herramientas](https://developers.openai.com/api/docs/guides/function-calling)
 
-### Objeto auxiliar y diagnóstico de entrada
+### Proyección tipada de function_call
 
 Responses documenta `type`, `id`, `name`, `call_id`, `arguments`, `status`,
 `namespace`, `async` y `caller` para `function_call`. El tipo fijado de
@@ -38,22 +38,58 @@ Codex contempla además `encrypted_content`, `encrypted_function_args` e
 `internal_chat_message_metadata_passthrough`. En este último, admite
 `turn_id`, `create_time`, `content_item_kinds` y `content_item_metadata`
 como opciones. Sus valores `null` se deserializan como `None`, se omiten al
-serializar y representan el mismo estado que un objeto vacío. v3 admite
-esa equivalencia y excluye el objeto auxiliar del siguiente POST. Un
+serializar y representan el mismo estado que un objeto vacío. El relay
+admite esa equivalencia desde v3 y excluye el objeto auxiliar del siguiente POST. Un
 valor poblado o un campo ajeno a esas opciones sigue bloqueado. Los
 campos `cell_id`, `executed_tool_calls` y `tool_calls_complete` son
 ignorados en la deserialización fijada. La política D1 los rechaza aun
 así, porque representan datos de ejecución o atribución. [Responses Create](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Tipos fijados](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs#L1003-L1042) · [Cliente fijado](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/client.rs#L1086-L1123)
 
-El recibo real de Reasoning RC1 conserva la forma `object`, pero no
-identifica el campo rechazado. El [corpus v3](../../tests/fixtures/codex_d1_function_call_fields.json)
-cubre una extensión de traza y otra de ejecución, ambas sin contrato y
-denegadas antes de cualquier llamada. `field_key` solo puede contener
-una etiqueta literal predeclarada de protocolo o del corpus. Una clave
-desconocida puede ser un dato privado, incluso con ortografía de
-identificador. En ese caso el recibo conserva regla, dirección, familia,
-forma y ordinal, con `field_key` ausente. El exportador aplica el mismo
-vocabulario y no conserva valores ni el cuerpo.
+En v4, el relay construye el ítem SSE con el tag y los nueve miembros de
+`ResponseItem::FunctionCall`. Conserva los valores tipados, incluidos
+el ID presente, `call_id` y la cadena literal de argumentos. `caller`
+y `async` se verifican antes de omitirlos porque Rust no los consume.
+Un nombre nuevo de primer nivel puede representar datos auxiliares sin
+ninguna incorporación al objeto tipado. El relay inspecciona también
+claves anidadas y discriminantes de llamadas, resultados y `ToolSpec`.
+Identidades alternativas, argumentos, caller, asincronía, cifrado,
+procesos, permisos, contexto y declaraciones de capacidades reconocibles
+quedan reservados a sus contratos. Esta inspección puede bloquear una
+extensión antes de la autorización de la llamada. Toda extensión que se
+admita queda fuera del SSE proyectado, de las herramientas y de los POST
+posteriores, sea cual sea su significado fuera del runtime fijado.
+[Tipo fijado](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/protocol/src/models.rs#L1134-L1158) · [Router fijado](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/core/src/tools/router.rs#L271-L305) · [Declaraciones fijadas](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/tools/src/tool_spec.rs#L20-L58)
+
+El relay comprueba la correlación de entrada de `added`, los eventos
+de argumentos y `done`. Un argumento parcial debe ser un prefijo del
+final y un cierre de argumentos debe coincidir literalmente. El relay
+preserva los índices y el orden, y exige que el ID suministrado en
+`added` se conserve en `done`. Al contrastar `response.completed.output`
+también coteja la cadena literal, las identidades y los datos opacos
+tipados. Las variantes nulas y vacías admitidas para opciones conservan
+las equivalencias ya acreditadas. La retención se mide en bytes SSE
+recibidos, incluido el framing, y además rigen los límites de evento,
+profundidad y tiempo. Un fallo o un cierre incompleto descarta lo
+retenido y excluye las llamadas del snapshot que recibe Codex.
+[Eventos de argumentos](https://developers.openai.com/api/reference/resources/responses/streaming-events#response-function-call-arguments-delta) · [Decodificador fijado](https://github.com/openai/codex/blob/0a94398fa60c4fac0e7659e4213a0a36e613dd46/codex-rs/codex-api/src/sse/responses.rs#L376-L546)
+
+El [corpus independiente v4](../../tests/fixtures/codex_d1_function_call_extensions.json)
+incluye objetos anidados, arrays, cadenas, nulos, valores escalares y
+declaraciones operativas reconocibles. La prueba diferencial ejecuta
+el binario fijado con Responses sintético, en una rama con la carga
+original y otra con la proyección D1. Mantiene el mismo perfil, herramienta
+inerte, esfuerzo e hilo efímero. Compara las llamadas por `call_id`,
+las continuaciones anteriores al proyector de egreso y los terminales.
+Los IDs explícitos se confrontan literalmente. Los IDs generados de
+resultado se verifican por su correspondencia estable y única con
+`call_id`. El comparador incluyó claves nuevas generadas y un valor
+grande. [Prueba diferencial](../../tests/test_codex_siwc_native_wire.py)
+
+El recibo real de Reasoning RC1 conserva la forma `object` y la
+identidad del campo sigue indeterminada. Los diagnósticos v4 omiten
+los nombres y valores de extensiones. El exportador conserva las
+etiquetas fijas del contrato v3 únicamente al leer recibos de esa
+versión. Los recibos históricos quedan intactos.
 
 `provider_terminal` indica un terminal SSE observado en los bytes
 recibidos. Después de una denegación se inspecciona el resto del bloque

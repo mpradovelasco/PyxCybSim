@@ -425,17 +425,17 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
             gate = D1ResponseStream(post, trace.model)
             denial = None
 
-            def observe(data, event_name):
+            def observe(data, event_name, start, end):
                 nonlocal denial
                 if denial is not None:
                     gate.inspect_after_denial(data, event_name)
                     return
                 try:
-                    gate.observe(data, event_name)
+                    gate.observe(data, event_name, start, end)
                 except D1ProtocolError as error:
                     denial = error
 
-            observer = StreamObserver(gate, observe=observe)
+            observer = StreamObserver(gate, observe=observe, wire_positions=True)
             while True:
                 trace.stage = "upstream"
                 chunk = prefix or response.read1(16384)
@@ -457,7 +457,7 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                     trace.provider_terminal = gate.observed_terminal
                 if denial is not None:
                     raise denial
-                gate.require_within_limit()
+                gate.require_within_limit(observer.bytes_read if gate.terminal is None else None)
                 if gate.terminal == "response.completed":
                     try:
                         with scope():
@@ -469,6 +469,9 @@ def _route(connect, access, departure, *, official=False, report=None, stop_sign
                                               "response") from None
                 trace.accepted_terminal = gate.terminal
                 for data, event_name in gate.drain():
+                    if self.server.revoked():
+                        trace.reason = "shutdown"
+                        return
                     frame = b"data: " + b"\ndata: ".join(data.split(b"\n")) + b"\n\n"
                     trace.stage = "downstream"
                     self.wfile.write(frame)

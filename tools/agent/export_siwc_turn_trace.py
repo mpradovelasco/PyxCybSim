@@ -12,9 +12,16 @@ import re
 
 from core.llm.codex_agent import TURN_ERROR_CATEGORIES
 from gui.pyxcybsim_workbench.services.codex_response_diagnostics import ERROR_CODES, PARAMS, SSE_EVENT_TYPES
-from gui.pyxcybsim_workbench.services.codex_response_protocol import (
-    CONTRACT, FIELD_FAMILIES, ITEM_FAMILIES, STRUCTURAL_TYPES, diagnostic_field_key,
-)
+from gui.pyxcybsim_workbench.services.codex_response_protocol import CONTRACT, FIELD_FAMILIES, ITEM_FAMILIES, STRUCTURAL_TYPES
+
+# Historical v3 receipts used a fixed field-label vocabulary. New receipts
+# carry only the classifiers and never carry the spelling of an extension.
+_V3 = "d1-responses/codex-0.167.1/v3"
+_V3_REPORTABLE_FIELD_KEYS = FIELD_FAMILIES | frozenset({
+    "approval_request_id", "description", "environment", "error", "execution", "function",
+    "metadata", "parameters", "recipient", "result", "schema", "server_label", "strict",
+    "tool", "tool_calls", "tools", "trace_details", "execution_context", "unknown_fixture_extension",
+})
 
 CHECKS = frozenset("""
 turn-reserved relay-request relay-upstream-start responses-http responses-error relay-media-probe relay-finished
@@ -27,7 +34,7 @@ d1-project-consent d1-turn-settings-verified
 RULES = (
     {"siwc_d1_stream_" + name for name in """
         missing_terminal json event_type event_shape model_mismatch identity terminal_shape item_index
-        item_identity terminal_identity terminal_output terminal_authority limit
+        item_identity item_arguments terminal_identity terminal_output terminal_authority limit
     """.split()}
     | {"siwc_d1_content_" + name for name in """
         tool_fields unknown_fields item_identity item_status tool_private_metadata tool_unsupported unattributed
@@ -63,7 +70,7 @@ ENUMS = {
     "accepted_terminal": {"response.completed", "response.failed", "response.incomplete", "error"},
     "mismatch": {"thread", "turn"},
     "status": {"completed", "failed", "interrupted", "other"},
-    "contract": {CONTRACT, "d1-responses/codex-0.167.1/v1", "d1-responses/codex-0.167.1/v2"},
+    "contract": {CONTRACT, "d1-responses/codex-0.167.1/v1", "d1-responses/codex-0.167.1/v2", _V3},
     "direction": {"provider_in", "post_out", "tool_dispatch"},
     "origin": {"provider_item", "actor_echo"},
     "item_family": ITEM_FAMILIES,
@@ -103,9 +110,11 @@ def project(record, references):
                       "last_event") and value is None:
             result[name] = None
         elif (name == "field_key" and record["check"] == "d1-protocol-denied"
+              and record.get("contract") == _V3
               and record.get("origin") == "provider_item" and record.get("item_family") == "function_call"
               and record.get("field_family") == "unknown_field"
-              and record.get("rule") == "siwc_d1_content_tool_fields" and diagnostic_field_key(value) is not None):
+              and record.get("rule") == "siwc_d1_content_tool_fields"
+              and type(value) is str and value in _V3_REPORTABLE_FIELD_KEYS):
             result[name] = value
         elif name in ENUMS and isinstance(value, str) and value in ENUMS[name]:
             result[name] = value

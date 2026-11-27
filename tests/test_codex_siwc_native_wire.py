@@ -1,5 +1,6 @@
 """Compare the pinned Windows SIWC app-server's actual HTTP requests with a local provider."""
 from contextlib import contextmanager
+from hashlib import file_digest
 from http.client import HTTPConnection
 import json
 import os
@@ -8,6 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 import tomllib
+from uuid import UUID
 
 import pytest
 
@@ -34,6 +36,7 @@ MARKER = "synthetic-workspace-marker"
 CORPUS_PATH = Path(__file__).parent / "fixtures" / "codex_responses_0_167_1.json"
 REPLAY_PATH = CORPUS_PATH.with_name("codex_d1_reasoning_replay.json")
 CALL_FIELDS_PATH = CORPUS_PATH.with_name("codex_d1_function_call_fields.json")
+EXTENSIONS_PATH = CORPUS_PATH.with_name("codex_d1_function_call_extensions.json")
 
 
 def send_events(handler, events, *, include_content_type=True, http_model=None):
@@ -68,7 +71,7 @@ def completed(index, *items, end_turn=None, full=False):
 
 
 def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, reject_terminal_scope=False,
-               tls=None):
+               tls=None, direct_fixture=False, native_inputs=None):
     requests = []
     facts = []
     scopes = []
@@ -77,6 +80,8 @@ def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, rej
     def on_post(handler, body):
         request = json.loads(body)
         requests.append(request)
+        if direct_fixture and native_inputs is not None:
+            native_inputs.append(request["input"])
         headers.append((handler.path, handler.headers.get("Authorization") == "Bearer fixture-no-account",
                         handler.headers.get("x-openai-internal-codex-responses-lite")))
         provider(handler, request, len(requests))
@@ -98,11 +103,21 @@ def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, rej
         monkeypatch.setattr(codex_responses, "_official_connection", connection)
         if scientific_call is not None or d1_call is not None:
             monkeypatch.setattr(InstalledSiwcRuntime, "session_type", _D1PilotSession)
-        if d1_call is not None:
+        if d1_call is not None and direct_fixture:
+            # Reference arm. The loopback fixture goes through the byte-exact
+            # relay, never through the D1 parser or the continuation projector.
+            # The only handler is the same inert fixture used in both arms.
+            def tool(name, call, values, thread, turn):
+                assert bool(thread and turn)
+                return {"success": True, "contentItems": [{"type": "inputText", "text": d1_call(name, call, values)}]}
+
+        elif d1_call is not None:
             content = D1TurnContent(replay_reasoning=tls is not None)
             stop = Event()
 
             def approve_post(thread_id, actor_request, _):
+                if native_inputs is not None:
+                    native_inputs.append(actor_request["input"])
                 meta = actor_request["client_metadata"]
                 return content.project(actor_request, thread=thread_id, turn=meta["turn_id"], effort="low",
                                        guide=GUIDE, question=REQUEST, model=MODEL)
@@ -158,6 +173,91 @@ def run_native(monkeypatch, provider, *, scientific_call=None, d1_call=None, rej
     assert not root.exists()
     assert notices[-1].method == "turn/completed"
     return requests, facts, notices
+
+
+def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch):
+    executable = Path(os.environ["PYXCYBSIM_A1_CODEX_EXE"])
+    with executable.open("rb") as stream:
+        assert file_digest(stream, "sha256").hexdigest() == "c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3"
+    corpus = json.loads(EXTENSIONS_PATH.read_text(encoding="utf-8"))
+    variants = [
+        *corpus["auxiliary"],
+        {f"measured_blob_{i:02x}": {"caption": "fixture-extension-canary"} for i in range(7, 16)},
+        {"large_sample": "fixture-extension-canary" * 2048},
+    ]
+    raw_calls = [
+        {**corpus["call"], **extra, "id": f"fc_extension_probe_{i}", "call_id": f"extension-probe-{i}",
+         "caller": {"type": "direct"}, "async": False}
+        for i, extra in enumerate(variants)
+    ]
+    expected = [(row["name"], row["call_id"], json.loads(row["arguments"])) for row in raw_calls]
+
+    def provider(handler, _request, ordinal):
+        # Multiple calls, more than one continuation and a deterministic
+        # actor-side oracle for the exact present IDs and argument strings.
+        sample = raw_calls[(ordinal - 1) * 4:ordinal * 4]
+        if not sample:
+            final = {"type": "message", "role": "assistant", "id": "msg_extension_probe",
+                     "content": [{"type": "output_text", "text": "Fixture completed."}]}
+            return send_events(handler, completed(ordinal, final, end_turn=True, full=True))
+        first, *done, terminal = completed(ordinal, *sample, full=True)
+        events = [first]
+        for index, (call, finished) in enumerate(zip(sample, done, strict=True)):
+            partial = {**call, "status": "in_progress", "arguments": ""}
+            reference = {"output_index": index, "item_id": call["id"]}
+            events.extend([
+                {"type": "response.output_item.added", "item": partial, **reference},
+                {"type": "response.function_call_arguments.delta", "delta": call["arguments"][:7], **reference},
+                {"type": "response.function_call_arguments.delta", "delta": call["arguments"][7:], **reference},
+                {"type": "response.function_call_arguments.done", "arguments": call["arguments"], **reference},
+                finished,
+            ])
+        events.append(terminal)
+        send_events(handler, events)
+
+    def execute(direct):
+        invocations, inputs = [], []
+
+        def inert_tool(name, call, values):
+            invocations.append((name, call, values))
+            return f"fixture-result:{call}"
+
+        with monkeypatch.context() as patch:
+            posts, diagnostics, notices = run_native(patch, provider, d1_call=inert_tool,
+                                                     direct_fixture=direct, native_inputs=inputs)
+        assert len(posts) == len(inputs) == 3
+        assert sorted(invocations, key=lambda row: row[1]) == expected
+        assert notices[-1].params["turn"]["status"] == "completed"
+        assert "fixture-extension-canary" not in json.dumps(diagnostics)
+        histories = [[item for item in history if item["type"] in ("function_call", "function_call_output")]
+                     for history in inputs]
+        assert "fixture-extension-canary" not in json.dumps(histories)
+        generated = {}
+        comparable = []
+        for history in histories:
+            rows = []
+            for item in history:
+                assert all(not (extra.keys() & item.keys()) for extra in variants)
+                if item["type"] == "function_call_output":
+                    ident = item["id"]
+                    call = item["call_id"]
+                    assert ident.startswith("fco_") and str(UUID(ident[4:])) == ident[4:]
+                    assert generated.setdefault(call, ident) == ident
+                    item = {**item, "id": call}
+                rows.append(item)
+            comparable.append(rows)
+        assert len(set(generated.values())) == len(generated) == len(raw_calls)
+        return comparable
+
+    direct_history = execute(True)
+    normalized_history = execute(False)
+    assert normalized_history == direct_history
+    calls = [item for item in normalized_history[-1] if item["type"] == "function_call"]
+    for source, call in zip(raw_calls, calls, strict=True):
+        assert all(call[key] == source[key] for key in ("id", "call_id", "name", "arguments", "namespace"))
+    results = [item for item in normalized_history[-1] if item["type"] == "function_call_output"]
+    assert [item["call_id"] for item in results] == [source["call_id"] for source in raw_calls]
+    assert [item["output"] for item in results] == [f"fixture-result:{source['call_id']}" for source in raw_calls]
 
 
 def test_native_d1_shared_corpus_through_scoped_relay(monkeypatch):
@@ -218,6 +318,7 @@ def test_native_d1_replays_completed_ciphertext_through_verified_tls(monkeypatch
     field_corpus = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))
     call = next(item for item in samples[1]["output"] if item["type"] == "function_call")
     call["internal_chat_message_metadata_passthrough"] = field_corpus["pinned_empty_metadata"]
+    call.update(json.loads(EXTENSIONS_PATH.read_text(encoding="utf-8"))["auxiliary"][0])
     effects = {}
 
     def invoke(name, call, values):
@@ -253,7 +354,7 @@ def test_native_d1_replays_completed_ciphertext_through_verified_tls(monkeypatch
 
 
 @pytest.mark.parametrize("scenario", [
-    "unknown", "unknown-auxiliary", "unknown-operational", "native-name", "native-custom",
+    "unknown-operational", "unknown-nested-operational", "native-name", "native-custom",
     "opaque-continuity", "terminal", "http-model",
     "terminal-unicode", "terminal-depth", "terminal-authority",
 ])
@@ -265,11 +366,10 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
         items.append(corpus["standalone"][scenario])
     elif scenario == "opaque-continuity":
         items.insert(0, corpus["standalone"]["opaque-reasoning"])
-    elif scenario in ("unknown-auxiliary", "unknown-operational"):
-        field_corpus = json.loads(CALL_FIELDS_PATH.read_text(encoding="utf-8"))
-        index = 0 if scenario == "unknown-auxiliary" else 1
-        extension = field_corpus["extensions_without_contract"][index]
-        items.append({**field_corpus["public_call"], extension["key"]: extension["object"]})
+    elif scenario in ("unknown-operational", "unknown-nested-operational"):
+        fields = json.loads(EXTENSIONS_PATH.read_text(encoding="utf-8"))
+        index = 0 if scenario == "unknown-operational" else 3
+        items.append({**fields["call"], **fields["operational"][index]})
     elif scenario in corpus["call_mutations"]:
         items.append({**call, **corpus["call_mutations"][scenario], "id": "fc_invalid", "call_id": "invalid"})
 
@@ -305,12 +405,10 @@ def test_native_d1_blocks_provider_variants_before_dispatch(monkeypatch, scenari
         assert denial["rule"] == "siwc_d1_stream_terminal_authority"
     assert not any(n.method == "item/completed" and n.params["item"].get("type") == "commandExecution"
                    for n in notices)
-    if scenario in ("unknown", "unknown-auxiliary", "unknown-operational"):
-        assert denial["field_key"] == {
-            "unknown": "unknown_fixture_extension", "unknown-auxiliary": "trace_details",
-            "unknown-operational": "execution_context",
-        }[scenario]
-        assert denial["field_shape"] == "object" and denial["terminal"] is None
+    if scenario in ("unknown-operational", "unknown-nested-operational"):
+        assert denial["rule"] == "siwc_d1_content_tool_fields" and "field_key" not in denial
+        assert denial["field_shape"] == ("array" if scenario == "unknown-nested-operational" else "object")
+        assert denial["terminal"] is None
         assert denial["accepted_terminal"] is None
     assert "synthetic-private-value" not in json.dumps(facts)
     assert "alternate-fixture" not in json.dumps(facts)

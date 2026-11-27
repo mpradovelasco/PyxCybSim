@@ -19,6 +19,7 @@ from core.llm.siwc import Account, CredentialStore, SignInError, SignInWithChatG
 from gui.pyxcybsim_workbench.services import codex_responses as relay
 from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
 from gui.pyxcybsim_workbench.services.codex_d1_stream import D1ResponseStream
+from gui.pyxcybsim_workbench.services.codex_response_diagnostics import StreamObserver
 from gui.pyxcybsim_workbench.services.codex_response_protocol import D1ProtocolError
 from gui.pyxcybsim_workbench.services.codex_d1_pilot import D1Admission, D1Provision, D1TurnRequirements, EXPERIMENT, MODEL
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, _D1PilotSession
@@ -544,7 +545,7 @@ def test_d1_admits_direct_function_metadata_lost_in_native_echo(pilot, project_p
     ({"async": True}, "async"),
     ({"async": 0}, "async"),
     ({"namespace": "foreign-fixture"}, "namespace"),
-    ({"unknown": "foreign-fixture"}, "fields"),
+    ({"executionContext": {"mode": "foreign-fixture"}}, "fields"),
     ({"encrypted_content": ""}, "encrypted_item"),
     ({"encrypted_content": ["opaque-fixture"]}, "encrypted_item"),
     ({"encrypted_function_args": ["opaque-fixture"]}, "encrypted_arguments"),
@@ -630,13 +631,18 @@ def opacity_corpus():
 
 def load_response(stream, items, *, terminal_output=None, terminal="response.completed", indexes=None):
     response_id = f"resp_fixture_{stream.post.ordinal}"
-    stream.observe(encode({"type": "response.created", "response": {"id": response_id}}), None)
+    observer = StreamObserver(stream, wire_positions=True)
+
+    def send(event):
+        observer.feed(b"data: " + encode(event) + b"\n\n")
+
+    send({"type": "response.created", "response": {"id": response_id}})
     for index, item in zip(indexes or range(len(items)), items):
-        stream.observe(encode({"type": "response.output_item.done", "output_index": index, "item": item}), None)
+        send({"type": "response.output_item.done", "output_index": index, "item": item})
     if terminal is not None:
         response = {"id": response_id, "model": MODEL, "end_turn": False,
                     "output": items if terminal_output is None else terminal_output}
-        stream.observe(encode({"type": terminal, "response": response}), None)
+        send({"type": terminal, "response": response})
 
 
 @pytest.mark.parametrize("mutation", ["removed", "changed", "swapped", "summary", "different-turn"])

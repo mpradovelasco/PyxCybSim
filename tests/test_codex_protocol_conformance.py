@@ -32,6 +32,8 @@ pytestmark = pytest.mark.sandbox
 CORPUS = json.loads((Path(__file__).parent / "fixtures/codex_responses_0_167_1.json").read_text(encoding="utf-8"))
 CALL_FIELDS = json.loads((Path(__file__).parent / "fixtures/codex_d1_function_call_fields.json")
                          .read_text(encoding="utf-8"))
+EXTENSIONS = json.loads((Path(__file__).parent / "fixtures/codex_d1_function_call_extensions.json")
+                        .read_text(encoding="utf-8"))
 READ = CORPUS["samples"][1]["output"][1]
 RESULT = CORPUS["standalone"]["local-result"]
 MODEL = "gpt-6.1-sol"
@@ -59,7 +61,7 @@ def test_auxiliary_variants_keep_the_same_tool_and_egress(project_post, fields):
     ]
 
 
-@pytest.mark.parametrize("variant", sorted(CORPUS["call_mutations"]))
+@pytest.mark.parametrize("variant", sorted(CORPUS["call_mutations"].keys() - {"unknown"}))
 def test_operational_mutations_have_no_claim(project_post, variant):
     request, context = project_post
     content = D1TurnContent()
@@ -69,20 +71,18 @@ def test_operational_mutations_have_no_claim(project_post, variant):
     assert not content.tool_started(READ["name"], READ["call_id"], {"artifact": "model"})
     facts = denied.value.facts()
     assert facts["contract"] == CONTRACT and facts["tool_intent"]
-    if variant == "unknown":
-        assert (facts["field_family"], facts["field_shape"]) == ("unknown_field", "object")
-        assert facts["field_key"] == "unknown_fixture_extension"
-        assert "synthetic" not in json.dumps(facts)
+    assert "field_key" not in facts
 
 
-@pytest.mark.parametrize("extra", CALL_FIELDS["extensions_without_contract"], ids=lambda row: row["key"])
-def test_unknown_objects_preserve_only_a_safe_key_and_shape(extra):
-    call = {**CALL_FIELDS["public_call"], extra["key"]: extra["object"]}
+@pytest.mark.parametrize("extra", EXTENSIONS["operational"])
+def test_operational_extensions_reject_without_field_names_or_values(extra):
+    call = {**EXTENSIONS["call"], **extra}
     with pytest.raises(D1ProtocolError, match="tool_fields") as provider:
         decode_item(call, origin="provider_item")
-    assert provider.value.facts()["field_shape"] == "object"
-    assert provider.value.facts().get("field_key") == extra["expected_report_key"]
-    assert "synthetic-" not in repr(provider.value.facts())
+    assert provider.value.facts()["field_family"] == "unknown_field"
+    assert "field_key" not in provider.value.facts()
+    assert next(iter(extra)) not in json.dumps(provider.value.facts(), ensure_ascii=False)
+    assert "fixture-extension-canary" not in repr(provider.value.facts())
     with pytest.raises(D1ProtocolError) as actor:
         decode_item(call, origin="actor_echo")
     assert "field_key" not in actor.value.facts()
@@ -154,38 +154,185 @@ COMPLETE = {"type": "response.completed", "response": {
 }}
 
 
+@pytest.mark.parametrize("extension", [
+    *EXTENSIONS["auxiliary"], CORPUS["call_mutations"]["unknown"],
+    {f"assay_{index:02x}_sample": {"label": "fixture-extension-canary"} for index in range(32)},
+    {"large_observation": "fixture-extension-canary" * 3000},
+])
+def test_discards_open_extensions_in_added_done_and_snapshot_before_codex(project_post, extension):
+    request, context = project_post
+    content = D1TurnContent()
+    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    observer = StreamObserver(gate, wire_positions=True)
+    base = EXTENSIONS["call"]
+    call = {**base, **extension, "caller": {"type": "direct"}, "async": False}
+    added = {**call, "status": "in_progress", "arguments": ""}
+    terminal_call = {**base, "calibration_note": {"visible": None}}
+    names = ("response.output_item.added", "response.output_item.done", "response.completed")
+    frames = (
+        {"type": names[0], "output_index": 0, "sequence_number": 17, "item": added},
+        {"type": names[1], "output_index": 0, "sequence_number": 18, "item": call},
+        {**COMPLETE, "sequence_number": 19, "response": {**COMPLETE["response"], "output": [terminal_call]}},
+    )
+    observer.feed(sse(CREATED) + b"".join(sse(event) for event in frames))
+    assert [json.loads(data) for data, _ in gate.drain()] == [CREATED]
+    assert not content.tool_started(base["name"], base["call_id"], {"artifact": "model"})
+    gate.seal()
+    drained = [json.loads(data) for data, _ in gate.drain()]
+    assert [event["type"] for event in drained] == list(names)
+    assert [event["sequence_number"] for event in drained] == [17, 18, 19]
+    assert drained[0]["item"] == {**base, "status": "in_progress", "arguments": ""}
+    assert drained[1]["item"] == drained[2]["response"]["output"][0] == base
+    assert drained[0]["output_index"] == drained[1]["output_index"] == 0
+    assert content.tool_started(base["name"], base["call_id"], {"artifact": "model"})
+    result = "fixture-output"
+    content.tool_finished(base["call_id"], result)
+    with pytest.raises(D1ProtocolError, match="tool_fields"):
+        decode_item(call, origin="actor_echo")
+    continuation = content.project({**request, "input": [*request["input"], base,
+        {"type": "function_call_output", "call_id": base["call_id"], "output": result}]}, **context)
+    wire = json.loads(continuation.body)["input"]
+    assert wire[-2]["arguments"] == base["arguments"] and wire[-2]["call_id"] == base["call_id"]
+    assert not (extension.keys() & wire[-2].keys())
+
+
+@pytest.mark.parametrize("kind", ["response.failed", "response.incomplete", "error"])
+def test_terminal_without_seal_never_releases_calls_or_incomplete_snapshots(project_post, kind):
+    request, context = project_post
+    content = D1TurnContent()
+    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    observer = StreamObserver(gate, wire_positions=True)
+    call = {**EXTENSIONS["call"], **EXTENSIONS["auxiliary"][0]}
+    partial = {**call, "status": "incomplete"}
+    terminal = {"type": kind, "response": {**CREATED["response"], "output": [partial]}}
+    observer.feed(sse(CREATED) + sse({**DONE, "item": call}) + sse(terminal))
+    gate.seal()
+    assert [json.loads(data) for data, _ in gate.drain()] == [CREATED, {
+        **terminal, "response": {**CREATED["response"], "output": []},
+    }]
+    assert not content.tool_started(call["name"], call["call_id"], {"artifact": "model"})
+
+
+@pytest.mark.parametrize("fault", ["crossed-delta", "wrong-name", "literal-argument-mismatch", "missing-done-id", "invalid-added"])
+def test_function_progress_cannot_change_the_final_operation(project_post, fault):
+    request, context = project_post
+    content = D1TurnContent()
+    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    observer = StreamObserver(gate, wire_positions=True)
+    base = EXTENSIONS["call"]
+    added = {"type": "response.output_item.added", "output_index": 0,
+             "item": {**base, "status": "in_progress", "arguments": ""}}
+    args = {"type": "response.function_call_arguments.done", "output_index": 0,
+            "item_id": base["id"], "arguments": base["arguments"]}
+    call = dict(base)
+    if fault == "crossed-delta":
+        args.update(type="response.function_call_arguments.delta", item_id="fc_other", delta="{}")
+    elif fault == "wrong-name":
+        args["name"] = "pyxcybsim_bind"
+    elif fault == "literal-argument-mismatch":
+        args["arguments"] = '{"artifact":"model"}'
+    elif fault == "missing-done-id":
+        del call["id"]
+    else:
+        del added["item"]["name"]
+    observer.feed(sse(CREATED))
+    assert len(gate.drain()) == 1
+    with pytest.raises(D1ProtocolError):
+        observer.feed(sse(added) + sse(args) + sse({**DONE, "item": call}))
+    assert gate.drain() == []
+    assert not content.tool_started(base["name"], base["call_id"], {"artifact": "model"})
+
+
+@pytest.mark.parametrize("limit", ["depth", "single-event", "original-buffer"])
+def test_discarded_extensions_still_count_against_ingress_limits(project_post, limit):
+    request, context = project_post
+    content = D1TurnContent()
+    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    observer = StreamObserver(gate, wire_positions=True)
+    base = EXTENSIONS["call"]
+    extra = "x" * (270 * 1024 if limit == "original-buffer" else 512 * 1024)
+    if limit == "depth":
+        extra = None
+        for _ in range(128):
+            extra = [extra]
+    call = {**base, "auxiliary_measurement": extra}
+    observer.feed(sse(CREATED))
+    assert len(gate.drain()) == 1
+    with pytest.raises(D1ProtocolError, match="stream_(json|limit)"):
+        observer.feed(sse({**DONE, "item": call}))
+        gate.require_within_limit()
+        observer.feed(sse({**COMPLETE, "response": {**COMPLETE["response"], "output": [call]}}))
+    assert gate.drain() == []
+    assert not content.tool_started(base["name"], base["call_id"], {"artifact": "model"})
+
+
+@pytest.mark.parametrize("terminal_type", ["response.completed", "response.failed"])
+def test_retention_limit_measures_sse_framing_and_failure_terminal(project_post, terminal_type):
+    request, context = project_post
+    content = D1TurnContent()
+    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    observer = StreamObserver(gate, wire_positions=True)
+    observer.feed(sse(CREATED) + sse(DONE))
+    assert len(gate.drain()) == 1
+    first = b": " + b"x" * (250 * 1024) + b"\r"
+    second = b"\n\r\n: " + b"y" * (270 * 1024) + b"\r\n\r\n"
+    observer.feed(first)
+    observer.feed(second)
+    with pytest.raises(D1ProtocolError, match="stream_limit"):
+        observer.feed(sse({**COMPLETE, "type": terminal_type}))
+    assert gate.drain() == []
+
+
+@pytest.mark.parametrize("suffix", ["delta", "done"])
+def test_native_custom_tool_progress_cannot_cross_the_scoped_relay(project_post, suffix):
+    request, context = project_post
+    content = D1TurnContent()
+    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    observer = StreamObserver(gate, wire_positions=True)
+    observer.feed(sse(CREATED))
+    assert len(gate.drain()) == 1
+    with pytest.raises(D1ProtocolError, match="tool_unsupported"):
+        observer.feed(sse({"type": "response.custom_tool_call_input." + suffix,
+                           "item_id": "fixture-item", "delta": "fixture-inert-data"}))
+    assert gate.drain() == []
+
+
 @pytest.mark.parametrize("split", [1, 7, 173, 4096])
 def test_sse_partial_frames_and_equivalent_terminal_snapshot(project_post, split):
     request, context = project_post
     content = D1TurnContent()
     gate = D1ResponseStream(content.project(request, **context), MODEL)
-    observer = StreamObserver(gate)
+    observer = StreamObserver(gate, wire_positions=True)
     for value in (CREATED, {"type": "response.output_item.added", "output_index": 0,
                             "item": {**READ, "arguments": "", "status": "in_progress"}},
                   {"type": "response.function_call_arguments.delta", "output_index": 0,
-                   "item_id": READ["id"], "delta": '{"artifact":'}, DONE):
+                   "item_id": READ["id"], "delta": '{ "artifact" :'}, DONE):
         frame = sse(value)
         for start in range(0, len(frame), split):
             observer.feed(frame[start:start + split])
     assert not content.tool_started(READ["name"], READ["call_id"], {"artifact": "model"})
-    assert not any(json.loads(data)["type"] == DONE["type"] for data, _ in gate.drain())
+    assert [json.loads(data)["type"] for data, _ in gate.drain()] == [CREATED["type"]]
     terminal = deepcopy(COMPLETE)
     terminal["response"]["output"] = [
         {key: READ[key] for key in ("type", "call_id", "name", "arguments", "id")}
     ]
     terminal["response"]["headers"] = {"OpenAI-Model": [MODEL]}
     observer.feed(sse(terminal))
+    assert gate.drain() == []
     gate.seal()
     assert content.tool_started(READ["name"], READ["call_id"], {"artifact": "model"})
-    assert [json.loads(data)["type"] for data, _ in gate.drain()] == [DONE["type"], COMPLETE["type"]]
+    assert [json.loads(data)["type"] for data, _ in gate.drain()] == [
+        "response.output_item.added", "response.function_call_arguments.delta", DONE["type"], COMPLETE["type"],
+    ]
 
 
-@pytest.mark.parametrize("mutation", ["malformed", "duplicate", "mismatched", "snapshot", "truncated", "rerouted", "status"])
+@pytest.mark.parametrize("mutation", ["malformed", "duplicate", "mismatched", "snapshot", "argument-string",
+                                      "truncated", "rerouted", "status"])
 def test_sse_never_releases_calls_after_terminal_fault(project_post, mutation):
     request, context = project_post
     content = D1TurnContent()
     gate = D1ResponseStream(content.project(request, **context), MODEL)
-    observer = StreamObserver(gate)
+    observer = StreamObserver(gate, wire_positions=True)
     observer.feed(sse(CREATED) + sse(DONE))
     gate.drain()
     terminal = deepcopy(COMPLETE)
@@ -193,6 +340,8 @@ def test_sse_never_releases_calls_after_terminal_fault(project_post, mutation):
         terminal["response"]["id"] = "wrong"
     elif mutation == "snapshot":
         terminal["response"]["output"][0]["arguments"] = '{"artifact":"experiment"}'
+    elif mutation == "argument-string":
+        terminal["response"]["output"][0]["arguments"] = '{"artifact":"model"}'
     elif mutation == "rerouted":
         terminal["response"]["headers"] = {"x-OpenAI-MODEL": ["alternate-fixture"]}
     elif mutation == "status":
@@ -217,8 +366,7 @@ def test_d1_terminal_observation_is_separate_from_delivery(monkeypatch, project_
     content, facts = D1TurnContent(), []
     call = dict(CALL_FIELDS["public_call"])
     if case != "delivered":
-        extra = CALL_FIELDS["extensions_without_contract"][0]
-        call[extra["key"]] = extra["object"]
+        call.update(EXTENSIONS["operational"][0])
     frame = sse(CREATED) + sse({**DONE, "item": call})
     terminal = sse({**COMPLETE, "response": {**COMPLETE["response"], "output": [call]}})
     chunks = iter([frame, terminal] if case == "never-read" else [frame + terminal])
@@ -321,7 +469,7 @@ def test_tool_exception_is_attributed_to_the_current_call_and_receipt(tmp_path, 
 def test_sanitized_denial_remains_readable_after_an_interrupted_append(tmp_path):
     receipt = _Receipt(tmp_path / "trace.jsonl")
     with pytest.raises(D1ProtocolError) as denied:
-        decode_item({**READ, **CORPUS["call_mutations"]["unknown"]}, origin="provider_item")
+        decode_item({**READ, **EXTENSIONS["operational"][0]}, origin="provider_item")
     receipt("d1-protocol-denied", **denied.value.facts(), request_ordinal=1, turn_ordinal=1,
             upstream_connected=True, upstream_write_started=True)
     with receipt.path.open("ab") as stream:
@@ -330,10 +478,11 @@ def test_sanitized_denial_remains_readable_after_an_interrupted_append(tmp_path)
     export(receipt.path, output)
     row = json.loads(output.getvalue())
     assert row["item_family"] == "function_call" and row["field_family"] == "unknown_field"
-    assert row["field_key"] == "unknown_fixture_extension" and row["field_shape"] == "object"
+    assert "field_key" not in row and row["field_shape"] == "object"
+    assert "execution_context" not in output.getvalue()
     assert row["trace_ref"] == row["request_ordinal"] == row["turn_ordinal"] == 1
     assert row["upstream_write_started"] and row["upstream_connected"] and row["tool_intent"]
-    assert "private" not in output.getvalue()
+    assert "private" not in output.getvalue() and "fixture-extension-canary" not in output.getvalue()
 
 
 def _end_qt_process_after_denial(path):

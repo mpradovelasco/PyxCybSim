@@ -1,13 +1,20 @@
 """Attest a Responses sample before releasing any of its tool calls to Codex."""
 
+import json
+
 from .codex_d1_content import MAX_BYTES, MAX_ITEMS
-from .codex_response_protocol import D1ProtocolError, json_identity, strict_json
+from .codex_response_protocol import D1ProtocolError, decode_item, json_identity, native_function_call, strict_json
 
 
 _TERMINALS = {"response.completed", "response.failed", "response.incomplete", "error"}
 _ITEM_EVENTS = {"response.output_item.added", "response.output_item.done"}
+_ARGUMENT_EVENTS = {
+    "response.function_call_arguments.delta": "delta",
+    "response.function_call_arguments.done": "arguments",
+}
+_UNSUPPORTED_TOOL_EVENTS = {"response.custom_tool_call_input.delta", "response.custom_tool_call_input.done"}
 _STRING_FIELDS = ("item_id", "call_id", "delta", "text", "response_id")
-_INDEX_FIELDS = ("summary_index", "content_index", "output_index")
+_INDEX_FIELDS = ("summary_index", "content_index", "output_index", "sequence_number")
 _MODEL_HEADERS = ("openai-model", "x-openai-model")
 
 
@@ -72,7 +79,13 @@ def _replay_data(raw):
         return raw.get("encrypted_content"), [
             (block.get("annotations") or [], block.get("logprobs") or []) for block in raw["content"]
         ]
+    if raw["type"] == "function_call":
+        return raw["arguments"], raw.get("encrypted_content")
     return ()
+
+
+def _is_function_call(item):
+    return type(item) is dict and item.get("type") == "function_call"
 
 
 class D1ResponseStream:
@@ -83,7 +96,7 @@ class D1ResponseStream:
         self.model = model
         self.ready = []
         self.deferred = []
-        self.deferred_bytes = 0
+        self.retained_from = None
         self.hold_tools = False
         self.requested_tool = False
         self.response_id = None
@@ -92,10 +105,11 @@ class D1ResponseStream:
         self.continue_without_tools = False
         self.added = {}
         self.done = {}
+        self.argument_updates = {}
         self.items = []
         self.inspection_limited = False
 
-    def observe(self, data, event_name):
+    def observe(self, data, event_name, start, end):
         if self.terminal is not None:
             return
         kind, event = self._decode_event(data, event_name)
@@ -124,20 +138,39 @@ class D1ResponseStream:
             if identity is not None and identity != self.response_id:
                 raise _error("identity", "response_id", identity)
 
+        changed = False
         if kind in _ITEM_EVENTS:
-            self._item(kind, event)
+            replacement = self._item(kind, event)
+            if replacement is not None and replacement != event["item"]:
+                event["item"] = replacement
+                changed = True
+        elif _is_function_call(event.get("item")):
+            raise _error("event_shape", "response", event["item"])
+        elif kind in _ARGUMENT_EVENTS:
+            self._arguments(kind, event)
+        elif kind in _UNSUPPORTED_TOOL_EVENTS:
+            self.requested_tool = True
+            raise D1ProtocolError("siwc_d1_content_tool_unsupported", "provider_item", "unsupported_tool", "type", kind)
+        snapshot = response.get("output")
+        if kind != "response.completed" and snapshot is not None:
+            # Codex can include incomplete output in its error. Only inert
+            # item families can appear in a snapshot without a seal.
+            if type(snapshot) is not list:
+                raise _error("event_shape", "output", snapshot)
+            visible = [item for item in snapshot if type(item) is dict and item.get("type") in ("message", "reasoning")]
+            if len(visible) != len(snapshot):
+                response["output"] = visible
+                changed = True
+        if self.retained_from is None and (self.hold_tools or kind == "response.completed"):
+            self.retained_from = start
+        self.require_within_limit(end)
         if kind in _TERMINALS:
-            self._finish(kind, response)
+            changed |= self._finish(kind, response)
 
-        # Emit a complete SSE frame only after parsing its entire payload. The
-        # data bytes are preserved, with canonical SSE line framing for Codex.
-        if self.hold_tools:
-            self.deferred_bytes += len(data) + 8
-            if self.deferred_bytes > MAX_BYTES:
-                raise _error("limit", "event")
-            self.deferred.append((data, event_name))
-        else:
-            self.ready.append((data, event_name))
+        hold = self.hold_tools or kind == "response.completed"
+        if changed:
+            data = json.dumps(event, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        (self.deferred if hold else self.ready).append((data, event_name))
 
     @staticmethod
     def _decode_event(data, event_name):
@@ -172,15 +205,22 @@ class D1ResponseStream:
             index = len(self.done)
         if index >= MAX_ITEMS or index in self.done:
             raise _error("item_index", "output_index", index)
+        function = _is_function_call(raw)
+        if function:
+            self.hold_tools = self.requested_tool = True
         if kind == "response.output_item.added":
-            # Added items can have incomplete arguments. They carry no grant.
-            # Limit the progress channel to the D1 item families.
-            if raw.get("type") not in ("message", "reasoning", "function_call"):
-                self.post.content.provider_item(raw)
             if index in self.added or type(raw.get("type")) is not str:
                 raise _error("item_index", "output_index", index)
+            if function:
+                # A prefix is a string in Serde, but cannot prove an operation.
+                item = decode_item(raw, origin="provider_item", partial=True)
+                self._item_reference(event, item)
+                self.added[index] = native_function_call(raw)
+                return self.added[index]
+            if raw.get("type") not in ("message", "reasoning"):
+                self.post.content.provider_item(raw)
             self.added[index] = raw
-            return
+            return None
         added = self.added.pop(index, {})
         for name in ("type", "call_id", "name", "role"):
             old = added.get(name)
@@ -189,22 +229,53 @@ class D1ResponseStream:
         added_id = added.get("id")
         if added_id not in (None, ""):
             if raw.get("id") in (None, ""):
-                if raw.get("type") == "reasoning" and raw.get("encrypted_content") is not None:
+                if function or raw.get("type") == "reasoning" and raw.get("encrypted_content") is not None:
                     raise _error("item_identity", "id", raw.get("id"))
                 raw = {**raw, "id": added_id}
             elif raw["id"] != added_id:
                 raise _error("item_identity", "id", raw.get("id"))
         item = self.post.content.provider_item(raw)
+        self._item_reference(event, item)
+        if function and added:
+            prefix, final = self.argument_updates.pop(index, (added["arguments"], None))
+            if not raw["arguments"].startswith(prefix) or final is not None and final != raw["arguments"]:
+                raise _error("item_arguments", "arguments", raw["arguments"])
+        self.done[index] = (item, _replay_data(raw))
+        self.items.append(item)
+        return native_function_call(raw) if function else None
+
+    @staticmethod
+    def _item_reference(event, item):
         if event.get("item_id") is not None and event["item_id"] != item.item_id:
             raise _error("item_identity", "item_id", event["item_id"])
         if event.get("call_id") is not None and event["call_id"] != item.call_id:
             raise _error("item_identity", "call_id", event["call_id"])
-        self.done[index] = (item, _replay_data(raw))
-        self.items.append(item)
-        self.hold_tools |= item.kind == "function_call"
-        self.requested_tool |= self.hold_tools
+
+    def _arguments(self, kind, event):
+        index = event.get("output_index")
+        added = self.added.get(index)
+        if (not _is_function_call(added) or not added.get("id") or added["id"] != event.get("item_id")
+                or event.get("call_id") not in (None, added["call_id"])):
+            raise _error("item_identity", "item_id", event.get("item_id"))
+        if event.get("name") not in (None, added["name"]):
+            raise _error("item_identity", "name", event.get("name"))
+        field = _ARGUMENT_EVENTS[kind]
+        value = event.get(field)
+        prefix, final = self.argument_updates.get(index, (added["arguments"], None))
+        if type(value) is not str or len(value) > 8192 or final is not None:
+            raise _error("item_arguments", field, value)
+        if field == "delta":
+            prefix += value
+            if len(prefix) > 8192:
+                raise _error("item_arguments", field, value)
+        else:
+            if not value.startswith(prefix):
+                raise _error("item_arguments", field, value)
+            final = value
+        self.argument_updates[index] = (prefix, final)
 
     def _finish(self, kind, response):
+        changed = False
         if kind == "response.completed":
             if (self.response_id is None or response.get("id") != self.response_id
                     or response.get("model") != self.model or response.get("status") not in (None, "completed")
@@ -219,25 +290,31 @@ class D1ResponseStream:
             if (any(item.reasoning_ciphertext is not None for item in self.items)
                     and tuple(self.done) != tuple(range(len(self.done)))):
                 raise _error("item_index", "output_index")
-            output = response.get("output")
-            if "output" in response and not self._matches_output(output):
-                raise _error("terminal_output", "output", output)
+            if "output" in response:
+                changed = self._check_output(response["output"])
             self.continue_without_tools = end_turn is False
-            self.ready.extend(self.deferred)
-        self.deferred.clear()
-        self.hold_tools = False
+        else:
+            self.deferred.clear()
+            self.hold_tools = False
         self.terminal = kind
+        return changed
 
-    def _matches_output(self, output):
+    def _check_output(self, output):
         if type(output) is not list or len(output) != len(self.done):
-            return False
+            raise _error("terminal_output", "output", output)
+        changed = False
         for index, raw in enumerate(output):
             source, replay_data = self.done[index]
             snapshot = self.post.content.provider_item(raw)
             if (source.item_id != snapshot.item_id or not source.matches(snapshot)
                     or json_identity(replay_data) != json_identity(_replay_data(raw))):
-                return False
-        return True
+                raise _error("terminal_output", "output", output)
+            if snapshot.kind == "function_call":
+                function = native_function_call(raw)
+                if function != raw:
+                    output[index] = function
+                    changed = True
+        return changed
 
     def seal(self):
         if self.terminal == "response.completed":
@@ -245,13 +322,16 @@ class D1ResponseStream:
                 tuple(self.items), ordinal=self.post.ordinal, continue_without_tools=self.continue_without_tools,
                 post=self.post, response_id=self.response_id,
             )
+            self.ready.extend(self.deferred)
+            self.deferred.clear()
 
     def drain(self):
         frames, self.ready = self.ready, []
         return frames
 
-    def require_within_limit(self):
-        if self.inspection_limited:
+    def require_within_limit(self, position=None):
+        if (self.inspection_limited or
+                position is not None and self.retained_from is not None and position - self.retained_from > MAX_BYTES):
             raise _error("limit", "event")
 
     def require_terminal(self):

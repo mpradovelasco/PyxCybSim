@@ -3,12 +3,13 @@
 from dataclasses import dataclass, field
 import json
 from math import isfinite
-from re import fullmatch
+from re import compile, fullmatch
+from unicodedata import normalize
 
 from core.llm._codex_frames import ProtocolError
 
 
-CONTRACT = "d1-responses/codex-0.167.1/v3"
+CONTRACT = "d1-responses/codex-0.167.1/v4"
 DIRECT_NAMESPACES = (None, "", "functions")
 _JSON_CONTAINER_LIMIT = 127
 _PRIVATE_METADATA = "internal_chat_message_metadata_passthrough"
@@ -20,10 +21,14 @@ _READABLE_METADATA = frozenset({
 })
 _IDENTITY = {"type", "id", "status", _PRIVATE_METADATA}
 _CALL_METADATA = {"namespace", "caller"}
+# ResponseItem::FunctionCall in rust-v0.167.1. Responses caller and async
+# are validated by D1 but are absent from this Serde variant.
+_NATIVE_CALL_FIELDS = (
+    "type", "id", "status", "name", "namespace", "arguments", "call_id",
+    "encrypted_content", "encrypted_function_args", _PRIVATE_METADATA,
+)
 _FIELDS = {
-    "function_call": _IDENTITY | _CALL_METADATA | {
-        "call_id", "name", "arguments", "async", "encrypted_content", "encrypted_function_args",
-    },
+    "function_call": frozenset(_NATIVE_CALL_FIELDS) | {"caller", "async"},
     "function_call_output": _IDENTITY | _CALL_METADATA | {"call_id", "name", "output"},
     "message": _IDENTITY | {"role", "phase", "content", "encrypted_content"},
     "reasoning": _IDENTITY | {"summary", "content", "encrypted_content"},
@@ -37,18 +42,30 @@ _CONTEXT_ITEMS = frozenset((
     "item_reference", "agent_message", "additional_tools", "compaction", "context_compaction",
     "configuration_update", "compaction_trigger",
 ))
+# Discard open-ended extensions only when they carry no recognizable
+# operational claims. This is a D1 restriction, independent of Serde.
+_FIELD_WORDS = compile(r"[A-Z]+(?=[A-Z][a-z]|[^a-zA-Z]|$)|[A-Z]?[a-z]+|[0-9]+")
+_OPERATION_WORDS = frozenset("""
+    action approval args argument arguments argv async authority authorization caller capabilities capability
+    command credential credentials cwd delegate delegation dispatch encrypted environment execute execution executor
+    lease namespace permission permissions policy privilege privileges sandbox scope shell token
+""".split())
+_OPERATION_FIELDS = frozenset(
+    name.replace("_", "") for name in (*_FIELDS["function_call"], "approval_request_id", "executed_tool_calls",
+                                       "tool_calls_complete", "cell_id", "tool_choice", "tool_calls", "thread_id",
+                                       "turn_id", "tool_name", "previous_response_id", "session_id", "parameters",
+                                       "input", "tool")
+)
+_OPERATION_KINDS = frozenset(kind.replace("_", "") for kind in _OTHER_TOOLS | _CONTEXT_ITEMS | {
+    "function_call", "function_call_output", "custom_tool_call_output", "computer_call_output",
+    "shell_call_output", "apply_patch_call_output", "mcp_approval_response",
+    # ToolSpec in the fixed Rust client also identifies declarations of capability.
+    "function", "namespace", "tool_search", "web_search", "custom",
+})
 ITEM_FAMILIES = frozenset((*_FIELDS, "unsupported_tool", "context", "unknown_item", "stream", "request"))
 FIELD_FAMILIES = frozenset(set().union(*_FIELDS.values()) | {
     "unknown_field", "annotations", "logprobs", "text", "output_index", "response", "event", "input",
     "model", "delta", "item_id", "response_id", "summary_index", "content_index", "usage", "end_turn", "headers",
-})
-# Adjacent protocol vocabulary and independent corpus labels. These names
-# classify a misplaced field for audit only. Arbitrary JSON keys can carry
-# private data even when they look like identifiers.
-_REPORTABLE_FIELD_KEYS = FIELD_FAMILIES | frozenset({
-    "approval_request_id", "description", "environment", "error", "execution", "function",
-    "metadata", "parameters", "recipient", "result", "schema", "server_label", "strict",
-    "tool", "tool_calls", "tools", "trace_details", "execution_context", "unknown_fixture_extension",
 })
 STRUCTURAL_TYPES = {
     type(None): "null", bool: "boolean", str: "string", list: "array", dict: "object",
@@ -56,34 +73,55 @@ STRUCTURAL_TYPES = {
 }
 
 
-def diagnostic_field_key(key):
-    """Keep a predeclared public field label when its spelling matches."""
-    return key if type(key) is str and key in _REPORTABLE_FIELD_KEYS else None
-
-
 class D1ProtocolError(ProtocolError):
     """Carry only application-defined classifiers across the audit boundary."""
 
-    def __init__(self, rule, origin, family, field_name, value=None, *, wire_key=None):
+    def __init__(self, rule, origin, family, field_name, value=None):
         super().__init__(rule)
         self.origin = origin
         self.family = family
         self.field = field_name
         self.shape = STRUCTURAL_TYPES.get(type(value), "other")
-        self.field_key = (
-            diagnostic_field_key(wire_key) if origin == "provider_item" and family == "function_call" else None
-        )
 
     def facts(self):
-        facts = {
+        return {
             "contract": CONTRACT, "origin": self.origin,
             "direction": "provider_in" if self.origin == "provider_item" else "post_out",
             "item_family": self.family, "field_family": self.field, "field_shape": self.shape,
             "rule": str(self), "tool_intent": self.family in ("function_call", "unsupported_tool"),
         }
-        if self.field_key is not None:
-            facts["field_key"] = self.field_key
-        return facts
+
+
+def native_function_call(validated):
+    """Project an already validated input item onto the fixed Serde fields."""
+    return {name: validated[name] for name in _NATIVE_CALL_FIELDS if name in validated}
+
+
+def _operational_extension(key, value):
+    # Recognize protocol spellings in snake case, camel case and separated
+    # form, including compatibility characters. Values are never reported.
+    def words(name):
+        return [word.casefold() for word in _FIELD_WORDS.findall(normalize("NFKC", name))]
+
+    top = words(key)
+    if _OPERATION_WORDS.intersection(top) or "".join(top) in _OPERATION_FIELDS:
+        return True
+    pending = [value]
+    while pending:
+        part = pending.pop()
+        if type(part) is list:
+            pending.extend(part)
+        elif type(part) is dict:
+            for nested, child in part.items():
+                tokens = words(nested)
+                label = "".join(tokens)
+                if (_OPERATION_WORDS.intersection(tokens)
+                        or label in _OPERATION_FIELDS and label not in ("type", "name", "id", "status")):
+                    return True
+                if label == "type" and type(child) is str and "".join(words(child)) in _OPERATION_KINDS:
+                    return True
+                pending.append(child)
+    return False
 
 
 def strict_json(source):
@@ -174,30 +212,29 @@ class ResponseItem:
         return self.wire == echo.wire
 
 
-def decode_item(item, *, origin):
+def decode_item(item, *, origin, partial=False):
     """Interpret one finalized wire item. Capability and provenance checks follow separately."""
     kind = item.get("type") if type(item) is dict else None
     family = (kind if type(kind) is str and kind in _FIELDS else
               "unsupported_tool" if type(kind) is str and kind in _OTHER_TOOLS else
               "context" if type(kind) is str and kind in _CONTEXT_ITEMS else "unknown_item")
 
-    def error(rule, name, value, *, wire_key=None):
-        return D1ProtocolError(f"siwc_d1_content_{rule}", origin, family, name, value, wire_key=wire_key)
+    def error(rule, name, value):
+        return D1ProtocolError(f"siwc_d1_content_{rule}", origin, family, name, value)
 
     if family not in _FIELDS:
         rule = "tool_unsupported" if family == "unsupported_tool" else "unattributed"
         raise error(rule, "type", kind)
-    extras = sorted(set(item) - _FIELDS[kind])
-    if extras:
-        rule = "tool_fields" if kind == "function_call" else "unknown_fields"
-        key = extras[0]
-        raise error(rule, "unknown_field", item[key], wire_key=key)
+    for key in item.keys() - _FIELDS[kind]:
+        if kind != "function_call" or origin != "provider_item" or _operational_extension(key, item[key]):
+            rule = "tool_fields" if kind == "function_call" else "unknown_fields"
+            raise error(rule, "unknown_field", item[key])
 
     item_id = item.get("id")
     if item_id is not None and (type(item_id) is not str or len(item_id) > 512):
         raise error("item_identity", "id", item_id)
     status = item.get("status")
-    if status not in (None, "completed"):
+    if status not in (None, "completed") and not (partial and kind == "function_call" and status == "in_progress"):
         raise error("item_status", "status", status)
     metadata = item.get(_PRIVATE_METADATA)
     null_metadata = (kind == "function_call" and type(metadata) is dict and metadata.keys() <= _READABLE_METADATA
@@ -206,7 +243,7 @@ def decode_item(item, *, origin):
         raise error("tool_private_metadata", _PRIVATE_METADATA, metadata)
 
     if kind in ("function_call", "function_call_output"):
-        return _decode_function(item, kind, item_id or None, origin, error)
+        return _decode_function(item, kind, item_id or None, origin, error, partial=partial)
 
     encrypted = item.get("encrypted_content")
     if encrypted is not None and (type(encrypted) is not str or not encrypted):
@@ -265,7 +302,7 @@ def decode_item(item, *, origin):
     return ResponseItem(kind, item_id or None, wire, continuation_error=blocked)
 
 
-def _decode_function(item, kind, item_id, origin, error):
+def _decode_function(item, kind, item_id, origin, error, *, partial):
     caller = item.get("caller")
     if caller not in (None, {"type": "direct"}):
         raise error("tool_caller", "caller", caller)
@@ -300,8 +337,12 @@ def _decode_function(item, kind, item_id, origin, error):
     if args not in (None, []):
         raise error("tool_encrypted_arguments", "encrypted_function_args", args)
     raw = item.get("arguments")
-    try:
-        values = function_arguments(raw)
-    except ProtocolError:
-        raise error("tool_arguments", "arguments", raw) from None
+    if type(raw) is not str or len(raw) > 8192:
+        raise error("tool_arguments", "arguments", raw)
+    values = None
+    if not partial:
+        try:
+            values = function_arguments(raw)
+        except ProtocolError:
+            raise error("tool_arguments", "arguments", raw) from None
     return ResponseItem(kind, item_id, {"type": kind, "name": name, "arguments": raw, "call_id": call}, values, name)

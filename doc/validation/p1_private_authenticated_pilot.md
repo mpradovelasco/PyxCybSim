@@ -3577,3 +3577,39 @@ El de los insumos, `fingerprints.json`, tiene SHA-256
 `e321d6738771471390bd01a59b433334150b7795c5a2d0508d4975e39249ed56`.
 Ambos quedan en
 `notes/agent-runs/2026-11-27/p1-d1-jsonl-rc2-confirmation/d1-rehearsal-v4-5e732295/evidence`.
+
+## AB. Admisión Live de JSONL RC2 detenida antes del lanzamiento
+
+**FAILED de admisión, 28-11-2026. Cupo consumido 0/1.** El autor
+autorizó un único turno bajo las condiciones del roadmap. Se volvieron
+a verificar el ZIP congelado, el runner y la huella de los insumos
+del Rehearsal. El control previo adicional detectó una incompatibilidad
+entre el recolector del arnés y su auditor final.
+
+El producto emite `app-server-jsonl-flow`. El recolector
+`live-identity.py` exporta solo los eventos enumerados en
+`RECEIPT_FIELDS` y omite ese evento. El auditor `audit_live_final.py`
+requiere sus contadores correlacionados para aceptar
+`jsonl_terminal_complete`. Con este arnés, un cierre correcto del
+producto tampoco generaría la evidencia exigida. El cotejo del texto
+final del recolector también aplica `rstrip()` a ambos lados y por
+tanto carece de evidencia sobre la igualdad del sufijo completo cuando
+contiene espacios finales.
+
+Se detuvo la fase antes de invocar `-Mode Live`. El control verificó
+ausencia de `host-launch-witness.json` y de directorios de Live en la
+campaña. El inventario de Windows Sandbox siguió vacío. Hubo cero
+OAuth, reservas, `turn/start` y POST. El candidato y los insumos
+sellados del Rehearsal se conservaron. Su PASS de admisión sin
+despacho sigue registrado. D1 autenticado continúa pendiente.
+
+| Control del 28-11-2026 | Salida y log bajo `notes/agent-runs/2026-11-28` |
+| --- | --- |
+| Auditoría del Rehearsal y de la identidad congelada | 0, `d1_jsonl_rc2_live_admission_004043.log`. |
+| Comparación de emisor, recolector y auditor | 0, incompatibilidad reproducida en `d1_jsonl_rc2_live_receipt_gate_004136.log`. |
+| `wsb.exe list --raw` al cierre | 0, inventario vacío en `d1_jsonl_rc2_live_preflight_inventory_004136.log`. |
+
+La acción de cierre es corregir exclusivamente la proyección saneada
+del arnés, verificarla con recibos sintéticos y ejecutar un Rehearsal
+sin despacho con esos insumos. El ZIP y el código del candidato
+permanecen congelados. La corrección requiere una fase aparte.

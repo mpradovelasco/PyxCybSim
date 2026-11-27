@@ -4706,3 +4706,26 @@ Conservar solo los recibos saneados previstos.
 - **FAILED.** Admisión fallida con cero despacho, ejecución sin
   resultado útil, presupuesto indeterminado o limpieza sin acreditar.
   Una reserva con posible transmisión conserva el cupo consumido.
+
+### Admisión Live detenida el 28-11-2026
+
+**FAILED de admisión, sin lanzamiento y con cupo consumido 0/1.**
+Tras la autorización del autor se cotejó nuevamente el Rehearsal
+cerrado. El arnés ensayado omite `app-server-jsonl-flow`, requerido por
+el auditor de Live. También recorta el final del texto en el cotejo
+Qt. Se detuvo antes de abrir SIWC o Windows Sandbox. El
+[informe AB](../validation/p1_private_authenticated_pilot.md#ab-admisión-live-de-jsonl-rc2-detenida-antes-del-lanzamiento)
+conserva el diagnóstico y los recibos.
+
+La próxima fase que puede autorizarse es preparar la evidencia de
+Live con el mismo JSONL RC2, en modo `stop_after_each_phase`, máximo
+una fase y presupuesto OAuth e inferencia cero. Leer el informe AB,
+la validación AA, el contrato Responses v7 y el contrato de transporte
+JSONL. Usar una copia separada del arnés. Proyectar solo los contadores
+JSONL tipados necesarios, detectar pérdidas de terminal y cotejar
+el texto completo, incluidos espacios y saltos finales, sin conservar
+su contenido. Validar recolector y auditor juntos con datos sintéticos,
+incluidos recuento erróneo, terminal ausente y texto truncado. Ejecutar
+un único Rehearsal canónico con los insumos corregidos y acreditar
+`no_dispatch` e inventario vacío. Mantener congelado el candidato y
+detenerse antes de Live para presentar el dictamen al autor.

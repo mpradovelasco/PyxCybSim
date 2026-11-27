@@ -34,7 +34,7 @@ d1-project-consent d1-turn-settings-verified d1-function-item
 RULES = (
     {"siwc_d1_stream_" + name for name in """
         missing_terminal json event_type event_shape model_mismatch identity terminal_shape item_index
-        item_identity item_arguments terminal_identity terminal_output terminal_authority limit
+        item_identity item_arguments item_text terminal_identity terminal_output terminal_authority limit
     """.split()}
     | {"siwc_d1_content_" + name for name in """
         tool_fields unknown_fields item_identity item_status tool_private_metadata tool_metadata_shape tool_unsupported unattributed
@@ -71,7 +71,7 @@ ENUMS = {
     "mismatch": {"thread", "turn"},
     "status": {"completed", "failed", "interrupted", "other"},
     "contract": {CONTRACT, "d1-responses/codex-0.167.1/v1", "d1-responses/codex-0.167.1/v2", _V3,
-                 "d1-responses/codex-0.167.1/v4", "d1-responses/codex-0.167.1/v5"},
+                 "d1-responses/codex-0.167.1/v4", "d1-responses/codex-0.167.1/v5", "d1-responses/codex-0.167.1/v6"},
     "direction": {"provider_in", "post_out", "tool_dispatch"},
     "origin": {"provider_item", "actor_echo"},
     "item_family": ITEM_FAMILIES,

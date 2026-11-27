@@ -10,6 +10,33 @@ def add_reasoning(samples, corpus):
     return samples
 
 
+def eight_post_samples(samples, messages):
+    """Shape the authentic seven-operation order using the independent fixtures."""
+    _, readings, checks, run, note, terminal = deepcopy(samples)
+    reasoning, model, experiment, generated = readings["output"]
+    partial, bind, check = checks["output"]
+    final_reasoning = terminal["output"][0]
+    ordered = [
+        [deepcopy(messages["progress"]), model], [reasoning, experiment], [generated],
+        [partial, bind], [check], run["output"], note["output"], [final_reasoning, deepcopy(messages["final"])],
+    ]
+    return [{"output": items, "end_turn": ordinal == 8} for ordinal, items in enumerate(ordered, 1)]
+
+
+def text_events(message, index):
+    reference = {"output_index": index, "item_id": message["id"]}
+    added = {**message, "content": [], "status": "in_progress"}
+    yield {"type": "response.output_item.added", "item": added, **reference}
+    for part, block in enumerate(message["content"]):
+        text = block["text"]
+        middle = len(text) // 2
+        yield from (
+            {"type": "response.output_text.delta", "content_index": part, "delta": delta, **reference}
+            for delta in (text[:middle], text[middle:])
+        )
+        yield {"type": "response.output_text.done", "content_index": part, "text": text, **reference}
+
+
 def assert_reasoning_replay(inputs, corpus, request_ordinal):
     expected_ids = corpus["expected"][request_ordinal - 1]
     source = {item["id"]: item for item in corpus["reasoning"]}

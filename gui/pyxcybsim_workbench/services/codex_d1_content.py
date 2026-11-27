@@ -2,13 +2,12 @@
 
 from dataclasses import dataclass, field
 from hashlib import sha256
-import json
 from re import fullmatch
 from threading import Lock
 
 from core.llm._codex_frames import ProtocolError
 
-from .codex_response_protocol import D1ProtocolError, decode_item, json_identity, strip_function_call_attribution
+from .codex_response_protocol import D1ProtocolError, decode_item, json_identity, project_item_fields, protocol_json
 
 
 BASE = ("You are the PyxCybSim Workbench agent for this project. Use the declared tools to inspect the "
@@ -61,13 +60,19 @@ def _message(role, text):
     return {"type": "message", "role": role, "content": [{"type": "input_text", "text": text}]}
 
 
-def actor_input_without_call_attribution(items):
-    """Retain all actor input except typed function-call attribution."""
-    return tuple(
-        strip_function_call_attribution(item, origin="actor_echo")
-        if type(item) is dict and item.get("type") == "function_call" else item
-        for item in items
-    )
+def project_actor_input(items):
+    """Project echoes before preflight and prefix matching. Keep local context strict."""
+    def view(item):
+        if type(item) is not dict:
+            return item
+        kind = item.get("type")
+        if kind in ("function_call", "reasoning", "function_call_output") or (
+            kind == "message" and item.get("role") == "assistant"
+        ):
+            return project_item_fields(item, origin="actor_echo")
+        return item
+
+    return tuple(view(item) for item in items)
 
 
 @dataclass(frozen=True)
@@ -270,8 +275,8 @@ class D1TurnContent:
             if echo.wire != result or echo.tool_name not in (None, name):
                 raise ProtocolError("siwc_d1_content_provider_history")
             results.append(result)
-        # Responses requires the identity on a replayed reasoning entry. For
-        # other supported items the text or call_id carries the association.
+        # The fixed client drops legacy unprefixed IDs. Keep the provider's
+        # prefixed message identity and the provenance ID of each reasoning item.
         observed = []
         for item in self._provider_items:
             wire = item.wire
@@ -279,6 +284,10 @@ class D1TurnContent:
                 wire = dict(wire, id=item.item_id)
                 if item.reasoning_ciphertext is not None:
                     wire["encrypted_content"] = item.reasoning_ciphertext
+            elif item.kind == "message":
+                prefix, _, suffix = (item.item_id or "").partition("_")
+                if prefix and suffix:
+                    wire = dict(wire, id=item.item_id)
             observed.append(wire)
         return [*observed, *results]
 
@@ -298,7 +307,7 @@ class D1TurnContent:
                 or request.get("include") not in ([], ["reasoning.encrypted_content"])
                 or request.get("prompt_cache_key") != thread):
             raise ProtocolError("siwc_d1_content_request_fields")
-        items = actor_input_without_call_attribution(request["input"])
+        items = project_actor_input(request["input"])
         with self._lock:
             identity = thread, turn, model, effort
             if self._closed or (self._identity is not None and self._identity != identity):
@@ -316,7 +325,7 @@ class D1TurnContent:
             }]}
             output = {**expected_fields, "model": model, "input": [catalog, *self._wire_history, *addition],
                       "client_metadata": {key: meta[key] for key in _IDS}, "prompt_cache_key": thread}
-            wire = json.dumps(output, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode("ascii")
+            wire = protocol_json(output).encode("ascii")
             if len(wire) > MAX_BYTES or len(output["input"]) > MAX_ITEMS:
                 raise ProtocolError("siwc_d1_content_size")
             self._identity = identity

@@ -4498,3 +4498,26 @@ congelados. La fase termina sin reintentos. Una eventual revisión
 offline del tipado de `ResponseItem::Message` y de sus bloques
 `output_text` queda a decisión del autor. D1 autenticado sigue
 sin PASS y MB-1 conserva esa dependencia.
+
+## P1 D1 — Conformidad integral de ResponseItem y mensajes finales
+
+Fase de recuperación offline autorizada desde `fae5247`, con una
+sola fase y presupuesto real cero. La evidencia de la sección W
+confirma siete operaciones auténticas y un bloqueo de forma en
+`message`. La clave y su ubicación efectiva permanecen indeterminadas.
+
+El alcance editable comprende decodificación, SSE, historial, recibos
+saneados, pruebas, overlay exacto y documentación. El contrato v7
+aplica una proyección basada en los tipos Rust de Codex 0.167.1 a
+mensajes, bloques, razonamiento y herramientas admitidas. Sella por
+separado la autorización de las operaciones y la de continuidad.
+Preserva las fuentes y fronteras científicas, Windows y los
+artefactos históricos de Metadata RC1.
+
+La puerta offline exige comparación con el app-server oficial, un
+sucesor congelado y dos invitados Windows independientes. Cada invitado
+debe completar las siete operaciones y el octavo POST con texto final,
+deltas y terminales Responses, Codex y Qt. Calificar replay sintético,
+controles adversarios, cuatro casos LTI, cinco CSV P1-C, revisión y
+limpieza. Un PASS offline admite documentar una propuesta posterior,
+sujeta a autorización independiente. Esta fase cierra en D1.

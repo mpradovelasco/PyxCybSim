@@ -402,20 +402,28 @@ def test_d1_structured_actor_discriminator_has_a_denial_receipt(pilot, project_p
                        item_family="request", field_family="type", field_shape=shape)
 
 
-@pytest.mark.parametrize("form", ["assistant-arrays", "partial-answer", "reasoning-empty-content", "tool-text-block"])
+@pytest.mark.parametrize("form", [
+    "assistant-arrays", "assistant-structured", "partial-answer", "reasoning-empty-content", "tool-text-block",
+])
 def test_d1_admits_attributed_native_continuation_forms(pilot, project_post, monkeypatch, form):
     content, request, approve, _ = admission_session(pilot, project_post, monkeypatch)
     if form.startswith("assistant") or form == "partial-answer":
         material = {"type": "message", "role": "assistant", "phase": "commentary",
                     "content": [{"type": "output_text", "text": "Observed fixture progress"}]}
         provider = {**material, "id": "msg_fixture", "status": "completed"}
-        if form == "assistant-arrays":
-            provider["content"] = [{**material["content"][0], "annotations": [], "logprobs": []}]
+        if form.startswith("assistant"):
+            block = material["content"][0]
+            block["annotations"], block["logprobs"] = [], []
+            if form == "assistant-structured":
+                block["annotations"].append({"type": "fixture-note", "indices": [0, 1]})
+                block["logprobs"].append({"token": "fixture", "logprob": -0.5})
+                provider["content"] = [{**block, "ignored_attachment": {"file_id": "not-transmissible"}}]
+                provider["future_metadata"] = {"encrypted_content": "not-transmissible"}
         else:
             material["phase"] = provider["phase"] = "partial_answer"
         seal(content, [provider], continue_without_tools=True)
         actual = [json.loads(encode(provider))]
-        expected = [material]
+        expected = [{**material, "id": provider["id"]}]
     elif form.startswith("reasoning"):
         material = {"type": "reasoning", "id": "rs_fixture",
                     "summary": [{"type": "summary_text", "text": "Observed fixture summary"}]}
@@ -440,8 +448,8 @@ def test_d1_admits_attributed_native_continuation_forms(pilot, project_post, mon
     ("unobserved-envelope", "siwc_d1_content_reasoning_opaque_continuity"),
     ("nested-envelope", "siwc_d1_post_opaque_content"),
     ("private-reasoning", "siwc_d1_content_reasoning_private_continuity"),
-    ("nonempty-annotations", "siwc_d1_content_message_metadata_continuity"),
-    ("nonempty-logprobs", "siwc_d1_content_message_metadata_continuity"),
+    ("nonempty-annotations", "siwc_d1_content_provider_history"),
+    ("nonempty-logprobs", "siwc_d1_content_provider_history"),
     ("changed-message", "siwc_d1_content_provider_history"),
     ("changed-history", "siwc_d1_content_changed_history"),
     ("foreign-tool-text", "siwc_d1_content_provider_history"),
@@ -464,7 +472,7 @@ def test_d1_continuation_rejects_out_of_scope_material(pilot, project_post, monk
     if change == "unobserved-envelope":
         actor_reasoning["encrypted_content"] = "unrelated-fixture-envelope"
     elif change == "nested-envelope":
-        actor_block["encrypted_content"] = "unrelated-fixture-envelope"
+        actor_block["annotations"] = [{"encrypted_content": "unrelated-fixture-envelope"}]
     elif change == "private-reasoning":
         actor_reasoning["content"] = [{"type": "reasoning_text", "text": "private-fixture"}]
     elif change == "nonempty-annotations":

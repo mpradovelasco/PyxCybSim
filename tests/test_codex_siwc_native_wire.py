@@ -20,7 +20,7 @@ from gui.pyxcybsim_workbench.services import codex_responses
 from gui.pyxcybsim_workbench.services.codex_d1_content import D1TurnContent
 from gui.pyxcybsim_workbench.services.codex_local_runtime import InstalledSiwcRuntime, PROFILE, _D1PilotSession
 from tests.d1_loopback_tls import create_tls_fixture, local_https, server_context
-from tests.d1_reasoning_fixtures import add_reasoning, assert_reasoning_replay, partial_reasoning
+from tests.d1_reasoning_fixtures import add_reasoning, assert_reasoning_replay, eight_post_samples, partial_reasoning, text_events
 from tests.test_codex_responses_route import listener
 
 
@@ -38,6 +38,7 @@ CORPUS_PATH = Path(__file__).parent / "fixtures" / "codex_responses_0_167_1.json
 REPLAY_PATH = CORPUS_PATH.with_name("codex_d1_reasoning_replay.json")
 CALL_FIELDS_PATH = CORPUS_PATH.with_name("codex_d1_function_call_fields.json")
 EXTENSIONS_PATH = CORPUS_PATH.with_name("codex_d1_function_call_extensions.json")
+MESSAGES_PATH = CORPUS_PATH.with_name("codex_d1_message_fields.json")
 
 
 def send_events(handler, events, *, include_content_type=True, http_model=None):
@@ -304,6 +305,91 @@ def test_native_raw_and_normalized_calls_are_equivalent(monkeypatch, tmp_path):
     results = [item for item in normalized_history[-1] if item["type"] == "function_call_output"]
     assert [item["call_id"] for item in results] == [source["call_id"] for source in raw_calls]
     assert [item["output"] for item in results] == [f"fixture-result:{source['call_id']}" for source in raw_calls]
+
+
+def test_native_eight_posts_preserve_typed_messages_and_last_text(monkeypatch, tmp_path):
+    create_tls_fixture(tmp_path, Path(sys.prefix) / "Library" / "bin" / "openssl.exe")
+    messages = json.loads(MESSAGES_PATH.read_text(encoding="utf-8"))
+    base = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))["samples"]
+    replay = json.loads(REPLAY_PATH.read_text(encoding="utf-8"))
+    replay["expected"].extend([replay["expected"][-1]] * 2)
+    samples = add_reasoning(eight_post_samples(base, messages), replay)
+    summary = next(item for item in samples[1]["output"] if item.get("id") == "rs_p1_fixture")
+    summary["summary"][0]["future_summary_property"] = [{"type": "tool_search_call"}]
+    summary["future_reasoning_property"] = {"ignored": ["ciphertext is not an instruction"]}
+    partial = next(item for item in samples[3]["output"] if item["type"] == "message")
+    del partial["phase"]  # The native fallback must be preserved too.
+    partial["content"].append({"type": "output_text", "text": " Bind/Lower follows."})
+
+    def provider(handler, _request, ordinal):
+        sample = samples[ordinal - 1]
+        events = completed(ordinal, *sample["output"], end_turn=sample["end_turn"], full=True)
+        for index in reversed(range(len(sample["output"]))):
+            item = sample["output"][index]
+            if item["type"] == "message":
+                events[index + 1:index + 1] = text_events(item, index)
+        send_events(handler, events)
+
+    def observed(direct):
+        effects, native_inputs = [], []
+
+        def tool(name, call, values):
+            effects.append((name, call, values))
+            return "fixture-evidence"
+
+        with monkeypatch.context() as patch:
+            posts, facts, notices = run_native(patch, provider, d1_call=tool, direct_fixture=direct,
+                                               native_inputs=native_inputs, tls=tmp_path, observe_raw=True)
+        assert len(posts) == 8 and len(effects) == 7
+        assert notices[-1].params["turn"]["status"] == "completed"
+        completed_responses = [row for event, row in facts if event == "response.completed"]
+        assert len(completed_responses) == 8
+        if not direct:
+            assert [row["request_ordinal"] for row in completed_responses] == list(range(1, 9))
+        items = [notice.params["item"] for notice in notices if notice.method == "rawResponseItem/completed"
+                 and notice.params["item"].get("id") in {item["id"] for item in messages.values()} | {partial["id"]}]
+        assert len(items) == 3
+        for item in items:
+            metadata = item.pop("internal_chat_message_metadata_passthrough", {})
+            if item["id"] == messages["progress"]["id"]:
+                assert metadata["turn_id"] == "fixture-output-turn"
+                assert metadata["content_item_kinds"] == ["unknown"] and "future_attribution" not in metadata
+        deltas = [notice.params["delta"] for notice in notices if notice.method == "item/agentMessage/delta"
+                  and notice.params["itemId"] == messages["final"]["id"]]
+        assert "".join(deltas) == messages["final"]["content"][0]["text"]
+        histories = [[item for item in request if item.get("role") == "assistant"] for request in native_inputs]
+        progress = messages["progress"]["content"][0]
+        assert histories[-1][0]["content"] == [{key: progress[key] for key in ("type", "text", "annotations", "logprobs")}]
+        assert histories[-1][0]["phase"] == "commentary" and "phase" not in histories[-1][-1]
+        if not direct:
+            for ordinal, post in enumerate(posts, 1):
+                assert_reasoning_replay(post["input"], replay, ordinal)
+            assert not any("future_" in json.dumps(post) for post in posts)
+        return items, histories, effects
+
+    assert observed(True) == observed(False)
+
+
+def test_native_text_only_without_phase_matches_reference(monkeypatch):
+    message = json.loads(MESSAGES_PATH.read_text(encoding="utf-8"))["final"]
+    del message["phase"]
+
+    def provider(handler, _request, ordinal):
+        events = completed(ordinal, message, end_turn=True, full=True)
+        events[1:1] = text_events(message, 0)
+        send_events(handler, events)
+
+    def no_tools(*args):
+        raise AssertionError("Text alone cannot dispatch an operation")
+
+    for direct in (True, False):
+        with monkeypatch.context() as patch:
+            posts, _, notices = run_native(patch, provider, d1_call=no_tools, direct_fixture=direct, observe_raw=True)
+        assert len(posts) == 1 and notices[-1].params["turn"]["status"] == "completed"
+        recorded, = [notice.params["item"] for notice in notices if notice.method == "rawResponseItem/completed"
+                     and notice.params["item"].get("id") == message["id"]]
+        assert recorded["id"] == message["id"] and "phase" not in recorded
+        assert recorded["content"][0]["text"] == message["content"][0]["text"]
 
 
 def test_native_raw_decoder_rejects_malformed_attribution(monkeypatch):

@@ -1,6 +1,7 @@
 """Responses item semantics for the D1 adapter and Codex 0.167.1."""
 
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 import json
 from math import isfinite
 from re import fullmatch
@@ -8,11 +9,11 @@ from re import fullmatch
 from core.llm._codex_frames import ProtocolError
 
 
-CONTRACT = "d1-responses/codex-0.167.1/v6"
+CONTRACT = "d1-responses/codex-0.167.1/v7"
 DIRECT_NAMESPACES = (None, "", "functions")
 _JSON_CONTAINER_LIMIT = 127
 INTERNAL_ATTRIBUTION = "internal_chat_message_metadata_passthrough"
-_IDENTITY = {"type", "id", "status", INTERNAL_ATTRIBUTION}
+_IDENTITY = {"type", "id", INTERNAL_ATTRIBUTION}
 _CALL_METADATA = {"namespace", "caller"}
 # D1 projection of ResponseItem::FunctionCall in rust-v0.167.1. Rust
 # does not read caller or async. Attribution is erased before Codex.
@@ -22,10 +23,14 @@ _NATIVE_CALL_FIELDS = (
 )
 _FIELDS = {
     "function_call": frozenset(_NATIVE_CALL_FIELDS) | {"caller", "async", INTERNAL_ATTRIBUTION},
-    "function_call_output": _IDENTITY | _CALL_METADATA | {"call_id", "name", "output"},
-    "message": _IDENTITY | {"role", "phase", "content", "encrypted_content"},
-    "reasoning": _IDENTITY | {"summary", "content", "encrypted_content"},
+    "function_call_output": _IDENTITY | _CALL_METADATA | {"status", "call_id", "name", "output"},
+    "message": _IDENTITY | {"status", "role", "phase", "content", "encrypted_content"},
+    "reasoning": _IDENTITY | {"status", "summary", "content", "encrypted_content"},
 }
+_TEXT_FIELDS = {"type", "text"}
+_OUTPUT_TEXT_FIELDS = _TEXT_FIELDS | {"annotations", "logprobs"}
+OPAQUE_FIELDS = {"encrypted_content", "file_id", "file_data", "audio", "image_url", "url", "previous_response_id"}
+OPAQUE_TYPES = ("input_image", "input_file", "input_audio", "item_reference")
 _OTHER_TOOLS = frozenset((
     "local_shell_call", "custom_tool_call", "tool_search_call", "tool_search_output", "mcp_call",
     "mcp_approval_request", "web_search_call", "file_search_call", "image_generation_call",
@@ -42,7 +47,7 @@ FIELD_FAMILIES = frozenset(set().union(*_FIELDS.values()) | {
 })
 STRUCTURAL_TYPES = {
     type(None): "null", bool: "boolean", str: "string", list: "array", dict: "object",
-    int: "integer", float: "number",
+    int: "integer", float: "number", Decimal: "number",
 }
 
 
@@ -65,33 +70,66 @@ class D1ProtocolError(ProtocolError):
         }
 
 
-def strip_function_call_attribution(item, *, origin):
-    """Check the pinned Serde rejection surface and erase call attribution."""
-    if INTERNAL_ATTRIBUTION not in item:
-        return item
-    metadata = item[INTERNAL_ATTRIBUTION]
+def _attribution(metadata, *, origin, kind):
+    """Read the options used by the pinned Serde struct."""
     # The derived struct accepts maps and up to four positional options. Only
     # turn_id and create_time have hard type errors. The content options use
     # DefaultOnError and the host-owned tool record fields skip deserialization.
+    fields = ("turn_id", "create_time", "content_item_kinds", "content_item_metadata")
     if type(metadata) is dict:
-        turn_id, create_time = metadata.get("turn_id"), metadata.get("create_time")
+        options = {name: metadata[name] for name in fields if metadata.get(name) is not None}
     elif type(metadata) is list and len(metadata) <= 4:
-        turn_id, create_time = (metadata + [None, None])[:2]
+        options = {name: value for name, value in zip(fields, metadata) if value is not None}
     elif metadata is None:
-        turn_id = create_time = None
+        return None
     else:
-        raise D1ProtocolError("siwc_d1_content_tool_metadata_shape", origin, "function_call",
+        raise D1ProtocolError("siwc_d1_content_tool_metadata_shape", origin, kind,
                               INTERNAL_ATTRIBUTION, metadata)
+    turn_id, create_time = options.get("turn_id"), options.get("create_time")
     if ((turn_id is not None and type(turn_id) is not str)
-            or (create_time is not None and type(create_time) not in (int, float))):
-        raise D1ProtocolError("siwc_d1_content_tool_metadata_shape", origin, "function_call",
+            or (create_time is not None and type(create_time) not in (int, float, Decimal))):
+        raise D1ProtocolError("siwc_d1_content_tool_metadata_shape", origin, kind,
                               INTERNAL_ATTRIBUTION, metadata)
+    # Leave nested content attribution to its Serde DefaultOnError and
+    # legacy provenance decoder. Neither value is transmitted by D1.
+    return options
+
+
+def strip_attribution(item, *, origin):
+    if INTERNAL_ATTRIBUTION not in item:
+        return item
+    _attribution(item[INTERNAL_ATTRIBUTION], origin=origin, kind=item["type"])
     return {name: value for name, value in item.items() if name != INTERNAL_ATTRIBUTION}
 
 
-def _canonical_function_call(item):
-    """Project a validated call without rebuilding its literal arguments."""
-    return {name: item[name] for name in _NATIVE_CALL_FIELDS if name in item}
+def _select(item, fields):
+    return {name: value for name, value in item.items() if name in fields}
+
+
+def project_item_fields(item, *, origin):
+    """Project typed positions. Array elements typed as JSON Value stay intact."""
+    kind = item["type"]
+    if kind == "function_call" and origin == "actor_echo":
+        return strip_attribution(item, origin=origin)
+    view = _select(item, _FIELDS[kind])
+    for key in ("content", "summary"):
+        parts = view.get(key)
+        if type(parts) is list:
+            view[key] = [
+                _select(part, _OUTPUT_TEXT_FIELDS if kind == "message" else _TEXT_FIELDS)
+                if type(part) is dict else part for part in parts
+            ]
+    if kind == "function_call_output" and type(view.get("output")) is list:
+        view["output"] = [
+            _select(part, _TEXT_FIELDS) if type(part) is dict and part.get("type") == "input_text" else part
+            for part in view["output"]
+        ]
+    if kind == "function_call" or origin == "actor_echo":
+        return strip_attribution(view, origin=origin)
+    attribution = _attribution(view.pop(INTERNAL_ATTRIBUTION, None), origin=origin, kind=kind)
+    if attribution is not None:
+        view[INTERNAL_ATTRIBUTION] = attribution
+    return view
 
 
 def strict_json(source):
@@ -105,7 +143,10 @@ def strict_json(source):
         result = float(text)
         if not isfinite(result):
             raise ValueError("nonfinite_json_value")
-        return result
+        try:
+            return Decimal(text)
+        except InvalidOperation as exc:
+            raise ValueError("json_number_limit") from exc
 
     result = json.loads(source, object_pairs_hook=unique, parse_float=number, parse_constant=number)
     # Match the fixed serde_json default container budget. Reject unpaired
@@ -135,8 +176,40 @@ def valid_call_id(value):
     return type(value) is str and fullmatch(r"[A-Za-z0-9_-]{1,128}", value) is not None
 
 
+def protocol_json(value, *, sort_keys=False, ensure_ascii=True):
+    """Write bounded protocol JSON without rounding Serde's decimal values."""
+    primitive = json.JSONEncoder(ensure_ascii=ensure_ascii, allow_nan=False, separators=(",", ":")).encode
+
+    def encode(node):
+        if type(node) is Decimal:
+            return str(node)
+        if type(node) in (list, tuple):
+            return "[" + ",".join(encode(child) for child in node) + "]"
+        if type(node) is dict:
+            keys = sorted(node) if sort_keys else node
+            return "{" + ",".join(encode(key) + ":" + encode(node[key]) for key in keys) + "}"
+        return primitive(node)
+
+    return encode(value)
+
+
 def json_identity(value):
-    return json.dumps(value, sort_keys=True, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+    return protocol_json(value, sort_keys=True)
+
+
+def reviewable_text(value):
+    return all(ch.isprintable() or ch in "\r\n\t" for ch in value)
+
+
+def _transmissible_metadata(value):
+    # Only fields Serde retains as Vec<Value> reach this content gate.
+    if type(value) is dict:
+        return not value.keys() & OPAQUE_FIELDS and value.get("type") not in OPAQUE_TYPES and all(
+            reviewable_text(key) and _transmissible_metadata(child) for key, child in value.items()
+        )
+    if type(value) is list:
+        return all(_transmissible_metadata(child) for child in value)
+    return type(value) is not str or reviewable_text(value)
 
 
 def function_arguments(raw):
@@ -161,7 +234,7 @@ class ResponseItem:
     tool_name: str | None = field(default=None, repr=False)
     continuation_error: D1ProtocolError | None = field(default=None, repr=False, compare=False)
     reasoning_ciphertext: str | None = field(default=None, repr=False)
-    codex_call: dict | None = field(default=None, repr=False)
+    codex_item: dict | None = field(default=None, repr=False)
 
     @property
     def call_id(self):
@@ -172,7 +245,7 @@ class ResponseItem:
             return False
         if self.reasoning_ciphertext is not None or echo.reasoning_ciphertext is not None:
             return (self.item_id == echo.item_id and self.reasoning_ciphertext == echo.reasoning_ciphertext
-                    and self.wire == echo.wire)
+                    and json_identity(self.wire) == json_identity(echo.wire))
         if self.item_id is not None and self.item_id != echo.item_id:
             prefix, _, suffix = self.item_id.partition("_")
             if echo.item_id is not None or (prefix and suffix):
@@ -180,7 +253,7 @@ class ResponseItem:
         if self.kind == "function_call":
             return ((self.call_id, self.tool_name) == (echo.call_id, echo.tool_name)
                     and json_identity(self.arguments) == json_identity(echo.arguments))
-        return self.wire == echo.wire
+        return json_identity(self.wire) == json_identity(echo.wire)
 
 
 def decode_item(item, *, origin, partial=False):
@@ -196,22 +269,19 @@ def decode_item(item, *, origin, partial=False):
     if family not in _FIELDS:
         rule = "tool_unsupported" if family == "unsupported_tool" else "unattributed"
         raise error(rule, "type", kind)
-    if kind != "function_call" or origin != "provider_item":
-        extra = item.keys() - _FIELDS[kind]
-        if extra:
-            rule = "tool_fields" if kind == "function_call" else "unknown_fields"
-            raise error(rule, "unknown_field", item[min(extra)])
+    # Actor-supplied call extras are outside the native writer contract.
+    if kind == "function_call" and origin == "actor_echo" and item.keys() - _FIELDS[kind]:
+        extra = min(item.keys() - _FIELDS[kind])
+        raise error("tool_fields", "unknown_field", item[extra])
+    item = project_item_fields(item, origin=origin)
 
     item_id = item.get("id")
     if item_id is not None and (type(item_id) is not str or len(item_id) > 512):
         raise error("item_identity", "id", item_id)
     status = item.get("status")
-    if status not in (None, "completed") and not (partial and kind == "function_call" and status == "in_progress"):
+    partial_status = partial and (status == "in_progress" or kind != "function_call" and status == "incomplete")
+    if status not in (None, "completed") and not partial_status:
         raise error("item_status", "status", status)
-    if kind == "function_call":
-        item = strip_function_call_attribution(item, origin=origin)
-    elif item.get(INTERNAL_ATTRIBUTION) not in (None, {}):
-        raise error("tool_private_metadata", INTERNAL_ATTRIBUTION, item[INTERNAL_ATTRIBUTION])
 
     if kind in ("function_call", "function_call_output"):
         return _decode_function(item, kind, item_id or None, origin, error, partial=partial)
@@ -220,6 +290,8 @@ def decode_item(item, *, origin, partial=False):
     if encrypted is not None and (type(encrypted) is not str or not encrypted):
         raise error("opaque_shape", "encrypted_content", encrypted)
     if kind == "reasoning":
+        # The Rust item ignores status, but Responses classifies incomplete
+        # snapshots before typed deserialization and D1 uses it at the seal.
         summary = item.get("summary")
         if type(summary) is not list or any(
             type(part) is not dict or set(part) != {"type", "text"} or part["type"] != "summary_text"
@@ -241,7 +313,7 @@ def decode_item(item, *, origin, partial=False):
         elif (encrypted and not (prefix and suffix)) or origin == "provider_item" and not item_id:
             blocked = error("reasoning_identity_continuity", "id", item_id)
         return ResponseItem(kind, item_id or None, {"type": kind, "summary": summary},
-                            continuation_error=blocked, reasoning_ciphertext=encrypted)
+                            continuation_error=blocked, reasoning_ciphertext=encrypted, codex_item=item)
 
     if item.get("role") != "assistant":
         raise error("model_output", "role", item.get("role"))
@@ -256,21 +328,21 @@ def decode_item(item, *, origin, partial=False):
     for block in content:
         if type(block) is not dict or block.get("type") != "output_text" or type(block.get("text")) is not str:
             raise error("model_output", "content", block)
-        extras = sorted(set(block) - {"type", "text", "annotations", "logprobs"})
-        if extras:
-            name = extras[0] if extras[0] in FIELD_FAMILIES else "unknown_field"
-            raise error("unknown_fields", name, block[extras[0]])
+        output = _select(block, _TEXT_FIELDS)
         for name in ("annotations", "logprobs"):
             value = block.get(name)
             if value is not None and type(value) is not list:
                 raise error("model_output", name, value)
-            if value and blocked is None:
-                blocked = error("message_metadata_continuity", name, value)
-        blocks.append({"type": "output_text", "text": block["text"]})
+            if value is not None:
+                output[name] = value
+                if blocked is None and not _transmissible_metadata(value):
+                    blocked = error("message_metadata_continuity", name, value)
+        blocks.append(output)
     wire = {"type": kind, "role": "assistant", "content": blocks}
     if phase is not None:
         wire["phase"] = phase
-    return ResponseItem(kind, item_id or None, wire, continuation_error=blocked)
+    return ResponseItem(kind, item_id or None, wire, continuation_error=blocked,
+                        codex_item={**item, "content": blocks})
 
 
 def _decode_function(item, kind, item_id, origin, error, *, partial):
@@ -316,6 +388,6 @@ def _decode_function(item, kind, item_id, origin, error, *, partial):
             values = function_arguments(raw)
         except ProtocolError:
             raise error("tool_arguments", "arguments", raw) from None
-    codex_call = _canonical_function_call(item) if origin == "provider_item" else None
+    codex_item = _select(item, _NATIVE_CALL_FIELDS) if origin == "provider_item" else None
     wire = {"type": kind, "name": name, "arguments": raw, "call_id": call}
-    return ResponseItem(kind, item_id, wire, values, name, codex_call=codex_call)
+    return ResponseItem(kind, item_id, wire, values, name, codex_item=codex_item)

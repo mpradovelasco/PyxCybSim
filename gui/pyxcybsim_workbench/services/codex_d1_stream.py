@@ -1,13 +1,16 @@
 """Attest a Responses sample before releasing any of its tool calls to Codex."""
 
-import json
+from decimal import Decimal
 
 from .codex_d1_content import MAX_BYTES, MAX_ITEMS
-from .codex_response_protocol import CONTRACT, INTERNAL_ATTRIBUTION, D1ProtocolError, decode_item, json_identity, strict_json
+from .codex_response_protocol import (
+    CONTRACT, INTERNAL_ATTRIBUTION, D1ProtocolError, decode_item, json_identity, protocol_json, strict_json,
+)
 
 
 _TERMINALS = {"response.completed", "response.failed", "response.incomplete", "error"}
 _ITEM_EVENTS = {"response.output_item.added", "response.output_item.done"}
+_TEXT_EVENTS = {"response.output_text.delta", "response.output_text.done"}
 _ARGUMENT_EVENTS = {
     "response.function_call_arguments.delta": "delta",
     "response.function_call_arguments.done": "arguments",
@@ -41,7 +44,7 @@ def _check_terminal_usage(response):
         if "cache_write_tokens" in details and not _i64(details["cache_write_tokens"]):
             raise _error("terminal_shape", "usage", details)
         units = usage.get("codex_rollout_budget_units")
-        if units is not None and type(units) not in (int, float):
+        if units is not None and type(units) not in (int, float, Decimal):
             raise _error("terminal_shape", "usage", units)
     metadata = response.get("usage_metadata")
     if metadata is not None and (
@@ -70,18 +73,15 @@ def require_http_model(headers, model):
             raise _error("model_mismatch", "headers", values)
 
 
-def _replay_data(raw, item):
+def _replay_data(item):
     # These values may be absent from the permitted wire projection. They
     # still distinguish two different observations of the same output item.
-    if raw["type"] == "reasoning":
-        return raw.get("encrypted_content"), raw.get("content") or []
-    if raw["type"] == "message":
-        return raw.get("encrypted_content"), [
-            (block.get("annotations") or [], block.get("logprobs") or []) for block in raw["content"]
-        ]
-    if item.codex_call is not None:
-        return item.codex_call["arguments"], item.codex_call.get("encrypted_content")
-    return ()
+    view = item.codex_item
+    if item.kind == "reasoning":
+        return view.get("encrypted_content"), view.get("content") or []
+    if item.kind == "function_call":
+        return view["arguments"], view.get("encrypted_content")
+    return (view.get("encrypted_content"),)
 
 
 def _is_function_call(item):
@@ -99,6 +99,7 @@ class D1ResponseStream:
         self.deferred = []
         self.retained_from = None
         self.hold_tools = False
+        self.hold_text = False
         self.requested_tool = False
         self.response_id = None
         self.terminal = None
@@ -107,6 +108,8 @@ class D1ResponseStream:
         self.added = {}
         self.done = {}
         self.argument_updates = {}
+        self.text_updates = {}
+        self.active_index = None
         self.items = []
         self.inspection_limited = False
 
@@ -142,13 +145,15 @@ class D1ResponseStream:
         changed = False
         if kind in _ITEM_EVENTS:
             replacement = self._item(kind, event)
-            if replacement is not None and replacement != event["item"]:
+            if json_identity(replacement) != json_identity(event["item"]):
                 event["item"] = replacement
                 changed = True
         elif _is_function_call(event.get("item")):
             raise _error("event_shape", "response", event["item"])
         elif kind in _ARGUMENT_EVENTS:
             self._arguments(kind, event)
+        elif kind in _TEXT_EVENTS:
+            self._text(kind, event)
         elif kind in _UNSUPPORTED_TOOL_EVENTS:
             self.requested_tool = True
             raise D1ProtocolError("siwc_d1_content_tool_unsupported", "provider_item", "unsupported_tool", "type", kind)
@@ -158,19 +163,20 @@ class D1ResponseStream:
             # item families can appear in a snapshot without a seal.
             if type(snapshot) is not list:
                 raise _error("event_shape", "output", snapshot)
-            visible = [item for item in snapshot if type(item) is dict and item.get("type") in ("message", "reasoning")]
-            if len(visible) != len(snapshot):
+            visible = [decode_item(item, origin="provider_item", partial=True).codex_item
+                       for item in snapshot if type(item) is dict and item.get("type") in ("message", "reasoning")]
+            if json_identity(visible) != json_identity(snapshot):
                 response["output"] = visible
                 changed = True
-        if self.retained_from is None and (self.hold_tools or kind == "response.completed"):
+        if self.retained_from is None and (self.hold_tools or self.hold_text or kind == "response.completed"):
             self.retained_from = start
         self.require_within_limit(end)
         if kind in _TERMINALS:
             changed |= self._finish(kind, response)
 
-        hold = self.hold_tools or kind == "response.completed"
+        hold = self.hold_tools or self.hold_text or kind == "response.completed"
         if changed:
-            data = json.dumps(event, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+            data = protocol_json(event, ensure_ascii=False).encode("utf-8")
         (self.deferred if hold else self.ready).append((data, event_name))
 
     @staticmethod
@@ -229,18 +235,16 @@ class D1ResponseStream:
         if kind == "response.output_item.added":
             if index in self.added or type(raw.get("type")) is not str:
                 raise _error("item_index", "output_index", index)
-            if function:
-                # A prefix is a string in Serde, but cannot prove an operation.
-                item = self._interpret_item(raw, index, "added")
-                self._item_reference(event, item)
-                self.added[index] = item.codex_call
-                return self.added[index]
-            if raw.get("type") not in ("message", "reasoning"):
-                self.post.content.provider_item(raw)
-            self.added[index] = raw
-            return None
+            item = self._interpret_item(raw, index, "added")
+            if item.kind == "function_call_output":
+                self.post.content.authorize_provider_item(item)
+            self._item_reference(event, item)
+            self.added[index] = item.codex_item
+            if not function:
+                self.active_index = index
+            return item.codex_item
         added = self.added.pop(index, {})
-        for name in ("type", "call_id", "name", "role"):
+        for name in ("type", "call_id", "name", "role", "phase"):
             old = added.get(name)
             if old not in (None, "") and raw.get(name) != old:
                 raise _error("item_identity", name, raw.get(name))
@@ -254,14 +258,17 @@ class D1ResponseStream:
                 raise _error("item_identity", "id", raw.get("id"))
         item = self._interpret_item(raw, index, "done")
         self._item_reference(event, item)
+        self.active_index = None
+        if item.kind == "message":
+            self._match_text(added.get("content", []), item.wire["content"], self.text_updates.pop(index, {}))
         if function and added:
             prefix, final = self.argument_updates.pop(index, (added["arguments"], None))
             arguments = item.wire["arguments"]
             if not arguments.startswith(prefix) or final is not None and final != arguments:
                 raise _error("item_arguments", "arguments", arguments)
-        self.done[index] = (item, _replay_data(raw, item))
+        self.done[index] = item
         self.items.append(item)
-        return item.codex_call
+        return item.codex_item
 
     @staticmethod
     def _item_reference(event, item):
@@ -293,6 +300,53 @@ class D1ResponseStream:
             final = value
         self.argument_updates[index] = (prefix, final)
 
+    def _text(self, kind, event):
+        index = event.get("output_index")
+        if index is None:
+            index = self.active_index
+        added = self.added.get(index)
+        part = event.get("content_index")
+        if part is None:
+            part = 0
+        if (index != self.active_index or added is None or added["type"] != "message"
+                or event.get("item_id") not in (None, added.get("id")) or type(part) is not int or part >= MAX_ITEMS):
+            raise _error("item_text", "item_id")
+        parts = self.text_updates.setdefault(index, {})
+        if parts and part < next(reversed(parts)):
+            raise _error("item_text", "content_index")
+        blocks = added["content"]
+        seed = blocks[part]["text"] if part < len(blocks) else ""
+        chunks, finished = parts.get(part, ([seed], None))
+        if kind == "response.output_text.delta":
+            delta = event.get("delta")
+            if type(delta) is not str or finished is not None:
+                raise _error("item_text", "delta")
+            chunks.append(delta)
+        else:
+            finished_text = event.get("text")
+            if (type(finished_text) is not str or finished is not None
+                    or part in parts and finished_text != "".join(chunks) or not finished_text.startswith(seed)):
+                raise _error("item_text", "text")
+            finished = finished_text
+        parts[part] = chunks, finished
+        self.hold_text = True
+
+    @staticmethod
+    def _match_text(before, after, parts):
+        if len(before) > len(after) or any(
+            not finished["text"].startswith(part["text"]) for part, finished in zip(before, after)
+        ):
+            raise _error("item_text", "text")
+        for part, (chunks, finished) in parts.items():
+            if part >= len(after) or after[part]["text"] != (finished if finished is not None else "".join(chunks)):
+                raise _error("item_text", "text")
+        # Codex renders a flat stream, with all added text seeded first.
+        deltas = [text for chunks, _ in parts.values() for text in chunks[1:]]
+        if deltas:
+            streamed = "".join(part["text"] for part in before) + "".join(deltas)
+            if streamed != "".join(part["text"] for part in after):
+                raise _error("item_text", "text")
+
     def _finish(self, kind, response):
         changed = False
         if kind == "response.completed":
@@ -315,6 +369,7 @@ class D1ResponseStream:
         else:
             self.deferred.clear()
             self.hold_tools = False
+            self.hold_text = False
         self.terminal = kind
         return changed
 
@@ -323,13 +378,13 @@ class D1ResponseStream:
             raise _error("terminal_output", "output", output)
         changed = False
         for index, raw in enumerate(output):
-            source, replay_data = self.done[index]
+            source = self.done[index]
             snapshot = self._interpret_item(raw, index, "terminal")
             if (source.item_id != snapshot.item_id or not source.matches(snapshot)
-                    or json_identity(replay_data) != json_identity(_replay_data(raw, snapshot))):
+                    or json_identity(_replay_data(source)) != json_identity(_replay_data(snapshot))):
                 raise _error("terminal_output", "output", output)
-            if snapshot.codex_call is not None and snapshot.codex_call != raw:
-                output[index] = snapshot.codex_call
+            if json_identity(snapshot.codex_item) != json_identity(raw):
+                output[index] = snapshot.codex_item
                 changed = True
         return changed
 

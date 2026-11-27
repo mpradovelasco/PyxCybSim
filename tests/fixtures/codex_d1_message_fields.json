@@ -1,0 +1,44 @@
+{
+  "progress": {
+    "type": "message",
+    "id": "msg_d1_progress_typed",
+    "status": "completed",
+    "role": "assistant",
+    "phase": "commentary",
+    "internal_chat_message_metadata_passthrough": {
+      "turn_id": "fixture-output-turn",
+      "create_time": 1724567890.125,
+      "content_item_kinds": ["unknown"],
+      "content_item_metadata": [{"provenance": {"type": "unknown"}}],
+      "future_attribution": {"file_id": "fixture-inert-attribution"}
+    },
+    "future_message_properties": {"type": "function_call", "payload": [true, {"previous_response_id": "inert"}]},
+    "content": [
+      {
+        "type": "output_text",
+        "text": "Checking the working copy.",
+        "annotations": [{"type": "fixture_label", "spans": [[0, 8]]}],
+        "logprobs": [{"token": "Checking", "logprob": -0.25, "top_logprobs": [{"token": "Check", "logprob": -1.5}]}],
+        "future_block_properties": {"nested": [{"file_id": "fixture-inert-block"}, null]}
+      }
+    ]
+  },
+  "final": {
+    "type": "message",
+    "id": "msg_d1_final_typed",
+    "role": "assistant",
+    "phase": "final_answer",
+    "status": "completed",
+    "internal_chat_message_metadata_passthrough": null,
+    "future_final_metadata": {"origin": [{"url": "fixture-inert-message"}]},
+    "content": [
+      {
+        "type": "output_text",
+        "text": "The synthetic check completed through the final message.",
+        "annotations": [{"type": "url_citation", "url": "https://example.invalid/evidence", "start_index": 0, "end_index": 19}],
+        "logprobs": [],
+        "future_final_block": {"classification": [{"type": "tool_search_call", "nested": [1, 2]}]}
+      }
+    ]
+  }
+}

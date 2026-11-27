@@ -17,7 +17,7 @@ from core.llm.siwc import Account, CredentialStore, RegisteredAccount, SignInWit
 
 from . import a1_windows_files as files
 from .codex_d1_content import D1Post
-from .codex_response_protocol import D1ProtocolError, strict_json
+from .codex_response_protocol import D1ProtocolError, OPAQUE_FIELDS, OPAQUE_TYPES, protocol_json, reviewable_text, strict_json
 from .codex_windows_scope import WindowsProjectScope
 
 
@@ -45,7 +45,6 @@ _INPUT_TYPES = {
     "additional_tools", "message", "reasoning", "function_call", "function_call_output",
     "custom_tool_call", "custom_tool_call_output",
 }
-_OPAQUE_FIELDS = {"encrypted_content", "file_id", "file_data", "audio", "image_url", "url", "previous_response_id"}
 
 
 @dataclass(frozen=True)
@@ -175,7 +174,7 @@ class D1Provision:
         while values:
             item = values.pop()
             if type(item) is dict:
-                opaque = item.keys() & _OPAQUE_FIELDS
+                opaque = item.keys() & OPAQUE_FIELDS
                 if "encrypted_content" in opaque and id(item) in direct_items:
                     kind, encrypted = item["type"], item["encrypted_content"]
                     model_output = kind in ("reasoning", "function_call") or (
@@ -183,16 +182,14 @@ class D1Provision:
                     needs_proof = defer_reasoning_proof and kind == "reasoning" and type(encrypted) is str and bool(encrypted)
                     if (encrypted is None and model_output) or needs_proof:
                         opaque.remove("encrypted_content")
-                if opaque or item.get("type") in (
-                    "input_image", "input_file", "input_audio", "item_reference"
-                ):
+                if opaque or item.get("type") in OPAQUE_TYPES:
                     raise ProtocolError("siwc_d1_post_opaque_content")
                 values.extend(item.keys())
                 values.extend(item.values())
             elif type(item) is list:
                 values.extend(item)
             elif isinstance(item, str):
-                if bearer in item or any(not ch.isprintable() and ch not in "\r\n\t" for ch in item):
+                if bearer in item or not reviewable_text(item):
                     raise ProtocolError("siwc_d1_post_unreviewable_content")
             elif type(item) is float and not isfinite(item):
                 raise ProtocolError("siwc_d1_post_unreviewable_content")
@@ -299,7 +296,7 @@ class D1Admission(D1Provision):
                     item["encrypted_content"] = "[sealed reasoning]"
                     hidden += 1
             if hidden:
-                preview = json.dumps(request, ensure_ascii=True, separators=(",", ":"))
+                preview = protocol_json(request)
         proposal = PostReview(preview, sha256(body).hexdigest(), monotonic() + timeout, kind,
                               revisions=revisions, redacted_reasoning=hidden)
         try:

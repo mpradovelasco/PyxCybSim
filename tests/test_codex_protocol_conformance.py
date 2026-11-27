@@ -24,6 +24,7 @@ from gui.pyxcybsim_workbench.services.codex_response_diagnostics import StreamOb
 from gui.pyxcybsim_workbench.services.codex_response_protocol import CONTRACT, D1ProtocolError, decode_item
 from gui.pyxcybsim_workbench.services.codex_siwc import _Session
 from gui.pyxcybsim_workbench.services.siwc_installed_pilot import _Receipt
+from tests.d1_reasoning_fixtures import text_events
 from tests.test_codex_d1_recovery import project_post, seal
 from tools.agent.export_siwc_turn_trace import export
 
@@ -34,6 +35,7 @@ CALL_FIELDS = json.loads((Path(__file__).parent / "fixtures/codex_d1_function_ca
                          .read_text(encoding="utf-8"))
 EXTENSIONS = json.loads((Path(__file__).parent / "fixtures/codex_d1_function_call_extensions.json")
                         .read_text(encoding="utf-8"))
+MESSAGES = json.loads((Path(__file__).parent / "fixtures/codex_d1_message_fields.json").read_text(encoding="utf-8"))
 READ = CORPUS["samples"][1]["output"][1]
 RESULT = CORPUS["standalone"]["local-result"]
 MODEL = "gpt-6.1-sol"
@@ -196,6 +198,81 @@ COMPLETE = {"type": "response.completed", "response": {
     "id": "resp_fixture", "model": MODEL, "status": "completed", "output": [READ],
 }}
 
+
+@pytest.mark.parametrize(("fault", "rule"), [
+    ("delta-id", "item_text"), ("delta-text", "item_text"), ("delta-part", "item_text"),
+    ("phase", "item_identity"), ("role", "model_output"), ("content-kind", "model_output"),
+    ("annotations-type", "model_output"), ("terminal-null-array", "terminal_output"),
+    ("terminal-annotation-bool", "terminal_output"), ("terminal-decimal", "terminal_output"),
+    ("reordered-deltas", "item_text"),
+])
+def test_final_message_correlation_cannot_unlock_held_call(project_post, fault, rule):
+    request, context = project_post
+    content = D1TurnContent()
+    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    message = deepcopy(MESSAGES["final"])
+    block, = message["content"]
+    block["logprobs"] = [{"score": "decimal_original", "flag": True}]
+    terminal = deepcopy(message)
+    events = list(text_events(message, 1))
+    if fault == "delta-id":
+        events[1]["item_id"] = "msg_other"
+    elif fault == "delta-text":
+        events[1]["delta"] = "misleading bounded fixture"
+    elif fault == "delta-part":
+        events[1]["content_index"] = 1
+    elif fault == "phase":
+        message["phase"] = "partial_answer"
+    elif fault == "role":
+        message["role"] = "developer"
+        events[0]["item"]["role"] = "developer"
+    elif fault == "content-kind":
+        block["type"] = "input_audio"
+    elif fault == "annotations-type":
+        block["annotations"] = {"not": "a Rust option vector"}
+    elif fault == "terminal-null-array":
+        terminal["content"][0]["logprobs"] = None
+    elif fault == "terminal-annotation-bool":
+        terminal["content"][0]["logprobs"][0]["flag"] = 1
+    elif fault == "terminal-decimal":
+        terminal["content"][0]["logprobs"][0]["score"] = "decimal_changed"
+    elif fault == "reordered-deltas":
+        message["content"].append({"type": "output_text", "text": "Second block."})
+        events = list(text_events(message, 1))
+        events[1:7] = events[4:7] + events[1:4]
+    frames = [
+        CREATED, DONE, *events, {**DONE, "output_index": 1, "item": message},
+        {**COMPLETE, "response": {**COMPLETE["response"], "output": [READ, terminal]}},
+    ]
+    wire = b"".join(map(sse, frames)).replace(b'"decimal_original"', b"0.123456789012345678901")
+    wire = wire.replace(b'"decimal_changed"', b"0.123456789012345678902")
+    with pytest.raises(D1ProtocolError, match=rule):
+        StreamObserver(gate, wire_positions=True).feed(wire)
+    assert [json.loads(data) for data, _ in gate.drain()] == [CREATED]
+    assert not content.tool_started(READ["name"], READ["call_id"], {"artifact": "model"})
+
+
+@pytest.mark.parametrize(("item", "rule"), [
+    (MESSAGES["final"], "message_metadata_continuity"),
+    ({**MESSAGES["final"], "content": [{"type": "output_text", "text": "Example.",
+      "logprobs": [{"token": "\u200d", "logprob": -0.5}]}]}, "message_metadata_continuity"),
+    ({"type": "reasoning", "id": "rs_incomplete", "summary": [],
+      "encrypted_content": "synthetic-unsealed", "status": "incomplete"}, "item_status"),
+])
+def test_untransmissible_item_prevents_tool_release(project_post, item, rule):
+    request, context = project_post
+    content = D1TurnContent(replay_reasoning=True)
+    gate = D1ResponseStream(content.project(request, **context), MODEL)
+    observer = StreamObserver(gate, wire_positions=True)
+    frames = [
+        CREATED, DONE, {**DONE, "output_index": 1, "item": item},
+        {**COMPLETE, "response": {**COMPLETE["response"], "output": [READ, item]}},
+    ]
+    with pytest.raises(D1ProtocolError, match=rule):
+        observer.feed(b"".join(map(sse, frames)))
+        gate.seal()
+    assert [json.loads(data) for data, _ in gate.drain()] == [CREATED]
+    assert not content.tool_started(READ["name"], READ["call_id"], {"artifact": "model"})
 
 @pytest.mark.parametrize("extension", [
     *EXTENSIONS["auxiliary"], *EXTENSIONS["suggestive"], CORPUS["call_mutations"]["unknown"],

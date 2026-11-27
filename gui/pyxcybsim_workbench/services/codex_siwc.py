@@ -21,7 +21,7 @@ from core.llm.codex_agent import CodexSession, WorkspaceGrant
 from core.llm.siwc import SignInError
 from .codex_connection import CodexConnection
 from .codex_d1_pilot import DESTINATION, EXPERIMENT, MODULE, README, MODEL as D1_MODEL, D1Admission
-from .codex_d1_content import D1TurnContent, OPERATIONS, actor_input_without_call_attribution
+from .codex_d1_content import D1TurnContent, OPERATIONS, project_actor_input
 from .codex_response_protocol import CONTRACT, D1ProtocolError
 from .codex_windows_process import WindowsLogon
 from .codex_windows_egress import tool_destination
@@ -836,7 +836,7 @@ class _Session:
                 pilot.require_task(self.request.text)
                 policy = dict(effort=self.effort, task=self.request.text, instructions=self.instructions,
                               bearer=self.lease.access)
-                admission_view = {**request, "input": list(actor_input_without_call_attribution(request["input"]))}
+                admission_view = {**request, "input": list(project_actor_input(request["input"]))}
                 pilot.validate_post(admission_view, body, **policy, defer_reasoning_proof=True)
                 metadata = request.get("client_metadata")
                 if not isinstance(metadata, dict):

@@ -4975,3 +4975,210 @@ imprevisto, puerta material incumplida o evidencia no verificable.
 Documenta solo esta fase y su informe, realiza los commits locales
 autorizados y detente para decisión del autor. No inicies P1 O-D.
 ```
+
+## P1 O-D — Diseño de admisión ordinaria instalada
+
+**PASS DESIGN · AWAITING AUTHOR APPROVAL, 29-11-2026.** Deriva de la planificación
+posterior a D1 y de la secuencia D2-A → O-D → O-I. Parte del cierre
+documental `77a73fa`, con el D1 autenticado `8914391` y el D2-A
+instalado sintético aprobados. Define cómo un usuario estándar entra
+desde el Workbench ordinario de D1 o D2 con provisión verificada, y
+qué autoridad de cuenta, proyecto, herramientas, ciencia y despacho
+permite preparar una sesión.
+
+El [contrato de admisión ordinaria](codex_ordinary_installed_admission.md)
+fija la copia operativa protegida, los ciclos de autoridad, la provisión
+por formato, el margen de herramientas y ciencia LTI y la matriz offline
+del sucesor. La revisión independiente fue favorable. Esta ejecución fue
+documental. O-I queda como propuesta de una fase y exige aceptación
+del diseño y autorización de implementación por separado.
+
+### Prompt ejecutado de P1 O-D
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta únicamente P1 O-D, apartado «P1 O-D — Diseño de admisión
+ordinaria instalada» de doc/design/codex_authenticated_product_integration_roadmap.md,
+mediante .github/prompts/action-execute-roadmap-phases.prompt.md.
+Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md
+y .github/prompts/action-plan-roadmap.prompt.md.
+
+Verifica el worktree codex/authenticated-product-integration, la
+ascendencia de 77a73fa, main, origin/main, limpieza y orígenes en om_env.
+Confirma los cierres D1 y D2-A y preserva íntegros sus artefactos,
+fuentes, huellas y recibos. Contexto de solo lectura: informe P1-C,
+registros P1-A del roadmap, informes D1 y D2-A, contratos Responses v7
+y JSONL, ADR multibackend, guía Windows, código y tests de admisión,
+app-server, Qt, almacenamiento, broker, credenciales, identidad y
+ejecución científica. Verifica las rutas reales.
+
+Editables documentales: este apartado del roadmap y
+doc/design/codex_ordinary_installed_admission.md. Registra en el roadmap
+la definición y el prompt sucesor de O-I como propuesta pendiente de
+autorización. Diagnostica las entradas actuales, especifica composición
+por formato, provisión y ciclo de recursos, UI, consentimiento y despacho
+separados, estados y dueño de la autoridad, persistencia, interfaces
+propuestas, escenarios negativos, validación futura y recalificación.
+Pide revisión independiente de diseño y seguridad. Ante contradicción
+material con la planificación aceptada, detente para decisión del autor.
+
+Valida por inspección estática, referencias y enlaces; comprueba om_env y
+origen de imports, usa tools/agent/check_notes_lifecycle.py en om_env
+y git diff --check. Registra comandos, salidas y evidencias.
+PASS DESIGN · AWAITING AUTHOR APPROVAL exige decisiones completas y
+revisión favorable. PARTIAL identifica decisiones de producto abiertas
+sin pérdida de una frontera verificable. BLOCKED identifica la falta
+de una frontera verificable o de una dependencia decisiva.
+Cierra con commits locales documentales y worktree limpio. Detente
+antes de O-I. Excluye cambios de código o runtime, nuevos candidatos,
+pruebas funcionales, instalación, SIWC real, inferencia, D2-R, D2-L,
+multibackend, promoción y publicación.
+```
+
+## P1 O-I — Admisión ordinaria y calificación offline
+
+**Propuesta. Pendiente de aceptación de O-D y autorización del autor.**
+Implementa solo el perfil Codex provisionado del
+[contrato O-D](codex_ordinary_installed_admission.md) en D1 y D2.
+Descubrimiento y uso son decisiones separadas. La copia operativa
+protegida ejecuta un Workbench nuevo como usuario estándar. Cuenta,
+proyecto, operación y despacho tienen autoridades independientes.
+La ruta ordinaria usa hilos efímeros y el catálogo acotado. Exige
+instalación sintética en ambos formatos, paridad, regresiones D1/D2-A
+y revisión independiente antes de proponer D2-R.
+
+### Prompt propuesto para P1 O-I
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta exclusivamente P1 O-I — Admisión ordinaria y calificación offline,
+apartado «P1 O-I» de doc/design/codex_authenticated_product_integration_roadmap.md.
+Usa .github/prompts/action-execute-roadmap-phases.prompt.md y el prompt
+registrado en ese apartado. Requiere aceptación expresa del diseño
+P1 O-D por el autor y autorización de esta implementación. Si falta
+cualquiera de las dos, detente antes de editar.
+
+Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md
+y doc/design/codex_ordinary_installed_admission.md completo. Usa el
+worktree de codex/authenticated-product-integration, descendiente de
+77a73fa y con el cierre O-D registrado. Verifica orígenes en om_env.
+Mantén íntegros los artefactos, informes, hashes y recibos de D1 y D2-A.
+
+Editables previstos
+- gui/pyxcybsim_workbench/app.py y main_window.py.
+- En gui/pyxcybsim_workbench/services/, nuevos
+  codex_ordinary_admission.py y codex_ordinary_turn.py, y cambios
+  acotados a codex_siwc.py, codex_local_runtime.py, codex_d1_content.py
+  y scientific_worker.py para seleccionar los contratos tipados O-D.
+- En gui/pyxcybsim_workbench/widgets/, codex_connection_dialogs.py y
+  assistant_workspace_agent.py.
+- Nuevas pruebas tests/test_codex_ordinary_admission.py y
+  tests/gui/test_workbench_codex_ordinary_admission.py. Ajustes focales
+  si son necesarios en tests/test_codex_d1_recovery.py,
+  tests/gui/test_workbench_codex_connection.py y
+  tests/gui/test_workbench_scientific_worker.py.
+- Si se requiere reempaquetado, nueva política
+  packaging/p1_oi_overlay.json con regeneración del inventario D2
+  y su test focal en tests/test_documentary_repackaging.py.
+  Copias nuevas de arneses y recibos en notes/agent-runs. Registra el
+  cierre de esta fase en su apartado y en nuevo informe
+  doc/validation/p1_oi_offline_qualification.md.
+
+Contexto de solo lectura
+- doc/operations/release_candidate_windows.md,
+  doc/validation/{p1_installed_product_qualification,
+  p1_private_authenticated_pilot,p1_d2_offline_qualification}.md,
+  doc/architecture/{codex_d1_responses_protocol,codex_jsonl_transport}.md
+  y doc/decisions/adr_agent_backends.md. Las llaves enumeran archivos.
+- core/llm/{siwc,codex_agent,_codex_stdio,_codex_frames,_codex_workspace}.py,
+  core/project_code_boundary.py y core/config/paths.py.
+- Servicios siwc_installed_pilot, siwc_renewal_windows, codex_connection,
+  codex_windows_scope, codex_windows_grants, codex_windows_process,
+  codex_windows_egress, credential_host_windows, codex_responses,
+  codex_response_protocol, codex_d1_pilot, codex_d1_stream,
+  scientific_result_wire y agent_workspace_changes.
+- Broker tools/agent/p1_windows_egress.cpp, instalador
+  packaging/pyxcybsim_workbench.iss, builder y generador existentes.
+  Algoritmos, modelos, experimentos, módulos generados y export P1-C.
+  Arneses originales p1-d1-jsonl-qualification y p1-d2-a-offline.
+
+Secuencia
+1. Entra desde la UI normal. Detecta pasivamente; ausencia o
+   incompatibilidad conserva editor y ciencia local. El único camino
+   conectado arranca una instancia protegida nueva que verifica una
+   provisión administrada y reserva su rol antes de ejecutar proyecto.
+   Usa el mismo launcher lógico con raíz absoluta protegida y entorno
+   acotado. La detección no instala, autentica ni carga el usuario.
+2. Implementa el descriptor y la verificación de D1/D2, identidades,
+   composición, broker y runtime. En tests instalados crea una provisión
+   administrada de prueba con la copia equivalente y origen por formato.
+   D2 mantiene per-user; el proceso custodio y el broker SYSTEM no
+   cargan del árbol mutable. Conserva la distinción de generaciones al
+   actualizar, trasladar y desinstalar. Fallo deja el perfil cerrado.
+3. Compón cuenta y selección de proyecto con los estados y períodos
+   O-D. Asocia permisos revocables, enlace de root y revisiones por
+   handles, opt-in de renovación y autorización de operación. Mantén
+   aparte el despacho. En esta fase el emisor es exclusivamente el
+   fixture confiable con proveedor TLS sintético y red externa apagada.
+   La provisión válida sola falla antes de OAuth o de turn/start.
+   Un permiso sintético nunca habilita la ruta real. Aplica el contrato
+   de verificación de campaña para no requerir recompilar entre D2-R
+   y D2-L. O-I carece de emisión real, opciones CLI y fallback.
+4. Introduce la política inmutable de turno en el ledger v7 con valores
+   históricos D1 como comportamiento por defecto. Conserva la admisión
+   estricta de los pilotos. Reusa correlación, terminales, relay, límites
+   JSONL, permisos de un uso y Cancelar. Aplica el catálogo y plazos O-D,
+   incluidos un anexo README y la selección científica LTI no literal.
+   Acredita revisión exacta y conflicto, el módulo esperado fijado antes
+   de resolver/importar, apertura aislada, revocación y cierre.
+5. Congela un par sucesor con tools/agent/build_release_candidate.py
+   y lista exacta de diferencias. Si procede el reempaquetado usa el
+   D1 compañero de D2-A con --candidate de nombre nuevo, --repackage-from,
+   --overlay-policy packaging/p1_oi_overlay.json y --iscc verificado.
+   Conserva Codex 0.167.1, esquema v2,
+   broker y recursos. Coteja el árbol instalado contra el entregable,
+   no sobre modificaciones del arnés. Aplica la matriz O-D en D1 y D2.
+   En cada formato prueba P1-C y un segundo turno explícito con otra
+   raíz/tarea y consentimiento fresco. Reutiliza casos negativos D1/D2-A.
+   Para D2 acredita instalación por usuario, Inicio, actualización,
+   reinstalación, retención y retirada por separado.
+
+Validación futura
+- Usa el prefijo conda run --no-capture-output -n om_env python.
+  Ejecuta tools/agent/env_check.py y el control canónico de importación.
+- Ejecuta tools/agent/run_tests.py --scope sandbox --paths para las dos
+  pruebas nuevas y las listas Admisión y seguridad, Transporte,
+  Native Qt/loopback y Distribución del contrato O-D. Usa el binario
+  verificado en PYXCYBSIM_A1_CODEX_EXE para las suites nativas y registra
+  los skips. Conserva frame 65, 960 deltas y callback_window_probe.py
+  bajo run_monitored.py.
+- Usa run_monitored.py y copias separadas de arneses para las dos
+  modalidades, IPv4 e IPv6, sin OAuth ni red externa. Coteja con
+  packaging/verify_payload_equivalence.py y los auditores y comparador
+  compare_export.py de los arneses, incluyendo cinco CSV P1-C, fuentes
+  intactas, identidades, terminal, replay condicionado y limpieza.
+- Usa tools/agent/check_notes_lifecycle.py y git diff --check para el
+  cierre y solicita revisión independiente técnica, científica y de
+  seguridad. Registra comandos, códigos, recibos, hashes y riesgos.
+
+Presupuesto de despacho real cero. Excluye O-D adicional, D2-R, D2-L,
+SIWC real, cambio de runtime o semántica científica, candidatos D1/D2-A
+congelados, nuevo aprovisionador distribuible, A2–A4, MB-1 a MB-3,
+promoción y publicación. Si cumplir el contrato exige alterar el broker,
+los contratos de autoridad/protocolo D1 base o una capa no editable,
+detente y presenta el bloqueo y la dependencia.
+
+PASS exige matriz O-D y ambos formatos, cero despacho real, paridad,
+límites efectivos, revisión favorable y limpieza. PARTIAL requiere
+evidencia íntegra y limpieza. BLOCKED ante frontera no verificable,
+cambio fuera de alcance o falta de evidencia material. Detente para
+aceptación del autor. D2-R tendrá autorización independiente. Si la
+ruta D1 autenticada cambia materialmente, califica un sucesor D1 antes
+de D2-L bajo su Rehearsal y autorización propios.
+```

@@ -4836,3 +4836,126 @@ termina en D1. D2, A2–A4, publicación y promoción quedan sin iniciar.
 El hito D1 satisface la dependencia de aceptación en la
 [ADR multibackend](../decisions/adr_agent_backends.md). MB-1, MB-2 y
 MB-3 mantienen sus puertas propias y quedan diferidos.
+
+## P1 D2-A — Corrección del inventario y calificación offline del instalador por usuario
+
+**Autorizada por el autor. Modo de una fase. Presupuesto remoto cero.**
+Depende del cierre formal D1 en `8914391`. El ZIP JSONL RC2 contiene
+17 993 rutas de compatibilidad para 18 000 miembros del manifiesto.
+Esta fase prepara un sucesor de empaquetado y acredita D2 por usuario
+con su propia evidencia. El alcance excluye cualquier fase posterior.
+
+### Prompt de ejecución de P1 D2-A
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta exclusivamente P1 D2-A — Corrección del inventario y calificación
+offline del instalador por usuario, registrada en
+doc/design/codex_authenticated_product_integration_roadmap.md, apartado
+«P1 D2-A». Aplica .github/prompts/action-execute-roadmap-phases.prompt.md.
+Si el apartado falta o difiere del alcance aprobado, detente.
+
+Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, doc/documentation_lifecycle.md,
+.github/prompts/flow-study.prompt.md y .github/prompts/flow-datasets.prompt.md.
+Los dos últimos rigen la regresión científica de solo lectura.
+Usa el worktree codex/authenticated-product-integration. Verifica
+limpieza, HEAD y ascendencia desde 89143919fa3282bf292aa2286832b59936a76c98
+y comprueba el origen de core en om_env antes de importar o probar.
+
+Editables
+- Nueva política packaging/p1_d2_jsonl_overlay.json.
+- tests/test_documentary_repackaging.py, regresión focal de inventario.
+- Este apartado del roadmap y nuevo informe
+  doc/validation/p1_d2_offline_qualification.md.
+- Copias nuevas de arnés y auditor en notes/agent-runs y un directorio
+  nuevo para el par de artefactos generado en dist/candidates.
+
+Contexto de solo lectura
+- doc/operations/release_candidate_windows.md,
+  doc/validation/p1_installed_product_qualification.md,
+  doc/validation/p1_private_authenticated_pilot.md, secciones Z y AA–AE,
+  doc/architecture/codex_d1_responses_protocol.md,
+  doc/architecture/codex_jsonl_transport.md y doc/decisions/adr_agent_backends.md.
+- tools/agent/build_release_candidate.py, tools/agent/repackage_portable.py,
+  packaging/build_portable.py, packaging/pyxcybsim_workbench.iss,
+  packaging/verify_payload_equivalence.py y packaging/d2_installer_checks.py.
+- notes/agent-runs/2026-11-25/p1-c-run-guest.ps1 y
+  notes/agent-runs/2026-11-27/p1-d1-jsonl-qualification/. Conserva los
+  recibos originales F4R, P1-C y D1, y los maestros y cinco CSV P1-C.
+
+1. Coteja PyxCybSim-1.2.0-d1-jsonl-rc2, fuente
+   be712a525061a19a65a1c3db42d255d4ac90b938, ZIP SHA-256
+   c5276317fb385a19e3371eab42791f9ab7bbba46f93ac071b8bb0f740c1112b3.
+   Confirma 17 993/18 000 dentro del ZIP e identifica las siete rutas.
+2. Define el overlay documental sobre ese D1. Usa la regeneración
+   existente del inventario. El delta permitido es D2-PAYLOAD-PATHS.txt
+   y BUILD-PROVENANCE.json. Coteja los demás miembros byte a byte.
+   Comprueba igualdad exacta entre archivos instalables e inventario,
+   con equivalencias Windows, duplicados y exclusiones documentadas.
+   Prueba rutas omitidas y ajenas. Detente BLOCKED ante cualquier delta
+   de payload imprevisto.
+3. Desde fuente limpia con cambios locales autorizados registrados,
+   vincula $PyxD2Iscc al ISCC 6 verificado y construye el par:
+
+   conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate PyxCybSim-1.2.0-p1-d2-jsonl-offline-rc1 --repackage-from dist/candidates/PyxCybSim-1.2.0-d1-jsonl-rc2 --overlay-policy packaging/p1_d2_jsonl_overlay.json --iscc "$PyxD2Iscc"
+
+   Conserva versión, AppId, instalación per-user y Codex 0.167.1
+   opcional. Registra huellas, inventario, avisos y equivalencia.
+4. Usa run_monitored.py y copias de los arneses originales vinculadas a
+   D2 offline y al candidato exacto. Califica IPv4 actualizado desde
+   el fixture 1.1.99 de P1 workspace RC3 de P1-C e IPv6 limpio. Prueba
+   Inicio sin Codex, HKCU, orígenes embebidos, runtime opcional,
+   reinstalación sobre sí mismo, archivo ajeno, desinstalación, retención
+   y equivalencia antes y después.
+5. Repite el corpus TLS de Z con ocho POST sintéticos, siete operaciones,
+   960 deltas y cotejo literal de terminales Responses/Codex/Qt y texto.
+   Conserva frame 65, 90 + 10 s e interrupción a 97 s con
+   test_codex_jsonl_flow.py y callback_window_probe.py de AA, esta
+   última bajo run_monitored.py. Incluye autorización previa, replay
+   condicionado, terminal inválido, pérdida de lease, caída de broker y
+   descarte tardío. Verifica cierre de workers, cuatro casos LTI, cinco
+   CSV idénticos a P1-C, maestros intactos, diff, Review only, Undo y
+   conflicto mediante sus casos respectivos.
+6. Pide revisión independiente local. Registra comandos, salidas, logs,
+   huellas, orígenes, equivalencia, recibos Inno, seguridad, paridad,
+   revocación y limpieza de procesos, Jobs, broker, filtros, cuentas e
+   invitados. Revalida el ZIP D1 y deja el worktree limpio.
+
+Validación con el prefijo conda run --no-capture-output -n om_env python
+- tools/agent/env_check.py y comprobación canónica de importación.
+- tools/agent/run_tests.py --scope sandbox --paths
+  tests/test_documentary_repackaging.py tests/test_release_candidate.py
+  tests/test_d2_installer_contract.py tests/test_installation_tree_boundary.py
+  tests/test_release_compliance.py.
+- tools/agent/run_tests.py --scope sandbox --paths
+  tests/test_codex_jsonl_flow.py tests/test_codex_protocol_conformance.py
+  tests/test_codex_responses_route.py tests/test_codex_d1_recovery.py
+  tests/test_codex_windows_boundaries.py.
+- En ejecución nativa separada, fija PYXCYBSIM_A1_CODEX_EXE al binario
+  verificado y usa tools/agent/run_tests.py --scope sandbox --paths
+  tests/test_codex_siwc_native_wire.py tests/gui/test_workbench_codex_native.py
+  tests/gui/test_workbench_codex_connection.py
+  tests/gui/test_workbench_workspace_agent.py
+  tests/gui/test_workbench_scientific_worker.py. Registra cada skip.
+- tools/agent/manage_prompt_projection.py --check,
+  tools/agent/check_notes_lifecycle.py y git diff --check.
+Interpreta las listas multilínea como argumentos. Usa audit_guest.py,
+audit_projections.py y compare_export.py de Z en la copia operativa,
+con recibos y rutas D2 verificados.
+
+Presupuesto cero para OAuth, SIWC, inferencia real y transmisiones
+privadas. Solo Windows desechable y proveedor sintético de loopback.
+Excluye P1 O-D, P1 O-I, Rehearsal de Live, confirmación autenticada,
+cambios de runtime o ciencia, A2–A4, MB-1 a MB-3, promoción y publicación.
+
+PASS exige inventario exacto, delta justificado, matriz instalada completa,
+paridad, seguridad, recibos trazables, revisión independiente favorable,
+limpieza de ambos invitados y worktree limpio. PARTIAL exige evidencia
+íntegra de lo completado y limpieza demostrada. BLOCKED ante delta
+imprevisto, puerta material incumplida o evidencia no verificable.
+Documenta solo esta fase y su informe, realiza los commits locales
+autorizados y detente para decisión del autor. No inicies P1 O-D.
+```

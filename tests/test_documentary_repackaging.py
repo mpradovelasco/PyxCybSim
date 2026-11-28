@@ -1,5 +1,6 @@
 """An allowlist cannot authorize changes to the accepted native payload."""
-from pathlib import Path
+import json
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -89,11 +90,33 @@ def test_installer_compatibility_inventory_can_be_refreshed_after_app_overlay(tm
     added = Path("app") / "workspace.py"
     (tmp_path / original).parent.mkdir()
     (tmp_path / original).touch()
-    builder.write_d2_compatibility_inventory(tmp_path)
     inventory = tmp_path / builder.D2_COMPATIBILITY_INVENTORY
+    (tmp_path / "BUILD-PROVENANCE.json").touch()
+    cache = tmp_path / "app" / "__pycache__"
+    cache.mkdir()
+    (cache / "original.pyc").touch()
+    builder.write_d2_compatibility_inventory(tmp_path)
     (tmp_path / added).touch()
     (tmp_path / original).unlink()
     builder.write_d2_compatibility_inventory(tmp_path)
-    assert inventory.read_text(encoding="utf-8-sig").splitlines() == sorted(
-        ["BUILD-PROVENANCE.json", builder.D2_COMPATIBILITY_INVENTORY, str(added)]
-    )
+    listed = inventory.read_text(encoding="utf-8-sig").splitlines()
+    installed = {
+        PureWindowsPath(path.relative_to(tmp_path)).as_posix().casefold()
+        for path in tmp_path.rglob("*")
+        if path.is_file() and "__pycache__" not in path.relative_to(tmp_path).parts
+    }
+    assert len(listed) == len(installed)
+    assert {PureWindowsPath(path).as_posix().casefold() for path in listed} == installed
+
+
+@pytest.mark.parametrize("unexpected_delta", ["app/core/llm/_codex_stdio.py", "THIRD_PARTY_NOTICES.md"])
+def test_d2_jsonl_overlay_rejects_non_inventory_payload_delta(unexpected_delta):
+    policy_path = repackage_portable.ROOT / "packaging/p1_d2_jsonl_overlay.json"
+    policy = json.loads(policy_path.read_bytes())
+    allowed = ("BUILD-PROVENANCE.json", "D2-PAYLOAD-PATHS.txt")
+    before = {path: {"sha256": "original"} for path in (*allowed, unexpected_delta, "native/broker.exe")}
+    after = {**before, **{path: {"sha256": "regenerated"} for path in allowed}}
+    assert check_delta(before, after, policy)["changed"] == list(allowed)
+    after[unexpected_delta] = {"sha256": "different"}
+    with pytest.raises(ValueError, match="Unexpected overlay delta"):
+        check_delta(before, after, policy)

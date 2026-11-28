@@ -1,0 +1,13 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-d1-jsonl-rc2",
+  "base_source": "be712a525061a19a65a1c3db42d255d4ac90b938",
+  "base_d1_sha256": "c5276317fb385a19e3371eab42791f9ab7bbba46f93ac071b8bb0f740c1112b3",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "D2-PAYLOAD-PATHS.txt"
+  ],
+  "added_files": [],
+  "removed_files": [],
+  "native_policy": "Preserve every native and application member of the accepted D1 payload byte for byte."
+}

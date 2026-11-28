@@ -15,8 +15,9 @@ proyecto. El contrato de Codex D1 sigue en su
 
 ## MB-1 · Arquitectura común
 
-Planificado. Requiere el PASS autenticado de Codex D1 y una autorización
-posterior de implementación.
+Planificado. El PASS autenticado de Codex D1 y la aceptación del autor
+quedaron acreditados el 28-11-2026. La implementación requiere una
+autorización posterior. [Baseline funcional D1](../design/codex_authenticated_product_integration_roadmap.md#p1-d1--done--author-approved)
 
 Definir una interfaz pequeña para capacidades, sesiones, eventos,
 herramientas, permisos, cancelación, errores, procedencia y resultados.
@@ -25,6 +26,12 @@ adaptador mantenga su semántica de sesión y eventos. Su aceptación exige
 conservar la experiencia de Codex y la operación sin agente, demostrar
 el despacho mediado de Bind/Lower y Run, y preservar edición, diff,
 Review only y Undo con atribución verificable.
+
+Usar la evidencia, las pruebas y las regresiones de D1 para detectar
+capacidades comunes y preservar la autoridad de PyxCybSim. Los
+contratos de Codex para Responses, JSONL, SIWC y el app-server
+pertenecen a su adaptador. Su incorporación a la interfaz común
+requiere comprobar la necesidad compartida con los demás backends.
 
 ## MB-2 · OpenCode offline
 

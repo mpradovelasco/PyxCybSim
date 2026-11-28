@@ -3741,3 +3741,84 @@ correlacionó los terminales, el texto exacto y el cierre. Confirmó la
 distinción entre esfuerzo solicitado y esfuerzo interno del proveedor,
 y el estado `not_exercised` de retransmisión auténtica. El modelo y
 el esfuerzo del revisor fueron heredados, sin atestación.
+
+## AE. Cierre formal de P1 D1
+
+**P1 D1 — DONE · AUTHOR APPROVED, 28-11-2026 (Europe/Madrid).**
+El autor aceptó el PASS autenticado del único turno de AD y autorizó
+el cierre documental. La baseline funcional de referencia para D1
+es el portátil `PyxCybSim-1.2.0-d1-jsonl-rc2`, calificado para
+TwoCompDepot/LTI, con la autoridad de proyecto y las fronteras Windows
+del piloto.
+
+| Identidad | Referencia verificada |
+| --- | --- |
+| Fuente del artefacto D1 | `be712a525061a19a65a1c3db42d255d4ac90b938`. Coincide en ambos manifiestos, los insumos y los recibos. |
+| ZIP D1 congelado | `PyxCybSim-1.2.0-d1-jsonl-rc2-portable-win64.zip`, 204100954 bytes, SHA-256 `c5276317fb385a19e3371eab42791f9ab7bbba46f93ac071b8bb0f740c1112b3`. Ubicación `dist/candidates/PyxCybSim-1.2.0-d1-jsonl-rc2`. |
+| Cierre de la ejecución | `1cfa0c603d6453a5d00e776d61e2da39979dcafe`. Contiene el dictamen AD y desciende de la fuente. El commit que incorpora AE registra la aceptación posterior. La diferencia Git desde la fuente hasta esos cierres es documental. |
+| Runtime | Codex app-server oficial 0.167.1, esquema RPC v2, contrato Responses `d1-responses/codex-0.167.1/v7`. Se cotejaron el paquete del runtime, el binario, el esquema, el broker y los módulos instalados. |
+
+Los nombres y huellas de los manifiestos se conservan en Z. El ZIP
+y su manifiesto mantienen el dictamen original de construcción.
+La aceptación de este documento corresponde al alcance funcional D1.
+
+### Matriz final de evidencia
+
+| Capa | Resultado acreditado | Recibo original o índice verificable |
+| --- | --- | --- |
+| Identidad e integridad estáticas | ZIP de 18000 archivos, origen Git, manifiestos, runtime, esquema y binarios fijados. Los 11 insumos coinciden por nombre, bytes y SHA-256 entre Rehearsal y Live. Los siete módulos cargados coinciden. | `release-candidate.json`, `portable-manifest.json`, `fingerprints.json`, `loaded-origins.json`, `codex-version.txt` y equivalencia instalada antes y después. [Calificación Z](#z-recuperación-offline-del-transporte-jsonl-de-codex) |
+| Pruebas unitarias y regresión offline | Fallo histórico reproducido en el frame 65 al ocupar 64 plazas. RC2 pasó 698 regresiones. Orden de entrega, contrapresión, agrupamiento solo de deltas contiguos compatibles del mismo ítem y retención de herramientas hasta autorizar. | Logs de reproducción y regresión enumerados en [Z](#z-recuperación-offline-del-transporte-jsonl-de-codex). |
+| Qt nativo offline | Diecisiete pruebas Qt nativas en Z. El arnés corregido pasó 12 casos de cadena y nueve de cotejo Qt, incluidos espacios y saltos finales y recibos ausentes, duplicados o desordenados. | `d1_jsonl_rc2_receipt_chain_004950.log`. [Validación AC](#ac-rehearsal-con-el-arnés-de-evidencia-jsonl-corregido) |
+| Instalado offline IPv4 e IPv6 | Dos invitados con TLS sintético. Cada uno completó ocho POST y siete operaciones, las tres capas terminales, entrega exacta de un mensaje de 960 deltas SSE y 320 líneas, las cinco tablas P1-C y la limpieza. | `d1-jsonl-v4-42ad99cf/evidence` y `d1-jsonl-v6-49d03a74/evidence` bajo `notes/agent-runs/2026-11-27/p1-d1-jsonl-qualification`. [Validación Z](#z-recuperación-offline-del-transporte-jsonl-de-codex) |
+| Rehearsal de admisión | `d1-rehearsal-v4-4f460883` cerró `no_dispatch`, con red externa desactivada y cero OAuth, reservas, turnos y POST. | `budget-proof.json`, `controller-terminal.json` y `final-inventory.json` de [AC](#ac-rehearsal-con-el-arnés-de-evidencia-jsonl-corregido). |
+| Live, identidad y cuota | El autor completó SIWC y los consentimientos. La cuenta quedó vinculada al alcance del proyecto y habilitada por plan y catálogo, sin publicar un identificador personal. `gpt-6.1-sol` consta como modelo efectivo en ocho terminales. `low` consta como esfuerzo solicitado. Una reserva y un único `turn/start` aceptado, cupo 1/1, cero reintentos. | `host-launch-witness.json`, `attempt-intent.json`, `budget-proof.json`, `project-consent.json`, `live-model.json` y `live-pilot-receipt.json` de [AD](#ad-confirmación-autenticada-de-jsonl-rc2). |
+| Live, protocolo y presentación | Ocho POST HTTP 200 por TLS, siete continuaciones correlacionadas al turno 1, terminales Responses admitidos y entregados, `turn/completed` consumido una vez y Qt `completed`. El cotejo exacto de la respuesta sellada con Workbench pasó en el POST 8. En el recorrido acreditado hubo cero denegaciones y cero avisos de reintento. | `live-pilot-receipt.json`, `controller-terminal.json`, `message-observations.json` y `live-controller-outcome.json` de [AD](#ad-confirmación-autenticada-de-jsonl-rc2). |
+| Live, herramientas y proyecto | Tres lecturas, Bind/Lower, Run, Python y Git, y un anexo de README. El diff mostró el único cambio y permitió `Review only`. La copia de trabajo conservó las fuentes científicas. | `scoped-tool-operations.json`, `copy-baseline.json` y `live-controller-outcome.json`. [AD](#ad-confirmación-autenticada-de-jsonl-rc2) |
+| Live, ciencia | Bind/Lower y Run por el Scientific Worker aislado. Cerraron los dos workers con SID acreditado. Se completaron IV y DEPOT a 30 y 100 mg. Los cinco CSV coinciden byte a byte con P1-C. | `scientific-worker-closures.json`, `live-export/dataset__doses__dose_events.csv` y los cinco cotejos de `d1_formal_parity_012222.log`. |
+| Live, revocación y limpieza | Consentimiento revocado, cierre de sesión y retirada del perfil efímero, procesos, Jobs, broker, WFP y cuentas temporales. Política de ejecución restaurada, equivalencia final del D1 e inventario vacío. | `live-pilot-receipt.json`, `scientific-worker-closures.json`, `stages.jsonl`, `execution-policy-restored.txt`, `payload-equivalence-after.txt` y `final-inventory.json`. |
+| Revisión independiente | La revisión de solo lectura en el hilo de confirmación cotejó testigo, ZIP, 11 insumos, terminales, texto, CSV y limpieza. Dictamen PASS para el turno observado y sin hallazgos materiales dentro del alcance. | Dictamen original de `revision_confirmacion` en el hilo del Live y [registro AD](#ad-confirmación-autenticada-de-jsonl-rc2). Modelo y esfuerzo del revisor sin atestación. |
+| Propiedades sin ejercicio Live o fuera de alcance | La gobernanza del consentimiento cifrado sí se ejercitó. Los ocho sellados registraron cero sobres y cero reenvíos. La retransmisión con sobres tiene evidencia sintética. El esfuerzo interno del proveedor carece de atestación. | `project-consent.json`, `reasoning-observations.json`, `live-pilot-receipt.json` y controles de [Z](#z-recuperación-offline-del-transporte-jsonl-de-codex). |
+
+Los recibos autenticados se conservan bajo
+`notes/agent-runs/2026-11-28/p1-d1-jsonl-rc2-receipt-confirmation/d1-live-v4-dc9ba818/evidence`.
+El testigo está en la raíz de la campaña. AD registra las huellas de
+Live y AC las del Rehearsal. La auditoría formal comprobó 12 huellas
+de recibos y manifiestos, los nueve recibos históricos de cupo,
+los 11 insumos de cada invitado y los ordinales de los ocho POST.
+Los archivos originales siguen como evidencia operativa.
+
+### Límites aceptados y verificaciones de cierre
+
+La campaña offline acredita el fallo del frame 65 y la corrección
+con 64 plazas por etapa, hasta 8 MiB por etapa, contrapresión y
+agrupamiento únicamente de deltas contiguos del mismo hilo, turno e
+ítem. Los ensayos de agotamiento a aproximadamente 100 s y de
+cancelación a 97 s fueron sintéticos. En Live, el callback máximo
+fue de 4609 ms y el productor registró cero esperas. Un callback
+científico prolongado bajo presión puede vencer el plazo de
+transporte antes de su propio plazo de ejecución. Se conserva como
+regresión la interrupción, el drenaje ordenado y el cierre sin
+procesos huérfanos.
+[Contrato JSONL](../architecture/codex_jsonl_transport.md)
+
+Los rechazos históricos de campos de `function_call` y `message`
+conservan causas y comprobaciones propias. El PASS cubre los formatos
+Responses, el proveedor, el modelo y la copia observados. Quedan
+fuera D2, Modelica/FMU real, otros modelos o experimentos, otros
+proveedores, OpenCode, distribución pública y uso general en
+producción. Las regresiones obligatorias constan en el
+[roadmap cerrado](../design/codex_authenticated_product_integration_roadmap.md#p1-d1--done--author-approved).
+
+| Comprobación ejecutada para el cierre | Código y evidencia bajo `notes/agent-runs/2026-11-28` |
+| --- | --- |
+| `env_check.py` en `om_env` y Python aislado `-I -B` para origen de imports y versiones | 0 y 0 en `d1_formal_env_012148.log` y `d1_formal_imports_012148.log`. Dependencias requeridas presentes. Ruff opcional ausente. |
+| `audit_candidate.py` y `verify_frozen_source.py` contra Items RC1, overlay y fuente fijada | 0 y 0 en `d1_formal_archive_012222.log` y `d1_formal_source_012222.log`. ZIP, inventario, blobs de Git, broker, runtime y esquema verificados. |
+| `audit_guest.py` sobre los dos recibos instalados y `compare_export.py` sobre el export Live | 0 en `d1_formal_ipv4_012222.log`, `d1_formal_ipv6_012222.log` y `d1_formal_parity_012222.log`. |
+| `audit_live_final.py --parity-ok` y `verify_formal_closeout.py` | 0 y 0 en `d1_formal_live_012307.log` y `d1_formal_receipts_final_012522.log`. PASS reconstruido y huellas cotejadas. Las verificaciones preliminares dieron 1 en `d1_formal_receipts_012408.log` y `d1_formal_receipts_verified_012444.log`. Se ajustaron al contrato de los eventos autorizados y a la columna de brazo original del CSV. |
+| `wsb.exe list --raw` | 0, inventario local vacío en `d1_formal_inventory_012222.log`. |
+| `check_notes_lifecycle.py`, `manage_prompt_projection.py --check`, `verify_formal_closeout.py --links` y `git diff --check 1cfa0c6` | 0 en cada caso. Comandos exactos en `d1_formal_notes_012750.log`, `d1_formal_prompts_012751.log`, `d1_formal_links_012751.log` y `d1_formal_git_012751.log`. |
+
+Las comprobaciones del cierre leyeron los archivos ya guardados.
+El alcance documental excluyó nuevos ensayos funcionales y
+científicos, instalaciones Windows, reconstrucción, OAuth, llamadas al
+proveedor, publicación y promoción.

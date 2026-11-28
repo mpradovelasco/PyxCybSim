@@ -1,5 +1,8 @@
 # Codex Authenticated Product Integration
 
+**P1 D1 — DONE · AUTHOR APPROVED.** Cierre formal del 28-11-2026.
+[Baseline aceptada y regresiones obligatorias](#p1-d1--done--author-approved).
+
 **Estado.** UX-A aceptada visualmente. Fase 1 de diseño y revisión
 independiente superada el 23-11-2026. Fase 2 implementada para
 fixtures y runtime offline. Fase 3 calificada para el piloto sintético
@@ -4768,3 +4771,68 @@ La ejecución se detuvo tras D1. La condición de PASS autenticado de la
 ADR multibackend queda acreditada. MB-1 requiere una autorización
 posterior y MB-2 y MB-3 mantienen sus dependencias. D2, A2–A4,
 publicación y promoción siguen fuera de esta ejecución.
+
+## P1 D1 — DONE · AUTHOR APPROVED
+
+**Cierre efectivo el 28-11-2026 (Europe/Madrid).** El autor acepta el
+PASS autenticado de la baseline funcional D1
+`PyxCybSim-1.2.0-d1-jsonl-rc2`, fuente
+`be712a525061a19a65a1c3db42d255d4ac90b938`, ZIP SHA-256
+`c5276317fb385a19e3371eab42791f9ab7bbba46f93ac071b8bb0f740c1112b3`.
+Se distinguen el ZIP congelado, el commit fuente, el cierre de la
+ejecución `1cfa0c6` y la aceptación formal de esta sección.
+[Identidad, matriz de evidencia y recibos](../validation/p1_private_authenticated_pilot.md#ae-cierre-formal-de-p1-d1)
+
+El ámbito aceptado es Workbench con Codex app-server 0.167.1,
+Responses v7, `gpt-6.1-sol` y esfuerzo solicitado `low` en el
+proyecto TwoCompDepot/LTI autorizado. Se acreditaron ocho POST de un
+turno, siete operaciones, terminales Responses/Codex/Qt, texto final
+exacto, cuatro casos IV/DEPOT a 30/100 mg, cinco CSV idénticos a P1-C,
+README con diff y `Review only`, cierre de workers, revocación y
+limpieza. El cupo consumido queda en 1/1. La revisión independiente
+confirmó los recibos del alcance observado. La retransmisión cifrada
+Live quedó sin ejercicio con el consentimiento separado acreditado.
+[Live AD](../validation/p1_private_authenticated_pilot.md#ad-confirmación-autenticada-de-jsonl-rc2)
+
+### Cadena de candidatos y decisiones conservadas
+
+| Hito | Dictamen o decisión |
+| --- | --- |
+| Recovery, Scope y Protocol RC3 | Se preservan los diagnósticos de admisión, alcance y contrato anteriores. [Recuperación F](../validation/p1_private_authenticated_pilot.md#f-recuperación-de-admisión-d1) · [Protocolo N](../validation/p1_private_authenticated_pilot.md#n-compatibilidad-de-protocolo-y-autorización-d1) |
+| Reasoning RC1 y Execution RC1 | Consentimiento cifrado separado y recuperación del protocolo y del control de ejecución. [Reasoning P](../validation/p1_private_authenticated_pilot.md#p-confirmación-autenticada-de-reasoning-rc1) · [Execution Q](../validation/p1_private_authenticated_pilot.md#q-recuperación-del-protocolo-y-puerta-de-ejecución-d1) |
+| Semantic RC1 y Conformance RC1 | PARTIAL autenticado en ambos, con denegaciones distintas de campos y metadatos de `function_call` en el primer POST. [Semantic S](../validation/p1_private_authenticated_pilot.md#s-confirmación-autenticada-de-semantic-rc1) · [Conformance U](../validation/p1_private_authenticated_pilot.md#u-confirmación-autenticada-de-conformance-rc1) |
+| Metadata RC1 e Items RC1 | PARTIAL autenticado en ambos. Metadata denegó un campo en `message` del octavo POST. Items completó Responses y ciencia con fallo posterior de transporte JSONL. [Metadata W](../validation/p1_private_authenticated_pilot.md#w-confirmación-autenticada-de-metadata-rc1) · [Items Y](../validation/p1_private_authenticated_pilot.md#y-confirmación-autenticada-de-items-rc1) |
+| JSONL RC1 preliminar y JSONL RC2 offline | El candidato preliminar se retuvo al cambiar la fuente durante el empaquetado. JSONL RC2 pasó la calificación sintética instalada IPv4 e IPv6. [Validación Z](../validation/p1_private_authenticated_pilot.md#z-recuperación-offline-del-transporte-jsonl-de-codex) |
+| JSONL RC2, Rehearsal y Live | Rehearsal inicial sin despacho, bloqueo de admisión del arnés, segundo Rehearsal con el arnés corregido sin despacho y único Live PASS bajo autorización expresa. [Admisión AB](../validation/p1_private_authenticated_pilot.md#ab-admisión-live-de-jsonl-rc2-detenida-antes-del-lanzamiento) · [Rehearsal AC](../validation/p1_private_authenticated_pilot.md#ac-rehearsal-con-el-arnés-de-evidencia-jsonl-corregido) · [Live AD](../validation/p1_private_authenticated_pilot.md#ad-confirmación-autenticada-de-jsonl-rc2) |
+
+### Regresiones obligatorias y puerta posterior
+
+- Preservar el contrato Codex 0.167.1, SSE Responses v7, los límites
+  de JSONL, contrapresión, orden de eventos, agrupamiento exclusivo
+  de deltas contiguos compatibles, correlación de llamadas y
+  terminales, coincidencia exacta en Qt, cancelación y vencimiento
+  sin huérfanos. [Contrato JSONL](../architecture/codex_jsonl_transport.md)
+- Preservar autorización previa a toda ejecución, SIWC, ámbitos de
+  proyecto y edición, consentimiento cifrado independiente, leases,
+  Jobs, broker, identidades y aislamiento Windows y revocación total.
+  [Contrato Responses](../architecture/codex_d1_responses_protocol.md)
+- Preservar aislamiento científico, integridad de fuentes maestras,
+  Bind/Lower y Run, paridad de cuatro casos LTI y cinco CSV con P1-C,
+  revisión de cambios y funcionamiento de PyxCybSim sin agente.
+  Toda modificación futura de estos contratos debe identificarse y
+  pasar las regresiones correspondientes al alcance afectado.
+
+El autor acepta los límites registrados en la matriz de cierre.
+Se difieren la retransmisión cifrada con un proveedor que emita
+sobres durante Live y la cobertura de formatos, herramientas, modelos
+y experimentos fuera del trayecto observado. La ventana operativa
+de hasta 100 s bajo presión permanece como límite y regresión. La
+baseline es funcional D1 y su dictamen de distribución pública
+queda pendiente.
+
+La siguiente puerta propuesta es continuar la integración de Codex
+desde esta baseline con alcance y autorización nuevos. Esta fase
+termina en D1. D2, A2–A4, publicación y promoción quedan sin iniciar.
+El hito D1 satisface la dependencia de aceptación en la
+[ADR multibackend](../decisions/adr_agent_backends.md). MB-1, MB-2 y
+MB-3 mantienen sus puertas propias y quedan diferidos.

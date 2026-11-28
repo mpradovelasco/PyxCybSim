@@ -171,6 +171,19 @@ cinco CSV de cada invitado y los inventarios. Confirmó la recuperación
 de la sonda en ruta corta y la corrección del sondeo de retirada.
 Dictamen favorable, sin hallazgos materiales pendientes en el alcance.
 
-**P1 D2-A PASS técnico offline, 28-11-2026.** Pendiente de aceptación
-del autor. La ejecución se detiene tras esta fase con presupuesto
-remoto consumido cero. P1 O-D requiere su propia autorización.
+**P1 D2-A — DONE · AUTHOR APPROVED, 28-11-2026.** El autor acepta
+el PASS técnico offline de `PyxCybSim-1.2.0-p1-d2-jsonl-offline-rc1`,
+instalador SHA-256
+`749c312003dff0ccd5c8611fd07f920d158dd376d4af3e08fe94bf7d5dddaa9e`.
+La aceptación se limita al alcance instalado y sintético acreditado
+en IPv4 e IPv6, incluidos el inventario, la equivalencia del payload,
+la instalación, la paridad científica, la revisión independiente y
+la limpieza. El cierre técnico se registró en `57e8372`.
+
+El constructor y el primer invitado IPv4 conservan sus salidas 1
+originales. La sonda en ruta corta y la repetición IPv4 conservan
+por separado sus salidas 0. La baseline D1, el candidato D2,
+sus huellas y los recibos originales se preservan.
+
+El presupuesto remoto consumido fue cero. P1 O-D queda pendiente
+de autorización independiente.

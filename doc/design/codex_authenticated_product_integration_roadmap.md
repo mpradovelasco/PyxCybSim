@@ -4839,7 +4839,12 @@ MB-3 mantienen sus puertas propias y quedan diferidos.
 
 ## P1 D2-A — Corrección del inventario y calificación offline del instalador por usuario
 
-**PASS técnico offline, 28-11-2026. Pendiente de aceptación del autor.**
+**P1 D2-A — DONE · AUTHOR APPROVED, 28-11-2026.**
+El autor acepta el PASS técnico offline del instalador
+`PyxCybSim-1.2.0-p1-d2-jsonl-offline-rc1`, SHA-256
+`749c312003dff0ccd5c8611fd07f920d158dd376d4af3e08fe94bf7d5dddaa9e`,
+para el alcance instalado y sintético acreditado en IPv4 e IPv6.
+
 Depende del cierre formal D1 en `8914391`. El ZIP JSONL RC2 contiene
 17 993 rutas de compatibilidad para 18 000 miembros del manifiesto.
 El sucesor `PyxCybSim-1.2.0-p1-d2-jsonl-offline-rc1`, fuente
@@ -4848,13 +4853,13 @@ miembros restantes coinciden con D1. Los invitados D2 actualizado
 IPv4 y limpio IPv6 acreditaron la reinstalación, la desinstalación,
 la retención, el trayecto TLS sintético con terminales congruentes y
 la paridad P1-C. Ambos cerraron con inventario vacío y revisión
-independiente favorable. La sonda de ruta corta subsanó el fallo de
-entorno del constructor con un recibo separado.
+independiente favorable. Se conservan la salida 1 del constructor y
+la del primer invitado IPv4. La sonda en ruta corta y la repetición
+IPv4 con el arnés corregido conservan sus propios recibos de salida 0.
 [Comandos, huellas y matriz instalada](../validation/p1_d2_offline_qualification.md).
 
-La ejecución terminó con presupuesto remoto consumido cero. La
-siguiente decisión del autor es la aceptación de P1 D2-A y, de
-forma separada, la autorización de P1 O-D.
+La ejecución terminó con presupuesto remoto consumido cero. P1 O-D
+queda pendiente de autorización independiente.
 
 ### Prompt ejecutado de P1 D2-A
 

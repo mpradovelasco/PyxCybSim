@@ -4839,13 +4839,24 @@ MB-3 mantienen sus puertas propias y quedan diferidos.
 
 ## P1 D2-A — Corrección del inventario y calificación offline del instalador por usuario
 
-**Autorizada por el autor. Modo de una fase. Presupuesto remoto cero.**
+**PASS técnico offline, 28-11-2026. Pendiente de aceptación del autor.**
 Depende del cierre formal D1 en `8914391`. El ZIP JSONL RC2 contiene
 17 993 rutas de compatibilidad para 18 000 miembros del manifiesto.
-Esta fase prepara un sucesor de empaquetado y acredita D2 por usuario
-con su propia evidencia. El alcance excluye cualquier fase posterior.
+El sucesor `PyxCybSim-1.2.0-p1-d2-jsonl-offline-rc1`, fuente
+`f5eb587`, regeneró el inventario y la procedencia. Los 17 998
+miembros restantes coinciden con D1. Los invitados D2 actualizado
+IPv4 y limpio IPv6 acreditaron la reinstalación, la desinstalación,
+la retención, el trayecto TLS sintético con terminales congruentes y
+la paridad P1-C. Ambos cerraron con inventario vacío y revisión
+independiente favorable. La sonda de ruta corta subsanó el fallo de
+entorno del constructor con un recibo separado.
+[Comandos, huellas y matriz instalada](../validation/p1_d2_offline_qualification.md).
 
-### Prompt de ejecución de P1 D2-A
+La ejecución terminó con presupuesto remoto consumido cero. La
+siguiente decisión del autor es la aceptación de P1 D2-A y, de
+forma separada, la autorización de P1 O-D.
+
+### Prompt ejecutado de P1 D2-A
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

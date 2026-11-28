@@ -4751,3 +4751,20 @@ Verificar la huella del auditor y del recolector en el informe AC
 antes del lanzamiento. Mantener Codex 0.167.1, `gpt-6.1-sol`, `low`,
 el D1 portátil y el presupuesto diferenciado. La fase offline terminó
 con cero OAuth e inferencia real.
+
+### Confirmación autenticada de JSONL RC2 cerrada
+
+**PASS autenticado, 28-11-2026. Cupo consumido 1/1.** El único Live
+autorizado de `d1-live-v4-dc9ba818` acreditó `gpt-6.1-sol`, esfuerzo
+solicitado `low`, ocho POST TLS, siete operaciones, terminales
+Responses/Codex/Qt, coincidencia exacta del texto, cuatro casos LTI y
+cinco CSV idénticos a P1-C. Se verificaron ambos cierres de Scientific
+Worker, Python, Git, README con diff y `Review only`, revocación e
+inventario vacío. La continuidad cifrada fue consentida y quedó como
+`not_exercised` porque el proveedor no emitió sobres. Consultar el
+[dictamen y los recibos AD](../validation/p1_private_authenticated_pilot.md#ad-confirmación-autenticada-de-jsonl-rc2).
+
+La ejecución se detuvo tras D1. La condición de PASS autenticado de la
+ADR multibackend queda acreditada. MB-1 requiere una autorización
+posterior y MB-2 y MB-3 mantienen sus dependencias. D2, A2–A4,
+publicación y promoción siguen fuera de esta ejecución.

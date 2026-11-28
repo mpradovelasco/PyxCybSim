@@ -3659,3 +3659,85 @@ y `fingerprints.json` tiene SHA-256
 El Rehearsal acredita la admisión sin despacho. La exportación de los
 terminales y el cotejo Qt se ejercitaron con fixtures. La prueba con el
 proveedor real queda pendiente de autorización expresa.
+
+## AD. Confirmación autenticada de JSONL RC2
+
+**PASS autenticado, 28-11-2026. Cupo consumido 1/1.** El autor
+autorizó el arnés corregido de AC y realizó SIWC y los consentimientos.
+El único intento `d1-live-v4-dc9ba818` reservó y aceptó un
+`turn/start` por la ruta supervisada. El host, el controlador y el
+producto devolvieron 0. El resultado conserva el Rehearsal sin despacho
+de AC y el bloqueo previo de AB con sus propios recibos.
+
+Se ejecutó `PyxCybSim-1.2.0-d1-jsonl-rc2`, fuente
+`be712a525061a19a65a1c3db42d255d4ac90b938`, ZIP SHA-256
+`c5276317fb385a19e3371eab42791f9ab7bbba46f93ac071b8bb0f740c1112b3`,
+con Codex 0.167.1, Responses v7 y el arnés corregido. Se cotejaron
+los insumos del Rehearsal y la huella del runner antes del lanzamiento.
+Se verificaron las identidades Windows, el catálogo de la cuenta,
+la copia TwoCompDepot/LTI, el lease y los consentimientos de proyecto,
+edición acotada y continuidad cifrada. Se observó `gpt-6.1-sol` en
+los ocho terminales Responses y quedó acreditado el esfuerzo solicitado
+`low`. El hilo fue efímero, con `review_posts=false`. Las ocho
+decisiones POST fueron automáticas, con cero reintentos y cero
+denegaciones.
+
+Los ocho POST HTTP 200 usaron TLS verificado y acreditaron los
+terminales Responses recibidos, admitidos y entregados. Las siete
+llamadas autorizadas se proyectaron con v7. La octava respuesta
+entregó `final_answer`. Se acreditaron `turn/completed`, el terminal
+encolado una vez por etapa y extraído una vez, y el resultado
+`completed` de Qt con coincidencia exacta de la respuesta completa.
+El transporte registró 371 deltas de texto, 368 agrupaciones, picos de
+8 y 18 entradas y 61761 bytes, con cero esperas del productor y sin
+fallo de flujo. El callback más largo duró 4609 ms.
+
+Se completaron las tres lecturas, Bind/Lower y Run aislados,
+comprobaciones Python y Git y un único anexo de README. Cerraron
+ambos Scientific Workers con SID acreditado. Se completaron los
+cuatro casos LTI y los cinco CSV coincidieron byte a byte con P1-C.
+El único cambio acreditado fue README, visible en diff y con `Review only`.
+La copia científica de entrada conservó sus huellas. Se revocó el
+consentimiento, se cerró sesión y se retiraron perfil efímero del
+navegador, Jobs, WFP, broker y cuentas temporales. Se verificaron la
+equivalencia final del D1, la política de ejecución restaurada y el
+inventario Windows Sandbox vacío.
+
+El consentimiento separado de continuidad cifrada quedó acreditado
+con el control inicialmente desmarcado. En este turno el proveedor
+emitió cero sobres cifrados, por lo que la retransmisión auténtica
+consta como `not_exercised`. El PASS autenticado se ajusta al criterio
+acordado para esa condición. La evidencia de retransmisión sintética
+permanece en Z. La medición bajo presión sostenida cerca del límite
+permanece en AA.
+
+| Control | Salida y log bajo `notes/agent-runs/2026-11-28` |
+| --- | --- |
+| Admisión corregida y control del recolector con Qt | 0 y 0, `d1_jsonl_rc2_corrected_live_admission_010440.log` y `d1_jsonl_rc2_corrected_live_projection_010440.log`. |
+| Único `run-live-guest.ps1 -Mode Live` para el candidato y runtime fijados | 0, `d1_jsonl_rc2_authenticated_010457.log`. El canal de Windows Sandbox recuperó el error transitorio de arranque en el mismo invitado, antes de SIWC. |
+| `compare_export.py` contra P1-C | 0 y cinco huellas coincidentes, `d1_jsonl_rc2_authenticated_parity_011050.log`. |
+| `audit_live_final.py --parity-ok` | 0, clasificación PASS, `d1_jsonl_rc2_authenticated_audit_011104.log`. |
+| `wsb.exe list --raw` posterior | 0, inventario vacío en `d1_jsonl_rc2_authenticated_inventory_011048.log`. |
+
+Recibos de la campaña
+`notes/agent-runs/2026-11-28/p1-d1-jsonl-rc2-receipt-confirmation`
+y del invitado `d1-live-v4-dc9ba818/evidence`.
+
+| Recibo | SHA-256 |
+| --- | --- |
+| `host-launch-witness.json` | `0367bd1729059b6edf4b6a643f09a7f84d8d292eadf17029b152b15d1827c68f` |
+| `budget-proof.json` | `0dfd1b8f7b6c90f91c4e37c2f9ddc7584d8fc88ece4ba3b539f0c344ba62ccc3` |
+| `controller-terminal.json` | `cfcbd5e391436b26d74747c17c88c87a763374d4b300d81f0032a635679a3878` |
+| `live-pilot-receipt.json` | `7e425670a8d4c86599d4ef4865d10911c9f638b421d0af29ce3b98e98f86c87a` |
+| `live-controller-outcome.json` | `65474cffed9000a318a8529e8c05ffe3c9e7fa0709dbcd8814058cd59537cf6c` |
+| `reasoning-observations.json` | `c003c668736ab9614d0b74b47dd8f617931a979b098f3572648027bd3b5909f4` |
+| `fingerprints.json` | `dbd1e880665144854cee6a5b74840ac5fad3d0f2bf9cf14bee3011b22dfa2f61` |
+| `final-inventory.json` | `90255a0b24d45da9c2280c4628d0e08d80902949213f5f5f76d7f282b678a6bb` |
+
+La revisión independiente de solo lectura confirmó el PASS para
+el turno observado. Recalculó la huella del ZIP, cotejó los 11 insumos
+y el testigo de lanzamiento, verificó los cinco CSV contra P1-C y
+correlacionó los terminales, el texto exacto y el cierre. Confirmó la
+distinción entre esfuerzo solicitado y esfuerzo interno del proveedor,
+y el estado `not_exercised` de retransmisión auténtica. El modelo y
+el esfuerzo del revisor fueron heredados, sin atestación.

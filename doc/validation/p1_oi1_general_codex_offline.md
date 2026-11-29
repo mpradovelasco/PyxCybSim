@@ -1,6 +1,9 @@
 # P1 O-I1 · App-server general y aprobaciones nativas offline
 
-**PASS técnico offline · pendiente de aceptación del autor — 29-11-2026.**
+**DONE · AUTHOR APPROVED — 29-11-2026.** El autor aceptó el PASS
+técnico offline del cierre local `2400f88` para el alcance de este
+informe, incluidas las herramientas generales, aprobaciones nativas,
+edición multiarchivo, recuperación y turnos prolongados.
 
 ## Entrada y autoridad
 

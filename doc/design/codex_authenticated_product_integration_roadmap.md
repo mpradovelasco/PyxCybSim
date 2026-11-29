@@ -5006,8 +5006,8 @@ trayectos que los usan. D1 autenticado `8914391` y D2-A sintético
 
 ## P1 O-I — Propuesta de implementación incremental
 
-**O-I1 — PASS técnico offline · pendiente de aceptación del autor,
-29-11-2026.** La suite nativa de Codex 0.167.1 con Windows MXC y proveedor
+**O-I1 — DONE · AUTHOR APPROVED, 29-11-2026, sobre `2400f88`.**
+La suite nativa de Codex 0.167.1 con Windows MXC y proveedor
 sintético dio 5 PASS. El turno general duró 221,50 s y completó
 21 POST, 20 resultados de herramientas y 44 ítems. Las regresiones
 focales dieron 209 PASS y la revisión independiente fue favorable.
@@ -5072,8 +5072,8 @@ El ejecutor es `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 El modo por defecto es `stop_after_each_phase`. El de planificación
 es de diseño y documentación. La continuación automática exige el
 ejecutor y el modo explícito `auto_continue_until_blocked`, fuera de
-la propuesta de una fase. La siguiente fase recomendada es O-I2,
-pendiente de aceptación de O-I1 y de autorización propia.
+la propuesta de una fase. El autor aceptó O-I1 y autorizó exclusivamente
+O-I2 para la calificación con fixtures, con presupuesto remoto cero.
 
 #### Prompt propuesto para P1 O-I1
 
@@ -5153,8 +5153,8 @@ O-I1 para revisión y autorización posterior. Sin promoción ni publicación.
 
 #### Prompt propuesto para P1 O-I2
 
-**Pendiente de autorización.** Requiere la aceptación del alcance
-calificado de O-I1 y una decisión específica del autor.
+**Autorizado el 29-11-2026.** La aceptación del alcance calificado de
+O-I1 y la autorización de O-I2 constan en la decisión del autor.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

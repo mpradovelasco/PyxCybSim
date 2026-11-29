@@ -5358,7 +5358,8 @@ Detente al cierre de O-I4 para decisión del autor.
 
 #### Prompt propuesto para P1 D2-R
 
-**BLOCKED en admisión de producto.** El autor eligió autenticación
+**Resultado histórico de `31e7245` · BLOCKED en admisión de producto.**
+El autor eligió autenticación
 administrada por Codex. El sucesor congelado
 `PyxCybSim-1.2.0-p1-d2r-oi4-offline-rc1` incluye O-I4. El instalador
 tiene SHA-256 `0bb7709b923f651f73b0055dd857916bc20f46b0b91c26611fae5cda6f8c6ab1`.
@@ -5376,6 +5377,19 @@ Su contrato y sus recibos se registran en la
 [calificación Codex-managed](../validation/p1_d2r_codex_managed.md).
 La fuente y los artefactos de `31e7245` siguen siendo referencias
 históricas. D2-L requiere autorización independiente.
+
+**Resultado de la repetición · PASS técnico offline, 29-11-2026.**
+El candidato `PyxCybSim-1.2.0-p1-d2r-managed-rc2`, fuente
+`cefd8f1`, pasó el Rehearsal por la composición instalada
+administrada por Codex. El SHA-256 del instalador D2 es
+`cbd9a30ddb80f525bc28d90d36be261bcb832a6f2da6ae4478ef9b5b8f0f04c0`.
+D1 reubicado y D2 mostraron la cuenta ausente, consultaron sin
+renovación y bloquearon login y logout en la frontera RPC.
+La matriz sintética separada acreditó herramientas, ciencia,
+continuidad y retención de hilos tras desinstalar. El informe
+conserva los fallos de RC1 y las comprobaciones de RC2.
+La [propuesta separada de D2-L](../validation/p1_d2r_codex_managed.md#propuesta-separada-de-d2-l)
+queda para decisión del autor.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

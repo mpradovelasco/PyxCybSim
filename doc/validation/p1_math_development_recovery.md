@@ -1,6 +1,8 @@
 # P1 · Recuperación del render matemático en desarrollo
 
-**PASS técnico de recuperación local — 29-11-2026.**
+**DONE · AUTHOR APPROVED.** El autor aceptó la recuperación local
+registrada en `470263d` y `80b8fa1`. Las esperas de suites Qt
+solapadas quedan como incidencia diferenciada del arnés.
 
 ## Alcance y procedencia
 

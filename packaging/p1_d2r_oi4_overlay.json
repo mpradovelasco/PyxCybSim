@@ -1,0 +1,23 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-p1-oi3-native-rc1",
+  "base_source": "59d698e331b1c5ec8e0ed6fe31c42a85be5c7837",
+  "base_d1_sha256": "14086945c84ed058837120acbf895da91d3f4330c07001375449b6693f8a62dd",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "D2-PAYLOAD-PATHS.txt",
+    "app/core/llm/codex_agent.py",
+    "app/gui/pyxcybsim_workbench/app.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/services/codex_windows_process.py",
+    "app/gui/pyxcybsim_workbench/services/scientific_result_wire.py",
+    "app/gui/pyxcybsim_workbench/services/scientific_worker.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [
+    "app/gui/pyxcybsim_workbench/services/codex_scientific_tools.py"
+  ],
+  "removed_files": [],
+  "native_policy": "Inherit the O-I3 native, mathematical and scientific payload by exact member identity. Include the approved O-I4 application delta and regenerate the installed ownership inventory."
+}

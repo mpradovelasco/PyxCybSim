@@ -5047,7 +5047,8 @@ una reparación acotada tras demostrar la causa. La aceptación de O-I4
 abarca la integración científica y deja esta intervención como dictamen
 separado. OAuth e inferencia remota tienen presupuesto cero.
 
-**Render matemático en desarrollo — PASS técnico de recuperación local.**
+**Render matemático en desarrollo — DONE · AUTHOR APPROVED.**
+El autor aceptó la recuperación registrada en `470263d` y `80b8fa1`.
 Ambos commits reprodujeron el rechazo de V8 upstream 14.4.258.23.
 La aplicación del overlay ya fijado de V8 15.7.112.43 e ICU 78.2
 en `om_env` recuperó el render. Pasaron los controles de aislamiento,
@@ -5357,10 +5358,13 @@ Detente al cierre de O-I4 para decisión del autor.
 
 #### Prompt propuesto para P1 D2-R
 
-**Pendiente de autorización expresa del autor.** La propuesta
-usa el alcance general instalado de O-I3. Si se quiere incorporar
-O-I4 al alcance de D2-R, primero se requiere un candidato sucesor
-con calificación instalada offline de las capacidades científicas.
+**Preparación y ejecución offline autorizadas.** El alcance incluye
+O-I4. El candidato O-I3 queda como base congelada. Preparar
+`PyxCybSim-1.2.0-p1-d2r-oi4-offline-rc1` con el builder y la
+política `packaging/p1_d2r_oi4_overlay.json`. Calificar capacidades
+instaladas con proveedor sintético en un invitado independiente.
+La admisión del Rehearsal requiere la elección expresa de la ruta
+futura y un invitado sin credenciales ni despacho.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -5373,13 +5377,17 @@ Lee doc/design/codex_authenticated_product_integration_roadmap.md,
 Requiere aprobación de este alcance y selección expresa del autor de la
 ruta futura de autenticación. Si falta una decisión, detente en admisión.
 
-Candidato propuesto para el alcance general de O-I3:
+Candidato base, de solo lectura:
 dist/candidates/PyxCybSim-1.2.0-p1-oi3-native-rc1/
 PyxCybSim-1.2.0-p1-oi3-native-rc1-installer-win64.exe,
 SHA-256 a3b791d96b0019ccf86d81919890dd9ff1e183ac90593bebc507bfe46099ae15.
 Runtime oficial Codex 0.167.1. Solo lectura: candidatos, fuentes, historial de
 D1 y D2-A e informes O-I3 y O-I4. Editables: estado D2-R de este roadmap
-y su informe de validación. Conserva arnés y evidencia en notes/agent-runs.
+y su informe de validación y política de packaging para el sucesor.
+Congela el sucesor con build_release_candidate.py y verifica su runtime
+matemático instalado frente al lock. Conserva arnés y evidencia en
+notes/agent-runs. La ciencia instalada usa proveedor de loopback y
+recibos separados de la sesión Rehearsal sin despacho.
 
 1. Comprueba candidato, procedencia, AppId por usuario, cuenta y permisos
    previstos sin abrir ni autenticar una cuenta real. Contrasta la
@@ -5401,6 +5409,7 @@ evidencia completa y limpieza. PARTIAL conserva la cobertura obtenida
 si falta un control no vinculante. BLOCKED ante divergencia, ausencia
 de garantía de no despacho o efecto inesperado.
 Presupuesto de OAuth e inferencia remota cero. Cero reservas, turn/start
-y POST. No ejecutar D2-L ni modificar producto, candidatos o multibackend.
+y POST en Rehearsal. Conserva las fuentes de producto y los candidatos
+históricos. D2-L y multibackend requieren autorización independiente.
 Detente tras el dictamen para aceptación del autor.
 ```

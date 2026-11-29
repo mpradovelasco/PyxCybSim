@@ -24,6 +24,7 @@ from core.llm.prompts import PromptCatalog
 from core.llm.state import StateError, StateLocations
 
 from ..services.agent_workspace_changes import RecoveryConflict, RevisionConflict, read_pinned_revision, restore_change
+from ..services.codex_connection import NativeConnectionStatus, read_native_connection
 from .assistant_authoring import _editor_text, _editors
 from .source_editor import reload_clean_text_source
 
@@ -63,6 +64,14 @@ class WorkspaceAgentBinding:
 
 
 _DELETE_RETAINED_THREAD = object()
+_READ_NATIVE_CONNECTION = object()
+
+
+@dataclass(frozen=True)
+class _NativeTurnRequest:
+    text: str
+    model: str | None
+    effort: str | None
 
 
 @dataclass(frozen=True)
@@ -176,6 +185,7 @@ class _Worker:
         self.progress = Queue(maxsize=128)
         self.control = Queue(maxsize=64)
         self.approvals = Queue(maxsize=MAX_PENDING)
+        self.native_status = Queue(maxsize=1)
         self.reply_text = _TurnText(rolling=binding.native_offline)
         self.control_failed = Event()
         self.presentation_dropped = 0
@@ -328,6 +338,15 @@ class _Worker:
                 if isinstance(request, _NetworkToolRequest):
                     self._run_local_network_tool(request)
                     return
+                if request is _READ_NATIVE_CONNECTION:
+                    try:
+                        if session is None:
+                            session = self._open_session(connection)
+                        status = read_native_connection(session, self.resume_id)
+                    except (OSError, ProtocolError, ValueError):
+                        status = NativeConnectionStatus()
+                    self.native_status.put_nowait(status)
+                    continue
                 status, changes = "cancelled", ()
                 edit_evidence = frozenset()
                 turn_id, incomplete = None, ()
@@ -347,9 +366,7 @@ class _Worker:
                                     raise
                                 incomplete = self.binding.paths
                         if session is None:
-                            session = connection.enter_context(self.binding.open_session(
-                                self.binding.grant, self._approval,
-                            ))
+                            session = self._open_session(connection)
                             if getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
                                 session.on_science_result = self.science_results.put_nowait
                                 session.on_post_denied = self._blocked_d1_post
@@ -364,6 +381,11 @@ class _Worker:
                             session.prepare(request, cancellation=self.cancelled)
                             inference["configured_model"] = request.model
                             inference["effort"] = session.effort
+                        native = request if isinstance(request, _NativeTurnRequest) else None
+                        if native is not None:
+                            initial_model = self.binding.model_label if thread_id is None and self.resume_id is None else None
+                            inference["configured_model"] = native.model or initial_model
+                            inference["effort"] = native.effort
                         if thread_id is None:
                             instructions = _instructions(self.binding.prompt_families)
                             if self.resume_id is None:
@@ -382,7 +404,10 @@ class _Worker:
                             self._progress(session.session_model, "session_model")
                             inference["session_model"] = session.session_model[:128]
                         if not self.cancelled.is_set() and not self.closing.is_set():
-                            turn_id = session.start_turn(request)
+                            if native is not None:
+                                turn_id = session.start_turn(native.text, model=native.model, effort=native.effort)
+                            else:
+                                turn_id = session.start_turn(request)
                             for event in session.turn_events(cancellation=self.cancelled):
                                 self._event(event)
                                 params = event.params or {}
@@ -434,6 +459,12 @@ class _Worker:
                                                   edit_evidence, inference))
                 if deleting or getattr(self.binding.siwc_fixture, "ordinary_pilot", None) is not None:
                     return
+
+    def _open_session(self, connection):
+        options = {}
+        if self.binding.native_offline and self.binding.retention_scope is not None:
+            options["retained"] = self.remember_thread is not None or self.resume_id is not None
+        return connection.enter_context(self.binding.open_session(self.binding.grant, self._approval, **options))
 
 
 def _instructions(families):
@@ -487,7 +518,9 @@ def install_workspace_agent(owner, window, binding):
         QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget,
     )
     from ..services.codex_connection import load_duration, save_duration
-    from .codex_connection_dialogs import authorize_project, choose_duration, duration_label, readme_review, tr
+    from .codex_connection_dialogs import (
+        authorize_project, choose_duration, choose_native_model, duration_label, readme_review, tr,
+    )
 
     def retained_path(key, extension):
         root = StateLocations.resolve().user / "workspace-agent-threads"
@@ -535,6 +568,9 @@ def install_workspace_agent(owner, window, binding):
             self.close_window = None
             self.post_dialog = None
             self.native_approval = None
+            self.native_loading = False
+            self.native_probe_only = False
+            self.native_selection = (None, None)
             self.thread_id = None
             self.reply_position = 0
             layout = QVBoxLayout(self)
@@ -715,6 +751,8 @@ def install_workspace_agent(owner, window, binding):
             self.history_action = menu.addAction("Assistant history…", lambda: owner.navigate(4))
             menu.addSeparator()
             menu.addAction("Session details…", self.show_session_details)
+            self.native_status_action = (menu.addAction("Connection and model…", self.inspect_native)
+                                         if binding.native_offline else None)
             if binding.siwc_fixture is not None:
                 live = binding.siwc_fixture.installed_pilot
                 pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
@@ -1005,6 +1043,10 @@ def install_workspace_agent(owner, window, binding):
                            f"Conversation: {owner.conversation.title}\n"
                            f"Thread: {thread or 'No connected thread'}\n{self.identity.text()}")
             configured = self.model.currentData() if self.model is not None else binding.model_label
+            if binding.native_offline:
+                selected_model, selected_effort = self.native_selection
+                configured = (f"{selected_model} · {selected_effort or 'keep thread effort'}" if selected_model
+                              else "Keep thread settings")
             details = [binding.backend_label, access, f"Configured model: {configured or 'Unavailable'}",
                        f"Session model: {self.backend_model or 'Unconfirmed'}",
                        f"Backend routing: {self.rerouted_model or 'Unconfirmed'}",
@@ -1067,13 +1109,17 @@ def install_workspace_agent(owner, window, binding):
             busy = owner.secondary_busy()
             assistant_pending = not self.active and busy
             self.assistant_pending.setVisible(assistant_pending)
-            self.run_button.setEnabled(not (self.active or self.revisions or self.incomplete or self.cleanup_failed
+            self.run_button.setEnabled(not (self.active or self.native_loading or self.revisions
+                                            or self.incomplete or self.cleanup_failed
                                             or self.disconnecting or assistant_pending or self.fixture_logged_out
                                             or self.fixture_logout_pending
                                             or self.connection is not None and
                                             (not self.connection.available or binding.siwc_fixture.d1_turn_spent)
                                             or self.model is not None and self.model.currentIndex() < 0)
                                        and self._in_scope())
+            if self.native_status_action is not None:
+                self.native_status_action.setEnabled(not (self.active or self.native_loading or self.disconnecting
+                                                          or self.cleanup_failed or busy) and self._in_scope())
             self.cancel_button.setEnabled(self.active and not (self.disconnecting or self.deleting))
             self.cancel_button.setVisible(self.active and not self.deleting)
             row = self.files.currentRow()
@@ -1153,7 +1199,8 @@ def install_workspace_agent(owner, window, binding):
 
         def run(self):
             request = owner.question.toPlainText()
-            if (self.active or self.revisions or self.incomplete or self.disconnecting or self.cleanup_failed
+            if (self.active or self.native_loading or self.revisions or self.incomplete or self.disconnecting
+                    or self.cleanup_failed
                     or (self.worker is not None and not self._owns_context())
                     or owner.secondary_busy() or self.fixture_logged_out or self.fixture_logout_pending
                     or not self._in_scope() or not request.strip()):
@@ -1165,6 +1212,8 @@ def install_workspace_agent(owner, window, binding):
                 self._update_buttons()
                 return
             payload = request
+            if binding.native_offline:
+                payload = _NativeTurnRequest(request, *self.native_selection)
             if binding.siwc_fixture is not None:
                 try:
                     payload = binding.siwc_fixture.instruction(owner.conversation.conversation_id,
@@ -1173,26 +1222,8 @@ def install_workspace_agent(owner, window, binding):
                     self.fixture_consent.setChecked(False)
                     self.status.setText("Review and allow this turn in the Session menu.")
                     return
-            if self.worker is None:
-                key = self._retention_key()
-                retain = key is not None and self.retain_thread.isChecked()
-                if retain and not self._reserve_retained_thread(key):
-                    self.status.setText("The retained thread is busy or its local state is unavailable.")
-                    return
-                reference = self._stored_reference(key) if retain else None
-                if reference is not None and reference[1] != owner.conversation.conversation_id:
-                    self._release_retention()
-                    self.retain_thread.setChecked(False)
-                    self.status.setText("Choose whether to use the retained thread in this conversation first.")
-                    return
-                if not self._owns_context():
-                    self.output.clear()
-                    self.activity.clear()
-                self.session_owner = owner.conversation.conversation_id
-                self.session_retention_key = key if retain else None
-                remember = partial(remember_thread, key, self.session_owner) if retain else None
-                self.worker = _Worker(binding, remember_thread=remember,
-                                      resume_id=reference[0] if reference else None)
+            if not self._start_worker():
+                return
             self.active = True
             self.editor_saves.clear()
             self.approval.clear()
@@ -1208,6 +1239,42 @@ def install_workspace_agent(owner, window, binding):
             self.status.setText("Agent running")
             self.worker.cancelled.clear()
             self.worker.requests.put_nowait(payload)
+            self.timer.start()
+
+        def _start_worker(self):
+            if self.worker is None:
+                key = self._retention_key()
+                retain = key is not None and self.retain_thread.isChecked()
+                if retain and not self._reserve_retained_thread(key):
+                    self.status.setText("The retained thread is busy or its local state is unavailable.")
+                    return False
+                reference = self._stored_reference(key) if retain else None
+                if reference is not None and reference[1] != owner.conversation.conversation_id:
+                    self._release_retention()
+                    self.retain_thread.setChecked(False)
+                    self.status.setText("Choose whether to use the retained thread in this conversation first.")
+                    return False
+                if not self._owns_context():
+                    self.output.clear()
+                    self.activity.clear()
+                self.session_owner = owner.conversation.conversation_id
+                self.session_retention_key = key if retain else None
+                remember = partial(remember_thread, key, self.session_owner) if retain else None
+                self.worker = _Worker(binding, remember_thread=remember,
+                                      resume_id=reference[0] if reference else None)
+            return self._owns_context()
+
+        def inspect_native(self):
+            if self.native_status_action is None or not self.native_status_action.isEnabled():
+                return
+            probe_only = self.worker is None
+            if not self._start_worker():
+                return
+            self.native_loading = True
+            self.native_probe_only = probe_only
+            self.worker.cancelled.clear()
+            self.worker.requests.put_nowait(_READ_NATIVE_CONNECTION)
+            self._update_buttons()
             self.timer.start()
 
         def cancel(self):
@@ -1354,6 +1421,26 @@ def install_workspace_agent(owner, window, binding):
 
         def poll(self):
             self.poll_post_review()
+            if self.native_loading:
+                try:
+                    status = self.worker.native_status.get_nowait()
+                except Empty:
+                    pass
+                else:
+                    worker = self.worker
+                    if not self.disconnecting and self._owns_context() and not worker.closed.is_set():
+                        self.timer.stop()
+                        selection = choose_native_model(self, status, self.native_selection, binding.model_label)
+                        if self.worker is not worker:
+                            return
+                        if selection is not None and self._owns_context() and not self.disconnecting:
+                            self.native_selection = selection
+                        self.timer.start()
+                    self.native_loading = False
+                    if self.native_probe_only:
+                        self.disconnect()
+                    self.native_probe_only = False
+                    self._update_buttons()
             if self.native_approval is not None and self.native_approval[0].reply.done():
                 self.native_approval[1].done(0)
             if self.native_approval is None:
@@ -1413,6 +1500,7 @@ def install_workspace_agent(owner, window, binding):
                 self.thread_id = None
                 self.backend_model = self.rerouted_model = None
                 self.active = self.disconnecting = False
+                self.native_loading = self.native_probe_only = False
                 self.timer.stop()
 
                 if self.cleanup_failed:
@@ -1431,7 +1519,7 @@ def install_workspace_agent(owner, window, binding):
                         QTimer.singleShot(0, close)
                 self.sync_context()
                 owner.update_secondary_actions()
-            elif (not self.active and not (self.disconnecting or self.deleting or self.worker.local_network
+            elif (not self.active and not (self.native_loading or self.disconnecting or self.deleting or self.worker.local_network
                                            or self.worker.closing.is_set())
                   and getattr(binding.siwc_fixture, "ordinary_pilot", None) is None):
                 # Reusable agents can stay idle. A D1 worker always exits after

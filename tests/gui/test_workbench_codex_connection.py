@@ -1,18 +1,27 @@
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 pytest.importorskip("PySide6")
 from PySide6.QtCore import QLocale, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QDialogButtonBox, QDoubleSpinBox, QLabel, QTabWidget, QToolButton, QWidget
+from PySide6.QtWidgets import (
+    QApplication, QCheckBox, QComboBox, QDialogButtonBox, QDoubleSpinBox, QLabel, QTabWidget, QToolButton, QWidget,
+)
 
-from gui.pyxcybsim_workbench.services.codex_connection import CodexConnection, validate_duration
+from core.llm._codex_frames import ResponseError
+from core.llm.codex_agent import NativeAccountStatus, NativeModel, NativeThreadStatus
+from gui.pyxcybsim_workbench.services.codex_connection import (
+    CodexConnection, NativeConnectionStatus, read_native_connection, validate_duration,
+)
 from gui.pyxcybsim_workbench.services.codex_d1_pilot import PostReview
 from gui.pyxcybsim_workbench.services.theme_service import build_theme_application_plan
 from gui.pyxcybsim_workbench.services.workbench_config_service import WorkbenchConfig, WorkbenchThemeConfig
-from gui.pyxcybsim_workbench.widgets.codex_connection_dialogs import authorize_project, choose_duration, readme_review
+from gui.pyxcybsim_workbench.widgets.codex_connection_dialogs import (
+    authorize_project, choose_duration, choose_native_model, readme_review,
+)
 
 
 pytestmark = pytest.mark.sandbox
@@ -21,6 +30,46 @@ pytestmark = pytest.mark.sandbox
 @pytest.fixture
 def application():
     return QApplication.instance() or QApplication([])
+
+
+def test_native_status_omits_catalog_error_payload_and_keeps_safe_thread():
+    thread = NativeThreadStatus("id", "synthetic", "selected", "low", "idle")
+    session = Mock()
+    session.native_account.return_value = NativeAccountStatus(None, False)
+    session.native_models.side_effect = ResponseError(-32600, "fixture secret diagnostics")
+    session.native_thread.return_value = thread
+    result = read_native_connection(session, None)
+    assert result.catalog_failed and result.thread is thread and not result.models
+    assert "fixture secret" not in repr(result)
+    session.native_account.return_value = NativeAccountStatus(None, True)
+    session.native_models.reset_mock()
+    session.native_thread.reset_mock()
+    unavailable = read_native_connection(session, "saved")
+    assert not unavailable.account.synthetic_available and not unavailable.models and unavailable.thread is None
+    session.native_models.assert_not_called()
+    session.native_thread.assert_not_called()
+
+
+def test_native_model_dialog_maps_catalog_choices_and_keeps_routes_distinct(application):
+    provider = "synthetic-fixture"
+    snapshot = NativeConnectionStatus(provider, NativeAccountStatus(None, False),
+                                      (NativeModel("fixture-model", ("low", "high"), "low"),))
+    evidence = {}
+
+    def select():
+        dialog = application.activeModalWidget()
+        evidence["labels"] = "\n".join(label.text() for label in dialog.findChildren(QLabel))
+        model = dialog.findChild(QComboBox, "codex_native_model")
+        effort = dialog.findChild(QComboBox, "codex_native_effort")
+        model.setCurrentIndex(model.findData("fixture-model"))
+        effort.setCurrentIndex(effort.findData("high"))
+        buttons = dialog.findChild(QDialogButtonBox)
+        next(button for button in buttons.buttons()
+             if buttons.buttonRole(button) == QDialogButtonBox.ButtonRole.AcceptRole).click()
+
+    QTimer.singleShot(0, select)
+    assert choose_native_model(None, snapshot, (None, None), "configured") == ("fixture-model", "high")
+    assert provider in evidence["labels"] and "SIWC" in evidence["labels"] and "Codex" in evidence["labels"]
 
 
 def test_connection_ignores_automatic_activity_and_waits_for_active_turn():

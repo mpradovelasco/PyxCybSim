@@ -492,3 +492,111 @@ def test_native_general_workbench_approvals_and_long_turn(native_root, monkeypat
             until(application, lambda: not window.isVisible(), timeout=20)
             provider.shutdown()
             thread.join(timeout=3)
+
+
+def test_native_saved_thread_reopens_and_keeps_history_across_runtime_disconnect(native_root, monkeypatch):
+    from PySide6.QtCore import QSettings
+
+    from core.llm.codex_agent import NATIVE_OFFLINE_PROVIDER
+
+    for name in ("LOCALAPPDATA", "TEMP", "TMP"):
+        directory = native_root / name
+        directory.mkdir()
+        monkeypatch.setenv(name, str(directory))
+    monkeypatch.setenv("QT_QPA_PLATFORM", "windows")
+    monkeypatch.setattr("gui.pyxcybsim_workbench.main_window._layout_settings",
+                        lambda: QSettings(str(native_root / "layout.ini"), QSettings.Format.IniFormat))
+    application = create_application(["p1-oi2-native"])
+    project = native_root / "project"
+    project.mkdir()
+    original = project / "keep.txt"
+    original.write_bytes(b"keep the project file")
+    another = native_root / "another-project"
+    another.mkdir()
+    requests, snapshots = [], []
+    first = "Remember the synthetic marker OI2-PAST."
+    second = "Continue this conversation with the synthetic marker OI2-NEXT."
+
+    class Provider(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.path != "/v1/responses" or self.headers.get("Authorization"):
+                self.send_error(403)
+                return
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append(request)
+            serial = len(requests)
+            item = {"type": "message", "id": f"reply-{serial}", "role": "assistant",
+                    "content": [{"type": "output_text", "text": f"Local response {serial}."}]}
+            data = _sse(f"oi2-{serial}", item)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    def choose(_page, snapshot, _previous, _configured):
+        snapshots.append(snapshot)
+        return ("gpt-6.1-sol", "low") if len(snapshots) == 1 else (None, None)
+
+    monkeypatch.setattr("gui.pyxcybsim_workbench.widgets.codex_connection_dialogs.choose_native_model", choose)
+    with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as provider:
+        listener = Thread(target=provider.serve_forever, daemon=True)
+        listener.start()
+        runtime = LocalCodexRuntime(Path(os.environ["PYXCYBSIM_A1_CODEX_EXE"]), provider.server_port)
+        binding = runtime.native_offline_binding(project)
+        assert binding.retention_key() != runtime.native_offline_binding(another).retention_key()
+        assert binding.retention_key() != runtime.native_offline_binding(project, approval="never").retention_key()
+        assert binding.retention_key() != LocalCodexRuntime(
+            runtime.executable, provider.server_port % 65535 + 1).native_offline_binding(project).retention_key()
+        window = create_workbench_window(project_root=project, explicit_project_root=True, workspace_agent_binding=binding)
+        try:
+            window.show()
+            window._toggle_assistant(True)
+            assistant = window._llm_assist_panel.execution
+            assistant.agent_mode_button.click()
+            page = assistant.workspace_agent_page
+            page.retain_thread.setChecked(True)
+            page.native_status_action.trigger()
+            until(application, lambda: len(snapshots) == 1 and page.worker is None, timeout=35)
+            assert snapshots[0].provider == NATIVE_OFFLINE_PROVIDER
+            assert snapshots[0].account.synthetic_available and not snapshots[0].catalog_failed
+            assert any(model.name == "gpt-6.1-sol" and "low" in model.efforts for model in snapshots[0].models)
+            assert not requests
+
+            def send(instruction, expected):
+                assistant.question.setPlainText(instruction)
+                page.run_button.click()
+                until(application, lambda: not page.active, timeout=50)
+                assert page.status.text().startswith("completed"), (page.status.text(), page.approval.text(),
+                                                                      page.activity.toPlainText())
+                assert expected in page.output.toPlainText()
+
+            send(first, "Local response 1.")
+            saved = page.thread_id
+            assert saved and len(requests) == 1
+            page.disconnect_action.trigger()
+            until(application, lambda: page.worker is None, timeout=25)
+            assert not page.cleanup_failed
+
+            page.native_status_action.trigger()
+            until(application, lambda: len(snapshots) == 2 and page.worker is None, timeout=35)
+            assert snapshots[1].thread is not None and snapshots[1].thread.thread_id == saved, snapshots[1]
+            assert snapshots[1].thread.model == "gpt-6.1-sol" and snapshots[1].thread.effort == "low"
+            assert len(requests) == 1
+            send(second, "Local response 2.")
+            assert page.thread_id == saved and len(requests) == 2
+            assert [(request.get("model"), request.get("reasoning", {}).get("effort"))
+                    for request in requests] == [("gpt-6.1-sol", "low")] * 2
+            history = json.dumps(requests[-1]["input"])
+            assert first in history and second in history and "Local response 1." in history
+            assert original.read_bytes() == b"keep the project file"
+            page.disconnect_action.trigger()
+            until(application, lambda: page.worker is None, timeout=25)
+            assert not page.cleanup_failed
+            assert list((native_root / "LOCALAPPDATA").rglob("rollout-*.jsonl*"))
+            print("O-I2: native thread queried and resumed across Job restart, two local turns, model and effort selected")
+        finally:
+            window.close()
+            until(application, lambda: not window.isVisible(), timeout=20)
+            provider.shutdown()
+            listener.join(timeout=3)

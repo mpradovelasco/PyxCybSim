@@ -5014,6 +5014,13 @@ focales dieron 209 PASS y la revisión independiente fue favorable.
 Cada incremento posterior exige autorización independiente.
 [Registro O-I1](../validation/p1_oi1_general_codex_offline.md).
 
+**O-I2 — PASS técnico offline · pendiente de aceptación del autor,
+29-11-2026.** Codex 0.167.1 recuperó el mismo hilo tras reiniciar el
+proceso en Windows MXC. La prueba conservó historial, modelo y esfuerzo
+con dos turnos sintéticos. 297 regresiones ampliadas y seis casos de
+la suite nativa dieron PASS. La revisión independiente fue favorable.
+[Registro O-I2](../validation/p1_oi2_native_session_offline.md).
+
 | Incremento | Alcance y dependencias | Aceptación y evidencia |
 | --- | --- | --- |
 | **O-I1 · App-server general y aprobaciones nativas offline** | Tras aceptar el diseño. Añadir composición ordinaria para un Codex existente verificado, desde el panel Workbench, con proyecto y perfil explícitos. Reusar stdio v2, eventos, diff y cancelar. Adaptar la UI a las solicitudes tipadas de aprobación. Habilitar el proveedor sintético para calificar la ruta sin credenciales reales. | Lectura, edición de varios archivos ajenos al caso LTI, shell, Python, Git y pruebas bajo los permisos nativos. Aceptar, denegar y cancelar una aprobación con efectos comprobables. Acreditar un turno de más de 210 s con progreso y carga sintética superior a 8 POST, 12 llamadas y 32 ítems en la rama de ensayo que los produzca, con control y terminales íntegros. La ausencia de runtime mantiene Workbench local. |
@@ -5072,8 +5079,8 @@ El ejecutor es `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 El modo por defecto es `stop_after_each_phase`. El de planificación
 es de diseño y documentación. La continuación automática exige el
 ejecutor y el modo explícito `auto_continue_until_blocked`, fuera de
-la propuesta de una fase. El autor aceptó O-I1 y autorizó exclusivamente
-O-I2 para la calificación con fixtures, con presupuesto remoto cero.
+la propuesta de una fase. La siguiente propuesta es O-I3. Requiere
+aceptación de O-I2 y autorización explícita del autor.
 
 #### Prompt propuesto para P1 O-I1
 
@@ -5153,8 +5160,8 @@ O-I1 para revisión y autorización posterior. Sin promoción ni publicación.
 
 #### Prompt propuesto para P1 O-I2
 
-**Autorizado el 29-11-2026.** La aceptación del alcance calificado de
-O-I1 y la autorización de O-I2 constan en la decisión del autor.
+**Handoff ejecutado.** La aceptación del alcance calificado de
+O-I1 y la autorización de O-I2 constan en `a16fd0a`.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -5208,4 +5215,60 @@ asociación, reapertura, negativos y revisión independiente comprobados.
 PARTIAL conserva la evidencia incompleta. BLOCKED ante cruce de
 autoridad, degradación silenciosa o regresión del contrato.
 Detente tras este incremento para decisión del autor.
+```
+
+#### Prompt propuesto para P1 O-I3
+
+**Pendiente de autorización.** Ejecutar solo tras aceptación del
+alcance calificado de O-I2 y autorización explícita de O-I3.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo P1 O-I3 — Provisión opcional y calificación instalada
+D1/D2 tras aceptación expresa de O-I2 y autorización de O-I3.
+Usa doc/design/codex_authenticated_product_integration_roadmap.md y
+.github/prompts/action-execute-roadmap-phases.prompt.md. Lee AGENTS.md,
+.github/copilot-instructions.md y doc/guia_operativa_agentes_pyxcybsim.md.
+
+Editables previstos: gui/pyxcybsim_workbench/app.py,
+gui/pyxcybsim_workbench/services/codex_local_runtime.py,
+packaging/pyxcybsim_workbench.iss y
+packaging/installed_provider_qualification.py si se precisan cambios.
+Las pruebas focales de release e instalación y el informe pueden
+ampliarse en su ámbito. Actualiza el roadmap con el cierre.
+
+Fuentes de solo lectura: diseño Codex general, informes O-I1, O-I2,
+D1 y D2-A, doc/operations/release_candidate_windows.md, manifests,
+huellas y artefactos históricos. Mantén el AppId por usuario y la
+distinción de autenticación administrada por Codex y SIWC.
+
+1. Admite detección de runtime existente compatible y provisión
+   opcional autorizada por el usuario. Verifica procedencia,
+   ejecutable, dependencias y avisos sin requerir una instalación
+   administrativa de Workbench. El producto funciona sin Codex.
+2. Genera un candidato sucesor con tools/agent/build_release_candidate.py
+   conforme al procedimiento Windows. Registra fuente, manifiestos,
+   huellas y criterio de verificación del runtime. Preserva el
+   instalador y el ZIP históricos.
+3. Califica D1 reubicado y D2 por usuario, instalación limpia,
+   actualización, reinstalación, retirada y conservación del estado.
+   Usa invitados Windows desechables y proveedor sintético local.
+   Comprueba orígenes, inventario, políticas nativas, aprobaciones,
+   transporte prolongado, sesiones y continuidad de O-I1/O-I2.
+
+Validación prevista:
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_release_candidate.py tests/test_installed_provider_qualification.py tests/gui/test_workbench_codex_native.py
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+
+Presupuesto de OAuth e inferencia remota cero. D2-R, D2-L,
+herramientas científicas especializadas, promoción, publicación
+y multibackend siguen fuera de alcance. PASS requiere ambos
+formatos, evidencia del estado conservado y revisión independiente.
+PARTIAL conserva cobertura incompleta. BLOCKED ante cambios fuera
+del alcance, degradación silenciosa o fallo de integridad.
+Detente al cierre de O-I3 para decisión del autor.
 ```

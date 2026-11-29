@@ -1,12 +1,50 @@
 """Account idleness, independent of project grants and OAuth leases."""
 
+from dataclasses import dataclass
 from threading import Lock
 from time import monotonic
+
+from core.llm._codex_frames import ProtocolError
+from core.llm.codex_agent import NATIVE_OFFLINE_PROVIDER, NativeAccountStatus, NativeModel, NativeThreadStatus
 
 
 DEFAULT_IDLE_MINUTES = 240
 MAX_IDLE_MINUTES = 30 * 2_000_000
 _PREFERENCE = "codex/chatgpt-idle-minutes"
+
+
+@dataclass(frozen=True)
+class NativeConnectionStatus:
+    provider: str | None = None
+    account: NativeAccountStatus | None = None
+    models: tuple[NativeModel, ...] = ()
+    thread: NativeThreadStatus | None = None
+    catalog_failed: bool = False
+    thread_unavailable: bool = False
+
+
+def read_native_connection(session, retained_id):
+    """Gather status without a turn, a refresh or any transcript payload."""
+    try:
+        account = session.native_account()
+    except (OSError, ProtocolError):
+        return NativeConnectionStatus()
+    if not account.synthetic_available:
+        return NativeConnectionStatus(NATIVE_OFFLINE_PROVIDER, account)
+    try:
+        models = session.native_models()
+        catalog_failed = False
+    except (OSError, ProtocolError):
+        models, catalog_failed = (), True
+    try:
+        thread = session.native_thread()
+        if thread is None and retained_id is not None:
+            thread = session.inspect_retained_thread(retained_id)
+        thread_unavailable = False
+    except (OSError, ProtocolError):
+        thread, thread_unavailable = None, True
+    return NativeConnectionStatus(NATIVE_OFFLINE_PROVIDER, account, models, thread,
+                                  catalog_failed, thread_unavailable)
 
 
 def validate_duration(minutes):

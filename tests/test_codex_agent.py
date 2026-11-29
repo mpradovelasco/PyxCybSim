@@ -6,11 +6,108 @@ from unittest.mock import Mock
 
 import pytest
 
-from core.llm._codex_frames import Disconnected, ProtocolError
+from core.llm._codex_frames import Disconnected, ProtocolError, ResponseError
 from core.llm._codex_workspace import WorkspaceReview
-from core.llm.codex_agent import CodexSession, WorkspaceGrant
+from core.llm.codex_agent import NATIVE_OFFLINE_PROVIDER, CodexSession, WorkspaceGrant
 
 pytestmark = pytest.mark.sandbox
+
+
+def _native_session(root, rpc):
+    session = CodexSession.__new__(CodexSession)
+    session.grant = WorkspaceGrant(root, writable=True)
+    session._native_policy = ("workspace-write", "on-request")
+    session._mxc_profile = None
+    session._siwc_fixture = False
+    session._thread_id = session._turn_id = None
+    session._threads = {}
+    session._file_change_requests = {}
+    session._verify_native_offline = Mock()
+    session._call = Mock(side_effect=rpc)
+    return session
+
+
+@pytest.mark.parametrize(("account", "requires", "error"), [
+    (None, True, "codex_native_account_required"),
+    ({"type": "chatgpt", "email": "fixture-secret@example.invalid", "workspaceName": "fixture"}, False,
+     "codex_native_identity_unverified"),
+    ({"type": "apiKey", "apiKey": "fixture-secret"}, False, "codex_native_identity_unverified"),
+])
+def test_account_fixture_projection_blocks_restart_resume_and_turn(tmp_path, account, requires, error):
+    state = {"account": account, "requiresOpenaiAuth": requires, "accessToken": "fixture-secret"}
+
+    def rpc(method, args, _timeout):
+        assert method == "account/read" and args == {"refreshToken": False}
+        return state
+
+    session = _native_session(tmp_path, rpc)
+    assert "fixture-secret" not in repr(session.native_account())
+    thread_id = "00000000-0000-4000-8000-000000000001"
+    with pytest.raises(ProtocolError, match=error):
+        session.start_thread(ephemeral=False)
+    with pytest.raises(ProtocolError, match=error):
+        session.open_retained_thread(thread_id)
+    session._thread_id = thread_id
+    with pytest.raises(ProtocolError, match=error):
+        session.start_turn("Do not send this")
+    assert session._turn_id is None
+
+
+@pytest.mark.parametrize(("provider", "status"), [("changed", "idle"),
+                                                  (NATIVE_OFFLINE_PROVIDER, "active"),
+                                                  (NATIVE_OFFLINE_PROVIDER, "systemError")])
+def test_native_thread_preflight_rejects_stale_provider_or_busy_thread(tmp_path, provider, status):
+    thread_id = "00000000-0000-4000-8000-000000000001"
+
+    def rpc(method, args, _timeout):
+        if method == "account/read":
+            return {"account": None, "requiresOpenaiAuth": False}
+        assert method == "thread/read" and args == {"threadId": thread_id, "includeTurns": False}
+        return {"thread": {"id": thread_id, "cwd": str(tmp_path), "ephemeral": False,
+                           "modelProvider": provider, "status": {"type": status}}}
+
+    session = _native_session(tmp_path, rpc)
+    session._request = Mock(side_effect=AssertionError("resume must not be dispatched"))
+    with pytest.raises(ProtocolError, match="codex_native_thread_(scope_mismatch|not_idle)"):
+        session.open_retained_thread(thread_id)
+    session._request.assert_not_called()
+
+
+def test_account_change_during_saved_thread_check_blocks_resume(tmp_path):
+    thread_id = "00000000-0000-4000-8000-000000000001"
+    session = _native_session(tmp_path, None)
+    session._call.side_effect = [
+        {"account": None, "requiresOpenaiAuth": False},
+        {"thread": {"id": thread_id, "cwd": str(tmp_path), "ephemeral": False,
+                    "modelProvider": NATIVE_OFFLINE_PROVIDER, "status": {"type": "notLoaded"}}},
+        {"account": {"type": "apiKey"}, "requiresOpenaiAuth": False},
+    ]
+    session._request = Mock()
+    with pytest.raises(ProtocolError, match="codex_native_identity_unverified"):
+        session.open_retained_thread(thread_id)
+    session._request.assert_not_called()
+
+
+def test_native_catalog_validation_and_projection_beyond_eight_pages(tmp_path):
+    def rpc(method, args, _timeout):
+        if method == "account/read":
+            return {"account": None, "requiresOpenaiAuth": False}
+        assert method == "model/list" and args["includeHidden"] is False
+        index = int(args["cursor"] or 0)
+        return {"data": [{"model": f"synthetic-{index}", "supportedReasoningEfforts": [
+            {"reasoningEffort": "low", "description": "fixture-secret"}], "defaultReasoningEffort": "low",
+            "description": "fixture-secret"}], "nextCursor": str(index + 1) if index < 9 else None}
+
+    session = _native_session(tmp_path, rpc)
+    models = session.native_models()
+    assert len(models) == 10 and models[-1].name == "synthetic-9"
+    assert "fixture-secret" not in repr(models)
+    session.check_native_selection("synthetic-9", "low")
+    with pytest.raises(ProtocolError, match="codex_native_model_unavailable"):
+        session.check_native_selection("synthetic-9", "high")
+    session._call.side_effect = [{"account": None, "requiresOpenaiAuth": False}, ResponseError(-32600)]
+    with pytest.raises(ResponseError):
+        session.native_models()
 
 
 @pytest.mark.parametrize("operation", ["open_retained_thread", "delete_retained_thread"])

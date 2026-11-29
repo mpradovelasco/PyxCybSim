@@ -3,7 +3,7 @@
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
@@ -13,7 +13,7 @@ from time import monotonic
 
 from core.config.paths import installation_tree_root
 from core.llm._codex_frames import ProtocolError
-from core.llm.codex_agent import CodexSession, LOCAL_TOOL_NETWORK_PROFILE, WorkspaceGrant
+from core.llm.codex_agent import CodexSession, LOCAL_TOOL_NETWORK_PROFILE, NATIVE_OFFLINE_PROVIDER, WorkspaceGrant
 from core.llm.state import StateLocations
 
 from . import a1_windows_files as files
@@ -95,25 +95,41 @@ class LocalCodexRuntime:
             raise ValueError(f"Review up to {MAX_FILES} explicitly selected paths.")
         for path in paths:
             review_path(grant.root, path)
+        root_info = grant.root.stat()
+        scope = sha256(json.dumps(
+            ["codex-native-offline/v1", str(grant.root), root_info.st_dev, root_info.st_ino,
+             str(binary), EXECUTABLE_HASH, RUNNER_HASH, SANDBOX_SETUP_HASH,
+             NATIVE_OFFLINE_PROVIDER, "127.0.0.1", self.port, "no-account", sandbox, approval],
+            ensure_ascii=True).encode("ascii")).hexdigest()
         return WorkspaceAgentBinding(grant, paths, partial(self._open_native_offline, sandbox=sandbox,
-                                                           approval=approval),
+                                                           approval=approval, retention_scope=scope,
+                                                           expected_binary=binary),
             backend_label=f"Codex {VERSION} · Windows MXC · {sandbox} · {approval}",
             inference_label="Synthetic provider · no account connected", direct_workspace=True,
-            model_label=f"{LOOPBACK_MODEL} (configured)", native_offline=True)
+            model_label=f"{LOOPBACK_MODEL} (configured)", native_offline=True, retention_scope=scope)
 
     @contextmanager
-    def _open_native_offline(self, grant, on_approval, *, sandbox, approval):
+    def _open_native_offline(self, grant, on_approval, *, sandbox, approval, retention_scope, expected_binary,
+                             retained=False):
         from .codex_windows_process import launch_job
 
         project = _writable_project(grant)
         binary = self.executable.resolve(strict=True)
+        if binary != expected_binary:
+            raise ProtocolError("codex_native_runtime_changed")
         if binary.is_relative_to(project):
             raise ValueError("The verified Codex runtime must be outside the workspace.")
         quote = json.dumps
-        with TemporaryDirectory(prefix="pyxcybsim-codex-native-") as folder, ExitStack() as pins:
-            home = Path(folder).resolve()
-            if home.is_relative_to(project):
+        with ExitStack() as pins:
+            if retained:
+                home = StateLocations.resolve().user / "codex-native-offline" / retention_scope
+            else:
+                home = Path(pins.enter_context(TemporaryDirectory(prefix="pyxcybsim-codex-native-"))).resolve()
+            if home.resolve() != home or home.is_relative_to(project) or project.is_relative_to(home):
                 raise ValueError("Codex private state must be outside the workspace.")
+            if retained:
+                home.mkdir(parents=True, exist_ok=True)
+            pins.enter_context(files.pinned_directories(home))
             pins.enter_context(files.pinned_directories(binary.parent))
             for target, digest in ((binary, EXECUTABLE_HASH),
                                    (binary.with_name("codex-command-runner.exe"), RUNNER_HASH),
@@ -127,11 +143,12 @@ class LocalCodexRuntime:
                     env[name] = os.environ[name]
             env["PYX_CODEX_OFFLINE_CAPABILITY"] = capability
             config = home / "config.toml"
-            config.write_text(f"""model = "{LOOPBACK_MODEL}"
-model_provider = "pyxcybsim_native_offline"
+            source = f"""model = "{LOOPBACK_MODEL}"
+model_provider = "{NATIVE_OFFLINE_PROVIDER}"
 sandbox_mode = {quote(sandbox)}
 approval_policy = {quote(approval)}
 approvals_reviewer = "user"
+cli_auth_credentials_store = "ephemeral"
 check_for_update_on_startup = false
 web_search = "disabled"
 [analytics]
@@ -149,15 +166,28 @@ trust_level = "untrusted"
 [shell_environment_policy]
 inherit = "core"
 exclude = ["CODEX_HOME", "PYX_CODEX_OFFLINE_CAPABILITY", "*TOKEN*", "*KEY*"]
-[model_providers.pyxcybsim_native_offline]
+[model_providers.{NATIVE_OFFLINE_PROVIDER}]
 name = "PyxCybSim synthetic provider"
-base_url = "http://127.0.0.1:{port}/v1"
+base_url = "http://127.0.0.1:0/v1"
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
 env_key = "PYX_CODEX_OFFLINE_CAPABILITY"
-""", encoding="utf-8")
-            args = ["app-server", "--listen", "stdio://", "--strict-config"]
+""".encode("utf-8")
+            try:
+                with config.open("xb") as stream:
+                    stream.write(source)
+            except FileExistsError:
+                if not retained:
+                    raise
+            descriptor = pins.enter_context(files.open_revision(config))
+            files.require_plain_file(descriptor)
+            with os.fdopen(descriptor, "rb", closefd=False) as stream:
+                if stream.read(len(source) + 1) != source:
+                    raise ProtocolError("codex_native_offline_config_changed")
+            endpoint = f'model_providers.{NATIVE_OFFLINE_PROVIDER}.base_url="http://127.0.0.1:{port}/v1"'
+            args = ["-c", 'cli_auth_credentials_store="ephemeral"', "-c", endpoint,
+                    "app-server", "--listen", "stdio://", "--strict-config"]
             with CodexSession.for_native_offline(lambda: launch_job(binary, args, project, env),
                                                 grant, codex_home=home, port=port,
                                                 sandbox=sandbox, approval=approval,

@@ -4,7 +4,7 @@ from difflib import unified_diff
 
 from PySide6.QtCore import QCoreApplication, QLocale, Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLabel,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLabel,
     QPlainTextEdit, QScrollArea, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -48,6 +48,83 @@ def _buttons(dialog, allow, reject):
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
     return buttons
+
+
+def choose_native_model(parent, status, selection, configured_model):
+    dialog = QDialog(parent)
+    dialog.setObjectName("codex_native_connection")
+    dialog.setWindowTitle(tr("Codex connection and model", "Conexión y modelo de Codex"))
+    layout = QVBoxLayout(dialog)
+    form = QFormLayout()
+    layout.addLayout(form)
+    form.addRow(tr("Provider", "Proveedor"), _label(status.provider or tr("Unverified", "Sin verificar")))
+    form.addRow(tr("Authentication route", "Vía de autenticación"), _label(
+        tr("Synthetic only. Codex-managed authentication and PyxCybSim SIWC are separate routes.",
+           "Solo sintética. La autenticación de Codex y el SIWC de PyxCybSim son vías independientes.")))
+    account = status.account
+    if account is None:
+        account_text = tr("Runtime status unavailable", "Estado del runtime no disponible")
+    elif account.kind is not None:
+        account_text = tr("Account present. Identity is unverified for this route.",
+                          "Hay una cuenta. Su identidad no está verificada para esta vía.")
+    elif account.requires_authentication:
+        account_text = tr("No account. The provider requires authentication.",
+                          "No hay cuenta. El proveedor exige autenticación.")
+    else:
+        account_text = tr("No account. Synthetic provider available.", "Sin cuenta. Proveedor sintético disponible.")
+    form.addRow(tr("Account and availability", "Cuenta y disponibilidad"), _label(account_text))
+    form.addRow(tr("Launcher model for new threads", "Modelo del launcher para hilos nuevos"),
+                _label(configured_model))
+    if status.thread is not None:
+        thread = status.thread
+        form.addRow(tr("Native thread", "Hilo nativo"), _label(
+            f"{thread.status} · {thread.model or '—'} · {thread.effort or '—'}"))
+    elif status.thread_unavailable:
+        form.addRow(tr("Native thread", "Hilo nativo"), _label(
+            tr("Saved thread unavailable or incompatible. The reference was kept.",
+               "Hilo guardado no disponible o incompatible. Se conservó su referencia.")))
+    if status.catalog_failed:
+        form.addRow(tr("Catalog", "Catálogo"), _label(
+            tr("Unavailable. The runtime configuration is separate.",
+               "No disponible. La configuración del runtime es independiente.")))
+    model, effort = QComboBox(dialog), QComboBox(dialog)
+    model.setObjectName("codex_native_model")
+    effort.setObjectName("codex_native_effort")
+    model.addItem(tr("Keep thread model", "Mantener modelo del hilo"), None)
+    for choice in status.models:
+        model.addItem(choice.name, choice.name)
+    models = {entry.name: entry for entry in status.models}
+    if selection[0] is not None and selection[0] not in models:
+        model.addItem(tr("Unavailable", "No disponible") + f" · {selection[0]}", selection[0])
+    model.setCurrentIndex(max(0, model.findData(selection[0])))
+    form.addRow(tr("Model for new instructions", "Modelo para nuevas instrucciones"), model)
+    form.addRow(tr("Reasoning effort", "Esfuerzo de razonamiento"), effort)
+    buttons = _buttons(dialog, tr("Use selection", "Usar selección"), tr("Close", "Cerrar"))
+    layout.addWidget(buttons)
+    apply_button = next(button for button in buttons.buttons()
+                        if buttons.buttonRole(button) == QDialogButtonBox.ButtonRole.AcceptRole)
+
+    def update_efforts():
+        selected = model.currentData()
+        choice = models.get(selected)
+        effort.clear()
+        effort.addItem(tr("Keep thread effort", "Mantener esfuerzo del hilo"), None)
+        if choice:
+            for option in choice.efforts:
+                default = tr(" (catalog default)", " (predeterminado del catálogo)")
+                effort.addItem(option + (default if option == choice.default_effort else ""), option)
+        effort.setEnabled(choice is not None)
+        apply_button.setEnabled(account is not None and account.synthetic_available
+                                and (selected is None or choice is not None))
+
+    model.currentIndexChanged.connect(update_efforts)
+    update_efforts()
+    if selection[0] == model.currentData() and selection[1] is not None:
+        effort.setCurrentIndex(max(0, effort.findData(selection[1])))
+    _size(dialog, 615, 345)
+    if dialog.exec() == QDialog.DialogCode.Accepted:
+        return model.currentData(), effort.currentData()
+    return None
 
 
 def choose_duration(parent, minutes):

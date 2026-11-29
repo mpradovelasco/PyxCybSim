@@ -201,10 +201,15 @@ class CommandResult:
 class NativeAccountStatus:
     kind: str | None
     requires_authentication: bool
+    managed_available: bool = False
 
     @property
     def synthetic_available(self):
         return self.kind is None and not self.requires_authentication
+
+    @property
+    def available(self):
+        return self.synthetic_available or self.managed_available
 
 
 @dataclass(frozen=True)
@@ -227,6 +232,8 @@ class CodexSession:
     """One controller per connection. Launch and containment belong to the host."""
 
     siwc_provider = "pyxcybsim_siwc_fixture"
+    native_provider = NATIVE_OFFLINE_PROVIDER
+    experimental_account = False
     _native_policy = None
     _native_tools = None
 
@@ -333,7 +340,8 @@ class CodexSession:
                        if self._siwc_fixture else {"name": "pyxcybsim", "version": "1"})
         reply = self._call("initialize", {
             "clientInfo": client_info,
-            "capabilities": {"experimentalApi": self._mxc_profile is not None or self._native_tools is not None,
+            "capabilities": {"experimentalApi": (self._mxc_profile is not None or self._native_tools is not None
+                                                 or self.experimental_account),
                              "explicitGatewayOauth": True},
         }, timeout)
         if (not isinstance(reply, dict)
@@ -346,7 +354,10 @@ class CodexSession:
         if self._mxc_profile is not None:
             self._verify_mxc(timeout)
         elif self._native_policy is not None:
-            self._verify_native_offline(timeout)
+            self._verify_native_config(timeout)
+
+    def _verify_native_config(self, timeout):
+        self._verify_native_offline(timeout)
 
     def _verify_native_offline(self, timeout):
         reply = self._call("config/read", {"cwd": str(self.grant.directory()), "includeLayers": False}, timeout)
@@ -496,12 +507,10 @@ class CodexSession:
     def _require_thread_profile(self, reply):
         if self._native_policy is not None:
             sandbox, approval = self._native_policy
-            effective = reply.get("sandbox") if isinstance(reply, dict) else None
             cwd = _id(reply, "cwd")
-            if (_id(reply, "modelProvider") != NATIVE_OFFLINE_PROVIDER
+            if (_id(reply, "modelProvider") != self.native_provider
                     or _id(reply, "approvalPolicy") != approval or _id(reply, "approvalsReviewer") != "user"
-                    or _id(effective, "type") != _NATIVE_SANDBOXES[sandbox]
-                    or effective.get("networkAccess") is not False
+                    or not self._native_thread_policy_matches(reply, sandbox)
                     or cwd is None or not Path(cwd).is_absolute() or Path(cwd).resolve() != self.grant.directory()):
                 raise ProtocolError("codex_native_effective_policy_mismatch")
         if self._mxc_profile is not None:
@@ -511,6 +520,11 @@ class CodexSession:
         if self._siwc_fixture and _id(reply, "modelProvider") != self.siwc_provider:
             raise ProtocolError("siwc_thread_provider_mismatch")
         self.session_model = _id(reply, "model")
+
+    def _native_thread_policy_matches(self, reply, sandbox):
+        effective = reply.get("sandbox") if isinstance(reply, dict) else None
+        return (_id(effective, "type") == _NATIVE_SANDBOXES[sandbox]
+                and effective.get("networkAccess") is False)
 
     def _resume_params(self, thread_id, instructions):
         params = self._thread_params(instructions)
@@ -544,24 +558,28 @@ class CodexSession:
         self._require_idle()
         if self._native_policy is None:
             raise ProtocolError("codex_native_status_unavailable")
-        self._verify_native_offline(timeout)
+        self._verify_native_config(timeout)
+        reply, kind, requires = self._read_native_account(timeout)
+        return NativeAccountStatus(kind, requires)
+
+    def _read_native_account(self, timeout):
         reply = self._call("account/read", {"refreshToken": False}, timeout)
         requires = reply.get("requiresOpenaiAuth") if isinstance(reply, dict) else None
-        if type(requires) is not bool or "account" not in reply:
+        if type(requires) is not bool:
             raise ProtocolError("invalid_codex_native_account")
-        account = reply["account"]
+        account = reply.get("account")
         kind = _id(account, "type")
         if account is not None and kind not in ("apiKey", "chatgpt", "amazonBedrock", "gcp"):
             raise ProtocolError("invalid_codex_native_account")
-        return NativeAccountStatus(kind, requires)
+        return reply, kind, requires
 
-    def _require_synthetic_account(self, timeout):
+    def _require_native_account(self, timeout):
         state = self.native_account(timeout=timeout)
         if not state.synthetic_available:
             raise ProtocolError("codex_native_identity_unverified" if state.kind else "codex_native_account_required")
 
     def native_models(self, *, timeout=10):
-        self._require_synthetic_account(timeout)
+        self._require_native_account(timeout)
         choices = {}
         for entry in self.model_catalog(timeout=timeout):
             name, default = _id(entry, "model"), _id(entry, "defaultReasoningEffort")
@@ -594,7 +612,7 @@ class CodexSession:
                      dispatch=nullcontext, on_poll=None) -> str:
         self._require_idle()
         if self._native_policy is not None:
-            self._require_synthetic_account(timeout)
+            self._require_native_account(timeout)
             self.check_native_selection(model, None, timeout=timeout)
         if len(self._threads) >= 64:
             raise ProtocolError("codex_thread_limit")
@@ -635,7 +653,7 @@ class CodexSession:
             raise ProtocolError("invalid_retained_thread_id")
         root = self.grant.directory()
         if self._native_policy is not None:
-            self._require_synthetic_account(timeout)
+            self._require_native_account(timeout)
         reply = self._call("thread/read", {"threadId": thread_id, "includeTurns": False}, timeout)
         self._require_retained_thread(reply, thread_id, root)
         if self._native_policy is not None:
@@ -643,7 +661,7 @@ class CodexSession:
 
     def native_thread(self, *, timeout=10):
         """Query the attached thread without hydrating its transcript into the client."""
-        self._require_synthetic_account(timeout)
+        self._require_native_account(timeout)
         if self._thread_id is None:
             return None
         reply = self._call("thread/read", {"threadId": self._thread_id, "includeTurns": False}, timeout)
@@ -655,7 +673,7 @@ class CodexSession:
         thread = reply["thread"]
         provider, cwd = _id(thread, "modelProvider"), _id(thread, "cwd")
         status = _id(thread.get("status"), "type")
-        if (provider != NATIVE_OFFLINE_PROVIDER or cwd is None or not Path(cwd).is_absolute()
+        if (provider != self.native_provider or cwd is None or not Path(cwd).is_absolute()
                 or Path(cwd).resolve() != self.grant.directory()):
             raise ProtocolError("codex_native_thread_scope_mismatch")
         if status not in ("idle", "notLoaded") and (resumable or status not in ("active", "systemError")):
@@ -678,7 +696,7 @@ class CodexSession:
         """Reattach only a host-selected, persisted thread in the bound project."""
         self.inspect_retained_thread(thread_id, timeout=timeout)
         if self._native_policy is not None:
-            self._require_synthetic_account(timeout)
+            self._require_native_account(timeout)
         with dispatch():
             request = self._request("thread/resume", {**self._resume_params(thread_id, instructions),
                                                       "excludeTurns": True})
@@ -707,7 +725,7 @@ class CodexSession:
             raise ProtocolError("codex_turn_requires_thread_and_input")
         cwd = str(self.grant.directory())
         if self._native_policy is not None:
-            self._require_synthetic_account(timeout)
+            self._require_native_account(timeout)
             self.check_native_selection(model, effort, timeout=timeout)
             authority = {}
         elif self._loopback_port is not None:

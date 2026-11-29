@@ -29,8 +29,11 @@ def read_native_connection(session, retained_id):
         account = session.native_account()
     except (OSError, ProtocolError):
         return NativeConnectionStatus()
-    if not account.synthetic_available:
-        return NativeConnectionStatus(NATIVE_OFFLINE_PROVIDER, account)
+    provider = getattr(session, "native_provider", None)
+    if not isinstance(provider, str):
+        provider = NATIVE_OFFLINE_PROVIDER
+    if not account.available:
+        return NativeConnectionStatus(provider, account)
     try:
         models = session.native_models()
         catalog_failed = False
@@ -43,7 +46,7 @@ def read_native_connection(session, retained_id):
         thread_unavailable = False
     except (OSError, ProtocolError):
         thread, thread_unavailable = None, True
-    return NativeConnectionStatus(NATIVE_OFFLINE_PROVIDER, account, models, thread,
+    return NativeConnectionStatus(provider, account, models, thread,
                                   catalog_failed, thread_unavailable)
 
 

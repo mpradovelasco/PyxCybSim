@@ -72,6 +72,25 @@ def test_native_model_dialog_maps_catalog_choices_and_keeps_routes_distinct(appl
     assert provider in evidence["labels"] and "SIWC" in evidence["labels"] and "Codex" in evidence["labels"]
 
 
+def test_managed_status_dialog_shows_account_required_without_model_actions(application):
+    snapshot = NativeConnectionStatus("openai", NativeAccountStatus(None, True))
+    evidence = {}
+
+    def inspect():
+        dialog = application.activeModalWidget()
+        evidence["labels"] = "\n".join(label.text() for label in dialog.findChildren(QLabel))
+        buttons = dialog.findChild(QDialogButtonBox)
+        evidence["apply"] = next(button for button in buttons.buttons()
+                                 if buttons.buttonRole(button) == QDialogButtonBox.ButtonRole.AcceptRole).isEnabled()
+        dialog.reject()
+
+    QTimer.singleShot(0, inspect)
+    assert choose_native_model(None, snapshot, (None, None), None, managed=True) is None
+    labels = evidence["labels"]
+    assert "openai" in labels and any(text in labels for text in ("Managed by Codex", "Administrada por Codex"))
+    assert any(text in labels for text in ("No account", "No hay cuenta")) and not evidence["apply"]
+
+
 def test_connection_ignores_automatic_activity_and_waits_for_active_turn():
     now = 0
     connection = CodexConnection(clock=lambda: now)

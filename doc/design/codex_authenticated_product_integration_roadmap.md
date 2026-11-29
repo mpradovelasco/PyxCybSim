@@ -5370,6 +5370,13 @@ en D2 y de render matemático con usuario estándar. La propuesta de
 calificación autenticada queda en el
 [registro D2-R](../validation/p1_d2r_native_admission.md).
 
+El autor autorizó después una implementación focal de la entrada
+ordinaria administrada por Codex y la repetición offline de D2-R.
+Su contrato y sus recibos se registran en la
+[calificación Codex-managed](../validation/p1_d2r_codex_managed.md).
+La fuente y los artefactos de `31e7245` siguen siendo referencias
+históricas. D2-L requiere autorización independiente.
+
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1

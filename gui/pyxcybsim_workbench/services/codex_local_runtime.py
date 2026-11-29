@@ -137,6 +137,15 @@ def _writable_project(grant):
     return project
 
 
+def _managed_permissions(sandbox, home):
+    from core.llm.codex_managed import MANAGED_PERMISSION_PROFILE
+
+    extends = ":workspace" if sandbox == "workspace-write" else ":read-only"
+    permissions = (f'permissions={{ {MANAGED_PERMISSION_PROFILE} = {{ extends = "{extends}", '
+                   f'filesystem = {{ {json.dumps(str(home), ensure_ascii=False)} = "deny" }} }} }}')
+    return ["-c", f'default_permissions="{MANAGED_PERMISSION_PROFILE}"', "-c", permissions]
+
+
 @dataclass(frozen=True)
 class LocalCodexRuntime:
     executable: Path
@@ -196,6 +205,129 @@ class LocalCodexRuntime:
             inference_label="Synthetic provider · no account connected", direct_workspace=True,
             model_label=f"{LOOPBACK_MODEL} (configured)", native_offline=True, retention_scope=scope,
             native_science=science)
+
+    def managed_binding(self, project, paths=(), *, sandbox="workspace-write", approval="on-request",
+                        science=True, rehearsal=False):
+        from ..widgets.assistant_workspace_agent import WorkspaceAgentBinding
+        from core.llm._codex_workspace import MAX_FILES, review_path
+
+        if (os.name != "nt" or self.port is not None or self.installed_pilot or self.network_broker is not None
+                or sandbox not in ("read-only", "workspace-write") or approval not in ("on-request", "untrusted", "never")):
+            raise ValueError("Invalid Codex-managed workspace configuration.")
+        grant = WorkspaceGrant(project, writable=sandbox == "workspace-write")
+        project = _writable_project(grant)
+        with _verified_runtime(self.executable) as (binary, _):
+            if binary.is_relative_to(project):
+                raise ValueError("The verified Codex runtime must be outside the workspace.")
+        paths = tuple(dict.fromkeys(paths))
+        if len(paths) > MAX_FILES:
+            raise ValueError(f"Review up to {MAX_FILES} explicitly selected paths.")
+        for path in paths:
+            review_path(project, path)
+        info = project.stat()
+        scope = sha256(json.dumps(["codex-managed/v1", str(project), info.st_dev, info.st_ino,
+                                  str(binary), EXECUTABLE_HASH, RUNNER_HASH, SANDBOX_SETUP_HASH,
+                                  "openai", sandbox, approval, science], ensure_ascii=True).encode("ascii")).hexdigest()
+        return WorkspaceAgentBinding(
+            grant, paths, partial(self._open_managed, binary=binary, sandbox=sandbox, approval=approval,
+                                  scope=scope, science=science and not rehearsal, rehearsal=rehearsal),
+            backend_label=f"Codex {VERSION} · {sandbox} · {approval}",
+            direct_workspace=True, native_managed=True, native_rehearsal=rehearsal,
+            inference_label="Codex-managed · inference unverified",
+            retention_scope=None if rehearsal else scope, native_science=science and not rehearsal)
+
+    @contextmanager
+    def _open_managed(self, grant, on_approval, *, binary, sandbox, approval, scope, science, rehearsal,
+                      retained=False, publish_science=None):
+        from PySide6.QtCore import QLockFile
+
+        from core.llm.codex_managed import ManagedCodexSession, ThreadIdentityStore
+        from .codex_windows_process import launch_job
+
+        project = _writable_project(grant)
+        if self.executable.resolve(strict=True) != binary or binary.is_relative_to(project):
+            raise ProtocolError("codex_native_runtime_changed")
+        state = StateLocations.resolve().user
+        profile = state / "codex-managed"
+        if (profile.resolve() != profile or profile.is_relative_to(project) or project.is_relative_to(profile)):
+            raise ProtocolError("codex_managed_unsafe_profile")
+        with ExitStack() as stack:
+            if rehearsal:
+                home = Path(stack.enter_context(TemporaryDirectory(prefix="pyxcybsim-codex-rehearsal-"))).resolve()
+            else:
+                home = profile
+                home.mkdir(parents=True, exist_ok=True)
+            if home.is_relative_to(project) or project.is_relative_to(home):
+                raise ProtocolError("codex_managed_unsafe_profile")
+            stack.enter_context(files.pinned_directories(home))
+            stack.enter_context(_verified_runtime(binary))
+            lock = QLockFile(str(home / "workbench-profile.lock"))
+            lock.setStaleLockTime(0)
+            if not lock.tryLock(0):
+                raise ProtocolError("codex_managed_profile_in_use")
+            stack.callback(lock.unlock)
+            store = home / "workbench-thread-identities"
+            store.mkdir(exist_ok=True)
+            stack.enter_context(files.pinned_directories(store))
+            config = home / "config.toml"
+            # Configuration is supplied per connection. The protected baseline
+            # contains no project-dependent data or alternate providers.
+            source = b"""model_provider = "openai"
+cli_auth_credentials_store = "keyring"
+check_for_update_on_startup = false
+web_search = "disabled"
+[analytics]
+enabled = false
+[otel]
+exporter = "none"
+trace_exporter = "none"
+metrics_exporter = "none"
+[features]
+respect_system_proxy = false
+[windows]
+sandbox = "mxc"
+[shell_environment_policy]
+inherit = "core"
+exclude = ["CODEX_HOME", "*TOKEN*", "*KEY*"]
+"""
+            try:
+                with config.open("xb") as stream:
+                    stream.write(source)
+            except FileExistsError:
+                pass
+            descriptor = stack.enter_context(files.open_revision(config))
+            files.require_plain_file(descriptor)
+            with os.fdopen(descriptor, "rb", closefd=False) as stream:
+                if stream.read(len(source) + 1) != source:
+                    raise ProtocolError("codex_managed_config_changed")
+            args = [*_managed_permissions(sandbox, home),
+                    "-c", f"approval_policy={json.dumps(native_bootstrap_approval(approval))}",
+                    "-c", 'approvals_reviewer="user"',
+                    "-c", f'projects={{ {json.dumps(str(project), ensure_ascii=False)} = {{ trust_level = "untrusted" }} }}',
+                    "app-server", "--listen", "stdio://", "--strict-config"]
+            env = self.environment(home)
+            env["PATH"] = os.pathsep.join(filter(None, (env["PATH"], os.environ.get("PATH"))))
+            for name in ("PATHEXT", "NUMBER_OF_PROCESSORS", "ProgramFiles", "ProgramData"):
+                if name in os.environ:
+                    env[name] = os.environ[name]
+            tools = None
+            if science and publish_science is not None:
+                from .codex_scientific_tools import CodexScientificTools
+                from .scientific_worker import ScientificExecutor
+
+                scientific = None
+                if approval != "untrusted":
+                    launch_worker = partial(self._run_native_scientific_worker, binary, grant, sandbox,
+                                            protected_home=home)
+                    scientific = ScientificExecutor(grant, None, native_worker=launch_worker)
+                tools = CodexScientificTools(grant, scientific, publish_science)
+                stack.callback(tools.close)
+            with ManagedCodexSession.connect(lambda: launch_job(binary, args, project, env), grant,
+                                             codex_home=home, sandbox=sandbox, approval=approval,
+                                             on_approval=on_approval, native_tools=tools,
+                                             identity_store=ThreadIdentityStore(store), scope=scope,
+                                             rehearsal=rehearsal) as session:
+                yield session
 
     @contextmanager
     def _open_native_offline(self, grant, on_approval, *, sandbox, approval, retention_scope, expected_binary,
@@ -290,7 +422,7 @@ env_key = "PYX_CODEX_OFFLINE_CAPABILITY"
                                                 on_approval=on_approval, native_tools=tools) as session:
                 yield session
 
-    def _run_native_scientific_worker(self, binary, grant, sandbox, command, cancellation):
+    def _run_native_scientific_worker(self, binary, grant, sandbox, command, cancellation, *, protected_home=None):
         from .codex_windows_process import launch_job
         from .scientific_result_wire import MAX_REPLY
 
@@ -304,8 +436,10 @@ env_key = "PYX_CODEX_OFFLINE_CAPABILITY"
             # the embedded runtime, with no inherited account or provider variables.
             python_root = Path(command[0]).parent
             env["PATH"] = os.pathsep.join((env["PATH"], str(python_root), str(python_root / "Library/bin")))
-            args = ["-c", 'windows.sandbox="mxc"', "-c", f"sandbox_mode={json.dumps(sandbox)}",
-                    "-c", "sandbox_workspace_write.network_access=false",
+            permissions = (_managed_permissions(sandbox, protected_home) if protected_home is not None else
+                           ["-c", f"sandbox_mode={json.dumps(sandbox)}",
+                            "-c", "sandbox_workspace_write.network_access=false"])
+            args = ["-c", 'windows.sandbox="mxc"', *permissions,
                     "-c", f'projects.{json.dumps(str(project))}.trust_level="untrusted"',
                     "-c", 'cli_auth_credentials_store="ephemeral"', "sandbox", "--", *command]
             with launch_job(binary, args, project, env, stop_signal=cancellation) as worker:

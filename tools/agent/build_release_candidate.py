@@ -163,7 +163,7 @@ def check_build_environment(prefix: Path) -> None:
 
 @contextmanager
 def short_compiler_input(candidate: Candidate, payload: Path, *, stage: str = "inno"):
-    """Expose the verified payload at a short path for native Qt or Inno."""
+    """Expose the verified payload at a short path for Inno."""
     import ctypes
 
     windows = Path(os.environ.get("SYSTEMROOT", r"C:\Windows"))
@@ -268,16 +268,20 @@ def build_candidate(candidate: Candidate, args: argparse.Namespace) -> int:
             env.pop(key)
     windows = Path(env.get("SystemRoot", r"C:\Windows"))
     env["PATH"] = os.pathsep.join(str(windows / item) for item in ("System32", ""))
-    with (
-        tempfile.TemporaryDirectory(prefix="pyxcybsim-l7-") as scratch,
-        short_compiler_input(candidate, payload, stage="d1_product") as alias,
-    ):
-        embedded = alias / "python" / "python.exe"
+    with tempfile.TemporaryDirectory(prefix="px-") as scratch:
+        root = Path(scratch)
+        probe = root / "p"
+        extract_frozen(archive, expected, root / "s").rename(probe)
+        working = root / "cwd"
+        working.mkdir()
+        probe_verify = [*verify[:-1], probe]
+        candidate.step("d1_probe_equivalence", probe_verify, 600)
         smoke = candidate.step(
-            "d1_product", [embedded, "-I", "-B", ROOT / "packaging/installed_llm_acceptance.py",
+            "d1_product", [probe / "python" / "python.exe", "-I", "-B", ROOT / "packaging/installed_llm_acceptance.py",
                            "--report", output / "d1-product.json"],
-            420, cwd=Path(scratch), env=env, required=False,
+            420, cwd=working, env=env, required=False,
         )
+        candidate.step("d1_post_probe_equivalence", probe_verify, 600)
     candidate.step("d1_post_smoke_equivalence", verify, 1800)
     audit = candidate.step(
         "d1_exact_inventory", [python, "tools/agent/license_audit.py", "--portable", payload,

@@ -49,6 +49,12 @@ class WorkspaceAgentBinding:
     project_binding: Callable[[Path], WorkspaceAgentBinding | None] | None = None
     native_offline: bool = False
     native_science: bool = False
+    native_managed: bool = False
+    native_rehearsal: bool = False
+
+    @property
+    def native_session(self):
+        return self.native_offline or self.native_managed
 
     def __post_init__(self):
         if self.retention_scope is not None and not fullmatch(r"[0-9a-f]{64}", self.retention_scope):
@@ -66,6 +72,8 @@ class WorkspaceAgentBinding:
 
 _DELETE_RETAINED_THREAD = object()
 _READ_NATIVE_CONNECTION = object()
+_SIGN_IN_NATIVE = object()
+_SIGN_OUT_NATIVE = object()
 
 
 @dataclass(frozen=True)
@@ -187,7 +195,9 @@ class _Worker:
         self.control = Queue(maxsize=64)
         self.approvals = Queue(maxsize=MAX_PENDING)
         self.native_status = Queue(maxsize=1)
-        self.reply_text = _TurnText(rolling=binding.native_offline)
+        self.native_account_result = Queue(maxsize=1)
+        self.native_browser = Queue(maxsize=1)
+        self.reply_text = _TurnText(rolling=binding.native_session)
         self.control_failed = Event()
         self.presentation_dropped = 0
         self.science_results = Queue(maxsize=4)
@@ -301,7 +311,7 @@ class _Worker:
             self._d1_diagnostic("d1-agent-worker-closed", cleanup_failed=self.cleanup_failed)
 
     def _review(self):
-        if self.binding.native_offline and not self.binding.paths:
+        if self.binding.native_session and not self.binding.paths:
             return None
         reader = partial(read_pinned_revision, grant=self.binding.grant,
                          inspect_undo_metadata=self.binding.verify_edit_evidence)
@@ -353,6 +363,20 @@ class _Worker:
                         status = NativeConnectionStatus()
                     self.native_status.put_nowait(status)
                     continue
+                if request is _SIGN_IN_NATIVE or request is _SIGN_OUT_NATIVE:
+                    try:
+                        if session is None:
+                            session = self._open_session(connection)
+                        if request is _SIGN_IN_NATIVE:
+                            outcome = session.sign_in(self.native_browser.put_nowait, self.cancelled)
+                        else:
+                            session.sign_out()
+                            outcome = "signed out"
+                    except (OSError, ProtocolError, ValueError) as error:
+                        outcome = ("blocked by Rehearsal" if type(error) is ProtocolError
+                                   and str(error) == "codex_rehearsal_no_dispatch" else "failed")
+                    self.native_account_result.put_nowait(outcome)
+                    return  # Reopen in a new runtime connection after account transitions.
                 status, changes = "cancelled", ()
                 edit_evidence = frozenset()
                 turn_id, incomplete = None, ()
@@ -368,7 +392,7 @@ class _Worker:
                             try:
                                 review = self._review()
                             except (OSError, ProtocolError, ValueError):
-                                if not self.binding.native_offline:
+                                if not self.binding.native_session:
                                     raise
                                 incomplete = self.binding.paths
                         if session is None:
@@ -586,6 +610,8 @@ def install_workspace_agent(owner, window, binding):
             self.post_dialog = None
             self.native_approval = None
             self.native_loading = False
+            self.native_auth_pending = False
+            self.native_auth_outcome = None
             self.native_probe_only = False
             self.native_selection = (None, None)
             self.thread_id = None
@@ -599,7 +625,7 @@ def install_workspace_agent(owner, window, binding):
             header.addWidget(self.create_session_menu())
             layout.addLayout(header)
             identity = binding.inference_label
-            if binding.native_offline:
+            if binding.native_session:
                 identity += f" · {binding.backend_label}"
             self.identity = self.label(identity)
             if self.connection is not None:
@@ -769,7 +795,15 @@ def install_workspace_agent(owner, window, binding):
             menu.addSeparator()
             menu.addAction("Session details…", self.show_session_details)
             self.native_status_action = (menu.addAction("Connection and model…", self.inspect_native)
-                                         if binding.native_offline else None)
+                                         if binding.native_session else None)
+            self.native_account_actions = ()
+            if binding.native_managed:
+                self.native_account_actions = (
+                    menu.addAction("Sign in with Codex…", lambda: self.change_native_account(_SIGN_IN_NATIVE)),
+                    menu.addAction("Sign out of Codex", lambda: self.change_native_account(_SIGN_OUT_NATIVE)),
+                )
+                self.native_account_actions[0].setObjectName("codex_managed_sign_in")
+                self.native_account_actions[1].setObjectName("codex_managed_sign_out")
             if binding.siwc_fixture is not None:
                 live = binding.siwc_fixture.installed_pilot
                 pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
@@ -1060,7 +1094,7 @@ def install_workspace_agent(owner, window, binding):
                            f"Conversation: {owner.conversation.title}\n"
                            f"Thread: {thread or 'No connected thread'}\n{self.identity.text()}")
             configured = self.model.currentData() if self.model is not None else binding.model_label
-            if binding.native_offline:
+            if binding.native_session:
                 selected_model, selected_effort = self.native_selection
                 configured = (f"{selected_model} · {selected_effort or 'keep thread effort'}" if selected_model
                               else "Keep thread settings")
@@ -1078,7 +1112,7 @@ def install_workspace_agent(owner, window, binding):
             self.activity.setVisible(owns and self.activity_toggle.isChecked())
             self.approval.setVisible(owns and bool(self.approval.text()))
             self.review.setVisible(bool(self.revisions or self.incomplete))
-            label = "Changes in selected paths" if binding.native_offline else "Changed files"
+            label = "Changes in selected paths" if binding.native_session else "Changed files"
             self.review_toggle.setText(f"{label} ({len(self.revisions)})")
             self.review_toggle.setAccessibleName(self.review_toggle.text())
             self.review_toggle.setEnabled(owns and bool(self.revisions))
@@ -1126,7 +1160,8 @@ def install_workspace_agent(owner, window, binding):
             busy = owner.secondary_busy()
             assistant_pending = not self.active and busy
             self.assistant_pending.setVisible(assistant_pending)
-            self.run_button.setEnabled(not (self.active or self.native_loading or self.revisions
+            self.run_button.setEnabled(not (self.active or self.native_loading or self.native_auth_pending
+                                            or binding.native_rehearsal or self.revisions
                                             or self.incomplete or self.cleanup_failed
                                             or self.disconnecting or assistant_pending or self.fixture_logged_out
                                             or self.fixture_logout_pending
@@ -1135,10 +1170,14 @@ def install_workspace_agent(owner, window, binding):
                                             or self.model is not None and self.model.currentIndex() < 0)
                                        and self._in_scope())
             if self.native_status_action is not None:
-                self.native_status_action.setEnabled(not (self.active or self.native_loading or self.disconnecting
+                self.native_status_action.setEnabled(not (self.active or self.native_loading or self.native_auth_pending
+                                                          or self.disconnecting
                                                           or self.cleanup_failed or busy) and self._in_scope())
-            self.cancel_button.setEnabled(self.active and not (self.disconnecting or self.deleting))
-            self.cancel_button.setVisible(self.active and not self.deleting)
+                for action in self.native_account_actions:
+                    action.setEnabled(self.native_status_action.isEnabled())
+            self.cancel_button.setEnabled((self.active or self.native_auth_pending)
+                                          and not (self.disconnecting or self.deleting))
+            self.cancel_button.setVisible((self.active or self.native_auth_pending) and not self.deleting)
             row = self.files.currentRow()
             self.restore_button.setEnabled(self._owns_context() and not self.active and 0 <= row < len(self.revisions)
                                            and str(self.revisions[row].path) not in self.conflicts
@@ -1201,7 +1240,7 @@ def install_workspace_agent(owner, window, binding):
                 return False
 
         def _review_scope_ready(self):
-            if binding.native_offline:
+            if binding.native_session:
                 return True
             try:
                 for relative in binding.paths:
@@ -1216,7 +1255,8 @@ def install_workspace_agent(owner, window, binding):
 
         def run(self):
             request = owner.question.toPlainText()
-            if (self.active or self.native_loading or self.revisions or self.incomplete or self.disconnecting
+            if (self.active or self.native_loading or self.native_auth_pending or binding.native_rehearsal
+                    or self.revisions or self.incomplete or self.disconnecting
                     or self.cleanup_failed
                     or (self.worker is not None and not self._owns_context())
                     or owner.secondary_busy() or self.fixture_logged_out or self.fixture_logout_pending
@@ -1229,7 +1269,7 @@ def install_workspace_agent(owner, window, binding):
                 self._update_buttons()
                 return
             payload = request
-            if binding.native_offline:
+            if binding.native_session:
                 payload = _NativeTurnRequest(request, *self.native_selection)
             if binding.siwc_fixture is not None:
                 try:
@@ -1294,7 +1334,24 @@ def install_workspace_agent(owner, window, binding):
             self._update_buttons()
             self.timer.start()
 
+        def change_native_account(self, request):
+            if not self.native_account_actions or not self.native_account_actions[0].isEnabled():
+                return
+            if not self._start_worker():
+                return
+            self.native_auth_pending = True
+            self.native_auth_outcome = None
+            self.worker.cancelled.clear()
+            self.worker.requests.put_nowait(request)
+            self.status.setText("Signing in with Codex…" if request is _SIGN_IN_NATIVE else "Signing out of Codex…")
+            self._update_buttons()
+            self.timer.start()
+
         def cancel(self):
+            if self.native_auth_pending and self.worker is not None:
+                self.worker.cancelled.set()
+                self.status.setText("Cancelling Codex account operation…")
+                return
             if self.active and not self.deleting:
                 if self.connection is not None:
                     self.connection.touch()
@@ -1438,6 +1495,8 @@ def install_workspace_agent(owner, window, binding):
 
         def poll(self):
             self.poll_post_review()
+            if self.native_auth_pending:
+                self.poll_native_account()
             if self.native_loading:
                 try:
                     status = self.worker.native_status.get_nowait()
@@ -1447,7 +1506,8 @@ def install_workspace_agent(owner, window, binding):
                     worker = self.worker
                     if not self.disconnecting and self._owns_context() and not worker.closed.is_set():
                         self.timer.stop()
-                        selection = choose_native_model(self, status, self.native_selection, binding.model_label)
+                        options = {"managed": True} if binding.native_managed else {}
+                        selection = choose_native_model(self, status, self.native_selection, binding.model_label, **options)
                         if self.worker is not worker:
                             return
                         if selection is not None and self._owns_context() and not self.disconnecting:
@@ -1518,6 +1578,7 @@ def install_workspace_agent(owner, window, binding):
                 self.backend_model = self.rerouted_model = None
                 self.active = self.disconnecting = False
                 self.native_loading = self.native_probe_only = False
+                self.native_auth_pending = False
                 self.timer.stop()
 
                 if self.cleanup_failed:
@@ -1525,6 +1586,9 @@ def install_workspace_agent(owner, window, binding):
                 elif self.incomplete and self._owns_context():
                     self.status.setText("Agent disconnected. Review incomplete: "
                                         + ", ".join(path.as_posix() for path in self.incomplete))
+                elif self.native_auth_outcome is not None:
+                    self.status.setText(f"Codex account · {self.native_auth_outcome}")
+                    self.native_auth_outcome = None
                 elif not (self.deleting or local_network or getattr(binding.siwc_fixture, "ordinary_pilot", None)):
                     self.status.setText("Agent disconnected.")
                 self.deleting = False
@@ -1536,12 +1600,33 @@ def install_workspace_agent(owner, window, binding):
                         QTimer.singleShot(0, close)
                 self.sync_context()
                 owner.update_secondary_actions()
-            elif (not self.active and not (self.native_loading or self.disconnecting or self.deleting or self.worker.local_network
+            elif (not self.active and not (self.native_loading or self.native_auth_pending or self.disconnecting
+                                           or self.deleting or self.worker.local_network
                                            or self.worker.closing.is_set())
                   and getattr(binding.siwc_fixture, "ordinary_pilot", None) is None):
                 # Reusable agents can stay idle. A D1 worker always exits after
                 # its result, so keep polling until its cleanup is visible.
                 self.timer.stop()
+
+        def poll_native_account(self):
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+
+            try:
+                url = self.worker.native_browser.get_nowait()
+            except Empty:
+                pass
+            else:
+                if (not self.disconnecting and not self.worker.cancelled.is_set()
+                        and not QDesktopServices.openUrl(QUrl(url))):
+                    self.worker.cancelled.set()
+            try:
+                self.native_auth_outcome = self.worker.native_account_result.get_nowait()
+            except Empty:
+                return
+            self.native_auth_pending = False
+            if self.native_auth_outcome in ("signed out", "available"):
+                self.native_selection = (None, None)
 
         def show_native_approval(self, request):
             if request.reply.done():
@@ -1758,7 +1843,7 @@ def install_workspace_agent(owner, window, binding):
             count = len(result.changes)
             summary = f"{result.status} · {count} verified changes" if self.incomplete else (
                 f"{result.status} · {count} changed {'file' if count == 1 else 'files'}")
-            if binding.native_offline:
+            if binding.native_session:
                 summary = (f"{result.status} · {count} changes in selected review paths" if binding.paths else
                            f"{result.status} · File review not configured")
             if self.incomplete:

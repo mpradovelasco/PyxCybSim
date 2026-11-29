@@ -70,10 +70,51 @@ def create_workbench_window(
         workspace_agent_binding=workspace_agent_binding,
     )
     if sys.platform == "win32":
-        action = window.menuBar().addMenu("Codex").addAction("Optional Codex runtime…")
+        menu = window.menuBar().addMenu("Codex")
+        action = menu.addAction("Optional Codex runtime…")
         action.setObjectName("codex_optional_runtime")
         action.triggered.connect(lambda: _manage_codex_runtime(window))
+        if workspace_agent_binding is None:
+            action = menu.addAction("Use Codex-managed authentication…", lambda: _open_managed_project(window, settings))
+            action.setObjectName("codex_managed_workspace")
     return window
+
+
+def _managed_binding(project, executable=None, **options):
+    from .services.codex_local_runtime import LocalCodexRuntime, discover_codex_runtime
+
+    binary = executable or discover_codex_runtime(project=project)
+    if binary is None:
+        raise ValueError("No compatible Codex runtime. Use Optional Codex runtime in the Codex menu.")
+    return LocalCodexRuntime(binary, None).managed_binding(project, **options)
+
+
+def _open_managed_project(window, settings):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+    from core.llm.state import StateError
+
+    chosen = QFileDialog.getExistingDirectory(window, "Choose a Codex workspace", str(window.property("project_root")))
+    if not chosen:
+        return
+    root = Path(chosen).resolve()
+    try:
+        binding = _managed_binding(root)
+        project = create_workbench_window(settings=settings, project_root=root, explicit_project_root=True,
+                                          workspace_agent_binding=binding)
+    except (OSError, ValueError, StateError) as error:
+        QMessageBox.warning(window, "Codex", str(error))
+        return
+    project.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    app = QApplication.instance()
+    projects = getattr(app, "_pyxcybsim_project_windows", None)
+    if projects is None:
+        projects = app._pyxcybsim_project_windows = {}
+    key = id(project)
+    projects[key] = project
+    project.destroyed.connect(lambda: projects.pop(key, None))
+    project.show()
 
 
 def _manage_codex_runtime(window):
@@ -208,9 +249,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     # concrete folder, as it did when the option defaulted to the cwd.
     explicit_project_root = parsed.project_root is not None
     project_root = parsed.project_root.resolve() if explicit_project_root else Path.cwd()
-    if not parsed.codex_offline and (parsed.codex_sandbox is not None or parsed.codex_approval is not None
-                                     or parsed.codex_science):
-        print("Native Codex policy and science options require --codex-offline.", file=sys.stderr)
+    managed = parsed.codex_managed or parsed.codex_managed_rehearsal
+    if not (managed or parsed.codex_offline) and (parsed.codex_sandbox is not None
+                                                  or parsed.codex_approval is not None or parsed.codex_science):
+        print("Native Codex policy and science options require a native Codex route.", file=sys.stderr)
         return 2
     if parsed.codex_siwc_d1:
         if explicit_project_root or parsed.codex_runtime or parsed.codex_local_port is not None or parsed.codex_review_path:
@@ -227,7 +269,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         from .services.siwc_installed_pilot import run_installed_pilot
         return run_installed_pilot(form, parsed.codex_runtime, preflight_only=bool(parsed.codex_siwc_preflight))
     binding = None
-    if parsed.codex_offline:
+    if managed:
+        if not explicit_project_root or parsed.codex_local_port is not None:
+            print("Codex-managed requires an explicit project and no synthetic provider port.", file=sys.stderr)
+            return 2
+        from core.llm.state import StateError
+
+        try:
+            binding = _managed_binding(project_root, parsed.codex_runtime, paths=parsed.codex_review_path or (),
+                                       sandbox=parsed.codex_sandbox or "workspace-write",
+                                       approval=parsed.codex_approval or "on-request",
+                                       science=parsed.codex_science,
+                                       rehearsal=parsed.codex_managed_rehearsal)
+        except (OSError, ValueError, StateError) as error:
+            print(str(error), file=sys.stderr)
+            return 2
+    elif parsed.codex_offline:
         if not (explicit_project_root and parsed.codex_local_port):
             print("Offline Codex requires an explicit project and synthetic provider port.",
                   file=sys.stderr)
@@ -297,6 +354,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--codex-runtime", type=Path, help="Pinned Codex executable for the workspace agent.")
     pilot = parser.add_mutually_exclusive_group()
+    pilot.add_argument("--codex-managed", action="store_true", help="Use Codex-managed ChatGPT authentication.")
+    pilot.add_argument("--codex-managed-rehearsal", action="store_true", help="Inspect Codex-managed without dispatch.")
     pilot.add_argument("--codex-offline", action="store_true", help="Use native Codex with a synthetic provider.")
     pilot.add_argument("--codex-siwc-pilot", choices=("D1", "D2"), help="Run the installed synthetic SIWC pilot.")
     pilot.add_argument("--codex-siwc-preflight", choices=("D1", "D2"), help="Check pilot readiness before login.")

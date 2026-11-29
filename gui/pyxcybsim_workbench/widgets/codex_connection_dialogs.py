@@ -50,7 +50,7 @@ def _buttons(dialog, allow, reject):
     return buttons
 
 
-def choose_native_model(parent, status, selection, configured_model):
+def choose_native_model(parent, status, selection, configured_model, *, managed=False):
     dialog = QDialog(parent)
     dialog.setObjectName("codex_native_connection")
     dialog.setWindowTitle(tr("Codex connection and model", "Conexión y modelo de Codex"))
@@ -58,12 +58,15 @@ def choose_native_model(parent, status, selection, configured_model):
     form = QFormLayout()
     layout.addLayout(form)
     form.addRow(tr("Provider", "Proveedor"), _label(status.provider or tr("Unverified", "Sin verificar")))
-    form.addRow(tr("Authentication route", "Vía de autenticación"), _label(
-        tr("Synthetic only. Codex-managed authentication and PyxCybSim SIWC are separate routes.",
-           "Solo sintética. La autenticación de Codex y el SIWC de PyxCybSim son vías independientes.")))
+    route = (tr("Managed by Codex", "Administrada por Codex") if managed else
+             tr("Synthetic only. Codex-managed authentication and PyxCybSim SIWC are separate routes.",
+                "Solo sintética. La autenticación de Codex y el SIWC de PyxCybSim son vías independientes."))
+    form.addRow(tr("Authentication route", "Vía de autenticación"), _label(route))
     account = status.account
     if account is None:
         account_text = tr("Runtime status unavailable", "Estado del runtime no disponible")
+    elif account.managed_available:
+        account_text = tr("ChatGPT account available", "Cuenta ChatGPT disponible")
     elif account.kind is not None:
         account_text = tr("Account present. Identity is unverified for this route.",
                           "Hay una cuenta. Su identidad no está verificada para esta vía.")
@@ -114,7 +117,7 @@ def choose_native_model(parent, status, selection, configured_model):
                 default = tr(" (catalog default)", " (predeterminado del catálogo)")
                 effort.addItem(option + (default if option == choice.default_effort else ""), option)
         effort.setEnabled(choice is not None)
-        apply_button.setEnabled(account is not None and account.synthetic_available
+        apply_button.setEnabled(account is not None and account.available
                                 and (selected is None or choice is not None))
 
     model.currentIndexChanged.connect(update_efforts)

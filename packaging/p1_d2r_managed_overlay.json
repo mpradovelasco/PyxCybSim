@@ -1,0 +1,22 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-p1-d2r-oi4-offline-rc1",
+  "base_source": "56a1e67d83dd0c5735b7f9094ffdac441f755988",
+  "base_d1_sha256": "ba21243871715cc6572c139012a12d60e20ec0db90f3880ecab9afff2ce2919a",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "D2-PAYLOAD-PATHS.txt",
+    "app/core/llm/codex_agent.py",
+    "app/gui/pyxcybsim_workbench/app.py",
+    "app/gui/pyxcybsim_workbench/services/codex_connection.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py",
+    "app/gui/pyxcybsim_workbench/widgets/codex_connection_dialogs.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [
+    "app/core/llm/codex_managed.py"
+  ],
+  "removed_files": [],
+  "native_policy": "Preserve the exact O-I4 mathematical, scientific and native members. Include only the Codex-managed composition and regenerate the installed ownership inventory."
+}

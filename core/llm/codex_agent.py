@@ -14,7 +14,7 @@ from threading import Event
 from time import monotonic
 from uuid import uuid4
 
-from ._codex_frames import Notice, ProtocolError, ServerRequest
+from ._codex_frames import Notice, ProtocolError, ResponseError, ServerRequest
 from ._codex_stdio import MAX_PENDING, StdioRpc
 
 _CONTROL_METHODS = frozenset({
@@ -853,10 +853,19 @@ class CodexSession:
                 pending.callback(self._rpc.abandon_response, interrupt_request)
                 interrupt_deadline = min(deadline, monotonic() + _INTERRUPT_SECONDS)
             if interrupt_request is not None and self._rpc.response_ready(interrupt_request):
-                self._rpc.response(interrupt_request, timeout=0)
+                try:
+                    self._rpc.response(interrupt_request, timeout=0)
+                except ResponseError:
+                    if self._native_policy is None:
+                        raise
+                    # Codex may already have finished when it handles the
+                    # interrupt. Only its correlated turn event is terminal.
+                    if on_diagnostic is not None:
+                        on_diagnostic("app-server-interrupt-rejected")
+                else:
+                    if on_diagnostic is not None:
+                        on_diagnostic("app-server-interrupt-ack")
                 interrupt_request = None
-                if on_diagnostic is not None:
-                    on_diagnostic("app-server-interrupt-ack")
                 if awaiting_terminal_ack is not None:
                     yield awaiting_terminal_ack
                     return

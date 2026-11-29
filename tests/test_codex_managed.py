@@ -135,11 +135,40 @@ def test_rehearsal_blocks_methods_at_rpc_boundary(tmp_path):
     for method, params in (
         ("account/login/start", {"type": "chatgpt"}), ("account/login/cancel", {"loginId": LOGIN}),
         ("account/logout", {}), ("account/read", {"refreshToken": True}), ("turn/start", {}),
-        ("thread/start", {}), ("model/list", {}),
+        ("thread/start", {}), ("model/list", {}), ("account/rateLimits/read", {}),
     ):
         with pytest.raises(ProtocolError, match="rehearsal_no_dispatch"):
             session._request(method, params)
     session._rpc.request.assert_not_called()
+
+
+def test_usage_while_turn_active_and_account_change_recovers_only_at_idle(tmp_path):
+    state = {"account": account()}
+    session = managed(tmp_path, state)
+    publish = Mock()
+    usage = session.enable_usage(publish)
+    session.native_account()
+    session._thread_id, session._turn_id = THREAD, "active-turn"
+    session._rpc.request.return_value = 17
+    session._rpc.response_ready.return_value = True
+    session._rpc.response.return_value = {
+        "accountId": "fixture-scope", "rateLimits": {"limitId": "codex", "primary": {"usedPercent": 25}},
+    }
+    usage.tick()
+    usage.tick()
+    updated = Notice("account/rateLimits/updated",
+                     {"rateLimits": {"limitId": "codex", "primary": {"usedPercent": 27}}})
+    assert session._consume_notice(updated)
+    assert usage.observation.buckets[0].primary.remaining == 73
+    assert not session._consume_notice(Notice("account/updated", {"authMode": "chatgpt"}))
+    assert usage.needs_account and not usage.observation.buckets
+    usage.tick()
+    session._rpc.request.assert_called_once_with("account/rateLimits/read", {"excludeResetCreditDetails": True})
+    session._turn_id = None
+    state["account"] = EMPTY
+    session.poll_account_notifications()
+    assert not usage.needs_account and usage.identity is None and not usage.observation.buckets
+    assert {call.args[0] for call in session._call.call_args_list} == {"account/read"}
 
 
 def test_identity_receipt_cannot_be_reused_for_another_thread(tmp_path):

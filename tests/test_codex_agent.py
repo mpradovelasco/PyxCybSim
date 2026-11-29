@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from core.llm._codex_frames import Disconnected, ProtocolError, ResponseError
+from core.llm._codex_frames import Disconnected, Notice, ProtocolError, ResponseError
 from core.llm._codex_workspace import WorkspaceReview
 from core.llm.codex_agent import NATIVE_OFFLINE_PROVIDER, CodexSession, WorkspaceGrant
 
@@ -25,6 +25,39 @@ def _native_session(root, rpc):
     session._verify_native_offline = Mock()
     session._call = Mock(side_effect=rpc)
     return session
+
+
+@pytest.mark.parametrize("has_terminal", (True, False))
+def test_native_interrupt_rejection_keeps_waiting_for_authoritative_terminal(tmp_path, monkeypatch, has_terminal):
+    from core.llm import codex_agent
+
+    session = _native_session(tmp_path, None)
+    session._thread_id, session._turn_id = "thread", "turn"
+    session._request = Mock(return_value=17)
+    session._rpc = Mock()
+    session._rpc.flow_metrics.return_value = {}
+    session._rpc.response_ready.return_value = True
+    session._rpc.response.side_effect = ResponseError(-32600)
+    terminal = Notice("turn/completed", {"threadId": "thread", "turn": {"id": "turn", "status": "completed"}})
+    session._rpc.event.return_value = terminal if has_terminal else None
+    elapsed = [0]
+
+    def clock():
+        elapsed[0] += .05
+        return elapsed[0]
+
+    monkeypatch.setattr(codex_agent, "monotonic", clock)
+    cancel = Event()
+    cancel.set()
+    diagnostic = Mock()
+    notices = session.turn_events(cancellation=cancel, on_diagnostic=diagnostic, timeout=10)
+    if has_terminal:
+        assert list(notices) == [terminal] and session._turn_id is None
+    else:
+        with pytest.raises(TimeoutError, match="codex_interrupt_deadline"):
+            list(notices)
+    session._request.assert_called_once_with("turn/interrupt", {"threadId": "thread", "turnId": "turn"})
+    assert any(call.args == ("app-server-interrupt-rejected",) for call in diagnostic.call_args_list)
 
 
 @pytest.mark.parametrize(("account", "requires", "error"), [

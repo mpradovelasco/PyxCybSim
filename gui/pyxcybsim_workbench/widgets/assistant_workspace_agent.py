@@ -350,6 +350,8 @@ class _Worker:
                 try:
                     request = self.requests.get(timeout=0.1)
                 except Empty:
+                    if self.closing.is_set():
+                        return
                     if self.usage_enabled and (session is not None or self.usage_refresh.is_set()):
                         try:
                             if session is None:
@@ -532,6 +534,8 @@ class _Worker:
         self.usage_updates.put_nowait(observation)
 
     def _service_usage(self, session, *, idle=False):
+        if self.closing.is_set():
+            return
         manual = self.usage_refresh.is_set()
         if manual:
             self.usage_refresh.clear()
@@ -539,6 +543,8 @@ class _Worker:
                 session.usage.needs_account = True
         if idle:
             session.poll_account_notifications()
+        if self.closing.is_set():
+            return
         if manual:
             session.usage.refresh(details=True)
         session.usage.tick()

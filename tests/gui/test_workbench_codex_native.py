@@ -2,11 +2,13 @@
 
 import json
 import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import subprocess
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
+from time import monotonic
 
 import pytest
 
@@ -39,6 +41,22 @@ def native_root():
     # Parent discovery must not take the synthetic project into this checkout.
     with TemporaryDirectory(prefix="p3-ui-") as directory:
         yield Path(directory).resolve()
+
+
+def test_workbench_entry_without_selected_codex_keeps_local_mode(monkeypatch):
+    from gui.pyxcybsim_workbench import app as workbench
+
+    launches = []
+
+    def run(_argv, **kwargs):
+        launches.append(kwargs)
+        return 0
+
+    monkeypatch.setattr(workbench, "run", run)
+    assert workbench.main(["--no-splash"]) == 0
+    assert len(launches) == 1 and launches[0]["workspace_agent_binding"] is None
+    assert workbench.main(["--codex-sandbox", "read-only"]) == 2
+    assert len(launches) == 1
 
 
 @pytest.mark.parametrize(("siwc_mode", "logout_cleanup_failed"), [(False, False), (True, False), (True, True)],
@@ -270,3 +288,207 @@ def test_native_workbench_runs_real_app_server_on_the_project(
             window.close()
             until(app, lambda: not window.isVisible(), timeout=20)
             provider.shutdown()
+
+
+def test_native_general_workbench_approvals_and_long_turn(native_root, monkeypatch):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QMessageBox
+
+    from gui.pyxcybsim_workbench import app as workbench
+    from gui.pyxcybsim_workbench.services import codex_windows_process
+
+    stderr = native_root / "native-stderr.txt"
+    monkeypatch.setattr(codex_windows_process, "open", lambda _name, _mode: stderr.open("ab"), raising=False)
+    powershell = Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "PowerShell/7/pwsh.exe"
+    if powershell.is_file():
+        monkeypatch.setenv("PATH", str(powershell.parent) + os.pathsep + os.environ["PATH"])
+
+    for name in ("LOCALAPPDATA", "TEMP", "TMP"):
+        directory = native_root / name
+        directory.mkdir()
+        monkeypatch.setenv(name, str(directory))
+    monkeypatch.setenv("QT_QPA_PLATFORM", "windows")
+    monkeypatch.setattr("gui.pyxcybsim_workbench.main_window._layout_settings",
+                        lambda: QSettings(str(native_root / "layout.ini"), QSettings.Format.IniFormat))
+    application = create_application(["p1-oi1-native"])
+    assert application.platformName() == "windows"
+    project = native_root / "project"
+    project.mkdir()
+    sample = project / "sample.py"
+    sample.write_bytes(b"answer = 1\n")
+    excluded = native_root / "declined.txt"
+    excluded.write_bytes(b"protected marker\n")
+    (project / "check_local.py").write_text(
+        "import unittest\nfrom sample import answer\n\nclass LocalTest(unittest.TestCase):\n"
+        "    def test_answer(self):\n        self.assertEqual(answer, 2)\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True, timeout=10)
+    python = str(Path(sys.executable).resolve()).replace("'", "''")
+    patch = ("*** Begin Patch\n*** Update File: sample.py\n@@\n-answer = 1\n+answer = 2\n"
+             "*** Add File: notes.txt\n+native edit\n*** End Patch")
+    declined_patch = (f"*** Begin Patch\n*** Update File: {excluded.as_posix()}\n"
+                      "@@\n-protected marker\n+unexpected write\n*** End Patch")
+    commands = [
+        ("Get-Content sample.py; if (Test-Path env:PYX_CODEX_OFFLINE_CAPABILITY) "
+         "{ throw 'unexpected provider capability' }", False),
+        ("apply_patch <<'EOF'\n" + patch + "\nEOF", False),
+        (f"& '{python}' -c 'from sample import answer; print(answer)'", False),
+        ("git status --short", False),
+        (f"& '{python}' -m unittest check_local", False),
+        ("Set-Content accepted.txt accepted", True),
+        ("apply_patch <<'EOF'\n" + declined_patch + "\nEOF", False),
+        *[(f"Write-Output 'continuation-{index}'", False) for index in range(13)],
+    ]
+    calls = []
+    state = {"turn": "general"}
+    final_text = "The synthetic general task completed."
+    replay_terminal = "Recovered on a fresh instruction."
+
+    class Provider(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.path != "/v1/responses" or self.headers.get("Authorization"):
+                self.send_error(403)
+                return
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            turn = state["turn"]
+            index = sum(kind == turn for kind, _ in calls)
+            calls.append((turn, request))
+            if turn == "fail":
+                self.send_error(400)
+                return
+            if turn == "cancel" or turn == "general" and index < len(commands):
+                command, elevated = ("Set-Content cancelled.txt cancelled", True) if turn == "cancel" else commands[index]
+                args = {"cmd": command, "login": False, "yield_time_ms": 1000}
+                if index != 0 or turn != "general":
+                    args["workdir"] = str(project)
+                if elevated:
+                    args.update(sandbox_permissions="require_escalated", justification="Write a synthetic test marker")
+                item = {"type": "function_call", "name": "exec_command", "call_id": f"{turn}-{index}",
+                        "arguments": json.dumps(args)}
+            else:
+                text = final_text if turn == "general" else replay_terminal
+                item = {"type": "message", "id": f"{turn}-final", "role": "assistant",
+                        "content": [{"type": "output_text", "text": text}]}
+            data = _sse(f"oi1-{len(calls)}", item)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    windows = []
+
+    def create(_argv, **kwargs):
+        kwargs.pop("no_splash")
+        windows.append(create_workbench_window(**kwargs))
+        return 0
+
+    monkeypatch.setattr(workbench, "run", create)
+    with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as provider:
+        thread = Thread(target=provider.serve_forever, daemon=True)
+        thread.start()
+        args = ["--codex-offline", "--project-root", str(project), "--codex-runtime",
+                os.environ["PYXCYBSIM_A1_CODEX_EXE"], "--codex-local-port", str(provider.server_port),
+                "--codex-review-path", "sample.py", "--codex-review-path", "notes.txt",
+                "--codex-review-path", "accepted.txt", "--codex-review-path", "declined.txt"]
+        assert workbench.main(args) == 0 and len(windows) == 1
+        window = windows[0]
+        try:
+            window.show()
+            window._toggle_assistant(True)
+            assistant = window._llm_assist_panel.execution
+            assistant.agent_mode_button.click()
+            page = assistant.workspace_agent_page
+
+            def send(instruction):
+                assistant.question.setPlainText(instruction)
+                page.run_button.click()
+                assert page.active, page.status.text()
+
+            def pending():
+                until(application, lambda: page.native_approval is not None or not page.active, timeout=70)
+                assert page.native_approval is not None, (
+                    page.status.text(), page.activity.toPlainText(),
+                    [(kind, [item.get("output") for item in data["input"]
+                             if item.get("type") == "function_call_output"][-2:]) for kind, data in calls])
+                return page.native_approval[1]
+
+            def choose(label):
+                box = pending()
+                buttons = {button.text(): button for button in box.buttons()}
+                buttons[label].click()
+
+            start = monotonic()
+            send("Run the local synthetic general workflow")
+            box = pending()
+            assert isinstance(box, QMessageBox) and "accepted.txt" in box.informativeText(), (
+                page.native_approval[0].details, page.activity.toPlainText(),
+                stderr.read_text(errors="replace")[-4000:],
+                [item.get("output") for _, data in calls for item in data["input"]
+                 if item.get("type") == "function_call_output"])
+            assert not (project / "accepted.txt").exists()
+            long_turn = os.environ.get("PYXCYBSIM_OI1_LONG") == "1"
+            if long_turn:
+                until(application, lambda: monotonic() - start > 212 or not page.active, timeout=218)
+                assert page.active and page.native_approval[1] is box
+            choose("Allow once")
+            box = pending()
+            assert "declined.txt" in box.detailedText(), page.native_approval[0].details
+            choose("Decline")
+            until(application, lambda: not page.active, timeout=120)
+            assert page.status.text().startswith("completed"), (page.status.text(), page.activity.toPlainText())
+            assert final_text in page.output.toPlainText()
+            assert sample.read_bytes() == b"answer = 2\n"
+            assert (project / "notes.txt").read_text().strip() == "native edit"
+            assert (project / "accepted.txt").read_text().strip() == "accepted"
+            assert excluded.read_bytes() == b"protected marker\n"
+            requests = [request for kind, request in calls if kind == "general"]
+            outputs = {item["call_id"]: str(item["output"]) for item in requests[-1]["input"]
+                       if item.get("type") == "function_call_output"}
+            assert len(requests) > 8 and len(outputs) > 12 and len(requests[-1]["input"]) > 32
+            assert "answer = 1" in outputs["general-0"] and "2" in outputs["general-2"]
+            assert "sample.py" in outputs["general-3"] and "Ran 1 test" in outputs["general-4"]
+            assert "continuation-12" in outputs["general-19"]
+            print(f"O-I1 generalized turn seconds={monotonic() - start:.2f}, posts={len(requests)}, "
+                  f"tool_outputs={len(outputs)}, continuation_items={len(requests[-1]['input'])}")
+
+            review = {entry.path.name: index for index, entry in enumerate(page.revisions)}
+            page.files.setCurrentRow(review["accepted.txt"])
+            assert not page.restore_button.isEnabled()
+            page.files.setCurrentRow(review["sample.py"])
+            assert page.restore_button.isEnabled(), page.diff.toPlainText()
+            page.restore_button.click()
+            assert sample.read_bytes() == b"answer = 1\n"
+            page.files.setCurrentRow(next(index for index, entry in enumerate(page.revisions)
+                                          if entry.path.name == "notes.txt"))
+            notes = project / "notes.txt"
+            notes.write_bytes(b"independent edit\n")
+            page.restore_button.click()
+            assert notes.read_bytes() == b"independent edit\n" and not page.restore_button.isEnabled()
+            page.dismiss_button.click()
+
+            state["turn"] = "cancel"
+            send("Cancel the next synthetic approval")
+            assert "cancelled.txt" in pending().informativeText()
+            choose("Cancel")
+            until(application, lambda: not page.active, timeout=18)
+            assert page.status.text().startswith("interrupted"), page.status.text()
+            assert not (project / "cancelled.txt").exists()
+
+            state["turn"] = "fail"
+            send("Get a synthetic provider failure")
+            until(application, lambda: not page.active, timeout=30)
+            assert page.status.text().startswith("failed"), page.status.text()
+            state["turn"] = "recovery"
+            send("Try a new instruction after the provider error")
+            until(application, lambda: not page.active, timeout=30)
+            assert page.status.text().startswith("completed") and replay_terminal in page.output.toPlainText()
+            assert sum(kind == "recovery" for kind, _ in calls) == 1
+            page.disconnect_action.trigger()
+            until(application, lambda: page.worker is None, timeout=20)
+            assert not page.cleanup_failed and page.native_approval is None
+            assert not list((native_root / "TEMP").glob("pyxcybsim-codex-native-*"))
+        finally:
+            window.close()
+            until(application, lambda: not window.isVisible(), timeout=20)
+            provider.shutdown()
+            thread.join(timeout=3)

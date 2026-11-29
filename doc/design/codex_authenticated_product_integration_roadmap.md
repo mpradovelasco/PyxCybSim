@@ -5006,8 +5006,12 @@ trayectos que los usan. D1 autenticado `8914391` y D2-A sintético
 
 ## P1 O-I — Propuesta de implementación incremental
 
-**O-I1 autorizado el 29-11-2026.** Los incrementos siguientes sustituyen
-el O-I anterior. Cada uno se autoriza y cierra por separado.
+**O-I1 — PASS técnico offline · pendiente de aceptación del autor,
+29-11-2026.** La suite nativa de Codex 0.167.1 con Windows MXC y proveedor
+sintético dio 5 PASS. El turno general duró 221,50 s y completó
+21 POST, 20 resultados de herramientas y 44 ítems. Las regresiones
+focales dieron 209 PASS y la revisión independiente fue favorable.
+Cada incremento posterior exige autorización independiente.
 [Registro O-I1](../validation/p1_oi1_general_codex_offline.md).
 
 | Incremento | Alcance y dependencias | Aceptación y evidencia |
@@ -5068,8 +5072,8 @@ El ejecutor es `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 El modo por defecto es `stop_after_each_phase`. El de planificación
 es de diseño y documentación. La continuación automática exige el
 ejecutor y el modo explícito `auto_continue_until_blocked`, fuera de
-la propuesta de una fase. El primer incremento recomendado es O-I1,
-con autorización expresa en esta fase.
+la propuesta de una fase. La siguiente fase recomendada es O-I2,
+pendiente de aceptación de O-I1 y de autorización propia.
 
 #### Prompt propuesto para P1 O-I1
 
@@ -5145,4 +5149,63 @@ PARTIAL conserva qué resultados se acreditaron y qué falta.
 BLOCKED ante degradación silenciosa, efectos fuera de permiso,
 pérdida de integridad o incumplimiento de la dependencia. Detente tras
 O-I1 para revisión y autorización posterior. Sin promoción ni publicación.
+```
+
+#### Prompt propuesto para P1 O-I2
+
+**Pendiente de autorización.** Requiere la aceptación del alcance
+calificado de O-I1 y una decisión específica del autor.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo P1 O-I2 — Sesión, cuenta y selección nativas, si el
+autor ha aceptado el alcance calificado de O-I1 y autorizado O-I2.
+Usa el apartado «P1 O-I — Propuesta de implementación incremental»
+de doc/design/codex_authenticated_product_integration_roadmap.md y
+.github/prompts/action-execute-roadmap-phases.prompt.md. Lee AGENTS.md,
+.github/copilot-instructions.md y doc/guia_operativa_agentes_pyxcybsim.md.
+
+Editables previstos: core/llm/codex_agent.py,
+gui/pyxcybsim_workbench/services/codex_connection.py,
+gui/pyxcybsim_workbench/widgets/codex_connection_dialogs.py y
+gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py para
+presentar el estado. Usa tests/test_codex_agent.py,
+tests/gui/test_workbench_codex_connection.py y
+tests/gui/test_workbench_workspace_agent.py para los casos focales.
+El roadmap y el informe de validación son editables para el cierre.
+
+Contexto de solo lectura: doc/design/codex_general_workbench_integration.md,
+doc/validation/p1_oi1_general_codex_offline.md,
+schema app-server v2 de 0.167.1 y servicios de pilotos D1 y SIWC.
+Conserva los artefactos, recibos y contratos aceptados.
+
+1. Con fixtures, expón los estados de cuenta y los parámetros de modelo,
+   proveedor y política que estén respaldados por el esquema fijado.
+   Distingue autorización de cuenta, hilo y turno. Mantén la elección
+   explícita de autenticación administrada por Codex o por SIWC cuando
+   estén calificadas. Las rutas carecen de sustitución automática.
+2. Vincula y valida el hilo y su reapertura contra raíz, runtime,
+   proveedor, cuenta y política. Implementa un diagnóstico claro y
+   permite un hilo nuevo por decisión explícita si el anterior no es
+   reutilizable. Conserva historial y cambios del usuario.
+3. Acredita sesión nueva y compatible, identidad incompatible, cuenta
+   ausente, modelo no elegible, fallo de catálogo y reconexión con
+   proveedor sintético. Verifica que la proyección de estado no contiene
+   secretos y que permanecen las aprobaciones y ejecución de O-I1.
+
+Validación prevista:
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_codex_agent.py tests/gui/test_workbench_codex_connection.py tests/gui/test_workbench_workspace_agent.py
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+
+Usa fixtures exclusivamente. Presupuesto de autenticación y despacho
+remoto cero. Excluye aprovisionamiento, calificación instalada, ciencia
+especializada, D2-L, promoción, publicación y multibackend. PASS requiere
+asociación, reapertura, negativos y revisión independiente comprobados.
+PARTIAL conserva la evidencia incompleta. BLOCKED ante cruce de
+autoridad, degradación silenciosa o regresión del contrato.
+Detente tras este incremento para decisión del autor.
 ```

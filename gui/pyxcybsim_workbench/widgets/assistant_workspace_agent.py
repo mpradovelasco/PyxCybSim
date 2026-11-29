@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from concurrent.futures import InvalidStateError
 from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
@@ -16,7 +17,8 @@ from threading import Event, Lock, Thread
 
 from core.llm._codex_frames import ProtocolError
 from core.llm._codex_workspace import FileChange, WorkspaceReview, review_path
-from core.llm.codex_agent import WorkspaceGrant, turn_error_facts
+from core.llm._codex_stdio import MAX_PENDING
+from core.llm.codex_agent import NativeApproval, WorkspaceGrant, turn_error_facts
 from core.llm.contracts import Intent
 from core.llm.prompts import PromptCatalog
 from core.llm.state import StateError, StateLocations
@@ -44,6 +46,7 @@ class WorkspaceAgentBinding:
     model_choices: tuple = ()
     scientific_executor: object | None = None
     project_binding: Callable[[Path], WorkspaceAgentBinding | None] | None = None
+    native_offline: bool = False
 
     def __post_init__(self):
         if self.retention_scope is not None and not fullmatch(r"[0-9a-f]{64}", self.retention_scope):
@@ -84,8 +87,9 @@ class _TurnText:
     MAX_BYTES = 2 * 1024 * 1024
     MAX_ITEMS = 64
 
-    def __init__(self):
+    def __init__(self, *, rolling=False):
         self._lock = Lock()
+        self._rolling = rolling
         self.reset()
 
     def reset(self):
@@ -93,6 +97,7 @@ class _TurnText:
             self._items = {}
             self._bytes = self._peak_bytes = self._updates = self._finalized = self._snapshots = 0
             self._dirty = False
+            self._elided = False
 
     def accept(self, identity, text, *, final=False):
         if not all(isinstance(part, str) and part for part in identity):
@@ -104,8 +109,19 @@ class _TurnText:
             raise ProtocolError("invalid_codex_agent_message") from None
         with self._lock:
             previous = self._items.get(identity)
+            growth = size + (identity_size if previous is None else -previous[1] if final else 0)
+            if self._rolling and self._bytes + growth > self.MAX_BYTES:
+                for old in tuple(self._items):
+                    if self._bytes + growth <= self.MAX_BYTES:
+                        break
+                    _, retained, done = self._items[old]
+                    if old != identity and done:
+                        del self._items[old]
+                        self._bytes -= retained + sum(len(part.encode("utf-8")) for part in old)
+                        self._elided = True
             if previous is None:
-                if len(self._items) >= self.MAX_ITEMS or self._bytes + identity_size + size > self.MAX_BYTES:
+                if ((not self._rolling and len(self._items) >= self.MAX_ITEMS)
+                        or self._bytes + identity_size + size > self.MAX_BYTES):
                     raise ProtocolError("workbench_turn_text_limit")
                 self._bytes += identity_size
                 previous = StringIO(), 0, False
@@ -135,7 +151,8 @@ class _TurnText:
             self._dirty = False
             self._snapshots += 1
             parts = (body.getvalue() for body, _, _ in self._items.values())
-            return "".join("\nCodex\n" + text for text in parts if text)
+            earlier = "\n[Earlier Codex output omitted from this view]" if self._elided else ""
+            return earlier + "".join("\nCodex\n" + text for text in parts if text)
 
     def require_final(self):
         with self._lock:
@@ -158,7 +175,8 @@ class _Worker:
         self.local_network = local_network
         self.progress = Queue(maxsize=128)
         self.control = Queue(maxsize=64)
-        self.reply_text = _TurnText()
+        self.approvals = Queue(maxsize=MAX_PENDING)
+        self.reply_text = _TurnText(rolling=binding.native_offline)
         self.control_failed = Event()
         self.presentation_dropped = 0
         self.science_results = Queue(maxsize=4)
@@ -183,6 +201,12 @@ class _Worker:
                 self.cancelled.set()
 
     def _approval(self, notice):
+        if isinstance(notice, NativeApproval):
+            try:
+                self.approvals.put_nowait(notice)
+            except Full:
+                raise ProtocolError("workbench_approval_queue_overflow") from None
+            return
         line = f"Tool approval declined: {notice.method}"
         self._progress(line, "approval")
 
@@ -261,6 +285,8 @@ class _Worker:
             self._d1_diagnostic("d1-agent-worker-closed", cleanup_failed=self.cleanup_failed)
 
     def _review(self):
+        if self.binding.native_offline and not self.binding.paths:
+            return None
         reader = partial(read_pinned_revision, grant=self.binding.grant,
                          inspect_undo_metadata=self.binding.verify_edit_evidence)
         return WorkspaceReview(self.binding.grant, self.binding.paths, reader=reader)
@@ -314,7 +340,12 @@ class _Worker:
                     review = None
                     try:
                         if not deleting:
-                            review = self._review()
+                            try:
+                                review = self._review()
+                            except (OSError, ProtocolError, ValueError):
+                                if not self.binding.native_offline:
+                                    raise
+                                incomplete = self.binding.paths
                         if session is None:
                             session = connection.enter_context(self.binding.open_session(
                                 self.binding.grant, self._approval,
@@ -361,7 +392,8 @@ class _Worker:
                                     self.binding.siwc_fixture.record_tool(item)
                                 if event.method == "model/rerouted":
                                     inference["reported_reroute"] = params["toModel"][:128]
-                                if (self.binding.verify_edit_evidence and event.method == "item/completed"
+                                if (review is not None and self.binding.verify_edit_evidence
+                                        and event.method == "item/completed"
                                         and isinstance(item, dict) and item.get("type") == "fileChange"):
                                     review.record_patch(item)
                                 if event.method == "turn/completed":
@@ -502,6 +534,7 @@ def install_workspace_agent(owner, window, binding):
             self.network_tool_action = None
             self.close_window = None
             self.post_dialog = None
+            self.native_approval = None
             self.thread_id = None
             self.reply_position = 0
             layout = QVBoxLayout(self)
@@ -512,7 +545,10 @@ def install_workspace_agent(owner, window, binding):
             header.addWidget(self.project, 1)
             header.addWidget(self.create_session_menu())
             layout.addLayout(header)
-            self.identity = self.label(binding.inference_label)
+            identity = binding.inference_label
+            if binding.native_offline:
+                identity += f" · {binding.backend_label}"
+            self.identity = self.label(identity)
             if self.connection is not None:
                 self.account_label = binding.siwc_fixture.d1_account_label()
                 self.update_connection_label()
@@ -983,7 +1019,8 @@ def install_workspace_agent(owner, window, binding):
             self.activity.setVisible(owns and self.activity_toggle.isChecked())
             self.approval.setVisible(owns and bool(self.approval.text()))
             self.review.setVisible(bool(self.revisions or self.incomplete))
-            self.review_toggle.setText(f"Changed files ({len(self.revisions)})")
+            label = "Changes in selected paths" if binding.native_offline else "Changed files"
+            self.review_toggle.setText(f"{label} ({len(self.revisions)})")
             self.review_toggle.setAccessibleName(self.review_toggle.text())
             self.review_toggle.setEnabled(owns and bool(self.revisions))
             expanded = owns and self.review_toggle.isChecked() and bool(self.revisions)
@@ -1101,6 +1138,8 @@ def install_workspace_agent(owner, window, binding):
                 return False
 
         def _review_scope_ready(self):
+            if binding.native_offline:
+                return True
             try:
                 for relative in binding.paths:
                     path = review_path(binding.grant.directory(), relative)
@@ -1315,6 +1354,15 @@ def install_workspace_agent(owner, window, binding):
 
         def poll(self):
             self.poll_post_review()
+            if self.native_approval is not None and self.native_approval[0].reply.done():
+                self.native_approval[1].done(0)
+            if self.native_approval is None:
+                try:
+                    approval = self.worker.approvals.get_nowait()
+                except Empty:
+                    pass
+                else:
+                    self.show_native_approval(approval)
             self.poll_scientific_results()
             self._show_reply_text()
             for _ in range(64):
@@ -1366,6 +1414,7 @@ def install_workspace_agent(owner, window, binding):
                 self.backend_model = self.rerouted_model = None
                 self.active = self.disconnecting = False
                 self.timer.stop()
+
                 if self.cleanup_failed:
                     self.status.setText("Agent cleanup failed.")
                 elif self.incomplete and self._owns_context():
@@ -1388,6 +1437,60 @@ def install_workspace_agent(owner, window, binding):
                 # Reusable agents can stay idle. A D1 worker always exits after
                 # its result, so keep polling until its cleanup is visible.
                 self.timer.stop()
+
+        def show_native_approval(self, request):
+            if request.reply.done():
+                return
+            worker = self.worker
+            if worker.cancelled.is_set() or not self._owns_context():
+                worker.cancelled.set()
+                return
+            box = QMessageBox(self)
+            box.setObjectName("codex_native_approval")
+            box.setWindowTitle("Codex approval")
+            box.setTextFormat(Qt.TextFormat.PlainText)
+            box.setText(request.method.split("/")[1])
+            details = {key: request.details[key] for key in (
+                "kind", "reason", "command", "cwd", "grantRoot", "permissions", "networkApprovalContext",
+                "additionalPermissions", "proposedExecpolicyAmendment", "proposedNetworkPolicyAmendments",
+                "changes")
+                if request.details.get(key) is not None}
+            box.setDetailedText(json.dumps(details, ensure_ascii=False, indent=2))
+            summary = [str(details[key]) for key in ("command", "cwd", "reason", "grantRoot") if key in details]
+            if request.method == "item/fileChange/requestApproval" and "changes" not in details:
+                summary.append("Codex has not supplied a patch preview for this request.")
+            box.setInformativeText("\n".join(summary))
+            choices = {}
+            for label, decision in request.choices:
+                negative = decision.get("decision") in ("decline", "cancel") or decision.get("permissions") == {}
+                role = QMessageBox.ButtonRole.RejectRole if negative else QMessageBox.ButtonRole.ActionRole
+                button = box.addButton(label, role)
+                choices[button] = decision
+                if negative:
+                    box.setEscapeButton(button)
+                    box.setDefaultButton(button)
+
+            def finished(_result):
+                self.native_approval = None
+                choice = choices.get(box.clickedButton())
+                if (choice is None or self.worker is not worker or worker.cancelled.is_set()
+                        or not self._owns_context()):
+                    choice = next((value for value in choices.values()
+                                   if value.get("decision") in ("cancel", "decline")
+                                   or value.get("permissions") == {}), None)
+                if choice is None:
+                    if self.worker is worker and not request.reply.done():
+                        worker.cancelled.set()
+                else:
+                    try:
+                        request.reply.set_result(choice)
+                    except InvalidStateError:
+                        pass
+                box.deleteLater()
+
+            self.native_approval = request, box
+            box.finished.connect(finished)
+            box.show()
 
         def _show_reply_text(self):
             text = self.worker.reply_text.snapshot()
@@ -1526,6 +1629,9 @@ def install_workspace_agent(owner, window, binding):
             count = len(result.changes)
             summary = f"{result.status} · {count} verified changes" if self.incomplete else (
                 f"{result.status} · {count} changed {'file' if count == 1 else 'files'}")
+            if binding.native_offline:
+                summary = (f"{result.status} · {count} changes in selected review paths" if binding.paths else
+                           f"{result.status} · File review not configured")
             if self.incomplete:
                 summary += " / Review incomplete: " + ", ".join(path.as_posix() for path in self.incomplete)
             self.status.setText(summary + suffix if in_scope else "Agent activity belongs to its original conversation.")

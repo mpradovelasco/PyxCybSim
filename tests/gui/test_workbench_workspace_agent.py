@@ -495,6 +495,23 @@ def test_agent_message_terminal_summary_reconciles_text_and_detects_conflict():
         worker._event(terminal("Different message"))
 
 
+def test_general_turn_rolls_completed_preview_without_an_item_quota(monkeypatch):
+    monkeypatch.setattr(_TurnText, "MAX_BYTES", 256)
+    turn = _TurnText(rolling=True)
+    for index in range(100):
+        turn.accept(("thread", "turn", str(index)), f"Snapshot {index}", final=True)
+    last = ("thread", "turn", "last")
+    turn.accept(last, "x" * 110)
+    turn.accept(last, "y" * 110)
+    finished = "integral terminal text"
+    turn.accept(last, finished, final=True)
+    turn.require_final()
+    assert turn.metrics()["finalized"] == 101 and turn.metrics()["peak_bytes"] <= 256
+    assert "Earlier Codex output omitted" in turn.snapshot()
+    turn.accept(last, finished, final=True)
+    assert turn.snapshot() is None
+
+
 def test_review_restore_after_rename_and_new_conflicting_file(tmp_path):
     old, new = tmp_path / "old.txt", tmp_path / "new.txt"
     old.write_bytes(b"recover exact bytes\r\n")

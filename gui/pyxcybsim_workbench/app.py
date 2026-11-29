@@ -163,6 +163,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     # concrete folder, as it did when the option defaulted to the cwd.
     explicit_project_root = parsed.project_root is not None
     project_root = parsed.project_root.resolve() if explicit_project_root else Path.cwd()
+    if not parsed.codex_offline and (parsed.codex_sandbox is not None or parsed.codex_approval is not None):
+        print("Native Codex policy options require --codex-offline.", file=sys.stderr)
+        return 2
     if parsed.codex_siwc_d1:
         if explicit_project_root or parsed.codex_runtime or parsed.codex_local_port is not None or parsed.codex_review_path:
             print("Provisioned D1 takes its project and runtime from the Windows authority file.", file=sys.stderr)
@@ -178,7 +181,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         from .services.siwc_installed_pilot import run_installed_pilot
         return run_installed_pilot(form, parsed.codex_runtime, preflight_only=bool(parsed.codex_siwc_preflight))
     binding = None
-    if parsed.codex_runtime or parsed.codex_local_port is not None or parsed.codex_review_path:
+    if parsed.codex_offline:
+        if not (explicit_project_root and parsed.codex_runtime and parsed.codex_local_port):
+            print("Offline Codex requires an explicit project, verified runtime and synthetic provider port.",
+                  file=sys.stderr)
+            return 2
+        from .services.codex_local_runtime import LocalCodexRuntime
+
+        try:
+            binding = LocalCodexRuntime(parsed.codex_runtime, parsed.codex_local_port).native_offline_binding(
+                project_root, parsed.codex_review_path or (), sandbox=parsed.codex_sandbox or "workspace-write",
+                approval=parsed.codex_approval or "on-request")
+        except (OSError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+    elif parsed.codex_runtime or parsed.codex_local_port is not None or parsed.codex_review_path:
         if not (explicit_project_root and parsed.codex_runtime and parsed.codex_local_port
                 and parsed.codex_review_path):
             print("Local Codex requires --project-root, --codex-runtime, --codex-local-port "
@@ -228,12 +245,17 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--codex-runtime", type=Path, help="Pinned Codex executable for the workspace agent.")
     pilot = parser.add_mutually_exclusive_group()
+    pilot.add_argument("--codex-offline", action="store_true", help="Use native Codex with a synthetic provider.")
     pilot.add_argument("--codex-siwc-pilot", choices=("D1", "D2"), help="Run the installed synthetic SIWC pilot.")
     pilot.add_argument("--codex-siwc-preflight", choices=("D1", "D2"), help="Check pilot readiness before login.")
     pilot.add_argument("--codex-siwc-d1", action="store_true", help="Open the explicitly provisioned D1 SIWC pilot.")
     parser.add_argument("--codex-local-port", type=int, help="Port of an explicitly authorized loopback provider.")
     parser.add_argument("--codex-review-path", type=Path, action="append",
                         help="Project-relative file or expected new file to review. Repeat for other paths.")
+    parser.add_argument("--codex-sandbox", choices=("read-only", "workspace-write"),
+                        help="Native Codex sandbox for --codex-offline.")
+    parser.add_argument("--codex-approval", choices=("on-request", "untrusted", "never"),
+                        help="Native Codex approval policy for --codex-offline.")
     parser.add_argument(
         "--version",
         action="version",

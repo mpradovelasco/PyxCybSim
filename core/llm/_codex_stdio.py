@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import time
 from collections import deque
+from concurrent.futures import Future
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from queue import Empty, Full, Queue
@@ -179,6 +180,7 @@ class StdioRpc:
         self._outgoing = Queue(maxsize=MAX_PENDING)
         self._pending = set()
         self._replies = {}
+        self._server_replies = {}
         self._notices = _FrameBuffer()
         self._finished_turns = set()
         self._next_id = 1
@@ -264,6 +266,11 @@ class StdioRpc:
         while not self._closed:
             if self._failure is not None:
                 raise self._failure
+            for request_id, (_, _, future) in tuple(self._server_replies.items()):
+                if future.done():
+                    del self._server_replies[request_id]
+                    if not future.cancelled():
+                        self._enqueue({"id": request_id, "result": future.result()})
             timeout = deadline - time.monotonic()
             if timeout <= 0:
                 raise TimeoutError("stdio_response_deadline")
@@ -290,6 +297,8 @@ class StdioRpc:
                     self._replies[message.request_id] = message
             elif isinstance(message, ServerRequest):
                 self._notices.barrier()
+                if message.request_id in self._server_replies:
+                    raise ProtocolError("duplicate_server_request")
                 started = time.monotonic()
                 service = (self._incoming.servicing_tool(started)
                            if message.method == "item/tool/call" else nullcontext())
@@ -299,12 +308,20 @@ class StdioRpc:
                 finally:
                     with self._meter:
                         self._server_ms = max(self._server_ms, round((time.monotonic() - started) * 1000))
+                if isinstance(result, Future):
+                    if len(self._server_replies) >= MAX_PENDING:
+                        result.cancel()
+                        raise ProtocolError("stdio_server_request_overflow")
+                    params = message.params or {}
+                    self._server_replies[message.request_id] = params.get("threadId"), params.get("turnId"), result
+                    return
                 if result is None:
                     payload = {"error": {"code": -32601, "message": "Unsupported server request"}}
                 else:
                     payload = {"result": result}
                 self._enqueue({"id": message.request_id, **payload})
             else:
+                self._expire_server_requests(message)
                 try:
                     self._notices.put(frame, timeout=0)
                 except Full:
@@ -312,6 +329,25 @@ class StdioRpc:
                     raise self._failure from None
             return
         raise Disconnected("stdio_closed")
+
+    def _expire_server_requests(self, notice):
+        if not self._server_replies:
+            return
+        params = notice.params or {}
+        if notice.method == "serverRequest/resolved":
+            ids = (params.get("requestId"),)
+        elif notice.method == "turn/completed" and isinstance(params.get("turn"), dict):
+            identity = params.get("threadId"), params["turn"].get("id")
+            ids = tuple(key for key, pending in self._server_replies.items() if pending[:2] == identity)
+        else:
+            return
+        for key in ids:
+            if type(key) not in (str, int):
+                continue
+            pending = self._server_replies.get(key)
+            if pending is not None and pending[0] == params.get("threadId"):
+                del self._server_replies[key]
+                pending[2].cancel()
 
     def response(self, request_id, timeout, *, on_notice=None, on_poll=None):
         if request_id not in self._pending:
@@ -412,6 +448,9 @@ class StdioRpc:
     def close(self):
         """Call after the peer has stopped and closed its pipe ends."""
         self._closed = True
+        for _, _, future in self._server_replies.values():
+            future.cancel()
+        self._server_replies.clear()
         self._incoming.finish(close=True)
         self._notices.finish(close=True)
         for thread in self._threads:

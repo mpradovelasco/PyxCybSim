@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import stat
 from collections.abc import Iterator
+from concurrent.futures import Future
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +15,7 @@ from time import monotonic
 from uuid import uuid4
 
 from ._codex_frames import Notice, ProtocolError, ServerRequest
-from ._codex_stdio import StdioRpc
+from ._codex_stdio import MAX_PENDING, StdioRpc
 
 _CONTROL_METHODS = frozenset({
     "initialize", "thread/start", "thread/read", "thread/resume", "thread/delete", "command/exec",
@@ -28,11 +29,15 @@ _APPROVALS = {
     "item/fileChange/requestApproval": {"decision": "decline"},
     "item/permissions/requestApproval": {"permissions": {}, "scope": "turn"},
 }
+_NORMAL_DECISIONS = ("accept", "acceptForSession", "decline", "cancel")
+_NATIVE_SANDBOXES = {"read-only": "readOnly", "workspace-write": "workspaceWrite"}
+_NATIVE_APPROVAL_POLICIES = frozenset({"on-request", "untrusted", "never"})
 _TURN_EVENTS = frozenset({
     "turn/started", "turn/completed", "item/started", "item/completed",
     "item/agentMessage/delta", "item/commandExecution/outputDelta", "item/fileChange/outputDelta", "model/rerouted",
 })
 _POLL_SECONDS = 0.1
+_INTERRUPT_SECONDS = 5
 
 
 _TURN_ERROR_CODES = frozenset({
@@ -108,6 +113,59 @@ class ApprovalNotice:
 
 
 @dataclass(frozen=True)
+class NativeApproval:
+    """One pending decision from app-server, with exactly the native wire choices."""
+
+    method: str
+    details: dict
+    choices: tuple[tuple[str, dict], ...]
+    reply: Future
+
+
+def _native_choices(method, params):
+    if method == "item/permissions/requestApproval":
+        permissions = params.get("permissions")
+        if not isinstance(permissions, dict):
+            raise ProtocolError("invalid_codex_permission_request")
+        return (("Allow for this turn", {"permissions": permissions, "scope": "turn"}),
+                ("Allow for this session", {"permissions": permissions, "scope": "session"}),
+                ("Decline", _APPROVALS[method]))
+    labels = dict(zip(_NORMAL_DECISIONS, ("Allow once", "Allow for this session", "Decline", "Cancel")))
+    proposed = {}
+    if method == "item/commandExecution/requestApproval":
+        amendment = params.get("proposedExecpolicyAmendment")
+        if isinstance(amendment, dict):
+            proposed["acceptWithExecpolicyAmendment"] = (
+                "Allow and update command policy", "execpolicy_amendment", [amendment])
+        amendments = params.get("proposedNetworkPolicyAmendments")
+        if isinstance(amendments, list):
+            proposed["applyNetworkPolicyAmendment"] = (
+                "Apply network policy", "network_policy_amendment", amendments)
+    offered = params.get("availableDecisions")
+    if offered is None:
+        offered = list(_NORMAL_DECISIONS)
+        for name, (_, wire, values) in proposed.items():
+            offered.extend({name: {wire: value}} for value in values if isinstance(value, dict))
+    if not isinstance(offered, list):
+        raise ProtocolError("invalid_codex_approval_decisions")
+    choices = []
+    for decision in offered:
+        if isinstance(decision, str) and decision in labels:
+            choices.append((labels[decision], {"decision": decision}))
+        elif isinstance(decision, dict) and len(decision) == 1:
+            name, data = next(iter(decision.items()))
+            if name in proposed and isinstance(data, dict):
+                label, wire, values = proposed[name]
+                amendment = data.get(wire)
+                if isinstance(amendment, dict) and amendment in values:
+                    subject = amendment.get("host") or amendment.get("command")
+                    action = amendment.get("action")
+                    description = ": ".join(str(part) for part in (label, action, subject) if part)
+                    choices.append((description, {"decision": decision}))
+    return tuple(choices)
+
+
+@dataclass(frozen=True)
 class CommandOutput:
     stream: str
     data: bytes
@@ -126,9 +184,10 @@ class CodexSession:
     """One controller per connection. Launch and containment belong to the host."""
 
     siwc_provider = "pyxcybsim_siwc_fixture"
+    _native_policy = None
 
     def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None,
-                 loopback_port=None, siwc_fixture=False, ipv6=False):
+                 loopback_port=None, siwc_fixture=False, ipv6=False, native_policy=None):
         accepted_profile = mxc_profile in _MXC_PROFILES or siwc_fixture and mxc_profile == LOCAL_TOOL_NETWORK_PROFILE
         if mxc_profile is not None and (not accepted_profile or not grant.writable or fixture):
             raise ValueError("invalid_mxc_workspace_profile")
@@ -138,12 +197,16 @@ class CodexSession:
         self._loopback_port = loopback_port
         self._loopback_host = "[::1]" if ipv6 else "127.0.0.1"
         self._siwc_fixture = siwc_fixture
+        self._native_policy = native_policy
         self.session_model = None
         self._on_approval = on_approval
-        self._rpc = StdioRpc(reader, writer, on_server_request=self._deny_request)
+        self._rpc = StdioRpc(reader, writer, on_server_request=(
+            self._native_request if native_policy is not None else self._deny_request))
         self._threads: dict[str, bool] = {}
         self._thread_id = None
         self._turn_id = None
+        self._starting_approvals = None
+        self._file_change_requests = {}
         self._platform_os = None
 
     @classmethod
@@ -185,14 +248,25 @@ class CodexSession:
 
     @classmethod
     @contextmanager
+    def for_native_offline(cls, launch, grant, *, codex_home, port, sandbox, approval, on_approval, timeout=20):
+        """Use native policies over a verified synthetic provider and isolated Codex home."""
+        if (sandbox not in _NATIVE_SANDBOXES or approval not in _NATIVE_APPROVAL_POLICIES
+                or type(port) is not int or not 1 <= port <= 65535 or not callable(on_approval)):
+            raise ValueError("invalid_codex_native_offline_authority")
+        with cls._open(launch, grant, codex_home, on_approval, timeout, fixture=False, loopback_port=port,
+                       native_policy=(sandbox, approval)) as session:
+            yield session
+
+    @classmethod
+    @contextmanager
     def _open(cls, launch, grant, codex_home, on_approval, timeout, *, fixture, mxc_profile=None,
-              loopback_port=None, siwc_fixture=False, ipv6=False):
+              loopback_port=None, siwc_fixture=False, ipv6=False, native_policy=None):
         session = None
         try:
             with launch() as child:
                 session = cls(child.stdout, child.stdin, grant, fixture=fixture,
                               on_approval=on_approval, mxc_profile=mxc_profile, loopback_port=loopback_port,
-                              siwc_fixture=siwc_fixture, ipv6=ipv6)
+                              siwc_fixture=siwc_fixture, ipv6=ipv6, native_policy=native_policy)
                 session._initialize(codex_home, timeout)
                 yield session
         finally:
@@ -215,6 +289,31 @@ class CodexSession:
         self._rpc.initialized()
         if self._mxc_profile is not None:
             self._verify_mxc(timeout)
+        elif self._native_policy is not None:
+            self._verify_native_offline(timeout)
+
+    def _verify_native_offline(self, timeout):
+        reply = self._call("config/read", {"cwd": str(self.grant.directory()), "includeLayers": False}, timeout)
+        config = reply.get("config") if isinstance(reply, dict) else None
+        if not isinstance(config, dict):
+            raise ProtocolError("invalid_codex_native_config")
+        providers = config.get("model_providers")
+        name = "pyxcybsim_native_offline"
+        provider = providers.get(name) if isinstance(providers, dict) else None
+        sandbox, approval = self._native_policy
+        windows = config.get("windows")
+        if (self._platform_os != "windows" or config.get("model_provider") != name
+                or config.get("sandbox_mode") != sandbox or config.get("approval_policy") != approval
+                or not isinstance(windows, dict) or windows.get("sandbox") != "mxc"
+                or not isinstance(provider, dict)
+                or provider.get("base_url") != f"http://127.0.0.1:{self._loopback_port}/v1"
+                or provider.get("wire_api") != "responses" or provider.get("requires_openai_auth") is not False
+                or provider.get("supports_websockets") is not False
+                or any(provider.get(key) is not None for key in
+                       ("auth", "aws", "gateway_oauth", "experimental_bearer_token", "model_catalog_url"))
+                or any(provider.get(key) for key in ("http_headers", "env_http_headers", "query_params"))
+                or provider.get("env_key") != "PYX_CODEX_OFFLINE_CAPABILITY"):
+            raise ProtocolError("codex_native_offline_config_mismatch")
 
     def _verify_mxc(self, timeout):
         if self._platform_os != "windows":
@@ -248,7 +347,8 @@ class CodexSession:
         if (method not in _CONTROL_METHODS
                 and not (method == "turn/start" and (self._fixture or getattr(self, "_loopback_port", None)))
                 and not (method == "model/list" and (self._fixture or getattr(self, "_siwc_fixture", False)))
-                and not (method in _MXC_PREFLIGHT_METHODS and self._mxc_profile is not None)):
+                and not (method in _MXC_PREFLIGHT_METHODS and self._mxc_profile is not None)
+                and not (method == "config/read" and self._native_policy is not None)):
             raise ProtocolError("codex_method_not_enabled")
         return self._rpc.request(method, params)
 
@@ -263,7 +363,36 @@ class CodexSession:
                                              _id(params, "threadId"), _id(params, "turnId")))
         return decision
 
+    def _native_request(self, request: ServerRequest):
+        params = request.params or {}
+        method = request.method
+        if method not in _APPROVALS:
+            return None
+        turn_id, item_id = _id(params, "turnId"), _id(params, "itemId")
+        if (_id(params, "threadId") != self._thread_id or not turn_id or not item_id
+                or (turn_id != self._turn_id and self._starting_approvals is None)):
+            raise ProtocolError("codex_approval_identity_mismatch")
+        choices = _native_choices(method, params)
+        if not choices:
+            raise ProtocolError("codex_approval_decisions_unsupported")
+        reply = Future()
+        details = params
+        if method == "item/fileChange/requestApproval" and item_id in self._file_change_requests:
+            details = {**params, "changes": self._file_change_requests[item_id]}
+        approval = NativeApproval(method, details, choices, reply)
+        if self._starting_approvals is not None:
+            if len(self._starting_approvals) >= MAX_PENDING:
+                raise ProtocolError("codex_starting_approval_overflow")
+            self._starting_approvals.append((turn_id, approval))
+        else:
+            self._on_approval(approval)
+        return reply
+
     def _thread_params(self, instructions):
+        if self._native_policy is not None:
+            sandbox, approval = self._native_policy
+            return {"cwd": str(self.grant.directory()), "sandbox": sandbox, "approvalPolicy": approval,
+                    "approvalsReviewer": "user", "developerInstructions": instructions}
         authority = ({"permissions": self._mxc_profile} if self._mxc_profile is not None else
                      {"sandbox": "workspace-write" if self.grant.writable else "read-only"})
         params = {"cwd": str(self.grant.directory()),
@@ -275,6 +404,16 @@ class CodexSession:
         return params
 
     def _require_thread_profile(self, reply):
+        if self._native_policy is not None:
+            sandbox, approval = self._native_policy
+            effective = reply.get("sandbox") if isinstance(reply, dict) else None
+            cwd = _id(reply, "cwd")
+            if (_id(reply, "modelProvider") != "pyxcybsim_native_offline"
+                    or _id(reply, "approvalPolicy") != approval or _id(reply, "approvalsReviewer") != "user"
+                    or _id(effective, "type") != _NATIVE_SANDBOXES[sandbox]
+                    or effective.get("networkAccess") is not False
+                    or cwd is None or not Path(cwd).is_absolute() or Path(cwd).resolve() != self.grant.directory()):
+                raise ProtocolError("codex_native_effective_policy_mismatch")
         if self._mxc_profile is not None:
             active = reply.get("activePermissionProfile") if isinstance(reply, dict) else None
             if _id(active, "id") != self._mxc_profile:
@@ -389,7 +528,10 @@ class CodexSession:
         if self._thread_id is None or not isinstance(text, str) or not text.strip():
             raise ProtocolError("codex_turn_requires_thread_and_input")
         cwd = str(self.grant.directory())
-        if self._loopback_port is not None:
+        if self._native_policy is not None:
+            self._verify_native_offline(timeout)
+            authority = {}
+        elif self._loopback_port is not None:
             self._verify_mxc(timeout)
             authority = {"permissions": self._mxc_profile, "approvalPolicy": "never",
                          "environments": [{"environmentId": "local", "cwd": cwd}]}
@@ -403,10 +545,26 @@ class CodexSession:
             "threadId": self._thread_id, "input": [{"type": "text", "text": text, "text_elements": []}],
             "cwd": cwd, **authority,
         }
-        with self._turn_dispatch_context(dispatch, params):
-            request = self._request("turn/start", params)
-        result = self._rpc.response(request, timeout, on_poll=on_poll)
-        self._turn_id = _nested_id(result, "turn")
+        queued = []
+        if self._native_policy is not None:
+            self._file_change_requests.clear()
+            self._starting_approvals = queued
+        try:
+            with self._turn_dispatch_context(dispatch, params):
+                request = self._request("turn/start", params)
+            result = self._rpc.response(request, timeout, on_poll=on_poll)
+            self._turn_id = _nested_id(result, "turn")
+            if any(turn_id != self._turn_id for turn_id, _ in queued):
+                raise ProtocolError("codex_approval_identity_mismatch")
+            for _, approval in queued:
+                if not approval.reply.done():
+                    self._on_approval(approval)
+        except Exception:
+            for _, approval in queued:
+                approval.reply.cancel()
+            raise
+        finally:
+            self._starting_approvals = None
         return self._turn_id
 
     def _turn_dispatch_context(self, dispatch, _params):
@@ -417,6 +575,8 @@ class CodexSession:
             self._call("turn/interrupt", {"threadId": self._thread_id, "turnId": self._turn_id}, timeout)
 
     def turn_events(self, *, cancellation: Event, timeout=60, on_poll=None, on_diagnostic=None) -> Iterator[Notice]:
+        if self._native_policy is not None:
+            timeout = None
         try:
             with ExitStack() as pending:
                 yield from self._turn_events(cancellation=cancellation, timeout=timeout, on_poll=on_poll,
@@ -428,7 +588,7 @@ class CodexSession:
     def _turn_events(self, *, cancellation, timeout, on_poll, on_diagnostic, pending):
         if self._turn_id is None:
             raise ProtocolError("codex_turn_not_active")
-        deadline = monotonic() + timeout
+        deadline = float("inf") if timeout is None else monotonic() + timeout
         interrupt_request = None
         interrupt_deadline = None
         awaiting_terminal_ack = None
@@ -443,7 +603,7 @@ class CodexSession:
                     "threadId": self._thread_id, "turnId": self._turn_id,
                 })
                 pending.callback(self._rpc.abandon_response, interrupt_request)
-                interrupt_deadline = min(deadline, monotonic() + 5)
+                interrupt_deadline = min(deadline, monotonic() + _INTERRUPT_SECONDS)
             if interrupt_request is not None and self._rpc.response_ready(interrupt_request):
                 self._rpc.response(interrupt_request, timeout=0)
                 interrupt_request = None
@@ -452,7 +612,8 @@ class CodexSession:
                 if awaiting_terminal_ack is not None:
                     yield awaiting_terminal_ack
                     return
-            if interrupt_request is not None and monotonic() >= interrupt_deadline:
+            if interrupt_deadline is not None and monotonic() >= interrupt_deadline and (
+                    interrupt_request is not None or self._native_policy is not None):
                 raise TimeoutError("codex_interrupt_deadline")
             try:
                 poll = min(remaining, _POLL_SECONDS)
@@ -503,6 +664,14 @@ class CodexSession:
                 raise ProtocolError("invalid_codex_agent_message")
             elif notice.method == "model/rerouted" and not all(_id(params, key) for key in ("fromModel", "toModel")):
                 raise ProtocolError("invalid_codex_model_reroute")
+            if self._native_policy is not None and notice.method in ("item/started", "item/completed"):
+                item = params.get("item")
+                item_id = _id(item, "id")
+                if item_id is not None and _id(item, "type") == "fileChange":
+                    if notice.method == "item/started" and len(self._file_change_requests) < MAX_PENDING:
+                        self._file_change_requests[item_id] = item.get("changes")
+                    else:
+                        self._file_change_requests.pop(item_id, None)
             yield notice
             if terminal:
                 return

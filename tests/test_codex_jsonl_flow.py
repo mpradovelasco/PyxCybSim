@@ -1,6 +1,7 @@
 """Responses-independent stress cases for the app-server's JSONL boundary."""
 
 from io import BytesIO
+from concurrent.futures import Future
 import json
 from threading import Event, get_ident
 from time import monotonic, sleep
@@ -8,6 +9,7 @@ from time import monotonic, sleep
 import pytest
 
 from core.llm import _codex_stdio
+from core.llm import codex_agent
 from core.llm._codex_frames import Disconnected, ProtocolError
 from core.llm._codex_stdio import MAX_BUFFERED, MAX_BUFFERED_BYTES, StdioRpc
 from core.llm.codex_agent import CodexSession, WorkspaceGrant
@@ -176,6 +178,45 @@ def test_pressure_during_serial_tool_callback(monkeypatch, tool_expires):
         assert rpc.flow_metrics()["incoming"]["peak_depth"] == MAX_BUFFERED
     finally:
         rpc.close()
+
+
+def test_unanswered_approval_keeps_draining_and_expires_at_its_terminal():
+    approval = {"id": "approval", "method": "item/commandExecution/requestApproval",
+                "params": {"threadId": "thread", "turnId": "turn"}}
+    pressure = [notice("synthetic/essential", index=index) for index in range(140)]
+    wire = FiniteBurst([approval, *pressure, terminal(), terminal("next")])
+    output = BytesIO()
+    answer = Future()
+    rpc = StdioRpc(wire, output, on_server_request=lambda _request: answer)
+    try:
+        wire.start.set()
+        wait_for_pressure(rpc)
+        assert [rpc.event(2).params["index"] for _ in pressure] == list(range(len(pressure)))
+        assert not answer.done()
+        assert rpc.event(2).params["turn"]["id"] == "turn"
+        assert answer.cancelled()
+        assert rpc.event(2).params["turn"]["id"] == "next"
+    finally:
+        wire.resume.set()
+        rpc.close()
+    assert output.getvalue() == b""
+
+
+def test_native_cancel_ack_without_terminal_fails_boundedly(tmp_path, monkeypatch):
+    monkeypatch.setattr(codex_agent, "_INTERRUPT_SECONDS", 0.2)
+    wire = FiniteBurst([{"id": 1, "result": {}}])
+    session = CodexSession(wire, BytesIO(), WorkspaceGrant(tmp_path),
+                           native_policy=("workspace-write", "on-request"))
+    session._thread_id, session._turn_id = "thread", "turn"
+    cancellation = Event()
+    cancellation.set()
+    try:
+        wire.start.set()
+        with pytest.raises(TimeoutError, match="codex_interrupt_deadline"):
+            list(session.turn_events(cancellation=cancellation))
+    finally:
+        wire.resume.set()
+        session._rpc.close()
 
 
 @pytest.mark.parametrize("expire", [False, True])

@@ -375,6 +375,7 @@ class _Worker:
                     except (OSError, ProtocolError, ValueError) as error:
                         outcome = ("blocked by Rehearsal" if type(error) is ProtocolError
                                    and str(error) == "codex_rehearsal_no_dispatch" else "failed")
+                    self.closing.set()
                     self.native_account_result.put_nowait(outcome)
                     return  # Reopen in a new runtime connection after account transitions.
                 status, changes = "cancelled", ()

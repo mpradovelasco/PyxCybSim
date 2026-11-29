@@ -1,0 +1,14 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-p1-d2r-managed-rc1",
+  "base_source": "2c71d805d814b01d120b32e871d986d6d85aff94",
+  "base_d1_sha256": "01482b2c9305f12e68531ea535e4e5e5b61fc78de95438c7869fd7319687888b",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [],
+  "removed_files": [],
+  "native_policy": "Preserve the frozen native, mathematical and scientific payload. Correct the pending managed account worker close notification."
+}

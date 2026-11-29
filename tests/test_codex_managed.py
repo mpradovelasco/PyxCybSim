@@ -1,4 +1,4 @@
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from threading import Event
 from unittest.mock import Mock
 
@@ -149,3 +149,75 @@ def test_identity_receipt_cannot_be_reused_for_another_thread(tmp_path):
     (tmp_path / other).write_bytes((tmp_path / THREAD).read_bytes())
     with pytest.raises(ProtocolError, match="retained_identity_mismatch"):
         store.require(other, b"same account")
+
+
+def test_completed_callback_racing_cancel_reports_fresh_account_status(tmp_path):
+    state = {"account": EMPTY}
+    session = managed(tmp_path, state)
+    handle = session._call.side_effect
+
+    def rpc(method, params, timeout):
+        if method == "account/login/cancel":
+            assert params == {"loginId": LOGIN}
+            return {"status": "notFound"}
+        return handle(method, params, timeout)
+
+    session._call.side_effect = rpc
+    session._rpc.response.return_value = {
+        "type": "chatgpt", "loginId": LOGIN, "authUrl": "https://auth.openai.com/fixture",
+    }
+    cancellation = Event()
+
+    def browser(_):
+        state["account"] = account()
+        cancellation.set()
+
+    assert session.sign_in(browser, cancellation) == "available"
+    assert session._call.call_args.args[:2] == ("account/read", {"refreshToken": False})
+
+
+def test_managed_selection_is_explicit_and_routes_are_exclusive(tmp_path, monkeypatch):
+    from gui.pyxcybsim_workbench import app
+
+    compose = Mock(return_value=object())
+    run = Mock(return_value=0)
+    monkeypatch.setattr(app, "_managed_binding", compose)
+    monkeypatch.setattr(app, "run", run)
+    assert app.main([]) == 0
+    compose.assert_not_called()
+    assert run.call_args.kwargs["workspace_agent_binding"] is None
+    assert app.main(["--project-root", str(tmp_path), "--codex-managed"]) == 0
+    assert not compose.call_args.kwargs["rehearsal"]
+    assert app.main(["--project-root", str(tmp_path), "--codex-managed-rehearsal"]) == 0
+    assert compose.call_args.kwargs["rehearsal"]
+    compose.reset_mock()
+    assert app.main(["--project-root", str(tmp_path), "--codex-managed", "--codex-local-port", "4000"]) == 2
+    assert app.main(["--codex-managed", "--codex-siwc-preflight", "D2"]) == 2
+    compose.assert_not_called()
+
+
+def test_account_result_marks_worker_closing_before_native_job_cleanup(tmp_path):
+    from gui.pyxcybsim_workbench.widgets.assistant_workspace_agent import (
+        WorkspaceAgentBinding, _SIGN_IN_NATIVE, _Worker,
+    )
+
+    release = Event()
+    session = Mock()
+    session.sign_in.side_effect = ProtocolError("codex_rehearsal_no_dispatch")
+
+    @contextmanager
+    def connection(*_):
+        yield session
+        assert release.wait(5)
+
+    binding = WorkspaceAgentBinding(WorkspaceGrant(tmp_path), (), connection, native_managed=True,
+                                    native_rehearsal=True)
+    worker = _Worker(binding)
+    try:
+        worker.requests.put_nowait(_SIGN_IN_NATIVE)
+        assert worker.native_account_result.get(timeout=5) == "blocked by Rehearsal"
+        assert worker.closing.is_set() and not worker.closed.is_set()
+    finally:
+        release.set()
+        worker.close()
+        assert worker.closed.wait(5)

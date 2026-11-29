@@ -1,6 +1,8 @@
 # P1 D2-R · Entrada instalada de autenticación administrada por Codex
 
 **PASS técnico offline** el 29-11-2026 para el candidato RC2.
+**AUTHOR APPROVED** sobre el cierre `f18e58c` para el alcance
+offline acreditado.
 La evidencia cubre Rehearsal sin despacho y comportamiento
 sintético de producto. El login, el keyring con una cuenta
 efectiva y la inferencia remota quedan para D2-L.
@@ -253,6 +255,9 @@ El ciclo documental dio 0 en `p1_d2r_managed_lifecycle_212003.log`.
 `git diff --check` dio 0.
 
 ## Propuesta separada de D2-L
+
+La [preparación offline y la propuesta de admisión vigentes](p1_d2l_preflight.md)
+desarrollan el planteamiento inicial conservado a continuación.
 
 El autor debe autorizar de forma expresa la autenticación administrada
 por Codex y el presupuesto de inferencia en el D2 de RC2 identificado

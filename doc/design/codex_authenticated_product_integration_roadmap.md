@@ -5440,13 +5440,24 @@ históricos. D2-L y multibackend requieren autorización independiente.
 Detente tras el dictamen para aceptación del autor.
 ```
 
+#### P1 D2-L offline · Reintentos nativos, uso e interrupción
+
+El autor reformuló la recuperación de D2-L como una sola fase offline.
+Su alcance incluye reintentos nativos configurables, telemetría de uso y
+control de interrupción. Codex conserva la autenticación y la inferencia.
+**PASS técnico offline · 30-11-2026.** El candidato
+`PyxCybSim-1.2.0-p1-d2l-offline-rc2`, fuente `726ab90`,
+pasó las regresiones y los dos carriles de Windows Sandbox. Pendiente
+de aceptación del autor. La calificación y la identidad constan en el
+[informe offline](../validation/p1_d2l_usage_interrupt.md). D2-R, D1 y
+D2-A conservan sus dictámenes y medios. OAuth e inferencia remota a cero.
+
 #### Prompt ejecutable para P1 D2-L Live
 
-**Preparación offline completada. Admisión Live BLOCKED** hasta
-acreditar un control efectivo de reintentos internos y terminales
-del proveedor en la ruta administrada por Codex de RC2. La
-autorización vigente solo cubre la preparación.
-[Criterios, huellas, tarea y recibos](../validation/p1_d2l_preflight.md).
+El autor reformuló el criterio de admisión en P1 D2-L offline.
+El brazo Live requiere autorización independiente. Conserva
+la [preparación y el fixture congelado](../validation/p1_d2l_preflight.md)
+y aplica el [informe del sucesor](../validation/p1_d2l_usage_interrupt.md).
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -5457,72 +5468,79 @@ Lee AGENTS.md, .github/copilot-instructions.md,
 doc/guia_operativa_agentes_pyxcybsim.md,
 .github/prompts/action-execute-roadmap-phases.prompt.md,
 doc/design/codex_authenticated_product_integration_roadmap.md,
-doc/validation/p1_d2r_codex_managed.md y doc/validation/p1_d2l_preflight.md.
-Trabaja en codex/authenticated-product-integration. Registra los
-resultados en el informe de Live, el estado del roadmap y los
-recibos bajo notes/agent-runs. Fuentes de producto, fixture sellado,
-manifiestos, medios y evidencia D2-R son de solo lectura.
+doc/validation/p1_d2r_codex_managed.md,
+doc/validation/p1_d2l_preflight.md y doc/validation/p1_d2l_usage_interrupt.md.
+Trabaja en codex/authenticated-product-integration. Son editables el
+estado Live de este roadmap, doc/validation/p1_d2l_live.md y sus recibos
+locales en notes/agent-runs. Producto, medios, manifiestos, fuentes
+científicas, fixture y evidencias previas son de solo lectura.
 
-0. Antes de iniciar OAuth, exige autorización Live separada que fije
-   cuenta y ámbito mediante alias, proveedor integrado openai, modelo,
-   esfuerzo, presupuesto y control de consumo, consentimiento a los
-   datos sintéticos y huella de tarea. Propuesta gpt-6.1-sol y low.
-   Exige un recibo válido de preflight de la misma ruta que acredite
-   cero reintentos automáticos efectivos y un cauce oficial o
-   autorizado de terminales del proveedor. RC2 todavía carece de
-   estas dos evidencias. Sin ellas o sin autorización, declara
-   BLOCKED con cero login, turn/start e inferencia. Este prompt no
-   autoriza instrumentación nueva, cambio de proveedor ni otro medio.
+0. Exige un PASS offline del sucesor y autorización independiente del autor.
+   Registra cuenta y ámbito por alias, proveedor integrado openai, modelo,
+   esfuerzo, política de reintentos nativa elegida, método de cierre o
+   revocación y presupuesto explícito del ensayo. Propuesta gpt-6.1-sol
+   con low, condicionada al catálogo real. Se propone un solo login y una
+   única instrucción, con continuaciones y reintentos internos permitidos por
+   la política elegida. Incluye la consulta autenticada de catálogo y
+   uso en el consentimiento de cuenta previo al login. Confirma que
+   el autor aprueba tratamiento de rutas,
+   texto, fragmentos, diff y salidas sintéticas necesarias según el preflight.
+   Si falta autorización o compatibilidad, detén la admisión como BLOCKED.
 
-1. Coteja SHA-256, manifiestos y fuente según la tabla del preflight.
-   El único instalador es
-   dist/candidates/PyxCybSim-1.2.0-p1-d2r-managed-rc2/PyxCybSim-1.2.0-p1-d2r-managed-rc2-installer-win64.exe,
-   SHA-256 cbd9a30ddb80f525bc28d90d36be261bcb832a6f2da6ae4478ef9b5b8f0f04c0.
-   Fuente cefd8f15733c5595b45a72491ab5a21ad11c3b11.
-   Verifica los archivos del fixture; no montes el checkout ni
-   proyectos o configuraciones ajenas. Usa una cuenta Windows
-   estándar desechable con perfil limpio y conectividad autorizada.
-   Instala en C:\D2L\Product y prepara el Git sintético en
-   C:\D2L\project según el informe. Comprueba los orígenes embebidos
-   y el runtime oficial 0.167.1 en C:\D2L\Codex\codex.exe.
+1. Coteja el instalador D2 congelado, su SHA-256, fuente, manifiestos, el
+   fixture y la tarea según las tablas de los informes. Usa exclusivamente
+   dist/candidates/PyxCybSim-1.2.0-p1-d2l-offline-rc2/PyxCybSim-1.2.0-p1-d2l-offline-rc2-installer-win64.exe,
+   SHA-256 a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd,
+   fuente 726ab902b041d9bf09b1e22f47775a9411c7ca75. Usa un invitado
+   Windows estándar desechable y un perfil limpio con conectividad
+   explícitamente autorizada. Instala en C:\D2L\Product y prepara
+   C:\D2L\project con Git local sin remotos, checkout ajeno ni datos privados.
+   Comprueba orígenes embebidos y el binario oficial 0.167.1 en
+   C:\D2L\Codex\codex.exe.
 
 2. Abre Workbench instalado mediante PyxCybSim-Workbench.cmd
    --project-root C:\D2L\project --codex-managed
    --codex-runtime C:\D2L\Codex\codex.exe --codex-sandbox workspace-write
    --codex-approval on-request --codex-review-path README.md --codex-science.
-   Verifica el proveedor integrado, MXC y pyxcybsim-managed.
-   Consulta account/read con refreshToken:false. El autor inicia
-   explícitamente un solo login en Workbench y lo completa en el
-   navegador oficial. Verifica estado correlacionado y cuenta/ámbito
-   aprobados. Consulta model/list y selecciona el modelo y esfuerzo
-   aprobados. Ante ausencia, divergencia o fallo, cierra sin turno.
+   Usa --codex-retries native o finite según la elección autorizada.
+   Verifica la selección configurada, el proveedor integrado, MXC y los permisos
+   pyxcybsim-managed. Consulta account/read con refreshToken:false.
+   El autor inicia un único login en Workbench y lo completa en el
+   navegador oficial. Confirma cuenta y ámbito. Usa model/list para
+   elegir el modelo y esfuerzo aprobados. Si falta alguno, cierra sin turno.
 
-3. Muestra el texto exacto de tarea del preflight y su SHA-256. Pide
-   al autor confirmación explícita de ese envío y su presupuesto.
-   En hilo efímero nuevo, despacha una sola vez. Conserva las
-   aprobaciones nativas y autoriza exclusivamente los efectos
-   acordados. Mantén la correlación del único turn/start con sus
-   continuaciones y tool responses. No reenvíes fallos ni cambies de
-   modelo. Conserva datos solo del proyecto sintético aprobado.
+3. Antes de enviar, presenta el texto exacto de la tarea preflight con
+   SHA-256 66df8d5142b114a951d857147ffc6deb7759a4435f8ed46ba72af2fcd9db8af7.
+   Requiere la confirmación explícita del autor para ese despacho. En hilo
+   efímero nuevo, pulsa una sola vez y conserva su turn/start correlacionado
+   con el hilo y el turno. Las continuaciones y los reintentos internos
+   corresponden a Codex con la política elegida. Workbench no repite el
+   envío ni inicia otro turno. Conserva las aprobaciones nativas.
+   Si el autor decide detener el turno, usa el botón Interrupt directamente y
+   espera el terminal oficial sin introducir otra instrucción.
 
-4. Registra terminales del proveedor, de Codex y de Qt con sus IDs,
-   modelo efectivo si consta, esfuerzo solicitado, intentos y
-   continuaciones. Verifica terminal completed, paquete y fixture
-   íntegros, diff exacto, Python y Git con salida cero y Bind/Lower
-   satisfactorio. No grabes URLs de OAuth, cookies, tokens, cuerpos
-   de tráfico ni identidades personales. En fallo, denegación o
-   divergencia, cancela si procede y recoge la evidencia existente.
+4. Registra el terminal de Codex, Local turn receipt de Qt y la entrega final.
+   Distingue modelo elegido, modelo de sesión y reroute si el runtime los
+   informa. Registra efectos observables, diff, salidas de Python y Git,
+   Bind/Lower, procedencia y ausencia de operaciones pendientes. Acredita
+   el test mediante su salida observable y Git mediante su diff cotejado.
+   Si se exige un exitCode exacto, usa solo metadatos nativos observados
+   por un método autorizado. El resumen del modelo no lo acredita.
+   Registra
+   uso antes, durante y después solo cuando el proveedor comunique datos.
+   Identifica datos previos o ausentes. Un contador de POST, un relay y
+   terminales HTTPS independientes quedan fuera de la calificación.
+   Excluye credenciales, URL de OAuth, cuerpos HTTP e identidades personales
+   de los recibos. Registra resultados fallidos o incompletos tal como ocurran.
 
-5. Cierra sesión y confirma cuenta ausente sin renovación. Cierra
-   Workbench, el navegador y el invitado. Verifica ausencia de
-   procesos e invitados residuales y nueva huella del instalador.
-   Si falla logout, aplica solo la vía de revocación previamente
-   aprobada por el titular y registra el resultado.
+5. Cierra sesión y verifica cuenta ausente sin refresh. Si falla logout,
+   usa la revocación autorizada previamente y registra el resultado.
+   Cierra Workbench, navegador, procesos y el invitado. Coteja medios y fixture,
+   confirma ausencia de residuos y conserva la evidencia admisible.
 
-Para validar documentación usa conda run --no-capture-output -n om_env
-python tools/agent/check_notes_lifecycle.py y git diff --check.
-Aplica PASS, PARTIAL o BLOCKED según doc/validation/p1_d2l_preflight.md.
-Conserva códigos de salida, bitácoras de fallos y estados de limpieza.
-Excluye SIWC, D1 Live, multibackend, cambios de producto, promoción
-a main y publicación. Detente tras el dictamen.
+Aplica PASS, PARTIAL o BLOCKED según doc/validation/p1_d2l_usage_interrupt.md.
+Valida con tools/agent/env_check.py, tools/agent/check_notes_lifecycle.py
+y git diff --check. Conserva códigos de salida y logs. Realiza solo commits
+locales. Excluye cambio de proveedor, segundo turno, SIWC, D1 Live,
+promoción a main, multibackend y publicación. Detente tras el dictamen.
 ```

@@ -1,19 +1,23 @@
 # P1 D2-L · Preparación documental y preflight offline
 
-**Preflight offline completado el 29-11-2026. D2-L Live pendiente
-de autorización y de dos controles técnicos de admisión.**
+**Preflight histórico completado el 29-11-2026. D2-L Live sigue
+pendiente de autorización independiente.**
 El autor aceptó D2-R sobre `f18e58c7252c60846ad752974f705bcfa798b7c8`
-para el alcance offline documentado. Presupuesto vigente de
+para el alcance offline documentado. La reformulación de fase
+acepta la política nativa de reintentos y el terminal oficial de
+Codex con los resultados de Qt. La identidad del sucesor, los
+criterios vigentes y la propuesta están en
+[P1 D2-L offline](p1_d2l_usage_interrupt.md). Presupuesto vigente de
 OAuth, inferencia remota y transmisiones del proyecto: cero.
 [Cierre D2-R](p1_d2r_codex_managed.md).
 
-## Identidad congelada
+## Identidad histórica de D2-R
 
 | Elemento | Identidad |
 | --- | --- |
 | Candidato | `PyxCybSim-1.2.0-p1-d2r-managed-rc2` |
 | Fuente del candidato | `cefd8f15733c5595b45a72491ab5a21ad11c3b11`, checkout limpio |
-| Instalador que se propone | `PyxCybSim-1.2.0-p1-d2r-managed-rc2-installer-win64.exe`, 143 726 561 bytes |
+| Instalador del preflight original | `PyxCybSim-1.2.0-p1-d2r-managed-rc2-installer-win64.exe`, 143 726 561 bytes |
 | SHA-256 D2 | `cbd9a30ddb80f525bc28d90d36be261bcb832a6f2da6ae4478ef9b5b8f0f04c0` |
 | SHA-256 D1, referencia de equivalencia | `b6dd320bc16624ee534dcbe0f6539f83f30821bc5eff4f5a587630dcc44e242d` |
 | `portable-manifest.json` | `ae0a420a6ae33694dea8c657a7a3451c4115a433e053c76f8b1d1296073ed105` |
@@ -23,7 +27,7 @@ OAuth, inferencia remota y transmisiones del proyecto: cero.
 Los medios están en `dist/candidates/PyxCybSim-1.2.0-p1-d2r-managed-rc2/`.
 La auditoría corroboró los 18 002 archivos y los 154 miembros
 del lock matemático. `f18e58c` cierra los recibos de D2-R.
-El instalador D2 es el único medio propuesto para Live.
+La futura propuesta Live usa la identidad del sucesor del informe P1 D2-L offline.
 
 ## Contratos comprobados y admisión
 
@@ -63,27 +67,23 @@ El instalador D2 es el único medio propuesto para Live.
   perfil nuevos sin datos personales, remotos Git, conectores ni fuentes
   ajenas. Mantener separado el tráfico de autenticación del de inferencia.
 
-**Control de reintentos.** La ruta instalada admite un único envío
+**Control de reintentos del preflight original.** La ruta instalada admite un único envío
 del usuario y la observación de su `turn/start`. RC2 no fija
 `request_max_retries` ni `stream_max_retries` en el proveedor
 integrado. `ManagedCodexSession` valida el perfil sellado y rechaza
-proveedores personalizados. Para el requisito estricto de cero
-reintentos automáticos se necesita acreditar un control efectivo de
-esta misma ruta antes de Live. Un reintento repite un intento fallido
+proveedores personalizados. El criterio original de cero reintentos
+automáticos dejó abierta la admisión de RC2. Un reintento repite un intento fallido
 de una solicitud. Una continuación nativa procesa nuevos resultados
 de herramientas en el mismo turno.
 
 **Terminal del proveedor.** RC2 expone el terminal `turn/completed`
 de Codex y el resultado de Qt. La composición administrada por Codex
 no atraviesa el relay de SIWC y su telemetría exportada está desactivada.
-El preflight no identificó un recibo independiente de terminal del
-proveedor en esta ruta. No atribuir esa evidencia a HTTP 200, a una
-línea del modelo ni a la coincidencia de los terminales de Codex y Qt.
-La admisión exige un cauce oficial o autorizado que acredite el
-terminal del proveedor, sus IDs, las continuaciones y los reintentos
-con metadatos mínimos. Estas dos carencias dejan **BLOCKED la admisión
-Live** con la evidencia disponible. Resolverlas exige evidencia nueva
-o autorización de un alcance distinto.
+El preflight no identificó recibos independientes de terminales del
+proveedor en esta ruta. Eso, junto con el control anterior,
+justificó el **BLOCKED de admisión en `00ed89a`**. El autor sustituyó
+esos criterios en la fase offline posterior. Los terminales de
+Codex y Qt siguen sin acreditar terminales HTTPS independientes.
 
 Fuentes inspeccionadas. [Composición instalada](../../gui/pyxcybsim_workbench/services/codex_local_runtime.py)
 · [Sesión y cuenta](../../core/llm/codex_managed.py)
@@ -132,22 +132,11 @@ El alcance se limita a esos archivos, la edición indicada y sus salidas sintét
 
 ## Dictamen y evidencias requeridas para Live
 
-| Dictamen | Criterio |
-| --- | --- |
-| PASS | Identidades, cuenta, consentimiento y presupuesto concordantes. Un `turn/start` aceptado, cero reintentos automáticos, continuaciones autorizadas, terminales del proveedor acreditados por solicitud y terminal final de Codex `completed` con resultado concordante en Qt. Modelo efectivo acreditado. Solo el diff esperado, salida 0 de Python y Git, Bind/Lower satisfactorio y fuente científica intacta. Logout, cuenta ausente sin refresh, cierre y retirada del invitado verificables. |
-| PARTIAL | Se admitió y despachó dentro del alcance. Hay evidencia útil y faltó después un terminal, un efecto previsto o una corroboración. Cancelación voluntaria o denegación nativa sin efectos fuera de alcance también se conservan como PARTIAL. Un terminal fallido o incompleto nunca acredita PASS. |
-| BLOCKED | Falta una precondición de admisión, se pierde la identidad del candidato o de la cuenta, el modelo se desvía, hay retransmisión o reintento fuera de autorización, aparecen efectos inesperados o falla el cierre seguro. Cerrar el turno o el perfil según el punto alcanzado y registrar alcance y residuos. |
-
-El protocolo propuesto admite un único intento explícito de login y
-un solo envío inicial con sus continuaciones nativas. El autor deberá
-fijar el presupuesto operativo y su control verificable antes del
-envío. No se añaden cuotas al producto. Tras un fallo o una denegación,
-cerrar y registrar. Conservar recibo de identidad, hora, modelo, esfuerzo
-solicitado, eventos correlacionados, estados, conteo de intentos y
-continuaciones, huellas, diff sintético y resultado de limpieza.
-Excluir cuerpos de tráfico, tokens, cookies y material de autenticación.
-Si hay fallo de cierre de cuenta, disponer del mecanismo de revocación
-aprobado por el titular antes de habilitar login.
+Aplicar los [criterios actualizados](p1_d2l_usage_interrupt.md#criterios-de-d2-l-live-para-autorización-separada)
+y el [prompt vigente](../design/codex_authenticated_product_integration_roadmap.md#prompt-ejecutable-para-p1-d2-l-live).
+El dictamen original y sus requisitos específicos quedan registrados
+en `00ed89a`. Se conserva este preflight como procedencia del fixture,
+la tarea y los controles de cuenta y selección de modelo.
 
 ## Recibos offline de esta preparación
 

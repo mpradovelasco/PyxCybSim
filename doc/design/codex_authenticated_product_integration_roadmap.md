@@ -5014,8 +5014,8 @@ focales dieron 209 PASS y la revisión independiente fue favorable.
 Cada incremento posterior exige autorización independiente.
 [Registro O-I1](../validation/p1_oi1_general_codex_offline.md).
 
-**O-I2 — PASS técnico offline · pendiente de aceptación del autor,
-29-11-2026.** Codex 0.167.1 recuperó el mismo hilo tras reiniciar el
+**O-I2 — DONE · AUTHOR APPROVED, 29-11-2026, sobre `bb6fd18`.**
+Codex 0.167.1 recuperó el mismo hilo tras reiniciar el
 proceso en Windows MXC. La prueba conservó historial, modelo y esfuerzo
 con dos turnos sintéticos. 297 regresiones ampliadas y seis casos de
 la suite nativa dieron PASS. La revisión independiente fue favorable.
@@ -5079,8 +5079,8 @@ El ejecutor es `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 El modo por defecto es `stop_after_each_phase`. El de planificación
 es de diseño y documentación. La continuación automática exige el
 ejecutor y el modo explícito `auto_continue_until_blocked`, fuera de
-la propuesta de una fase. La siguiente propuesta es O-I3. Requiere
-aceptación de O-I2 y autorización explícita del autor.
+la propuesta de una fase. El autor aceptó O-I2 y autorizó exclusivamente
+O-I3 con proveedor sintético y presupuesto remoto cero.
 
 #### Prompt propuesto para P1 O-I1
 
@@ -5219,8 +5219,8 @@ Detente tras este incremento para decisión del autor.
 
 #### Prompt propuesto para P1 O-I3
 
-**Pendiente de autorización.** Ejecutar solo tras aceptación del
-alcance calificado de O-I2 y autorización explícita de O-I3.
+**Autorizado el 29-11-2026.** El autor aceptó el alcance calificado de
+O-I2 y autorizó O-I3 en D1 y D2 en Windows desechable.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

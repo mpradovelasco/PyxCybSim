@@ -1,6 +1,10 @@
 # P1 O-I2 · Sesión, cuenta y selección nativas
 
-**PASS técnico offline · pendiente de aceptación del autor — 29-11-2026.**
+**DONE · AUTHOR APPROVED — 29-11-2026.** El autor aceptó el PASS
+offline del cierre local `bb6fd18` para el alcance de este informe.
+La aceptación comprende creación y reapertura nativas, persistencia,
+comprobación de ámbitos, consultas de estado sin inferencia y
+preservación de O-I1.
 
 ## Entrada y autoridad
 

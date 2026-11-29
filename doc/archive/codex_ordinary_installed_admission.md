@@ -1,9 +1,15 @@
 # P1 O-D · Admisión ordinaria instalada de Codex
 
+**Histórico. Diseño sustituido y rechazado por el autor el 29-11-2026.**
+La revisión de diseño original y la evidencia citada se conservan como
+antecedentes del commit `1094a04`. El prompt O-I asociado quedó retirado.
+El [diseño de integración general](../design/codex_general_workbench_integration.md)
+rige la propuesta actual.
+
 Diseño del perfil Windows provisionado para D1 portátil y D2 por usuario.
 Entrada de la fase en `77a73fa`. El diseño propone cambios para P1 O-I.
 La habilitación con un proveedor real conserva sus puertas propias.
-[Roadmap de integración](codex_authenticated_product_integration_roadmap.md).
+[Roadmap de integración](../design/codex_authenticated_product_integration_roadmap.md).
 
 ## Diagnóstico y procedencia
 
@@ -40,7 +46,7 @@ Se inspeccionaron [app.py](../../gui/pyxcybsim_workbench/app.py),
 
 | Hito | Modalidad y límite |
 | --- | --- |
-| P1-A | Perfil ordinario provisionado sintético. Consultados `p1a2_ordinary_effective_v4_195411.log` y `p1a2_ordinary_effective_broker_fault_v6_195822.log` de 25-11, ambos salida 0. [Decisión de perfil](codex_authenticated_product_integration_roadmap.md#p1-a--modelo-ordinario-revisado-por-el-autor) |
+| P1-A | Perfil ordinario provisionado sintético. Consultados `p1a2_ordinary_effective_v4_195411.log` y `p1a2_ordinary_effective_broker_fault_v6_195822.log` de 25-11, ambos salida 0. [Decisión de perfil](../design/codex_authenticated_product_integration_roadmap.md#p1-a--modelo-ordinario-revisado-por-el-autor) |
 | P1-C | Instalado D1/D2 con proveedor sintético. El recibo D2 `p1c_rc3_d2_ipv4_retention_214416.log` del 25-11 devolvió 0. [Informe P1-C](../validation/p1_installed_product_qualification.md) |
 | P1 D1 | `be712a5`, `PyxCybSim-1.2.0-d1-jsonl-rc2`, SHA-256 `c5276317fb385a19e3371eab42791f9ab7bbba46f93ac071b8bb0f740c1112b3`. Z es instalado sintético, AC es Rehearsal sin despacho y AD es el único Live aceptado. `d1_jsonl_rc2_authenticated_audit_011104.log` salió 0. Cierre `8914391`. [Informe D1](../validation/p1_private_authenticated_pilot.md) |
 | P1 D2-A | `PyxCybSim-1.2.0-p1-d2-jsonl-offline-rc1`, instalador SHA-256 `749c312003dff0ccd5c8611fd07f920d158dd376d4af3e08fe94bf7d5dddaa9e`. Instalado y sintético en ambos invitados. Auditorías `p1_d2_a_audit_v4_232121.log` y `p1_d2_a_audit_v6_232512.log`, salida 0. Cierre `77a73fa`. [Informe D2-A](../validation/p1_d2_offline_qualification.md) |
@@ -153,7 +159,7 @@ autorizado son de confianza. Un proceso hostil arbitrario que ya corre
 como ese SID queda fuera de la garantía, al igual que un compromiso
 del sistema operativo. Los controles limitan lo que pueden leer,
 modificar o transmitir los actores bajo el alcance medido. Los datos
-enviados legítimamente no pueden retraerse al revocar. [Perfil P1-A](codex_authenticated_product_integration_roadmap.md#p1-a--modelo-ordinario-revisado-por-el-autor).
+enviados legítimamente no pueden retraerse al revocar. [Perfil P1-A](../design/codex_authenticated_product_integration_roadmap.md#p1-a--modelo-ordinario-revisado-por-el-autor).
 
 ## Experiencia y contrato de autoridad
 

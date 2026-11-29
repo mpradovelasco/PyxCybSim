@@ -5047,6 +5047,15 @@ una reparación acotada tras demostrar la causa. La aceptación de O-I4
 abarca la integración científica y deja esta intervención como dictamen
 separado. OAuth e inferencia remota tienen presupuesto cero.
 
+**Render matemático en desarrollo — PASS técnico de recuperación local.**
+Ambos commits reprodujeron el rechazo de V8 upstream 14.4.258.23.
+La aplicación del overlay ya fijado de V8 15.7.112.43 e ICU 78.2
+en `om_env` recuperó el render. Pasaron los controles de aislamiento,
+las repeticiones Qt seriales y la regresión sintética O-I4.
+La revisión independiente fue favorable. Las suites Qt solapadas
+conservan su evidencia de esperas agotadas.
+[Registro del render matemático](../validation/p1_math_development_recovery.md).
+
 | Incremento | Alcance y dependencias | Aceptación y evidencia |
 | --- | --- | --- |
 | **O-I1 · App-server general y aprobaciones nativas offline** | Tras aceptar el diseño. Añadir composición ordinaria para un Codex existente verificado, desde el panel Workbench, con proyecto y perfil explícitos. Reusar stdio v2, eventos, diff y cancelar. Adaptar la UI a las solicitudes tipadas de aprobación. Habilitar el proveedor sintético para calificar la ruta sin credenciales reales. | Lectura, edición de varios archivos ajenos al caso LTI, shell, Python, Git y pruebas bajo los permisos nativos. Aceptar, denegar y cancelar una aprobación con efectos comprobables. Acreditar un turno de más de 210 s con progreso y carga sintética superior a 8 POST, 12 llamadas y 32 ítems en la rama de ensayo que los produzca, con control y terminales íntegros. La ausencia de runtime mantiene Workbench local. |
@@ -5106,8 +5115,8 @@ El modo por defecto es `stop_after_each_phase`. El de planificación
 es de diseño y documentación. La continuación automática exige el
 ejecutor y el modo explícito `auto_continue_until_blocked`, fuera de
 la propuesta de una fase. El autor aceptó O-I4 y autorizó únicamente el
-diagnóstico y recuperación focal del render matemático. D2-R requiere
-autorización separada.
+diagnóstico y recuperación focal del render matemático, cerrado con
+PASS técnico local. D2-R requiere autorización separada.
 
 #### Prompt propuesto para P1 O-I1
 

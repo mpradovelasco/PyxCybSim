@@ -3,6 +3,7 @@
 **DONE · AUTHOR APPROVED — 29-11-2026.** El autor aceptó el PASS
 técnico offline del cierre `7762fa8`. La calificación positiva del
 render matemático quedó abierta y recibió autorización focal separada.
+[Registro de la incidencia de render](p1_math_development_recovery.md).
 
 ## Alcance y arquitectura
 

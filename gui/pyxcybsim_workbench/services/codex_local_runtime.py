@@ -14,7 +14,9 @@ from time import monotonic
 
 from core.config.paths import installation_tree_root
 from core.llm._codex_frames import ProtocolError
-from core.llm.codex_agent import CodexSession, LOCAL_TOOL_NETWORK_PROFILE, NATIVE_OFFLINE_PROVIDER, WorkspaceGrant
+from core.llm.codex_agent import (
+    CodexSession, LOCAL_TOOL_NETWORK_PROFILE, NATIVE_OFFLINE_PROVIDER, WorkspaceGrant, native_bootstrap_approval,
+)
 from core.llm.state import StateLocations
 
 from . import a1_windows_files as files
@@ -161,7 +163,8 @@ class LocalCodexRuntime:
             backend_label=f"Codex {VERSION} · MXC · local provider",
             direct_workspace=True, model_label=f"{LOOPBACK_MODEL} (configured)")
 
-    def native_offline_binding(self, project, paths=(), *, sandbox="workspace-write", approval="on-request"):
+    def native_offline_binding(self, project, paths=(), *, sandbox="workspace-write", approval="on-request",
+                               science=False):
         """Compose the general agent with an explicitly selected synthetic transport."""
         from ..widgets.assistant_workspace_agent import WorkspaceAgentBinding
         from core.llm._codex_workspace import MAX_FILES, review_path
@@ -180,21 +183,23 @@ class LocalCodexRuntime:
         for path in paths:
             review_path(grant.root, path)
         root_info = grant.root.stat()
-        scope = sha256(json.dumps(
-            ["codex-native-offline/v1", str(grant.root), root_info.st_dev, root_info.st_ino,
+        scope_parts = ["codex-native-offline/v1", str(grant.root), root_info.st_dev, root_info.st_ino,
              str(binary), EXECUTABLE_HASH, RUNNER_HASH, SANDBOX_SETUP_HASH,
-             NATIVE_OFFLINE_PROVIDER, "127.0.0.1", self.port, "no-account", sandbox, approval],
-            ensure_ascii=True).encode("ascii")).hexdigest()
+             NATIVE_OFFLINE_PROVIDER, "127.0.0.1", self.port, "no-account", sandbox, approval]
+        if science:
+            scope_parts.append("scientific-tools/v1")
+        scope = sha256(json.dumps(scope_parts, ensure_ascii=True).encode("ascii")).hexdigest()
         return WorkspaceAgentBinding(grant, paths, partial(self._open_native_offline, sandbox=sandbox,
                                                            approval=approval, retention_scope=scope,
-                                                           expected_binary=binary),
+                                                           expected_binary=binary, science=science),
             backend_label=f"Codex {VERSION} · Windows MXC · {sandbox} · {approval}",
             inference_label="Synthetic provider · no account connected", direct_workspace=True,
-            model_label=f"{LOOPBACK_MODEL} (configured)", native_offline=True, retention_scope=scope)
+            model_label=f"{LOOPBACK_MODEL} (configured)", native_offline=True, retention_scope=scope,
+            native_science=science)
 
     @contextmanager
     def _open_native_offline(self, grant, on_approval, *, sandbox, approval, retention_scope, expected_binary,
-                             retained=False):
+                             retained=False, science=False, publish_science=None):
         from .codex_windows_process import launch_job
 
         project = _writable_project(grant)
@@ -226,7 +231,7 @@ class LocalCodexRuntime:
             source = f"""model = "{LOOPBACK_MODEL}"
 model_provider = "{NATIVE_OFFLINE_PROVIDER}"
 sandbox_mode = {quote(sandbox)}
-approval_policy = {quote(approval)}
+approval_policy = {quote(native_bootstrap_approval(approval))}
 approvals_reviewer = "user"
 cli_auth_credentials_store = "ephemeral"
 check_for_update_on_startup = false
@@ -268,11 +273,47 @@ env_key = "PYX_CODEX_OFFLINE_CAPABILITY"
             endpoint = f'model_providers.{NATIVE_OFFLINE_PROVIDER}.base_url="http://127.0.0.1:{port}/v1"'
             args = ["-c", 'cli_auth_credentials_store="ephemeral"', "-c", endpoint,
                     "app-server", "--listen", "stdio://", "--strict-config"]
+            tools = None
+            if science and publish_science is not None:
+                from .codex_scientific_tools import CodexScientificTools
+                from .scientific_worker import ScientificExecutor
+
+                scientific = None
+                if approval != "untrusted":
+                    launch_worker = partial(self._run_native_scientific_worker, binary, grant, sandbox)
+                    scientific = ScientificExecutor(grant, None, native_worker=launch_worker)
+                tools = CodexScientificTools(grant, scientific, publish_science)
+                pins.callback(tools.close)
             with CodexSession.for_native_offline(lambda: launch_job(binary, args, project, env),
                                                 grant, codex_home=home, port=port,
                                                 sandbox=sandbox, approval=approval,
-                                                on_approval=on_approval) as session:
+                                                on_approval=on_approval, native_tools=tools) as session:
                 yield session
+
+    def _run_native_scientific_worker(self, binary, grant, sandbox, command, cancellation):
+        from .codex_windows_process import launch_job
+        from .scientific_result_wire import MAX_REPLY
+
+        project = grant.directory()
+        with TemporaryDirectory(prefix="pyxcybsim-science-") as directory:
+            home = Path(directory).resolve(strict=True)
+            if home.is_relative_to(project) or project.is_relative_to(home):
+                raise ValueError("Scientific process state must be outside the project.")
+            env = self.environment(home)
+            # Keep isolated Python extension dependencies available in om_env and
+            # the embedded runtime, with no inherited account or provider variables.
+            python_root = Path(command[0]).parent
+            env["PATH"] = os.pathsep.join((env["PATH"], str(python_root), str(python_root / "Library/bin")))
+            args = ["-c", 'windows.sandbox="mxc"', "-c", f"sandbox_mode={json.dumps(sandbox)}",
+                    "-c", "sandbox_workspace_write.network_access=false",
+                    "-c", f'projects.{json.dumps(str(project))}.trust_level="untrusted"',
+                    "-c", 'cli_auth_credentials_store="ephemeral"', "sandbox", "--", *command]
+            with launch_job(binary, args, project, env, stop_signal=cancellation) as worker:
+                worker.stdin.close()
+                output = worker.stdout.read(MAX_REPLY + 1)
+                if cancellation.is_set():
+                    raise InterruptedError("Scientific Worker cancelled.")
+                return (0 if len(output) > MAX_REPLY else worker.exit_code()), output
 
     @contextmanager
     def open(self, grant, on_approval):

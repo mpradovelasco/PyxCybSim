@@ -125,6 +125,15 @@ def load_reply(data):
         raise ValueError("Invalid isolated experiment response.") from exc
 
 
+def encode_table_page(table, offset, limit):
+    """Describe a bounded slice of a decoded experiment table without rounding values."""
+    rows = table.iloc[offset:offset + limit]
+    next_offset = offset + len(rows)
+    return {"columns": list(rows.columns), "rows": _pack(rows.to_numpy(dtype=object).tolist()),
+            "offset": offset, "next_offset": next_offset if next_offset < len(table) else None,
+            "row_count": len(table)}
+
+
 def encode_diagnostics(items):
     return [dict(asdict(item), stage=item.stage.value) for item in items]
 

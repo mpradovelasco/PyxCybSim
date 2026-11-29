@@ -208,8 +208,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     # concrete folder, as it did when the option defaulted to the cwd.
     explicit_project_root = parsed.project_root is not None
     project_root = parsed.project_root.resolve() if explicit_project_root else Path.cwd()
-    if not parsed.codex_offline and (parsed.codex_sandbox is not None or parsed.codex_approval is not None):
-        print("Native Codex policy options require --codex-offline.", file=sys.stderr)
+    if not parsed.codex_offline and (parsed.codex_sandbox is not None or parsed.codex_approval is not None
+                                     or parsed.codex_science):
+        print("Native Codex policy and science options require --codex-offline.", file=sys.stderr)
         return 2
     if parsed.codex_siwc_d1:
         if explicit_project_root or parsed.codex_runtime or parsed.codex_local_port is not None or parsed.codex_review_path:
@@ -242,7 +243,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 2
             binding = LocalCodexRuntime(executable, parsed.codex_local_port).native_offline_binding(
                 project_root, parsed.codex_review_path or (), sandbox=parsed.codex_sandbox or "workspace-write",
-                approval=parsed.codex_approval or "on-request")
+                approval=parsed.codex_approval or "on-request", science=parsed.codex_science)
         except (OSError, ValueError, StateError) as exc:
             print(str(exc), file=sys.stderr)
             return 2
@@ -307,6 +308,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                         help="Native Codex sandbox for --codex-offline.")
     parser.add_argument("--codex-approval", choices=("on-request", "untrusted", "never"),
                         help="Native Codex approval policy for --codex-offline.")
+    parser.add_argument("--codex-science", action="store_true",
+                        help="Register optional scientific tools for --codex-offline.")
     parser.add_argument(
         "--version",
         action="version",

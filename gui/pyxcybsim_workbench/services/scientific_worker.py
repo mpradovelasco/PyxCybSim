@@ -1,4 +1,4 @@
-"""Run an explicitly selected experiment through the existing Windows MXC actor."""
+"""Execute a pinned experiment through the selected Windows MXC worker launcher."""
 
 from contextlib import ExitStack, redirect_stdout
 from dataclasses import dataclass, replace
@@ -11,6 +11,7 @@ from core.config.paths import installation_tree_root
 from core.llm._codex_workspace import MAX_FILE_BYTES, review_path
 from core.scenarios.experiment_specs import ExperimentSpecError, parse_experiment_spec_file
 
+from ..viewmodels.diagnostics import DiagnosticStage, WorkbenchDiagnostic
 from ..viewmodels.execution import (
     ExperimentExecutionFailureKind,
     ExperimentExecutionRequest,
@@ -44,13 +45,14 @@ def _source_scope(grant, source):
 class ScientificExecutor:
     """Host adapter. The opener owns the isolated command session and its job."""
 
-    def __init__(self, grant, open_command_session, *, timeout=300, fixed_source=None):
+    def __init__(self, grant, open_command_session, *, timeout=300, fixed_source=None, native_worker=None):
         self.grant = grant
         self._open = open_command_session
         self._timeout = timeout
         self._fixed_source = fixed_source
+        self._native_worker = native_worker
 
-    def execute(self, operation, path, cancellation):
+    def execute(self, operation, path, cancellation, *, expected_sha256=None):
         if operation not in ("bind", "run"):
             raise ValueError("Unsupported scientific operation.")
         source = _source_scope(self.grant, path)
@@ -84,21 +86,28 @@ class ScientificExecutor:
                 raise
             _, source_data = a1_windows_files.read_revision(source, fd, MAX_FILE_BYTES)
             digest = sha256(source_data).hexdigest()
+            if expected_sha256 is not None and digest != expected_sha256:
+                raise ValueError("The saved experiment revision has changed.")
             if cancellation.is_set():
                 raise InterruptedError("Isolated experiment cancelled.")
-            with self._open() as session:
-                result = session.command(
-                    [str(executable), "-I", "-B", "-m", __name__, operation, request_id, str(source), digest],
-                    on_output=receive, cancellation=cancellation, timeout=self._timeout,
-                    output_bytes_cap=wire.MAX_REPLY,
-                )
-            if cancellation.is_set() or result.cancellation_requested:
+            command = [str(executable), "-I", "-B", "-m", __name__, operation, request_id, str(source), digest]
+            if self._native_worker is not None:
+                exit_code, stdout = self._native_worker([*command, "--native"], cancellation)
+                truncated = len(stdout) > wire.MAX_REPLY
+            else:
+                with self._open() as session:
+                    result = session.command(command, on_output=receive, cancellation=cancellation,
+                                             timeout=self._timeout, output_bytes_cap=wire.MAX_REPLY)
+                exit_code = result.exit_code
+                if result.cancellation_requested:
+                    raise InterruptedError("Isolated experiment cancelled.")
+            if cancellation.is_set():
                 raise InterruptedError("Isolated experiment cancelled.")
             self.grant.directory()
             if truncated:
                 raise ValueError("Isolated experiment result exceeds the transport limit.")
-            if result.exit_code != 0:
-                raise RuntimeError(f"Isolated experiment worker stopped with exit code {result.exit_code}.")
+            if exit_code != 0:
+                raise RuntimeError(f"Isolated experiment worker stopped with exit code {exit_code}.")
             reply = wire.load_reply(stdout)
             if (type(reply) is not dict or reply.keys() != {"request", "source_sha256", "operation", "result"}
                     or (reply["request"], reply["source_sha256"], reply["operation"])
@@ -138,7 +147,9 @@ def _decode(operation, source, payload):
 
 
 def main(args):
-    operation, request, source_string, digest = args
+    operation, request, source_string, digest, *mode = args
+    if mode not in ([], ["--native"]):
+        raise ValueError("Unsupported scientific worker mode.")
     source = Path(source_string)
     with source.open("rb") as stream:
         revision = stream.read(MAX_FILE_BYTES + 1)
@@ -146,8 +157,17 @@ def main(args):
         raise ValueError("The saved experiment changed before isolated execution.")
     with redirect_stdout(sys.stderr):
         if operation == "bind":
-            analysis = analyze_experiment_spec_file(source, model_bound=True, lower=True)
-            payload = {"ok": analysis.ok, "diagnostics": wire.encode_diagnostics(analysis.diagnostics)}
+            try:
+                spec = parse_experiment_spec_file(source) if mode else None
+            except ExperimentSpecError:
+                spec = None  # The analyzer returns the canonical parser diagnostics.
+            if spec is not None and spec.external is not None:
+                diagnostics = (WorkbenchDiagnostic("error", "Use the external backend workflow.",
+                                                    DiagnosticStage.MODEL_BINDING, code="external_backend"),)
+                payload = {"ok": False, "diagnostics": wire.encode_diagnostics(diagnostics)}
+            else:
+                analysis = analyze_experiment_spec_file(source, model_bound=True, lower=True)
+                payload = {"ok": analysis.ok, "diagnostics": wire.encode_diagnostics(analysis.diagnostics)}
         elif operation == "run":
             result = run_internal_experiment_spec(ExperimentExecutionRequest(source))
             payload = {

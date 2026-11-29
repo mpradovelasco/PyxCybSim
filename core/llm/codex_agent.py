@@ -42,6 +42,11 @@ _POLL_SECONDS = 0.1
 _INTERRUPT_SECONDS = 5
 
 
+def native_bootstrap_approval(policy):
+    """Codex 0.167.1 accepts untrusted in thread RPCs but rejects it in TOML."""
+    return "on-request" if policy == "untrusted" else policy
+
+
 _TURN_ERROR_CODES = frozenset({
     "contextWindowExceeded", "sessionBudgetExceeded", "usageLimitExceeded", "rateLimitExceeded",
     "flexUnavailable", "serverOverloaded", "modelNotFound", "policyCapacityUnavailable",
@@ -122,6 +127,16 @@ class NativeApproval:
     details: dict
     choices: tuple[tuple[str, dict], ...]
     reply: Future
+
+
+@dataclass(frozen=True)
+class NativeToolCall:
+    thread_id: str
+    turn_id: str
+    call_id: str
+    namespace: str | None
+    tool: str
+    arguments: object
 
 
 def _native_choices(method, params):
@@ -213,9 +228,11 @@ class CodexSession:
 
     siwc_provider = "pyxcybsim_siwc_fixture"
     _native_policy = None
+    _native_tools = None
 
     def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None,
-                 loopback_port=None, siwc_fixture=False, ipv6=False, native_policy=None):
+                 loopback_port=None, siwc_fixture=False, ipv6=False, native_policy=None,
+                 native_tools=None):
         accepted_profile = mxc_profile in _MXC_PROFILES or siwc_fixture and mxc_profile == LOCAL_TOOL_NETWORK_PROFILE
         if mxc_profile is not None and (not accepted_profile or not grant.writable or fixture):
             raise ValueError("invalid_mxc_workspace_profile")
@@ -226,6 +243,11 @@ class CodexSession:
         self._loopback_host = "[::1]" if ipv6 else "127.0.0.1"
         self._siwc_fixture = siwc_fixture
         self._native_policy = native_policy
+        self._native_tools = native_tools
+        self._tool_replies: set[Future] = set()
+        self._starting_tools = None
+        self._stop_native_tools = None
+        self._accept_native_tools = False
         self.session_model = None
         self._on_approval = on_approval
         self._rpc = StdioRpc(reader, writer, on_server_request=(
@@ -276,27 +298,32 @@ class CodexSession:
 
     @classmethod
     @contextmanager
-    def for_native_offline(cls, launch, grant, *, codex_home, port, sandbox, approval, on_approval, timeout=20):
+    def for_native_offline(cls, launch, grant, *, codex_home, port, sandbox, approval, on_approval,
+                           native_tools=None, timeout=20):
         """Use native policies over a verified synthetic provider and isolated Codex home."""
         if (sandbox not in _NATIVE_SANDBOXES or approval not in _NATIVE_APPROVAL_POLICIES
                 or type(port) is not int or not 1 <= port <= 65535 or not callable(on_approval)):
             raise ValueError("invalid_codex_native_offline_authority")
         with cls._open(launch, grant, codex_home, on_approval, timeout, fixture=False, loopback_port=port,
-                       native_policy=(sandbox, approval)) as session:
+                       native_policy=(sandbox, approval), native_tools=native_tools) as session:
             yield session
 
     @classmethod
     @contextmanager
     def _open(cls, launch, grant, codex_home, on_approval, timeout, *, fixture, mxc_profile=None,
-              loopback_port=None, siwc_fixture=False, ipv6=False, native_policy=None):
+              loopback_port=None, siwc_fixture=False, ipv6=False, native_policy=None, native_tools=None):
         session = None
         try:
             with launch() as child:
                 session = cls(child.stdout, child.stdin, grant, fixture=fixture,
                               on_approval=on_approval, mxc_profile=mxc_profile, loopback_port=loopback_port,
-                              siwc_fixture=siwc_fixture, ipv6=ipv6, native_policy=native_policy)
-                session._initialize(codex_home, timeout)
-                yield session
+                              siwc_fixture=siwc_fixture, ipv6=ipv6, native_policy=native_policy,
+                              native_tools=native_tools)
+                try:
+                    session._initialize(codex_home, timeout)
+                    yield session
+                finally:
+                    session._cancel_native_tools()
         finally:
             if session is not None:
                 session._rpc.close()
@@ -306,7 +333,8 @@ class CodexSession:
                        if self._siwc_fixture else {"name": "pyxcybsim", "version": "1"})
         reply = self._call("initialize", {
             "clientInfo": client_info,
-            "capabilities": {"experimentalApi": self._mxc_profile is not None, "explicitGatewayOauth": True},
+            "capabilities": {"experimentalApi": self._mxc_profile is not None or self._native_tools is not None,
+                             "explicitGatewayOauth": True},
         }, timeout)
         if (not isinstance(reply, dict)
                 or any(not isinstance(reply.get(key), str) or not reply[key]
@@ -331,7 +359,8 @@ class CodexSession:
         sandbox, approval = self._native_policy
         windows = config.get("windows")
         if (self._platform_os != "windows" or config.get("model_provider") != name
-                or config.get("sandbox_mode") != sandbox or config.get("approval_policy") != approval
+                or config.get("sandbox_mode") != sandbox
+                or config.get("approval_policy") != native_bootstrap_approval(approval)
                 or not isinstance(windows, dict) or windows.get("sandbox") != "mxc"
                 or not isinstance(provider, dict)
                 or provider.get("base_url") != f"http://127.0.0.1:{self._loopback_port}/v1"
@@ -394,6 +423,8 @@ class CodexSession:
     def _native_request(self, request: ServerRequest):
         params = request.params or {}
         method = request.method
+        if method == "item/tool/call" and self._native_tools is not None:
+            return self._native_tool_request(params)
         if method not in _APPROVALS:
             return None
         turn_id, item_id = _id(params, "turnId"), _id(params, "itemId")
@@ -415,6 +446,37 @@ class CodexSession:
         else:
             self._on_approval(approval)
         return reply
+
+    def _native_tool_request(self, params):
+        thread, turn = _id(params, "threadId"), _id(params, "turnId")
+        call, name = _id(params, "callId"), _id(params, "tool")
+        namespace, arguments = params.get("namespace"), params.get("arguments")
+        if (not thread or thread != self._thread_id or not turn or not call or not name
+                or (namespace is not None and not isinstance(namespace, str))
+                or (turn != self._turn_id and self._starting_tools is None)):
+            raise ProtocolError("invalid_native_tool_call")
+        if (not self._accept_native_tools or
+                self._stop_native_tools is not None and self._stop_native_tools.is_set()):
+            return {"success": False, "contentItems": [{"type": "inputText", "text": "Turn cancelled."}]}
+        invocation = NativeToolCall(thread, turn, call, namespace, name, arguments)
+        self._tool_replies = {reply for reply in self._tool_replies if not reply.done()}
+        reply = Future()
+        if self._starting_tools is not None:
+            if len(self._starting_tools) >= MAX_PENDING:
+                raise ProtocolError("codex_starting_tool_overflow")
+            self._starting_tools.append((invocation, reply))
+        else:
+            self._native_tools.dispatch(invocation, reply, self._stop_native_tools)
+        self._tool_replies.add(reply)
+        return reply
+
+    def _cancel_native_tools(self):
+        if self._native_tools is None:
+            return
+        self._accept_native_tools = False
+        for reply in self._tool_replies:
+            reply.cancel()
+        self._tool_replies.clear()
 
     def _thread_params(self, instructions):
         if self._native_policy is not None:
@@ -537,6 +599,8 @@ class CodexSession:
         if len(self._threads) >= 64:
             raise ProtocolError("codex_thread_limit")
         params = {**self._thread_params(instructions), "ephemeral": ephemeral}
+        if self._native_tools is not None:
+            params["dynamicTools"] = self._native_tools.specs
         if model is not None:
             params["model"] = model
         with dispatch():
@@ -636,7 +700,8 @@ class CodexSession:
         if self._thread_id == thread_id:
             self._thread_id = None
 
-    def start_turn(self, text, *, timeout=10, model=None, effort=None, dispatch=nullcontext, on_poll=None) -> str:
+    def start_turn(self, text, *, timeout=10, model=None, effort=None, dispatch=nullcontext, on_poll=None,
+                   cancellation=None) -> str:
         self._require_idle()
         if self._thread_id is None or not isinstance(text, str) or not text.strip():
             raise ProtocolError("codex_turn_requires_thread_and_input")
@@ -663,6 +728,9 @@ class CodexSession:
         if self._native_policy is not None:
             self._file_change_requests.clear()
             self._starting_approvals = queued
+        self._starting_tools = [] if self._native_tools is not None else None
+        self._stop_native_tools = cancellation
+        self._accept_native_tools = self._native_tools is not None
         try:
             with self._turn_dispatch_context(dispatch, params):
                 request = self._request("turn/start", params)
@@ -670,15 +738,24 @@ class CodexSession:
             self._turn_id = _nested_id(result, "turn")
             if any(turn_id != self._turn_id for turn_id, _ in queued):
                 raise ProtocolError("codex_approval_identity_mismatch")
+            if any(call.turn_id != self._turn_id for call, _ in self._starting_tools or ()):
+                raise ProtocolError("codex_tool_turn_mismatch")
             for _, approval in queued:
                 if not approval.reply.done():
                     self._on_approval(approval)
+            for invocation, reply in self._starting_tools or ():
+                if cancellation is not None and cancellation.is_set():
+                    reply.cancel()
+                elif not reply.done():
+                    self._native_tools.dispatch(invocation, reply, cancellation)
         except Exception:
             for _, approval in queued:
                 approval.reply.cancel()
+            self._cancel_native_tools()
             raise
         finally:
             self._starting_approvals = None
+            self._starting_tools = None
         return self._turn_id
 
     def _turn_dispatch_context(self, dispatch, _params):
@@ -696,6 +773,7 @@ class CodexSession:
                 yield from self._turn_events(cancellation=cancellation, timeout=timeout, on_poll=on_poll,
                                              on_diagnostic=on_diagnostic, pending=pending)
         finally:
+            self._cancel_native_tools()
             if on_diagnostic is not None:
                 on_diagnostic("app-server-jsonl-flow", **self._rpc.flow_metrics())
 
@@ -711,6 +789,7 @@ class CodexSession:
             if on_poll is not None:
                 on_poll()
             if cancellation.is_set() and interrupt_deadline is None:
+                self._cancel_native_tools()
                 if on_diagnostic is not None:
                     on_diagnostic("app-server-interrupt-started")
                 interrupt_request = self._request("turn/interrupt", {

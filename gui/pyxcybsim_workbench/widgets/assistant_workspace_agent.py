@@ -48,6 +48,7 @@ class WorkspaceAgentBinding:
     scientific_executor: object | None = None
     project_binding: Callable[[Path], WorkspaceAgentBinding | None] | None = None
     native_offline: bool = False
+    native_science: bool = False
 
     def __post_init__(self):
         if self.retention_scope is not None and not fullmatch(r"[0-9a-f]{64}", self.retention_scope):
@@ -190,6 +191,9 @@ class _Worker:
         self.control_failed = Event()
         self.presentation_dropped = 0
         self.science_results = Queue(maxsize=4)
+        self.native_science_results = Queue(maxsize=4)
+        self.native_science_turn = None
+        self.pending_native_science = None
         self.result = Queue(maxsize=1)
         self.requests = Queue(maxsize=1)
         self.closing = Event()
@@ -244,6 +248,8 @@ class _Worker:
                 return
             label = {"commandExecution": "Running a command", "fileChange": "Editing files",
                      "agentMessage": "Responding"}.get(kind)
+            if self.binding.native_science and kind == "dynamicToolCall":
+                label = "Running a scientific tool"
             if label and notice.method == "item/started":
                 self._progress(label, "progress")
                 if kind == "agentMessage":
@@ -405,7 +411,11 @@ class _Worker:
                             inference["session_model"] = session.session_model[:128]
                         if not self.cancelled.is_set() and not self.closing.is_set():
                             if native is not None:
-                                turn_id = session.start_turn(native.text, model=native.model, effort=native.effort)
+                                self.native_science_turn = None
+                                tools = {"cancellation": self.cancelled} if self.binding.native_science else {}
+                                turn_id = session.start_turn(native.text, model=native.model, effort=native.effort,
+                                                             **tools)
+                                self.native_science_turn = thread_id, turn_id
                             else:
                                 turn_id = session.start_turn(request)
                             for event in session.turn_events(cancellation=self.cancelled):
@@ -464,7 +474,14 @@ class _Worker:
         options = {}
         if self.binding.native_offline and self.binding.retention_scope is not None:
             options["retained"] = self.remember_thread is not None or self.resume_id is not None
+        if self.binding.native_science:
+            options["publish_science"] = self._publish_science
         return connection.enter_context(self.binding.open_session(self.binding.grant, self._approval, **options))
+
+    def _publish_science(self, call, reply, operation, result):
+        if self.cancelled.is_set() or self.closing.is_set():
+            raise InterruptedError("Scientific result arrived after cancellation.")
+        self.native_science_results.put_nowait((call, reply, operation, result))
 
 
 def _instructions(families):
@@ -1591,6 +1608,30 @@ def install_workspace_agent(owner, window, binding):
                 self.output.ensureCursorVisible()
 
         def poll_scientific_results(self):
+            if binding.native_science:
+                from .experiment_workspace import _show_bind_result, _show_execution_result
+
+                while True:
+                    entry = self.worker.pending_native_science
+                    if entry is None:
+                        try:
+                            entry = self.worker.native_science_results.get_nowait()
+                        except Empty:
+                            return
+                    self.worker.pending_native_science = None
+                    call, reply, operation, result = entry
+                    if reply.cancelled() or not self.active or self.disconnecting or self.worker.cancelled.is_set():
+                        continue
+                    if not reply.done() or self.worker.native_science_turn is None:
+                        self.worker.pending_native_science = entry
+                        return
+                    if self._owns_context() and self.worker.native_science_turn == (call.thread_id, call.turn_id):
+                        workspace = window._experiment_workspace_widget
+                        if operation == "bind":
+                            workspace.setProperty("last_bind_lower_ok", result.ok)
+                            _show_bind_result(workspace, result)
+                        else:
+                            _show_execution_result(workspace, result)
             if getattr(binding.siwc_fixture, "ordinary_pilot", None) is None:
                 return
             from .experiment_workspace import _show_bind_result, _show_execution_result

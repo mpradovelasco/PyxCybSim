@@ -5031,6 +5031,15 @@ tras actualizar y reinstalar D2. Los turnos largos duraron
 fue favorable y los inventarios finales quedaron vacíos.
 [Registro O-I3](../validation/p1_oi3_installed_native_codex.md).
 
+**O-I4 — PASS técnico offline · pendiente de aceptación del autor,
+29-11-2026.** Workbench registró herramientas científicas en el
+app-server oficial 0.167.1. Un turno mixto de 15 POST combinó
+herramientas generales y científicas. Se verificaron los cuatro
+casos LTI y cinco CSV idénticos a P1-C, el caso no lineal TMDD,
+cancelación y la política `untrusted`. La revisión independiente
+fue favorable para el trayecto sintético con Windows MXC.
+[Registro O-I4](../validation/p1_oi4_native_scientific_tools.md).
+
 | Incremento | Alcance y dependencias | Aceptación y evidencia |
 | --- | --- | --- |
 | **O-I1 · App-server general y aprobaciones nativas offline** | Tras aceptar el diseño. Añadir composición ordinaria para un Codex existente verificado, desde el panel Workbench, con proyecto y perfil explícitos. Reusar stdio v2, eventos, diff y cancelar. Adaptar la UI a las solicitudes tipadas de aprobación. Habilitar el proveedor sintético para calificar la ruta sin credenciales reales. | Lectura, edición de varios archivos ajenos al caso LTI, shell, Python, Git y pruebas bajo los permisos nativos. Aceptar, denegar y cancelar una aprobación con efectos comprobables. Acreditar un turno de más de 210 s con progreso y carga sintética superior a 8 POST, 12 llamadas y 32 ítems en la rama de ensayo que los produzca, con control y terminales íntegros. La ausencia de runtime mantiene Workbench local. |
@@ -5090,7 +5099,8 @@ El modo por defecto es `stop_after_each_phase`. El de planificación
 es de diseño y documentación. La continuación automática exige el
 ejecutor y el modo explícito `auto_continue_until_blocked`, fuera de
 la propuesta de una fase. El autor aceptó O-I3 y autorizó únicamente
-O-I4, con presupuesto de OAuth e inferencia remota cero.
+O-I4, con presupuesto de OAuth e inferencia remota cero. El dictamen
+O-I4 queda pendiente de aceptación y D2-R requiere autorización separada.
 
 #### Prompt propuesto para P1 O-I1
 
@@ -5285,8 +5295,8 @@ Detente al cierre de O-I3 para decisión del autor.
 
 #### Prompt propuesto para P1 O-I4
 
-**Autorizado el 29-11-2026.** Ejecutar solo O-I4 sobre el
-alcance aceptado de O-I3.
+**Handoff ejecutado.** La aceptación de O-I3 y la autorización
+de O-I4 constan en `cc98e78`.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -5327,4 +5337,54 @@ PASS exige paridad, ejecución general preservada, negativos,
 recibos y revisión independiente. PARTIAL conserva las pruebas
 acreditadas. BLOCKED ante cruce de autoridad o cambios científicos.
 Detente al cierre de O-I4 para decisión del autor.
+```
+
+#### Prompt propuesto para P1 D2-R
+
+**Pendiente de autorización expresa del autor.** La propuesta
+usa el alcance general instalado de O-I3. Si se quiere incorporar
+O-I4 al alcance de D2-R, primero se requiere un candidato sucesor
+con calificación instalada offline de las capacidades científicas.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo P1 D2-R — Rehearsal instalado D2 sin despacho.
+Lee doc/design/codex_authenticated_product_integration_roadmap.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md, AGENTS.md,
+.github/copilot-instructions.md y doc/guia_operativa_agentes_pyxcybsim.md.
+Requiere aprobación de este alcance y selección expresa del autor de la
+ruta futura de autenticación. Si falta una decisión, detente en admisión.
+
+Candidato propuesto para el alcance general de O-I3:
+dist/candidates/PyxCybSim-1.2.0-p1-oi3-native-rc1/
+PyxCybSim-1.2.0-p1-oi3-native-rc1-installer-win64.exe,
+SHA-256 a3b791d96b0019ccf86d81919890dd9ff1e183ac90593bebc507bfe46099ae15.
+Runtime oficial Codex 0.167.1. Solo lectura: candidatos, fuentes, historial de
+D1 y D2-A e informes O-I3 y O-I4. Editables: estado D2-R de este roadmap
+y su informe de validación. Conserva arnés y evidencia en notes/agent-runs.
+
+1. Comprueba candidato, procedencia, AppId por usuario, cuenta y permisos
+   previstos sin abrir ni autenticar una cuenta real. Contrasta la
+   composición instalada con el informe p1_oi3_installed_native_codex.md.
+   La ruta simulada debe corresponder a la elección del autor, sin
+   sustituir autenticación administrada por Codex por SIWC ni al revés.
+2. Usa Windows Sandbox desechable con red externa deshabilitada. Reutiliza
+   los controles de instalación y de no despacho del arnés documentado,
+   con tools/agent/run_monitored.py. Antes de admisión comprueba que el
+   arnés no contiene una trayectoria alcanzable de login, reserva o
+   despacho. Si la ruta elegida carece de este control, declara BLOCKED.
+3. Registra resultado no_dispatch, eventos y contadores a cero, huellas,
+   orígenes instalados, inventario final y revisión independiente.
+   Valida con tools/agent/env_check.py, tools/agent/check_notes_lifecycle.py
+   y git diff --check. Conserva los recibos y commits locales.
+
+PASS exige instalación exacta, correspondencia de ruta, no_dispatch,
+evidencia completa y limpieza. PARTIAL conserva la cobertura obtenida
+si falta un control no vinculante. BLOCKED ante divergencia, ausencia
+de garantía de no despacho o efecto inesperado.
+Presupuesto de OAuth e inferencia remota cero. Cero reservas, turn/start
+y POST. No ejecutar D2-L ni modificar producto, candidatos o multibackend.
+Detente tras el dictamen para aceptación del autor.
 ```

@@ -238,7 +238,12 @@ def launch_job(executable, args, cwd, environment, *, identity=None, stop_signal
                 raise
         with _watch_job(stop_signal, healthy, terminate_job):
             try:
-                yield SimpleNamespace(stdin=stdin, stdout=stdout, pid=pid)
+                def exit_code():
+                    if _winapi.WaitForSingleObject(process, 5000) != 0:
+                        raise OSError("codex_process_exit_unverified")
+                    return _winapi.GetExitCodeProcess(process)
+
+                yield SimpleNamespace(stdin=stdin, stdout=stdout, pid=pid, exit_code=exit_code)
             finally:
                 # Terminate the job before closing pipes so a stuck writer cannot
                 # prevent teardown. Wait for the entire population to reach zero.

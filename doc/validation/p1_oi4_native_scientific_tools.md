@@ -1,6 +1,8 @@
 # P1 O-I4 · Capacidades científicas adicionales de Codex
 
-**PASS técnico offline · pendiente de aceptación del autor — 29-11-2026.**
+**DONE · AUTHOR APPROVED — 29-11-2026.** El autor aceptó el PASS
+técnico offline del cierre `7762fa8`. La calificación positiva del
+render matemático quedó abierta y recibió autorización focal separada.
 
 ## Alcance y arquitectura
 

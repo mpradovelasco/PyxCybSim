@@ -5031,14 +5031,21 @@ tras actualizar y reinstalar D2. Los turnos largos duraron
 fue favorable y los inventarios finales quedaron vacíos.
 [Registro O-I3](../validation/p1_oi3_installed_native_codex.md).
 
-**O-I4 — PASS técnico offline · pendiente de aceptación del autor,
-29-11-2026.** Workbench registró herramientas científicas en el
+**O-I4 — DONE · AUTHOR APPROVED, 29-11-2026.** El autor aceptó el
+alcance offline del cierre `7762fa8`. Workbench registró herramientas científicas en el
 app-server oficial 0.167.1. Un turno mixto de 15 POST combinó
 herramientas generales y científicas. Se verificaron los cuatro
 casos LTI y cinco CSV idénticos a P1-C, el caso no lineal TMDD,
 cancelación y la política `untrusted`. La revisión independiente
 fue favorable para el trayecto sintético con Windows MXC.
 [Registro O-I4](../validation/p1_oi4_native_scientific_tools.md).
+
+El autor mantuvo abierta la incidencia del render matemático positivo en
+desarrollo. Autorizó una intervención focal que compara `7762fa8`
+y `e356dcd` en `om_env`, instrumenta la primera etapa fallida y permite
+una reparación acotada tras demostrar la causa. La aceptación de O-I4
+abarca la integración científica y deja esta intervención como dictamen
+separado. OAuth e inferencia remota tienen presupuesto cero.
 
 | Incremento | Alcance y dependencias | Aceptación y evidencia |
 | --- | --- | --- |
@@ -5098,9 +5105,9 @@ El ejecutor es `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 El modo por defecto es `stop_after_each_phase`. El de planificación
 es de diseño y documentación. La continuación automática exige el
 ejecutor y el modo explícito `auto_continue_until_blocked`, fuera de
-la propuesta de una fase. El autor aceptó O-I3 y autorizó únicamente
-O-I4, con presupuesto de OAuth e inferencia remota cero. El dictamen
-O-I4 queda pendiente de aceptación y D2-R requiere autorización separada.
+la propuesta de una fase. El autor aceptó O-I4 y autorizó únicamente el
+diagnóstico y recuperación focal del render matemático. D2-R requiere
+autorización separada.
 
 #### Prompt propuesto para P1 O-I1
 

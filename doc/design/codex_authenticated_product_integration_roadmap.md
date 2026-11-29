@@ -5358,13 +5358,17 @@ Detente al cierre de O-I4 para decisión del autor.
 
 #### Prompt propuesto para P1 D2-R
 
-**Preparación y ejecución offline autorizadas.** El alcance incluye
-O-I4. El candidato O-I3 queda como base congelada. Preparar
-`PyxCybSim-1.2.0-p1-d2r-oi4-offline-rc1` con el builder y la
-política `packaging/p1_d2r_oi4_overlay.json`. Calificar capacidades
-instaladas con proveedor sintético en un invitado independiente.
-La admisión del Rehearsal requiere la elección expresa de la ruta
-futura y un invitado sin credenciales ni despacho.
+**BLOCKED en admisión de producto.** El autor eligió autenticación
+administrada por Codex. El sucesor congelado
+`PyxCybSim-1.2.0-p1-d2r-oi4-offline-rc1` incluye O-I4. El instalador
+tiene SHA-256 `0bb7709b923f651f73b0055dd857916bc20f46b0b91c26611fae5cda6f8c6ab1`.
+Workbench ofrece la entrada nativa sintética. La entrada ordinaria
+para la vía seleccionada requiere autorización de implementación
+independiente. El app-server oficial pasó el control de componente
+sin despacho. El sucesor pasó los controles sintéticos de ciencia
+en D2 y de render matemático con usuario estándar. La propuesta de
+calificación autenticada queda en el
+[registro D2-R](../validation/p1_d2r_native_admission.md).
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

@@ -81,11 +81,14 @@ def create_workbench_window(
 
 
 def _managed_binding(project, executable=None, **options):
+    from .services.codex_connection import load_managed_retries
     from .services.codex_local_runtime import LocalCodexRuntime, discover_codex_runtime
 
     binary = executable or discover_codex_runtime(project=project)
     if binary is None:
         raise ValueError("No compatible Codex runtime. Use Optional Codex runtime in the Codex menu.")
+    if options.get("retries") is None:
+        options["retries"] = "native" if options.get("rehearsal") else load_managed_retries()
     return LocalCodexRuntime(binary, None).managed_binding(project, **options)
 
 
@@ -251,7 +254,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     project_root = parsed.project_root.resolve() if explicit_project_root else Path.cwd()
     managed = parsed.codex_managed or parsed.codex_managed_rehearsal
     if not (managed or parsed.codex_offline) and (parsed.codex_sandbox is not None
-                                                  or parsed.codex_approval is not None or parsed.codex_science):
+                                                  or parsed.codex_approval is not None or parsed.codex_science
+                                                  or parsed.codex_retries is not None):
         print("Native Codex policy and science options require a native Codex route.", file=sys.stderr)
         return 2
     if parsed.codex_siwc_d1:
@@ -280,6 +284,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                                        sandbox=parsed.codex_sandbox or "workspace-write",
                                        approval=parsed.codex_approval or "on-request",
                                        science=parsed.codex_science,
+                                       retries=parsed.codex_retries,
                                        rehearsal=parsed.codex_managed_rehearsal)
         except (OSError, ValueError, StateError) as error:
             print(str(error), file=sys.stderr)
@@ -300,7 +305,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 2
             binding = LocalCodexRuntime(executable, parsed.codex_local_port).native_offline_binding(
                 project_root, parsed.codex_review_path or (), sandbox=parsed.codex_sandbox or "workspace-write",
-                approval=parsed.codex_approval or "on-request", science=parsed.codex_science)
+                approval=parsed.codex_approval or "on-request", science=parsed.codex_science,
+                retries=parsed.codex_retries or "native")
         except (OSError, ValueError, StateError) as exc:
             print(str(exc), file=sys.stderr)
             return 2
@@ -369,6 +375,8 @@ def _build_arg_parser() -> argparse.ArgumentParser:
                         help="Native Codex approval policy for --codex-offline.")
     parser.add_argument("--codex-science", action="store_true",
                         help="Register optional scientific tools for --codex-offline.")
+    parser.add_argument("--codex-retries", choices=("native", "finite", "off"),
+                        help="Select Codex retries for a new connection. 'off' requires a synthetic provider.")
     parser.add_argument(
         "--version",
         action="version",

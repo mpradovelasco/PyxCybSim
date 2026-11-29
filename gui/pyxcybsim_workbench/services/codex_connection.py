@@ -11,6 +11,26 @@ from core.llm.codex_agent import NATIVE_OFFLINE_PROVIDER, NativeAccountStatus, N
 DEFAULT_IDLE_MINUTES = 240
 MAX_IDLE_MINUTES = 30 * 2_000_000
 _PREFERENCE = "codex/chatgpt-idle-minutes"
+_RETRIES_PREFERENCE = "codex/managed-retries"
+
+
+def load_managed_retries():
+    from PySide6.QtCore import QSettings
+
+    value = QSettings("PyxCybSim", "PyxCybSim Workbench").value(_RETRIES_PREFERENCE, "native")
+    return value if value in ("native", "finite") else "native"
+
+
+def save_managed_retries(policy):
+    from PySide6.QtCore import QSettings
+
+    if policy not in ("native", "finite"):
+        raise ValueError("codex_managed_retry_policy_not_supported")
+    settings = QSettings("PyxCybSim", "PyxCybSim Workbench")
+    settings.setValue(_RETRIES_PREFERENCE, policy)
+    settings.sync()
+    if settings.status() != QSettings.Status.NoError:
+        raise OSError("codex_retry_preference_not_saved")
 
 
 @dataclass(frozen=True)
@@ -21,6 +41,7 @@ class NativeConnectionStatus:
     thread: NativeThreadStatus | None = None
     catalog_failed: bool = False
     thread_unavailable: bool = False
+    retry_policy: str | None = None
 
 
 def read_native_connection(session, retained_id):
@@ -32,8 +53,11 @@ def read_native_connection(session, retained_id):
     provider = getattr(session, "native_provider", None)
     if not isinstance(provider, str):
         provider = NATIVE_OFFLINE_PROVIDER
+    policy = getattr(session, "native_retry_policy", None)
+    if policy not in ("native", "finite", "off"):
+        policy = None
     if not account.available:
-        return NativeConnectionStatus(provider, account)
+        return NativeConnectionStatus(provider, account, retry_policy=policy)
     try:
         models = session.native_models()
         catalog_failed = False
@@ -47,7 +71,12 @@ def read_native_connection(session, retained_id):
     except (OSError, ProtocolError):
         thread, thread_unavailable = None, True
     return NativeConnectionStatus(provider, account, models, thread,
-                                  catalog_failed, thread_unavailable)
+                                  catalog_failed, thread_unavailable, policy)
+
+
+def retry_policy_label(policy):
+    return {"native": "Codex defaults", "finite": "Finite native retries",
+            "off": "Provider retries disabled"}.get(policy, "Unavailable")
 
 
 def validate_duration(minutes):

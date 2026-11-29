@@ -58,6 +58,11 @@ def choose_native_model(parent, status, selection, configured_model, *, managed=
     form = QFormLayout()
     layout.addLayout(form)
     form.addRow(tr("Provider", "Proveedor"), _label(status.provider or tr("Unverified", "Sin verificar")))
+    if status.retry_policy is not None:
+        from ..services.codex_connection import retry_policy_label
+
+        form.addRow(tr("Effective retry policy", "Política efectiva de reintentos"),
+                    _label(retry_policy_label(status.retry_policy)))
     route = (tr("Managed by Codex", "Administrada por Codex") if managed else
              tr("Synthetic only. Codex-managed authentication and PyxCybSim SIWC are separate routes.",
                 "Solo sintética. La autenticación de Codex y el SIWC de PyxCybSim son vías independientes."))

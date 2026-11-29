@@ -1,0 +1,25 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-p1-d2r-managed-rc2",
+  "base_source": "cefd8f15733c5595b45a72491ab5a21ad11c3b11",
+  "base_d1_sha256": "b6dd320bc16624ee534dcbe0f6539f83f30821bc5eff4f5a587630dcc44e242d",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "D2-PAYLOAD-PATHS.txt",
+    "app/core/llm/_codex_stdio.py",
+    "app/core/llm/codex_agent.py",
+    "app/core/llm/codex_managed.py",
+    "app/gui/pyxcybsim_workbench/app.py",
+    "app/gui/pyxcybsim_workbench/services/codex_connection.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py",
+    "app/gui/pyxcybsim_workbench/widgets/codex_connection_dialogs.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [
+    "app/core/llm/codex_usage.py",
+    "app/gui/pyxcybsim_workbench/widgets/codex_usage.py"
+  ],
+  "removed_files": [],
+  "native_policy": "Retain the exact Windows, mathematical, scientific and Codex runtime payload. Package the native account usage, retry preferences and turn interruption integration."
+}

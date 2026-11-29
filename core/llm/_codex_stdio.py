@@ -173,9 +173,10 @@ class _FrameBuffer:
 class StdioRpc:
     """One host controller, with I/O threads so response deadlines stay bounded."""
 
-    def __init__(self, reader: BinaryIO, writer: BinaryIO, *, on_server_request=None):
+    def __init__(self, reader: BinaryIO, writer: BinaryIO, *, on_server_request=None, consume_notice=None):
         self._reader, self._writer = reader, writer
         self._on_server_request = on_server_request
+        self._consume_notice = consume_notice
         self._incoming = _FrameBuffer()
         self._outgoing = Queue(maxsize=MAX_PENDING)
         self._pending = set()
@@ -322,6 +323,8 @@ class StdioRpc:
                 self._enqueue({"id": message.request_id, **payload})
             else:
                 self._expire_server_requests(message)
+                if self._consume_notice is not None and self._consume_notice(message):
+                    return
                 try:
                     self._notices.put(frame, timeout=0)
                 except Full:

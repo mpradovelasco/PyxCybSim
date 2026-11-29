@@ -8,8 +8,9 @@ from secrets import token_bytes
 from time import monotonic
 from urllib.parse import urlsplit
 
-from ._codex_frames import ProtocolError
+from ._codex_frames import ProtocolError, ResponseError
 from .codex_agent import CodexSession, NativeAccountStatus, _id, native_bootstrap_approval
+from .codex_usage import USAGE_METHOD, USAGE_NOTICE, UsageSubscription
 
 
 _READ_ONLY = {
@@ -24,15 +25,19 @@ class ManagedCodexSession(CodexSession):
     experimental_account = True
     rehearsal = False
     _ephemeral_identity_used = False
+    usage = None
 
     @classmethod
     @contextmanager
     def connect(cls, launch, grant, *, codex_home, sandbox, approval, on_approval,
-                native_tools, identity_store, scope, rehearsal):
+                native_tools, identity_store, scope, rehearsal, native_retry_policy="native"):
         # Account actions are explicit and occur after the common initialization.
         session_type = _RehearsalSession if rehearsal else cls
+        if native_retry_policy not in ("native", "finite"):
+            raise ValueError("codex_managed_retry_policy_not_supported")
         with session_type._open(launch, grant, codex_home, on_approval, 20, fixture=False,
-                                native_policy=(sandbox, approval), native_tools=native_tools) as session:
+                                native_policy=(sandbox, approval), native_tools=native_tools,
+                                native_retry_policy=native_retry_policy) as session:
             session._identity_store = identity_store
             session._scope = scope
             session._account_identity = None
@@ -51,6 +56,7 @@ class ManagedCodexSession(CodexSession):
                 or _id(config.get("windows"), "sandbox") != "mxc"
                 or config.get("model_providers") or config.get("openai_base_url")):
             raise ProtocolError("codex_managed_configuration_mismatch")
+        self._verify_native_retry_policy(config)
 
     def _thread_params(self, instructions):
         params = super()._thread_params(instructions)
@@ -63,9 +69,34 @@ class ManagedCodexSession(CodexSession):
         return _id(active, "id") == MANAGED_PERMISSION_PROFILE
 
     def _request(self, method, params):
-        if method in _ACCOUNT_ACTIONS or method == "turn/start":
+        if method in _ACCOUNT_ACTIONS or method in ("turn/start", USAGE_METHOD):
             return self._rpc.request(method, params)
         return super()._request(method, params)
+
+    def enable_usage(self, publish):
+        self.usage = UsageSubscription(self._rpc, self._request, publish)
+        return self.usage
+
+    def _consume_notice(self, notice):
+        if self.usage is not None:
+            if notice.method == "account/updated":
+                self.usage.account_changed()
+            elif notice.method == USAGE_NOTICE:
+                self.usage.notice(notice.params)
+                return True
+        return False
+
+    def poll_account_notifications(self):
+        """Pump the existing connection when there is no active RPC driver."""
+        try:
+            self._rpc.event(0.05)
+        except TimeoutError:
+            pass
+        if self.usage.needs_account:
+            try:
+                self.native_account()
+            except (ResponseError, TimeoutError):
+                self.usage.select(None)
 
     def native_account(self, *, timeout=10):
         self._require_idle()
@@ -81,6 +112,8 @@ class ManagedCodexSession(CodexSession):
         # Display names are not stable workspace identifiers. They never authorize
         # a retained thread. The private store receives only the local binding.
         self._account_identity = (email, workspace) if email else None
+        if self.usage is not None:
+            self.usage.select(self._account_identity)
         return NativeAccountStatus(kind, requires, kind == "chatgpt" and bool(email) and not self.rehearsal)
 
     def _require_native_account(self, timeout):

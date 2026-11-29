@@ -146,6 +146,16 @@ def _managed_permissions(sandbox, home):
     return ["-c", f'default_permissions="{MANAGED_PERMISSION_PROFILE}"', "-c", permissions]
 
 
+def _native_retry_args(policy):
+    if policy == "native":
+        return []
+    args = ["-c", "features.unbounded_connection_retries=false"]
+    if policy == "off":
+        for option in ("request_max_retries", "stream_max_retries"):
+            args.extend(("-c", f"model_providers.{NATIVE_OFFLINE_PROVIDER}.{option}=0"))
+    return args
+
+
 @dataclass(frozen=True)
 class LocalCodexRuntime:
     executable: Path
@@ -173,13 +183,14 @@ class LocalCodexRuntime:
             direct_workspace=True, model_label=f"{LOOPBACK_MODEL} (configured)")
 
     def native_offline_binding(self, project, paths=(), *, sandbox="workspace-write", approval="on-request",
-                               science=False):
+                               science=False, retries="native"):
         """Compose the general agent with an explicitly selected synthetic transport."""
         from ..widgets.assistant_workspace_agent import WorkspaceAgentBinding
         from core.llm._codex_workspace import MAX_FILES, review_path
 
         if (os.name != "nt" or type(self.port) is not int or not 1 <= self.port <= 65535
-                or self.installed_pilot or self.network_broker is not None):
+                or self.installed_pilot or self.network_broker is not None
+                or retries not in ("native", "finite", "off")):
             raise ValueError("Native offline Codex requires Windows and an explicit synthetic provider port.")
         grant = WorkspaceGrant(project, writable=sandbox == "workspace-write")
         _writable_project(grant)
@@ -197,23 +208,27 @@ class LocalCodexRuntime:
              NATIVE_OFFLINE_PROVIDER, "127.0.0.1", self.port, "no-account", sandbox, approval]
         if science:
             scope_parts.append("scientific-tools/v1")
+        if retries != "native":
+            scope_parts.extend(("native-retries", retries))
         scope = sha256(json.dumps(scope_parts, ensure_ascii=True).encode("ascii")).hexdigest()
         return WorkspaceAgentBinding(grant, paths, partial(self._open_native_offline, sandbox=sandbox,
                                                            approval=approval, retention_scope=scope,
-                                                           expected_binary=binary, science=science),
+                                                           expected_binary=binary, science=science, retries=retries),
             backend_label=f"Codex {VERSION} · Windows MXC · {sandbox} · {approval}",
             inference_label="Synthetic provider · no account connected", direct_workspace=True,
             model_label=f"{LOOPBACK_MODEL} (configured)", native_offline=True, retention_scope=scope,
-            native_science=science)
+            native_science=science, retry_policy=retries)
 
     def managed_binding(self, project, paths=(), *, sandbox="workspace-write", approval="on-request",
-                        science=True, rehearsal=False):
+                        science=True, rehearsal=False, retries="native"):
         from ..widgets.assistant_workspace_agent import WorkspaceAgentBinding
         from core.llm._codex_workspace import MAX_FILES, review_path
 
         if (os.name != "nt" or self.port is not None or self.installed_pilot or self.network_broker is not None
                 or sandbox not in ("read-only", "workspace-write") or approval not in ("on-request", "untrusted", "never")):
             raise ValueError("Invalid Codex-managed workspace configuration.")
+        if retries not in ("native", "finite"):
+            raise ValueError("Codex 0.167.1 cannot disable all retries for built-in OpenAI.")
         grant = WorkspaceGrant(project, writable=sandbox == "workspace-write")
         project = _writable_project(grant)
         with _verified_runtime(self.executable) as (binary, _):
@@ -225,20 +240,24 @@ class LocalCodexRuntime:
         for path in paths:
             review_path(project, path)
         info = project.stat()
-        scope = sha256(json.dumps(["codex-managed/v1", str(project), info.st_dev, info.st_ino,
-                                  str(binary), EXECUTABLE_HASH, RUNNER_HASH, SANDBOX_SETUP_HASH,
-                                  "openai", sandbox, approval, science], ensure_ascii=True).encode("ascii")).hexdigest()
+        scope_parts = ["codex-managed/v1", str(project), info.st_dev, info.st_ino,
+                       str(binary), EXECUTABLE_HASH, RUNNER_HASH, SANDBOX_SETUP_HASH,
+                       "openai", sandbox, approval, science]
+        if retries != "native":
+            scope_parts.extend(("native-retries", retries))
+        scope = sha256(json.dumps(scope_parts, ensure_ascii=True).encode("ascii")).hexdigest()
         return WorkspaceAgentBinding(
             grant, paths, partial(self._open_managed, binary=binary, sandbox=sandbox, approval=approval,
-                                  scope=scope, science=science and not rehearsal, rehearsal=rehearsal),
+                                  scope=scope, science=science and not rehearsal, rehearsal=rehearsal, retries=retries),
             backend_label=f"Codex {VERSION} · {sandbox} · {approval}",
             direct_workspace=True, native_managed=True, native_rehearsal=rehearsal,
             inference_label="Codex-managed · inference unverified",
-            retention_scope=None if rehearsal else scope, native_science=science and not rehearsal)
+            retention_scope=None if rehearsal else scope, native_science=science and not rehearsal,
+            retry_policy=retries)
 
     @contextmanager
     def _open_managed(self, grant, on_approval, *, binary, sandbox, approval, scope, science, rehearsal,
-                      retained=False, publish_science=None):
+                      retained=False, publish_science=None, retries="native"):
         from PySide6.QtCore import QLockFile
 
         from core.llm.codex_managed import ManagedCodexSession, ThreadIdentityStore
@@ -300,7 +319,7 @@ exclude = ["CODEX_HOME", "*TOKEN*", "*KEY*"]
             with os.fdopen(descriptor, "rb", closefd=False) as stream:
                 if stream.read(len(source) + 1) != source:
                     raise ProtocolError("codex_managed_config_changed")
-            args = [*_managed_permissions(sandbox, home),
+            args = [*_managed_permissions(sandbox, home), *_native_retry_args(retries),
                     "-c", f"approval_policy={json.dumps(native_bootstrap_approval(approval))}",
                     "-c", 'approvals_reviewer="user"',
                     "-c", f'projects={{ {json.dumps(str(project), ensure_ascii=False)} = {{ trust_level = "untrusted" }} }}',
@@ -326,12 +345,12 @@ exclude = ["CODEX_HOME", "*TOKEN*", "*KEY*"]
                                              codex_home=home, sandbox=sandbox, approval=approval,
                                              on_approval=on_approval, native_tools=tools,
                                              identity_store=ThreadIdentityStore(store), scope=scope,
-                                             rehearsal=rehearsal) as session:
+                                             rehearsal=rehearsal, native_retry_policy=retries) as session:
                 yield session
 
     @contextmanager
     def _open_native_offline(self, grant, on_approval, *, sandbox, approval, retention_scope, expected_binary,
-                             retained=False, science=False, publish_science=None):
+                             retained=False, science=False, publish_science=None, retries="native"):
         from .codex_windows_process import launch_job
 
         project = _writable_project(grant)
@@ -403,7 +422,7 @@ env_key = "PYX_CODEX_OFFLINE_CAPABILITY"
                 if stream.read(len(source) + 1) != source:
                     raise ProtocolError("codex_native_offline_config_changed")
             endpoint = f'model_providers.{NATIVE_OFFLINE_PROVIDER}.base_url="http://127.0.0.1:{port}/v1"'
-            args = ["-c", 'cli_auth_credentials_store="ephemeral"', "-c", endpoint,
+            args = ["-c", 'cli_auth_credentials_store="ephemeral"', "-c", endpoint, *_native_retry_args(retries),
                     "app-server", "--listen", "stdio://", "--strict-config"]
             tools = None
             if science and publish_science is not None:
@@ -419,7 +438,8 @@ env_key = "PYX_CODEX_OFFLINE_CAPABILITY"
             with CodexSession.for_native_offline(lambda: launch_job(binary, args, project, env),
                                                 grant, codex_home=home, port=port,
                                                 sandbox=sandbox, approval=approval,
-                                                on_approval=on_approval, native_tools=tools) as session:
+                                                on_approval=on_approval, native_tools=tools,
+                                                native_retry_policy=retries) as session:
                 yield session
 
     def _run_native_scientific_worker(self, binary, grant, sandbox, command, cancellation, *, protected_home=None):

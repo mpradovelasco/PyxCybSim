@@ -182,6 +182,16 @@ def _native_choices(method, params):
     return tuple(choices)
 
 
+def _cancelled_native_approval(method, choices):
+    if method == "item/permissions/requestApproval":
+        return _APPROVALS[method]
+    for decision in ("cancel", "decline"):
+        for _, reply in choices:
+            if reply.get("decision") == decision:
+                return reply
+    raise ProtocolError("codex_approval_has_no_negative_decision")
+
+
 @dataclass(frozen=True)
 class CommandOutput:
     stream: str
@@ -236,10 +246,13 @@ class CodexSession:
     experimental_account = False
     _native_policy = None
     _native_tools = None
+    _consume_notice = None
+    _stop_native_tools = None
+    native_retry_policy = "native"
 
     def __init__(self, reader, writer, grant, *, fixture=False, on_approval=None, mxc_profile=None,
                  loopback_port=None, siwc_fixture=False, ipv6=False, native_policy=None,
-                 native_tools=None):
+                 native_tools=None, native_retry_policy="native"):
         accepted_profile = mxc_profile in _MXC_PROFILES or siwc_fixture and mxc_profile == LOCAL_TOOL_NETWORK_PROFILE
         if mxc_profile is not None and (not accepted_profile or not grant.writable or fixture):
             raise ValueError("invalid_mxc_workspace_profile")
@@ -251,6 +264,7 @@ class CodexSession:
         self._siwc_fixture = siwc_fixture
         self._native_policy = native_policy
         self._native_tools = native_tools
+        self.native_retry_policy = native_retry_policy
         self._tool_replies: set[Future] = set()
         self._starting_tools = None
         self._stop_native_tools = None
@@ -258,7 +272,8 @@ class CodexSession:
         self.session_model = None
         self._on_approval = on_approval
         self._rpc = StdioRpc(reader, writer, on_server_request=(
-            self._native_request if native_policy is not None else self._deny_request))
+            self._native_request if native_policy is not None else self._deny_request),
+            consume_notice=self._consume_notice)
         self._threads: dict[str, bool] = {}
         self._thread_id = None
         self._turn_id = None
@@ -306,26 +321,29 @@ class CodexSession:
     @classmethod
     @contextmanager
     def for_native_offline(cls, launch, grant, *, codex_home, port, sandbox, approval, on_approval,
-                           native_tools=None, timeout=20):
+                           native_tools=None, native_retry_policy="native", timeout=20):
         """Use native policies over a verified synthetic provider and isolated Codex home."""
         if (sandbox not in _NATIVE_SANDBOXES or approval not in _NATIVE_APPROVAL_POLICIES
-                or type(port) is not int or not 1 <= port <= 65535 or not callable(on_approval)):
+                or type(port) is not int or not 1 <= port <= 65535 or not callable(on_approval)
+                or native_retry_policy not in ("native", "finite", "off")):
             raise ValueError("invalid_codex_native_offline_authority")
         with cls._open(launch, grant, codex_home, on_approval, timeout, fixture=False, loopback_port=port,
-                       native_policy=(sandbox, approval), native_tools=native_tools) as session:
+                       native_policy=(sandbox, approval), native_tools=native_tools,
+                       native_retry_policy=native_retry_policy) as session:
             yield session
 
     @classmethod
     @contextmanager
     def _open(cls, launch, grant, codex_home, on_approval, timeout, *, fixture, mxc_profile=None,
-              loopback_port=None, siwc_fixture=False, ipv6=False, native_policy=None, native_tools=None):
+              loopback_port=None, siwc_fixture=False, ipv6=False, native_policy=None, native_tools=None,
+              native_retry_policy="native"):
         session = None
         try:
             with launch() as child:
                 session = cls(child.stdout, child.stdin, grant, fixture=fixture,
                               on_approval=on_approval, mxc_profile=mxc_profile, loopback_port=loopback_port,
                               siwc_fixture=siwc_fixture, ipv6=ipv6, native_policy=native_policy,
-                              native_tools=native_tools)
+                              native_tools=native_tools, native_retry_policy=native_retry_policy)
                 try:
                     session._initialize(codex_home, timeout)
                     yield session
@@ -359,6 +377,13 @@ class CodexSession:
     def _verify_native_config(self, timeout):
         self._verify_native_offline(timeout)
 
+    def _verify_native_retry_policy(self, config):
+        if self.native_retry_policy == "native":
+            return
+        features = config.get("features")
+        if not isinstance(features, dict) or features.get("unbounded_connection_retries") is not False:
+            raise ProtocolError("codex_native_retry_policy_mismatch")
+
     def _verify_native_offline(self, timeout):
         reply = self._call("config/read", {"cwd": str(self.grant.directory()), "includeLayers": False}, timeout)
         config = reply.get("config") if isinstance(reply, dict) else None
@@ -382,6 +407,11 @@ class CodexSession:
                 or any(provider.get(key) for key in ("http_headers", "env_http_headers", "query_params"))
                 or provider.get("env_key") != "PYX_CODEX_OFFLINE_CAPABILITY"):
             raise ProtocolError("codex_native_offline_config_mismatch")
+        self._verify_native_retry_policy(config)
+        if self.native_retry_policy == "off" and any(
+                type(provider.get(key)) is not int or provider[key] != 0
+                for key in ("request_max_retries", "stream_max_retries")):
+            raise ProtocolError("codex_native_retry_policy_mismatch")
 
     def _verify_mxc(self, timeout):
         if self._platform_os != "windows":
@@ -445,6 +475,8 @@ class CodexSession:
         choices = _native_choices(method, params)
         if not choices:
             raise ProtocolError("codex_approval_decisions_unsupported")
+        if self._stop_native_tools is not None and self._stop_native_tools.is_set():
+            return _cancelled_native_approval(method, choices)
         reply = Future()
         details = params
         if method == "item/fileChange/requestApproval" and item_id in self._file_change_requests:
@@ -751,6 +783,8 @@ class CodexSession:
         self._accept_native_tools = self._native_tools is not None
         try:
             with self._turn_dispatch_context(dispatch, params):
+                if cancellation is not None and cancellation.is_set():
+                    raise InterruptedError("codex_turn_cancelled_before_start")
                 request = self._request("turn/start", params)
             result = self._rpc.response(request, timeout, on_poll=on_poll)
             self._turn_id = _nested_id(result, "turn")
@@ -760,7 +794,10 @@ class CodexSession:
                 raise ProtocolError("codex_tool_turn_mismatch")
             for _, approval in queued:
                 if not approval.reply.done():
-                    self._on_approval(approval)
+                    if cancellation is not None and cancellation.is_set():
+                        approval.reply.cancel()
+                    else:
+                        self._on_approval(approval)
             for invocation, reply in self._starting_tools or ():
                 if cancellation is not None and cancellation.is_set():
                     reply.cancel()
@@ -804,7 +841,7 @@ class CodexSession:
         awaiting_terminal_ack = None
         reported_mismatches = set()
         while (remaining := deadline - monotonic()) > 0:
-            if on_poll is not None:
+            if on_poll is not None and not cancellation.is_set():
                 on_poll()
             if cancellation.is_set() and interrupt_deadline is None:
                 self._cancel_native_tools()
@@ -867,7 +904,7 @@ class CodexSession:
                 self._turn_id = None
                 if on_diagnostic:
                     on_diagnostic("app-server-terminal", status=turn["status"], **turn_error_facts(turn.get("error")))
-                if interrupt_request is not None:
+                if interrupt_request is not None and self._native_policy is None:
                     awaiting_terminal_ack = notice
                     continue
             elif notice.method == "item/agentMessage/delta" and (

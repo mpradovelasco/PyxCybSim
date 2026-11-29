@@ -51,6 +51,7 @@ class WorkspaceAgentBinding:
     native_science: bool = False
     native_managed: bool = False
     native_rehearsal: bool = False
+    retry_policy: str | None = None
 
     @property
     def native_session(self):
@@ -197,6 +198,9 @@ class _Worker:
         self.native_status = Queue(maxsize=1)
         self.native_account_result = Queue(maxsize=1)
         self.native_browser = Queue(maxsize=1)
+        self.usage_enabled = binding.native_managed and not binding.native_rehearsal
+        self.usage_updates = Queue(maxsize=1)
+        self.usage_refresh = Event()
         self.reply_text = _TurnText(rolling=binding.native_session)
         self.control_failed = Event()
         self.presentation_dropped = 0
@@ -346,6 +350,14 @@ class _Worker:
                 try:
                     request = self.requests.get(timeout=0.1)
                 except Empty:
+                    if self.usage_enabled and (session is not None or self.usage_refresh.is_set()):
+                        try:
+                            if session is None:
+                                session = self._open_session(connection)
+                            self._service_usage(session, idle=True)
+                        except (OSError, ProtocolError, TimeoutError, ValueError):
+                            self.closing.set()
+                            return
                     if (self.binding.siwc_fixture is not None and session is not None
                             and not session.usable_while_idle()):
                         self.closing.set()
@@ -437,13 +449,14 @@ class _Worker:
                         if not self.cancelled.is_set() and not self.closing.is_set():
                             if native is not None:
                                 self.native_science_turn = None
-                                tools = {"cancellation": self.cancelled} if self.binding.native_science else {}
                                 turn_id = session.start_turn(native.text, model=native.model, effort=native.effort,
-                                                             **tools)
+                                                             cancellation=self.cancelled)
                                 self.native_science_turn = thread_id, turn_id
                             else:
                                 turn_id = session.start_turn(request)
-                            for event in session.turn_events(cancellation=self.cancelled):
+                            polling = ({"on_poll": partial(self._service_usage, session)}
+                                       if self.usage_enabled else {})
+                            for event in session.turn_events(cancellation=self.cancelled, **polling):
                                 self._event(event)
                                 params = event.params or {}
                                 item = params.get("item")
@@ -458,12 +471,16 @@ class _Worker:
                                     review.record_patch(item)
                                 if event.method == "turn/completed":
                                     status = event.params["turn"]["status"]
+                                    if self.usage_enabled:
+                                        session.usage.refresh()
                                     if status == "failed":
                                         facts = turn_error_facts(event.params["turn"].get("error"))
                                         self._progress(f"Codex turn failed ({facts['codex_error']}).", "error")
                                     if self.binding.siwc_fixture is not None:
                                         inference["effective_inference_model"] = (
                                             self.binding.siwc_fixture.effective_model if status == "completed" else None)
+                    except InterruptedError:
+                        status = "cancelled"
                     except Exception as error:
                         detail = str(error) if isinstance(error, ProtocolError) else ""
                         if not fullmatch(r"[a-zA-Z0-9_-]{1,80}", detail):
@@ -501,7 +518,30 @@ class _Worker:
             options["retained"] = self.remember_thread is not None or self.resume_id is not None
         if self.binding.native_science:
             options["publish_science"] = self._publish_science
-        return connection.enter_context(self.binding.open_session(self.binding.grant, self._approval, **options))
+        session = connection.enter_context(self.binding.open_session(self.binding.grant, self._approval, **options))
+        if self.usage_enabled:
+            session.enable_usage(self._publish_usage)
+            connection.callback(lambda: self._publish_usage(session.usage.observation.old()))
+        return session
+
+    def _publish_usage(self, observation):
+        try:
+            self.usage_updates.get_nowait()
+        except Empty:
+            pass
+        self.usage_updates.put_nowait(observation)
+
+    def _service_usage(self, session, *, idle=False):
+        manual = self.usage_refresh.is_set()
+        if manual:
+            self.usage_refresh.clear()
+            if session.usage.identity is None:
+                session.usage.needs_account = True
+        if idle:
+            session.poll_account_notifications()
+        if manual:
+            session.usage.refresh(details=True)
+        session.usage.tick()
 
     def _publish_science(self, call, reply, operation, result):
         if self.cancelled.is_set() or self.closing.is_set():
@@ -628,6 +668,10 @@ def install_workspace_agent(owner, window, binding):
             identity = binding.inference_label
             if binding.native_session:
                 identity += f" · {binding.backend_label}"
+                if binding.retry_policy is not None:
+                    from ..services.codex_connection import retry_policy_label
+
+                    identity += f" · Retry selection: {retry_policy_label(binding.retry_policy)}"
             self.identity = self.label(identity)
             if self.connection is not None:
                 self.account_label = binding.siwc_fixture.d1_account_label()
@@ -636,7 +680,15 @@ def install_workspace_agent(owner, window, binding):
             self.rerouted_model = None
             layout.addWidget(self.identity)
             self.status = self.label("Ready")
-            layout.addWidget(self.status)
+            status_row = QHBoxLayout()
+            status_row.addWidget(self.status, 1)
+            self.usage_button = None
+            if binding.native_managed and not binding.native_rehearsal:
+                from .codex_usage import CodexUsageButton
+
+                self.usage_button = CodexUsageButton(self, self.refresh_usage)
+                status_row.addWidget(self.usage_button)
+            layout.addLayout(status_row)
             self.approval = self.label()
             self.approval.setStyleSheet("font-weight: 600;")
             self.approval.setAccessibleName("Codex errors and tool approval notices")
@@ -805,6 +857,8 @@ def install_workspace_agent(owner, window, binding):
                 )
                 self.native_account_actions[0].setObjectName("codex_managed_sign_in")
                 self.native_account_actions[1].setObjectName("codex_managed_sign_out")
+                if not binding.native_rehearsal:
+                    menu.addAction("Retry policy for new windows…", self.choose_retry_policy)
             if binding.siwc_fixture is not None:
                 live = binding.siwc_fixture.installed_pilot
                 pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
@@ -1176,8 +1230,9 @@ def install_workspace_agent(owner, window, binding):
                                                           or self.cleanup_failed or busy) and self._in_scope())
                 for action in self.native_account_actions:
                     action.setEnabled(self.native_status_action.isEnabled())
+            cancelling = self.worker is not None and self.worker.cancelled.is_set()
             self.cancel_button.setEnabled((self.active or self.native_auth_pending)
-                                          and not (self.disconnecting or self.deleting))
+                                          and not (self.disconnecting or self.deleting or cancelling))
             self.cancel_button.setVisible((self.active or self.native_auth_pending) and not self.deleting)
             row = self.files.currentRow()
             self.restore_button.setEnabled(self._owns_context() and not self.active and 0 <= row < len(self.revisions)
@@ -1222,6 +1277,8 @@ def install_workspace_agent(owner, window, binding):
                 reference = self._stored_reference(key)
                 self.retain_thread.setChecked(reference is not None and reference[1] == current[1])
             visible = self.session_owner is None or self._owns_context()
+            if not visible and self.usage_button is not None:
+                self.usage_button.clear_usage()
             if not visible and self.worker is not None:
                 self.disconnect()
             if not visible:
@@ -1286,6 +1343,7 @@ def install_workspace_agent(owner, window, binding):
             self.editor_saves.clear()
             self.approval.clear()
             self.worker.reply_text.reset()
+            self.worker.cancelled.clear()
             self.rerouted_model = None
             self._update_buttons()
             owner.update_secondary_actions()
@@ -1295,9 +1353,8 @@ def install_workspace_agent(owner, window, binding):
             self.output.appendPlainText(f"{separator}You\n{request[:4096]}")
             self.reply_position = self.output.document().characterCount() - 1
             self.status.setText("Agent running")
-            self.worker.cancelled.clear()
             self.worker.requests.put_nowait(payload)
-            self.timer.start()
+            self.timer.start(25)
 
         def _start_worker(self):
             if self.worker is None:
@@ -1333,7 +1390,32 @@ def install_workspace_agent(owner, window, binding):
             self.worker.cancelled.clear()
             self.worker.requests.put_nowait(_READ_NATIVE_CONNECTION)
             self._update_buttons()
-            self.timer.start()
+            self.timer.start(25)
+
+        def refresh_usage(self):
+            if (self.usage_button is None or self.disconnecting or self.native_auth_pending
+                    or not self._in_scope() or not self._start_worker()):
+                return
+            self.worker.usage_refresh.set()
+            if not self.timer.isActive():
+                self.timer.start(25)
+
+        def choose_retry_policy(self):
+            from PySide6.QtWidgets import QInputDialog
+            from ..services.codex_connection import load_managed_retries, retry_policy_label, save_managed_retries
+
+            policies = ("native", "finite")
+            labels = [retry_policy_label(policy) for policy in policies]
+            selected, ok = QInputDialog.getItem(
+                self, "Codex retries for new windows",
+                "Built-in OpenAI in Codex 0.167.1 supports native defaults or finite retries. "
+                "It cannot disable all retries. This window keeps its current policy.",
+                labels, policies.index(load_managed_retries()), False)
+            if ok:
+                try:
+                    save_managed_retries(policies[labels.index(selected)])
+                except OSError:
+                    QMessageBox.warning(self, "Codex retries", "Could not save this preference.")
 
         def change_native_account(self, request):
             if not self.native_account_actions or not self.native_account_actions[0].isEnabled():
@@ -1342,16 +1424,19 @@ def install_workspace_agent(owner, window, binding):
                 return
             self.native_auth_pending = True
             self.native_auth_outcome = None
+            if self.usage_button is not None:
+                self.usage_button.clear_usage()
             self.worker.cancelled.clear()
             self.worker.requests.put_nowait(request)
             self.status.setText("Signing in with Codex…" if request is _SIGN_IN_NATIVE else "Signing out of Codex…")
             self._update_buttons()
-            self.timer.start()
+            self.timer.start(25)
 
         def cancel(self):
             if self.native_auth_pending and self.worker is not None:
                 self.worker.cancelled.set()
                 self.status.setText("Cancelling Codex account operation…")
+                self._update_buttons()
                 return
             if self.active and not self.deleting:
                 if self.connection is not None:
@@ -1360,7 +1445,8 @@ def install_workspace_agent(owner, window, binding):
                 self.worker.cancelled.set()
                 if self.worker.local_network:
                     binding.siwc_fixture.revoke_local_network_tool()
-                self.status.setText("Cancellation requested")
+                self.status.setText("Interruption requested")
+                self._update_buttons()
 
         def note_editor_save(self, path):
             if not self.active and not self.revisions:
@@ -1496,6 +1582,14 @@ def install_workspace_agent(owner, window, binding):
 
         def poll(self):
             self.poll_post_review()
+            if self.usage_button is not None:
+                try:
+                    observation = self.worker.usage_updates.get_nowait()
+                except Empty:
+                    pass
+                else:
+                    if self._owns_context() and not self.native_auth_pending:
+                        self.usage_button.show_usage(observation)
             if self.native_auth_pending:
                 self.poll_native_account()
             if self.native_loading:
@@ -1515,7 +1609,8 @@ def install_workspace_agent(owner, window, binding):
                             self.native_selection = selection
                         self.timer.start()
                     self.native_loading = False
-                    if self.native_probe_only:
+                    if self.native_probe_only and not (self.usage_button is not None and status.account is not None
+                                                       and status.account.managed_available):
                         self.disconnect()
                     self.native_probe_only = False
                     self._update_buttons()
@@ -1581,6 +1676,8 @@ def install_workspace_agent(owner, window, binding):
                 self.native_loading = self.native_probe_only = False
                 self.native_auth_pending = False
                 self.timer.stop()
+                if self.usage_button is not None:
+                    self.usage_button.mark_previous()
 
                 if self.cleanup_failed:
                     self.status.setText("Agent cleanup failed.")
@@ -1589,6 +1686,10 @@ def install_workspace_agent(owner, window, binding):
                                         + ", ".join(path.as_posix() for path in self.incomplete))
                 elif self.native_auth_outcome is not None:
                     self.status.setText(f"Codex account · {self.native_auth_outcome}")
+                    if self.usage_button is not None:
+                        self.usage_button.clear_usage()
+                        if self.native_auth_outcome == "available":
+                            QTimer.singleShot(0, self.refresh_usage)
                     self.native_auth_outcome = None
                 elif not (self.deleting or local_network or getattr(binding.siwc_fixture, "ordinary_pilot", None)):
                     self.status.setText("Agent disconnected.")
@@ -1607,7 +1708,11 @@ def install_workspace_agent(owner, window, binding):
                   and getattr(binding.siwc_fixture, "ordinary_pilot", None) is None):
                 # Reusable agents can stay idle. A D1 worker always exits after
                 # its result, so keep polling until its cleanup is visible.
-                self.timer.stop()
+                if self.usage_button is not None:
+                    if self.timer.interval() != 250:
+                        self.timer.setInterval(250)
+                else:
+                    self.timer.stop()
 
         def poll_native_account(self):
             from PySide6.QtCore import QUrl
@@ -1706,7 +1811,9 @@ def install_workspace_agent(owner, window, binding):
                             return
                     self.worker.pending_native_science = None
                     call, reply, operation, result = entry
-                    if reply.cancelled() or not self.active or self.disconnecting or self.worker.cancelled.is_set():
+                    if reply.cancelled() or not self.active or self.disconnecting:
+                        continue
+                    if self.worker.cancelled.is_set() and not reply.done():
                         continue
                     if not reply.done() or self.worker.native_science_turn is None:
                         self.worker.pending_native_science = entry

@@ -1,0 +1,20 @@
+{
+  "schema": "pyxcybsim-documentary-overlay-v1",
+  "base_candidate": "PyxCybSim-1.2.0-p1-d2-jsonl-offline-rc1",
+  "base_source": "f5eb5878a5e4d54f41a329bd62a38269fdd79bc9",
+  "base_d1_sha256": "e120cd1e47b4fdccdbaeb53ec77c1822ed59d0c8e33808cb5c4017a3befc640c",
+  "changed_files": [
+    "BUILD-PROVENANCE.json",
+    "app/core/llm/_codex_stdio.py",
+    "app/core/llm/codex_agent.py",
+    "app/gui/pyxcybsim_workbench/app.py",
+    "app/gui/pyxcybsim_workbench/services/codex_connection.py",
+    "app/gui/pyxcybsim_workbench/services/codex_local_runtime.py",
+    "app/gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py",
+    "app/gui/pyxcybsim_workbench/widgets/codex_connection_dialogs.py",
+    "app/pyxcybsim-1.2.0.dist-info/RECORD"
+  ],
+  "added_files": [],
+  "removed_files": [],
+  "native_policy": "Preserve the D2-A native and scientific payload by exact member identity. Codex itself remains external and optional."
+}

@@ -63,12 +63,57 @@ def create_workbench_window(
 
     from .main_window import create_main_window
 
-    return create_main_window(
+    window = create_main_window(
         settings=settings,
         project_root=project_root,
         explicit_project_root=explicit_project_root,
         workspace_agent_binding=workspace_agent_binding,
     )
+    if sys.platform == "win32":
+        action = window.menuBar().addMenu("Codex").addAction("Optional Codex runtime…")
+        action.setObjectName("codex_optional_runtime")
+        action.triggered.connect(lambda: _manage_codex_runtime(window))
+    return window
+
+
+def _manage_codex_runtime(window):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    from core.llm.state import StateError
+
+    from .services.codex_local_runtime import VERSION, discover_codex_runtime, provision_codex_runtime
+
+    dialog = QMessageBox(window)
+    dialog.setWindowTitle("Optional Codex runtime")
+    dialog.setTextFormat(Qt.TextFormat.PlainText)
+    try:
+        runtime = discover_codex_runtime()
+    except (OSError, StateError):
+        runtime = None
+    dialog.setText(f"Found Codex {VERSION}:\n{runtime}" if runtime else f"Compatible Codex {VERSION} was not found.")
+    dialog.setInformativeText(
+        "Workbench can run on its own. You can provision Codex from verified local runtime files for this user.")
+    provision = dialog.addButton("Choose local runtime…", QMessageBox.ButtonRole.ActionRole)
+    close = dialog.addButton(QMessageBox.StandardButton.Close)
+    dialog.setDefaultButton(close)
+    dialog.exec()
+    if dialog.clickedButton() is not provision:
+        return
+    chosen, _ = QFileDialog.getOpenFileName(window, "Select the Codex executable", "", "Executables (*.exe)")
+    if not chosen:
+        return
+    if QMessageBox.question(window, "Provision Codex",
+            "Copy only the verified Codex runtime files to your user profile?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
+        return
+    try:
+        installed = provision_codex_runtime(chosen)
+    except (OSError, ValueError, StateError):
+        QMessageBox.warning(window, "Codex provisioning", "The runtime could not be verified or provisioned.")
+    else:
+        window.statusBar().showMessage(f"Codex {VERSION} provisioned: {installed}")
 
 
 def _require_installed_workbench():
@@ -182,17 +227,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_installed_pilot(form, parsed.codex_runtime, preflight_only=bool(parsed.codex_siwc_preflight))
     binding = None
     if parsed.codex_offline:
-        if not (explicit_project_root and parsed.codex_runtime and parsed.codex_local_port):
-            print("Offline Codex requires an explicit project, verified runtime and synthetic provider port.",
+        if not (explicit_project_root and parsed.codex_local_port):
+            print("Offline Codex requires an explicit project and synthetic provider port.",
                   file=sys.stderr)
             return 2
-        from .services.codex_local_runtime import LocalCodexRuntime
+        from core.llm.state import StateError
+        from .services.codex_local_runtime import LocalCodexRuntime, discover_codex_runtime
 
         try:
-            binding = LocalCodexRuntime(parsed.codex_runtime, parsed.codex_local_port).native_offline_binding(
+            executable = parsed.codex_runtime or discover_codex_runtime(project=project_root)
+            if executable is None:
+                print("No compatible Codex runtime. Open Workbench to provision it from the Codex menu.",
+                      file=sys.stderr)
+                return 2
+            binding = LocalCodexRuntime(executable, parsed.codex_local_port).native_offline_binding(
                 project_root, parsed.codex_review_path or (), sandbox=parsed.codex_sandbox or "workspace-write",
                 approval=parsed.codex_approval or "on-request")
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, StateError) as exc:
             print(str(exc), file=sys.stderr)
             return 2
     elif parsed.codex_runtime or parsed.codex_local_port is not None or parsed.codex_review_path:

@@ -59,6 +59,37 @@ def test_workbench_entry_without_selected_codex_keeps_local_mode(monkeypatch):
     assert len(launches) == 1
 
 
+def test_optional_codex_provision_is_explicit_and_ignores_account_files(native_root, monkeypatch):
+    from hashlib import sha256
+
+    from gui.pyxcybsim_workbench.services import codex_local_runtime
+
+    source = native_root / "available"
+    source.mkdir()
+    executables = {"codex.exe": b"verified cli", "runner.exe": b"verified helper"}
+    for name, data in executables.items():
+        (source / name).write_bytes(data)
+    (source / "auth.json").write_text("outside credentials", encoding="utf-8")
+    monkeypatch.setenv("LOCALAPPDATA", str(native_root / "profile"))
+    monkeypatch.setenv("PATH", str(source))
+    monkeypatch.setattr(codex_local_runtime, "EXECUTABLE_HASH", sha256(executables["codex.exe"]).hexdigest())
+    monkeypatch.setattr(codex_local_runtime, "_AUXILIARIES",
+                        {"runner.exe": sha256(executables["runner.exe"]).hexdigest()})
+    assert codex_local_runtime.discover_codex_runtime() == source / "codex.exe"
+    assert not codex_local_runtime.managed_codex_directory().exists()
+
+    (source / "runner.exe").write_bytes(b"wrong identity")
+    with pytest.raises(ValueError, match="identity mismatch"):
+        codex_local_runtime.provision_codex_runtime(source / "codex.exe")
+    assert not codex_local_runtime.managed_codex_directory().exists()
+    (source / "runner.exe").write_bytes(executables["runner.exe"])
+    managed = codex_local_runtime.provision_codex_runtime(source / "codex.exe")
+    assert codex_local_runtime.discover_codex_runtime() == managed
+    assert {path.name for path in managed.parent.iterdir()} == set(executables)
+    with pytest.raises(FileExistsError):
+        codex_local_runtime.provision_codex_runtime(source / "codex.exe")
+
+
 @pytest.mark.parametrize(("siwc_mode", "logout_cleanup_failed"), [(False, False), (True, False), (True, True)],
                          ids=["a1-loopback", "siwc-fixture", "siwc-logout-cleanup-failed"])
 def test_native_workbench_runs_real_app_server_on_the_project(

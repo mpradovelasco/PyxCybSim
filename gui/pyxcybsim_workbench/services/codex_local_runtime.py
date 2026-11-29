@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 from re import fullmatch
+from shutil import copyfileobj
 from tempfile import TemporaryDirectory
 from time import monotonic
 
@@ -30,6 +31,22 @@ SANDBOX_SETUP_HASH = "84ab20790942fcdeb6481779785dfdc746df61314a9d8ebd7389be94d0
 CODE_MODE_HOST_HASH = "04d0d08f2001b8a2cb6f08a3872fc51d15373303817972f35e21177dbed44d08"
 PROFILE = "pyxcybsim-development"
 LOOPBACK_MODEL = "gpt-6.2-sol"
+_RUNTIME_ENTRY = "codex-x86_64-pc-windows-msvc.exe"
+_AUXILIARIES = {
+    "codex-command-runner.exe": RUNNER_HASH,
+    "codex-windows-sandbox-setup.exe": SANDBOX_SETUP_HASH,
+}
+_OPTIONAL_AUXILIARIES = {
+    "codex-code-mode-host.exe": CODE_MODE_HOST_HASH,
+    "bin/codex-exec-server.exe": "37d38781c2151477ecd72afafa874e7e68e1cfda860e5489cbfc54c7b5463b09",
+    "codex-path/rg.exe": "14231169855ec5205cf5a1b6f1db358ff4aed4247c86b69ce8aae647c77f6680",
+}
+_LAYOUT_MEMBERS = {
+    "codex-package.json": "3c3e6de5455a501c9c6dda93c43bb9f240c60be9025c514860019e704400dc3b",
+    "codex-resources/codex-command-runner.exe": RUNNER_HASH,
+    "codex-resources/codex-windows-sandbox-setup.exe": SANDBOX_SETUP_HASH,
+    "codex-resources/codex-code-mode-host.exe": CODE_MODE_HOST_HASH,
+}
 
 
 def _check_identity(path, descriptor, digest):
@@ -39,6 +56,73 @@ def _check_identity(path, descriptor, digest):
     with os.fdopen(descriptor, "rb", closefd=False) as source:
         if file_digest(source, "sha256").hexdigest() != digest:
             raise ValueError(f"Codex {VERSION} runtime identity mismatch for {path.name}.")
+
+
+def managed_codex_directory():
+    return StateLocations.resolve().user / "codex-runtimes" / VERSION
+
+
+@contextmanager
+def _verified_runtime(executable):
+    binary = Path(executable).resolve(strict=True)
+    with ExitStack() as pins:
+        members = {"codex.exe": (binary, EXECUTABLE_HASH)}
+        members.update((name, (binary.parent / name, digest)) for name, digest in _AUXILIARIES.items())
+        for name, digest in {**_OPTIONAL_AUXILIARIES, **_LAYOUT_MEMBERS}.items():
+            sidecar = binary.parent / name
+            if sidecar.exists() or sidecar.is_symlink():
+                members[name] = sidecar, digest
+        descriptors = {}
+        for name, (path, digest) in members.items():
+            pins.enter_context(files.pinned_directories(path.parent))
+            descriptor = pins.enter_context(files.open_revision(path))
+            _check_identity(path, descriptor, digest)
+            descriptors[name] = descriptor
+        yield binary, descriptors
+
+
+def discover_codex_runtime(*, project=None):
+    """Find a pinned runtime without invoking executables or inspecting account state."""
+    if os.name != "nt":
+        return None
+    candidates = [managed_codex_directory() / "codex.exe"]
+    for folder in os.get_exec_path():
+        path = Path(folder.strip('"'))
+        if path.is_absolute():
+            candidates.extend((path / "codex.exe", path / _RUNTIME_ENTRY))
+    for candidate in dict.fromkeys(candidates):
+        try:
+            with _verified_runtime(candidate) as (binary, _):
+                if project is None or not binary.is_relative_to(project):
+                    return binary
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def provision_codex_runtime(executable):
+    """Copy a selected verified runtime into a new per-user directory."""
+    target = managed_codex_directory()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with files.pinned_directories(target.parent):
+        if target.exists() or target.is_symlink():
+            raise FileExistsError("The per-user Codex location is already occupied.")
+        with _verified_runtime(executable) as (_, descriptors):
+            with TemporaryDirectory(prefix="codex-stage-", dir=target.parent) as temporary:
+                staged = Path(temporary) / "runtime"
+                staged.mkdir()
+                for name, descriptor in descriptors.items():
+                    if name in _LAYOUT_MEMBERS:
+                        continue  # The managed runtime uses the verified flat launcher layout.
+                    destination = staged / name
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    with os.fdopen(descriptor, "rb", closefd=False) as source, destination.open("xb") as out:
+                        source.seek(0)
+                        copyfileobj(source, out)
+                with _verified_runtime(staged / "codex.exe"):
+                    pass
+                staged.rename(target)
+    return target / "codex.exe"
 
 
 def _writable_project(grant):
@@ -130,11 +214,7 @@ class LocalCodexRuntime:
             if retained:
                 home.mkdir(parents=True, exist_ok=True)
             pins.enter_context(files.pinned_directories(home))
-            pins.enter_context(files.pinned_directories(binary.parent))
-            for target, digest in ((binary, EXECUTABLE_HASH),
-                                   (binary.with_name("codex-command-runner.exe"), RUNNER_HASH),
-                                   (binary.with_name("codex-windows-sandbox-setup.exe"), SANDBOX_SETUP_HASH)):
-                _check_identity(target, pins.enter_context(files.open_revision(target)), digest)
+            pins.enter_context(_verified_runtime(binary))
             port, capability = pins.enter_context(responses_route(self.port, None))
             env = self.environment(home)
             env["PATH"] = os.pathsep.join(filter(None, (env["PATH"], os.environ.get("PATH"))))

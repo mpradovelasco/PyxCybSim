@@ -5021,8 +5021,9 @@ con dos turnos sintéticos. 297 regresiones ampliadas y seis casos de
 la suite nativa dieron PASS. La revisión independiente fue favorable.
 [Registro O-I2](../validation/p1_oi2_native_session_offline.md).
 
-**O-I3 — PASS técnico offline · pendiente de aceptación del autor,
-29-11-2026.** Candidato `PyxCybSim-1.2.0-p1-oi3-native-rc1`.
+**O-I3 — DONE · AUTHOR APPROVED, 29-11-2026.** El autor aceptó
+el alcance offline del cierre `e356dcd`. Candidato
+`PyxCybSim-1.2.0-p1-oi3-native-rc1`.
 D1 y D2 arrancaron sin Codex. Se acreditó la provisión local
 opcional, la reapertura tras trasladar D1 y la continuidad
 tras actualizar y reinstalar D2. Los turnos largos duraron
@@ -5088,8 +5089,8 @@ El ejecutor es `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 El modo por defecto es `stop_after_each_phase`. El de planificación
 es de diseño y documentación. La continuación automática exige el
 ejecutor y el modo explícito `auto_continue_until_blocked`, fuera de
-la propuesta de una fase. El cierre O-I3 queda pendiente de
-aceptación. La propuesta O-I4 conserva autorización separada.
+la propuesta de una fase. El autor aceptó O-I3 y autorizó únicamente
+O-I4, con presupuesto de OAuth e inferencia remota cero.
 
 #### Prompt propuesto para P1 O-I1
 
@@ -5284,8 +5285,8 @@ Detente al cierre de O-I3 para decisión del autor.
 
 #### Prompt propuesto para P1 O-I4
 
-**Pendiente de autorización.** Ejecutar solo con aceptación del
-alcance calificado de O-I3 y autorización expresa de O-I4.
+**Autorizado el 29-11-2026.** Ejecutar solo O-I4 sobre el
+alcance aceptado de O-I3.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

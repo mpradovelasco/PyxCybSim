@@ -1,6 +1,7 @@
 # P1 O-I3 · Provisión opcional y calificación instalada D1/D2
 
-**PASS técnico offline · pendiente de aceptación del autor — 29-11-2026.**
+**DONE · AUTHOR APPROVED — 29-11-2026.** El autor aceptó el PASS
+técnico offline del cierre `e356dcd` para el alcance de este informe.
 
 ## Entrada y alcance
 

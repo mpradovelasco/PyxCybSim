@@ -5021,6 +5021,15 @@ con dos turnos sintéticos. 297 regresiones ampliadas y seis casos de
 la suite nativa dieron PASS. La revisión independiente fue favorable.
 [Registro O-I2](../validation/p1_oi2_native_session_offline.md).
 
+**O-I3 — PASS técnico offline · pendiente de aceptación del autor,
+29-11-2026.** Candidato `PyxCybSim-1.2.0-p1-oi3-native-rc1`.
+D1 y D2 arrancaron sin Codex. Se acreditó la provisión local
+opcional, la reapertura tras trasladar D1 y la continuidad
+tras actualizar y reinstalar D2. Los turnos largos duraron
+239,78 s y 240,47 s, respectivamente. La revisión independiente
+fue favorable y los inventarios finales quedaron vacíos.
+[Registro O-I3](../validation/p1_oi3_installed_native_codex.md).
+
 | Incremento | Alcance y dependencias | Aceptación y evidencia |
 | --- | --- | --- |
 | **O-I1 · App-server general y aprobaciones nativas offline** | Tras aceptar el diseño. Añadir composición ordinaria para un Codex existente verificado, desde el panel Workbench, con proyecto y perfil explícitos. Reusar stdio v2, eventos, diff y cancelar. Adaptar la UI a las solicitudes tipadas de aprobación. Habilitar el proveedor sintético para calificar la ruta sin credenciales reales. | Lectura, edición de varios archivos ajenos al caso LTI, shell, Python, Git y pruebas bajo los permisos nativos. Aceptar, denegar y cancelar una aprobación con efectos comprobables. Acreditar un turno de más de 210 s con progreso y carga sintética superior a 8 POST, 12 llamadas y 32 ítems en la rama de ensayo que los produzca, con control y terminales íntegros. La ausencia de runtime mantiene Workbench local. |
@@ -5079,8 +5088,8 @@ El ejecutor es `.github/prompts/action-execute-roadmap-phases.prompt.md`.
 El modo por defecto es `stop_after_each_phase`. El de planificación
 es de diseño y documentación. La continuación automática exige el
 ejecutor y el modo explícito `auto_continue_until_blocked`, fuera de
-la propuesta de una fase. El autor aceptó O-I2 y autorizó exclusivamente
-O-I3 con proveedor sintético y presupuesto remoto cero.
+la propuesta de una fase. El cierre O-I3 queda pendiente de
+aceptación. La propuesta O-I4 conserva autorización separada.
 
 #### Prompt propuesto para P1 O-I1
 
@@ -5219,8 +5228,8 @@ Detente tras este incremento para decisión del autor.
 
 #### Prompt propuesto para P1 O-I3
 
-**Autorizado el 29-11-2026.** El autor aceptó el alcance calificado de
-O-I2 y autorizó O-I3 en D1 y D2 en Windows desechable.
+**Handoff ejecutado.** La aceptación de O-I2 y la autorización
+de O-I3 en Windows desechable constan en `0ff20b0`.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -5271,4 +5280,50 @@ formatos, evidencia del estado conservado y revisión independiente.
 PARTIAL conserva cobertura incompleta. BLOCKED ante cambios fuera
 del alcance, degradación silenciosa o fallo de integridad.
 Detente al cierre de O-I3 para decisión del autor.
+```
+
+#### Prompt propuesto para P1 O-I4
+
+**Pendiente de autorización.** Ejecutar solo con aceptación del
+alcance calificado de O-I3 y autorización expresa de O-I4.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo P1 O-I4 — Capacidades científicas adicionales,
+tras la aceptación del alcance de O-I3 y autorización de O-I4.
+Usa doc/design/codex_authenticated_product_integration_roadmap.md y
+.github/prompts/action-execute-roadmap-phases.prompt.md. Lee AGENTS.md,
+.github/copilot-instructions.md y doc/guia_operativa_agentes_pyxcybsim.md.
+
+Editables previstos: core/llm/codex_agent.py y la capa de servicios de
+Workbench que integra gui/pyxcybsim_workbench/services/scientific_worker.py
+y gui/pyxcybsim_workbench/services/scientific_result_wire.py.
+Pruebas focales de Worker, resultados y Workspace Agent, roadmap e informe.
+Contexto de solo lectura: contrato v2 de Codex 0.167.1, diseño O-D,
+recibos O-I1/O-I2/O-I3 y P1-C, modelos y semántica científica.
+
+1. Registra herramientas científicas nativas optativas cuando el runtime
+   y el proveedor sintético admitan el contrato. Conserva las herramientas
+   generales, políticas, aprobación y sesiones de O-I1 a O-I3.
+2. Invoca servicios vigentes de Bind/Lower y Run y presenta resultados
+   mediante el Worker, Monitor y wire vigentes. Verifica procedencia,
+   cancelación, errores científicos y disponibilidad parcial de registro.
+3. Acredita herramientas generales y científicas en una misma sesión
+   sintética, paridad de cuatro casos y cinco CSV y un caso fuera del
+   fixture D1. Verifica funcionamiento local sin herramientas registradas.
+
+Validación prevista:
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_scientific_worker.py tests/gui/test_workbench_scientific_results.py tests/gui/test_workbench_workspace_agent.py
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+
+Presupuesto de OAuth e inferencia remota cero. D2-R, D2-L,
+Modelica/FMU real, promoción, publicación y multibackend siguen fuera.
+PASS exige paridad, ejecución general preservada, negativos,
+recibos y revisión independiente. PARTIAL conserva las pruebas
+acreditadas. BLOCKED ante cruce de autoridad o cambios científicos.
+Detente al cierre de O-I4 para decisión del autor.
 ```

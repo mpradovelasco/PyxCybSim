@@ -5445,14 +5445,26 @@ Detente tras el dictamen para aceptación del autor.
 El autor reformuló la recuperación de D2-L como una sola fase offline.
 Su alcance incluye reintentos nativos configurables, telemetría de uso y
 control de interrupción. Codex conserva la autenticación y la inferencia.
-**PASS técnico offline · 30-11-2026.** El candidato
+**AUTHOR APPROVED offline · 30-11-2026.** El candidato
 `PyxCybSim-1.2.0-p1-d2l-offline-rc2`, fuente `726ab90`,
-pasó las regresiones y los dos carriles de Windows Sandbox. Pendiente
-de aceptación del autor. La calificación y la identidad constan en el
+pasó las regresiones y los dos carriles de Windows Sandbox. El autor
+aceptó el alcance acreditado en el cierre local `d12c132`. La
+calificación y la identidad constan en el
 [informe offline](../validation/p1_d2l_usage_interrupt.md). D2-R, D1 y
 D2-A conservan sus dictámenes y medios. OAuth e inferencia remota a cero.
 
 #### Prompt ejecutable para P1 D2-L Live
+
+**PARTIAL · 30-11-2026.** El único turno autorizado llegó a
+`completed` en Workbench y produjo el README esperado. El comando
+congelado de `unittest` falló al importar el test con el Python
+embebido. Codex aplicó la parada solicitada antes del diff y
+Bind/Lower. El diagnóstico local reprodujo el fallo y verificó la
+alternativa de descubrimiento explícito. Sesión cerrada e inventario
+de invitados vacío. [Dictamen y recibos de Live](../validation/p1_d2l_live.md).
+El prompt de abajo conserva el alcance del turno ya consumido.
+Una repetición y la mejora del indicador de actividad solicitada por
+el autor requieren autorizaciones independientes.
 
 El autor reformuló el criterio de admisión en P1 D2-L offline.
 El brazo Live requiere autorización independiente. Conserva

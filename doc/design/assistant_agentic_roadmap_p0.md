@@ -2158,6 +2158,12 @@ del producto incluido sí forman parte de la entrega.
 
 ### Secuencia mínima de puertas
 
+En la puerta de defectos de 1.3.0 se evaluará la posible escritura
+externa entre comprobar y guardar Source, delimitada en el
+[cierre UX del lote 4](../validation/workbench_ux_1_3_lot4_layout_workflows.md).
+La aceptación del lote cubre la detección previa acreditada. El triage
+debe clasificar la concurrencia residual y registrar su decisión.
+
 Los comandos Python siguientes se ejecutan con
 `conda run --no-capture-output -n om_env python`. Cada fila indica su
 decisión independiente. La recuperación offline y la planificación actuales

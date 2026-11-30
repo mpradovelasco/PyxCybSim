@@ -1,7 +1,9 @@
 # UX global 1.3.0 · Lote 4 · Layout y flujos frecuentes
 
-**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
-del autor. Trabajo local en `codex/authenticated-product-integration`
+**AUTHOR APPROVED · 30-11-2026.** El autor acepta el PASS técnico de
+`4aee406`, sus 95 pruebas, las seis variantes Qt Windows, capturas y
+revisión independiente. La carrera de guardado queda para evaluación en
+la puerta de defectos de 1.3.0. Trabajo local en `codex/authenticated-product-integration`
 sobre `2e666d3`. La aceptación del lote 3 quedó en el commit documental
 `a755953`. Su ensayo con touchpad físico de solo píxeles sigue como
 limitación no bloqueante. La versión efectiva es 1.2.0 y la objetivo 1.3.0.
@@ -134,5 +136,5 @@ la evidencia de la matriz solicitada procede de `checked-*.log`. La revisión
 independiente fue favorable tras revisar el layout, las rutas de
 reapertura, la protección de Source, el alcance de Review y Export.
 
-El lote 5 queda pendiente de autorización independiente. Presupuesto
+La ejecución del lote 5 se autorizó de forma independiente. Presupuesto
 consumido de OAuth, inferencia remota y resets reales, cero.

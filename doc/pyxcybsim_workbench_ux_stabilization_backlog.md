@@ -4161,17 +4161,20 @@ píxel conserva su condición de limitación no bloqueante.
 
 ### Lote 4 — Layout y flujos frecuentes
 
-**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y
-funcional del autor. Se compactaron las barras, los detalles de
+**AUTHOR APPROVED · 30-11-2026.** El autor acepta el PASS técnico de
+`4aee406` y sus evidencias. Se compactaron las barras, los detalles de
 Proyecto e Inspector y la cabecera de Source. Monitor mantiene Export
 y ofrece navegación a sus vistas desde More. La presentación guarda
 el layout y los documentos por host antes del cierre. El
 [informe del lote](validation/workbench_ux_1_3_lot4_layout_workflows.md)
 recoge la matriz nativa, las comparativas y la revisión independiente.
+La detección de cambios antes de guardar conserva su alcance optimista.
+La carrera entre comprobación y escritura queda para la puerta de
+defectos de 1.3.0.
 
 ### Prompt propuesto para el lote 5 — Superficies auxiliares
 
-Pendiente de aceptación del lote 4 y autorización expresa de ejecución.
+El autor aprobó el lote 4 y autorizó ejecutar solo el lote 5 el 30-11-2026.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

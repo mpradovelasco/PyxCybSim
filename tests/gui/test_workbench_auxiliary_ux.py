@@ -5,12 +5,13 @@ from dataclasses import replace
 import json
 import os
 from pathlib import Path
+from queue import Queue
 from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QTimer, Qt, QUrl
+from PySide6.QtCore import QLocale, QTimer, Qt, QUrl
 from PySide6.QtGui import QAccessible, QAction
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -20,15 +21,19 @@ from PySide6.QtWidgets import (
 
 from gui.pyxcybsim_workbench import main_window
 from gui.pyxcybsim_workbench.services.workbench_config_service import CONFIG_RELATIVE_PATH
+from gui.pyxcybsim_workbench.widgets import assistant_workspace_agent
 from gui.pyxcybsim_workbench.widgets.codex_connection_dialogs import choose_native_model
 from gui.pyxcybsim_workbench.widgets.declarative_creation_dialogs import create_model_creation_dialog
 from gui.pyxcybsim_workbench.widgets.monitor_workspace import _choose_export_target
 from gui.pyxcybsim_workbench.widgets.project_tree import select_relative_path
 from gui.pyxcybsim_workbench.widgets.source_editor import confirm_close_source_widget, create_source_editor_for_path
-from tests.gui.test_workbench_workspace_agent import open_workspace, qt, until
+from tests.gui import test_workbench_workspace_agent as workspace_tests
 
 
 pytestmark = pytest.mark.sandbox
+open_workspace = workspace_tests.open_workspace
+qt = workspace_tests.qt
+until = workspace_tests.until
 
 
 @pytest.fixture
@@ -239,6 +244,10 @@ def test_help_follows_packaged_links_from_an_external_project(qt, monkeypatch):
             page.anchorClicked.emit(QUrl(link.anchorHref()))
             assert help_dialog.property("help_current_topic") == "project-layout"
             assert "File › Open Project" in page.toPlainText()
+            search.setText("Using the Assistant")
+            QTest.keyClick(search, Qt.Key.Key_Return)
+            assert help_dialog.property("help_current_topic") == "assistant-installed"
+            assert "Using the Assistant" in page.toPlainText()
             assert window.isEnabled() and tree.currentIndex() == selected
             assert Path(window.property("project_root")) == project
         finally:
@@ -332,17 +341,50 @@ def test_create_export_and_file_confirmation_cancel_safely(qt, shell, monkeypatc
     assert model.exists()
 
 
-def test_native_account_dialogs_preserve_choices_and_safe_defaults(qt, open_workspace, monkeypatch):
-    window, _ui, page, _project = open_workspace(native_managed=True)
+@pytest.mark.parametrize(
+    ("locale", "sign_in", "title", "yes", "cancel", "connection", "disconnect"),
+    [
+        ("en_US", "Sign in with Codex…", "Sign out of Codex?", "Yes", "Cancel",
+         "Connection and model…", "Disconnect agent"),
+        ("es_ES", "Iniciar sesión con Codex…", "¿Cerrar sesión de Codex?", "Sí", "Cancelar",
+         "Conexión y modelo…", "Desconectar el agente"),
+    ],
+)
+def test_native_account_dialogs_preserve_choices_and_safe_defaults(
+    qt, open_workspace, monkeypatch, locale, sign_in, title, yes, cancel, connection, disconnect,
+):
+    previous = QLocale()
+    QLocale.setDefault(QLocale(locale))
+    try:
+        _check_native_account_dialogs(qt, open_workspace, monkeypatch, sign_in, title, yes, cancel,
+                                      connection, disconnect)
+    finally:
+        QLocale.setDefault(previous)
+
+
+def _check_native_account_dialogs(app, create_workspace, monkeypatch, sign_in, title, yes, cancel,
+                                  connection, disconnect):
+    window, _ui, page, _project = create_workspace(native_managed=True)
     requested = []
     monkeypatch.setattr(page, "change_native_account", requested.append)
+    assert page.native_account_actions[0].text() == sign_in
+    assert page.native_status_action.text() == connection
+    assert page.disconnect_action.text() == disconnect and not page.disconnect_action.isEnabled()
 
     def cancel_sign_out(dialog):
+        assert dialog.windowTitle() == title
+        affirmative = dialog.button(QMessageBox.StandardButton.Yes)
+        negative = dialog.button(QMessageBox.StandardButton.Cancel)
+        assert affirmative.text().replace("&", "") == yes
+        assert QAccessible.queryAccessibleInterface(negative).text(QAccessible.Text.Name) == cancel
         assert dialog.defaultButton() is dialog.button(QMessageBox.StandardButton.Cancel)
         QTest.keyClick(dialog, Qt.Key.Key_Escape)
 
-    interact_modal(qt, page.confirm_native_sign_out, cancel_sign_out)
+    interact_modal(app, page.confirm_native_sign_out, cancel_sign_out)
     assert requested == []
+    interact_modal(app, page.confirm_native_sign_out,
+                   lambda dialog: dialog.button(QMessageBox.StandardButton.Yes).click())
+    assert requested == [assistant_workspace_agent._SIGN_OUT_NATIVE]
 
     picked_model = SimpleNamespace(name="fixture", efforts=("low", "high"), default_effort="low")
     account = SimpleNamespace(available=True, managed_available=True, display=None)
@@ -353,7 +395,7 @@ def test_native_account_dialogs_preserve_choices_and_safe_defaults(qt, open_work
         assert dialog.objectName() == "codex_native_connection"
         QTest.keyClick(dialog, Qt.Key.Key_Escape)
 
-    assert interact_modal(qt, lambda: choose_native_model(window, status, ("fixture", "high"),
+    assert interact_modal(app, lambda: choose_native_model(window, status, ("fixture", "high"),
                                                         "fixture", managed=True), cancel_selection) is None
     with monkeypatch.context() as scoped:
         scoped.setattr(page, "worker", SimpleNamespace(cancelled=Event()))
@@ -367,3 +409,43 @@ def test_native_account_dialogs_preserve_choices_and_safe_defaults(qt, open_work
         assert approval.defaultButton().text() == "Decline"
         QTest.keyClick(approval, Qt.Key.Key_Escape)
         assert request.reply.result(timeout=1) == decline
+
+
+@pytest.mark.parametrize(
+    ("locale", "pending", "button_text", "tooltip", "cancelling"),
+    [
+        ("en_US", "Signing in with Codex…", "Cancel account operation",
+         "Cancel the Codex account operation", "Cancelling Codex account operation…"),
+        ("es_ES", "Iniciando sesión con Codex…", "Cancelar la operación de cuenta",
+         "Cancela la operación de la cuenta de Codex", "Cancelando la operación de la cuenta de Codex…"),
+    ],
+)
+def test_native_account_operation_can_be_cancelled_in_both_locales(
+    qt, open_workspace, monkeypatch, locale, pending, button_text, tooltip, cancelling,
+):
+    previous = QLocale()
+    QLocale.setDefault(QLocale(locale))
+    try:
+        _, _, page, _ = open_workspace(native_managed=True)
+        if os.environ.get("PYXCYBSIM_A1_NATIVE_GUI") == "1":
+            assert qt.platformName() == "windows"
+        worker = SimpleNamespace(cancelled=Event(), requests=Queue(1))
+        with monkeypatch.context() as scoped:
+            scoped.setattr(page, "worker", worker)
+            scoped.setattr(page, "_start_worker", lambda: True)
+            try:
+                page.native_account_actions[0].trigger()
+                assert worker.requests.get_nowait() is assistant_workspace_agent._SIGN_IN_NATIVE
+                assert page.status.text() == pending and not page.native_status_action.isEnabled()
+                button = page.cancel_button
+                assert button.isEnabled() and button.toolTip() == tooltip
+                assert QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name) == button_text
+                button.click()
+                assert worker.cancelled.is_set() and not button.isEnabled()
+                assert page.status.text() == cancelling
+            finally:
+                page.timer.stop()
+                page.native_auth_pending = False
+        page._update_buttons()
+    finally:
+        QLocale.setDefault(previous)

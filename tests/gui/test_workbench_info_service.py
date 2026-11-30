@@ -134,6 +134,17 @@ def test_help_cross_links_resolve_and_every_page_is_linked() -> None:
     assert unlinked == ["start-here"] or unlinked == []
 
 
+def test_assistant_help_index_title_and_incoming_link_labels_match() -> None:
+    document = build_help_document(None)
+    assistant = document.topic("assistant-installed")
+    assert assistant.title == "Using the Assistant"
+    assert assistant.markdown.splitlines()[0] == "# Using the Assistant"
+    for topic_id in ("assistant-profiles", "assistant-workflows", "monitor"):
+        markdown = document.topic(topic_id).markdown
+        assert "[Using the Assistant](assistant-installed.md)" in markdown
+        assert document.topic_for_link("assistant-installed.md") == assistant
+
+
 @pytest.mark.parametrize(
     "topics",
     [
@@ -700,7 +711,7 @@ def test_help_dialog_renders_markdown_and_navigates(
         dialog._help_show_topic("start-here")
         text.anchorClicked.emit(QUrl("assistant-installed.md"))
         assert dialog.property("help_current_topic") == "assistant-installed"
-        assert "Usar el Assistant" in text.toPlainText()
+        assert "Using the Assistant" in text.toPlainText()
         assert "%pyxllm preview" in text.toPlainText()
 
         dialog._help_show_topic("command-reference")

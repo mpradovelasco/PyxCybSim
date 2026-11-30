@@ -21,7 +21,7 @@ from gui.pyxcybsim_workbench.services.codex_d1_pilot import PostReview
 from gui.pyxcybsim_workbench.services.theme_service import build_theme_application_plan
 from gui.pyxcybsim_workbench.services.workbench_config_service import WorkbenchConfig, WorkbenchThemeConfig
 from gui.pyxcybsim_workbench.widgets.codex_connection_dialogs import (
-    authorize_project, choose_duration, choose_native_model, readme_review,
+    account_outcome_text, authorize_project, choose_duration, choose_native_model, readme_review, tr,
 )
 
 
@@ -106,6 +106,55 @@ def test_managed_status_dialog_separates_masked_account_plan_and_session_model(a
     QTimer.singleShot(0, inspect)
     assert choose_native_model(None, snapshot, (None, None), "launcher-model", managed=True) is None
     assert all(text in labels for text in ("a•••", "Plus", "launcher-model", "session-model"))
+
+
+@pytest.mark.parametrize(
+    ("locale", "title", "retry", "thread", "model_name", "failure", "cancelled", "signed_out"),
+    [
+        ("en_US", "Codex connection and model", "Finite native retries", "System error · low",
+         "Model for new instructions", "Codex account · failed", "Codex account · cancelled",
+         "Codex account · signed out"),
+        ("es_ES", "Conexión y modelo de Codex", "Reintentos nativos limitados", "Error del sistema · low",
+         "Modelo para nuevas instrucciones", "Cuenta de Codex · operación fallida",
+         "Cuenta de Codex · operación cancelada", "Cuenta de Codex · sesión cerrada"),
+    ],
+)
+def test_native_connection_status_localizes_labels_and_preserves_runtime_values(
+    application, locale, title, retry, thread, model_name, failure, cancelled, signed_out,
+):
+    status = NativeConnectionStatus(
+        "openai", NativeAccountStatus("chatgpt", True, True),
+        (NativeModel("fixture-model", ("low", "high"), "low"),),
+        NativeThreadStatus("id", "openai", "session-model", "low", "systemError"),
+        catalog_failed=True, retry_policy="finite",
+    )
+    observed = {}
+
+    def inspect():
+        dialog = application.activeModalWidget()
+        observed["title"] = dialog.windowTitle()
+        observed["labels"] = [label.text() for label in dialog.findChildren(QLabel)]
+        model = dialog.findChild(QComboBox, "codex_native_model")
+        effort = dialog.findChild(QComboBox, "codex_native_effort")
+        observed["model"] = model.accessibleName(), model.currentData(), effort.currentData()
+        QTest.keyClick(dialog, Qt.Key.Key_Escape)
+
+    previous = QLocale()
+    QLocale.setDefault(QLocale(locale))
+    try:
+        QTimer.singleShot(0, inspect)
+        assert choose_native_model(None, status, ("fixture-model", "high"), "launcher-model", managed=True) is None
+        assert account_outcome_text("failed") == failure
+        assert account_outcome_text("cancelled") == cancelled
+        assert account_outcome_text("signed out") == signed_out
+        assert tr("Untranslated fixture") == "Untranslated fixture"
+    finally:
+        QLocale.setDefault(previous)
+
+    assert observed["title"] == title
+    assert {retry, thread, "openai", "session-model"} <= set(observed["labels"])
+    assert observed["model"] == (model_name, "fixture-model", "high")
+    assert status.thread.status == "systemError" and status.retry_policy == "finite"
 
 
 def test_connection_ignores_automatic_activity_and_waits_for_active_turn():

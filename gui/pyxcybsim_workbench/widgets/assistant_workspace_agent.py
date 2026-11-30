@@ -631,7 +631,8 @@ def install_workspace_agent(owner, window, binding):
     )
     from ..services.codex_connection import load_duration, save_duration
     from .codex_connection_dialogs import (
-        authorize_project, choose_duration, choose_native_model, duration_label, readme_review, tr,
+        account_outcome_text, authorize_project, choose_duration, choose_native_model,
+        confirm_account_sign_out, duration_label, readme_review, tr,
     )
     try:
         from PySide6.QtGui import QAccessibleAnnouncementEvent
@@ -971,13 +972,16 @@ def install_workspace_agent(owner, window, binding):
             self.history_action = menu.addAction("Assistant history…", lambda: owner.navigate(4))
             menu.addSection("Connection and session")
             menu.addAction("Session details…", self.show_session_details)
-            self.native_status_action = (menu.addAction("Connection and model…", self.inspect_native)
-                                         if binding.native_session else None)
+            self.native_status_action = (
+                menu.addAction(tr("Connection and model…", "Conexión y modelo…"), self.inspect_native)
+                if binding.native_session else None
+            )
             self.native_account_actions = ()
             if binding.native_managed:
                 self.native_account_actions = (
-                    menu.addAction("Sign in with Codex…", lambda: self.change_native_account(_SIGN_IN_NATIVE)),
-                    menu.addAction("Sign out of Codex…", self.confirm_native_sign_out),
+                    menu.addAction(tr("Sign in with Codex…", "Iniciar sesión con Codex…"),
+                                   lambda: self.change_native_account(_SIGN_IN_NATIVE)),
+                    menu.addAction(tr("Sign out of Codex…", "Cerrar sesión de Codex…"), self.confirm_native_sign_out),
                 )
                 self.native_account_actions[0].setObjectName("codex_managed_sign_in")
                 self.native_account_actions[1].setObjectName("codex_managed_sign_out")
@@ -986,7 +990,8 @@ def install_workspace_agent(owner, window, binding):
             if binding.siwc_fixture is not None:
                 live = binding.siwc_fixture.installed_pilot
                 pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
-                label = ("Authorize project for this session…" if pilot is not None else
+                label = (tr("Authorize project for this session…", "Autorizar el proyecto para esta sesión…")
+                         if pilot is not None else
                          "Allow synthetic pilot turn" if live else "Allow simulated turn in this conversation")
                 self.fixture_consent = menu.addAction(label)
                 self.fixture_consent.setCheckable(True)
@@ -996,18 +1001,26 @@ def install_workspace_agent(owner, window, binding):
                         tr("ChatGPT connection duration…", "Duración de la conexión ChatGPT…"), self.change_duration)
                 if getattr(binding.siwc_fixture, "has_managed_scope", False) and pilot is None:
                     self.network_tool_action = menu.addAction("Run local network tool…", self.local_network_tool)
-                self.sign_out_action = menu.addAction("Sign out of ChatGPT…" if live else
-                                                      "Sign out of simulated account…", self.sign_out_fixture)
+                sign_out_label = (
+                    self.connection_text("Sign out of ChatGPT…", "Cerrar sesión de ChatGPT…")
+                    if live else "Sign out of simulated account…"
+                )
+                self.sign_out_action = menu.addAction(sign_out_label, self.sign_out_fixture)
                 if live:
                     from PySide6.QtCore import QUrl
                     from PySide6.QtGui import QDesktopServices
                     menu.addAction("Manage usage", lambda: QDesktopServices.openUrl(
                         QUrl("https://chatgpt.com/settings/usage")))
                 self.consent_conversation = owner.conversation.conversation_id
-            self.disconnect_action = menu.addAction(
+            disconnect_label = (
                 tr("Disconnect Codex from this project", "Desconectar Codex de este proyecto")
-                if self.connection is not None else "Disconnect agent", self.disconnect)
-            self.disconnect_action.setToolTip("Close the connection for this project without signing out of the account")
+                if self.connection is not None else self.connection_text("Disconnect agent", "Desconectar el agente")
+            )
+            self.disconnect_action = menu.addAction(disconnect_label, self.disconnect)
+            self.disconnect_action.setToolTip(self.connection_text(
+                "Close the connection for this project without signing out of the account",
+                "Cierra la conexión de este proyecto sin cerrar la sesión de la cuenta",
+            ))
             menu.addSection("Retained thread")
             self.retain_thread = menu.addAction("Retain Codex thread")
             self.retain_thread.setCheckable(True)
@@ -1019,6 +1032,9 @@ def install_workspace_agent(owner, window, binding):
             for action in (self.retain_thread, self.attach_thread, self.forget_thread, self.delete_thread):
                 action.setVisible(binding.retention_scope is not None)
             return control
+
+        def connection_text(self, english, spanish):
+            return tr(english, spanish) if binding.native_session or self.connection is not None else english
 
         def toggle_consent(self, checked):
             pilot = getattr(binding.siwc_fixture, "ordinary_pilot", None)
@@ -1192,14 +1208,21 @@ def install_workspace_agent(owner, window, binding):
             if self.fixture_logged_out or self.fixture_logout_pending:
                 return
             live = binding.siwc_fixture.installed_pilot
-            if QMessageBox.question(
-                self, "Sign out of ChatGPT?" if live else "Sign out of simulated account?",
-                "Stop this agent and clear its local session credentials.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            ) != QMessageBox.StandardButton.Yes:
-                return
-            self.request_account_close()
+            if self.connection is not None:
+                confirmed = confirm_account_sign_out(
+                    self, tr("Sign out of ChatGPT?", "¿Cerrar sesión de ChatGPT?"),
+                    tr("Stop this agent and clear its local session credentials.",
+                       "Detiene este agente y elimina sus credenciales locales de sesión."),
+                )
+            else:
+                confirmed = QMessageBox.question(
+                    self, "Sign out of ChatGPT?" if live else "Sign out of simulated account?",
+                    "Stop this agent and clear its local session credentials.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Cancel,
+                ) == QMessageBox.StandardButton.Yes
+            if confirmed:
+                self.request_account_close()
 
         def request_account_close(self):
             if self.connection is not None:
@@ -1232,12 +1255,13 @@ def install_workspace_agent(owner, window, binding):
 
         def show_logout_result(self, revoked):
             self.fixture_logout_pending = False
-            cleanup = "Agent cleanup failed. " if self.cleanup_failed else ""
+            cleanup = self.connection_text("Agent cleanup failed.", "Falló la limpieza del agente.")
             self.fixture_logged_out = True
             self.sign_out_action.setEnabled(False)
             if self.connection is not None:
                 self.update_connection_label()
-            signed_out = "Account signed out." if binding.siwc_fixture.installed_pilot else "Simulated account signed out."
+            signed_out = (self.connection_text("Account signed out.", "Se cerró la sesión de la cuenta.")
+                          if binding.siwc_fixture.installed_pilot else "Simulated account signed out.")
             if self.account_expired:
                 signed_out = tr("ChatGPT disconnected after inactivity.", "ChatGPT se desconectó por inactividad.")
             if revoked is None:
@@ -1246,7 +1270,7 @@ def install_workspace_agent(owner, window, binding):
             elif not revoked:
                 signed_out = tr("ChatGPT disconnected locally. Provider revocation could not be confirmed.",
                                 "ChatGPT se desconectó en este equipo. El proveedor no confirmó la revocación.")
-            self.status.setText(cleanup + signed_out)
+            self.status.setText(f"{cleanup} {signed_out}" if self.cleanup_failed else signed_out)
             self._update_buttons()
 
         def populate_conversations(self):
@@ -1375,6 +1399,15 @@ def install_workspace_agent(owner, window, binding):
                 for action in self.native_account_actions:
                     action.setEnabled(self.native_status_action.isEnabled())
             cancelling = self.worker is not None and self.worker.cancelled.is_set()
+            if self.native_auth_pending:
+                cancel_label = tr("Cancel account operation", "Cancelar la operación de cuenta")
+                cancel_tooltip = tr("Cancel the Codex account operation", "Cancela la operación de la cuenta de Codex")
+            else:
+                cancel_label, cancel_tooltip = "Interrupt", "Interrupt the active Codex turn"
+            if self.cancel_button.text() != cancel_label:
+                self.cancel_button.setText(cancel_label)
+                self.cancel_button.setAccessibleName(cancel_label)
+                self.cancel_button.setToolTip(cancel_tooltip)
             self.cancel_button.setEnabled((self.active or self.native_auth_pending)
                                           and not (self.disconnecting or self.deleting or cancelling))
             self.cancel_button.setVisible((self.active or self.native_auth_pending) and not self.deleting)
@@ -1585,12 +1618,11 @@ def install_workspace_agent(owner, window, binding):
                     QMessageBox.warning(self, "Codex retries", "Could not save this preference.")
 
         def confirm_native_sign_out(self):
-            if QMessageBox.question(
-                self, "Sign out of Codex?",
-                "Codex will sign out of the current profile. Sign in again to use that account.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            ) == QMessageBox.StandardButton.Yes:
+            if confirm_account_sign_out(
+                self, tr("Sign out of Codex?", "¿Cerrar sesión de Codex?"),
+                tr("Codex will sign out of the current profile. Sign in again to use that account.",
+                   "Codex cerrará la sesión del perfil actual. Vuelve a iniciarla para usar esa cuenta."),
+            ):
                 self.change_native_account(_SIGN_OUT_NATIVE)
 
         def change_native_account(self, request):
@@ -1604,14 +1636,17 @@ def install_workspace_agent(owner, window, binding):
                 self.usage_button.clear_usage()
             self.worker.cancelled.clear()
             self.worker.requests.put_nowait(request)
-            self.status.setText("Signing in with Codex…" if request is _SIGN_IN_NATIVE else "Signing out of Codex…")
+            self.status.setText(tr("Signing in with Codex…", "Iniciando sesión con Codex…")
+                                if request is _SIGN_IN_NATIVE else
+                                tr("Signing out of Codex…", "Cerrando sesión de Codex…"))
             self._update_buttons()
             self.timer.start(25)
 
         def cancel(self):
             if self.native_auth_pending and self.worker is not None:
                 self.worker.cancelled.set()
-                self.status.setText("Cancelling Codex account operation…")
+                self.status.setText(tr("Cancelling Codex account operation…",
+                                       "Cancelando la operación de la cuenta de Codex…"))
                 self._update_buttons()
                 return
             if self.active and not self.deleting:
@@ -1658,7 +1693,7 @@ def install_workspace_agent(owner, window, binding):
                     self.usage_button.mark_previous()
                 self.worker._d1_diagnostic("d1-cancel-requested", from_ui="disconnect")
                 self.worker.close()
-                self.status.setText("Disconnecting agent…")
+                self.status.setText(self.connection_text("Disconnecting agent…", "Desconectando el agente…"))
                 if not self.active and self._owns_context():
                     self.resting_turn_status = "disconnected"
                 self._update_turn_indicator()
@@ -1870,12 +1905,13 @@ def install_workspace_agent(owner, window, binding):
                     self.usage_button.mark_previous()
 
                 if self.cleanup_failed:
-                    self.status.setText("Agent cleanup failed.")
+                    self.status.setText(self.connection_text("Agent cleanup failed.", "Falló la limpieza del agente."))
                 elif self.incomplete and self._owns_context():
-                    self.status.setText("Agent disconnected. Review incomplete: "
+                    self.status.setText(self.connection_text("Agent disconnected. Review incomplete: ",
+                                                             "Agente desconectado. Revisión incompleta: ")
                                         + ", ".join(path.as_posix() for path in self.incomplete))
                 elif self.native_auth_outcome is not None:
-                    self.status.setText(f"Codex account · {self.native_auth_outcome}")
+                    self.status.setText(account_outcome_text(self.native_auth_outcome))
                     if self._owns_context() and self.native_auth_outcome in ("available", "signed out"):
                         self.resting_turn_status = "ready" if self.native_auth_outcome == "available" else "disconnected"
                     if self.usage_button is not None:
@@ -1884,7 +1920,7 @@ def install_workspace_agent(owner, window, binding):
                             QTimer.singleShot(0, self.refresh_usage)
                     self.native_auth_outcome = None
                 elif not (self.deleting or local_network or getattr(binding.siwc_fixture, "ordinary_pilot", None)):
-                    self.status.setText("Agent disconnected.")
+                    self.status.setText(self.connection_text("Agent disconnected.", "Agente desconectado."))
                 self.deleting = False
                 if self.fixture_logout_pending:
                     self.finish_fixture_logout()

@@ -188,7 +188,7 @@ def load_third_party_notices() -> str:
         return path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError) as exc:
         raise NoticesContentError(
-            f"No se pudo leer THIRD_PARTY_NOTICES.md del producto ({path}): {exc}"
+            f"Could not read the product's THIRD_PARTY_NOTICES.md ({path}): {exc}"
         ) from exc
 
 

@@ -1,6 +1,6 @@
 # LLM profiles
 
-For a first question and native interfaces, see [Usar el Assistant](assistant-installed.md).
+For a first question and native interfaces, see [Using the Assistant](assistant-installed.md).
 For the surrounding project workflow, see [Start here](start-here.md) and
 [Diagnostics and logs](diagnostics-logs.md).
 

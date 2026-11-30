@@ -48,7 +48,7 @@ def test_missing_notice_never_falls_back_to_cwd(monkeypatch, tmp_path):
     monkeypatch.setattr(info, "third_party_notices_path", lambda: tmp_path / "missing/THIRD_PARTY_NOTICES.md")
     (tmp_path / "THIRD_PARTY_NOTICES.md").write_text("not the product", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    with pytest.raises(info.NoticesContentError, match="No se pudo leer THIRD_PARTY_NOTICES.md"):
+    with pytest.raises(info.NoticesContentError, match="Could not read the product's THIRD_PARTY_NOTICES.md"):
         info.load_third_party_notices()
 
 
@@ -70,19 +70,40 @@ def qt_app():
     yield application
 
 
-def test_about_opens_internal_notices_viewer(qt_app, monkeypatch, tmp_path):
-    from PySide6.QtWidgets import QLabel, QPushButton, QWidget
+def test_about_opens_internal_notices_viewer(qt_app, tmp_path):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtGui import QAccessible
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QPushButton, QWidget
+
     from gui.pyxcybsim_workbench import main_window
+
+    path = info.third_party_notices_path()
+    original = path.read_bytes()
+    (tmp_path / path.name).write_text("WRONG PROJECT FILE", encoding="utf-8")
     owner = QWidget()
     dialog = main_window._create_about_dialog(owner, tmp_path)
     assert "BSD-3-Clause" in dialog.findChild(QLabel, "about_detail").text()
-    calls = []
-    class Viewer:
-        def exec(self):
-            calls.append("opened")
-    monkeypatch.setattr(main_window, "_create_third_party_notices_dialog", lambda parent: Viewer())
-    dialog.findChild(QPushButton, "about_third_party_notices").click()
-    assert calls == ["opened"]
+    button = dialog.findChild(QPushButton, "about_third_party_notices")
+    assert QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name) == "Third-party licenses and notices"
+    assert button.toolTip() == "Read the product's THIRD_PARTY_NOTICES.md offline"
+    observed = {}
+
+    def inspect():
+        viewer = qt_app.activeModalWidget()
+        text = viewer.findChild(QPlainTextEdit, "third_party_notices_text")
+        observed["title"] = viewer.windowTitle()
+        observed["read_only"] = text.isReadOnly()
+        observed["content"] = text.toPlainText()
+        viewer.reject()
+
+    QTimer.singleShot(0, inspect)
+    button.click()
+    assert observed == {
+        "title": "Third-party licenses and notices — THIRD_PARTY_NOTICES.md",
+        "read_only": True,
+        "content": path.read_text(encoding="utf-8-sig"),
+    }
+    assert path.read_bytes() == original
     dialog.close()
     owner.close()
 
@@ -94,14 +115,14 @@ def test_notices_viewer_plain_read_only_and_failure(qt_app, monkeypatch, missing
     contents = "# Notice\n<script>literal only</script> π"
     def load():
         if missing:
-            raise info.NoticesContentError("No se pudo leer THIRD_PARTY_NOTICES.md")
+            raise info.NoticesContentError("Could not read the product's THIRD_PARTY_NOTICES.md")
         return contents
     monkeypatch.setattr(main_window, "load_third_party_notices", load)
     owner = QWidget()
     dialog = main_window._create_third_party_notices_dialog(owner)
     text = dialog.findChild(QPlainTextEdit, "third_party_notices_text")
     assert text.isReadOnly()
-    assert text.toPlainText() == ("No se pudo leer THIRD_PARTY_NOTICES.md" if missing else contents)
+    assert text.toPlainText() == ("Could not read the product's THIRD_PARTY_NOTICES.md" if missing else contents)
     assert bool(text.property("notice_load_failed")) == missing
     dialog.close()
     owner.close()

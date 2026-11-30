@@ -5,16 +5,61 @@ from difflib import unified_diff
 from PySide6.QtCore import QCoreApplication, QLocale, Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLabel,
-    QFrame, QPlainTextEdit, QScrollArea, QTabWidget, QToolButton, QVBoxLayout, QWidget,
+    QFrame, QMessageBox, QPlainTextEdit, QScrollArea, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
-from ..services.codex_connection import DEFAULT_IDLE_MINUTES, MAX_IDLE_MINUTES
+from ..services.codex_connection import DEFAULT_IDLE_MINUTES, MAX_IDLE_MINUTES, retry_policy_label
 from .dialog_chrome import dialog_form_row, exec_dialog
 
 
-def tr(english, spanish):
+def tr(english, spanish=None):
+    """Prefer a Qt translation, then the supplied Spanish text, then English."""
     translated = QCoreApplication.translate("CodexConnection", english)
-    return spanish if translated == english and QLocale().language() == QLocale.Language.Spanish else translated
+    if translated == english and spanish is not None and QLocale().language() == QLocale.Language.Spanish:
+        return spanish
+    return translated
+
+
+def _retry_policy_text(policy):
+    spanish = {
+        "native": "Valores predeterminados de Codex",
+        "finite": "Reintentos nativos limitados",
+        "off": "Reintentos del proveedor desactivados",
+    }
+    return tr(retry_policy_label(policy), spanish.get(policy, "No disponible"))
+
+
+def _thread_status_text(status):
+    labels = {
+        "idle": ("Idle", "Inactivo"),
+        "notLoaded": ("Not loaded", "Sin cargar"),
+        "active": ("Active", "Activo"),
+        "systemError": ("System error", "Error del sistema"),
+    }
+    return tr(*labels.get(status, (status,)))
+
+
+def account_outcome_text(outcome):
+    labels = {
+        "available": ("available", "disponible"),
+        "signed out": ("signed out", "sesión cerrada"),
+        "cancelled": ("cancelled", "operación cancelada"),
+        "failed": ("failed", "operación fallida"),
+        "blocked by Rehearsal": ("blocked by Rehearsal", "bloqueado por Rehearsal"),
+    }
+    return tr("Codex account · {result}", "Cuenta de Codex · {result}").format(
+        result=tr(*labels.get(outcome, (outcome,))),
+    )
+
+
+def confirm_account_sign_out(parent, title, message):
+    yes, cancel = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.Cancel
+    dialog = QMessageBox(QMessageBox.Icon.Question, title, message, yes | cancel, parent)
+    dialog.button(yes).setText(tr("&Yes", "&Sí"))
+    dialog.button(cancel).setText(tr("Cancel", "Cancelar"))
+    dialog.setDefaultButton(cancel)
+    dialog.setEscapeButton(cancel)
+    return exec_dialog(dialog) == yes.value
 
 
 def duration_label(minutes):
@@ -65,10 +110,8 @@ def choose_native_model(parent, status, selection, configured_model, *, managed=
     layout.addWidget(scroller, 1)
     form.addRow(tr("Provider", "Proveedor"), _label(status.provider or tr("Unverified", "Sin verificar")))
     if status.retry_policy is not None:
-        from ..services.codex_connection import retry_policy_label
-
         form.addRow(tr("Effective retry policy", "Política efectiva de reintentos"),
-                    _label(retry_policy_label(status.retry_policy)))
+                    _label(_retry_policy_text(status.retry_policy)))
     route = (tr("Managed by Codex", "Administrada por Codex") if managed else
              tr("Synthetic only. Codex-managed authentication and PyxCybSim SIWC are separate routes.",
                 "Solo sintética. La autenticación de Codex y el SIWC de PyxCybSim son vías independientes."))
@@ -96,7 +139,7 @@ def choose_native_model(parent, status, selection, configured_model, *, managed=
     if status.thread is not None:
         thread = status.thread
         form.addRow(tr("Native thread", "Hilo nativo"), _label(
-            f"{thread.status} · {thread.effort or '—'}"))
+            f"{_thread_status_text(thread.status)} · {thread.effort or '—'}"))
         form.addRow(tr("Session model", "Modelo de sesión"), _label(thread.model or tr("Unconfirmed", "Sin confirmar")))
     elif status.thread_unavailable:
         form.addRow(tr("Native thread", "Hilo nativo"), _label(

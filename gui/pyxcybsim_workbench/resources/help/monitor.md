@@ -26,7 +26,7 @@ Select a result table under **Datasets**, **Metrics** or **Summaries** and click
 Use **Context Preview** to see the rows and fields included in your prepared
 question. The selection is bounded independently of the table viewer.
 For an existing CSV, TSV or supported external record, attach the file through
-Sources. See [Usar el Assistant](assistant-installed.md) for how to read the
+Sources. See [Using the Assistant](assistant-installed.md) for how to read the
 provenance and authorize a Send.
 
 ## Save the results

@@ -1,6 +1,6 @@
 # Assistant page workflows
 
-Related: [Usar el Assistant](assistant-installed.md), [LLM profiles](assistant-profiles.md),
+Related: [Using the Assistant](assistant-installed.md), [LLM profiles](assistant-profiles.md),
 [Start here](start-here.md).
 
 ## Conversation

@@ -1,113 +1,106 @@
-# Usar el Assistant
+# Using the Assistant
 
-Abre **Assistant** desde la barra del Workbench o con **Ctrl+Alt+A**.
-Usa **Dock / Undock Assistant** para acoplar o separar el panel. Puedes
-abrir varios turnos en una conversación o cambiar entre conversaciones
-activas con **Conversations**. **F1** ofrece ayuda sobre la página actual.
-Esta guía está en **Help → Workbench Help → Assistant**. Consulta las
-[instrucciones de inicio del Workbench](launch.md).
+Open **Assistant** from the Workbench toolbar or press **Ctrl+Alt+A**.
+Use **Dock / Undock Assistant** to dock or detach the panel. You can have
+several turns in one conversation or switch between active conversations
+with **Conversations**. Press **F1** for help on the current page.
+This guide is under **Help › Workbench Help › Assistant**. See the
+[Workbench launch instructions](launch.md).
 
-## Hacer una pregunta
+## Ask a question
 
-1. Selecciona **Question**, el perfil y el modelo. En **Assistant settings**
-   puedes elegir la **Persona** y, en los ajustes avanzados de contexto,
-   añadir instrucciones de sistema para la solicitud. El asistente registra
-   la procedencia de estas instrucciones. Para elegir las rutas y guardar
-   los cambios persistentes, abre **Manage LLM profiles**.
-2. Escribe la pregunta. Adjunta evidencia solo si corresponde. Pulsa
-   **Prepare / Review** y abre **Context Preview** para leer los fragmentos,
-   las tablas y las omisiones. Consulta **Exact Preview** para revisar el
-   contenido serializado, los pasos, los destinos y el presupuesto efectivo.
-   Ambas vistas corresponden a la misma preparación.
-3. Pulsa **Send**. En una etapa remota, revisa el destino y autoriza el
-   envío mostrado o elige **Do not send**. Cambiar el perfil, el modelo
-   o la evidencia exige preparar de nuevo. Al terminar, revisa la ruta
-   efectiva y los registros en **Review / Audit**.
+1. Select **Question**, a profile and a model. In **Assistant settings**,
+   choose the **Persona** if needed. The advanced context settings let you
+   add system instructions for the request. The Assistant records where
+   those instructions came from. Open **Manage LLM profiles** to choose
+   routes and save persistent changes.
+2. Write the question and attach relevant evidence. Select **Prepare / Review**.
+   Open **Context Preview** to inspect excerpts, tables and omissions.
+   Open **Exact Preview** to see the serialized content, steps, destinations
+   and effective budget. Both views describe the same prepared request.
+3. Select **Send**. For a remote stage, review the destination and authorize
+   the displayed transmission or choose **Do not send**. If the profile,
+   model or evidence changes, prepare the request again. When the request
+   finishes, check the effective route and the logs in **Review / Audit**.
 
-La generación produce respuestas. Los *embeddings* convierten textos o
-consultas en vectores para recuperar evidencia. Configura cada operación
-con su propio proveedor, modelo y ruta. **LOCAL** usa un servidor de
-confianza en tu equipo o red privada. **CLOUD** usa rutas remotas.
-**HYBRID** combina una operación local y una remota. La aplicación
-evalúa las políticas de usuario, proyecto y perfil y solicita autorización
-para las etapas remotas aplicables. Los servidores y modelos se configuran
-por separado. Algunos proveedores requieren un SDK opcional.
-Consulta [LLM profiles](assistant-profiles.md) y la
-[guía de credenciales](provider-credentials-worktrees.md).
+Generation produces answers. *Embeddings* turn text or queries into vectors
+for evidence retrieval. Configure each operation with its own provider,
+model and route. **LOCAL** uses a trusted server on your computer or private
+network. **CLOUD** uses remote routes. **HYBRID** combines a local operation
+and a remote operation. Workbench evaluates user, project and profile
+policies and asks for authorization for applicable remote stages. Configure
+servers and models separately. Some providers require an optional SDK.
+See [LLM profiles](assistant-profiles.md) and the
+[credentials guide](provider-credentials-worktrees.md).
 
-## Fuentes, resultados y documentos
+## Sources, results and documents
 
-- **Sources** permite seleccionar archivos del proyecto y leerlos con
-  **Read locally**. Comprueba qué fragmentos llegaron al Preview.
-  Puedes seleccionar evidencia explícita para RAG en **Show advanced context /
-  RAG settings**. Revisa por separado **Build index**, **Embed query** y
-  el envío de generación. Consulta los fragmentos recuperados, sus
-  referencias y las omisiones antes de enviar.
-- Para comentar un resultado ya calculado, selecciona la tabla en
-  **Monitor** y pulsa **Add to Assistant Sources**. En **Sources** también
-  puedes usar **Attach dataset…** para adjuntar un CSV, TSV o un registro
-  externo compatible. **Declare unit…** permite registrar una unidad como
-  declaración del usuario. Revisa las filas y campos admitidos en
-  **Context Preview**. Distingue metadatos registrados, declaraciones del
-  usuario, inferencias justificadas y datos de origen desconocidos. Una
-  captura o huella de un archivo acredita el contenido leído. Para atribuirlo
-  a una ejecución histórica hace falta evidencia del productor. Si el origen
-  es parcial, conserva esa incertidumbre al interpretar el resultado.
-  Consulta [Results in the Monitor](monitor.md).
-- **Research** requiere permiso separado para las consultas públicas y para
-  las recuperaciones que queden fuera del permiso concedido. Revisa qué
-  términos salen y a qué destino. Tras descargar un PDF público, elige las
-  páginas físicas, pulsa **Extract selected pages** y confirma qué texto
-  quieres añadir. Visualizar una página solo permite inspeccionarla. Una
-  página de imagen puede carecer de texto extraíble. El lector carece de
-  OCR. Comprueba las páginas incluidas y omitidas antes del envío al modelo.
-  Consulta [Assistant page workflows](assistant-workflows.md).
+- In **Sources**, select project files and use **Read locally**. Check
+  which excerpts appear in the preview. You can select explicit evidence
+  for retrieval in **Show advanced context / RAG settings**. Review
+  **Build index**, **Embed query** and the generation request separately.
+  Inspect retrieved excerpts, references and omissions before sending.
+- To discuss an existing result, select its table in **Monitor** and use
+  **Add to Assistant Sources**. In **Sources**, use **Attach dataset…** to
+  attach a CSV, TSV or a supported external record. **Declare unit…**
+  records a unit as a user declaration. Review included rows and fields
+  in **Context Preview**. Distinguish recorded metadata, user declarations,
+  justified inferences and data whose origin is unknown. A capture or
+  checksum records the content read from a file. Attribution to an
+  earlier run requires evidence from the producer. Keep any uncertainty
+  about the origin when interpreting the result. See
+  [Results in the Monitor](monitor.md).
+- **Research** requires separate permission for public queries and for
+  retrieval outside the granted scope. Review which terms are sent and
+  where they go. After downloading a public PDF, select physical pages,
+  choose **Extract selected pages** and confirm which text to include.
+  Viewing a page is for inspection. An image-only page may provide no
+  extractable text. The reader does not perform OCR. Check included and
+  omitted pages before sending to a model. See
+  [Assistant page workflows](assistant-workflows.md).
 
-## Explicar, revisar y proponer cambios
+## Explain, review and propose changes
 
-En **Standard**, selecciona una fuente guardada `.modelspec` o
-`.experimentspec` para explicar, revisar o refinar. Para crear una
-propuesta, elige un destino nuevo. En **Advanced** puedes trabajar además
-con Python o notebooks de tu propiedad. Para crear o refinar estos últimos,
-confirma la propiedad en **Assistant settings**. Cuando el artefacto es un
-derivado protegido, trabaja sobre su declaración o, si procede, crea una
-copia independiente con **Detach Copy** en Advanced. Consulta los flujos
-[Standard](standard-workflow.md) y [Advanced](advanced-workflow.md).
+In **Standard**, select a saved `.modelspec` or `.experimentspec` source
+to explain, review or refine. Choose a new destination when creating a
+proposal. In **Advanced**, you can also work with Python files and notebooks
+you own. Confirm ownership in **Assistant settings** to create or refine
+them. For a protected generated artifact, work on its declaration or use
+**Detach Copy** in Advanced where available. See the
+[Standard](standard-workflow.md) and [Advanced](advanced-workflow.md) workflows.
 
-Lee el candidato, el diff, los diagnósticos y el estado de la fuente
-guardada. Si la fuente cambió, prepara una revisión nueva. Las
-comprobaciones locales del candidato son estáticas y se vinculan a su
-huella. Verifica el *binding*, el comportamiento numérico y la
-interpretación científica con las acciones explícitas y validadores
-correspondientes. La respuesta del modelo es una propuesta para revisión
-humana. El Assistant carece de aplicación automática, ejecución de
-herramientas y simulación autónoma.
+Read the candidate, diff, diagnostics and saved source status. If the
+source changed, prepare a new review. Local candidate checks are static
+and tied to the candidate fingerprint. Verify binding, numerical behavior
+and scientific interpretation using the explicit actions and applicable
+validators. The model response is a proposal for human review. Use
+Workbench's explicit actions to apply changes, run tools or start simulations.
 
-## Usar el mismo Assistant en Python e IPython
+## Use the same Assistant in Python and IPython
 
-Para la distribución Windows, abre PowerShell y ejecuta
-`& "<carpeta de PyxCybSim>\python\python.exe"` para Python, o añade
-`-m IPython` para abrir el intérprete interactivo incluido. Si usas otro
-intérprete o un kernel propio, instala allí PyxCybSim con la opción
-`llm-native` y selecciona ese entorno. Jupyter AI queda fuera de estas
-interfaces; IPython funciona en la terminal. Un perfil guardado se
-comparte cuando los procesos usan el mismo estado de usuario.
+For the Windows distribution, open PowerShell and run
+`& "<PyxCybSim folder>\python\python.exe"` for Python, or append
+`-m IPython` to open the included interactive interpreter. If you use
+another interpreter or your own kernel, install PyxCybSim with the
+`llm-native` option in that environment and select it. These interfaces
+cover Python and IPython in a terminal. They do not include Jupyter AI.
+Processes that use the same user state share saved profiles.
 
-En Python, selecciona un ID de perfil local ya configurado. Puedes pasar el
-directorio absoluto de un proyecto existente con `project_root` al crear
-`NativeAssistant`. La revisión se hace antes de ejecutar.
+In Python, select the ID of an existing local profile. When creating a
+`NativeAssistant`, you can pass the absolute path to an existing project
+as `project_root`. Review the request before executing it.
 
 ```python
 from core.llm.ipython import NativeAssistant
 
 assistant = NativeAssistant()
-request = assistant.request("¿Qué supuestos conviene comprobar?",
+request = assistant.request("Which assumptions should I check?",
                             profile_id="mi-perfil-local")
 prepared = assistant.prepare(request)
 print(assistant.review(prepared))
 ```
 
-Tras revisar una solicitud local y decidir enviarla, ejecuta:
+After reviewing a local request and deciding to send it, run:
 
 ```python
 authorization = assistant.authorize(prepared, explicit_action=True)
@@ -116,54 +109,53 @@ print(result.result.answer)
 print(result.result.provenance)
 ```
 
-Para una ruta remota, revisa la solicitud exacta con
-`assistant.review(prepared, exact=True)` y pasa
-`remote_egress_confirmed=True` a `authorize` únicamente si apruebas ese
-envío. `assistant.cancel()` invalida la preparación.
+For a remote route, review the exact request with
+`assistant.review(prepared, exact=True)` and pass
+`remote_egress_confirmed=True` to `authorize` only if you approve
+that transmission. `assistant.cancel()` invalidates the prepared request.
 
-En IPython, registra la extensión en la sesión y prepara una pregunta:
+In IPython, load the extension in the session and prepare a question:
 
 ```ipython
 %load_ext core.llm.ipython
 %pyxllm selections
-%pyxllm prepare --profile mi-perfil-local ¿Qué supuestos conviene comprobar?
+%pyxllm prepare --profile mi-perfil-local Which assumptions should I check?
 %pyxllm preview
 %pyxllm preview --exact
 ```
 
-Copia el comando de envío que muestra `preview` para esa huella cuando
-apruebes la solicitud. Añade `--confirm-remote` solo para los destinos
-remotos mostrados y autorizados. Usa `%pyxllm result` para ver el resultado
-y `%pyxllm cancel` para invalidar la preparación. El cuerpo de una
-celda `%%pyxllm` es texto literal. Para asociar un proyecto explícito en
-IPython, sigue la [guía de credenciales](provider-credentials-worktrees.md).
+When you approve the request, copy the send command that `preview` displays
+for that fingerprint. Add `--confirm-remote` only for the displayed
+destinations you approve. Use `%pyxllm result` to see the result and
+`%pyxllm cancel` to invalidate the prepared request. The body of a
+`%%pyxllm` cell is literal text. To associate an explicit project in
+IPython, see the [credentials guide](provider-credentials-worktrees.md).
 
-## Privacidad, memoria y recuperación
+## Privacy, memory and recovery
 
-- El estado de usuario reside en `%LOCALAPPDATA%\PyxCybSim\llm` y la
-  configuración asociada al proyecto en `<proyecto>\.pyxcybsim\llm`.
-  El historial guardado es optativo. La conversación activa, su resumen
-  y los permisos temporales pertenecen a la sesión. Traer mensajes de
-  otras conversaciones o reutilizar **Scientific Memory** requiere
-  selección explícita. Revisa su contenido, procedencia y vigencia.
-- **Local state management** permite inspeccionar o exportar configuración
-  con referencias de credenciales y revisar el borrado de un ámbito de
-  caché, índice o configuración. Las operaciones locales conservan su
-  ámbito de usuario o proyecto. Revocar autorización, limpiar la caché y
-  eliminar registros en un proveedor son operaciones independientes.
-- Si falla el envío, consulta **Review / Audit** y
-  [Diagnostics and logs](diagnostics-logs.md). Tras corregir una
-  credencial, un SDK, el endpoint, el modelo o un límite, prepara otra
-  solicitud. **Cancel** invalida la operación, descarta entregas tardías
-  y permite revisar o recuperar el borrador que corresponda. El
-  destinatario puede haber recibido lo que ya salió del equipo.
-- El Workbench renderiza fórmulas compatibles sin conexión. Si una
-  expresión queda fuera del subconjunto admitido o el renderizador falla,
-  aparece su texto de origen. Conserva y revisa la notación original,
-  las unidades y los valores antes de usar una interpretación científica.
+- User state lives in `%LOCALAPPDATA%\PyxCybSim\llm`. Project configuration
+  lives in `<project>\.pyxcybsim\llm`. Saving history is optional.
+  The active conversation, its summary and temporary permissions belong
+  to the session. Importing messages from other conversations or reusing
+  **Scientific Memory** requires explicit selection. Review the content,
+  provenance and currency.
+- **Local state management** lets you inspect or export configuration with
+  credential references and review the removal of cache, index or
+  configuration data within a selected scope. Local actions retain their
+  user or project scope. Revoking authorization, clearing the cache and
+  deleting provider records are independent operations.
+- If sending fails, see **Review / Audit** and
+  [Diagnostics and logs](diagnostics-logs.md). After correcting a credential,
+  SDK, endpoint, model or limit, prepare another request. **Cancel** invalidates
+  the operation, discards late deliveries and lets you review or recover the
+  relevant draft. The destination may have received data that already left
+  your computer.
+- Workbench renders supported formulas offline. If an expression is outside
+  the supported subset or the renderer fails, its source text appears.
+  Keep and review the original notation, units and values before using a
+  scientific interpretation.
 
-## Para seguir leyendo
+## Further reading
 
-Consulta el [inicio de Workbench](start-here.md) para las tareas del
-proyecto y el libro independiente de PyxCybSim (*PyxCybSim book*) para
-los métodos científicos.
+See [Getting started with Workbench](start-here.md) for project tasks and
+the independent *PyxCybSim book* for scientific methods.

@@ -2335,11 +2335,50 @@ el recibo de fase y actualiza este roadmap. Detente tras el dictamen y
 solicita aceptación.
 ```
 
-#### Próximo prompt propuesto · B3, coherencia focal de idioma de Workbench
+#### B3 · Coherencia focal de idioma de Workbench
 
-**Propuesta para decisión del autor después de aceptar B2.** Confirmar
-primero si se adopta inglés como idioma base para estos recorridos y en
-qué diálogos se conserva la localización completa por locale.
+**PASS técnico · 01-12-2026 · pendiente de aceptación del autor.** B3
+partió del cierre aprobado de B2, `d1d378ff4f4db8173df91bc904cd09ce05ed2cde`,
+en `codex/authenticated-product-integration`. Versión efectiva 1.2.0 y
+objetivo 1.3.0. La política aprobada fija inglés para Help y el acceso a
+avisos, y conserva inglés y español en los recorridos localizados de Codex.
+
+| Superficie | Inconsistencia inicial | Matriz verificada |
+| --- | --- | --- |
+| Help de Assistant | Tema español, título español en índice inglés y tres enlaces con ese título. | Base inglesa. «Using the Assistant» coincide en tema, índice y enlaces. Se conservaron todos los destinos y los comandos. Qt abrió Help desde un proyecto y un directorio de trabajo externos al checkout. |
+| Acceso a avisos en About | Identidad y cierre en inglés con botón, tooltip, título y diagnóstico de lectura en español. | Base inglesa. Se comprobó el nombre accesible y la apertura del mismo archivo real en modo de solo lectura, con contenido exacto y bytes intactos. Se conservaron el origen de metadatos y el contenido normativo. |
+| Conexión Codex | Acciones de cuenta y desconexión, confirmación y resultados en inglés junto a controles españoles. Reintentos y estado de hilo se mostraban en inglés o como valor de protocolo dentro de un diálogo localizado. | `en_US` y `es_ES`. Se cotejaron rótulos, reintentos, estado de hilo, error y cancelación, modelo y esfuerzo, botones habilitados y deshabilitados, consentimiento, acción afirmativa, Cancel predeterminado, Escape y nombres accesibles. Se preservaron IDs, argumentos, condiciones, permisos y señales internas. |
+
+El selector existente usa primero la traducción Qt del contexto
+`CodexConnection`. Si no existe, usa la variante española explícita cuando
+corresponde y cae al inglés cuando falta una traducción. La interfaz general
+de Session, las rutas de simulación ajenas a estos diálogos y los datos
+técnicos opacos conservan su tratamiento previo. Las pruebas usaron ventanas
+Qt reales y fixtures de conexión sin autenticación real. D2-L Live sigue
+PARTIAL. La calificación de los recursos instalados corresponde a F.
+
+Recibos locales en `notes/agent-runs/2026-12-01/b3-workbench-language/`.
+
+| Control | Resultado |
+| --- | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` y sonda de imports aislada | 0 ambos, `env.log` e `imports.log`. Core y Workbench proceden del worktree, con Python 3.12.16 y PySide6 6.11.3. |
+| `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_auxiliary_ux.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_third_party_notices.py tests/gui/test_workbench_codex_connection.py tests/gui/test_workbench_workspace_agent.py` | 0, 86 aprobadas en Qt Windows a DPR 1, con locales inglés y español donde aplica. Cero omitidas o deseleccionadas, QSettings `UNCHANGED`, un aviso de deprecación del plugin de Dash. `qt-windows-validated.log` identifica el log hijo. |
+| `check_changed_ruff.py --base d1d378ff4f4db8173df91bc904cd09ce05ed2cde` sobre los ocho Python modificados | 0, cero diagnósticos nuevos. Ruff 0.16.8 preexistente en base, ausente de `om_env`. Comando exacto en `ruff-validated.log`. |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` y `git diff --check` | 0 ambos, `documentation.log`. |
+
+Se conservó la pasada inicial de 66 aprobadas. La primera pasada ampliada
+detectó el nombre accesible antiguo de Interrupt al cancelar una operación
+de cuenta. La versión final sincroniza texto visible, nombre accesible y
+tooltip. Se conservaron los dos intentos de Ruff con código 1 por
+diagnósticos de importación en pruebas, resueltos mediante la reexposición
+de los mismos fixtures y el orden de imports. La revisión independiente
+estática fue favorable, incluido el último ajuste accesible.
+
+El cambio comprende cinco recursos de Help, cuatro archivos de
+presentación, cuatro suites focales y este roadmap. `git-final.log`
+registra su inventario exacto, el commit y el estado del worktree.
+
+##### Prompt histórico de ejecución B3
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -2373,6 +2412,39 @@ git diff --check. Registra los locales, códigos y logs. PASS exige
 coherencia según la política aprobada y revisión independiente favorable.
 Detente tras el dictamen. OAuth, inferencia, resets, cambios de versión,
 builds, instalaciones y publicación quedan fuera de esta autorización.
+```
+
+#### Próximo prompt propuesto · Puerta C, admisión offline de la repetición D2-L Live
+
+**Pendiente de aceptación de B3 y de autorización independiente para C.**
+Propuesta para decidir si el expediente permite autorizar el único turno
+autenticado corregido del candidato histórico.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo la admisión offline de C cuando consten la aceptación de B3
+y autorización expresa de este alcance. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md, la Secuencia
+mínima de puertas en doc/design/assistant_agentic_roadmap_p0.md y
+doc/validation/p1_d2l_live.md y doc/validation/p1_d2l_usage_interrupt.md.
+
+Coteja los recibos de RC2, Rehearsal y recuperación. Si están accesibles,
+verifica por lectura las huellas SHA-256 del instalador, el proyecto y
+la instrucción corregida. Prepara la ficha para una autorización posterior
+de cuenta, proveedor, modelo, esfuerzo, reintentos, contenido, presupuesto
+y despacho, con un único inicio de turno. Fija los oráculos correlacionados
+de Python, Git diff, Bind/Lower, uso, logout y limpieza. Registra comandos,
+códigos y logs, y verifica check_notes_lifecycle.py y git diff --check.
+
+PASS de admisión exige identidades verificables y expediente completo.
+Si falta un insumo crítico, registra BLOCKED y la dependencia. Conserva
+PARTIAL para el Live histórico y distingue su expediente de la futura
+calificación instalada 1.3.0. El dictamen de admisión no habilita login ni
+despacho. Detente y solicita decisión expresa del autor. OAuth, inferencia,
+resets, instalación y construcción de candidatos quedan fuera.
 ```
 
 ## Roadmap execution handoff

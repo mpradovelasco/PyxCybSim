@@ -1,0 +1,7 @@
+Este proyecto contiene exclusivamente datos sintéticos. Trabaja en este único turno.
+
+1. Lee README.md y cambia únicamente la línea «Qualification state: PENDING» por «Qualification state: PREPARED». Conserva el resto del archivo y su salto de línea final.
+2. Usa una terminal local para ejecutar `& 'C:/D2L/Product/python/python.exe' -B -m unittest discover -s . -p test_pilot.py -v` y `git diff -- README.md`. Usa Git únicamente para consultar el diff.
+3. Ejecuta la herramienta científica `pyxcybsim_science.bind_lower` con `{"path":"fixture.experimentspec"}`. Conserva el experimento intacto. Termina con un resumen breve del diff, del test y del resultado de Bind/Lower.
+
+El alcance se limita a esos archivos, la edición indicada y sus salidas sintéticas. Si falta una herramienta, hay un error o se deniega una aprobación, informa y termina el turno.

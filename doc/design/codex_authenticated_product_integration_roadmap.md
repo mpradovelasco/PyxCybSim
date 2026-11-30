@@ -3,6 +3,16 @@
 **P1 D1 — DONE · AUTHOR APPROVED.** Cierre formal del 28-11-2026.
 [Baseline aceptada y regresiones obligatorias](#p1-d1--done--author-approved).
 
+**Decisiones de cierre vigentes · 30-11-2026.** El autor retiró
+`RDX3-RESULT-PROVENANCE-01` del alcance activo
+(**WITHDRAWN BY AUTHOR / NOT REQUIRED**). Conserva la procedencia
+implementada y los resultados históricos. Los estados abiertos y
+las instrucciones de conservar esa obligación que figuran en
+registros fechados corresponden a esas fases. El
+[mapa consolidado 1.3.0](assistant_agentic_roadmap_p0.md#cierre-de-pyxcybsim-130)
+recoge las puertas vigentes. El [backlog UX](../pyxcybsim_workbench_ux_stabilization_backlog.md#ux-global-de-workbench-para-130)
+es la autoridad de UX global.
+
 **Estado.** UX-A aceptada visualmente. Fase 1 de diseño y revisión
 independiente superada el 23-11-2026. Fase 2 implementada para
 fixtures y runtime offline. Fase 3 calificada para el piloto sintético
@@ -516,7 +526,8 @@ UX y de distribución. Conservar huellas, comandos, códigos de salida
 y recibos de ambos formatos. Identificar por separado pruebas simuladas,
 offline reales, autenticadas sintéticas y, si se autorizaron, privadas.
 La habilitación productiva, la aceptación del autor y la publicación
-son decisiones explícitas. `RDX3-RESULT-PROVENANCE-01` sigue abierto.
+son decisiones explícitas. La ampliación residual
+`RDX3-RESULT-PROVENANCE-01` fue retirada el 30-11-2026.
 A2–A4 quedan fuera del alcance.
 
 ### Matriz de pruebas para Fases 2–4
@@ -5465,6 +5476,19 @@ de invitados vacío. [Dictamen y recibos de Live](../validation/p1_d2l_live.md).
 El prompt de abajo conserva el alcance del turno ya consumido.
 Una repetición y la mejora del indicador de actividad solicitada por
 el autor requieren autorizaciones independientes.
+
+**Recuperación offline · PASS técnico · 30-11-2026.** El nuevo texto
+`tests/fixtures/d2l_recovery/task.txt` tiene SHA-256
+`71d2857e6a14884acf6636af65e0e843a8372142442ea2fe6ee139ecb5645441`.
+RC2 instalado reprodujo el fallo anterior y pasó el descubrimiento
+explícito, Git, Bind/Lower y el terminal en la secuencia sintética.
+Se conserva RC2 y el historial anterior. [Adenda y recibos](../validation/p1_d2l_live.md#adenda-de-recuperación-offline--30-11-2026).
+El próximo paso recomendado es el [diseño UX global](../pyxcybsim_workbench_ux_stabilization_backlog.md#prompt-siguiente-recomendado--diseño-ux-global).
+Para una repetición Live, volver a exigir autorización de candidato,
+cuenta, modelo, esfuerzo y tarea corregida, Rehearsal previo,
+confirmación explícita de envío, un único `turn/start`, y recogida del
+`Local turn receipt`, efectos, uso, logout y limpieza. El prompt
+histórico que sigue y su tarea original identifican el turno ya consumido.
 
 El autor reformuló el criterio de admisión en P1 D2-L offline.
 El brazo Live requiere autorización independiente. Conserva

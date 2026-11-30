@@ -3880,6 +3880,142 @@ Phase 5D.3 is manually accepted. Phase 5D.4 remains the accepted notebook ergono
 
 ---
 
+## UX global de Workbench para 1.3.0
+
+**Planificación registrada el 30-11-2026.** La auditoría parte de la implementación
+actual, del [roadmap general de Workbench](pyxcybsim_gui_workbench_meta_roadmap.md)
+y de [UX-A](design/codex_authenticated_product_integration_roadmap.md#ux-a--workspace-agent-en-workbench).
+La [secuencia de entrega de 1.3.0](design/assistant_agentic_roadmap_p0.md#cierre-de-pyxcybsim-130)
+incorpora esta fase. Cada puerta exige su propia autorización. La lista siguiente
+es un inventario inicial de revisión. Los problemas visuales deben confirmarse en Qt
+nativa con datos sintéticos y capturas reproducibles.
+
+| Superficie y puntos de entrada | Tareas a observar | Prioridad inicial, frecuencia, esfuerzo y riesgo |
+| --- | --- | --- |
+| Ventana principal, menús, acciones, docks y navegación en `main_window.py`, `actions.py` y preferencias | Abrir proyecto, alternar vistas, restaurar layout y recuperar foco | Alta, diaria, media, riesgo de foco o sesión al reubicar vistas |
+| Árbol de proyecto e inspector | Buscar, seleccionar, abrir y distinguir archivo fuente de artefacto generado | Alta, diaria, baja a media, riesgo de ambigüedad de destino |
+| Model, Experiment, Source y diálogos declarativos | Crear, editar, validar, expresar errores y pasar al siguiente paso | Alta, diaria, media, riesgo de mezclar edición con validación o ejecución |
+| Editor de notebooks en `widgets/source_editor.py` y menús en `actions.py` | Editar, ajustar altura, ejecutar una celda, detener y consultar salida | Alta, diaria, media a alta, riesgo de scroll, foco, trust y persistencia |
+| Monitor, datasets, resultados, métricas y exportación | Examinar resultados, seleccionar artefactos y exportar con procedencia | Alta, diaria, media, riesgo de atribución o destino de exportación |
+| Assistant y Codex Agent en `widgets/llm_assist.py` y `widgets/assistant_workspace_agent.py` | Preparar turno, aprobar, interrumpir, comprobar terminal, revisar cambios | Alta, diaria, media, riesgo de despacho involuntario o estado equívoco |
+| Uso y cuenta en `widgets/codex_usage.py`, conexión y diálogos de cuenta | Consultar límites, plan y restablecimientos, conectar y desconectar | Alta, frecuente, media, riesgo de privacidad o consumo |
+| Herramientas, configuración, ayuda, advertencias y confirmaciones | Buscar opciones, recuperar de errores y comprender efectos antes de confirmar | Media, frecuente, baja a media, riesgo de accesibilidad o pérdida de contexto |
+
+Aplicar la misma ficha a cada ventana, menú, diálogo, barra, dock y panel.
+Registrar función principal, pasos y tiempo de tareas frecuentes, uso del ancho
+y la altura, redundancia, visibilidad de acciones, iconos, textos, tooltips,
+atajos, jerarquía, foco, estado deshabilitado, errores, coherencia entre flujos,
+contraste y reflujo a distintos anchos, escalas DPI y temas. Priorizar cada hallazgo
+por impacto, frecuencia, complejidad y riesgo. Separar cambios de presentación
+pequeños de cambios estructurales y conservar símbolos con etiquetas allí donde
+el significado sea ambiguo. Mantener los patrones propios de los flujos científicos.
+
+La base de estilo será una barra compacta de acciones primarias por superficie,
+con las secundarias agrupadas en menús accesibles. Unificar tamaño y alineación
+de iconos, texto de acciones, espaciado y papel de los colores del tema. Dar a
+cada error un mensaje de estado y un detalle bajo demanda. El color refuerza
+el significado junto a un símbolo o texto accesible.
+
+### Codex Agent, actividad y cuenta
+
+Diseñar un indicador persistente con símbolo, tooltip y nombre accesible para
+preparado, desconectado, ejecutando, esperando aprobación, interrupción solicitada,
+completado, fallido e interrumpido. Derivar la actividad y el terminal de estados
+y eventos correlacionados del turno. El texto parcial no determina finalización.
+Dejar la animación solo en ejecución, con representación estática equivalente
+en movimiento reducido. Verificar navegación por teclado, foco de aprobaciones y
+anuncio accesible de transiciones, sin anunciar cada frame.
+
+Comparar el botón compacto actual con un anillo acompañado de texto que identifique
+la ventana y el porcentaje restante. El detalle debe mostrar alias o cuenta
+enmascarada, plan si se conoce, ventana primaria y semanal si los datos acreditan
+esa duración, reinicio previsto, créditos, resets disponibles, última lectura
+correcta y frescura. Usar `account/rateLimits/read`, `account/rateLimits/updated`
+y la lectura actual de cuenta de Codex 0.167.1. Etiquetar disponibilidad parcial,
+conservar ventanas independientes y mantener el sondeo y las notificaciones
+existentes. Validar con snapshots sintéticos, incluidos datos previos y ausentes.
+
+El esquema estándar y experimental del app-server fijado incluye
+`account/rateLimitResetCredit/consume`. Tratar la mutación como decisión de
+producto separada de mostrar disponibilidad. Requiere capacidad acreditada,
+crédito concreto, consecuencias conocidas, confirmación expresa inmediatamente
+antes y un solo intento con la clave de idempotencia requerida. Ante resultado incierto, refrescar y reconciliar el
+estado sin reintentar automáticamente. Probar confirmación, rechazo, cancelación,
+fallo y resultado incierto con fixtures. El diseño y sus pruebas no consumen
+créditos reales.
+
+### Notebook editable y generado
+
+La vista actual ya tiene un área con scroll, límite configurable
+`cell_width_chars`, y tiradores de fuente, salida y celda completa. Los dos
+tiradores internos se muestran en código. El diseño debe evaluar solapamientos,
+anchos máximos del contenedor y sus hijos, altura automática acotada y recuperar
+ajuste automático a partir de esos controles. Registrar si los tamaños deben
+persistir como preferencias de vista por documento y celda, fuera del contenido
+científico. Probar celdas cortas, largas, Markdown renderizadas, código, tablas,
+SVG/gráficos, streams y errores. Evaluar contraer salidas sin descartar bytes,
+evitar scroll anidado innecesario y mantener visible el foco al navegar.
+
+Inventariar menús y botones reales de ejecución por celda, seleccionadas, por
+encima/debajo y Run All, detener, insertar, eliminar, mover, cambiar tipo, limpiar
+y capturar. Proponer iconos solo para acciones ya implementadas verificando su
+cableado, atajos y feedback; registrar ausencias como decisiones, no affordances.
+Mostrar celda activa, tipo, edición/comando, cola, ejecución y resultado de forma
+consistente. Redimensionar, enfocar, navegar o renderizar jamás ejecuta código.
+Preservar IDs, metadatos, orden, outputs, trust, guardado, propiedad y separación
+editable/generado, y los servicios de documento, sesión y kernel.
+
+### Puertas de diseño, implementación y aceptación visual
+
+1. **Diseño UX global.** Con la recuperación offline registrada, inventariar
+   superficies, medir flujos sintéticos y entregar problemas priorizados,
+   estilo compartido, capturas base y prototipos comparativos, especificaciones
+   de interacción y matriz de pruebas. Editables este backlog y sus evidencias
+   locales. PASS con cobertura del inventario y decisiones trazables, PARTIAL
+   con cobertura incompleta documentada, BLOCKED ante baseline no reproducible
+   o límites de contratos sin resolver. Autorizar el diseño por separado.
+2. **Implementación UX por lotes aprobados.** Depende del diseño aprobado.
+   Editar solo vistas, acciones, recursos, preferencias de presentación y
+   pruebas que el diseño delimite. Un cambio de cuenta, transporte, ejecución
+   científica o semántica notebook exige decisión expresa. Validar Qt nativa,
+   anchos reducido y normal, escalado 100/125/150 %, temas claro y oscuro,
+   docks/tabs/MDI, teclado, lector de pantalla y movimiento reducido. Usar
+   `run_tests.py --scope sandbox --paths` con `test_source_editor_lifecycle.py`,
+   las pruebas de documento, sesión y kernel de notebook, vistas Monitor/Source
+   y las suites de Codex y uso. PASS con lote y regresiones aprobados,
+   PARTIAL con cobertura o ajustes acotados pendientes, BLOCKED ante regresión
+   de seguridad, ejecución, ciencia o persistencia. Autorizar cada lote.
+3. **Aceptación visual y de interacción.** Depende de los lotes aprobados y sus
+   candidatos. Edición documental y de recibos. Comparar capturas y recorridos
+   de teclado/lector, validar mensajes, estados, anchos, DPI y temas sin red
+   real. PASS con revisión independiente y aceptación expresa del autor,
+   PARTIAL con reparos no bloqueantes clasificados, BLOCKED ante contrato roto
+   o bloqueo funcional. La aprobación visual es independiente de implementar.
+
+### Prompt siguiente recomendado — Diseño UX global
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo Diseño UX global de Workbench para 1.3.0, sección UX global
+de doc/pyxcybsim_workbench_ux_stabilization_backlog.md. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md, el roadmap GUI,
+UX-A, doc/design/assistant_agentic_roadmap_p0.md y la adenda de p1_d2l_live.md.
+Verifica rama, HEAD limpio, om_env y origen de imports. Inspecciona superficies
+Qt, Source y notebook antes de medir. Genera inventario, recorrido base,
+prioridad, capturas Qt sintéticas antes y prototipos después, accesibilidad,
+estados Codex, detalle de uso y controles de resize existentes. Especifica
+los lotes editables y oráculos del siguiente incremento. Editables: backlog
+UX, evidencia sintética local y enlace/estado del mapa de cierre A-P0.
+Valida con env_check.py, check_notes_lifecycle.py y git diff --check. Registra
+resolución, DPI, tema y flujos de la evidencia, y pide revisión independiente.
+El diseño requiere aceptación expresa. Cero OAuth, inferencia o resets
+reales. Quedan fuera implementación, cambio de versión, candidatos,
+promoción, publicación y cualquier otra fase. Detente con el dictamen.
+```
+
 ## 10. Roadmap Execution Handoff
 
 Use this stabilization backlog with:

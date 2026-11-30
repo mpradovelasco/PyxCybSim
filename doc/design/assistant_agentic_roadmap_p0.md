@@ -7,7 +7,13 @@ delimita la aceptación y la nueva línea de integración autenticada.
 Se mantienen la [aceptación de L7 y LLM Code-Readiness][l7],
 la [publicación privada RC13][rc13], UX3 y el alcance aceptado de C3.
 El objetivo de versión sigue siendo **1.3.0**. El producto aceptado sigue
-siendo **1.2.0**. `RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED`.
+siendo **1.2.0**. El [cierre de 1.3.0](#cierre-de-pyxcybsim-130)
+consolida el alcance aprobado y las puertas vigentes.
+
+**RDX3-RESULT-PROVENANCE-01 — WITHDRAWN BY AUTHOR / NOT REQUIRED · 30-11-2026.**
+La decisión vigente está en el [registro de la obligación residual](../pyxcybsim_llm_v1_roadmap.md#rdx3-result-provenance-01--obligación-residual-de-productores).
+Las referencias a su estado abierto en los recibos y handoffs históricos
+describen el estado que existía en esas fases.
 
 [l7]: ../validation/l7_rc13_code_readiness_decision.md
 [rc13]: ../validation/l7_rc13_private_publication.md
@@ -1003,7 +1009,7 @@ y [S4](../validation/rdx3_s4_integrated_qualification.md) delimitan la evidencia
 | Notebook y wrappers · IMPLEMENTED WITH LIMITATIONS | `NotebookKernelSession.execute/interrupt`, captura seleccionada y escritura separada de manifiesto. `inspect_notebook.py` lee guardado; `run_notebook.py` ejecuta desde disco. `preflight_runtime.py`, `run_external_tutorials.py`, `run_tests.py`, `run_monitored.py` son herramientas de ingeniería. | `notebook_kernel_service.py`, `monitor_capture_service.py`, `test_workbench_notebook_kernel_service.py`, [wrappers](../../tools/agent/README.md). | Workbench/Jupyter/CLI desarrollador | Operación y captura | Kernel/ejecución y escritura explícitos; outputs guardados son evidencia de alcance limitado. | Autoría mediante el editor. Ejecución agéntica y wrappers fuera de A2. | A2 |
 | Autoría y backend agéntico · DESIGN ONLY | Propuesta tipada, aplicación supervisada y adaptador Codex con cuenta ChatGPT. | Contratos conceptuales de este diseño. | Workbench | Asistencia y edición | `PRODUCT_POLICY` vigente de texto revisable. | Calidad del diff, aplicación, aislamiento y ruta real pendientes. | A1/A2 |
 | Herramientas científicas del Asistente · NOT IMPLEMENTED | Falta catálogo tipado y despacho científico autorizado. | `contracts.py` y `PRODUCT_POLICY` deniegan la invocación. | Ninguna | Frontera host/ciencia | Denegación actual. | Inspección, cálculo y ejecución por incrementos. | A3/A4 |
-| Procedencia residual de productores · DEFERRED | C3 consume lo disponible; queda pendiente el contrato completo de identidad del productor. | [Cierre C3 y obligación residual](../pyxcybsim_llm_v1_roadmap.md#rdx3-result-provenance-01--obligación-residual-de-productores). | Productores/exportaciones | Procedencia científica | Propiedad y autorización separadas. | Revisión histórica y relación exacta ejecución/observaciones sin acreditar cuando faltan registros. | Fuera de A1–AX |
+| Procedencia residual de productores · WITHDRAWN BY AUTHOR / NOT REQUIRED | C3 consume lo disponible. El autor retiró el contrato adicional de identidad del productor. | [Cierre C3 y decisión](../pyxcybsim_llm_v1_roadmap.md#rdx3-result-provenance-01--obligación-residual-de-productores). | Productores/exportaciones | Procedencia científica | Preservar los contratos vigentes. | Revisión histórica y relación exacta ejecución/observaciones sin acreditar cuando faltan registros. | Fuera de la aceptación 1.3.0 |
 
 ## Autoría y selección de los prompts
 
@@ -1179,8 +1185,8 @@ calificados. La implementación de esas piezas tiene puertas propias.
   observado, cálculo determinista, interpretación LLM, hipótesis, simulación
   validada, fake-first, ejecución real y afirmación sin sustento. Un hash
   acredita la captura que identifica. Atribuirla al productor requiere
-  evidencia de ejecución. `RDX3-RESULT-PROVENANCE-01` sigue abierto, sin
-  implementación ni dispensa y con propiedad separada. La falta de procedencia
+  evidencia de ejecución. El autor retiró la ampliación sistemática
+  `RDX3-RESULT-PROVENANCE-01` el 30-11-2026. La falta de procedencia
   histórica limita afirmaciones concretas; permite análisis justificado con
   datos utilizables y premisas suficientes. [Política C3](c3_p0_procedencia_resultados.md#política-c3-policy-01).
 
@@ -2063,7 +2069,7 @@ primer candidato A-P0.
 | §§5 y 7. Diseño previo a L7 y orden G0–G4 | Faltaban los cinco contratos completos y la puerta G3 explícita. | A-P0 entrega el diseño conceptual. L7 sigue como siguiente campaña. La aprobación de LLM Code-Readiness y la autorización de A1 son decisiones separadas. Se revisa el orden histórico A → B → E. |
 | §§7–8. Distribución instalada y licencias | Retenido y precisado por el autor. | L7 califica rueda y D1/D2 sobre la misma proyección revisada; documenta mantenimiento, reconstrucción y arranque en README. Codex queda fuera del payload que califica L7. |
 | §10. Pausa editorial PyxCybSim hasta A/B/E | Propuesta histórica sin ratificación como regla nueva. | Rige el estado editorial vigente descrito abajo. |
-| §§11–12. Documentación, revisión, aceptación y procedencia C3 | Retenido. | Candidato local. UX3, C3 y su historial quedan como base; `RDX3-RESULT-PROVENANCE-01` sigue abierta con responsable propio. |
+| §§11–12. Documentación, revisión, aceptación y procedencia C3 | Retenido. | Candidato local. UX3, C3 y su historial quedan como base. El autor retiró la extensión residual el 30-11-2026. |
 
 **Estado editorial vigente.** La Fase 9 del libro PyxCybSim, P9-R1, SF-PK-01 y
 Metrics Code-Readiness cuentan con aceptación del autor. La Fase 10 está
@@ -2106,6 +2112,106 @@ independiente. La presente revisión es documental y comprueba el alcance
 respecto de ese commit, con verificación de solo lectura de su proyección.
 Las notas sobre Codex reflejan contratos públicos, sin calificación de
 instalación, autenticación ni inferencia.
+
+## Cierre de PyxCybSim 1.3.0
+
+**Decisión de alcance del autor · 30-11-2026.** La entrega incluye Codex
+general y ordinario con autenticación, sesiones, modelos, aprobaciones,
+edición, Git, interrupción y uso. Incluye las capacidades científicas como
+herramientas adicionales, UX integral de Workbench y notebook, y calificación
+funcional, científica e instalada en D1 portátil y D2 por usuario. La versión
+efectiva permanece en **1.2.0** hasta su puerta de incremento. El objetivo
+de la campaña es **1.3.0**.
+
+| Evidencia y capacidad | Estado vigente | Puerta de 1.3.0 |
+| --- | --- | --- |
+| L7, UX3, C3 inicial y A1 local | Aceptados en sus alcances documentados. Conservan precedentes de credenciales, fuentes, edición supervisada y distribución. | Regresión del alcance incluido. |
+| Autenticación D1 | P1 D1 autenticada y aceptada para el perfil y turno SIWC de su piloto. RC2 aporta evidencia offline ordinaria de D1. | Calificar D1 de la entrega y explicitar la cobertura de autenticación de la ruta ordinaria. Decidir si hace falta otro turno autenticado D1 según el delta de ruta y candidato. |
+| D2 instalado y Codex-managed | F4R histórico aceptó SIWC autenticado con fixture instalado D1/D2 en RC7. D2-A y D2-R aceptados en sus alcances offline/Rehearsal. RC2 offline fue aceptado con continuidad de hilos, instalación y uso sintético. D2-L Live sigue PARTIAL. | Autorizar y calificar el Live corregido. Confirmar qué evidencia debe repetirse si cambia el candidato o la ruta. |
+| Herramientas generales, ciencia y render | O-I1–O-I4 aceptadas en su alcance. RC2 conserva evidencia offline de herramientas nativas, seis herramientas científicas, LTI/TMDD, paridad de cinco CSV y render instalado. | Regresión de Worker, Bind/Lower/Run, Monitor, datasets, métricas, exportación y MathJax en el candidato de entrega. Bind/Lower dentro del turno D2 Live sigue pendiente. |
+| Cuenta, uso e interrupción | PASS offline aceptado. Uso primario observado en D2 Live. Sin muestra durante Live y sin control Live de interrupción. | Preservar las pruebas sintéticas y realizar la UX aprobada. Resolver explícitamente cobertura Live adicional según alcance anunciado. |
+| UX global | Auditoría y diseño propuestos, incluido Codex Agent y notebook. | Aprobaciones separadas de diseño, implementación y aceptación visual. |
+| Distribución | RC2 demuestra alcance interno instalado 1.2.0. Ningún candidato 1.3.0 construido. | Calificar artefactos finales, transición desde 1.2.0 y condiciones de distribución. |
+| Obligación residual RDX3 | Retirada expresa del autor. | Procedencia y reproducibilidad ya implementadas siguen en regresión. |
+
+A2–A4 son ampliaciones de autoría y razonamiento científico con puertas
+propias. MB-1/2/3 mantienen la [ADR](../decisions/adr_agent_backends.md) y su
+secuencia de interfaz, adaptador y distribución. Ambos grupos quedan fuera
+de la ruta crítica de 1.3.0. También quedan fuera nuevos motores, líneas de
+investigación, soporte externo adicional y proyectos editoriales de libros
+con sus propias dependencias. La ayuda, el manual, los ejemplos y los avisos
+del producto incluido sí forman parte de la entrega.
+
+### Clasificación de defectos
+
+- **Bloqueante.** Impide una entrega segura, funcional, distribuible o
+  científicamente correcta de una capacidad incluida. Cero abiertos al
+  aceptar 1.3.0. El Live D2 incompleto bloquea una afirmación de calificación
+  integral de esa ruta. La transición D2 y la exactitud de la versión son
+  bloqueantes si fallan las condiciones de actualización y distribución acordadas.
+- **Relevante no bloqueante.** Priorizar la mayor parte razonablemente
+  resoluble, con regresión y revisión. Ejemplos para confirmar en UX son
+  estado del agente ambiguo y fricción de tamaño o navegación en notebooks.
+- **Menor o futuro.** Aplazamiento escrito con justificación, dueño, alcance
+  afectado y evidencia disponible. Usar PARTIAL cuando falte cobertura y
+  BLOCKED cuando falle un requisito obligatorio o una precondición.
+
+### Secuencia mínima de puertas
+
+Los comandos Python siguientes se ejecutan con
+`conda run --no-capture-output -n om_env python`. Cada fila indica su
+decisión independiente. La recuperación offline y la planificación actuales
+no abren ninguna de las puertas restantes.
+
+| Puerta y dependencia | Entregables, áreas editables y validación | Dictamen y autorización |
+| --- | --- | --- |
+| D2-L Live corregido, después de recuperación y Rehearsal offline | Medio y fixture congelados, expediente de consentimiento y recibo real. Editables informe, roadmap y recibos. Ejecutar verificación de fixture, cotejo del instalado y Rehearsal antes del único turno. Usar los criterios del [informe Live](../validation/p1_d2l_live.md). | PASS con secuencia real completa, correlación, logout y limpieza. PARTIAL con ejecución útil incompleta. BLOCKED si faltan identidad, compatibilidad, consentimiento, integridad o limpieza. Aprobación de candidato, cuenta, modelo, tarea, presupuesto y confirmación de envío. |
+| Diseño UX global, tras entradas y baseline offline | Inventario, matriz de prioridad, estilo, capturas/prototipos, accesibilidad y pruebas acordadas. Solo backlog UX, evidencia y enlace de cierre. `tools/agent/env_check.py`, `tools/agent/check_notes_lifecycle.py`, `git diff --check`. | PASS con cobertura de superficies y oráculos, PARTIAL con mediciones por completar, BLOCKED con baseline o contrato sin resolver. Autorizar diseño y aprobar sus lotes. |
+| Implementación UX aprobada y posterior aceptación visual | Lotes acotados de Qt y pruebas previstas en el [backlog](../pyxcybsim_workbench_ux_stabilization_backlog.md#ux-global-de-workbench-para-130). Validar con `tools/agent/run_tests.py --scope sandbox --paths`, Qt nativa y capturas. El acta visual usa el candidato exacto. | PASS de cada lote y aceptación visual expresa. PARTIAL ante ajustes no bloqueantes abiertos. BLOCKED ante regresiones de seguridad, ciencia, estado o persistencia. Aprobaciones separadas por lote y aceptación. |
+| Cierre de defectos, tras triage UX y funcional | Registro clasificado, corrección y regresión de cada bloqueo. Editables solo capa propietaria, prueba focal y recibo. `tools/agent/env_check.py`, `tools/agent/run_tests.py --scope sandbox --paths`, pruebas propias de instalación si procede. | PASS con cero bloqueantes y aplazamientos justificados. PARTIAL con pendientes relevantes no bloqueantes. BLOCKED con bloqueante abierto. Autorizar alcance de corrección y aplazamientos. |
+| Regresión integrada, tras aceptación UX y remediación | Informe de Workbench sin agente y agente opcional, cuentas y permisos sintéticos, persistencia/notebook, transporte, Worker, ciencia y renderer. Editables pruebas/recibos acotados. Ejecutar `run_tests.py --scope sandbox --paths`, suites generales aplicables y comprobaciones nativas D1/D2. Los ensayos autenticados requieren aprobación propia. | PASS con oráculos y cobertura acordados, PARTIAL con cobertura incompleta identificada, BLOCKED ante regresión material. Autorizar matriz y scope de candidatos intermedios. |
+| Incremento 1.3.0 y candidatos, tras estabilización y fuente limpia | Cambio normativo de versión, build reproducible y manifiestos. Editables fuentes de versión y empaquetado imprescindible, pruebas y notas. `tools/agent/build_release_candidate.py`, `packaging/windows_sandbox_acceptance.ps1`, `packaging/verify_payload_equivalence.py` y auditorías de licencias y huellas. | PASS con metadata/GUI/CLI/Inno coherentes, payload y compatibilidad desde 1.2.0. PARTIAL ante evidencia instalada incompleta. BLOCKED ante identidad, actualización, seguridad o integridad fallidas. Autorizar incremento, build y vía de actualización. |
+| Aceptación final y eventual entrega, tras candidatos calificados | Dossier, manual, ayuda, notas, ejemplos, revisión independiente y acta. Editables documentación, recibos y publicación solo mediante autorización. `tools/agent/check_notes_lifecycle.py`, `git diff --check`, verificaciones de SHA y smoke exacto de medios. | PASS con cero bloqueantes, oráculos y aceptación visual/funcional. PARTIAL con condiciones no bloqueantes explícitas. BLOCKED si falla una puerta de seguridad, integridad, ciencia o distribución. Autorizar aceptación y, por separado, promoción y publicación. |
+
+### Fuente de versión y compatibilidad
+
+| Origen o consumidor | Comprobación para la futura puerta |
+| --- | --- |
+| `pyproject.toml`, rueda y `app/pyxcybsim-*.dist-info` | Fuente efectiva 1.2.0. Construir una rueda y metadata 1.3.0 únicas, verificar RECORD, nombres de paquete y archivos congelados. Un overlay que deje coexistir ambas metadata es inaceptable. |
+| `core/__init__.py` y `gui/pyxcybsim_workbench/app.py --version` | El primero conserva el literal heredado 1.0.0. El CLI consulta metadata. Inventariar consumidores y resolver la desalineación en la puerta propia, con una autoridad explícita. |
+| About, `main_window.py` y `services/workbench_info_service.py` | La lectura actual puede tomar `pyproject.toml` del proyecto externo o mostrar desconocido. Probar About en instalación limpia, proyecto externo con otra versión y proyecto sin TOML. Resolver la procedencia de versión antes de calificar el candidato. |
+| `tools/agent/build_release_candidate.py`, `packaging/build_portable.py` y manifiestos | Contrastar fuente Git limpia, metadata, nombre D1/D2, `BUILD-PROVENANCE.json`, `portable-manifest.json`, `release-candidate.json`, rutas de inventario y SHA. Preferir build desde rueda limpia y locks conservados. |
+| `packaging/pyxcybsim_workbench.iss` | El builder pasa `AppVersion`, con fallback literal 1.2.0 en Inno. Cotejar versión PE, Apps, desinstalación, nombre y AppId por usuario. Preservar ámbito y evitar side-by-side accidental. |
+| Actualización, preferencias, sesiones e historial, ayuda y pruebas | La distribución actual usa el instalador. Probar con artefacto 1.2.0 representativo y datos de usuario reales en estructura y sintéticos en contenido. Inventariar ejemplos, manual, README, About, ayuda instalada y expectativas de `test_release_candidate.py`, `test_d2_installer_contract.py` y `test_release_compliance.py`. Versiones históricas en recibos se conservan. |
+
+El inventario aceptado por Inno se deriva hoy del payload entrante. Una
+instalación 1.2.0 genuina puede contener `pyxcybsim-1.2.0.dist-info` que el
+inventario 1.3.0 no admite. Un fixture con versión baja y payload entrante
+igual no detecta esa diferencia. El autor debe elegir entre calificar una
+migración in-place acotada que reconozca archivos de propiedad verificada,
+o la transición documentada de desinstalar 1.2.0 e instalar 1.3.0 con
+retención explícita. En ambos casos comprobar proyecto externo, personalización,
+configuración de cuentas, ubicación de sesiones y preservación de archivos ajenos
+al instalador. Mantener AppId y calificadores actuales hasta aprobar el cambio.
+
+### Lista de aceptación final
+
+- Fuente exacta, worktree limpio, manifiestos SHA y artefactos firmados o
+  con condición de firma documentada y aceptada.
+- Pruebas focales y generales, reproducibilidad y procedencia efectiva,
+  Workbench autónomo y con agente opcional, contratos de seguridad y límites.
+- D1 portátil y D2 por usuario, instalación limpia, transición 1.2.0,
+  reinstalación, desinstalación, permisos y retención de archivos, configuración
+  e históricos. Ningún dato de cuenta o proyecto privado en recibos.
+- Dependencias nativas fijadas, integridad de payload, licencias, avisos
+  y canal de distribución. Manual, ayuda, notas de versión y ejemplos.
+- Revisión independiente, aceptación visual y funcional del autor, cero
+  bloqueantes y aplazamientos explícitos. Promoción y publicación se deciden
+  por separado.
+
+El [prompt recomendado para Diseño UX global](../pyxcybsim_workbench_ux_stabilization_backlog.md#prompt-siguiente-recomendado--diseño-ux-global)
+es el siguiente paso sin credenciales. D2-L Live corregido y las decisiones
+sobre cobertura autenticada final y transición D2 conservan puertas propias.
 
 ## Roadmap execution handoff
 

@@ -396,7 +396,10 @@ UX3 owns provider qualification, tools, Internet and general Jupyter development
 this design consumes verified capability facts without implementing those phases.
 F2 environment maintenance is independent and does not qualify those features.
 Scientific result provenance is not document or compaction operational provenance.
-**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+**C3 / RDX3-RESULT-PROVENANCE-01 — WITHDRAWN BY AUTHOR / NOT REQUIRED · 30-11-2026.**
+The [current decision](../pyxcybsim_llm_v1_roadmap.md#rdx3-result-provenance-01--obligación-residual-de-productores)
+withdraws the producer-provenance extension. Existing scientific and
+documentary provenance boundaries remain binding.
 
 ## 8. Roadmap execution handoff
 

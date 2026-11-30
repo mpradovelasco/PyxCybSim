@@ -2,8 +2,12 @@
 
 **2026-11-13 · Diseño y alcance aceptados por el autor.** El inventario
 describe la base de C3-P0. El [cierre del roadmap](../pyxcybsim_llm_v1_roadmap.md#3771-calificación-y-aceptación-final-de-c3-2026-11-13)
-registra el PASS del alcance inicial aceptado y publicado, y mantiene abierta
-la obligación residual de productores `RDX3-RESULT-PROVENANCE-01`.
+registra el PASS del alcance inicial aceptado y publicado.
+
+**RDX3-RESULT-PROVENANCE-01 — WITHDRAWN BY AUTHOR / NOT REQUIRED · 30-11-2026.**
+El autor retiró la ampliación sistemática de procedencia de productores.
+Se conserva el alcance de C3 ya aceptado, sus límites de atribución y
+la evidencia histórica. [Decisión vigente](../pyxcybsim_llm_v1_roadmap.md#rdx3-result-provenance-01--obligación-residual-de-productores).
 
 ## Resumen ejecutivo
 

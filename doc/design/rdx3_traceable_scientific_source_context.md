@@ -143,7 +143,7 @@ Historical paths below are absent from the published clean base where noted.
 | REMOVE from future design | Historical core/llm/dependency_metadata.py, context_selection.py, repository.py, source_inspection.py, source_provenance.py | Do not copy the old implementation into the new branch or retain its admission contract as a hidden dependency |
 | REMOVE from future design | Historical tests/test_llm_source_*.py, tests/gui/test_workbench_llm_sources.py, test_workbench_llm_source_modes.py and tools/agent/qualify_llm_*.py/rdx3_ownership_campaign.py from RDX3 custody | Do not import old completeness oracles wholesale; preserve evidence, author new functional tests |
 | KEEP in custody | Historical doc/design/rdx3_* and doc/validation/rdx3_*, notes/, dist/, original FAILs | Immutable history, not deletion targets or current Sources execution requirements |
-| KEEP, separate obligation | C3 / RDX3-RESULT-PROVENANCE-01 | Scientific producer provenance remains open, unimplemented and not waived |
+| HISTORICAL | C3 / RDX3-RESULT-PROVENANCE-01 | Producer-provenance extension withdrawn by the author on 30-11-2026. The accepted Sources and producer contracts stay in force. |
 
 The existing published tests named similarly to historical patterns are not
 blanket deletion candidates. Resolve every exact path and dependency before a
@@ -159,11 +159,9 @@ real producing boundaries. Current-file hashes or LLM reader labels cannot creat
 missing historical producing facts. Preserve UNKNOWN/UNAVAILABLE honestly.
 
 The historical RDX3-RESULT-PROVENANCE-01 proposal and its producer gaps remain
-preserved in custody; no producer code is present in this S0 patch. Separating
-its governance/acceptance from Sources requires an explicit author decision
-on owner, scope, schema, scientific validation, review and acceptance gates.
-S0 proposes that separation; it does not implement, dispense with or close C3,
-nor redefine global scientific/code-readiness gates.
+preserved in custody. The [author's decision of 30-11-2026](../pyxcybsim_llm_v1_roadmap.md#rdx3-result-provenance-01--obligación-residual-de-productores)
+withdrew this extension from active planning and release acceptance.
+The S0 scope and accepted C3 evidence retain their original meaning.
 
 ## Proposed S1–S4 plan (NOT AUTHORIZED)
 

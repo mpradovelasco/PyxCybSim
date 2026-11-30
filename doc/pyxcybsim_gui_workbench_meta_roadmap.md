@@ -2788,4 +2788,14 @@ lifecycle/whitespace, not feature tests. Inspect actual accepted integration SHA
 before using the design handoff. UX2-E general consent, UX2-M advanced LaTeX,
 UX3/provider qualification/Internet and real scientific-functional acceptance
 remain separate. No remote writes, merge/rebase or global L6-UX2 acceptance.
-**C3 / RDX3-RESULT-PROVENANCE-01 — OPEN / UNIMPLEMENTED / NOT WAIVED.**
+**C3 / RDX3-RESULT-PROVENANCE-01 — WITHDRAWN BY AUTHOR / NOT REQUIRED · 30-11-2026.**
+The [author decision](pyxcybsim_llm_v1_roadmap.md#rdx3-result-provenance-01--obligación-residual-de-productores)
+withdraws the systematic producer extension and keeps accepted provenance.
+
+## 21. Global Workbench UX for PyxCybSim 1.3.0
+
+The [UX stabilization backlog](pyxcybsim_workbench_ux_stabilization_backlog.md#ux-global-de-workbench-para-130)
+owns the new inventory, design, implementation and visual acceptance gates.
+The [1.3.0 closure map](design/assistant_agentic_roadmap_p0.md#cierre-de-pyxcybsim-130)
+sets their release dependencies. Prior stabilization receipts describe their
+original scope.

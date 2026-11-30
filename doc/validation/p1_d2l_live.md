@@ -124,3 +124,76 @@ El indicador exige una fase de producto separada. Una repetición de
 Live exige también aprobación independiente del autor. Antes de
 proponerla, conviene validar el comando de descubrimiento con el
 Python embebido y congelar una nueva tarea con su propia huella.
+
+## Adenda de recuperación offline · 30-11-2026
+
+**PASS técnico offline, pendiente de aceptación del autor.** El dictamen
+Live anterior conserva su estado PARTIAL y su presupuesto consumido.
+El fixture se corrige exclusivamente en el comando de la tarea.
+El ZIP nuevo contiene los mismos cuatro archivos del proyecto sintético,
+byte por byte. El instalador RC2 y su intérprete se reutilizan congelados.
+
+| Identidad | SHA-256 |
+| --- | --- |
+| Tarea corregida `tests/fixtures/d2l_recovery/task.txt`, UTF-8 LF con salto final | `71d2857e6a14884acf6636af65e0e843a8372142442ea2fe6ee139ecb5645441` |
+| Proyecto determinista `d2l-recovery-project.zip` | `4f9d2b69598607c3bf73f853d53cb969f4d7eec4b92358650c694060cb0d9f93` |
+| Tarea histórica utilizada en el Live | `66df8d5142b114a951d857147ffc6deb7759a4435f8ed46ba72af2fcd9db8af7` |
+| Instalador RC2 reutilizado | `a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd` |
+
+`tests/fixtures/d2l_recovery/freeze.py` genera el ZIP, el texto y
+`fixture-manifest.json` verificando cada archivo contra la huella histórica.
+Los cuatro hashes, el README esperado y la fuente declarativa del experimento
+coinciden con sus recibos originales. Se verificaron un Git local limpio al
+inicio, sin plantillas ajenas ni remotos, y un único README modificado al cierre.
+Los insumos son exclusivamente sintéticos y no requieren dependencias nuevas.
+
+Windows Sandbox sin red externa instaló RC2 por usuario en `C:\D2L\Product`.
+El payload coincidió en los 18 004 archivos, más los dos archivos propios de la
+desinstalación. Con el embebido real, el proyecto fuera de `sys.path`,
+`isolated=true` y `safe_path=true`, el comando histórico devolvió 1 con
+`ModuleNotFoundError`. `python312._pth` conserva `python312.zip`, la
+carpeta del intérprete, `..\app` e `import site`. Se comprobó el mismo
+test en el mismo directorio con el comando corregido y salida 0.
+
+```powershell
+& 'C:/D2L/Product/python/python.exe' -B -m unittest discover -s . -p test_pilot.py -v
+```
+
+Se verificó Rehearsal de Codex-managed con cuenta ausente y sin despacho,
+y por separado se pegó la tarea exacta en Qt con el proveedor guionizado
+de loopback. Cinco solicitudes locales acreditaron edición, descubrimiento
+de un test, diff, Bind/Lower sin diagnósticos y entrega de texto final. Qt
+recibió `completed` y revisó solo README. La fuente de Bind/Lower se cotejó
+por ruta y SHA-256. Los contratos de ciencia, empaquetado y seguridad del
+producto permanecen vigentes. La respuesta del proveedor sintético acredita
+la secuencia y los efectos de herramientas del instalado, con las decisiones
+de llamadas guionizadas para la prueba. El recibo registró cero solicitudes
+de aprobación nativa en este caso.
+
+| Validación | Resultado y recibo, bajo `notes/agent-runs/2026-11-30/` |
+| --- | --- |
+| `tools/agent/env_check.py` en `om_env` y orígenes de imports | 0, `p1_recovery_env_103412.log`. Imports en el worktree activo. |
+| `tests/fixtures/d2l_recovery/freeze.py <salida>` | 0, ZIP reproducible y manifiesto en `p1-d2l-recovery/frozen/`. |
+| `tools/agent/run_tests.py --scope sandbox --paths tests/test_d2l_recovery_fixture.py tests/test_codex_managed.py tests/test_codex_usage.py` | 28 passed, 0, QSettings intacto. `pytest_sandbox_tests_test_d2l_recovery_fixture.py_tests_test_codex_managed.py_tests_test_codex_usage.py_103832.log`. |
+| Instalador congelado, Rehearsal sin despacho y secuencia sintética | 0, `p1_d2l_recovery_windows2_104119.log` y `p1-d2l-recovery/rc2-recovery-2/d2l-recovery.json`. Los cinco controles de Sandbox devolvieron 0 y el inventario final quedó vacío. |
+| Ciclo documental, diff y cotejo de huellas históricas | 0, `p1_d2l_recovery_lifecycle_104704.log` y comprobaciones Git y SHA-256 del cierre. |
+
+Se conserva `p1_d2l_recovery_windows_103831.log` con salida 1 previa al
+despacho sintético. El oráculo comparaba literalmente un comentario y una
+línea en blanco de `._pth`. La corrección compara directivas y comprueba
+los flags y las rutas efectivas del intérprete. Se usó la copia acotada local
+de la pista sintética previa en `p1-d2l-recovery/run-lane.ps1`, con
+`-Candidate dist/candidates/PyxCybSim-1.2.0-p1-d2l-offline-rc2 -Lane synthetic -ReceiptName rc2-recovery-2 -TimeoutSeconds 850`.
+El log registra la invocación completa mediante `run_monitored.py`.
+
+La revisión independiente fue favorable. Cotejó las tres huellas del
+medio y de los insumos, el fallo y su recuperación, los cinco controles
+de Windows, el Rehearsal, el terminal Qt, los efectos de herramientas y
+la limpieza. Revisó además la clasificación de RDX3 y las puertas 1.3.0.
+
+El Live acreditó la cuenta disponible, el estado terminal de Qt, la edición
+exacta y el uso visible antes y después. Siguen pendientes la secuencia
+corregida en servicio real, Git y Bind/Lower dentro del mismo turno y el
+recibo correlacionado. La repetición necesita una autorización independiente
+que fije candidato, identidad, modelo, tarea, consentimiento y presupuesto.
+En esta recuperación hubo cero OAuth e inferencia remota.

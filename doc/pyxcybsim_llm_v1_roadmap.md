@@ -4,6 +4,11 @@ The authorized post-L7 A1–A4 program follows the
 [A1 architecture reorientation](design/assistant_agentic_roadmap_p0.md#reorientación-autorizada-de-a1).
 This document retains the V1 and L7 baselines and their acceptance records.
 
+**RDX3-RESULT-PROVENANCE-01 — WITHDRAWN BY AUTHOR / NOT REQUIRED · 30-11-2026.**
+See the [current decision](#rdx3-result-provenance-01--obligación-residual-de-productores)
+and the [1.3.0 closure map](design/assistant_agentic_roadmap_p0.md#cierre-de-pyxcybsim-130).
+Earlier open statuses, receipts and handoffs record their dated scope.
+
 Status: **LLM V1 CONSOLIDATION / PLANNING — PASS / COMPLETE / AUTHOR APPROVED**.
 Corrective revision: **PLANNING-R1 — PASS / COMPLETE / AUTHOR APPROVED**.
 Implementation: **L0 — PASS / COMPLETE / AUTHOR APPROVED**.
@@ -18108,25 +18113,31 @@ se usó con la protección de rama vigente.
 
 #### RDX3-RESULT-PROVENANCE-01 — Obligación residual de productores
 
-**Abierta y de propiedad separada.** C3 satisface el consumo explícito de
+**WITHDRAWN BY AUTHOR / NOT REQUIRED · 30-11-2026.** El autor retira la
+ampliación sistemática prevista para registrar en productores la ejecución
+y revisión de fuente, modelo o solver efectivos y el vínculo exacto con
+entradas, observaciones, métricas y exportaciones cuando faltan en el
+resultado histórico. El autor considera innecesaria esta ampliación para
+la entrega de 1.3.0. La obligación residual sale de la
+cartera activa, de los bloqueadores y de la aceptación de entrega.
+
+C3 satisface el consumo explícito de
 metadatos existentes, la explicación de los insumos efectivos de métricas
 nativas y la exposición de incógnitas. Mantiene diferenciados hechos
 registrados, declaraciones del usuario, inferencias respaldadas e incógnitas.
 La procedencia histórica incompleta, por sí sola, no invalida resultados
 científicamente interpretables.
 
-Sigue pendiente el contrato de productor para identificar de forma verificable
-la ejecución y la revisión de fuente que originaron un resultado cuando esos
-datos faltan. En esos casos quedan sin acreditar la revisión histórica, el
+El diseño residual contemplaba un contrato de productor para esos datos
+faltantes. En esos casos quedan sin acreditar la revisión histórica, el
 modelo o solver efectivos, o la relación exacta entre entradas, observaciones,
 métrica y exportación. Una captura o el hash del archivo leído acreditan el
 contenido consultado. Para atribuirlo a una ejecución hace falta evidencia
-del productor. Este saldo no bloquea la aceptación inicial, que se limita al
-contexto y la procedencia disponibles. Los responsables de ejecución científica
-y exportación de datasets conservan la propiedad y coordinan a los responsables
-de definiciones de métricas y runtimes externos, según §§36.42.4 y 36.43.1.
-Cualquier cambio en productores requiere autorización científica separada
-del autor sobre alcance, contrato y calificación.
+del productor. Se conservan los informes y recibos fechados, la procedencia
+efectiva de modelos, experimentos, datasets, métricas, Scientific Worker,
+Monitor y exportaciones, y las garantías de reproducibilidad ya exigidas.
+Cualquier cambio futuro en productores requiere autorización científica
+separada del autor sobre alcance, contrato y calificación.
 
 #### Secuencia posterior
 

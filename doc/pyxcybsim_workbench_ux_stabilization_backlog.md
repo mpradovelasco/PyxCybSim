@@ -4125,13 +4125,16 @@ su propio alcance autorizado.
 
 ### Lote 2 — Uso, conexión y revisión
 
-**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
-del autor. El indicador de uso distingue ventana, porcentaje restante y
+**AUTHOR APPROVED · 30-11-2026 · `18aa402`.** El indicador de uso
+distingue ventana, porcentaje restante y
 frescura. La cuenta aparece enmascarada con plan acreditado. Los resets
 se consultan en el producto y la cancelación se calificó con un fixture
 sintético. La revisión conserva su alcance y sus condiciones de Undo.
 El [informe del lote](validation/workbench_ux_1_3_lot2_codex_usage.md)
 registra la validación, la revisión independiente y las capturas.
+La distancia entre observación y restablecimiento del fixture semanal
+queda documentada como observación no bloqueante. El consumo real de
+resets requiere autorización independiente.
 Cualquier lote posterior requiere autorización expresa.
 
 ## 10. Roadmap Execution Handoff

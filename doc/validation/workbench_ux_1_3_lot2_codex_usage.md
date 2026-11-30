@@ -1,7 +1,9 @@
 # UX global 1.3.0 · Lote 2 · Uso, conexión y revisión
 
-**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
-del autor. La fuente de partida fue `12e28ed` en
+**AUTHOR APPROVED · 30-11-2026.** El autor aceptó la implementación
+`18aa402`, la presentación, los controles de revisión y la evidencia
+de 107 pruebas, seis variantes Qt Windows y revisión independiente.
+La fuente de partida fue `12e28ed` en
 `codex/authenticated-product-integration`, con el árbol limpio. El lote 1
 conserva su aceptación y la observación de voz de Narrator.
 
@@ -125,3 +127,18 @@ retorno de foco. La escucha de Narrator del lote 1 se conserva con el
 alcance ya aceptado. Este lote usó cero OAuth, inferencia remota y consumo
 real de resets. La versión efectiva permanece en 1.2.0 y el objetivo en
 1.3.0.
+
+## Fechas sintéticas de restablecimiento
+
+El fixture GUI usa la observación `1796032800` (30-11-2026 11:00
+UTC+01:00) y el restablecimiento semanal `1800000000` (15-01-2027
+09:00 UTC+01:00). La conversión de ambos valores es coherente. El intervalo
+es de 45 días y 22 horas, por lo que esas fechas sirven como prueba de
+presentación y conversión de época. No representan un ciclo de siete
+días a partir de la observación. La expiración del crédito usa el mismo
+instante sintético y es un dato distinto del restablecimiento semanal.
+El fixture unitario también verifica la proyección con una época
+independiente. Se conservan los valores y recibos originales. La
+observación es no bloqueante y el producto presenta las fechas
+comunicadas por Codex. El consumo de resets requiere autorización
+independiente.

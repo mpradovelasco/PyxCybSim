@@ -4137,6 +4137,17 @@ queda documentada como observación no bloqueante. El consumo real de
 resets requiere autorización independiente.
 Cualquier lote posterior requiere autorización expresa.
 
+### Lote 3 — Editor de notebooks
+
+**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
+del autor. El editor aprovecha el ancho del viewport, conserva el tope
+configurable y mejora la altura y la navegación para celdas y salidas.
+Se verificaron foco, tabs y MDI, dos documentos, guardado explícito y
+bytes intactos durante los gestos visuales. El
+[informe del lote](validation/workbench_ux_1_3_lot3_notebook_editor.md)
+recoge la comparación, los recibos y las limitaciones de MDI estrecho
+y SVG. El lote 4 requiere autorización expresa.
+
 ## 10. Roadmap Execution Handoff
 
 Use this stabilization backlog with:

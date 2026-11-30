@@ -216,12 +216,13 @@ def install_default_actions(window: Any) -> dict[str, Any]:
     for key, text, button_name, tooltip in (
         ("notebook_menu_run_cell", "Run Cell", "notebook_run_cell", "Run the active notebook cell."),
         ("notebook_menu_run_all", "Run All", "notebook_run_all", "Run all code cells."),
-        ("notebook_menu_run_below", "Run Cell and Below", "notebook_run_below", "Run cells below the active cell."),
+        ("notebook_menu_run_below", "Run Below", "notebook_run_below", "Run only cells below the active cell."),
         ("notebook_menu_run_above", "Run Above Cell", "notebook_run_above", "Run cells above the active cell."),
         ("notebook_menu_restart", "Restart Kernel", "notebook_restart_kernel", "Restart the active notebook kernel."),
         ("notebook_menu_interrupt", "Interrupt Kernel", "notebook_interrupt_kernel", "Interrupt the active notebook kernel."),
         ("notebook_menu_split_cell", "Split Cell", "notebook_split_cell", "Split the active notebook cell."),
-        ("notebook_menu_capture_outputs", "Capture Outputs", "notebook_capture_outputs", "Capture notebook outputs to Monitor."),
+        ("notebook_menu_capture_outputs", "Capture All Outputs", "notebook_capture_outputs",
+         "Capture outputs from all notebook cells to Monitor."),
     ):
         action = _add_action(
             actions,
@@ -466,16 +467,21 @@ def _trigger_focus_widget_method(method_name: str) -> None:
 
 
 def _click_focused_notebook_button(window: Any, object_name: str) -> None:
-    from PySide6.QtWidgets import QApplication, QPushButton
+    from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
-    focus = QApplication.focusWidget()
-    current = focus
+    current = QApplication.focusWidget()
+    document = None
     while current is not None and current is not window:
-        button = current.findChild(QPushButton, object_name)
-        if button is not None and button.isEnabled():
-            button.click()
-            return
+        if current.property("notebook_editable") and window.isAncestorOf(current):
+            document = current
+            break
         current = current.parent()
-    button = window.findChild(QPushButton, object_name)
+    if document is None:
+        experiment = window.findChild(QWidget, "experiment_workspace")
+        host = getattr(experiment, "_document_host", None)
+        document = host.active_document() if host is not None else None
+    if document is None or not document.isVisible() or not document.property("notebook_editable"):
+        return
+    button = document.findChild(QPushButton, object_name)
     if button is not None and button.isEnabled():
         button.click()

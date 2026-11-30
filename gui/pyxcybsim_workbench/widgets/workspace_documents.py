@@ -190,6 +190,9 @@ class DocumentHost:
             self._sync_mode_controls()
             return
         active_id = self._active_document_id
+        active_record = self._records.get(active_id)
+        notebook = active_record.widget if active_record and active_record.widget.property("notebook_editable") else None
+        previous_focus = notebook.focusWidget() if notebook is not None else None
         self._moving_between_modes = True
         try:
             if active_mode == "subwindows":
@@ -203,8 +206,13 @@ class DocumentHost:
                     self.mdi_area.tileSubWindows()
                 for record in self.documents():
                     self._show_mdi_record(record)
+                    geometry = record.widget.property("notebook_subwindow_geometry")
+                    if geometry is not None and record.widget.property("notebook_editable"):
+                        record.subwindow.setGeometry(geometry)
             else:
                 for record in self.documents():
+                    if record.subwindow is not None and record.widget.property("notebook_editable"):
+                        record.widget.setProperty("notebook_subwindow_geometry", record.subwindow.geometry())
                     self._detach_mdi_record(record)
                     if self.tabs.indexOf(record.widget) < 0:
                         self._add_tab_record(record)
@@ -219,6 +227,8 @@ class DocumentHost:
         self._sync_mode_controls()
         if active_id and active_id in self._records:
             self.activate_document(active_id)
+            if previous_focus is not None and previous_focus.isVisible() and previous_focus.isEnabled():
+                previous_focus.setFocus()
         else:
             active = self.active_document()
             self._emit_active_document_changed(active)

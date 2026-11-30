@@ -668,7 +668,9 @@ def set_source_execution_controls_enabled(widget: Any, enabled: bool) -> None:
             if object_name in kernel_required_buttons and not notebook_available:
                 button_enabled = False
             button.setEnabled(button_enabled)
-            if not button_enabled:
+            if button_enabled and button.property("notebook_action_tooltip"):
+                button.setToolTip(str(button.property("notebook_action_tooltip")))
+            elif not button_enabled:
                 if object_name in kernel_required_buttons and not notebook_available:
                     button.setToolTip(
                         str(
@@ -707,6 +709,7 @@ def _add_notebook_editor(
         QScrollArea,
         QSizePolicy,
         QSplitter,
+        QStyle,
         QTextBrowser,
         QToolButton,
         QVBoxLayout,
@@ -716,9 +719,11 @@ def _add_notebook_editor(
     from ..services.notebook_kernel_service import check_notebook_kernel_dependencies
     from ..services.notebook_session_service import get_notebook_session_registry
     from ..services.workbench_config_service import (
+        DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS,
         find_project_root_for_config,
         load_workbench_config,
     )
+    from .notebook_cell_view import CellResizeHandle, fit_saved_output, text_view_height
 
     splitter = QSplitter(Qt.Orientation.Horizontal)
     splitter.setObjectName("notebook_editor_splitter")
@@ -731,13 +736,14 @@ def _add_notebook_editor(
     cell_container = QWidget()
     cell_container.setObjectName("notebook_cell_container")
     cell_layout = QVBoxLayout(cell_container)
-    cell_layout.setContentsMargins(4, 4, 4, 4)
+    cell_layout.setContentsMargins(2, 3, 2, 3)
     cell_layout.setSpacing(8)
-    cell_layout.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+    cell_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
     cell_scroll = QScrollArea()
     cell_scroll.setObjectName("notebook_cell_scroll_area")
     cell_scroll.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     cell_scroll.setWidgetResizable(True)
+    cell_scroll.setFrameShape(QFrame.Shape.NoFrame)
     cell_scroll.setWidget(cell_container)
     toolbar_frame = QFrame()
     toolbar_frame.setObjectName("notebook_action_toolbar")
@@ -747,18 +753,19 @@ def _add_notebook_editor(
     notebook_buttons: dict[str, QPushButton] = {}
     notebook_menu_actions: dict[str, QAction] = {}
     visible_actions = (
-        ("Run All", "notebook_run_all", "Run all code cells in order."),
-        ("Run Below", "notebook_run_below", "Run code cells below the current cell."),
-        ("Run Above", "notebook_run_above", "Run code cells above the current cell."),
-        ("Restart", "notebook_restart_kernel", "Restart the notebook kernel."),
-        ("Interrupt", "notebook_interrupt_kernel", "Interrupt the notebook kernel."),
-        ("Capture All", "notebook_capture_outputs", "Capture all notebook outputs to Monitor."),
+        ("Run All", "notebook_run_all", "Run all code cells in order.", QStyle.StandardPixmap.SP_MediaPlay),
+        ("Interrupt", "notebook_interrupt_kernel", "Interrupt the notebook kernel.", QStyle.StandardPixmap.SP_MediaStop),
+        ("Capture All", "notebook_capture_outputs", "Capture outputs from all notebook cells to Monitor.",
+         QStyle.StandardPixmap.SP_ArrowRight),
     )
     more_actions = (
         ("Run Cell", "notebook_run_cell", "Run the current code cell."),
         ("Run Selected", "notebook_run_selected_cells", "Run selected code cells in order."),
+        ("Run Below", "notebook_run_below", "Run only the code cells below the current cell."),
+        ("Run Above", "notebook_run_above", "Run only the code cells above the current cell."),
         ("Clear Outputs", "notebook_clear_outputs", "Clear notebook code-cell outputs."),
         ("Split Cell", "notebook_split_cell", "Split the current cell at the cursor."),
+        ("Restart Kernel", "notebook_restart_kernel", "Restart the notebook kernel."),
     )
 
     def make_notebook_button(text: str, object_name: str, tooltip: str) -> QPushButton:
@@ -766,15 +773,22 @@ def _add_notebook_editor(
         button.setObjectName(object_name)
         button.setEnabled(False)
         button.setToolTip(f"Advanced mode only. {tooltip}")
+        button.setAccessibleName(text)
+        button.setProperty("notebook_action_tooltip", tooltip)
         notebook_buttons[object_name] = button
         return button
 
-    for text, object_name, tooltip in visible_actions:
+    for text, object_name, tooltip, icon in visible_actions:
         button = make_notebook_button(text, object_name, tooltip)
+        button.setIcon(button.style().standardIcon(icon))
+        button.setText("")
+        button.setFixedWidth(30)
         toolbar.addWidget(button, 0)
     more_button = QToolButton()
     more_button.setObjectName("notebook_more_actions")
     more_button.setText("...")
+    more_button.setAccessibleName("More notebook actions")
+    more_button.setToolTip("More notebook actions")
     more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
     more_menu = QMenu(more_button)
     more_menu.setObjectName("notebook_more_actions_menu")
@@ -793,8 +807,9 @@ def _add_notebook_editor(
         notebook_menu_actions[object_name] = action
     more_button.setMenu(more_menu)
     toolbar.addWidget(more_button, 0)
-    kernel_label = QLabel("Kernel: not started")
+    kernel_label = QLabel("Kernel: off")
     kernel_label.setObjectName("notebook_kernel_status")
+    kernel_label.setAccessibleName("Kernel not started")
     kernel_label.setWordWrap(False)
     toolbar.addWidget(kernel_label, 1)
     layout.addWidget(toolbar_frame)
@@ -802,6 +817,13 @@ def _add_notebook_editor(
     project_root_for_config = find_project_root_for_config(plan.path)
     workbench_config = load_workbench_config(project_root_for_config)
     notebook_cell_width_chars = workbench_config.notebook.cell_width_chars
+    more_menu.addSeparator()
+    limit_width = QAction("Limit cell width", more_menu)
+    limit_width.setObjectName("notebook_limit_cell_width")
+    limit_width.setCheckable(True)
+    limit_width.setChecked(notebook_cell_width_chars != DEFAULT_NOTEBOOK_CELL_WIDTH_CHARS)
+    limit_width.setToolTip(f"Limit cell width using the project setting of {notebook_cell_width_chars} characters.")
+    more_menu.addAction(limit_width)
     parent.setProperty("workbench_config_path", str(workbench_config.config_path or ""))
     parent.setProperty("workbench_config_loaded", workbench_config.loaded)
     parent.setProperty("workbench_config_available", not workbench_config.diagnostics)
@@ -814,6 +836,7 @@ def _add_notebook_editor(
     parent.setProperty("notebook_kernel_cwd", str(plan.path.parent))
     if not dependency_status.available:
         kernel_label.setText("Kernel: unavailable")
+        kernel_label.setAccessibleName("Kernel unavailable")
         kernel_label.setToolTip(dependency_status.message)
     registry = get_notebook_session_registry()
     editable_policy = "editable" if plan.notebook_editable else "protected"
@@ -846,7 +869,7 @@ def _add_notebook_editor(
         "kernel_session": notebook_session.kernel_session,
         "cell_editors": {},
         "cell_blocks": {},
-        "output_areas": {},
+        "refresh_outputs": {},
         "markdown_previews": {},
         "cell_labels": {},
         "execution_thread": None,
@@ -892,33 +915,50 @@ def _add_notebook_editor(
         editor = state["cell_editors"].get(index)
         if editor is None:
             return
-        state["document"] = state["session"].update_cell_source(
-            index=index,
-            source=editor.toPlainText(),
-        )
+        source = editor.toPlainText()
+        if editor.property("notebook_committed_source") != source:
+            state["document"] = state["session"].update_cell_source(index=index, source=source)
+            editor.setProperty("notebook_committed_source", source)
 
     def commit_all_cells() -> None:
         for index in sorted(state["cell_editors"]):
             commit_cell(index)
 
-    def refresh_cell(index: int) -> None:
-        if index < 0 or index >= len(state["document"].cells):
-            return
+    def refresh_cell_title(index: int) -> None:
         cell = state["document"].cells[index]
         label = state["cell_labels"].get(index)
         if label is not None:
             suffix = f" [{cell.execution_count}]" if cell.execution_count is not None else ""
-            label.setText(f"Cell {cell.index + 1}: {cell.cell_type}{suffix}")
+            mode = ""
+            if index == state["editing_cell_index"]:
+                mode = " · Editing"
+            elif index == state["current_index"]:
+                mode = " · Command" if state["command_mode"] else " · Selected"
+            label.setText(f"{cell.index + 1} · {cell.cell_type.title()}{suffix}{mode}")
+
+    def refresh_cell(index: int) -> None:
+        if index < 0 or index >= len(state["document"].cells):
+            return
+        cell = state["document"].cells[index]
+        refresh_cell_title(index)
         preview = state["markdown_previews"].get(index)
         if preview is not None:
             _set_markdown_preview(preview, cell.source)
-        output_area = state["output_areas"].get(index)
-        if output_area is not None:
-            _render_notebook_outputs(output_area, cell)
+        refresh_outputs = state["refresh_outputs"].get(index)
+        if refresh_outputs is not None:
+            refresh_outputs(cell)
 
     def notebook_cell_max_width() -> int:
+        if not limit_width.isChecked():
+            return 16777215  # Qt widget size limit.
         char_width = max(7, QFontMetrics(parent.font()).horizontalAdvance("x"))
-        return max(520, (char_width * int(notebook_cell_width_chars)) + 112)
+        return (char_width * int(notebook_cell_width_chars)) + 32
+
+    def apply_cell_width() -> None:
+        for block in state["cell_blocks"].values():
+            block.setMaximumWidth(notebook_cell_max_width())
+
+    limit_width.toggled.connect(apply_cell_width)
 
     def set_cell_editor_mode(index: int, *, editing: bool) -> None:
         editor = state["cell_editors"].get(index)
@@ -934,6 +974,8 @@ def _add_notebook_editor(
             editor.clearFocus()
         if cell.cell_type == "markdown":
             editor.setVisible(editing)
+            block = state["cell_blocks"][index]
+            block.findChild(CellResizeHandle, "notebook_cell_source_resize_handle").setVisible(editing)
             if preview is not None:
                 preview.setVisible(not editing)
         else:
@@ -948,6 +990,7 @@ def _add_notebook_editor(
         parent.setProperty("notebook_editing_cell_index", -1)
         for index in sorted(state["cell_editors"]):
             set_cell_editor_mode(index, editing=False)
+            refresh_cell_title(index)
         parent.setFocus(Qt.FocusReason.OtherFocusReason)
         cell_scroll.setFocus(Qt.FocusReason.OtherFocusReason)
 
@@ -962,6 +1005,7 @@ def _add_notebook_editor(
         parent.setProperty("notebook_editing_cell_index", target)
         for cell_index in sorted(state["cell_editors"]):
             set_cell_editor_mode(cell_index, editing=cell_index == target)
+            refresh_cell_title(cell_index)
         editor = state["cell_editors"].get(target)
         if editor is not None:
             editor.setFocus(Qt.FocusReason.OtherFocusReason)
@@ -1018,7 +1062,7 @@ def _add_notebook_editor(
             return
         if not all(isValid(target) for target in (parent, cell_scroll, block, editor)):
             return
-        cell_scroll.ensureWidgetVisible(block, 12, 12)
+        cell_scroll.ensureWidgetVisible(state["cell_labels"][index], 12, 12)
         _reset_notebook_cell_horizontal_scroll(cell_scroll, state["cell_editors"].get(index))
         parent.setProperty("notebook_last_revealed_cell_index", index)
         parent.setProperty("notebook_last_reveal_horizontal_scroll_reset", True)
@@ -1030,6 +1074,7 @@ def _add_notebook_editor(
         state["session"].select_cell(index)
         for cell_index, block in state["cell_blocks"].items():
             block.setProperty("selected_cell", cell_index == index)
+            refresh_cell_title(cell_index)
             block.style().unpolish(block)
             block.style().polish(block)
             block.update()
@@ -1048,12 +1093,11 @@ def _add_notebook_editor(
         block = QFrame()
         block.setObjectName("notebook_cell_block")
         block.setProperty("cell_index", index)
-        max_width = notebook_cell_max_width()
-        block.setMaximumWidth(max_width)
-        block.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Minimum)
+        block.setMaximumWidth(notebook_cell_max_width())
+        block.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         block.setFrameShape(QFrame.Shape.StyledPanel)
         block_layout = QVBoxLayout(block)
-        block_layout.setContentsMargins(6, 6, 6, 6)
+        block_layout.setContentsMargins(4, 4, 4, 4)
         block_layout.setSpacing(4)
         header = QHBoxLayout()
         run_button = QPushButton("Run")
@@ -1068,36 +1112,52 @@ def _add_notebook_editor(
         capture_button.setObjectName("notebook_cell_capture_output")
         capture_button.setEnabled(False)
         capture_button.setToolTip("Advanced mode only. Capture this cell output to Monitor.")
-        for button in (run_button, clear_button, capture_button):
+        for button, icon, description in (
+            (run_button, QStyle.StandardPixmap.SP_MediaPlay, "Run this code cell explicitly."),
+            (clear_button, QStyle.StandardPixmap.SP_DialogResetButton, "Clear this cell output."),
+            (capture_button, QStyle.StandardPixmap.SP_ArrowRight, "Capture this cell output to Monitor."),
+        ):
             button.setProperty("cell_index", index)
+            button.setAccessibleName(f"{button.text()} · Cell {index + 1}")
+            button.setProperty("notebook_action_tooltip", description)
+            button.setIcon(button.style().standardIcon(icon))
+            button.setText("")
             header.addWidget(button, 0)
         title = QLabel("")
         title.setObjectName("notebook_cell_header")
         title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        header.addWidget(title, 0)
-        header.addStretch(1)
+        title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        title.setWordWrap(True)
+        header.addWidget(title, 1)
+        output_toggle = QToolButton()
+        output_toggle.setObjectName("notebook_cell_toggle_output")
+        output_toggle.setCheckable(True)
+        output_toggle.setChecked(True)
+        output_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        header.addWidget(output_toggle)
         block_layout.addLayout(header)
         editor = QPlainTextEdit()
         editor.setObjectName("notebook_cell_source_editor")
         editor.setProperty("cell_index", index)
         editor.setProperty("source_path", str(plan.path))
         editor.setPlainText(cell.source)
+        editor.setProperty("notebook_committed_source", editor.toPlainText())
         editor.setReadOnly(False)
         editor.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        editor.setMaximumWidth(max_width - 24)
-        editor.setMinimumHeight(84)
         editor.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         apply_syntax_highlighting(editor, "notebook_cell.py" if cell.cell_type == "code" else "notebook_cell.md")
         editor.installEventFilter(editor_event_filter)
         editor.viewport().installEventFilter(editor_event_filter)
         block_layout.addWidget(editor)
-        source_resize_handle = QFrame()
+        source_resize_handle = CellResizeHandle(
+            editor, index=index, area="source", limits=(44, 640),
+            property_name="notebook_cell_source_user_height",
+            automatic=lambda: text_view_height(editor, 44, 256),
+        )
         source_resize_handle.setObjectName("notebook_cell_source_resize_handle")
-        source_resize_handle.setProperty("cell_index", index)
-        source_resize_handle.setFixedHeight(6)
-        source_resize_handle.setCursor(Qt.CursorShape.SizeVerCursor)
-        source_resize_handle.setToolTip("Drag to adjust this cell source height.")
         source_resize_handle.setVisible(cell.cell_type == "code")
+        editor.document().documentLayout().documentSizeChanged.connect(source_resize_handle.fit)
+        source_resize_handle.fit()
         block_layout.addWidget(source_resize_handle)
         preview = None
         if cell.cell_type == "markdown":
@@ -1105,8 +1165,8 @@ def _add_notebook_editor(
             preview.setObjectName("notebook_markdown_preview")
             preview.setProperty("cell_index", index)
             preview.setOpenExternalLinks(False)
-            preview.setMaximumWidth(max_width - 24)
             _set_markdown_preview(preview, cell.source)
+            fit_saved_output(preview)
             preview.installEventFilter(editor_event_filter)
             preview.viewport().installEventFilter(editor_event_filter)
             block_layout.addWidget(preview)
@@ -1114,29 +1174,60 @@ def _add_notebook_editor(
         output_area = QWidget()
         output_area.setObjectName("notebook_cell_output_area")
         output_area.setProperty("cell_index", index)
-        output_area.setMaximumWidth(max_width - 24)
         output_area.setLayout(QVBoxLayout())
         output_area.layout().setContentsMargins(0, 0, 0, 0)
         output_area.layout().setSpacing(3)
-        block_layout.addWidget(output_area)
-        output_resize_handle = QFrame()
+        output_view = QScrollArea()
+        output_view.setObjectName("notebook_cell_output_view")
+        output_view.setFrameShape(QFrame.Shape.NoFrame)
+        output_view.setWidgetResizable(True)
+        output_view.setWidget(output_area)
+        block_layout.addWidget(output_view)
+        output_resize_handle = CellResizeHandle(
+            output_view, index=index, area="output", limits=(28, 640),
+            property_name="notebook_cell_output_user_height",
+            automatic=lambda: min(320, max(28, output_area.sizeHint().height() + 4)),
+        )
         output_resize_handle.setObjectName("notebook_cell_output_resize_handle")
-        output_resize_handle.setProperty("cell_index", index)
-        output_resize_handle.setFixedHeight(6)
-        output_resize_handle.setCursor(Qt.CursorShape.SizeVerCursor)
-        output_resize_handle.setToolTip("Drag to adjust this cell output height.")
-        output_resize_handle.setVisible(cell.cell_type == "code")
+        output_area.installEventFilter(output_resize_handle)
         block_layout.addWidget(output_resize_handle)
-        resize_handle = QFrame()
+        resize_handle = CellResizeHandle(
+            block, index=index, area="height", limits=(100, 1200), property_name="notebook_cell_user_height",
+        )
         resize_handle.setObjectName("notebook_cell_resize_handle")
-        resize_handle.setProperty("cell_index", index)
-        resize_handle.setFixedHeight(8)
-        resize_handle.setCursor(Qt.CursorShape.SizeVerCursor)
-        resize_handle.setToolTip("Drag to adjust this cell height.")
+        resize_handle.fit()
+        block_layout.addStretch(1)
         block_layout.addWidget(resize_handle)
+        rendered_outputs = None
+
+        def update_output_visibility():
+            expanded = output_toggle.isChecked()
+            action = "Hide output" if expanded else "Show output"
+            output_toggle.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+            output_toggle.setAccessibleName(f"{action} · Cell {index + 1}")
+            output_toggle.setToolTip(action)
+            output_toggle.setVisible(bool(rendered_outputs))
+            visible = cell.cell_type == "code" and expanded
+            output_view.setVisible(visible)
+            output_resize_handle.setVisible(visible)
+
+        def refresh_outputs(current_cell):
+            nonlocal rendered_outputs
+            if current_cell.outputs != rendered_outputs:
+                rendered_outputs = current_cell.outputs
+                _render_notebook_outputs(output_area, current_cell)
+                for item_index in range(output_area.layout().count()):
+                    fit_saved_output(output_area.layout().itemAt(item_index).widget())
+                output_resize_handle.fit()
+                QTimer.singleShot(0, output_resize_handle, output_resize_handle.fit)
+            if not rendered_outputs:
+                output_toggle.setChecked(True)
+            update_output_visibility()
+
+        output_toggle.toggled.connect(update_output_visibility)
         state["cell_blocks"][index] = block
         state["cell_editors"][index] = editor
-        state["output_areas"][index] = output_area
+        state["refresh_outputs"][index] = refresh_outputs
         state["cell_labels"][index] = title
         if preview is not None:
             state["markdown_previews"][index] = preview
@@ -1207,59 +1298,13 @@ def _add_notebook_editor(
             preview.mouseDoubleClickEvent = block_mouse_double_click
             preview.viewport().mousePressEvent = block_mouse_press
             preview.viewport().mouseDoubleClickEvent = block_mouse_double_click
-        resize_state: dict[str, dict[str, int]] = {}
-
-        def bind_resize_handle(
-            handle: Any,
-            target_widget: Any,
-            *,
-            minimum_height: int,
-            property_name: str,
-        ) -> None:
-            def resize_press(event: Any) -> None:
-                resize_state[property_name] = {
-                    "start_y": event.globalPosition().toPoint().y(),
-                    "base_height": max(target_widget.height(), target_widget.minimumHeight()),
-                }
-
-            def resize_move(event: Any) -> None:
-                current_state = resize_state.get(property_name)
-                if current_state is None:
-                    return
-                delta = event.globalPosition().toPoint().y() - current_state["start_y"]
-                target_height = max(minimum_height, current_state["base_height"] + delta)
-                target_widget.setMinimumHeight(target_height)
-                target_widget.setProperty(property_name, target_height)
-                handle.setProperty(property_name, target_height)
-
-            handle.mousePressEvent = resize_press
-            handle.mouseMoveEvent = resize_move
-
-        bind_resize_handle(
-            resize_handle,
-            block,
-            minimum_height=120,
-            property_name="notebook_cell_user_height",
-        )
-        bind_resize_handle(
-            source_resize_handle,
-            editor,
-            minimum_height=48,
-            property_name="notebook_cell_source_user_height",
-        )
-        bind_resize_handle(
-            output_resize_handle,
-            output_area,
-            minimum_height=36,
-            property_name="notebook_cell_output_user_height",
-        )
         return block
 
     def rebuild_cells() -> None:
         _clear_layout(cell_layout)
         state["cell_editors"].clear()
         state["cell_blocks"].clear()
-        state["output_areas"].clear()
+        state["refresh_outputs"].clear()
         state["markdown_previews"].clear()
         state["cell_labels"].clear()
         for index in range(len(state["document"].cells)):
@@ -1278,7 +1323,7 @@ def _add_notebook_editor(
         if not isValid(parent) or not isValid(editor) or state["cell_editors"].get(index) is not editor:
             return
         # Formatting also emits textChanged; only content edits dirty the session.
-        if editor.toPlainText() == state["session"].document.cells[index].source:
+        if editor.toPlainText() == editor.property("notebook_committed_source"):
             return
         commit_cell(index)
         refresh_cell(index)
@@ -1289,7 +1334,8 @@ def _add_notebook_editor(
         parent.setProperty("notebook_kernel_name", info.kernel_name)
         parent.setProperty("notebook_kernel_python", info.python_executable)
         parent.setProperty("notebook_kernel_cwd", str(info.working_directory))
-        kernel_label.setText(f"Kernel: {info.status.value} ({info.kernel_name})")
+        kernel_label.setText(f"Kernel: {info.status.value}")
+        kernel_label.setAccessibleName(f"Kernel {info.status.value}, {info.kernel_name}")
         kernel_label.setToolTip(
             "\n".join(
                 (
@@ -1336,7 +1382,7 @@ def _add_notebook_editor(
                             "Restart is disabled while notebook execution is active; interrupt first."
                         )
                 continue
-            button.setToolTip(f"Advanced mode only. {button.text()} notebook action.")
+            button.setToolTip(f"Advanced mode only. {button.property('notebook_action_tooltip')}")
         for object_name in sorted(conflicting_buttons | {"notebook_interrupt_kernel"}):
             if object_name.startswith("notebook_cell_"):
                 buttons = parent.findChildren(QPushButton, object_name)
@@ -2023,6 +2069,10 @@ def _render_notebook_outputs(output_area: Any, cell: Any) -> None:
         layout.addWidget(empty)
         return
     for index, output in enumerate(cell.outputs):
+        if output.get("output_type") == "error":
+            layout.addWidget(QLabel("Error"))
+        elif output.get("output_type") == "stream" and output.get("name") == "stderr":
+            layout.addWidget(QLabel("Standard error"))
         widget = _notebook_output_widget(output)
         widget.setProperty("output_index", index)
         layout.addWidget(widget)
@@ -2035,12 +2085,14 @@ def _notebook_output_widget(output: dict[str, Any]) -> Any:
     if output_type == "stream":
         text = QPlainTextEdit()
         text.setObjectName("notebook_cell_stream_output")
+        text.setAccessibleName("Standard error" if output.get("name") == "stderr" else "Standard output")
         text.setReadOnly(True)
         text.setPlainText(str(output.get("text") or ""))
         return text
     if output_type == "error":
         text = QPlainTextEdit()
         text.setObjectName("notebook_cell_error_output")
+        text.setAccessibleName("Error traceback")
         text.setReadOnly(True)
         traceback = output.get("traceback")
         if isinstance(traceback, list):
@@ -2056,7 +2108,10 @@ def _notebook_output_widget(output: dict[str, Any]) -> Any:
         browser = QTextBrowser()
         browser.setObjectName("notebook_cell_svg_output")
         svg = data["image/svg+xml"]
-        browser.setHtml("".join(str(part) for part in svg) if isinstance(svg, list) else str(svg))
+        markup = "".join(str(part) for part in svg) if isinstance(svg, list) else str(svg)
+        browser.setHtml(markup)
+        if browser.document().isEmpty():
+            browser.setPlainText(f"SVG output · stored vector source\n{markup}")
         return browser
     if "text/html" in data:
         browser = QTextBrowser()

@@ -2894,11 +2894,16 @@ def _connect_workspace_diagnostic_forwarding(*, window: Any, lower_tabs: Any) ->
 def _maximize_experiment_workspace(window: Any, workspace_splitter: Any) -> None:
     experiment = workspace_splitter.widget(0)
     model = workspace_splitter.widget(1)
+    focus = _active_notebook_focus(experiment)
+    if focus is not None and model is not None and not model.isHidden():
+        workspace_splitter.setProperty("notebook_split_before_focus", workspace_splitter.sizes())
     if experiment is not None:
         experiment.show()
     if model is not None:
         model.hide()
     workspace_splitter.setSizes([1, 0])
+    if focus is not None and focus.isVisible() and focus.isEnabled():
+        focus.setFocus()
     window.setProperty("last_workspace_layout_action", "maximize_experiment")
     window.statusBar().showMessage("Experiment workspace maximized")
 
@@ -2929,13 +2934,31 @@ def _maximize_monitor(window: Any, root_splitter: Any) -> None:
 
 
 def _restore_experiment_model_workspaces(window: Any, workspace_splitter: Any) -> None:
+    focus = _active_notebook_focus(workspace_splitter.widget(0))
     for index in (0, 1):
         widget = workspace_splitter.widget(index)
         if widget is not None:
             widget.show()
-    workspace_splitter.setSizes([520, 360])
+    previous = workspace_splitter.property("notebook_split_before_focus")
+    workspace_splitter.setSizes(previous or [520, 360])
+    workspace_splitter.setProperty("notebook_split_before_focus", None)
+    if focus is not None and focus.isVisible() and focus.isEnabled():
+        focus.setFocus()
     window.setProperty("last_workspace_layout_action", "restore_experiment_model")
     window.statusBar().showMessage("Experiment/Model workspaces restored")
+
+
+def _active_notebook_focus(experiment: Any) -> Any:
+    from PySide6.QtWidgets import QApplication
+
+    host = getattr(experiment, "_document_host", None)
+    document = host.active_document() if host is not None else None
+    if document is not None and document.property("notebook_editable"):
+        focus = QApplication.focusWidget()
+        if focus is not None and (focus is document or document.isAncestorOf(focus)):
+            return focus
+        return document.focusWidget() or document
+    return None
 
 
 def _restore_monitor_panel(window: Any, root_splitter: Any) -> None:

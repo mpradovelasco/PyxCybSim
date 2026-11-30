@@ -2158,11 +2158,11 @@ del producto incluido sí forman parte de la entrega.
 
 ### Secuencia mínima de puertas
 
-En la puerta de defectos de 1.3.0 se evaluará la posible escritura
+La puerta de defectos de 1.3.0 evaluó la posible escritura
 externa entre comprobar y guardar Source, delimitada en el
 [cierre UX del lote 4](../validation/workbench_ux_1_3_lot4_layout_workflows.md).
-La aceptación del lote cubre la detección previa acreditada. El triage
-debe clasificar la concurrencia residual y registrar su decisión.
+La aceptación del lote cubrió la detección previa acreditada. El triage
+reprodujo y clasificó la concurrencia residual.
 
 **Puerta A · AUTHOR APPROVED.** El autor aceptó el PASS técnico del
 triage sobre `bddf4ad8f073c8df2561287293f7c78c9b2f0dc8`, rama
@@ -2170,17 +2170,19 @@ triage sobre `bddf4ad8f073c8df2561287293f7c78c9b2f0dc8`, rama
 oráculos y dictámenes históricos. La pérdida silenciosa reproducida en
 Source bloqueó 1.3.0. El primer lote de corrección autorizado es
 [B1 · Integridad de Source](../validation/workbench_source_integrity_b1.md).
-La revisión independiente de A se integra en la revisión de B1.
-El cierre del bloqueante requiere nueva aceptación expresa del autor.
+La revisión independiente de A se integró en la revisión de B1.
 
-**B1 · PASS técnico, pendiente de aceptación.** Source comprueba identidad
-y bytes, presenta un diff ante conflicto y publica el borrador verificado
-mediante las primitivas Windows de Apply y Undo. Las pruebas focales,
-Qt Windows y de recuperación por interrupción pasaron. La revisión
-independiente fue favorable. El [informe B1](../validation/workbench_source_integrity_b1.md)
-acota las garantías a archivos ordinarios en NTFS fijo local y conserva
-los resultados, recibos y límites. 1.3.0 sigue pendiente del cierre formal
-de este bloqueante y de las puertas de release.
+**B1 · AUTHOR APPROVED · 30-11-2026.** El autor aceptó el PASS técnico,
+la revisión independiente favorable y la evidencia del commit
+`b39179c87acc8d0cc31eb432052de933961b570c`. Queda **cerrado el
+bloqueante de integridad de Source de la Puerta A** para archivos
+ordinarios en NTFS fijo local de Windows. El
+[informe B1](../validation/workbench_source_integrity_b1.md)
+conserva los recibos y distingue pruebas ejecutadas, omitidas y
+deseleccionadas. Siguen vigentes la recuperación documentada, la
+ventana temporal entre renombres y los límites de evidencia ante
+pérdida de alimentación y en otros sistemas de archivos. Las demás
+puertas de 1.3.0 conservan sus propios criterios y autorizaciones.
 
 Los comandos Python siguientes se ejecutan con
 `conda run --no-capture-output -n om_env python`. Cada fila indica su
@@ -2243,32 +2245,52 @@ sobre cobertura autenticada final y transición D2 conservan puertas propias.
 
 #### Próximo prompt propuesto · B2, precisión de Help de Workbench
 
+**Pendiente de autorización expresa de B2.** Alcance propuesto de la
+corrección editorial relevante registrada en el traspaso de UX integrada.
+
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1
 
-Ejecuta solo B2 tras la aceptación expresa de B1 y la autorización
-independiente de B2. Lee AGENTS.md, .github/copilot-instructions.md,
+Consta la aceptación expresa de B1. Ejecuta solo B2 una vez autorizado
+por el autor. Lee AGENTS.md, .github/copilot-instructions.md,
 doc/guia_operativa_agentes_pyxcybsim.md,
 .github/prompts/action-execute-roadmap-phases.prompt.md y
 doc/design/assistant_agentic_roadmap_p0.md, sección Secuencia mínima de
 puertas. Usa doc/validation/workbench_ux_1_3_integrated.md, sección
-Traspaso a las puertas de defectos y release, como inventario.
+Traspaso a las puertas de defectos y release, como inventario. Verifica
+la rama codex/authenticated-product-integration, el estado del worktree
+y la versión efectiva 1.2.0 antes de editar.
 
-Coteja los recorridos reales de File › Open Project, Tools, Codex y
-notebook con la ayuda empaquetada. Edita solo los temas afectados bajo
-gui/pyxcybsim_workbench/resources/help/, las aserciones editoriales
-focales y el recibo de fase. Conserva el idioma vigente de los temas
-hasta que el autor apruebe una política de idioma base. No cambies
-traducciones globales, About, avisos legales, instaladores, versiones,
-runtime, producto científico ni modos de autenticación.
+Coteja los recorridos y etiquetas con la UI de Workbench y sus pruebas
+actuales. Edita solo los temas afectados bajo
+gui/pyxcybsim_workbench/resources/help/:
+- launch.md y project-layout.md para File › Open Project y --project-root.
+- advanced-workflow.md y diagnostics-logs.md para la función actual y
+  la disponibilidad de Tools.
+- assistant-workflows.md para las rutas Codex-managed, SIWC/piloto y
+  simulación, los estados de inicio e interrupción, Usage Details por
+  ventana, Review, diff y condiciones de Undo. Mantén diferido el
+  consumo de reset.
+- notebooks-scripts.md para foco, índice plegable, navegación,
+  desplazamiento, Tabs/MDI y ejecución explícita.
 
-Valida con tools/agent/run_tests.py --scope sandbox --paths
+Edita las aserciones focales existentes solo si hace falta proteger la
+corrección. Conserva el idioma vigente de los temas. Mantén fuera del
+lote la política global de idioma, About, avisos, instaladores, versiones,
+runtime, producto científico y los ensayos Live. OAuth, inferencia
+remota y resets reales a cero.
+
+En om_env, usa tools/agent/run_tests.py --scope sandbox --paths
 tests/gui/test_workbench_info_service.py tests/gui/test_workbench_auxiliary_ux.py,
-tools/agent/check_notes_lifecycle.py y git diff --check, en om_env.
-Comprueba acción y etiqueta reales, enlaces y prerequisitos. Registra
-los comandos, códigos y logs. Detente tras el dictamen y solicita
-aceptación. OAuth, inferencia remota y resets reales a cero.
+tools/agent/check_notes_lifecycle.py y git diff --check. Oráculos:
+acciones y etiquetas reales, ayuda empaquetada accesible con un
+proyecto externo, índice y enlaces válidos, navegación sin perder el
+contexto, capacidades y prerrequisitos descritos según su alcance.
+PASS técnico exige que los cuatro recorridos sean coherentes con la UI
+y que los oráculos focales pasen. Registra comandos, códigos y logs en
+el recibo de fase y actualiza este roadmap. Detente tras el dictamen y
+solicita aceptación.
 ```
 
 ## Roadmap execution handoff

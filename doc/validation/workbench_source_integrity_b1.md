@@ -3,7 +3,7 @@
 Fecha de trabajo 30-11-2026. Rama `codex/authenticated-product-integration`.
 Baseline `bddf4ad8f073c8df2561287293f7c78c9b2f0dc8`.
 Versión efectiva 1.2.0 y objetivo 1.3.0. Ejecución de una sola fase.
-**PASS técnico B1 · pendiente de aceptación expresa del autor.**
+**B1 · AUTHOR APPROVED · 30-11-2026.**
 
 ## Decisión y alcance
 
@@ -15,13 +15,23 @@ las fuentes comparadas. Véanse el [roadmap de cierre](../design/assistant_agent
 y los cierres de [UX integrada](workbench_ux_1_3_integrated.md) y
 [lote 4](workbench_ux_1_3_lot4_layout_workflows.md).
 
+El autor aceptó el PASS técnico, la revisión independiente favorable y
+la validación del commit `b39179c87acc8d0cc31eb432052de933961b570c`.
+Queda formalmente cerrado el bloqueante de integridad de Source de la
+Puerta A para archivos ordinarios en NTFS fijo local de Windows. La
+aceptación comprende control de contenido e identidad, protección frente
+a escrituras concurrentes, publicación exclusiva y recuperación,
+conservación de bytes ajenos y borradores, resolución explícita de
+conflictos, Review y Undo, protección de generados e instalados y
+tratamiento de UTF-8 inválido. Se mantienen los límites de recuperación y
+durabilidad descritos en este informe.
+
 B1 modifica el guardado de texto en Source y la sincronización de vistas
 tras Apply, Review y Undo. Conserva el guardado propio de notebooks y los
 contratos de unidades, tiempo, observables, parser, IR, lowering, generación,
 ejecución, Modelica/FMU, datasets, exportación y métricas. El transporte y las
 aprobaciones de Codex conservan su autoridad. OAuth, inferencia remota y
-resets reales a cero. La aceptación de B1 y el cierre del bloqueante
-corresponden al autor.
+resets reales a cero.
 
 ## Publicación y atribución
 
@@ -154,8 +164,14 @@ regresión para ese intercalado. También se revisó la consulta Win32 del
 sistema de archivos sobre el *handle* protegido. La revisión fue estática
 y cotejó los recibos de ejecución.
 
+El cierre del 30-11-2026 es documental. Los resultados ejecutados,
+omitidos y deseleccionados se conservan como evidencia del commit
+técnico aceptado. Para el cierre se cotejaron el HEAD inicial y el
+worktree limpio, `om_env`, la procedencia de imports,
+`tools/agent/check_notes_lifecycle.py` y `git diff --check`. Los
+recibos nuevos están bajo `notes/agent-runs/2026-11-30/b1-author-acceptance/`.
+
 La regresión científica integrada y los sistemas externos corresponden a
-sus puertas posteriores. B1 queda listo para que el autor decida el
-cierre del bloqueante de integridad. El siguiente alcance propuesto es
-la precisión editorial de Help. La política global de idioma, About y
-los instaladores conservan sus decisiones propias.
+sus puertas posteriores. El siguiente alcance propuesto es la precisión
+editorial de Help. B2 requiere autorización expresa. La política global
+de idioma, About y los instaladores conservan sus decisiones propias.

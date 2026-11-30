@@ -26,8 +26,9 @@ from core.llm.state import StateError, StateLocations
 
 from ..services.agent_workspace_changes import RecoveryConflict, RevisionConflict, read_pinned_revision, restore_change
 from ..services.codex_connection import NativeConnectionStatus, read_native_connection
-from .assistant_authoring import _editor_text, _editors
-from .source_editor import reload_clean_text_source
+from ..services.source_persistence import editor_text
+from .assistant_authoring import _editors
+from .source_editor import reload_clean_text_source, source_buffer_text
 
 
 def _turn_motion_enabled():
@@ -607,11 +608,14 @@ def _synchronize(window, grant, changes):
                 conflicts.append(str(change.path))
                 continue
             for widget, buffer in _editors(window, path):
-                if (widget.property("document_dirty") or buffer is None or saved is None or change.before is None
-                        or buffer.toPlainText() != _editor_text(change.before.decode("utf-8"))):
+                if (widget.property("document_dirty") or buffer is None or saved is None or revision is None
+                        or change.before is None
+                        or source_buffer_text(buffer) != editor_text(change.before)):
                     conflicts.append(str(change.path))
                     continue
-                reload_clean_text_source(widget, buffer, saved.decode("utf-8"), reason="workspace agent change")
+                reload_clean_text_source(
+                    widget, buffer, saved.decode("utf-8"), expected_identity=revision[:2], reason="workspace agent change",
+                )
         except (OSError, UnicodeError, ValueError):
             conflicts.append(str(change.path))
     return conflicts
@@ -1631,6 +1635,7 @@ def install_workspace_agent(owner, window, binding):
             return relative if relative in binding.paths else None
 
         def note_editor_save(self, path):
+            """Record a Source save after its independent publication has succeeded."""
             relative = self.editor_save_review_path(path)
             if relative is not None:
                 self.editor_saves.add(relative)

@@ -453,13 +453,108 @@ def test_undo_preserves_current_editor_save_during_agent_turn(qt, open_workspace
     until(qt, lambda: "Fixture task Cancel" in agent.output.toPlainText())
     updated = COMPLETE_LINEAR_SPEC.replace("CL = 1.2", "CL = 1.9")
     editor.setPlainText(updated)
-    widget.findChild(QPushButton, "source_editor_save").click()
+    save = widget.findChild(QPushButton, "source_editor_save")
+    interact_source_conflict(qt, save, confirm=True, expected_disk="CL = 1.4")
     assert not widget.property("document_dirty")
     agent.cancel_button.click()
     until(qt, lambda: not agent.active)
     assert "Preserved editor or disk conflict" in agent.status.text()
     assert not agent.restore_button.isEnabled()
     assert (project / MODEL).read_text(encoding="utf-8") == updated
+
+
+def interact_source_conflict(qt, save, *, confirm, expected_disk=None, before_decision=None):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QPushButton
+
+    observations = []
+
+    def choose():
+        dialog = qt.activeModalWidget()
+        try:
+            assert isinstance(dialog, QDialog) and dialog.objectName() == "source_save_conflict"
+            diff = dialog.findChild(QPlainTextEdit, "source_save_conflict_diff")
+            assert diff.isReadOnly()
+            if expected_disk is not None:
+                assert expected_disk in diff.toPlainText()
+            cancel = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Cancel)
+            replace = dialog.findChild(QPushButton, "source_save_conflict_confirm")
+            assert cancel.isDefault() and not replace.isDefault()
+            if before_decision is not None:
+                before_decision()
+            if confirm:
+                replace.click()
+            else:
+                QTest.keyClick(dialog, Qt.Key.Key_Escape)
+            observations.append(None)
+        except Exception as error:
+            observations.append(error)
+            if isinstance(dialog, QDialog):
+                dialog.reject()
+
+    QTimer.singleShot(0, choose)
+    save.click()
+    assert observations, "The expected Source conflict dialog never opened"
+    if observations[0] is not None:
+        raise observations[0]
+
+
+@pytest.mark.parametrize("after_terminal", [False, True])
+def test_source_does_not_overwrite_third_writer_under_review(qt, open_workspace, after_terminal):
+    from PySide6.QtWidgets import QLabel, QPlainTextEdit, QPushButton, QWidget
+
+    window, ui, agent, project = open_workspace()
+    path = project / MODEL
+    window._open_workbench_artifact_path(path, explicit=True)
+    widget = window.findChild(QWidget, "source_editor")
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    save = widget.findChild(QPushButton, "source_editor_save")
+    status = widget.findChild(QLabel, "source_editor_save_status")
+    task = "Fail after edit" if after_terminal else "Cancel the workspace"
+    ui.question.setPlainText(task)
+    agent.run_button.click()
+    until(qt, lambda: f"Fixture task {task}" in agent.output.toPlainText())
+    if after_terminal:
+        until(qt, lambda: not agent.active and bool(agent.revisions))
+    assert agent.active != after_terminal
+    external = path.read_bytes().replace(b"CL = 1.4", b"CL = 1.6")
+    path.write_bytes(external)
+    draft = COMPLETE_LINEAR_SPEC.replace("CL = 1.2", "CL = 1.9")
+    editor.setPlainText(draft)
+    interact_source_conflict(qt, save, confirm=False, expected_disk="CL = 1.6")
+    assert path.read_bytes() == external
+    assert widget.property("document_dirty") and save.isEnabled()
+    assert editor.toPlainText() == draft
+    assert "changed on disk" in status.text() and not status.text().startswith("Saved")
+    assert MODEL not in agent.editor_saves
+    if agent.active:
+        agent.cancel_button.click()
+        until(qt, lambda: not agent.active)
+    widget.setProperty("document_dirty", False)
+
+
+def test_source_saves_known_revision_during_active_agent_turn(qt, open_workspace):
+    from PySide6.QtWidgets import QPlainTextEdit, QPushButton, QWidget
+
+    window, ui, agent, project = open_workspace()
+    path = project / MODEL
+    ui.question.setPlainText("Cancel the workspace")
+    agent.run_button.click()
+    until(qt, lambda: "Fixture task Cancel" in agent.output.toPlainText())
+    window._open_workbench_artifact_path(path, explicit=True)
+    widget = window.findChild(QWidget, "source_editor")
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    draft = editor.toPlainText().replace("CL = 1.4", "CL = 1.8")
+    assert draft != editor.toPlainText()
+    editor.setPlainText(draft)
+    widget.findChild(QPushButton, "source_editor_save").click()
+    assert not widget.property("document_dirty")
+    assert MODEL in agent.editor_saves
+    assert path.read_text(encoding="utf-8") == draft
+    agent.cancel_button.click()
+    until(qt, lambda: not agent.active)
+    assert not agent.restore_button.isEnabled()
 
 
 def test_window_close_waits_for_workspace_disconnect(qt, open_workspace):

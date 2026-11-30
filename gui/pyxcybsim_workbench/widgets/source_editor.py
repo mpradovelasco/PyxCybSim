@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass, replace
+from difflib import unified_diff
 from enum import StrEnum
-from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +19,19 @@ from ..services.simulation_builder_schema import (
     builder_spec_from_json_text,
     is_external_builder_kind,
 )
+from ..services.source_persistence import (
+    MAX_SOURCE_PREVIEW_BYTES,
+    SourceConflict,
+    SourceFormatError,
+    SourceRevision,
+    editor_text,
+    read_source_revision,
+    recovery_files,
+    save_source_text,
+)
 from ..services.source_status import SourceStatus, SourceStatusInfo, classify_source_status
 from .syntax_highlighters import apply_syntax_highlighting
 
-MAX_SOURCE_PREVIEW_BYTES = 1_000_000
 TEXT_LIKE_SUFFIXES = frozenset(
     {
         ".experimentspec",
@@ -63,7 +71,8 @@ class SourceEditorPlan:
     truncated: bool = False
     save_allowed: bool = False
     notebook_editable: bool = False
-    source_revision: str = ""
+    source_revision: SourceRevision | None = None
+    project_root: Path | None = None
 
     @property
     def status_label(self) -> str:
@@ -180,9 +189,19 @@ def plan_source_editor(
         artifact_path,
         project_root=None if project_root is None else Path(project_root),
     )
-    text, truncated, read_error, revision = _read_text_preview(artifact_path, max_bytes=max_bytes)
     text_like = is_text_like_artifact(artifact_path)
     notebook_preview = artifact_path.suffix.lower() == ".ipynb"
+    text_save_eligible = not installed and (
+        status.is_editable_source
+        or (
+            allow_unknown_python_edit
+            and artifact_kind is ArtifactKind.PYTHON
+            and status.status is SourceStatus.UNKNOWN
+        )
+    )
+    text, truncated, read_error, revision = _read_text_preview(
+        artifact_path, max_bytes=max_bytes, guarded=text_save_eligible,
+    )
     notebook_editable = (
         notebook_preview
         and not installed
@@ -195,21 +214,7 @@ def plan_source_editor(
             SourceStatus.EXTERNAL_ARTIFACT,
         }
     )
-    text_editable = (
-        text_like
-        and not installed
-        and not notebook_preview
-        and not truncated
-        and read_error is None
-        and (
-            status.is_editable_source
-            or (
-                allow_unknown_python_edit
-                and artifact_kind is ArtifactKind.PYTHON
-                and status.status is SourceStatus.UNKNOWN
-            )
-        )
-    )
+    text_editable = revision is not None and read_error is None
     editable = text_editable or notebook_editable
     declarative_kind = detect_declarative_source_kind(artifact_path)
     generation_available = not installed and suffix_is_modelspec(artifact_path) and status.is_editable_source
@@ -249,6 +254,8 @@ def plan_source_editor(
         reason = "Installed source. Use a working copy for edits."
     elif truncated and not notebook_preview:
         reason = "Preview truncated. Open the complete source externally to edit it."
+    elif text_save_eligible and not notebook_preview and read_error is not None:
+        reason = read_error
     else:
         reason = "" if editable else _read_only_reason(
             artifact_path,
@@ -277,6 +284,7 @@ def plan_source_editor(
         save_allowed=editable,
         notebook_editable=notebook_editable,
         source_revision=revision,
+        project_root=None if project_root is None else Path(project_root),
     )
 
 
@@ -357,7 +365,8 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     widget.setProperty("read_only_reason", plan.read_only_reason)
     widget.setProperty("save_allowed", plan.save_allowed)
     widget.setProperty("document_dirty", False)
-    widget.setProperty("source_revision", plan.source_revision)
+    _set_source_revision(widget, plan.source_revision)
+    widget._source_project_root = plan.project_root
     widget.setProperty("notebook_editable", plan.notebook_editable)
     python_execution_available = (
         plan.editable
@@ -519,13 +528,13 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     syntax_kind = apply_syntax_highlighting(editor, plan.path)
     editor.setProperty("syntax_kind", syntax_kind)
     if plan.editable:
-        previous_text = editor.toPlainText()
+        previous_text = source_buffer_text(editor)
 
         def on_text_changed() -> None:
             nonlocal previous_text
             # Deferred highlighting can emit textChanged without a source edit.
             if isValid(widget) and isValid(editor):
-                text = editor.toPlainText()
+                text = source_buffer_text(editor)
                 if text == previous_text:
                     return
                 previous_text = text
@@ -2438,33 +2447,99 @@ def _save_text_source(
     status_label: Any,
 ) -> None:
     path_text = widget.property("source_path")
-    if not path_text or not bool(widget.property("save_allowed")):
+    expected = widget._source_saved_revision
+    if not path_text or expected is None or not bool(widget.property("save_allowed")):
         status_label.setText("Save is disabled for this artifact.")
         return
+    path = Path(str(path_text))
+    project_root = widget._source_project_root
+    draft = source_buffer_text(editor)
+    status_label.setText("Saving…")
     try:
-        path = Path(str(path_text))
-        if is_inside_installation(path):
-            status_label.setText("Save is disabled for installed sources.")
-            return
-        baseline = widget.property("source_revision")
-        if baseline and sha256(path.read_bytes()).hexdigest() != baseline:
-            # A user Save on a tracked agent path is already reconciled by Review and Undo.
-            page = _workspace_agent_page(widget)
-            if page is None or page.editor_save_review_path(path) is None:
-                status_label.setText("File changed on disk. Copy your edits, then reopen the file to compare.")
+        try:
+            revision, backup = save_source_text(path, expected, draft, project_root=project_root)
+        except SourceConflict as conflict:
+            status_label.setText("File changed on disk. Your draft is still open.")
+            if not _confirm_source_save(widget, draft, conflict.current):
+                widget.window().activateWindow()
+                editor.setFocus()
                 return
-        text = editor.toPlainText()
-        path.write_text(text, encoding="utf-8")
+            if source_buffer_text(editor) != draft:
+                status_label.setText("The draft changed during review. Review it again before saving.")
+                return
+            revision, backup = save_source_text(path, conflict.current, draft, project_root=project_root)
     except FileNotFoundError:
-        status_label.setText("File is missing. Copy your edits before closing this editor.")
+        status_label.setText(_missing_source_message(path))
         return
-    except OSError as exc:
+    except SourceConflict:
+        status_label.setText("File changed on disk again. Your draft is still open.")
+        return
+    except (OSError, SourceFormatError) as exc:
         status_label.setText(f"Save failed: {exc}")
         return
-    widget.setProperty("source_revision", sha256(text.replace("\n", os.linesep).encode("utf-8")).hexdigest())
+    _set_source_revision(widget, revision)
     _mark_source_dirty(widget, False, save_button=save_button)
+    status = f"Saved {path.name}."
+    if backup is not None:
+        status += f"\nPrevious revision retained at {backup}."
+    status_label.setText(status)
     _notify_workspace_agent_save(widget, path_text)
-    status_label.setText(f"Saved {Path(str(path_text)).name}.")
+
+
+def _confirm_source_save(parent, draft: str, current: SourceRevision) -> bool:
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QVBoxLayout
+
+    disk = editor_text(current.data)
+    diff = "\n".join(unified_diff(disk.split("\n"), draft.split("\n"), "Disk", "Draft", lineterm=""))
+    dialog = QDialog(parent)
+    dialog.setObjectName("source_save_conflict")
+    dialog.setWindowTitle("File changed on disk")
+    dialog.resize(640, 380)
+    layout = QVBoxLayout(dialog)
+    message = QLabel(
+        "Compare the disk revision with your draft before deciding whether to save. "
+        "Cancel keeps the current file and your draft."
+    )
+    message.setWordWrap(True)
+    layout.addWidget(message)
+    preview = QPlainTextEdit(diff or "The text matches. The disk revision or file identity changed.")
+    preview.setObjectName("source_save_conflict_diff")
+    preview.setAccessibleName("Differences between disk revision and draft")
+    preview.setReadOnly(True)
+    layout.addWidget(preview)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+    save = buttons.addButton("Save over reviewed revision", QDialogButtonBox.ButtonRole.AcceptRole)
+    save.setObjectName("source_save_conflict_confirm")
+    save.setAutoDefault(False)
+    cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+    cancel.setDefault(True)
+    cancel.setFocus()
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
+    try:
+        return dialog.exec() == QDialog.DialogCode.Accepted
+    finally:
+        dialog.deleteLater()
+
+
+def _missing_source_message(path: Path) -> str:
+    message = "File is missing. Copy your edits before closing this editor."
+    retained = recovery_files(path)
+    if retained:
+        message += "\nInspect these recovery files before restoring anything:\n"
+        message += "\n".join(str(candidate) for candidate in retained)
+    return message
+
+
+def source_buffer_text(editor) -> str:
+    """Keep non-breaking spaces and Unicode line separators in editable text."""
+    return editor.document().toRawText().replace("\u2029", "\n")
+
+
+def _set_source_revision(widget, revision: SourceRevision | None) -> None:
+    widget._source_saved_revision = revision
+    widget.setProperty("source_revision", revision.digest if revision is not None else "")
 
 
 def _workspace_agent_page(widget):
@@ -2478,14 +2553,24 @@ def _notify_workspace_agent_save(widget, path):
         page.note_editor_save(path)
 
 
-def reload_clean_text_source(widget: Any, editor: Any, saved_text: str, *, reason="supervised Apply") -> None:
+def reload_clean_text_source(
+    widget: Any, editor: Any, saved_text: str, *, expected_identity: tuple[int, int],
+    reason="supervised Apply",
+) -> None:
     """Replace a compatible clean buffer with the verified saved source."""
     from PySide6.QtWidgets import QLabel, QPushButton
 
     if widget.property("document_dirty"):
         raise RuntimeError("dirty_editor_buffer")
-    editor.setPlainText(saved_text)
-    widget.setProperty("source_revision", sha256(saved_text.encode("utf-8")).hexdigest())
+    revision = read_source_revision(Path(str(widget.property("source_path"))))
+    if revision.identity != expected_identity or revision.data != saved_text.encode("utf-8"):
+        raise SourceConflict(revision)
+    try:
+        text = editor_text(revision.data)
+    except SourceFormatError as exc:
+        raise OSError(str(exc)) from exc
+    editor.setPlainText(text)
+    _set_source_revision(widget, revision)
     _mark_source_dirty(widget, False, save_button=widget.findChild(QPushButton, "source_editor_save"))
     status = widget.findChild(QLabel, "source_editor_save_status")
     if status is not None:
@@ -2616,24 +2701,38 @@ def _source_open_message(
     return editor_plan.read_only_reason or "Read-only source preview."
 
 
-def _read_text_preview(path: Path, *, max_bytes: int) -> tuple[str, bool, str | None, str]:
+def _read_text_preview(
+    path: Path, *, max_bytes: int, guarded: bool,
+) -> tuple[str, bool, str | None, SourceRevision | None]:
     if not is_text_like_artifact(path):
-        return "", False, None, ""
+        return "", False, None, None
     if path.suffix.lower() == ".ipynb":
         text, truncated, error = _read_notebook_preview(path, max_bytes=max_bytes)
-        return text, truncated, error, ""
+        return text, truncated, error, None
+    error = None
+    if guarded:
+        try:
+            revision = read_source_revision(path, max_bytes)
+            return editor_text(revision.data), False, None, revision
+        except SourceFormatError as exc:
+            return revision.data.decode("utf-8-sig", errors="replace"), False, str(exc), None
+        except OSError as exc:
+            error = f"Safe saving is unavailable for this path: {exc}"
     try:
-        raw = path.read_bytes()
+        with path.open("rb") as stream:
+            raw = stream.read(max_bytes + 1)
+    except FileNotFoundError:
+        message = _missing_source_message(path)
+        return message, False, message, None
     except OSError as exc:
-        return f"Unable to read source preview: {exc}", False, str(exc), ""
-    revision = sha256(raw).hexdigest()
+        return f"Unable to read source preview: {exc}", False, str(exc), None
     truncated = len(raw) > max_bytes
     if truncated:
         raw = raw[:max_bytes]
     text = raw.decode("utf-8", errors="replace")
     if truncated:
         text += "\n[preview truncated]\n"
-    return text, truncated, None, revision
+    return text, truncated, error, None
 
 
 def _read_only_reason(

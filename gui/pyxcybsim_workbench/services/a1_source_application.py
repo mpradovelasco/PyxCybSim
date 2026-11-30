@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -246,36 +245,22 @@ def _publish(destination, data):
         staging = path.with_name(f".a1-{nonce}.pending")
         backup = path.with_name(f".a1-{nonce}-{path.name}.backup") if original_fd is not None else None
         stage_fd = handles.enter_context(files.open_staging(staging))
-        moved_original = published = False
+        retained_backup = None
+        published = False
         retained_staging = None
         try:
             if original_fd is not None:
                 files.copy_dacl(original_fd, stage_fd)
-            with os.fdopen(stage_fd, "r+b", closefd=False) as stream:
-                stream.write(data)
-                stream.flush()
-                os.fsync(stream.fileno())
-                stream.seek(0)
-                if stream.read() != data:
-                    raise OSError("staging_verification_failed")
-            if original_fd is not None:
-                # The Windows rename primitive has no compare/exchange by file ID.
-                # Move the verified handle to recovery, then publish exclusively.
-                files.move_exclusive(original_fd, backup)
-                moved_original = True
-            files.move_exclusive(stage_fd, path)
+            files.write_verified_staging(stage_fd, data)
+            files.publish_staging(stage_fd, path, original=original_fd, backup=backup)
             published = True
+            retained_backup = backup
             status = "applied"
+        except files.PublishError as exc:
+            retained_backup = exc.backup
+            status = "publication_conflict_backup_retained" if retained_backup else "file_operation_rolled_back"
         except OSError as exc:
-            if moved_original:
-                try:
-                    files.move_exclusive(original_fd, path)
-                except OSError:
-                    status = "publication_conflict_backup_retained"
-                else:
-                    moved_original = False
-                    status = "file_operation_rolled_back"
-            elif isinstance(exc, FileExistsError) or getattr(exc, "winerror", None) in (80, 183):
+            if isinstance(exc, FileExistsError) or getattr(exc, "winerror", None) in (80, 183):
                 status = "destination_occupied"
             else:
                 status = "file_operation_failed"
@@ -285,4 +270,4 @@ def _publish(destination, data):
                     files.discard_staging(stage_fd)
                 except OSError:
                     retained_staging = staging
-        return status, backup if moved_original else None, retained_staging
+        return status, retained_backup, retained_staging

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from contextlib import ExitStack
 from uuid import uuid4
 
@@ -65,25 +64,14 @@ def restore_change(grant, change, *, require_plain=False):
         staged_path = path.with_name(f".a1-{nonce}.pending")
         backup = path.with_name(f".a1-{nonce}.backup")
         staged = opened.enter_context(files.open_staging(staged_path))
-        moved = False
         try:
             if original is not None:
                 files.copy_dacl(original, staged)
-            with os.fdopen(staged, "r+b", closefd=False) as stream:
-                stream.write(change.before)
-                stream.flush()
-                os.fsync(stream.fileno())
-            if original is not None:
-                files.move_exclusive(original, backup)
-                moved = True
-            files.move_exclusive(staged, path)
-        except OSError:
-            retained_backup = retained_staging = None
-            if moved:
-                try:
-                    files.move_exclusive(original, path)
-                except OSError:
-                    retained_backup = backup
+            files.write_verified_staging(staged, change.before)
+            files.publish_staging(staged, path, original=original, backup=backup)
+        except OSError as error:
+            retained_backup = error.backup if isinstance(error, files.PublishError) else None
+            retained_staging = None
             try:
                 files.discard_staging(staged)
             except OSError:
@@ -91,7 +79,7 @@ def restore_change(grant, change, *, require_plain=False):
             if retained_backup is not None or retained_staging is not None:
                 raise RecoveryConflict(retained_backup, retained_staging) from None
             raise
-        if moved:
+        if original is not None:
             try:
                 files.discard_staging(original)
             except OSError:

@@ -14,16 +14,20 @@ from PySide6.QtWidgets import (
 )
 
 from gui.pyxcybsim_workbench import main_window
+from gui.pyxcybsim_workbench.services import a1_windows_files, source_persistence
 from gui.pyxcybsim_workbench.services.notebook_session_service import get_notebook_session_registry
 from gui.pyxcybsim_workbench.services.workspace_routing import WorkspaceTarget
 from gui.pyxcybsim_workbench.widgets.monitor_workspace import populate_monitor_with_execution_result
 from gui.pyxcybsim_workbench.widgets.project_tree import select_relative_path
-from gui.pyxcybsim_workbench.widgets.source_editor import create_source_editor_for_path, plan_source_editor
+from gui.pyxcybsim_workbench.widgets.source_editor import (
+    create_source_editor_for_path, create_source_editor_widget, plan_source_editor, reload_clean_text_source,
+)
 from gui.pyxcybsim_workbench.viewmodels.execution import ExperimentExecutionResult, ExperimentExecutionStatus
 from gui.pyxcybsim_workbench.viewmodels.results import (
     ExperimentResultArtifactIndex, ExperimentResultSummary, ResultArtifactSummary, ResultTableSummary,
 )
-from tests.gui.test_workbench_workspace_agent import qt, until
+from tests.gui.test_workbench_workspace_agent import interact_source_conflict, until
+from tests.gui.test_workbench_workspace_agent import qt as qt
 
 
 pytestmark = pytest.mark.sandbox
@@ -247,6 +251,7 @@ def test_compact_workspaces_and_session_restore(qt, tmp_path):
         qt.processEvents()
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows source publication")
 def test_source_save_leaves_external_changes_and_dirty_buffer_intact(qt, tmp_path):
     path = tmp_path / "fixture.modelspec"
     path.write_bytes(b"MODEL original\r\n")
@@ -257,7 +262,7 @@ def test_source_save_leaves_external_changes_and_dirty_buffer_intact(qt, tmp_pat
         status = widget.findChild(QLabel, "source_editor_save_status")
         editor.setPlainText("MODEL edited")
         path.write_bytes(b"MODEL external\r\n")
-        save.click()
+        interact_source_conflict(qt, save, confirm=False, expected_disk="MODEL external")
         assert "changed on disk" in status.text()
         assert editor.toPlainText() == "MODEL edited" and widget.property("document_dirty")
         assert path.read_bytes() == b"MODEL external\r\n"
@@ -265,8 +270,10 @@ def test_source_save_leaves_external_changes_and_dirty_buffer_intact(qt, tmp_pat
         save.click()
         assert "missing" in status.text() and widget.property("document_dirty")
         assert not path.exists()
-        path.write_bytes(b"MODEL original\r\n")
-        save.click()
+        incoming = tmp_path / "replacement.modelspec"
+        incoming.write_bytes(b"MODEL original\r\n")
+        incoming.replace(path)
+        interact_source_conflict(qt, save, confirm=True, expected_disk="MODEL original")
         assert not widget.property("document_dirty") and path.read_text() == "MODEL edited"
         editor.setPlainText("MODEL edited again\n")
         save.click()
@@ -274,6 +281,150 @@ def test_source_save_leaves_external_changes_and_dirty_buffer_intact(qt, tmp_pat
         truncated = plan_source_editor(path, max_bytes=6)
         assert truncated.truncated and not truncated.save_allowed
         assert "Open the complete source externally" in truncated.read_only_reason
+    finally:
+        widget.close()
+        qt.processEvents()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows source publication")
+def test_source_save_rechecks_the_revision_confirmed_in_the_dialog(qt, tmp_path):
+    path = tmp_path / "source.modelspec"
+    path.write_bytes(b"MODEL baseline\n")
+    widget = create_source_editor_for_path(path)
+    if theme := os.environ.get("PYXCYBSIM_UX_LOT4_THEME"):
+        config = main_window.load_workbench_config(tmp_path)
+        widget.setStyleSheet(main_window.build_theme_application_plan(config, requested_theme=theme).stylesheet)
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    save = widget.findChild(QPushButton, "source_editor_save")
+    status = widget.findChild(QLabel, "source_editor_save_status")
+    widget.show()
+    widget.activateWindow()
+    editor.setFocus()
+    try:
+        until(qt, editor.hasFocus)
+        if expected_dpr := os.environ.get("PYXCYBSIM_UX_LOT4_EXPECTED_DPR"):
+            assert widget.devicePixelRatioF() == pytest.approx(float(expected_dpr))
+            print(f"Source conflict Qt={qt.platformName()} theme={theme} DPR={widget.devicePixelRatioF()}")
+        editor.setPlainText("MODEL draft\n")
+        path.write_bytes(b"MODEL reviewed\n")
+        interact_source_conflict(
+            qt, save, confirm=True, expected_disk="MODEL reviewed",
+            before_decision=lambda: path.write_bytes(b"MODEL newer\n"),
+        )
+        assert path.read_bytes() == b"MODEL newer\n"
+        assert editor.toPlainText() == "MODEL draft\n"
+        assert widget.property("document_dirty") and save.isEnabled()
+        assert "changed on disk again" in status.text() and not status.text().startswith("Saved")
+        interact_source_conflict(qt, save, confirm=False, expected_disk="MODEL newer")
+        until(qt, editor.hasFocus)
+        assert path.read_bytes() == b"MODEL newer\n" and widget.property("document_dirty")
+    finally:
+        widget.setProperty("document_dirty", False)
+        widget.close()
+        qt.processEvents()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows source publication")
+@pytest.mark.parametrize("reason", ["Invalid UTF-8", "line breaks"])
+def test_source_previews_text_it_cannot_losslessly_save(qt, tmp_path, reason):
+    path = tmp_path / "source.modelspec"
+    data = b"MODEL baseline\n# an\xe1lisis\n" if reason == "Invalid UTF-8" else b"MODEL baseline\n# mixed\r\n"
+    path.write_bytes(data)
+    widget = create_source_editor_for_path(path)
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    save = widget.findChild(QPushButton, "source_editor_save")
+    try:
+        assert editor.isReadOnly()
+        assert reason in widget.property("read_only_reason")
+        assert "external editor" in widget.property("read_only_reason")
+        assert not save.isEnabled()
+        save.click()
+        assert path.read_bytes() == data
+    finally:
+        widget.close()
+        qt.processEvents()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows source publication")
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_source_edit_preserves_bom_endings_and_unedited_unicode(qt, tmp_path, newline):
+    path = tmp_path / "source.modelspec"
+    original = f"\ufeffMODEL baseline{newline}# Keep\u00a0this\u2028text{newline}"
+    path.write_bytes(original.encode())
+    widget = create_source_editor_for_path(path)
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    save = widget.findChild(QPushButton, "source_editor_save")
+    try:
+        position = editor.textCursor()
+        position.movePosition(position.MoveOperation.Start)
+        position.movePosition(position.MoveOperation.Right, position.MoveMode.MoveAnchor, len("MODEL "))
+        position.movePosition(position.MoveOperation.Right, position.MoveMode.KeepAnchor, len("baseline"))
+        position.insertText("edited")
+        save.click()
+        assert path.read_bytes() == original.replace("baseline", "edited").encode()
+        assert not widget.property("document_dirty")
+    finally:
+        widget.close()
+        qt.processEvents()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows source publication")
+@pytest.mark.parametrize("failure", ["write", "generated", "installed", "volume"])
+def test_source_save_failure_keeps_draft_with_no_success(qt, tmp_path, monkeypatch, failure):
+    path = tmp_path / "source.py"
+    original = b"# generated\nx = 1\n"
+    path.write_bytes(original)
+    widget = create_source_editor_widget(plan_source_editor(path, allow_unknown_python_edit=True))
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    save = widget.findChild(QPushButton, "source_editor_save")
+    status = widget.findChild(QLabel, "source_editor_save_status")
+    draft = "x = 42\n"
+    editor.setPlainText(draft)
+    if failure == "generated":
+        path.with_suffix(".experimentspec").write_bytes(b"EXPERIMENT generated\n")
+    elif failure == "installed":
+        monkeypatch.setattr(source_persistence, "is_inside_installation", lambda _path: True)
+    elif failure == "volume":
+        def refuse_volume(_fd):
+            raise OSError("Safe saving requires a local fixed NTFS volume.")
+
+        monkeypatch.setattr(a1_windows_files, "require_ntfs", refuse_volume)
+    else:
+        def fail_write(_fd, _data):
+            raise OSError("injected write failure")
+
+        monkeypatch.setattr(a1_windows_files, "write_verified_staging", fail_write)
+    try:
+        assert save.isEnabled()
+        save.click()
+        assert path.read_bytes() == original
+        assert widget.property("document_dirty") and save.isEnabled()
+        assert editor.toPlainText() == draft
+        assert status.text().startswith("Save failed:")
+        assert not list(tmp_path.glob(".source-*"))
+    finally:
+        widget.setProperty("document_dirty", False)
+        widget.close()
+        qt.processEvents()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows source publication")
+def test_agent_reload_rejects_replacement_with_the_same_bytes(qt, tmp_path):
+    path = tmp_path / "source.modelspec"
+    path.write_bytes(b"MODEL baseline\n")
+    widget = create_source_editor_for_path(path)
+    editor = widget.findChild(QPlainTextEdit, "source_editor_text")
+    reviewed = b"MODEL agent\n"
+    path.write_bytes(reviewed)
+    verified = source_persistence.read_source_revision(path)
+    incoming = tmp_path / "replacement.modelspec"
+    incoming.write_bytes(reviewed)
+    incoming.replace(path)
+    try:
+        with pytest.raises(source_persistence.SourceConflict):
+            reload_clean_text_source(widget, editor, reviewed.decode(), expected_identity=verified.identity)
+        assert editor.toPlainText() == "MODEL baseline\n"
+        assert path.read_bytes() == reviewed
     finally:
         widget.close()
         qt.processEvents()

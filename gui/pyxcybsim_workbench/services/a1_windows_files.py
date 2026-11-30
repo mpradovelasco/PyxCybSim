@@ -104,6 +104,21 @@ def open_staging(path):
                        _OPEN_REPARSE_POINT, os.O_RDWR)
 
 
+def require_ntfs(fd):
+    """Qualify the volume using the actual open file."""
+    import msvcrt
+
+    volume = _kernel().GetVolumeInformationByHandleW
+    volume.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.LPDWORD,
+                       wintypes.LPDWORD, wintypes.LPDWORD, wintypes.LPWSTR, wintypes.DWORD]
+    volume.restype = wintypes.BOOL
+    filesystem = ctypes.create_unicode_buffer(32)
+    if not volume(msvcrt.get_osfhandle(fd), None, 0, None, None, None, filesystem, len(filesystem)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if filesystem.value != "NTFS":
+        raise OSError("Safe saving requires a local fixed NTFS volume.")
+
+
 def read_revision(path, fd, maximum):
     info = os.fstat(fd)
     if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
@@ -151,7 +166,44 @@ def move_exclusive(fd, target):
         raise ctypes.WinError(ctypes.get_last_error())
 
 
-def copy_dacl(original_fd, staged_fd):
+class PublishError(OSError):
+    """Publishing failed after moving the original to its recovery name."""
+
+    def __init__(self, backup):
+        super().__init__("publication_failed_after_moving_original")
+        self.backup = backup
+
+
+def publish_staging(staged, target, *, original=None, backup=None, verify_original=False):
+    """Publish without replacing either a competing destination or a backup."""
+    if original is None:
+        move_exclusive(staged, target)
+        return
+    move_exclusive(original, backup)
+    try:
+        if verify_original:
+            require_plain_file(original)
+        move_exclusive(staged, target)
+    except OSError as error:
+        try:
+            move_exclusive(original, target)
+        except OSError:
+            raise PublishError(backup) from error
+        raise PublishError(None) from error
+
+
+def write_verified_staging(fd, data):
+    with os.fdopen(fd, "r+b", closefd=False) as stream:
+        if stream.write(data) != len(data):
+            raise OSError("incomplete_staging_write")
+        stream.flush()
+        os.fsync(stream.fileno())
+        stream.seek(0)
+        if stream.read() != data:
+            raise OSError("staging_verification_failed")
+
+
+def copy_dacl(original_fd, staged_fd, *, require_same_owner=False):
     """Preserve the previous file's access restrictions before writing any bytes."""
     import msvcrt
 
@@ -170,12 +222,29 @@ def copy_dacl(original_fd, staged_fd):
     kernel.LocalFree.argtypes = [pointer]
     kernel.LocalFree.restype = pointer
     file_object, dacl_information = 1, 4
-    dacl, descriptor = pointer(), pointer()
+    owner_information = 1
+    owner, dacl, descriptor = pointer(), pointer(), pointer()
     code = security.GetSecurityInfo(msvcrt.get_osfhandle(original_fd), file_object,
-        dacl_information, None, None, ctypes.byref(dacl), None, ctypes.byref(descriptor))
+        dacl_information | (owner_information if require_same_owner else 0),
+        ctypes.byref(owner) if require_same_owner else None, None,
+        ctypes.byref(dacl), None, ctypes.byref(descriptor))
     if code:
         raise ctypes.WinError(code)
     try:
+        if require_same_owner:
+            staged_owner, staged_descriptor = pointer(), pointer()
+            code = security.GetSecurityInfo(msvcrt.get_osfhandle(staged_fd), file_object,
+                owner_information, ctypes.byref(staged_owner), None, None, None,
+                ctypes.byref(staged_descriptor))
+            if code:
+                raise ctypes.WinError(code)
+            try:
+                security.EqualSid.argtypes = [pointer, pointer]
+                security.EqualSid.restype = wintypes.BOOL
+                if not owner.value or not staged_owner.value or not security.EqualSid(owner, staged_owner):
+                    raise OSError("The source owner cannot be preserved.")
+            finally:
+                kernel.LocalFree(staged_descriptor)
         control, revision = wintypes.WORD(), wintypes.DWORD()
         if not security.GetSecurityDescriptorControl(descriptor, ctypes.byref(control), ctypes.byref(revision)):
             raise ctypes.WinError(ctypes.get_last_error())

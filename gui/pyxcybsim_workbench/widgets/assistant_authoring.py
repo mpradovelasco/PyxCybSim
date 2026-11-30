@@ -12,7 +12,9 @@ from core.llm.authoring import LIMITATIONS, FakeAuthoringBackend, run_authoring
 from core.llm.prompts import PromptError
 
 from ..services.a1_source_application import SourceAuthoring, capture_destination, check_destination_current
+from ..services.source_persistence import SourceFormatError, editor_text
 from .llm_execution_worker import LlmExecutionWorker
+from .source_editor import reload_clean_text_source, source_buffer_text
 
 
 _STATUS = {
@@ -39,22 +41,19 @@ def _editors(window, path):
     return found
 
 
-def _editor_text(text):
-    return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
 def _check_editor(window, destination):
     for widget, buffer in _editors(window, destination.path):
         if widget.property("document_dirty"):
             raise AssistanceError("dirty_editor_buffer")
-        if (buffer is None or destination.original is None
-                or buffer.toPlainText() != _editor_text(destination.original)):
+        try:
+            expected = editor_text(destination.original.encode("utf-8")) if destination.original is not None else None
+        except SourceFormatError as exc:
+            raise AssistanceError("incompatible_editor_buffer") from exc
+        if buffer is None or source_buffer_text(buffer) != expected:
             raise AssistanceError("incompatible_editor_buffer")
 
 
 def _sync(window, destination, receipt):
-    from .source_editor import reload_clean_text_source
-
     try:
         window._refresh_project_tree(full_rescan=False, dirty_paths=(destination.path.parent,))
     except Exception:
@@ -65,7 +64,7 @@ def _sync(window, destination, receipt):
             return "disk_changed_after_apply"
         _check_editor(window, destination)
         for widget, buffer in _editors(window, saved.path):
-            reload_clean_text_source(widget, buffer, saved.original)
+            reload_clean_text_source(widget, buffer, saved.original, expected_identity=saved.file_id[0])
         window._open_workbench_artifact_path(saved.path, explicit=True)
     except (AssistanceError, OSError, RuntimeError):
         return "editor_reload_failed"

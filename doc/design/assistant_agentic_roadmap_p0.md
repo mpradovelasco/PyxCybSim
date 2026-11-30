@@ -2164,6 +2164,24 @@ externa entre comprobar y guardar Source, delimitada en el
 La aceptación del lote cubre la detección previa acreditada. El triage
 debe clasificar la concurrencia residual y registrar su decisión.
 
+**Puerta A · AUTHOR APPROVED.** El autor aceptó el PASS técnico del
+triage sobre `bddf4ad8f073c8df2561287293f7c78c9b2f0dc8`, rama
+`codex/authenticated-product-integration`. La decisión conserva los
+oráculos y dictámenes históricos. La pérdida silenciosa reproducida en
+Source bloqueó 1.3.0. El primer lote de corrección autorizado es
+[B1 · Integridad de Source](../validation/workbench_source_integrity_b1.md).
+La revisión independiente de A se integra en la revisión de B1.
+El cierre del bloqueante requiere nueva aceptación expresa del autor.
+
+**B1 · PASS técnico, pendiente de aceptación.** Source comprueba identidad
+y bytes, presenta un diff ante conflicto y publica el borrador verificado
+mediante las primitivas Windows de Apply y Undo. Las pruebas focales,
+Qt Windows y de recuperación por interrupción pasaron. La revisión
+independiente fue favorable. El [informe B1](../validation/workbench_source_integrity_b1.md)
+acota las garantías a archivos ordinarios en NTFS fijo local y conserva
+los resultados, recibos y límites. 1.3.0 sigue pendiente del cierre formal
+de este bloqueante y de las puertas de release.
+
 Los comandos Python siguientes se ejecutan con
 `conda run --no-capture-output -n om_env python`. Cada fila indica su
 decisión independiente. La recuperación offline y la planificación actuales
@@ -2222,6 +2240,36 @@ El [lote 2 de uso, conexión y revisión](../pyxcybsim_workbench_ux_stabilizatio
 queda **AUTHOR APPROVED · 30-11-2026** sobre `18aa402`.
 D2-L Live corregido y las decisiones
 sobre cobertura autenticada final y transición D2 conservan puertas propias.
+
+#### Próximo prompt propuesto · B2, precisión de Help de Workbench
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo B2 tras la aceptación expresa de B1 y la autorización
+independiente de B2. Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y
+doc/design/assistant_agentic_roadmap_p0.md, sección Secuencia mínima de
+puertas. Usa doc/validation/workbench_ux_1_3_integrated.md, sección
+Traspaso a las puertas de defectos y release, como inventario.
+
+Coteja los recorridos reales de File › Open Project, Tools, Codex y
+notebook con la ayuda empaquetada. Edita solo los temas afectados bajo
+gui/pyxcybsim_workbench/resources/help/, las aserciones editoriales
+focales y el recibo de fase. Conserva el idioma vigente de los temas
+hasta que el autor apruebe una política de idioma base. No cambies
+traducciones globales, About, avisos legales, instaladores, versiones,
+runtime, producto científico ni modos de autenticación.
+
+Valida con tools/agent/run_tests.py --scope sandbox --paths
+tests/gui/test_workbench_info_service.py tests/gui/test_workbench_auxiliary_ux.py,
+tools/agent/check_notes_lifecycle.py y git diff --check, en om_env.
+Comprueba acción y etiqueta reales, enlaces y prerequisitos. Registra
+los comandos, códigos y logs. Detente tras el dictamen y solicita
+aceptación. OAuth, inferencia remota y resets reales a cero.
+```
 
 ## Roadmap execution handoff
 

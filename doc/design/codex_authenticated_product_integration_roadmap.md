@@ -5477,13 +5477,16 @@ El prompt de abajo conserva el alcance del turno ya consumido.
 Una repetición y la mejora del indicador de actividad solicitada por
 el autor requieren autorizaciones independientes.
 
-**Recuperación offline · PASS técnico · 30-11-2026.** El nuevo texto
+**Recuperación offline · AUTHOR APPROVED · 30-11-2026.** El autor
+aceptó el PASS técnico del cierre local `3c0ae22`. El nuevo texto
 `tests/fixtures/d2l_recovery/task.txt` tiene SHA-256
 `71d2857e6a14884acf6636af65e0e843a8372142442ea2fe6ee139ecb5645441`.
 RC2 instalado reprodujo el fallo anterior y pasó el descubrimiento
 explícito, Git, Bind/Lower y el terminal en la secuencia sintética.
 Se conserva RC2 y el historial anterior. [Adenda y recibos](../validation/p1_d2l_live.md#adenda-de-recuperación-offline--30-11-2026).
-El próximo paso recomendado es el [diseño UX global](../pyxcybsim_workbench_ux_stabilization_backlog.md#prompt-siguiente-recomendado--diseño-ux-global).
+El [diseño UX global](workbench_global_ux_1_3.md) quedó validado como
+diseño. La [implementación del lote 1](../pyxcybsim_workbench_ux_stabilization_backlog.md#prompt-siguiente-recomendado--lote-1-estado-visual-de-codex-agent)
+requiere autorización propia.
 Para una repetición Live, volver a exigir autorización de candidato,
 cuenta, modelo, esfuerzo y tarea corregida, Rehearsal previo,
 confirmación explícita de envío, un único `turn/start`, y recogida del

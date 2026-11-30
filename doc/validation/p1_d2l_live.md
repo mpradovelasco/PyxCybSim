@@ -127,7 +127,8 @@ Python embebido y congelar una nueva tarea con su propia huella.
 
 ## Adenda de recuperación offline · 30-11-2026
 
-**PASS técnico offline, pendiente de aceptación del autor.** El dictamen
+**PASS técnico offline · AUTHOR APPROVED · 30-11-2026.** El autor
+aceptó el alcance de recuperación del cierre local `3c0ae22`. El dictamen
 Live anterior conserva su estado PARTIAL y su presupuesto consumido.
 El fixture se corrige exclusivamente en el comando de la tarea.
 El ZIP nuevo contiene los mismos cuatro archivos del proyecto sintético,

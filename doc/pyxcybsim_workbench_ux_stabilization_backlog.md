@@ -3882,7 +3882,9 @@ Phase 5D.3 is manually accepted. Phase 5D.4 remains the accepted notebook ergono
 
 ## UX global de Workbench para 1.3.0
 
-**Planificación registrada el 30-11-2026.** La auditoría parte de la implementación
+**PASS de diseño · 30-11-2026 · pendiente de aceptación del autor.**
+La [auditoría UX y los lotes](design/workbench_global_ux_1_3.md) recogen la base
+nativa, las comparativas y los oráculos. La auditoría parte de la implementación
 actual, del [roadmap general de Workbench](pyxcybsim_gui_workbench_meta_roadmap.md)
 y de [UX-A](design/codex_authenticated_product_integration_roadmap.md#ux-a--workspace-agent-en-workbench).
 La [secuencia de entrega de 1.3.0](design/assistant_agentic_roadmap_p0.md#cierre-de-pyxcybsim-130)
@@ -3992,7 +3994,7 @@ editable/generado, y los servicios de documento, sesión y kernel.
    PARTIAL con reparos no bloqueantes clasificados, BLOCKED ante contrato roto
    o bloqueo funcional. La aprobación visual es independiente de implementar.
 
-### Prompt siguiente recomendado — Diseño UX global
+### Prompt histórico de Diseño UX global
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -4014,6 +4016,51 @@ resolución, DPI, tema y flujos de la evidencia, y pide revisión independiente.
 El diseño requiere aceptación expresa. Cero OAuth, inferencia o resets
 reales. Quedan fuera implementación, cambio de versión, candidatos,
 promoción, publicación y cualquier otra fase. Detente con el dictamen.
+```
+
+### Prompt siguiente recomendado — Lote 1 Estado visual de Codex Agent
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo Lote 1, estado visual de Codex Agent, después de que el autor
+acepte el diseño UX global y autorice expresamente este lote. Usa como
+roadmap doc/pyxcybsim_workbench_ux_stabilization_backlog.md. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+doc/design/workbench_global_ux_1_3.md, UX-A del roadmap Codex y el estado
+1.3.0 de doc/design/assistant_agentic_roadmap_p0.md. Verifica rama,
+HEAD, trabajo limpio, om_env y orígenes. Conserva 1.2.0 como versión efectiva.
+
+Editables: gui/pyxcybsim_workbench/widgets/assistant_workspace_agent.py,
+un recurso Qt local si es imprescindible, una prueba nueva focal en
+tests/gui/test_workbench_codex_turn_status.py, backlog e informe de validación.
+Reusar estados y propiedad del controlador actual. Introducir un indicador
+estable con icono y texto accesibles, tooltip, foco conservado y señal
+estática si se solicita movimiento reducido. Cubrir preparado, desconectado,
+preparación, ejecución, aprobación, interrupción solicitada y terminales
+completado/fallido/interrumpido. El texto parcial no finaliza un turno.
+Conservar separación del ciclo de cuenta, fallo local explícito,
+propiedad de hilo/conversación, controles nativos de aprobación y cancelación,
+salida parcial y bloqueo de reenvío mientras el estado de revisión lo exija.
+Probar el indicador mientras Activity está contraído y el dock flotante o
+acoplado, sin añadir una indicación global si su propiedad es ambigua.
+
+Validar con tools/agent/env_check.py, tools/agent/check_notes_lifecycle.py,
+git diff --check y tools/agent/run_tests.py --scope sandbox --paths con la
+nueva prueba y tests/test_codex_agent.py, tests/gui/test_workbench_codex_connection.py
+y tests/gui/test_workbench_codex_native.py con el runtime fijado y solo fixtures.
+Registrar Qt Windows, tema, tamaño, DPR y antes/después. Incluir eventos tardíos,
+cambio de conversación, revisión pendiente, teclado, contraste y movimiento
+reducido. PASS con estados y regresiones verificadas; PARTIAL con evidencia
+acotada; BLOCKED ante falsa finalización, cruce de sesión o regresión de
+aprobación/interrupción. Solicitar revisión independiente y aceptación visual.
+
+Cero OAuth, inferencia y resets reales. Quedan fuera cambios de
+cuenta/uso, transporte, contratos científicos, notebook y demás lotes,
+versionado, candidatos, D2-L Live, promoción y publicación. Commit local
+y parada después de este lote.
 ```
 
 ## 10. Roadmap Execution Handoff

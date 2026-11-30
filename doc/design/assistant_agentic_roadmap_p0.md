@@ -2130,7 +2130,7 @@ de la campaña es **1.3.0**.
 | D2 instalado y Codex-managed | F4R histórico aceptó SIWC autenticado con fixture instalado D1/D2 en RC7. D2-A y D2-R aceptados en sus alcances offline/Rehearsal. RC2 offline fue aceptado con continuidad de hilos, instalación y uso sintético. D2-L Live sigue PARTIAL. | Autorizar y calificar el Live corregido. Confirmar qué evidencia debe repetirse si cambia el candidato o la ruta. |
 | Herramientas generales, ciencia y render | O-I1–O-I4 aceptadas en su alcance. RC2 conserva evidencia offline de herramientas nativas, seis herramientas científicas, LTI/TMDD, paridad de cinco CSV y render instalado. | Regresión de Worker, Bind/Lower/Run, Monitor, datasets, métricas, exportación y MathJax en el candidato de entrega. Bind/Lower dentro del turno D2 Live sigue pendiente. |
 | Cuenta, uso e interrupción | PASS offline aceptado. Uso primario observado en D2 Live. Sin muestra durante Live y sin control Live de interrupción. | Preservar las pruebas sintéticas y realizar la UX aprobada. Resolver explícitamente cobertura Live adicional según alcance anunciado. |
-| UX global | Auditoría y diseño propuestos, incluido Codex Agent y notebook. | Aprobaciones separadas de diseño, implementación y aceptación visual. |
+| UX global | [Auditoría y diseño validados](workbench_global_ux_1_3.md), incluidos Codex Agent y notebook. Pendiente de aceptación del diseño por el autor. | Aprobar diseño, autorizar cada lote y cerrar la aceptación visual por separado. |
 | Distribución | RC2 demuestra alcance interno instalado 1.2.0. Ningún candidato 1.3.0 construido. | Calificar artefactos finales, transición desde 1.2.0 y condiciones de distribución. |
 | Obligación residual RDX3 | Retirada expresa del autor. | Procedencia y reproducibilidad ya implementadas siguen en regresión. |
 
@@ -2209,8 +2209,8 @@ al instalador. Mantener AppId y calificadores actuales hasta aprobar el cambio.
   bloqueantes y aplazamientos explícitos. Promoción y publicación se deciden
   por separado.
 
-El [prompt recomendado para Diseño UX global](../pyxcybsim_workbench_ux_stabilization_backlog.md#prompt-siguiente-recomendado--diseño-ux-global)
-es el siguiente paso sin credenciales. D2-L Live corregido y las decisiones
+El [prompt recomendado para Lote 1 · estado visual de Codex Agent](../pyxcybsim_workbench_ux_stabilization_backlog.md#prompt-siguiente-recomendado--lote-1-estado-visual-de-codex-agent)
+es el siguiente paso, sujeto a autorización. D2-L Live corregido y las decisiones
 sobre cobertura autenticada final y transición D2 conservan puertas propias.
 
 ## Roadmap execution handoff

@@ -2424,11 +2424,21 @@ Detente tras el dictamen. OAuth, inferencia, resets, cambios de versión,
 builds, instalaciones y publicación quedan fuera de esta autorización.
 ```
 
-#### Próximo prompt propuesto · Puerta C, admisión offline de la repetición D2-L Live
+#### C1 · Admisión offline de la repetición D2-L Live
 
-**B3 aceptado. Admisión de C pendiente de autorización expresa.** El
-expediente servirá para decidir si se autoriza el único turno autenticado
-corregido del candidato histórico.
+**PASS técnico de admisión · 01-12-2026 · pendiente de aceptación del
+autor.** Se cotejaron RC2, los manifiestos, los 18 004 archivos del
+payload local, los cuatro archivos del proyecto, la tarea corregida,
+Codex oficial 0.167.1 con sus auxiliares y el esquema v2. Los recibos
+instalados acreditaron Rehearsal sin cuenta ni despacho y el recorrido
+sintético corregido. Seis oráculos focales pasaron y la revisión
+independiente fue favorable. Véase el
+[informe C1](../validation/p1_d2l_c1_offline_admission.md).
+
+**D2-L Live histórico sigue PARTIAL.** El informe recoge el expediente
+propuesto y los controles pendientes para C2 y F. La preparación de C2
+espera la aceptación expresa de C1. Cuenta, despacho y cobertura
+autenticada adicional conservan sus autorizaciones propias.
 
 | Insumo congelado | Identidad esperada |
 | --- | --- |
@@ -2437,6 +2447,8 @@ corregido del candidato histórico.
 | Codex oficial 0.167.1 | Ejecutable SHA-256 `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`. |
 | Proyecto corregido `d2l-recovery-project.zip` | SHA-256 `4f9d2b69598607c3bf73f853d53cb969f4d7eec4b92358650c694060cb0d9f93`. Los cuatro archivos internos se cotejan con el manifiesto y las huellas históricas. |
 | Instrucción `tests/fixtures/d2l_recovery/task.txt` | UTF-8, LF y salto final. SHA-256 `71d2857e6a14884acf6636af65e0e843a8372142442ea2fe6ee139ecb5645441`. |
+
+##### Prompt histórico de ejecución C1
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

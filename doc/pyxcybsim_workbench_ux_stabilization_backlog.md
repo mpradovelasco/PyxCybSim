@@ -4211,14 +4211,18 @@ identifican el producto. Las confirmaciones muestran el efecto y respetan
 la cancelación. El [informe](validation/workbench_ux_1_3_lot5_auxiliary_dialogs.md)
 registra el alcance, la comparación y la validación.
 
-### Aceptación UX integrada 1.3.0 — Propuesta pendiente
+### Aceptación UX integrada 1.3.0
 
-Depende de la aceptación expresa del lote 5 y de una autorización para
-validar esta fase. La fuente inicial será el HEAD limpio aprobado. La
-fase consolida los lotes 1–5 y actualiza la evidencia y el backlog.
-Los hallazgos se clasifican para la puerta de defectos en
-[el roadmap de cierre](design/assistant_agentic_roadmap_p0.md#secuencia-mínima-de-puertas).
-La condición de carrera entre comprobar y guardar Source se registra ahí.
+**PASS técnico · 30-11-2026.** Pendiente de decisión del autor.
+Producto validado `1cc3df0`, con aprobación expresa del lote 5
+registrada en `6415239`. El
+[informe integrado](validation/workbench_ux_1_3_integrated.md)
+conserva 155 pruebas GUI, 49 de servicios, 28 pruebas por variante en
+las seis configuraciones Qt Windows y el dictamen independiente
+favorable. Los dos cruces acreditaron preferencias, notebook,
+generación, Run y exportación, y el recorrido de Codex local entre
+layout, interrupción, revisión y Undo. La comprobación accesible
+es programática, mediante Qt y UI Automation.
 
 | Recorrido completo | Oráculo y regresión focal |
 | --- | --- |
@@ -4238,7 +4242,7 @@ PARTIAL registra cobertura pendiente o reparos acotados. BLOCKED ante
 pérdida de datos, acción implícita o regresión de ciencia, cuenta, permisos
 o sesión. La aceptación visual y funcional requiere decisión del autor.
 
-#### Prompt propuesto para la aceptación UX integrada
+#### Prompt utilizado para la aceptación UX integrada
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -4263,6 +4267,56 @@ Cero OAuth, inferencia y resets reales. Conserva versión efectiva 1.2.0,
 objetivo 1.3.0 y candidatos existentes. La puerta de defectos, el cambio
 de versión, D2-L Live, la promoción y la publicación requieren autoridad
 separada. Presenta el dictamen y detente para aceptación del autor.
+```
+
+#### Traspaso a la puerta de defectos y release de 1.3.0
+
+La [secuencia mínima de puertas](design/assistant_agentic_roadmap_p0.md#secuencia-mínima-de-puertas)
+recibe el siguiente registro. La cobertura UX corresponde a la
+versión efectiva 1.2.0. Se mantiene 1.3.0 como objetivo.
+
+| Hallazgo | Puerta y criterio |
+| --- | --- |
+| Carrera Source entre comprobar y escribir | Triage de defectos. Riesgo relevante de integridad, con impacto alto si coincide una escritura externa. Reproducir con fixture temporal, clasificar para los escenarios soportados y elevar a bloqueante si se acredita pérdida de datos en ellos. |
+| Help desactualizada y mezcla de inglés/español | Edición de release. Alinear Open Project y Tools, documentar los flujos efectivos de Codex Agent, Usage Details, Interrupt, revisión y notebooks. Decidir la política de idioma base y presentar los controles diferidos como tales. |
+| Fecha, identidad y licencia de About con fallbacks propios | Puerta de versión. Verificar fuente de autoridad y coherencia de About, CLI, LICENSE y avisos en paquete limpio y con un proyecto externo. La fecha y versión actuales se verificaron en el checkout. |
+| Diagnóstico COM intermitente de Qt Windows | Regresión nativa de release. Conservar la traza y priorizar si aparece un efecto reproducible. Las dos ejecuciones que lo registraron completaron sus comprobaciones. |
+
+#### Prompt propuesto para el triage de defectos 1.3.0
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Tras aceptar UX integrada y autorizar este triage expresamente,
+ejecuta solo la entrada de triage de la puerta Cierre de defectos
+de 1.3.0, doc/design/assistant_agentic_roadmap_p0.md, sección Secuencia
+mínima de puertas, y el traspaso del backlog UX, sección Aceptación UX
+integrada 1.3.0. Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y el informe
+doc/validation/workbench_ux_1_3_integrated.md. Verifica rama
+codex/authenticated-product-integration, HEAD limpio, om_env e imports.
+
+Reproduce con fixture temporal el intercalado posterior a la lectura
+de Source y previo a su escritura, separándolo del cambio externo
+anterior que ya está cubierto. Clasifica pérdida, detectabilidad,
+escenario soportado, impacto y opciones. Revisa el alcance editorial de
+Help e idioma, la coherencia de About y la observación COM. Editables
+solo backlog, roadmap de cierre, informe de triage y oráculos locales
+bajo notes/. Usa tools/agent/env_check.py, tools/agent/run_tests.py
+--scope sandbox --paths tests/gui/test_workbench_layout_ux.py
+tests/gui/test_source_editor_lifecycle.py, más el oráculo localizado
+al intercalado, tools/agent/check_notes_lifecycle.py y git diff --check.
+Conserva causas, logs y códigos, y solicita revisión independiente.
+
+El dictamen del triage debe identificar severidad, dueño, reproducción,
+corrección propuesta y evidencia exigida. Informa cobertura incompleta
+como PARTIAL y un requisito material incumplido como BLOCKED. Cero
+OAuth, inferencia y resets reales. Mantén 1.2.0 efectiva y 1.3.0 como
+objetivo. Las correcciones de producto, D2-L Live, versión, candidatos,
+promoción y publicación requieren autorización separada. Detente tras
+el dictamen de triage y presenta su propuesta de alcance.
 ```
 
 ## 10. Roadmap Execution Handoff

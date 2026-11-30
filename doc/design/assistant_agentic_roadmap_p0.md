@@ -2243,10 +2243,44 @@ queda **AUTHOR APPROVED · 30-11-2026** sobre `18aa402`.
 D2-L Live corregido y las decisiones
 sobre cobertura autenticada final y transición D2 conservan puertas propias.
 
-#### Próximo prompt propuesto · B2, precisión de Help de Workbench
+#### B2 · Precisión de Help de Workbench
 
-**Pendiente de autorización expresa de B2.** Alcance propuesto de la
-corrección editorial relevante registrada en el traspaso de UX integrada.
+**PASS técnico · 30-11-2026 · pendiente de aceptación del autor.** B2 se
+ejecutó sobre `7e90b7a5cbae23f20db60c24fc82cbe321a37b8e`, en
+`codex/authenticated-product-integration`, con versión efectiva 1.2.0 y
+objetivo 1.3.0. El [traspaso de UX integrada](../validation/workbench_ux_1_3_integrated.md#traspaso-a-las-puertas-de-defectos-y-release)
+identifica la corrección editorial. Se actualizaron seis temas en inglés
+y los oráculos focales de recursos y navegación Qt.
+
+| Recorrido | Evidencia y autoridad |
+| --- | --- |
+| Proyectos | `launch.md` y `project-layout.md` describen la ventana independiente de **File › Open Project**, `--project-root`, el proyecto activo y la restauración de presentación del mismo proyecto. Cotejo con `app.py`, `actions.py` y `main_window.py` de Workbench. |
+| Tools y diagnósticos | `advanced-workflow.md` y `diagnostics-logs.md` distinguen acciones operativas, Builder JSON condicionado, superficies diferidas y las vistas de mensajes, diagnóstico y ejecución. Cotejo con `actions.py` y `main_window.py`. |
+| Codex Agent | `assistant-workflows.md` distingue Assistant, Codex-managed, SIWC y pruebas simuladas. Registra interrupción pendiente, resultado terminal, uso por ventana, permisos, revisión y Undo. Cotejo con `widgets/assistant_workspace_agent.py`, `widgets/codex_connection_dialogs.py` y `widgets/codex_usage.py`. El [ensayo histórico D2-L Live](../validation/p1_d2l_live.md) sigue PARTIAL y el consumo de resets sigue diferido. |
+| Notebooks | `notebooks-scripts.md` describe propiedad, foco, navegación, presentación, controles, kernel y captura/exportación mediante Monitor. Cotejo con `actions.py`, `widgets/source_editor.py`, `widgets/notebook_cell_view.py`, `services/notebook_kernel_service.py` y `widgets/monitor_workspace.py`. La ejecución requiere una acción del usuario. |
+
+Se verificaron el índice, los enlaces y el inventario de recursos que usa
+`packaging/build_portable.py`. El oráculo Qt abrió Help desde un proyecto
+externo con un directorio de trabajo distinto del checkout y del proyecto,
+siguió un enlace interno y conservó selección y contexto del proyecto.
+La revisión independiente estática fue favorable. La calificación de los
+recursos en los candidatos finales D1/D2 corresponde a la Puerta F.
+
+Recibos locales en `notes/agent-runs/2026-11-30/b2-workbench-help/`.
+`conda run --no-capture-output -n om_env python tools/agent/env_check.py`
+terminó con código 0 (`env.log`). `imports.log` acredita el entorno
+aislado y la procedencia de Core y Workbench. El comando focal que figura
+en el prompt histórico terminó con código 0 y 42 pruebas aprobadas,
+sin omisiones ni deselecciones (`focal.log` y el log hijo indicado por
+el wrapper). `focal-first.log` conserva el código 1 del primer intento,
+tras una discrepancia literal en una aserción nueva que se corrigió.
+El guard de QSettings informó `UNCHANGED`. Pytest registró un aviso de
+deprecación del plugin de Dash. `conda run --no-capture-output -n om_env
+python tools/agent/check_notes_lifecycle.py` y `git diff --check`
+terminaron con código 0 (`documentation.log`). Quedaron fuera las suites
+extensas de B1, la campaña UX global y la validación instalada.
+
+##### Prompt histórico de ejecución B2
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -2291,6 +2325,46 @@ PASS técnico exige que los cuatro recorridos sean coherentes con la UI
 y que los oráculos focales pasen. Registra comandos, códigos y logs en
 el recibo de fase y actualiza este roadmap. Detente tras el dictamen y
 solicita aceptación.
+```
+
+#### Próximo prompt propuesto · B3, coherencia focal de idioma de Workbench
+
+**Propuesta para decisión del autor después de aceptar B2.** Confirmar
+primero si se adopta inglés como idioma base para estos recorridos y en
+qué diálogos se conserva la localización completa por locale.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo B3 cuando el autor apruebe B2, la política focal de idioma y
+el alcance de la corrección. Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y la Secuencia
+mínima de puertas en doc/design/assistant_agentic_roadmap_p0.md. Contrasta
+el hallazgo de mezcla de idioma en doc/validation/workbench_ux_1_3_integrated.md.
+Verifica el HEAD aprobado, rama, limpieza, versión 1.2.0 y origen de imports.
+
+Acota los cambios al tema y título de Assistant en Help, su entrada en
+resources/help/index.json y los enlaces entrantes que muestran el título.
+En gui/pyxcybsim_workbench/main_window.py, limita el ajuste de About a las
+etiquetas visibles de su acceso a avisos. Revisa las cadenas de conexión
+Codex en widgets/codex_connection_dialogs.py y las etiquetas del recorrido
+en widgets/assistant_workspace_agent.py solo si se reproduce la mezcla
+dentro de una acción. Conserva el texto y las decisiones de consentimiento,
+los destinos de enlaces, la identidad de About y los avisos legales.
+Si para hacerlo coherente hiciera falta ampliar el recorrido o introducir
+infraestructura de traducción, detente y presenta el delta al autor.
+
+Oráculos focales en Qt Windows con locale inglés y español. Acredita
+título, índice y enlaces de Help, acceso a avisos desde About y diálogos
+de conexión con acciones y cancelación intactas. Usa env_check.py,
+run_tests.py --scope sandbox --paths con las suites de Help/UX y
+tests/gui/test_workbench_codex_connection.py, check_notes_lifecycle.py y
+git diff --check. Registra los locales, códigos y logs. PASS exige
+coherencia según la política aprobada y revisión independiente favorable.
+Detente tras el dictamen. OAuth, inferencia, resets, cambios de versión,
+builds, instalaciones y publicación quedan fuera de esta autorización.
 ```
 
 ## Roadmap execution handoff

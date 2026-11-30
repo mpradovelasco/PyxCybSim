@@ -4,11 +4,13 @@ from concurrent.futures import Future
 from dataclasses import replace
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Event
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QTimer, Qt, QUrl
 from PySide6.QtGui import QAccessible, QAction
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -204,6 +206,46 @@ def test_help_and_information_keep_project_context(qt, shell):
     finally:
         about.close()
         environment.close()
+
+
+def test_help_follows_packaged_links_from_an_external_project(qt, monkeypatch):
+    repo = Path(main_window.__file__).resolve().parents[2]
+    with TemporaryDirectory(prefix="pyx-help-") as outside, monkeypatch.context() as environment:
+        root = Path(outside).resolve()
+        assert not root.is_relative_to(repo)
+        project = root / "project"
+        project.mkdir()
+        launch_dir = root / "launch"
+        launch_dir.mkdir()
+        environment.chdir(launch_dir)
+        model = project / "models" / "models_py" / "sample.modelspec"
+        model.parent.mkdir(parents=True)
+        model.write_bytes(b"MODEL fixture\n")
+        window = main_window.create_main_window(project_root=project, explicit_project_root=True)
+        try:
+            window.show()
+            tree = window.findChild(QTreeView, "project_tree")
+            assert select_relative_path(tree, model.relative_to(project))
+            selected = tree.currentIndex()
+            window.findChild(QAction, "action_help_contents").trigger()
+            help_dialog = window._workbench_help_dialog
+            search = help_dialog.findChild(QLineEdit, "workbench_help_filter")
+            search.setText("installing and launching")
+            QTest.keyClick(search, Qt.Key.Key_Return)
+            assert help_dialog.property("help_current_topic") == "launch"
+            page = help_dialog.findChild(QTextBrowser, "workbench_help_text")
+            link = page.document().find("projects and where files go").charFormat()
+            assert link.isAnchor()
+            page.anchorClicked.emit(QUrl(link.anchorHref()))
+            assert help_dialog.property("help_current_topic") == "project-layout"
+            assert "File › Open Project" in page.toPlainText()
+            assert window.isEnabled() and tree.currentIndex() == selected
+            assert Path(window.property("project_root")) == project
+        finally:
+            if help_dialog := getattr(window, "_workbench_help_dialog", None):
+                help_dialog.close()
+            window.close()
+            qt.processEvents()
 
 
 def test_create_export_and_file_confirmation_cancel_safely(qt, shell, monkeypatch):

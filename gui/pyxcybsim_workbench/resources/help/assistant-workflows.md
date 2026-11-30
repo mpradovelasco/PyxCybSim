@@ -68,33 +68,81 @@ file before publishing the replacement. The destination may briefly be absent.
 If another writer occupies it, Workbench preserves that file and retains the
 original under the recovery name. Check the current disk state and close dirty
 editors before manually restoring a backup. The authoring flow performs
-declarative validation only. A future Codex/ChatGPT connection has its own
-qualification and authorization.
+declarative validation only. This supervised fake workflow is separate
+from the Codex Agent and its account routes below.
 
 ## Codex Agent
 
-Select **Codex Agent** to work in the authorized project. **Assistant**
-returns to the standard conversation and its context controls. Both modes
-share the current conversation and draft. In Codex Agent, write an
-instruction and choose **Run instruction** or press **Ctrl+Enter**.
-The configured backend and model appear under the project and conversation.
+### Choose the connection
 
-During a turn, **Interrupt** stops the active instruction. **Activity**
-shows tool events and command output. **Changed files** opens the file
-list and diff. **Undo selected change** is available when the file revision
-can be verified. Review-only changes preserve the current data.
+**Assistant** uses the Conversation profile, context and prepare/send workflow
+described above. **Codex Agent** runs instructions through a Codex connection
+configured for the project. The two views share the current conversation and
+draft.
 
-**Session** groups conversations, history, thread details and disconnect.
-Retention and deletion options appear when the configured runtime supports
-them. Tool denials and errors are surfaced even when Activity is collapsed.
-The project and the scope of diff and Undo are listed in Session details.
+On Windows, **Codex › Optional Codex runtime…** checks for a compatible
+runtime. From an unbound window, **Codex › Use Codex-managed authentication…**
+opens a window for the workspace you choose. In **Codex Agent**, use
+**Session › Sign in with Codex…** for the Codex-managed account and
+**Connection and model…** to inspect the connection. When catalog data is
+available, choose a model and a supported reasoning effort for new instructions,
+or keep the thread model. **Session details…** distinguishes the requested
+model, session model and any verified inference model the runtime reports.
 
-In the disposable installed SIWC pilot, Workbench opens ChatGPT sign-in in
-the guest browser. Review the plan permission there. Each installed format
-has one authorized turn on its generated sample project. Session details
-show the selected model and the model reported by the service when available.
-The local simulated profile remains available for offline work. Private
-projects are outside the scope of the installed pilot.
+Sign-in establishes the account connection. You start a turn explicitly and
+decide any tool approval the runtime requests. Check the authorized workspace
+and access in **Session details…** before submitting project content. The
+runtime applies its sandbox and approval policy. The paths available for
+review and Undo can be narrower than the project scope.
+
+The separate SIWC (Sign in with ChatGPT) route is used in authorized pilot
+workflows with their own consent and scope. Simulated and offline rehearsal
+workflows are separate test routes. Their fixture limits do not apply to
+ordinary Codex use. The authenticated live trial on the earlier installed
+candidate remains partial.
+
+### Start, interrupt and inspect a turn
+
+Write an instruction and select **Run instruction** or press **Ctrl+Enter**.
+The status indicator shows **Preparing turn**, **Running** and **Awaiting
+approval**, then the terminal state **Completed**, **Failed** or
+**Interrupted**. **Activity**
+shows tool events and command output. Codex is a general agent. It can use
+available command and editing tools within the effective workspace and
+permissions. Scientific tools are optional. Depending on the launch profile,
+policy and supported source, they can inspect or validate declarations,
+bind and lower experiments, run supported studies and expose results.
+
+**Interrupt** requests cancellation. **Interruption requested** means
+the outcome is still pending. Inspect the terminal status, partial output
+and any file changes. **Completed** reports the end of the turn. Check
+the actual tool results, diagnostics and study outputs for each scientific
+step.
+
+### Check usage and review changes
+
+Open the usage control for **Codex account usage** and use **Refresh usage**
+when available. Read each reported limit window independently. The view shows
+the remaining percentage, duration and reset time when reported, plus credits
+and spend status when available. It distinguishes current data, a previous
+observation and unavailable data. Reset credit details are read-only.
+Consuming a reset is deferred.
+
+**Changes in selected paths** opens the file list and diff in native Codex
+sessions. Other routes may label the control **Changed files**. Wait for
+the turn to end before using **Undo selected change**. Undo requires a
+verifiable change in a writable scope, the reviewed disk revision and no
+unsaved editor changes for that file. If the revision or attribution cannot
+be verified, Undo leaves the file alone. If a collision interrupts
+restoration, use the recovery files named in the error.
+**Dismiss review** keeps the files as they are and closes the review. Pending
+review can block the next instruction.
+
+If a connection or catalog is unavailable, inspect **Session details…** and
+the visible error or denial before retrying. On the Codex-managed route,
+**Disconnect agent** closes the project connection while leaving the account signed in.
+**Sign out of Codex…** is the separate account action. Retained-thread
+controls appear when the configured route supports them.
 
 ## Action hierarchy
 Action hierarchy on every Assistant page: primary actions have bold text and a

@@ -27,8 +27,12 @@ relative structure and required companion files when copying, for example
 `experiments/tutorial/bicmpk/`. Review each tutorial's runtime and path requirements:
 shipping its source does not install OpenModelica, Jupyter or R.
 
-Use **File › Open Project** or `--project-root` to open an external folder for
-editing and generation. **File › Installed LTI Example** shows the shipped model
+Use **File › Open Project** to open an existing external folder in a new Workbench
+window. Use `--project-root` to select it at launch. The active project is the folder
+shown in that window's tree. It can be separate from the checkout used to launch
+Workbench on the developer route. See [Installing and launching](launch.md).
+
+**File › Installed LTI Example…** shows the shipped model
 and experiment paths and opens each source for inspection. **Edit as Working
 Copy** creates a project in the parent folder you choose and opens both editable
 declarations. The copied experiment binds to the model generated from its
@@ -61,7 +65,10 @@ Right-click the project node and choose **Show All Project Files** to see everyt
 **File › Full Project Rescan** is a slower, complete re-read for when a file seems missing.
 **Auto-refresh Project Tree** (off by default) watches the folders for changes.
 
-Selecting a file shows its path, type and status in the information panel below the tree.
+Selecting a file updates the information panel. Press **Enter** or double-click
+to open the item. Files routed to **Inspector** open there read-only. Opening a
+file or project leaves validation, generation and execution to their explicit
+actions.
 
 ## Where the Workbench writes
 
@@ -87,31 +94,29 @@ that header names its own location and its `.modelspec`. Such a module opens rea
 a copy in Advanced mode to edit it. A copied or moved module no longer matches its header, and
 counts as an ordinary Python file.
 
-`.pyxcybsim\config.json` is created automatically at first launch in two cases, and it is never
-overwritten:
-- when you name the folder with `--project-root`, which marks it as a project;
-- or, without `--project-root`, when the folder you start in is already a recognised project
-  (it contains `pyproject.toml` or `.pyxcybsim\config.json`).
-
-Startup never marks a folder inside the Workbench installation, including the installation
-folder itself. Saving your settings is a separate, explicit action: **Tools › Appearance
-Settings…** › **OK** and **Tools › Theme** both write the file in the window's project root,
-whatever that folder is.
+`.pyxcybsim\config.json` can be created when you explicitly open the folder or when
+you launch from an already recognised project. Workbench preserves existing settings
+when opening the project and keeps installation folders protected. To save appearance
+settings in a writable project, choose **Apply** in **Tools › Appearance Settings...**
+or select a theme under **Tools › Theme**.
 - The same two marker files decide which project an experiment belongs to. That project is
   where its model module and its relative paths are looked up, whether it runs in the Workbench,
   from a runner, or from a notebook — see [model specifications](modelspec.md).
 - All three `.pyxcybsim` entries are your local state: they are not meant to be shared, and
   upgrading or uninstalling the Workbench never touches them.
 
-The window position, the current mode and the visibility of the Tools panel are remembered
-per Windows user, not per project.
+Window geometry and mode are remembered for the Windows user. When a saved layout
+is available for the same project, Workbench can reopen its saved documents and
+restore the recorded workspace presentation. Save edits explicitly before closing.
+Reopening documents leaves kernels and experiments idle until you start them.
 
 ## Where commands write
 
-The Workbench window writes no log files. The canonical developer commands of a repository
-checkout — the `tools/agent` commands listed in [GUI actions as commands](command-reference.md)
-— write their logs to `notes/agent-runs/YYYY-MM-DD/` in the checkout. That folder is hidden
-from the project tree. See [diagnostics and logs](diagnostics-logs.md).
+Workbench displays local feedback in **Messages**, **Diagnostics** and **Execution**.
+The canonical developer commands of a repository checkout listed in
+[GUI actions as commands](command-reference.md) write their logs to
+`notes/agent-runs/YYYY-MM-DD/` in the checkout. See
+[diagnostics and logs](diagnostics-logs.md).
 
 ## Further reading
 

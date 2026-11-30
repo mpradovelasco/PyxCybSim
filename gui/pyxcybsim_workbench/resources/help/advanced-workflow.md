@@ -15,9 +15,9 @@ next launch. There is no command-line option for it.
 | Area | In Advanced mode |
 |---|---|
 | Project tree | Also shows `core`, `models`, `scripts` and `tools` |
-| Python files | Python files the Workbench cannot classify become editable |
+| Python files | Workbench can open otherwise unclassified Python files for editing when the file is eligible for Source editing |
 | Run Selection | Runs the selected Python text, or the whole file if nothing is selected |
-| Notebooks | Run, Restart, Interrupt, Clear, Capture and Split controls are enabled — see [notebooks and scripts](notebooks-scripts.md) |
+| Notebooks | Run controls require an editable notebook and an available kernel. Other actions depend on the document, cell and kernel state. See [notebooks and scripts](notebooks-scripts.md) |
 | Detach | Makes an editable copy of a generated file (below) |
 | Menus | The **Builder** and **External** menus, **View › Tools**, and **Document Mode: Subwindows** appear |
 
@@ -44,12 +44,18 @@ specifications, cannot be detached in either mode.
 A detached copy no longer follows its specification. If you regenerate from the specification,
 the regenerated file and your copy diverge.
 
-## Builder and External menus
+## Tools, Builder and External menus
 
-The **Builder** menu offers **Open Builder JSON**; its other entries are not active in this
-release. The **External** menu is described in
-[OpenModelica and FMU workflows](external-modelica-fmu.md). The **Tools** panel is a
-placeholder for future tools.
+The **Tools** menu applies a project theme or opens **Appearance Settings...**.
+In Advanced mode, **View › Tools** opens the Tools panel, which also gives
+access to **Workbench Help** and **Environment Info**. The lower **Tools** tab
+points to that panel. See [Diagnostics and logs](diagnostics-logs.md) for what
+each surface shows and when appearance settings are saved.
+
+**Builder › Open Builder JSON** is available for an eligible Builder JSON
+source. The other top-level Builder entries for validation and generation are
+deferred. For **External** actions and runtime requirements, see
+[OpenModelica and FMU workflows](external-modelica-fmu.md).
 
 ## Further reading
 

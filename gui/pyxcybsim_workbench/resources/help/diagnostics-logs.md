@@ -6,29 +6,46 @@ The lower panel collects feedback in tabs:
 
 | Tab | Shows |
 |---|---|
-| **Inspector** | Read-only view of the selected file |
-| **Messages** | Results of generation actions: what was written, and where |
+| **Inspector** | Read-only view of the artifact opened in Inspector |
+| **Messages** | Informational feedback, including what generation wrote and where |
 | **Diagnostics** | Validation, binding and lowering errors and warnings |
-| **Execution** | The outcome of **Execute Experiment** |
-| **Tools** | Placeholder for future tools |
+| **Execution** | Execution feedback and outcomes from explicit runs |
+| **Logs** | Reserved for operation logs and launch diagnostics |
+| **Tools** | Points to the Tools panel |
 
-The lower panel opens by itself when an action reports something. To stop that, set
+**DB Preview** and **Terminal** are disabled. The lower panel can open when
+an action reports feedback. To turn off automatic opening, set
 `workbench.feedback.auto_open_lower_panel` to `false` in `.pyxcybsim\config.json`.
 
-Elsewhere:
+## Tools, appearance and Help
 
-- The **status bar** shows short messages, the status of the active file (*Editable source*,
-  *Generated read-only* and so on), and the current mode.
-- The **information panel** under the project tree shows the selected file's path, type,
-  status and workspace.
+**Tools › Theme** applies and saves a theme when the project's configuration
+can be written. **Tools › Appearance Settings...** edits **Theme**, **Fonts**
+and **Layout**. **Use Defaults** fills the form with defaults. **Apply** saves
+the preferences. **Cancel** or **Esc** discards unapplied changes. If saving
+fails, the dialog reports the reason and keeps the draft open. Protected,
+linked or invalid settings can prevent changes. **View › Reset Layout** resets
+the Workbench geometry.
+
+In Advanced mode, **View › Tools** exposes **Appearance Settings...**,
+**Workbench Help** and **Environment Info** through the Tools panel. The last
+two actions are also available from **Help**.
+
+- The **status bar** shows short messages and the current mode. The
+  **information panel** shows the selected file's path, type, status and workspace.
+- **Help › Workbench Help** opens the bundled index alongside the active project.
+  Filter the topics or follow links within Help. Project context stays in its window.
 - **Help › Environment Info** lists the project root, the Python executable and version, the
   platform, any active Conda or virtual environment, the PyxCybSim and PySide6 versions, and
-  where the two `.pyxcybsim` settings files are.
+  where the two `.pyxcybsim` settings files are. Expand the path details to see
+  local paths. Opening the dialog does not run external-tool probes.
 - **Help › About PyxCybSim Workbench** shows the version.
 
 ## On disk
 
-- The Workbench window **writes no log files**.
+- Workbench's feedback tabs show local activity. For Assistant and Codex
+  execution details, use the relevant controls in
+  [Assistant page workflows](assistant-workflows.md).
 - Its settings live in `.pyxcybsim\config.json` and `.pyxcybsim\workbench_ui.json` in the
   project root. A damaged or incomplete settings file does not stop the Workbench: it uses
   the defaults for whatever it cannot read.

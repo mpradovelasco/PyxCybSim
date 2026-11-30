@@ -30,7 +30,8 @@ The installer copies the same portable folder to
 `%LOCALAPPDATA%\Programs\PyxCybSim Workbench` by default and adds a Start Menu shortcut. It
 needs no administrator rights for a per-user install.
 
-- **Upgrade** by running a newer installer over the old one.
+- **Update** using the instructions for your existing installation and the installer
+  you are about to run.
 - **Uninstall** from Windows Settings. Only the installation folder is removed; your projects
   and their `.pyxcybsim` folders are never touched.
 
@@ -44,30 +45,32 @@ a checkout provides. The Workbench's own actions, generation included, work on e
    `conda run --no-capture-output -n om_env python tools/agent/install_editable.py`
 3. Launch: `conda run --no-capture-output -n om_env pyxcybsim-workbench`
 
-## Choosing the project: --project-root
+## Choosing the active project
 
 The Workbench opens **one project folder**, the *project root*. It is the folder shown at the
 top of the project tree and the place where the Workbench keeps its settings and exports.
 
-- By default the project root is the folder you launch from.
-- Pass `--project-root` to choose it explicitly, for example
+- Choose **File › Open Project** and select an existing folder. Workbench opens it in
+  a separate window. The previous window stays open. Opening another project requests
+  cancellation of an isolated experiment and disconnects the agent in the previous
+  window. Save any edits you want to keep before switching.
+- To choose a project at launch, pass `--project-root`. For example,
   `PyxCybSim-Workbench.cmd --project-root "D:\work\my_project"`.
-- **The Start Menu shortcut starts in the installation folder**, which is not a project. To work
-  on a project, launch from a command prompt with `--project-root`, or create a shortcut of
-  your own that passes it.
-- File › Open Project is not available yet; `--project-root` is the way to choose a project.
+- Without `--project-root`, Workbench starts from the launch directory. The Start Menu
+  shortcut starts in the installation folder. Choose an external folder to start work on
+  a writable project.
 
 A folder is recognised as a project when it contains `pyproject.toml` or
 `.pyxcybsim\config.json`.
-- **Naming a folder with `--project-root` makes it a project.** At startup the Workbench
-  creates `.pyxcybsim\config.json` there if it is missing, including for `--project-root .`.
-- It never overwrites an existing one, never creates the folder itself, and never marks a
-  folder inside the Workbench installation.
-- Launched without `--project-root`, from a shortcut or a command prompt, the Workbench
-  never marks the folder it starts in; it creates its settings file there only if that folder
-  is already recognised.
+- **File › Open Project** and `--project-root` explicitly select the folder. Workbench
+  can create a missing `.pyxcybsim\config.json` there. Use an existing folder outside the
+  installation. An existing configuration is preserved.
+- An implicit launch directory is eligible for a default configuration only if it is
+  already recognised as a project.
 
-See [projects and where files go](project-layout.md).
+Opening or restoring a project displays its files and saved workspace context. Use the
+appropriate action to validate, generate or run its contents. See
+[projects and where files go](project-layout.md).
 
 ## Native thread pools (portable and installed routes)
 

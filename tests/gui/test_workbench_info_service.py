@@ -134,6 +134,58 @@ def test_help_cross_links_resolve_and_every_page_is_linked() -> None:
     assert unlinked == ["start-here"] or unlinked == []
 
 
+@pytest.mark.parametrize(
+    "topics",
+    [
+        {
+            "launch": ("File › Open Project", "separate window", "--project-root"),
+            "project-layout": ("Appearance Settings...", "**Apply**", "restore the recorded workspace presentation"),
+        },
+        {
+            "advanced-workflow": ("View › Tools", "eligible Builder JSON", "deferred"),
+            "diagnostics-logs": ("Workbench Help", "Environment Info", "**DB Preview**", "**Terminal**"),
+        },
+        {
+            "assistant-workflows": (
+                "Use Codex-managed authentication…", "Sign in with Codex…", "SIWC",
+                "Interruption requested", "Codex account usage", "each reported limit window",
+                "Reset credit details are read-only", "Changes in selected paths", "Undo selected change",
+                "earlier installed candidate remains partial",
+            ),
+        },
+        {
+            "notebooks-scripts": (
+                "Hide cell index", "Restart Kernel", "Document Mode: Subwindows",
+                "Maximize Experiment Workspace", "Restore Workspace Layout",
+                "leave code execution to explicit actions", "jupyter_client",
+                "Notebook Outputs", "Export",
+            ),
+        },
+    ],
+    ids=("projects", "tools", "codex-agent", "notebooks"),
+)
+def test_help_covers_the_current_workbench_workflows(topics: dict[str, tuple[str, ...]]) -> None:
+    document = build_help_document(None)
+    for topic_id, expected in topics.items():
+        markdown = " ".join(document.topic(topic_id).markdown.split())
+        for phrase in expected:
+            assert phrase in markdown, topic_id
+    assert "Open Project is not available" not in document.topic("launch").markdown
+    assert "Placeholder for future tools" not in document.topic("diagnostics-logs").markdown
+
+
+def test_edited_help_topics_are_in_the_portable_resource_inventory() -> None:
+    from tests.test_l7_portable_resources import load_tool
+
+    builder = load_tool("packaging/build_portable.py")
+    resources = set(builder.source_package_resources(ROOT))
+    for file_name in (
+        "index.json", "launch.md", "project-layout.md", "advanced-workflow.md",
+        "diagnostics-logs.md", "assistant-workflows.md", "notebooks-scripts.md",
+    ):
+        assert builder.HELP_RESOURCES / file_name in resources
+
+
 def test_help_covers_standard_and_advanced_workflows_including_advanced_only_detach() -> None:
     document = build_help_document(None)
     standard = document.topic("standard-workflow")

@@ -91,13 +91,15 @@ def create_main_window(
             if agent is not None and agent.defer_window_close(self.close):
                 event.ignore()
                 return
+            document_layout = _capture_document_session(self)
+            splitter_layout = _capture_splitter_layout(self)
             if not _confirm_close_all_documents(self):
                 event.ignore()
                 return
             cancel_isolated_experiment(self._experiment_workspace_widget, discard=True)
             if getattr(self, "_llm_assist_panel", None) is not None:
                 self._llm_assist_panel.shutdown(closing=True)
-            _save_window_layout(self)
+            _save_window_layout(self, document_layout=document_layout, splitter_layout=splitter_layout)
             # Save the user's visibility before hiding the independent window.
             if getattr(self, "_assistant_dock", None) is not None:
                 self._assistant_dock.hide()
@@ -138,7 +140,7 @@ def create_main_window(
     project_panel.addWidget(info_panel)
     project_panel.setStretchFactor(0, 1)
     project_panel.setStretchFactor(1, 0)
-    project_panel.setMinimumWidth(230)
+    project_panel.setMinimumWidth(180)
     window._selection_info_panel = info_panel
 
     experiment_workspace = create_experiment_workspace(
@@ -163,7 +165,7 @@ def create_main_window(
     center_splitter.addWidget(lower_tabs)
     center_splitter.setStretchFactor(0, 1)
     center_splitter.setStretchFactor(1, 0)
-    center_splitter.setMinimumWidth(420)
+    center_splitter.setMinimumWidth(320)
 
     def add_monitor_result(result, table):
         window._toggle_assistant(True)
@@ -174,7 +176,7 @@ def create_main_window(
         "monitor_export_root",
         str(Path(project_root or Path.cwd()).resolve() / ".pyxcybsim" / "workbench_exports"),
     )
-    monitor_workspace.setMinimumWidth(220)
+    monitor_workspace.setMinimumWidth(200)
     window._monitor_workspace_widget = monitor_workspace
 
     root_splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -1212,10 +1214,13 @@ def _set_inspector_widget(inspector_tabs: Any, widget: Any, title: str) -> None:
 
     if not isinstance(inspector_tabs, QTabWidget):
         return
+    previous = inspector_tabs.widget(0)
     inspector_tabs.removeTab(0)
     inspector_tabs.insertTab(0, widget, "Inspector")
     inspector_tabs.setTabToolTip(0, title)
     inspector_tabs.setCurrentIndex(0)
+    if previous is not None:
+        previous.deleteLater()
 
 
 def _set_lower_tab_text(tabs: Any, tab_name: str, text: str) -> None:
@@ -1274,20 +1279,29 @@ def _feedback_text_is_urgent(text: str) -> bool:
 
 
 def _set_lower_panel_visible(window: Any, visible: bool) -> None:
-    from PySide6.QtWidgets import QPushButton, QSplitter, QTabWidget
+    from PySide6.QtWidgets import QSplitter, QTabWidget
 
-    lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
     center_splitter = window.findChild(QSplitter, "center_workspace_splitter")
-    if lower_tabs is not None:
-        lower_tabs.setVisible(visible)
-        lower_tabs.setProperty("lower_panel_minimized", not visible)
-    _set_action_checked(window, "action_view_source_inspector", visible)
-    _set_button_checked(window, "quick_toggle_lower_panel", visible)
     if center_splitter is not None:
         upper = center_splitter.widget(0)
         if upper is not None:
             upper.show()
-        center_splitter.setSizes([650, 180] if visible else [1, 0])
+        _set_splitter_pane_visible(center_splitter, 1, visible, fallback_size=180)
+    else:
+        lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
+        if lower_tabs is not None:
+            lower_tabs.setVisible(visible)
+    _sync_lower_panel_controls(window, visible)
+
+
+def _sync_lower_panel_controls(window, visible):
+    from PySide6.QtWidgets import QPushButton, QTabWidget
+
+    lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
+    if lower_tabs is not None:
+        lower_tabs.setProperty("lower_panel_minimized", not visible)
+    _set_action_checked(window, "action_view_source_inspector", visible)
+    _set_button_checked(window, "quick_toggle_lower_panel", visible)
     toggle = window.findChild(QPushButton, "lower_panel_minimize_restore")
     if toggle is not None:
         toggle.setChecked(visible)
@@ -1310,27 +1324,40 @@ def _set_lower_panel_visible(window: Any, visible: bool) -> None:
 def _set_project_panel_visible(window: Any, visible: bool) -> None:
     from PySide6.QtWidgets import QSplitter
 
-    project_panel = window.findChild(QSplitter, "project_info_splitter")
-    if project_panel is not None:
-        project_panel.setVisible(visible)
     root = window.findChild(QSplitter, "workbench_root_splitter")
-    if visible and root is not None:
-        root.setSizes([320, 760, 280])
+    if root is not None:
+        _set_splitter_pane_visible(root, 0, visible, fallback_size=320)
     _set_action_checked(window, "action_view_project_tree", visible)
     _set_button_checked(window, "quick_toggle_project_tree", visible)
 
 
 def _set_monitor_panel_visible(window: Any, visible: bool) -> None:
-    from PySide6.QtWidgets import QSplitter, QWidget
+    from PySide6.QtWidgets import QSplitter
 
-    monitor = window.findChild(QWidget, "monitor_workspace")
-    if monitor is not None:
-        monitor.setVisible(visible)
     root = window.findChild(QSplitter, "workbench_root_splitter")
-    if visible and root is not None:
-        root.setSizes([320, 760, 280])
+    if root is not None:
+        _set_splitter_pane_visible(root, 2, visible, fallback_size=280)
     _set_action_checked(window, "action_view_monitor", visible)
     _set_button_checked(window, "quick_toggle_monitor", visible)
+
+
+def _set_splitter_pane_visible(splitter, index, visible, *, fallback_size):
+    pane = splitter.widget(index)
+    if pane is None or pane.isHidden() == (not visible):
+        return
+    sizes = splitter.sizes()
+    if not visible:
+        if sizes[index] > 0:
+            pane.setProperty("last_splitter_size", sizes[index])
+        pane.hide()
+        return
+    restored = int(pane.property("last_splitter_size") or fallback_size)
+    available = sum(sizes)
+    remaining = max(1, available - restored - splitter.handleWidth())
+    sizes = [max(1, size * remaining // available) if available and size else 0 for size in sizes]
+    sizes[index] = restored
+    pane.show()
+    splitter.setSizes(sizes)
 
 
 def _connect_project_tree_selection(
@@ -1567,12 +1594,18 @@ def _connect_project_tree_selection(
         return Path(path_text)
 
     def set_info_widget(plan: Any) -> None:
-        new_panel = create_info_panel_widget(plan)
+        from PySide6.QtWidgets import QToolButton
+
         current_panel = getattr(window, "_selection_info_panel", info_panel)
+        details = current_panel.findChild(QToolButton, "selection_info_details_toggle")
+        new_panel = create_info_panel_widget(plan, details_visible=details is not None and details.isChecked())
         parent = current_panel.parent()
         if parent is not None and hasattr(parent, "replaceWidget"):
-            parent.replaceWidget(parent.indexOf(current_panel), new_panel)
-            parent.setSizes([620, 110])
+            sizes = parent.sizes()
+            previous = parent.replaceWidget(parent.indexOf(current_panel), new_panel)
+            parent.setSizes(sizes)
+            if previous is not None:
+                previous.deleteLater()
         window._selection_info_panel = new_panel
 
     def active_mode_allows_python_edit() -> bool:
@@ -1713,6 +1746,7 @@ def _connect_project_tree_selection(
         *,
         explicit: bool,
         force_target: Any | None = None,
+        adjust_layout: bool = True,
     ) -> None:
         if not path.exists():
             report_to_lower_tab("Messages", f"Open skipped; file is missing: {path}")
@@ -1729,15 +1763,18 @@ def _connect_project_tree_selection(
             experiment_widget = getattr(window, "_experiment_workspace_widget", None)
             if experiment_widget is not None:
                 add_experiment_document(experiment_widget, source_plan)
-            workspace_splitter.setSizes([3, 1])
+                if adjust_layout and experiment_widget.isHidden():
+                    _maximize_experiment_workspace(window, workspace_splitter)
         elif target is WorkspaceTarget.MODEL:
             model_widget = getattr(window, "_model_workspace_widget", None)
             if model_widget is not None:
                 add_model_document(model_widget, source_plan)
-            workspace_splitter.setSizes([1, 3])
+                if adjust_layout and model_widget.isHidden():
+                    _maximize_model_workspace(window, workspace_splitter)
         elif target is WorkspaceTarget.MONITOR:
             add_monitor_document(monitor_panel, source_plan)
-            monitor_panel.show()
+            if adjust_layout:
+                _set_monitor_panel_visible(window, True)
         else:
             inspector_plan = force_inspector_read_only_plan(source_plan.editor_plan)
             editor = create_source_editor_widget(inspector_plan)
@@ -1745,7 +1782,8 @@ def _connect_project_tree_selection(
             editor.setProperty("workspace_target", target.value)
             editor.setProperty("inspector_read_only_enforced", True)
             _set_inspector_widget(inspector_tabs, editor, path.name)
-            inspector_tabs.show()
+            if adjust_layout:
+                _set_lower_panel_visible(window, True)
             if explicit:
                 inspector_tabs.setFocus()
         set_active_artifact(path, target, source_plan.artifact_kind)
@@ -2455,6 +2493,11 @@ def _connect_project_tree_selection(
     if selection_model is not None:
         selection_model.currentChanged.connect(on_current_item_changed)
     tree.doubleClicked.connect(on_item_double_clicked)
+
+    for key in ("Return", "Enter"):
+        open_selected = QShortcut(QKeySequence(key), tree)
+        open_selected.setContext(Qt.ShortcutContext.WidgetShortcut)
+        open_selected.activated.connect(lambda: on_item_double_clicked(tree.currentIndex()))
     tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
     tree.customContextMenuRequested.connect(on_context_menu)
     delete_shortcut = QShortcut(QKeySequence("Del"), tree)
@@ -2834,6 +2877,7 @@ def _connect_workspace_focus_actions(*, window: Any, actions: dict[str, Any]) ->
             host.on_active_document_changed(
                 lambda current, active_target=target: on_active_document(current, active_target)
             )
+            continue
 
         def on_changed(_index: int, active_tabs=tabs, active_target=target) -> None:
             on_active_document(active_tabs.currentWidget(), active_target)
@@ -2892,68 +2936,36 @@ def _connect_workspace_diagnostic_forwarding(*, window: Any, lower_tabs: Any) ->
 
 
 def _maximize_experiment_workspace(window: Any, workspace_splitter: Any) -> None:
-    experiment = workspace_splitter.widget(0)
-    model = workspace_splitter.widget(1)
-    focus = _active_notebook_focus(experiment)
-    if focus is not None and model is not None and not model.isHidden():
-        workspace_splitter.setProperty("notebook_split_before_focus", workspace_splitter.sizes())
-    if experiment is not None:
-        experiment.show()
-    if model is not None:
-        model.hide()
-    workspace_splitter.setSizes([1, 0])
-    if focus is not None and focus.isVisible() and focus.isEnabled():
-        focus.setFocus()
+    _focus_splitter_pane(workspace_splitter, 0)
     window.setProperty("last_workspace_layout_action", "maximize_experiment")
     window.statusBar().showMessage("Experiment workspace maximized")
 
 
 def _maximize_model_workspace(window: Any, workspace_splitter: Any) -> None:
-    experiment = workspace_splitter.widget(0)
-    model = workspace_splitter.widget(1)
-    if experiment is not None:
-        experiment.hide()
-    if model is not None:
-        model.show()
-    workspace_splitter.setSizes([0, 1])
+    _focus_splitter_pane(workspace_splitter, 1)
     window.setProperty("last_workspace_layout_action", "maximize_model")
     window.statusBar().showMessage("Model workspace maximized")
 
 
 def _maximize_monitor(window: Any, root_splitter: Any) -> None:
-    for index in (0, 1):
-        widget = root_splitter.widget(index)
-        if widget is not None:
-            widget.hide()
-    monitor = root_splitter.widget(2)
-    if monitor is not None:
-        monitor.show()
-    root_splitter.setSizes([250, 360, 680])
+    _focus_splitter_pane(root_splitter, 2)
+    _sync_panel_visibility_controls(window)
     window.setProperty("last_workspace_layout_action", "maximize_monitor")
     window.statusBar().showMessage("Monitor panel enlarged")
 
 
 def _restore_experiment_model_workspaces(window: Any, workspace_splitter: Any) -> None:
-    focus = _active_notebook_focus(workspace_splitter.widget(0))
-    for index in (0, 1):
-        widget = workspace_splitter.widget(index)
-        if widget is not None:
-            widget.show()
-    previous = workspace_splitter.property("notebook_split_before_focus")
-    workspace_splitter.setSizes(previous or [520, 360])
-    workspace_splitter.setProperty("notebook_split_before_focus", None)
-    if focus is not None and focus.isVisible() and focus.isEnabled():
-        focus.setFocus()
+    _restore_focused_splitter(workspace_splitter, [520, 360])
     window.setProperty("last_workspace_layout_action", "restore_experiment_model")
     window.statusBar().showMessage("Experiment/Model workspaces restored")
 
 
-def _active_notebook_focus(experiment: Any) -> Any:
+def _active_document_focus(workspace: Any) -> Any:
     from PySide6.QtWidgets import QApplication
 
-    host = getattr(experiment, "_document_host", None)
+    host = getattr(workspace, "_document_host", None)
     document = host.active_document() if host is not None else None
-    if document is not None and document.property("notebook_editable"):
+    if document is not None:
         focus = QApplication.focusWidget()
         if focus is not None and (focus is document or document.isAncestorOf(focus)):
             return focus
@@ -2962,13 +2974,58 @@ def _active_notebook_focus(experiment: Any) -> Any:
 
 
 def _restore_monitor_panel(window: Any, root_splitter: Any) -> None:
-    for index in range(root_splitter.count()):
-        widget = root_splitter.widget(index)
-        if widget is not None:
-            widget.show()
-    root_splitter.setSizes([320, 760, 300])
+    _restore_focused_splitter(root_splitter, [320, 760, 300])
+    _sync_panel_visibility_controls(window)
     window.setProperty("last_workspace_layout_action", "restore_monitor")
     window.statusBar().showMessage("Monitor panel restored")
+
+
+def _visible_splitter_panes(splitter):
+    return [i for i in range(splitter.count()) if not splitter.widget(i).isHidden()]
+
+
+def _focus_splitter_pane(splitter, index):
+    visible = _visible_splitter_panes(splitter)
+    if len(visible) > 1 and splitter.property("split_before_focus") is None:
+        splitter.setProperty("split_before_focus", splitter.sizes())
+        splitter.setProperty("visible_before_focus", visible)
+    focus = _active_document_focus(splitter.widget(index))
+    for i in range(splitter.count()):
+        splitter.widget(i).setVisible(i == index)
+    splitter.setSizes([int(i == index) for i in range(splitter.count())])
+    if focus is not None and focus.isVisible() and focus.isEnabled():
+        focus.setFocus()
+
+
+def _restore_focused_splitter(splitter, defaults):
+    visible = _visible_splitter_panes(splitter)
+    focus = _active_document_focus(splitter.widget(visible[0])) if len(visible) == 1 else None
+    previous = splitter.property("split_before_focus")
+    previous_visible = splitter.property("visible_before_focus")
+    for i in range(splitter.count()):
+        splitter.widget(i).setVisible(previous_visible is None or i in previous_visible)
+    splitter.setSizes(previous or defaults)
+    splitter.setProperty("split_before_focus", None)
+    splitter.setProperty("visible_before_focus", None)
+    if focus is not None and focus.isVisible() and focus.isEnabled():
+        focus.setFocus()
+
+
+def _sync_panel_visibility_controls(window):
+    from PySide6.QtWidgets import QSplitter, QTabWidget
+
+    root = window.findChild(QSplitter, "workbench_root_splitter")
+    lower = window.findChild(QTabWidget, "lower_right_tabs")
+    for panel, suffix, quick_name in (
+        (root.widget(0), "project_tree", "quick_toggle_project_tree"),
+        (root.widget(2), "monitor", "quick_toggle_monitor"),
+    ):
+        if panel is not None:
+            shown = not panel.isHidden()
+            _set_action_checked(window, f"action_view_{suffix}", shown)
+            _set_button_checked(window, quick_name, shown)
+    if lower is not None:
+        _sync_lower_panel_controls(window, not lower.isHidden())
 
 
 def _reset_window_layout(
@@ -3013,6 +3070,8 @@ def _apply_default_layout(window: Any) -> None:
     tree = window.findChild(_qt_tree_class(), "project_tree")
     lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
     if root is not None:
+        root.setProperty("split_before_focus", None)
+        root.setProperty("visible_before_focus", None)
         for index in range(root.count()):
             widget = root.widget(index)
             if widget is not None:
@@ -3025,6 +3084,8 @@ def _apply_default_layout(window: Any) -> None:
                 widget.show()
         center.setSizes([620, 150])
     if workspace is not None:
+        workspace.setProperty("split_before_focus", None)
+        workspace.setProperty("visible_before_focus", None)
         for index in range(workspace.count()):
             widget = workspace.widget(index)
             if widget is not None:
@@ -3326,6 +3387,23 @@ def _restore_window_layout(window: Any) -> None:
     ):
         splitter = window.findChild(QSplitter, object_name)
         state = settings.value(f"main_window/{object_name}")
+        if splitter is not None:
+            prefix = f"main_window/{object_name}"
+            panel_visibility = settings.value(f"{prefix}/visible_panes")
+            if panel_visibility is not None:
+                visible = set(_as_string_list(panel_visibility))
+                for index in range(splitter.count()):
+                    splitter.widget(index).setVisible(str(index) in visible)
+            prior_sizes = _as_string_list(settings.value(f"{prefix}/split_before_focus"))
+            prior_visibility = _as_string_list(settings.value(f"{prefix}/visible_before_focus"))
+            if len(prior_sizes) == splitter.count() and all(value.isdecimal() for value in prior_sizes):
+                splitter.setProperty("split_before_focus", [int(value) for value in prior_sizes])
+                splitter.setProperty("visible_before_focus",
+                                     [i for i in range(splitter.count()) if str(i) in prior_visibility])
+            remembered = _as_string_list(settings.value(f"{prefix}/last_visible_sizes"))
+            for index, size in enumerate(remembered[:splitter.count()]):
+                if size.isdecimal():
+                    splitter.widget(index).setProperty("last_splitter_size", int(size))
         if splitter is not None and state is not None:
             restored = bool(splitter.restoreState(state)) or restored
             _ensure_splitter_sane(splitter, defaults)
@@ -3349,17 +3427,13 @@ def _restore_window_layout(window: Any) -> None:
     window.setProperty("layout_restored", restored)
     _restore_session_state(window, settings)
     _sync_document_mode_action_state(window)
+    _sync_panel_visibility_controls(window)
 
 
-def _save_window_layout(window: Any) -> None:
-    from PySide6.QtWidgets import QSplitter, QTabWidget, QTreeView
+def _capture_splitter_layout(window: Any) -> dict:
+    from PySide6.QtWidgets import QSplitter, QTabWidget
 
-    from .widgets.project_tree import project_tree_current_item, project_tree_item_data
-    from .widgets.workspace_documents import document_host_for_tabs
-
-    settings = _layout_settings()
-    settings.setValue("main_window/layout_version", _LAYOUT_VERSION)
-    settings.setValue("main_window/geometry", window.saveGeometry())
+    state = {}
     for object_name in (
         "workbench_root_splitter",
         "center_workspace_splitter",
@@ -3368,15 +3442,37 @@ def _save_window_layout(window: Any) -> None:
     ):
         splitter = window.findChild(QSplitter, object_name)
         if splitter is not None and hasattr(splitter, "saveState"):
-            settings.setValue(f"main_window/{object_name}", splitter.saveState())
+            state[object_name] = splitter.saveState()
+            state[f"{object_name}/visible_panes"] = [str(index) for index in _visible_splitter_panes(splitter)]
+            for key in ("split_before_focus", "visible_before_focus"):
+                state[f"{object_name}/{key}"] = [str(value) for value in splitter.property(key) or ()]
+            state[f"{object_name}/last_visible_sizes"] = [
+                str(splitter.widget(index).property("last_splitter_size") or 0)
+                for index in range(splitter.count())
+            ]
+    lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
+    if lower_tabs is not None:
+        state["lower_right_tab_index"] = lower_tabs.currentIndex()
+    return state
+
+
+def _save_window_layout(window: Any, *, document_layout: dict | None = None, splitter_layout: dict | None = None) -> None:
+    from PySide6.QtWidgets import QTreeView
+
+    from .widgets.project_tree import project_tree_current_item, project_tree_item_data
+
+    settings = _layout_settings()
+    settings.setValue("main_window/layout_version", _LAYOUT_VERSION)
+    settings.setValue("main_window/geometry", window.saveGeometry())
+    if splitter_layout is None:
+        splitter_layout = _capture_splitter_layout(window)
+    for key, value in splitter_layout.items():
+        settings.setValue(f"main_window/{key}", value)
     from .widgets.assistant_dock import save_assistant_layout
     save_assistant_layout(window, settings)
     tree = window.findChild(QTreeView, "project_tree")
     if tree is not None:
         settings.setValue("main_window/project_tree_header", tree.header().saveState())
-    lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
-    if lower_tabs is not None:
-        settings.setValue("main_window/lower_right_tab_index", lower_tabs.currentIndex())
     tools = window.findChild(_qt_dock_class(), "tools_placeholder_dock")
     if tools is not None:
         settings.setValue("main_window/tools_visible", tools.isVisible())
@@ -3387,29 +3483,45 @@ def _save_window_layout(window: Any) -> None:
         document_mode if document_mode in {"tabs", "subwindows"} else "tabs",
     )
     settings.setValue("session/project_root", str(window.property("project_root") or ""))
-    settings.setValue("session/active_artifact_path", str(window.property("active_artifact_path") or ""))
     settings.setValue("session/selected_artifact_path", str(window.property("selected_artifact_path") or ""))
     tree_current = None if tree is None else project_tree_current_item(tree)
     if tree_current is not None:
         relative = project_tree_item_data(tree_current, 0x0106)
         settings.setValue("session/selected_relative_path", "" if relative is None else str(relative))
+    if document_layout is None:
+        document_layout = _capture_document_session(window)
+    for key, value in document_layout.items():
+        settings.setValue(f"session/{key}", value)
+    settings.sync()
+
+
+def _capture_document_session(window: Any) -> dict:
+    from PySide6.QtWidgets import QTabWidget
+
+    from .widgets.workspace_documents import document_host_for_tabs
+
+    state = {
+        "active_artifact_path": str(window.property("active_artifact_path") or ""),
+        "active_workspace_target": str(window.property("active_workspace_target") or ""),
+    }
     for key, object_name in (
         ("experiment_documents", "experiment_document_tabs"),
         ("model_documents", "model_document_tabs"),
         ("monitor_documents", "monitor_document_tabs"),
     ):
-        settings.setValue(f"session/{key}", list(_source_paths_from_tabs(window, object_name)))
+        state[key] = list(_source_paths_from_tabs(window, object_name))
         tabs = window.findChild(QTabWidget, object_name)
         host = None if tabs is None else document_host_for_tabs(tabs)
         if host is not None:
-            settings.setValue(f"session/{key}_presentation_mode", host.presentation_mode)
-            settings.setValue(f"session/{key}_layout_state", json.dumps(host.save_layout_state()))
-    settings.sync()
+            state[f"{key}_presentation_mode"] = host.presentation_mode
+            state[f"{key}_layout_state"] = json.dumps(host.save_layout_state())
+    return state
 
 
 def _restore_session_state(window: Any, settings: Any) -> None:
     from PySide6.QtWidgets import QComboBox, QTabWidget, QTreeView
 
+    from .services.workspace_routing import WorkspaceTarget
     from .widgets.workspace_documents import document_host_for_tabs
 
     mode_selector = window.findChild(QComboBox, "workbench_mode_selector")
@@ -3426,7 +3538,11 @@ def _restore_session_state(window: Any, settings: Any) -> None:
         return
     opener = getattr(window, "_open_workbench_artifact_path", None)
     skipped: list[str] = []
-    for key in ("experiment_documents", "model_documents", "monitor_documents"):
+    for key, target in (
+        ("experiment_documents", WorkspaceTarget.EXPERIMENT),
+        ("model_documents", WorkspaceTarget.MODEL),
+        ("monitor_documents", WorkspaceTarget.MONITOR),
+    ):
         values = settings.value(f"session/{key}", [])
         for value in _as_string_list(values):
             path = Path(value)
@@ -3434,7 +3550,7 @@ def _restore_session_state(window: Any, settings: Any) -> None:
                 skipped.append(str(path))
                 continue
             if callable(opener):
-                opener(path, explicit=False)
+                opener(path, explicit=False, force_target=target, adjust_layout=False)
     tree = window.findChild(QTreeView, "project_tree")
     selected_relative = settings.value("session/selected_relative_path")
     if tree is not None and selected_relative:
@@ -3442,8 +3558,6 @@ def _restore_session_state(window: Any, settings: Any) -> None:
 
         select_relative_path(tree, str(selected_relative))
     active_path = str(settings.value("session/active_artifact_path", "") or "")
-    if active_path:
-        _activate_restored_document(window, active_path)
     for key, object_name in (
         ("experiment_documents", "experiment_document_tabs"),
         ("model_documents", "model_document_tabs"),
@@ -3458,6 +3572,9 @@ def _restore_session_state(window: Any, settings: Any) -> None:
             except json.JSONDecodeError:
                 state = None
             host.restore_layout_state(state)
+    if active_path:
+        target = str(settings.value("session/active_workspace_target", "") or "")
+        _activate_restored_document(window, active_path, target=target)
     if skipped:
         lower_tabs = window.findChild(QTabWidget, "lower_right_tabs")
         if lower_tabs is not None:
@@ -3501,17 +3618,14 @@ def _as_string_list(value: Any) -> tuple[str, ...]:
     return (str(value),) if str(value) else ()
 
 
-def _activate_restored_document(window: Any, path_text: str) -> None:
+def _activate_restored_document(window: Any, path_text: str, *, target: str = "") -> None:
     from PySide6.QtWidgets import QTabWidget
 
     from .widgets.workspace_documents import document_host_for_tabs
 
-    for object_name in (
-        "experiment_document_tabs",
-        "model_document_tabs",
-        "monitor_document_tabs",
-    ):
-        tabs = window.findChild(QTabWidget, object_name)
+    workspaces = ("experiment", "model", "monitor")
+    for workspace in (target,) if target in workspaces else workspaces:
+        tabs = window.findChild(QTabWidget, f"{workspace}_document_tabs")
         if tabs is None:
             continue
         host = document_host_for_tabs(tabs)
@@ -3529,7 +3643,8 @@ def _activate_restored_document(window: Any, path_text: str) -> None:
 
 def _ensure_splitter_sane(splitter: Any, defaults: list[int]) -> None:
     sizes = splitter.sizes()
-    if not sizes or len(sizes) != len(defaults) or any(size < 24 for size in sizes):
+    if (not sizes or len(sizes) != len(defaults)
+            or any(sizes[index] < 24 for index in _visible_splitter_panes(splitter))):
         splitter.setSizes(defaults)
 
 

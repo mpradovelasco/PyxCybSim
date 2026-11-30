@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +63,7 @@ class SourceEditorPlan:
     truncated: bool = False
     save_allowed: bool = False
     notebook_editable: bool = False
+    source_revision: str = ""
 
     @property
     def status_label(self) -> str:
@@ -177,7 +180,7 @@ def plan_source_editor(
         artifact_path,
         project_root=None if project_root is None else Path(project_root),
     )
-    text, truncated, read_error = _read_text_preview(artifact_path, max_bytes=max_bytes)
+    text, truncated, read_error, revision = _read_text_preview(artifact_path, max_bytes=max_bytes)
     text_like = is_text_like_artifact(artifact_path)
     notebook_preview = artifact_path.suffix.lower() == ".ipynb"
     notebook_editable = (
@@ -196,6 +199,7 @@ def plan_source_editor(
         text_like
         and not installed
         and not notebook_preview
+        and not truncated
         and read_error is None
         and (
             status.is_editable_source
@@ -243,6 +247,8 @@ def plan_source_editor(
     )
     if installed:
         reason = "Installed source. Use a working copy for edits."
+    elif truncated and not notebook_preview:
+        reason = "Preview truncated. Open the complete source externally to edit it."
     else:
         reason = "" if editable else _read_only_reason(
             artifact_path,
@@ -270,6 +276,7 @@ def plan_source_editor(
         truncated=truncated,
         save_allowed=editable,
         notebook_editable=notebook_editable,
+        source_revision=revision,
     )
 
 
@@ -308,6 +315,7 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
 
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import (
+        QApplication,
         QHBoxLayout,
         QLabel,
         QLineEdit,
@@ -317,8 +325,11 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
         QWidget,
     )
 
+    from .workspace_chrome import add_action_menu, compact_label, describe_source_status
+
     widget = QWidget()
     widget.setObjectName("source_editor")
+    widget.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
     widget.setProperty("source_path", str(plan.path))
     widget.setProperty("source_status", plan.source_status.status.value)
     widget.setProperty("editable_source", plan.editable)
@@ -346,6 +357,7 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
     widget.setProperty("read_only_reason", plan.read_only_reason)
     widget.setProperty("save_allowed", plan.save_allowed)
     widget.setProperty("document_dirty", False)
+    widget.setProperty("source_revision", plan.source_revision)
     widget.setProperty("notebook_editable", plan.notebook_editable)
     python_execution_available = (
         plan.editable
@@ -370,52 +382,58 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
 
     header = QHBoxLayout()
     header.setSpacing(6)
-    path_label = QLineEdit(str(plan.path))
+    path_label = QLineEdit(plan.path.name)
     path_label.setObjectName("source_editor_path")
     path_label.setReadOnly(True)
     path_label.setFrame(False)
     path_label.setCursorPosition(0)
     path_label.setToolTip(str(plan.path))
+    path_label.setAccessibleName(f"Source file {plan.path.name}")
+    path_label.setAccessibleDescription(str(plan.path))
     header.addWidget(path_label, 1)
 
-    mode = "Editable source" if plan.editable else "Read-only preview"
-    suffix = plan.path.suffix.lower() or "file"
-    meta = QLabel(
-        f"Type: {suffix} | Status: {plan.source_status.status.value} | Mode: {mode}"
-    )
+    mode = "Editable" if plan.editable else "Read-only"
+    classification = describe_source_status(plan.source_status.status.value)
+    details = f"{mode}\n{classification}"
+    notice_text = _source_editor_notice(plan)
+    if notice_text:
+        details += f"\n{notice_text}"
+    protected = plan.source_status.status in {SourceStatus.GENERATED, SourceStatus.STALE_GENERATED}
+    meta = QLabel("Protected" if protected else mode)
     meta.setObjectName("source_editor_meta")
-    meta.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    meta.setWordWrap(False)
+    meta.setToolTip(details)
+    meta.setAccessibleDescription(details)
     header.addWidget(meta, 0)
     save_button = QPushButton("Save")
     save_button.setObjectName("source_editor_save")
     save_button.setEnabled(False)
     save_button.setToolTip(
-        "Save modified editable source."
+        "No unsaved changes."
         if plan.save_allowed
-        else "Save is disabled for read-only/protected artifacts."
+        else f"Save is disabled. {plan.read_only_reason or 'This artifact is read-only.'}"
     )
     header.addWidget(save_button, 0)
+    secondary = []
     run_selection_button = None
     if python_execution_available:
-        run_selection_button = QPushButton("Run Selection")
+        run_selection_button = QPushButton("Run Selection", widget)
         run_selection_button.setObjectName("source_editor_run_selection")
         run_selection_button.setEnabled(False)
         run_selection_button.setToolTip(
             "Advanced mode only. Runs selected Python text, or the whole buffer if nothing is selected."
         )
-        header.addWidget(run_selection_button, 0)
+        secondary.append(run_selection_button)
     if (
         plan.path.suffix.lower() == ".ipynb"
         and plan.generated_from_path is not None
         and not is_inside_installation(plan.path)
     ):
-        detach_button = QPushButton("Detach")
+        detach_button = QPushButton("Detach Copy", widget)
         detach_button.setObjectName("source_editor_detach_notebook")
         widget.setProperty("generated_artifact_detachable", True)
         # Standard-safe until the window applies the active mode.
         set_generated_detach_enabled(widget, "standard", button=detach_button)
-        header.addWidget(detach_button, 0)
+        secondary.append(detach_button)
 
         def detach_notebook() -> None:
             from ..services.notebook_document_service import detach_notebook_copy
@@ -434,20 +452,29 @@ def create_source_editor_widget(plan: SourceEditorPlan) -> Any:
                 notice_label.setText(result.message)
 
         detach_button.clicked.connect(detach_notebook)
+    if plan.generated_from_path is not None:
+        source_button = QPushButton("Open Authoritative Source", widget)
+        source_button.setObjectName("source_editor_open_authoritative")
+        source_button.setToolTip(str(plan.generated_from_path))
+
+        def open_authoritative_source() -> None:
+            opener = getattr(widget.window(), "_open_workbench_artifact_path", None)
+            if callable(opener):
+                opener(plan.generated_from_path, explicit=True)
+            else:
+                save_status.setText("Open the authoritative source from the Project tree.")
+
+        source_button.clicked.connect(open_authoritative_source)
+        secondary.append(source_button)
+    copy_path = QPushButton("Copy Full Path", widget)
+    copy_path.setObjectName("source_editor_copy_path")
+    copy_path.setToolTip(str(plan.path))
+    copy_path.clicked.connect(lambda: QApplication.clipboard().setText(str(plan.path)))
+    secondary.append(copy_path)
+    add_action_menu(header, widget, "source_editor_more", (secondary,))
     layout.addLayout(header)
 
-    notice_text = _source_editor_notice(plan)
-    if notice_text:
-        notice = QLabel(notice_text)
-        notice.setObjectName("source_editor_notice")
-        notice.setWordWrap(False)
-        notice.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        notice.setToolTip(notice_text)
-        layout.addWidget(notice)
-
-    save_status = QLabel("")
-    save_status.setObjectName("source_editor_save_status")
-    save_status.setWordWrap(False)
+    save_status = compact_label("", "source_editor_save_status")
     layout.addWidget(save_status)
 
     if plan.notebook_editable:
@@ -2353,14 +2380,9 @@ def _record_python_execution(
 
 
 def _report_to_main_window_tab(widget: Any, tab_name: str, text: str) -> None:
-    from PySide6.QtGui import QTextCursor
-    from PySide6.QtWidgets import (
-        QAbstractButton,
-        QMainWindow,
-        QPlainTextEdit,
-        QSplitter,
-        QTabWidget,
-    )
+    from PySide6.QtWidgets import QMainWindow, QTabWidget
+
+    from ..main_window import _set_lower_tab_text
 
     parent = widget.parent()
     while parent is not None and not isinstance(parent, QMainWindow):
@@ -2368,85 +2390,8 @@ def _report_to_main_window_tab(widget: Any, tab_name: str, text: str) -> None:
     if parent is None:
         return
     tabs = parent.findChild(QTabWidget, "lower_right_tabs")
-    if tabs is None:
-        return
-    should_restore = _should_restore_main_window_lower_panel(parent, tab_name, text)
-    if should_restore:
-        _restore_main_window_lower_panel(
-            parent,
-            tabs=tabs,
-            button_class=QAbstractButton,
-            splitter_class=QSplitter,
-        )
-        parent.setProperty("last_lower_feedback_auto_open_tab", tab_name)
-    for index in range(tabs.count()):
-        if tabs.tabText(index) != tab_name:
-            continue
-        target = tabs.widget(index)
-        if isinstance(target, QPlainTextEdit):
-            target.setPlainText(text)
-            target.moveCursor(QTextCursor.MoveOperation.Start)
-        elif hasattr(target, "setText"):
-            target.setText(text)
-        if should_restore or not tabs.isHidden():
-            tabs.setCurrentIndex(index)
-        return
-
-
-def _should_restore_main_window_lower_panel(window: Any, tab_name: str, text: str) -> bool:
-    if window.property("workbench_feedback_auto_open_lower_panel") is False:
-        return False
-    if tab_name == "Diagnostics":
-        return (
-            window.property("workbench_feedback_auto_select_diagnostics_on_error")
-            is not False
-        )
-    if tab_name == "Execution":
-        return (
-            window.property("workbench_feedback_auto_select_execution_on_run")
-            is not False
-        )
-    if tab_name == "Logs":
-        return _feedback_text_is_urgent(text)
-    return tab_name == "Messages" or _feedback_text_is_urgent(text)
-
-
-def _feedback_text_is_urgent(text: str) -> bool:
-    lowered = text.lower()
-    return any(
-        token in lowered
-        for token in ("error", "failed", "failure", "warning", "diagnostic")
-    )
-
-
-def _restore_main_window_lower_panel(
-    window: Any,
-    *,
-    tabs: Any,
-    button_class: Any,
-    splitter_class: Any,
-) -> None:
-    from PySide6.QtCore import Qt
-    from PySide6.QtGui import QAction
-
-    tabs.setVisible(True)
-    tabs.setProperty("lower_panel_minimized", False)
-    center_splitter = window.findChild(splitter_class, "center_workspace_splitter")
-    if center_splitter is not None:
-        upper = center_splitter.widget(0)
-        if upper is not None:
-            upper.show()
-        center_splitter.setSizes([650, 180])
-    action = window.findChild(QAction, "action_view_source_inspector")
-    if action is not None:
-        action.setChecked(True)
-    for object_name in ("quick_toggle_lower_panel", "lower_panel_minimize_restore"):
-        button = window.findChild(button_class, object_name)
-        if button is None:
-            corner = window.menuBar().cornerWidget(Qt.Corner.TopRightCorner)
-            button = None if corner is None else corner.findChild(button_class, object_name)
-        if button is not None:
-            button.setChecked(True)
+    if tabs is not None:
+        _set_lower_tab_text(tabs, tab_name, text)
 
 
 def _reset_notebook_cell_horizontal_scroll(cell_scroll: Any, editor: Any | None = None) -> None:
@@ -2500,18 +2445,34 @@ def _save_text_source(
         if is_inside_installation(path):
             status_label.setText("Save is disabled for installed sources.")
             return
-        path.write_text(editor.toPlainText(), encoding="utf-8")
+        baseline = widget.property("source_revision")
+        if baseline and sha256(path.read_bytes()).hexdigest() != baseline:
+            # A user Save on a tracked agent path is already reconciled by Review and Undo.
+            page = _workspace_agent_page(widget)
+            if page is None or page.editor_save_review_path(path) is None:
+                status_label.setText("File changed on disk. Copy your edits, then reopen the file to compare.")
+                return
+        text = editor.toPlainText()
+        path.write_text(text, encoding="utf-8")
+    except FileNotFoundError:
+        status_label.setText("File is missing. Copy your edits before closing this editor.")
+        return
     except OSError as exc:
         status_label.setText(f"Save failed: {exc}")
         return
+    widget.setProperty("source_revision", sha256(text.replace("\n", os.linesep).encode("utf-8")).hexdigest())
     _mark_source_dirty(widget, False, save_button=save_button)
     _notify_workspace_agent_save(widget, path_text)
     status_label.setText(f"Saved {Path(str(path_text)).name}.")
 
 
-def _notify_workspace_agent_save(widget, path):
+def _workspace_agent_page(widget):
     panel = getattr(widget.window(), "_llm_assist_panel", None)
-    page = getattr(getattr(panel, "execution", None), "workspace_agent_page", None)
+    return getattr(getattr(panel, "execution", None), "workspace_agent_page", None)
+
+
+def _notify_workspace_agent_save(widget, path):
+    page = _workspace_agent_page(widget)
     if page is not None:
         page.note_editor_save(path)
 
@@ -2523,6 +2484,7 @@ def reload_clean_text_source(widget: Any, editor: Any, saved_text: str, *, reaso
     if widget.property("document_dirty"):
         raise RuntimeError("dirty_editor_buffer")
     editor.setPlainText(saved_text)
+    widget.setProperty("source_revision", sha256(saved_text.encode("utf-8")).hexdigest())
     _mark_source_dirty(widget, False, save_button=widget.findChild(QPushButton, "source_editor_save"))
     status = widget.findChild(QLabel, "source_editor_save_status")
     if status is not None:
@@ -2540,6 +2502,8 @@ def _mark_source_dirty(widget: Any, dirty: bool, *, save_button: Any | None = No
     widget.setProperty("document_dirty", dirty)
     if save_button is not None:
         save_button.setEnabled(dirty and bool(widget.property("save_allowed")))
+        if widget.property("save_allowed"):
+            save_button.setToolTip("Save your changes." if dirty else "No unsaved changes.")
     _update_tab_dirty_marker(widget, dirty)
 
 
@@ -2651,22 +2615,24 @@ def _source_open_message(
     return editor_plan.read_only_reason or "Read-only source preview."
 
 
-def _read_text_preview(path: Path, *, max_bytes: int) -> tuple[str, bool, str | None]:
+def _read_text_preview(path: Path, *, max_bytes: int) -> tuple[str, bool, str | None, str]:
     if not is_text_like_artifact(path):
-        return "", False, None
+        return "", False, None, ""
     if path.suffix.lower() == ".ipynb":
-        return _read_notebook_preview(path, max_bytes=max_bytes)
+        text, truncated, error = _read_notebook_preview(path, max_bytes=max_bytes)
+        return text, truncated, error, ""
     try:
         raw = path.read_bytes()
     except OSError as exc:
-        return f"Unable to read source preview: {exc}", False, str(exc)
+        return f"Unable to read source preview: {exc}", False, str(exc), ""
+    revision = sha256(raw).hexdigest()
     truncated = len(raw) > max_bytes
     if truncated:
         raw = raw[:max_bytes]
     text = raw.decode("utf-8", errors="replace")
     if truncated:
         text += "\n[preview truncated]\n"
-    return text, truncated, None
+    return text, truncated, None, revision
 
 
 def _read_only_reason(

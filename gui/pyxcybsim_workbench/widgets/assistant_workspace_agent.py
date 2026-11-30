@@ -1609,14 +1609,18 @@ def install_workspace_agent(owner, window, binding):
                 self._update_turn_indicator()
                 self._update_buttons()
 
-        def note_editor_save(self, path):
+        def editor_save_review_path(self, path):
             if not self.active and not self.revisions:
-                return
+                return None
             try:
                 relative = Path(path).resolve().relative_to(binding.grant.directory())
             except (OSError, ProtocolError, ValueError):
-                return
-            if relative in binding.paths:
+                return None
+            return relative if relative in binding.paths else None
+
+        def note_editor_save(self, path):
+            relative = self.editor_save_review_path(path)
+            if relative is not None:
                 self.editor_saves.add(relative)
                 self.conflicts.add(str(relative))
                 self.show_change(self.files.currentRow())

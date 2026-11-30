@@ -43,8 +43,9 @@ def create_model_workspace(plan: ModelWorkspacePlan | None = None) -> Any:
 
     active_plan = plan or ModelWorkspacePlan()
     require_qt_runtime()
-    from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QStyle, QVBoxLayout, QWidget
+
+    from .workspace_chrome import add_action_menu, compact_label, workspace_view_buttons
 
     widget = QWidget()
     widget.setObjectName("model_workspace")
@@ -56,44 +57,25 @@ def create_model_workspace(plan: ModelWorkspacePlan | None = None) -> Any:
     layout.setSpacing(6)
     header = QHBoxLayout()
     header.setSpacing(6)
-    title = QLabel("Model Workspace")
+    title = QLabel("Model")
     title.setObjectName("model_workspace_title")
-    title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    header.addWidget(title, 1)
-    maximize = QPushButton("Max")
-    maximize.setObjectName("model_workspace_maximize")
-    maximize.setToolTip("Maximize the Model workspace.")
-    restore = QPushButton("Restore")
-    restore.setObjectName("model_workspace_restore")
-    restore.setToolTip("Restore the Experiment/Model workspace split.")
-    tabs_mode = QPushButton("Tabs")
-    tabs_mode.setObjectName("model_document_mode_tabs")
-    tabs_mode.setCheckable(True)
-    tabs_mode.setChecked(True)
-    tabs_mode.setToolTip("Show Model documents as tabs.")
-    mdi_mode = QPushButton("MDI")
-    mdi_mode.setObjectName("model_document_mode_subwindows")
-    mdi_mode.setCheckable(True)
-    mdi_mode.setToolTip("Show Model documents as internal subwindows.")
-    header.addWidget(maximize, 0)
-    header.addWidget(restore, 0)
-    header.addWidget(tabs_mode, 0)
-    header.addWidget(mdi_mode, 0)
-    layout.addLayout(header)
-
-    status = QLabel(_status_text(active_plan))
-    status.setObjectName("model_workspace_status")
-    status.setWordWrap(False)
-    status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    layout.addWidget(status)
-
+    header.addWidget(title)
+    header.addWidget(compact_label(_status_text(active_plan), "model_workspace_status"), 1)
     actions = QHBoxLayout()
     actions.setSpacing(6)
+    view_buttons = workspace_view_buttons(widget, "model", "Model")
+    _maximize, _restore, tabs_mode, mdi_mode = view_buttons
+    primary = {
+        "Validate": QStyle.StandardPixmap.SP_DialogApplyButton,
+        "Generate": QStyle.StandardPixmap.SP_FileDialogDetailedView,
+    }
+    secondary = []
     for key, label, tooltip in MODEL_ACTIONS:
-        button = QPushButton(label)
+        button = QPushButton(key if key in primary else label, widget)
         button.setObjectName(f"model_action_{_object_key(key)}")
         button.setEnabled(False)
         button.setToolTip(tooltip)
+        button.setAccessibleName(label)
         if key == "Validate":
             button.clicked.connect(lambda _checked=False, target=widget: _validate_active_model(target, lower=False))
         elif key == "Lower":
@@ -102,14 +84,16 @@ def create_model_workspace(plan: ModelWorkspacePlan | None = None) -> Any:
             button.clicked.connect(lambda _checked=False, target=widget: _generate_active_model(target))
         elif key == "Open Generated":
             button.clicked.connect(lambda _checked=False, target=widget: _plan_open_generated_model(target))
-        actions.addWidget(button)
-    actions.addStretch(1)
-    layout.addLayout(actions)
+        if key in primary:
+            button.setIcon(button.style().standardIcon(primary[key]))
+            actions.addWidget(button, 0)
+        else:
+            secondary.append(button)
+    add_action_menu(header, widget, "model_workspace_more", (secondary, view_buttons))
+    layout.addLayout(header)
 
-    diagnostics = QLabel(_diagnostics_text(active_plan))
-    diagnostics.setObjectName("model_workspace_diagnostics")
-    diagnostics.setWordWrap(False)
-    layout.addWidget(diagnostics)
+    actions.addWidget(compact_label(_diagnostics_text(active_plan), "model_workspace_diagnostics"), 1)
+    layout.addLayout(actions)
 
     empty_state = QLabel("Open a .modelspec or model-related artifact to inspect it here.")
     empty_state.setObjectName("model_workspace_empty_state")
@@ -184,6 +168,8 @@ def _sync_active_document(workspace: Any) -> None:
 
     from PySide6.QtWidgets import QLabel
 
+    from .workspace_chrome import describe_source_status
+
     host = document_host_for_workspace(workspace)
     current = None if host is None else host.active_document()
     status = workspace.findChild(QLabel, "model_workspace_status")
@@ -200,20 +186,18 @@ def _sync_active_document(workspace: Any) -> None:
         return
     _set_empty_state_visible(workspace, False)
     path_text = current.property("source_path") or ""
-    mode = "editable" if current.property("editable_source") else "read-only"
+    mode = "Editable" if current.property("editable_source") else "Read-only"
     source_status = current.property("source_status") or "unknown"
     workspace.setProperty("active_artifact_path", path_text)
     active_kind = current.property("artifact_kind") or ""
     workspace.setProperty("active_artifact_kind", active_kind)
     _update_action_buttons(workspace, active_kind=active_kind)
     if status is not None:
-        status.setText(
-            f"Active: {Path(path_text).name} | status: {source_status} | mode: {mode}"
-        )
+        status.setText(f"{describe_source_status(source_status)} · {mode} · {Path(path_text).name}")
+        status.setToolTip(f"{path_text}\n{status.text()}")
     if diagnostics is not None:
-        diagnostics.setText(
-            "Diagnostics: not run. Opening a file never validates, lowers, or generates artifacts."
-        )
+        diagnostics.setText("Not validated")
+        diagnostics.setToolTip("Opening a file does not validate, lower or generate artifacts.")
 
 
 def _update_action_buttons(workspace: Any, *, active_kind: str) -> None:
@@ -246,6 +230,8 @@ def _update_action_buttons(workspace: Any, *, active_kind: str) -> None:
         button = workspace.findChild(QPushButton, object_name)
         if button is not None:
             button.setEnabled(enabled)
+            if not enabled and object_name != "model_action_open_externally":
+                tooltip = "Open a ModelSpec to use this action."
             button.setToolTip(tooltip)
 
 

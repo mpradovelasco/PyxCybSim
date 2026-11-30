@@ -4159,6 +4159,42 @@ El [informe del lote](validation/workbench_ux_1_3_lot3_notebook_editor.md#correc
 enlaza la evidencia Qt Windows. El touchpad físico con eventos de solo
 píxel conserva su condición de limitación no bloqueante.
 
+### Lote 4 — Layout y flujos frecuentes
+
+**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y
+funcional del autor. Se compactaron las barras, los detalles de
+Proyecto e Inspector y la cabecera de Source. Monitor mantiene Export
+y ofrece navegación a sus vistas desde More. La presentación guarda
+el layout y los documentos por host antes del cierre. El
+[informe del lote](validation/workbench_ux_1_3_lot4_layout_workflows.md)
+recoge la matriz nativa, las comparativas y la revisión independiente.
+
+### Prompt propuesto para el lote 5 — Superficies auxiliares
+
+Pendiente de aceptación del lote 4 y autorización expresa de ejecución.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo UX lote 5, Superficies auxiliares, de
+doc/pyxcybsim_workbench_ux_stabilization_backlog.md. Lee AGENTS.md,
+.github/copilot-instructions.md y .github/prompts/action-execute-roadmap-phases.prompt.md.
+Usa doc/design/workbench_global_ux_1_3.md, fila del lote 5, y el cierre del
+lote 4 como contexto. Inspecciona Tools, Settings, Help y confirmaciones
+existentes antes de delimitar los cambios. Edita solo la presentación
+auxiliar correspondiente de gui/pyxcybsim_workbench/main_window.py, las
+vistas Qt de esas superficies, las pruebas focales y el backlog/informe.
+Conserva acciones y políticas, contenidos normativos, persistencia,
+motor y permisos, y la aceptación de los lotes previos. Comprueba foco,
+teclado, orientación, resolución reducida, temas/DPR, cierre y retorno.
+Ejecuta env_check.py, run_tests.py --scope sandbox --paths con las pruebas
+focales localizadas, check_notes_lifecycle.py y git diff --check. Adjunta
+capturas Qt Windows, revisión independiente y commits locales. Presupuesto
+OAuth, inferencia y resets reales cero. Sin versión, candidatos, D2-L Live
+ni publicación. Detente para aceptación visual y funcional del autor.
+```
+
 ## 10. Roadmap Execution Handoff
 
 Use this stabilization backlog with:

@@ -89,15 +89,20 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None, *, on_res
 
     active_plan = plan or MonitorWorkspacePlan()
     require_qt_runtime()
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import (
         QComboBox,
+        QFormLayout,
         QHBoxLayout,
         QLabel,
         QPlainTextEdit,
         QPushButton,
+        QStyle,
         QVBoxLayout,
         QWidget,
     )
+
+    from .workspace_chrome import add_action_menu, compact_label, workspace_view_buttons
 
     widget = QWidget()
     widget.setObjectName("monitor_workspace")
@@ -110,81 +115,54 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None, *, on_res
     title = QLabel("Monitor")
     title.setObjectName("monitor_workspace_title")
     header.addWidget(title, 1)
-    maximize = QPushButton("Max")
-    maximize.setObjectName("monitor_workspace_maximize")
-    maximize.setToolTip("Maximize the Monitor panel.")
-    restore = QPushButton("Restore")
-    restore.setObjectName("monitor_workspace_restore")
-    restore.setToolTip("Restore the Monitor panel size.")
-    tabs_mode = QPushButton("Tabs")
-    tabs_mode.setObjectName("monitor_document_mode_tabs")
-    tabs_mode.setCheckable(True)
-    tabs_mode.setChecked(True)
-    tabs_mode.setToolTip("Show Monitor documents as tabs.")
-    mdi_mode = QPushButton("MDI")
-    mdi_mode.setObjectName("monitor_document_mode_subwindows")
-    mdi_mode.setCheckable(True)
-    mdi_mode.setToolTip("Show Monitor documents as internal subwindows.")
-    save_artifacts = QPushButton("Save Artifacts")
+    view_buttons = workspace_view_buttons(widget, "monitor", "Monitor")
+    _maximize, _restore, tabs_mode, mdi_mode = view_buttons
+    save_artifacts = QPushButton("Export", widget)
     save_artifacts.setObjectName("monitor_save_artifacts")
     save_artifacts.setEnabled(False)
-    save_artifacts.setToolTip("Export the latest in-memory result artifacts to disk.")
+    save_artifacts.setAccessibleName("Export Monitor results")
+    save_artifacts.setToolTip("No result artifacts have been loaded or captured for export.")
+    save_artifacts.setIcon(save_artifacts.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton))
     save_artifacts.clicked.connect(lambda _checked=False, target=widget: _save_latest_artifacts(target))
-    open_export = QPushButton("Reveal Export")
+    open_export = QPushButton("Reveal Export", widget)
     open_export.setObjectName("monitor_open_export_folder")
     open_export.setEnabled(False)
-    open_export.setToolTip("Open the latest exported artifact folder in the system file explorer.")
+    open_export.setToolTip("Export results before revealing the export folder.")
     open_export.clicked.connect(lambda _checked=False, target=widget: _open_latest_export_folder(target))
-    header.addWidget(maximize, 0)
-    header.addWidget(restore, 0)
-    header.addWidget(tabs_mode, 0)
-    header.addWidget(mdi_mode, 0)
-    header.addWidget(save_artifacts, 0)
-    header.addWidget(open_export, 0)
-    layout.addLayout(header)
-    status = QLabel(active_plan.status_text)
-    status.setObjectName("monitor_workspace_status")
-    layout.addWidget(status)
-    counts = QLabel(
-        "Artifacts: "
-        f"{active_plan.artifact_count} | "
-        f"Datasets: {active_plan.dataset_count} | "
-        f"Metrics: {active_plan.metric_count} | "
-        f"Summaries: {active_plan.summary_count}"
-    )
-    counts.setObjectName("monitor_workspace_counts")
-    layout.addWidget(counts)
-    plots = QLabel(f"Plot recipes: {active_plan.plot_recipe_count}")
-    plots.setObjectName("monitor_workspace_plot_recipes")
-    layout.addWidget(plots)
+    status = compact_label(active_plan.status_text, "monitor_workspace_status")
+    result_actions = QHBoxLayout()
+    result_actions.addWidget(save_artifacts, 0)
+    result_actions.addWidget(status, 1)
     notebook_controls = QWidget()
     notebook_controls.setObjectName("monitor_notebook_capture_controls")
     notebook_controls.setVisible(False)
-    notebook_layout = QHBoxLayout(notebook_controls)
+    notebook_layout = QFormLayout(notebook_controls)
     notebook_layout.setContentsMargins(0, 0, 0, 0)
     notebook_layout.setSpacing(6)
-    notebook_layout.addWidget(QLabel("Notebook"), 0)
     notebook_selector = QComboBox()
     notebook_selector.setObjectName("monitor_notebook_selector")
     notebook_selector.setToolTip("Select the captured notebook shown in Monitor.")
-    notebook_layout.addWidget(notebook_selector, 2)
-    notebook_layout.addWidget(QLabel("Cell"), 0)
+    notebook_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    notebook_layout.addRow("&Notebook", notebook_selector)
     cell_selector = QComboBox()
     cell_selector.setObjectName("monitor_notebook_cell_selector")
     cell_selector.setToolTip("Select captured outputs for all cells or one captured cell.")
-    notebook_layout.addWidget(cell_selector, 1)
-    clear_selected = QPushButton("Clear Notebook")
+    cell_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    notebook_layout.addRow("&Cell", cell_selector)
+    clear_selected = QPushButton("Clear Notebook Captures", widget)
     clear_selected.setObjectName("monitor_clear_selected_notebook_captures")
     clear_selected.setEnabled(False)
     clear_selected.setToolTip("Remove captured outputs for the selected notebook from Monitor.")
     clear_selected.clicked.connect(lambda _checked=False, target=widget: _clear_selected_notebook_captures(target))
-    notebook_layout.addWidget(clear_selected, 0)
     notebook_selector.currentIndexChanged.connect(
         lambda _index, target=widget: _refresh_monitor_notebook_output_tabs(target)
     )
     cell_selector.currentIndexChanged.connect(
         lambda _index, target=widget: _refresh_monitor_notebook_output_tabs(target)
     )
+    more = add_action_menu(header, widget, "monitor_workspace_more", ((open_export, clear_selected), view_buttons))
+    layout.addLayout(header)
+    layout.addLayout(result_actions)
     layout.addWidget(notebook_controls)
     host = create_document_host(
         workspace=widget,
@@ -193,8 +171,23 @@ def create_monitor_workspace(plan: MonitorWorkspacePlan | None = None, *, on_res
         mdi_object_name="monitor_document_mdi",
         close_callback=lambda document, target=widget: _confirm_monitor_document_close(target, document),
     )
+    host.tabs.setElideMode(Qt.TextElideMode.ElideNone)
+    host.tabs.tabBar().setExpanding(False)
     tabs_mode.clicked.connect(lambda _checked=False, target=host: target.set_presentation_mode("tabs"))
     mdi_mode.clicked.connect(lambda _checked=False, target=host: target.set_presentation_mode("subwindows"))
+    go_to = more.menu().addMenu("Go to Result View")
+    go_to.setObjectName("monitor_result_views_menu")
+
+    def refresh_result_views():
+        go_to.clear()
+        active = host.active_document()
+        for record in host.documents():
+            action = go_to.addAction(record.title)
+            action.setCheckable(True)
+            action.setChecked(active is record.widget)
+            action.triggered.connect(lambda _checked=False, doc_id=record.document_id: host.activate_document(doc_id))
+
+    more.menu().aboutToShow.connect(refresh_result_views)
     overview = QPlainTextEdit()
     overview.setPlainText("Open monitor/result artifacts to inspect them here.")
     overview.setReadOnly(True)
@@ -306,7 +299,7 @@ def _confirm_monitor_document_close(workspace: Any, widget: Any) -> bool:
 def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExecutionResult) -> None:
     """Expose already-materialized execution result artifacts in Monitor tabs."""
 
-    from PySide6.QtWidgets import QLabel, QPushButton, QTabWidget, QWidget
+    from PySide6.QtWidgets import QTabWidget, QWidget
 
     plan = plan_monitor_workspace(result)
     table_data = (
@@ -324,24 +317,10 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
     workspace.setProperty("last_execution_status", result.status.value)
     workspace.setProperty("last_execution_artifact_count", plan.artifact_count)
     workspace.setProperty("last_execution_table_view_count", len(table_data))
-    labels = {
-        "monitor_workspace_status": plan.status_text,
-        "monitor_workspace_counts": (
-            "Artifacts: "
-            f"{plan.artifact_count} | "
-            f"Datasets: {plan.dataset_count} | "
-            f"Metrics: {plan.metric_count} | "
-            f"Summaries: {plan.summary_count}"
-        ),
-        "monitor_workspace_plot_recipes": f"Plot recipes: {plan.plot_recipe_count}",
-    }
-    for object_name, text in labels.items():
-        label = workspace.findChild(QLabel, object_name)
-        if label is not None:
-            label.setText(text)
-    save_button = workspace.findChild(QPushButton, "monitor_save_artifacts")
-    if save_button is not None:
-        save_button.setEnabled(result.raw_result is not None and plan.artifact_count > 0)
+    status = f"{plan.status_text} · {plan.experiment_name}" if plan.experiment_name else plan.status_text
+    _set_monitor_status(workspace, status)
+    _set_export_available(workspace, result.raw_result is not None and plan.artifact_count > 0,
+                          "Export the latest in-memory experiment result to disk.")
     tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
     if tabs is None:
         return
@@ -351,12 +330,13 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
         (
             plan.status_text,
             f"Experiment: {plan.experiment_name or result.experiment_name or 'unknown'}",
-            "Storage: in memory until explicit Save Artifacts.",
+            "Storage: in memory until explicit Export.",
             f"Export folder: {export_root or 'not configured'}",
             f"Artifacts: {plan.artifact_count}",
             f"Datasets: {plan.dataset_count}",
             f"Metrics: {plan.metric_count}",
             f"Summaries: {plan.summary_count}",
+            f"Plot recipes: {plan.plot_recipe_count}",
         )
     )
     _add_text_tab(tabs, "Overview", overview)
@@ -397,8 +377,6 @@ def populate_monitor_with_notebook_outputs(
 ) -> None:
     """Expose captured notebook outputs in Monitor tabs without recomputing them."""
 
-    from PySide6.QtWidgets import QLabel, QPushButton
-
     existing_captures = tuple(getattr(workspace, "_last_notebook_output_captures", ()) or ())
     all_captures = _merge_notebook_output_captures(existing_captures, captures)
     workspace._last_notebook_output_captures = all_captures
@@ -417,21 +395,8 @@ def populate_monitor_with_notebook_outputs(
         f"Captured {len(captures)} notebook output(s); "
         f"{len(all_captures)} session output(s) available for Monitor inspection."
     )
-    for object_name, text in {
-        "monitor_workspace_status": status,
-        "monitor_workspace_counts": (
-            f"Artifacts: {len(all_captures)} | Datasets: 0 | Metrics: 0 | Summaries: 0"
-        ),
-        "monitor_workspace_plot_recipes": (
-            f"Notebook plots: {sum(1 for capture in all_captures if capture.mime_type.startswith('image/'))}"
-        ),
-    }.items():
-        label = workspace.findChild(QLabel, object_name)
-        if label is not None:
-            label.setText(text)
-    save_button = workspace.findChild(QPushButton, "monitor_save_artifacts")
-    if save_button is not None:
-        save_button.setEnabled(bool(all_captures))
+    _set_monitor_status(workspace, status)
+    _set_export_available(workspace, bool(all_captures), "Export all captured cells from the selected notebook.")
     selected_path = "" if not captures else str(captures[0].notebook_path)
     _set_notebook_capture_selectors(workspace, all_captures, selected_path=selected_path)
     _refresh_monitor_notebook_output_tabs(workspace)
@@ -545,7 +510,7 @@ def _selected_notebook_output_captures(workspace: Any) -> tuple[NotebookOutputCa
 
 
 def _clear_selected_notebook_captures(workspace: Any) -> None:
-    from PySide6.QtWidgets import QComboBox, QLabel, QPushButton
+    from PySide6.QtWidgets import QComboBox
 
     captures = tuple(getattr(workspace, "_last_notebook_output_captures", ()) or ())
     notebook_selector = workspace.findChild(QComboBox, "monitor_notebook_selector")
@@ -557,25 +522,10 @@ def _clear_selected_notebook_captures(workspace: Any) -> None:
     workspace.setProperty("last_notebook_output_session_capture_count", len(retained))
     workspace.setProperty("last_execution_artifact_count", len(retained))
     workspace.setProperty("last_monitor_cleared_notebook_path", selected_path)
-    for object_name, text in {
-        "monitor_workspace_status": (
-            f"Cleared Monitor captures for {Path(selected_path).name}."
-            if retained
-            else "No notebook output captures available."
-        ),
-        "monitor_workspace_counts": (
-            f"Artifacts: {len(retained)} | Datasets: 0 | Metrics: 0 | Summaries: 0"
-        ),
-        "monitor_workspace_plot_recipes": (
-            f"Notebook plots: {sum(1 for capture in retained if capture.mime_type.startswith('image/'))}"
-        ),
-    }.items():
-        label = workspace.findChild(QLabel, object_name)
-        if label is not None:
-            label.setText(text)
-    save_button = workspace.findChild(QPushButton, "monitor_save_artifacts")
-    if save_button is not None:
-        save_button.setEnabled(bool(retained))
+    status = (f"Cleared Monitor captures for {Path(selected_path).name}."
+              if retained else "No notebook output captures available.")
+    _set_monitor_status(workspace, status)
+    _set_export_available(workspace, bool(retained), "Export all captured cells from the selected notebook.")
     _set_notebook_capture_selectors(workspace, retained)
     _refresh_monitor_notebook_output_tabs(workspace)
 
@@ -641,6 +591,8 @@ def _save_latest_artifacts(workspace: Any) -> None:
         open_export = workspace.findChild(QPushButton, "monitor_open_export_folder")
         if open_export is not None:
             open_export.setEnabled(export.ok)
+            if export.ok:
+                open_export.setToolTip("Open the exported folder in the system file explorer.")
         tabs = workspace.findChild(_qt_tab_class(), "monitor_document_tabs")
         if tabs is not None:
             _add_or_replace_text_tab(
@@ -680,6 +632,8 @@ def _save_latest_artifacts(workspace: Any) -> None:
     open_export = workspace.findChild(QPushButton, "monitor_open_export_folder")
     if open_export is not None:
         open_export.setEnabled(export.ok)
+        if export.ok:
+            open_export.setToolTip("Open the exported folder in the system file explorer.")
     tabs = workspace.findChild(_qt_tab_class(), "monitor_document_tabs")
     if tabs is not None:
         _add_or_replace_text_tab(
@@ -901,7 +855,7 @@ def _artifact_index_text(plan: MonitorWorkspacePlan, *, category: str) -> str:
             if table.numeric_column_names:
                 lines.append(f"  numeric: {', '.join(table.numeric_column_names)}")
     lines.append("")
-    lines.append("Use Save Artifacts to export materialized tables for external inspection.")
+    lines.append("Use Export to save materialized tables for external inspection.")
     return "\n".join(lines)
 
 
@@ -923,14 +877,18 @@ def _add_artifact_table_tabs(
     if not tables:
         _add_text_tab(tabs, name, fallback_text)
         return
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QTabWidget
 
     container = QTabWidget()
     container.setObjectName(f"monitor_{name.lower()}_table_tabs")
     container.setDocumentMode(True)
+    container.setElideMode(Qt.TextElideMode.ElideMiddle)
+    container.setUsesScrollButtons(True)
     for table in tables:
-        container.addTab(_table_view_widget(table, select_result=select_result),
-                         f"{table.artifact_name}:{table.table_key}")
+        title = f"{table.artifact_name}:{table.table_key}"
+        index = container.addTab(_table_view_widget(table, select_result=select_result), title)
+        container.setTabToolTip(index, title)
     _add_monitor_document_widget(tabs, container, name, document_id=f"monitor:tables:{name.lower()}")
 
 
@@ -1395,6 +1353,15 @@ def _set_monitor_status(workspace: Any, text: str) -> None:
     label = workspace.findChild(QLabel, "monitor_workspace_status")
     if label is not None:
         label.setText(text)
+
+
+def _set_export_available(workspace: Any, available: bool, description: str) -> None:
+    from PySide6.QtWidgets import QPushButton
+
+    button = workspace.findChild(QPushButton, "monitor_save_artifacts")
+    if button is not None:
+        button.setEnabled(available)
+        button.setToolTip(description if available else "No result artifacts are available for export.")
 
 
 def _qt_tab_class() -> Any:

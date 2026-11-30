@@ -86,7 +86,7 @@ def plan_info_from_opening(opening: WorkspaceOpeningPlan) -> InfoPanelPlan:
     )
 
 
-def create_info_panel_widget(plan: InfoPanelPlan | None = None) -> Any:
+def create_info_panel_widget(plan: InfoPanelPlan | None = None, *, details_visible: bool = False) -> Any:
     """Create the lower-left selected item/source information panel."""
 
     active_plan = plan or InfoPanelPlan(
@@ -94,19 +94,21 @@ def create_info_panel_widget(plan: InfoPanelPlan | None = None) -> Any:
         message="Select a project item to inspect it. Double-click files to open.",
     )
     require_qt_runtime()
-    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import (
-        QLabel,
         QFormLayout,
-        QLineEdit,
+        QHBoxLayout,
         QScrollArea,
         QSizePolicy,
+        QToolButton,
         QVBoxLayout,
         QWidget,
     )
 
+    from .workspace_chrome import compact_label, describe_source_status
+
     scroll = QScrollArea()
     scroll.setObjectName("selection_info_panel")
+    scroll.setAccessibleName("Project selection details")
     scroll.setProperty("selected_path", active_plan.path_text)
     scroll.setProperty("selected_kind", active_plan.kind_text)
     scroll.setMinimumHeight(78)
@@ -117,13 +119,28 @@ def create_info_panel_widget(plan: InfoPanelPlan | None = None) -> Any:
     layout = QVBoxLayout(widget)
     layout.setContentsMargins(6, 6, 6, 6)
     layout.setSpacing(4)
-    title = QLabel(active_plan.title)
-    title.setObjectName("selection_info_title")
-    title.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    title.setWordWrap(False)
-    layout.addWidget(title)
+    heading = QHBoxLayout()
+    title = compact_label(active_plan.title, "selection_info_title")
+    title.setToolTip(active_plan.path_text or active_plan.title)
+    heading.addWidget(title, 1)
+    toggle = QToolButton()
+    toggle.setObjectName("selection_info_details_toggle")
+    toggle.setText("Details")
+    toggle.setAccessibleName("Project selection details")
+    toggle.setToolTip("Show path, provenance and opening details for this selection.")
+    toggle.setCheckable(True)
+    toggle.setChecked(details_visible)
+    heading.addWidget(toggle)
+    layout.addLayout(heading)
+    status = describe_source_status(active_plan.status_text)
+    if status:
+        layout.addWidget(compact_label(status, "selection_info_status"))
+    layout.addWidget(compact_label(active_plan.message, "selection_info_message"))
 
-    form = QFormLayout()
+    details = QWidget()
+    details.setObjectName("selection_info_details")
+    form = QFormLayout(details)
+    form.setContentsMargins(0, 0, 0, 0)
     form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
     _add_row(form, "Path", active_plan.path_text)
     _add_row(form, "Type", active_plan.kind_text)
@@ -132,13 +149,9 @@ def create_info_panel_widget(plan: InfoPanelPlan | None = None) -> Any:
     _add_row(form, "Opened", active_plan.opened_text)
     _add_row(form, "Active", active_plan.active_text)
     _add_row(form, "Source", active_plan.source_path_text)
-    layout.addLayout(form)
-
-    message = QLabel(active_plan.message)
-    message.setObjectName("selection_info_message")
-    message.setWordWrap(True)
-    message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    layout.addWidget(message)
+    layout.addWidget(details)
+    details.setVisible(details_visible)
+    toggle.toggled.connect(details.setVisible)
     layout.addStretch(1)
     scroll.setWidget(widget)
     return scroll
@@ -154,4 +167,5 @@ def _add_row(form: Any, label: str, value: str) -> None:
     field.setFrame(False)
     field.setCursorPosition(0)
     field.setToolTip(value)
+    field.setAccessibleName(label)
     form.addRow(label + ":", field)

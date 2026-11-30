@@ -191,8 +191,7 @@ class DocumentHost:
             return
         active_id = self._active_document_id
         active_record = self._records.get(active_id)
-        notebook = active_record.widget if active_record and active_record.widget.property("notebook_editable") else None
-        previous_focus = notebook.focusWidget() if notebook is not None else None
+        previous_focus = active_record.widget.focusWidget() if active_record is not None else None
         self._moving_between_modes = True
         try:
             if active_mode == "subwindows":
@@ -206,13 +205,13 @@ class DocumentHost:
                     self.mdi_area.tileSubWindows()
                 for record in self.documents():
                     self._show_mdi_record(record)
-                    geometry = record.widget.property("notebook_subwindow_geometry")
-                    if geometry is not None and record.widget.property("notebook_editable"):
+                    geometry = record.widget.property("document_subwindow_geometry")
+                    if geometry is not None:
                         record.subwindow.setGeometry(geometry)
             else:
                 for record in self.documents():
-                    if record.subwindow is not None and record.widget.property("notebook_editable"):
-                        record.widget.setProperty("notebook_subwindow_geometry", record.subwindow.geometry())
+                    if record.subwindow is not None:
+                        record.widget.setProperty("document_subwindow_geometry", record.subwindow.geometry())
                     self._detach_mdi_record(record)
                     if self.tabs.indexOf(record.widget) < 0:
                         self._add_tab_record(record)
@@ -268,7 +267,8 @@ class DocumentHost:
             self.activate_document(active_id)
 
     def _add_tab_record(self, record: DocumentRecord) -> None:
-        self.tabs.addTab(record.widget, _display_title(record))
+        index = self.tabs.addTab(record.widget, _display_title(record))
+        self.tabs.setTabToolTip(index, str(record.widget.property("source_path") or record.title))
 
     def _add_mdi_record(self, record: DocumentRecord) -> None:
         if record.subwindow is not None:
@@ -358,7 +358,7 @@ class DocumentHost:
         return True
 
     def _on_tab_active_changed(self) -> None:
-        if self._mode != "tabs":
+        if self._moving_between_modes or self._mode != "tabs":
             return
         widget = self.tabs.currentWidget()
         if widget is not None:
@@ -366,7 +366,7 @@ class DocumentHost:
         self._emit_active_document_changed(widget)
 
     def _on_subwindow_activated(self, subwindow: Any) -> None:
-        if self._mode != "subwindows" or subwindow is None:
+        if self._moving_between_modes or self._mode != "subwindows" or subwindow is None:
             return
         self._active_document_id = str(subwindow.property("document_host_id") or "")
         record = self._records.get(self._active_document_id)
@@ -403,6 +403,7 @@ def create_document_host(
     """Create a per-workspace host preserving the legacy tab widget name."""
 
     require_qt_runtime()
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QMdiArea, QStackedWidget, QTabWidget
 
     container = QStackedWidget()
@@ -411,6 +412,8 @@ def create_document_host(
     tabs.setObjectName(tab_object_name)
     tabs.setTabsClosable(True)
     tabs.setDocumentMode(True)
+    tabs.setElideMode(Qt.TextElideMode.ElideMiddle)
+    tabs.setUsesScrollButtons(True)
     mdi_area = QMdiArea()
     mdi_area.setObjectName(mdi_object_name)
     mdi_area.setViewMode(QMdiArea.ViewMode.SubWindowView)

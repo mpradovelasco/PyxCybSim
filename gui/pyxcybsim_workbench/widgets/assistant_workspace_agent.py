@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Callable
 from concurrent.futures import InvalidStateError
 from contextlib import ExitStack
@@ -27,6 +28,21 @@ from ..services.agent_workspace_changes import RecoveryConflict, RevisionConflic
 from ..services.codex_connection import NativeConnectionStatus, read_native_connection
 from .assistant_authoring import _editor_text, _editors
 from .source_editor import reload_clean_text_source
+
+
+def _turn_motion_enabled():
+    if sys.platform != "win32":
+        return False
+    from ctypes import WinDLL, byref
+    from ctypes.wintypes import BOOL
+
+    enabled = BOOL()
+    try:
+        # SPI_GETCLIENTAREAANIMATION is the Windows visual effects preference.
+        queried = WinDLL("user32").SystemParametersInfoW(0x1042, 0, byref(enabled), 0)
+    except (AttributeError, OSError):
+        return False
+    return bool(queried and enabled.value)
 
 
 @dataclass(frozen=True)
@@ -209,6 +225,7 @@ class _Worker:
         self.native_science_turn = None
         self.pending_native_science = None
         self.result = Queue(maxsize=1)
+        self.turn_status = None  # Latest presentation fact, independent of the event queues.
         self.requests = Queue(maxsize=1)
         self.closing = Event()
         self.closed = Event()
@@ -456,6 +473,7 @@ class _Worker:
                                 self.native_science_turn = thread_id, turn_id
                             else:
                                 turn_id = session.start_turn(request)
+                            self.turn_status = "running"
                             polling = ({"on_poll": partial(self._service_usage, session)}
                                        if self.usage_enabled else {})
                             for event in session.turn_events(cancellation=self.cancelled, **polling):
@@ -473,6 +491,7 @@ class _Worker:
                                     review.record_patch(item)
                                 if event.method == "turn/completed":
                                     status = event.params["turn"]["status"]
+                                    self.turn_status = status
                                     if self.usage_enabled:
                                         session.usage.refresh()
                                     if status == "failed":
@@ -489,6 +508,7 @@ class _Worker:
                             detail = type(error).__name__
                         self._progress(f"Agent failed ({detail}).", "error")
                         status = "agent_failed"
+                        self.turn_status = status
                         try:
                             connection.close()
                         except (OSError, ProtocolError):
@@ -598,8 +618,8 @@ def _synchronize(window, grant, changes):
 
 
 def install_workspace_agent(owner, window, binding):
-    from PySide6.QtCore import QEvent, QLockFile, QSettings, Qt, QTimer
-    from PySide6.QtGui import QShortcut, QTextCursor
+    from PySide6.QtCore import QEvent, QLockFile, QRectF, QSettings, Qt, QTimer
+    from PySide6.QtGui import QAccessible, QPainter, QPen, QShortcut, QTextCursor
     from PySide6.QtWidgets import (
         QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
         QListWidget, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTabWidget,
@@ -609,6 +629,10 @@ def install_workspace_agent(owner, window, binding):
     from .codex_connection_dialogs import (
         authorize_project, choose_duration, choose_native_model, duration_label, readme_review, tr,
     )
+    try:
+        from PySide6.QtGui import QAccessibleAnnouncementEvent
+    except ImportError:
+        QAccessibleAnnouncementEvent = None
 
     def retained_path(key, extension):
         root = StateLocations.resolve().user / "workspace-agent-threads"
@@ -629,6 +653,85 @@ def install_workspace_agent(owner, window, binding):
         settings.sync()
         if settings.status() != QSettings.Status.NoError:
             raise StateError("retained_thread_reference_not_saved")
+
+    class TurnIndicator(QLabel):
+        states = {
+            "disconnected": ("⊘", "Disconnected", "Codex is disconnected from this project and conversation."),
+            "ready": ("○", "Ready", "There is no active Codex turn."),
+            "preparing": ("◉", "Preparing turn", "Waiting for Codex to confirm the new turn."),
+            "running": ("", "Running", "Codex has started the turn. Partial replies may still arrive."),
+            "approval": ("◇", "Awaiting approval", "A Codex approval is waiting for your decision."),
+            "interrupting": ("▣", "Interruption requested", "Waiting for the outcome of the active turn."),
+            "completed": ("✓", "Completed", "Codex reported that the turn completed. Review any local changes."),
+            "failed": ("!", "Failed", "Codex reported that the turn failed. Check Activity for details."),
+            "agent_failed": ("!", "Failed", "Workbench could not start or finish the turn. Check Activity."),
+            "agent_shutdown_failed": ("!", "Failed", "Workbench could not close the agent cleanly."),
+            "interrupted": ("■", "Interrupted", "Codex confirmed the interruption. Previous results are retained."),
+        }
+
+        def __init__(self, parent):
+            super().__init__(parent, objectName="codex_turn_indicator")
+            self.setIndent(22)
+            self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+            self.state = None
+            self.angle = 0
+            self.motion = QTimer(self, interval=80)
+            self.motion.timeout.connect(self.advance)
+
+        def advance(self):
+            self.angle = (self.angle + 30) % 360
+            self.update(0, 0, 20, self.height())
+
+        def show_state(self, state):
+            if self.state != state:
+                self.state = state
+                self.angle = 0
+                _, name, tooltip = self.states[state]
+                self.setText(name)
+                self.setAccessibleName(f"Codex turn: {name}")
+                self.setAccessibleDescription(tooltip)
+                self.setToolTip(tooltip)
+                self.setWhatsThis(tooltip)
+                self.update_motion()
+                if self.isVisible() and QAccessibleAnnouncementEvent is not None:
+                    QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, self.accessibleName()))
+
+        def update_motion(self):
+            if self.state == "running" and self.isVisible() and _turn_motion_enabled():
+                if not self.motion.isActive():
+                    self.motion.start()
+            elif self.motion.isActive():
+                self.motion.stop()
+
+        def showEvent(self, event):
+            super().showEvent(event)
+            self.update_motion()
+
+        def hideEvent(self, event):
+            self.motion.stop()
+            super().hideEvent(event)
+
+        def paintEvent(self, event):
+            super().paintEvent(event)
+            if self.state is None:
+                return
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            color = self.palette().color(self.foregroundRole())
+            if self.state == "running":
+                pen = QPen(color, 2)
+                pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                painter.setPen(pen)
+                painter.drawArc(QRectF(4, self.height() / 2 - 5, 10, 10), (90 - self.angle) * 16, 245 * 16)
+            else:
+                painter.setPen(color)
+                painter.drawText(QRectF(0, 0, 18, self.height()), Qt.AlignmentFlag.AlignCenter,
+                                 self.states[self.state][0])
+
+    class TurnDetail(QLabel):
+        def setText(self, text):
+            super().setText(text)
+            self.setVisible(bool(text) and text != "Ready")
 
     class AgentPage(QWidget):
         def __init__(self):
@@ -663,6 +766,7 @@ def install_workspace_agent(owner, window, binding):
             self.native_selection = (None, None)
             self.thread_id = None
             self.reply_position = 0
+            self.resting_turn_status = "ready"
             layout = QVBoxLayout(self)
 
             header = QHBoxLayout()
@@ -685,9 +789,12 @@ def install_workspace_agent(owner, window, binding):
             self.backend_model = None
             self.rerouted_model = None
             layout.addWidget(self.identity)
-            self.status = self.label("Ready")
+            self.turn_indicator = TurnIndicator(self)
+            self.status = TurnDetail(wordWrap=True)
+            self.status.setTextFormat(Qt.TextFormat.PlainText)
+            self.status.setText("Ready")
             status_row = QHBoxLayout()
-            status_row.addWidget(self.status, 1)
+            status_row.addWidget(self.turn_indicator, 1)
             self.usage_button = None
             if binding.native_managed and not binding.native_rehearsal:
                 from .codex_usage import CodexUsageButton
@@ -695,6 +802,7 @@ def install_workspace_agent(owner, window, binding):
                 self.usage_button = CodexUsageButton(self, self.refresh_usage)
                 status_row.addWidget(self.usage_button)
             layout.addLayout(status_row)
+            layout.addWidget(self.status)
             self.approval = self.label()
             self.approval.setStyleSheet("font-weight: 600;")
             self.approval.setAccessibleName("Codex errors and tool approval notices")
@@ -708,7 +816,9 @@ def install_workspace_agent(owner, window, binding):
             self.output.setUndoRedoEnabled(False)
             self.output.setAccessibleName("Codex conversation")
             self.output.setPlaceholderText("Your instructions and Codex replies appear here.")
-            self.output.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+            transcript_size = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+            transcript_size.setRetainSizeWhenHidden(True)  # Keep the status in place when the transcript belongs elsewhere.
+            self.output.setSizePolicy(transcript_size)
             layout.addWidget(self.output, 3)
             self.activity = QPlainTextEdit(readOnly=True)
             self.activity.document().setMaximumBlockCount(256)
@@ -1267,6 +1377,23 @@ def install_workspace_agent(owner, window, binding):
         def _owns_context(self):
             return (self.session_owner == owner.conversation.conversation_id and self._in_scope())
 
+        def _update_turn_indicator(self):
+            state = self.resting_turn_status
+            visible_context = self._in_scope() if self.session_owner is None else self._owns_context()
+            if not visible_context or self.fixture_logged_out:
+                state = "disconnected"
+            elif self.active and not self.deleting and not self.worker.local_network:
+                state = self.worker.turn_status
+                if state is None or state == "running":
+                    if self.disconnecting or self.worker.cancelled.is_set():
+                        state = "interrupting"
+                    elif ((self.native_approval is not None and not self.native_approval[0].reply.done())
+                          or (self.post_dialog is not None and not self.post_dialog[0].decision.done())):
+                        state = "approval"
+                    else:
+                        state = state or "preparing"
+            self.turn_indicator.show_state(state)
+
         def sync_context(self):
             project = owner.project.text()
             title = owner.conversation.title
@@ -1294,6 +1421,7 @@ def install_workspace_agent(owner, window, binding):
                 self.status.setText("Select the authorized project before running Codex.")
             elif self.status.text() == "Select the authorized project before running Codex.":
                 self.status.setText("Ready")
+            self._update_turn_indicator()
             self.update_sections()
             self._update_buttons()
 
@@ -1349,6 +1477,7 @@ def install_workspace_agent(owner, window, binding):
             self.editor_saves.clear()
             self.approval.clear()
             self.worker.reply_text.reset()
+            self.worker.turn_status = None
             self.worker.cancelled.clear()
             self.rerouted_model = None
             self._update_buttons()
@@ -1358,7 +1487,8 @@ def install_workspace_agent(owner, window, binding):
             separator = "" if self.output.document().isEmpty() else "\n"
             self.output.appendPlainText(f"{separator}You\n{request[:4096]}")
             self.reply_position = self.output.document().characterCount() - 1
-            self.status.setText("Agent running")
+            self.status.setText("")
+            self._update_turn_indicator()
             self.worker.requests.put_nowait(payload)
             self.timer.start(25)
 
@@ -1378,6 +1508,7 @@ def install_workspace_agent(owner, window, binding):
                 if not self._owns_context():
                     self.output.clear()
                     self.activity.clear()
+                    self.resting_turn_status = "ready"
                 self.session_owner = owner.conversation.conversation_id
                 self.session_retention_key = key if retain else None
                 remember = partial(remember_thread, key, self.session_owner) if retain else None
@@ -1451,7 +1582,8 @@ def install_workspace_agent(owner, window, binding):
                 self.worker.cancelled.set()
                 if self.worker.local_network:
                     binding.siwc_fixture.revoke_local_network_tool()
-                self.status.setText("Interruption requested")
+                self.status.setText("Interruption requested" if self.worker.local_network else "")
+                self._update_turn_indicator()
                 self._update_buttons()
 
         def note_editor_save(self, path):
@@ -1481,6 +1613,9 @@ def install_workspace_agent(owner, window, binding):
                 self.worker._d1_diagnostic("d1-cancel-requested", from_ui="disconnect")
                 self.worker.close()
                 self.status.setText("Disconnecting agent…")
+                if not self.active and self._owns_context():
+                    self.resting_turn_status = "disconnected"
+                self._update_turn_indicator()
                 self.timer.start()
             self._update_buttons()
 
@@ -1657,6 +1792,7 @@ def install_workspace_agent(owner, window, binding):
                     self.approval.setText(text)
             if self.worker.control_failed.is_set() and self._owns_context():
                 self.approval.setText("Agent event limit reached.")
+            self._update_turn_indicator()
             self.update_sections()
             closed = self.worker.closed.is_set()
             try:
@@ -1673,6 +1809,8 @@ def install_workspace_agent(owner, window, binding):
             if closed:
                 local_network = self.worker.local_network
                 self.cleanup_failed = self.worker.cleanup_failed
+                if self.active and not (self.deleting or local_network):
+                    self.resting_turn_status = "agent_failed"
                 if self.retention_lock is not None and not self.cleanup_failed:
                     self._release_retention()
                 self.worker = None
@@ -1692,6 +1830,8 @@ def install_workspace_agent(owner, window, binding):
                                         + ", ".join(path.as_posix() for path in self.incomplete))
                 elif self.native_auth_outcome is not None:
                     self.status.setText(f"Codex account · {self.native_auth_outcome}")
+                    if self._owns_context() and self.native_auth_outcome in ("available", "signed out"):
+                        self.resting_turn_status = "ready" if self.native_auth_outcome == "available" else "disconnected"
                     if self.usage_button is not None:
                         self.usage_button.clear_usage()
                         if self.native_auth_outcome == "available":
@@ -1791,6 +1931,7 @@ def install_workspace_agent(owner, window, binding):
                 box.deleteLater()
 
             self.native_approval = request, box
+            self._update_turn_indicator()
             box.finished.connect(finished)
             box.show()
 
@@ -1923,7 +2064,14 @@ def install_workspace_agent(owner, window, binding):
             dialog.open()
 
         def _receive_result(self, result):
+            was_turn = self.active and not (self.deleting or self.worker.local_network)
             self.active = False
+            if was_turn:
+                if result.status == "cancelled":
+                    self.resting_turn_status = "disconnected" if self.disconnecting else "ready"
+                else:
+                    self.resting_turn_status = result.status
+                self._update_turn_indicator()
             if getattr(binding.siwc_fixture, "ordinary_pilot", None) is not None:
                 binding.siwc_fixture.d1_diagnostic("d1-ui-turn-result", status=result.status,
                                                   changed_files=len(result.changes))
@@ -1999,6 +2147,7 @@ def install_workspace_agent(owner, window, binding):
             if not (self.active or self.disconnecting):
                 if not self._owns_context():
                     self.session_owner = None
+                    self.resting_turn_status = "ready"
                     self.output.clear()
                     self.activity.clear()
                     self.approval.clear()

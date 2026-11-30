@@ -1,6 +1,7 @@
 # Diseño UX global de Workbench para 1.3.0
 
-**PASS de diseño · 30-11-2026 · pendiente de aceptación del autor.**
+**PASS de diseño · AUTHOR APPROVED · 30-11-2026.**
+La aprobación se refiere al diseño y su planificación en el cierre `1c91197`.
 La versión efectiva es 1.2.0. El
 [backlog UX](../pyxcybsim_workbench_ux_stabilization_backlog.md#ux-global-de-workbench-para-130)
 contiene la puerta de implementación por lotes y el prompt siguiente.

@@ -3882,7 +3882,7 @@ Phase 5D.3 is manually accepted. Phase 5D.4 remains the accepted notebook ergono
 
 ## UX global de Workbench para 1.3.0
 
-**PASS de diseño · 30-11-2026 · pendiente de aceptación del autor.**
+**PASS de diseño · AUTHOR APPROVED · 30-11-2026 · cierre `1c91197`.**
 La [auditoría UX y los lotes](design/workbench_global_ux_1_3.md) recogen la base
 nativa, las comparativas y los oráculos. La auditoría parte de la implementación
 actual, del [roadmap general de Workbench](pyxcybsim_gui_workbench_meta_roadmap.md)
@@ -4018,7 +4018,7 @@ reales. Quedan fuera implementación, cambio de versión, candidatos,
 promoción, publicación y cualquier otra fase. Detente con el dictamen.
 ```
 
-### Prompt siguiente recomendado — Lote 1 Estado visual de Codex Agent
+### Prompt ejecutado — Lote 1 Estado visual de Codex Agent
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -4061,6 +4061,52 @@ Cero OAuth, inferencia y resets reales. Quedan fuera cambios de
 cuenta/uso, transporte, contratos científicos, notebook y demás lotes,
 versionado, candidatos, D2-L Live, promoción y publicación. Commit local
 y parada después de este lote.
+```
+
+### Lote 1 — Estado visual de Codex Agent
+
+**PARTIAL · 30-11-2026.** Implementación y revisión técnica favorables. Los
+nueve estados se calificaron en Qt Windows con fixtures. Windows UI
+Automation acreditó nombre, rol y ayuda del indicador. Quedan la comprobación
+de voz con un lector de pantalla y la aceptación visual del autor. El
+[informe del lote](validation/workbench_ux_1_3_lot1_codex_turn_status.md)
+registra la matriz, la comparación, los comandos y recibos.
+
+#### Prompt siguiente recomendado — Cierre visual y accesible del lote 1
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Con autorización expresa del autor, completa solo la validación visual y
+accesible pendiente del lote 1 en este roadmap
+(doc/pyxcybsim_workbench_ux_stabilization_backlog.md). Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+doc/design/workbench_global_ux_1_3.md y
+doc/validation/workbench_ux_1_3_lot1_codex_turn_status.md.
+El producto, las pruebas y la evidencia anterior son de solo lectura.
+Editables: esta sección del backlog y el informe de validación del lote.
+
+Verifica rama, HEAD, worktree limpio y om_env con tools/agent/env_check.py.
+Repite el recorrido sintético de estado con Qt Windows mediante
+tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_codex_turn_status.py
+y la configuración descrita en el informe. Comprueba con Narrator o NVDA
+el anuncio de cambios de estado, la ausencia de repetición al animar,
+el foco y el movimiento reducido. Conserva el cliente UIA como control
+complementario. Compara las capturas claro/oscuro y los DPR 1,0, 1,25 y 1,5
+con el diseño aprobado. Registra tecnología, recorrido, resultados
+observados y limitaciones. Presenta al autor la comparación para su
+aceptación visual explícita.
+
+PASS al completar la comprobación y con aceptación visual explícita.
+PARTIAL mientras falte cobertura. BLOCKED si se detecta un defecto
+material en estado, foco, lectura o presentación. Ejecuta
+tools/agent/check_notes_lifecycle.py y git diff --check. Conserva los
+recibos, realiza solo commits documentales locales y detente.
+Cero OAuth, inferencia, resets, lotes 2–5, candidatos, cambios de versión,
+promoción o publicación. Cualquier corrección de producto se decide en
+su propio alcance autorizado.
 ```
 
 ## 10. Roadmap Execution Handoff

@@ -1,6 +1,12 @@
 # PyxCybSim 1.3.0 · Validación UX integrada de Workbench
 
-**PASS técnico · 30-11-2026 · Pendiente de decisión del autor.** La evidencia
+**AUTHOR APPROVED · 30-11-2026.** El autor aceptó el PASS técnico
+del cierre `0df29c0`, los cinco lotes y los recorridos integrados,
+las 155 pruebas GUI, las 49 de servicios y las seis variantes Qt
+Windows con 28 pruebas cada una. La aceptación incluye la revisión
+independiente y las comprobaciones de teclado, foco, accesibilidad Qt
+y Windows UI Automation. La salida hablada de Narrator/NVDA quedó
+sin observar y se conserva como limitación no bloqueante. La evidencia
 corresponde al producto `1cc3df03074283dea980218e397619e28d610cf9` en
 `codex/authenticated-product-integration`. Worktree limpio al inicio.
 El lote 5 quedó **AUTHOR APPROVED** en `6415239`, con sus 149 pruebas,
@@ -58,12 +64,17 @@ evidencia de prueba.
 
 ### Traspaso a las puertas de defectos y release
 
+Los cinco hallazgos siguen abiertos en sus respectivas puertas. La
+aprobación de UX integrada conserva las comprobaciones pendientes
+y deja el triage sujeto a autorización expresa.
+
 | Hallazgo | Clasificación y comprobación siguiente |
 | --- | --- |
 | Source tiene una carrera entre lectura/comprobación de revisión y escritura. | Riesgo relevante de integridad, impacto alto si coincide una escritura externa. Se reproduce el bloqueo previo, y el código deja una ventana después de la comprobación. No se observó pérdida de datos en estos recorridos. En la puerta de defectos reproducir el intercalado con fixture temporal y decidir si es bloqueante para los escenarios de concurrencia soportados. |
 | Help contradice File › Open Project y describe Tools como reservado. Codex, uso y notebooks quedan parcialmente descritos. | Corrección editorial relevante para 1.3.0. Alinear `launch.md`, `project-layout.md`, `advanced-workflow.md` y `diagnostics-logs.md` con la UI. En `assistant-workflows.md` distinguir ruta gestionada por Codex, SIWC/piloto y simulación, inicio/interrupción solicitada/interrumpido, Usage Details por ventana y revisión/diff/Undo. Describir el consumo de reset como diferido. En `notebooks-scripts.md` documentar enfoque, índice plegable, navegación, desplazamiento según foco, Tabs/MDI y ejecución explícita. Mantener condicionados los prerrequisitos externos. |
 | Mezcla inglés/español. | Ajuste editorial de release. About combina Close con «Licencias y avisos de terceros». Help combina un índice mayoritariamente inglés con «Usar el Assistant». Codex mezcla botones localizados por QLocale con nombres ingleses de acciones. Propuesta para decisión del autor, inglés base para UI y Help empaquetada, etiquetas exactas en pasos y tooltips y traducciones completas por recorrido cuando se ofrezca español. Mantener nombres técnicos y un glosario común. |
 | Fuentes duplicadas de fecha, autor, contacto y licencia. | Tarea de la puerta de versión 1.3.0. Cotejar About y CLI en checkout e instalación, desde un proyecto externo con metadatos distintos, y el acuerdo entre distribución, fecha, identidad y avisos. No se observó una versión equivocada en el producto probado. |
+| Diagnóstico COM intermitente de Qt Windows. | Regresión nativa de release. Conservar los recibos de `0x8001010d` y buscar un efecto reproducible. El control focal posterior completó sus cuatro pruebas sin que reapareciera el diagnóstico. |
 
 Help también describe una actualización sobre instalación existente.
 La ruta exacta de transición 1.2.0 a 1.3.0 sigue siendo decisión de la
@@ -93,8 +104,7 @@ lotes y en `visual-index.sha256`.
 **Revisión independiente favorable.** Cotejó los recibos de las seis
 variantes y los dos cruces, los controles de QSettings, el origen de los
 metadatos, Help y el riesgo de Source. No encontró un bloqueo UX
-en el alcance probado. El cierre integrado queda sujeto a la decisión
-expresa del autor.
+en el alcance probado.
 
 ## Recibos
 

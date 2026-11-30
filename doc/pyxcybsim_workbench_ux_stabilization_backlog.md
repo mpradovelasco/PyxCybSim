@@ -4213,16 +4213,19 @@ registra el alcance, la comparación y la validación.
 
 ### Aceptación UX integrada 1.3.0
 
-**PASS técnico · 30-11-2026.** Pendiente de decisión del autor.
-Producto validado `1cc3df0`, con aprobación expresa del lote 5
-registrada en `6415239`. El
+**AUTHOR APPROVED · 30-11-2026.** El autor aceptó el PASS técnico
+de los cinco lotes y de sus recorridos integrados. Cierre técnico
+documental `0df29c0`, sobre el producto `1cc3df0`. La aprobación
+del lote 5 está registrada en `6415239`. El
 [informe integrado](validation/workbench_ux_1_3_integrated.md)
 conserva 155 pruebas GUI, 49 de servicios, 28 pruebas por variante en
 las seis configuraciones Qt Windows y el dictamen independiente
 favorable. Los dos cruces acreditaron preferencias, notebook,
 generación, Run y exportación, y el recorrido de Codex local entre
 layout, interrupción, revisión y Undo. La comprobación accesible
-es programática, mediante Qt y UI Automation.
+es programática, mediante Qt y UI Automation, e incluye teclado y
+foco. La salida hablada de Narrator/NVDA quedó sin observar y se
+conserva como limitación no bloqueante.
 
 | Recorrido completo | Oráculo y regresión focal |
 | --- | --- |
@@ -4274,11 +4277,14 @@ separada. Presenta el dictamen y detente para aceptación del autor.
 La [secuencia mínima de puertas](design/assistant_agentic_roadmap_p0.md#secuencia-mínima-de-puertas)
 recibe el siguiente registro. La cobertura UX corresponde a la
 versión efectiva 1.2.0. Se mantiene 1.3.0 como objetivo.
+La aprobación conserva los cinco hallazgos abiertos en sus respectivas
+puertas. El triage requiere autorización expresa.
 
 | Hallazgo | Puerta y criterio |
 | --- | --- |
 | Carrera Source entre comprobar y escribir | Triage de defectos. Riesgo relevante de integridad, con impacto alto si coincide una escritura externa. Reproducir con fixture temporal, clasificar para los escenarios soportados y elevar a bloqueante si se acredita pérdida de datos en ellos. |
-| Help desactualizada y mezcla de inglés/español | Edición de release. Alinear Open Project y Tools, documentar los flujos efectivos de Codex Agent, Usage Details, Interrupt, revisión y notebooks. Decidir la política de idioma base y presentar los controles diferidos como tales. |
+| Help desactualizada | Edición de release. Alinear Open Project y Tools, documentar los flujos efectivos de Codex Agent, Usage Details, Interrupt, revisión y notebooks, e identificar los controles diferidos. |
+| Política y coherencia de idioma | Edición de release. Decidir el idioma base y revisar la coherencia de etiquetas, ayudas y recorridos en inglés y español. |
 | Fecha, identidad y licencia de About con fallbacks propios | Puerta de versión. Verificar fuente de autoridad y coherencia de About, CLI, LICENSE y avisos en paquete limpio y con un proyecto externo. La fecha y versión actuales se verificaron en el checkout. |
 | Diagnóstico COM intermitente de Qt Windows | Regresión nativa de release. Conservar la traza y priorizar si aparece un efecto reproducible. Las dos ejecuciones que lo registraron completaron sus comprobaciones. |
 

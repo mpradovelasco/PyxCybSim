@@ -2337,8 +2337,18 @@ solicita aceptación.
 
 #### B3 · Coherencia focal de idioma de Workbench
 
-**PASS técnico · 01-12-2026 · pendiente de aceptación del autor.** B3
-partió del cierre aprobado de B2, `d1d378ff4f4db8173df91bc904cd09ce05ed2cde`,
+**B3 — AUTHOR APPROVED · 01-12-2026.** El autor aceptó el PASS técnico del
+commit local `108375a5640777af2ef87635527a601ab443d079`, las 86 pruebas
+en Qt Windows, la revisión independiente favorable y los recibos.
+La aceptación cubre el tema, índice y enlaces «Using the Assistant», el
+acceso a avisos en inglés con los documentos legales intactos, los
+diálogos Codex en `en_US` y `es_ES`, el fallback inglés, los nombres
+accesibles de cancelación y la preservación de permisos, consentimiento,
+acciones, identificadores y cancelación. B1, B2 y B3 quedan aceptados
+dentro de sus alcances. Una nueva corrección editorial o UX requiere
+un defecto material reproducible.
+
+B3 partió del cierre aprobado de B2, `d1d378ff4f4db8173df91bc904cd09ce05ed2cde`,
 en `codex/authenticated-product-integration`. Versión efectiva 1.2.0 y
 objetivo 1.3.0. La política aprobada fija inglés para Help y el acceso a
 avisos, y conserva inglés y español en los recorridos localizados de Codex.
@@ -2416,35 +2426,96 @@ builds, instalaciones y publicación quedan fuera de esta autorización.
 
 #### Próximo prompt propuesto · Puerta C, admisión offline de la repetición D2-L Live
 
-**Pendiente de aceptación de B3 y de autorización independiente para C.**
-Propuesta para decidir si el expediente permite autorizar el único turno
-autenticado corregido del candidato histórico.
+**B3 aceptado. Admisión de C pendiente de autorización expresa.** El
+expediente servirá para decidir si se autoriza el único turno autenticado
+corregido del candidato histórico.
+
+| Insumo congelado | Identidad esperada |
+| --- | --- |
+| D2-L RC2 `PyxCybSim-1.2.0-p1-d2l-offline-rc2` | Fuente `726ab902b041d9bf09b1e22f47775a9411c7ca75`. Instalador D2 de 143 729 434 bytes, SHA-256 `a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd`. |
+| Manifiestos RC2 | `portable-manifest.json` SHA-256 `0a00ac58b14219065b22f72f1355a5b31e5f6747f6144134150dfe1cdf718832`. `release-candidate.json` SHA-256 `d58d76ef3ad7c7154b6decf8a67f09b5535ad12066ba197f0b005ce83c5634b1`. |
+| Codex oficial 0.167.1 | Ejecutable SHA-256 `c12aca02de615a9fcb76f955bf005a33f4b10b577f8a1730161953f57a1155b3`. |
+| Proyecto corregido `d2l-recovery-project.zip` | SHA-256 `4f9d2b69598607c3bf73f853d53cb969f4d7eec4b92358650c694060cb0d9f93`. Los cuatro archivos internos se cotejan con el manifiesto y las huellas históricas. |
+| Instrucción `tests/fixtures/d2l_recovery/task.txt` | UTF-8, LF y salto final. SHA-256 `71d2857e6a14884acf6636af65e0e843a8372142442ea2fe6ee139ecb5645441`. |
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1
 
-Ejecuta solo la admisión offline de C cuando consten la aceptación de B3
-y autorización expresa de este alcance. Lee AGENTS.md,
+Ejecuta solo la admisión offline de C con autorización expresa para este
+alcance. Verifica el cierre aprobado de B3, la rama, HEAD, limpieza,
+versión efectiva 1.2.0 y om_env. Lee AGENTS.md,
 .github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
 .github/prompts/action-execute-roadmap-phases.prompt.md, la Secuencia
 mínima de puertas en doc/design/assistant_agentic_roadmap_p0.md y
-doc/validation/p1_d2l_live.md y doc/validation/p1_d2l_usage_interrupt.md.
+doc/validation/p1_d2l_live.md, p1_d2l_preflight.md y
+p1_d2l_usage_interrupt.md en doc/validation. Usa la adenda de recuperación
+como autoridad para la tarea corregida.
 
-Coteja los recibos de RC2, Rehearsal y recuperación. Si están accesibles,
-verifica por lectura las huellas SHA-256 del instalador, el proyecto y
-la instrucción corregida. Prepara la ficha para una autorización posterior
-de cuenta, proveedor, modelo, esfuerzo, reintentos, contenido, presupuesto
-y despacho, con un único inicio de turno. Fija los oráculos correlacionados
-de Python, Git diff, Bind/Lower, uso, logout y limpieza. Registra comandos,
-códigos y logs, y verifica check_notes_lifecycle.py y git diff --check.
+1. Identidad. Con Get-FileHash en modo lectura, coteja instalador RC2,
+   manifiestos, Codex oficial 0.167.1, ZIP y tarea con la tabla de este
+   apartado. Verifica los cuatro miembros y las huellas según el fixture
+   congelado. Confirma la invocación con Python embebido:
+   python.exe -B -m unittest discover -s . -p test_pilot.py -v
+   Distingue coincidencia medida, dato de recibo y artefacto ausente.
+   No sustituyas RC2, el runtime ni los insumos corregidos.
+2. Runtime y seguridad. Coteja el origen y versión del binario oficial, sus
+   auxiliares y dependencias Windows disponibles, la compatibilidad de
+   app-server por stdio y el esquema v2 local. Si el binario coincide,
+   comprueba versión y esquema en aislamiento sin red externa, según
+   los comandos ya documentados. Delimita el entorno D2 por usuario
+   estándar, payload y Python embebido, Git sin remotos, perfil nuevo
+   sin cuenta ni datos privados, MXC pyxcybsim-managed con exclusión de
+   CODEX_HOME, keyring gestionado por Codex, workspace-write, on-request,
+   review en README.md y herramientas científicas admitidas. Distingue
+   los controles observados de los cotejados en el recibo instalado.
+3. Cuenta y modelo, sin turnos. En Rehearsal sin red externa, registra
+   initialize, config/read y account/read(refreshToken:false). Acredita
+   cuenta ausente y que login, logout, uso y despacho quedan bloqueados.
+   Usa un catálogo de fixture para comprobar selección de modelo y
+   esfuerzo por separado. El histórico propuso y seleccionó openai,
+   gpt-6.1-sol, low y reintentos native. Eso no acredita disponibilidad
+   actual en una cuenta real ni el modelo efectivo. Deja para una
+   autorización posterior la verificación predespacho de cuenta y
+   model/list sin iniciar turno, con identidad por alias y sin renovar
+   credenciales en esta admisión. Si faltara la cuenta o la combinación
+   exacta en esa verificación posterior, detén el despacho.
+4. Evidencia offline. Conserva separados Rehearsal Codex-managed sin
+   despacho y el ensayo de la tarea exacta con proveedor sintético en
+   loopback. Coteja ambos contra los recibos aprobados de recuperación.
+   Si se necesita repetir un oráculo, reutiliza un entorno local ya
+   disponible y verificado, con red externa deshabilitada y perfil
+   desechable. Límite de una pasada sintética para el delta, sin instalar.
+   Acredita edición exacta del README, Python con código 0, Git diff,
+   Bind/Lower sobre la misma fuente, terminal correlacionado y limpieza.
+   Si no existe un entorno utilizable y falta un control indispensable,
+   informa el bloqueo sin crear ni instalar un candidato.
+5. Expediente para decisión posterior. Fija por huella el candidato,
+   proyecto y tarea, y prepara el alcance de cuenta, modelo, esfuerzo,
+   contenido transmisible, aprobaciones, tiempo y presupuesto.
+   Propón un único turn/start, con continuaciones y reintentos nativos
+   identificados por separado. Exige evidencia correlacionada de Codex,
+   Workbench y efectos de herramientas, código de Python, Git diff,
+   Bind/Lower, uso por ventana cuando esté disponible, logout y limpieza.
+   Distingue modelo solicitado, de sesión y efectivo. Preserva recibos
+   sin credenciales, URL de OAuth ni datos personales. Deja explícitas
+   las autorizaciones separadas de cuenta y despacho.
+6. Cobertura 1.3.0. Propón para F la evidencia D1/D2 sobre candidatos
+   exactos, atendiendo a diferencias de runtime, perfil de seguridad,
+   instalación y conexión. Señala qué validar offline y qué cobertura
+   autenticada adicional recomendarías según riesgo y evidencia. El
+   resultado de RC2 conserva su alcance histórico.
 
-PASS de admisión exige identidades verificables y expediente completo.
-Si falta un insumo crítico, registra BLOCKED y la dependencia. Conserva
-PARTIAL para el Live histórico y distingue su expediente de la futura
-calificación instalada 1.3.0. El dictamen de admisión no habilita login ni
-despacho. Detente y solicita decisión expresa del autor. OAuth, inferencia,
-resets, instalación y construcción de candidatos quedan fuera.
+Presupuesto de admisión: cero OAuth, inferencia remota, resets reales y
+turnos autenticados. Detente ante huella distinta, incompatibilidad,
+red externa, credenciales inesperadas, alcance de seguridad incierto o
+limpieza fallida. Registra comandos exactos, códigos, límites y logs en
+recibos locales. Valida check_notes_lifecycle.py y git diff --check.
+PASS de admisión exige identidad, controles offline y un expediente
+completo. Marca PARTIAL si falta evidencia secundaria y BLOCKED si falla
+un control crítico. D2-L Live histórico sigue PARTIAL. Detente para
+decisión expresa. Quedan fuera los cambios de producto, versión, perfil
+real, instalaciones, builds, promoción y publicación.
 ```
 
 ## Roadmap execution handoff

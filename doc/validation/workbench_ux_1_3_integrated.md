@@ -64,9 +64,9 @@ evidencia de prueba.
 
 ### Traspaso a las puertas de defectos y release
 
-Los cinco hallazgos siguen abiertos en sus respectivas puertas. La
-aprobación de UX integrada conserva las comprobaciones pendientes
-y deja el triage sujeto a autorización expresa.
+En el traspaso original quedaron cinco hallazgos abiertos en sus
+respectivas puertas. La aprobación de UX integrada conservó las
+comprobaciones pendientes y dejó el triage sujeto a autorización expresa.
 
 | Hallazgo | Clasificación y comprobación siguiente |
 | --- | --- |
@@ -75,6 +75,16 @@ y deja el triage sujeto a autorización expresa.
 | Mezcla inglés/español. | Ajuste editorial de release. About combina Close con «Licencias y avisos de terceros». Help combina un índice mayoritariamente inglés con «Usar el Assistant». Codex mezcla botones localizados por QLocale con nombres ingleses de acciones. Propuesta para decisión del autor, inglés base para UI y Help empaquetada, etiquetas exactas en pasos y tooltips y traducciones completas por recorrido cuando se ofrezca español. Mantener nombres técnicos y un glosario común. |
 | Fuentes duplicadas de fecha, autor, contacto y licencia. | Tarea de la puerta de versión 1.3.0. Cotejar About y CLI en checkout e instalación, desde un proyecto externo con metadatos distintos, y el acuerdo entre distribución, fecha, identidad y avisos. No se observó una versión equivocada en el producto probado. |
 | Diagnóstico COM intermitente de Qt Windows. | Regresión nativa de release. Conservar los recibos de `0x8001010d` y buscar un efecto reproducible. El control focal posterior completó sus cuatro pruebas sin que reapareciera el diagnóstico. |
+
+**Adenda de cierre B3 · 01-12-2026.** El autor registró **B3 — AUTHOR APPROVED**
+sobre el commit técnico `108375a5640777af2ef87635527a601ab443d079`.
+Aceptó las 86 pruebas en Qt Windows y la revisión independiente. El cierre
+resuelve el hallazgo de mezcla de idioma en los recorridos focales de
+Assistant Help, acceso a avisos de About y conexión Codex. Se conservan
+los avisos legales y la semántica de consentimiento y cancelación. B1, B2
+y B3 quedan aceptados en sus respectivos alcances. Para estas superficies
+no se requiere repetir la campaña UX. Véase la
+[matriz y los recibos de B3](../design/assistant_agentic_roadmap_p0.md#b3--coherencia-focal-de-idioma-de-workbench).
 
 Help también describe una actualización sobre instalación existente.
 La ruta exacta de transición 1.2.0 a 1.3.0 sigue siendo decisión de la

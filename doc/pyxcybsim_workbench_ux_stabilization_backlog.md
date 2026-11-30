@@ -4065,15 +4065,15 @@ y parada después de este lote.
 
 ### Lote 1 — Estado visual de Codex Agent
 
-**PARTIAL · 30-11-2026.** El autor comunicó una valoración visual favorable
-de `75f4984` y reservó la aceptación definitiva. La repetición focal
-offline pasó en las seis variantes de Qt Windows. Las doce capturas de
-ejecución con Activity contraído y el dock acoplado o flotante coinciden
-con la referencia. UI Automation acreditó nombre, rol y ayuda del
-indicador. El autor oyó los seis avisos de estado con Narrator. La
-narración simultánea del lector impidió aislar si el indicador repetía
-el aviso durante la animación. Quedan esa comprobación y la aceptación
-definitiva del autor. El
+**AUTHOR APPROVED · 30-11-2026.** El autor aceptó definitivamente la
+implementación `75f4984` con la validación de accesibilidad documentada en
+`56c0679`. La aceptación comprende el resultado visual, los nueve estados,
+su integración con el ciclo del turno, las regresiones y las comprobaciones
+con Narrator. La posible repetición audible de «Running» queda como
+limitación de observación no bloqueante y sin confirmación. Si se acredita
+un problema de anuncios redundantes, se registrará como incidencia UX
+independiente. El lote queda cerrado con la evidencia existente. El lote 2
+requiere autorización expresa. El
 [informe del lote](validation/workbench_ux_1_3_lot1_codex_turn_status.md)
 conserva los recibos, la comparación y las limitaciones.
 
@@ -4081,7 +4081,9 @@ conserva los recibos, la comparación y las limitaciones.
 explícita, conviene sustituir el texto `Codex turn failed (none)` por un
 diagnóstico comprensible que refleje la información disponible.
 
-#### Prompt siguiente recomendado — Cierre visual y accesible del lote 1
+#### Prompt histórico — Cierre visual y accesible del lote 1
+
+Se conserva como antecedente del cierre aceptado por el autor.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

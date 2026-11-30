@@ -1,9 +1,10 @@
 # UX global 1.3.0 · Lote 1 · Estado visual de Codex Agent
 
-**PARTIAL · 30-11-2026.** Implementación, pruebas offline y revisión técnica
-independiente favorables. El autor oyó los seis avisos de estado con Narrator.
-Quedan aislar las posibles repeticiones audibles y la aceptación definitiva.
-La aprobación del diseño global corresponde al cierre `1c91197`.
+**AUTHOR APPROVED · 30-11-2026.** El autor aceptó definitivamente la
+implementación `75f4984` con la validación de accesibilidad documentada en
+`56c0679`. La posible repetición audible de «Running» queda registrada
+como limitación de observación no bloqueante. La aprobación del diseño
+global corresponde al cierre `1c91197`.
 
 ## Alcance y resultado
 
@@ -238,13 +239,21 @@ Después precisó que las numerosas locuciones de Narrator dificultaban
 distinguir el aviso del indicador del resto de la lectura. La observación
 humana acredita los seis avisos oídos. La repetición queda sin aislar.
 La revisión independiente confirmó **PARTIAL** con esta precisión y sin
-un defecto bloqueante confirmado. La aceptación definitiva sigue pendiente.
+un defecto bloqueante confirmado. En esa comprobación la aceptación
+definitiva aún estaba pendiente.
 
-## Cierre y siguiente decisión
+## Aceptación definitiva del autor · 30-11-2026
+
+El autor aceptó el resultado visual, los nueve estados, la integración
+con el ciclo real del turno, las pruebas de regresión y las comprobaciones
+con Narrator. La atribución de la posible repetición audible de «Running»
+y la ausencia absoluta de duplicados quedan fuera de lo acreditado.
+La limitación se acepta como no bloqueante. Si se acredita un problema
+de anuncios redundantes, se registrará como incidencia UX independiente.
+El autor cierra el lote con los recibos existentes, sin requerir más
+pruebas para este cierre.
 
 El [backlog UX](../pyxcybsim_workbench_ux_stabilization_backlog.md#lote-1--estado-visual-de-codex-agent)
-mantiene el prompt de cierre con la comprobación de repetición audible
-pendiente. El trabajo se detiene en este lote. Cualquier continuación y
-la aceptación definitiva requieren decisión del autor. 1.2.0 sigue siendo la
-versión efectiva y 1.3.0 la versión objetivo. D2-L Live conserva su PARTIAL
-histórico. OAuth, inferencia remota y resets reales, cero.
+registra la aceptación. El lote 2 requiere autorización expresa.
+1.2.0 sigue siendo la versión efectiva y 1.3.0 la versión objetivo.
+D2-L Live conserva su PARTIAL histórico.

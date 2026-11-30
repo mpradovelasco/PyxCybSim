@@ -2210,7 +2210,9 @@ al instalador. Mantener AppId y calificadores actuales hasta aprobar el cambio.
   por separado.
 
 El [lote 1 de estado visual de Codex Agent](../pyxcybsim_workbench_ux_stabilization_backlog.md#lote-1--estado-visual-de-codex-agent)
-queda PARTIAL a la espera del cierre visual y accesible. D2-L Live corregido y las decisiones
+queda **AUTHOR APPROVED · 30-11-2026**, con la posible repetición audible de
+«Running» registrada como limitación de observación no bloqueante. El
+lote 2 requiere autorización expresa. D2-L Live corregido y las decisiones
 sobre cobertura autenticada final y transición D2 conservan puertas propias.
 
 ## Roadmap execution handoff

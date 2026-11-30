@@ -119,3 +119,103 @@ del primer fixture, `133645` permitió corregir la restauración y el
 oráculo de foco y `134054` mostró la variación de altura disponible
 en DPR 1,5. Los controles documentales y de diff registran salida 0
 en `p1-ux-lot3/documentation-check.log`.
+
+## Corrección focal del índice y el scroll
+
+**PASS técnico · 30-11-2026.** Nueva comprobación sobre `fa75ba8`,
+pendiente de aceptación visual y funcional definitiva del autor. El PASS
+original y sus recibos se conservan. El worktree inició limpio en
+`codex/authenticated-product-integration`. Se leyó el diseño UX global,
+el backlog, el presente informe, la guía y el ejecutor canónico. Se
+inspeccionaron los widgets del editor y de presentación Tabs/MDI y los
+contratos de documento y sesión.
+
+### Alcance y comportamiento
+
+- `widgets/source_editor.py` añade un botón con flecha, tooltip y nombre
+  accesible para Hide cell index y Show cell index. Oculta el panel
+  completo, incluido el tirador horizontal, y restaura su anchura al
+  volver a mostrarlo. Recupera la posición respecto al bloque visible
+  y conserva selección y foco. Si el índice tiene foco al ocultarlo, el
+  foco pasa al notebook. La preferencia pertenece a la vista abierta.
+- Las flechas del teclado en modo comando navegan por celdas cuando el
+  índice está plegado. Ctrl+Home, Ctrl+End y Enter se conservan. El índice
+  visible conserva navegación con ratón y teclado y su barra de scroll.
+  La rueda sobre él sigue la política de desplazamiento del notebook.
+- `widgets/notebook_cell_view.py` enruta la rueda dentro de cada notebook.
+  Por defecto la recibe el scroll principal. Un clic en código entra en
+  edición y conserva el manejo nativo del cursor. Un clic en salida
+  activa el área desplazable concreta, incluido un texto dentro del área
+  de salida si dispone de scroll propio. La vista activada recibe solo
+  la rueda sobre su área y en un eje con recorrido. Se preservan los
+  deltas, los modificadores y la fase de Qt. Esc, la selección de otra
+  celda, un cambio de documento o la pérdida de foco devuelven el control
+  al notebook. La sincronización del índice con un clic en contenido
+  conserva la posición del viewport.
+- `tests/gui/test_workbench_notebook_ux.py` amplía las pruebas con rueda
+  vertical, gesto sintético con deltas de píxel y de ángulo, rueda
+  horizontal intencional, selección de texto, dos documentos, foco,
+  plegado de salidas, Tabs, MDI y vista de enfoque. Se conservan los
+  tres tiradores, el ajuste de altura, las salidas y el guardado explícito.
+  Los gestos visuales dejaron intactos los bytes y el estado limpio
+  de ambos notebooks, con kernel sin iniciar.
+
+### Validación y recibos
+
+Los recibos están en `notes/agent-runs/2026-11-30/p1-ux-lot3-scroll/`.
+`preflight.log` y `imports-namespace.log` registran salida 0 para
+`om_env`, Python 3.12.16, PySide6 6.11.3 y los imports de `core` y
+`gui.pyxcybsim_workbench` en el worktree. `imports.log` conserva el
+intento inicial con salida 1 por el nombre incompleto del módulo GUI.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_notebook_ux.py --timeout 150
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_import_smoke.py tests/gui/test_source_editor_lifecycle.py tests/gui/test_workbench_notebook_document_service.py tests/gui/test_workbench_notebook_session_service.py tests/gui/test_workbench_notebook_kernel_service.py tests/gui/test_workbench_notebook_generation_service.py tests/gui/test_workbench_notebook_ux.py --timeout 180
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label ux3_index_comparison --review-after 60 --hard-timeout 100 -- python notes/agent-runs/2026-11-30/p1-ux-lot3-scroll/compare_index.py
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+```
+
+Las seis variantes usaron el backend Qt Windows. Cada variante ejecutó
+las dos pruebas focales con salida 0 y guard de QSettings intacto.
+Las capturas guardadas en `qualified/` registran el DPR efectivo. Con el
+índice plegado, el editor ganó 119 píxeles lógicos de ancho, de 459 a 578,
+en el fixture en vista dividida.
+
+| DPR | Tema claro | Tema oscuro |
+| --- | --- | --- |
+| 1,0 | `qualified-light-100.log` | `qualified-dark-100.log` |
+| 1,25 | `qualified-light-125.log` | `qualified-dark-125.log` |
+| 1,5 | `qualified-light-150.log` | `qualified-dark-150.log` |
+
+La regresión `regression-qualified.log` terminó con salida 0, 49 pruebas
+aprobadas y 7 deseleccionadas por el filtro canónico. Incluye ciclo de
+vida GUI, documento, sesión, kernel local, protección, guardado y
+captura. La comparación `comparativa-indice-notebook-final.png` muestra el
+mismo documento en enfoque antes y después de plegar el índice. Su
+generación quedó registrada en `comparison-qualified.log` con salida
+0. `documentation-check.log` registra la comprobación documental y
+del diff con salida 0.
+
+Se conservaron los intentos previos. `initial.log` registra el fallo
+de foco del fixture. `focus-retry.log` registra la recursión al redirigir
+el evento interno que Qt enviaba a su barra. La corrección devuelve ese
+evento a Qt. `native-window*.log` conserva los primeros oráculos
+incorrectos de hit-testing de escritorio y de selección por teclado
+en un resultado de solo lectura. `native-wheel-diagnostic.log` demuestra
+que la inyección de Qt Test a DPR 1,5 llegaba a otro control. Se corrigió
+la conversión a coordenadas nativas en el fixture y se añadió un oráculo
+de recepción en el viewport de código. Los intentos de ese DPR en
+`verified-*-150.log` mantienen sus salidas 1.
+
+La revisión independiente fue favorable y comprobó el arreglo de la
+sincronización del índice que evitó un salto de scroll al clicar la
+salida visible de otra celda. La evidencia acredita la rueda inyectada
+por coordenadas en Qt Windows y los eventos Qt sintéticos combinados.
+Queda fuera de esta evidencia la observación de un touchpad físico
+que produzca exclusivamente deltas de píxel. Qt conserva el tratamiento
+nativo de esos eventos.
+
+La versión efectiva continúa en 1.2.0 y el objetivo en 1.3.0. El lote 4
+queda pendiente de autorización.

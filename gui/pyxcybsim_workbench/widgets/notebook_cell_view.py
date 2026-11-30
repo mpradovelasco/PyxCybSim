@@ -2,8 +2,98 @@
 
 from math import ceil
 
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtWidgets import QFrame, QPlainTextEdit, QTextBrowser
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, Slot
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QFrame, QPlainTextEdit, QTextBrowser, QWidget
+
+
+class NotebookScrollFocus(QObject):
+    """Route wheel input within one notebook, using each view's native Qt scrolling."""
+
+    def __init__(self, notebook, index, select_output):
+        super().__init__(notebook)
+        self._notebook = notebook
+        self._index = index
+        self._select_output = select_output
+        self._active = None
+        QApplication.instance().focusChanged.connect(self._focus_changed)
+        self.watch(index)
+        notebook.installEventFilter(self)
+
+    def watch(self, area):
+        for widget in (area, area.viewport(), area.verticalScrollBar(), area.horizontalScrollBar()):
+            widget.installEventFilter(self)
+
+    def activate(self, area):
+        self._active = area
+
+    def reset(self, containing=None):
+        active = self._active
+        if containing is None or active is containing or (active is not None and containing.isAncestorOf(active)):
+            self._active = None
+
+    @Slot(QWidget, QWidget)
+    def _focus_changed(self, _old, new):
+        active = self._active
+        if active is not None and new is not active and (new is None or not active.isAncestorOf(new)):
+            self.reset()
+
+    def eventFilter(self, watched, event):  # noqa: N802
+        event_type = event.type()
+        if event_type == QEvent.Type.Hide and (watched is self._active or watched is self._notebook):
+            self.reset()
+        if event_type not in (QEvent.Type.Wheel, QEvent.Type.MouseButtonPress):
+            return False
+        area = watched
+        while area is not None and not isinstance(area, QAbstractScrollArea):
+            area = area.parentWidget()
+        if area is None:
+            return False
+        if event_type == QEvent.Type.MouseButtonPress:
+            if event.button() == Qt.MouseButton.LeftButton:
+                if area is self._index:
+                    self.reset()
+                else:
+                    self._activate_output(area)
+            return False
+        if area is self._notebook:
+            return False
+        target = self._notebook
+        active = self._active
+        if active is not None and (area is active or active.isAncestorOf(area)):
+            delta = event.angleDelta() if not event.angleDelta().isNull() else event.pixelDelta()
+            bar = active.horizontalScrollBar() if abs(delta.x()) > abs(delta.y()) else active.verticalScrollBar()
+            if bar.maximum() > bar.minimum():
+                target = active
+        if area is target:
+            return False
+        viewport = target.viewport()
+        position = event.globalPosition()
+        forwarded = QWheelEvent(
+            viewport.mapFromGlobal(position), position, event.pixelDelta(), event.angleDelta(),
+            event.buttons(), event.modifiers(), event.phase(), event.inverted(), event.source(),
+            event.pointingDevice(),
+        )
+        forwarded.setTimestamp(event.timestamp())
+        QCoreApplication.sendEvent(viewport, forwarded)
+        event.accept()
+        return True
+
+    def _activate_output(self, area):
+        output = area
+        while output is not None and output is not self._notebook:
+            if (index := output.property("notebook_output_cell_index")) is not None:
+                self._select_output(index)
+                self.reset()
+                for candidate in (area, output):
+                    if any(bar.maximum() > bar.minimum() for bar in (
+                        candidate.verticalScrollBar(), candidate.horizontalScrollBar(),
+                    )):
+                        area.setFocus(Qt.FocusReason.MouseFocusReason)
+                        self.activate(candidate)
+                        break
+                return
+            output = output.parentWidget()
 
 
 def text_view_height(widget, minimum, maximum):

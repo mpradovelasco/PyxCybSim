@@ -694,7 +694,7 @@ def _add_notebook_editor(
 ) -> None:
     from shiboken6 import isValid
 
-    from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, Slot
+    from PySide6.QtCore import QEvent, QObject, QSignalBlocker, Qt, QThread, QTimer, Slot
     from PySide6.QtGui import QAction, QFontMetrics, QKeySequence, QShortcut
     from PySide6.QtWidgets import (
         QAbstractItemView,
@@ -723,7 +723,7 @@ def _add_notebook_editor(
         find_project_root_for_config,
         load_workbench_config,
     )
-    from .notebook_cell_view import CellResizeHandle, fit_saved_output, text_view_height
+    from .notebook_cell_view import CellResizeHandle, NotebookScrollFocus, fit_saved_output, text_view_height
 
     splitter = QSplitter(Qt.Orientation.Horizontal)
     splitter.setObjectName("notebook_editor_splitter")
@@ -902,6 +902,45 @@ def _add_notebook_editor(
     splitter.setSizes([120, 760])
     layout.addWidget(splitter, 1)
 
+    index_width = 120
+    index_toggle = QToolButton(toolbar_frame)
+    index_toggle.setObjectName("notebook_toggle_cell_index")
+    index_toggle.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+    index_toggle.setCheckable(True)
+    index_toggle.setChecked(True)
+    toolbar.insertWidget(0, index_toggle)
+
+    def update_index_control(visible: bool) -> None:
+        nonlocal index_width
+        scrollbar = cell_scroll.verticalScrollBar()
+        horizontal = cell_scroll.horizontalScrollBar()
+        position = scrollbar.value()
+        left = horizontal.value()
+        anchor = next(
+            (block for block in state["cell_blocks"].values() if block.geometry().bottom() >= position),
+            None,
+        )
+        offset = position - anchor.y() if anchor is not None else 0
+        if not visible and not cell_list.isHidden():
+            index_width = cell_list.width()
+            if cell_list.hasFocus():
+                cell_scroll.setFocus(Qt.FocusReason.OtherFocusReason)
+        cell_list.setVisible(visible)
+        if visible:
+            splitter.setSizes([index_width, max(0, splitter.width() - splitter.handleWidth() - index_width)])
+        cell_layout.activate()
+        if anchor is not None:
+            position = anchor.y() + min(offset, anchor.height() - 1)
+        scrollbar.setValue(position)
+        horizontal.setValue(left)
+        label = "Hide cell index" if visible else "Show cell index"
+        index_toggle.setArrowType(Qt.ArrowType.LeftArrow if visible else Qt.ArrowType.RightArrow)
+        index_toggle.setAccessibleName(label)
+        index_toggle.setToolTip(label)
+
+    update_index_control(True)
+    index_toggle.toggled.connect(update_index_control)
+
     def selected_indexes() -> list[int]:
         indexes = sorted({index.row() for index in cell_list.selectedIndexes()})
         if indexes:
@@ -981,7 +1020,8 @@ def _add_notebook_editor(
         else:
             editor.setVisible(True)
 
-    def enter_command_mode() -> None:
+    def enter_command_mode(*, focus: bool = True) -> None:
+        scroll_focus.reset()
         if not state["loading"]:
             commit_all_cells()
         state["command_mode"] = True
@@ -991,8 +1031,9 @@ def _add_notebook_editor(
         for index in sorted(state["cell_editors"]):
             set_cell_editor_mode(index, editing=False)
             refresh_cell_title(index)
-        parent.setFocus(Qt.FocusReason.OtherFocusReason)
-        cell_scroll.setFocus(Qt.FocusReason.OtherFocusReason)
+        if focus:
+            parent.setFocus(Qt.FocusReason.OtherFocusReason)
+            cell_scroll.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def enter_edit_mode(index: int | None = None, *, reveal: bool = True) -> None:
         target = int(state["current_index"] if index is None else index)
@@ -1009,6 +1050,7 @@ def _add_notebook_editor(
         editor = state["cell_editors"].get(target)
         if editor is not None:
             editor.setFocus(Qt.FocusReason.OtherFocusReason)
+            scroll_focus.activate(editor)
 
     class NotebookCellEditorEventFilter(QObject):
         def eventFilter(self, watched: Any, event: Any) -> bool:  # noqa: N802 - Qt API
@@ -1041,13 +1083,18 @@ def _add_notebook_editor(
                 goto_boundary_cell(last=event.key() == Qt.Key.Key_End)
                 event.accept()
                 return True
-            if event.type() == QEvent.Type.Wheel and bool(state.get("command_mode")):
-                delta = event.angleDelta().y()
-                if delta:
-                    scroll_bar = cell_scroll.verticalScrollBar()
-                    scroll_bar.setValue(scroll_bar.value() - delta)
-                    event.accept()
-                    return True
+            if (
+                event.type() == QEvent.Type.KeyPress
+                and watched is cell_scroll
+                and state["command_mode"]
+                and cell_list.isHidden()
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier
+                and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down)
+            ):
+                step = 1 if event.key() == Qt.Key.Key_Down else -1
+                select_cell(int(state["current_index"]) + step)
+                event.accept()
+                return True
             return super().eventFilter(watched, event)
 
     editor_event_filter = NotebookCellEditorEventFilter(parent)
@@ -1058,7 +1105,7 @@ def _add_notebook_editor(
     def reveal_cell(index: int) -> None:
         block = state["cell_blocks"].get(index)
         editor = state["cell_editors"].get(index)
-        if state["closing"] or block is None or editor is None:
+        if state["closing"] or index != state["current_index"] or block is None or editor is None:
             return
         if not all(isValid(target) for target in (parent, cell_scroll, block, editor)):
             return
@@ -1070,6 +1117,11 @@ def _add_notebook_editor(
     def select_cell(index: int, *, from_list: bool = False, reveal: bool = True) -> None:
         if index < 0 or index >= len(state["document"].cells):
             return
+        if from_list or index != state["current_index"]:
+            if state["command_mode"]:
+                scroll_focus.reset()
+            else:
+                enter_command_mode(focus=False)
         state["current_index"] = index
         state["session"].select_cell(index)
         for cell_index, block in state["cell_blocks"].items():
@@ -1079,7 +1131,8 @@ def _add_notebook_editor(
             block.style().polish(block)
             block.update()
         if not from_list and cell_list.currentRow() != index:
-            cell_list.setCurrentRow(index)
+            with QSignalBlocker(cell_list):
+                cell_list.setCurrentRow(index)
         if reveal:
             QTimer.singleShot(0, parent, lambda target=index: reveal_cell(target))
 
@@ -1087,6 +1140,10 @@ def _add_notebook_editor(
         if not bool(state.get("command_mode")) or not state["document"].cells:
             return
         select_cell(len(state["document"].cells) - 1 if last else 0)
+
+    scroll_focus = NotebookScrollFocus(
+        cell_scroll, cell_list, lambda index: select_cell(index, reveal=False),
+    )
 
     def make_cell_block(index: int) -> Any:
         cell = state["document"].cells[index]
@@ -1148,6 +1205,7 @@ def _add_notebook_editor(
         apply_syntax_highlighting(editor, "notebook_cell.py" if cell.cell_type == "code" else "notebook_cell.md")
         editor.installEventFilter(editor_event_filter)
         editor.viewport().installEventFilter(editor_event_filter)
+        scroll_focus.watch(editor)
         block_layout.addWidget(editor)
         source_resize_handle = CellResizeHandle(
             editor, index=index, area="source", limits=(44, 640),
@@ -1169,6 +1227,7 @@ def _add_notebook_editor(
             fit_saved_output(preview)
             preview.installEventFilter(editor_event_filter)
             preview.viewport().installEventFilter(editor_event_filter)
+            scroll_focus.watch(preview)
             block_layout.addWidget(preview)
             editor.setVisible(False)
         output_area = QWidget()
@@ -1179,9 +1238,12 @@ def _add_notebook_editor(
         output_area.layout().setSpacing(3)
         output_view = QScrollArea()
         output_view.setObjectName("notebook_cell_output_view")
+        output_view.setProperty("notebook_output_cell_index", index)
         output_view.setFrameShape(QFrame.Shape.NoFrame)
         output_view.setWidgetResizable(True)
         output_view.setWidget(output_area)
+        scroll_focus.watch(output_view)
+        output_area.installEventFilter(scroll_focus)
         block_layout.addWidget(output_view)
         output_resize_handle = CellResizeHandle(
             output_view, index=index, area="output", limits=(28, 640),
@@ -1214,10 +1276,14 @@ def _add_notebook_editor(
         def refresh_outputs(current_cell):
             nonlocal rendered_outputs
             if current_cell.outputs != rendered_outputs:
+                scroll_focus.reset(output_view)
                 rendered_outputs = current_cell.outputs
                 _render_notebook_outputs(output_area, current_cell)
                 for item_index in range(output_area.layout().count()):
-                    fit_saved_output(output_area.layout().itemAt(item_index).widget())
+                    item = output_area.layout().itemAt(item_index).widget()
+                    fit_saved_output(item)
+                    if isinstance(item, (QPlainTextEdit, QTextBrowser)):
+                        scroll_focus.watch(item)
                 output_resize_handle.fit()
                 QTimer.singleShot(0, output_resize_handle, output_resize_handle.fit)
             if not rendered_outputs:
@@ -1237,12 +1303,20 @@ def _add_notebook_editor(
         run_button.clicked.connect(lambda _checked=False, target_index=index: run_cell_indexes([target_index], action_label="Run Cell"))
         clear_button.clicked.connect(lambda _checked=False, target_index=index: clear_outputs(indexes=[target_index]))
         capture_button.clicked.connect(lambda _checked=False, target_index=index: capture_outputs([target_index]))
+
+        def over_output(event: Any) -> bool:
+            child = block.childAt(event.position().toPoint())
+            return child is not None and (child is output_view or output_view.isAncestorOf(child))
+
         def block_mouse_press(event: Any, target_index: int = index) -> None:
-            select_cell(target_index, reveal=False)
+            if not over_output(event):
+                scroll_focus.reset()
+                select_cell(target_index, reveal=False)
             event.accept()
 
         def block_mouse_double_click(event: Any, target_index: int = index) -> None:
-            enter_edit_mode(target_index, reveal=False)
+            if not over_output(event):
+                enter_edit_mode(target_index, reveal=False)
             event.accept()
 
         original_editor_mouse_press = editor.mousePressEvent
@@ -1251,10 +1325,11 @@ def _add_notebook_editor(
         original_editor_viewport_mouse_double_click = editor.viewport().mouseDoubleClickEvent
 
         def editor_mouse_press(event: Any, target_index: int = index, original_handler: Any = None) -> None:
-            if bool(state.get("command_mode")) or int(state.get("editing_cell_index", -1)) != target_index:
-                select_cell(target_index, reveal=False)
-                event.accept()
-                return
+            if event.button() == Qt.MouseButton.LeftButton:
+                if target_index != state["editing_cell_index"]:
+                    enter_edit_mode(target_index, reveal=False)
+                else:
+                    scroll_focus.activate(editor)
             if original_handler is None:
                 original_editor_mouse_press(event)
             else:
@@ -1301,6 +1376,7 @@ def _add_notebook_editor(
         return block
 
     def rebuild_cells() -> None:
+        scroll_focus.reset()
         _clear_layout(cell_layout)
         state["cell_editors"].clear()
         state["cell_blocks"].clear()

@@ -7,10 +7,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QBuffer, QIODevice, QPoint, QRect, Qt
-from PySide6.QtGui import QAction, QColor, QImage, QPainter, QPen
+from PySide6.QtCore import QBuffer, QEvent, QIODevice, QObject, QPoint, QPointF, QRect, Qt
+from PySide6.QtGui import QAction, QColor, QImage, QPainter, QPen, QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QFrame, QLabel, QPlainTextEdit, QPushButton, QScrollArea, QSplitter, QTextBrowser, QToolButton, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QLabel, QListWidget, QPlainTextEdit, QPushButton, QScrollArea, QSplitter, QTextBrowser, QToolButton, QWidget
 
 from gui.pyxcybsim_workbench import main_window
 from gui.pyxcybsim_workbench.actions import _click_focused_notebook_button
@@ -43,7 +43,7 @@ def code_cell(identifier, source, outputs=()):
             "outputs": list(outputs), "execution_count": 4 if outputs else None}
 
 
-def notebook_fixture(path):
+def notebook_fixture(path, *, long_scroll_regions=False):
     outputs = [
         {"output_type": "stream", "name": "stdout", "text": "saved stdout\n"},
         {"output_type": "stream", "name": "stderr", "text": "saved stderr\n"},
@@ -52,8 +52,12 @@ def notebook_fixture(path):
         {"output_type": "display_data", "metadata": {}, "data": {"image/svg+xml": '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="35"><rect width="80" height="35" fill="red"/></svg>'}},
         {"output_type": "error", "ename": "FixtureError", "evalue": "example", "traceback": ["saved traceback"]},
     ]
+    source = "raise RuntimeError('must not run on open')\r\n"
+    if long_scroll_regions:
+        source = "# " + "long line " * 120 + "\n" + "value = 10\n" * 55
+        outputs[0]["text"] *= 70
     cells = [
-        code_cell("short", "raise RuntimeError('must not run on open')\r\n", outputs),
+        code_cell("short", source, outputs),
         {"id": "notes", "cell_type": "markdown", "metadata": {}, "source": "# Fit test\n\n$E=mc^2$"},
         code_cell("long", ["value = 10\n"] * 54),
     ]
@@ -69,6 +73,208 @@ def capture(widget, name):
         screenshot = widget.grab()
         print(f"CAPTURE={name} DPR={screenshot.devicePixelRatio()} px={screenshot.width()}x{screenshot.height()}")
         assert screenshot.save(str(Path(folder) / f"{name}.png"))
+
+
+def wheel(widget, *, angle=QPoint(0, -120), pixels=QPoint(), phase=Qt.ScrollPhase.NoScrollPhase):
+    point = QPointF(widget.rect().center())
+    event = QWheelEvent(point, widget.mapToGlobal(point), pixels, angle,
+                        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, phase, False)
+    QApplication.sendEvent(widget, event)
+
+
+def test_notebook_index_and_scroll_follow_explicit_activation(qt, tmp_path):
+    paths = (tmp_path / "wheel.ipynb", tmp_path / "other.ipynb")
+    before = tuple(notebook_fixture(path, long_scroll_regions=True) for path in paths)
+    window = main_window.create_main_window(project_root=tmp_path, explicit_project_root=True)
+    if theme := os.environ.get("PYXCYBSIM_UX_LOT3_THEME"):
+        config = main_window.load_workbench_config(tmp_path)
+        main_window._apply_workbench_config(window, replace(config, theme=replace(config.theme, name=theme)))
+    window.resize(1260, 850)
+    window.show()
+    window.activateWindow()
+    workspace = window.findChild(QWidget, "experiment_workspace")
+    host = workspace._document_host
+    document, other = (add_experiment_document(workspace, plan_source_opening(path)) for path in paths)
+    ids = tuple(widget.property("document_host_id") for widget in (document, other))
+    host.activate_document(ids[0])
+    registry = get_notebook_session_registry()
+    keys = tuple(widget.property("notebook_session_key") for widget in (document, other))
+    primary = document.findChild(QScrollArea, "notebook_cell_scroll_area")
+    index = document.findChild(QListWidget, "notebook_cell_list")
+    toggle = document.findChild(QToolButton, "notebook_toggle_cell_index")
+    blocks = document.findChildren(QFrame, "notebook_cell_block")
+    editor = blocks[0].findChild(QPlainTextEdit, "notebook_cell_source_editor")
+    output = blocks[0].findChild(QScrollArea, "notebook_cell_output_view")
+    stream = output.findChild(QPlainTextEdit, "notebook_cell_stream_output")
+    markdown = blocks[1].findChild(QTextBrowser, "notebook_markdown_preview")
+    third = blocks[2].findChild(QPlainTextEdit, "notebook_cell_source_editor")
+    outer_bar = primary.verticalScrollBar()
+    source_bar = editor.verticalScrollBar()
+    output_bar = output.verticalScrollBar()
+    stream_bar = stream.verticalScrollBar()
+    try:
+        until(qt, lambda: all(bar.maximum() > 0 for bar in (outer_bar, source_bar, output_bar, stream_bar)))
+        window.activateWindow()
+        primary.setFocus()
+        until(qt, primary.hasFocus)
+        outer_bar.setValue(27)
+        shown_width = editor.width()
+        index_width = index.width()
+        assert index.isVisible() and toggle.arrowType() == Qt.ArrowType.LeftArrow
+        assert toggle.accessibleName() == toggle.toolTip() == "Hide cell index"
+        capture(document, "index-visible")
+        QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+        until(qt, lambda: index.isHidden() and editor.width() > shown_width)
+        print(f"INDEX_VISIBLE_CODE_WIDTH={shown_width} INDEX_HIDDEN_CODE_WIDTH={editor.width()}")
+        assert primary.hasFocus() and outer_bar.value() == 27 and index.currentRow() == 0
+        assert host.active_document() is document and toggle.isVisible()
+        assert toggle.arrowType() == Qt.ArrowType.RightArrow
+        assert toggle.accessibleName() == toggle.toolTip() == "Show cell index"
+        capture(document, "index-hidden")
+        QTest.keyClick(primary, Qt.Key.Key_Down)
+        assert index.currentRow() == 1
+        QTest.keyClick(primary, Qt.Key.Key_Up)
+        assert index.currentRow() == 0
+        qt.processEvents()
+        toggle.setFocus()
+        QTest.keyClick(toggle, Qt.Key.Key_Space)
+        until(qt, lambda: index.isVisible() and index.width() == index_width)
+        assert toggle.hasFocus() and index.currentRow() == 0
+
+        def assert_document_wheel(target):
+            outer_bar.setValue(0)
+            old_inner = tuple(bar.value() for bar in (source_bar, output_bar, stream_bar))
+            wheel(target, angle=QPoint(0, -60), pixels=QPoint(0, -20), phase=Qt.ScrollPhase.ScrollUpdate)
+            wheel(target, angle=QPoint(0, -60), pixels=QPoint(0, -20), phase=Qt.ScrollPhase.ScrollUpdate)
+            assert outer_bar.value() > 0
+            assert tuple(bar.value() for bar in (source_bar, output_bar, stream_bar)) == old_inner
+
+        assert_document_wheel(editor.viewport())
+        assert_document_wheel(stream.viewport())
+        assert_document_wheel(markdown.viewport())
+        assert_document_wheel(output.findChild(QTextBrowser, "notebook_cell_html_output").viewport())
+
+        if qt.platformName() == "windows":
+            outer_bar.setValue(0)
+            source_bar.setValue(0)
+            view = editor.viewport()
+            visible = QRect(view.mapTo(window, QPoint()), view.size()) & QRect(
+                primary.viewport().mapTo(window, QPoint()), primary.viewport().size())
+            assert not visible.isEmpty()
+            point = visible.center()
+            assert window.childAt(point) is view
+            native_window = window.windowHandle()
+
+            class ObserveWheel(QObject):
+                received = False
+
+                def eventFilter(self, watched, event):
+                    if event.type() == QEvent.Type.Wheel and event.spontaneous():
+                        self.received = True
+                    return False
+
+            spy = ObserveWheel()
+            view.installEventFilter(spy)
+            try:
+                # QTest's window-system injection on Windows takes native coordinates.
+                native_point = QPointF(point) * native_window.devicePixelRatio()
+                QTest.wheelEvent(native_window, native_point, QPoint(0, -120))
+            finally:
+                view.removeEventFilter(spy)
+            assert spy.received and outer_bar.value() > 0 and source_bar.value() == 0
+
+        editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        QTest.mouseClick(editor.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(15, 30))
+        assert editor.hasFocus() and document.property("notebook_editing_cell_index") == 0
+        QTest.keyClick(editor, Qt.Key.Key_Right, Qt.KeyboardModifier.ShiftModifier)
+        assert editor.textCursor().hasSelection()
+        source_bar.setValue(0)
+        outer_bar.setValue(0)
+        wheel(editor.viewport())
+        assert source_bar.value() > 0 and outer_bar.value() == 0
+        horizontal = editor.horizontalScrollBar()
+        horizontal.setValue(0)
+        wheel(editor.viewport(), angle=QPoint(-120, 0))
+        assert horizontal.value() > 0 and outer_bar.value() == 0
+        QTest.keyClick(editor, Qt.Key.Key_Escape)
+        assert document.property("notebook_command_mode")
+        assert_document_wheel(editor.viewport())
+
+        index.setCurrentRow(2)
+        qt.processEvents()
+        stream_position = stream.viewport().mapTo(primary.widget(), QPoint(14, 20))
+        outer_bar.setValue(stream_position.y() - 40)
+        position_before_click = outer_bar.value()
+        assert 0 < stream.viewport().mapTo(primary.viewport(), QPoint(14, 20)).y() < primary.viewport().height()
+        QTest.mouseClick(stream.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(14, 20))
+        qt.processEvents()
+        assert index.currentRow() == 0 and outer_bar.value() == position_before_click
+        QTest.mouseDClick(stream.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(14, 20))
+        assert stream.textCursor().hasSelection() and stream.isReadOnly()
+        outer_bar.setValue(0)
+        stream_bar.setValue(0)
+        output_bar.setValue(0)
+        wheel(stream.viewport())
+        assert stream_bar.value() > 0 and outer_bar.value() == output_bar.value() == 0
+        QTest.keyClick(stream, Qt.Key.Key_Escape)
+        assert_document_wheel(stream.viewport())
+
+        short_output = output.findChild(QTextBrowser, "notebook_cell_html_output")
+        QTest.mouseClick(short_output.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(8, 8))
+        outer_bar.setValue(0)
+        wheel(short_output.viewport())
+        assert output_bar.value() > 0 and outer_bar.value() == 0
+        QTest.mouseClick(index.viewport(), Qt.MouseButton.LeftButton, pos=index.visualItemRect(index.item(0)).center())
+        assert index.currentRow() == 0
+        assert_document_wheel(short_output.viewport())
+
+        QTest.mouseClick(stream.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(14, 20))
+        QTest.mouseClick(third.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(14, 20))
+        assert index.currentRow() == 2
+        assert_document_wheel(stream.viewport())
+        QTest.keyClick(third, Qt.Key.Key_Escape)
+        disclosure = blocks[0].findChild(QToolButton, "notebook_cell_toggle_output")
+        disclosure.click()
+        assert output.isHidden()
+        disclosure.click()
+        assert_document_wheel(stream.viewport())
+
+        workspace.findChild(QPushButton, "experiment_workspace_maximize").click()
+        index.setCurrentRow(0)
+        qt.processEvents()
+        outer_bar.setValue(0)
+        editor.verticalScrollBar().setValue(0)
+        editor.horizontalScrollBar().setValue(0)
+        capture(document, "index-visible-focus")
+        toggle.click()
+        assert index.isHidden()
+        capture(document, "index-hidden-focus")
+        host.set_presentation_mode("subwindows")
+        qt.processEvents()
+        assert host.active_document() is document and index.isHidden()
+        QTest.mouseClick(editor.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(14, 20))
+        source_bar.setValue(0)
+        wheel(editor.viewport())
+        assert source_bar.value() > 0
+        host.activate_document(ids[1])
+        host.activate_document(ids[0])
+        qt.processEvents()
+        assert_document_wheel(editor.viewport())
+        assert host.active_document() is document and index.isHidden()
+        capture(document, "index-hidden-mdi")
+        toggle.click()
+        assert index.isVisible()
+        host.set_presentation_mode("tabs")
+        workspace.findChild(QPushButton, "experiment_workspace_restore").click()
+        assert tuple(path.read_bytes() for path in paths) == before
+        for key in keys:
+            session = registry.get_session_by_key(key)
+            assert not session.dirty and session.kernel_session is None
+    finally:
+        window.close()
+        qt.processEvents()
+        for key in keys:
+            registry.close_session_by_key(key)
 
 
 def test_notebook_visual_changes_preserve_document_and_session(qt, tmp_path):

@@ -4148,6 +4148,17 @@ bytes intactos durante los gestos visuales. El
 recoge la comparación, los recibos y las limitaciones de MDI estrecho
 y SVG. El lote 4 requiere autorización expresa.
 
+#### Corrección focal del lote 3 — Índice plegable y scroll por activación
+
+**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
+definitiva del autor. Esta comprobación parte del PASS histórico en
+`fa75ba8`. El índice se pliega por completo y recuerda su anchura en la
+vista. La rueda mueve el notebook hasta que se activa un área interior
+desplazable. Se verificaron selección, navegación, foco, bytes y sesión.
+El [informe del lote](validation/workbench_ux_1_3_lot3_notebook_editor.md#corrección-focal-del-índice-y-el-scroll)
+enlaza la evidencia Qt Windows y delimita la cobertura de touchpad. El
+lote 4 requiere autorización expresa.
+
 ## 10. Roadmap Execution Handoff
 
 Use this stabilization backlog with:

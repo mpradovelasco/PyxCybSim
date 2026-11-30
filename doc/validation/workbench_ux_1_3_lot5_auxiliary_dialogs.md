@@ -1,6 +1,10 @@
 # UX global 1.3.0 · Lote 5 · Tools, Settings, Help y diálogos
 
-**PASS técnico · 30-11-2026 · Pendiente de aceptación visual y funcional del autor.**
+**AUTHOR APPROVED · 30-11-2026.** El autor aceptó visual y funcionalmente
+el PASS técnico de `1cc3df0`, con 149 pruebas, seis variantes Qt Windows,
+capturas y revisión independiente. La comprobación hablada en Narrator o
+NVDA queda como limitación de observación no bloqueante. La evidencia
+accesible de este lote corresponde a las comprobaciones de Qt.
 Rama `codex/authenticated-product-integration`, partida limpia en
 `4aee4064bbd073731a738d7dad9dd831843c6ae7`. La aceptación del lote 4
 se registró en `4a4632d`. Sus 95 pruebas, seis variantes Qt Windows,

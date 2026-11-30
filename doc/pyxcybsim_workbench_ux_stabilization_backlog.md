@@ -4200,8 +4200,11 @@ ni publicación. Detente para aceptación visual y funcional del autor.
 
 ### Lote 5 — Tools, Settings, Help y diálogos
 
-**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
-del autor. Tools enlaza acciones existentes. Appearance organiza
+**AUTHOR APPROVED · 30-11-2026.** El autor aceptó visual y funcionalmente
+el PASS técnico de `1cc3df0`, con 149 pruebas, seis variantes Qt Windows,
+capturas y revisión independiente. La comprobación hablada con Narrator
+o NVDA queda como limitación de observación no bloqueante.
+Tools enlaza acciones existentes. Appearance organiza
 preferencias del proyecto y conserva el borrador si falla el guardado.
 Help se puede consultar junto al proyecto y About y Environment
 identifican el producto. Las confirmaciones muestran el efecto y respetan

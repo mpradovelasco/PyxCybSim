@@ -4139,25 +4139,25 @@ Cualquier lote posterior requiere autorización expresa.
 
 ### Lote 3 — Editor de notebooks
 
-**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
-del autor. El editor aprovecha el ancho del viewport, conserva el tope
+**AUTHOR APPROVED · 30-11-2026.** Aceptación definitiva del lote y de su
+corrección en `2e666d3`. El editor aprovecha el ancho del viewport, conserva el tope
 configurable y mejora la altura y la navegación para celdas y salidas.
 Se verificaron foco, tabs y MDI, dos documentos, guardado explícito y
 bytes intactos durante los gestos visuales. El
 [informe del lote](validation/workbench_ux_1_3_lot3_notebook_editor.md)
 recoge la comparación, los recibos y las limitaciones de MDI estrecho
-y SVG. El lote 4 requiere autorización expresa.
+y SVG.
 
 #### Corrección focal del lote 3 — Índice plegable y scroll por activación
 
-**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
-definitiva del autor. Esta comprobación parte del PASS histórico en
-`fa75ba8`. El índice se pliega por completo y recuerda su anchura en la
+**AUTHOR APPROVED · 30-11-2026.** Aceptación de la corrección de
+`2e666d3` sobre el PASS histórico de `fa75ba8`. El índice se pliega por
+completo y recuerda su anchura en la
 vista. La rueda mueve el notebook hasta que se activa un área interior
 desplazable. Se verificaron selección, navegación, foco, bytes y sesión.
 El [informe del lote](validation/workbench_ux_1_3_lot3_notebook_editor.md#corrección-focal-del-índice-y-el-scroll)
-enlaza la evidencia Qt Windows y delimita la cobertura de touchpad. El
-lote 4 requiere autorización expresa.
+enlaza la evidencia Qt Windows. El touchpad físico con eventos de solo
+píxel conserva su condición de limitación no bloqueante.
 
 ## 10. Roadmap Execution Handoff
 

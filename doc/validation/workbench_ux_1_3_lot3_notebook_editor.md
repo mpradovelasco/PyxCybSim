@@ -1,7 +1,10 @@
 # UX global 1.3.0 · Lote 3 · Editor de notebooks
 
-**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
-del autor. La rama `codex/authenticated-product-integration` partió limpia
+**AUTHOR APPROVED · 30-11-2026.** El autor acepta el lote completo,
+incluida la corrección del índice y el scroll de `2e666d3`. La aceptación
+conserva el PASS técnico original y sus recibos. El touchpad físico con
+eventos de solo píxel queda como limitación no bloqueante. La rama
+`codex/authenticated-product-integration` partió limpia
 de `18aa402`. El cierre documental del lote 2 se registró en `3c3d306`.
 La versión efectiva sigue en 1.2.0 y el objetivo en 1.3.0.
 
@@ -122,9 +125,9 @@ en `p1-ux-lot3/documentation-check.log`.
 
 ## Corrección focal del índice y el scroll
 
-**PASS técnico · 30-11-2026.** Nueva comprobación sobre `fa75ba8`,
-pendiente de aceptación visual y funcional definitiva del autor. El PASS
-original y sus recibos se conservan. El worktree inició limpio en
+**AUTHOR APPROVED · 30-11-2026.** El autor acepta el PASS técnico de esta
+comprobación sobre `fa75ba8`, cerrada en `2e666d3`. El PASS original y
+sus recibos se conservan. El worktree inició limpio en
 `codex/authenticated-product-integration`. Se leyó el diseño UX global,
 el backlog, el presente informe, la guía y el ejecutor canónico. Se
 inspeccionaron los widgets del editor y de presentación Tabs/MDI y los

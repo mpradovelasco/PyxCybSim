@@ -2245,8 +2245,16 @@ sobre cobertura autenticada final y transición D2 conservan puertas propias.
 
 #### B2 · Precisión de Help de Workbench
 
-**PASS técnico · 30-11-2026 · pendiente de aceptación del autor.** B2 se
-ejecutó sobre `7e90b7a5cbae23f20db60c24fc82cbe321a37b8e`, en
+**B2 — AUTHOR APPROVED · 30-11-2026.** El autor aceptó el PASS técnico del
+commit local `576414373ff37f89e5c172acae8da9a189d860f4`, las 42 pruebas
+focales, la verificación de Help desde un proyecto externo y la revisión
+independiente favorable. La aceptación cubre los cuatro recorridos de la
+tabla y mantiene la distinción entre capacidades implementadas,
+condicionadas, diferidas y ensayos sintéticos. D2-L Live sigue PARTIAL y
+la calificación de los recursos de Help en los candidatos finales D1/D2
+corresponde a la Puerta F. B3 queda pendiente de autorización expresa.
+
+B2 se ejecutó sobre `7e90b7a5cbae23f20db60c24fc82cbe321a37b8e`, en
 `codex/authenticated-product-integration`, con versión efectiva 1.2.0 y
 objetivo 1.3.0. El [traspaso de UX integrada](../validation/workbench_ux_1_3_integrated.md#traspaso-a-las-puertas-de-defectos-y-release)
 identifica la corrección editorial. Se actualizaron seis temas en inglés

@@ -4065,12 +4065,19 @@ y parada después de este lote.
 
 ### Lote 1 — Estado visual de Codex Agent
 
-**PARTIAL · 30-11-2026.** Implementación y revisión técnica favorables. Los
-nueve estados se calificaron en Qt Windows con fixtures. Windows UI
-Automation acreditó nombre, rol y ayuda del indicador. Quedan la comprobación
-de voz con un lector de pantalla y la aceptación visual del autor. El
+**PARTIAL · 30-11-2026.** El autor comunicó una valoración visual favorable
+de `75f4984` y reservó la aceptación definitiva. La repetición focal
+offline pasó en las seis variantes de Qt Windows. Las doce capturas de
+ejecución con Activity contraído y el dock acoplado o flotante coinciden
+con la referencia. UI Automation acreditó nombre, rol y ayuda del
+indicador. Quedan la comprobación de voz en una sesión que permita
+escuchar al lector y la aceptación definitiva del autor. El
 [informe del lote](validation/workbench_ux_1_3_lot1_codex_turn_status.md)
-registra la matriz, la comparación, los comandos y recibos.
+conserva los recibos, la comparación y las limitaciones.
+
+**Observación UX no bloqueante.** Cuando el terminal carece de causa
+explícita, conviene sustituir el texto `Codex turn failed (none)` por un
+diagnóstico comprensible que refleje la información disponible.
 
 #### Prompt siguiente recomendado — Cierre visual y accesible del lote 1
 

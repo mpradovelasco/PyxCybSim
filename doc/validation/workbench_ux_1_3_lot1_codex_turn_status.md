@@ -140,9 +140,83 @@ interrupción, los controles y el bloqueo de revisión, las capturas del dock
 y los recibos de Windows. Dictamen favorable para la implementación y su
 cobertura técnica, con la comprobación de voz pendiente.
 
+## Comprobación focal de cierre · 30-11-2026
+
+El autor comunicó una valoración visual favorable de `75f4984` y mantuvo
+pendiente la aceptación definitiva. La comprobación partió de ese commit
+en `codex/authenticated-product-integration`, con el worktree limpio,
+incluidos los archivos sin seguimiento. `main` y `origin/main` seguían en
+`d44ac3d0c5211f6250ebac79bdbd7e444062b48f`. El cambio de esta fase se limita
+al informe y al backlog. Se conservaron el código de producto, el fixture
+y los recibos anteriores.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python -I -c 'import sys, core, PySide6, gui.pyxcybsim_workbench; print(sys.executable); print(core.__file__); print(gui.pyxcybsim_workbench.__file__); print(PySide6.__version__); print(PySide6.__file__)'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_codex_turn_status.py --timeout 150
+conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py
+git diff --check
+```
+
+El entorno y la comprobación de orígenes terminaron con salida 0.
+Python 3.12.16 y PySide6 6.11.3 pertenecen a `om_env`. Los imports de
+`core` y Workbench resuelven al worktree incluso con `python -I`. Los
+recibos `environment.log` e `import-origins.log` están bajo
+`notes/agent-runs/2026-11-30/p1-ux-lot1-accessibility-close/`.
+
+Se repitió solo el focal con `QT_QPA_PLATFORM=windows` y
+`PYXCYBSIM_A1_NATIVE_GUI=1`, usando el peer JSON-RPC offline y los
+mismos anchos de la matriz original. Cada variante terminó con salida
+0, dos pruebas aprobadas y el guard de QSettings intacto.
+Los recibos `*.wrapper.log` enlazan los logs de pytest de cada variante.
+
+| DPR efectivo | Log claro | Log oscuro |
+| --- | --- | --- |
+| 1,0 | `120024` | `120042` |
+| 1,25 | `120100` | `120014` |
+| 1,5 | `120033` | `120051` |
+
+Las doce capturas de ejecución estática con Activity contraído y el dock
+acoplado o flotante coincidieron por SHA-256 con las de `75f4984`. Se
+revisaron visualmente los dos temas y la captura del terminal fallido. Se
+guardaron 66 PNG nuevos y `visual-comparison.log` registra la comparación.
+
+El fixture comprobó la alternativa estática con movimiento reducido y el
+anillo animado cuando el movimiento está permitido, independientemente de
+la preferencia leída de Windows y sin modificarla. Comprobó que los frames
+no emiten anuncios Qt adicionales. Se verificó el foco en el compositor,
+Tab hacia Run, su activación con Espacio y Escape para la decisión
+negativa de aprobación. El cliente UIA comprobó nombre, rol, ayuda y que
+el indicador no es enfocable para Running y Completed. En el sondeo
+`120014` reapareció el diagnóstico COM `0x8001010d`. Ambas consultas
+concluyeron y el focal terminó con salida 0.
+
+El preflight confirmó que Narrator está instalado y que Windows dispone de
+salidas de audio. La sesión de trabajo carecía de un canal disponible para
+escuchar o capturar la salida del lector. Quedó pendiente observar la voz
+durante el inicio, la aprobación, la interrupción y los tres terminales,
+así como la ausencia de repeticiones habladas y el recorrido de foco con
+el lector activo. Los recibos de UIA y los eventos de Qt acreditan sus
+respectivas interfaces. La voz requiere una observación directa.
+El preflight está en `audio-preflight-corrected.log`.
+
+**Observación UX no bloqueante.** El fixture de terminal fallido sin causa
+explícita muestra `Codex turn failed (none)`. Una futura revisión de
+redacción puede indicar que Codex no proporcionó una causa y conservar el
+estado Fallido. El comportamiento actual quedó registrado en
+`dark-dpr100/failed.png`.
+
+Los controles `check_notes_lifecycle.py` y `git diff --check` terminaron
+con salida 0. La revisión independiente cotejó las seis ejecuciones, las
+doce huellas, el alcance de la prueba de accesibilidad y el aviso de fallo.
+Confirmó el dictamen **PARTIAL** por la comprobación de voz y la aceptación
+definitiva pendientes.
+
 ## Cierre y siguiente decisión
 
 El [backlog UX](../pyxcybsim_workbench_ux_stabilization_backlog.md#lote-1--estado-visual-de-codex-agent)
-mantiene el prompt de validación visual y accesible. El trabajo se detiene
-en este lote para decisión del autor. 1.2.0 sigue siendo la versión efectiva
-y 1.3.0 la versión objetivo. D2-L Live conserva su PARTIAL histórico.
+mantiene el prompt de validación visual y accesible para una sesión con
+escucha efectiva. El trabajo se detiene en este lote. Cualquier continuación
+y la aceptación definitiva requieren decisión del autor. 1.2.0 sigue
+siendo la versión efectiva y 1.3.0 la versión objetivo. D2-L Live conserva
+su PARTIAL histórico. OAuth, inferencia remota y resets reales, cero.

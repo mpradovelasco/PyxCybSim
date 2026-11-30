@@ -79,6 +79,20 @@ def test_matched_identity_reopens_after_connection_is_recreated(tmp_path):
     assert not any(call.args[0] == "turn/start" for call in second._rpc.request.call_args_list)
 
 
+@pytest.mark.parametrize("wire_plan, displayed", [("plus", "Plus"), ("unknown", None), ("<private>", None)])
+def test_existing_account_read_publishes_only_masked_display(tmp_path, wire_plan, displayed):
+    raw = account(email="synthetic-private@example.invalid")
+    raw["account"]["planType"] = wire_plan
+    session = managed(tmp_path, {"account": raw})
+    publish = Mock()
+    session.enable_usage(publish)
+    result = session.native_account()
+    assert result.managed_available
+    assert result.display.alias == "s•••" and result.display.plan == displayed
+    assert session.usage.observation.account is result.display
+    assert "synthetic-private" not in repr(result) and "visible name" not in repr(publish.call_args)
+
+
 @pytest.mark.parametrize(("change", "scope"), [
     (account("other@example.invalid"), "scope"),
     (account(workspace="other"), "scope"),

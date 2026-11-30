@@ -151,7 +151,8 @@ def open_workspace(qt, tmp_path, monkeypatch):
     windows = []
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "user"))
 
-    def open_workspace(*, git=False, retention_scope=None, reopen=False, delayed_delete=False, fail_delete=False):
+    def open_workspace(*, git=False, retention_scope=None, reopen=False, delayed_delete=False, fail_delete=False,
+                       native_managed=False):
         project = tmp_path / "workspace"
         home = tmp_path / "fixture-profile"
         home.mkdir(exist_ok=reopen)
@@ -192,7 +193,8 @@ def open_workspace(qt, tmp_path, monkeypatch):
 
         binding = WorkspaceAgentBinding(WorkspaceGrant(project, writable=True),
                                         (MODEL, STUDY, Path("unrelated.txt")), session, ("modelspec_linear",),
-                                        retention_scope=retention_scope, verify_edit_evidence=False)
+                                        retention_scope=retention_scope, verify_edit_evidence=False,
+                                        native_managed=native_managed)
         window = create_main_window(project_root=project, explicit_project_root=True, workspace_agent_binding=binding)
         window.show()
         window._toggle_assistant(True)

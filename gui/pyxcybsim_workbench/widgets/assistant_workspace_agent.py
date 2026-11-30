@@ -788,6 +788,7 @@ def install_workspace_agent(owner, window, binding):
                 self.update_connection_label()
             self.backend_model = None
             self.rerouted_model = None
+            self.last_turn_inference = None, {}
             layout.addWidget(self.identity)
             self.turn_indicator = TurnIndicator(self)
             self.status = TurnDetail(wordWrap=True)
@@ -832,6 +833,7 @@ def install_workspace_agent(owner, window, binding):
             review_header = QHBoxLayout()
             self.review_toggle = self.disclosure("Changed files")
             self.dismiss_button = self.button("Dismiss review", self.dismiss)
+            self.dismiss_button.setToolTip("Close this review and keep the current files")
             review_header.addWidget(self.review_toggle)
             review_header.addStretch()
             review_header.addWidget(self.dismiss_button)
@@ -846,6 +848,7 @@ def install_workspace_agent(owner, window, binding):
             review_details.addWidget(self.files)
             self.diff = QPlainTextEdit(readOnly=True)
             self.diff.setAccessibleName("Actual file diff")
+            self.diff.setToolTip("Changes in the selected file. Undo is available only for verified, unchanged revisions.")
             self.diff.setMinimumHeight(105)
             self.diff.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             review_details.addWidget(self.diff, 1)
@@ -957,11 +960,12 @@ def install_workspace_agent(owner, window, binding):
             if self.connection is not None:
                 menu.aboutToShow.connect(self.connection.touch)
             control.setMenu(menu)
+            menu.addSection("Conversation")
             self.new_conversation = menu.addAction("New conversation", lambda: self.change_conversation(owner.clear_session))
             self.switch_conversation = menu.addMenu("Switch conversation")
             self.switch_conversation.aboutToShow.connect(self.populate_conversations)
             self.history_action = menu.addAction("Assistant history…", lambda: owner.navigate(4))
-            menu.addSeparator()
+            menu.addSection("Connection and session")
             menu.addAction("Session details…", self.show_session_details)
             self.native_status_action = (menu.addAction("Connection and model…", self.inspect_native)
                                          if binding.native_session else None)
@@ -999,6 +1003,8 @@ def install_workspace_agent(owner, window, binding):
             self.disconnect_action = menu.addAction(
                 tr("Disconnect Codex from this project", "Desconectar Codex de este proyecto")
                 if self.connection is not None else "Disconnect agent", self.disconnect)
+            self.disconnect_action.setToolTip("Close the connection for this project without signing out of the account")
+            menu.addSection("Retained thread")
             self.retain_thread = menu.addAction("Retain Codex thread")
             self.retain_thread.setCheckable(True)
             self.retain_thread.setToolTip("Keep one server-owned thread for this project and execution profile.")
@@ -1257,22 +1263,37 @@ def install_workspace_agent(owner, window, binding):
 
         def show_session_details(self):
             access = "Direct editing" if binding.direct_workspace else "Workspace tools"
-            thread = self.thread_id if self._owns_context() and self.worker is not None else None
+            owns = self._owns_context()
+            thread = self.thread_id if owns and self.worker is not None else None
             dialog = QMessageBox(self)
             dialog.setWindowTitle("Codex session details")
             dialog.setTextFormat(Qt.TextFormat.PlainText)
-            dialog.setText(f"Authorized workspace: {binding.grant.root}\n"
-                           f"Conversation: {owner.conversation.title}\n"
-                           f"Thread: {thread or 'No connected thread'}\n{self.identity.text()}")
             configured = self.model.currentData() if self.model is not None else binding.model_label
             if binding.native_session:
                 selected_model, selected_effort = self.native_selection
                 configured = (f"{selected_model} · {selected_effort or 'keep thread effort'}" if selected_model
                               else "Keep thread settings")
-            details = [binding.backend_label, access, f"Configured model: {configured or 'Unavailable'}",
-                       f"Session model: {self.backend_model or 'Unconfirmed'}",
-                       f"Backend routing: {self.rerouted_model or 'Unconfirmed'}",
-                       "Effective inference model: Unconfirmed", "Diff and Undo scope:",
+            route = ("Codex-managed" if binding.native_managed else "PyxCybSim SIWC"
+                     if binding.siwc_fixture is not None else binding.backend_label)
+            lines = [f"Conversation: {owner.conversation.title}", f"Connection route: {route}",
+                     "Thread connected" if thread else "No connected thread",
+                     f"Model for next instruction: {configured or 'Unavailable'}"]
+            inference_owner, inference = self.last_turn_inference
+            if not owns or inference_owner != owner.conversation.conversation_id:
+                inference = {}
+            if thread:
+                lines.append(f"Session model: {self.backend_model or 'Unconfirmed'}")
+            elif session_model := inference.get("session_model"):
+                lines.append(f"Last reported session model: {session_model}")
+            if requested := inference.get("configured_model"):
+                lines.append(f"Last requested model: {requested}")
+            reroute = self.rerouted_model if thread else inference.get("reported_reroute")
+            if reroute:
+                lines.append(f"Backend reroute: {reroute}")
+            lines.append(f"Last verified inference model: {inference.get('effective_inference_model') or 'Unconfirmed'}")
+            dialog.setText("\n".join(lines))
+            details = [f"Authorized workspace: {binding.grant.root}", binding.backend_label, access,
+                       f"Thread: {thread or 'Unavailable'}", "Diff and Undo scope:",
                        *(str(path) for path in binding.paths)]
             dialog.setDetailedText("\n".join(details))
             dialog.exec()
@@ -1480,6 +1501,7 @@ def install_workspace_agent(owner, window, binding):
             self.worker.turn_status = None
             self.worker.cancelled.clear()
             self.rerouted_model = None
+            self.last_turn_inference = None, {}
             self._update_buttons()
             owner.update_secondary_actions()
             if self.output.document().characterCount() > 256 * 1024:
@@ -1508,6 +1530,7 @@ def install_workspace_agent(owner, window, binding):
                 if not self._owns_context():
                     self.output.clear()
                     self.activity.clear()
+                    self.last_turn_inference = None, {}
                     self.resting_turn_status = "ready"
                 self.session_owner = owner.conversation.conversation_id
                 self.session_retention_key = key if retain else None
@@ -1610,6 +1633,8 @@ def install_workspace_agent(owner, window, binding):
                 self.fixture_consent.setChecked(False)
             if self.worker is not None and not self.disconnecting:
                 self.disconnecting = True
+                if self.usage_button is not None:
+                    self.usage_button.mark_previous()
                 self.worker._d1_diagnostic("d1-cancel-requested", from_ui="disconnect")
                 self.worker.close()
                 self.status.setText("Disconnecting agent…")
@@ -1729,7 +1754,7 @@ def install_workspace_agent(owner, window, binding):
                 except Empty:
                     pass
                 else:
-                    if self._owns_context() and not self.native_auth_pending:
+                    if self._owns_context() and not (self.native_auth_pending or self.disconnecting):
                         self.usage_button.show_usage(observation)
             if self.native_auth_pending:
                 self.poll_native_account()
@@ -2112,6 +2137,8 @@ def install_workspace_agent(owner, window, binding):
                 summary += " / Review incomplete: " + ", ".join(path.as_posix() for path in self.incomplete)
             self.status.setText(summary + suffix if in_scope else "Agent activity belongs to its original conversation.")
             if in_scope:
+                if was_turn:
+                    self.last_turn_inference = self.session_owner, result.inference or {}
                 owner.add_card("Workspace agent", (("Local turn receipt", json.dumps({
                     "status": result.status,
                     "thread_id": result.thread_id,

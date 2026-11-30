@@ -93,6 +93,26 @@ class UsageBucket:
     updated_at: float
 
 
+@dataclass(frozen=True)
+class UsageAccountDisplay:
+    alias: str
+    plan: str | None = None
+
+    @classmethod
+    def from_verified_account(cls, email, raw):
+        initial = email.partition("@")[0][:1]
+        alias = f"{initial}•••" if initial.isascii() and initial.isalnum() else "•••"
+        plan = _text(raw.get("planType"))
+        # Codex 0.167.1 GetAccountResponse.PlanType. Display only public enum values.
+        plans = {
+            "free", "go", "plus", "pro", "prolite", "promax", "team", "business",
+            "self_serve_business_prolite", "self_serve_business_usage_based", "ent26",
+            "enterprise_cbp_automation", "enterprise_cbp_usage_based", "enterprise",
+            "edu", "edu_plus", "edu_pro", "sci", "sci_plus",
+        }
+        return cls(alias, plan.replace("_", " ").title() if plan in plans else None)
+
+
 def _bucket(raw, now, key=None):
     return UsageBucket(key or _text(raw.get("limitId")), _text(raw.get("limitName")),
                        _text(raw.get("normalModelSlug")), _window(raw.get("primary")),
@@ -109,6 +129,7 @@ class AccountUsage:
     stale: bool = False
     reset_credit_details: tuple[tuple[str, int | None], ...] = ()
     reset_credit_details_at: float | None = None
+    account: UsageAccountDisplay | None = None
 
     def old(self):
         return replace(self, stale=True) if self.updated_at is not None else self
@@ -190,6 +211,7 @@ class UsageSubscription:
         self.rpc, self.request, self.publish, self.clock = rpc, request, publish, clock
         self.observation = AccountUsage()
         self.identity = None
+        self.account = None
         self.needs_account = True
         self._pending = None
         self._next = self._earliest = float("-inf")
@@ -197,16 +219,21 @@ class UsageSubscription:
         self._updates = []
 
     def _set(self, observation):
+        observation = replace(observation, account=self.account)
         self.observation = observation
         self.publish(observation)
 
-    def select(self, identity):
+    def select(self, identity, *, account=None):
         first_verification = self.needs_account
         self.needs_account = False
         if identity == self.identity and not first_verification:
+            if identity is not None and account != self.account:
+                self.account = account
+                self._set(self.observation)
             return
         self._abandon()
         self.identity = identity
+        self.account = account if identity is not None else None
         self._set(AccountUsage())
         self._next = self._earliest
         self._details = False

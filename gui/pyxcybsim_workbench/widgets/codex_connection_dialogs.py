@@ -80,13 +80,18 @@ def choose_native_model(parent, status, selection, configured_model, *, managed=
                           "No hay cuenta. El proveedor exige autenticación.")
     else:
         account_text = tr("No account. Synthetic provider available.", "Sin cuenta. Proveedor sintético disponible.")
-    form.addRow(tr("Account and availability", "Cuenta y disponibilidad"), _label(account_text))
+    form.addRow(tr("Account at last check", "Cuenta en la última comprobación"), _label(account_text))
+    if account is not None and account.display is not None:
+        form.addRow(tr("Masked account", "Cuenta enmascarada"), _label(account.display.alias))
+        if account.display.plan is not None:
+            form.addRow(tr("Subscription plan", "Plan de suscripción"), _label(account.display.plan))
     form.addRow(tr("Launcher model for new threads", "Modelo del launcher para hilos nuevos"),
                 _label(configured_model))
     if status.thread is not None:
         thread = status.thread
         form.addRow(tr("Native thread", "Hilo nativo"), _label(
-            f"{thread.status} · {thread.model or '—'} · {thread.effort or '—'}"))
+            f"{thread.status} · {thread.effort or '—'}"))
+        form.addRow(tr("Session model", "Modelo de sesión"), _label(thread.model or tr("Unconfirmed", "Sin confirmar")))
     elif status.thread_unavailable:
         form.addRow(tr("Native thread", "Hilo nativo"), _label(
             tr("Saved thread unavailable or incompatible. The reference was kept.",

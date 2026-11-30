@@ -3,7 +3,7 @@ from unittest.mock import Mock
 import pytest
 
 from core.llm._codex_frames import ResponseError
-from core.llm.codex_usage import AccountUsage, UsageSubscription
+from core.llm.codex_usage import AccountUsage, UsageAccountDisplay, UsageSubscription
 
 
 pytestmark = pytest.mark.sandbox
@@ -134,19 +134,40 @@ def test_account_change_abandons_old_request_and_rejects_mismatched_account():
     now = 0
     rpc, request, publish = Mock(), Mock(side_effect=(11, 12)), Mock()
     usage = UsageSubscription(rpc, request, publish, clock=lambda: now)
-    usage.select(("first", ("fixture-account", "", "")))
+    first = UsageAccountDisplay.from_verified_account("alpha@example.invalid", {"planType": "plus"})
+    usage.select(("first", ("fixture-account", "", "")), account=first)
+    assert usage.observation.account == UsageAccountDisplay("a•••", "Plus")
     usage.tick()
     usage.account_changed()
     rpc.abandon_response.assert_called_once_with(11)
     usage.notice({"rateLimits": {"limitId": "codex", "primary": {"usedPercent": 1}}})
-    assert not usage.observation.buckets and usage.needs_account
-    usage.select(("second", ("different", "", "")))
+    assert not usage.observation.buckets and usage.needs_account and usage.observation.account is None
+    second = UsageAccountDisplay.from_verified_account("beta@example.invalid", {"planType": "unknown"})
+    usage.select(("second", ("different", "", "")), account=second)
     now = 30
     usage.tick()
     rpc.response_ready.return_value = True
     rpc.response.return_value = snapshot()
     usage.tick()
     assert not usage.observation.buckets
+    assert usage.observation.account == UsageAccountDisplay("b•••")
+    assert "example.invalid" not in repr(usage.observation)
+
+
+def test_known_plan_refresh_preserves_same_account_bucket_and_read_cadence():
+    rpc, request, publish = Mock(), Mock(return_value=11), Mock()
+    usage = UsageSubscription(rpc, request, publish, clock=lambda: 0)
+    identity = ("alpha@example.invalid", ("fixture-account", "", ""))
+    usage.select(identity, account=UsageAccountDisplay("a•••"))
+    usage.tick()
+    rpc.response_ready.return_value = True
+    rpc.response.return_value = snapshot()
+    usage.tick()
+    usage.select(identity, account=UsageAccountDisplay("a•••", "Plus"))
+    usage.tick()
+    assert usage.observation.buckets[0].primary.remaining == 70
+    assert usage.observation.account.plan == "Plus"
+    request.assert_called_once()
 
 
 def test_usage_button_can_refresh_and_render_old_data_without_consumption_guess():

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from core.llm._codex_frames import ResponseError
 from core.llm.codex_agent import NativeAccountStatus, NativeModel, NativeThreadStatus
+from core.llm.codex_usage import UsageAccountDisplay
 from gui.pyxcybsim_workbench.services.codex_connection import (
     CodexConnection, NativeConnectionStatus, read_native_connection, validate_duration,
 )
@@ -89,6 +90,22 @@ def test_managed_status_dialog_shows_account_required_without_model_actions(appl
     labels = evidence["labels"]
     assert "openai" in labels and any(text in labels for text in ("Managed by Codex", "Administrada por Codex"))
     assert any(text in labels for text in ("No account", "No hay cuenta")) and not evidence["apply"]
+
+
+def test_managed_status_dialog_separates_masked_account_plan_and_session_model(application):
+    display = UsageAccountDisplay("a•••", "Plus")
+    snapshot = NativeConnectionStatus("openai", NativeAccountStatus("chatgpt", True, True, display),
+                                      thread=NativeThreadStatus("id", "openai", "session-model", "low", "idle"))
+    labels = []
+
+    def inspect():
+        dialog = application.activeModalWidget()
+        labels.extend(label.text() for label in dialog.findChildren(QLabel))
+        dialog.reject()
+
+    QTimer.singleShot(0, inspect)
+    assert choose_native_model(None, snapshot, (None, None), "launcher-model", managed=True) is None
+    assert all(text in labels for text in ("a•••", "Plus", "launcher-model", "session-model"))
 
 
 def test_connection_ignores_automatic_activity_and_waits_for_active_turn():

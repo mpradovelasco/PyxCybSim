@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from ._codex_frames import ProtocolError, ResponseError
 from .codex_agent import CodexSession, NativeAccountStatus, _id, native_bootstrap_approval
-from .codex_usage import USAGE_METHOD, USAGE_NOTICE, UsageSubscription
+from .codex_usage import USAGE_METHOD, USAGE_NOTICE, UsageAccountDisplay, UsageSubscription
 
 
 _READ_ONLY = {
@@ -112,9 +112,11 @@ class ManagedCodexSession(CodexSession):
         # Display names are not stable workspace identifiers. They never authorize
         # a retained thread. The private store receives only the local binding.
         self._account_identity = (email, workspace) if email else None
+        available = kind == "chatgpt" and bool(email) and not self.rehearsal
+        display = UsageAccountDisplay.from_verified_account(email, reply["account"]) if available else None
         if self.usage is not None:
-            self.usage.select(self._account_identity)
-        return NativeAccountStatus(kind, requires, kind == "chatgpt" and bool(email) and not self.rehearsal)
+            self.usage.select(self._account_identity, account=display)
+        return NativeAccountStatus(kind, requires, available, display)
 
     def _require_native_account(self, timeout):
         state = self.native_account(timeout=timeout)

@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from ._codex_frames import Notice, ProtocolError, ResponseError, ServerRequest
 from ._codex_stdio import MAX_PENDING, StdioRpc
+from .codex_usage import UsageAccountDisplay
 
 _CONTROL_METHODS = frozenset({
     "initialize", "thread/start", "thread/read", "thread/resume", "thread/delete", "command/exec",
@@ -212,6 +213,7 @@ class NativeAccountStatus:
     kind: str | None
     requires_authentication: bool
     managed_available: bool = False
+    display: UsageAccountDisplay | None = None
 
     @property
     def synthetic_available(self):

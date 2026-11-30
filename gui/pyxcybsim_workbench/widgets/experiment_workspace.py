@@ -317,11 +317,10 @@ def _generate_active_runner(workspace: Any) -> None:
     answer = QMessageBox.question(
         workspace,
         "Generate experiment runner?",
-        "Generate a Python runner from the active .experimentspec?\n\n"
-        f"Source: {path_text}\n\n"
-        "Existing generated files are protected unless overwrite is explicitly requested.",
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        QMessageBox.StandardButton.No,
+        f"Create a Python runner from the saved experiment?\n\n{path_text}\n\n"
+        "Existing generated files are protected. This action writes a runner without running it.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+        QMessageBox.StandardButton.Cancel,
     )
     workspace.setProperty("last_runner_generation_confirmed", answer == QMessageBox.StandardButton.Yes)
     if answer != QMessageBox.StandardButton.Yes:
@@ -356,11 +355,10 @@ def _generate_active_notebook(workspace: Any) -> None:
     answer = QMessageBox.question(
         workspace,
         "Generate experiment notebook?",
-        "Generate a notebook scaffold from the active runner?\n\n"
-        f"Runner: {path_text}\n\n"
-        "Existing notebooks are protected unless overwrite is explicitly requested.",
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        QMessageBox.StandardButton.No,
+        f"Create a notebook from this saved runner?\n\n{path_text}\n\n"
+        "Existing notebooks are protected. Generating the notebook does not start its kernel.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+        QMessageBox.StandardButton.Cancel,
     )
     workspace.setProperty("last_notebook_generation_confirmed", answer == QMessageBox.StandardButton.Yes)
     if answer != QMessageBox.StandardButton.Yes:
@@ -393,12 +391,11 @@ def _execute_active_experiment(workspace: Any) -> None:
         return
     answer = QMessageBox.question(
         workspace,
-        "Execute experiment?",
-        "Execute the active internal .experimentspec through the existing execution service?\n\n"
-        f"Source: {path_text}\n\n"
-        "Execution is never triggered by selection, opening, refresh, or restore.",
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        QMessageBox.StandardButton.No,
+        "Run experiment?",
+        f"Run this saved experiment?\n\n{path_text}\n\n"
+        "Results appear in Monitor, where they can be inspected or exported.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+        QMessageBox.StandardButton.Cancel,
     )
     workspace.setProperty("last_execution_confirmed", answer == QMessageBox.StandardButton.Yes)
     if answer != QMessageBox.StandardButton.Yes:

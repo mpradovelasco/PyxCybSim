@@ -4198,6 +4198,70 @@ OAuth, inferencia y resets reales cero. Sin versión, candidatos, D2-L Live
 ni publicación. Detente para aceptación visual y funcional del autor.
 ```
 
+### Lote 5 — Tools, Settings, Help y diálogos
+
+**PASS técnico · 30-11-2026.** Pendiente de aceptación visual y funcional
+del autor. Tools enlaza acciones existentes. Appearance organiza
+preferencias del proyecto y conserva el borrador si falla el guardado.
+Help se puede consultar junto al proyecto y About y Environment
+identifican el producto. Las confirmaciones muestran el efecto y respetan
+la cancelación. El [informe](validation/workbench_ux_1_3_lot5_auxiliary_dialogs.md)
+registra el alcance, la comparación y la validación.
+
+### Aceptación UX integrada 1.3.0 — Propuesta pendiente
+
+Depende de la aceptación expresa del lote 5 y de una autorización para
+validar esta fase. La fuente inicial será el HEAD limpio aprobado. La
+fase consolida los lotes 1–5 y actualiza la evidencia y el backlog.
+Los hallazgos se clasifican para la puerta de defectos en
+[el roadmap de cierre](design/assistant_agentic_roadmap_p0.md#secuencia-mínima-de-puertas).
+La condición de carrera entre comprobar y guardar Source se registra ahí.
+
+| Recorrido completo | Oráculo y regresión focal |
+| --- | --- |
+| Abrir proyecto, seleccionar y abrir fuente, editar y confirmar guardado, inspeccionar diagnósticos | La selección no ejecuta. Se preserva la protección de generados, el dirty state, Save/Discard/Cancel y los cambios externos detectados. `test_workbench_import_smoke.py`, `test_source_editor_lifecycle.py`. |
+| Ventana y paneles, foco, Tabs/MDI, cierre y reapertura, notebook abierto | Mismos documentos por host, sesión intacta al mover widgets y bytes idénticos ante cambios visuales. `test_workbench_layout_ux.py`, `test_workbench_notebook_ux.py` y pruebas de documento, sesión y kernel. |
+| Validación, generación y ejecución explícitas, selección de dataset, procedencia y exportación sintética | Comandos separados. Monitor conserva datos y formatos, la navegación no recalcula, exportar requiere destino confirmado. `test_workbench_import_smoke.py`, `test_workbench_monitor_workspace.py`, `test_workbench_result_artifacts.py`. |
+| Assistant/Codex con fixtures, conexión, catálogo, turno, cancelación, uso, revisión y Undo | Cuenta/modelo diferenciados y alcance nativo preservado. Ningún reset ni operación real. `test_workbench_codex_connection.py`, `test_workbench_codex_turn_status.py`, `test_workbench_codex_usage.py`, `test_workbench_workspace_agent.py`. |
+| Tools, Settings, Help, About y confirmaciones | Ayuda junto al proyecto, cancelación y foco correctos, preferencias por ámbito, versión 1.2.0. `test_workbench_auxiliary_ux.py`, `test_workbench_info_service.py`, `test_workbench_theme_service.py`, `test_workbench_third_party_notices.py`. |
+
+Cruzar los recorridos con Qt Windows, temas claro/oscuro, tamaño
+reducido/normal, DPR efectivos 1,0/1,25/1,5, teclado y, cuando sea viable,
+observación real de tecnología de asistencia. Registrar aparte los
+oráculos de automatización Qt. Repetir la comparación visual si se
+detecta una diferencia material y solicitar revisión independiente.
+PASS técnico requiere recorridos y regresiones completos sin bloqueantes.
+PARTIAL registra cobertura pendiente o reparos acotados. BLOCKED ante
+pérdida de datos, acción implícita o regresión de ciencia, cuenta, permisos
+o sesión. La aceptación visual y funcional requiere decisión del autor.
+
+#### Prompt propuesto para la aceptación UX integrada
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo Aceptación UX integrada 1.3.0 según la sección homónima de
+doc/pyxcybsim_workbench_ux_stabilization_backlog.md, después de la aceptación
+del lote 5 y con autorización expresa. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y
+doc/design/workbench_global_ux_1_3.md. Coteja
+doc/design/assistant_agentic_roadmap_p0.md y los informes de lotes 1–5.
+Verifica rama codex/authenticated-product-integration, HEAD limpio,
+om_env y procedencia. Ejecuta la matriz de recorridos de esta sección
+con datos sintéticos y pruebas existentes. Usa env_check.py,
+run_tests.py --scope sandbox --paths (rutas de la matriz bajo tests/gui),
+Qt Windows con DPR medido, check_notes_lifecycle.py y git diff --check.
+Editables backlog, informe de validación y evidencia local. Si falla
+un contrato, registra su clasificación y detente antes de corregir
+código. Solicita revisión independiente y conserva recibos originales.
+Cero OAuth, inferencia y resets reales. Conserva versión efectiva 1.2.0,
+objetivo 1.3.0 y candidatos existentes. La puerta de defectos, el cambio
+de versión, D2-L Live, la promoción y la publicación requieren autoridad
+separada. Presenta el dictamen y detente para aceptación del autor.
+```
+
 ## 10. Roadmap Execution Handoff
 
 Use this stabilization backlog with:

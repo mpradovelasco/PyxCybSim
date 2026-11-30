@@ -127,9 +127,11 @@ class HelpContentError(ValueError):
 
 
 def build_about_info(project_root: str | Path | None = None) -> WorkbenchAboutInfo:
-    """Build About dialog metadata from `pyproject.toml` when available."""
+    """Read product metadata from the application, or an explicit metadata fixture."""
 
-    root = Path(project_root or Path.cwd())
+    from ..app import _package_version
+
+    root = Path(project_root) if project_root is not None else Path(__file__).resolve().parents[3]
     data = _read_pyproject(root / "pyproject.toml")
     project = data.get("project", {}) if isinstance(data.get("project"), dict) else {}
     tool_project = (
@@ -140,7 +142,7 @@ def build_about_info(project_root: str | Path | None = None) -> WorkbenchAboutIn
     )
     return WorkbenchAboutInfo(
         software_name=str(project.get("name") or "PyxCybSim"),
-        version=str(project.get("version") or "unknown"),
+        version=str(project.get("version") or _package_version()),
         description=str(
             project.get("description") or "Python eXperiments for CybSim"
         ),
@@ -203,7 +205,7 @@ def build_environment_info(project_root: str | Path | None = None) -> tuple[str,
         f"Process cwd: {Path.cwd()}",
         f"Conda environment: {os.environ.get('CONDA_DEFAULT_ENV', '(not set)')}",
         f"Virtual env: {os.environ.get('VIRTUAL_ENV', '(not set)')}",
-        f"PyxCybSim version: {build_about_info(root).version}",
+        f"PyxCybSim version: {build_about_info().version}",
         f"Workbench config: {root / '.pyxcybsim' / 'config.json'}",
         f"Workbench UI config: {root / '.pyxcybsim' / 'workbench_ui.json'}",
     ]

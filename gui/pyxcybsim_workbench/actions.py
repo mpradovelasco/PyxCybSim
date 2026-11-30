@@ -26,6 +26,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
 
     require_qt_runtime()
     from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+    from PySide6.QtWidgets import QStyle
 
     actions: dict[str, Any] = {}
 
@@ -89,6 +90,7 @@ def install_default_actions(window: Any) -> dict[str, Any]:
         window,
         key="reset_layout",
         text="Reset Layout",
+        tooltip="Restore the default panel arrangement and clear saved layout preferences. Open documents stay open.",
     )
     file_menu.addSeparator()
     quit_action = _add_action(actions, file_menu, window, key="exit", text="Exit")
@@ -362,6 +364,8 @@ def install_default_actions(window: Any) -> dict[str, Any]:
 
     tools_menu = window.menuBar().addMenu("&Tools")
     tools_menu.menuAction().setObjectName("menu_tools")
+    tools_menu.setToolTipsVisible(True)
+    tools_menu.addSection("Project appearance")
     theme_menu = tools_menu.addMenu("Theme")
     theme_menu.menuAction().setObjectName("menu_tools_theme")
     theme_group = QActionGroup(window)
@@ -375,27 +379,33 @@ def install_default_actions(window: Any) -> dict[str, Any]:
             window,
             key=key,
             text=text,
-            tooltip="Switch the Workbench visual theme.",
+            tooltip=f"Apply and save the {text.lower()} theme for the current project.",
         )
         action.setCheckable(True)
         theme_group.addAction(action)
     actions["theme_light"].setChecked(True)
-    tools_menu.addSeparator()
-    _add_action(
+    appearance = _add_action(
         actions,
         tools_menu,
         window,
         key="appearance_settings",
         text="Appearance Settings...",
-        tooltip="Configure Workbench theme, accent color, font sizes, and compact layout.",
+        tooltip="Edit this project's appearance preferences. Apply to save changes.",
     )
+    appearance.setIcon(window.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView))
 
     help_menu = window.menuBar().addMenu("&Help")
     help_menu.menuAction().setObjectName("menu_help")
-    _add_action(actions, help_menu, window, key="help_contents", text="Workbench Help")
-    _add_action(actions, help_menu, window, key="environment_info", text="Environment Info")
+    help_menu.setToolTipsVisible(True)
+    help_action = _add_action(actions, help_menu, window, key="help_contents", text="Workbench Help",
+                              tooltip="Browse the bundled Workbench help alongside your project.")
+    help_action.setIcon(window.style().standardIcon(QStyle.StandardPixmap.SP_DialogHelpButton))
+    environment = _add_action(actions, help_menu, window, key="environment_info", text="Environment Info",
+                              tooltip="Inspect this Workbench process and its runtime information.")
+    environment.setIcon(window.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxInformation))
     help_menu.addSeparator()
-    _add_action(actions, help_menu, window, key="about_workbench", text="About PyxCybSim Workbench")
+    _add_action(actions, help_menu, window, key="about_workbench", text="About PyxCybSim Workbench",
+                tooltip="Check the running product version, license and third-party notices.")
 
     return actions
 

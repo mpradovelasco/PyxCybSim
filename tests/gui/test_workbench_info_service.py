@@ -616,7 +616,8 @@ def test_help_dialog_renders_markdown_and_navigates(
         following = dialog.findChild(QPushButton, "workbench_help_next")
 
         assert dialog.objectName() == "workbench_help_dialog"
-        assert (dialog.width(), dialog.height()) == (760, 520)
+        available = dialog.screen().availableGeometry()
+        assert (dialog.width(), dialog.height()) == (min(760, available.width() - 32), min(520, available.height() - 56))
         assert text is not None and index is not None
         assert not text.openLinks() and not text.openExternalLinks()
         assert dialog.property("help_topic_count") == len(REQUIRED_TOPICS)

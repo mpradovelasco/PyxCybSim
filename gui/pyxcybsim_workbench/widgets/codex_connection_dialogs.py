@@ -5,10 +5,11 @@ from difflib import unified_diff
 from PySide6.QtCore import QCoreApplication, QLocale, Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QLabel,
-    QPlainTextEdit, QScrollArea, QTabWidget, QToolButton, QVBoxLayout, QWidget,
+    QFrame, QPlainTextEdit, QScrollArea, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from ..services.codex_connection import DEFAULT_IDLE_MINUTES, MAX_IDLE_MINUTES
+from .dialog_chrome import dialog_form_row, exec_dialog
 
 
 def tr(english, spanish):
@@ -55,8 +56,13 @@ def choose_native_model(parent, status, selection, configured_model, *, managed=
     dialog.setObjectName("codex_native_connection")
     dialog.setWindowTitle(tr("Codex connection and model", "Conexión y modelo de Codex"))
     layout = QVBoxLayout(dialog)
-    form = QFormLayout()
-    layout.addLayout(form)
+    content = QWidget(dialog)
+    form = QFormLayout(content)
+    scroller = QScrollArea(dialog)
+    scroller.setFrameShape(QFrame.Shape.NoFrame)
+    scroller.setWidgetResizable(True)
+    scroller.setWidget(content)
+    layout.addWidget(scroller, 1)
     form.addRow(tr("Provider", "Proveedor"), _label(status.provider or tr("Unverified", "Sin verificar")))
     if status.retry_policy is not None:
         from ..services.codex_connection import retry_policy_label
@@ -110,8 +116,12 @@ def choose_native_model(parent, status, selection, configured_model, *, managed=
     if selection[0] is not None and selection[0] not in models:
         model.addItem(tr("Unavailable", "No disponible") + f" · {selection[0]}", selection[0])
     model.setCurrentIndex(max(0, model.findData(selection[0])))
-    form.addRow(tr("Model for new instructions", "Modelo para nuevas instrucciones"), model)
-    form.addRow(tr("Reasoning effort", "Esfuerzo de razonamiento"), effort)
+    model.setToolTip(tr("Applies to new instructions. The displayed session model is separate.",
+                        "Se aplica a instrucciones nuevas. El modelo de sesión se muestra por separado."))
+    effort.setToolTip(tr("Choose an effort supported by the selected model.",
+                         "Elige un esfuerzo admitido por el modelo seleccionado."))
+    dialog_form_row(form, tr("Model for new instructions", "Modelo para nuevas instrucciones"), model)
+    dialog_form_row(form, tr("Reasoning effort", "Esfuerzo de razonamiento"), effort)
     buttons = _buttons(dialog, tr("Use selection", "Usar selección"), tr("Close", "Cerrar"))
     layout.addWidget(buttons)
     apply_button = next(button for button in buttons.buttons()
@@ -129,13 +139,19 @@ def choose_native_model(parent, status, selection, configured_model, *, managed=
         effort.setEnabled(choice is not None)
         apply_button.setEnabled(account is not None and account.available
                                 and (selected is None or choice is not None))
+        apply_button.setToolTip(
+            tr("Use this selection for the next instruction.", "Usar esta selección para la siguiente instrucción.")
+            if apply_button.isEnabled()
+            else tr("Connect an account and select a model available in the catalog.",
+                    "Conecta una cuenta y elige un modelo disponible en el catálogo.")
+        )
 
     model.currentIndexChanged.connect(update_efforts)
     update_efforts()
     if selection[0] == model.currentData() and selection[1] is not None:
         effort.setCurrentIndex(max(0, effort.findData(selection[1])))
-    _size(dialog, 615, 345)
-    if dialog.exec() == QDialog.DialogCode.Accepted:
+    _size(dialog, 615, min(480, content.sizeHint().height() + 75))
+    if exec_dialog(dialog) == QDialog.DialogCode.Accepted:
         return model.currentData(), effort.currentData()
     return None
 

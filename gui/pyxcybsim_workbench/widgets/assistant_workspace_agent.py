@@ -973,7 +973,7 @@ def install_workspace_agent(owner, window, binding):
             if binding.native_managed:
                 self.native_account_actions = (
                     menu.addAction("Sign in with Codex…", lambda: self.change_native_account(_SIGN_IN_NATIVE)),
-                    menu.addAction("Sign out of Codex", lambda: self.change_native_account(_SIGN_OUT_NATIVE)),
+                    menu.addAction("Sign out of Codex…", self.confirm_native_sign_out),
                 )
                 self.native_account_actions[0].setObjectName("codex_managed_sign_in")
                 self.native_account_actions[1].setObjectName("codex_managed_sign_out")
@@ -1188,9 +1188,12 @@ def install_workspace_agent(owner, window, binding):
             if self.fixture_logged_out or self.fixture_logout_pending:
                 return
             live = binding.siwc_fixture.installed_pilot
-            if QMessageBox.question(self, "Sign out of ChatGPT?" if live else "Sign out of simulated account?",
-                                    "Stop this agent and clear its local session credentials."
-                                    ) != QMessageBox.StandardButton.Yes:
+            if QMessageBox.question(
+                self, "Sign out of ChatGPT?" if live else "Sign out of simulated account?",
+                "Stop this agent and clear its local session credentials.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            ) != QMessageBox.StandardButton.Yes:
                 return
             self.request_account_close()
 
@@ -1577,6 +1580,15 @@ def install_workspace_agent(owner, window, binding):
                 except OSError:
                     QMessageBox.warning(self, "Codex retries", "Could not save this preference.")
 
+        def confirm_native_sign_out(self):
+            if QMessageBox.question(
+                self, "Sign out of Codex?",
+                "Codex will sign out of the current profile. Sign in again to use that account.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            ) == QMessageBox.StandardButton.Yes:
+                self.change_native_account(_SIGN_OUT_NATIVE)
+
         def change_native_account(self, request):
             if not self.native_account_actions or not self.native_account_actions[0].isEnabled():
                 return
@@ -1920,7 +1932,12 @@ def install_workspace_agent(owner, window, binding):
             box.setObjectName("codex_native_approval")
             box.setWindowTitle("Codex approval")
             box.setTextFormat(Qt.TextFormat.PlainText)
-            box.setText(request.method.split("/")[1])
+            title = {
+                "item/commandExecution/requestApproval": "Run a command?",
+                "item/fileChange/requestApproval": "Change project files?",
+                "item/permissions/requestApproval": "Grant additional permissions?",
+            }.get(request.method, request.method.split("/")[1])
+            box.setText(title)
             details = {key: request.details[key] for key in (
                 "kind", "reason", "command", "cwd", "grantRoot", "permissions", "networkApprovalContext",
                 "additionalPermissions", "proposedExecpolicyAmendment", "proposedNetworkPolicyAmendments",
@@ -1937,9 +1954,11 @@ def install_workspace_agent(owner, window, binding):
                 role = QMessageBox.ButtonRole.RejectRole if negative else QMessageBox.ButtonRole.ActionRole
                 button = box.addButton(label, role)
                 choices[button] = decision
+                button.setAutoDefault(False)
                 if negative:
                     box.setEscapeButton(button)
                     box.setDefaultButton(button)
+                    button.setFocus()
 
             def finished(_result):
                 self.native_approval = None

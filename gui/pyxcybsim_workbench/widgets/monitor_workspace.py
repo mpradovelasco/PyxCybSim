@@ -691,38 +691,55 @@ def _choose_export_target(workspace: Any, *, default_dir: Path) -> MonitorExport
         QFileDialog,
         QFormLayout,
         QHBoxLayout,
+        QLabel,
         QLineEdit,
         QPushButton,
         QVBoxLayout,
     )
 
+    from .dialog_chrome import dialog_description, dialog_form_row, exec_dialog, fit_dialog, prefer_cancel
+
     dialog = QDialog(workspace)
-    dialog.setWindowTitle("Save result artifacts")
+    dialog.setObjectName("monitor_export_dialog")
+    dialog.setWindowTitle("Export Monitor results")
     layout = QVBoxLayout(dialog)
+    layout.addWidget(dialog_description(
+        "Choose a destination and formats for the materialized results. Export writes the selected files to disk."
+    ))
     form = QFormLayout()
     folder = QLineEdit(str(default_dir.parent))
     folder.setObjectName("monitor_export_folder")
+    folder.setAccessibleName("Export folder")
+    folder.setToolTip("Parent folder for the export.")
     name = QLineEdit(default_dir.name)
     name.setObjectName("monitor_export_name")
-    browse = QPushButton("Browse")
+    browse = QPushButton("Browse…")
     browse.setObjectName("monitor_export_browse")
+    browse.setToolTip("Choose the parent folder. The picker does not export anything.")
+    browse.setAutoDefault(False)
     folder_row = QHBoxLayout()
     folder_row.addWidget(folder, 1)
     folder_row.addWidget(browse, 0)
-    form.addRow("Folder", folder_row)
-    form.addRow("Export name", name)
+    folder_label = QLabel("&Folder")
+    folder_label.setBuddy(folder)
+    form.addRow(folder_label, folder_row)
+    dialog_form_row(form, "Export &name", name)
     dataset_format = _format_combo("monitor_export_dataset_format", default="csv")
     metric_format = _format_combo("monitor_export_metric_format", default="csv")
     summary_format = _format_combo("monitor_export_summary_format", default="csv")
     plot_format = QComboBox()
     plot_format.setObjectName("monitor_export_plot_format")
     plot_format.addItems(("png", "svg"))
-    form.addRow("Datasets", dataset_format)
-    form.addRow("Metrics", metric_format)
-    form.addRow("Summaries", summary_format)
-    form.addRow("Plots", plot_format)
+    dialog_form_row(form, "&Datasets", dataset_format)
+    dialog_form_row(form, "&Metrics", metric_format)
+    dialog_form_row(form, "&Summaries", summary_format)
+    dialog_form_row(form, "&Plots", plot_format)
     layout.addLayout(form)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+    export_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
+    export_button.setText("Export")
+    export_button.setObjectName("monitor_export_confirm")
+    prefer_cancel(export_button, buttons.button(QDialogButtonBox.StandardButton.Cancel))
     layout.addWidget(buttons)
 
     def browse_folder() -> None:
@@ -733,7 +750,9 @@ def _choose_export_target(workspace: Any, *, default_dir: Path) -> MonitorExport
     browse.clicked.connect(browse_folder)
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
+    folder.setFocus()
+    fit_dialog(dialog, 490, 270)
+    if exec_dialog(dialog) != QDialog.DialogCode.Accepted:
         return None
     export_name = name.text().strip() or default_dir.name
     return MonitorExportSelection(

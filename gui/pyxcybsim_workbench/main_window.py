@@ -217,6 +217,7 @@ def create_main_window(
     window.setProperty("active_workbench_mode", active_settings.mode.value)
 
     actions = install_default_actions(window)
+    _populate_tools_panel(tools_dock.widget(), actions)
     _connect_theme_actions(
         window=window,
         actions=actions,
@@ -487,12 +488,24 @@ def _create_tools_placeholder() -> Any:
     label = QLabel("Tools")
     label.setObjectName("tools_placeholder_label")
     label.setWordWrap(True)
-    label.setText(
-        "Floating-only tool surface. Builder, database, and terminal tools are deferred."
-    )
+    label.setText("Appearance and local Workbench information.")
     layout.addWidget(label)
-    layout.addStretch(1)
     return widget
+
+
+def _populate_tools_panel(panel, actions):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QToolButton
+
+    for key in ("appearance_settings", "help_contents", "environment_info"):
+        button = QToolButton(panel)
+        button.setObjectName(f"tools_{key}")
+        button.setDefaultAction(actions[key])
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        button.setToolTip(actions[key].toolTip())
+        button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        panel.layout().addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+    panel.layout().addStretch(1)
 
 
 def _apply_workbench_config(
@@ -565,12 +578,16 @@ def _set_workbench_theme(
     project_root: Path,
     theme_name: str,
 ) -> None:
-    config = save_workbench_theme_name(project_root, theme_name)
-    _apply_workbench_config(window, config, actions=actions)
-    diagnostics = tuple(str(item) for item in config.diagnostics)
-    if diagnostics:
-        window.statusBar().showMessage(diagnostics[0])
+    if not _appearance_can_save(project_root):
+        _sync_theme_actions(actions, str(window.property("workbench_theme_name") or "light"))
+        window.statusBar().showMessage("Open a project with a writable Workbench configuration to change its theme.")
         return
+    config = save_workbench_theme_name(project_root, theme_name)
+    if not config.loaded:
+        _sync_theme_actions(actions, str(window.property("workbench_theme_name") or "light"))
+        window.statusBar().showMessage("Theme was not saved. Check the project configuration in Appearance Settings.")
+        return
+    _apply_workbench_config(window, config, actions=actions)
     window.statusBar().showMessage(f"Workbench theme: {config.theme.name}")
 
 
@@ -611,35 +628,52 @@ def _show_appearance_settings_dialog(
     actions: dict[str, Any],
     project_root: Path,
 ) -> None:
-    from PySide6.QtWidgets import QDialog
+    from PySide6.QtWidgets import QLabel
 
-    dialog, fields = _create_appearance_settings_dialog(window, project_root)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
-        return
-    config = save_workbench_appearance(
-        project_root,
-        theme_name=fields["theme"].currentText().lower(),
-        accent_color=fields["accent"].text().strip(),
-        menu_point_size=fields["menu"].value(),
-        tree_point_size=fields["tree"].value(),
-        editor_point_size=fields["editor"].value(),
-        notebook_point_size=fields["notebook"].value(),
-        ui_point_size=fields["ui"].value(),
-        tree_row_height=fields["row_height"].value(),
-        panel_border_radius=fields["radius"].value(),
-        panel_spacing=fields["spacing"].value(),
-        editor_line_height=fields["line_height"].value(),
-    )
-    _apply_workbench_config(window, config, actions=actions)
-    message = (
-        config.diagnostics[0]
-        if config.diagnostics
-        else "Workbench appearance settings saved."
-    )
-    window.statusBar().showMessage(message)
+    from .widgets.dialog_chrome import exec_dialog
+
+    def persist(fields):
+        status = dialog.findChild(QLabel, "appearance_status")
+        if not _appearance_can_save(project_root):
+            status.setText("The project configuration is unavailable. Your changes are still in this dialog.")
+            return False
+        config = save_workbench_appearance(
+            project_root,
+            theme_name=fields["theme"].currentText().lower(),
+            accent_color=fields["accent"].text().strip(),
+            menu_point_size=fields["menu"].value(),
+            tree_point_size=fields["tree"].value(),
+            editor_point_size=fields["editor"].value(),
+            notebook_point_size=fields["notebook"].value(),
+            ui_point_size=fields["ui"].value(),
+            tree_row_height=fields["row_height"].value(),
+            panel_border_radius=fields["radius"].value(),
+            panel_spacing=fields["spacing"].value(),
+            editor_line_height=fields["line_height"].value(),
+        )
+        if not config.loaded:
+            status.setText("Appearance could not be saved. Check the project's configuration and write permissions.")
+            return False
+        _apply_workbench_config(window, config, actions=actions)
+        window.statusBar().showMessage("Workbench appearance settings saved for this project.")
+        return True
+
+    dialog, _fields = _create_appearance_settings_dialog(window, project_root, persist=persist)
+    exec_dialog(dialog)
 
 
-def _create_appearance_settings_dialog(window: Any, project_root: Path) -> tuple[Any, dict[str, Any]]:
+def _appearance_can_save(project_root: Path) -> bool:
+    from core.config.paths import is_inside_installation
+
+    from .services.workbench_config_service import CONFIG_RELATIVE_PATH, _linked_config_location
+
+    path = project_root / CONFIG_RELATIVE_PATH
+    return path.is_file() and not is_inside_installation(path) and not _linked_config_location(project_root, path)
+
+
+def _create_appearance_settings_dialog(window: Any, project_root: Path, *, persist=None) -> tuple[Any, dict[str, Any]]:
+    from PySide6.QtCore import QRegularExpression
+    from PySide6.QtGui import QRegularExpressionValidator
     from PySide6.QtWidgets import (
         QComboBox,
         QDialog,
@@ -647,67 +681,138 @@ def _create_appearance_settings_dialog(window: Any, project_root: Path) -> tuple
         QFormLayout,
         QLineEdit,
         QSpinBox,
+        QTabWidget,
         QVBoxLayout,
+        QWidget,
     )
 
+    from .widgets.dialog_chrome import dialog_description, dialog_form_row, fit_dialog, prefer_cancel
+
     config = load_workbench_config(project_root)
+    defaults = WorkbenchConfig()
     dialog = QDialog(window)
     dialog.setObjectName("workbench_appearance_dialog")
     dialog.setWindowTitle("Workbench Appearance Settings")
     layout = QVBoxLayout(dialog)
-    form = QFormLayout()
+    layout.addWidget(dialog_description("Appearance for this project. Apply saves these preferences to the project configuration."))
+    status = dialog_description("")
+    status.setObjectName("appearance_status")
+    layout.addWidget(status)
+    tabs = QTabWidget(dialog)
+    tabs.setObjectName("appearance_sections")
+    forms = {}
+    for name in ("Theme", "Fonts", "Layout"):
+        page = QWidget(tabs)
+        forms[name] = QFormLayout(page)
+        tabs.addTab(page, name)
+    layout.addWidget(tabs, 1)
     fields: dict[str, Any] = {}
     theme = QComboBox()
     theme.setObjectName("appearance_theme")
     theme.addItems(["Light", "Dark"])
     theme.setCurrentText(config.theme.name.title())
     fields["theme"] = theme
-    form.addRow("Theme:", theme)
+    dialog_form_row(forms["Theme"], "&Theme", theme)
 
     accent = QLineEdit(config.theme.accent_color)
     accent.setObjectName("appearance_accent_color")
-    accent.setToolTip("Hex RGB color, for example #2f6db3.")
+    accent.setToolTip(f"Hex RGB color. Default is {defaults.theme.accent_color}.")
+    accent.setValidator(QRegularExpressionValidator(QRegularExpression(r"#[0-9a-fA-F]{6}"), accent))
     fields["accent"] = accent
-    form.addRow("Accent color:", accent)
+    dialog_form_row(forms["Theme"], "&Accent color", accent)
 
-    for key, label, value, minimum, maximum in (
-        ("ui", "Global UI font:", config.fonts.ui_point_size, 7, 18),
-        ("menu", "Menu font:", config.fonts.menu_point_size, 7, 18),
-        ("tree", "Project Tree font:", config.fonts.tree_point_size, 7, 18),
-        ("editor", "Editor font:", config.fonts.editor_point_size, 7, 20),
-        ("notebook", "Notebook font:", config.fonts.notebook_point_size, 7, 20),
-        ("row_height", "Tree row height:", config.layout.tree_row_height, 16, 40),
-        ("radius", "Panel border radius:", config.layout.panel_border_radius, 0, 12),
-        ("spacing", "Panel spacing:", config.layout.panel_spacing, 0, 12),
-        ("line_height", "Editor line height:", config.layout.editor_line_height, 0, 40),
+    spin_defaults = {}
+    for key, label, group, attribute, minimum, maximum in (
+        ("ui", "Global &UI font", "Fonts", "ui_point_size", 7, 18),
+        ("menu", "&Menu font", "Fonts", "menu_point_size", 7, 18),
+        ("tree", "Project &tree font", "Fonts", "tree_point_size", 7, 18),
+        ("editor", "&Editor font", "Fonts", "editor_point_size", 7, 20),
+        ("notebook", "&Notebook font", "Fonts", "notebook_point_size", 7, 20),
+        ("row_height", "Tree &row height", "Layout", "tree_row_height", 16, 40),
+        ("radius", "Panel border radi&us", "Layout", "panel_border_radius", 0, 12),
+        ("spacing", "Panel &spacing", "Layout", "panel_spacing", 0, 12),
+        ("line_height", "Editor &line height", "Layout", "editor_line_height", 0, 40),
     ):
         spin = QSpinBox()
         spin.setObjectName(f"appearance_{key}")
         spin.setRange(minimum, maximum)
-        spin.setValue(value)
+        config_section = group.lower()
+        spin.setValue(getattr(getattr(config, config_section), attribute))
+        default = getattr(getattr(defaults, config_section), attribute)
+        spin_defaults[key] = default
+        unit = " pt" if group == "Fonts" else " px"
+        spin.setSuffix(unit)
+        spin.setToolTip(f"Default: {default}{unit}.")
         fields[key] = spin
-        form.addRow(label, spin)
-    layout.addLayout(form)
+        dialog_form_row(forms[group], label, spin)
     buttons = QDialogButtonBox(
         QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        | QDialogButtonBox.StandardButton.RestoreDefaults
     )
-    buttons.accepted.connect(dialog.accept)
+    apply = buttons.button(QDialogButtonBox.StandardButton.Ok)
+    apply.setText("Apply")
+    apply.setObjectName("appearance_apply")
+    apply.setToolTip("Save appearance preferences to this project's configuration.")
+    cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+    reset = buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults)
+    reset.setText("Use Defaults")
+    reset.setObjectName("appearance_defaults")
+    reset.setToolTip("Fill the form with built-in values. Apply to save them.")
+    prefer_cancel(apply, cancel)
+    saveable = _appearance_can_save(project_root) and config.loaded
+
+    def refresh_status():
+        valid_accent = accent.hasAcceptableInput()
+        apply.setEnabled(saveable and valid_accent)
+        if not saveable:
+            message = ("Open a project with a Workbench configuration to save preferences."
+                       if not _appearance_can_save(project_root)
+                       else "The project configuration could not be read. Check its JSON before applying settings.")
+        elif not valid_accent:
+            message = "Enter a color in #RRGGBB format."
+        elif config.diagnostics:
+            message = "Invalid settings were shown with defaults. Review these values before applying."
+        else:
+            message = f"Project preferences · {project_root.name}"
+        status.setText(message)
+        status.setToolTip(str(config.config_path or project_root))
+        apply.setToolTip("Save appearance preferences for this project." if apply.isEnabled() else message)
+
+    def use_defaults():
+        theme.setCurrentText(defaults.theme.name.title())
+        accent.setText(defaults.theme.accent_color)
+        for key, value in spin_defaults.items():
+            fields[key].setValue(value)
+
+    def apply_fields():
+        if apply.isEnabled() and (persist is None or persist(fields)):
+            dialog.accept()
+
+    reset.clicked.connect(use_defaults)
+    accent.textChanged.connect(refresh_status)
+    buttons.accepted.connect(apply_fields)
     buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)
-    dialog.setMinimumWidth(420)
+    refresh_status()
+    theme.setFocus()
+    fit_dialog(dialog, 470, 345)
     return dialog, fields
 
 
 def _show_about_dialog(window: Any, project_root: Path) -> None:
+    from .widgets.dialog_chrome import exec_dialog
+
     dialog = _create_about_dialog(window, project_root)
-    dialog.exec()
+    exec_dialog(dialog)
 
 
 def _create_about_dialog(window: Any, project_root: Path) -> Any:
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
-    info = build_about_info(project_root)
+    from .widgets.dialog_chrome import dialog_description, fit_dialog
+
+    info = build_about_info()
     dialog = QDialog(window)
     dialog.setObjectName("workbench_about_dialog")
     dialog.setWindowTitle("About PyxCybSim Workbench")
@@ -724,32 +829,28 @@ def _create_about_dialog(window: Any, project_root: Path) -> Any:
     title.setObjectName("about_title")
     title.setTextFormat(Qt.TextFormat.RichText)
     body.addWidget(title)
-    detail = QLabel(
-        "<br>".join(
+    detail = dialog_description(
+        "\n".join(
             (
                 info.description,
-                f"Version: {info.version}",
-                f"Date: {info.release_date}",
-                f"Author: {info.author}",
-                f"Contact: {info.email}",
+                f"Version {info.version} · {info.release_date}",
+                f"{info.author} · {info.email}",
                 info.license_status,
             )
         )
     )
     detail.setObjectName("about_detail")
-    detail.setTextFormat(Qt.TextFormat.RichText)
-    detail.setWordWrap(True)
     body.addWidget(detail)
     notices = QPushButton("Licencias y avisos de terceros")
     notices.setObjectName("about_third_party_notices")
     notices.setToolTip("Consultar THIRD_PARTY_NOTICES.md del producto, sin conexión")
     notices.clicked.connect(lambda: _create_third_party_notices_dialog(dialog).exec())
     body.addWidget(notices)
-    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
-    buttons.accepted.connect(dialog.accept)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+    buttons.rejected.connect(dialog.reject)
     body.addWidget(buttons)
     layout.addLayout(body, 1)
-    dialog.setMinimumWidth(520)
+    fit_dialog(dialog, 500, 220)
     return dialog
 
 
@@ -779,27 +880,67 @@ def _create_third_party_notices_dialog(window: Any) -> Any:
 
 
 def _show_environment_dialog(window: Any, project_root: Path) -> None:
-    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayout
+    from .widgets.dialog_chrome import exec_dialog
+
+    exec_dialog(_create_environment_dialog(window, project_root))
+
+
+def _create_environment_dialog(window: Any, project_root: Path) -> Any:
+    from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QToolButton, QVBoxLayout
+
+    from .widgets.dialog_chrome import dialog_description, fit_dialog
 
     dialog = QDialog(window)
     dialog.setObjectName("workbench_environment_dialog")
     dialog.setWindowTitle("Environment Info")
     layout = QVBoxLayout(dialog)
+    layout.addWidget(dialog_description("Runtime information for this Workbench process."))
+    path_keys = {"Project root", "Python executable", "Process cwd", "Conda environment",
+                 "Virtual env", "Workbench config", "Workbench UI config"}
+    summary, details = [], []
+    for line in build_environment_info(project_root):
+        (details if line.partition(":")[0] in path_keys else summary).append(line)
     text = QPlainTextEdit()
     text.setObjectName("environment_info_text")
     text.setReadOnly(True)
-    text.setPlainText("\n".join(build_environment_info(project_root)))
+    text.setAccessibleName("Runtime summary")
+    text.setPlainText("\n".join(summary))
     layout.addWidget(text)
-    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
-    buttons.accepted.connect(dialog.accept)
+    if details:
+        disclosure = QToolButton()
+        disclosure.setObjectName("environment_show_paths")
+        disclosure.setText("Show local paths")
+        disclosure.setToolTip("View this project's path and the interpreter and configuration locations.")
+        disclosure.setCheckable(True)
+        layout.addWidget(disclosure)
+        paths = QPlainTextEdit("\n".join(details), readOnly=True)
+        paths.setObjectName("environment_info_paths")
+        paths.setAccessibleName("Local runtime and project paths")
+        paths.hide()
+        disclosure.toggled.connect(paths.setVisible)
+        disclosure.toggled.connect(lambda shown: disclosure.setText("Hide local paths" if shown else "Show local paths"))
+        layout.addWidget(paths)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+    buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)
-    dialog.resize(720, 420)
-    dialog.exec()
+    fit_dialog(dialog, 650, 345)
+    return dialog
 
 
 def _show_help_dialog(window: Any, project_root: Path) -> None:
-    dialog = _create_help_dialog(window, project_root)
-    dialog.exec()
+    from .widgets.dialog_chrome import restore_dialog_focus
+
+    dialog = getattr(window, "_workbench_help_dialog", None)
+    if dialog is None:
+        dialog = _create_help_dialog(window, project_root)
+        window._workbench_help_dialog = dialog
+
+        dialog.finished.connect(lambda _result: restore_dialog_focus(dialog._return_focus))
+    if not dialog.isVisible():
+        dialog._return_focus = window.focusWidget()
+    dialog.show()
+    dialog.raise_()
+    dialog.activateWindow()
 
 
 def _create_help_dialog(window: Any, project_root: Path) -> Any:
@@ -808,10 +949,12 @@ def _create_help_dialog(window: Any, project_root: Path) -> Any:
     Rendering only. Links move between help pages; nothing is opened or executed.
     """
 
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QTextCharFormat, QTextCursor
     from PySide6.QtWidgets import (
         QDialog,
         QDialogButtonBox,
+        QLineEdit,
         QPushButton,
         QSplitter,
         QTextBrowser,
@@ -820,11 +963,55 @@ def _create_help_dialog(window: Any, project_root: Path) -> Any:
         QVBoxLayout,
     )
 
+    from .widgets.dialog_chrome import dialog_description, fit_dialog
+
+    class HelpPage(QTextBrowser):
+        def setMarkdown(self, markdown: str) -> None:
+            super().setMarkdown(markdown)
+            self.update_link_contrast()
+
+        def changeEvent(self, event: QEvent) -> None:
+            super().changeEvent(event)
+            if event.type() == QEvent.Type.PaletteChange:
+                self.update_link_contrast()
+
+        def update_link_contrast(self) -> None:
+            document = self.document()
+            ranges = []
+            block = document.begin()
+            while block.isValid():
+                fragments = block.begin()
+                while not fragments.atEnd():
+                    fragment = fragments.fragment()
+                    if fragment.isValid() and fragment.charFormat().isAnchor():
+                        ranges.append((fragment.position(), fragment.length()))
+                    fragments += 1
+                block = block.next()
+            link_format = QTextCharFormat()
+            link_format.setForeground(self.palette().text())
+            link_format.setFontUnderline(True)
+            cursor = QTextCursor(document)
+            for start, length in ranges:
+                cursor.setPosition(start)
+                cursor.setPosition(start + length, QTextCursor.MoveMode.KeepAnchor)
+                cursor.mergeCharFormat(link_format)
+
     document = build_help_document(project_root)
     dialog = QDialog(window)
     dialog.setObjectName("workbench_help_dialog")
     dialog.setWindowTitle(document.title)
     layout = QVBoxLayout(dialog)
+    search = QLineEdit(dialog)
+    search.setObjectName("workbench_help_filter")
+    search.setPlaceholderText("Filter help topics")
+    search.setAccessibleName("Filter help topics")
+    search.setToolTip("Filter the topic index by title. Press Enter to open the first match.")
+    search.setClearButtonEnabled(True)
+    layout.addWidget(search)
+    search_status = dialog_description("No matching help topics.")
+    search_status.setObjectName("workbench_help_no_matches")
+    search_status.hide()
+    layout.addWidget(search_status)
     splitter = QSplitter(Qt.Orientation.Horizontal)
     splitter.setObjectName("workbench_help_splitter")
     splitter.setChildrenCollapsible(False)
@@ -851,7 +1038,7 @@ def _create_help_dialog(window: Any, project_root: Path) -> Any:
     index.expandAll()
     splitter.addWidget(index)
 
-    text = QTextBrowser()
+    text = HelpPage()
     text.setObjectName("workbench_help_text")
     text.setAccessibleName("Help page")
     text.setOpenLinks(False)
@@ -862,14 +1049,19 @@ def _create_help_dialog(window: Any, project_root: Path) -> Any:
     splitter.setSizes([220, 540])
     layout.addWidget(splitter, 1)
 
-    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+    buttons.button(QDialogButtonBox.StandardButton.Close).setAutoDefault(False)
     previous_button = QPushButton("Previous")
     previous_button.setObjectName("workbench_help_previous")
+    previous_button.setToolTip("Open the previous topic in the help guide.")
+    previous_button.setAutoDefault(False)
     next_button = QPushButton("Next")
     next_button.setObjectName("workbench_help_next")
+    next_button.setToolTip("Open the next topic in the help guide.")
+    next_button.setAutoDefault(False)
     buttons.addButton(previous_button, QDialogButtonBox.ButtonRole.ActionRole)
     buttons.addButton(next_button, QDialogButtonBox.ButtonRole.ActionRole)
-    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
     layout.addWidget(buttons)
 
     def show_topic(topic_id: str) -> None:
@@ -902,16 +1094,40 @@ def _create_help_dialog(window: Any, project_root: Path) -> Any:
         if target is not None:
             show_topic(target.topic_id)
 
+    def filter_index(query: str) -> None:
+        term = query.strip().casefold()
+        matching = False
+        for row in range(index.topLevelItemCount()):
+            group = index.topLevelItem(row)
+            group_matches = False
+            for position in range(group.childCount()):
+                item = group.child(position)
+                visible = term in item.text(0).casefold()
+                item.setHidden(not visible)
+                group_matches |= visible
+            group.setHidden(not group_matches)
+            matching |= group_matches
+        search_status.setVisible(not matching)
+
+    def open_first_match() -> None:
+        for topic_id, item in items.items():
+            if not item.isHidden():
+                show_topic(topic_id)
+                return
+
     index.currentItemChanged.connect(on_index_changed)
     text.anchorClicked.connect(on_link)
     previous_button.clicked.connect(lambda _checked=False: step(-1))
     next_button.clicked.connect(lambda _checked=False: step(1))
+    search.textChanged.connect(filter_index)
+    search.returnPressed.connect(open_first_match)
     dialog.setProperty("help_topic_count", len(document.topics))
     dialog.setProperty("help_diagnostics", "; ".join(document.diagnostics))
     dialog._help_document = document
     dialog._help_show_topic = show_topic
     show_topic(document.topics[0].topic_id)
-    dialog.resize(760, 520)
+    search.setFocus()
+    fit_dialog(dialog, 760, 520)
     return dialog
 
 
@@ -2242,6 +2458,9 @@ def _connect_project_tree_selection(
             )
         box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         box.setDefaultButton(QMessageBox.StandardButton.No)
+        box.setEscapeButton(QMessageBox.StandardButton.No)
+        box.button(QMessageBox.StandardButton.Yes).setText("Delete File")
+        box.button(QMessageBox.StandardButton.No).setText("Cancel")
         answer = box.exec()
         window.setProperty("last_delete_confirmation_protected", generated_or_protected)
         window.setProperty("last_delete_confirmation_path", str(path))
@@ -3041,7 +3260,7 @@ def _reset_window_layout(
     from .widgets.project_tree import reset_project_tree_column_widths
 
     settings = _layout_settings()
-    settings.clear()
+    settings.remove("main_window")
     for widget in (
         root_splitter.widget(0),
         root_splitter.widget(1),

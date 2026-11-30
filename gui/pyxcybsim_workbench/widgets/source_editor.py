@@ -595,11 +595,12 @@ def confirm_close_source_widget(widget: Any, *, parent: Any | None = None) -> bo
     result = QMessageBox.question(
         parent,
         "Unsaved changes",
-        f"Save changes to {Path(str(path_text)).name} before closing?",
+        f"Save changes to {Path(str(path_text)).name} before closing?\n"
+        "Discard closes the document without saving your edits. Cancel keeps the document open.",
         QMessageBox.StandardButton.Save
         | QMessageBox.StandardButton.Discard
         | QMessageBox.StandardButton.Cancel,
-        QMessageBox.StandardButton.Save,
+        QMessageBox.StandardButton.Cancel,
     )
     if result == QMessageBox.StandardButton.Cancel:
         widget.setProperty("close_cancelled_unsaved", True)

@@ -274,11 +274,10 @@ def _generate_active_model(workspace: Any) -> None:
     answer = QMessageBox.question(
         workspace,
         "Generate Python model?",
-        "Generate the Python model module from the active .modelspec?\n\n"
-        f"Source: {path_text}\n\n"
-        "Existing generated files are protected unless overwrite is explicitly requested.",
-        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-        QMessageBox.StandardButton.No,
+        f"Create a Python model module from the saved source?\n\n{path_text}\n\n"
+        "Existing generated files are protected. This action writes code without running it.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+        QMessageBox.StandardButton.Cancel,
     )
     workspace.setProperty("last_model_generation_confirmed", answer == QMessageBox.StandardButton.Yes)
     if answer != QMessageBox.StandardButton.Yes:

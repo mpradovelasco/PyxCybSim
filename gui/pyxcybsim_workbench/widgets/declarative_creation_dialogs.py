@@ -58,39 +58,52 @@ def _create_declarative_dialog(
     require_qt_runtime()
     from PySide6.QtWidgets import (
         QDialog,
+        QDialogButtonBox,
         QFileDialog,
         QFormLayout,
-        QLabel,
         QLineEdit,
         QPlainTextEdit,
         QPushButton,
         QVBoxLayout,
     )
 
+    from .dialog_chrome import dialog_description, dialog_form_row, fit_dialog
+
     dialog = QDialog(parent)
     dialog.setObjectName(object_name)
     dialog.setWindowTitle(title)
-    dialog.resize(760, 640)
+    fit_dialog(dialog, 660, 480)
 
     layout = QVBoxLayout(dialog)
+    layout.addWidget(dialog_description(
+        f"Prepare a {suggested_suffix} source file. Save As asks where to write the draft."
+    ))
     form = QFormLayout()
     name_edit = QLineEdit(default_name)
     name_edit.setObjectName(f"{object_name}_name")
-    form.addRow("Name", name_edit)
+    name_edit.setToolTip("Name used in the declaration and the suggested file name.")
+    dialog_form_row(form, "&Name", name_edit)
     layout.addLayout(form)
 
     preview = QPlainTextEdit()
     preview.setObjectName(f"{object_name}_preview")
+    preview.setAccessibleName("Read-only source preview")
     preview.setReadOnly(True)
     layout.addWidget(preview, 1)
 
-    status = QLabel()
+    status = dialog_description("")
     status.setObjectName(f"{object_name}_status")
     layout.addWidget(status)
 
-    save_button = QPushButton("Save As")
+    save_button = QPushButton("Save As…")
     save_button.setObjectName(f"{object_name}_save_as")
-    layout.addWidget(save_button)
+    save_button.setAutoDefault(False)
+    save_button.setToolTip("Choose where to save this source. Existing files are protected.")
+    buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+    buttons.button(QDialogButtonBox.StandardButton.Close).setAutoDefault(False)
+    buttons.addButton(save_button, QDialogButtonBox.ButtonRole.ActionRole)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(buttons)
 
     current_draft: dict[str, DeclarativeSourceDraft] = {}
 
@@ -99,7 +112,12 @@ def _create_declarative_dialog(
         draft = draft_factory(name)
         current_draft["draft"] = draft
         preview.setPlainText(draft.text)
-        status.setText("OK" if draft.ok else f"{len(draft.diagnostics)} diagnostic(s)")
+        status.setText("Draft ready to save." if draft.ok else "Check the draft before saving.")
+        save_button.setEnabled(draft.ok)
+        if draft.diagnostics:
+            status.setToolTip("\n".join(str(getattr(item, "message", item)) for item in draft.diagnostics))
+        else:
+            status.setToolTip("")
         dialog.setProperty("draft_kind", draft.kind.value)
         dialog.setProperty("suggested_filename", draft.suggested_filename)
         dialog.setProperty("draft_ok", draft.ok)
@@ -124,5 +142,6 @@ def _create_declarative_dialog(
     name_edit.textChanged.connect(update_preview)
     save_button.clicked.connect(save_as)
     update_preview()
+    name_edit.setFocus()
     return dialog
 

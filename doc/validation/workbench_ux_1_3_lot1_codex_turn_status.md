@@ -1,9 +1,9 @@
 # UX global 1.3.0 · Lote 1 · Estado visual de Codex Agent
 
 **PARTIAL · 30-11-2026.** Implementación, pruebas offline y revisión técnica
-independiente favorables. Quedan la comprobación de la salida hablada con un
-lector de pantalla y la aceptación visual del autor. La aprobación del diseño
-global corresponde al cierre `1c91197`.
+independiente favorables. El autor oyó los seis avisos de estado con Narrator.
+Quedan aislar las posibles repeticiones audibles y la aceptación definitiva.
+La aprobación del diseño global corresponde al cierre `1c91197`.
 
 ## Alcance y resultado
 
@@ -212,11 +212,39 @@ doce huellas, el alcance de la prueba de accesibilidad y el aviso de fallo.
 Confirmó el dictamen **PARTIAL** por la comprobación de voz y la aceptación
 definitiva pendientes.
 
+## Comprobación con Narrator activo · 30-11-2026
+
+El autor activó Narrator y Subtítulos en directo. Se repitió únicamente el
+recorrido `test_visual_turn_lifecycle` de `test_workbench_codex_turn_status.py`
+desde el cierre documental `cb327f8`, con Qt Windows y el peer JSON-RPC offline.
+El auxiliar local `notes/agent-runs/2026-11-30/p1-ux-lot1-voice-witness/voice_pacing.py`
+solo prolongó las ventanas de observación mediante `QTest.qWait`. El código
+de producto y el fixture versionado conservaron su contenido.
+
+Se usó el comando focal anterior con `PYTEST_PLUGINS=voice_pacing`,
+`PYTEST_ADDOPTS=-k test_visual_turn_lifecycle` y `PYTHONPATH` apuntando al
+directorio del auxiliar. Las tres ejecuciones en tema oscuro y DPR 1,25
+terminaron con salida 0 y una prueba aprobada en cada una. Los logs siguen
+el patrón `pytest_sandbox_tests_gui_test_workbench_codex_turn_status.py_<hora>.log`.
+
+| Recibo | Comprobación |
+| --- | --- |
+| `121026` | Recorrido con Narrator activo mientras Windows preparaba el idioma de subtítulos. |
+| `121148` | Recorrido con la barra de subtítulos lista. El autor confirmó que oyó Running, Awaiting approval, Interruption requested, Interrupted, Completed y Failed. Los sondeos de la barra no aportaron una transcripción de esos avisos. |
+| `121352` | Tras cerrar el diálogo de aprobación, el anillo permaneció animado 12 s en Running. El oráculo Qt no detectó anuncios adicionales durante el estado estable. |
+
+En la tercera ejecución el autor indicó inicialmente que oyó una repetición.
+Después precisó que las numerosas locuciones de Narrator dificultaban
+distinguir el aviso del indicador del resto de la lectura. La observación
+humana acredita los seis avisos oídos. La repetición queda sin aislar.
+La revisión independiente confirmó **PARTIAL** con esta precisión y sin
+un defecto bloqueante confirmado. La aceptación definitiva sigue pendiente.
+
 ## Cierre y siguiente decisión
 
 El [backlog UX](../pyxcybsim_workbench_ux_stabilization_backlog.md#lote-1--estado-visual-de-codex-agent)
-mantiene el prompt de validación visual y accesible para una sesión con
-escucha efectiva. El trabajo se detiene en este lote. Cualquier continuación
-y la aceptación definitiva requieren decisión del autor. 1.2.0 sigue
-siendo la versión efectiva y 1.3.0 la versión objetivo. D2-L Live conserva
-su PARTIAL histórico. OAuth, inferencia remota y resets reales, cero.
+mantiene el prompt de cierre con la comprobación de repetición audible
+pendiente. El trabajo se detiene en este lote. Cualquier continuación y
+la aceptación definitiva requieren decisión del autor. 1.2.0 sigue siendo la
+versión efectiva y 1.3.0 la versión objetivo. D2-L Live conserva su PARTIAL
+histórico. OAuth, inferencia remota y resets reales, cero.

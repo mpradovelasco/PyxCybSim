@@ -4070,8 +4070,10 @@ de `75f4984` y reservó la aceptación definitiva. La repetición focal
 offline pasó en las seis variantes de Qt Windows. Las doce capturas de
 ejecución con Activity contraído y el dock acoplado o flotante coinciden
 con la referencia. UI Automation acreditó nombre, rol y ayuda del
-indicador. Quedan la comprobación de voz en una sesión que permita
-escuchar al lector y la aceptación definitiva del autor. El
+indicador. El autor oyó los seis avisos de estado con Narrator. La
+narración simultánea del lector impidió aislar si el indicador repetía
+el aviso durante la animación. Quedan esa comprobación y la aceptación
+definitiva del autor. El
 [informe del lote](validation/workbench_ux_1_3_lot1_codex_turn_status.md)
 conserva los recibos, la comparación y las limitaciones.
 
@@ -4101,7 +4103,10 @@ tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_codex_
 y la configuración descrita en el informe. Comprueba con Narrator o NVDA
 el anuncio de cambios de estado, la ausencia de repetición al animar,
 el foco y el movimiento reducido. Conserva el cliente UIA como control
-complementario. Compara las capturas claro/oscuro y los DPR 1,0, 1,25 y 1,5
+complementario. Para la repetición pendiente, observa una ventana estable
+de ejecución. Si está disponible, consulta el historial de voz de Narrator
+para aislar las frases «Codex turn» de las locuciones de foco y controles.
+Compara las capturas claro/oscuro y los DPR 1,0, 1,25 y 1,5
 con el diseño aprobado. Registra tecnología, recorrido, resultados
 observados y limitaciones. Presenta al autor la comparación para su
 aceptación visual explícita.

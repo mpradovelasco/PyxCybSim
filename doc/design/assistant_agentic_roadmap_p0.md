@@ -2735,7 +2735,17 @@ de producto y versión, instalaciones, builds, promoción y publicación.
 
 #### Próximo prompt propuesto · Recuperación de admisión de C2.2
 
-**Recuperación offline ejecutada · BLOCKED técnico · 2026-12-01.**
+**Reejecución autorizada · PARTIAL técnico · 2026-12-01.**
+Inno y las comprobaciones offline concluyeron en un invitado nuevo.
+Se acreditaron 18 004 archivos byte a byte, dos excepciones del
+desinstalador y códigos 0 de Inno, equivalencia, Python y actor. El
+coordinador devolvió 1 al intentar leer un log vacío antes de exportar
+ocho campos de calificación. El invitado se cerró con inventario vacío.
+La revisión independiente confirmó el dictamen. La corrección de la
+exportación pasó una prueba focal local y queda pendiente su verificación
+en invitado. La admisión C2.2 sigue BLOCKED para cuenta y catálogo.
+
+**Primer intento de recuperación · BLOCKED técnico · 2026-12-01.**
 Se ejecutó una vez el Inno original de D2-L RC2 como usuario estándar
 en un invitado con red externa y portapapeles deshabilitados y mapas
 de solo lectura. Se confirmaron los marcadores de instalación por

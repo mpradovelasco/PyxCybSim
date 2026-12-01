@@ -1,6 +1,9 @@
 # Recuperación offline de admisión de C2.2
 
-**BLOCKED técnico · 1 de diciembre de 2026.** El instalador Inno original
+La [reejecución autorizada](#reejecución-autorizada--1-de-diciembre-de-2026)
+obtuvo **PARTIAL**. El primer intento se conserva a continuación.
+
+**Primer intento, BLOCKED técnico · 1 de diciembre de 2026.** El instalador Inno original
 de D2-L RC2 se ejecutó una vez como usuario estándar en Windows Sandbox y
 registró una instalación por usuario satisfactoria. El arnés terminó antes
 de acreditar el payload instalado y las comprobaciones offline. El bloqueo
@@ -139,3 +142,77 @@ Consumo de login, OAuth, inferencia remota, turnos autenticados y resets
 reales igual a cero. C1 y C2.1 siguen aceptados en sus alcances. D2-L Live
 histórico sigue **PARTIAL**. Cuenta y catálogo de C2.2 continúan
 pendientes. C2.3 sigue sin autorización.
+
+## Reejecución autorizada · 1 de diciembre de 2026
+
+**PARTIAL técnico de la recuperación.** La instalación y todas las
+aserciones de calificación offline terminaron en el invitado nuevo. La
+exportación de ocho campos de calificación quedó incompleta. La admisión
+C2.2 sigue **BLOCKED** para avanzar a cuenta y catálogo con este recibo.
+
+Se partió del HEAD limpio `897e957a5521a859a3280d37581d6bfc98b40954` en la
+misma rama y versión. `om_env` e imports aislados resolvieron al worktree.
+`run-9382977a/identities.log` contiene 29 cotejos válidos, con las 19 rutas
+y los diez miembros de ZIP indicados en la matriz anterior. Se ejecutó
+una sola vez el mismo comando Inno, con usuario nuevo y estándar, sin
+red externa ni portapapeles y con los tres mapas en solo lectura.
+
+| Control | Resultado acreditado |
+| --- | --- |
+| Inno original | Código 0 exportado. Marcadores de éxito y modo por usuario confirmados |
+| `verify_payload_equivalence.py`, mediante Python embebido | Código 0. 18 004 archivos byte a byte. Dos excepciones permitidas, `unins000.exe` y `unins000.dat` |
+| `qualify.py`, mediante Python embebido con `-I -B` | Código 0. `qualify.json` presente, según la sonda de hitos |
+| Actor estándar | Código 0 exportado |
+| Coordinador, launcher y supervisor | Código 1, salida ordinaria. Fallo en la línea 153 del `guest.ps1` ejecutado, antes de leer `qualify.json` |
+| Cierre y aislamiento | Cero rutas externas por defecto. Cero procesos remanentes del conjunto verificado. `wsb stop` y conexión de escritorio 0. Inventario final vacío |
+| Integridad del recibo | SHA-256 `028adb897aa824c950b62b3a295bf1f76b75eac09c74e467b251f5600432934c` verificado de forma independiente |
+
+La sonda local transmitió solo una máscara de hitos. Al empezar observó
+`7`, correspondiente a los centinelas de usuario estándar y perfil nuevo
+y al log Inno. Tras la calificación observó `4095`, correspondiente a los
+doce hitos, incluidos código Inno, equivalencia, código de Python,
+`qualify.json` y recibo binario. Ambos diagnósticos WSB terminaron con
+código de wrapper 0. `qualify.py` solo llega a escribir el JSON y salir
+con 0 después de comprobar imports desde el árbol instalado, Qt Windows,
+Git limpio y sin remotos, Help y avisos, los seis esquemas científicos y
+Codex oficial 0.167.1. El mismo recorrido comprueba el perfil MXC, stdio,
+`workspace-write`, `on-request`, keyring y exclusión de `CODEX_HOME`,
+así como `account/read(refreshToken:false)` sin cuenta y Rehearsal sin
+despacho. La captura offline pasa los eventos fabricados por loopback y
+exige un código sintético 7, correlación con un recibo fabricado y
+redacción de los canarios. Esa prueba no crea hilos ni turnos y preserva
+la distinción entre código del evento y estado terminal. Los seis esquemas
+se comprobaron en el producto instalado sin despachar herramientas.
+
+El coordinador intentó analizar `qualification-stdout.log` aunque
+`qualify.py` había devuelto 0. El log de diagnóstico estaba vacío y
+`Get-Content -Raw` produjo `$null`. La llamada a `Regex.Match` falló
+antes de leer el JSON. El recibo exportado conserva como nulos los ocho
+campos de Help, herramientas, Rehearsal y captura. El éxito del proceso
+y sus aserciones está acreditado por sus códigos y el código ejecutado.
+El JSON interno se perdió al destruir el invitado y sus valores no se
+volcaron al recibo como resultados medidos.
+
+La receta local se corrigió para leer el log de diagnóstico solo ante
+un exit de calificación no cero y aceptar contenido vacío. Se reprodujo
+`ArgumentNullException` con la ruta anterior y se comprobaron tres casos
+con la rama corregida, extraída del script PowerShell. Éxito con log vacío,
+fallo con log vacío y fallo con línea diagnóstica. Código 0, sin volver a
+ejecutar Inno. La corrección sigue pendiente de una verificación completa
+del canal de exportación en invitado bajo autorización separada.
+
+| Validación de la reejecución | Código | Registro |
+| --- | --- | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` e imports con `python -I -B` | 0 | Admisión de la reejecución |
+| `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths notes/agent-runs/2026-12-01/c2-1-local-capture/test_capture.py` | 0 | `retry-observer.log`. Ocho pruebas, cero deseleccionadas |
+| `conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label c2-2-offline-recovery-retry --review-after 60 --hard-timeout 840 -- pwsh.exe -NoProfile -File notes/agent-runs/2026-12-01/c2-2-offline-recovery/run-guest.ps1` | 1 | `c2-2-offline-recovery-retry_115908.log` y `run-9382977a/guest-receipt.json` |
+| `pwsh.exe -NoProfile -File notes/agent-runs/2026-12-01/c2-2-offline-recovery/test-qualification-diagnostic.ps1 -Evidence notes/agent-runs/2026-12-01/c2-2-offline-recovery/run-9382977a` | 0 | `run-9382977a/diagnostic-projection-control.log` |
+| Cotejo SHA-256 del recibo, configuración XML e inventario | 0 | `run-9382977a/audit-receipt.log` |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` y `git diff --check` | 0 | `retry-notes-lifecycle.log` e integridad Git |
+
+Revisión independiente favorable a **PARTIAL**. Confirmó las identidades,
+el checksum, el aislamiento, el cierre y la separación entre las
+aserciones satisfechas y los campos sin exportar. No hubo login, OAuth,
+inferencia remota, turnos autenticados ni resets reales. D2-L Live
+histórico sigue **PARTIAL** y C2.3 sigue sin autorización. La versión
+efectiva se mantiene en **1.2.0**, con objetivo **1.3.0**.

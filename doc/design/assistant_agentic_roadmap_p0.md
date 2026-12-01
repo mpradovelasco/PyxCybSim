@@ -2614,7 +2614,31 @@ y las [notas de versión](../operations/release_notes_1_3_0.md).
 F conserva la calificación instalada, los manifiestos definitivos
 y la transición desde un D2 genuino de 1.2.0.
 
-#### Puerta F · Propuesta pendiente de autorización expresa
+#### Puerta F · Construcción y calificación instalada
+
+**Puerta F — BLOCKED técnico · 2026-12-01.**
+Las decisiones del autor se aplicaron en el worktree autorizado. `om_env`
+registró una sola distribución editable efectiva 1.3.0. Codex quedó fuera
+de D1/D2 y ambos comparten la comprobación de runtime Windows externo,
+con selección posterior desde Workbench. RC2 y RC3 rechazaron de forma
+controlada la actualización directa del RC13 genuino. La desinstalación
+y la instalación limpia conservaron el canario ajeno y obtuvieron salida 0.
+Queda pendiente la verificación de todo el estado de usuario tras arrancar
+el candidato 1.3.0 definitivo.
+
+El par RC4 se construyó desde `396daec484b5e63a471988bad3eeb2a238d9a509`.
+Su D1 reubicado pasó FMU real. En él se reprodujo F-OM-01. El parser exige
+la versión 1.2 para trayectorias externas y el generador del scaffold
+rechaza las declaraciones externas distintas de 1.1. La ruta integrada
+por defecto también prioriza el wrapper de pruebas sobre el paquete
+Modelica del proyecto. La revisión independiente confirmó el defecto.
+Se preservan los resultados de D, los candidatos y los recibos de F.
+
+La corrección del contrato y la reanudación de la calificación instalada
+requieren decisión del autor. El Live del D2 final conserva su
+autorización independiente. Véase el [informe de la Puerta F](../validation/pyxcybsim_1_3_gate_f.md).
+
+Matriz original de calificación
 
 | Bloque | Evidencia y criterio de aceptación propuestos |
 | --- | --- |

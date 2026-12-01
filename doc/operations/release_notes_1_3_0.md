@@ -25,6 +25,12 @@ la versión del producto. La construcción y la publicación tienen fechas propi
   generales de proyecto, herramientas de shell, Python y Git, y revisión de
   cambios. El flujo gestionado por Codex y la ruta SIWC conservan contratos
   propios.
+- Los formatos Windows D1 y D2 se construyen sin el runtime de Codex. Workbench
+  puede usarse de forma autónoma. Obtén Codex 0.167.1 para Windows con sus
+  auxiliares oficiales y abre **Codex › Optional Codex runtime…** para
+  examinarlo o seleccionar su ejecutable. D2 informa de la disponibilidad
+  durante la instalación. Puedes añadir el runtime más tarde sin reinstalar
+  PyxCybSim. [Distribución oficial de Codex 0.167.1](https://github.com/openai/codex/releases/tag/rust-v0.167.1)
 - Codex Agent puede usar seis operaciones científicas de PyxCybSim:
   descubrimiento, inspección, validación, Bind/Lower, ejecución y consulta de
   resultados. Su uso depende del contexto del proyecto y de los permisos

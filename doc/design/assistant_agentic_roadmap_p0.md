@@ -2551,10 +2551,17 @@ Consumo real de autenticación, inferencia y resets: cero. Véase el
 **C2.2 — Recuperación offline: AUTHOR APPROVED.** El bloqueo de
 infraestructura quedó resuelto. **C2.2 — AUTHOR APPROVED.** La
 [comprobación de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
-quedó aceptada. La siguiente operación es C2.3, ensayo autenticado
-D2-L Live, con las identidades ya registradas. C2.3 y cualquier
-`turn/start` requieren autorización expresa independiente.
-D2-L Live histórico sigue PARTIAL.
+quedó aceptada. D2-L Live histórico sigue PARTIAL.
+
+**C2.3 — Repetición autenticada D2-L Live · PARTIAL técnico · 2026-12-01.**
+Un único `turn/start` real en RC2 instalado produjo terminal
+`completed` y recibo Qt correlacionados, README exacto, Git con código
+0 y Bind/Lower satisfactorio. El observador no atribuyó ningún ítem al
+Python/unittest exigido. La configuración predeterminada ignorada del
+proyecto se creó antes del despacho. Logout, cuenta ausente y cierre con
+inventario vacío verificados. Revisión independiente favorable a PARTIAL.
+El único presupuesto de turno se consumió. La aceptación del autor queda
+pendiente. [Informe C2.3](../validation/p1_d2l_c2_3_live.md).
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

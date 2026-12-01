@@ -1,7 +1,8 @@
 # Recuperación offline de admisión de C2.2
 
-La [reejecución autorizada](#reejecución-autorizada--1-de-diciembre-de-2026)
-obtuvo **PARTIAL**. El primer intento se conserva a continuación.
+El [cierre instrumental](#cierre-instrumental--1-de-diciembre-de-2026)
+obtuvo **PASS técnico**. Los dos intentos anteriores se conservan a
+continuación.
 
 **Primer intento, BLOCKED técnico · 1 de diciembre de 2026.** El instalador Inno original
 de D2-L RC2 se ejecutó una vez como usuario estándar en Windows Sandbox y
@@ -216,3 +217,93 @@ aserciones satisfechas y los campos sin exportar. No hubo login, OAuth,
 inferencia remota, turnos autenticados ni resets reales. D2-L Live
 histórico sigue **PARTIAL** y C2.3 sigue sin autorización. La versión
 efectiva se mantiene en **1.2.0**, con objetivo **1.3.0**.
+
+## Cierre instrumental · 1 de diciembre de 2026
+
+**PASS técnico de la recuperación offline.** El autor aceptó el **PARTIAL**
+de `6479ec67020ab506fce5345b781a9cdd42c064c3` y autorizó resolver la
+exportación. La primera de las dos pasadas permitidas fue suficiente. Se
+conservan íntegros los recibos de los intentos anteriores.
+
+La pasada `run-0fe765ec` partió de ese HEAD limpio en
+`codex/authenticated-product-integration`. Los 29 cotejos de identidad
+volvieron a coincidir y los imports de `om_env` resolvieron al worktree.
+El instalador Inno D2-L RC2 original, con SHA-256
+`a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd`,
+se ejecutó una vez con el comando Inno documentado en este informe.
+El invitado nuevo tenía el portapapeles y la red externa deshabilitados,
+cero rutas externas por defecto y tres mapas de solo lectura. El perfil
+era nuevo y el instalador se ejecutó como usuario estándar.
+
+La equivalencia con el D1 congelado verificó **18 004 archivos byte a
+byte**, con `unins000.exe` y `unins000.dat` como únicas excepciones
+del instalador. `qualify.py` se ejecutó con el Python embebido
+mediante `-I -B`. Comprobó que Qt era Windows, los imports resolvían al
+producto instalado, el proyecto sintético estaba limpio y sin remotos,
+y Help y avisos cargaban desde el producto. El Rehearsal con Codex
+oficial 0.167.1 verificó stdio, perfil MXC `pyxcybsim-managed`, keyring,
+proveedor integrado, exclusión de `CODEX_HOME`, `workspace-write` y
+`on-request`. La cuenta estaba ausente y el perfil temporal se retiró al
+cerrar Rehearsal.
+
+| Campo del contrato | Valor | Procedencia del resultado |
+| --- | ---: | --- |
+| `help_topics` | 18 | Índice instalado y temas cargados con el proyecto sintético activo |
+| `scientific_tools` | 6 | Esquemas de herramientas del producto instalado, comprobados por nombre, sin despacho |
+| `rehearsal_account_reads` | 1 | Una solicitud real `account/read(refreshToken:false)` sin cuenta |
+| `readonly_rehearsal` | 1 | El observador de Rehearsal solo admitió inicialización, configuración y lectura de cuenta |
+| `synthetic_loopback_requests` | 1 | Una petición al proveedor HTTP simulado en el loopback del invitado |
+| `synthetic_command_exit` | 7 | Campo entero del evento fabricado de `python_unittest`, conservado por `capture.py` |
+| `synthetic_correlated` | 1 | Correlación de hilo, turno e ítem fabricados con el recibo de Workbench |
+| `synthetic_redacted` | 1 | Canarios de token y URL excluidos de la proyección con el observador aprobado |
+
+Los ocho campos se exportaron como enteros y se cotejaron con el
+contrato. El código 7 pertenece al evento fabricado. El instalador,
+`verify_payload_equivalence.py`, `qualify.py`, el actor, el coordinador,
+el launcher y el supervisor devolvieron **0** cada uno. Los códigos de
+WSB para arranque, canario, bootstrap, parada y cierre de la conexión
+también fueron 0. Se conservó en el log el `0x80070520` transitorio del
+arranque, recuperado antes del canario. El inventario final estaba vacío
+y el invitado registró cero procesos remanentes del conjunto verificado.
+
+El recibo binario proyecta solo los campos numéricos de `fields.txt`.
+La auditoría local recalculó su SHA-256
+`0687fbc3a16c4bcd9978a0a3ee7e43b7a59d667a6f3a7da7982dde6c0fb64b05`,
+comprobó el XML y cotejó los ocho valores. El diagnóstico se clasificó
+como log vacío (`qualification_diagnostic_state=1`) y sin línea de
+error. Esa condición por sí sola carece de valor probatorio. El
+coordinador requiere códigos explícitos y el JSON de calificación
+completo, válido y conforme antes de publicar éxito.
+
+### Comandos y recibos del cierre
+
+Los scripts y recibos se conservan bajo
+`notes/agent-runs/2026-12-01/c2-2-offline-recovery/`.
+Desde la raíz del worktree, `$r` representa ese directorio.
+
+| Comando | Código | Evidencia |
+| --- | ---: | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` | 0 | `close-env.log` y `close-imports.log` para la sonda de imports aislados |
+| `pwsh.exe -NoProfile -File "$r/test-receipt-export.ps1" -Evidence $r` | 0 | `close-preflight-export.log`. 15 casos, ida y vuelta y alteración de checksum rechazada |
+| `powershell.exe -NoProfile -File "$r/test-receipt-export.ps1" -Evidence $r -ProjectionOnly` | 0 | `close-preflight-windows-powerShell.log`. 15 casos bajo el motor del invitado |
+| `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths notes/agent-runs/2026-12-01/c2-1-local-capture/test_capture.py` | 0 | `close-observer.log`. Ocho pruebas, cero deseleccionadas |
+| `conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label c2-2-offline-recovery-close --review-after 60 --hard-timeout 840 -- pwsh.exe -NoProfile -File "$r/run-guest.ps1"` | 0 | `c2-2-offline-recovery-close_121727.log` y `run-0fe765ec/lifecycle.log` |
+| `conda run --no-capture-output -n om_env python -I -B "$r/audit-complete-receipt.py" "$r/run-0fe765ec"` | 0 | `run-0fe765ec/audit-complete-receipt.log` e inventarios |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` y `git diff --check` | 0 | `close-notes-lifecycle.log` e integridad Git |
+
+La prueba focal cubrió log ausente, vacío, incompleto y válido, además
+de evidencia contradictoria, ausente, incompleta, nula, mal tipada o con
+un control fallido. El transporte local probó también que una propiedad
+adicional con un canario no se exporta. La receta corregida y el
+snapshot empleado se conservan junto a los recibos. La revisión
+independiente de la pasada final confirmó la procedencia de los ocho
+campos, la integridad del recibo, el aislamiento y el cierre.
+
+El alcance acreditado es la admisión offline de RC2. Los esquemas
+científicos se verificaron sin ejecutar herramientas científicas y el
+ejercicio de captura utilizó eventos fabricados. Quedan pendientes
+cuenta y catálogo real de C2.2, sujetos a autorización y consentimiento
+separados. Presupuesto real consumido de login, OAuth, inferencia,
+turnos y resets igual a cero. C2.3 sigue sin autorización y D2-L Live
+histórico sigue **PARTIAL**. La versión efectiva continúa en **1.2.0**,
+con objetivo **1.3.0**.

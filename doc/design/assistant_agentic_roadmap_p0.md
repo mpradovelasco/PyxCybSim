@@ -2735,15 +2735,25 @@ de producto y versión, instalaciones, builds, promoción y publicación.
 
 #### Próximo prompt propuesto · Recuperación de admisión de C2.2
 
-**Reejecución autorizada · PARTIAL técnico · 2026-12-01.**
+**Cierre instrumental de la recuperación offline · PASS técnico · 2026-12-01.**
+La primera pasada autorizada en el nuevo incremento verificó el Inno
+D2-L RC2 genuino como usuario estándar, 18 004 archivos byte a byte,
+el Rehearsal sin cuenta, y el observador sintético con Python embebido.
+Los ocho campos anteriormente nulos se exportaron, se verificó el
+checksum y el invitado terminó con inventario vacío. La revisión
+independiente fue favorable. Véase el
+[cierre instrumental](../validation/p1_d2l_c2_2_offline_recovery.md#cierre-instrumental--1-de-diciembre-de-2026).
+
+**Reejecución anterior · PARTIAL / AUTHOR ACCEPTED · 2026-12-01.**
+El autor aceptó el dictamen del commit `6479ec67020ab506fce5345b781a9cdd42c064c3`.
 Inno y las comprobaciones offline concluyeron en un invitado nuevo.
 Se acreditaron 18 004 archivos byte a byte, dos excepciones del
 desinstalador y códigos 0 de Inno, equivalencia, Python y actor. El
 coordinador devolvió 1 al intentar leer un log vacío antes de exportar
 ocho campos de calificación. El invitado se cerró con inventario vacío.
 La revisión independiente confirmó el dictamen. La corrección de la
-exportación pasó una prueba focal local y queda pendiente su verificación
-en invitado. La admisión C2.2 sigue BLOCKED para cuenta y catálogo.
+exportación pasó una prueba focal local. En ese momento la admisión
+C2.2 seguía bloqueada por la evidencia pendiente de exportar.
 
 **Primer intento de recuperación · BLOCKED técnico · 2026-12-01.**
 Se ejecutó una vez el Inno original de D2-L RC2 como usuario estándar
@@ -2755,10 +2765,10 @@ desde el producto instalado. El invitado se cerró con inventario vacío.
 La revisión independiente confirmó el dictamen. Véase el
 [informe de recuperación offline](../validation/p1_d2l_c2_2_offline_recovery.md).
 
-La receta corregida está conservada para una futura autorización.
-El catálogo y la cuenta de C2.2 siguen pendientes. D2-L Live histórico
-sigue PARTIAL y C2.3 sigue sin autorización. La versión efectiva
-permanece en 1.2.0 con objetivo 1.3.0.
+La receta verificada queda conservada. La cuenta y el catálogo real de
+C2.2 requieren autorización separada y consentimiento personal.
+D2-L Live histórico sigue PARTIAL y C2.3 sigue sin autorización.
+La versión efectiva permanece en 1.2.0 con objetivo 1.3.0.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

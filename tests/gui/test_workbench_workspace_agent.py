@@ -626,3 +626,68 @@ def test_review_restore_after_rename_and_new_conflicting_file(tmp_path):
     assert restore_change(grant, created) is None
     assert old.read_bytes() == b"recover exact bytes\r\n"
     assert not new.exists()
+
+
+
+def test_siwc_scientific_publication_keeps_last_valid_monitor_result(qt, tmp_path):
+    from queue import SimpleQueue
+    from threading import Event
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QPushButton
+
+    from gui.pyxcybsim_workbench.services.experiment_execution_service import (
+        run_internal_experiment_spec,
+    )
+    from gui.pyxcybsim_workbench.viewmodels.execution import ExperimentExecutionRequest
+    from tests.gui.test_workbench_scientific_worker import LTI
+
+    current = tmp_path / "success.experimentspec"
+    current.write_bytes(LTI.read_bytes())
+    invalid = tmp_path / "failure.experimentspec"
+    invalid.write_text("invalid experiment source\n", encoding="utf-8")
+    valid, failed = (run_internal_experiment_spec(ExperimentExecutionRequest(path)) for path in (current, invalid))
+    assert valid.ok and not failed.ok
+    consent = object()
+
+    def check(received):
+        if received is not consent:
+            raise ProtocolError("stale fixture consent")
+
+    fixture = SimpleNamespace(ordinary_pilot=object(), installed_pilot=False, check=check, revoke=lambda: None)
+    binding = WorkspaceAgentBinding(
+        WorkspaceGrant(tmp_path, writable=True), (Path(current.name),), None, siwc_fixture=fixture,
+    )
+    window = create_main_window(project_root=tmp_path, explicit_project_root=True, workspace_agent_binding=binding)
+    window.show()
+    window._toggle_assistant(True)
+    assistant = window._llm_assist_panel.execution
+    page = assistant.workspace_agent_page
+    page.worker = SimpleNamespace(science_results=SimpleQueue(), cancelled=Event())
+    page.active = True
+    page.session_owner = assistant.conversation.conversation_id
+    try:
+        assert page._owns_context()
+        experiment = window._experiment_workspace_widget
+        monitor = window._monitor_workspace_widget
+        page.worker.science_results.put((consent, "run", valid))
+        page.poll_scientific_results()
+        assert monitor._last_execution_result is valid
+        assert experiment.property("last_isolated_terminal") == "succeeded"
+
+        page.worker.science_results.put((consent, "run", failed))
+        page.poll_scientific_results()
+        assert experiment.property("last_isolated_terminal") == "failed"
+        assert experiment.property("last_execution_failure_kind") == "parse"
+        assert monitor._last_execution_result is valid
+        assert monitor.property("last_execution_artifact_count") == 5
+        assert monitor.findChild(QPushButton, "monitor_save_artifacts").isEnabled()
+
+        page.worker.science_results.put((object(), "run", valid))
+        page.poll_scientific_results()
+        assert experiment.property("last_isolated_terminal") == "failed"
+        assert monitor._last_execution_result is valid
+    finally:
+        page.active = False
+        page.worker = None
+        window.close()

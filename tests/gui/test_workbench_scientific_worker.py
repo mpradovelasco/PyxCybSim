@@ -93,3 +93,87 @@ def test_workbench_cancels_without_accepting_a_late_result(monkeypatch, tmp_path
     finally:
         released.set()
         window.close()
+
+
+
+@pytest.mark.parametrize("completion", ("failed", "cancelled", "ready_then_cancelled", "discarded"))
+def test_worker_terminal_keeps_valid_monitor_result(monkeypatch, tmp_path, completion):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QMessageBox, QPushButton, QTabWidget
+
+    from gui.pyxcybsim_workbench.app import create_application
+    from gui.pyxcybsim_workbench.main_window import create_main_window
+    from gui.pyxcybsim_workbench.services.experiment_execution_service import (
+        run_internal_experiment_spec,
+    )
+    from gui.pyxcybsim_workbench.viewmodels.execution import ExperimentExecutionRequest
+    from tests.gui.test_workbench_llm_execution import until
+
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    first, later, replacement = (tmp_path / f"{name}.experimentspec" for name in ("first", "later", "replacement"))
+    for source in (first, later, replacement):
+        source.write_bytes(LTI.read_bytes())
+    valid = run_internal_experiment_spec(ExperimentExecutionRequest(first))
+    assert valid.ok
+    late_result = replace(valid, requested_path=later, source_path=later)
+    entered, release = Event(), Event()
+
+    class Executor:
+        def execute(self, operation, path, cancellation):
+            assert operation == "run"
+            if path == str(first):
+                return valid
+            assert path == str(later)
+            if completion == "failed":
+                raise RuntimeError("deterministic Worker failure")
+            if completion == "ready_then_cancelled":
+                return late_result
+            entered.set()
+            assert release.wait(5)
+            assert cancellation.is_set()
+            return late_result
+
+    app = create_application(["monitor-worker-retention"])
+    window = create_main_window(
+        project_root=tmp_path, explicit_project_root=True,
+        workspace_agent_binding=SimpleNamespace(scientific_executor=Executor()),
+    )
+    try:
+        window.show()
+        workspace = window._experiment_workspace_widget
+        monitor = window._monitor_workspace_widget
+        run = workspace.findChild(QPushButton, "experiment_action_execute")
+        cancel = workspace.findChild(QPushButton, "experiment_cancel_isolated")
+        window._open_workbench_artifact_path(first, explicit=True)
+        run.click()
+        until(app, lambda: workspace.property("last_isolated_terminal") == "succeeded")
+        assert monitor._last_execution_result is valid
+
+        window._open_workbench_artifact_path(later, explicit=True)
+        run.click()
+        if completion == "ready_then_cancelled":
+            assert workspace._isolated_job.result.result(timeout=5) is late_result
+            cancel.click()
+        elif completion != "failed":
+            until(app, entered.is_set)
+            if completion == "discarded":
+                window._open_workbench_artifact_path(replacement, explicit=True)
+            else:
+                cancel.click()
+            release.set()
+
+        terminal = "cancelled" if completion == "ready_then_cancelled" else completion
+        until(app, lambda: workspace.property("last_isolated_terminal") == terminal)
+        assert monitor._last_execution_result is valid
+        assert monitor.property("last_execution_artifact_count") == 5
+        assert monitor.findChild(QPushButton, "monitor_save_artifacts").isEnabled()
+        if terminal != "discarded":
+            tabs = window.findChild(QTabWidget, "lower_right_tabs")
+            view = next(tabs.widget(i) for i in range(tabs.count()) if tabs.tabText(i) == "Execution")
+            text = view.toPlainText() if hasattr(view, "toPlainText") else view.text()
+            assert ("deterministic Worker failure" if terminal == "failed" else "cancelled") in text
+    finally:
+        release.set()
+        window.close()

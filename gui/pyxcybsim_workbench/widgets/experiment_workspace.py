@@ -478,9 +478,12 @@ def _start_isolated_experiment(workspace, operation, path):
             return
         if job.cancellation.is_set():
             workspace.setProperty("last_isolated_terminal", "cancelled")
+            message = "Isolated experiment cancelled."
             if operation == "run":
                 workspace.setProperty("last_execution_status", "cancelled")
-            _set_experiment_diagnostics(workspace, "Isolated experiment cancelled.")
+                workspace.setProperty("last_execution_failure_kind", "none")
+                _report_to_main_window_tab(workspace, "Execution", message)
+            _set_experiment_diagnostics(workspace, message)
             return
         try:
             result = job.result.result()

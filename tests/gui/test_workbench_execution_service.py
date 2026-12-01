@@ -178,3 +178,40 @@ def test_execution_preflight_reports_missing_and_wrong_suffix(tmp_path: Path) ->
 
     assert missing.failure_kind is ExperimentExecutionFailureKind.MISSING_SOURCE
     assert wrong_suffix.failure_kind is ExperimentExecutionFailureKind.WRONG_SUFFIX
+
+
+
+def test_partial_run_keeps_existing_failure_contract_across_worker_wire(tmp_path, monkeypatch, capsysbinary):
+    from dataclasses import replace
+    from hashlib import sha256
+
+    from core.scenarios.experiment_specs import run_experiment_spec_file
+    from core.scenarios.runners import FailedCase
+    from gui.pyxcybsim_workbench.services import experiment_execution_service, scientific_worker
+
+    path = tmp_path / "partial.experimentspec"
+    data = INTERNAL_DATASET_SPEC.replace(
+        "      regimen = iv\n", "      regimen = iv\n    arm Second:\n      regimen = iv\n",
+    ).encode()
+    path.write_bytes(data)
+    complete = run_experiment_spec_file(path)
+    first, second = complete.outcomes
+    failed = FailedCase(second.case, "ValueError", "synthetic\0case failure\nTRACEBACK:\nfixture")
+    incomplete = replace(complete, outcomes=(first, failed))
+    monkeypatch.setattr(experiment_execution_service, "run_experiment_spec_file", lambda *args, **kwargs: incomplete)
+
+    direct = run_internal_experiment_spec(ExperimentExecutionRequest(path))
+    assert direct.status is ExperimentExecutionStatus.FAILED
+    assert direct.failure_kind is ExperimentExecutionFailureKind.EXECUTION
+    assert "1 of 2 cases failed" in direct.message
+    assert "case failure" in direct.diagnostics[0].message
+    assert direct.raw_result is None and direct.summary is None
+
+    scientific_worker.main(("run", "fixture", str(path), sha256(data).hexdigest(), "--native"))
+    response = scientific_worker.wire.load_reply(capsysbinary.readouterr().out)
+    assert response["request"] == "fixture" and response["source_sha256"] == sha256(data).hexdigest()
+    assert response["result"]["materialized"] is None
+    decoded = scientific_worker._decode("run", path, response["result"])
+    assert decoded.status is direct.status and decoded.failure_kind is direct.failure_kind
+    assert decoded.message == direct.message and decoded.diagnostics == direct.diagnostics
+    assert decoded.raw_result is None

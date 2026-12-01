@@ -14,9 +14,11 @@ from core.scenarios.experiment_specs import (
     ExperimentSpecValidationError,
     run_experiment_spec_file,
 )
+from core.scenarios.runners import FailedCase
 
 from ..viewmodels.diagnostics import (
     DiagnosticStage,
+    WorkbenchDiagnostic,
     diagnostic_from_exception,
     diagnostics_from_exception_collection,
 )
@@ -95,6 +97,22 @@ def run_internal_experiment_spec(
             exc,
             ExperimentExecutionFailureKind.INTERNAL,
             DiagnosticStage.INTERNAL,
+        )
+
+    failures = [outcome for outcome in raw_result.outcomes if isinstance(outcome, FailedCase)]
+    if failures:
+        first = failures[0]
+        detail = first.error_msg.partition("\nTRACEBACK:")[0][:2048].replace("\0", "\ufffd")
+        return ExperimentExecutionResult(
+            requested_path=path,
+            source_path=path,
+            status=ExperimentExecutionStatus.FAILED,
+            failure_kind=ExperimentExecutionFailureKind.EXECUTION,
+            message=f"Experiment result incomplete: {len(failures)} of {len(raw_result.outcomes)} cases failed.",
+            experiment_name=raw_result.spec.name,
+            diagnostics=(WorkbenchDiagnostic(
+                "error", f"{first.error_type}: {detail}", DiagnosticStage.EXECUTION, source_name=str(path),
+            ),),
         )
 
     summary = summarize_experiment_run_result(raw_result, source_path=path)

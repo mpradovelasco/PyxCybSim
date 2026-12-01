@@ -297,16 +297,15 @@ def _confirm_monitor_document_close(workspace: Any, widget: Any) -> bool:
 
 
 def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExecutionResult) -> None:
-    """Expose already-materialized execution result artifacts in Monitor tabs."""
+    """Publish a successful materialized result, preserving Monitor on failure."""
+
+    if not result.ok or result.raw_result is None or result.summary is None:
+        return
 
     from PySide6.QtWidgets import QTabWidget, QWidget
 
     plan = plan_monitor_workspace(result)
-    table_data = (
-        ()
-        if result.raw_result is None
-        else extract_experiment_result_tables(result.raw_result, max_rows=500)
-    )
+    table_data = extract_experiment_result_tables(result.raw_result, max_rows=500)
     workspace._last_execution_result = result
     workspace._last_result_table_data = table_data
     workspace._last_monitor_plan = plan
@@ -319,8 +318,9 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
     workspace.setProperty("last_execution_table_view_count", len(table_data))
     status = f"{plan.status_text} · {plan.experiment_name}" if plan.experiment_name else plan.status_text
     _set_monitor_status(workspace, status)
-    _set_export_available(workspace, result.raw_result is not None and plan.artifact_count > 0,
-                          "Export the latest in-memory experiment result to disk.")
+    _set_export_available(
+        workspace, plan.artifact_count > 0, "Export the latest in-memory experiment result to disk.",
+    )
     tabs = workspace.findChild(QTabWidget, "monitor_document_tabs")
     if tabs is None:
         return
@@ -330,6 +330,7 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
         (
             plan.status_text,
             f"Experiment: {plan.experiment_name or result.experiment_name or 'unknown'}",
+            f"Source: {result.source_path or result.requested_path}",
             "Storage: in memory until explicit Export.",
             f"Export folder: {export_root or 'not configured'}",
             f"Artifacts: {plan.artifact_count}",
@@ -342,7 +343,7 @@ def populate_monitor_with_execution_result(workspace: Any, result: ExperimentExe
     _add_text_tab(tabs, "Overview", overview)
     on_result_selected = getattr(workspace, "_on_result_selected", None)
     select_result = None
-    if on_result_selected is not None and result.ok:
+    if on_result_selected is not None:
         def select_result(table):
             on_result_selected(result, table)
 
@@ -553,7 +554,7 @@ def _save_latest_artifacts(workspace: Any) -> None:
 
     result = getattr(workspace, "_last_execution_result", None)
     raw_result = None if result is None else result.raw_result
-    captures = tuple(getattr(workspace, "_last_notebook_output_captures", ()) or ())
+    captures = tuple(getattr(workspace, "_last_notebook_output_captures", ()) or ()) if result is None else ()
     export_root = workspace.property("monitor_export_root") or ""
     if raw_result is None and not captures:
         _set_monitor_status(workspace, "No in-memory result artifacts are available to export.")

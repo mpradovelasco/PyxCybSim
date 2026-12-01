@@ -347,3 +347,142 @@ def test_monitor_workspace_populates_and_exports_notebook_outputs(
     assert any(path.suffix == ".txt" for path in export_dir.rglob("*.txt"))
     assert not any(path.suffix == ".png" for path in export_dir.rglob("*.png"))
     assert workspace.property("last_result_export_capture_count") == 1
+
+
+
+def test_monitor_retains_last_valid_run_and_exports_it_after_failures(monkeypatch, tmp_path):
+    import os
+    from pathlib import Path
+
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QFileDialog, QMessageBox, QPushButton, QTableWidget, QTabWidget
+
+    from gui.pyxcybsim_workbench.main_window import create_main_window
+    from gui.pyxcybsim_workbench.services.monitor_capture_service import NotebookOutputCapture
+    from gui.pyxcybsim_workbench.widgets.monitor_workspace import (
+        populate_monitor_with_notebook_outputs,
+    )
+    from tests.gui.test_workbench_llm_execution import until
+    from tests.gui.test_workbench_scientific_worker import LTI
+
+    application = app.create_application(["monitor-retention"])
+    if os.environ.get("PYXCYBSIM_A1_NATIVE_GUI") == "1":
+        assert application.platformName() == "windows"
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.StandardButton.Yes)
+    project = tmp_path / "project"
+    project.mkdir()
+    first = project / "first.experimentspec"
+    first.write_bytes(LTI.read_bytes())
+    invalid = project / "second.experimentspec"
+    invalid.write_text("invalid experiment source\n", encoding="utf-8")
+    unbound = project / "unbound.experimentspec"
+    unbound.write_bytes(LTI.read_bytes().replace(b"two_comp_depot", b"missing_monitor_fixture"))
+    third = project / "third.experimentspec"
+    third.write_bytes(LTI.read_bytes().replace(b"LTIFixedDoseDatasets", b"MonitorReplacement"))
+
+    window = create_main_window(project_root=project, explicit_project_root=True)
+    other_window = None
+    try:
+        window.show()
+        experiment = window._experiment_workspace_widget
+        monitor = window._monitor_workspace_widget
+        terminal = window.findChild(QTabWidget, "lower_right_tabs")
+        tabs = monitor.findChild(QTabWidget, "monitor_document_tabs")
+        export = monitor.findChild(QPushButton, "monitor_save_artifacts")
+        run = experiment.findChild(QPushButton, "experiment_action_execute")
+        monitor.setProperty("monitor_export_dialog_enabled", False)
+
+        def execute(source, expected_status):
+            window._open_workbench_artifact_path(source, explicit=True)
+            assert run.isEnabled()
+            run.click()
+            until(application, lambda: experiment.property("last_execution_status") == expected_status)
+            assert window.property("project_root") == str(project)
+
+        def terminal_text(name):
+            view = next(terminal.widget(i) for i in range(terminal.count()) if terminal.tabText(i) == name)
+            return view.toPlainText() if hasattr(view, "toPlainText") else view.text()
+
+        execute(invalid, "failed")
+        assert getattr(monitor, "_last_execution_result", None) is None
+        assert not export.isEnabled()
+        assert "failed" in terminal_text("Execution")
+
+        capture = NotebookOutputCapture(
+            notebook_path=project / "analysis.ipynb", cell_index=0, output_index=0,
+            output_type="stream", mime_type="text/plain", text="Notebook result",
+            label="analysis cell 1 output 1", timestamp="2026-12-01T00:00:00+00:00", execution_count=1,
+        )
+        populate_monitor_with_notebook_outputs(monitor, (capture,))
+        execute(invalid, "failed")
+        assert monitor.property("last_execution_status") == "notebook_outputs_captured"
+        assert export.isEnabled()
+        export.click()
+        notebook_export = Path(monitor.property("last_result_export_dir"))
+        assert (notebook_export / "notebook_outputs_manifest.json").is_file()
+
+        execute(first, "succeeded")
+        prior = monitor._last_execution_result
+        assert prior.source_path == first
+        assert monitor.property("last_execution_artifact_count") == 5
+        dataset_index = next(i for i in range(tabs.count()) if tabs.tabText(i) == "Datasets")
+        tabs.setCurrentIndex(dataset_index)
+        datasets = tabs.widget(dataset_index)
+        observation_index = next(i for i in range(datasets.count()) if datasets.tabText(i) == "observations:data")
+        datasets.setCurrentIndex(observation_index)
+        table = datasets.currentWidget().findChild(QTableWidget, "monitor_table_view")
+        assert table.rowCount() == 56
+        columns = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())]
+        assert "UNIT" in columns
+        units = {table.item(i, columns.index("UNIT")).text() for i in range(table.rowCount())}
+        assert units == {"milligram", "milligram / liter"}
+
+        for source, kind in ((invalid, "parse"), (unbound, "model_binding")):
+            execute(source, "failed")
+            assert experiment.property("last_execution_failure_kind") == kind
+            execution = terminal_text("Execution")
+            assert "status: failed" in execution and "error:" in execution
+            assert monitor._last_execution_result is prior
+            assert monitor.property("last_execution_status") == "succeeded"
+            assert monitor.property("last_execution_artifact_count") == 5
+            assert tabs.currentIndex() == dataset_index and table.rowCount() == 56
+            assert datasets.currentIndex() == observation_index
+            assert str(first) in tabs.widget(0).toPlainText()
+            assert export.isEnabled()
+
+        export.click()
+        assert monitor.property("last_result_export_ok") is True
+        exported = Path(monitor.property("last_result_export_dir"))
+        assert len(list(exported.glob("*.csv"))) == 5
+        assert (exported / "dataset__observations__data.csv").is_file()
+        assert not (exported / "notebook_outputs_manifest.json").exists()
+
+        execute(third, "succeeded")
+        assert monitor._last_execution_result is not prior
+        assert monitor._last_execution_result.source_path == third
+        assert "MonitorReplacement" in tabs.widget(0).toPlainText()
+        assert str(third) in tabs.widget(0).toPlainText()
+        assert export.isEnabled()
+
+        other = tmp_path / "other-project"
+        other.mkdir()
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(other))
+        window.findChild(QAction, "action_open_project").trigger()
+        other_window = next(child for child in application._pyxcybsim_project_windows.values()
+                            if child.property("project_root") == str(other))
+        other_monitor = other_window._monitor_workspace_widget
+        assert getattr(other_monitor, "_last_execution_result", None) is None
+        assert not other_monitor.findChild(QPushButton, "monitor_save_artifacts").isEnabled()
+        assert monitor._last_execution_result.source_path == third
+
+        window.close()
+        reopened = create_main_window(project_root=project, explicit_project_root=True)
+        try:
+            assert reopened.property("project_root") == str(project)
+            assert getattr(reopened._monitor_workspace_widget, "_last_execution_result", None) is None
+        finally:
+            reopened.close()
+    finally:
+        if other_window is not None:
+            other_window.close()
+        window.close()

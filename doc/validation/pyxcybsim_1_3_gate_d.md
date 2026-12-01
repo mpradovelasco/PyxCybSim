@@ -1,6 +1,6 @@
 # PyxCybSim 1.3.0 · Puerta D · Regresión funcional y científica integrada
 
-**Dictamen técnico · BLOCKED · 1 de diciembre de 2026.**
+**Dictamen técnico original · BLOCKED / AUTHOR ACCEPTED · 1 de diciembre de 2026.**
 
 Monitor pierde el resultado válido que mantiene en memoria cuando un Run
 posterior falla. En Qt Windows nativa, una ejecución LTI dejó cinco
@@ -183,5 +183,94 @@ verificaron los valores y la estructura originales en ambas vistas.
 Se cotejaron los cinco CSV P1-C, las 16 huellas externas, las muestras y
 oráculos de OpenModelica y FMU y los dos recibos de Monitor. El revisor
 confirmó que el resultado anterior pierde acceso desde Monitor y Export,
-y que el caso reproducido corresponde al botón Run. El expediente de
-D queda pendiente de aceptación formal del autor.
+y que el caso reproducido corresponde al botón Run. El autor aceptó
+este dictamen en `704704454703c3ba0ac1f8972332eda28d08760b` y autorizó D-FIX-01.
+
+## D-FIX-01 · Retención de resultados válidos en Monitor
+
+**PASS técnico · 1 de diciembre de 2026.** El bloqueante de Monitor
+reproducido en D queda resuelto técnicamente. La aceptación del autor
+queda pendiente para D-FIX-01 y para el dictamen global de D.
+
+### Causa y corrección
+
+La admisión partió de `704704454703c3ba0ac1f8972332eda28d08760b`, rama
+`codex/authenticated-product-integration`, worktree limpio, `om_env` e
+imports de Core y Workbench verificados desde ese worktree. El oráculo
+original reprodujo cinco artefactos antes del fallo y cero después,
+con código 1 y QSettings estable. Se registró el diseño en
+`notes/agent-runs/2026-12-01/d-fix-01/design-before-edit.md` antes de editar.
+
+El servicio local y Scientific Worker producen el mismo DTO de ejecución.
+Run, Codex y el publicador SIWC envían el resultado a Experiment, que
+registra el último intento. Monitor era quien reemplazaba el resultado
+retenido, el plan y las tablas para cualquier estado. Export tomaba el
+resultado de esa misma instancia de Monitor.
+
+- `widgets/monitor_workspace.py` conserva la vista y los artefactos
+  hasta recibir un éxito con resultado materializado y resumen. Overview
+  identifica la fuente del resultado visible y Export toma esa misma
+  fuente de datos, incluso si hay capturas anteriores de notebook en
+  sesión. El resultado previo permanece accesible tras un fallo aunque
+  Experiment muestre el nuevo diagnóstico.
+- `services/experiment_execution_service.py` detecta el `FailedCase`
+  que puede devolver el runner de Core entre otros casos válidos. El
+  adaptador devuelve el estado existente `FAILED/EXECUTION`, el recuento
+  de casos fallidos y un diagnóstico acotado del primero. El protocolo
+  existente del Worker transporta el fallo sin materialización. La
+  ejecución de métricas sin casos simulados conserva su ruta de éxito.
+- `widgets/experiment_workspace.py` comunica la cancelación del Run
+  aislado en Execution. Se aplican los filtros existentes de cancelación,
+  entrega obsoleta y pertenencia al proyecto y al turno. El cambio de
+  proyecto crea otro Monitor. La restauración de la sesión vuelve a
+  abrir el contexto; los resultados en memoria exigen un Run en la sesión.
+
+### Matriz focal
+
+Los recibos están bajo `notes/agent-runs/2026-12-01/d-fix-01/`. Los
+wrappers guardan el comando hijo, su código de salida y la ruta completa
+del log canónico. Los scripts `run-regressions.ps1` y
+`run-final-regressions.ps1` fijan los comandos, rutas, selectores y entorno.
+
+| Oráculo | Modalidad y prueba | Resultado y recibo |
+| --- | --- | --- |
+| Antes y después en el fixture de D | Qt Windows, oráculo histórico ejecutado desde su ruta original. Se preservó el archivo y sus recibos | Antes **FAIL** 1, una aprobada y una fallida, `5 → 0`, `baseline.log`. Después **PASS** 0, dos aprobadas, `5 → 5`, `historical-oracle-after.log`. |
+| Monitor y Export | Prueba permanente A → fallos de parseo y binding → exportación real de A → éxito C. Fallo inicial con Monitor vacío, captura de notebook previa, 56 observaciones con unidades, estado, detalle en Execution, cambio de proyecto y reapertura | **PASS** 0 en `native-focal-final.log`. Se conservan las pestañas seleccionadas y se generan los cinco CSV de A. La captura de notebook queda exportable mientras es la vista activa. C reemplaza A. |
+| Worker, parcial y entregas | Worker determinista sobre resultados reales de un fixture LTI: excepción, cancelación en vuelo, resultado listo antes de cancelar y entrega obsoleta tras cambiar la fuente. En el recorrido parcial se inyecta un `FailedCase` en la salida de Core de dos casos y se ejecutan el adaptador y el wire real | **PASS** 0 en `native-focal-final.log`. Seis pruebas de Monitor, Worker y adaptador, más la prueba del publicador SIWC. Total 7 aprobadas y 28 deseleccionadas por selección focal. |
+| Rutas Codex y SIWC | Codex oficial 0.167.1 con proveedor de loopback y Scientific Worker real. Éxito más fallo de binding con diagnóstico y SHA de fuente. SIWC probado en su publicador con cola y consentimiento sintéticos, incluido rechazo de entrega obsoleta, y por los recorridos SIWC sintéticos de la suite nativa | **PASS** 0 en `native-codex-siwc.log`, 12 aprobadas. Publicación SIWC en `native-focal-final.log`, mismo resultado válido y Export operativo tras fallo. |
+| Regresión de presentación y contratos | Suites Qt offscreen de Monitor, ejecución, Worker, resultados científicos, exportación, workspace agent, layout de Workbench y ciclo de Source | **PASS** 0, 68 aprobadas en `workbench-regression-final.log`. Los logros de Review y Undo se acreditan por sus pruebas existentes de workspace agent. |
+| Higiene | QSettings privado, Ruff sobre ocho archivos Python, ciclo documental y comprobaciones Git | **PASS**. QSettings estable en todas las pasadas. Cero diagnósticos nuevos de Ruff en `ruff-final.log`. `notes-lifecycle.log` y `git-closeout.log`. |
+
+Se usó `conda run --no-capture-output -n om_env python` para
+`tools/agent/env_check.py`, las pruebas `tools/agent/run_tests.py --scope
+sandbox --paths`, el monitor de ejecución y `check_notes_lifecycle.py`.
+Ruff se cotejó con `tools/agent/check_changed_ruff.py --base
+704704454703c3ba0ac1f8972332eda28d08760b <archivos Python del delta>`
+en el entorno Conda base, donde ya estaba disponible. Las pasadas
+instrumentales fallidas se conservaron. Se ajustaron la selección del
+dataset frente a la tabla de dosis, las unidades renderizadas por Pint,
+la carga bajo demanda del panel Assistant y la lectura del detalle del
+intento en Execution. Las suites finales registraron cero pruebas
+omitidas. Los 28 casos deseleccionados en el focal obedecen al selector.
+
+### Continuidad de D
+
+El delta de producto se limita a tres archivos de Workbench y las
+regresiones permanentes a cinco archivos de `tests/gui/`. El carril
+Codex volvió a exportar los cuatro casos LTI. `parity.json` registra
+las cinco comparaciones binarias y sus SHA-256 contra P1-C, todas con
+código 0. La misma pasada ejecutó TMDD con `auc_ac` y `cmax_ac`.
+Las regresiones focales acreditan la publicación y la exportación
+sobre la fuente corregida. Los recibos de D de OpenModelica, FMU y
+Jupyter conservan su identidad y validez en sus alcances acreditados.
+Las ejecuciones externas reales corresponden al HEAD original de D.
+Siguen documentadas la sensibilidad de OpenModelica a rutas temporales
+profundas en Windows y la calificación pendiente del modo paralelo.
+
+**Revisión independiente favorable.** Se cotejaron el parche, los
+oráculos y los recibos finales, incluido el cambio original
+`5 → 0`, la repetición `5 → 5`, los cinco CSV y el límite de la
+prueba SIWC sintética. Se recomienda aceptar el desbloqueo técnico de D.
+La versión efectiva sigue siendo 1.2.0 y el objetivo 1.3.0.
+La siguiente decisión del autor es aceptar D-FIX-01 y la validez
+residual de D. La autorización de E corresponde a una decisión posterior.

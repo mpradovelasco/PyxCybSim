@@ -135,6 +135,8 @@ def test_native_science_and_general_tools_use_the_same_turn(native_root, monkeyp
                 item = self.call(tool, arguments, index)
             elif index == 0 and phase in ("nonlinear", "cancel"):
                 item = self.call("run", {"path": f"{phase}.experimentspec"}, index)
+            elif index == 0 and phase == "failure":
+                item = self.call("run", {"path": "missing.experimentspec"}, index)
             elif index == 0 and phase == "general":
                 item = self.call("exec_command", {"cmd": "Get-Content sample.py"}, index)
             elif index == 0 and phase == "untrusted":
@@ -258,6 +260,17 @@ def test_native_science_and_general_tools_use_the_same_turn(native_root, monkeyp
             assert alternate["outcomes"] == 1 and alternate["metrics"] == ["auc_ac", "cmax_ac"], alternate
             assert monitor._last_execution_result.source_path == project / "nonlinear.experimentspec"
             assert {name: (project / name).read_bytes() for name in sources} == sources
+
+            retained = monitor._last_execution_result
+            phase = "failure"
+            send(assistant, page)
+            completed(page)
+            failed = outputs(calls[-1][1])["failure-0"]
+            assert failed["status"] == "failed" and failed["failure_kind"] == "model_binding", failed
+            assert failed["sha256"] == sha256((project / "missing.experimentspec").read_bytes()).hexdigest()
+            assert failed["diagnostics"]
+            assert window._experiment_workspace_widget.property("last_execution_failure_kind") == "model_binding"
+            assert monitor._last_execution_result is retained
 
             phase = "cancel"
             send(assistant, page)

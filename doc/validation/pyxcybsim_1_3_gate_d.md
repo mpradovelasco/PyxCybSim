@@ -1,5 +1,14 @@
 # PyxCybSim 1.3.0 · Puerta D · Regresión funcional y científica integrada
 
+**Puerta D — AUTHOR APPROVED · 1 de diciembre de 2026.**
+Tras aceptar D-FIX-01 sobre `6d56db95414571b9cd446523add21b45596afac2`,
+el autor cerró el bloqueante de retención de Monitor y aprobó la regresión
+funcional y científica dentro de los contratos y modalidades acreditados.
+Se conservan el dictamen BLOCKED original, sus reproducciones, las
+evidencias científicas, la revisión independiente y los recibos. La
+sensibilidad de OpenModelica a rutas profundas y la calificación pendiente
+del carril paralelo siguen documentadas.
+
 **Dictamen técnico original · BLOCKED / AUTHOR ACCEPTED · 1 de diciembre de 2026.**
 
 Monitor pierde el resultado válido que mantiene en memoria cuando un Run
@@ -188,9 +197,9 @@ este dictamen en `704704454703c3ba0ac1f8972332eda28d08760b` y autorizó D-FIX-01
 
 ## D-FIX-01 · Retención de resultados válidos en Monitor
 
-**PASS técnico · 1 de diciembre de 2026.** El bloqueante de Monitor
-reproducido en D queda resuelto técnicamente. La aceptación del autor
-queda pendiente para D-FIX-01 y para el dictamen global de D.
+**D-FIX-01 — TECHNICAL PASS / AUTHOR APPROVED · 1 de diciembre de 2026.**
+El autor aceptó el parche, las pruebas focales y la revisión independiente
+de `6d56db95414571b9cd446523add21b45596afac2`.
 
 ### Causa y corrección
 
@@ -272,5 +281,4 @@ oráculos y los recibos finales, incluido el cambio original
 `5 → 0`, la repetición `5 → 5`, los cinco CSV y el límite de la
 prueba SIWC sintética. Se recomienda aceptar el desbloqueo técnico de D.
 La versión efectiva sigue siendo 1.2.0 y el objetivo 1.3.0.
-La siguiente decisión del autor es aceptar D-FIX-01 y la validez
-residual de D. La autorización de E corresponde a una decisión posterior.
+La autorización de la Puerta E queda pendiente.

@@ -2196,7 +2196,8 @@ no abren ninguna de las puertas restantes.
 | Implementación UX aprobada y posterior aceptación visual | Lotes acotados de Qt y pruebas previstas en el [backlog](../pyxcybsim_workbench_ux_stabilization_backlog.md#ux-global-de-workbench-para-130). Validar con `tools/agent/run_tests.py --scope sandbox --paths`, Qt nativa y capturas. El acta visual usa el candidato exacto. | PASS de cada lote y aceptación visual expresa. PARTIAL ante ajustes no bloqueantes abiertos. BLOCKED ante regresiones de seguridad, ciencia, estado o persistencia. Aprobaciones separadas por lote y aceptación. |
 | Cierre de defectos, tras triage UX y funcional | Registro clasificado, corrección y regresión de cada bloqueo. Editables solo capa propietaria, prueba focal y recibo. `tools/agent/env_check.py`, `tools/agent/run_tests.py --scope sandbox --paths`, pruebas propias de instalación si procede. | PASS con cero bloqueantes y aplazamientos justificados. PARTIAL con pendientes relevantes no bloqueantes. BLOCKED con bloqueante abierto. Autorizar alcance de corrección y aplazamientos. |
 | Regresión integrada, tras aceptación UX y remediación | Informe de Workbench sin agente y agente opcional, cuentas y permisos sintéticos, persistencia/notebook, transporte, Worker, ciencia y renderer. Editables pruebas/recibos acotados. Ejecutar `run_tests.py --scope sandbox --paths`, suites generales aplicables y comprobaciones nativas D1/D2. Los ensayos autenticados requieren aprobación propia. | PASS con oráculos y cobertura acordados, PARTIAL con cobertura incompleta identificada, BLOCKED ante regresión material. Autorizar matriz y scope de candidatos intermedios. |
-| Incremento 1.3.0 y candidatos, tras estabilización y fuente limpia | Cambio normativo de versión, build reproducible y manifiestos. Editables fuentes de versión y empaquetado imprescindible, pruebas y notas. `tools/agent/build_release_candidate.py`, `packaging/windows_sandbox_acceptance.ps1`, `packaging/verify_payload_equivalence.py` y auditorías de licencias y huellas. | PASS con metadata/GUI/CLI/Inno coherentes, payload y compatibilidad desde 1.2.0. PARTIAL ante evidencia instalada incompleta. BLOCKED ante identidad, actualización, seguridad o integridad fallidas. Autorizar incremento, build y vía de actualización. |
+| E · Incremento normativo a 1.3.0, tras la aceptación de D | Fuente de versión, consumidores de metadata y About/CLI, contrato de entrada de Inno, pruebas focales y notas de versión. | Aceptar coherencia de versión en fuente y sus consumidores comprobados. Requiere autorización de E. |
+| F · Candidatos instalados, tras la aceptación de E | Build reproducible, manifiestos, huellas, calificación D1/D2 y transición desde 1.2.0 genuino. `tools/agent/build_release_candidate.py`, `packaging/windows_sandbox_acceptance.ps1` y `packaging/verify_payload_equivalence.py`. | Aceptar identidad, integridad, compatibilidad y calificación instalada. Requiere autorización de construcción y de la vía de transición. |
 | Aceptación final y eventual entrega, tras candidatos calificados | Dossier, manual, ayuda, notas, ejemplos, revisión independiente y acta. Editables documentación, recibos y publicación solo mediante autorización. `tools/agent/check_notes_lifecycle.py`, `git diff --check`, verificaciones de SHA y smoke exacto de medios. | PASS con cero bloqueantes, oráculos y aceptación visual/funcional. PARTIAL con condiciones no bloqueantes explícitas. BLOCKED si falla una puerta de seguridad, integridad, ciencia o distribución. Autorizar aceptación y, por separado, promoción y publicación. |
 
 ### Fuente de versión y compatibilidad
@@ -2205,7 +2206,7 @@ no abren ninguna de las puertas restantes.
 | --- | --- |
 | `pyproject.toml`, rueda y `app/pyxcybsim-*.dist-info` | Fuente efectiva 1.2.0. Construir una rueda y metadata 1.3.0 únicas, verificar RECORD, nombres de paquete y archivos congelados. Un overlay que deje coexistir ambas metadata es inaceptable. |
 | `core/__init__.py` y `gui/pyxcybsim_workbench/app.py --version` | El primero conserva el literal heredado 1.0.0. El CLI consulta metadata. Inventariar consumidores y resolver la desalineación en la puerta propia, con una autoridad explícita. |
-| About, `main_window.py` y `services/workbench_info_service.py` | La lectura actual puede tomar `pyproject.toml` del proyecto externo o mostrar desconocido. Probar About en instalación limpia, proyecto externo con otra versión y proyecto sin TOML. Resolver la procedencia de versión antes de calificar el candidato. |
+| About, `main_window.py` y `services/workbench_info_service.py` | La ventana usa metadata del producto. Conservar el oráculo aprobado de un proyecto externo con otra versión. En E verificar coherencia con CLI y metadata; en F repetir sobre candidatos instalados. |
 | `tools/agent/build_release_candidate.py`, `packaging/build_portable.py` y manifiestos | Contrastar fuente Git limpia, metadata, nombre D1/D2, `BUILD-PROVENANCE.json`, `portable-manifest.json`, `release-candidate.json`, rutas de inventario y SHA. Preferir build desde rueda limpia y locks conservados. |
 | `packaging/pyxcybsim_workbench.iss` | El builder pasa `AppVersion`, con fallback literal 1.2.0 en Inno. Cotejar versión PE, Apps, desinstalación, nombre y AppId por usuario. Preservar ámbito y evitar side-by-side accidental. |
 | Actualización, preferencias, sesiones e historial, ayuda y pruebas | La distribución actual usa el instalador. Probar con artefacto 1.2.0 representativo y datos de usuario reales en estructura y sintéticos en contenido. Inventariar ejemplos, manual, README, About, ayuda instalada y expectativas de `test_release_candidate.py`, `test_d2_installer_contract.py` y `test_release_compliance.py`. Versiones históricas en recibos se conservan. |
@@ -2579,7 +2580,7 @@ El autor aceptó el dictamen original de
 `704704454703c3ba0ac1f8972332eda28d08760b` y autorizó D-FIX-01.
 [Informe y matriz de D](../validation/pyxcybsim_1_3_gate_d.md).
 
-**D-FIX-01 — Retención de resultados de Monitor · PASS técnico.**
+**D-FIX-01 — Retención de resultados de Monitor · TECHNICAL PASS / AUTHOR APPROVED.**
 La publicación común de Workbench conserva el último resultado válido
 tras fallos o cancelación. Experiment conserva el estado y diagnóstico
 del intento. Export usa los artefactos visibles y un éxito posterior
@@ -2588,8 +2589,27 @@ conservó cinco artefactos tras el fallo y pudo exportarlos. Pasaron
 los carriles sintéticos Codex/SIWC, Worker y Workbench. Cinco CSV
 reproducen P1-C byte a byte. Revisión independiente favorable.
 [Validación de D-FIX-01](../validation/pyxcybsim_1_3_gate_d.md#d-fix-01--retención-de-resultados-válidos-en-monitor).
-El bloqueante original queda resuelto técnicamente. La aceptación
-de D-FIX-01 y de D y la autorización de E corresponden al autor.
+El autor aceptó el parche, las pruebas y la revisión independiente de
+`6d56db95414571b9cd446523add21b45596afac2`.
+
+**Puerta D — Regresión funcional y científica integrada · AUTHOR APPROVED.**
+El autor cerró el bloqueante de Monitor y aceptó D dentro de los alcances
+acreditados. Se conservan el BLOCKED original y sus recibos, los resultados
+LTI y TMDD, la calificación OpenModelica/FMU y los límites de rutas
+profundas de OpenModelica y del carril paralelo.
+
+**Puerta E — Alcance propuesto · pendiente de autorización.**
+Usar `pyproject.toml` como fuente normativa del incremento y verificar
+la coherencia de `core.__version__`, metadata de paquete, CLI y About.
+Se propone conservar el atributo de Core como consumidor de esa
+autoridad y exigir `AppVersion` explícito en Inno para evitar un
+instalador con la versión de reserva. Revisar la invocación directa del
+README y conservar el AppId por usuario. El autor debe decidir qué fecha
+mostrará About y si E incluirá una rueda local aislada para comprobar la
+metadata generada. Preparar notas de 1.3.0 y preservar referencias
+históricas. F conserva los manifiestos observados de los candidatos,
+la calificación instalada y la transición desde un D2 genuino de 1.2.0.
+La versión efectiva sigue siendo 1.2.0.
 
 **C2.3 — Primer turno · PARTIAL técnico / AUTHOR ACCEPTED · 2026-12-01.**
 El autor aceptó el dictamen de `616b2328e47c6f6444556a08991c672d0983f589`.

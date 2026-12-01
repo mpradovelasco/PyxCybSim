@@ -1,5 +1,8 @@
 # C2.2 · Admisión de cuenta y catálogo sin turno
 
+La [pasada conectada con excepción de red](#cuenta-y-catálogo-real-con-excepción-autorizada--1-de-diciembre-de-2026)
+obtuvo **PASS técnico**. Se conservan a continuación los dos dictámenes anteriores.
+
 La [continuación autorizada](#continuación-autorizada--1-de-diciembre-de-2026)
 quedó **BLOCKED** por la frontera de egreso. El dictamen de la admisión
 original se conserva a continuación.
@@ -165,3 +168,97 @@ consumidos fueron cero. Logout no aplicó. La revisión independiente
 confirmó el dictamen **BLOCKED** por la frontera de egreso y la
 distinción respecto del PASS offline. D2-L Live histórico sigue
 **PARTIAL**. C2.3 y cualquier `turn/start` siguen sin autorización.
+
+## Cuenta y catálogo real con excepción autorizada · 1 de diciembre de 2026
+
+**PASS técnico de C2.2.** El autor aceptó el bloqueo por egreso del
+commit `29b2a770591520ca663ba3cb19eb53d6b4963746` y concedió para este
+ensayo la excepción de red estándar de Windows Sandbox. La sesión
+`run-e7b5574d` instaló D2-L RC2 por usuario, verificó cuenta y
+catálogo con consentimiento personal y cerró la cuenta y el invitado.
+
+### Admisión de la instancia
+
+La admisión partió del HEAD limpio `29b2a770591520ca663ba3cb19eb53d6b4963746`
+en `codex/authenticated-product-integration`, con `om_env`,
+versión efectiva **1.2.0** y objetivo **1.3.0**. El lanzador cotejó
+19 archivos y diez miembros de ZIP, incluidos el Inno original
+`a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd`,
+el D1 de referencia, los manifiestos, Codex oficial 0.167.1 y los cinco
+binarios auxiliares, los esquemas, el fixture de cuatro archivos, la
+tarea corregida y el observador `capture.py`.
+
+La receta conectada deriva de la recuperación aprobada. Su XML activó
+`Networking=Enable` con conectividad estándar de Hyper-V, conservó tres
+mapas de solo lectura y deshabilitó portapapeles, GPU virtual y
+redirecciones de audio de entrada, vídeo e impresora. El invitado informó
+una ruta externa por defecto, dentro de la excepción autorizada. El
+alcance del ensayo admite conectividad general en el invitado. La receta
+no modificó políticas de red ni la instalación del host.
+
+El Inno original se ejecutó una vez como usuario estándar y perfil nuevo.
+El código fue 0. La comparación de identidad del producto instalado
+verificó 18 004 archivos byte a byte, con `unins000.exe` y
+`unins000.dat` como únicas excepciones. El actor verificó Python
+embebido (`-I -B`), Qt Windows, orígenes instalados, Git limpio y sin
+remotos y ausencia de credenciales heredadas. Cargó el observador
+aprobado y reprodujo el perfil `pyxcybsim-managed`. La conexión utilizó
+app-server por stdio, perfil MXC, keyring, exclusión de `CODEX_HOME`,
+`workspace-write`, aprobación `on-request` y revisión acotada al
+`README.md`. El perfil de herramientas se conservó. El arnés usó
+las APIs instaladas de Workbench y el navegador del invitado para
+la autenticación personal. La ventana principal de Workbench y las
+suites completas de recuperación offline quedaron fuera de esta pasada.
+
+### Consentimiento, consultas y cierre
+
+Se verificó la ausencia inicial de cuenta antes de pedir consentimiento.
+El titular lo concedió expresamente y completó un único login interactivo
+oficial en el navegador del invitado. Después confirmó la cuenta y el
+ámbito. Alias del ensayo `titular-c22`. La comprobación de estabilidad
+de la identidad usó únicamente memoria del invitado. Los recibos
+exportados contienen indicadores numéricos, sin identificadores de
+cuenta, credenciales, URL de OAuth, códigos de dispositivo ni frames crudos.
+
+| Control | Resultado |
+| --- | --- |
+| `account/read(refreshToken:false)` | 8 lecturas de comprobación en el flujo, incluidas ausencia inicial, cuenta ChatGPT y ausencia posterior al logout |
+| `model/list` | 1 solicitud y 10 entradas visibles. `gpt-6.1-sol` disponible y `low` admitido |
+| `config/read` | 10 lecturas del perfil. Proveedor integrado `openai`, MXC y configuración conforme antes y después del login |
+| Reintentos | Binding `native`, sin override `finite` en la invocación. Conserva la política nativa del runtime |
+| Correlación con la cuenta | El titular confirmó cuenta y ámbito. El actor verificó estabilidad de la identidad antes y después del catálogo |
+| Despacho e inferencia | Cero hilos, turnos, herramientas, inferencia y resets. Guardia RPC cerrada a inicialización, configuración, cuenta, catálogo y operaciones de login/logout |
+| Cierre | 1 `account/logout`, ausencia de cuenta confirmada sin refresco y cierre del app-server. Cero procesos remanentes del conjunto verificado. El cierre del invitado descartó el navegador y el perfil efímero. `wsb list --raw` quedó vacío |
+
+El catálogo acredita la disponibilidad observada en esa sesión. La
+procedencia interna de cada entrada del catálogo y el modelo efectivo
+en inferencia quedan fuera de la observación. `refreshToken:false`
+acredita ausencia de una solicitud de refresco por el cliente.
+
+### Recibos, códigos y revisión
+
+Los scripts y recibos se conservan bajo
+`notes/agent-runs/2026-12-01/c2-2-connected/`. En los comandos siguientes
+`$r` representa ese directorio desde la raíz del worktree.
+
+| Comando | Código | Evidencia |
+| --- | ---: | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` | 0 | Entorno canónico sin fallos requeridos |
+| `conda run --no-capture-output -n om_env python -I -B "$r/make-recipe.py"` y parser PowerShell/Python | 0 | Adaptadores locales y copia de los scripts en `run-e7b5574d/scripts/` |
+| `conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label c2-2-connected --review-after 60 --hard-timeout 2500 -- pwsh.exe -NoProfile -File "$r/run-guest.ps1"` | 0 | `c2-2-connected_130942.log`, `run-e7b5574d/identities.log` y `lifecycle.log` |
+| `pwsh.exe -NoProfile -File "$r/control.ps1" -Id <id> -Action <acción>`, acciones `status`, `consent` y `scope` | 0 | `control-status.log`, `control-consent.log` y `control-scope.log`. Estado de invitado 10, 20, 30 y 40 para admisión, navegador, cuenta y fin del actor |
+| Inno, equivalencia, Python, actor y coordinador | 0 cada uno | `run-e7b5574d/guest-receipt.json`. Códigos separados del wrapper y de las señales de control |
+| `conda run --no-capture-output -n om_env python -I -B "$r/audit-receipt.py" "$r/run-e7b5574d"` | 0 | `audit-receipt.log`. SHA-256 `371939ab09e4f8d302812be56f26883a193bf555f550eff80e1da66fff440027` |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`, `git diff --check` y `wsb.exe list --raw` | 0 | `notes-lifecycle.log` y `final-verification.log` |
+
+En el arranque se registró un `0x80070520` transitorio mientras Windows
+preparaba la sesión local. El canal respondió después con el canario
+`16909060`. Bootstrap, parada y cierre de la conexión devolvieron 0.
+La sesión se completó al primer intento, dentro del plazo supervisado.
+
+La revisión independiente cotejó las 29 identidades, el checksum, la
+dispensa de conectividad, los controles de no despacho y los recibos de
+catálogo y limpieza. Su dictamen fue favorable a **PASS técnico de C2.2**.
+El autor debe aceptar este dictamen antes de cualquier reanudación. El
+despacho de C2.3 requiere autorización independiente. D2-L Live histórico
+sigue **PARTIAL**.

@@ -2549,11 +2549,11 @@ Consumo real de autenticación, inferencia y resets: cero. Véase el
 [informe C2.1](../validation/p1_d2l_c2_1_local_capture.md).
 
 **C2.2 — Recuperación offline: AUTHOR APPROVED.** El bloqueo de
-infraestructura quedó resuelto. El
-[prompt de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
-queda pendiente de autorización expresa y de consentimiento personal
-para el acceso a la cuenta. C2.3 conserva su propia autorización de
-despacho. D2-L Live histórico sigue PARTIAL.
+infraestructura quedó resuelto. La
+[comprobación de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
+obtuvo PASS técnico tras consentimiento personal en el invitado
+desechable. La aceptación del PASS queda pendiente. C2.3 sigue sin
+autorización. D2-L Live histórico sigue PARTIAL.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -2645,7 +2645,19 @@ candidatos, fuentes científicas y código de producto quedan en lectura.
 
 #### Próximo prompt definitivo · C2.2, cuenta y catálogo sin turno
 
-**Continuación autorizada · BLOCKED por egreso · 2026-12-01.**
+**Cuenta y catálogo real sin turno · PASS técnico · 2026-12-01.**
+El autor aceptó el bloqueo de `29b2a770591520ca663ba3cb19eb53d6b4963746`
+y autorizó una excepción de conectividad estándar de Windows Sandbox
+para esta sesión desechable. Se instaló el RC2 genuino, se verificaron
+18 004 archivos byte a byte y se obtuvo el consentimiento personal y
+la confirmación de cuenta y ámbito. Con el alias `titular-c22`, el
+catálogo oficial mostró `gpt-6.1-sol` con `low`. La configuración
+acreditó `openai` y reintentos `native` sin override `finite`.
+Un login y un logout verificado. Cero hilos, turnos, inferencia y
+resets. Invitado cerrado e inventario vacío. Revisión independiente
+favorable. [Informe final C2.2](../validation/p1_d2l_c2_2_account_catalog.md#cuenta-y-catálogo-real-con-excepción-autorizada--1-de-diciembre-de-2026).
+
+**Intento anterior · BLOCKED por egreso / AUTHOR ACCEPTED · 2026-12-01.**
 Coincidieron las 29 identidades congeladas. La receta offline conserva
 su AUTHOR APPROVED. La red conectada de Windows Sandbox no acreditó
 una frontera previamente activa para limitar la salida a autenticación
@@ -2654,9 +2666,9 @@ Se detuvo la admisión antes de iniciar el invitado o solicitar el
 consentimiento. La revisión independiente confirmó el dictamen.
 [Informe de la continuación](../validation/p1_d2l_c2_2_account_catalog.md#continuación-autorizada--1-de-diciembre-de-2026).
 
-La comprobación de cuenta y catálogo real queda pendiente. La
-recuperación offline resolvió el bloqueo de disponibilidad del entorno
-exacto. Se conserva el dictamen de admisión original, **BLOCKED / AUTHOR
+En esa admisión, la comprobación de cuenta y catálogo real quedó
+pendiente. La recuperación offline resolvió el bloqueo de disponibilidad
+del entorno exacto. Se conserva el dictamen de admisión original, **BLOCKED / AUTHOR
 ACCEPTED**, del commit `0e627a21531b5a169b9ab0cfc94df42592f8452b`. La
 comprobación de cuenta se detuvo antes del consentimiento personal y sin
 login ni consultas reales. [Informe del intento original](../validation/p1_d2l_c2_2_account_catalog.md).
@@ -2681,10 +2693,11 @@ y los informes registrados de recuperación offline, C2.1 y preflight.
    a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd.
    Conserva el portapapeles deshabilitado y los mapas
    en lectura. El runner offline cerrado no sirve como sesión en vivo.
-   Antes de arrancar con red, acredita una frontera de egreso activa
-   que limite la conexión a la autenticación y consulta oficiales de
-   Codex, con red denegada a las herramientas y sin cambiar el host.
-   Si falta esa frontera, registra BLOCKED y no inicies login.
+   Aplica únicamente la autorización de red de la sesión. En la
+   pasada conectada del 2026-12-01 el autor dispensó el filtro por
+   destino solo para ese invitado y sus fixtures. La excepción
+   no se transfiere automáticamente a ensayos posteriores.
+   Conserva sin cambios el perfil de herramientas y la red del host.
    Revalida solo los controles ligados a esta instancia: huellas de
    insumos y observador, instalación y orígenes de Python/Codex 0.167.1,
    proyecto limpio sin remotos, cuenta ausente, stdio y perfil MXC

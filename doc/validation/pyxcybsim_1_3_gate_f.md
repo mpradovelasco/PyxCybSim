@@ -1,6 +1,14 @@
 # Puerta F · Construcción y calificación instalada de PyxCybSim 1.3.0
 
-## Dictamen
+## Dictamen vigente
+
+**Puerta F — IN PROGRESS, pendiente de calificación final.** El autor
+declaró resuelto F-OM-01. RC4 se conserva como candidato histórico de
+diagnóstico y RC5 como par congelado de verificación. La continuación
+de la calificación instalada y el ensayo autenticado D2 requieren
+autorización expresa.
+
+## Dictamen original
 
 **BLOCKED.** El recorrido real de OpenModelica con trayectorias externas y
 un paquete Modelica del proyecto no puede completarse por la ruta publicada
@@ -181,9 +189,15 @@ turno autenticado.
 
 ## F-OM-01 · Generación y ejecución Modelica 1.2
 
-**PASS técnico / pendiente de aceptación del autor · 2026-12-02.** El autor aceptó el BLOCKED de F
-registrado en `dba12cb83c5d5fee2851a7f0eb019861147ea0d7` y autorizó
-F-OM-01 con alcance focal. El dictamen histórico de F se conserva.
+**F-OM-01 — TECHNICAL PASS / AUTHOR APPROVED.** El autor declara
+resuelto el bloqueante y acepta la corrección `ea0acc0e` y el cierre
+documental `078002fb`, con las 177 pruebas focales y la revisión
+independiente favorable. La aceptación abarca la compatibilidad 1.1,
+el soporte 1.2 con el paquete del proyecto, la ejecución real con el
+Python embebido del D1 RC5, los oráculos W7 y 1.1, los diagnósticos
+negativos y la integridad de sus 18.007 archivos. El dictamen original
+BLOCKED de F (`dba12cb83c5d5fee2851a7f0eb019861147ea0d7`) se conserva
+como antecedente.
 La fuente de la corrección y de RC5 es
 `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe` en la rama
 `codex/authenticated-product-integration`. La versión normativa permanece
@@ -337,4 +351,4 @@ la retención completa tras el primer arranque, y completar la ciencia
 instalada, incluido FMU real en ambos formatos. El ensayo autenticado
 D2 sigue sujeto a consentimiento y autorización de despacho. La
 auditoría de distribución y la decisión de firma siguen asignadas a F.
-La aceptación de F-OM-01 y la continuación de F corresponden al autor.
+La continuación de F requiere autorización expresa del autor.

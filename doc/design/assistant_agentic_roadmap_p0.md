@@ -2616,7 +2616,11 @@ y la transición desde un D2 genuino de 1.2.0.
 
 #### Puerta F · Construcción y calificación instalada
 
-**Puerta F — BLOCKED técnico · 2026-12-01.**
+**Puerta F — IN PROGRESS, pendiente de calificación final.**
+F-OM-01 está resuelto. RC4 se conserva como candidato histórico de
+diagnóstico y RC5 como par congelado de verificación.
+
+**Dictamen histórico de F — BLOCKED técnico · 2026-12-01.**
 Las decisiones del autor se aplicaron en el worktree autorizado. `om_env`
 registró una sola distribución editable efectiva 1.3.0. Codex quedó fuera
 de D1/D2 y ambos comparten la comprobación de runtime Windows externo,
@@ -2634,13 +2638,15 @@ por defecto también prioriza el wrapper de pruebas sobre el paquete
 Modelica del proyecto. La revisión independiente confirmó el defecto.
 Se preservan los resultados de D, los candidatos y los recibos de F.
 
-La corrección del contrato y la reanudación de la calificación instalada
-requieren decisión del autor. El Live del D2 final conserva su
-autorización independiente. Véase el [informe de la Puerta F](../validation/pyxcybsim_1_3_gate_f.md).
+La corrección del contrato se ejecutó como F-OM-01. La reanudación de la
+calificación instalada requiere decisión del autor. El Live del D2 final
+conserva su autorización independiente.
+Véase el [informe de la Puerta F](../validation/pyxcybsim_1_3_gate_f.md).
 
-**F-OM-01 — PASS técnico · 2026-12-02 · pendiente de aceptación.**
-El autor aceptó el dictamen BLOCKED de F de `dba12cb8` y autorizó la
-corrección focal. La fuente `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`
+**F-OM-01 — TECHNICAL PASS / AUTHOR APPROVED.**
+El autor acepta la corrección `ea0acc0e`, el cierre documental `078002fb`,
+las 177 pruebas focales y la revisión independiente favorable. Declara
+resuelto el bloqueante. La fuente `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`
 genera scaffolds externos 1.2 y conserva los scaffolds 1.1 byte a
 byte. El driver carga el scaffold contiguo con Python aislado. La
 ruta directa usa el paquete Modelica del proyecto y mantiene el binding
@@ -2651,9 +2657,9 @@ independiente. El [expediente F-OM-01](../validation/pyxcybsim_1_3_gate_f.md#f-o
 identifica ambos medios RC5 y documenta sus resultados y límites.
 
 **Continuación propuesta de F · requiere autorización expresa.**
-Tras la aceptación de F-OM-01, reanuda exclusivamente la Puerta F con
-la matriz y el prompt original de abajo, las decisiones del autor y el
-RC5 exacto del expediente. Comprueba fuente, huellas y entradas vigentes
+Cuando el autor autorice la continuación, reanuda exclusivamente la
+Puerta F con la matriz y el prompt original de abajo, las decisiones del
+autor y el RC5 exacto del expediente. Comprueba fuente, huellas y entradas vigentes
 antes de ejecutar. Reutiliza el build si conserva su identidad.
 Califica D1/D2 y la transición desde el RC13 genuino en Windows limpio,
 incluido el estado de usuario tras arrancar el nuevo D2, la detección de

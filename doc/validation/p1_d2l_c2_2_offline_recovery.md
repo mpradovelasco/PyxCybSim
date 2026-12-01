@@ -4,6 +4,18 @@ El [cierre instrumental](#cierre-instrumental--1-de-diciembre-de-2026)
 obtuvo **PASS técnico**. Los dos intentos anteriores se conservan a
 continuación.
 
+**C2.2 — Recuperación offline: AUTHOR APPROVED.** El autor aceptó el
+PASS de `bcd281d7589611c6847112a9aa8a4feffc69910c`, incluida la
+instalación genuina del D2 RC2, la equivalencia de 18 004 archivos, los
+ocho campos completos, las pruebas focales, la revisión independiente y
+la limpieza. El bloqueo previo de infraestructura queda **RESUELTO**.
+Solo se repetirá la recuperación offline si cambia un insumo o falla
+una precondición posterior. La
+[continuación de cuenta y catálogo](../design/assistant_agentic_roadmap_p0.md#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
+requiere autorización separada y consentimiento personal del titular.
+C2.3 y cualquier `turn/start` siguen sin autorización. D2-L Live
+histórico sigue **PARTIAL**. Versión efectiva **1.2.0**, objetivo **1.3.0**.
+
 **Primer intento, BLOCKED técnico · 1 de diciembre de 2026.** El instalador Inno original
 de D2-L RC2 se ejecutó una vez como usuario estándar en Windows Sandbox y
 registró una instalación por usuario satisfactoria. El arnés terminó antes

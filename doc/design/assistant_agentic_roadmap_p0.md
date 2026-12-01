@@ -2548,9 +2548,10 @@ ocho pruebas focales y la revisión independiente fue favorable.
 Consumo real de autenticación, inferencia y resets: cero. Véase el
 [informe C2.1](../validation/p1_d2l_c2_1_local_capture.md).
 
-**C2.2 — BLOCKED EN ADMISIÓN: AUTHOR ACCEPTED · 01-12-2026.** El
-[prompt definitivo de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
-se limita a verificaciones sin turno y requiere autorización personal
+**C2.2 — Recuperación offline: AUTHOR APPROVED.** El bloqueo de
+infraestructura quedó resuelto. El
+[prompt de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
+queda pendiente de autorización expresa y de consentimiento personal
 para el acceso a la cuenta. C2.3 conserva su propia autorización de
 despacho. D2-L Live histórico sigue PARTIAL.
 
@@ -2644,93 +2645,73 @@ candidatos, fuentes científicas y código de producto quedan en lectura.
 
 #### Próximo prompt definitivo · C2.2, cuenta y catálogo sin turno
 
-**C2.2 — BLOCKED EN ADMISIÓN: AUTHOR ACCEPTED · 01-12-2026.** El autor
-aceptó el dictamen local `0e627a21531b5a169b9ab0cfc94df42592f8452b`
-y la revisión independiente. El bloqueo es de disponibilidad del
-entorno exacto y no acredita un fallo funcional del producto. Las
-huellas de RC2, runtime, fixtures y observador coincidieron y pasaron
-ocho pruebas sintéticas. La instalación por usuario disponible tiene
-una identidad distinta de RC2 y el inventario de invitados está vacío.
-La admisión se detuvo antes del consentimiento personal y sin login
-ni consultas reales. Véase el
-[informe C2.2](../validation/p1_d2l_c2_2_account_catalog.md).
-Reanudar requiere un entorno instalado D2-L RC2 exacto y autorizado.
-El [prompt de recuperación](#próximo-prompt-propuesto--recuperación-de-admisión-de-c22)
-queda pendiente de autorización expresa.
-D2-L Live sigue PARTIAL y C2.3 sigue siendo una fase independiente.
+**Pendiente de autorización expresa para cuenta y catálogo reales.** La
+recuperación offline resolvió el bloqueo de disponibilidad del entorno
+exacto. Se conserva el dictamen de admisión original, **BLOCKED / AUTHOR
+ACCEPTED**, del commit `0e627a21531b5a169b9ab0cfc94df42592f8452b`. La
+comprobación de cuenta se detuvo antes del consentimiento personal y sin
+login ni consultas reales. [Informe del intento original](../validation/p1_d2l_c2_2_account_catalog.md).
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1
 
-Ejecuta solo C2.2 cuando el autor autorice expresamente este alcance.
-Lee AGENTS.md, .github/copilot-instructions.md,
-doc/guia_operativa_agentes_pyxcybsim.md,
-.github/prompts/action-execute-roadmap-phases.prompt.md, la sección
-C1/C2 de doc/design/assistant_agentic_roadmap_p0.md, y los informes
-doc/validation/p1_d2l_c2_1_local_capture.md, p1_d2l_c1_offline_admission.md,
-p1_d2l_preflight.md, p1_d2l_usage_interrupt.md y p1_d2l_live.md en
-doc/validation. Usa los insumos congelados de C1 y el recibo de C2.1.
+Ejecuta solo la continuación de C2.2 cuando el autor autorice
+expresamente la comprobación de cuenta y catálogo y el entorno
+necesario para ella. Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md, el prompt operativo de roadmap
+y los informes registrados de recuperación offline, C2.1 y preflight.
 
-1. Verificación sin turno y sin cuenta. Confirma rama, HEAD, limpieza,
-   versión efectiva 1.2.0 y om_env. En el entorno exacto autorizado,
-   con usuario estándar y perfil nuevo, coteja RC2 y manifiestos,
-   Python embebido, Codex oficial 0.167.1 y los seis binarios, ZIP y
-   tarea corregida, proyecto limpio sin remotos, stdio, perfil MXC
-   pyxcybsim-managed con exclusión de CODEX_HOME, keyring de Codex,
-   workspace-write, on-request y revisión de README.md. Verifica
-   el observador externo bajo notes/agent-runs/ contra la huella de
-   capture.py 6bd022f1ae30c22a3a877880127c3f63e8383bc2381f7b168def2d1a6c950006.
-   Comprueba orígenes, carga y redacción con datos sintéticos sin
-   iniciar hilo ni turno. Conserva los archivos congelados y el
-   candidato intactos. Si el entorno exacto o el observador no se
-   pueden verificar, registra BLOCKED y detente.
-2. Autorización personal de cuenta. La autorización general de C2.2
-   no sustituye el consentimiento específico del titular para acceder
-   a la cuenta designada. Si queda pendiente, entrega el resultado de
-   la verificación y espera. Solo tras ese consentimiento explícito, el
-   titular realiza un único login interactivo en el perfil aprobado.
-   Usa un alias en los recibos. Excluye credenciales, URL y códigos
-   de OAuth, datos personales y frames crudos. Si aparece una cuenta
-   previa, una credencial inesperada o un ámbito distinto, detén la
-   comprobación y aplica el cierre autorizado.
-3. Consulta sin turno. Usa los controles soportados para confirmar
-   account/read(refreshToken:false) y model/list. Registra el resultado
-   mínimo de ambas lecturas, la comprobación de cuenta y ámbito por
-   el titular y las lecturas de estado que efectivamente ocurran.
-   No solicites refresh de credenciales, thread/start ni turn/start.
-   Mantén cero inferencia y consumo de resets. Trata el resultado de
-   model/list como disponibilidad de catálogo, sin atribuir un modelo
-   de inferencia efectiva.
-4. Configuración propuesta. Verifica el proveedor integrado openai
-   en config/read, gpt-6.1-sol y low en el catálogo, y la selección
-   native en el lanzamiento con ausencia del override finite.
-   Registra los valores que devuelve config/read y distingue la
-   configuración comprobada de los reintentos internos del proveedor.
-   Son parámetros históricos que requieren confirmación actual.
-   Si divergen o faltan, registra BLOCKED y pide
-   decisión del autor antes de considerar otro conjunto. Conserva
-   las distinciones del observador para comandos desconocidos, códigos
-   ausentes, nulos o inválidos y efectos sin atribución. Completed
-   no acredita éxito por comando. Una escritura observada no habilita Undo.
-5. Parada, recibos y limpieza. Si falla un control, se deniega el
-   consentimiento, expira la sesión o no hay autorización de
-   despacho, detente. Salvo continuidad expresamente aprobada por el
-   autor, verifica logout cuando proceda, account/read posterior sin
-   cuenta, cierre de procesos e inventario limpio. No retengas
-   credenciales entre fases por defecto. PASS de C2.2 exige entorno,
-   observador, cuenta, catálogo y configuración verificados, cero
-   turnos y cierre controlado. PARTIAL solo para lagunas secundarias
-   con controles materiales completos. BLOCKED si falta un requisito,
-   consentimiento, integridad o limpieza. Conserva comandos, códigos,
-   recibos mínimos y ciclo documental y Git.
-6. Traspaso. Presenta el dictamen C2.2 y detente. C2.3 requiere
-   autorización independiente del autor para el único turn/start.
-   Antes de ese envío se revalidan identidades, elegibilidad, alcance
-   transmisible y presupuesto. D2-L Live histórico sigue PARTIAL.
-
-Quedan fuera de C2.2 la inferencia, los resets, los turnos, los cambios
-de producto y versión, instalaciones, builds, promoción y publicación.
+1. Entorno antes de acceder a la cuenta. Confirma rama, HEAD, limpieza,
+   versión 1.2.0 y om_env. El invitado de la recuperación fue destruido.
+   En un Windows Sandbox desechable nuevo, usa las partes validadas de
+   la receta run-guest.ps1, guest.ps1 y sus insumos bajo
+   notes/agent-runs/2026-12-01/c2-2-offline-recovery/ para instalar
+   el Inno original RC2 como usuario estándar con perfil nuevo.
+   SHA-256 del instalador:
+   a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd.
+   Conserva el portapapeles deshabilitado y los mapas
+   en lectura. El runner offline cerrado no sirve como sesión en vivo.
+   La configuración del nuevo invitado debe prever, solo con
+   autorización, la conectividad necesaria para el flujo oficial
+   Codex-managed y el catálogo, sin cambiar el host. Registra ese delta.
+   Revalida solo los controles ligados a esta instancia: huellas de
+   insumos y observador, instalación y orígenes de Python/Codex 0.167.1,
+   proyecto limpio sin remotos, cuenta ausente, stdio y perfil MXC
+   pyxcybsim-managed con keyring, exclusión de CODEX_HOME,
+   workspace-write, on-request y revisión de README.md. Confirma la
+   carga de capture.py con SHA-256
+   6bd022f1ae30c22a3a877880127c3f63e8383bc2381f7b168def2d1a6c950006.
+   Reutiliza los recibos de equivalencia,
+   Rehearsal y captura. Reabre un control offline solo si cambia un
+   insumo o falla una precondición. Detente ante discrepancias.
+2. Consentimiento y consulta. Con el consentimiento personal y explícito
+   del titular para la cuenta designada, permite un único login
+   interactivo oficial. El titular confirma cuenta y ámbito. Registra
+   solo un alias. Consulta account/read(refreshToken:false), model/list
+   y config/read mediante los controles soportados. Coteja openai
+   integrado, gpt-6.1-sol con low, y reintentos native sin override
+   finite. Distingue disponibilidad en catálogo de configuración de
+   sesión y de modelo efectivo de inferencia. Ante una cuenta inesperada
+   o divergencias, detente y presenta el resultado sin sustituir el
+   modelo ni cambiar la política de reintentos. Sin consentimiento,
+   detente antes del login y cierra el invitado.
+3. Evidencia y cierre. Cero refresh deliberado, thread/start, turn/start,
+   inferencia, reenvíos y resets. Guarda identidad y seguridad del
+   entorno, alias, resultados mínimos, comandos y códigos, sin secretos,
+   URL o códigos de OAuth, datos personales ni frames crudos. Salvo
+   continuidad autorizada expresamente, ejecuta logout cuando proceda,
+   comprueba cuenta ausente en account/read sin refresco, cierra
+   app-server, descendientes e invitado y verifica inventario vacío.
+   PASS requiere todos los controles materiales y cierre seguro.
+   PARTIAL se limita a lagunas secundarias. BLOCKED ante falta de
+   consentimiento o control material, divergencia, exposición o fallo
+   de limpieza. Actualiza el informe C2.2 y el roadmap, y verifica
+   check_notes_lifecycle.py y git diff --check.
+4. Entrega el dictamen y detente. C2.3 y cualquier turn/start requieren
+   autorización independiente. D2-L Live histórico sigue PARTIAL.
+   Conserva código, versión, candidatos y artefactos congelados.
+   Quedan fuera instalaciones en el host, builds, promoción y publicación.
 ```
 
 #### Próximo prompt propuesto · Recuperación de admisión de C2.2
@@ -2743,6 +2724,12 @@ Los ocho campos anteriormente nulos se exportaron, se verificó el
 checksum y el invitado terminó con inventario vacío. La revisión
 independiente fue favorable. Véase el
 [cierre instrumental](../validation/p1_d2l_c2_2_offline_recovery.md#cierre-instrumental--1-de-diciembre-de-2026).
+
+**C2.2 — Recuperación offline: AUTHOR APPROVED.** El autor aceptó el
+PASS de `bcd281d7589611c6847112a9aa8a4feffc69910c`. El bloqueo previo
+de infraestructura queda **RESUELTO**. Reutilizar la receta y los
+recibos validados. Repetir la recuperación offline solo si cambia un
+insumo o falla una precondición posterior.
 
 **Reejecución anterior · PARTIAL / AUTHOR ACCEPTED · 2026-12-01.**
 El autor aceptó el dictamen del commit `6479ec67020ab506fce5345b781a9cdd42c064c3`.

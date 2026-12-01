@@ -518,7 +518,7 @@ def check_installed_notices(qt, window, root: Path, project: Path) -> dict:
                     qt.processEvents()
                     failure = missing.findChild(QPlainTextEdit, "third_party_notices_text")
                     assert failure.property("notice_load_failed")
-                    assert "No se pudo leer THIRD_PARTY_NOTICES.md" in failure.toPlainText()
+                    assert "Could not read the product's THIRD_PARTY_NOTICES.md" in failure.toPlainText()
                 finally:
                     missing.close()
             return {"status": "PASS", "path": expected.relative_to(root).as_posix(),

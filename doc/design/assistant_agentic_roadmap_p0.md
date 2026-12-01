@@ -2638,6 +2638,31 @@ La corrección del contrato y la reanudación de la calificación instalada
 requieren decisión del autor. El Live del D2 final conserva su
 autorización independiente. Véase el [informe de la Puerta F](../validation/pyxcybsim_1_3_gate_f.md).
 
+**F-OM-01 — PASS técnico · 2026-12-02 · pendiente de aceptación.**
+El autor aceptó el dictamen BLOCKED de F de `dba12cb8` y autorizó la
+corrección focal. La fuente `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`
+genera scaffolds externos 1.2 y conserva los scaffolds 1.1 byte a
+byte. El driver carga el scaffold contiguo con Python aislado. La
+ruta directa usa el paquete Modelica del proyecto y mantiene el binding
+de las trayectorias. La calificación real sobre el D1 RC5 reubicado
+reprodujo las 25 muestras de W7 y las tres de 1.1. El árbol conservó
+sus 18.007 archivos. Pasaron 177 focales, el W7 histórico y la revisión
+independiente. El [expediente F-OM-01](../validation/pyxcybsim_1_3_gate_f.md#f-om-01--generación-y-ejecución-modelica-12)
+identifica ambos medios RC5 y documenta sus resultados y límites.
+
+**Continuación propuesta de F · requiere autorización expresa.**
+Tras la aceptación de F-OM-01, reanuda exclusivamente la Puerta F con
+la matriz y el prompt original de abajo, las decisiones del autor y el
+RC5 exacto del expediente. Comprueba fuente, huellas y entradas vigentes
+antes de ejecutar. Reutiliza el build si conserva su identidad.
+Califica D1/D2 y la transición desde el RC13 genuino en Windows limpio,
+incluido el estado de usuario tras arrancar el nuevo D2, la detección de
+Codex, la ciencia instalada y la auditoría de distribución. Las pruebas
+de F ya acreditadas mantienen el alcance de sus medios. El ensayo
+autenticado D2 requiere consentimiento personal y autorización propia
+de despacho tras el cierre offline. Detente para aceptación y conserva
+G, promoción y publicación para su autorización correspondiente.
+
 Matriz original de calificación
 
 | Bloque | Evidencia y criterio de aceptación propuestos |

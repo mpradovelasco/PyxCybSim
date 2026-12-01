@@ -2598,7 +2598,9 @@ acreditados. Se conservan el BLOCKED original y sus recibos, los resultados
 LTI y TMDD, la calificación OpenModelica/FMU y los límites de rutas
 profundas de OpenModelica y del carril paralelo.
 
-**Puerta E — PASS técnico · pendiente de aceptación del autor · 2026-12-01.**
+**Puerta E — TECHNICAL PASS / AUTHOR APPROVED · 2026-12-01.**
+El autor acepta el PASS técnico de `2a168b0fb32507cf9fb0b5577f0e19f314e4a8fc`,
+las pruebas focales, la rueda temporal y la revisión independiente favorable.
 El autor autorizó E sobre el cierre de D
 `32386c23f97b7ef6996eebe0d67fa16cbf1dcd0b` y fijó la versión 1.3.0
 y la fecha de versión 2026-12-01 en `pyproject.toml`. Core, CLI y
@@ -2611,6 +2613,83 @@ Se adjuntan el [informe de E](../validation/pyxcybsim_1_3_gate_e.md)
 y las [notas de versión](../operations/release_notes_1_3_0.md).
 F conserva la calificación instalada, los manifiestos definitivos
 y la transición desde un D2 genuino de 1.2.0.
+
+#### Puerta F · Propuesta pendiente de autorización expresa
+
+| Bloque | Evidencia y criterio de aceptación propuestos |
+| --- | --- |
+| F.1 · Admisión y metadata | Fijar el HEAD limpio y la rama del worktree `notes/worktrees/a1-supervised-linear`. Registrar intérprete, origen de imports Core/Workbench y metadata editable en `om_env`. El registro editable 1.2.0 es un antecedente del entorno de desarrollo. Comprobar que el staging parte de fuentes versionadas y que rueda, D1 y D2 contienen un solo `pyxcybsim-1.3.0.dist-info`, sin PEP 610 ni rutas de desarrollo, con `METADATA`, `RECORD`, `core/_product.json`, CLI y About coherentes. Usar un proyecto externo con TOML señuelo. La fecha normativa sigue siendo 2026-12-01. |
+| F.2 · Build, congelación y equivalencia | Fijar locks, exports V8/ICU y lxml, compilador, Python embebido y política de aprovisionamiento Codex. Generar el D1 desde un staging nuevo y compilar D2 desde su ZIP verificado. Emitir `BUILD-PROVENANCE.json`, `portable-manifest.json`, `release-candidate.json`, inventario de dependencias y SHA-256. Comparar hashes y tamaños del árbol D2 instalado con D1, con excepciones exactas del desinstalador. Conservar medios históricos y dar un nombre nuevo a cada candidato. Distinguir repetición con insumos fijados de identidad binaria entre builds independientes. |
+| F.3 · D1 portátil y D2 limpio | En Windows desechable y con usuario estándar, ejecutar D1 antes y después de reubicarlo y desde un directorio de trabajo ajeno. Instalar el Inno real por usuario, verificar AppId y versión PE y del registro, primer arranque, acceso directo, Help/About, reinstalación de la misma versión y desinstalación. Medir preservación de proyecto externo, ajustes, sesiones y archivos ajenos, junto con limpieza de procesos, temporales e inventario. |
+| F.4 · Transición D2 genuina | Usar el RC13 1.2.0 original. Guardar inventario y canarios de datos antes del intento directo. Si Inno rechaza el inventario anterior, comprobar que el rechazo deja operativos la instalación y sus datos. Para la vía recomendada de desinstalación e instalación limpia, conservar explícitamente las adiciones ajenas dentro del árbol y calificar la retención del estado de usuario. Registrar por separado actualización, transición documentada, reinstalación y nueva instalación. |
+| F.5 · Workbench y agente instalado | En ambos formatos, acreditar Workbench autónomo y Codex opcional según la política de aprovisionamiento aprobada. Probar apertura de proyecto externo, Help, MathJax, notebooks con kernel y cierre, Monitor/Export y controles focales de Source/Review. Usar el runtime oficial Codex 0.167.1 y auxiliares cotejados con C1 en los recorridos con agente. Probar arranque, seis herramientas científicas, permisos, sesión y cierre con proveedor sintético local. Distinguir SIWC de Codex-managed. C2.3 conserva su alcance autenticado histórico. Una nueva prueba autenticada exige autorización expresa con candidato, datos, cuenta y presupuesto. |
+| F.6 · Runtimes científicos y distribución | Ejecutar controles focales reales OpenModelica/FMU con el producto exacto y los runtimes compatibles declarados. Probar descubrimiento y arranque con rutas Windows representativas, incluyendo espacios y el límite de profundidad documentado. Registrar versión, ruta, modalidad y diferencias frente a D. Verificar avisos, licencias, redistribución, procedencia de nativos, materiales asociados y estado de firma del medio exacto. Registrar requisitos efectivos e impedimentos. |
+| F.7 · Dictamen y evidencia | Consolidar por medio y entorno los comandos, códigos, recibos, omisiones, identidades, inventarios y evidencias de limpieza. Solicitar revisión independiente. PASS exige calificación instalada de ambos medios, transición genuina calificada conforme a la vía elegida y cero bloqueantes abiertos. PARTIAL se limita a lagunas secundarias. Identidad, integridad, ciencia obligatoria, seguridad, transición o redistribución material sin acreditar requieren BLOCKED. |
+
+El predecesor preferido es `PyxCybSim-1.2.0-l7-rc13-installer-win64.exe`,
+143556926 bytes, SHA-256
+`91d366f46f8ee3faab635f6a3b74a7d6fb511ea3bed57b484783873d92b8acaa`.
+Las rutas canónicas de candidatos local y del checkout principal, y el
+staging histórico `dist/rc13-input` del checkout principal, no contenían
+el binario al cerrar E. El [recibo de preservación privada](../validation/l7_rc13_private_publication.md)
+identifica el activo D2 original `776450842`. En F obtener una copia
+autorizada y rehashearla. Si no está accesible, documentar otro D2 genuino
+1.2.0 con procedencia y huella verificables y obtener la decisión del autor
+sobre su equivalencia. El fixture de versión inferior cubre únicamente
+la prueba mecánica con el mismo payload.
+
+**Decisiones del autor para F.** Autorizar el build y los invitados de
+calificación. Elegir la vía de transición, recomendada desinstalación más
+instalación limpia con retención verificada si el guard rechaza el
+predecesor. Una migración in-place que requiera cambiar el instalador
+necesita alcance explícito y una calificación propia de inventario,
+colisiones, fallo parcial y recuperación. Decidir si Codex se
+aprovisionará por separado o irá incluido y verificar las condiciones
+de redistribución de esa modalidad. Acordar si la cobertura del candidato
+final requiere un Live y, de ser así, autorizarlo por separado. F prepara
+la evidencia de firma y canal para la decisión de distribución.
+
+**Prompt propuesto para ejecución autorizada de F.**
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta únicamente la Puerta F con las decisiones expresas del autor.
+Lee AGENTS.md, .github/copilot-instructions.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+doc/operations/release_candidate_windows.md y esta matriz del roadmap.
+Coteja los informes E, D, C1, C2.3 y L7 RC13 enlazados en el roadmap.
+
+1. Admite el worktree limpio con env_check.py y sondas de procedencia.
+   Comprueba manage_prompt_projection.py --check, los insumos fijados,
+   el predecesor exacto y la modalidad Codex autorizada antes del build.
+2. Construye en un nombre libre usando tools/agent/build_release_candidate.py
+   con --candidate, --math-native, --lxml-native, --iscc y el --runtime-lock
+   compatible verificado. Si falta un input material, informa su identidad
+   y bloqueo. Usa staging nuevo para la rueda normativa de 1.3.0. El overlay
+   actual copia miembros sobre el árbol base y no retira el dist-info anterior.
+3. Congela los dos medios. En invitados Windows nuevos, reutiliza
+   packaging/windows_sandbox_acceptance.ps1 para los casos compatibles y
+   packaging/verify_payload_equivalence.py para verificar el árbol instalado.
+   El arnés existente espera un upgrade exitoso con fixture compatible.
+   Para el RC13 genuino registra el resultado del intento directo y la vía
+   aprobada con un recorrido independiente si ese oráculo no aplica. El arnés
+   exige reunir D1, D2 y su predecesor en un directorio. Usa copias verificadas
+   por SHA-256 en un staging separado del candidato.
+4. Completa F.3 a F.6 con los scripts canónicos y el Python del medio.
+   Usa preflight_runtime.py modelica fmu como referencia del preflight y
+   documenta por separado los runtimes y las rutas del usuario instalado.
+   Conserva la distinción entre evidencias sintéticas y autenticadas.
+5. Escribe el informe de validación de F y actualiza este roadmap. Guarda
+   logs y arnés auxiliar bajo notes/agent-runs y salidas congeladas bajo
+   dist/candidates. Mantén en sólo lectura el código de producto y los
+   medios históricos salvo cambios expresamente autorizados. Revisa de
+   forma independiente. Ejecuta check_notes_lifecycle.py con om_env y
+   git diff --check. Registra el dictamen PASS, PARTIAL o BLOCKED y detente
+   para aceptación. Quedan fuera instalación en host, promoción, publicación
+   y cualquier Live autenticado sin su autorización propia.
+```
 
 **C2.3 — Primer turno · PARTIAL técnico / AUTHOR ACCEPTED · 2026-12-01.**
 El autor aceptó el dictamen de `616b2328e47c6f6444556a08991c672d0983f589`.

@@ -1,6 +1,13 @@
 # Puerta E · Versión normativa y metadatos de PyxCybSim 1.3.0
 
-**PASS técnico de E · pendiente de aceptación del autor.**
+**PUERTA E — TECHNICAL PASS / AUTHOR APPROVED · 2026-12-01.**
+
+El autor acepta el PASS técnico de
+`2a168b0fb32507cf9fb0b5577f0e19f314e4a8fc`, las pruebas focales, la rueda
+temporal, la validación de metadatos y la revisión independiente. Quedan
+fijados PyxCybSim 1.3.0 y su fecha de versión 2026-12-01 en
+`pyproject.toml`, la coherencia de Core, CLI y About, el `AppVersion`
+explícito y el AppId por usuario vigente.
 
 ## Identidad y decisiones
 
@@ -12,6 +19,12 @@ limpio. `om_env` usó Python 3.12.16 e importó Core y Workbench desde ese
 worktree. La sonda inicial observó Core 1.0.0 y metadata de distribución
 1.2.0. Esa distribución editable preexistente permanece en el entorno de
 ingeniería.
+
+La metadata editable 1.2.0 es una limitación conocida del entorno de
+desarrollo. La rueda aislada acreditó la identidad 1.3.0. F debe registrar
+los orígenes de importación y la metadata de `om_env` en la admisión,
+aislar las entradas del build y verificar que la rueda del candidato y
+ambos payloads sólo contienen la metadata de PyxCybSim 1.3.0.
 
 `pyproject.toml` fija `project.version = "1.3.0"` y
 `tool.my-project.version-date = "2026-12-01"`. La fecha identifica la versión

@@ -2561,8 +2561,26 @@ diagnósticos, README exacto, revisión Qt, terminal `completed` y
 logout con inventario vacío. Modelo efectivo sin evidencia directa y
 Undo deshabilitado. Revisión independiente favorable. El autor aceptó
 el PASS de `f7773e5bf96f748d2832cd83b7f4d71c337ceb92` y cerró D2-L
-Live para el candidato histórico D2-L RC2. La Puerta D queda pendiente de autorización.
+Live para el candidato histórico D2-L RC2.
 [Informe C2.3](../validation/p1_d2l_c2_3_live.md#continuación-de-c23--ejecución-completa--1-de-diciembre-de-2026).
+
+**Puerta D — Regresión integrada · BLOCKED técnico · 2026-12-01.**
+La fuente de admisión fue `1c795300278f0a3d17ba6d43d33e163d08d13ada`.
+Se acreditaron la paridad LTI de cuatro casos y cinco CSV, el caso TMDD,
+Qt Windows, Codex y SIWC sintéticos, la integridad de Source y el ciclo
+de notebook. OpenModelica y FMU completaron fake-first y sus rutas
+reales representativas, directas e integradas.
+
+Monitor sustituye un resultado válido de cinco artefactos por el fracaso
+de un Run posterior y deja cero artefactos accesibles. Se reprodujo dos
+veces en Qt Windows, incluida la repetición con aislamiento de QSettings
+verificado. La revisión independiente confirmó el bloqueo.
+[Informe y matriz de D](../validation/pyxcybsim_1_3_gate_d.md).
+Tras decisión del autor, la corrección focal corresponde al punto de
+publicación de Workbench. El oráculo debe acreditar que los fallos y
+resultados parciales conservan el diagnóstico de la nueva operación, el
+resultado válido anterior y su exportabilidad, y que un éxito posterior
+vuelve a actualizar Monitor. E queda pendiente.
 
 **C2.3 — Primer turno · PARTIAL técnico / AUTHOR ACCEPTED · 2026-12-01.**
 El autor aceptó el dictamen de `616b2328e47c6f6444556a08991c672d0983f589`.

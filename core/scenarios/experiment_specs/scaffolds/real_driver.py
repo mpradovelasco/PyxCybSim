@@ -185,15 +185,16 @@ from typing import Any
 from core.models_mo.external_real_driver import (
     RealExternalDriverOptions,
     RealExternalRunReport,
+    load_colocated_scaffold,
     main_from_scaffold,
     run_real_from_scaffold,
     run_report_from_scaffold,
 )
 
-try:
+if __package__:
     from . import {scaffold_module} as scaffold
-except ImportError:
-    import {scaffold_module} as scaffold  # type: ignore[no-redef]
+else:
+    scaffold = load_colocated_scaffold(__file__, {json.dumps(scaffold_module)})
 
 
 DECLARED_BACKEND = {json.dumps(declared_backend)}

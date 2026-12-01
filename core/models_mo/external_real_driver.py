@@ -6,7 +6,7 @@ import importlib.util
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, ModuleType
 from typing import Any, Literal
 
 from core.config.project_context import (
@@ -73,6 +73,22 @@ class RealExternalDriverSkip(RuntimeError):
         self.evidence = MappingProxyType(dict(evidence or {}))
 
 
+def load_colocated_scaffold(driver_file: str | Path, name: str) -> ModuleType:
+    """Load a sibling scaffold when isolated Python omits the script directory."""
+
+    if not name.isidentifier():
+        raise ImportError(f"Invalid generated scaffold module name: {name!r}")
+    path = Path(driver_file).resolve().with_name(f"{name}.py")
+    if not path.is_file():
+        raise ModuleNotFoundError(f"Generate the experiment scaffold next to the driver: {path}")
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load the generated experiment scaffold: {path}")
+    scaffold = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scaffold)
+    return scaffold
+
+
 def run_real_from_scaffold(
     scaffold: Any,
     *,
@@ -118,9 +134,14 @@ def _run_real_om_from_scaffold(
     if not _module_available("OMPython"):
         _missing_runtime("OMPython is not importable in this environment.", options, evidence)
 
+    has_trajectories = bool(getattr(lowered, "input_trajectories", ()))
+    if has_trajectories and lowered.model.package_path is None:
+        raise ValueError("Declare the Modelica wrapper using EXTERNAL_MODEL package_path.")
     package_mo = _resolve_declared_package_path(lowered, context=context)
     evidence = {**evidence, "PACKAGE": str(package_mo)}
     if not package_mo.is_file():
+        if has_trajectories:
+            raise FileNotFoundError(f"Declared Modelica package_path was not found: {package_mo}")
         _missing_runtime(f"CybSim package.mo was not found: {package_mo}", options, evidence)
 
     try:
@@ -267,10 +288,14 @@ def _run_real_om_request(
 
     working_directory = _resolve_working_directory(request.working_directory, options=options)
     working_directory.mkdir(parents=True, exist_ok=True)
+    provenance = dict(request.provenance)
+    if provenance.get("external_input_trajectory_runtime_binding_prepared"):
+        provenance["cybsim_package"] = str(package_mo)
     resolved_request = replace_om_request(
         request,
         cybsim_package=package_mo,
         working_directory=working_directory,
+        provenance=provenance,
         result_prefix=request.result_prefix or options.result_prefix or _result_prefix_from_request(request),
         query_variable_metadata=(
             request.query_variable_metadata
@@ -278,7 +303,6 @@ def _run_real_om_request(
             else options.query_variable_metadata
         ),
     )
-
     config = OMSessionConfig(cybsim_package=package_mo)
     try:
         controller = OMSessionController.create_real(config=config)
@@ -472,6 +496,7 @@ __all__ = [
     "RealExternalDriverOptions",
     "RealExternalDriverSkip",
     "RealExternalRunReport",
+    "load_colocated_scaffold",
     "main_from_scaffold",
     "print_report",
     "run_real_from_scaffold",

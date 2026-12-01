@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 import pandas as pd
 
-from core.config.paths import distribution_root
+from core.config import paths as config_paths
 from core.config.project_context import project_context_for_spec, resolve_declared_path
 from core.models_mo.config import cybsim_package_for_project
 from core.models_mo.external_adapter import ExternalSimulationOutcome, ExternalVariableRef
@@ -739,13 +739,18 @@ def _project_om_runner(
             working_directory = resolve_declared_path(
                 working_directory, context=context, what="working_directory"
             )
+        package = _om_package(
+            request.cybsim_package, context=context, registered_wrapper=registered_wrapper
+        )
+        provenance = dict(request.provenance)
+        if lowered.input_trajectories:
+            provenance["cybsim_package"] = str(package)
         return run_om_external(
             replace_om_request(
                 request,
-                cybsim_package=_om_package(
-                    request.cybsim_package, context=context, registered_wrapper=registered_wrapper
-                ),
+                cybsim_package=package,
                 working_directory=working_directory,
+                provenance=provenance,
             )
         )
 
@@ -760,19 +765,18 @@ def _om_package(
 ) -> Path:
     """The Modelica package a default OM run loads.
 
-    Only a wrapper that an input-trajectory binding reports as registered
-    (validated by `core.models_mo.om_wrapper_registry` as a shipped source under
-    `core/models_mo/wrappers/`, without `..`) resolves under the running
-    distribution. Every declared ``package_path`` resolves in the owning
-    project, whatever its spelling.
+    A registered wrapper path is eligible only when no package was declared.
+    An explicit ``package_path`` resolves in the owning project, including
+    when it has the same spelling as a registered source path.
     """
 
-    if (
-        registered_wrapper is not None
-        and package is not None
-        and Path(package).as_posix() == Path(registered_wrapper).as_posix()
-    ):
-        root = distribution_root().resolve()
+    if registered_wrapper is not None:
+        if config_paths.installation_root() is not None:
+            raise ExperimentSpecExternalExecutionError(
+                f"Registered Modelica wrapper is unavailable in this distribution: {registered_wrapper}. "
+                "Declare the project's wrapper using EXTERNAL_MODEL package_path."
+            )
+        root = config_paths.distribution_root().resolve()
         shipped = (root / Path(registered_wrapper)).resolve()
         if not shipped.is_relative_to(root):
             raise ExperimentSpecExternalExecutionError(
@@ -816,7 +820,11 @@ def _run_om_with_materialized_input_trajectories(
     outcome = run_om_external_case_spec(
         bound.case,
         runner=runner or _project_om_runner(
-            lowered, registered_wrapper=bound.provenance.get("wrapper_source_path")
+            lowered,
+            registered_wrapper=(
+                bound.provenance.get("wrapper_source_path")
+                if lowered.model.package_path is None else None
+            ),
         ),
     )
     provenance = {

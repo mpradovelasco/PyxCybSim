@@ -70,7 +70,7 @@ def test_generated_source_is_user_owned_and_delegates_to_real_driver_helper(tmp_
     assert "RealExternalDriverOptions" in source
     assert "DECLARED_BACKEND = \"openmodelica\"" in source
     assert "from . import external_om_bicmpk_single_run as scaffold" in source
-    assert "import external_om_bicmpk_single_run as scaffold" in source
+    assert 'load_colocated_scaffold(__file__, "external_om_bicmpk_single_run")' in source
     assert "run_real_from_scaffold(scaffold, options=OPTIONS)" in source
     assert "run_report_from_scaffold(scaffold, options=OPTIONS)" in source
     assert "main_from_scaffold(scaffold, options=OPTIONS, argv=argv)" in source
@@ -184,8 +184,6 @@ def test_generated_driver_imports_stub_scaffold_and_delegates(
 ) -> None:
     (tmp_path / f"{OM_SPEC.stem}.py").write_text("MARKER = 'stub scaffold'\n", encoding="utf-8")
     output_path = write_real_driver(OM_SPEC, output_path=tmp_path / "generated_driver.py")
-    monkeypatch.syspath_prepend(str(tmp_path))
-
     module = _load_module(output_path, "generated_real_driver")
 
     assert module.DECLARED_BACKEND == "openmodelica"

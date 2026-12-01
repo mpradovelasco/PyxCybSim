@@ -87,9 +87,9 @@ for real OpenModelica runs. To run one for real in the portable or installed Wor
 - **Declare it with `package_path`**, absolute or relative to the experiment's project folder
   (see [experiment specifications](experimentspec.md)).
 - **Declare `working_directory` in `EXTERNAL_RUNTIME`.** The input tables are written there.
-- **Run it through the generated real-runtime driver.** The driver loads the package your
-  `package_path` names. A runner you inject yourself receives the smoke wrapper's repository
-  path instead, and must point OpenModelica at your package itself.
+- **Generate the runner scaffold and run the generated real-runtime driver.**
+  The driver and the default external execution route load the package named by
+  `package_path`. An injected runner receives the declared path and owns its resolution.
 
 ## Further reading
 

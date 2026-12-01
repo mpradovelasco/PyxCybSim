@@ -323,7 +323,7 @@ def bind_materialized_external_input_trajectory_tables_to_om_case(
         working_directory=working_directory or runtime.working_directory,
         result_file_stem=result_file_stem or runtime.result_file,
         cleanup_policy=_external_cleanup_policy(runtime.cleanup_policy),
-        cybsim_package=wrapper_spec.wrapper_source_path or lowered.model.package_path,
+        cybsim_package=lowered.model.package_path or wrapper_spec.wrapper_source_path,
         query_variable_metadata=runtime.query_variable_metadata,
         label=lowered.model.model_id or simulated_modelica_class,
         metadata=case_metadata,

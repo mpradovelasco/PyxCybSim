@@ -4,6 +4,7 @@ from dataclasses import replace
 import importlib.util
 import math
 from pathlib import Path
+import runpy
 import sys
 
 import pytest
@@ -26,7 +27,9 @@ from core.scenarios.experiment_specs import (
     prepare_external_experiment,
     run_external_experiment_spec,
 )
+from core.scenarios.experiment_specs.diagnostics import ExperimentSpecValidationError
 from core.models_mo.om_runtime import OMSimulationRequest
+from core.scenarios.experiment_specs.scaffolds import runner
 
 
 pytestmark = pytest.mark.sandbox
@@ -317,8 +320,11 @@ def test_materialize_external_expression_input_requires_simulation_grid(tmp_path
         materialize_external_input_trajectory_tables(lowered, directory=tmp_path)
 
 
+@pytest.mark.parametrize("generated", [False, True])
 def test_run_external_expression_input_spec_uses_x5_x6_w6_runner_gate(
     tmp_path: Path,
+    generated: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     captured: dict[str, OMSimulationRequest] = {}
 
@@ -346,11 +352,36 @@ def test_run_external_expression_input_spec_uses_x5_x6_w6_runner_gate(
             provenance={"fake_runner": True},
         )
 
-    result = run_external_experiment_spec(
-        OM_V12_INPUT_SPEC,
-        om_runner=fake_om_runner,
-        external_input_output_dir=tmp_path,
-    )
+    if generated:
+        source_dir = tmp_path / "source"
+        source_dir.mkdir()
+        (source_dir / ".pyxcybsim").mkdir()
+        (source_dir / ".pyxcybsim" / "config.json").write_text("{}", encoding="utf-8")
+        spec_path = source_dir / "trajectory.experimentspec"
+        spec_path.write_text(
+            OM_V12_INPUT_SPEC.replace("  time_unit = h", "  time_unit = h\n  working_directory = work"),
+            encoding="utf-8",
+        )
+        output = tmp_path / "generated"
+        scaffold = runner.write_experiment_runner(spec_path, output_dir=output)
+        source = scaffold.read_text(encoding="utf-8")
+        assert runner.classify_experiment_spec(spec_path) == "external"
+        assert "VERSION 1.2 external" in source
+        assert 'Path("../source/trajectory.experimentspec")' in source
+        assert source == runner.generate_experiment_runner_source(spec_path, output_path=scaffold)
+        assert not captured
+        monkeypatch.chdir(output)
+        namespace = runpy.run_path(str(scaffold))
+        assert not captured
+        assert namespace["prepare"]()[1].input_trajectories[0].target == "u_in"
+        result = namespace["run"](om_runner=fake_om_runner)
+        assert Path(captured["request"].parameter_overrides["inputFileName"]).is_relative_to(source_dir / "work")
+    else:
+        result = run_external_experiment_spec(
+            OM_V12_INPUT_SPEC,
+            om_runner=fake_om_runner,
+            external_input_output_dir=tmp_path,
+        )
 
     request = captured["request"]
     assert request.model_class == "CombiTimeTableSmoke.TableSignal"
@@ -370,6 +401,24 @@ def test_run_external_expression_input_spec_uses_x5_x6_w6_runner_gate(
         "External Layer vNext Phase X6"
     )
     assert result.success
+
+
+@pytest.mark.parametrize("version", ["1.0", "1.1", "1.3"])
+def test_generator_diagnoses_incompatible_trajectory_version(tmp_path: Path, version: str) -> None:
+    spec = tmp_path / "trajectory.experimentspec"
+    spec.write_text(OM_V12_INPUT_SPEC.replace("VERSION: 1.2", f"VERSION: {version}"), encoding="utf-8")
+
+    with pytest.raises(runner.ExperimentSpecGeneratorError, match="VERSION|version"):
+        runner.write_experiment_runner(spec)
+
+    assert not spec.with_suffix(".py").exists()
+
+
+def test_trajectory_binding_rejects_an_unrelated_declared_openmodelica_class() -> None:
+    source = OM_V12_INPUT_SPEC.replace("model_class = CombiTimeTableSmoke.TableSignal", "model_class = Demo.Other")
+    with pytest.raises(ExperimentSpecValidationError) as failure:
+        prepare_external_experiment(source)
+    assert any("CombiTimeTableSmoke.TableSignal" in issue.message for issue in failure.value.diagnostics)
 
 
 def test_materialize_external_expression_input_omits_specs_without_trajectories(tmp_path: Path) -> None:

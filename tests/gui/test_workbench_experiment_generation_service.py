@@ -16,6 +16,7 @@ from gui.pyxcybsim_workbench.viewmodels.experiment_generation import (
     ExperimentRunnerKind,
     GeneratedExperimentArtifactStatus,
 )
+from tests.test_experiment_spec_external_input_trajectories import OM_V12_INPUT_SPEC
 
 pytestmark = pytest.mark.sandbox
 
@@ -192,3 +193,19 @@ def test_plan_external_real_driver_dry_runs_without_writing(tmp_path: Path) -> N
     assert result.plan.generated_path == output_dir / "external_real_demo.py"
     assert not result.plan.generated_path.exists()
     assert "Would generate real-runtime driver" in result.stdout
+
+
+def test_workbench_generates_scaffold_and_real_driver_for_external_trajectory(tmp_path: Path) -> None:
+    spec_path = _write_spec(tmp_path, OM_V12_INPUT_SPEC, name="trajectory")
+    scaffold = generate_experiment_runner(ExperimentGenerationRequest(path=spec_path))
+    driver = generate_experiment_runner(
+        ExperimentGenerationRequest(
+            path=spec_path, runner_kind=ExperimentRunnerKind.EXTERNAL_REAL_DRIVER,
+        )
+    )
+    assert scaffold.ok and scaffold.plan is not None
+    assert driver.ok and driver.plan is not None
+    assert "VERSION 1.2 external" in scaffold.plan.generated_path.read_text(encoding="utf-8")
+    assert 'load_colocated_scaffold(__file__, "trajectory")' in driver.plan.generated_path.read_text(
+        encoding="utf-8"
+    )

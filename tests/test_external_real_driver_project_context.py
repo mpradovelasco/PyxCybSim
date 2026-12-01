@@ -388,23 +388,29 @@ values:
 """
 
 
-def test_input_trajectory_default_runner_loads_the_shipped_wrapper(
-    distributed, monkeypatch, tmp_path
+@pytest.mark.parametrize("declared_package", [
+    "Models with spaces/package.mo",
+    "core/models_mo/wrappers/CombiTimeTableSmoke/package.mo",
+])
+def test_input_trajectory_default_runner_honors_the_declared_project_package(
+    distributed, monkeypatch, tmp_path, declared_package
 ) -> None:
-    """Review round 2: the input-trajectory default route resolves its package too.
-
-    The registered wrapper is a shipped source, named relative to the running
-    distribution; it must not be resolved against the process cwd.
-    """
-
-    from core.models_mo import om_external_runner
-
     spec = distributed.spec.with_name("trajectory.experimentspec")
-    spec.write_text(TRAJECTORY_SPEC, encoding="utf-8")
+    spec.write_text(
+        TRAJECTORY_SPEC.replace(
+            "core/models_mo/wrappers/CombiTimeTableSmoke/package.mo", declared_package
+        ),
+        encoding="utf-8",
+    )
+    package = distributed.project / declared_package
+    package.parent.mkdir(parents=True)
+    package.touch()
     seen = {}
 
     def fake_run_om_external(request, **_kwargs):
         seen["package"] = Path(request.cybsim_package)
+        assert request.model_class == "CombiTimeTableSmoke.TableSignal"
+        assert request.provenance["cybsim_package"] == str(package)
         variables = [
             ExternalVariableRef(external_name=v.name, name=v.output_name, role="output")
             for v in request.variables
@@ -418,17 +424,49 @@ def test_input_trajectory_default_runner_loads_the_shipped_wrapper(
             provenance={},
         )
 
-    # Both default entry points are faked, so no real OpenModelica can start.
     monkeypatch.setattr(external_execution, "run_om_external", fake_run_om_external)
-    monkeypatch.setattr(om_external_runner, "run_om_external", fake_run_om_external)
     monkeypatch.chdir(tmp_path)
     external_execution.run_external_experiment_spec_file(
         spec, external_input_output_dir=tmp_path / "trajectories",
         build_dataset=False, build_exports=False,
     )
-    wrapper = config_paths.distribution_root() / "core" / "models_mo" / "wrappers" \
-        / "CombiTimeTableSmoke" / "package.mo"
-    assert seen["package"] == wrapper.resolve()
+    assert seen["package"] == package
+    _outside(seen["package"], distributed.install)
+
+
+def test_missing_declared_trajectory_package_does_not_fall_back_to_registered_source(
+    distributed, monkeypatch, tmp_path
+) -> None:
+    spec = distributed.spec.with_name("trajectory.experimentspec")
+    spec.write_text(TRAJECTORY_SPEC, encoding="utf-8")
+    relative = Path("core/models_mo/wrappers/CombiTimeTableSmoke/package.mo")
+    registered = distributed.install / relative
+    registered.parent.mkdir(parents=True)
+    registered.touch()
+
+    def missing_om_package(request):
+        assert request.cybsim_package == distributed.project / relative
+        raise FileNotFoundError(request.cybsim_package)
+
+    monkeypatch.setattr(external_execution, "run_om_external", missing_om_package)
+    with pytest.raises(FileNotFoundError, match="package.mo"):
+        external_execution.run_external_experiment_spec_file(
+            spec, external_input_output_dir=tmp_path / "trajectories"
+        )
+
+
+def test_distributed_trajectory_without_declared_package_requires_wrapper_file(distributed, tmp_path) -> None:
+    spec = distributed.spec.with_name("trajectory.experimentspec")
+    spec.write_text(
+        TRAJECTORY_SPEC.replace("  package_path = core/models_mo/wrappers/CombiTimeTableSmoke/package.mo\n", ""),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(external_execution.ExperimentSpecExternalExecutionError,
+                       match="Registered Modelica wrapper is unavailable.*EXTERNAL_MODEL package_path"):
+        external_execution.run_external_experiment_spec_file(
+            spec, external_input_output_dir=tmp_path / "trajectories"
+        )
 
 
 def test_a_declared_package_with_the_wrapper_spelling_stays_in_the_project(

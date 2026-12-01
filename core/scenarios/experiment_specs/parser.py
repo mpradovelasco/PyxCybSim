@@ -372,6 +372,18 @@ def parse_experiment_spec_file(path: str | Path) -> ExperimentSpec:
     return replace(spec, source_path=str(source_path.resolve()))
 
 
+def is_internal_experiment_draft(path: Path) -> bool:
+    """Recognize the internal draft envelope used by runner generation."""
+
+    try:
+        context = _Context(str(path))
+        lines = _prepare_lines(path.read_text(encoding="utf-8"), context)
+        _, version, sections = _split_top_level(lines, context)
+    except (ExperimentSpecParseError, OSError, UnicodeError):
+        return False
+    return version == "1.0" and not _EXTERNAL_SECTION_NAMES.intersection(sections)
+
+
 def _prepare_lines(text: str, context: _Context) -> tuple[_Line, ...]:
     lines: list[_Line] = []
     for number, raw in enumerate(text.splitlines(), start=1):

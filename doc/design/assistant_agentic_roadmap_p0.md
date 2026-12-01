@@ -2553,15 +2553,25 @@ infraestructura quedó resuelto. **C2.2 — AUTHOR APPROVED.** La
 [comprobación de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
 quedó aceptada. D2-L Live histórico sigue PARTIAL.
 
-**C2.3 — Repetición autenticada D2-L Live · PARTIAL técnico · 2026-12-01.**
+**C2.3 — D2-L Live · TECHNICAL PASS · 2026-12-01.**
+Un único turno adicional completó la secuencia íntegra en RC2 instalado.
+El hilo confirmó `gpt-6.1-sol` y el despacho solicitó `low`. Se
+acreditaron Python/unittest y Git con código 0, Bind/Lower con cero
+diagnósticos, README exacto, revisión Qt, terminal `completed` y
+logout con inventario vacío. Modelo efectivo sin evidencia directa.
+Revisión independiente favorable. Aceptación formal pendiente.
+[Informe C2.3](../validation/p1_d2l_c2_3_live.md#continuación-de-c23--ejecución-completa--1-de-diciembre-de-2026).
+
+**C2.3 — Primer turno · PARTIAL técnico / AUTHOR ACCEPTED · 2026-12-01.**
+El autor aceptó el dictamen de `616b2328e47c6f6444556a08991c672d0983f589`.
 Un único `turn/start` real en RC2 instalado produjo terminal
 `completed` y recibo Qt correlacionados, README exacto, Git con código
 0 y Bind/Lower satisfactorio. El observador no atribuyó ningún ítem al
 Python/unittest exigido. La configuración predeterminada ignorada del
 proyecto se creó antes del despacho. Logout, cuenta ausente y cierre con
 inventario vacío verificados. Revisión independiente favorable a PARTIAL.
-El único presupuesto de turno se consumió. La aceptación del autor queda
-pendiente. [Informe C2.3](../validation/p1_d2l_c2_3_live.md).
+El primer expediente se conserva en el
+[informe C2.3](../validation/p1_d2l_c2_3_live.md).
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

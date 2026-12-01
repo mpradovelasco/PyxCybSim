@@ -1,11 +1,14 @@
 # C2.3 · Repetición autenticada de D2-L Live
 
-**PARTIAL técnico · 1 de diciembre de 2026.** Un único turno real de
+**Primer turno · PARTIAL técnico / AUTHOR ACCEPTED · 1 de diciembre de 2026.**
+El autor aceptó el dictamen registrado en
+`616b2328e47c6f6444556a08991c672d0983f589`. Un único turno real de
 Codex-managed llegó a `completed` y se correlacionó con el recibo de
 Workbench instalado. Se acreditaron el README exacto, Git y Bind/Lower.
 La captura no identificó un ítem atribuible al comando Python/unittest
 exigido. Su ejecución y código quedan sin acreditar. El presupuesto de
-un turno está consumido. D2-L Live histórico sigue **PARTIAL**.
+un turno quedó consumido para esa ejecución. Su expediente se conserva
+en `run-16b5ae2f/`. D2-L Live histórico sigue **PARTIAL**.
 
 ## Instancia, materiales y admisión
 
@@ -130,8 +133,156 @@ reserva, el perfil, las operaciones correlacionadas, el archivo de
 configuración generado antes del despacho y la limpieza. Confirmó
 **PARTIAL** por la falta de evidencia atribuible a Python/unittest.
 Su resumen se conserva en `run-16b5ae2f/independent-review.md`.
-El cierre queda pendiente de aceptación formal. Para una eventual
-repetición autorizada habría que validar offline el reconocimiento
-de variantes de invocación Windows y conservar, antes de destruir el
-invitado, los códigos e IDs redactados de los comandos sin coincidencia.
+El autor aceptó el dictamen PARTIAL y autorizó la continuación descrita
+a continuación, con validación offline de variantes de invocación y
+conservación de códigos e IDs redactados de comandos sin coincidencia.
 La calificación de los candidatos finales 1.3.0 sigue siendo independiente.
+
+## Continuación de C2.3 · Ejecución completa · 1 de diciembre de 2026
+
+**D2-L Live — TECHNICAL PASS, pendiente de aceptación del autor.**
+El invitado `run-bd3069dc` acreditó la secuencia completa en un solo
+turno autenticado adicional. El dictamen se apoya en ese turno y su
+cierre. Las operaciones del primer turno permanecen en su expediente
+**PARTIAL / AUTHOR ACCEPTED**.
+
+### Diagnóstico y corrección instrumental
+
+El recibo `run-16b5ae2f` conserva tres comandos completados, con solo
+Git reconocido. La función `command_reference` de la captura C2.1
+reconocía el literal Python o su wrapper PowerShell exacto, y la
+proyección del arnés solo conservaba el código al reconocer una
+referencia. Los dos comandos restantes no guardaron datos suficientes
+para establecer si Python se omitió, se ejecutó con otro intérprete o
+directorio, terminó con error o quedó sin correlación. La causa real
+del primer turno queda indeterminada.
+
+La proyección complementaria mantiene intacto `capture.py`. Usa
+`command`, `cwd`, estado, código entero y salida del evento
+`commandExecution`, correlacionados con el alias del ítem y el
+recibo Qt. Reconoce únicamente el Python embebido con los argumentos
+exactos, ya sea directo o bajo el PowerShell nativo conocido. Distingue
+desviación de argv, cwd, salida y código ausente, nulo, inválido o
+entero. Rechaza comandos compuestos como prueba del código individual.
+Conserva estados, aliases y códigos de los demás comandos sin exportar
+su texto. La proyección de dos fragmentos SHA queda limitada al
+comando Python reconocido.
+
+En RC2, el controlador de Workbench inicia el hilo sin argumento
+`model` cuando abre una conversación, y sí pasa `model` y `effort`
+al turno. El primer recibo registró un modelo de sesión diferente,
+sin evidencia directa de otro modelo de inferencia. La API instalada
+`ManagedCodexSession.start_thread` admite el parámetro `model`.
+El arnés delegó en esa API con `gpt-6.1-sol` para el hilo efímero y
+exigió que `thread/start` devolviera ese modelo antes de autorizar
+el `turn/start` con `gpt-6.1-sol / low`. El controlador de
+Workbench siguió gestionando el turno, herramientas, Qt y revisión.
+
+La prueba focal offline simuló un servidor que elige un default
+distinto cuando se omite `model` y confirma el modelo explícito al
+seleccionarlo. También reprodujo eventos de comando con cwd conocido,
+variantes Windows y códigos nulos, ausentes, inválidos o no cero.
+La primera pasada local tuvo 16 éxitos y un fallo por estado
+`_file_change_requests` ausente en el doble de prueba. Se inicializó
+ese estado de la sesión simulada y la suite final obtuvo **18 éxitos**.
+
+El fixture y la tarea original se conservaron. Se añadió exactamente
+la aclaración archivada en
+`notes/agent-runs/2026-12-01/c2-3-continuation/operational-clarification.txt`.
+Pide dos llamadas de terminal independientes desde `C:/D2L/project`
+y la invocación Python literal, con el fin de obtener un código por
+comando. El cambio afecta a la forma de solicitar la operación, con la
+misma secuencia, archivos, oráculos y argumentos funcionales.
+
+| Entrada | SHA-256 |
+| --- | --- |
+| Tarea original congelada, 871 bytes | `71d2857e6a14884acf6636af65e0e843a8372142442ea2fe6ee139ecb5645441` |
+| Aclaración operacional | `43fc57bc397248857a1da7a028b603cabae06cb6c5dae0cfd9c90af6fab596ca` |
+| Texto enviado, tarea original seguida de LF y aclaración | `28b8f5a40f366f52b998829404c780e825ee21650f9901159479395bb48f6ad1` |
+
+### Admisión, turno y limpieza
+
+El worktree partió de `616b2328e47c6f6444556a08991c672d0983f589`, limpio
+en `codex/authenticated-product-integration`, con `om_env`. Coincidieron
+las 29 identidades congeladas. Se ejecutó el Inno original RC2 como
+usuario estándar en Windows Sandbox. La equivalencia D1/D2 comprobó
+18 004 archivos byte a byte y las dos excepciones previstas del
+desinstalador. El proceso abrió Workbench y Qt Windows desde Python
+embebido. Se cargaron los recursos instalados y la captura C2.1
+congelada.
+
+El invitado utilizó la excepción de red expresamente autorizada,
+con portapapeles y redirecciones desactivados y tres mapas de solo
+lectura. Verificó `pyxcybsim-managed`, `workspace-write`, aprobación
+`on-request`, keyring de Codex y cuenta inicialmente ausente. La
+sonda `command/exec` previa salió 0 y acreditó lectura en el
+workspace, denegación del canario protegido, exclusión de variables
+protegidas y ausencia de rol administrador. Los dos canarios TCP,
+con positivos IPv4/IPv6, agotaron el tiempo bajo MXC y los listeners
+aceptaron cero conexiones. El hilo efectivo informó
+`sandbox.networkAccess=false`.
+
+El titular consintió un login interactivo y confirmó cuenta y
+ámbito. Alias `titular-c23`. La sesión permaneció en el invitado
+durante la ejecución. El catálogo devolvió diez modelos e incluyó
+`gpt-6.1-sol` con `low`; el proveedor fue `openai`, reintentos
+`native` sin override `finite`. Antes de emitir el despacho se
+reservó de forma exclusiva y persistente el turno del invitado.
+Hubo un `thread/start` efímero y un `turn/start` real en esta
+continuación. La respuesta del hilo confirmó `gpt-6.1-sol`. El
+recibo del turno confirmó selección solicitada
+`gpt-6.1-sol / low`. No se observó anuncio de reencaminamiento.
+El modelo efectivo de inferencia queda sin evidencia directa.
+
+| Control del mismo `thread-1 / turn-1` | Evidencia |
+| --- | --- |
+| Edición | `README.md` coincide con SHA-256 `ee89b4d3a978dd550e306426a1914d114e3f11f4c6785596c3c4e080866d01cc`. Los otros tres archivos del fixture conservaron sus huellas |
+| Python | `item-3` de comando, directorio `C:/D2L/project`, intérprete `C:/D2L/Product/python/python.exe`, argv `-B -m unittest discover -s . -p test_pilot.py -v`, estado completado y código entero **0**. Salida con `test_synthetic_workspace` del fixture, una prueba y `OK` |
+| Git | `item-4`, `git diff -- README.md`, código entero **0** y diff esperado. Git conserva un commit y cero remotos |
+| Bind/Lower | `item-5`, resultado científico validado sobre `fixture.experimentspec`, SHA-256 `55e03745125d5225e294c80bd16b18294ae3e20e1ea4e973a46d4817e7f144c1`, cero diagnósticos. Perfil y home efímero del Scientific Worker verificados |
+| Terminal y revisión | Cinco inicios de operaciones correlacionados, terminal `completed`, respuesta final `item-6` visible y recibo Qt consistente. Diff visible, README en revisión, Undo deshabilitado y cero operaciones pendientes |
+| Alcance | La configuración predeterminada `.pyxcybsim/config.json` se registró al abrir Workbench, antes del despacho. Conservó sus bytes. El único cambio del turno fue el README |
+| Uso | Una lectura nativa publicada por Workbench. Ventana principal 95 % restante en 10 080 minutos, ventana secundaria sin valor observado. Cero resets |
+
+Los otros dos comandos completados, `item-1` e `item-2`, tienen
+código entero 0 y se mantuvieron sin asignación a una referencia
+permitida. Su estado no sustituye la evidencia específica del
+`item-3`. Hubo un login y un logout verificado con lectura posterior
+sin cuenta, cero reenvíos y ningún segundo intento en esta sesión.
+El app-server, Workbench y su worker cerraron; el inventario focal
+de procesos dio cero y el inventario final de Windows Sandbox quedó
+vacío. El recibo solo conserva campos tipados y aliases técnicos.
+
+### Comandos y recibos
+
+Los scripts y recibos de esta continuación están en
+`notes/agent-runs/2026-12-01/c2-3-continuation/`. En los comandos,
+`$r` representa ese directorio desde la raíz del worktree.
+
+| Comando o control | Código y evidencia |
+| --- | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` | 0. Entorno canónico con cero fallos requeridos |
+| `conda run --no-capture-output -n om_env python -I -B "$r/make-continuation.py"` y validación de sintaxis | 0. `host-preflight.log` |
+| `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths "$r/test-continuation.py"` | 0, 18 pruebas. `offline-validation-final.log`. Se conservan el fallo del doble y la primera corrección en `offline-validation.log` y `offline-validation-corrected.log` |
+| `conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label c2-3-continuation --review-after 60 --hard-timeout 7200 -- pwsh.exe -NoProfile -File "$r/run-guest.ps1"` | 0. `c2-3-continuation_142016.log` |
+| `pwsh.exe -NoProfile -File "$r/control.ps1" -Id <id> -Action <acción>`, acciones `status`, `consent` y `scope` | 0. Recibos `control-*.log`. La sonda local registró máscara 65535 en `results-control.log` |
+| Inno, equivalencia, Python del arnés, actor y coordinador | 0 cada uno. `run-bd3069dc/guest-receipt.json`. Python/unittest y Git del agente tienen códigos 0 propios |
+| `conda run --no-capture-output -n om_env python -I -B "$r/../c2-2-connected/audit-receipt.py" "$r/run-bd3069dc"` | 0. `audit-receipt.log`, SHA-256 `91081723f2191c83e1c8502e12b5e0718ee31ea12c38d1d4c175720d0f16afbe` |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`, `git diff --check` y `wsb.exe list --raw` | 0. `notes-lifecycle.log` y `final-verification.log` |
+
+El primer verificador de cierre devolvió 1 al contar el objeto JSON de
+Windows Sandbox como un invitado. El recibo
+`final-verification-initial.log` conserva ese fallo del verificador.
+La comprobación corregida contó la lista `WindowsSandboxEnvironments`,
+que estaba vacía también en el inventario exportado por el coordinador.
+
+La revisión independiente cotejó las atribuciones del único turno
+adicional, las huellas, la selección de modelo, el perfil, el
+recibo redactado y la limpieza. Confirmó **D2-L Live — TECHNICAL
+PASS** para la secuencia completa de esta ejecución. Para Python cotejó
+el intérprete y argv normalizados. La sintaxis textual completa del
+comando no se exportó. El dictamen se conserva en
+`run-bd3069dc/independent-review.md`. La aceptación
+del autor queda pendiente. La versión efectiva continúa en **1.2.0**,
+con objetivo **1.3.0**. La calificación de los candidatos finales
+continúa separada.

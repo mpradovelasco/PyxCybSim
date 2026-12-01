@@ -2127,8 +2127,8 @@ de la campaña es **1.3.0**.
 | --- | --- | --- |
 | L7, UX3, C3 inicial y A1 local | Aceptados en sus alcances documentados. Conservan precedentes de credenciales, fuentes, edición supervisada y distribución. | Regresión del alcance incluido. |
 | Autenticación D1 | P1 D1 autenticada y aceptada para el perfil y turno SIWC de su piloto. RC2 aporta evidencia offline ordinaria de D1. | Calificar D1 de la entrega y explicitar la cobertura de autenticación de la ruta ordinaria. Decidir si hace falta otro turno autenticado D1 según el delta de ruta y candidato. |
-| D2 instalado y Codex-managed | F4R histórico aceptó SIWC autenticado con fixture instalado D1/D2 en RC7. D2-A y D2-R aceptados en sus alcances offline/Rehearsal. RC2 offline fue aceptado con continuidad de hilos, instalación y uso sintético. D2-L Live sigue PARTIAL. | Autorizar y calificar el Live corregido. Confirmar qué evidencia debe repetirse si cambia el candidato o la ruta. |
-| Herramientas generales, ciencia y render | O-I1–O-I4 aceptadas en su alcance. RC2 conserva evidencia offline de herramientas nativas, seis herramientas científicas, LTI/TMDD, paridad de cinco CSV y render instalado. | Regresión de Worker, Bind/Lower/Run, Monitor, datasets, métricas, exportación y MathJax en el candidato de entrega. Bind/Lower dentro del turno D2 Live sigue pendiente. |
+| D2 instalado y Codex-managed | F4R histórico aceptó SIWC autenticado con fixture instalado D1/D2 en RC7. D2-A y D2-R aceptados en sus alcances offline/Rehearsal. RC2 conserva esa evidencia offline y D2-L Live queda cerrado para ese candidato por C2.3. | Evaluar la cobertura de los candidatos finales según el delta respecto del candidato y la ruta acreditados. |
+| Herramientas generales, ciencia y render | O-I1–O-I4 aceptadas en su alcance. RC2 conserva evidencia offline de herramientas nativas, seis herramientas científicas, LTI/TMDD, paridad de cinco CSV y render instalado. C2.3 acreditó Bind/Lower dentro del turno autenticado en RC2. | Regresión de Worker, Bind/Lower/Run, Monitor, datasets, métricas, exportación y MathJax. |
 | Cuenta, uso e interrupción | PASS offline aceptado. Uso primario observado en D2 Live. Sin muestra durante Live y sin control Live de interrupción. | Preservar las pruebas sintéticas y realizar la UX aprobada. Resolver explícitamente cobertura Live adicional según alcance anunciado. |
 | UX global | [Auditoría y diseño aprobados por el autor](workbench_global_ux_1_3.md) en `1c91197`, incluidos Codex Agent y notebook. | Autorizar cada lote y cerrar la aceptación visual por separado en el [backlog UX](../pyxcybsim_workbench_ux_stabilization_backlog.md#ux-global-de-workbench-para-130). |
 | Distribución | RC2 demuestra alcance interno instalado 1.2.0. Ningún candidato 1.3.0 construido. | Calificar artefactos finales, transición desde 1.2.0 y condiciones de distribución. |
@@ -2146,8 +2146,8 @@ del producto incluido sí forman parte de la entrega.
 
 - **Bloqueante.** Impide una entrega segura, funcional, distribuible o
   científicamente correcta de una capacidad incluida. Cero abiertos al
-  aceptar 1.3.0. El Live D2 incompleto bloquea una afirmación de calificación
-  integral de esa ruta. La transición D2 y la exactitud de la versión son
+  aceptar 1.3.0. C2.3 cerró D2-L Live para RC2; la calificación instalada
+  de la entrega sigue pendiente. La transición D2 y la exactitud de la versión son
   bloqueantes si fallan las condiciones de actualización y distribución acordadas.
 - **Relevante no bloqueante.** Priorizar la mayor parte razonablemente
   resoluble, con regresión y revisión. Ejemplos para confirmar en UX son
@@ -2553,13 +2553,15 @@ infraestructura quedó resuelto. **C2.2 — AUTHOR APPROVED.** La
 [comprobación de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
 quedó aceptada. D2-L Live histórico sigue PARTIAL.
 
-**C2.3 — D2-L Live · TECHNICAL PASS · 2026-12-01.**
+**C2.3 — D2-L Live · TECHNICAL PASS / AUTHOR APPROVED · 2026-12-01.**
 Un único turno adicional completó la secuencia íntegra en RC2 instalado.
 El hilo confirmó `gpt-6.1-sol` y el despacho solicitó `low`. Se
 acreditaron Python/unittest y Git con código 0, Bind/Lower con cero
 diagnósticos, README exacto, revisión Qt, terminal `completed` y
-logout con inventario vacío. Modelo efectivo sin evidencia directa.
-Revisión independiente favorable. Aceptación formal pendiente.
+logout con inventario vacío. Modelo efectivo sin evidencia directa y
+Undo deshabilitado. Revisión independiente favorable. El autor aceptó
+el PASS de `f7773e5bf96f748d2832cd83b7f4d71c337ceb92` y cerró D2-L
+Live para el candidato histórico D2-L RC2. La Puerta D queda pendiente de autorización.
 [Informe C2.3](../validation/p1_d2l_c2_3_live.md#continuación-de-c23--ejecución-completa--1-de-diciembre-de-2026).
 
 **C2.3 — Primer turno · PARTIAL técnico / AUTHOR ACCEPTED · 2026-12-01.**

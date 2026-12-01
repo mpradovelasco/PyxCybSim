@@ -8,7 +8,7 @@ Workbench instalado. Se acreditaron el README exacto, Git y Bind/Lower.
 La captura no identificó un ítem atribuible al comando Python/unittest
 exigido. Su ejecución y código quedan sin acreditar. El presupuesto de
 un turno quedó consumido para esa ejecución. Su expediente se conserva
-en `run-16b5ae2f/`. D2-L Live histórico sigue **PARTIAL**.
+en `run-16b5ae2f/`. Ese primer intento conserva su dictamen **PARTIAL**.
 
 ## Instancia, materiales y admisión
 
@@ -140,7 +140,9 @@ La calificación de los candidatos finales 1.3.0 sigue siendo independiente.
 
 ## Continuación de C2.3 · Ejecución completa · 1 de diciembre de 2026
 
-**D2-L Live — TECHNICAL PASS, pendiente de aceptación del autor.**
+**C2.3 — D2-L Live: TECHNICAL PASS / AUTHOR APPROVED · 1 de diciembre de 2026.**
+El autor aceptó el PASS de `f7773e5bf96f748d2832cd83b7f4d71c337ceb92`
+y declaró cerrado D2-L Live para el candidato histórico D2-L RC2.
 El invitado `run-bd3069dc` acreditó la secuencia completa en un solo
 turno autenticado adicional. El dictamen se apoya en ese turno y su
 cierre. Las operaciones del primer turno permanecen en su expediente
@@ -282,7 +284,6 @@ recibo redactado y la limpieza. Confirmó **D2-L Live — TECHNICAL
 PASS** para la secuencia completa de esta ejecución. Para Python cotejó
 el intérprete y argv normalizados. La sintaxis textual completa del
 comando no se exportó. El dictamen se conserva en
-`run-bd3069dc/independent-review.md`. La aceptación
-del autor queda pendiente. La versión efectiva continúa en **1.2.0**,
+`run-bd3069dc/independent-review.md`. La versión efectiva continúa en **1.2.0**,
 con objetivo **1.3.0**. La calificación de los candidatos finales
 continúa separada.

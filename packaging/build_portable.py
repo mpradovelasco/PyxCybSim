@@ -293,7 +293,6 @@ def source_package_resources(repo_root: Path) -> list[Path]:
                 raise ValueError(f"Invalid Help resource path: {relative}")
             files.add(HELP_RESOURCES / relative)
     files.update(PROMPT_RESOURCES)
-    files.add(Path("core/models_mo/wrappers/CombiTimeTableSmoke/package.mo"))
     manifest = MATH_RESOURCES / "manifest.json"
     files.add(manifest)
     for path in (repo_root / MATH_RESOURCES).iterdir():

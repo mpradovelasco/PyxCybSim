@@ -116,7 +116,6 @@ include = ["core*", "gui*", "models*"]
 
 [tool.setuptools.package-data]
 "core.llm" = ["prompt_projection.json"]
-"core.models_mo" = ["wrappers/CombiTimeTableSmoke/package.mo"]
 "models.models_py" = ["*.modelspec"]
 # FMU payloads ship by default (D4b). They may only be built from a CybSim
 # revision carrying the BSD-3-Clause grant; see doc/pyxcybsim_licensing_and_distribution.md.

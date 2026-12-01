@@ -2,6 +2,8 @@
 
 **Python eXperiments for CybSim.**
 
+See the [PyxCybSim 1.3.0 release notes](doc/operations/release_notes_1_3_0.md).
+
 Workbench users configure LLM generation and embeddings through **Assistant →
 Settings / workflows → Manage LLM profiles**, with explicit saves, credential
 references and deliberate connection tests. See [LLM profile help](gui/pyxcybsim_workbench/resources/help/assistant-profiles.md).
@@ -295,11 +297,15 @@ The graphical compiler/IDE is installed alongside the command-line compiler. It 
 
 The GUI is optional for PyxCybSim packaging; reproducible builds should use `ISCC.exe`.
 
-The current D2 source documents the build form:
+Use the version reported by the staged, accepted D1 payload's Workbench
+`--version` command as `AppVersion`. Pass `installer-notices.txt`, a
+byte-for-byte copy of `THIRD_PARTY_NOTICES.md` from that payload.
 
 ```powershell
 iscc /DPayloadDir="<extracted accepted D1 directory>" `
      /DOutDir="<output directory>" `
+     /DAppVersion="<version from the staged D1 payload>" `
+     /DThirdPartyNoticesFile="<path to installer-notices.txt>" `
      packaging\pyxcybsim_workbench.iss
 ```
 

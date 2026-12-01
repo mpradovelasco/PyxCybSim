@@ -264,7 +264,7 @@ def pip_command(*args: str) -> None:
 
 def build_project_wheel(repo_root: Path, wheel_dir: Path, cache: Path) -> Path:
     """Build from saved tracked sources in a clean setuptools staging area."""
-    source_paths = ("pyproject.toml", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md",
+    source_paths = ("pyproject.toml", "setup.py", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md",
                     "core/", "gui/", "models/")
     tracked = git_output(repo_root, "ls-files", "-z", "--", *source_paths)
     with tempfile.TemporaryDirectory(prefix="wheel-source-", dir=cache) as directory:

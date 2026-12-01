@@ -50,24 +50,20 @@ REQUIRED_TOPICS = (
 )
 
 
-def test_about_info_uses_pyproject_metadata(tmp_path: Path) -> None:
-    (tmp_path / "pyproject.toml").write_text(
-        """
-[project]
-name = "PyxCybSim"
-version = "1.2.0 (2026-07-03)"
-description = "PyxCybSim: Python eXperiments for CybSim"
-
-[tool.my-project]
-release-date = "2026-07-03"
-""",
-        encoding="utf-8",
-    )
-
-    info = build_about_info(tmp_path)
+@pytest.mark.parametrize("with_external_toml", [False, True])
+def test_about_info_uses_product_metadata(tmp_path: Path, monkeypatch, with_external_toml: bool) -> None:
+    if with_external_toml:
+        (tmp_path / "pyproject.toml").write_text(
+            '[project]\nname = "PyxCybSim"\nversion = "9.9.9"\ndescription = "External project"\n'
+            '[tool.my-project]\nversion-date = "2099-12-31"\n',
+            encoding="utf-8",
+        )
+    monkeypatch.chdir(tmp_path)
+    info = build_about_info()
 
     assert info.software_name == "PyxCybSim"
-    assert info.version == "1.2.0 (2026-07-03)"
+    assert info.version == "1.3.0"
+    assert info.release_date == "2026-12-01"
     assert info.description == "PyxCybSim: Python eXperiments for CybSim"
     assert info.author == "Manuel Prado-Velasco"
     assert info.email == "mpradov@us.es"

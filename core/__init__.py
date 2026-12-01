@@ -12,4 +12,6 @@ while the public facade evolves in a controlled way.
 
 from __future__ import annotations
 
-__version__ = "1.0.0"
+from ._product import PRODUCT_METADATA as _product_metadata
+
+__version__ = _product_metadata.get("version", "unknown")

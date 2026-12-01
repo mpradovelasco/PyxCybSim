@@ -201,10 +201,10 @@ def test_help_and_information_keep_project_context(qt, shell):
     environment = main_window._create_environment_dialog(window, project)
     try:
         detail = about.findChild(QLabel, "about_detail").text()
-        assert "Version 1.2.0" in detail and "9.9.9" not in detail
+        assert "Version 1.3.0 · 2026-12-01" in detail and "9.9.9" not in detail
         summary = environment.findChild(QPlainTextEdit, "environment_info_text").toPlainText()
         paths = environment.findChild(QPlainTextEdit, "environment_info_paths")
-        assert "PyxCybSim version: 1.2.0" in summary and str(project) not in summary
+        assert "PyxCybSim version: 1.3.0" in summary and str(project) not in summary
         assert paths.isHidden()
         environment.findChild(QToolButton, "environment_show_paths").click()
         assert not paths.isHidden() and str(project) in paths.toPlainText()

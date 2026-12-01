@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import importlib.metadata
 import importlib.util
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
+
+from core import __version__
 
 from .settings import WorkbenchSettings
 
@@ -380,16 +381,9 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--version",
         action="version",
-        version=f"%(prog)s {_package_version()}",
+        version=f"%(prog)s {__version__}",
     )
     return parser
-
-
-def _package_version() -> str:
-    try:
-        return importlib.metadata.version("PyxCybSim")
-    except importlib.metadata.PackageNotFoundError:
-        return "unknown"
 
 
 __all__ = [

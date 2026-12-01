@@ -14,11 +14,13 @@ import os
 import platform
 import re
 import sys
-import tomllib
 from dataclasses import dataclass
 from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
+
+from core import __version__
+from core._product import PRODUCT_METADATA
 
 HELP_PACKAGE = "gui.pyxcybsim_workbench"
 HELP_RESOURCE_PARTS = ("resources", "help")
@@ -126,32 +128,14 @@ class HelpContentError(ValueError):
     """Raised when the packaged help index or a topic cannot be loaded."""
 
 
-def build_about_info(project_root: str | Path | None = None) -> WorkbenchAboutInfo:
-    """Read product metadata from the application, or an explicit metadata fixture."""
-
-    from ..app import _package_version
-
-    root = Path(project_root) if project_root is not None else Path(__file__).resolve().parents[3]
-    data = _read_pyproject(root / "pyproject.toml")
-    project = data.get("project", {}) if isinstance(data.get("project"), dict) else {}
-    tool_project = (
-        data.get("tool", {}).get("my-project", {})
-        if isinstance(data.get("tool"), dict)
-        and isinstance(data.get("tool", {}).get("my-project"), dict)
-        else {}
-    )
+def build_about_info() -> WorkbenchAboutInfo:
+    """Read product metadata from the loaded PyxCybSim package."""
     return WorkbenchAboutInfo(
-        software_name=str(project.get("name") or "PyxCybSim"),
-        version=str(project.get("version") or _package_version()),
-        description=str(
-            project.get("description") or "Python eXperiments for CybSim"
-        ),
+        software_name=PRODUCT_METADATA.get("name", "PyxCybSim"),
+        version=__version__,
+        description=PRODUCT_METADATA.get("description", "Python eXperiments for CybSim"),
         author="Manuel Prado-Velasco",
-        release_date=str(
-            tool_project.get("release-date")
-            or tool_project.get("version-date")
-            or "2026-07-03"
-        ),
+        release_date=PRODUCT_METADATA.get("version_date", "unknown"),
         email="mpradov@us.es",
         license_status=(
             "Free software; PyxCybSim: BSD-3-Clause. "
@@ -467,13 +451,6 @@ def _insert_before_further_reading(markdown: str, block: str) -> str:
 
 def _single_line(value: str) -> str:
     return " ".join(value.split())
-
-
-def _read_pyproject(path: Path) -> dict:
-    try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
 
 
 def _first_latex_title(text: str, command: str) -> str | None:

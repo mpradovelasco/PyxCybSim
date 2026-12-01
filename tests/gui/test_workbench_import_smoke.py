@@ -249,13 +249,21 @@ def test_workbench_help_does_not_import_gui_or_generation_packages() -> None:
 def test_workbench_version_does_not_require_qt(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
-    monkeypatch.setattr(app, "is_qt_available", lambda: False)
+    from core import __version__
 
-    assert app.main(["--version"]) == 0
+    monkeypatch.setattr(app, "is_qt_available", lambda: False)
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "PyxCybSim"\nversion = "9.9.9"\n', encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert app.main(["--project-root", str(tmp_path), "--version"]) == 0
 
     captured = capsys.readouterr()
-    assert "pyxcybsim-workbench" in captured.out
+    assert __version__ == "1.3.0"
+    assert captured.out.strip() == f"pyxcybsim-workbench {__version__}"
 
 
 def test_splash_import_does_not_import_all_widgets_or_generation_services() -> None:

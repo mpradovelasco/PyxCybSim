@@ -2202,13 +2202,13 @@ no abren ninguna de las puertas restantes.
 
 ### Fuente de versión y compatibilidad
 
-| Origen o consumidor | Comprobación para la futura puerta |
+| Origen o consumidor | Evidencia y controles pendientes |
 | --- | --- |
-| `pyproject.toml`, rueda y `app/pyxcybsim-*.dist-info` | Fuente efectiva 1.2.0. Construir una rueda y metadata 1.3.0 únicas, verificar RECORD, nombres de paquete y archivos congelados. Un overlay que deje coexistir ambas metadata es inaceptable. |
-| `core/__init__.py` y `gui/pyxcybsim_workbench/app.py --version` | El primero conserva el literal heredado 1.0.0. El CLI consulta metadata. Inventariar consumidores y resolver la desalineación en la puerta propia, con una autoridad explícita. |
+| `pyproject.toml`, rueda y `app/pyxcybsim-*.dist-info` | E fija la versión 1.3.0 y la fecha 2026-12-01, y verifica una única identidad de distribución y su RECORD en la rueda temporal. F comprueba la misma identidad en los payloads finales. |
+| `core/__init__.py` y `gui/pyxcybsim_workbench/app.py --version` | E alinea Core y CLI con el TOML del producto en fuente y su proyección en la rueda. |
 | About, `main_window.py` y `services/workbench_info_service.py` | La ventana usa metadata del producto. Conservar el oráculo aprobado de un proyecto externo con otra versión. En E verificar coherencia con CLI y metadata; en F repetir sobre candidatos instalados. |
 | `tools/agent/build_release_candidate.py`, `packaging/build_portable.py` y manifiestos | Contrastar fuente Git limpia, metadata, nombre D1/D2, `BUILD-PROVENANCE.json`, `portable-manifest.json`, `release-candidate.json`, rutas de inventario y SHA. Preferir build desde rueda limpia y locks conservados. |
-| `packaging/pyxcybsim_workbench.iss` | El builder pasa `AppVersion`, con fallback literal 1.2.0 en Inno. Cotejar versión PE, Apps, desinstalación, nombre y AppId por usuario. Preservar ámbito y evitar side-by-side accidental. |
+| `packaging/pyxcybsim_workbench.iss` | E exige `AppVersion` explícito, con rechazo comprobado si se omite, y conserva el AppId por usuario. F coteja versión PE, Apps, desinstalación, nombre e identidad del instalador real. |
 | Actualización, preferencias, sesiones e historial, ayuda y pruebas | La distribución actual usa el instalador. Probar con artefacto 1.2.0 representativo y datos de usuario reales en estructura y sintéticos en contenido. Inventariar ejemplos, manual, README, About, ayuda instalada y expectativas de `test_release_candidate.py`, `test_d2_installer_contract.py` y `test_release_compliance.py`. Versiones históricas en recibos se conservan. |
 
 El inventario aceptado por Inno se deriva hoy del payload entrante. Una
@@ -2598,18 +2598,19 @@ acreditados. Se conservan el BLOCKED original y sus recibos, los resultados
 LTI y TMDD, la calificación OpenModelica/FMU y los límites de rutas
 profundas de OpenModelica y del carril paralelo.
 
-**Puerta E — Alcance propuesto · pendiente de autorización.**
-Usar `pyproject.toml` como fuente normativa del incremento y verificar
-la coherencia de `core.__version__`, metadata de paquete, CLI y About.
-Se propone conservar el atributo de Core como consumidor de esa
-autoridad y exigir `AppVersion` explícito en Inno para evitar un
-instalador con la versión de reserva. Revisar la invocación directa del
-README y conservar el AppId por usuario. El autor debe decidir qué fecha
-mostrará About y si E incluirá una rueda local aislada para comprobar la
-metadata generada. Preparar notas de 1.3.0 y preservar referencias
-históricas. F conserva los manifiestos observados de los candidatos,
-la calificación instalada y la transición desde un D2 genuino de 1.2.0.
-La versión efectiva sigue siendo 1.2.0.
+**Puerta E — PASS técnico · pendiente de aceptación del autor · 2026-12-01.**
+El autor autorizó E sobre el cierre de D
+`32386c23f97b7ef6996eebe0d67fa16cbf1dcd0b` y fijó la versión 1.3.0
+y la fecha de versión 2026-12-01 en `pyproject.toml`. Core, CLI y
+About usan la misma autoridad del producto. El compilador Inno
+exige `AppVersion` explícito y mantiene el AppId por usuario.
+La rueda temporal y las pruebas focales verifican la identidad de
+paquete y su independencia de los proyectos externos. La revisión
+independiente fue favorable.
+Se adjuntan el [informe de E](../validation/pyxcybsim_1_3_gate_e.md)
+y las [notas de versión](../operations/release_notes_1_3_0.md).
+F conserva la calificación instalada, los manifiestos definitivos
+y la transición desde un D2 genuino de 1.2.0.
 
 **C2.3 — Primer turno · PARTIAL técnico / AUTHOR ACCEPTED · 2026-12-01.**
 El autor aceptó el dictamen de `616b2328e47c6f6444556a08991c672d0983f589`.

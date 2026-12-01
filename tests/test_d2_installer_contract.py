@@ -54,6 +54,14 @@ def test_app_id_is_the_frozen_stable_identity(iss: str) -> None:
     assert directive(iss, "AppId") == STABLE_APP_ID
 
 
+def test_installer_requires_explicit_product_version(iss: str) -> None:
+    assert "#ifndef AppVersion\n  #error AppVersion must be defined:" in iss
+    assert "#define AppVersion" not in iss
+    assert directive(iss, "AppVersion") == "{#AppVersion}"
+    assert directive(iss, "VersionInfoVersion") == "{#AppVersion}"
+    assert directive(iss, "UninstallDisplayName") == "{#AppName} {#AppVersion}"
+
+
 def test_installs_per_user_by_default(iss: str) -> None:
     assert directive(iss, "PrivilegesRequired") == "lowest"
     assert directive(iss, "DefaultDirName") == r"{localappdata}\Programs\{#AppName}"

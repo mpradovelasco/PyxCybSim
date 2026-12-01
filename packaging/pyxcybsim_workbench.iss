@@ -13,8 +13,11 @@
 ;   removes only registered files and leaves user projects and other additions.
 ;
 ; Build (from the repository root), after staging the payload:
-;   ISCC.exe /DPayloadDir=<extracted D1 dir> /DOutDir=<dir> /DThirdPartyNoticesFile=<verbatim UTF-8 installer-notices.txt> packaging\pyxcybsim_workbench.iss
+;   ISCC.exe /DPayloadDir=<extracted D1 dir> /DOutDir=<dir> /DAppVersion=<D1 product version> /DThirdPartyNoticesFile=<verbatim UTF-8 installer-notices.txt> packaging\pyxcybsim_workbench.iss
 
+#ifndef AppVersion
+  #error AppVersion must be defined: supply /DAppVersion with the product version of the staged D1 payload
+#endif
 #ifndef PayloadDir
   #error PayloadDir must be defined: the extracted, checksum-verified D1 payload directory
 #endif
@@ -23,9 +26,6 @@
 #endif
 #ifndef ThirdPartyNoticesFile
   #error ThirdPartyNoticesFile must name the UTF-8 installer-notices.txt copied verbatim from the accepted D1 notice
-#endif
-#ifndef AppVersion
-  #define AppVersion "1.2.0"
 #endif
 ; Overridable so a deliberately-lower-versioned build can be produced to test
 ; upgrade mechanics. Such a build is a TEST FIXTURE, never a release artifact:

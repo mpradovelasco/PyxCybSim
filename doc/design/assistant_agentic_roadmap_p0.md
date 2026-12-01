@@ -2426,19 +2426,25 @@ builds, instalaciones y publicación quedan fuera de esta autorización.
 
 #### C1 · Admisión offline de la repetición D2-L Live
 
-**PASS técnico de admisión · 01-12-2026 · pendiente de aceptación del
-autor.** Se cotejaron RC2, los manifiestos, los 18 004 archivos del
+**C1 — AUTHOR APPROVED · 01-12-2026.** El autor aceptó el PASS técnico de
+admisión del commit local `58076fa75dc28bc4df0e4f67336ddd5746274767`,
+sus resultados y la revisión independiente favorable. Se cotejaron RC2,
+los manifiestos, los 18 004 archivos del
 payload local, los cuatro archivos del proyecto, la tarea corregida,
 Codex oficial 0.167.1 con sus auxiliares y el esquema v2. Los recibos
 instalados acreditaron Rehearsal sin cuenta ni despacho y el recorrido
 sintético corregido. Seis oráculos focales pasaron y la revisión
-independiente fue favorable. Véase el
+independiente fue favorable. Se conservan las comprobaciones ejecutadas
+en C1, los recibos instalados reutilizados y las pruebas deseleccionadas.
+Véase el
 [informe C1](../validation/p1_d2l_c1_offline_admission.md).
 
 **D2-L Live histórico sigue PARTIAL.** El informe recoge el expediente
-propuesto y los controles pendientes para C2 y F. La preparación de C2
-espera la aceptación expresa de C1. Cuenta, despacho y cobertura
-autenticada adicional conservan sus autorizaciones propias.
+propuesto y los controles pendientes para C2 y F. El código 0 de
+unittest procede de la sonda directa. Su ejecución satisfactoria dentro
+del turno autenticado sigue pendiente. La preparación de C2 requiere
+autorización expresa. Cuenta, despacho y cobertura autenticada adicional
+conservan sus propias decisiones.
 
 | Insumo congelado | Identidad esperada |
 | --- | --- |
@@ -2528,6 +2534,100 @@ completo. Marca PARTIAL si falta evidencia secundaria y BLOCKED si falla
 un control crítico. D2-L Live histórico sigue PARTIAL. Detente para
 decisión expresa. Quedan fuera los cambios de producto, versión, perfil
 real, instalaciones, builds, promoción y publicación.
+```
+
+#### Próximo prompt propuesto · C2, repetición autenticada de D2-L Live
+
+**C2 pendiente de nueva autorización expresa.** La preparación, el
+acceso a cuenta y el despacho son puntos de decisión dentro de C2.
+Obtener permiso para uno no habilita los siguientes.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Activa solo el punto de C2 expresamente autorizado. Lee AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md, la sección
+C1/C2 de doc/design/assistant_agentic_roadmap_p0.md y los informes
+doc/validation/p1_d2l_c1_offline_admission.md, p1_d2l_live.md,
+p1_d2l_preflight.md y p1_d2l_usage_interrupt.md en doc/validation.
+
+1. Preparación sin inferencia. Tras autorización de preparación,
+   comprueba rama, HEAD, limpieza y versión efectiva. Coteja por huella
+   RC2, manifiestos, Codex oficial 0.167.1 y auxiliares, ZIP de los
+   cuatro archivos sintéticos y task.txt corregida de C1. Usa solo un
+   entorno disponible y autorizado de usuario estándar y perfil nuevo.
+   Verifica payload, Python embebido, Git limpio y sin remotos, red
+   externa cerrada durante el ensayo offline, CODEX_HOME excluido por
+   MXC pyxcybsim-managed, keyring de Codex, workspace-write,
+   on-request, revisión de README.md y herramientas científicas.
+   Una instalación, si hiciera falta, requiere autorización propia.
+   Identifica y prueba con eventos sintéticos una vía de captura local
+   en RC2. Debe conservar códigos de salida exactos y correlación con
+   el turno, y pasar un control de redacción con datos de prueba.
+   Si no se acredita la captura con el candidato congelado y dentro
+   del alcance, registra BLOCKED y detente antes de solicitar despacho.
+   Presupuesto de esta preparación: cero login, inferencia y resets.
+2. Cuenta y catálogo real sin turno. Solo con autorización específica,
+   el titular puede realizar un único login interactivo en el perfil
+   aprobado. Registra el alias, cuenta y ámbito confirmados por el
+   titular, y el resultado de account/read(refreshToken:false) y
+   model/list. Verifica proveedor integrado openai y disponibilidad de
+   gpt-6.1-sol con esfuerzo low, propuesta basada en el antecedente.
+   Cualquier cambio exige una nueva decisión. Mantén un único perfil
+   y registra su política de reintentos, propuesta native. Detente tras
+   la comprobación en espera de una autorización separada de despacho.
+   Si se deniega, expira o cambia la identidad, procede al cierre
+   autorizado y registra la limpieza. Cero inferencia y resets.
+3. Despacho solo tras confirmación expresa. Pide aprobación de las
+   identidades exactas, cuenta y ámbito, modelo y esfuerzo, política
+   de reintentos, huella y contenido transmisible del fixture y tarea,
+   aprobaciones nativas y presupuesto. Revalida los prerrequisitos
+   justo antes del envío. Un único turn/start en conversación nueva
+   efímera. Se proponen 15 minutos hasta solicitar Interrupt y pasar
+   a cierre controlado. Las continuaciones y los reintentos nativos
+   pertenecen al mismo turno. Cero reenvíos del operador y cero resets.
+   Ante error, denegación, interrupción o pérdida de correlación,
+   conserva evidencia y cierra sin otro inicio.
+4. Evidencia y limpieza. Correlaciona threadId, turnId y el identificador
+   de cada ítem con Local turn receipt y terminal de Qt. Captura los
+   eventos de fin de comando, incluido commandExecution.exitCode y
+   salida comprobable, para Python embebido con unittest discover y
+   git diff -- README.md. Verifica el README esperado, integridad de
+   los demás archivos, resultado y procedencia de Bind/Lower, texto
+   final, terminal oficial y ausencia de trabajo pendiente. Registra
+   modelo solicitado, de sesión y efectivo cuando conste, aprobaciones
+   y uso por ventana si está disponible. Conserva campos permitidos
+   en recibos locales y excluye credenciales, URL de OAuth y datos
+   personales. Verifica logout, account/read posterior sin cuenta,
+   cierre de procesos e inventario final del invitado.
+5. Dictamen. PASS exige autorizaciones e identidades exactas, un único
+   inicio, terminal completed correlacionado, Python y Git con código
+   0 y salida esperada, Bind/Lower acreditado, efectos dentro del
+   alcance y limpieza verificada. Si el modelo efectivo no es
+   observable, registra el límite y aplica el criterio de evidencia
+   que el autor haya autorizado antes de enviar. PARTIAL corresponde
+   a un despacho autorizado con evidencia útil y un resultado o
+   terminal incompleto, incluida cancelación, con integridad y cierre
+   seguros. BLOCKED corresponde a una condición de admisión ausente,
+   autorización o identidad divergente, efecto fuera de alcance,
+   captura no acreditada antes del despacho o integridad, exposición
+   o limpieza sin resolver. Registra los comandos y códigos, recibos
+   y revisión independiente, y cierra con check_notes_lifecycle.py y
+   git diff --check. El D2-L Live histórico conserva su PARTIAL.
+6. Transferencia a F. Exige evidencia offline propia en D1 reubicado y
+   D2 por usuario estándar sobre medios finales exactos. Incluye
+   transición D2 desde 1.2.0 genuino, estado y limpieza. Para acreditar
+   Codex-managed autenticado en 1.3.0, propón al menos un ensayo focal
+   separado sobre D2 final. Extiende esa evidencia a D1 solo si se
+   demuestra equivalencia de runtime, perfil, permisos y estado, y
+   pasan sus recorridos propios. Si hay un delta material, somete
+   cobertura autenticada D1 a otra decisión. RC2 y SIWC conservan sus
+   respectivos alcances históricos.
+
+Detente en cada punto de decisión para autorización expresa. Los
+candidatos, fuentes científicas y código de producto quedan en lectura.
 ```
 
 ## Roadmap execution handoff

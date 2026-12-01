@@ -1,6 +1,17 @@
 # Puerta C1 · Admisión offline de D2-L
 
-**PASS técnico de admisión · 01-12-2026 · pendiente de aceptación del autor.**
+**C1 — AUTHOR APPROVED · 01-12-2026.** El autor aceptó el PASS técnico del
+commit local `58076fa75dc28bc4df0e4f67336ddd5746274767`, la revisión
+independiente favorable y los resultados de esta validación. La aceptación
+cubre las comprobaciones nuevas de identidad, equivalencia del árbol
+portátil, runtime y pruebas focales, además de los recibos instalados de
+Rehearsal sin cuenta ni despacho y del ensayo sintético de recuperación.
+La evidencia instalada se reutilizó y la selección focal conserva las
+pruebas deseleccionadas. El código de salida de la sonda directa de
+unittest sigue siendo evidencia de esa sonda. Queda por acreditar el
+resultado de unittest dentro del turno autenticado. D2-L Live histórico
+sigue **PARTIAL**.
+
 C1 partió de `66118e4fbc678204f8def5dde1e7f43428489e30` con el worktree
 limpio, rama `codex/authenticated-product-integration`, versión efectiva
 1.2.0 y objetivo 1.3.0. El [Live histórico](p1_d2l_live.md) sigue
@@ -133,8 +144,10 @@ pruebas y mantuvo cero autenticación.
 La disponibilidad real de cuenta y catálogo, el modelo efectivo, la
 captura por comando y la ejecución autenticada de la tarea corregida
 siguen pendientes. El PASS de C1 acredita la admisión offline dentro
-de su alcance. C2 requiere la aceptación de C1 y una autorización
-propia antes de preparar el ensayo.
+de su alcance. La aceptación de C1 queda registrada arriba. La
+[propuesta de C2](../design/assistant_agentic_roadmap_p0.md#próximo-prompt-propuesto--c2-repetición-autenticada-de-d2-l-live)
+requiere autorización expresa para su preparación y decisiones separadas
+para la cuenta y el despacho.
 
 ## Cobertura de los candidatos finales 1.3.0
 

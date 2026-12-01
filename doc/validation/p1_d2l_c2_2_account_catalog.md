@@ -1,9 +1,14 @@
 # C2.2 · Admisión de cuenta y catálogo sin turno
 
-**BLOCKED · 01-12-2026 · pendiente de aceptación del autor.** El
-entorno D2-L RC2 instalado exacto no pudo verificarse en las ubicaciones
-autorizadas disponibles. La fase se detuvo en la admisión, antes de
-solicitar consentimiento personal. D2-L Live histórico sigue **PARTIAL**.
+**C2.2 — BLOCKED EN ADMISIÓN: AUTHOR ACCEPTED · 01-12-2026.**
+El autor aceptó el dictamen del commit local
+`0e627a21531b5a169b9ab0cfc94df42592f8452b` y la revisión independiente
+favorable. El entorno D2-L RC2 instalado exacto no pudo verificarse en
+las ubicaciones autorizadas disponibles. El bloqueo corresponde a ese
+prerrequisito de admisión. La fase se detuvo antes de solicitar
+consentimiento personal y no acreditó un fallo funcional del producto.
+Se conservan las aceptaciones C1 y C2.1, las huellas, los recibos y
+los resultados sintéticos. D2-L Live histórico sigue **PARTIAL**.
 C2.3 sigue sin autorización.
 
 La admisión partió de `333fe3833f4ec315bc27f5b1cc15d97b11ff8d52` en la
@@ -71,8 +76,9 @@ comprobados no se identificó un D2-L RC2 instalado exacto y autorizado.
 La comprobación de cuenta quedó sin alcanzar. El consentimiento
 personal sigue pendiente.
 
-Para reabrir C2.2, identificar un entorno ya existente y autorizado con
-D2-L RC2 exacto por usuario estándar, o decidir por separado si se
-autoriza su preparación en un invitado desechable. Tras verificarlo,
-siguen siendo necesarias la autorización personal de cuenta y las
-lecturas sin turno. La autorización del despacho corresponde a C2.3.
+El [prompt propuesto para recuperar la admisión](../design/assistant_agentic_roadmap_p0.md#próximo-prompt-propuesto--recuperación-de-admisión-de-c22)
+se limita a instalar el D2 original y verificarlo offline en un
+invitado desechable. La preparación del invitado requiere autorización
+expresa. El consentimiento personal, el login y las lecturas sin turno
+siguen siendo decisiones separadas de esa recuperación. La autorización
+del despacho corresponde a C2.3.

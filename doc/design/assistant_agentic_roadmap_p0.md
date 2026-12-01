@@ -2548,7 +2548,7 @@ ocho pruebas focales y la revisión independiente fue favorable.
 Consumo real de autenticación, inferencia y resets: cero. Véase el
 [informe C2.1](../validation/p1_d2l_c2_1_local_capture.md).
 
-**C2.2 · BLOCKED en admisión · 01-12-2026.** El
+**C2.2 — BLOCKED EN ADMISIÓN: AUTHOR ACCEPTED · 01-12-2026.** El
 [prompt definitivo de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
 se limita a verificaciones sin turno y requiere autorización personal
 para el acceso a la cuenta. C2.3 conserva su propia autorización de
@@ -2644,7 +2644,10 @@ candidatos, fuentes científicas y código de producto quedan en lectura.
 
 #### Próximo prompt definitivo · C2.2, cuenta y catálogo sin turno
 
-**BLOCKED · 01-12-2026 · pendiente de aceptación del autor.** Las
+**C2.2 — BLOCKED EN ADMISIÓN: AUTHOR ACCEPTED · 01-12-2026.** El autor
+aceptó el dictamen local `0e627a21531b5a169b9ab0cfc94df42592f8452b`
+y la revisión independiente. El bloqueo es de disponibilidad del
+entorno exacto y no acredita un fallo funcional del producto. Las
 huellas de RC2, runtime, fixtures y observador coincidieron y pasaron
 ocho pruebas sintéticas. La instalación por usuario disponible tiene
 una identidad distinta de RC2 y el inventario de invitados está vacío.
@@ -2652,6 +2655,8 @@ La admisión se detuvo antes del consentimiento personal y sin login
 ni consultas reales. Véase el
 [informe C2.2](../validation/p1_d2l_c2_2_account_catalog.md).
 Reanudar requiere un entorno instalado D2-L RC2 exacto y autorizado.
+El [prompt de recuperación](#próximo-prompt-propuesto--recuperación-de-admisión-de-c22)
+queda pendiente de autorización expresa.
 D2-L Live sigue PARTIAL y C2.3 sigue siendo una fase independiente.
 
 ```text
@@ -2726,6 +2731,75 @@ doc/validation. Usa los insumos congelados de C1 y el recibo de C2.1.
 
 Quedan fuera de C2.2 la inferencia, los resets, los turnos, los cambios
 de producto y versión, instalaciones, builds, promoción y publicación.
+```
+
+#### Próximo prompt propuesto · Recuperación de admisión de C2.2
+
+**Pendiente de autorización expresa.** La aceptación del bloqueo
+documenta el dictamen previo. Este procedimiento propone instalación
+y comprobación offline en el invitado como un incremento propio.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo la recuperación offline de admisión de C2.2, tras recibir
+autorización explícita para preparar el invitado e instalar D2 RC2
+en él. Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md, los registros
+C1 y C2 del roadmap y los informes p1_d2l_c1_offline_admission.md,
+p1_d2l_c2_1_local_capture.md, p1_d2l_c2_2_account_catalog.md y
+p1_d2l_live.md en doc/validation. Confirma rama, HEAD, limpieza,
+versión efectiva 1.2.0 y om_env.
+
+1. Identidad y aislamiento. Coteja por lectura el instalador D2 original
+   PyxCybSim-1.2.0-p1-d2l-offline-rc2-installer-win64.exe con SHA-256
+   a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd.
+   Coteja D1 de referencia, manifiestos, Codex oficial 0.167.1 y sus
+   seis binarios, esquemas, ZIP del proyecto, cuatro miembros, tarea
+   corregida y capture.py contra las identidades de C1 y C2.1.
+   Usa un invitado Windows desechable, sin red externa ni portapapeles
+   compartido y con usuario estándar y perfil nuevo. Monta los medios
+   congelados en lectura y limita la salida al directorio de recibos.
+   Usa la infraestructura de invitado ya disponible. Si no está
+   disponible, detente. Conserva las instalaciones y configuración del host.
+2. Instalación. Ejecuta el instalador congelado una sola vez, por
+   usuario, siguiendo la invocación /CURRENTUSER del informe Live.
+   Registra comando, código y log. Coteja los 18 004 archivos de
+   payload instalado con el D1 congelado mediante
+   packaging/verify_payload_equivalence.py. Conserva únicamente las
+   excepciones documentadas del desinstalador, si aparecen. No uses
+   el portátil reubicado como instalación D2.
+3. Comprobación offline. Acredita los orígenes en Python embebido,
+   Git sintético limpio y sin remotos, perfil nuevo, stdio,
+   pyxcybsim-managed con MXC y exclusión de CODEX_HOME, keyring,
+   workspace-write, on-request, revisión de README.md y registro de
+   herramientas científicas. En Rehearsal, verifica cuenta ausente
+   por account/read(refreshToken:false) y cero despacho. Carga el
+   observador externo exacto con Python embebido y verifica
+   correlación y redacción con eventos sintéticos, sin iniciar hilos
+   ni turnos. Registra huellas, comandos, códigos y recibos mínimos.
+4. Criterios de parada y limpieza. Detente ante huella distinta,
+   fallo de instalación, cuenta o credencial inesperada, red externa,
+   discrepancia de perfil, captura no acreditada o limpieza fallida.
+   Cierra los procesos del invitado y verifica inventario final vacío.
+   Conserva evidencia de preparación reproducible. Si una fase
+   posterior necesita otro invitado, se revalida el entorno exacto
+   con su propia autorización. PASS de recuperación solo acredita
+   instalación y comprobación offline. Ante un control material
+   fallido, registra BLOCKED y la dependencia. Ejecuta
+   check_notes_lifecycle.py y git diff --check.
+5. Decisiones posteriores. Detente tras el dictamen. Solicita otra
+   autorización para reanudar C2.2, con consentimiento personal y
+   explícito del titular antes de autenticar. Solo entonces podrán
+   acreditarse cuenta y catálogo real sin turno. C2.3 requiere otra
+   autorización expresa para el único despacho.
+
+Presupuesto de la recuperación: cero OAuth, autenticación, inferencia,
+hilos, turnos y resets reales. Fuera de alcance: cambios del host o
+candidatos congelados, builds, cambios de versión, promoción y publicación.
+D2-L Live histórico sigue PARTIAL y C2.3 sigue sin autorización.
 ```
 
 ## Roadmap execution handoff

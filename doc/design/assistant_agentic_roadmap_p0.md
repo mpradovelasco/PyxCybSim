@@ -2735,9 +2735,20 @@ de producto y versión, instalaciones, builds, promoción y publicación.
 
 #### Próximo prompt propuesto · Recuperación de admisión de C2.2
 
-**Pendiente de autorización expresa.** La aceptación del bloqueo
-documenta el dictamen previo. Este procedimiento propone instalación
-y comprobación offline en el invitado como un incremento propio.
+**Recuperación offline ejecutada · BLOCKED técnico · 2026-12-01.**
+Se ejecutó una vez el Inno original de D2-L RC2 como usuario estándar
+en un invitado con red externa y portapapeles deshabilitados y mapas
+de solo lectura. Se confirmaron los marcadores de instalación por
+usuario satisfactoria y la presencia de Python embebido. El arnés
+terminó antes de cotejar el payload y de validar Rehearsal y captura
+desde el producto instalado. El invitado se cerró con inventario vacío.
+La revisión independiente confirmó el dictamen. Véase el
+[informe de recuperación offline](../validation/p1_d2l_c2_2_offline_recovery.md).
+
+La receta corregida está conservada para una futura autorización.
+El catálogo y la cuenta de C2.2 siguen pendientes. D2-L Live histórico
+sigue PARTIAL y C2.3 sigue sin autorización. La versión efectiva
+permanece en 1.2.0 con objetivo 1.3.0.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

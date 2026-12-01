@@ -2538,9 +2538,18 @@ real, instalaciones, builds, promoción y publicación.
 
 #### Próximo prompt propuesto · C2, repetición autenticada de D2-L Live
 
-**C2 pendiente de nueva autorización expresa.** La preparación, el
-acceso a cuenta y el despacho son puntos de decisión dentro de C2.
-Obtener permiso para uno no habilita los siguientes.
+**C2.1 · PASS técnico · 01-12-2026 · pendiente de aceptación del autor.**
+El payload congelado RC2 reubicado y Codex oficial 0.167.1 acreditaron
+tres códigos por comando, Bind/Lower y un terminal correlacionado con
+`Local turn receipt`, en Windows Sandbox sin red externa. Pasaron
+ocho pruebas focales y la revisión independiente fue favorable.
+Consumo real de autenticación, inferencia y resets: cero. Véase el
+[informe C2.1](../validation/p1_d2l_c2_1_local_capture.md).
+
+**C2.2 pendiente de nueva autorización expresa.** La
+[propuesta de cuenta y catálogo](../validation/p1_d2l_c2_1_local_capture.md#propuesta-de-autorización-c22)
+se limita a verificaciones sin turno. La autorización del despacho
+sigue siendo una decisión separada. D2-L Live histórico sigue PARTIAL.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

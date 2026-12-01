@@ -2548,7 +2548,7 @@ ocho pruebas focales y la revisión independiente fue favorable.
 Consumo real de autenticación, inferencia y resets: cero. Véase el
 [informe C2.1](../validation/p1_d2l_c2_1_local_capture.md).
 
-**C2.2 pendiente de nueva autorización expresa.** El
+**C2.2 · BLOCKED en admisión · 01-12-2026.** El
 [prompt definitivo de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
 se limita a verificaciones sin turno y requiere autorización personal
 para el acceso a la cuenta. C2.3 conserva su propia autorización de
@@ -2644,9 +2644,15 @@ candidatos, fuentes científicas y código de producto quedan en lectura.
 
 #### Próximo prompt definitivo · C2.2, cuenta y catálogo sin turno
 
-**Pendiente de nueva autorización expresa.** La aceptación de C2.1
-acredita la captura sintética en RC2. C2.2 comprueba la elegibilidad
-real sin despacho. C2.3 sigue siendo una fase independiente.
+**BLOCKED · 01-12-2026 · pendiente de aceptación del autor.** Las
+huellas de RC2, runtime, fixtures y observador coincidieron y pasaron
+ocho pruebas sintéticas. La instalación por usuario disponible tiene
+una identidad distinta de RC2 y el inventario de invitados está vacío.
+La admisión se detuvo antes del consentimiento personal y sin login
+ni consultas reales. Véase el
+[informe C2.2](../validation/p1_d2l_c2_2_account_catalog.md).
+Reanudar requiere un entorno instalado D2-L RC2 exacto y autorizado.
+D2-L Live sigue PARTIAL y C2.3 sigue siendo una fase independiente.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

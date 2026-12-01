@@ -1,0 +1,78 @@
+# C2.2 · Admisión de cuenta y catálogo sin turno
+
+**BLOCKED · 01-12-2026 · pendiente de aceptación del autor.** El
+entorno D2-L RC2 instalado exacto no pudo verificarse en las ubicaciones
+autorizadas disponibles. La fase se detuvo en la admisión, antes de
+solicitar consentimiento personal. D2-L Live histórico sigue **PARTIAL**.
+C2.3 sigue sin autorización.
+
+La admisión partió de `333fe3833f4ec315bc27f5b1cc15d97b11ff8d52` en la
+rama `codex/authenticated-product-integration`, con worktree limpio,
+versión efectiva 1.2.0 y objetivo 1.3.0. El presupuesto consumido fue
+cero login, OAuth, inferencia, hilos, turnos, resets y reenvíos.
+
+## Evidencia nueva
+
+| Control | Resultado |
+| --- | --- |
+| Identidad RC2 | Coinciden el instalador D2, SHA-256 `a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd`, los manifiestos y el archivo portátil. La auditoría en lectura confirmó 18 004 rutas Windows únicas y 154 miembros del lock matemático. |
+| Insumos, runtime y esquema | Coinciden el ZIP del proyecto, sus cuatro miembros, la tarea corregida `71d2857e6a14884acf6636af65e0e843a8372142442ea2fe6ee139ecb5645441`, el ZIP autoritativo de Codex oficial 0.167.1 y sus seis binarios. Los archivos v2 cotejados incluyen cuenta, catálogo, turno y fin de ítem. |
+| Observador | `capture.py` conserva la huella `6bd022f1ae30c22a3a877880127c3f63e8383bc2381f7b168def2d1a6c950006`. En `om_env` pasaron las ocho pruebas de carga, correlación, códigos ausentes y redacción con eventos sintéticos. Cero omitidas o deseleccionadas, QSettings intacto. Este control precede a la verificación del observador con el Python embebido del entorno objetivo. |
+
+## Bloqueo de admisión
+
+- `wsb.exe list --raw` devolvió código 0 e inventario vacío. El Python
+  embebido de la ruta histórica `C:\D2L\Product` tampoco está presente
+  en el host.
+- La instalación por usuario visible en el host contiene Python
+  embebido, pero su `assistant_workspace_agent.py` tiene SHA-256
+  `4132289131d626c6cb87d2d58c7c2be52572b809253c174c16ec7e1dc7aa084f`.
+  El mismo archivo del payload RC2 congelado tiene
+  `16ca4ba6e82c84283091edbc1c912e6d0522217ddc52c02ed2bb9ef7a4192b60`.
+  La diferencia descarta esa instalación como entorno RC2.
+- El portátil de RC2 disponible acredita la identidad del payload. El
+  [ensayo C2.1](p1_d2l_c2_1_local_capture.md) acredita su ejecución
+  reubicada con proveedor local simulado. El [recibo D2
+  instalado](p1_d2l_live.md) sigue siendo evidencia histórica. Para
+  la repetición D2-L se requiere un entorno instalado RC2 exacto,
+  por usuario estándar y con perfil nuevo. No se lanzó el instalador
+  ni se reutilizó la instalación del host o el portátil para la cuenta.
+
+Quedaron sin ejecutar en el entorno objetivo la verificación del
+lanzador y del observador embebido, el proyecto Git limpio sin remotos,
+y la comprobación efectiva de stdio, perfil y permisos. Sus recibos
+de C1 y C2.1 permanecen como antecedentes. No se solicitó consentimiento
+personal ni se accedió a una cuenta. Permanecen pendientes la identidad
+y el ámbito del titular, `account/read(refreshToken:false)`, `model/list`
+y `config/read`. La disponibilidad de `gpt-6.1-sol` con `low` y la
+configuración `openai` con `native` quedan sin comprobar en vivo.
+
+El inventario inicial y final de Sandbox quedó vacío. No se abrió un
+invitado ni se inició Workbench o app-server en esta fase. Logout no
+aplicó, porque no se abrió una sesión de cuenta.
+
+## Comandos y recibos
+
+Recibos locales en `notes/agent-runs/2026-12-01/c2-2-account-catalog/`.
+
+| Control | Código y recibo |
+| --- | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` y sonda de imports con `python -I -c` | 0 ambos, `env.log`. Python 3.12.16, PySide6 6.11.3 y Core y Workbench procedentes del worktree. |
+| `Get-FileHash -Algorithm SHA256` y lectura de miembros en streaming | 0, `identities.log` y `observer-runtime.log`. Se cotejaron RC2, fixtures, el runtime completo y el observador. |
+| Auditoría histórica `audit_candidate.py` en `om_env` | 0, `candidate-audit.log`. |
+| `tools/agent/run_tests.py --scope sandbox --paths` sobre el oráculo C2.1 | 0, `observer-synthetic.log`. Ocho pruebas sintéticas en host. Comando, opciones y log hijo registrados por el wrapper. |
+| Inventario Sandbox, presencia de Python embebido y comparación de huellas | 0, `target-environment.log`. La comprobación terminó normalmente y descartó el entorno localizado por identidad distinta. |
+| Ciclo de notas, `git diff --check` y estado final | 0, `documentation.log` y `git-final.log`. |
+
+**Revisión independiente favorable al dictamen BLOCKED.** El revisor
+cotejó los recibos de identidad y disponibilidad y distinguió el
+entorno portátil histórico del D2 instalado. Entre los entornos
+comprobados no se identificó un D2-L RC2 instalado exacto y autorizado.
+La comprobación de cuenta quedó sin alcanzar. El consentimiento
+personal sigue pendiente.
+
+Para reabrir C2.2, identificar un entorno ya existente y autorizado con
+D2-L RC2 exacto por usuario estándar, o decidir por separado si se
+autoriza su preparación en un invitado desechable. Tras verificarlo,
+siguen siendo necesarias la autorización personal de cuenta y las
+lecturas sin turno. La autorización del despacho corresponde a C2.3.

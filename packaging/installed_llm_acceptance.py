@@ -263,42 +263,39 @@ def monitor_fixture(window, project: Path):
 
 
 def check_help_ui(window, qt):
-    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QAction
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QDialog, QTextBrowser, QTreeWidget, QTreeWidgetItemIterator
 
     receipt = {}
 
-    def inspect():
-        dialog = window.findChild(QDialog, "workbench_help_dialog")
-        if dialog is None:
-            return
-        try:
-            tree = dialog.findChild(QTreeWidget, "workbench_help_index")
-            body = dialog.findChild(QTextBrowser, "workbench_help_text")
-            iterator = QTreeWidgetItemIterator(tree)
-            while (item := iterator.value()) is not None:
-                if item.data(0, Qt.ItemDataRole.UserRole) == "assistant-installed":
-                    tree.setCurrentItem(item)
-                    receipt["topic"] = dialog.property("help_current_topic")
-                    receipt["body_chars"] = len(body.toPlainText())
-                    receipt["ipython_example"] = "%pyxllm preview" in body.toPlainText()
-                    body.setFocus()
-                    qt.processEvents()
-                    QTest.keyClick(body, Qt.Key.Key_PageDown)
-                    receipt["keyboard_scroll"] = body.verticalScrollBar().value() > 0
-                    break
-                iterator += 1
-        finally:
-            dialog.accept()
-
-    # The real menu action enters a nested event loop. A timer operates the
-    # visible topic index and closes the dialog, as an operator would.
-    QTimer.singleShot(100, inspect)
     window.findChild(QAction, "action_help_contents").trigger()
     qt.processEvents()
-    assert receipt.get("topic") == "assistant-installed" and receipt.get("ipython_example")
+    dialog = window.findChild(QDialog, "workbench_help_dialog")
+    assert dialog is not None and dialog.isVisible()
+    try:
+        tree = dialog.findChild(QTreeWidget, "workbench_help_index")
+        body = dialog.findChild(QTextBrowser, "workbench_help_text")
+        iterator = QTreeWidgetItemIterator(tree)
+        while (item := iterator.value()) is not None:
+            if item.data(0, Qt.ItemDataRole.UserRole) == "assistant-installed":
+                tree.setCurrentItem(item)
+                receipt["topic"] = dialog.property("help_current_topic")
+                receipt["body_chars"] = len(body.toPlainText())
+                receipt["title"] = item.text(0)
+                receipt["workflow_example"] = "Prepare / Review" in body.toPlainText()
+                body.setFocus()
+                qt.processEvents()
+                QTest.keyClick(body, Qt.Key.Key_PageDown)
+                receipt["keyboard_scroll"] = body.verticalScrollBar().value() > 0
+                break
+            iterator += 1
+    finally:
+        dialog.accept()
+
+    assert receipt.get("topic") == "assistant-installed"
+    assert receipt.get("title") == "Using the Assistant" and receipt.get("workflow_example")
     assert receipt.get("keyboard_scroll")
     return receipt
 

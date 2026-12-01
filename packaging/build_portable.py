@@ -1417,6 +1417,35 @@ def write_d2_compatibility_inventory(out_dir: Path) -> None:
     )
 
 
+def strip_build_install_metadata(app_dir: Path) -> None:
+    """Keep local installer provenance and build-interpreter launchers out of D1."""
+    for direct_url in app_dir.glob("*.dist-info/direct_url.json"):
+        direct_url.unlink()
+
+    script_dir = app_dir / "bin"
+    removed_scripts = set()
+    if script_dir.is_dir():
+        if script_dir.resolve() != app_dir.resolve() / "bin":
+            raise ValueError("Build script directory escapes the portable app tree")
+        for path in script_dir.rglob("*"):
+            if path.is_file():
+                relative = path.relative_to(app_dir).as_posix()
+                removed_scripts.update((relative, f"../../{relative}"))
+        print(f"[portable] removing {len(removed_scripts) // 2} console scripts with build-interpreter paths")
+        shutil.rmtree(script_dir)
+
+    # Keep each distributor's file ownership. Drop only the entries for
+    # discarded provenance and the console scripts removed from this tree.
+    for record in app_dir.glob("*.dist-info/RECORD"):
+        direct = f"{record.parent.name}/direct_url.json"
+        with record.open(encoding="utf-8", newline="") as stream:
+            rows = list(csv.reader(stream))
+        keep = [row for row in rows if not row or (row[0] != direct and row[0] not in removed_scripts)]
+        if len(keep) != len(rows):
+            with record.open("w", encoding="utf-8", newline="") as stream:
+                csv.writer(stream, lineterminator="\n").writerows(keep)
+
+
 def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
           wheel_dir: Path | None = None, runtime_lock: Path | None = None,
           math_native: Path | None = None, lxml_native: Path | None = None) -> dict:
@@ -1473,23 +1502,6 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
         lxml_native, wheel_dir / "runtime" / LXML_WHEEL, app_dir)
     package_resources = verify_package_resources(repo_root, wheel, app_dir)
 
-    # PEP 610 metadata recording the local build directory. It is meaningful
-    # only on the machine that built the artifact, and it bakes a developer
-    # checkout path into a distributed file.
-    for direct_url in app_dir.glob("*.dist-info/direct_url.json"):
-        direct_url.unlink()
-
-    # `pip --target` still writes console-script wrappers, and each one embeds
-    # the absolute path of the interpreter that ran pip -- here, om_env's. They
-    # cannot work on a machine without that path, and they would be the only
-    # thing in the artifact naming a Conda location. The launcher does not use
-    # them; the artifact is better off without them.
-    script_dir = app_dir / "bin"
-    if script_dir.is_dir():
-        print(f"[portable] removing {len(list(script_dir.glob('*')))} pip console-script "
-              f"wrappers (they hardcode the build interpreter)")
-        shutil.rmtree(script_dir)
-
     print(f"[portable] vendoring the PyFMI closure from {conda_prefix}")
     vendored = vendor_conda_closure(conda_prefix, out_dir, app_dir)
     fmi_xml = build_fmi_xml_extensions(cache, out_dir, vendored)
@@ -1497,6 +1509,7 @@ def build(out_dir: Path, repo_root: Path, cache: Path, conda_prefix: Path,
     # After the conda closure, so nothing later sweeps it away.
     print("[portable] vendoring pip as a shipped distribution utility")
     pip_provenance = vendor_pip(cache, app_dir)
+    strip_build_install_metadata(app_dir)
 
     experiments = copy_tracked_experiments(repo_root, app_dir)
     print(f"[portable] experiments: {experiments['file_count']} tracked files, "

@@ -22,6 +22,33 @@ def load_tool(relative):
     return module
 
 
+def test_portable_strips_removed_build_metadata_from_its_record(tmp_path):
+    builder = load_tool("packaging/build_portable.py")
+    app = tmp_path / "app"
+    record_dirs = ["pyxcybsim-1.3.0.dist-info", "numpy-2.5.4.dist-info"]
+    scripts = app / "bin"
+    scripts.mkdir(parents=True)
+    (scripts / "pyxcybsim-workbench.exe").write_bytes(b"synthetic launcher")
+    for package in record_dirs:
+        info = app / package
+        info.mkdir()
+        (info / "direct_url.json").write_text("{}", encoding="utf-8")
+        (info / "RECORD").write_text(
+            f"{package}/direct_url.json,sha256=fixture,2\n"
+            "../../bin/pyxcybsim-workbench.exe,sha256=fixture,18\n"
+            f"{package}/METADATA,sha256=fixture,1\n"
+            f"{package}/RECORD,,\n", encoding="utf-8",
+        )
+    builder.strip_build_install_metadata(app)
+    assert not scripts.exists()
+    assert not list(app.glob("*.dist-info/direct_url.json"))
+    for package in record_dirs:
+        assert (app / package / "RECORD").read_text(encoding="utf-8").splitlines() == [
+            f"{package}/METADATA,sha256=fixture,1",
+            f"{package}/RECORD,,",
+        ]
+
+
 def test_vendored_windows_runtime_keeps_vc_without_extra_ucrt_or_expat(tmp_path, monkeypatch):
     builder = load_tool("packaging/build_portable.py")
     prefix = tmp_path / "conda"

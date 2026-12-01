@@ -2538,18 +2538,21 @@ real, instalaciones, builds, promoción y publicación.
 
 #### Próximo prompt propuesto · C2, repetición autenticada de D2-L Live
 
-**C2.1 · PASS técnico · 01-12-2026 · pendiente de aceptación del autor.**
-El payload congelado RC2 reubicado y Codex oficial 0.167.1 acreditaron
+**C2.1 — AUTHOR APPROVED · 01-12-2026.** El autor aceptó el PASS técnico
+del commit local `889b03efdb5c46f865ebf70bfe2bca716f914806`, el informe
+y la revisión independiente. El payload congelado RC2 reubicado y
+Codex oficial 0.167.1 contra un proveedor sintético local acreditaron
 tres códigos por comando, Bind/Lower y un terminal correlacionado con
 `Local turn receipt`, en Windows Sandbox sin red externa. Pasaron
 ocho pruebas focales y la revisión independiente fue favorable.
 Consumo real de autenticación, inferencia y resets: cero. Véase el
 [informe C2.1](../validation/p1_d2l_c2_1_local_capture.md).
 
-**C2.2 pendiente de nueva autorización expresa.** La
-[propuesta de cuenta y catálogo](../validation/p1_d2l_c2_1_local_capture.md#propuesta-de-autorización-c22)
-se limita a verificaciones sin turno. La autorización del despacho
-sigue siendo una decisión separada. D2-L Live histórico sigue PARTIAL.
+**C2.2 pendiente de nueva autorización expresa.** El
+[prompt definitivo de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
+se limita a verificaciones sin turno y requiere autorización personal
+para el acceso a la cuenta. C2.3 conserva su propia autorización de
+despacho. D2-L Live histórico sigue PARTIAL.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -2637,6 +2640,86 @@ p1_d2l_preflight.md y p1_d2l_usage_interrupt.md en doc/validation.
 
 Detente en cada punto de decisión para autorización expresa. Los
 candidatos, fuentes científicas y código de producto quedan en lectura.
+```
+
+#### Próximo prompt definitivo · C2.2, cuenta y catálogo sin turno
+
+**Pendiente de nueva autorización expresa.** La aceptación de C2.1
+acredita la captura sintética en RC2. C2.2 comprueba la elegibilidad
+real sin despacho. C2.3 sigue siendo una fase independiente.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecuta solo C2.2 cuando el autor autorice expresamente este alcance.
+Lee AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md, la sección
+C1/C2 de doc/design/assistant_agentic_roadmap_p0.md, y los informes
+doc/validation/p1_d2l_c2_1_local_capture.md, p1_d2l_c1_offline_admission.md,
+p1_d2l_preflight.md, p1_d2l_usage_interrupt.md y p1_d2l_live.md en
+doc/validation. Usa los insumos congelados de C1 y el recibo de C2.1.
+
+1. Verificación sin turno y sin cuenta. Confirma rama, HEAD, limpieza,
+   versión efectiva 1.2.0 y om_env. En el entorno exacto autorizado,
+   con usuario estándar y perfil nuevo, coteja RC2 y manifiestos,
+   Python embebido, Codex oficial 0.167.1 y los seis binarios, ZIP y
+   tarea corregida, proyecto limpio sin remotos, stdio, perfil MXC
+   pyxcybsim-managed con exclusión de CODEX_HOME, keyring de Codex,
+   workspace-write, on-request y revisión de README.md. Verifica
+   el observador externo bajo notes/agent-runs/ contra la huella de
+   capture.py 6bd022f1ae30c22a3a877880127c3f63e8383bc2381f7b168def2d1a6c950006.
+   Comprueba orígenes, carga y redacción con datos sintéticos sin
+   iniciar hilo ni turno. Conserva los archivos congelados y el
+   candidato intactos. Si el entorno exacto o el observador no se
+   pueden verificar, registra BLOCKED y detente.
+2. Autorización personal de cuenta. La autorización general de C2.2
+   no sustituye el consentimiento específico del titular para acceder
+   a la cuenta designada. Si queda pendiente, entrega el resultado de
+   la verificación y espera. Solo tras ese consentimiento explícito, el
+   titular realiza un único login interactivo en el perfil aprobado.
+   Usa un alias en los recibos. Excluye credenciales, URL y códigos
+   de OAuth, datos personales y frames crudos. Si aparece una cuenta
+   previa, una credencial inesperada o un ámbito distinto, detén la
+   comprobación y aplica el cierre autorizado.
+3. Consulta sin turno. Usa los controles soportados para confirmar
+   account/read(refreshToken:false) y model/list. Registra el resultado
+   mínimo de ambas lecturas, la comprobación de cuenta y ámbito por
+   el titular y las lecturas de estado que efectivamente ocurran.
+   No solicites refresh de credenciales, thread/start ni turn/start.
+   Mantén cero inferencia y consumo de resets. Trata el resultado de
+   model/list como disponibilidad de catálogo, sin atribuir un modelo
+   de inferencia efectiva.
+4. Configuración propuesta. Verifica el proveedor integrado openai
+   en config/read, gpt-6.1-sol y low en el catálogo, y la selección
+   native en el lanzamiento con ausencia del override finite.
+   Registra los valores que devuelve config/read y distingue la
+   configuración comprobada de los reintentos internos del proveedor.
+   Son parámetros históricos que requieren confirmación actual.
+   Si divergen o faltan, registra BLOCKED y pide
+   decisión del autor antes de considerar otro conjunto. Conserva
+   las distinciones del observador para comandos desconocidos, códigos
+   ausentes, nulos o inválidos y efectos sin atribución. Completed
+   no acredita éxito por comando. Una escritura observada no habilita Undo.
+5. Parada, recibos y limpieza. Si falla un control, se deniega el
+   consentimiento, expira la sesión o no hay autorización de
+   despacho, detente. Salvo continuidad expresamente aprobada por el
+   autor, verifica logout cuando proceda, account/read posterior sin
+   cuenta, cierre de procesos e inventario limpio. No retengas
+   credenciales entre fases por defecto. PASS de C2.2 exige entorno,
+   observador, cuenta, catálogo y configuración verificados, cero
+   turnos y cierre controlado. PARTIAL solo para lagunas secundarias
+   con controles materiales completos. BLOCKED si falta un requisito,
+   consentimiento, integridad o limpieza. Conserva comandos, códigos,
+   recibos mínimos y ciclo documental y Git.
+6. Traspaso. Presenta el dictamen C2.2 y detente. C2.3 requiere
+   autorización independiente del autor para el único turn/start.
+   Antes de ese envío se revalidan identidades, elegibilidad, alcance
+   transmisible y presupuesto. D2-L Live histórico sigue PARTIAL.
+
+Quedan fuera de C2.2 la inferencia, los resets, los turnos, los cambios
+de producto y versión, instalaciones, builds, promoción y publicación.
 ```
 
 ## Roadmap execution handoff

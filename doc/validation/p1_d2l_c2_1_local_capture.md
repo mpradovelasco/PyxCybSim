@@ -1,7 +1,14 @@
 # C2.1 · Captura local de resultados de comandos en RC2
 
-**PASS técnico · 01-12-2026 · pendiente de aceptación del autor.** La
-captura quedó acreditada en el payload exacto de RC2 reubicado y Codex
+**C2.1 — AUTHOR APPROVED · 01-12-2026.** El autor aceptó el PASS técnico
+del commit local `889b03efdb5c46f865ebf70bfe2bca716f914806`, este informe
+y la revisión independiente favorable. La aceptación comprende las
+identidades congeladas, los eventos y códigos de app-server, la
+correlación con Workbench, los efectos y la validación de Bind/Lower,
+la separación de los códigos de actor y wrappers, la redacción y la
+limpieza verificada.
+
+La captura quedó acreditada en el payload exacto de RC2 reubicado y Codex
 oficial 0.167.1 contra un proveedor sintético local. C2.1 partió del
 cierre aprobado de C1, `725a70107da82fbb0e6ffc707a133f083a171fe1`, en
 `codex/authenticated-product-integration`, con worktree limpio. Versión
@@ -122,6 +129,10 @@ autorizado y verificar limpieza.
 Antes de una eventual decisión de despacho, fijar con el autor el
 tratamiento de resultados sin código y comandos que el adaptador no
 reconozca. La calificación requiere conservar la evidencia exacta de
-Python y Git. Un código ausente o un comando sin atribución se
-registrarán como tales. C2.2 requiere nueva autorización expresa y
-preserva una decisión separada para el único turno autenticado.
+Python y Git. Los códigos ausentes, nulos o inválidos, los comandos
+desconocidos y las operaciones sin atribución suficiente conservan
+esas categorías. El terminal `Completed` acredita el cierre del turno.
+La sola observación de una escritura no habilita Undo. El
+[prompt definitivo de C2.2](../design/assistant_agentic_roadmap_p0.md#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
+requiere nueva autorización expresa y conserva una decisión separada
+para el único turno autenticado de C2.3.

@@ -1,5 +1,9 @@
 # C2.2 · Admisión de cuenta y catálogo sin turno
 
+La [continuación autorizada](#continuación-autorizada--1-de-diciembre-de-2026)
+quedó **BLOCKED** por la frontera de egreso. El dictamen de la admisión
+original se conserva a continuación.
+
 **C2.2 — BLOCKED EN ADMISIÓN: AUTHOR ACCEPTED · 01-12-2026.**
 El autor aceptó el dictamen del commit local
 `0e627a21531b5a169b9ab0cfc94df42592f8452b` y la revisión independiente
@@ -82,3 +86,82 @@ invitado desechable. La preparación del invitado requiere autorización
 expresa. El consentimiento personal, el login y las lecturas sin turno
 siguen siendo decisiones separadas de esa recuperación. La autorización
 del despacho corresponde a C2.3.
+
+## Continuación autorizada · 1 de diciembre de 2026
+
+**BLOCKED antes del consentimiento.** Las identidades de RC2 se
+verificaron. La frontera de egreso requerida para un invitado conectado
+quedó sin acreditar. El autor autorizó conectividad externa solo para
+la autenticación oficial y las consultas de cuenta y modelos, con red
+deshabilitada para las herramientas del agente.
+
+La admisión partió de `acbe94addf942344792bba15e1b19f3dd36ad17d` en la
+rama `codex/authenticated-product-integration`, con worktree limpio,
+versión efectiva **1.2.0** y objetivo **1.3.0**. Se validaron 19 archivos
+y diez miembros de ZIP, incluidos el Inno original
+`a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd`,
+el D1 de referencia, los manifiestos, Codex oficial 0.167.1 y los cinco
+binarios auxiliares, los esquemas, el fixture de cuatro archivos, la
+tarea corregida y el observador. El Python de `om_env` importó Core y
+Workbench desde el worktree.
+
+### Frontera de egreso
+
+- La receta aprobada y su recibo `run-0fe765ec` acreditan
+  `Networking=Disable`, cero rutas externas por defecto, portapapeles
+  deshabilitado y tres mapas de solo lectura. El arranque del ensayo
+  Live histórico usó `Networking=Enable` con un canal de copia
+  privado. Ese recibo no acredita filtrado de egreso.
+- `Networking=Enable` conecta Windows Sandbox al conmutador
+  predeterminado. La configuración documentada ofrece activar o
+  desactivar la red, y el comando de inicio de sesión se ejecuta
+  después de iniciar sesión. Cambiar solo el XML o aplicar reglas
+  desde ese comando deja sin acreditar la frontera desde el arranque.
+  [Configuración oficial de Windows Sandbox](https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-configure-using-wsb-file).
+- La consulta local de Hyper-V mostró un ajuste activo con
+  `DefaultOutboundAction=Allow`; el único creador enumerado fue WSL.
+  Las reglas visibles no aportaron evidencia de una política de
+  egreso aplicable a Windows Sandbox. La inspección del conmutador
+  mediante `Get-VMSwitch` terminó con denegación de acceso. Volver a
+  intentar esa consulta sin modificar el host no proporciona por sí
+  solo un filtro de tráfico.
+- El código congelado en `726ab90` separa los controles. Codex-managed
+  prepara MXC y el perfil del proceso y valida el origen inicial de
+  la URL de OAuth. La ruta rechaza un `network_broker` inyectado y
+  fija `respect_system_proxy=false`. El broker local del producto
+  tiene contratos para relay y herramientas locales. Ninguno de
+  esos controles demuestra filtrado externo para el app-server, el
+  navegador y el invitado. La restricción de RPC sigue siendo
+  necesaria para impedir hilos, turnos e inferencia.
+
+Se detuvo la admisión antes de habilitar red o arrancar un nuevo
+invitado. El instalador, la comprobación de la instancia objetivo y
+el app-server quedaron sin ejecutar en este incremento. La
+[recuperación offline AUTHOR APPROVED](p1_d2l_c2_2_offline_recovery.md)
+permanece válida y sus pruebas no se repitieron. Para reanudar, hace
+falta una frontera previamente activa y verificable para la salida
+oficial del invitado, compatible con RC2 intacto y con red denegada
+a las herramientas. La verificación de esa frontera debe preceder
+al consentimiento y al login.
+
+### Recibos de esta continuación
+
+Los recibos se conservan bajo
+`notes/agent-runs/2026-12-01/c2-2-account-catalog/`.
+
+| Comprobación | Código y evidencia |
+| --- | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` | 0. `continuation-env.log` |
+| `conda run --no-capture-output -n om_env python -I -B -c "import core.models_py as c; import gui.pyxcybsim_workbench as w; print(c.__file__); print(w.__file__)"` | 0. `continuation-imports.log` |
+| `Get-FileHash -Algorithm SHA256` y SHA-256 en streaming de los miembros de ZIP, contra `c2-2-offline-recovery/identities.json` | 0. 29 coincidencias. `continuation-identities.log` |
+| `wsb.exe start --help` y `wsb.exe list --raw` | 0. CLI disponible e inventario inicial vacío. `continuation-egress-preflight.log` |
+| `Get-NetFirewallHyperVVMSetting -PolicyStore ActiveStore`, `Get-NetFirewallHyperVRule -PolicyStore ActiveStore` y `Get-NetFirewallHyperVVMCreator` | 0. `continuation-hyperv-policy-readonly.log` |
+| `Get-VMSwitch` | 1 en la primera consulta por acceso denegado. `continuation-hyperv-policy.log`. La segunda conservó la excepción como resultado de la comprobación |
+| `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`, `git diff --check` y `wsb.exe list --raw` | 0. Ciclo documental, Git e inventario final vacío |
+
+No se solicitó consentimiento personal. Login, OAuth, consultas de
+cuenta y catálogo reales, hilos, turnos, inferencia, reenvíos y resets
+consumidos fueron cero. Logout no aplicó. La revisión independiente
+confirmó el dictamen **BLOCKED** por la frontera de egreso y la
+distinción respecto del PASS offline. D2-L Live histórico sigue
+**PARTIAL**. C2.3 y cualquier `turn/start` siguen sin autorización.

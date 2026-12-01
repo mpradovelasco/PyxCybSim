@@ -2645,7 +2645,16 @@ candidatos, fuentes científicas y código de producto quedan en lectura.
 
 #### Próximo prompt definitivo · C2.2, cuenta y catálogo sin turno
 
-**Pendiente de autorización expresa para cuenta y catálogo reales.** La
+**Continuación autorizada · BLOCKED por egreso · 2026-12-01.**
+Coincidieron las 29 identidades congeladas. La receta offline conserva
+su AUTHOR APPROVED. La red conectada de Windows Sandbox no acreditó
+una frontera previamente activa para limitar la salida a autenticación
+y consultas oficiales de Codex y mantener sin red a las herramientas.
+Se detuvo la admisión antes de iniciar el invitado o solicitar el
+consentimiento. La revisión independiente confirmó el dictamen.
+[Informe de la continuación](../validation/p1_d2l_c2_2_account_catalog.md#continuación-autorizada--1-de-diciembre-de-2026).
+
+La comprobación de cuenta y catálogo real queda pendiente. La
 recuperación offline resolvió el bloqueo de disponibilidad del entorno
 exacto. Se conserva el dictamen de admisión original, **BLOCKED / AUTHOR
 ACCEPTED**, del commit `0e627a21531b5a169b9ab0cfc94df42592f8452b`. La
@@ -2672,9 +2681,10 @@ y los informes registrados de recuperación offline, C2.1 y preflight.
    a2b866ad8dc6215922625555e15e6aeeccc8a3d6d38cbf76b290fd1bfba2b8cd.
    Conserva el portapapeles deshabilitado y los mapas
    en lectura. El runner offline cerrado no sirve como sesión en vivo.
-   La configuración del nuevo invitado debe prever, solo con
-   autorización, la conectividad necesaria para el flujo oficial
-   Codex-managed y el catálogo, sin cambiar el host. Registra ese delta.
+   Antes de arrancar con red, acredita una frontera de egreso activa
+   que limite la conexión a la autenticación y consulta oficiales de
+   Codex, con red denegada a las herramientas y sin cambiar el host.
+   Si falta esa frontera, registra BLOCKED y no inicies login.
    Revalida solo los controles ligados a esta instancia: huellas de
    insumos y observador, instalación y orígenes de Python/Codex 0.167.1,
    proyecto limpio sin remotos, cuenta ausente, stdio y perfil MXC

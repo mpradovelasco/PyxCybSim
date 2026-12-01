@@ -157,7 +157,8 @@ def test_assistant_help_index_title_and_incoming_link_labels_match() -> None:
                 "Use Codex-managed authentication…", "Sign in with Codex…", "SIWC",
                 "Interruption requested", "Codex account usage", "each reported limit window",
                 "Reset credit details are read-only", "Changes in selected paths", "Undo selected change",
-                "earlier installed candidate remains partial",
+                "install the official Codex 0.167.1 runtime separately",
+                "Installed qualification applies to the specific candidate",
             ),
         },
         {

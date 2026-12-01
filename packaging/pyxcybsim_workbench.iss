@@ -90,6 +90,7 @@ OutputBaseFilename={#OutputBase}
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
+SetupLogging=yes
 
 ; Nothing here edits PATH or any environment variable, so Windows does not need
 ; to be told the environment changed.
@@ -129,6 +130,41 @@ Filename: "{app}\{#LauncherName}"; Description: "{cm:LaunchProgram,{#AppName}}";
 Root: HKA; Subkey: "{#SafetyKey}"; ValueType: string; ValueName: "{#SafetyName}"; ValueData: "{#SafetyVersion}|{app}"; Flags: uninsdeletevalue uninsdeletekeyifempty
 
 [Code]
+var
+  CodexRuntimeMessage: String;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Status: Integer;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  CodexRuntimeMessage := 'Optional Codex runtime: availability check could not run.';
+  try
+    if ExecAsOriginalUser(ExpandConstant('{app}\python\python.exe'),
+        '-I -B -m gui.pyxcybsim_workbench.services.codex_local_runtime',
+        ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Status) then begin
+      case Status of
+        0: CodexRuntimeMessage := 'Optional Codex runtime: verified and compatible.';
+        10: CodexRuntimeMessage := 'Optional Codex runtime: not found.';
+        11: CodexRuntimeMessage := 'Optional Codex runtime: found but not verified.';
+        12: CodexRuntimeMessage := 'Optional Codex runtime: multiple candidate locations.';
+      end;
+    end;
+  except
+    Log('Could not start the optional local Codex check as the original user.');
+  end;
+  Log(CodexRuntimeMessage);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and (CodexRuntimeMessage <> '') then begin
+    WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + CodexRuntimeMessage;
+    WizardForm.AdjustLabelHeight(WizardForm.FinishedLabel);
+  end;
+end;
+
 function IsUninstallerFile(const Name: String): Boolean;
 var
   I: Integer;

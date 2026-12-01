@@ -82,15 +82,19 @@ def create_workbench_window(
 
 
 def _managed_binding(project, executable=None, **options):
-    from .services.codex_connection import load_managed_retries
-    from .services.codex_local_runtime import LocalCodexRuntime, discover_codex_runtime
+    from .services.codex_connection import load_managed_retries, load_runtime_preference
+    from .services.codex_local_runtime import (
+        LocalCodexRuntime,
+        codex_runtime_summary,
+        inspect_codex_runtime,
+    )
 
-    binary = executable or discover_codex_runtime(project=project)
-    if binary is None:
-        raise ValueError("No compatible Codex runtime. Use Optional Codex runtime in the Codex menu.")
+    availability = inspect_codex_runtime(executable=executable or load_runtime_preference(), project=project)
+    if availability.executable is None:
+        raise ValueError(codex_runtime_summary(availability) + " Use Optional Codex runtime in the Codex menu.")
     if options.get("retries") is None:
         options["retries"] = "native" if options.get("rehearsal") else load_managed_retries()
-    return LocalCodexRuntime(binary, None).managed_binding(project, **options)
+    return LocalCodexRuntime(availability.executable, None).managed_binding(project, **options)
 
 
 def _open_managed_project(window, settings):
@@ -127,38 +131,40 @@ def _manage_codex_runtime(window):
 
     from core.llm.state import StateError
 
-    from .services.codex_local_runtime import VERSION, discover_codex_runtime, provision_codex_runtime
+    from .services.codex_connection import load_runtime_preference, save_runtime_preference
+    from .services.codex_local_runtime import codex_runtime_summary, inspect_codex_runtime
 
+    configured = load_runtime_preference()
     dialog = QMessageBox(window)
     dialog.setWindowTitle("Optional Codex runtime")
     dialog.setTextFormat(Qt.TextFormat.PlainText)
-    try:
-        runtime = discover_codex_runtime()
-    except (OSError, StateError):
-        runtime = None
-    dialog.setText(f"Found Codex {VERSION}:\n{runtime}" if runtime else f"Compatible Codex {VERSION} was not found.")
     dialog.setInformativeText(
-        "Workbench can run on its own. You can provision Codex from verified local runtime files for this user.")
-    provision = dialog.addButton("Choose local runtime…", QMessageBox.ButtonRole.ActionRole)
+        "Install Codex separately. Workbench can run without it. Open this dialog again to check for changes.")
+    choose = dialog.addButton("Choose local runtime…", QMessageBox.ButtonRole.ActionRole)
+    forget = dialog.addButton("Clear selection", QMessageBox.ButtonRole.ActionRole)
+    forget.setEnabled(configured is not None)
     close = dialog.addButton(QMessageBox.StandardButton.Close)
     dialog.setDefaultButton(close)
-    dialog.exec()
-    if dialog.clickedButton() is not provision:
-        return
-    chosen, _ = QFileDialog.getOpenFileName(window, "Select the Codex executable", "", "Executables (*.exe)")
-    if not chosen:
-        return
-    if QMessageBox.question(window, "Provision Codex",
-            "Copy only the verified Codex runtime files to your user profile?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
-        return
+    project = window.property("project_root")
+    project = Path(project).resolve() if project else None
     try:
-        installed = provision_codex_runtime(chosen)
-    except (OSError, ValueError, StateError):
-        QMessageBox.warning(window, "Codex provisioning", "The runtime could not be verified or provisioned.")
-    else:
-        window.statusBar().showMessage(f"Codex {VERSION} provisioned: {installed}")
+        availability = inspect_codex_runtime(executable=configured, project=project)
+        dialog.setText(codex_runtime_summary(availability))
+        dialog.exec()
+        if dialog.clickedButton() is forget:
+            save_runtime_preference(None)
+            window.statusBar().showMessage("Codex runtime selection cleared.")
+        elif dialog.clickedButton() is choose:
+            chosen, _ = QFileDialog.getOpenFileName(window, "Select the Codex executable", "", "Executables (*.exe)")
+            if chosen:
+                availability = inspect_codex_runtime(executable=chosen, project=project)
+                if availability.executable is None:
+                    QMessageBox.warning(window, "Codex runtime", codex_runtime_summary(availability))
+                else:
+                    save_runtime_preference(availability.executable)
+                    window.statusBar().showMessage("Verified external Codex runtime selected.")
+    except (OSError, ValueError, StateError) as error:
+        QMessageBox.warning(window, "Codex runtime", str(error))
 
 
 def _require_installed_workbench():
@@ -296,15 +302,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                   file=sys.stderr)
             return 2
         from core.llm.state import StateError
-        from .services.codex_local_runtime import LocalCodexRuntime, discover_codex_runtime
+
+        from .services.codex_connection import load_runtime_preference
+        from .services.codex_local_runtime import (
+            LocalCodexRuntime,
+            codex_runtime_summary,
+            inspect_codex_runtime,
+        )
 
         try:
-            executable = parsed.codex_runtime or discover_codex_runtime(project=project_root)
-            if executable is None:
-                print("No compatible Codex runtime. Open Workbench to provision it from the Codex menu.",
-                      file=sys.stderr)
+            availability = inspect_codex_runtime(
+                executable=parsed.codex_runtime or load_runtime_preference(), project=project_root)
+            if availability.executable is None:
+                print(codex_runtime_summary(availability), file=sys.stderr)
                 return 2
-            binding = LocalCodexRuntime(executable, parsed.codex_local_port).native_offline_binding(
+            binding = LocalCodexRuntime(availability.executable, parsed.codex_local_port).native_offline_binding(
                 project_root, parsed.codex_review_path or (), sandbox=parsed.codex_sandbox or "workspace-write",
                 approval=parsed.codex_approval or "on-request", science=parsed.codex_science,
                 retries=parsed.codex_retries or "native")

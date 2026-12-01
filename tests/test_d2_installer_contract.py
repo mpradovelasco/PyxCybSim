@@ -127,11 +127,21 @@ def test_installs_no_external_toolchain_and_no_rpy2(iss: str) -> None:
     lowered = iss.lower()
     for forbidden in ("rpy2", "openmodelica", "omc.exe", "r-4.", "rscript"):
         assert forbidden not in lowered, forbidden
-    # Nothing may be executed at install time except launching the product the
-    # user just installed, and only when they ask for it.
+    # Interactive launch stays opt-in. The static Codex probe in [Code] uses
+    # the installed interpreter and has its own contract below.
     run_lines = [ln for ln in iss.splitlines() if ln.startswith("Filename:")]
     for line in run_lines:
         assert "{#LauncherName}" in line or "{uninstallexe}" in line, line
+
+
+def test_d2_checks_codex_without_launching_an_external_executable(iss: str) -> None:
+    assert directive(iss, "SetupLogging") == "yes"
+    assert re.findall(r"\b(?:Exec|ExecAsOriginalUser|ShellExec)\(", iss) == ["ExecAsOriginalUser("]
+    assert r"ExecAsOriginalUser(ExpandConstant('{app}\python\python.exe')," in iss
+    assert "'-I -B -m gui.pyxcybsim_workbench.services.codex_local_runtime'" in iss
+    assert "Log(CodexRuntimeMessage)" in iss
+    assert "CurPageID = wpFinished" in iss
+    assert all(f"{code}: CodexRuntimeMessage :=" in iss for code in (0, 10, 11, 12))
 
 
 def test_uninstall_uses_inno_ownership_log(iss: str) -> None:

@@ -1,7 +1,8 @@
-"""Explicit Windows launcher for the pinned Codex runtime and a local provider."""
+"""Discovery and Windows launch of the pinned, optional Codex runtime."""
 
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, field
+from enum import IntEnum
 from functools import partial
 from hashlib import file_digest, sha256
 import json
@@ -49,12 +50,23 @@ _LAYOUT_MEMBERS = {
     "codex-resources/codex-windows-sandbox-setup.exe": SANDBOX_SETUP_HASH,
     "codex-resources/codex-code-mode-host.exe": CODE_MODE_HOST_HASH,
 }
+_MEMBER_SIZES = {
+    EXECUTABLE_HASH: 369_078_064,
+    RUNNER_HASH: 8_946_992,
+    SANDBOX_SETUP_HASH: 19_564_336,
+    CODE_MODE_HOST_HASH: 80_327_984,
+    _OPTIONAL_AUXILIARIES["bin/codex-exec-server.exe"]: 79_322_928,
+    _OPTIONAL_AUXILIARIES["codex-path/rg.exe"]: 4_218_880,
+    _LAYOUT_MEMBERS["codex-package.json"]: 280,
+}
 
 
 def _check_identity(path, descriptor, digest):
     info = os.fstat(descriptor)
     if info.st_nlink != 1 or files._identity(info) != files._identity(path.lstat()):
         raise OSError("codex_runtime_path_changed")
+    if digest in _MEMBER_SIZES and info.st_size != _MEMBER_SIZES[digest]:
+        raise ValueError(f"Codex {VERSION} runtime identity mismatch for {path.name}.")
     with os.fdopen(descriptor, "rb", closefd=False) as source:
         if file_digest(source, "sha256").hexdigest() != digest:
             raise ValueError(f"Codex {VERSION} runtime identity mismatch for {path.name}.")
@@ -65,15 +77,29 @@ def managed_codex_directory():
 
 
 @contextmanager
-def _verified_runtime(executable):
-    binary = Path(executable).resolve(strict=True)
+def _verified_runtime(executable, *, complete=False):
+    binary = Path(os.path.normpath(executable)) if complete else Path(executable).resolve(strict=True)
+    if not binary.is_absolute() or (complete and len(binary.drive) != 2):
+        raise ValueError("Choose the Codex executable on a local fixed drive.")
     with ExitStack() as pins:
         members = {"codex.exe": (binary, EXECUTABLE_HASH)}
         members.update((name, (binary.parent / name, digest)) for name, digest in _AUXILIARIES.items())
+        if complete:
+            pins.enter_context(files.pinned_directories(binary.parent))
+            members.update((name, (binary.parent / name, digest)) for name, digest in _OPTIONAL_AUXILIARIES.items())
         for name, digest in {**_OPTIONAL_AUXILIARIES, **_LAYOUT_MEMBERS}.items():
             sidecar = binary.parent / name
-            if sidecar.exists() or sidecar.is_symlink():
-                members[name] = sidecar, digest
+            if name in members:
+                continue
+            if complete:
+                try:
+                    pins.enter_context(files.pinned_directories(sidecar.parent))
+                    sidecar.lstat()
+                except FileNotFoundError:
+                    continue
+            elif not sidecar.exists() and not sidecar.is_symlink():
+                continue
+            members[name] = sidecar, digest
         descriptors = {}
         for name, (path, digest) in members.items():
             pins.enter_context(files.pinned_directories(path.parent))
@@ -83,23 +109,91 @@ def _verified_runtime(executable):
         yield binary, descriptors
 
 
-def discover_codex_runtime(*, project=None):
-    """Find a pinned runtime without invoking executables or inspecting account state."""
-    if os.name != "nt":
-        return None
-    candidates = [managed_codex_directory() / "codex.exe"]
+class RuntimeStatus(IntEnum):
+    COMPATIBLE = 0
+    MISSING = 10
+    UNVERIFIED = 11
+    AMBIGUOUS = 12
+
+
+@dataclass(frozen=True)
+class RuntimeAvailability:
+    status: RuntimeStatus
+    executable: Path | None = None
+
+
+def _discovery_paths():
+    local = Path(os.environ.get("LOCALAPPDATA", ""))
+    winget = local / "Microsoft" / "WinGet"
+    package = winget / "Packages" / "OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe"
+    if local.is_absolute():
+        yield local / "PyxCybSim" / "llm" / "codex-runtimes" / VERSION / "codex.exe"
+        yield package / _RUNTIME_ENTRY
     for folder in os.get_exec_path():
-        path = Path(folder.strip('"'))
-        if path.is_absolute():
-            candidates.extend((path / "codex.exe", path / _RUNTIME_ENTRY))
+        path = Path(os.path.normpath(folder.strip('"')))
+        if path.is_absolute() and path != winget / "Links":
+            yield path / "codex.exe"
+            yield path / _RUNTIME_ENTRY
+
+
+def inspect_codex_runtime(*, executable=None, project=None):
+    """Report availability without launching Codex or reading credentials."""
+    if os.name != "nt":
+        return RuntimeAvailability(RuntimeStatus.MISSING)
+    candidates = (Path(os.path.normpath(executable)),) if executable is not None else _discovery_paths()
+    existing = []
     for candidate in dict.fromkeys(candidates):
-        try:
-            with _verified_runtime(candidate) as (binary, _):
-                if project is None or not binary.is_relative_to(project):
-                    return binary
-        except (OSError, ValueError):
+        if (not candidate.is_absolute() or len(candidate.drive) != 2
+                or (project is not None and candidate.is_relative_to(project))):
+            if executable is not None:
+                return RuntimeAvailability(RuntimeStatus.UNVERIFIED)
             continue
-    return None
+        try:
+            with files.pinned_directories(candidate.parent):
+                candidate.lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            if executable is not None:
+                return RuntimeAvailability(RuntimeStatus.UNVERIFIED)
+            continue
+        existing.append(candidate)
+    if not existing:
+        return RuntimeAvailability(RuntimeStatus.MISSING)
+    if len(existing) > 1:
+        return RuntimeAvailability(RuntimeStatus.AMBIGUOUS)
+    try:
+        with _verified_runtime(existing[0], complete=True) as (binary, _):
+            return RuntimeAvailability(RuntimeStatus.COMPATIBLE, binary)
+    except (OSError, ValueError):
+        return RuntimeAvailability(RuntimeStatus.UNVERIFIED)
+
+
+def discover_codex_runtime(*, project=None):
+    return inspect_codex_runtime(project=project).executable
+
+
+def codex_runtime_summary(availability):
+    match availability.status:
+        case RuntimeStatus.COMPATIBLE:
+            return f"Verified Codex {VERSION}:\n{availability.executable}"
+        case RuntimeStatus.UNVERIFIED:
+            return f"Could not verify access, identity or required files for Codex {VERSION} at the checked location."
+        case RuntimeStatus.AMBIGUOUS:
+            return "Multiple Codex locations were found. Choose an executable explicitly."
+        case RuntimeStatus.MISSING:
+            return f"Codex {VERSION} was not found at the checked location(s)."
+
+
+def _check_installer_runtime():
+    from ctypes import windll
+
+    from ..app import _require_installed_workbench
+
+    _require_installed_workbench()
+    if windll.shell32.IsUserAnAdmin():
+        return 2
+    return inspect_codex_runtime().status
 
 
 def provision_codex_runtime(executable):
@@ -231,7 +325,7 @@ class LocalCodexRuntime:
             raise ValueError("Codex 0.167.1 cannot disable all retries for built-in OpenAI.")
         grant = WorkspaceGrant(project, writable=sandbox == "workspace-write")
         project = _writable_project(grant)
-        with _verified_runtime(self.executable) as (binary, _):
+        with _verified_runtime(self.executable, complete=True) as (binary, _):
             if binary.is_relative_to(project):
                 raise ValueError("The verified Codex runtime must be outside the workspace.")
         paths = tuple(dict.fromkeys(paths))
@@ -264,7 +358,7 @@ class LocalCodexRuntime:
         from .codex_windows_process import launch_job
 
         project = _writable_project(grant)
-        if self.executable.resolve(strict=True) != binary or binary.is_relative_to(project):
+        if Path(os.path.normpath(self.executable)) != binary or binary.is_relative_to(project):
             raise ProtocolError("codex_native_runtime_changed")
         state = StateLocations.resolve().user
         profile = state / "codex-managed"
@@ -279,7 +373,7 @@ class LocalCodexRuntime:
             if home.is_relative_to(project) or project.is_relative_to(home):
                 raise ProtocolError("codex_managed_unsafe_profile")
             stack.enter_context(files.pinned_directories(home))
-            stack.enter_context(_verified_runtime(binary))
+            stack.enter_context(_verified_runtime(binary, complete=True))
             lock = QLockFile(str(home / "workbench-profile.lock"))
             lock.setStaleLockTime(0)
             if not lock.tryLock(0):
@@ -957,3 +1051,7 @@ class InstalledSiwcRuntime(LocalCodexRuntime):
         except FileExistsError:
             raise ProtocolError("siwc_pilot_turn_spent") from None
         self.report("turn-reserved", count=1)
+
+
+if __name__ == "__main__":
+    raise SystemExit(_check_installer_runtime())

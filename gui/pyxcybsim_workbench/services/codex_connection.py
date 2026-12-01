@@ -12,6 +12,26 @@ DEFAULT_IDLE_MINUTES = 240
 MAX_IDLE_MINUTES = 30 * 2_000_000
 _PREFERENCE = "codex/chatgpt-idle-minutes"
 _RETRIES_PREFERENCE = "codex/managed-retries"
+_RUNTIME_PREFERENCE = "codex/external-runtime"
+
+
+def load_runtime_preference():
+    from PySide6.QtCore import QSettings
+
+    return QSettings("PyxCybSim", "PyxCybSim Workbench").value(_RUNTIME_PREFERENCE, "", type=str) or None
+
+
+def save_runtime_preference(path):
+    from PySide6.QtCore import QSettings
+
+    settings = QSettings("PyxCybSim", "PyxCybSim Workbench")
+    if path is None:
+        settings.remove(_RUNTIME_PREFERENCE)
+    else:
+        settings.setValue(_RUNTIME_PREFERENCE, str(path))
+    settings.sync()
+    if settings.status() != QSettings.Status.NoError:
+        raise OSError("The Codex runtime preference could not be saved.")
 
 
 def load_managed_retries():

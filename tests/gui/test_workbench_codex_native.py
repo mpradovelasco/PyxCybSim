@@ -129,6 +129,7 @@ def test_optional_codex_provision_is_explicit_and_ignores_account_files(native_r
     monkeypatch.setattr(codex_local_runtime, "EXECUTABLE_HASH", sha256(executables["codex.exe"]).hexdigest())
     monkeypatch.setattr(codex_local_runtime, "_AUXILIARIES",
                         {"runner.exe": sha256(executables["runner.exe"]).hexdigest()})
+    monkeypatch.setattr(codex_local_runtime, "_OPTIONAL_AUXILIARIES", {})
     assert codex_local_runtime.discover_codex_runtime() == source / "codex.exe"
     assert not codex_local_runtime.managed_codex_directory().exists()
 
@@ -138,10 +139,93 @@ def test_optional_codex_provision_is_explicit_and_ignores_account_files(native_r
     assert not codex_local_runtime.managed_codex_directory().exists()
     (source / "runner.exe").write_bytes(executables["runner.exe"])
     managed = codex_local_runtime.provision_codex_runtime(source / "codex.exe")
-    assert codex_local_runtime.discover_codex_runtime() == managed
+    assert codex_local_runtime.inspect_codex_runtime().status == codex_local_runtime.RuntimeStatus.AMBIGUOUS
+    assert codex_local_runtime.inspect_codex_runtime(executable=managed).executable == managed
     assert {path.name for path in managed.parent.iterdir()} == set(executables)
     with pytest.raises(FileExistsError):
         codex_local_runtime.provision_codex_runtime(source / "codex.exe")
+
+
+def test_optional_runtime_late_selection_and_reverification(native_root, monkeypatch):
+    from hashlib import sha256
+
+    from PySide6 import QtCore
+
+    from gui.pyxcybsim_workbench import app
+    from gui.pyxcybsim_workbench.services import codex_connection
+    from gui.pyxcybsim_workbench.services import codex_local_runtime as runtime
+
+    source = native_root / "available"
+    fallback = native_root / "alternative"
+    source.mkdir()
+    fallback.mkdir()
+    monkeypatch.setenv("LOCALAPPDATA", str(native_root / "profile"))
+    monkeypatch.setenv("PATH", os.pathsep.join(map(str, (source, fallback))))
+    monkeypatch.setattr(runtime, "EXECUTABLE_HASH", sha256(b"cli").hexdigest())
+    monkeypatch.setattr(runtime, "_AUXILIARIES", {"runner.exe": sha256(b"runner").hexdigest()})
+    monkeypatch.setattr(runtime, "_OPTIONAL_AUXILIARIES", {"bin/helper.exe": sha256(b"helper").hexdigest()})
+    assert runtime.inspect_codex_runtime().status == runtime.RuntimeStatus.MISSING
+    for location in (source, fallback):
+        executable = location / "codex.exe"
+        executable.write_bytes(b"cli")
+        (location / "runner.exe").write_bytes(b"runner")
+        assert runtime.inspect_codex_runtime(executable=executable).status == runtime.RuntimeStatus.UNVERIFIED
+        (location / "bin").mkdir()
+        (location / "bin/helper.exe").write_bytes(b"helper")
+        assert runtime.inspect_codex_runtime(executable=executable).status == runtime.RuntimeStatus.COMPATIBLE
+    assert runtime.inspect_codex_runtime().status == runtime.RuntimeStatus.AMBIGUOUS
+
+    selected = source / "codex.exe"
+    class LocalSettings(QtCore.QSettings):
+        def __init__(self, _organization, _application):
+            super().__init__(str(native_root / "runtime.ini"), self.Format.IniFormat)
+
+    monkeypatch.setattr(QtCore, "QSettings", LocalSettings)
+    assert codex_connection.load_runtime_preference() is None
+    codex_connection.save_runtime_preference(selected)
+    assert codex_connection.load_runtime_preference() == str(selected)
+    monkeypatch.setattr(runtime.LocalCodexRuntime, "managed_binding", lambda self, *a, **k: self.executable)
+    project = native_root / "project"
+    assert app._managed_binding(project, rehearsal=True) == selected
+    (source / "bin/helper.exe").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="required files"):
+        app._managed_binding(project, rehearsal=True)
+    selected.unlink()
+    with pytest.raises(ValueError, match="not found"):
+        app._managed_binding(project, rehearsal=True)
+    assert runtime.inspect_codex_runtime().executable == fallback / "codex.exe"
+    codex_connection.save_runtime_preference(None)
+    assert codex_connection.load_runtime_preference() is None
+    assert not (native_root / "profile").exists()
+
+
+def test_optional_runtime_uses_winget_package_and_excludes_remote_paths(native_root, monkeypatch):
+    from hashlib import sha256
+
+    from gui.pyxcybsim_workbench.services import codex_local_runtime as runtime
+
+    local = native_root / "profile"
+    winget = local / "Microsoft" / "WinGet"
+    links = winget / "Links"
+    links.mkdir(parents=True)
+    (links / "codex.exe").write_bytes(b"stub")
+    package = winget / "Packages" / "OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe"
+    package.mkdir(parents=True)
+    executable = package / "codex-x86_64-pc-windows-msvc.exe"
+    executable.write_bytes(b"cli")
+    monkeypatch.setenv("PATH", str(links))
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    monkeypatch.setattr(runtime, "EXECUTABLE_HASH", sha256(b"cli").hexdigest())
+    monkeypatch.setattr(runtime, "_AUXILIARIES", {})
+    monkeypatch.setattr(runtime, "_OPTIONAL_AUXILIARIES", {})
+    monkeypatch.setattr(runtime, "_LAYOUT_MEMBERS", {})
+    assert runtime.inspect_codex_runtime().executable == executable
+
+    def no_file_access(*_args):
+        raise AssertionError("The candidate must be rejected before filesystem access.")
+
+    monkeypatch.setattr(runtime.files, "pinned_directories", no_file_access)
+    assert runtime.inspect_codex_runtime(executable=r"\\server\volume\codex.exe").status == runtime.RuntimeStatus.UNVERIFIED
 
 
 @pytest.mark.parametrize(("siwc_mode", "logout_cleanup_failed"), [(False, False), (True, False), (True, True)],

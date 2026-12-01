@@ -80,8 +80,14 @@ described above. **Codex Agent** runs instructions through a Codex connection
 configured for the project. The two views share the current conversation and
 draft.
 
-On Windows, **Codex › Optional Codex runtime…** checks for a compatible
-runtime. From an unbound window, **Codex › Use Codex-managed authentication…**
+On Windows, install the official Codex 0.167.1 runtime separately and keep
+its supplied auxiliary files together. Open **Codex › Optional Codex runtime…**
+to check availability. Use **Choose local runtime…** to select the executable
+from its installation directory, or **Clear selection** to remove a saved
+path. Reopen the dialog after adding or removing Codex. The availability check
+reads local runtime files and does not sign in.
+
+From an unbound window, **Codex › Use Codex-managed authentication…**
 opens a window for the workspace you choose. In **Codex Agent**, use
 **Session › Sign in with Codex…** for the Codex-managed account and
 **Connection and model…** to inspect the connection. When catalog data is
@@ -98,8 +104,8 @@ review and Undo can be narrower than the project scope.
 The separate SIWC (Sign in with ChatGPT) route is used in authorized pilot
 workflows with their own consent and scope. Simulated and offline rehearsal
 workflows are separate test routes. Their fixture limits do not apply to
-ordinary Codex use. The authenticated live trial on the earlier installed
-candidate remains partial.
+ordinary Codex use. Installed qualification applies to the specific candidate
+used in the trial.
 
 ### Start, interrupt and inspect a turn
 

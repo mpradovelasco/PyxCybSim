@@ -2549,11 +2549,12 @@ Consumo real de autenticación, inferencia y resets: cero. Véase el
 [informe C2.1](../validation/p1_d2l_c2_1_local_capture.md).
 
 **C2.2 — Recuperación offline: AUTHOR APPROVED.** El bloqueo de
-infraestructura quedó resuelto. La
+infraestructura quedó resuelto. **C2.2 — AUTHOR APPROVED.** La
 [comprobación de cuenta y catálogo](#próximo-prompt-definitivo--c22-cuenta-y-catálogo-sin-turno)
-obtuvo PASS técnico tras consentimiento personal en el invitado
-desechable. La aceptación del PASS queda pendiente. C2.3 sigue sin
-autorización. D2-L Live histórico sigue PARTIAL.
+quedó aceptada. La siguiente operación es C2.3, ensayo autenticado
+D2-L Live, con las identidades ya registradas. C2.3 y cualquier
+`turn/start` requieren autorización expresa independiente.
+D2-L Live histórico sigue PARTIAL.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -2644,6 +2645,11 @@ candidatos, fuentes científicas y código de producto quedan en lectura.
 ```
 
 #### Próximo prompt definitivo · C2.2, cuenta y catálogo sin turno
+
+**C2.2 — AUTHOR APPROVED · 2026-12-01.** El autor aceptó el PASS
+técnico de `70180d2b73f3b04d2b0903967f7232a21fa53dbd`, sus
+recibos y la revisión independiente. El modelo efectivo de inferencia
+sigue pendiente de comprobación.
 
 **Cuenta y catálogo real sin turno · PASS técnico · 2026-12-01.**
 El autor aceptó el bloqueo de `29b2a770591520ca663ba3cb19eb53d6b4963746`

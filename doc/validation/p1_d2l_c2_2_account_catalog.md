@@ -1,5 +1,14 @@
 # C2.2 · Admisión de cuenta y catálogo sin turno
 
+**C2.2 — AUTHOR APPROVED · 2026-12-01.** El autor aceptó el PASS
+técnico de `70180d2b73f3b04d2b0903967f7232a21fa53dbd`, la
+revisión independiente y los recibos. La aceptación cubre el D2-L
+RC2 genuino instalado y los 18 004 archivos verificados, el login
+autorizado, la cuenta y el ámbito confirmados, el catálogo real,
+`openai / gpt-6.1-sol / low / native`, el logout, la ausencia
+posterior de cuenta y la limpieza. El ensayo registró cero hilos,
+turnos, inferencia y resets. El modelo efectivo sigue pendiente.
+
 La [pasada conectada con excepción de red](#cuenta-y-catálogo-real-con-excepción-autorizada--1-de-diciembre-de-2026)
 obtuvo **PASS técnico**. Se conservan a continuación los dos dictámenes anteriores.
 
@@ -258,7 +267,7 @@ La sesión se completó al primer intento, dentro del plazo supervisado.
 
 La revisión independiente cotejó las 29 identidades, el checksum, la
 dispensa de conectividad, los controles de no despacho y los recibos de
-catálogo y limpieza. Su dictamen fue favorable a **PASS técnico de C2.2**.
-El autor debe aceptar este dictamen antes de cualquier reanudación. El
-despacho de C2.3 requiere autorización independiente. D2-L Live histórico
-sigue **PARTIAL**.
+catálogo y limpieza. Su dictamen fue favorable a **PASS técnico de C2.2**,
+aceptado por el autor. C2.3 y cualquier `turn/start` requieren
+autorización expresa independiente. D2-L Live histórico sigue
+**PARTIAL**. Versión efectiva **1.2.0**, objetivo **1.3.0**.

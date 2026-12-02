@@ -1,9 +1,10 @@
 # PyxCybSim 1.3.0 · Prompt de ejecución G2
 
 Estado al 2026-12-02: **G2 pendiente de admisión**. El
-[dictamen G1](../validation/pyxcybsim_1_3_gate_g1.md) está BLOCKED. Este
-archivo conserva el prompt listo para invocar cuando exista un nuevo dictamen
-G1 PASS y el autor autorice expresamente la apertura y la publicación.
+[cierre G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) registra las
+cuatro identidades verificadas de staging y las decisiones históricas
+pendientes. Este prompt se invoca tras cerrar G1 y contar con autorización
+expresa del autor para la apertura y la publicación.
 
 ## Prompt
 
@@ -17,7 +18,7 @@ para hacer público mpradovelasco/PyxCybSim y publicar la release estable.
 Roadmap: doc/design/assistant_agentic_roadmap_p0.md, sección «Puertas G1 y G2».
 Lee AGENTS.md, .github/copilot-instructions.md, la guía operativa,
 .github/prompts/action-execute-roadmap-phases.prompt.md, el dictamen vigente
-doc/validation/pyxcybsim_1_3_gate_g1.md y sus recibos redactados,
+doc/validation/pyxcybsim_1_3_gate_g1r.md y sus recibos redactados,
 doc/operations/pyxcybsim_1_3_consolidation.md, las notas de versión y el
 expediente de F. Trabaja desde el checkout principal. Preserva D/E/F y todos
 los medios congelados. No repitas sus campañas.
@@ -38,10 +39,11 @@ los medios congelados. No repitas sus campañas.
      5511e0f9063847b437bc4744fdaf59a419fd91d7958a8f8712f05792deed8b34.
    - D2 PyxCybSim-1.3.0-installer-win64.exe, 143700065 bytes, SHA-256
      b28bffe0541236876a4ceb95c8af33ac5fb8b1f2c15a9fe00d5d70102f935d98.
-   - PyxCybSim-1.3.0-SOURCE.zip y SHA256SUMS.txt con sus nombres, tamaños
-     y huellas fijados en la tabla del dictamen G1 PASS. Si falta un valor
-     admitido, detente. Los hashes del dossier técnico y del checksum
-     preliminar de D1/D2 no autorizan la carga de ninguno de ellos.
+   - PyxCybSim-1.3.0-SOURCE.zip, 1751358896 bytes, SHA-256
+     318365a78364e688a132c594d0d43acc3ea9039d8efa2dce786dbaa0b83134e7.
+   - SHA256SUMS.txt, 296 bytes, SHA-256
+     d52e9126c5d57132dcb25b762ba3ee50da1950ff4c5f35d4a6820ae62bae9e5d.
+     Los cuatro assets están preparados en dist/pyxcybsim-1.3.0-g1/.
    - Lee la ruta de staging y la identidad de las notas públicas del
      dictamen G1 PASS. Recalcula SHA-256 con Get-FileHash y mediante una
      segunda implementación. Verifica que SHA256SUMS.txt tenga exactamente
@@ -56,8 +58,10 @@ los medios congelados. No repitas sus campañas.
    histórico conocido, releases/assets, conversaciones y revisiones,
    Actions/logs/artefactos, reglas, Pages, Packages y LFS. Compara los
    objetos/IDs y digests con el último recibo admitido. Revisa cualquier
-   delta antes de avanzar. Si siguen presentes los hallazgos de G1 sin
-   resolución aprobada, termina sin mutaciones.
+   delta antes de avanzar. En Packages verifica el total y paginación de
+   la conexión GraphQL del repositorio. Requiere decisiones registradas
+   sobre el contacto de tercero, los documentos editoriales históricos y
+   los cuatro adjuntos RC13. Si siguen pendientes, termina sin mutaciones.
 
 3. Estados remotos iniciales. Registra la identidad autenticada y su acceso
    administrativo, visibilidad, rama protegida, reglas aplicadas incluidas

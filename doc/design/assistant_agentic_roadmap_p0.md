@@ -3088,12 +3088,14 @@ D2-L Live histórico sigue PARTIAL y C2.3 sigue sin autorización.
 [expediente F](../validation/pyxcybsim_1_3_gate_f.md). Las entradas
 anteriores conservan el estado observado en sus fechas.
 
-**G1 — BLOCKED · 2026-12-02.** La [matriz de exposición y distribución](../validation/pyxcybsim_1_3_gate_g1.md)
-identifica la fuente RC5 `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`,
-los medios verificados y las condiciones materiales de admisión pública.
-D2 queda `NotSigned`. La siguiente acción es resolver la disposición de
-la documentación, metadatos y adjuntos históricos y admitir el SOURCE
-de entrega de RC5. El modo aplica una sola fase.
+**G1 — BLOCKED / AUTHOR ACCEPTED · 2026-12-02.** El
+[dictamen inicial](../validation/pyxcybsim_1_3_gate_g1.md) y su aceptación
+quedan registrados. [G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) completó
+SOURCE, sumas y revisión independiente para la fuente RC5
+`ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`. D2 queda `NotSigned`
+por decisión del autor. La admisión pública depende de las decisiones
+sobre un contacto de Git, ediciones históricas y el cambio de canal RC13.
+El modo aplica una sola fase.
 
 **G2 — pendiente de admisión y autorización.** El
 [prompt exacto de ejecución](../operations/pyxcybsim_1_3_gate_g2.md#prompt)

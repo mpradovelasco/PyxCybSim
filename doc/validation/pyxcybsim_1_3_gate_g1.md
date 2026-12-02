@@ -1,5 +1,12 @@
 # PyxCybSim 1.3.0 · G1 · Preparación de publicación pública
 
+**Dictamen inicial aceptado por el autor** sobre el commit
+`3d11e72501637aac65e6eabfdcf401feaad1efd9`. El
+[cierre G1-R](pyxcybsim_1_3_gate_g1r.md) sustituye las disposiciones de
+la matriz inicial, registra el SOURCE y las sumas definitivas y
+especifica las decisiones de publicación pendientes. Este informe
+conserva los oráculos y el estado observados durante G1.
+
 **G1 — BLOCKED · 2026-12-02.** La apertura expondría documentación y
 metadatos internos del historial y los adjuntos de la release privada RC13.
 El dossier técnico RC5 incorpora esos materiales históricos y contiene

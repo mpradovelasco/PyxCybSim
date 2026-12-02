@@ -2,6 +2,8 @@
 
 Fecha de versión **1 de diciembre de 2026** (`2026-12-01`). Esta fecha identifica
 la versión del producto. La construcción y la publicación tienen fechas propias.
+PyxCybSim se distribuye gratuitamente bajo BSD-3-Clause, que permite el uso
+comercial. Los componentes de terceros conservan sus propios términos.
 
 ## Workbench
 
@@ -35,6 +37,15 @@ la versión del producto. La construcción y la publicación tienen fechas propi
   descubrimiento, inspección, validación, Bind/Lower, ejecución y consulta de
   resultados. Su uso depende del contexto del proyecto y de los permisos
   aplicables.
+- Workbench mantiene perfiles de asistencia para HTTP local, OpenAI, Gemini y
+  Groq. La disponibilidad de cada ruta depende de su configuración, sus SDK
+  o servicios y los permisos aplicables. Codex-managed usa su integración
+  externa. La cobertura de SIWC corresponde a los pilotos y pruebas que
+  especifica la documentación.
+- Workbench admite modelos declarativos `.modelspec` y experimentos
+  `.experimentspec`. Un experimento 1.2 puede resolver el modelo de un paquete
+  Modelica de proyecto y producir trayectorias, datasets y exportaciones en
+  los recorridos calificados.
 - La regresión científica acreditó cuatro casos LTI con cinco CSV idénticos
   a la referencia P1-C y el caso TMDD `DynamicNonlinearBaseline` con sus dos
   métricas. La evidencia de ejecución externa incluye casos representativos
@@ -44,18 +55,44 @@ la versión del producto. La construcción y la publicación tienen fechas propi
 
 - La ejecución de celdas requiere un entorno Jupyter compatible. Abrir,
   navegar o restaurar un notebook conserva el carácter explícito de la ejecución.
-- OpenModelica y FMU requieren sus runtimes compatibles. La calificación de
-  OpenModelica detectó sensibilidad a rutas profundas en Windows. El carril
-  paralelo queda pendiente de calificación.
+- Para compilar o ejecutar modelos directamente con OpenModelica, instala
+  una versión compatible de OpenModelica y las bibliotecas del modelo.
+  Los medios incluyen FMPy para ejecutar FMU compatibles con Windows de
+  64 bits. El FMU debe incluir código o binarios utilizables en la máquina
+  y satisfacer sus propios requisitos. Se verificaron casos FMI 2.0 y
+  OpenModelica reales en ambos medios. OpenModelica es sensible a rutas
+  profundas en Windows. El carril paralelo queda pendiente de calificación.
+  Consulta [los requisitos de runtimes](../../INSTALL-TOOLCHAINS.md).
 - En Source, la ventana temporal entre renombres, la recuperación y los
   sistemas de archivos cubiertos se detallan en el
   [informe de integridad de Source](../validation/workbench_source_integrity_b1.md).
   La durabilidad frente a pérdida de alimentación queda fuera de lo acreditado.
-- La evidencia autenticada D2-L Live corresponde al candidato histórico
-  D2-L RC2. Los límites de observación del modelo efectivo y de Undo se recogen
-  en el [informe D2-L Live](../validation/p1_d2l_c2_3_live.md).
+- Codex-managed se comprobó con casos sintéticos locales en ambos medios y
+  con un turno autenticado en D2 RC5. La cobertura histórica de D2-L RC2 y
+  los límites de observación del modelo efectivo y de Undo tienen sus
+  propios recibos. [Calificación instalada](../validation/pyxcybsim_1_3_gate_f.md)
 
-La calificación instalada de los candidatos finales D1 portátil y D2 por
-usuario, incluida la transición desde un D2 genuino de 1.2.0, corresponde a la
-Puerta F. Los casos, las modalidades de prueba y sus límites se documentan en
-el [informe de regresión integrada](../validation/pyxcybsim_1_3_gate_d.md).
+## Instalación y transición desde 1.2.0
+
+Descarga el ZIP portátil D1 o el instalador D2 para Windows x64, junto con
+el ZIP `SOURCE` y `SHA256SUMS.txt`. Compara el SHA-256 del medio elegido
+con la línea del mismo nombre en el archivo de sumas. PowerShell permite
+calcularlo con `Get-FileHash -Algorithm SHA256 <archivo>`. Consulta
+`THIRD_PARTY_NOTICES.md` y las guías de sustitución incluidas en el producto.
+El ZIP `SOURCE` reúne las fuentes correspondientes, las licencias y las
+instrucciones de reconstrucción.
+
+- **D1 portátil.** Extrae el ZIP completo en una carpeta nueva con permiso
+  de escritura, mantén su estructura y abre `PyxCybSim-Workbench.cmd`.
+- **D2 por usuario.** Ejecuta el instalador y abre PyxCybSim Workbench desde
+  el menú Inicio. El instalador se entrega sin firma Authenticode. Windows
+  puede mostrar un aviso de SmartScreen o bloquear el archivo según la
+  política del equipo. Verifica la procedencia y el SHA-256 antes de ejecutarlo.
+- **Desde 1.2.0 L7 RC13.** Cierra Workbench y conserva una copia verificada
+  de proyectos, fuentes, resultados, perfiles, personas, historial y demás
+  datos locales que quieras conservar. Traslada fuera de la raíz de la
+  aplicación cualquier archivo propio que guardaste allí. Desinstala 1.2.0
+  y realiza una instalación limpia de 1.3.0 con la raíz de destino libre.
+  Abre el proyecto explícitamente y verifica el acceso a los datos antes
+  de retirar la copia de seguridad. La actualización directa desde RC13
+  queda fuera del procedimiento soportado.

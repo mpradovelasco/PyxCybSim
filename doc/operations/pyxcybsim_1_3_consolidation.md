@@ -24,9 +24,17 @@ Se retiraron 21 ramas remotas y ocho locales con commits alcanzables desde `main
 
 El editable de `om_env` se reinstaló desde `main` sin dependencias, aislamiento de build ni descargas. El primer intento con el wrapper entró en aislamiento de build y terminó con código 1. La reinstalación con opciones explícitas terminó con código 0. Un directorio residual de pip de una instalación editable 1.2.0 anterior se identificó por su metadata y `direct_url.json` y se movió íntegro a cuarentena local. Desde un directorio externo se verificaron una distribución efectiva 1.3.0, Core y Workbench del checkout principal, `direct_url.json` y los recursos de Help. `env_check.py`, la proyección de prompts, el ciclo de notas y `git diff --check` pasaron. `env_check.py` registró un aviso por Ruff opcional ausente.
 
-La consolidación queda **PARTIAL** por la retirada del worktree de integración. La **Puerta F queda AUTHOR APPROVED** y la Puerta G sigue pendiente.
+La consolidación queda **PARTIAL** por la retirada del worktree de integración. La **Puerta F queda AUTHOR APPROVED**. La [auditoría G1](../validation/pyxcybsim_1_3_gate_g1.md) verificó el par RC5 y retuvo la apertura por la exposición histórica y la admisión pendiente del SOURCE público. El [prompt de G2](pyxcybsim_1_3_gate_g2.md#prompt) queda condicionado a un nuevo PASS de G1 y a autorización expresa para la release `v1.3.0`.
 
 ## Traspaso editorial
+
+La referencia de producto es PyxCybSim 1.3.0, fuente RC5 indicada arriba.
+Consulta [D](../validation/pyxcybsim_1_3_gate_d.md),
+[E](../validation/pyxcybsim_1_3_gate_e.md),
+[F](../validation/pyxcybsim_1_3_gate_f.md),
+[G1](../validation/pyxcybsim_1_3_gate_g1.md) y
+las [notas de versión](release_notes_1_3_0.md) para capacidades, límites y
+estado de la futura release pública.
 
 El checkout editorial limpio de `simulation_books/main` y su rama remota se cotejaron en `cad0f20f7825455d9ce9c659abf77ec6ca3a34f7`. El árbol editorial de PyxCybSim está en `pyxcybsim/`. Phase 9 y P9-R1 son las últimas fases aceptadas. El [roadmap editorial](../docsource_extension_external_layer.md#phase-10-llm-assisted-workflows-v1-completion) conserva Phase 10 como planificada. La [decisión separada de L7/RC13](../pyxcybsim_llm_v1_roadmap.md#45-l7--rc13--aceptación-del-autor-y-publicación-privada-21-11-2026) acredita el LLM code-readiness histórico. Antes de iniciar la fase editorial, corresponde reconciliar los estados históricos con 1.3.0 y obtener confirmación del autor sobre la revisión de software objetivo y el inicio de la fase.
 

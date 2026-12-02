@@ -3082,6 +3082,26 @@ candidatos congelados, builds, cambios de versión, promoción y publicación.
 D2-L Live histórico sigue PARTIAL y C2.3 sigue sin autorización.
 ```
 
+#### Puertas G1 y G2
+
+**F — TECHNICAL PASS / AUTHOR APPROVED.** La referencia vigente es el
+[expediente F](../validation/pyxcybsim_1_3_gate_f.md). Las entradas
+anteriores conservan el estado observado en sus fechas.
+
+**G1 — BLOCKED · 2026-12-02.** La [matriz de exposición y distribución](../validation/pyxcybsim_1_3_gate_g1.md)
+identifica la fuente RC5 `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`,
+los medios verificados y las condiciones materiales de admisión pública.
+D2 queda `NotSigned`. La siguiente acción es resolver la disposición de
+la documentación, metadatos y adjuntos históricos y admitir el SOURCE
+de entrega de RC5. El modo aplica una sola fase.
+
+**G2 — pendiente de admisión y autorización.** El
+[prompt exacto de ejecución](../operations/pyxcybsim_1_3_gate_g2.md#prompt)
+forma parte del traspaso técnico. Exige G1 PASS, aceptación formal y
+autorización expresa de apertura y publicación. El
+[traspaso editorial](../operations/pyxcybsim_1_3_consolidation.md#traspaso-editorial)
+conserva su alcance propio.
+
 ## Roadmap execution handoff
 
 Traspaso histórico de la autoría LINEAR. El

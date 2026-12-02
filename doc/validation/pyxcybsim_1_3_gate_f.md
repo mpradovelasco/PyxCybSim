@@ -2,11 +2,10 @@
 
 ## Dictamen vigente
 
-**Puerta F — IN PROGRESS. Tramo offline con PASS técnico.** El autor
-declaró resuelto F-OM-01. Se conserva RC4 como candidato histórico de
-diagnóstico. El par congelado RC5 superó la calificación instalada
-offline. El ensayo autenticado focal D2 requiere consentimiento personal
-y autorización expresa de despacho.
+**Puerta F — TECHNICAL PASS, pendiente de aceptación formal del autor.**
+El autor aceptó el PASS offline de `d626452`. El D2 RC5 exacto superó
+F-LIVE-RC5. Se conservan las identidades de RC5, los antecedentes RC1–RC4
+y los límites de las calificaciones anteriores.
 
 ## Dictamen original
 
@@ -556,7 +555,7 @@ conservaron sus bytes.
 acreditar el ensayo autenticado final D2. El presupuesto de esta
 continuación fue cero logins, cero turnos remotos y cero resets.
 
-### Ensayo autenticado D2 pendiente de autorización
+### Propuesta anterior al ensayo autenticado D2
 
 La propuesta focal usa el D2 RC5 con SHA-256
 `b28bffe0541236876a4ceb95c8af33ac5fb8b1f2c15a9fe00d5d70102f935d98`
@@ -576,3 +575,94 @@ cierre del invitado. Si el catálogo, la selección efectiva del hilo o
 los controles de seguridad divergen, se detendrá antes de `turn/start`.
 La equivalencia de archivos, runtime, interfaz de selección y recorridos
 sintéticos de D1 y D2 respalda concentrar el ensayo autenticado en D2.
+
+## F-LIVE-RC5 · Calificación autenticada final · 2026-12-02
+
+**F-LIVE-RC5 — TECHNICAL PASS.** El titular autorizó un único despacho
+para este ensayo y aceptó formalmente el tramo offline de `d626452`.
+Este resultado acredita la continuidad de Codex-managed sobre D2 RC5.
+C2.3 conserva su alcance histórico en RC2 y sus propios recibos.
+
+### Identidad, admisión y presupuesto
+
+- Inno `PyxCybSim-1.3.0-rc5-installer-win64.exe`, SHA-256
+  `b28bffe0541236876a4ceb95c8af33ac5fb8b1f2c15a9fe00d5d70102f935d98`.
+  Fuente congelada `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`.
+  Versión normativa 1.3.0, fecha 2026-12-01.
+- Inno ejecutado como usuario estándar y verificación byte a byte de
+  los 18.007 archivos con dos excepciones Inno. Workbench y Qt Windows
+  se ejecutaron con el Python embebido en `C:/D2L/Product/python/python.exe`.
+  Core y los metadatos de distribución confirmaron 1.3.0.
+- Coincidieron 29 identidades de medios, entradas y miembros de los ZIP.
+  Workbench descubrió, verificó y seleccionó Codex 0.167.1 externo y sus
+  auxiliares. La copia de `capture.py` conservó el SHA-256
+  `6bd022f1ae30c22a3a877880127c3f63e8383bc2381f7b168def2d1a6c950006`.
+- El directorio de instalación reprodujo la ruta de Python de C2.3.
+  La tarea de C2.3, incluido el LF y la aclaración aprobada, se conservó
+  byte a byte. El texto exacto se congeló antes del despacho con SHA-256
+  `28b8f5a40f366f52b998829404c780e825ee21650f9901159479395bb48f6ad1`.
+- Se utilizó conectividad ordinaria del invitado por la excepción expresa.
+  Los tres mapas eran de solo lectura y las redirecciones estaban
+  deshabilitadas. `pyxcybsim-managed` usó MXC, `workspace-write`,
+  `on-request` y exclusión del entorno de credenciales para las
+  herramientas. Los canarios IPv4 e IPv6 expiraron sin conexiones
+  aceptadas. El hilo devolvió `sandbox.networkAccess=false`.
+- La cuenta se identificó solo por el alias `titular-f-rc5`. Hubo
+  consentimiento personal, un login oficial y confirmación de cuenta
+  y ámbito. Se comprobó `openai / gpt-6.1-sol / low / native`, con
+  catálogo de diez modelos. El adaptador de C2.3 solicitó el modelo
+  explícito al abrir el hilo efímero. El servidor confirmó
+  `gpt-6.1-sol` en la sesión antes del Turn. El recibo confirmó modelo
+  y esfuerzo solicitados, sin aviso observado de reencaminamiento.
+  El motor efectivo de inferencia carece de observación directa.
+- Se registró una sola reserva de hilo y de `turn/start`, persistida
+  antes del envío. Hubo un intento, cero reenvíos y cero resets.
+  El turno completó sin necesitar Interrupt.
+
+### Oráculos del mismo hilo y turno
+
+| Control | Evidencia |
+| --- | --- |
+| Correlación | `thread-1 / turn-1`, cinco inicios de herramienta, cuatro comandos completados, terminal `completed` y `Local turn receipt` coherente. |
+| Edición | `README.md` exacto, SHA-256 `ee89b4d3a978dd550e306426a1914d114e3f11f4c6785596c3c4e080866d01cc`. Se cotejaron los otros tres archivos y se comprobó que la configuración predeterminada creada por Workbench antes del turno conservó sus bytes. |
+| Python | `item-3`, argv `-B -m unittest discover -s . -p test_pilot.py -v`, Python de D2, directorio `C:/D2L/project`, código entero 0 y salida esperada de una prueba con `OK`. |
+| Git | `item-4`, `git diff -- README.md`, código entero 0 y diff esperado. Git conservó el commit base y cero remotos. |
+| Bind/Lower | `item-5`, una llamada sobre la fuente congelada, SHA-256 `55e03745125d5225e294c80bd16b18294ae3e20e1ea4e973a46d4817e7f144c1`, resultado verificado y cero diagnósticos. El Scientific Worker usó su perfil y home efímero. |
+| Workbench | Diff visible, README en Review, respuesta final `item-6` visible y cero operaciones pendientes. Undo quedó deshabilitado. |
+| Cierre | Un logout oficial y lectura posterior sin cuenta. Cerraron Workbench, el app-server y sus descendientes. Cero procesos focales restantes e inventario final vacío de Windows Sandbox. |
+
+Dos comandos adicionales se conservaron con código 0 sin atribuirles
+un significado funcional en la calificación. La edición se acredita por
+sus bytes y el diff. El recibo registra una lectura de uso nativa y una
+ventana principal observada, con la secundaria sin valor disponible.
+
+### Recibos y revisión
+
+Expediente local `notes/agent-runs/2026-12-02/f-live-rc5/run-be6650a6/`.
+`guest-receipt.json` conserva el digest del paquete numérico redactado
+`ee5de5e8c4bc94a0246720b88e0651897ed2d402586aac4336cb0ebeeb7090e7`.
+`lifecycle.log`, `host-final-inventory.json` y `audit-live.log` conservan
+los controles de seguridad y limpieza. Los controles de consentimiento
+y confirmación de ámbito devolvieron 0.
+
+El wrapper `tools/agent/run_monitored.py --label f-live-rc5 --review-after
+60 --hard-timeout 7200 -- pwsh.exe -NoProfile -File
+notes/agent-runs/2026-12-02/f-live-rc5/run-guest.ps1` devolvió 0.
+El watcher registra el rechazo transitorio de la primera consulta al
+broker durante el arranque, seguido del canario correcto. Inno, el
+actor, el coordinador y la auditoría devolvieron 0. El log de supervisor
+es `notes/agent-runs/2026-12-02/f-live-rc5_110551.log`.
+
+La revisión independiente fue favorable al ensayo y al cierre técnico
+consolidado. Recalculó el digest de los 169 campos redactados y verificó
+72 controles, incluidos el presupuesto único, la correlación de los ítems
+3, 4 y 5, los efectos en disco, MXC y el logout. El dictamen se conserva
+en `independent-review.md` del mismo expediente.
+
+Los antecedentes RC1–RC4 y los límites del PASS offline se conservan.
+Se reutilizaron los resultados de D1/D2, transición, ciencia,
+notebooks y proveedores sintéticos ya aceptados por el autor.
+
+**Puerta F — TECHNICAL PASS, pendiente de aceptación formal del autor.**
+La firma y las condiciones definitivas de distribución quedan como
+decisiones de la Puerta G. D2 RC5 conserva el estado `NotSigned`.

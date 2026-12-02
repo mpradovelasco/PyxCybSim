@@ -2669,10 +2669,21 @@ El dossier local vincula RC5 con los 656 archivos nativos idénticos de
 RC13 y registra el D2 sin firma. Véase el
 [informe y matriz de evidencia](../validation/pyxcybsim_1_3_gate_f.md#continuación-offline-de-f--rc5--2026-12-02).
 
-La Puerta F queda IN PROGRESS hasta el ensayo autenticado focal del D2
-RC5 exacto. Su login requiere consentimiento personal y su único turno
-requiere autorización específica de despacho. C2.3 conserva su alcance
-histórico. G, promoción y publicación permanecen fuera de esta puerta.
+**F-LIVE-RC5 — TECHNICAL PASS · 2026-12-02.**
+El D2 RC5 de `ea0acc0e` conservó los 18.007 archivos de producto
+y acreditó el turno único de Codex-managed con el runtime oficial
+externo 0.167.1 y selección del servidor `gpt-6.1-sol / low`.
+El README exacto, Python y Git con salida 0, Bind/Lower con cero
+diagnósticos y Review quedaron correlacionados con el terminal.
+Se verificaron MXC, logout y cierre con inventario vacío. Se conserva
+el alcance histórico de C2.3 y la distinción entre el modelo de sesión
+y el motor efectivo no observable.
+
+**Puerta F — TECHNICAL PASS, pendiente de aceptación formal del autor.**
+El autor aceptó el tramo offline de `d626452`. Se mantienen las
+identidades de RC5 y los antecedentes RC1–RC4. La firma de D2 y las
+condiciones definitivas de distribución corresponden a G. Véase el
+[informe del ensayo autenticado](../validation/pyxcybsim_1_3_gate_f.md#f-live-rc5--calificación-autenticada-final--2026-12-02).
 
 **Propuesta de continuación de F, anterior a esta calificación.**
 Cuando el autor autorice la continuación, reanuda exclusivamente la

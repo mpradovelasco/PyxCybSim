@@ -109,7 +109,7 @@ cambio. La base no contiene una asignación `CODEOWNERS`.
 | `normalize_notebooks.py` | V | 2026-03-17 | Tooling de notebooks. Migración masiva con `nbformat`; busca todos los notebooks bajo el directorio de trabajo y puede reescribirlos. | **DELETE** tras retirar la exclusión exacta del bundle y verificar que no existe un usuario de la migración. D. |
 | `notes/` | V+1 y evidencias locales | 2026-04-10 → 07-22 | Operaciones. `README.md` es fuente versionada. El resto observado son logs, handoffs y rastros de worktree ignorados. | **KEEP_ROOT**. |
 | `om_env.yml` | V | 2026-01-28 → 11-08 | Entorno canónico Conda de desarrollo, tests y calificación. | **KEEP_ROOT**. |
-| `om_ml.yml` | V | 2026-02-05 → 11-08 | Entorno opcional de ML/LLM de CPU. Usa el nombre interno `om_env`. No es requisito de Workbench, la ruta LLM normal ni D1/D2. | **MOVE** → `tools/environments/om_ml.yml`, con invocación por nombre o prefijo aislado. C. |
+| `om_ml.yml` | V | 2026-02-05 → 11-08 | Propuesta histórica y opcional de ML/LLM local. Declara `name: om_env` y queda fuera de los recorridos operativos y de calificación. | **MOVE** → `tools/environments/om_ml.yml` como definición experimental sin uso. RDR-2C1. |
 | `om_run.yml` | V | 2026-02-11 | Runtime mínimo propuesto para un entorno fuente. Conserva una mención operacional y carece de pin de FMPy y dependencias base actuales como Matplotlib y SymPy. | **REVIEW**. Confirmar consumidor y cualificación del perfil; archivar en `doc/archive/om_run.yml` si se retira, o mover a `tools/environments/` si se adopta. C. |
 | `packaging/` | V+73 | 2026-09-20 → 12-01 | Distribución. Build, instalador, manifiestos, patches y materiales legales. | **KEEP_ROOT**. |
 | `pyproject.toml` | V | 2025-12-21 → 2026-12-01 | Distribución, entorno y QA. Metadatos, dependencias, extras, recursos, Ruff y pytest. | **KEEP_ROOT**. |
@@ -250,6 +250,29 @@ como texto y no requiere ejecución. No depende de A.
 
 ### C · Perfiles Conda opcionales
 
+**RDR-2C1 implementado · 2026-12-02.** Se trasladó
+[`om_ml.yml`](../../tools/environments/om_ml.yml) byte a byte. Se conserva
+como propuesta histórica, experimental y opcional para desarrollo local
+ML/LLM. Actualmente queda fuera de los recorridos operativos y de la
+calificación del producto. Su validación como entorno independiente está
+pendiente. Una eventual adopción requiere revisar dependencias,
+configuración y compatibilidad.
+
+**No usar el YAML archivado para crear ni actualizar el entorno canónico.**
+Conserva `name: om_env`. [`om_env.yml`](../../om_env.yml) es la única definición
+canónica para desarrollo y validación. La
+[guía Windows](developer_setup_windows.md#historical-mlllm-proposal) y la
+[matriz de entornos](../pyxcybsim_workbench_operational_layer.md#6-environment-matrix)
+recogen esta decisión. No se encontraron llamadas que dependieran de la
+ubicación anterior.
+
+**Validación de RDR-2C1.** El traslado conserva el blob y el SHA-256.
+PyYAML leyó el archivo y confirmó el nombre histórico. En el entorno
+canónico instalado, `conda run --no-capture-output -n om_env python tools/agent/env_check.py`
+terminó con código 0, sin fallos requeridos y con un aviso por Ruff
+opcional ausente. El control `tools/agent/check_notes_lifecycle.py` en
+`om_env` devolvió 0. La lectura del YAML verifica su sintaxis.
+
 **Archivos previstos si se aprueba.** Los YAML del grupo que obtengan
 decisión, su destino y las instrucciones activas correspondientes en
 `doc/operations/developer_setup_windows.md` y en la capa operativa Workbench
@@ -258,15 +281,6 @@ si aún describe el perfil como disponible. Contexto:
 `doc/pyxcybsim_operational_readiness_roadmap.md`, `pyproject.toml`,
 `om_env.yml`, `.vscode/` y `tools/agent/`.
 
-- **ML.** El roadmap LLM registra ajustes de SDK/HTTPX/IPython y el carácter
-  opcional. El roadmap de readiness y la tabla de entornos en
-  `doc/pyxcybsim_workbench_operational_layer.md` documentan la colisión.
-  Actualizar esa tabla y su instrucción sobre el nombre del perfil. No se
-  halló una llamada de ejecución que dependa de la ruta raíz. Documentar
-  `conda env create --name pyxcybsim-ml --file tools/environments/om_ml.yml`
-  o un `--prefix` propio. Mantener los bytes en el traslado. Un eventual
-  cambio del `name:` y la política para instalaciones existentes requieren
-  una decisión explícita.
 - **Runtime mínimo.** `doc/pyxcybsim_workbench_operational_layer.md` todavía
   lo describe en tablas como una ruta mínima. También lo mencionan
   el roadmap de readiness y `doc/validation/l6_ux3_p0_characterization.md`.
@@ -282,9 +296,8 @@ si aún describe el perfil como disponible. Contexto:
   equipos de desarrollo antes de retirar o documentar una nueva ruta.
   [Documentación de Conda](https://docs.conda.io/projects/conda/en/stable/user-guide/configuration/use-condarc.html).
 
-**Aceptación.** Validar declaración y rutas desde un entorno desechable.
-Para ML, pedir un solve con `--dry-run` si esta opción está disponible en
-la versión instalada. Antes de declarar operativo un perfil, verificar
+**Aceptación para decisiones pendientes.** Validar declaración y rutas
+desde un entorno desechable. Antes de declarar operativo un perfil, verificar
 en un prefijo nuevo los imports y la ejecución mínima prometida. Usar
 `env_check.py` para perfiles que se declaren de desarrollo y cumplan sus
 prerrequisitos de QA y Jupyter. Para el entorno canónico, ejecutar
@@ -492,34 +505,12 @@ fases que cambien las entradas correspondientes.
 
 ## Roadmap execution handoff
 
-Lotes **A**, **B** y **D** implementados. El siguiente paso recomendado
-es autorizar el traslado de ML dentro de **C**. Las decisiones sobre
-`om_run.yml` y `.condarc`, y los lotes E, F y G, siguen pendientes.
+Lotes **A**, **B** y **D** implementados. Dentro de **C** se completó el
+archivo experimental de ML en **RDR-2C1**. La continuación de C requiere
+decidir el soporte y destino de `om_run.yml` y `.condarc` antes de
+formular su siguiente fase de ejecución. Los lotes E, F y G siguen
+pendientes de sus decisiones y autorizaciones.
 Ejecutor recomendado
 [`.github/prompts/action-execute-roadmap-phases.prompt.md`](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
 Modo recomendado `ROADMAP_EXECUTION_MODE = stop_after_each_phase` y
 `MAX_PHASES_PER_RUN = 1`. Cada nuevo lote requiere autorización expresa.
-
-> ```text
-> ROADMAP_EXECUTION_MODE = stop_after_each_phase
-> MAX_PHASES_PER_RUN = 1
-> ```
->
-> Tras mi autorización expresa, ejecuta solo el traslado de ML del lote C,
-> «Perfiles Conda opcionales», de `doc/operations/root_directory_rationalization.md`.
-> Lee `AGENTS.md`, `.github/copilot-instructions.md`,
-> `.github/prompts/action-execute-roadmap-phases.prompt.md`,
-> `doc/guia_operativa_agentes_pyxcybsim.md` y `doc/documentation_lifecycle.md`.
-> Vuelve a buscar consumidores en el `main` vigente. Lee como contexto
-> `pyproject.toml`, `om_env.yml`, `doc/pyxcybsim_llm_v1_roadmap.md` y
-> `doc/pyxcybsim_operational_readiness_roadmap.md`. Traslada `om_ml.yml`
-> byte a byte a `tools/environments/om_ml.yml` y actualiza la guía
-> `doc/operations/developer_setup_windows.md`, la tabla de entornos de
-> `doc/pyxcybsim_workbench_operational_layer.md` y el estado del informe RDR.
-> Documenta una invocación con nombre o prefijo propio. Comprueba los bytes,
-> los enlaces y las rutas. Si está disponible, valida el solve con
-> `conda env create --name pyxcybsim-ml --file tools/environments/om_ml.yml --dry-run`.
-> Ejecuta `conda run --no-capture-output -n om_env python tools/agent/env_check.py`,
-> `git diff --check` y el control de ciclo documental. Conserva el nombre
-> declarado en el YAML, el entorno canónico, `om_run.yml`, `.condarc`, los
-> demás lotes y la distribución publicada. Registra la decisión y detente.

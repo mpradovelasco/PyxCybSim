@@ -8,8 +8,9 @@ For a packaged Workbench, see the [launch guide](../../gui/pyxcybsim_workbench/r
 
 Use Miniconda or Anaconda and run commands from a Conda-enabled PowerShell.
 Keep the base environment small and install project packages in `om_env`.
-`om_env.yml` installs the scientific and development dependencies. Install
-PyxCybSim afterwards in editable mode.
+[`om_env.yml`](../../om_env.yml) is the sole canonical environment
+definition for development and validation. Install PyxCybSim afterwards
+in editable mode.
 
 For an existing named environment, update it from the checkout root and set
 strict channel priority to keep packages from competing across channels.
@@ -51,6 +52,18 @@ Optional dependencies are selected through the extras in
 an optional dependency can use it directly. See the [tool reference](../../tools/agent/README.md)
 for test scopes and when to use `install_editable.py --no-deps` for another
 checkout.
+
+### Historical ML/LLM proposal
+
+The [experimental ML/LLM YAML](../../tools/environments/om_ml.yml) preserves
+an optional proposal for future local development. It is currently unused
+in PyxCybSim workflows and product qualification. Its contents have yet to
+be validated as a standalone environment. Adoption would require a separate
+review of dependencies, configuration, and compatibility.
+
+The archived YAML declares `name: om_env`. **Do not use it to create or
+update the canonical environment.** Use [`om_env.yml`](../../om_env.yml)
+for the setup above.
 
 ## Optional CybSim checkout
 

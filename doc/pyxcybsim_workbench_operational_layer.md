@@ -196,21 +196,18 @@ while its two siblings are not is the inconsistency Phase 2 resolves (§9).
 
 | File | Declared name | Purpose | PySide6 |
 |---|---|---|---|
-| `om_env.yml` | `om_env` | Canonical **developer** environment: scientific stack, JupyterLab, R/rpy2, ruff/pytest, GUI | **yes** |
+| [`om_env.yml`](../om_env.yml) | `om_env` | Sole canonical definition for development and validation: scientific stack, JupyterLab, R/rpy2, ruff/pytest, GUI | **yes** |
 | `om_run.yml` | `om_run` | Minimal **production runtime**: numpy/scipy/pandas/pint/joblib/pydantic/rich, OMPython, fmpy | no |
-| `om_ml.yml` | **`om_env`** | ML/LLM variant: adds scikit-learn, pytorch, torchvision, torchaudio, and LLM pip deps | no |
+| [Archived `om_ml.yml`](../tools/environments/om_ml.yml) | **`om_env`** | Historical, optional experimental ML/LLM proposal for local development. Currently unused in operational workflows and product qualification. Standalone validation is pending. | no |
 | [Archived `spyder_env.yml`](archive/spyder_env.yml) | `spyder_env` | Optional recipe for reproducing the historical Spyder IDE setup. Current development uses `om_env.yml`. | no |
 
-**Per D1, none of these is required by the portable artifact.** They describe the developer
-route only. The portable artifact carries its own Python runtime and its own site-packages.
+**Per D1, none of these is required by the portable artifact.** The portable
+artifact carries its own Python runtime and its own site-packages.
 
-> **Hazard — name collision.** `om_ml.yml` declares `name: om_env`, the same name as
-> `om_env.yml`. Creating an environment from `om_ml.yml` therefore targets the canonical
-> `om_env`, and because `om_ml.yml` contains **no PySide6**, doing so would produce an `om_env`
-> in which the Workbench GUI cannot start — failing at `app.py:30-34` with exit code 2. This is
-> recorded as an observed hazard, not fixed here: editing environment files is outside Phase 1's
-> scope. **Phase 4 owns the remedy** (rename to `om_ml`, or document the collision explicitly),
-> as an explicit task with its own acceptance criterion.
+> **Do not use the archived ML/LLM YAML to create or update the canonical
+> environment.** Its historical `name: om_env` declaration is preserved.
+> Any future adoption requires a separate review of dependencies,
+> configuration, and compatibility.
 
 ---
 
@@ -847,5 +844,5 @@ Per [`documentation_lifecycle.md`](documentation_lifecycle.md):
 | Selection of the freeze tool and the installer tool | **Phase 4**, gated on Phase 3 clearing their licences (U5) |
 | Whether GUI resources reach a built wheel (§7.2) | **Phase 4**, empirically |
 | Regenerating or demoting `requirements.txt` (§7.1) | **Phase 4** |
-| The `om_ml.yml` / `om_env` name collision (§6) | **Phase 4** |
+| The archived ML/LLM definition and its `om_env` name collision (§6) | **RDR-2C1** archived the proposal. Any adoption requires separate review. |
 | `tools/agent/**` authorization for the detection refactor (§10.3) | **Phase 4** precondition |

@@ -2921,6 +2921,11 @@ its distinguishing purpose is optional ML/deep-learning tooling. That future
 decision may deprecate, rename or retain it as a specialized environment. Its
 R1 declarations remain unchanged in R2.
 
+**RDR-2C1 update (2026-12-02).** The [original ML/LLM definition](../tools/environments/om_ml.yml)
+is now kept as an unused experimental proposal. See the [Windows developer
+guide](operations/developer_setup_windows.md#historical-mlllm-proposal) for
+its status and the warning about the preserved `name: om_env` declaration.
+
 Dependencies needed to develop/test supported functionality must be representable
 in repository authorities, with om_env as the principal developer path. Developer
 reproducibility, package dependencies, optional feature dependencies, D1/D2 shipped

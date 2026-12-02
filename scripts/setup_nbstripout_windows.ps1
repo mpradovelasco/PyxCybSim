@@ -13,15 +13,15 @@
   - nbdime NO se configura aquí. Este script elimina configuraciones locales
     residuales de jupyternotebook para evitar que rutas antiguas o mal citadas
     sobrescriban una configuración global válida.
-  - Para habilitar nbdime localmente, ejecutar después enable_nbdime.ps1.
-  - Para deshabilitar solo nbdime local, usar disable_nbdime.ps1.
+  - Para habilitar nbdime localmente, ejecutar después .\scripts\enable_nbdime.ps1.
+  - Para deshabilitar solo nbdime local, usar .\scripts\disable_nbdime.ps1.
 
 .NOTES
-  Ejecutar desde dentro del repositorio, idealmente desde la raíz:
-    pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
+  Ejecutar desde la raíz del repositorio:
+    pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_nbstripout_windows.ps1
 
   Ejemplo sin renormalización:
-    pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1 -NoRenormalize
+    pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_nbstripout_windows.ps1 -NoRenormalize
 #>
 
 param(
@@ -291,7 +291,7 @@ Write-Host "  filter.nbstripout.extrakeys = $(& git config --local --get filter.
 Write-Info "Configuración efectiva de jupyternotebook (local/global, si existe):"
 & git config --show-origin --get-regexp "^(diff|merge)\.jupyternotebook" 2>$null
 if ($LASTEXITCODE -ne 0) {
-    Write-Warn "No hay configuración Git diff/merge.jupyternotebook efectiva. Ejecuta enable_nbdime.ps1 o configura nbdime globalmente si quieres diffs ricos."
+    Write-Warn "No hay configuración Git diff/merge.jupyternotebook efectiva. Ejecuta .\scripts\enable_nbdime.ps1 o configura nbdime globalmente si quieres diffs ricos."
 }
 
 Write-Info "Añadiendo .gitattributes al índice..."
@@ -322,5 +322,5 @@ Write-Host "  git check-attr filter diff merge -- *.ipynb"
 Write-Host "  git config --show-origin --get-regexp `"^(diff|merge)\.jupyternotebook`""
 Write-Host "  git status --short"
 Write-Host ""
-Write-Host "Nota: este script no habilita nbdime local. Ejecuta enable_nbdime.ps1 si lo necesitas." -ForegroundColor Yellow
+Write-Host "Nota: este script no habilita nbdime local. Ejecuta .\scripts\enable_nbdime.ps1 si lo necesitas." -ForegroundColor Yellow
 Write-Host ""

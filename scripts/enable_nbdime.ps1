@@ -17,7 +17,8 @@
 
 .NOTES
   nbdime documenta el registro manual con git-nbdiffdriver/git-nbmergedriver.
-  Ejecutar después de setup_nbstripout_windows.ps1 si quieres activar nbdime local.
+  Desde la raíz del repositorio, ejecutar después de .\scripts\setup_nbstripout_windows.ps1:
+    pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\enable_nbdime.ps1
 #>
 
 param(

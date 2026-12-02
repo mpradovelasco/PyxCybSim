@@ -296,6 +296,40 @@ ficheros de release. Depende de resolver consumidores y alcance de soporte.
 
 ### D · Herramientas de Git para notebooks y retirada del normalizador
 
+**RDR-2D implementado · 2026-12-02.** Los scripts
+[`setup_nbstripout_windows.ps1`](../../scripts/setup_nbstripout_windows.ps1),
+[`enable_nbdime.ps1`](../../scripts/enable_nbdime.ps1) y
+[`disable_nbdime.ps1`](../../scripts/disable_nbdime.ps1) se trasladaron a
+`scripts/`. Se actualizaron sus ayudas y las invocaciones de la
+[guía Windows](developer_setup_windows.md#notebook-git-filters).
+Se conservaron los parámetros, la resolución de raíz y los contratos
+locales de filtro y drivers.
+
+El normalizador masivo se retiró después de confirmar que la única
+referencia operativa era su exclusión exacta del generador de bundles.
+Se eliminó esa entrada de `DEFAULT_EXCLUDES`. La
+[fuente histórica en `54b0acf`](https://github.com/mpradovelasco/PyxCybSim/blob/54b0acf11e11fa9c609336cc85faa5c4ace94a39/normalize_notebooks.py)
+y la cita de la campaña de bundles conservan su procedencia.
+
+**Validación de RDR-2D.** El parser aceptó los tres scripts. En un
+repositorio descartable, setup con `-NoRenormalize` y con
+`-KeepLocalNbdime`, enable en modos portable y absoluto, y disable
+devolvieron código 0. `git check-attr filter diff merge` confirmó el filtro
+en notebooks ordinarios y su exclusión en `results/`. Se comprobó el
+filtrado de salidas con datos sintéticos y que disable conservó el filtro
+local. El índice, la configuración local, los atributos y los bytes de
+los 46 notebooks versionados del checkout principal coincidieron antes y
+después de la prueba aislada.
+
+`scripts/build_sources_bundles.py --repo-root <fuentes-temporales> --output-dir <salida-temporal>`
+pasó en `om_env`. Coincidieron los manifiestos base y actual para las
+fuentes sintéticas ordinarias. Una segunda ejecución con un archivo
+sintético homónimo comprobó la retirada de la exclusión exacta. Las
+salidas temporales sumaron 12.583 bytes y se limpiaron. La revisión
+independiente comprobó las ayudas, las rutas y el alcance del diff.
+El cierre comprueba los enlaces, `git diff --check` y
+`conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`.
+
 **Archivos previstos.** Los tres PowerShell y sus destinos, la sección
 «Notebook Git filters» de `developer_setup_windows.md`,
 `normalize_notebooks.py` y su entrada exacta en
@@ -458,9 +492,9 @@ fases que cambien las entradas correspondientes.
 
 ## Roadmap execution handoff
 
-Lotes **A** y **B** implementados como RDR-2A y RDR-2B. Siguiente lote
-recomendado **D**. C, E, F y G quedan independientes y sujetos a sus
-decisiones o controles.
+Lotes **A**, **B** y **D** implementados. El siguiente paso recomendado
+es autorizar el traslado de ML dentro de **C**. Las decisiones sobre
+`om_run.yml` y `.condarc`, y los lotes E, F y G, siguen pendientes.
 Ejecutor recomendado
 [`.github/prompts/action-execute-roadmap-phases.prompt.md`](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
 Modo recomendado `ROADMAP_EXECUTION_MODE = stop_after_each_phase` y
@@ -471,27 +505,21 @@ Modo recomendado `ROADMAP_EXECUTION_MODE = stop_after_each_phase` y
 > MAX_PHASES_PER_RUN = 1
 > ```
 >
-> Tras mi autorización, ejecuta únicamente el lote D, «Herramientas de Git
-> para notebooks y retirada del normalizador», de
-> `doc/operations/root_directory_rationalization.md`.
+> Tras mi autorización expresa, ejecuta solo el traslado de ML del lote C,
+> «Perfiles Conda opcionales», de `doc/operations/root_directory_rationalization.md`.
 > Lee `AGENTS.md`, `.github/copilot-instructions.md`,
 > `.github/prompts/action-execute-roadmap-phases.prompt.md`,
 > `doc/guia_operativa_agentes_pyxcybsim.md` y `doc/documentation_lifecycle.md`.
-> Vuelve a buscar consumidores desde el `main` vigente. Lee `.gitattributes`,
-> `tools/agent/run_notebook.py` y los registros históricos de bundles como
-> contexto de solo lectura. Traslada `setup_nbstripout_windows.ps1`,
-> `enable_nbdime.ps1` y `disable_nbdime.ps1` a `scripts/` y actualiza
-> sus ayudas y la sección «Notebook Git filters» de
-> `doc/operations/developer_setup_windows.md`. Si se cumple la condición
-> de retirada del grupo D, elimina `normalize_notebooks.py` y su entrada
-> exacta en `scripts/build_sources_bundles.py::DEFAULT_EXCLUDES`.
-> Valida con el parser PowerShell y prueba los tres scripts sobre un clon
-> descartable con `om_env`. Usa `-NoRenormalize` y las comprobaciones de
-> atributos, filtro y drivers del grupo D. Compara el manifiesto de un
-> bundle generado con `--repo-root` y `--output-dir` temporales. Ejecuta
-> `git diff --check` y
-> `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`.
-> Conserva el índice y la configuración Git del checkout de trabajo y
-> deja fuera de alcance los notebooks y componentes científicos, el entorno
-> y las configuraciones activas de agentes, la distribución publicada y
-> los repositorios externos. Registra el cierre del lote D y detente.
+> Vuelve a buscar consumidores en el `main` vigente. Lee como contexto
+> `pyproject.toml`, `om_env.yml`, `doc/pyxcybsim_llm_v1_roadmap.md` y
+> `doc/pyxcybsim_operational_readiness_roadmap.md`. Traslada `om_ml.yml`
+> byte a byte a `tools/environments/om_ml.yml` y actualiza la guía
+> `doc/operations/developer_setup_windows.md`, la tabla de entornos de
+> `doc/pyxcybsim_workbench_operational_layer.md` y el estado del informe RDR.
+> Documenta una invocación con nombre o prefijo propio. Comprueba los bytes,
+> los enlaces y las rutas. Si está disponible, valida el solve con
+> `conda env create --name pyxcybsim-ml --file tools/environments/om_ml.yml --dry-run`.
+> Ejecuta `conda run --no-capture-output -n om_env python tools/agent/env_check.py`,
+> `git diff --check` y el control de ciclo documental. Conserva el nombre
+> declarado en el YAML, el entorno canónico, `om_run.yml`, `.condarc`, los
+> demás lotes y la distribución publicada. Registra la decisión y detente.

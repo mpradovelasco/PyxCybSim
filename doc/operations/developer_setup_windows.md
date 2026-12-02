@@ -107,18 +107,19 @@ Run these commands from the repository root. Start by configuring the local
 `nbstripout` filter so that notebook outputs do not become Git changes.
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_nbstripout_windows.ps1
 ```
 
 The script normalizes the notebook rules in `.gitattributes` and removes stale
 local `nbdime` and `jupyternotebook` diff and merge driver settings by default.
 To preserve an existing local nbdime configuration, run the setup with
-`-KeepLocalNbdime`.
+`-KeepLocalNbdime`. Use `-NoRenormalize` to skip repository-wide
+renormalization. Setup still stages `.gitattributes`.
 
 For notebook diff and merge support, enable nbdime after setup.
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\enable_nbdime.ps1
 ```
 
 The script registers `git-nbdiffdriver diff` and
@@ -128,14 +129,14 @@ Otherwise it locates the drivers beside the interpreter configured for
 `PATH`, supply the environment path explicitly.
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1 -UseAbsoluteDriverPaths -CondaEnvPath 'C:\path\to\conda-envs\om_env'
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\enable_nbdime.ps1 -UseAbsoluteDriverPaths -CondaEnvPath 'C:\path\to\conda-envs\om_env'
 ```
 
 To remove the local nbdime diff and merge configuration, run this script.
 The nbstripout filter and `.gitattributes` are preserved.
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\disable_nbdime.ps1
 ```
 
 Use these commands to inspect the effective attributes and local Git settings.

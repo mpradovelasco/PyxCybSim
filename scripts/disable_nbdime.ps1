@@ -7,8 +7,8 @@
   No modifica .gitattributes, no afecta a nbstripout y no elimina la
   configuración global de usuario.
 
-  Uso:
-    pwsh -NoProfile -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
+  Desde la raíz del repositorio:
+    pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\disable_nbdime.ps1
 #>
 
 param(

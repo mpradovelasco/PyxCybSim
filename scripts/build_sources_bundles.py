@@ -121,7 +121,6 @@ DEFAULT_EXCLUDES = (
     "experiments/tests/**/*.py",
     "experiments/tutorial/direct_om_*.py",
     "experiments/tutorial/external_*.py",
-    "normalize_notebooks.py",
     # Book/documentation sources and historical archives are intentionally not
     # part of the active implementation/test/tooling source bundles.
     "book/**",

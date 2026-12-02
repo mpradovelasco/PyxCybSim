@@ -2679,7 +2679,10 @@ Se verificaron MXC, logout y cierre con inventario vacío. Se conserva
 el alcance histórico de C2.3 y la distinción entre el modelo de sesión
 y el motor efectivo no observable.
 
-**Puerta F — TECHNICAL PASS, pendiente de aceptación formal del autor.**
+**Puerta F — TECHNICAL PASS / AUTHOR APPROVED.**
+El autor aceptó D1/D2 RC5, incluidos el PASS offline y F-LIVE-RC5, sobre el cierre
+técnico `885eaf5a536dea21cf904ab9f114e864c4d0a36a`. Véase el
+[registro de consolidación y traspaso editorial](../operations/pyxcybsim_1_3_consolidation.md).
 El autor aceptó el tramo offline de `d626452`. Se mantienen las
 identidades de RC5 y los antecedentes RC1–RC4. La firma de D2 y las
 condiciones definitivas de distribución corresponden a G. Véase el

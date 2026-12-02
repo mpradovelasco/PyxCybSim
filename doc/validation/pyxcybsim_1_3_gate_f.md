@@ -2,7 +2,10 @@
 
 ## Dictamen vigente
 
-**Puerta F — TECHNICAL PASS, pendiente de aceptación formal del autor.**
+**Puerta F — TECHNICAL PASS / AUTHOR APPROVED.**
+El autor aceptó D1/D2 RC5, incluidos el PASS offline y F-LIVE-RC5, sobre el cierre
+técnico `885eaf5a536dea21cf904ab9f114e864c4d0a36a`. Véase el
+[registro de consolidación y traspaso editorial](../operations/pyxcybsim_1_3_consolidation.md).
 El autor aceptó el PASS offline de `d626452`. El D2 RC5 exacto superó
 F-LIVE-RC5. Se conservan las identidades de RC5, los antecedentes RC1–RC4
 y los límites de las calificaciones anteriores.
@@ -663,6 +666,6 @@ Los antecedentes RC1–RC4 y los límites del PASS offline se conservan.
 Se reutilizaron los resultados de D1/D2, transición, ciencia,
 notebooks y proveedores sintéticos ya aceptados por el autor.
 
-**Puerta F — TECHNICAL PASS, pendiente de aceptación formal del autor.**
+**Puerta F — TECHNICAL PASS / AUTHOR APPROVED.**
 La firma y las condiciones definitivas de distribución quedan como
 decisiones de la Puerta G. D2 RC5 conserva el estado `NotSigned`.

@@ -1,20 +1,45 @@
-# En la carpeta de interés
-# .\treefolders.ps1 
-# Con Profundidad
-# .\treefolders.ps1 -ProfundidadMax 5
-# Incluyendo ocultos
-# .\treefolders.ps1 -IncluirOcultos
-# Solo carpetas
-# .\treefolders.ps1 -SoloDirectorios
-# Excluir nombres concretos
-# .\treefolders.ps1 -ExcluirNombres @("__pycache__", ".git", ".pytest_cache", "_minted", ".ruff_cache", ".ipynb_checkpoints", ".virtual_documents", "generated_outputs")
-#
-# Caso práctico
-# .\treefolders.ps1 -ExcluirNombres @("__pycache__", ".git", ".venv", ".github", ".aider", ".vscode", "artifacts", "cybsim", "book", "generated_outputs", "notes", "PyxCybSim.egg-info", ".pytest_cache", ".aider.tags.cache.v4", ".ipynb_checkpoints", ".pytest_cache/", ".ruff_cache", ".virtual_documents")
+<#
+.SYNOPSIS
+Genera un inventario de archivos y directorios.
+
+.DESCRIPTION
+Las rutas relativas se resuelven desde el directorio de trabajo. Los junctions
+y enlaces de directorio bajo la raíz del inventario se listan sin recorrerlos.
+Indica una ruta de origen que no pase por un enlace de directorio.
+
+.PARAMETER Ruta
+Directorio de origen. Por defecto se usa el directorio de trabajo.
+
+.PARAMETER Salida
+Ruta obligatoria del archivo de salida. Se aceptan rutas relativas y absolutas.
+Los directorios de destino que falten se crean antes de escribir.
+
+.PARAMETER ProfundidadMax
+Profundidad máxima de exploración. Con 0 se listan solo las entradas inmediatas.
+
+.PARAMETER IncluirOcultos
+Incluye las entradas ocultas, sujetas al filtro de exclusiones.
+
+.PARAMETER SoloDirectorios
+Incluye solo las entradas de directorio.
+
+.PARAMETER ExcluirNombres
+Lista de nombres de archivo o directorio que reemplaza las exclusiones predeterminadas.
+
+.EXAMPLE
+.\scripts\treefolders.ps1 -Salida 'artifacts/txt/arbol.txt'
+
+Desde la raíz del repositorio, escribe el inventario en una ruta ignorada por Git.
+
+.EXAMPLE
+.\treefolders.ps1 -Ruta '..' -Salida '../artifacts/txt/arbol.txt' -ProfundidadMax 2 -SoloDirectorios
+
+Desde scripts/, inventaría solo directorios del repositorio.
+#>
 
 param(
     [string]$Ruta = ".",
-    [string]$Salida = "arbol.txt",
+    [string]$Salida,
     [int]$ProfundidadMax = 3,
     [switch]$IncluirOcultos,
     [switch]$SoloDirectorios,
@@ -30,6 +55,10 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($Salida)) {
+    throw "Uso: treefolders.ps1 -Salida <archivo> [-Ruta <directorio>]."
+}
 
 function Test-ExcludedItem {
     param(
@@ -95,13 +124,14 @@ function Add-TreeLines {
         return
     }
 
-    $items = Get-SortedChildren `
-        -Path $Path `
-        -IncludeHidden:$IncludeHidden `
-        -DirectoriesOnly:$DirectoriesOnly `
-        -ExcludedNames $ExcludedNames
-
-    $count = @($items).Count
+    $items = @(
+        Get-SortedChildren `
+            -Path $Path `
+            -IncludeHidden:$IncludeHidden `
+            -DirectoriesOnly:$DirectoriesOnly `
+            -ExcludedNames $ExcludedNames
+    )
+    $count = $items.Count
     if ($count -eq 0) {
         return
     }
@@ -120,7 +150,8 @@ function Add-TreeLines {
 
         $Lines.Add("$Indent$branch$displayName")
 
-        if ($item.PSIsContainer -and $CurrentDepth -lt $MaxDepth) {
+        if ($item.PSIsContainer -and $CurrentDepth -lt $MaxDepth -and
+            -not ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
             Add-TreeLines `
                 -Path $item.FullName `
                 -Lines $Lines `
@@ -134,9 +165,26 @@ function Add-TreeLines {
     }
 }
 
-# Resolver ruta base
-$resolvedRoot = Resolve-Path -LiteralPath $Ruta
-$rootPath = $resolvedRoot.Path
+# Resolver rutas del sistema de archivos desde el directorio de trabajo de PowerShell.
+$root = Get-Item -LiteralPath $Ruta -Force
+if ($root -isnot [System.IO.DirectoryInfo]) {
+    throw "La ruta de origen debe ser un directorio: $Ruta"
+}
+for ($directory = $root; $null -ne $directory; $directory = $directory.Parent) {
+    if ($directory.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "La ruta de origen pasa por un enlace de directorio: $($directory.FullName)"
+    }
+}
+$rootPath = $root.FullName
+
+$outputProvider = $null
+$outputDrive = $null
+$outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
+    $Salida, [ref]$outputProvider, [ref]$outputDrive
+)
+if ($outputProvider.Name -ne 'FileSystem' -or -not [System.IO.Path]::GetFileName($outputPath)) {
+    throw "La salida debe ser la ruta de un archivo: $Salida"
+}
 
 # Preparar líneas
 $lines = [System.Collections.Generic.List[string]]::new()
@@ -156,8 +204,9 @@ Add-TreeLines `
     -DirectoriesOnly:$SoloDirectorios.IsPresent `
     -ExcludedNames $ExcluirNombres
 
-# Escritura robusta en UTF-8 con BOM
-$utf8Bom = New-Object System.Text.UTF8Encoding($true)
-[System.IO.File]::WriteAllLines((Resolve-Path -LiteralPath "." | Join-Path -ChildPath $Salida), $lines, $utf8Bom)
+# Escritura en UTF-8 con BOM.
+[void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($outputPath))
+$utf8Bom = [System.Text.UTF8Encoding]::new($true)
+[System.IO.File]::WriteAllLines($outputPath, $lines, $utf8Bom)
 
-Write-Host "Árbol guardado en: $(Resolve-Path -LiteralPath $Salida)" -ForegroundColor Green
+Write-Host "Árbol guardado en: $outputPath" -ForegroundColor Green

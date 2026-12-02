@@ -184,6 +184,38 @@ Este es el primer lote ejecutable tras RDR-1 y no depende de los otros.
 
 ### B · Inventarios y exportación de código
 
+**RDR-2B implementado · 2026-12-02.** El generador se trasladó a
+[`scripts/treefolders.ps1`](../../scripts/treefolders.ps1). Desde la raíz
+del repositorio, ejecutar en PowerShell:
+
+```powershell
+.\scripts\treefolders.ps1 -Salida 'artifacts/txt/arbol.txt'
+```
+
+`-Salida` es obligatoria. Las rutas relativas se resuelven desde el
+directorio de trabajo y se crean los directorios de destino que falten.
+El inventario muestra los junctions y enlaces de directorio como entradas
+sin recorrerlos. Si la ruta de origen pasa por uno de ellos, la ejecución
+devuelve un error. Se mantuvieron los filtros, el orden, la profundidad y
+UTF-8 con BOM. La exclusión de Git para `artifacts/txt/` ya cubre la salida.
+
+La instantánea versionada `arbol.txt` se retiró. Su
+[copia histórica](https://github.com/mpradovelasco/PyxCybSim/blob/82ef0094db26626633ee48dfa3ab6f3f4626e820/arbol.txt)
+permanece en Git. El [índice de archivo](../archive/README.md) registra el
+traslado con identidad de bytes de `pytotxt.ps1` y la diferencia entre su
+exportación por módulo y los bundles vigentes.
+
+**Validación de RDR-2B.** La revisión independiente y las pruebas aisladas
+pasaron. El parser aceptó ambos scripts. Las pruebas desde dos directorios
+confirmaron rutas relativas y absolutas, filtros, profundidad, creación
+del destino y exclusión de la recursión por junctions y enlaces de
+directorio. Omitir `-Salida` devolvió código 1 sin crear un archivo, también
+después de retirar la copia versionada. `git check-ignore -v artifacts/txt/arbol.txt`,
+`git diff --check` y
+`conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`
+terminaron con código 0. Se verificaron los enlaces y los bytes del archivo
+histórico.
+
 **Archivos previstos.** `arbol.txt`, `treefolders.ps1` y su destino,
 `pytotxt.ps1` y su destino archivado, y `.gitignore` si el nombre de salida
 queda fuera de un patrón existente. Contexto de solo lectura:
@@ -426,9 +458,9 @@ fases que cambien las entradas correspondientes.
 
 ## Roadmap execution handoff
 
-Lote **A** implementado como RDR-2A. Siguiente lote recomendado **B**,
-seguido de D en ejecuciones separadas. C, E, F y G quedan independientes y
-sujetos a sus decisiones o controles.
+Lotes **A** y **B** implementados como RDR-2A y RDR-2B. Siguiente lote
+recomendado **D**. C, E, F y G quedan independientes y sujetos a sus
+decisiones o controles.
 Ejecutor recomendado
 [`.github/prompts/action-execute-roadmap-phases.prompt.md`](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
 Modo recomendado `ROADMAP_EXECUTION_MODE = stop_after_each_phase` y
@@ -439,24 +471,27 @@ Modo recomendado `ROADMAP_EXECUTION_MODE = stop_after_each_phase` y
 > MAX_PHASES_PER_RUN = 1
 > ```
 >
-> Tras mi autorización, ejecuta únicamente el lote B, «Inventarios y
-> exportación de código», de `doc/operations/root_directory_rationalization.md`.
+> Tras mi autorización, ejecuta únicamente el lote D, «Herramientas de Git
+> para notebooks y retirada del normalizador», de
+> `doc/operations/root_directory_rationalization.md`.
 > Lee `AGENTS.md`, `.github/copilot-instructions.md`,
 > `.github/prompts/action-execute-roadmap-phases.prompt.md`,
 > `doc/guia_operativa_agentes_pyxcybsim.md` y `doc/documentation_lifecycle.md`.
-> Vuelve a buscar consumidores desde el `main` vigente. Inspecciona como
-> contexto de solo lectura `scripts/build_sources_bundles.py`,
-> `doc/notes_audit_and_promotion_report.md` y el historial de los tres
-> archivos. Los editables del lote son `arbol.txt`, `treefolders.ps1`,
-> `scripts/treefolders.ps1`, `pytotxt.ps1` y
-> `doc/archive/pytotxt.ps1`. Toca `.gitignore` solo si la salida acordada
-> queda fuera de una regla existente. Traslada el generador, exige una
-> salida explícita, conserva sus filtros y archiva el exportador histórico.
-> Retira el árbol generado cuando se cumpla la condición del lote B.
-> Valida con el parser PowerShell, una carpeta de prueba prescindible,
-> dos directorios de ejecución, una invocación sin `-Salida`,
-> `git check-ignore -v artifacts/txt/arbol.txt`, `git diff --check` y
+> Vuelve a buscar consumidores desde el `main` vigente. Lee `.gitattributes`,
+> `tools/agent/run_notebook.py` y los registros históricos de bundles como
+> contexto de solo lectura. Traslada `setup_nbstripout_windows.ps1`,
+> `enable_nbdime.ps1` y `disable_nbdime.ps1` a `scripts/` y actualiza
+> sus ayudas y la sección «Notebook Git filters» de
+> `doc/operations/developer_setup_windows.md`. Si se cumple la condición
+> de retirada del grupo D, elimina `normalize_notebooks.py` y su entrada
+> exacta en `scripts/build_sources_bundles.py::DEFAULT_EXCLUDES`.
+> Valida con el parser PowerShell y prueba los tres scripts sobre un clon
+> descartable con `om_env`. Usa `-NoRenormalize` y las comprobaciones de
+> atributos, filtro y drivers del grupo D. Compara el manifiesto de un
+> bundle generado con `--repo-root` y `--output-dir` temporales. Ejecuta
+> `git diff --check` y
 > `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`.
-> Mantén los demás lotes, los componentes científicos, las configuraciones
-> de agentes, la distribución publicada y los repositorios externos fuera
-> de alcance. Cierra el lote B y detente.
+> Conserva el índice y la configuración Git del checkout de trabajo y
+> deja fuera de alcance los notebooks y componentes científicos, el entorno
+> y las configuraciones activas de agentes, la distribución publicada y
+> los repositorios externos. Registra el cierre del lote D y detente.

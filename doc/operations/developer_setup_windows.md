@@ -193,16 +193,19 @@ for backend defaults, prompt use, and other commands.
 
 ## Historical Spyder setup
 
-The standalone Spyder environment is obsolete. The earlier setup used
-Spyder 6.0.x because of reported 6.1.x compatibility issues. Keep Spyder
-isolated from the base and `om_env` environments if you need to reproduce
-that setup. The retained [environment YAML](../../spyder_env.yml) does not pin
-Spyder to 6.0.x. Select the historical version explicitly when reproducing it.
+The [archived Spyder recipe](../archive/spyder_env.yml) is optional and is
+retained for historical reproduction. The earlier setup used Spyder 6.0.x
+because of reported 6.1.x compatibility issues. Select the historical version
+explicitly when reproducing it because the recipe leaves Spyder unpinned.
 
 The original workflow used a dedicated `spyder_env` prefix, an editable
 `.[all]` install in that environment, the former `setup_nbstripout.bat`,
-and the `spyder` launcher. Use `conda env create --prefix <spyder-prefix> --file spyder_env.yml`
-to read the YAML and `conda activate <spyder-prefix>` to activate it. Run the
-editable install and the current PowerShell notebook-filter setup from the
-checkout root if needed. Prefer the [current Conda workflow](#conda-environment)
-for development.
+and the `spyder` launcher. To load the archived YAML, run these commands
+from the checkout root and choose a prefix separate from base and `om_env`.
+
+```powershell
+conda env create --prefix 'C:\path\to\spyder_env' --file doc/archive/spyder_env.yml
+conda activate 'C:\path\to\spyder_env'
+```
+
+For current development, follow the [canonical om_env setup](#conda-environment).

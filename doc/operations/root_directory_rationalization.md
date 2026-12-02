@@ -150,6 +150,21 @@ diff y revisar coincidencias sustituidas, vigentes e históricas.
 
 ### A · Archivar documentación y declaraciones históricas
 
+**RDR-2A implementado · 2026-12-02.** Los tres traslados conservan los bytes
+de los originales. El [índice de archivo](../archive/README.md) registra su
+procedencia, estado histórico y fuentes vigentes. Se actualizaron el
+README, el procedimiento histórico de Spyder y la fila correspondiente
+de la matriz de entornos. Se conservaron las citas de la ubicación anterior
+que documentan campañas y decisiones históricas.
+
+**Validación de RDR-2A.** La revisión independiente y la comprobación
+estática confirmaron tres renombrados `R100`, identidad de los blobs y
+ausencia de consumidores operativos de las rutas anteriores. Se comprobaron
+los enlaces locales, las anclas Markdown, la ruta y la sintaxis de los
+comandos de Spyder. `git diff --check HEAD` y
+`conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`
+terminaron con código 0. La validación se limitó a documentación.
+
 **Archivos previstos.** Los tres destinos de A, sus originales,
 `README.md`, `doc/operations/developer_setup_windows.md` y la fila Spyder
 de `doc/pyxcybsim_workbench_operational_layer.md`. Revisar como
@@ -411,32 +426,37 @@ fases que cambien las entradas correspondientes.
 
 ## Roadmap execution handoff
 
-Primer lote recomendado **A**, seguido de B y D en ejecuciones separadas.
-C, E, F y G quedan independientes y sujetos a sus decisiones o controles.
+Lote **A** implementado como RDR-2A. Siguiente lote recomendado **B**,
+seguido de D en ejecuciones separadas. C, E, F y G quedan independientes y
+sujetos a sus decisiones o controles.
 Ejecutor recomendado
 [`.github/prompts/action-execute-roadmap-phases.prompt.md`](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
 Modo recomendado `ROADMAP_EXECUTION_MODE = stop_after_each_phase` y
-`MAX_PHASES_PER_RUN = 1`. RDR-1 solo planifica. La opción de continuación
-automática del ejecutor necesita `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked`
-explícito y no aplica a esta autorización.
+`MAX_PHASES_PER_RUN = 1`. Cada nuevo lote requiere autorización expresa.
 
 > ```text
 > ROADMAP_EXECUTION_MODE = stop_after_each_phase
 > MAX_PHASES_PER_RUN = 1
 > ```
 >
-> Ejecuta únicamente el lote A de `doc/operations/root_directory_rationalization.md`
-> tras mi autorización. Lee `AGENTS.md`, `.github/copilot-instructions.md`,
+> Tras mi autorización, ejecuta únicamente el lote B, «Inventarios y
+> exportación de código», de `doc/operations/root_directory_rationalization.md`.
+> Lee `AGENTS.md`, `.github/copilot-instructions.md`,
 > `.github/prompts/action-execute-roadmap-phases.prompt.md`,
 > `doc/guia_operativa_agentes_pyxcybsim.md` y `doc/documentation_lifecycle.md`.
-> Inspecciona los archivos de contexto del lote A y revisa referencias desde
-> el nuevo `main`. Los editables son los tres orígenes y destinos de A,
-> `README.md`, `doc/operations/developer_setup_windows.md` y la fila
-> Spyder de `doc/pyxcybsim_workbench_operational_layer.md`. Si un enlace
-> vivo requiere ampliar esa lista, identifica el archivo antes de ampliar
-> el alcance. Conserva el contenido de los YAML y el snapshot, registra la
-> procedencia y actualiza las dos guías. Valida rutas, identidad de los
-> archivos, `git diff --check` y
+> Vuelve a buscar consumidores desde el `main` vigente. Inspecciona como
+> contexto de solo lectura `scripts/build_sources_bundles.py`,
+> `doc/notes_audit_and_promotion_report.md` y el historial de los tres
+> archivos. Los editables del lote son `arbol.txt`, `treefolders.ps1`,
+> `scripts/treefolders.ps1`, `pytotxt.ps1` y
+> `doc/archive/pytotxt.ps1`. Toca `.gitignore` solo si la salida acordada
+> queda fuera de una regla existente. Traslada el generador, exige una
+> salida explícita, conserva sus filtros y archiva el exportador histórico.
+> Retira el árbol generado cuando se cumpla la condición del lote B.
+> Valida con el parser PowerShell, una carpeta de prueba prescindible,
+> dos directorios de ejecución, una invocación sin `-Salida`,
+> `git check-ignore -v artifacts/txt/arbol.txt`, `git diff --check` y
 > `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`.
-> Mantén los componentes científicos y la release publicada. Cierra el lote
-> A y detente.
+> Mantén los demás lotes, los componentes científicos, las configuraciones
+> de agentes, la distribución publicada y los repositorios externos fuera
+> de alcance. Cierra el lote B y detente.

@@ -80,10 +80,10 @@ The editable-install wrapper verifies that Python imports from the checkout.
 For a custom Conda prefix, environment updates, Jupyter kernel registration,
 notebook Git filters, editor settings, and the optional CybSim checkout, see the
 [Windows developer setup guide](doc/operations/developer_setup_windows.md).
-For dependency declarations, use [pyproject.toml](pyproject.toml) and the
-[selected development environment](om_env.yml). Use the dated `requirements.txt`
-snapshot from `uv pip compile` as a historical reference. It includes a former
-Jupyter AI beta dependency.
+Current dependencies are declared in [pyproject.toml](pyproject.toml) and
+[om_env.yml](om_env.yml). The [April 2026 requirements snapshot](doc/archive/requirements-2026-04-18.txt)
+is retained for historical reference only. It includes a former Jupyter AI beta
+dependency. See the [archive record](doc/archive/README.md) for its provenance.
 
 ## Architecture and modeling workflows
 

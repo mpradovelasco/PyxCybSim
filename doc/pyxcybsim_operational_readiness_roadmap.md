@@ -859,6 +859,11 @@ because of configuration content.
 
 ### 5.4 Ownership contract (established by Phase 1)
 
+**RDR-FINAL update.** The table records the Phase 1 decision. The
+[current developer route](operations/developer_setup_windows.md#conda-environment)
+uses `om_env.yml`; the [minimal Conda recipe](archive/om_run.yml) is historical
+and unqualified.
+
 | Operation | Owner |
 |---|---|
 | Environment creation (developer route) | `om_env.yml` (dev), `om_run.yml` (minimal runtime) |

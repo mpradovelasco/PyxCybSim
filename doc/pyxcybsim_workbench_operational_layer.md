@@ -101,7 +101,7 @@ new operation adds a row rather than overloading an existing owner.
 
 | Operation | Owner |
 |---|---|
-| Environment creation (developer route) | `om_env.yml` (dev), `om_run.yml` (minimal runtime) |
+| Environment creation (developer route) | [`om_env.yml`](../om_env.yml) |
 | Environment verification | `tools/agent/env_check.py` |
 | Editable install / import-origin repair | `tools/agent/install_editable.py` |
 | External runtime availability (developer route) | `tools/agent/preflight_runtime.py` |
@@ -197,7 +197,7 @@ while its two siblings are not is the inconsistency Phase 2 resolves (§9).
 | File | Declared name | Purpose | PySide6 |
 |---|---|---|---|
 | [`om_env.yml`](../om_env.yml) | `om_env` | Sole canonical definition for development and validation: scientific stack, JupyterLab, R/rpy2, ruff/pytest, GUI | **yes** |
-| `om_run.yml` | `om_run` | Minimal **production runtime**: numpy/scipy/pandas/pint/joblib/pydantic/rich, OMPython, fmpy | no |
+| [Archived `om_run.yml`](archive/om_run.yml) | `om_run` | Unqualified historical recipe for a minimal Conda environment, outside the supported developer and distribution workflows. | no |
 | [Archived `om_ml.yml`](../tools/environments/om_ml.yml) | **`om_env`** | Historical, optional experimental ML/LLM proposal for local development. Currently unused in operational workflows and product qualification. Standalone validation is pending. | no |
 | [Archived `spyder_env.yml`](archive/spyder_env.yml) | `spyder_env` | Optional recipe for reproducing the historical Spyder IDE setup. Current development uses `om_env.yml`. | no |
 

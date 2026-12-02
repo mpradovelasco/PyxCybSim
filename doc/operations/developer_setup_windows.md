@@ -65,6 +65,11 @@ The archived YAML declares `name: om_env`. **Do not use it to create or
 update the canonical environment.** Use [`om_env.yml`](../../om_env.yml)
 for the setup above.
 
+The [historical minimal Conda recipe](../archive/om_run.yml) is an
+unqualified proposal. The development setup above uses `om_env.yml`.
+D1 and D2 carry their own runtime. The [archive record](../archive/README.md)
+also preserves the provenance of the former root Conda configuration.
+
 ## Optional CybSim checkout
 
 If an external Modelica example expects `CybSim` at the checkout root,

@@ -1,16 +1,10 @@
-# RDR-1 · Racionalización de la raíz de PyxCybSim
+# RDR · Racionalización de la raíz de PyxCybSim
 
 **Diagnóstico y propuesta · 2026-12-02.** Base de auditoría de `main` y de
 `origin/main`: `82ef0094db26626633ee48dfa3ab6f3f4626e820`. Se inventariaron
-54 entradas físicas, 46 versionadas y 8 locales. El único entregable de RDR-1
-es este informe. Las fases de ejecución requieren autorización posterior.
-
-La raíz debe servir como entrada a la instalación, la contribución y las capas
-del proyecto. Se propone retirar dos entradas obsoletas, archivar cuatro y
-trasladar cinco herramientas o declaraciones de desarrollo. Ocho entradas
-versionadas requieren decisión antes de alterar su ubicación o soporte.
-Los documentos de distribución conservan su ubicación mientras se califica
-cualquier cambio en la proyección desde el checkout.
+54 entradas físicas, 46 versionadas y 8 locales. El inventario refleja
+esa base y las secciones de grupo registran las decisiones ejecutadas o
+de conservación. El [cierre de RDR](#cierre-de-rdr) reúne el estado final.
 
 ## Alcance y fuentes
 
@@ -80,14 +74,14 @@ cambio. La base no contiene una asignación `CODEOWNERS`.
 | `.aiderignore` | V | 2026-04-09 → 07-07 | Filtro histórico de Aider para binarios, generados y configuración local. | **REVIEW** en RDR-1. Retirada en RDR-2F. |
 | `.claude/` | V+1 | 2026-09-07 | Herramientas de agentes. Configuración y permisos de Claude Code por repositorio. | **KEEP_ROOT**. |
 | `.codex/` | V+3 | 2026-06-03 → 07-17 | Herramientas de agentes. Configuración compartida y hook con ruta relativa a la raíz. | **KEEP_ROOT**. |
-| `.condarc` | V | 2026-05-27 | Entorno de desarrollo. Canales y `allow_conda_run_stdin`. El comando `conda config --show-sources` en la sesión auditada no incluyó el archivo de la raíz. | **REVIEW**. Verificar selección explícita. Si se usa, candidato a `tools/environments/condarc.yml`; si carece de consumidores, candidato a retiro. C. |
+| `.condarc` | V | 2026-05-27 | Configuración histórica de canales y `allow_conda_run_stdin`. | **REVIEW** en RDR-1. Retirada en RDR-FINAL tras confirmar que Conda no la cargaba. |
 | `.gitattributes` | V | 2026-02-10 → 11-17 | Git y mantenimiento de notebooks. Reglas de texto, binarios, filtros y excepciones. El script de configuración opera sobre esta ruta. | **KEEP_ROOT**. |
 | `.github/` | V+52 | 2026-04-07 → 11-14 | Gobernanza. Instrucciones, prompts, catálogo y publicación. | **KEEP_ROOT**. |
 | `.gitignore` | V | 2025-07-24 → 2026-09-22 | Git y tooling. Ignorados de proyecto, rutas locales y excepciones de seguimiento. | **KEEP_ROOT**. |
 | `.vscode/` | V+3 | 2026-02-11 → 09-23 | Desarrollo. Ajustes, depuración y tareas con `${workspaceFolder}`. Incluye una tarea que invoca `ask`. | **KEEP_ROOT**. |
 | `AGENTS.md` | V | 2026-05-25 → 07-07 | Gobernanza. Punto de entrada de agentes y contrato de validación. | **KEEP_ROOT**. |
 | `CLAUDE.md` | V | 2026-09-07 | Gobernanza. Punto de entrada de Claude Code y referencias al contrato común. | **KEEP_ROOT**. |
-| `INSTALL-TOOLCHAINS.md` | V | 2026-09-20 → 11-15 | Distribución e integraciones. Guía vigente de dependencias externas y configuración entregada al usuario. | **REVIEW**. Mantener ruta actual hasta calificar proyección. Si se aprueba, fuente en `doc/operations/INSTALL-TOOLCHAINS.md`, mismo nombre en D1/D2 y SOURCE. G. |
+| `INSTALL-TOOLCHAINS.md` | V | 2026-09-20 → 11-15 | Distribución e integraciones. Guía vigente de dependencias externas y configuración entregada al usuario. | **REVIEW** en RDR-1. **KEEP_ROOT** por decisión del autor en RDR-FINAL. G. |
 | `LICENSE` | V | 2026-09-20 | Distribución. Licencia BSD 3-Clause del proyecto, consumida por build e instalador. | **KEEP_ROOT**. |
 | `MARKED_TESTS_MANIFEST.md` | V | 2026-04-29 → 06-25 | QA. Registro de adopción de marcas y fases de integración. El listado inicial conserva 50 rutas de test presentes, pero documenta una campaña anterior al conjunto actual. | **ARCHIVE** → `doc/archive/MARKED_TESTS_MANIFEST.md`. A. |
 | `README.md` | V | 2025-12-30 → 2026-12-02 | Producto y contribución. Entrada pública y descripción que lee setuptools. | **KEEP_ROOT**. |
@@ -99,7 +93,7 @@ cambio. La base no contiene una asignación `CODEOWNERS`.
 | `arbol.txt` | V, D | 2026-02-11 → 07-22 | Mantenimiento del repositorio. Árbol generado el 2026-07-21, 519.315 bytes. Enumera estado local e histórico. | **DELETE** tras cambiar la salida por defecto de su generador y conservar la referencia histórica en Git. B. |
 | `artifacts/` | V+2 y salidas D | 2026-06-26 → 10-28 | Herramientas y evidencia. Destino de bundles y exports ignorados. `Doc1.txt` y `Doc2.txt` son fixtures preservados por `211332d`, con procedencia en RDX-1/RDX-2. | **KEEP_ROOT**. Mantener distinción entre fixtures y regenerables. |
 | `core/` | V+170 | 2026-04-18 → 12-02 | Biblioteca científica. Fundaciones, modelos reutilizables, escenarios, datasets, métricas e integraciones. Paquete publicado. | **KEEP_ROOT**. |
-| `data/` | V+1 | 2025-11-02 → 2026-07-07 | Datos de trabajo. Solo `.gitkeep` en la base. Varios notebooks usan `DATA_DIR`, que resuelve esta ruta en un checkout. | **REVIEW**. Conservar la ruta. Confirmar si el marcador debe crear el directorio en clones nuevos. E. |
+| `data/` | V+1 | 2025-11-02 → 2026-07-07 | Datos de trabajo. Varios notebooks usan `DATA_DIR`, que resuelve esta ruta en un checkout. | **REVIEW** en RDR-1. **KEEP** en RDR-FINAL. `data/.gitkeep` garantiza que exista en clones nuevos. |
 | `disable_nbdime.ps1` | V | 2026-03-26 → 06-26 | Tooling de notebooks. Retira configuración Git local de diff/merge. | **MOVE** → `scripts/disable_nbdime.ps1`. D. |
 | `doc/` | V+197 | 2026-04-07 → 12-02 | Documentación. Guías, decisiones, validación, materiales legales y archivo. | **KEEP_ROOT**. |
 | `enable_nbdime.ps1` | V | 2026-03-26 → 06-26 | Tooling de notebooks. Configura diff/merge con drivers portables o rutas absolutas. | **MOVE** → `scripts/enable_nbdime.ps1`. D. |
@@ -110,7 +104,7 @@ cambio. La base no contiene una asignación `CODEOWNERS`.
 | `notes/` | V+1 y evidencias locales | 2026-04-10 → 07-22 | Operaciones. `README.md` es fuente versionada. El resto observado son logs, handoffs y rastros de worktree ignorados. | **KEEP_ROOT**. |
 | `om_env.yml` | V | 2026-01-28 → 11-08 | Entorno canónico Conda de desarrollo, tests y calificación. | **KEEP_ROOT**. |
 | `om_ml.yml` | V | 2026-02-05 → 11-08 | Propuesta histórica y opcional de ML/LLM local. Declara `name: om_env` y queda fuera de los recorridos operativos y de calificación. | **MOVE** → `tools/environments/om_ml.yml` como definición experimental sin uso. RDR-2C1. |
-| `om_run.yml` | V | 2026-02-11 | Runtime mínimo propuesto para un entorno fuente. Conserva una mención operacional y carece de pin de FMPy y dependencias base actuales como Matplotlib y SymPy. | **REVIEW**. Confirmar consumidor y cualificación del perfil; archivar en `doc/archive/om_run.yml` si se retira, o mover a `tools/environments/` si se adopta. C. |
+| `om_run.yml` | V | 2026-02-11 | Propuesta histórica no calificada de entorno Conda mínimo. | **REVIEW** en RDR-1. Archivada en `doc/archive/om_run.yml` en RDR-FINAL. |
 | `packaging/` | V+73 | 2026-09-20 → 12-01 | Distribución. Build, instalador, manifiestos, patches y materiales legales. | **KEEP_ROOT**. |
 | `pyproject.toml` | V | 2025-12-21 → 2026-12-01 | Distribución, entorno y QA. Metadatos, dependencias, extras, recursos, Ruff y pytest. | **KEEP_ROOT**. |
 | `pytotxt.ps1` | V | 2026-04-07 → 04-18 | Tooling de contexto. Exporta un archivo por módulo. Tiene autodetección y convenciones de la etapa anterior. Los bundles actuales cubren la extracción de fuentes con otra granularidad. | **ARCHIVE** → `doc/archive/pytotxt.ps1`, identificado como histórico. B. |
@@ -274,39 +268,27 @@ terminó con código 0, sin fallos requeridos y con un aviso por Ruff
 opcional ausente. El control `tools/agent/check_notes_lifecycle.py` en
 `om_env` devolvió 0. La lectura del YAML verifica su sintaxis.
 
-**Archivos previstos si se aprueba.** Los YAML del grupo que obtengan
-decisión, su destino y las instrucciones activas correspondientes en
-`doc/operations/developer_setup_windows.md` y en la capa operativa Workbench
-si aún describe el perfil como disponible. Contexto:
-`doc/pyxcybsim_llm_v1_roadmap.md`,
-`doc/pyxcybsim_operational_readiness_roadmap.md`, `pyproject.toml`,
-`om_env.yml`, `.vscode/` y `tools/agent/`.
+**RDR-FINAL.** Se cerraron las dos decisiones restantes del grupo C.
 
-- **Runtime mínimo.** `doc/pyxcybsim_workbench_operational_layer.md` todavía
-  lo describe en tablas como una ruta mínima. También lo mencionan
-  el roadmap de readiness y `doc/validation/l6_ux3_p0_characterization.md`.
-  Determinar si hay usuarios que necesitan este grafo fuente. Si se retira,
-  identificar la ruta soportada en la guía y trasladarlo al archivo
-  histórico. Si se conserva, revisar cobertura contra `pyproject.toml` y
-  pin de FMPy antes de sostener una garantía de ejecución. La instalación
-  D1/D2 usa un grafo distinto.
-- **Configuración Conda.** No hay referencia textual de carga de
-  `.condarc` en los scripts del repositorio. Conda documenta `CONDARC`
-  como origen explícito y la configuración del prefijo activo entre sus
-  ubicaciones de búsqueda. Verificar usos explícitos y perfiles de los
-  equipos de desarrollo antes de retirar o documentar una nueva ruta.
-  [Documentación de Conda](https://docs.conda.io/projects/conda/en/stable/user-guide/configuration/use-condarc.html).
-
-**Aceptación para decisiones pendientes.** Validar declaración y rutas
-desde un entorno desechable. Antes de declarar operativo un perfil, verificar
-en un prefijo nuevo los imports y la ejecución mínima prometida. Usar
-`env_check.py` para perfiles que se declaren de desarrollo y cumplan sus
-prerrequisitos de QA y Jupyter. Para el entorno canónico, ejecutar
-`conda run --no-capture-output -n om_env python tools/agent/env_check.py`.
-Para `.condarc`, comparar fuentes efectivas y capacidad de
-`conda run --no-capture-output` en un PowerShell aislado y revisar canales.
-Registrar que no hubo actualización de `om_env`, de Conda global o de los
-ficheros de release. Depende de resolver consumidores y alcance de soporte.
+- **`om_run.yml` — ARCHIVE.** La búsqueda en código, scripts, notebooks,
+  packaging y herramientas de ejecución solo encontró referencias
+  documentales. Se archivó byte a byte la
+  [receta histórica](../archive/om_run.yml) y se corrigieron las guías
+  operativas. La receta describe un entorno mínimo sin calificación.
+  El [índice de archivo](../archive/README.md) registra su procedencia.
+  `om_env.yml` sigue siendo la definición canónica y los medios instalados
+  llevan su propio runtime.
+- **`.condarc` — RETIRADO.** `conda config --show-sources` no incluyó
+  el archivo de la raíz en la sesión de trabajo ni dentro de `om_env`.
+  `CONDARC` estaba sin definir, el prefijo activo no era el checkout
+  y los cuatro perfiles PowerShell accesibles no contenían referencias
+  explícitas a la receta ni a la configuración retirada. Tampoco se
+  encontraron consumidores en el repositorio. Antes y después de la
+  retirada coincidieron las fuentes, la configuración efectiva, los
+  canales y el intérprete de `conda run` en `om_env`. La prueba de
+  entrada estándar devolvió el mismo texto en ambas ejecuciones.
+  Los valores originales y la revisión para recuperarlos están en el
+  [índice de archivo](../archive/README.md).
 
 ### D · Herramientas de Git para notebooks y retirada del normalizador
 
@@ -380,18 +362,12 @@ No depende de A o B y no requiere ejecutar notebooks científicos.
 
 ### E · Directorio de datos reservado
 
-**Archivos previstos.** Solo `data/.gitkeep` si se confirma que el
-directorio puede crearse bajo demanda. `core/config/paths.py::DATA_DIR`
-resuelve `PROJECT_ROOT / "data"`. Lo importan cinco notebooks versionados.
-`experiments/tests/StraubeHybrid_dataset.ipynb` y
-`experiments/tutorial/Hybrid_dataset.ipynb` crean su subcarpeta con
-`parents=True`. Conservar `DATA_DIR` y comprobar los demás consumidores
-del contrato, plantillas de proyectos, procesos de importación externos y
-la intención de presentar un directorio escribible nada más clonar.
-Validar en un clon limpio sin marcador que se resuelve la misma ruta y que los consumidores
-pueden crear su subcarpeta de salida. Usar inspección de celdas y una prueba
-de escritura aislada sin tocar las salidas científicas. Este lote depende
-de la decisión sobre el marcador.
+**RDR-FINAL — KEEP.** Por decisión del autor,
+[`data/.gitkeep`](../../data/.gitkeep) conserva el directorio `data/` en
+los clones nuevos. La decisión mantiene
+[`DATA_DIR`](../../core/config/paths.py) en `PROJECT_ROOT / "data"` y
+respeta las rutas de datasets. Se cotejaron el marcador y su consumidor
+con la revisión base.
 
 ### F · Aider y despliegue de ai-shell
 
@@ -433,31 +409,20 @@ opcional ausente. El control `tools/agent/check_notes_lifecycle.py` en
 
 ### G · Guía distribuida y contratos de licencias
 
-**Decisión recomendada.** Mantener los cinco documentos distribuidos en
-raíz. Como opción posterior, trasladar solo la fuente de
-`INSTALL-TOOLCHAINS.md` a `doc/operations/` mediante una proyección
-explícita y obligatoria con el nombre actual en el producto. Las fuentes
-`LICENSE`, `THIRD_PARTY_NOTICES.md`, `REPLACING-QT.md` y
-`REPLACING-LXML.md` permanecen donde sus consumidores las esperan.
+**RDR-FINAL — KEEP_ROOT.** El autor conserva en la raíz
+[`INSTALL-TOOLCHAINS.md`](../../INSTALL-TOOLCHAINS.md),
+[`LICENSE`](../../LICENSE),
+[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md),
+[`REPLACING-QT.md`](../../REPLACING-QT.md) y
+[`REPLACING-LXML.md`](../../REPLACING-LXML.md).
 
-| Contrato | Consumidores y cambios que habría que revisar |
-| --- | --- |
-| Fuente de la guía | README, guía Windows y notas de release de `main` enlazan al archivo. Revisar además `THIRD_PARTY_NOTICES.md` y las referencias de la guía al aviso. Un enlace de checkout y una referencia en el payload deben seguir siendo resolubles en su contexto. El capítulo externo y la ayuda instalada describen el nombre distribuido. |
-| D1 y D2 | `packaging/build_portable.py::SHIPPED_DOCS` copia a la raíz del producto y omite silenciosamente una fuente ausente. El probe `tools/agent/ux2_m_r/portable_probe.py` reutiliza esa lista y también lee en raíz. Compartir la resolución de fuentes o fijar el probe a la revisión histórica que reproduce. Si se mueve la fuente, exigir su presencia y mantener nombre, bytes y ubicación del payload. Revisar `packaging/clean_host_acceptance.py`, el montaje D2 de `tools/agent/build_release_candidate.py` y `packaging/pyxcybsim_workbench.iss`. |
-| Workbench y tests | `services/external_runtime_service.py` y las ayudas `launch.md`, `external-modelica-fmu.md` y `r-pknca.md` citan el nombre de entrega. Adaptar solo los lectores de checkout de `tests/gui/test_workbench_info_service.py` y `tests/test_d4a_shipped_pip_contract.py`. Conservar los controles de nombre instalado de `tests/gui/test_workbench_external_runtime_dialog.py`. |
-| Avisos, rueda y SOURCE | `pyproject.toml::license-files`, `setup.py::BuildPy`, `core/_product.py` y `build_project_wheel` forman el contrato de la rueda y su identidad. D1 y D2 exponen los avisos offline y el instalador los presenta byte a byte. `prepare_repackaged_compliance.py` toma los nombres entregados en D1, `generate_source_master_index.py` vincula avisos y reemplazos, y `repackage_portable.py` lee dos fuentes legales en raíz. Preservar `doc/legal/`, `packaging/licenses/`, fuentes correspondientes, hashes y overlays históricos. |
-
-**Aceptación si se autoriza el traslado.** Revisión de packaging y licencias.
-Mantener el nombre instalado y resolver enlaces y referencias en los dos
-contextos. Pruebas focales con
-`conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_d4a_shipped_pip_contract.py tests/gui/test_workbench_info_service.py tests/gui/test_workbench_external_runtime_dialog.py tests/gui/test_workbench_third_party_notices.py tests/test_documentary_repackaging.py tests/test_source_master_index.py`.
-Para una distribución futura, calificar desde un checkout y staging
-aislados con `tools/agent/build_release_candidate.py` según
-`release_candidate_windows.md`. Comparar raíz D1/D2, avisos presentados,
-contenido de la rueda y materiales SOURCE y ejecutar aceptación en host
-limpio. Las pruebas estáticas no acreditan el paquete instalado. Esta
-opción depende de una decisión y de la calificación completa de
-distribución. La release publicada `v1.3.0` queda fuera de cualquier build.
+Se conservan los consumidores de `SHIPPED_DOCS` en el build portable, los
+nombres que espera Workbench, la ruta de licencia y avisos en el
+instalador D2, `license-files` en la rueda y las referencias de
+materiales SOURCE. El cierre se basa en inspección estática de las rutas
+y en la identidad de las fuentes y consumidores respecto de la base.
+La comprobación de `v1.3.0` se limita a su etiqueta y a las identidades
+publicadas de sus cuatro archivos.
 
 ## Estructura objetivo
 
@@ -468,17 +433,16 @@ distribución. La release publicada `v1.3.0` queda fuera de cualquier build.
 ├── INSTALL-TOOLCHAINS.md              # documento de distribución conservado
 ├── pyproject.toml, setup.py, om_env.yml
 ├── .github/, .claude/, .codex/, .vscode/, .gitattributes, .gitignore
-├── core/, models/, experiments/, gui/, tests/, packaging/
+├── core/, models/, experiments/, data/, gui/, tests/, packaging/
 ├── doc/
-│   ├── operations/                    # guías, incluido RDR-1
+│   ├── operations/                    # guías e informe RDR
 │   ├── legal/
 │   └── archive/                       # snapshots y rutas históricas
 ├── scripts/                           # CLIs y utilidades Windows reubicadas
 ├── tools/
 │   ├── agent/                         # wrappers canónicos
-│   └── environments/                  # YAML opcionales aprobados
-├── artifacts/, notes/
-└── data/ y configuración Conda       # resolución según C y E
+│   └── environments/                  # propuesta experimental archivada de ML
+└── artifacts/, notes/
 ```
 
 `.git`, el estado local de Workbench, las cachés, staging y los junctions
@@ -501,14 +465,28 @@ su resultado en consola. El checkout partió limpio. Las pruebas
 científicas, fake-first, runtime real y build quedan reservadas para
 fases que cambien las entradas correspondientes.
 
-## Roadmap execution handoff
+## Cierre de RDR
 
-Lotes **A**, **B**, **D** y **F** cerrados. Dentro de **C** se completó el
-archivo experimental de ML en **RDR-2C1**. La continuación de C requiere
-decidir el soporte y destino de `om_run.yml` y `.condarc` antes de
-formular su siguiente fase de ejecución. Los lotes E y G siguen
-pendientes de sus decisiones y autorizaciones.
-Ejecutor recomendado
-[`.github/prompts/action-execute-roadmap-phases.prompt.md`](../../.github/prompts/action-execute-roadmap-phases.prompt.md).
-Modo recomendado `ROADMAP_EXECUTION_MODE = stop_after_each_phase` y
-`MAX_PHASES_PER_RUN = 1`. Cada nuevo lote requiere autorización expresa.
+**RDR — COMPLETED / TECHNICAL PASS.**
+
+| Grupo | Resultado |
+| --- | --- |
+| RDR-1 | Auditoría e inventario de la raíz, dependencias y propuesta inicial. |
+| A | Traslado a `doc/archive/` del snapshot de dependencias, el manifiesto histórico de tests y la receta Spyder. |
+| B | `treefolders.ps1` en `scripts/` con `-Salida` explícita, exportador legado en el archivo y retiro de `arbol.txt`. |
+| C | `om_ml.yml` en `tools/environments/` como propuesta experimental, `om_run.yml` en el archivo y retiro del `.condarc` redundante. `om_env.yml` sigue siendo canónico. |
+| D | Scripts Git de notebooks en `scripts/` y retiro del normalizador masivo y su exclusión específica. |
+| E | **KEEP** de `data/.gitkeep` y de las rutas de datos. |
+| F | Retiro del soporte activo de Aider y `ai-shell` y documentación de recuperación y de limpieza manual. |
+| G | **KEEP_ROOT** de la guía de toolchains, licencia, avisos y guías de reemplazo. Se conservan los contratos existentes. |
+
+RDR-FINAL completa las decisiones de C, E y G. La evidencia de esta fase
+se limita a referencias, integridad de archivos, sintaxis YAML,
+configuración de Conda, revisión documental y verificación de Git.
+PyYAML leyó las cuatro recetas conservadas y verificó los valores del
+`.condarc` histórico. La comparación de Conda antes y después,
+`git diff --check` y los wrappers
+`conda run --no-capture-output -n om_env python tools/agent/env_check.py` y
+`conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py`
+devolvieron código 0. El control de entorno registró un único aviso,
+Ruff opcional ausente.

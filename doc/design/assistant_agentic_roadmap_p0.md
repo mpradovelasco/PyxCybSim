@@ -3093,8 +3093,9 @@ anteriores conservan el estado observado en sus fechas.
 quedan registrados. [G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) completó
 SOURCE, sumas y revisión independiente para la fuente RC5
 `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`. D2 queda `NotSigned`
-por decisión del autor. La admisión pública depende de las decisiones
-sobre un contacto de Git, ediciones históricas y el cambio de canal RC13.
+por decisión del autor. Los puntos de atribución Git y exposición de los
+PDF históricos están resueltos. La admisión pública depende de la decisión
+de canal de los cuatro adjuntos RC13 y de la vigencia de las verificaciones.
 El modo aplica una sola fase.
 
 **G2 — pendiente de admisión y autorización.** El

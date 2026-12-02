@@ -2,8 +2,8 @@
 
 Estado al 2026-12-02: **G2 pendiente de admisión**. El
 [cierre G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) registra las
-cuatro identidades verificadas de staging y las decisiones históricas
-pendientes. Este prompt se invoca tras cerrar G1 y contar con autorización
+cuatro identidades verificadas de staging, las decisiones resueltas y la
+autorización pendiente de canal RC13. Este prompt se invoca tras cerrar G1 y contar con autorización
 expresa del autor para la apertura y la publicación.
 
 ## Prompt
@@ -59,9 +59,11 @@ los medios congelados. No repitas sus campañas.
    Actions/logs/artefactos, reglas, Pages, Packages y LFS. Compara los
    objetos/IDs y digests con el último recibo admitido. Revisa cualquier
    delta antes de avanzar. En Packages verifica el total y paginación de
-   la conexión GraphQL del repositorio. Requiere decisiones registradas
-   sobre el contacto de tercero, los documentos editoriales históricos y
-   los cuatro adjuntos RC13. Si siguen pendientes, termina sin mutaciones.
+   la conexión GraphQL del repositorio. La atribución técnica de Git y
+   la exposición de los cuatro PDF históricos ya están resueltas.
+   Exige la decisión de canal sobre los cuatro adjuntos RC13 y la vigencia
+   de los controles de seguridad y redistribución. Si falta esa decisión
+   o surge una incidencia material, termina sin mutaciones.
 
 3. Estados remotos iniciales. Registra la identidad autenticada y su acceso
    administrativo, visibilidad, rama protegida, reglas aplicadas incluidas

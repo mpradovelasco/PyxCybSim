@@ -1,11 +1,11 @@
 # PyxCybSim 1.3.0 · G1-R · Resolución focal de publicación
 
-**G1 — BLOCKED por decisiones de exposición histórica · 2026-12-02.**
+**G1 — BLOCKED, pendiente de la autorización pública de RC13 · 2026-12-02.**
 **G1-R cierra la preparación técnica de SOURCE y de las sumas definitivas.**
 El autor aceptó el dictamen inicial en
 `3d11e72501637aac65e6eabfdcf401feaad1efd9`. Este cierre reclasifica su
 [matriz G1](pyxcybsim_1_3_gate_g1.md#matriz-de-exposición-pública) y
-establece las decisiones restantes. D, E y F siguen AUTHOR APPROVED.
+registra el cierre de los puntos 1 y 2 por el autor. D, E y F siguen AUTHOR APPROVED.
 Se aplica el estado `NotSigned` aceptado para D2.
 
 ## Matriz revisada de exposición
@@ -14,10 +14,10 @@ Se aplica el estado `NotSigned` aceptado para D2.
 | --- | --- | --- |
 | Ramas, refs de PR, commits eliminados y LFS | Mismo inventario que G1. El historial conserva código, tests, notebooks y resultados. La rama experimental conserva cuatro commits exclusivos. No se hallaron punteros LFS ni referencias adicionales. | Publicables como historial técnico dentro de la decisión sobre los contenidos de cada objeto. El carácter experimental de una rama no impide su exposición. |
 | Configuración, rutas y pruebas | Los 678 objetos con hallazgos de contexto se revisaron por objeto y ruta. Las categorías incluyen rutas de desarrollo, cuentas locales genéricas, nombres en ejemplos y configuración compartida de Codex. Las coincidencias de forma de credencial de G1 pertenecen a fixtures, ejemplos y estados de error. Una URL documenta un repositorio editorial privado cuyo control de acceso es propio. | Información técnica ordinaria. La ruta o la URL por sí sola no confiere acceso ni acredita un secreto. La configuración compartida de `.codex/` contiene política y hooks. |
-| Atribución Git | Una dirección pública de atribución del propietario y dos direcciones de servicio/noreply se distinguen de dos correos de terceros, presentes en cuatro y siete commits. El segundo coincide exactamente con el contacto académico de la edición oficial pública. El primero está ausente de esa edición y la identidad Git testigo carece de cuenta vinculada. | Queda pendiente el primer correo, de cuatro commits y ocho campos de autor/committer. El informe y los recibos de clasificación omiten las direcciones. Cambiar solo el árbol actual deja los campos históricos expuestos. |
+| Atribución Git | La identidad presente en cuatro commits y ocho campos de autor/committer es `codex@local.invalid`. El autor confirma que es una identidad técnica ficticia. La dirección que figura en siete commits coincide con el contacto académico de la edición oficial pública. Las demás son atribución pública del propietario y direcciones de servicio/noreply. | **Punto 1 resuelto.** Se corrige la clasificación inicial del identificador técnico. El dominio `.invalid` está reservado para nombres deliberadamente inválidos. [RFC 2606, sección 2](https://www.rfc-editor.org/rfc/rfc2606.html#section-2). |
 | XLSX y FMU históricos | Los libros Straube y Bjornsson contienen resultados de los estudios in silico y metadatos de aplicación/ofimática. El escaneo de las doce hojas grandes no encontró las etiquetas de identidad buscadas. Las rutas del FMU registran su procedencia de generación. | Sin impedimento material identificado por G1-R. La evidencia es de inventario y patrones, no una revisión clínica fila por fila. |
-| Manuscrito de distribución `doc/MainRevisitingVd.pdf` | La versión v1 publicada por Research Square por Manuel Prado-Velasco y Laura García-Ruesgas se identifica por DOI `10.21203/rs.3.rs-9896762/v1` y CC BY 4.0 en Crossref y en la portada oficial. Se comparó con la copia exacta Git. Son 38 frente a 40 páginas, 20 páginas coinciden tras normalizar texto y el 99,05 % de las palabras del ejemplar Git aparece en la edición pública según recuento multiconjunto. Los bytes difieren. [Edición oficial](https://www.researchsquare.com/article/rs-9896762/v1) · [Registro Crossref](https://api.crossref.org/works/10.21203/rs.3.rs-9896762/v1). | Pendiente acreditar el alcance de derechos para **la variante de Git**. La edición v1 puede distribuirse conforme a los términos de su licencia y atribución. |
-| Suplemento `doc/CybSimPKMetrics.pdf` y libros históricos | Dos exportaciones del suplemento contienen atribución provisional. Los libros `doc/PyxCybsim_book.pdf` y `doc/PKMetricsDoc.pdf` constan como borradores o ediciones de trabajo atribuibles al autor, sin aviso de publicación identificado en el PDF. Los cuatro nombres de PDF de investigación y libros están ausentes de los D1 examinados RC5 y RC13. D2 usa sus payloads equivalentes ya calificados. | Pendiente aprobación editorial y confirmación de derecho de exposición de esas ediciones históricas. El PDF sintético de prueba se clasifica como fixture. |
+| Manuscrito de distribución `doc/MainRevisitingVd.pdf` | La versión v1 publicada por Research Square por Manuel Prado-Velasco y Laura García-Ruesgas se identifica por DOI `10.21203/rs.3.rs-9896762/v1` y CC BY 4.0 en Crossref y en la portada oficial. Se comparó con la copia exacta Git. Son 38 frente a 40 páginas, 20 páginas coinciden tras normalizar texto y el 99,05 % de las palabras del ejemplar Git aparece en la edición pública según recuento multiconjunto. Los bytes difieren. [Edición oficial](https://www.researchsquare.com/article/rs-9896762/v1) · [Registro Crossref](https://api.crossref.org/works/10.21203/rs.3.rs-9896762/v1). | **Punto 2 resuelto.** El autor autoriza conservar accesible la variante exacta de Git al pasar a público. Se mantiene la atribución documentada de la edición oficial. |
+| Suplemento `doc/CybSimPKMetrics.pdf` y libros históricos | Dos exportaciones del suplemento contienen atribución provisional. El autor identifica `doc/PyxCybsim_book.pdf` y `doc/PKMetricsDoc.pdf` como ediciones históricas de su autoría que se conservan únicamente en Git. Los cuatro nombres de PDF de investigación y libros están ausentes de los D1 examinados RC5 y RC13. D2 usa sus payloads equivalentes ya calificados. | **Punto 2 resuelto.** El autor autoriza que el suplemento y los libros sigan accesibles en el historial público. El PDF sintético de prueba se clasifica como fixture. |
 | Tags `v0.1_alpha` y `v1.1.0` | Los tags conservan sus árboles históricos sin archivos raíz de licencia ni adjuntos propios. GitHub ofrece sus snapshots al hacer público el repositorio. | Se pueden identificar como archivos históricos con sus términos originales. G1-R no les atribuye BSD-3-Clause retroactivamente ni modifica sus referencias. |
 | Issues, PR, Actions y otros mecanismos | La cobertura G1 permanece vigente. Los 33 registros de Actions son revisiones dinámicas y conservan rutas de runner. Cero artefactos, caches, despliegues y forks en el inventario precedente. El aviso de que la apertura expone logs y puede desactivar push rulesets sigue aplicando. | Información técnica ordinaria en los campos auditados. Revalidar los cambios de superficie autorizados al abrir. |
 | GitHub Packages | REST devolvió 403 en los seis tipos consultados y especificó que el cliente carece de `read:packages`. GraphQL devolvió salida 0 para `Repository.packages { totalCount pageInfo { hasNextPage } }` del ID `1025749647`, con `totalCount=0` y `hasNextPage=false`. | Cerrado para paquetes vinculados a este repositorio según esa consulta. El resultado no cubre el inventario general de la cuenta ni da permiso para leer campos privados de paquete. [Conexión GraphQL Packages](https://docs.github.com/en/graphql/reference/packages). |
@@ -38,7 +38,7 @@ sustitución. Su exposición pública conjunta requiere ampliar la decisión de
 canal de RC13. Deben mantenerse los tres medios acompañados de sus sumas
 y las fuentes correspondientes.
 
-El cotejo dirigido del correo pendiente inspeccionó 69.606 miembros
+El cotejo dirigido del identificador técnico de Git inspeccionó 69.606 miembros
 y variantes de codificación habituales sin registrar la dirección.
 No se encontró en los ZIP portátiles ni en el SOURCE RC13 o el SOURCE
 final. Los archivos upstream cerrados se verifican por procedencia y
@@ -112,8 +112,9 @@ de referencia, los 656 nativos y el checksum de tres assets sin discrepancias.
 La observación sobre el estado de autorización histórico del ledger se
 corrigió en el manifiesto sin editar ese ledger. La revisión confirmó
 la suficiencia técnica del paquete. El cotejo con el preprint público
-resolvió uno de los dos correos de terceros. Quedan la decisión sobre
-el otro correo y las ediciones de investigación y libros.
+identificó el contacto académico publicado. La comprobación posterior
+identificó la otra dirección como un identificador técnico de Codex.
+La autorización posterior del autor resuelve la exposición de los PDF.
 
 Las ejecuciones usaron `om_env`. Logs bajo el directorio ignorado de
 ejecuciones de 2026-12-02. Los scripts, recibos por objeto y receta se
@@ -138,25 +139,21 @@ prompt G2. La intervención pertenece a documentación y empaquetado.
 
 ## Decisiones concretas para autorizar una futura apertura
 
-1. **Un correo de tercero en cuatro commits de Git.** Documentar autorización
-   o una base suficiente para publicar el contacto en esos commits
-   y conservar sus SHA. Si corresponde mantenerlas privadas, autorizar en
-   otra fase un saneado del historial o una copia pública separada. Una
-   copia pública separada cambia el destino previsto de G2. Un saneado del
-   repositorio original cambia SHA y exige volver a auditar refs, caches y
-   relación con la fuente RC5.
-2. **Ediciones de investigación y libros en el historial.** Confirmar la
-   autorización editorial y el derecho a difundir los ejemplares exactos
-   del preprint, las dos exportaciones del suplemento y los dos libros.
-   Si alguno debe seguir privado, autorizar su exclusión mediante la vía
-   histórica que corresponda. Para el artículo existe la alternativa de
-   enlazar la edición oficial CC BY 4.0 o usarla con atribución. Un enlace
-   nuevo no retira el ejemplar anterior del historial público.
-3. **Cambio de canal de RC13.** Ampliar la autorización privada de RC13 a
+1. **Atribución Git — RESUELTO.** El autor confirma que
+   `codex@local.invalid` identifica técnicamente a Codex en cuatro commits.
+2. **Ediciones de investigación y libros — AUTHOR APPROVED / RESUELTO.**
+   El autor confirma su autoría y autoriza que los cuatro PDF exactos
+   permanezcan accesibles cuando se abra el repositorio, incluidas las
+   versiones históricas conservadas únicamente en Git. La decisión
+   permite preservar todos los archivos y commits. El SOURCE definitivo
+   conserva su selección y huella verificadas.
+3. **Cambio de canal de RC13 — PENDIENTE.** Ampliar la autorización privada de RC13 a
    sus cuatro adjuntos exactos y conservar su relación D1/D2/SOURCE/sumas.
    Si deben seguir privados, aprobar otra estrategia de publicación que los
    preserve fuera de la superficie pública. Una apertura del repositorio
    actual haría accesible la release existente.
 
 La [admisión de G2](../operations/pyxcybsim_1_3_gate_g2.md#prompt)
-sigue condicionada al cierre de estas decisiones y a autorización expresa.
+sigue condicionada a la decisión de canal RC13 y a autorización expresa.
+Se mantienen las comprobaciones de vigencia de seguridad y redistribución
+previstas en ese prompt.

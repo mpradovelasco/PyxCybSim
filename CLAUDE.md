@@ -1,7 +1,7 @@
 # CLAUDE.md — PyxCybSim
 
 Claude Code does not read `AGENTS.md` natively. This file imports it so Claude Code follows
-exactly the same contract as Codex, GitHub Copilot, aider and `ai-shell`, without duplicating it.
+the same project contract as Codex and GitHub Copilot.
 
 @AGENTS.md
 
@@ -70,9 +70,9 @@ in the session at hand. `.claude/settings.json` also puts them behind an approva
 - `doc/guia_prompt_files_copilot_codex.md`
 - `tools/agent/**`
 
-Never write anything under `.codex/`, `.aider*`, `ai-shell/**` or `ai-shell-deploy/**`: those
-belong to other agent runtimes. New Claude Code material belongs only under `.claude/`, a root
-`CLAUDE.md`, or a personal `CLAUDE.local.md`.
+Never write under `.codex/` or edit ignored user-local tooling files.
+New Claude Code material belongs only under `.claude/`, a root `CLAUDE.md`, or a personal
+`CLAUDE.local.md`.
 
 **Subagents.** A subagent inherits this contract and the execution authority. Give audit,
 inventory and search work a read-only subagent, and state the protected paths in its prompt.

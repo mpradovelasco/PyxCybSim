@@ -1,8 +1,9 @@
 # Guía operativa de IA, agentes y validación en PyxCybSim
 
-Documento canónico para el uso operativo de agentes en PyxCybSim: GitHub Copilot, Codex, aider, `ai-shell`, tareas de VS Code y scripts de validación bajo `tools/agent/`.
+Guía operativa canónica para GitHub Copilot, Codex, Claude Code, las tareas de VS Code
+y los scripts de validación bajo `tools/agent/` en PyxCybSim.
 
-Esta guía sustituye a los documentos raíz históricos `Ayuda_IA_PKMetrics.md` y `aider_ai_shell_manual_pyxcybsim.md`, e incorpora únicamente lo todavía útil de `AI_SHELL_POWERSHELL_COMMANDS.md`. La guía humana para escoger prompt files se mantiene separada en:
+La guía humana para escoger prompt files se mantiene separada en:
 
 ```text
 doc/guia_prompt_files_copilot_codex.md
@@ -16,7 +17,8 @@ PyxCybSim debe tener un único contrato operativo para agentes. La fuente normat
 .github/copilot-instructions.md
 ```
 
-Esta guía no reemplaza esas instrucciones. Su función es explicar cómo usar operativamente ese contrato desde terminal, VS Code, Codex, aider y `ai-shell`.
+Esta guía explica cómo aplicar ese contrato en VS Code, Codex,
+Claude Code y la terminal.
 
 Para el cierre de una campaña, aplicar la [política de revisión y publicación Git](../.github/copilot-instructions.md#política-de-revisión-y-publicación-git).
 
@@ -38,7 +40,7 @@ No debe mantenerse una segunda guía operativa paralela en la raíz del reposito
 |---|---|---|
 | `.github/copilot-instructions.md` | Contrato global: arquitectura, ciencia, validación, comandos, límites. | Siempre. |
 | `.github/prompts/*.prompt.md` | Contexto acotado por artefacto, capa, acción, modelo o sesión. | Bajo demanda. |
-| `doc/guia_operativa_agentes_pyxcybsim.md` | Uso operativo de agentes, aider, ai-shell, validación y configuración. | Siempre en aider/ai-shell; útil en Codex si la tarea es operacional. |
+| `doc/guia_operativa_agentes_pyxcybsim.md` | Uso operativo de agentes, validación y configuración. | Para tareas operativas. |
 | `doc/guia_prompt_files_copilot_codex.md` | Ayuda humana para escoger y combinar prompt files. | No cargar siempre; usar cuando la tarea sea escoger prompts o documentar su uso. |
 | `tools/agent/*.py` | Ejecución reproducible: tests, notebooks, preflight, inspección. | Invocar, no reinterpretar. |
 
@@ -50,17 +52,16 @@ PyxCybSim combina código científico, notebooks ejecutables, integración R/PKN
 
 | Capa | Uso principal | Herramienta preferida |
 |---|---|---|
-| Edición incremental | Crear o modificar módulos/notebooks. | VS Code + GitHub Copilot, Codex o aider. |
-| Planificación y revisión | Reconstruir pipelines, diseñar cambios, revisar contratos. | Prompt files + Codex/aider/ai-shell. |
+| Edición incremental | Crear o modificar módulos/notebooks. | VS Code con GitHub Copilot, Codex o Claude Code. |
+| Planificación y revisión | Reconstruir pipelines, diseñar cambios, revisar contratos. | Prompt files y el agente elegido. |
 | Ejecución reproducible | Tests, notebooks, preflights, inspección. | `tools/agent/*.py`. |
 | Cierre y transferencia | Resumen, comandos, logs, estado, riesgos. | Prompt files `session-*`. |
 
 La separación práctica es:
 
-- Copilot/Codex/aider editan o revisan artefactos.
+- Copilot, Codex y Claude Code editan o revisan artefactos.
 - Los prompt files delimitan la tarea.
 - `tools/agent/` valida contra disco y genera trazas reproducibles.
-- `ai-shell` ayuda a diagnosticar logs, planificar y lanzar tareas terminales acotadas.
 
 ## 4. Contrato de ejecución para agentes
 
@@ -387,9 +388,6 @@ FMU: List models (prompt roots)
 FMU: Export (prompt model, ME)
 FMU: Export (prompt model, CS)
 FMU: Export (env CYBSIM_MODEL, ME)
-AI: Ask (PyxCybSim)
-AI: Ask about current file
-AI: Explain last command
 ```
 
 ## 8. GitHub Copilot, Codex y prompt files
@@ -502,186 +500,22 @@ Si una interrupción conserva `core/llm/.prompt_projection_update/`, comprobar
 que el proceso terminó. Revisar las copias `.before` contra Git y restaurar
 los archivos afectados antes de retirar el directorio y repetir `--report`.
 
-## 9. Configuración recomendada de aider
+## 9. Integración de terminal retirada
 
-Aider debe cargar siempre un contexto pequeño y estable:
-
-```text
-.github/copilot-instructions.md
-doc/guia_operativa_agentes_pyxcybsim.md
-ai-shell/prompts/system/pyxcybsim-core.md
-ai-shell/prompts/system/shared-coding-conventions.md
-```
-
-No conviene cargar todo `.github/prompts/` automáticamente. Los prompts de workflow se cargan bajo demanda.
-
-Configuración recomendada de `.aider.conf.yml` en la raíz:
-
-```yaml
-auto-commits: false
-pretty: true
-dark-mode: true
-cache-prompts: true
-restore-chat-history: true
-watch-files: false
-edit-format: diff
-map-tokens: 4096
-
-read:
-  - .github/copilot-instructions.md
-  - doc/guia_operativa_agentes_pyxcybsim.md
-  - ai-shell/prompts/system/pyxcybsim-core.md
-  - ai-shell/prompts/system/shared-coding-conventions.md
-
-test-cmd: conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
-lint-cmd: conda run --no-capture-output -n om_env python -m ruff check core tests tools --force-exclude
-```
-
-Criterios:
-
-- `read:` contiene contexto global, no workflows específicos;
-- `test-cmd` llama al wrapper canónico;
-- `auto-commits: false` evita commits automáticos no revisados;
-- `edit-format: diff` reduce ediciones destructivas.
-
-## 10. Configuración recomendada de `ai-shell`
-
-`ai-shell/config/ai-shell.ps1` debe incluir `CoreReadFiles` con la guía en `doc/`:
-
-```powershell
-$Global:AiShell = @{
-    Home                    = $aiShellHome
-    RepoRoot                = $repoRoot
-    LogDir                  = Join-Path $aiShellHome "logs"
-    PromptRoot              = Join-Path $aiShellHome "prompts"
-    Backend                 = "aider"
-    ReadOnly                = $true
-    AiderConfig             = Join-Path $repoRoot ".aider.conf.yml"
-    DefaultAskProfile       = "ask"
-    DefaultPlanProfile      = "plan"
-    DefaultEditProfile      = "refactor"
-    DefaultArchitectProfile = "architect"
-    AutoAcceptArchitect     = $false
-
-    CoreReadFiles           = @(
-        ".github\copilot-instructions.md",
-        "doc\guia_operativa_agentes_pyxcybsim.md",
-        "ai-shell\prompts\system\pyxcybsim-core.md",
-        "ai-shell\prompts\system\shared-coding-conventions.md"
-    )
-}
-```
-
-`backend.ps1` debe añadir esos `CoreReadFiles` como `--read` en todas las llamadas aider-backed. Así `ask`, `ai-plan` y `ai-arch` usan siempre el contrato operacional del proyecto.
-
-La carpeta `ai-shell/prompts` no debe duplicar `.github/prompts`. Debe contener solo perfiles terminales y reglas de backend:
-
-```text
-ai-shell/prompts/profiles/ask.md
-ai-shell/prompts/profiles/plan.md
-ai-shell/prompts/profiles/verify.md
-ai-shell/prompts/profiles/refactor.md
-ai-shell/prompts/profiles/architect.md
-ai-shell/prompts/system/pyxcybsim-core.md
-ai-shell/prompts/system/shared-coding-conventions.md
-```
-
-## 11. Comandos útiles de `ai-shell`
-
-Estos comandos pueden existir como envoltorios PowerShell bajo `ai-shell/bin/`. No necesitan una guía separada si quedan resumidos aquí.
-
-| Comando | Uso |
-|---|---|
-| `ask` | Consulta rápida con contexto del proyecto. |
-| `explain` | Explicar tracebacks, logs, avisos o salida de comandos. |
-| `ai-status` | Mostrar backend activo, repo root, modelo y claves disponibles. |
-| `ask-file` | Preguntar por un fichero concreto pequeño o mediano. |
-| `ask-last` | Analizar el último comando, `LASTEXITCODE` y último error PowerShell. |
-| `ask-cmd` | Generar comandos PowerShell acotados. |
-| `ai-plan` | Planificación/verificación sin editar. |
-| `ai-arch` | Diseño e implementación guiada si el backend lo permite. |
-
-Ejemplos:
-
-```powershell
-Get-Content notes\agent-runs\2026-05-22\pytest.log | explain
-```
-
-```powershell
-ai-plan "Plan the minimal fix" -ReadFiles .github\prompts\review-failing-nb.prompt.md
-```
-
-```powershell
-ai-arch "Refactor the input-compilation path minimally" `
-  -Files core\scenarios\input_compiler.py `
-  -Files tests\test_input_compiler_and_state_jumps.py `
-  -ReadFiles .github\prompts\flow-sim-lti.prompt.md
-```
-
-## 12. Uso de prompts `.github` desde `ai-shell`
-
-Regla: `ai-shell/prompts/profiles/*.md` define el modo terminal; `.github/prompts/*.prompt.md` define el workflow PyxCybSim.
-
-Ejemplo para extender un notebook existente:
-
-```powershell
-ai-arch "Add a compact SimulationManager section to this existing notebook; preserve current direct simulation cells" `
-  -Files experiments\tutorial\two_comp_depot_baseline_from_module.ipynb `
-  -ReadFiles .github\prompts\notebook-edit.prompt.md `
-  -ReadFiles .github\prompts\flow-sim-lti.prompt.md `
-  -ReadFiles .github\prompts\action-extend.prompt.md
-```
-
-Validación canónica:
-
-```powershell
-conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments\tutorial\two_comp_depot_baseline_from_module.ipynb --errors --large-outputs
-conda run --no-capture-output -n om_env python tools/agent/run_notebook.py experiments\tutorial\two_comp_depot_baseline_from_module.ipynb --clear-first --inplace
-```
-
-## 13. Uso de prompts `.github` desde aider directo
-
-Abrir aider desde la raíz:
-
-```powershell
-aider
-```
-
-Cargar workflow específico:
-
-```text
-/read .github/prompts/flow-metrics-lti.prompt.md
-```
-
-Añadir archivos editables:
-
-```text
-/add core/metrics/ltimetrics.py
-/add tests/test_ltimetrics_terminal_mode.py
-```
-
-Pedir el cambio:
-
-```text
-Apply the minimal implementation consistent with the loaded workflow prompt.
-```
-
-Validar fuera de aider:
-
-```powershell
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_ltimetrics_terminal_mode.py
-```
+RDR-2F retiró Aider y `ai-shell` del recorrido operativo. El
+[archivo histórico de la integración](archive/aider_ai_shell_legacy.md)
+documenta sus fuentes y la retirada manual de bloques de PowerShell.
 
 ## 14. Cuándo usar cada herramienta
 
 | Situación | Recomendación |
 |---|---|
 | Cambio local pequeño en módulo o notebook | Copilot o Codex con prompt file específico. |
-| Refactor multiarchivo con diffs inspeccionables | aider directo. |
-| Planificación sin editar | `ai-plan` o Codex en modo análisis. |
-| Diagnóstico de log o traceback | `explain`. |
+| Refactor multiarchivo con diffs inspeccionables | Codex o Claude Code con archivos editables explícitos. |
+| Planificación sin editar | Codex en modo análisis o Claude Code en modo plan. |
+| Diagnóstico de log o traceback | Revisar el log guardado con el agente y el prompt correspondiente. |
 | Validación reproducible | Siempre `tools/agent/*.py`. |
-| Trabajo largo con varias decisiones | aider directo o Codex con archivos editables explícitos. |
+| Trabajo largo con varias decisiones | Codex con archivos editables explícitos. |
 | Selección de prompt files | Consultar `doc/guia_prompt_files_copilot_codex.md`. |
 
 ## 15. Flujos declarativos de modelos y experimentos
@@ -890,18 +724,8 @@ doc/guia_operativa_agentes_pyxcybsim.md      # conservar; guía operativa única
 doc/guia_prompt_files_copilot_codex.md       # conservar; guía humana de prompts
 ```
 
-Archivos raíz a retirar tras confirmar que no hay referencias internas:
-
-```text
-Ayuda_IA_PKMetrics.md
-aider_ai_shell_manual_pyxcybsim.md
-```
-
-Archivo `doc/AI_SHELL_POWERSHELL_COMMANDS.md`:
-
-- no debe mantenerse como guía separada si solo describe `explain`, `ai-status`, `ask-file`, `ask-last` y `ask-cmd`;
-- su contenido útil queda resumido en la sección 11;
-- puede conservarse solo si actúa como documentación técnica de instalación de scripts concretos bajo `ai-shell/bin/`, no como guía operativa general.
+Las instrucciones de la antigua integración de terminal se conservan
+en el [archivo histórico](archive/aider_ai_shell_legacy.md).
 
 ## 18. Regla de oro
 

@@ -76,8 +76,8 @@ cambio. La base no contiene una asignación `CODEOWNERS`.
 
 | Entrada | Estado | Git, primera → última | Responsable, finalidad y vigencia | Decisión y destino |
 | --- | --- | --- | --- | --- |
-| `.aider.conf.yml` | V | 2026-05-25 → 06-08 | Herramientas de agentes. Configuración de Aider descubierta automáticamente. Lee prompts que se despliegan localmente. | **REVIEW**. Mantener en raíz si se conserva Aider directo. Grupo F. |
-| `.aiderignore` | V | 2026-04-09 → 07-07 | Herramientas de agentes. Filtro efectivo de Aider para binarios, generados y configuración local. | **REVIEW**. Mantener en raíz mientras se use el descubrimiento por defecto. F. |
+| `.aider.conf.yml` | V | 2026-05-25 → 06-08 | Configuración histórica de Aider con descubrimiento automático y lectura de prompts desplegados localmente. | **REVIEW** en RDR-1. Retirada en RDR-2F. |
+| `.aiderignore` | V | 2026-04-09 → 07-07 | Filtro histórico de Aider para binarios, generados y configuración local. | **REVIEW** en RDR-1. Retirada en RDR-2F. |
 | `.claude/` | V+1 | 2026-09-07 | Herramientas de agentes. Configuración y permisos de Claude Code por repositorio. | **KEEP_ROOT**. |
 | `.codex/` | V+3 | 2026-06-03 → 07-17 | Herramientas de agentes. Configuración compartida y hook con ruta relativa a la raíz. | **KEEP_ROOT**. |
 | `.condarc` | V | 2026-05-27 | Entorno de desarrollo. Canales y `allow_conda_run_stdin`. El comando `conda config --show-sources` en la sesión auditada no incluyó el archivo de la raíz. | **REVIEW**. Verificar selección explícita. Si se usa, candidato a `tools/environments/condarc.yml`; si carece de consumidores, candidato a retiro. C. |
@@ -94,8 +94,8 @@ cambio. La base no contiene una asignación `CODEOWNERS`.
 | `REPLACING-LXML.md` | V | 2026-11-16 → 11-17 | Licencias y packaging. Instrucciones de relink y reemplazo para receptores, con evidencia de calificación. | **KEEP_ROOT**. |
 | `REPLACING-QT.md` | V | 2026-09-20 → 11-16 | Licencias y packaging. Instrucciones entregadas de reemplazo de Qt y ruta de materiales correspondientes. | **KEEP_ROOT**. |
 | `THIRD_PARTY_NOTICES.md` | V | 2026-09-20 → 11-17 | Licencias y packaging. Avisos de terceros, lectura offline y presentación D2. Parte de `license-files` de la rueda. | **KEEP_ROOT**. |
-| `ai-shell-deploy/` | V+21 | 2026-04-07 → 06-07 | Herramientas de agentes. Instalador, comandos, prompts y plantillas de perfil. La guía Windows mantiene el despliegue opcional. | **REVIEW**. Si continúa, consolidar fuentes en `tools/ai-shell/` tras validar despliegue. F. |
-| `ai-shell/` | V+2 y espacio de despliegue | 2026-04-07 → 06-08 | Herramientas de agentes. Configuraciones versionadas `config/ai-shell.ps1` y `config/backend.ps1`. Destino de binarios de script, prompts, logs y configuración local ignorables. Este checkout solo presenta las dos configuraciones versionadas. | **REVIEW**. Resolver coexistencia con las plantillas y transición del espacio local. F. |
+| `ai-shell-deploy/` | V+21 | 2026-04-07 → 06-07 | Instalador, comandos, prompts y plantillas de perfil del despliegue anterior. | **REVIEW** en RDR-1. Retirado en RDR-2F. |
+| `ai-shell/` | V+2 y espacio de despliegue | 2026-04-07 → 06-08 | Configuraciones históricas `config/ai-shell.ps1` y `config/backend.ps1`. Destino de scripts, prompts, logs y configuración de usuario. | **REVIEW** en RDR-1. Fuentes versionadas retiradas en RDR-2F. |
 | `arbol.txt` | V, D | 2026-02-11 → 07-22 | Mantenimiento del repositorio. Árbol generado el 2026-07-21, 519.315 bytes. Enumera estado local e histórico. | **DELETE** tras cambiar la salida por defecto de su generador y conservar la referencia histórica en Git. B. |
 | `artifacts/` | V+2 y salidas D | 2026-06-26 → 10-28 | Herramientas y evidencia. Destino de bundles y exports ignorados. `Doc1.txt` y `Doc2.txt` son fixtures preservados por `211332d`, con procedencia en RDX-1/RDX-2. | **KEEP_ROOT**. Mantener distinción entre fixtures y regenerables. |
 | `core/` | V+170 | 2026-04-18 → 12-02 | Biblioteca científica. Fundaciones, modelos reutilizables, escenarios, datasets, métricas e integraciones. Paquete publicado. | **KEEP_ROOT**. |
@@ -123,8 +123,9 @@ cambio. La base no contiene una asignación `CODEOWNERS`.
 | `tools/` | V+81 | 2026-05-22 → 11-29 | Herramientas. Wrappers canónicos, calificación y soporte. | **KEEP_ROOT**. |
 | `treefolders.ps1` | V | 2026-02-11 → 07-09 | Tooling de inventario. Produce `arbol.txt` por defecto desde el directorio de ejecución. | **MOVE** → `scripts/treefolders.ps1`; salida de repositorio bajo `artifacts/`. B. |
 
-Hay **27 KEEP_ROOT, 5 MOVE, 4 ARCHIVE, 2 DELETE y 8 REVIEW** en el árbol
-versionado. Las ocho filas siguientes se cuentan aparte. `DELETE` en estado
+El árbol versionado de la base RDR-1 tenía **27 KEEP_ROOT, 5 MOVE,
+4 ARCHIVE, 2 DELETE y 8 REVIEW**. Los cierres de grupo registran las
+decisiones posteriores. Las ocho filas siguientes se cuentan aparte. `DELETE` en estado
 local significa regenerable tras verificar uso y retención, y describe una
 opción de mantenimiento del entorno local.
 
@@ -387,50 +388,48 @@ resuelve `PROJECT_ROOT / "data"`. Lo importan cinco notebooks versionados.
 `parents=True`. Conservar `DATA_DIR` y comprobar los demás consumidores
 del contrato, plantillas de proyectos, procesos de importación externos y
 la intención de presentar un directorio escribible nada más clonar.
-`.aiderignore` protege datos bajo el nombre `data/`. Validar en un clon
-limpio sin marcador que se resuelve la misma ruta y que los consumidores
+Validar en un clon limpio sin marcador que se resuelve la misma ruta y que los consumidores
 pueden crear su subcarpeta de salida. Usar inspección de celdas y una prueba
 de escritura aislada sin tocar las salidas científicas. Este lote depende
 de la decisión sobre el marcador.
 
 ### F · Aider y despliegue de ai-shell
 
-**Archivos previstos si continúa el soporte.** `ai-shell-deploy/`,
-`ai-shell/` en la medida que se resuelva su propiedad, el destino
-`tools/ai-shell/`, reglas de `.gitignore` y `.aiderignore`, configuración
-y plantilla Aider, tarea `AI: Ask (PyxCybSim)` y guías operativa y de
-desarrollo. `CLAUDE.md` y el prompt de cierre son contexto normativo que
-requiere revisión separada si solo queda una ruta histórica.
+**RDR-2F completado · 2026-12-02.** El autor retiró el soporte activo de
+Aider por falta de uso. La revisión de consumidores identificó la ruta de
+despliegue de `ai-shell` y tres tareas de VS Code. El backend `mock` solo
+imprimía solicitudes de prueba. Los comandos de diagnóstico y estado
+dependían del propio despliegue y carecían de uso independiente en el
+repositorio.
 
-El instalador calcula la raíz como padre inmediato de su directorio,
-consume `templates/` adyacente y escribe scripts y prompts en
-`ai-shell/`. Escribe configuración de Aider en raíz y genera un bloque de
-perfil de PowerShell con la ruta absoluta de la instalación. El backend
-de plantilla y el desplegado coinciden en la base, igual que los YAML
-de Aider. La configuración desplegada `ai-shell.ps1` selecciona
-`aider` y su plantilla selecciona `mock`. Un despliegue normal conserva
-la configuración versionada existente. `-Force` puede sobrescribirla.
-La guía Windows aún ofrece el procedimiento, `.vscode/tasks.json` ejecuta
-`ask`, Aider lee dos prompts
-de despliegue no versionados, y los perfiles y `user.local.ps1` pueden
-conservar estado privado. Los nombres `.aider.conf.yml` y `.aiderignore`
-participan en el descubrimiento automático de un checkout.
-[Configuración oficial de Aider](https://aider.chat/docs/config/aider_conf.html).
+- **Retirado.** 25 archivos versionados: dos configuraciones de Aider en
+  raíz, dos scripts de configuración y backend en `ai-shell/`, y 21
+  archivos del instalador, comandos, prompts y plantillas en
+  `ai-shell-deploy/`. También se retiraron las tres tareas de VS Code y su
+  entrada de pregunta.
+- **Conservado.** Las configuraciones de Codex, Copilot y Claude Code, las
+  demás tareas de VS Code, el asistente de Workbench y `tools/agent/`.
+  `.gitignore` y el generador de bundles excluyen restos privados de la
+  integración. La mención genérica del antiguo tooling en el prompt de
+  cierre de Copilot es texto de una lista de comprobación, sin comandos ni
+  rutas operativas.
+- **Referencias.** Las guías de agentes, selección de prompts y preparación
+  de Windows enlazan al [archivo histórico](../archive/aider_ai_shell_legacy.md).
+  Se retiraron las menciones obsoletas de `CLAUDE.md` y se registró el
+  archivo en el índice de `doc/archive/`.
+- **Recuperación y estado local.** La revisión
+  `b1043ecbea2558c7ddd5b4e44155ca319c628da9` conserva los originales.
+  Los cuatro perfiles de PowerShell inspeccionados contienen marcas
+  del instalador. El archivo histórico indica cómo revisar y retirar
+  manualmente esos bloques. Los perfiles y archivos locales se conservan.
 
-**Aceptación.** Elegir mantener o retirar la ruta de terminal como decisión
-explícita. Si continúa, mover primero las fuentes del instalador, resolver
-la raíz por Git e instalar con la ubicación de despliegue actual durante la
-transición. Comparar plantillas, config versionada y selección de backend.
-Validar instalación y reinstalación desde checkout limpio y perfil aislado,
-preservación de `user.local.ps1`, archivos ignorados, comportamiento
-con y sin `-Force` y ausencia de cambios versionados en el modo normal.
-Seleccionar explícitamente mock en el perfil aislado para validar
-`ask "Hello"` y la tarea equivalente de VS Code. Si se mueve el destino
-local después, probar migración reversible de perfiles existentes y Aider
-directo desde raíz y subdirectorio. Si se retira, eliminar las invocaciones
-vivas y conservar el código en Git y una nota de migración, manteniendo
-privados perfiles, logs y credenciales. Lote independiente de la ruta
-Workbench Assistant, Codex y Jupyter AI.
+**Validación de RDR-2F.** El cierre comprueba el inventario, las tareas,
+los enlaces y los blobs recuperables. Un bundle sintético con archivos
+`.py` y `.ps1` confirmó la exclusión de restos privados. En `om_env`,
+`conda run --no-capture-output -n om_env python tools/agent/env_check.py`
+terminó con código 0, sin fallos requeridos y con un aviso por Ruff
+opcional ausente. El control `tools/agent/check_notes_lifecycle.py` en
+`om_env` devolvió 0. La integración retirada se revisó estáticamente.
 
 ### G · Guía distribuida y contratos de licencias
 
@@ -479,10 +478,9 @@ distribución. La release publicada `v1.3.0` queda fuera de cualquier build.
 │   ├── agent/                         # wrappers canónicos
 │   └── environments/                  # YAML opcionales aprobados
 ├── artifacts/, notes/
-└── data/ y configuración Aider/Conda  # resolución según C, E y F
+└── data/ y configuración Conda       # resolución según C y E
 ```
 
-`tools/ai-shell/` se incorpora solo si se aprueba la continuidad de F.
 `.git`, el estado local de Workbench, las cachés, staging y los junctions
 dependen del checkout. El layout versionado y la raíz que recibe un usuario
 instalado se gestionan como contratos distintos.
@@ -505,10 +503,10 @@ fases que cambien las entradas correspondientes.
 
 ## Roadmap execution handoff
 
-Lotes **A**, **B** y **D** implementados. Dentro de **C** se completó el
+Lotes **A**, **B**, **D** y **F** cerrados. Dentro de **C** se completó el
 archivo experimental de ML en **RDR-2C1**. La continuación de C requiere
 decidir el soporte y destino de `om_run.yml` y `.condarc` antes de
-formular su siguiente fase de ejecución. Los lotes E, F y G siguen
+formular su siguiente fase de ejecución. Los lotes E y G siguen
 pendientes de sus decisiones y autorizaciones.
 Ejecutor recomendado
 [`.github/prompts/action-execute-roadmap-phases.prompt.md`](../../.github/prompts/action-execute-roadmap-phases.prompt.md).

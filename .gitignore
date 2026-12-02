@@ -65,21 +65,15 @@ venv/
 !.vscode/extensions.json
 
 # ========================================================
-# Local AI / shell tooling
+# Local agent and editor state
 # ========================================================
 
 .github/prompts/latex-operational-local.prompt.md
 
+# Keep remnants of the retired Aider integration private.
 .aider*
-!.aiderignore
-!.aider.conf.yml
-
-ai-shell/**
-!ai-shell/config
-!ai-shell/config/ai-shell.ps1
-!ai-shell/config/backend.ps1
-
-/ai-shell-deploy/user.local.ps1
+/ai-shell/
+/ai-shell-deploy/
 
 .claude/settings.local.json
 CLAUDE.local.md

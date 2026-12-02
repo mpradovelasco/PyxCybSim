@@ -38,12 +38,6 @@
       "default": "14400"
     },
     {
-      "id": "askPrompt",
-      "type": "promptString",
-      "description": "Question for ai-shell ask",
-      "default": "Explain this error or suggest next steps"
-    },
-    {
       "id": "modelSpecPath",
       "type": "promptString",
       "description": "Declarative model spec path relative to workspace",
@@ -1055,69 +1049,6 @@
         }
       },
       "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "AI: Ask (PyxCybSim)",
-      "type": "shell",
-      "command": "pwsh",
-      "args": [
-        "-NoLogo",
-        "-Command",
-        "ask \"${input:askPrompt}\""
-      ],
-      "group": "build",
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "panel": "shared",
-        "clear": false
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "AI: Ask about current file",
-      "type": "shell",
-      "command": "pwsh",
-      "args": [
-        "-NoLogo",
-        "-Command",
-        "ask-file \"${file}\" \"Review this file. Explain its purpose, main structure, architectural layer, and possible improvements.\""
-      ],
-      "group": "build",
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "panel": "shared",
-        "clear": false
-      },
-      "problemMatcher": []
-    },
-    {
-      "label": "AI: Explain last command",
-      "type": "shell",
-      "command": "pwsh",
-      "args": [
-        "-NoLogo",
-        "-Command",
-        "ask-last"
-      ],
-      "group": "build",
-      "options": {
-        "cwd": "${workspaceFolder}"
-      },
-      "presentation": {
-        "echo": true,
-        "reveal": "always",
-        "panel": "shared",
-        "clear": false
-      },
       "problemMatcher": []
     }
   ]

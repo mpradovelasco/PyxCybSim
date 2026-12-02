@@ -175,35 +175,10 @@ files on disk, open Settings with `Ctrl+,` (`Cmd+,` on macOS), select the
 unsaved changes when closing. Optionally set `window.restoreWindows` to
 `none` to start without restoring previous windows.
 
-## Optional PowerShell ai-shell
+## Retired PowerShell integration
 
-The repository includes an Aider-based PowerShell helper for developer
-workflows. From the checkout root, deploy it, restart PowerShell, and try the
-mock backend.
-
-```powershell
-Set-Location .\ai-shell-deploy
-.\install-ai-shell.ps1
-```
-
-Use `.\install-ai-shell.ps1 -Force` when you intend to overwrite the deployed
-templates. The installer preserves an existing `ai-shell/config/user.local.ps1`.
-After restarting PowerShell, `ask "Hello"` should show a mock backend response
-when the mock is selected.
-
-Install Aider separately from the project Conda environment.
-
-```powershell
-python -m pip install aider-install
-aider-install
-aider --version
-```
-
-In the untracked `ai-shell/config/user.local.ps1`, set
-`$Global:AiShell.Backend = "aider"` and configure the model and the corresponding
-provider key, following the [local configuration template](../../ai-shell-deploy/templates/user.local.template.ps1).
-Restart PowerShell and run `ask "Hello"` again. See the [agent operations guide](../guia_operativa_agentes_pyxcybsim.md#10-configuración-recomendada-de-ai-shell)
-for backend defaults, prompt use, and other commands.
+The former Aider and `ai-shell` integration was retired in RDR-2F.
+For an existing installation, see the [manual PowerShell profile cleanup](../archive/aider_ai_shell_legacy.md#retirada-manual-de-restos-en-powershell).
 
 ## Historical Spyder setup
 

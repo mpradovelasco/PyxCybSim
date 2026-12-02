@@ -1,4 +1,4 @@
-# Guía personal ampliada de uso de prompt files en PyxCybSim: GitHub Copilot, Codex, aider y ai-shell
+# Guía personal ampliada de uso de prompt files en PyxCybSim
 
 **Fecha:** 2026-05-26  
 **Ámbito:** guía humana para escoger, combinar y aplicar prompt files del proyecto PyxCybSim. Esta guía no sustituye a `.github/copilot-instructions.md`; explica cómo usar los prompt files sin redundancia ni ambigüedad.
@@ -40,7 +40,7 @@ No conviene usar muchos prompt files a la vez. Conviene usar pocos, pero bien es
 |---|---|
 | `.github/copilot-instructions.md` | Autoridad global del repo. Debe contener arquitectura, contratos científicos, validación general, estilo, separación por capas y restricciones de PyxCybSim. |
 
-Este archivo se da por supuesto en Copilot cuando está bien configurado como instrucción de repositorio. En Codex, aider o ai-shell conviene nombrarlo explícitamente.
+Este archivo se da por supuesto en Copilot cuando está bien configurado como instrucción de repositorio. En Codex conviene nombrarlo explícitamente.
 
 ### 2.2 Prompts de artefacto
 
@@ -1207,60 +1207,11 @@ conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths test
 
 ---
 
-## 7. Patrones para aider y ai-shell
+## 7. Integración de terminal retirada
 
-La política recomendada es no mantener prompts divergentes para aider/ai-shell. Deben reutilizar la misma fuente canónica.
-
-### 7.1 Patrón aider para módulo
-
-```text
-/read .github/copilot-instructions.md
-/read .github/prompts/module-extend-python.prompt.md
-/read .github/prompts/flow-metrics-lti.prompt.md
-
-Editable files:
-- core/metrics/moments.py
-- tests/test_moments_extended.py
-
-Task:
-<objetivo concreto>
-
-Validation:
-conda run -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_extended.py
-```
-
-### 7.2 Patrón aider para notebook
-
-```text
-/read .github/copilot-instructions.md
-/read .github/prompts/review-failing-nb.prompt.md
-
-Editable file:
-- experiments/<path>/<notebook>.ipynb
-
-Task:
-Diagnose and fix the first failing cell with minimal changes.
-
-Validation:
-conda run -n om_env python tools/agent/run_notebook.py experiments/<path>/<notebook>.ipynb --clear-first --inplace
-```
-
-### 7.3 Patrón ai-shell
-
-En ai-shell conviene crear comandos o snippets que solo referencien los prompt files, no copien su contenido. Ejemplo conceptual:
-
-```text
-Use canonical prompts:
-- .github/copilot-instructions.md
-- .github/prompts/<artifact>.prompt.md
-- .github/prompts/<flow>.prompt.md
-
-Task:
-<user task>
-
-Validation:
-<tools/agent command>
-```
+Los patrones históricos de Aider y `ai-shell` se conservan en el
+[archivo de la integración](archive/aider_ai_shell_legacy.md). La guía
+operativa vigente describe cómo aplicar los prompts con los agentes actuales.
 
 ---
 
@@ -1624,15 +1575,13 @@ Si la validación falla, reporta el primer fallo real y no ocultes el error con 
 |---|---|
 | GitHub Copilot en VS Code | Cambios locales, edición de funciones/celdas, ayuda contextual rápida. |
 | Codex | Tareas multiarchivo, ejecución de validación, arreglos completos con control de archivos. |
-| aider | Refactor de código con diffs claros, especialmente módulos y tests. |
-| ai-shell | Comandos repetibles y workflows predefinidos que referencian prompts canónicos. |
 | ChatGPT | Razonamiento científico/metodológico previo, derivaciones, diseño de cambios complejos. |
 
 La secuencia más segura para trabajos metodológicos complejos es:
 
 ```text
 ChatGPT: derivación/diseño científico
-→ Codex/aider: implementación mínima siguiendo prompt files
+→ Codex: implementación mínima siguiendo prompt files
 → tools/agent: validación reproducible
 → ChatGPT/Copilot: revisión de resultados y redacción
 ```

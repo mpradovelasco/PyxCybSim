@@ -97,6 +97,8 @@ DEFAULT_EXCLUDES = (
     ".aider*",
     ".aider*/**",
     "**/.aider*/**",
+    "ai-shell/**",
+    "ai-shell-deploy/**",
     ".codex/**",
     "**/.codex/**",
     ".agents/**",

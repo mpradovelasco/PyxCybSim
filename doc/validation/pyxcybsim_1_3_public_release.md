@@ -119,3 +119,14 @@ calificación científica, instalada y autenticada se acredita mediante los
 expedientes D/E/F de los mismos medios. El siguiente trabajo editorial
 queda identificado como `BOOK_CANDIDATE` en el
 [traspaso de consolidación](../operations/pyxcybsim_1_3_consolidation.md#traspaso-editorial).
+
+## Actualización editorial del 2026-12-02
+
+El commit `929edc4248bcb2980253799aeb226fdd8403a17b` publicó en `main` la
+[traducción inglesa de las notas](../operations/release_notes_1_3_0.md).
+El cuerpo de la release `466509862` se actualizó con el mismo texto y enlaces
+absolutos. La verificación anónima confirmó la coincidencia íntegra del texto,
+las cuatro secciones visibles y HTTP 200 para sus cuatro enlaces. También
+confirmó el objeto y destino del tag, las fechas registradas, el estado estable
+como última release y los IDs, tamaños, fechas y SHA-256 de los cuatro adjuntos.
+El control terminó con código 0 y consta en `release-notes-en-public_174105.log`.

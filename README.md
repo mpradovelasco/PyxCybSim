@@ -1,447 +1,150 @@
 # PyxCybSim
 
-**Python eXperiments for CybSim.**
+**Python eXperiments for CybSim** is an open-source Python toolkit and Windows
+desktop Workbench for building mechanistic models, simulating experiments, and
+analyzing their results. It supports pharmacokinetics (PK, how drug amounts and
+concentrations change over time), pharmacodynamics (PD, how exposure relates to
+effects), and physiologically based pharmacokinetics (PBPK, which represents
+tissues and physiological processes explicitly).
 
-See the [PyxCybSim 1.3.0 release notes](doc/operations/release_notes_1_3_0.md).
+Use PyxCybSim's Python models for self-contained studies. CybSim is a separate
+Modelica model library that PyxCybSim can use through its external integration,
+alongside other compatible Modelica models and Functional Mock-up Units
+(FMUs).
 
-Workbench users configure LLM generation and embeddings through **Assistant →
-Settings / workflows → Manage LLM profiles**, with explicit saves, credential
-references and deliberate connection tests. See [LLM profile help](gui/pyxcybsim_workbench/resources/help/assistant-profiles.md).
-No JSON editing or developer tool is needed for ordinary profile management.
+[Download v1.3.0](https://github.com/mpradovelasco/PyxCybSim/releases/tag/v1.3.0) ·
+[Release notes](doc/operations/release_notes_1_3_0.md) ·
+[Workbench user guide](gui/pyxcybsim_workbench/resources/help/start-here.md)
 
-## Mantenimiento de prompts y distribución D1/D2
+## Getting started
 
-Desde la raíz del repositorio, edita los prompts fuente registrados bajo
-`.github/` y revisa la huella y el diff que muestra el informe de proyección.
+Choose a **Windows x64** distribution from the stable v1.3.0 release. Both
+include Python and run independently of Conda and the source checkout.
 
-```powershell
-conda run --no-capture-output -n om_env python tools/agent/manage_prompt_projection.py --report
-```
+| Distribution | How to start |
+| --- | --- |
+| **D1 portable ZIP** | Extract the whole ZIP to a writable folder, keep its directory structure, and run `PyxCybSim-Workbench.cmd`. |
+| **D2 per-user installer** | Run the installer and open **PyxCybSim Workbench** from the Start menu. The installer is unsigned, so Windows may display a SmartScreen warning or apply local policy. |
 
-Ejecuta el mismo comando con `--update`. Si cambian los cuerpos proyectados,
-usa `--update --acknowledge <Review-SHA256>` con la huella del diff revisado.
-Ejecuta `--check` y las pruebas focales antes de confirmar juntos los
-prompts fuente, la receta y los recursos generados.
+Compare the SHA-256 hash of your download with `SHA256SUMS.txt` on the release
+page. The accompanying `SOURCE` ZIP contains third-party sources, licenses, and
+rebuild instructions. For verification commands, migration from 1.2.0 RC13,
+and launch options, see the [release notes](doc/operations/release_notes_1_3_0.md#installation-and-migration-from-120)
+and [launch guide](gui/pyxcybsim_workbench/resources/help/launch.md).
 
-```powershell
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_llm_prompts.py tests/test_manage_prompt_projection.py --timeout 1800
-conda run --no-capture-output -n om_env python tools/agent/build_release_candidate.py --candidate "<nombre-nuevo>" --math-native "<export-matematico-aceptado>" --lxml-native "<export-lxml-aceptado>" --iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-```
+## For scientific users and modelers
 
-Usa un checkout limpio, Visual Studio 2022 Build Tools con MSVC v143 y
-Windows SDK, CMake y un nombre de candidato nuevo. El ZIP portable, el
-instalador, las huellas y el informe quedan en `dist/candidates/<candidato>/`.
-Los logs quedan en `notes/agent-runs/`. La publicación requiere calificar
-ambos productos en un host limpio, comprobar la equivalencia de la instalación
-y su ciclo de vida, cerrar las puertas de proveedores y redistribución y
-obtener aprobación expresa del autor.
+Start with **File › Open Project** and select a writable folder outside the
+installation. Copy a shipped tutorial and its companion files from
+`app/experiments/tutorial/` into that project before adapting it. Start with
+the two-compartment dosing study in Standard mode.
+[Project layout](gui/pyxcybsim_workbench/resources/help/project-layout.md) ·
+[Standard workflow](gui/pyxcybsim_workbench/resources/help/standard-workflow.md) ·
+[Two-compartment example](experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec)
 
-Sustituye los marcadores del ejemplo por inputs aceptados. `--math-native`
-selecciona el export de reconstrucción V8/ICU
-revisado contra `packaging/math_native_runtime.json`; no es el lock de ruedas
-`--runtime-lock`. El builder `tools/agent/build_math_native.py` genera una
-`RUNTIME-LOCK-PROPOSAL.json` que debe revisarse antes de aceptar el lock.
-Para cambios sólo de prompts puede reutilizarse el export aceptado y sus
-recibos, conservando sus hashes y revisión de mantenimiento. Una reutilización
-no es otra compilación nativa. `--lxml-native` fija el par de extensiones y
-avisos según `packaging/lxml_native_runtime.json`; consulta
-[reconstrucción y sustitución de lxml](REPLACING-LXML.md). En R4 esos inputs
-se han reconstruido como `dist/r4math-v4` y `dist/r4lxml-v2`, con sus locks
-revisados y pruebas de componentes. La calificación del candidato y sus
-límites se mantienen en el registro R4. `dist/r4math` conserva la referencia
-intermedia anterior. El
-[procedimiento mantenido](doc/operations/release_candidate_windows.md#preparar-o-reutilizar-el-runtime-matemático)
-describe ambas rutas y el
-[servicing](doc/operations/release_candidate_windows.md#mantenimiento-de-los-componentes-distribuidos).
-Las fuentes, límites y entrega del dossier figuran en
-[materiales nativos R4](doc/validation/l7_r4_native_materials.md) y la
-[calificación R4](doc/validation/l7_r4_release_qualification.md).
+1. **Define the model.** Open or create a `.modelspec`, declare its parameters,
+   states, inputs, observables, and units, then validate it. Generate a Python
+   model module if the experiment needs one. [Model specifications](gui/pyxcybsim_workbench/resources/help/modelspec.md)
+2. **Design the experiment.** Select the model in an `.experimentspec` and
+   declare the time grid, dosing regimens, and outputs. Add arms, cohorts, or
+   sweeps as needed. Save, validate, and use **Bind/Lower Experiment** to check
+   the model references and prepare runnable cases. [Experiment specifications](gui/pyxcybsim_workbench/resources/help/experimentspec.md)
+3. **Run and analyze.** Use **Execute Experiment** for internal studies.
+   In **Monitor**, inspect the declared datasets, metrics, summaries, plots, and
+   provenance, then choose **Save Artifacts** to export the results.
+   [Simulation](gui/pyxcybsim_workbench/resources/help/internal-simulation.md) ·
+   [Monitor and exports](gui/pyxcybsim_workbench/resources/help/monitor.md)
 
-Los comandos anteriores son de desarrollo. En el producto usa **Help →
-Workbench Help → Assistant**. Consulta el
-[procedimiento de distribución](doc/operations/release_candidate_windows.md)
-y el [mantenimiento de la proyección](doc/guia_operativa_agentes_pyxcybsim.md#81-mantener-la-proyección-de-prompts-instalados).
+**Standard** mode is the default and protects generated files. **Advanced**
+mode exposes additional tools for Python, notebooks, and external runtime
+checks. Both modes are available in D1 and D2. [Advanced workflow](gui/pyxcybsim_workbench/resources/help/advanced-workflow.md)
 
-# PyxCybSim – Environment setup (Windows / Conda)
+## For developers and contributors
 
-This project uses **Conda environments created by prefix** (not by name). 
-
-PyxCybSim itself is **not included in the YAML files** and must be installed **after** environment creation.
-
-This project uses also the CybSim Modelica package, which must be included under the PyxCybSim root with
+The repository workflow uses Git, Windows PowerShell, and Conda. PyxCybSim
+requires Python 3.12 or later. The development environment, `om_env`, uses
+Python 3.12.
+From a Conda-enabled PowerShell session, run the following for a new checkout
+and environment.
 
 ```powershell
-New-Item -ItemType Junction -Path ".\CybSim" -Target "C:\Path\to\CybSim"
-```
-It is included in .gitignore, and therefore it is not versioned from PyxCybSim repository.
-
-## 1. Recommended Python Framework 
-
-- Install Miniconda/Anaconda
-- Avoid install spyder in base environment.
-- Keep base environment as clean as possible
-- Avoid mixing packages with the same name from different channels (this help avoiding variants of multithreading)
-```powershell
-conda config --env --set channel_priority strict  
+git clone https://github.com/mpradovelasco/PyxCybSim.git
+Set-Location PyxCybSim
+conda env create --name om_env --file om_env.yml
+conda run --no-capture-output -n om_env python tools/agent/install_editable.py
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox
 ```
 
-----------
-
-## 2. Base execution environment (Jupyter / OpenModelica)
-
-### Create environment (change C:\DESARROLLOYDATOS\Areas\Working\Python by wished path and assure access to om_env.yml)
-
-```powershell
-conda env create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\om_env --file om_env.yml
-
-conda config --append envs_dirs C:\DESARROLLOYDATOS\Areas\Working\Python
-```
-Note that in the case that you only want update the environment then, from PyxCybSim folder execute:
-```
-conda env update -n om_env --file om_env.yml
-```
-
-### Activate
-
-```
-conda activate om_env
-```
-
-### Register Jupyter kernel
-
-```
-python -m ipykernel install --user --name om_env --display-name "Python (om_env)"
-```
-
-### Install PyxCybSim (editable) (change the path of PyxCybSim to your own path)
-
-```
-cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PyxCybSim
-python -m pip install -e ".[all]"
-```
-
-### Native notebook Assistant
-
-Use `python -m pip install -e ".[llm-native,jupyter]"` for the native Assistant
-and Jupyter tooling. The `llm-providers` extra selects the supported cloud SDKs
-when needed. In a kernel with PyxCybSim installed, run
-`%load_ext core.llm.ipython`. Use a configured profile ID in the example.
-
-```ipython
-%%pyxllm --profile local-profile
-Explain the model assumptions.
-```
-
-The cell body is literal input. `prepare` is optional in the cell header.
-The line form is `%pyxllm prepare --profile local-profile Explain the model`.
-Preparation shows the question, model, and destination. Run `%pyxllm preview`
-to review the selected context and copy the Send command for that request.
-Use its `--confirm-remote` option only if you approve sending the displayed
-request to the listed remote destinations. `%pyxllm result` shows the latest
-outcome. `%pyxllm preview --exact` opens the complete serialized request
-for audit. An empty or invalid replacement clears the pending preparation.
-`%pyxllm cancel` clears it explicitly. Try the
-[offline notebook smoke](experiments/tests/native_ipython_assistant_smoke.ipynb).
-
-Jupyter AI is an explicit upstream extension opt-in. Use
-`python -m pip install -e ".[jupyter,jupyter-ai]"` in a separate environment
-to select Jupyter AI 3.2.0. PyxCybSim's ACP/MCP adapter is deferred to the
-post-L7 agentic program.
-
-Use `pyproject.toml` and the selected Conda YAML for current dependencies.
-`requirements.txt` is a dated `uv pip compile` snapshot, including its
-historical Jupyter AI beta entry. It is non-authoritative for installation.
-
-### Configure `nbstripout` and optional `nbdime`
-
-`nbstripout` is used to avoid tracking notebook output changes. It should be configured from PowerShell, inside the PyxCybSim repository (**preferred default)**:
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1
-```
-
-This script configures the `nbstripout` Git filter locally in `.git/config`, normalizes the required notebook rules in `.gitattributes`, and removes stale local `nbdime`/`jupyternotebook` diff and merge driver settings by default. This avoids malformed notebook attributes or old machine-specific paths overriding a valid global or portable configuration.
-
-If you want to keep an existing local `nbdime` configuration, use:
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup_nbstripout_windows.ps1 -KeepLocalNbdime
-```
-
-If `nbdime` is required for notebook development, enable it after running the setup script (**preferred default**):
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1
-```
-
-By default, `enable_nbdime.ps1` registers portable local Git commands when the `nbdime` drivers are visible in `PATH`:
-
-```text
-git-nbdiffdriver diff
-git-nbmergedriver merge %O %A %B %L %P
-```
-
-If those commands are not visible in `PATH`, the script falls back to the Python executable already configured by `setup_nbstripout_windows.ps1` in `filter.nbstripout.clean` and registers absolute driver paths from that environment. This keeps the no-argument command useful from ordinary PowerShell sessions and GUI-launched Git tools.
-
-If Git is invoked from a tool or base environment that does not inherit the Conda environment `PATH`, enable `nbdime` using absolute driver paths (**PREFERRED OPTION**):
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\enable_nbdime.ps1 -UseAbsoluteDriverPaths -CondaEnvPath "C:\DesarrolloyDatos\Areas\Working\Python\om_env"
-```
-
-Replace the path with the absolute path of the local Conda environment. This mode is useful for GUI tools or shells that cannot find the `nbdime` driver commands through `PATH`.
-
-To disable only the local `nbdime` diff/merge configuration:
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\disable_nbdime.ps1
-```
-
-This does not modify `.gitattributes` and does not disable `nbstripout`.
-
-Useful checks:
-
-```powershell
-git check-attr filter diff merge -- "*.ipynb"
-git config --show-origin --get-regexp "^(diff|merge)\.jupyternotebook"
-git config --local --get filter.nbstripout.clean
-git status --short
-```
-
-If Git emits a warning such as:
-
-```text
-unable to access 'C:\Users\<USER>/.config/git/attributes': Permission denied
-```
-
-it is usually a user-level Git attributes warning, independent from PyxCybSim notebook execution and tests. The setup, enable, and disable scripts accept:
-
-```powershell
--FixUserGitAttributesWarning
-```
-
-to create the expected user Git attributes file when permissions allow it.
-
-### Launch JupyterLab or  VSCode as needed
-
-```
-jupyter lab
-```
-
-VSCode is started from GUI as Windows app.
-
-### ⚠️ Important VS Code Setup: Disabling "Hot Exit"
-
-By default, VS Code uses a feature called "Hot Exit" that remembers your unsaved files and restores them from cache the next time you open the editor. While convenient for quick notes, **this can hide the actual state of the files in our Git repository and lead to confusion.**
-
-Unfortunately, VS Code architecture prevents us from disabling this feature automatically via the project's `.vscode/settings.json` file. **Every team member needs to disable this manually in their global User Settings.**
-
-**How to disable Hot Exit:**
-
-1. Open VS Code Settings using the shortcut `Ctrl + ,` (Windows/Linux) or `Cmd + ,` (macOS).
-2. **Crucial:** Ensure you have the **User** tab selected at the top (not Workspace).
-3. Search for `hotExit` and change the setting to **`off`**. 
-   *(VS Code will now prompt you to save any unsaved changes before closing).*
-4. *(Optional but recommended)* Search for `restoreWindows` and set it to **`none`** if you prefer VS Code to open with a clean workspace instead of reopening previously saved tabs.
-
-------
-
-## 3. Inno Setup compiler for the Windows installer
-
-PyxCybSim uses **Inno Setup 6** to build the D2 Windows installer from the accepted D1 portable payload. The canonical installer source is:
-
-```text
-packaging\pyxcybsim_workbench.iss
-```
-
-The project currently targets and validates the D2 packaging route with **Inno Setup 6**. Inno Setup 7 can be installed side by side for evaluation, but it should not replace version 6 in the canonical PyxCybSim D2 build without an explicit compatibility-validation step.
-
-### Install Inno Setup 6 for the current user
-
-Run the following from a **non-elevated PowerShell** session:
-
-```powershell
-winget install --id JRSoftware.InnoSetup -e -s winget --scope user
-```
-
-The WinGet manifest supports user-scoped installation and selects Inno Setup's current-user mode. The expected compiler location is:
-
-```text
-%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe
-```
-
-PyxCybSim does **not** require this directory to be added to `PATH`. For an interactive PowerShell session, define a short alias instead:
-
-```powershell
-Set-Alias iscc "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-```
-
-Check that the compiler is available and inspect its version:
-
-```powershell
-Get-Item "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" |
-    Select-Object FullName, @{Name="ProductVersion";Expression={$_.VersionInfo.ProductVersion}}
-```
-
-or, after defining the alias:
-
-```powershell
-iscc
-```
-
-The graphical compiler/IDE is installed alongside the command-line compiler. It can normally be opened with:
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\Inno Setup 6\Compil32.exe"
-```
-
-The GUI is optional for PyxCybSim packaging; reproducible builds should use `ISCC.exe`.
-
-Use the version reported by the staged, accepted D1 payload's Workbench
-`--version` command as `AppVersion`. Pass `installer-notices.txt`, a
-byte-for-byte copy of `THIRD_PARTY_NOTICES.md` from that payload.
-
-```powershell
-iscc /DPayloadDir="<extracted accepted D1 directory>" `
-     /DOutDir="<output directory>" `
-     /DAppVersion="<version from the staged D1 payload>" `
-     /DThirdPartyNoticesFile="<path to installer-notices.txt>" `
-     packaging\pyxcybsim_workbench.iss
-```
-
-The D2 installer packages the accepted D1 payload; it does not rebuild Python dependencies, resolve Conda environments, or regenerate the portable layout.
-
-### Optional: install Inno Setup 7 side by side
-
-Inno Setup 7 has a separate WinGet package and can coexist with Inno Setup 6. For a current-user installation of the 64-bit edition:
-
-```powershell
-winget install --id JRSoftware.InnoSetup.7 -e -s winget --scope user --architecture x64
-```
-
-The expected compiler location is:
-
-```text
-%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe
-```
-
-To use it explicitly without changing `PATH` or replacing the canonical version-6 alias:
-
-```powershell
-Set-Alias iscc7 "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
-```
-
-Check the installed version with:
-
-```powershell
-Get-Item "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe" |
-    Select-Object FullName, @{Name="ProductVersion";Expression={$_.VersionInfo.ProductVersion}}
-```
-
-The corresponding GUI can normally be opened with:
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\Inno Setup 7\Compil32.exe"
-```
-
-**Important:** Inno Setup 7 is useful for compatibility evaluation, but the current PyxCybSim D2 packaging contract names Inno Setup 6. Do not silently switch the release build to version 7; validate the `.iss` source and installer acceptance route first.
-
-### Optional persistent aliases
-
-`Set-Alias` affects only the current PowerShell session. If persistent aliases are useful on a developer machine, add them to the user's PowerShell profile rather than changing the system or user `PATH`:
-
-```powershell
-notepad $PROFILE
-```
-
-For example:
-
-```powershell
-Set-Alias iscc  "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-Set-Alias iscc7 "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
-```
-
-This keeps the toolchain explicit and allows versions 6 and 7 to coexist without ambiguity.
-
-------
-
-## 4. Installation of ai-shell (Optional)
-
-This project includes a lightweight AI-enabled terminal interface (`ai-shell`) for PowerShell, built on top of Aider.
-
-From ai-shell-deploy folder, execute:
-```
-./install-ai-shell.ps1 
-```
-to deploy the function. Or 
-```
-./install-ai-shell.ps1 -Force 
-```
-if files need to be overwritten. 
-Close and open PowerShell to activate.
-Examples of  use:
-
-```
-ask  "Hello"
-```
-It must respond something like
-```
-ai-shell is installed correctly.
-Backend status: mock backend active.
-```
-Now, we install aider in an independent python module with:
-```
-python -m pip install aider-install
-aider-install 
-aider --version
-```
-Finally:
-- Configure LLM API keys in permanent manner in aishell/config/user.local.ps1.
-- Edit ai-shell/config/ai-shell.ps1 and substitute "mock" by "aider".
-- Exit and execute a new powerShell session.
-- Test again ask "hello". Now the real backend with the selected model must respond.
-
-
-
-
-## Appendix: IDE environment (Spyder) — obsolete
-
-### Create spyder_env and install Spyder (use 6.0.x due to compatibility issues of 6.1.x) 
-
-From base environment:
-
-```
-conda create --prefix C:\DESARROLLOYDATOS\Areas\Working\Python\spyder_env --file spyder_env.yml
-```
-
-### Activate
-
-```
-conda activate spyder_env
-```
-
-### Install PyxCybSim (editable)
-
-```
-cd C:\DESARROLLOYDATOS\Areas\ProyectosNoFinanciados\PyxCybSim
-python -m pip install -e ".[all]"
-```
-
-### Config nbstripout 
-
-This app. avoids the version of output modifications in Notebooks. Execute from root of PyxCybSim:
-
-```
-./setup_nbstripout.bat
-```
-
-### Launch Spyder
-
-```
-spyder
-```
-Spyder 6.x seems to have conflict issues with other Conda packages, therefore it is not recommended to install in base either om_env.
-### Notes
-
-- Extras are **not installed by default**.
-- If an optional dependency is already installed in the environment, reinstalling the extra is **not required**.
+The editable-install wrapper verifies that Python imports from the checkout.
+For a custom Conda prefix, environment updates, Jupyter kernel registration,
+notebook Git filters, editor settings, and the optional CybSim checkout, see the
+[Windows developer setup guide](doc/operations/developer_setup_windows.md).
+For dependency declarations, use [pyproject.toml](pyproject.toml) and the
+[selected development environment](om_env.yml). Use the dated `requirements.txt`
+snapshot from `uv pip compile` as a historical reference. It includes a former
+Jupyter AI beta dependency.
+
+## Architecture and modeling workflows
+
+| Layer | Role |
+| --- | --- |
+| [Model definitions and runtime](core/models_py/) | Reusable linear time-invariant (LTI), nonlinear, and hybrid model primitives. Model specs in [`models/models_py/`](models/models_py/) are parsed, validated, and lowered before generation of Python model modules. |
+| [Experiment declarations and binding](core/scenarios/experiment_specs/) | Parse and validate `.experimentspec` sources, bind their model and unit contracts, and lower studies into executable cases. |
+| [Scenario execution](core/scenarios/) | Compile dose events into simulation inputs and state jumps as configured. Runners and simulation managers execute individual cases, sweeps, and studies. The [Study API](core/scenarios/study_api.py) provides a Python entry point. |
+| [Datasets](core/scenarios/datasets.py) and [metrics](core/metrics/) | Structure trajectories and dosing records for inspection and export. Compute requested PK metrics from trajectories or model realizations, depending on the method. |
+| [External models](core/models_mo/) | Bind compatible Modelica models and FMUs and bring their trajectories into the dataset and metrics workflow. Workbench can validate external experiment specs and generate runners or notebooks for execution outside the window. [External workflow](gui/pyxcybsim_workbench/resources/help/external-modelica-fmu.md) |
+
+## Optional integrations
+
+- **OpenModelica and FMUs.** Install OpenModelica and the relevant model
+  libraries for direct Modelica execution or FMU export. D1 and D2 include
+  FMPy to run compatible Windows x64 FMUs, subject to each FMU's runtime
+  requirements. [External toolchains](INSTALL-TOOLCHAINS.md)
+- **Jupyter.** Use a compatible Jupyter environment for notebook cell execution.
+  Workbench can open and inspect notebooks and their saved outputs independently
+  of the kernel. [Notebooks and scripts](gui/pyxcybsim_workbench/resources/help/notebooks-scripts.md) ·
+  [Developer notebook setup](doc/operations/developer_setup_windows.md#jupyter-and-notebook-assistants)
+- **R and PKNCA.** Export PKNCA-ready dose and concentration tables directly.
+  To compute noncompartmental metrics through the in-process bridge, add R,
+  the PKNCA package, and rpy2. [R and PKNCA workflows](gui/pyxcybsim_workbench/resources/help/r-pknca.md)
+- **Workbench Assistant.** Configure generation and embeddings in
+  **Assistant › Settings / workflows › Manage LLM profiles**. Save profiles
+  explicitly, use credential references, and run connection tests on demand.
+  Local HTTP or cloud routes depend on the configured service and any provider
+  requirements. [LLM profile help](gui/pyxcybsim_workbench/resources/help/assistant-profiles.md)
+- **Codex Agent.** D1 and D2 run independently of Codex. To enable the
+  integration, supply the compatible Codex runtime separately using
+  **Codex › Optional Codex runtime…**. Available operations depend on project
+  context and permissions. [Version and setup details](doc/operations/release_notes_1_3_0.md#ai-assistance-and-scientific-execution)
+
+## Building and packaging
+
+The Windows release process uses a clean checkout, the 64-bit `om_env`
+environment, Visual Studio 2022 Build Tools with MSVC v143 and a Windows SDK,
+and CMake. The builder freezes and verifies D1 before packaging that payload
+as D2 with Inno Setup 6.
+
+- [Build and qualify a Windows release candidate](doc/operations/release_candidate_windows.md)
+  and review the [native runtime rebuild and reuse procedure](doc/operations/release_candidate_windows.md#preparar-o-reutilizar-el-runtime-matemático).
+- [Install Inno Setup and compile D2 manually](doc/operations/inno_setup_windows.md)
+  from the accepted D1 payload.
+- [Maintain the installed prompt catalog](doc/operations/release_candidate_windows.md#cambiar-prompts)
+  by editing registered prompt sources, reviewing the projection, and running
+  the prescribed checks.
+- [Replace the distributed Qt components](REPLACING-QT.md) or
+  [rebuild and replace lxml](REPLACING-LXML.md).
+
+## Documentation, licensing, and contributing
+
+- **Learn by example.** [Tutorials](experiments/tutorial/) ·
+  [Declarative study examples](experiments/tutorial/specchap/) ·
+  [Workbench Help](gui/pyxcybsim_workbench/resources/help/start-here.md)
+- **Contribute.** Read the repository instructions before editing and use the
+  closest test scope for your change. [Project instructions](AGENTS.md) ·
+  [Architecture and scientific contracts](.github/copilot-instructions.md#pyxcybsim-architectural-layer-policy) ·
+  [Agent tools](tools/agent/README.md) · [Tests](tests/) ·
+  [Prompt workflows](.github/prompts/README.md)
+- **Licensing.** PyxCybSim is released under the BSD 3-Clause License.
+  Distributed third-party components have their own terms.
+  [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

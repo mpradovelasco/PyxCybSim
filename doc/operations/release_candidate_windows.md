@@ -10,7 +10,7 @@ cambies de worktree. El usuario del producto abre Workbench con el lanzador
 del portátil o desde el menú Inicio después de instalarlo. Ambos incluyen
 su propio Python. Consulta la
 [arquitectura de distribución](../pyxcybsim_workbench_operational_layer.md#8-route-forms)
-y los [prerrequisitos de Inno Setup](../../README.md#3-inno-setup-compiler-for-the-windows-installer).
+y los [prerrequisitos de Inno Setup](inno_setup_windows.md).
 
 ## Cambiar prompts
 

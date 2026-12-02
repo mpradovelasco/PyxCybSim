@@ -1,10 +1,10 @@
 # PyxCybSim 1.3.0 · Prompt de ejecución G2
 
-Estado al 2026-12-02: **G2 pendiente de admisión**. El
-[cierre G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) registra las
-cuatro identidades verificadas de staging, las decisiones resueltas y la
-autorización pendiente de canal RC13. Este prompt se invoca tras cerrar G1 y contar con autorización
-expresa del autor para la apertura y la publicación.
+Estado al 2026-12-02: **G1 — TECHNICAL PASS / READY FOR G2**.
+El [dictamen G1-R2](../validation/pyxcybsim_1_3_gate_g1r2.md) registra
+el staging exacto y los tres puntos de exposición cerrados. Este prompt
+se invoca tras la aceptación formal de G1 y con autorización expresa
+del autor para la apertura y la publicación.
 
 ## Prompt
 
@@ -18,16 +18,16 @@ para hacer público mpradovelasco/PyxCybSim y publicar la release estable.
 Roadmap: doc/design/assistant_agentic_roadmap_p0.md, sección «Puertas G1 y G2».
 Lee AGENTS.md, .github/copilot-instructions.md, la guía operativa,
 .github/prompts/action-execute-roadmap-phases.prompt.md, el dictamen vigente
-doc/validation/pyxcybsim_1_3_gate_g1r.md y sus recibos redactados,
+doc/validation/pyxcybsim_1_3_gate_g1r2.md y sus recibos redactados,
 doc/operations/pyxcybsim_1_3_consolidation.md, las notas de versión y el
 expediente de F. Trabaja desde el checkout principal. Preserva D/E/F y todos
 los medios congelados. No repitas sus campañas.
 
 1. Admisión de la fuente y cuatro archivos:
    - Repositorio GitHub mpradovelasco/PyxCybSim, ID 1025749647, main como
-     rama predeterminada. Main remoto observado en G1:
+     rama predeterminada. Main remoto observado en G1-R2:
      f992c2446840af2a0a60df35cd73eedfeebf3be7.
-   - Fuente RC5 y destino propuesto de la etiqueta anotada v1.3.0:
+   - Fuente RC5 y destino de la etiqueta anotada v1.3.0:
      ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe. Verifica su ascendencia
      desde main y que todo delta admitido sea documental. Fija el tag en la
      fuente exacta para que los archivos automáticos de GitHub apunten a ella.
@@ -44,8 +44,9 @@ los medios congelados. No repitas sus campañas.
    - SHA256SUMS.txt, 296 bytes, SHA-256
      d52e9126c5d57132dcb25b762ba3ee50da1950ff4c5f35d4a6820ae62bae9e5d.
      Los cuatro assets están preparados en dist/pyxcybsim-1.3.0-g1/.
-   - Lee la ruta de staging y la identidad de las notas públicas del
-     dictamen G1 PASS. Recalcula SHA-256 con Get-FileHash y mediante una
+   - RELEASE-NOTES.md está en la misma ruta de staging, SHA-256
+     24bf2954a4326bb607037af20c540cccdcc3f7d0417baf5e0e0f2e52e959eff2.
+     Recalcula SHA-256 con Get-FileHash y mediante una
      segunda implementación. Verifica que SHA256SUMS.txt tenga exactamente
      las tres entradas D1/D2/SOURCE. Valida el índice interno de SOURCE, la
      correspondencia de binarios, los avisos y que cada archivo mida menos
@@ -59,20 +60,24 @@ los medios congelados. No repitas sus campañas.
    Actions/logs/artefactos, reglas, Pages, Packages y LFS. Compara los
    objetos/IDs y digests con el último recibo admitido. Revisa cualquier
    delta antes de avanzar. En Packages verifica el total y paginación de
-   la conexión GraphQL del repositorio. La atribución técnica de Git y
-   la exposición de los cuatro PDF históricos ya están resueltas.
-   Exige la decisión de canal sobre los cuatro adjuntos RC13 y la vigencia
-   de los controles de seguridad y redistribución. Si falta esa decisión
-   o surge una incidencia material, termina sin mutaciones.
+   la conexión GraphQL del repositorio. El inventario admitido de paquetes
+   vinculados tiene totalCount=0 y hasNextPage=false. La atribución
+   técnica Git, los cuatro PDF y los cuatro adjuntos originales de RC13
+   ya están resueltos. Usa el inventario admitido de G1-R2 para confirmar
+   el tag histórico y la prerelease 453885660 con sus cuatro IDs de
+   adjunto, tamaños y digests. Ante una discrepancia o una incidencia
+   material de seguridad o redistribución, termina sin mutaciones.
 
 3. Estados remotos iniciales. Registra la identidad autenticada y su acceso
    administrativo, visibilidad, rama protegida, reglas aplicadas incluidas
    las de tags, permisos/forks, Actions, configuración de seguridad y
    releases inmutables. Verifica ausencia de v1.3.0 en tags locales/remotos
    y en el listado autenticado de releases (incluidos borradores), o admisión
-   explícita del estado de reanudación. Si G1 PASS prevé publicar el cierre
-   documental en main y esta autorización lo incluye, haz un avance rápido
-   ordinario desde el SHA admitido, verifica servidor y reaudita el delta.
+   explícita del estado de reanudación. El cierre documental se conserva
+   localmente y su SHA consta en g1r2-final-verification.json. Si la
+   autorización de G2 incluye publicarlo en main, comprueba el SHA exacto,
+   que el delta sea documental y que el remoto admita el avance rápido
+   ordinario desde el SHA observado. Verifica servidor y reaudita el delta.
    Verifica de nuevo git ls-remote origin y el estado autenticado antes de
    cada cambio irreversible. Prohíbe force, cambios de reglas implícitos y
    cualquier modificación de releases, referencias o assets históricos.
@@ -91,7 +96,12 @@ los medios congelados. No repitas sus campañas.
    autenticada, reglas activas de ramas y tags, pérdida de aplicación de
    push rulesets, Actions/logs y referencias de workflows, forks, Pages,
    seguridad y visibilidad de los adjuntos conforme al estado esperado.
-   Verifica que los settings afectados siguen dentro del alcance admitido.
+   Comprueba anónimamente v1.2.0-l7-rc13, objeto y destino del tag,
+   release 453885660, su condición de prerelease y los cuatro adjuntos.
+   Compara cada ID, tamaño, estado y digest con la tabla de G1-R2 y
+   comprueba acceso HTTP a sus URL públicas sin exponer URLs firmadas.
+   Verifica las reglas efectivas y los efectos sobre forks privados,
+   estrellas y observadores que correspondan al cambio de visibilidad.
    Ante exposición o cambios inesperados, detén el tag y la carga. Registra
    estado y solicita decisión separada para corregir permisos o visibilidad.
 

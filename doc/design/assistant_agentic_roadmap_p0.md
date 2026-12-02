@@ -3096,7 +3096,14 @@ SOURCE, sumas y revisión independiente para la fuente RC5
 por decisión del autor. Los puntos de atribución Git y exposición de los
 PDF históricos están resueltos. La admisión pública depende de la decisión
 de canal de los cuatro adjuntos RC13 y de la vigencia de las verificaciones.
-El modo aplica una sola fase.
+El estado anterior de G1-R queda como evidencia histórica.
+
+**G1 — TECHNICAL PASS / READY FOR G2 · 2026-12-02.** El
+[dictamen G1-R2](../validation/pyxcybsim_1_3_gate_g1r2.md) registra los
+tres puntos de exposición resueltos, los cuatro adjuntos originales de
+RC13 verificados, el staging exacto de 1.3.0 y la revisión independiente.
+La siguiente fase requiere aceptación formal de G1 y autorización expresa
+de apertura y publicación. El modo aplica una sola fase.
 
 **G2 — pendiente de admisión y autorización.** El
 [prompt exacto de ejecución](../operations/pyxcybsim_1_3_gate_g2.md#prompt)

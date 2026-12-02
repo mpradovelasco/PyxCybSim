@@ -1,5 +1,11 @@
 # PyxCybSim 1.3.0 · G1-R · Resolución focal de publicación
 
+**Cierre posterior — TECHNICAL PASS / READY FOR G2.** El autor autorizó
+la exposición pública de los cuatro adjuntos exactos de RC13. El
+[dictamen G1-R2](pyxcybsim_1_3_gate_g1r2.md) cierra el punto 3, reconcilia
+los puntos 1 y 2 y acredita la vigencia de las identidades. El estado de
+G1-R y sus evidencias se conservan a continuación como historial.
+
 **G1 — BLOCKED, pendiente de la autorización pública de RC13 · 2026-12-02.**
 **G1-R cierra la preparación técnica de SOURCE y de las sumas definitivas.**
 El autor aceptó el dictamen inicial en

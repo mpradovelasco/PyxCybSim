@@ -1,5 +1,11 @@
 # PyxCybSim 1.3.0 · G1 · Preparación de publicación pública
 
+**Cierre posterior — TECHNICAL PASS / READY FOR G2.** El
+[dictamen G1-R2](pyxcybsim_1_3_gate_g1r2.md) registra las tres
+autorizaciones de exposición, el cotejo vigente de RC13 y el staging
+final. Debe usarse para la admisión de G2. Se conserva abajo el dictamen
+inicial y la evidencia en que se basó.
+
 **Dictamen inicial aceptado por el autor** sobre el commit
 `3d11e72501637aac65e6eabfdcf401feaad1efd9`. El
 [cierre G1-R](pyxcybsim_1_3_gate_g1r.md) sustituye las disposiciones de

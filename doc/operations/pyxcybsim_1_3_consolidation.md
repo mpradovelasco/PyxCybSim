@@ -24,7 +24,7 @@ Se retiraron 21 ramas remotas y ocho locales con commits alcanzables desde `main
 
 El editable de `om_env` se reinstaló desde `main` sin dependencias, aislamiento de build ni descargas. El primer intento con el wrapper entró en aislamiento de build y terminó con código 1. La reinstalación con opciones explícitas terminó con código 0. Un directorio residual de pip de una instalación editable 1.2.0 anterior se identificó por su metadata y `direct_url.json` y se movió íntegro a cuarentena local. Desde un directorio externo se verificaron una distribución efectiva 1.3.0, Core y Workbench del checkout principal, `direct_url.json` y los recursos de Help. `env_check.py`, la proyección de prompts, el ciclo de notas y `git diff --check` pasaron. `env_check.py` registró un aviso por Ruff opcional ausente.
 
-La consolidación queda **PARTIAL** por la retirada del worktree de integración. La **Puerta F queda AUTHOR APPROVED**. El autor aceptó el dictamen inicial [G1 BLOCKED](../validation/pyxcybsim_1_3_gate_g1.md). El [cierre G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) verificó SOURCE, avisos y las cuatro identidades de staging. El autor resolvió la atribución técnica de Git y autorizó mantener accesibles los cuatro PDF históricos. La decisión de canal de los adjuntos RC13 sigue pendiente antes de admitir el [prompt de G2](pyxcybsim_1_3_gate_g2.md#prompt) y la release `v1.3.0`.
+La consolidación queda **PARTIAL** por la retirada del worktree de integración. La **Puerta F queda AUTHOR APPROVED**. El autor aceptó el dictamen inicial [G1 BLOCKED](../validation/pyxcybsim_1_3_gate_g1.md). El [cierre G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) verificó SOURCE, avisos y las cuatro identidades de staging. [G1-R2 — TECHNICAL PASS / READY FOR G2](../validation/pyxcybsim_1_3_gate_g1r2.md) registra la resolución de la atribución técnica de Git y la autorización para conservar accesibles los cuatro PDF y los adjuntos exactos de RC13. El [prompt de G2](pyxcybsim_1_3_gate_g2.md#prompt) queda sujeto a la aceptación formal de G1 y a la autorización expresa de apertura y publicación de `v1.3.0`.
 
 ## Traspaso editorial
 
@@ -32,7 +32,7 @@ La referencia de producto es PyxCybSim 1.3.0, fuente RC5 indicada arriba.
 Consulta [D](../validation/pyxcybsim_1_3_gate_d.md),
 [E](../validation/pyxcybsim_1_3_gate_e.md),
 [F](../validation/pyxcybsim_1_3_gate_f.md),
-[G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) y
+[G1-R2](../validation/pyxcybsim_1_3_gate_g1r2.md) y
 las [notas de versión](release_notes_1_3_0.md) para capacidades, límites y
 estado de la futura release pública.
 

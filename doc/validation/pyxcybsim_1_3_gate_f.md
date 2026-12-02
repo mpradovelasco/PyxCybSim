@@ -2,11 +2,11 @@
 
 ## Dictamen vigente
 
-**Puerta F — IN PROGRESS, pendiente de calificación final.** El autor
-declaró resuelto F-OM-01. RC4 se conserva como candidato histórico de
-diagnóstico y RC5 como par congelado de verificación. La continuación
-de la calificación instalada y el ensayo autenticado D2 requieren
-autorización expresa.
+**Puerta F — IN PROGRESS. Tramo offline con PASS técnico.** El autor
+declaró resuelto F-OM-01. Se conserva RC4 como candidato histórico de
+diagnóstico. El par congelado RC5 superó la calificación instalada
+offline. El ensayo autenticado focal D2 requiere consentimiento personal
+y autorización expresa de despacho.
 
 ## Dictamen original
 
@@ -339,7 +339,7 @@ El resultado normalizado conserva la unidad declarada. Las salidas
 OpenModelica se acredita con el resultado del backend, sus diagnósticos,
 la evidencia MAT y la verificación numérica.
 
-### Continuación de F
+### Continuación prevista al cerrar F-OM-01
 
 Son transferibles la reconciliación de `om_env`, la identificación del
 RC13 genuino, la receta de instalador y el diseño de detección de Codex,
@@ -352,3 +352,227 @@ instalada, incluido FMU real en ambos formatos. El ensayo autenticado
 D2 sigue sujeto a consentimiento y autorización de despacho. La
 auditoría de distribución y la decisión de firma siguen asignadas a F.
 La continuación de F requiere autorización expresa del autor.
+
+## Continuación offline de F · RC5 · 2026-12-02
+
+La admisión fijó `a5098a936e9eb1d664315277fe42f4932e0373ad` en la rama
+`codex/authenticated-product-integration`, con worktree limpio. El par
+congelado procede de `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`.
+El delta de admisión afecta únicamente a este informe y al roadmap.
+Se reutilizaron los medios de la tabla anterior. Volvieron a coincidir las
+huellas de D1, D2 y RC13. El D2 RC5 reporta `NotSigned`. La fecha normativa
+sigue siendo 2026-12-01.
+
+### F.1 y F.2 · Entorno, versión e identidad
+
+`env_check.py`, `preflight_runtime.py modelica fmu` y la comprobación
+explícita de proyección de prompts devolvieron 0. Core y Workbench se
+importaron desde el worktree autorizado. Una sonda desde su raíz encontró
+un `PyxCybSim.egg-info` generado de 1.2.0, que tenía prioridad sobre la
+distribución editable correcta. El directorio ignorado se conservó en los
+recibos. La sonda posterior obtuvo una sola distribución efectiva 1.3.0
+tanto desde la raíz como con Python aislado. Se conservaron las 295
+distribuciones del entorno ajenas al producto. Persiste el respaldo inactivo
+`~yxcybsim-1.2.0.dist-info` ya documentado, fuera de la consulta nominal
+efectiva. No se repitió la reinstalación editable ni el build de RC5.
+
+Los dos formatos acreditaron 18.007 archivos idénticos. El árbol D2
+añadió exclusivamente los dos artefactos admitidos de Inno,
+`unins000.dat` y `unins000.exe`. Ambos About comprobaron PyxCybSim 1.3.0
+y la fecha normativa con un proyecto externo que contenía un TOML señuelo.
+Se verificaron los manifiestos y la identidad de la rueda del build
+original. Los controles de guest usaron Python embebido y un usuario
+estándar sin red.
+
+### F.3 y F.4 · Windows limpio y transición genuina
+
+La instalación limpia independiente de RC5 y su desinstalación pasaron.
+D1 y D2 abrieron Workbench. Se acreditaron el acceso de menú Inicio,
+el directorio de trabajo ajeno, Help, proyección de prompts, controles de
+integridad de recursos, MathJax y Qt nativo, con escalas 100 y 125.
+El mismo AppId per-user mantuvo un registro HKCU durante el ciclo.
+
+Desde el RC13 genuino, la actualización directa devolvió 7 por detectar
+archivos ajenos al inventario del candidato. El inventario de RC13
+permaneció idéntico y el producto todavía abrió. La desinstalación de
+RC13 y la instalación limpia de RC5 obtuvieron 0. El canario ajeno se
+conservó fuera de la raíz y el recibo de perfiles, persona, historial,
+caché y fuente coincidió antes y después, incluido tras desinstalar RC5.
+
+La primera pasada se preserva con sus tres controles de código 1. El
+desinstalador RC5 dejó la raíz preexistente vacía porque el arnés la había
+conservado al mover el canario del RC13. Los logs Inno confirman que RC5
+no creó esa raíz. Cinco de las seis comprobaciones post-desinstalación pasaron,
+incluidos datos, generados, registro y acceso directo. El oráculo
+separado con archivo ajeno también pasó.
+En ese primer oráculo, únicamente la ausencia de la raíz dio código 1.
+La repetición comprueba la raíz exacta sin links y borra solo la carpeta
+vacía antes de iniciar la instalación limpia. Los otros dos resultados
+1 quedaron en la captura Codex y se describen abajo.
+
+### F.5 · Workbench y agente
+
+El D2 detectó ausencia, instalación compatible, candidato no verificado
+y ubicaciones múltiples con códigos 10, 0, 11 y 12. Las cuatro
+reinstalaciones devolvieron 0 y registraron el estado en modo silencioso.
+D1 detectó el runtime externo. La pasada sin runtime conservó Workbench
+local. Se verificaron los bytes del runtime externo y que el
+descubrimiento no lo arranca. Codex no se distribuye con D1/D2.
+
+En la primera ejecución del probe Codex de cada medio, Windows
+PowerShell 5.1 interrumpió la captura al procesar una línea HTTP en
+stderr. Faltó el código de salida del proceso observado. El arnés focal
+reutiliza `Invoke-GuestNative` y registra el código real de ambos probes.
+Las pruebas de fuente en `om_env` incluyeron reverificación de una
+preferencia de runtime retirada o alterada, aprobaciones, errores,
+reintentos, persistencia, ruta SIWC con fixture y cierre. La primera
+selección dio 9 PASS y 13 SKIP por no seleccionar el ejecutable.
+La repetición focal con el Codex oficial verificado dio 13 PASS, código
+0 y ajustes Qt del host intactos. Se mantienen diferenciados la ejecución
+Codex-managed sintética, el fixture SIWC y el Live histórico C2.3.
+
+En ambos medios se abrió y ejecutó un notebook con Jupyter local real
+suministrado en la entrada opcional de prueba. Se acreditaron persistencia,
+interrupción, reinicio, cierre y cero archivos de conexión restantes.
+El kernel se ensayó en un invitado sin red. Se conserva el aviso del
+transporte TCP local sin cifrado que emitió ipykernel. El ensayo no añadió
+las dependencias Jupyter al medio congelado.
+
+### F.6 · Dossier técnico de distribución
+
+`build_release_compliance.py` devolvió 0. El expediente técnico RC5 tiene
+SHA-256 `8e6daa3953379fd08a69e58a893332aec5aa46b94e3751b9ba356dc828b73382`.
+Contiene 457 materiales, con 449 avisos/licencias exactos y un archivo
+Git de la revisión RC5. La revisión independiente cotejó el índice y la
+correspondencia por bytes y huellas de los 656 archivos nativos con
+RC13. El SOURCE RC13 se anidó con su identidad histórica para localizar
+fuentes, toolchains y recetas de reconstrucción/relink. El expediente
+conserva los avisos propios 1.3.0 y distingue los insumos binarios. La
+firma, la revisión de las condiciones de entrega para el canal elegido y
+el acceso de los receptores quedan registrados para la decisión de
+distribución. El expediente tiene alcance técnico local.
+
+### F.6 · Ciencia instalada
+
+| Carril | D1 RC5 reubicado | D2 RC5 instalado |
+| --- | --- | --- |
+| FMU real e integrado | 0. FMPy 0.3.20, FMI 2.0, ocho muestras de `arterial_alfnil_mass` en kg, ejecución directa, dataset, cuatro exportaciones y recarga. | 0. Mismo oráculo y mismo FMU. |
+| OpenModelica real e integrado | 0. OpenModelica `v1.28.0-dev.955+g291c3dac50.cmake`, W7 1.2 con 25 muestras por el driver y por ruta directa. Caso 1.1 con tres muestras. | 0. Mismo runtime y oráculos por ambas rutas 1.2 y driver 1.1. |
+| Integridad después de ciencia | 0. 18.007 archivos idénticos y ninguna adición. | 0. 18.007 archivos idénticos y solo las dos adiciones de Inno. |
+
+Las dos ejecuciones OpenModelica obtuvieron cero diagnósticos en los
+casos positivos. Los recibos conservan las trayectorias, unidades, MAT,
+resultados largos, exportaciones y recarga. El SHA-256 de la tabla W7
+es `d43c9960e0124d0fe8bc43347a19c11b5fb391e2c5f51ea9433c1d67718a5570`
+en ambos. El modelo se resolvió desde el paquete del proyecto externo.
+Los oráculos negativos de paquete y clase inexistentes devolvieron 1.
+Las rutas tienen espacios. Conservan vigencia los límites de profundidad
+observados en D y el estado del carril paralelo de simulación. Los
+resultados fake-first anteriores permanecen separados de estos resultados.
+
+La provisión de OpenModelica usó una copia técnica de la instalación
+existente y las bibliotecas fijadas. El primer invitado se cerró antes
+de las pruebas científicas al detectar un archivo de perfil SSH dentro
+del staging. Se excluyeron los perfiles de shell, el temporal y la
+configuración SSH. El tar usado tuvo SHA-256
+`8f141d79b8c9a1b8faf52cd05ea341c80508fdf1844c2f8c34d88fa14f721624`.
+Se cotejó el OMC congelado
+`0e101cdddbf8c513b9a03cfb2384ac97615c22c540ceb39e9e8a2415b76bc908`.
+En la primera ejecución real del invitado saneado, GCC agotó la memoria
+al compilar y Bash diagnosticó la ausencia de `/tmp`. La repetición
+con 8.192 MiB, temporal MSYS vacío y `MAKEFLAGS=-j2` pasó en ambos
+formatos. El invitado informó 8.387.524 KiB visibles. Estos ajustes se
+limitaron al entorno de prueba. Los procesos OMC se cerraron y se verificó
+el inventario vacío de Windows Sandbox.
+
+### Repeticiones focales y límites de la transición
+
+- La recaptura del Codex oficial 0.167.1 pasó en D1 y D2. Ambos recibos
+  conservan 11 solicitudes sintéticas locales, terminal `completed`,
+  README revisado, Python y Git, seis herramientas científicas y el
+  negativo de revisión obsoleta. Las cinco huellas de exportaciones de
+  Monitor coinciden. El Rehearsal acreditó ausencia de despacho. Los
+  recibos instalados no registraron solicitudes de aprobación en el
+  recorrido positivo. La cobertura de aprobaciones, denegaciones y SIWC
+  procede de la suite nativa de fuente, con su modalidad propia.
+- Un control suplementario ejecutó el diálogo Qt del D1 exacto reubicado
+  desde su Python embebido en Windows de desarrollo. Acreditó
+  ausencia inicial, descubrimiento y selección del runtime que apareció
+  posteriormente, invalidación al retirarlo y limpieza de la selección.
+  Los ajustes se aislaron en un INI y el selector de archivos se sustituyó
+  por una elección controlada. `runtime-ui-recheck-final.log` dio 0
+  sin excepciones. El primer control de UI dio código de proceso 0 con
+  un traceback del doble de QSettings y queda invalidado.
+- La primera sonda Qt de transición comparó incorrectamente la versión
+  interna de Core de RC13, 1.0.0, con su versión de distribución 1.2.0.
+  La segunda quedó en el diálogo de cambios pendientes de RC13 y se
+  canceló únicamente ese proceso, código -1. El control final guardó el
+  modo avanzado y geometría mediante el Workbench RC13 y cotejó los
+  mismos ajustes antes de abrir RC5 para el mismo proyecto explícito.
+  RC5 restauró el layout y el modo, y conservó la fuente y el proyecto
+  byte a byte en el alcance del canario. El control acredita el estado
+  efectivamente persistido, sin migración de pestañas abiertas ni
+  selección automática de proyecto.
+- El primer chequeo después de mover D1 detectó nueve `.pyc` creados
+  por la sonda de CLI del arnés. La repetición usó `-B` y mantuvo la
+  comparación estricta. La desinstalación posterior a la transición
+  superó las seis poscondiciones cuando el Setup partió de una raíz
+  limpia. Se conserva el caso de archivo ajeno por separado. La vía
+  acreditada desde RC13 consiste en preservar las adiciones ajenas,
+  desinstalar y realizar una instalación limpia, con una raíz anterior
+  ausente o retirada solo si está vacía.
+
+### F.7 · Recibos, validación y revisión independiente
+
+Raíz de recibos locales `notes/agent-runs/2026-12-02/gate-f-rc5/`.
+Los wrappers de invitados escribieron los comandos, los códigos de actor,
+el inventario y los diagnósticos bajo esa raíz. Los logs del watchdog
+están en `notes/agent-runs/2026-12-02/`.
+
+| Procedimiento | Código y evidencia |
+| --- | --- |
+| `conda run --no-capture-output -n om_env python tools/agent/env_check.py` y `preflight_runtime.py modelica fmu` con el mismo intérprete | 0, admisión y preflight. |
+| `python tools/agent/manage_prompt_projection.py --check` en `om_env` | 0. Ejecución inicial del recolector sin argumento, 2, corregida con el comando explícito. |
+| `python tools/agent/run_tests.py --scope sandbox --paths tests/test_release_compliance.py tests/test_installed_llm_acceptance.py tests/gui/test_workbench_codex_native.py --timeout 360` | 0, 9 PASS y 13 SKIP por binario no seleccionado. Qt del host intacto. |
+| `python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_codex_native.py --timeout 720` con `PYXCYBSIM_A1_CODEX_EXE` verificado | 0, 13 PASS, ajustes Qt intactos. Proveedores sintéticos locales. |
+| `run-guest.ps1 -Candidate PyxCybSim-1.3.0-rc5 -RunName rc5-main` | 1, 36 de 39 controles con 0. Véase `guest-rc5-main/exit-codes.json`. |
+| `run-focal-science.ps1` | Invitado detenido antes de ciencia. Cierre del invitado 0 y cancelación del wrapper -1. |
+| `run-focal-science-sanitized.ps1` | 1, 14 de 16 controles con 0, incluidos ambos probes Codex. Faltó ciencia tras el oráculo estricto de reubicación. |
+| `run-focal-science-repaired.ps1` | 1, 24 de 27 controles con 0, incluidos FMU en ambos medios, reubicación y desinstalación. Sonda Qt -1 y OpenModelica 1 en ambos antes de corregir las precondiciones. |
+| `run-focal-science-memory.ps1` | 0, 26 de 26 controles con 0. Reutiliza evidencia de FMU y Codex anteriores. Inventario final vacío. |
+| `python -I -B check-runtime-ui.py` desde el D1 movido, con scratch de prueba | `QUALIFICATION_EXIT=0`. Evidencia suplementaria en `runtime-ui-recheck-final.log`. |
+| `python tools/agent/build_release_compliance.py --candidate-dir dist/candidates/PyxCybSim-1.3.0-rc5 --materials <recibos>/compliance-materials --recipe <recibos>/compliance-recipe.json --master-index <recibos>/compliance-index.md --out <recibos>/PyxCybSim-1.3.0-rc5-source-compliance-technical.zip` | 0, `compliance-build.log`. |
+
+Los comandos de cada script especifican los argumentos, los hashes y su
+copia del arnés canónico. La revisión independiente fue favorable al
+cierre offline. Recalculó 28 huellas de artefactos científicos por
+formato. Confirmó error máximo 0,0 frente a la referencia W7 en las
+rutas directa y generada, y tres valores 3,25 del caso 1.1 en 0, 1 y 2 s.
+Cotejó Inno, la correspondencia nativa, los recibos FMU, el alcance Qt
+y la modalidad sintética de Codex. Los medios y el código de producto
+conservaron sus bytes.
+
+**Tramo offline de F — TECHNICAL PASS.** La Puerta F queda en curso hasta
+acreditar el ensayo autenticado final D2. El presupuesto de esta
+continuación fue cero logins, cero turnos remotos y cero resets.
+
+### Ensayo autenticado D2 pendiente de autorización
+
+La propuesta focal usa el D2 RC5 con SHA-256
+`b28bffe0541236876a4ceb95c8af33ac5fb8b1f2c15a9fe00d5d70102f935d98`
+y Codex externo oficial 0.167.1. Una nueva instalación por usuario en
+Windows Sandbox verificará el medio y el perfil MXC, con herramientas
+sin red. El acceso del app-server al proveedor y la conectividad del
+invitado dependen de la autorización específica. El login requiere el
+consentimiento personal del titular y una cuenta confirmada por alias.
+
+La propuesta emplea el proyecto sintético congelado de C2.3 y su tarea de
+README, `unittest discover`, Git diff y Bind/Lower. La única adaptación
+prevista es la ruta del intérprete embebido de este D2, con texto y hash
+registrados antes del despacho. Se propone `openai / gpt-6.1-sol / low /
+native` y un único `turn/start`, sin resets ni reenvíos. El observador
+correlacionará hilo, turno, códigos, diagnósticos y Review, con logout y
+cierre del invitado. Si el catálogo, la selección efectiva del hilo o
+los controles de seguridad divergen, se detendrá antes de `turn/start`.
+La equivalencia de archivos, runtime, interfaz de selección y recorridos
+sintéticos de D1 y D2 respalda concentrar el ensayo autenticado en D2.

@@ -2656,7 +2656,25 @@ sus 18.007 archivos. Pasaron 177 focales, el W7 histórico y la revisión
 independiente. El [expediente F-OM-01](../validation/pyxcybsim_1_3_gate_f.md#f-om-01--generación-y-ejecución-modelica-12)
 identifica ambos medios RC5 y documenta sus resultados y límites.
 
-**Continuación propuesta de F · requiere autorización expresa.**
+**F · Tramo offline — TECHNICAL PASS · 2026-12-02.**
+Se calificó el par RC5 congelado de `ea0acc0e` con usuario estándar en
+Windows Sandbox sin red. D1 reubicado y D2 instalado conservaron los
+18.007 archivos de producto. Con RC13 genuino, la actualización directa
+se rechazó con código 7 sin alterar el predecesor. Se calificó la vía de
+desinstalación e instalación limpia con retención de preferencias,
+perfiles, historial, proyectos y archivos ajenos en los casos probados.
+Pasaron la detección opcional de Codex, los recorridos sintéticos de
+ambos medios, los notebooks y OpenModelica y FMU reales e integrados.
+El dossier local vincula RC5 con los 656 archivos nativos idénticos de
+RC13 y registra el D2 sin firma. Véase el
+[informe y matriz de evidencia](../validation/pyxcybsim_1_3_gate_f.md#continuación-offline-de-f--rc5--2026-12-02).
+
+La Puerta F queda IN PROGRESS hasta el ensayo autenticado focal del D2
+RC5 exacto. Su login requiere consentimiento personal y su único turno
+requiere autorización específica de despacho. C2.3 conserva su alcance
+histórico. G, promoción y publicación permanecen fuera de esta puerta.
+
+**Propuesta de continuación de F, anterior a esta calificación.**
 Cuando el autor autorice la continuación, reanuda exclusivamente la
 Puerta F con la matriz y el prompt original de abajo, las decisiones del
 autor y el RC5 exacto del expediente. Comprueba fuente, huellas y entradas vigentes

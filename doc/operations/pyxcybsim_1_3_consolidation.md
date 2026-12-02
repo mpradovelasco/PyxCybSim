@@ -14,7 +14,7 @@ El archivo operativo `PyxCybSim-preservacion-RC5-20261202` se creó junto al che
 
 La consolidación parte de `main` y `origin/main` en `d44ac3d0c5211f6250ebac79bdbd7e444062b48f`. El servidor tiene una regla de revisión para la rama y su configuración deja habilitado el push directo de la cuenta administradora. El autor confirmó ese permiso. Se utiliza un avance rápido ordinario con las protecciones existentes. El inventario final de referencias y worktrees, el estado del editable y las comprobaciones del remoto se registran en el archivo operativo.
 
-RC5 califica el producto instalado dentro del expediente F. Se mantienen los límites de rutas profundas de OpenModelica y del carril paralelo, la observabilidad del modelo efectivo y el estado de Undo documentados. La transición soportada desde RC13 es desinstalación e instalación limpia con preservación verificada de datos. D2 RC5 figura como `NotSigned`. Firma, canal de distribución y publicación siguen sujetos a decisión en la Puerta G.
+RC5 califica el producto instalado dentro del expediente F. Se mantienen los límites de rutas profundas de OpenModelica y del carril paralelo, la observabilidad del modelo efectivo y el estado de Undo documentados. La transición soportada desde RC13 es desinstalación e instalación limpia con preservación verificada de datos. D2 RC5 se publicó como `NotSigned` por decisión del autor.
 
 ## Resultado de la consolidación
 
@@ -24,17 +24,24 @@ Se retiraron 21 ramas remotas y ocho locales con commits alcanzables desde `main
 
 El editable de `om_env` se reinstaló desde `main` sin dependencias, aislamiento de build ni descargas. El primer intento con el wrapper entró en aislamiento de build y terminó con código 1. La reinstalación con opciones explícitas terminó con código 0. Un directorio residual de pip de una instalación editable 1.2.0 anterior se identificó por su metadata y `direct_url.json` y se movió íntegro a cuarentena local. Desde un directorio externo se verificaron una distribución efectiva 1.3.0, Core y Workbench del checkout principal, `direct_url.json` y los recursos de Help. `env_check.py`, la proyección de prompts, el ciclo de notas y `git diff --check` pasaron. `env_check.py` registró un aviso por Ruff opcional ausente.
 
-La consolidación queda **PARTIAL** por la retirada del worktree de integración. La **Puerta F queda AUTHOR APPROVED**. El autor aceptó el dictamen inicial [G1 BLOCKED](../validation/pyxcybsim_1_3_gate_g1.md). El [cierre G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) verificó SOURCE, avisos y las cuatro identidades de staging. [G1-R2 — TECHNICAL PASS / READY FOR G2](../validation/pyxcybsim_1_3_gate_g1r2.md) registra la resolución de la atribución técnica de Git y la autorización para conservar accesibles los cuatro PDF y los adjuntos exactos de RC13. El [prompt de G2](pyxcybsim_1_3_gate_g2.md#prompt) queda sujeto a la aceptación formal de G1 y a la autorización expresa de apertura y publicación de `v1.3.0`.
+La consolidación queda **PARTIAL** por la retirada pendiente del worktree de integración. La **Puerta F queda AUTHOR APPROVED**. El autor aceptó el dictamen inicial [G1 BLOCKED](../validation/pyxcybsim_1_3_gate_g1.md). El [cierre G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) verificó SOURCE, avisos y las cuatro identidades de staging. El [dictamen G1-R2](../validation/pyxcybsim_1_3_gate_g1r2.md) registra la resolución de la atribución técnica de Git y la autorización para conservar accesibles los cuatro PDF y los adjuntos exactos de RC13. El autor aprobó G1-R2 y autorizó G2. La apertura del repositorio y la publicación de `v1.3.0` se registran en el [acta de G2](../validation/pyxcybsim_1_3_public_release.md).
 
 ## Traspaso editorial
 
-La referencia de producto es PyxCybSim 1.3.0, fuente RC5 indicada arriba.
+**BOOK_CANDIDATE.** La referencia publicada de producto es PyxCybSim 1.3.0.
+El tag anotado `v1.3.0` apunta a la fuente RC5
+`ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`. La release estable del
+2026-12-02 contiene D1, D2, SOURCE y sus sumas verificadas.
+[Release pública de PyxCybSim 1.3.0](https://github.com/mpradovelasco/PyxCybSim/releases/tag/v1.3.0).
+
 Consulta [D](../validation/pyxcybsim_1_3_gate_d.md),
 [E](../validation/pyxcybsim_1_3_gate_e.md),
 [F](../validation/pyxcybsim_1_3_gate_f.md),
-[G1-R2](../validation/pyxcybsim_1_3_gate_g1r2.md) y
+[G1-R2](../validation/pyxcybsim_1_3_gate_g1r2.md),
+[G2](../validation/pyxcybsim_1_3_public_release.md) y
 las [notas de versión](release_notes_1_3_0.md) para capacidades, límites y
-estado de la futura release pública.
+procedencia de la release. El capítulo de asistencia debe explicar el
+alcance acreditado de 1.3.0 y sus límites para lectores del libro.
 
 El checkout editorial limpio de `simulation_books/main` y su rama remota se cotejaron en `cad0f20f7825455d9ce9c659abf77ec6ca3a34f7`. El árbol editorial de PyxCybSim está en `pyxcybsim/`. Phase 9 y P9-R1 son las últimas fases aceptadas. El [roadmap editorial](../docsource_extension_external_layer.md#phase-10-llm-assisted-workflows-v1-completion) conserva Phase 10 como planificada. La [decisión separada de L7/RC13](../pyxcybsim_llm_v1_roadmap.md#45-l7--rc13--aceptación-del-autor-y-publicación-privada-21-11-2026) acredita el LLM code-readiness histórico. Antes de iniciar la fase editorial, corresponde reconciliar los estados históricos con 1.3.0 y obtener confirmación del autor sobre la revisión de software objetivo y el inicio de la fase.
 

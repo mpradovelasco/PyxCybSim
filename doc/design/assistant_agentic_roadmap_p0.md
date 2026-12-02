@@ -3094,22 +3094,23 @@ quedan registrados. [G1-R](../validation/pyxcybsim_1_3_gate_g1r.md) completó
 SOURCE, sumas y revisión independiente para la fuente RC5
 `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`. D2 queda `NotSigned`
 por decisión del autor. Los puntos de atribución Git y exposición de los
-PDF históricos están resueltos. La admisión pública depende de la decisión
-de canal de los cuatro adjuntos RC13 y de la vigencia de las verificaciones.
+PDF históricos ya se habían resuelto. La admisión pública aún dependía de
+la decisión sobre los cuatro adjuntos RC13 y de la vigencia de las verificaciones.
 El estado anterior de G1-R queda como evidencia histórica.
 
-**G1 — TECHNICAL PASS / READY FOR G2 · 2026-12-02.** El
+**G1 — TECHNICAL PASS / AUTHOR APPROVED · 2026-12-02.** El
 [dictamen G1-R2](../validation/pyxcybsim_1_3_gate_g1r2.md) registra los
 tres puntos de exposición resueltos, los cuatro adjuntos originales de
 RC13 verificados, el staging exacto de 1.3.0 y la revisión independiente.
-La siguiente fase requiere aceptación formal de G1 y autorización expresa
-de apertura y publicación. El modo aplica una sola fase.
+El autor aceptó el dictamen y autorizó la apertura y la publicación en G2.
 
-**G2 — pendiente de admisión y autorización.** El
-[prompt exacto de ejecución](../operations/pyxcybsim_1_3_gate_g2.md#prompt)
-forma parte del traspaso técnico. Exige G1 PASS, aceptación formal y
-autorización expresa de apertura y publicación. El
-[traspaso editorial](../operations/pyxcybsim_1_3_consolidation.md#traspaso-editorial)
+**G2 — PYXCYBSIM 1.3.0 PUBLIC RELEASE PUBLISHED / TECHNICAL PASS · 2026-12-02.**
+El [acta de publicación](../validation/pyxcybsim_1_3_public_release.md)
+registra la apertura, el tag `v1.3.0` en la fuente RC5 y las cuatro
+descargas anónimas verificadas de la
+[release estable](https://github.com/mpradovelasco/PyxCybSim/releases/tag/v1.3.0).
+Se conserva el [prompt ejecutado](../operations/pyxcybsim_1_3_gate_g2.md#prompt).
+El [traspaso editorial](../operations/pyxcybsim_1_3_consolidation.md#traspaso-editorial)
 conserva su alcance propio.
 
 ## Roadmap execution handoff

@@ -1,10 +1,11 @@
 # PyxCybSim 1.3.0 · Prompt de ejecución G2
 
-Estado al 2026-12-02: **G1 — TECHNICAL PASS / READY FOR G2**.
-El [dictamen G1-R2](../validation/pyxcybsim_1_3_gate_g1r2.md) registra
-el staging exacto y los tres puntos de exposición cerrados. Este prompt
-se invoca tras la aceptación formal de G1 y con autorización expresa
-del autor para la apertura y la publicación.
+G2 se ejecutó el 2026-12-02 tras la aceptación formal de G1 y la
+autorización expresa del autor. El prompt se conserva como registro del
+procedimiento ejecutado. El staging y las decisiones de exposición
+constan en el [dictamen G1-R2](../validation/pyxcybsim_1_3_gate_g1r2.md).
+Las identidades publicadas y los controles finales constan en el
+[acta de G2](../validation/pyxcybsim_1_3_public_release.md).
 
 ## Prompt
 

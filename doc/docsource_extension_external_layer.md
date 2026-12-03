@@ -23,6 +23,8 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
+**Current editorial handoff, 2026-12-03.** Phase 10 is **IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING** against published PyxCybSim 1.3.0. The book candidate is `simulation_books@71ea6b4fb030ea2a45213223c49f1b20d41cbcce`. Phase 11 and Phase 12 have not started. The dated decisions below retain their original wording. See the [Phase 10 audit, validation and review record](validation/book_phase10_editorial.md).
+
 The opening inventory and external-layer targets below record the original
 planning baseline, before completed Phases 1–6. They are historical context,
 not a description of today's Chapter 10 or of an absent GUI. The live
@@ -2680,6 +2682,10 @@ record them, do not approximate. Excludes LLM completion and runtime redesign.
 
 ### Phase 10: LLM-Assisted Workflows v1 Completion
 
+**Current status, 2026-12-03 — IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING.** The final closeout and conditional Phase 11 prompt appear at the end of this roadmap.
+
+**Admission, 2026-12-03 — ADMITTED for editorial implementation against released 1.3.0.** The author's Phase 10 instruction selects the public release and authorizes one phase. The October gate statements below are historical. The [November L7 decision](validation/l7_rc13_code_readiness_decision.md), [1.3.0 handoff](operations/pyxcybsim_1_3_consolidation.md) and [public release record](validation/pyxcybsim_1_3_public_release.md) establish the software prerequisite. The September and October manuscript decisions stand. Scope now includes the Introduction, first practical Guide workflow, architecture, Workbench, final Assistant chapter and contradictory external/DSL passages identified in the [consolidation audit and closeout](validation/book_phase10_editorial.md). The physical manuscript belongs to simulation_books. Author acceptance of this candidate is a separate decision.
+
 **Status: PLANNED — NOT STARTED — AUTHOR CODE-READINESS CONFIRMATION REQUIRED.**
 Depends on Phase 9 and explicit future author confirmation that relevant
 LLM/tooling code is ready; this roadmap is not that confirmation.
@@ -5211,3 +5217,19 @@ Next gate: **Phase 10 — LLM-Assisted Workflows v1 Completion — PLANNED / NOT
 STARTED / AUTHOR CODE-READINESS CONFIRMATION REQUIRED**. Phase 9 completion
 does not satisfy that LLM/tooling gate or authorize Phase 10 execution.
 `ROADMAP_EXECUTION_MODE = stop_after_each_phase`. **STOP after publication.**
+
+## Phase 10 editorial closeout — 2026-12-03
+
+The author admitted one editorial phase against the published PyxCybSim 1.3.0 release. The product reference is `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe` (tag `v1.3.0`). Software main `33638182cfb853437ec9e28ec2bd71a7abd26030` carries the subsequent acceptance and publication records. The accepted 452-page book at `cad0f20f7825455d9ce9c659abf77ec6ca3a34f7` is the parent of the local editorial candidate. Phase 7 and 7L remain accepted, Phase 8 remains complete, and P9-pre, Phase 9, SF-PK-01 and P9-R1 remain accepted.
+
+The complete-manuscript audit identified changes in nine chapter sources. The Introduction and Guide now lead into a scientific question about the installed fixed-dose study. Architecture and Workbench explain the operational boundaries. Model construction, simulation engines, external models and ExperimentSpec now use the verified entry points and current contracts. Chapter 15 follows the same experiment from a saved declaration through a reviewed sampling change, native execution, a numerical cross-check and interpretation. Its local appendix covers optional provider/runtime configuration and restricted qualification. The new native workflow figure and table and the revised reading diagram require no new screenshot approval. Five historical Workbench images and the accepted scientific assets retain their provenance.
+
+The book candidate is `codex/book-phase10` at `71ea6b4fb030ea2a45213223c49f1b20d41cbcce`. The two clean book builds exited 0, 78 focused tests passed, and the two saved native studies returned four outcomes each. The Release PDF contains 456 pages and 6,863,813 bytes, SHA-256 `60e2863cdf671c36eada05a1a81604e3eff7b197b938e931f425afb5679c76c5`. Geometry was checked on every page and visual review covered 192 selected pages. The [complete closeout](validation/book_phase10_editorial.md) identifies source files, exact commands, logs, warnings, scientific limits and Git scope. Author review of this book candidate is pending. The four mandatory Phase 11 repairs and the whole-book review retain their original scope.
+
+### Ready-to-use Phase 11 prompt after author acceptance and authorization
+
+> Execute **Book Phase 11 — Whole-Book Editorial and Visual Review** only after locating the author's acceptance of the Phase 10 candidate and authorization to start Phase 11. Use `ROADMAP_EXECUTION_MODE = stop_after_each_phase` and `MAX_PHASES_PER_RUN = 1`. Read `AGENTS.md`, `.github/copilot-instructions.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `.github/prompts/action-execute-roadmap-phases.prompt.md`, `.github/prompts/latex-operational-local.prompt.md`, this roadmap's Phase 11 definition and mandatory repair table, `doc/pyxcybsim_book_figure_operations.md`, and `doc/validation/book_phase10_editorial.md`. Fetch and inspect both repositories, identify the accepted physical manuscript and PDF, and preserve the author's history and active worktrees.
+>
+> Review the complete compiled book page by page at publication size. Check terminology, coverage, repetition, citations, destinations, equations, tables, listings, captions, floats and transitions. Inventory every figure and assess technical correctness, editable source/provenance, print readability and editorial necessity. Resolve the generating source and overlaps of `fig:pkmetrics_workflow`; improve the text size of `f:cmpConnStability`, `f:pkmetricsArchitecture` and `fig:generate_cases_flow`. Verify identities on the accepted PDF. Edit the physical book's authoritative chapter/figure/layout sources, necessary derived book assets and evidence, and this roadmap. Preserve immutable acquisitions, accepted historical evidence, software and CybSim production contracts. Obtain any newly required fingerprint-bound figure approval through the figure operations procedure.
+>
+> Run both clean forms of the physical book builder (`powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean` and the same command with `-Release`). Use the applicable `tools/agent/pyxcybsim_book_figures.py verify` requests and `tools/agent/audit_book_pdf.py` for the final PDF. Record review coverage and findings, exact commands, exit codes, logs, PDF size/hash, before/after evidence for the four repairs, remaining gates and candidate Git state. Deliver for author review and stop. Leave the Preface, Phase 12 and publication/promotion for subsequent authorization.

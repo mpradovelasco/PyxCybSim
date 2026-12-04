@@ -1,5 +1,41 @@
 # P10-R1 — Assistant chapter and visual guidance
 
+## Current candidate for author review
+
+**P10-R1 — IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING.** The current local book commit is `d86878453557fa38d80dcd582772f87b3cdf171a` on `codex/book-phase10`. The English Release PDF is `pyxcybsim/build/book/pyxcybsim-book.pdf`, **467 pages**, **7,672,415 bytes**, SHA-256 `0fef116d785a15a03140469c1874e856f3fee88297d47eaee10b8aa2f18e997e`. Chapter 15 spans printed pages 415–433, PDF pages 435–453. The final candidate supersedes the earlier development checkpoint documented below.
+
+| Figure for approval | Printed / PDF page | Effective dpi | Verified content fingerprint |
+|---|---|---:|---|
+| 15.2 — question and fixed-dose declaration | 418 / 438 | 307.20 | `0643ee30d183ca72f742bb26d852cf49f9d6cdd8450cf548700856aea3fa9e49` |
+| 15.3 — local profile configuration | 424 / 444 | 323.21 | `26ede50dbe26d456d59c3ec51187a7a3fb44938bd8fed7e0a2f2c0071b225475` |
+| 15.4 — completed Agent validation | 430 / 450 | 409.60 | `fb8a26278d7001ffed96631eb2403a42d3d3776f0d464e02856b4848599b246d` |
+
+The user's genuine turn completed after a correction to the book-owned loopback provider's HTTP access logging when run under Windows pythonw (book commit `7b3e346`). The earlier server closed a loopback test without an HTTP reply. The corrected server returned HTTP 200 without account authentication. The actual run used the separate official runtime and the PyxCybSim validator. The received path, saved hash and empty diagnostics were checked before the local provider returned its report. The resulting figure uses a real developer-checkout window with the author's instruction and the final reply together. The release GUI, Core, models, experiments, tests and pyproject match tag v1.3.0. All three PNGs have the same decoded pixels as their corresponding original acquisitions.
+
+The figure adapter's prepare, build, verify and repeated build all exited 0. See `p10r1_agent_validation_prepare_124027.log`, `p10r1_agent_validation_build_124201.log`, `p10r1_agent_validation_verify_124232.log` and `p10r1_agent_validation_build_124254.log` in the dated log directory below. Literal Python and IPython replay exited 0 (`p10r1_final_native_examples_124449.log`). Sections 15.3–15.5, Table 15.1 and the Phase 10 checker were compared with the parent without changes.
+
+Both final clean commands ran with the unmodified physical book builder from its directory. `powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean` exited 0 (`p10r1_print_dev_124639.log`, development PDF SHA-256 `5d0eafb1d89d88920861ef02e7bbd27ac2f91f6f127ef4ead969f509c07e573e`). The same invocation with `-Release` exited 0 (`p10r1_print_release_124737.log`). The earlier guarded Release failure remains historical evidence.
+
+The canonical PDF audit exited 0 (`p10r1_print_pdf_qa_124835.log`). Every page is 432 × 648 pt, with zero rotated pages. Content rotates inside the two wide figure pages. Visual inspection covered all 19 chapter pages, the contents entry, both cross-chapter pointers, and the chapter boundaries (25 rendered pages). The first complete proof exposed a split Python example and fine interface text. The final layout keeps the first code block together and quotes the validator's response in the readable caption. After recompilation, 21 reviewed page renders were identical; the four changed pages (450–453) were reviewed again. The sparse-page flag at 454 identifies the Scientific Foundations divider. No new clipping, unresolved citations, unresolved references, placeholders or overfull boxes were found. The 36.67894 pt float warning predates this revision.
+
+The nine final book-commit paths supplement the initial checkpoint inventory below:
+
+```text
+pyxcybsim/build/book/pyxcybsim-book.pdf
+pyxcybsim/chapters/13_llm_support.tex
+pyxcybsim/figures/reports/p10-r1/README.md
+pyxcybsim/figures/campaigns/p10r1-agent-validation.json
+pyxcybsim/figures/capture-sheets/p10r1-assistant__agent-validation.json
+pyxcybsim/figures/generated/p10r1-assistant/agent-validation.png
+pyxcybsim/figures/manifests/p10r1-assistant__agent-validation.json
+pyxcybsim/figures/manual-input/p10r1-assistant/agent-validation_raw.jpg
+pyxcybsim/figures/provenance/p10r1-assistant/agent-validation.json
+```
+
+All acquisitions are complete. Author decisions on the exact figure versions and overall editorial acceptance remain pending. The candidates are local. P11-pre, Phase 11 and Phase 12 have not started.
+
+## Starting state
+
 The author reviewed the first Phase 10 candidate and authorized this bounded revision on 2026-12-04. The parent book is `71ea6b4fb030ea2a45213223c49f1b20d41cbcce` and the parent editorial record is `afcace1d5a0f56af0f50b4968b3fb19e3f639898`. Both candidate trees started clean. Fetch confirmed book main `cad0f20f7825455d9ce9c659abf77ec6ca3a34f7` and software main `33638182cfb853437ec9e28ec2bd71a7abd26030`. The released software tag `v1.3.0` peels to `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`. The parent PDF matched 456 pages, 6,863,813 bytes and SHA-256 `60e2863cdf671c36eada05a1a81604e3eff7b197b938e931f425afb5679c76c5`.
 
 ## Functional coverage matrix
@@ -36,7 +72,7 @@ The checked 30 mg comparison has 3 h central concentrations of 1.17354 mg/L (IV)
 
 Genuine screenshots of the local scientific question and the local profile dialog are in the development PDF. Their manifests bind the actual image bytes and current source. Effective resolutions are 307.20 dpi at 6.25 in and 323.21 dpi at 4.74 in. The profile target corrects a host-mode mismatch detected during review. It reuses the actual Advanced-mode capture with identical raw and provenance bytes at a revised print width. The original 3.9 in Standard target was excluded. The immutable capture time and actual UI state were preserved. The visual check found the two regimen doses and the question in the first acquisition, and the name, provider, model, endpoint, generation and embedding controls in the second. Neither illustration sends a question, starts a connection test or exposes a credential.
 
-The third target is the saved fixed-dose validator in Codex Agent Activity, §15.6.7. The loopback demonstration launcher, prepared request and capture sheet are in the physical book. The author offered to change the desktop resolution and signal when it is ready. Desktop acquisition was paused before an instruction and verified outcome could be captured. No image, inferred tool outcome, or author decision was substituted. The book handoff in `figures/reports/p10-r1/README.md` gives the exact project, state, minimum native dimensions, tool invocation, privacy exclusions, processing and author decision steps for resumption or AUTHOR_MANUAL acquisition. The five historical approved screenshots retain their original bytes and decisions.
+The third figure shows the completed validation turn for the saved fixed-dose experiment in §15.6.7. The author submitted the instruction in Advanced mode. The local synthetic provider requested the real scientific validator and checked its returned source path, SHA-256 and empty diagnostic list before displaying the report. The genuine UI records read-only access, no account, completion and zero changes to covered review paths. The original Standard-mode Activity request remains as the initial plan. The new `agent-validation` identity documents the observed Advanced-mode conversation view with Activity collapsed. Its manifest verifies the 2560 × 1417 acquisition at 409.60 dpi across 6.25 in. The five historical approved screenshots retain their original bytes and decisions.
 
 ## Focused validation and build evidence
 
@@ -48,8 +84,8 @@ All paths below are under `notes/agent-runs/2026-12-04/` in the editorial checko
 | Actual three terminal listings | Book checker read the manuscript, executed both Python blocks and the IPython sequence against an isolated fake generation service. Two explicitly authorized generations, no hidden call during preview. Exit 0, `p10r1_native_examples_103357.log`. The first run identified that the ordinary IPython preview supplies the copyable send command; after correcting the listing, the literal-text replay passed. |
 | Scientific question figure | Canonical build, verify, second immutable build each exited 0. `p10r1_assistant_workspace_build_102950.log`, `p10r1_assistant_workspace_verify_103026.log`, `p10r1_assistant_workspace_build_103046.log`. |
 | Profile figure | Prepare, build, verify and second immutable build each exited 0. `p10r1_assistant_profile_r2_prepare_102950.log`, `p10r1_assistant_profile_r2_build_102955.log`, `p10r1_assistant_profile_r2_verify_103030.log`, `p10r1_assistant_profile_r2_build_103050.log`. |
-| Development build | Physical book `powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean`, exit 0. First proof `p10r1_development_103108.log`, final corrected proof `p10r1_development_checked_103353.log`. No unresolved references or citations. The inherited 36.67894 pt float warning matches the Phase 10 baseline. |
-| Release build | Same clean command with `-Release`, exit 1, `p10r1_release_103555.log`. The unchanged guard detected the named pending Agent figure in Chapter 15 before compilation. The retained PDF is the development proof. |
+| Earlier development build | Exit 0, `p10r1_development_checked_103353.log`. Local checkpoint before the third image was available. |
+| Earlier Release guard | Exit 1, `p10r1_release_103555.log`. The earlier checkpoint still had the named figure slot. The final candidate resolves the slot with the verified genuine asset. |
 
 The focused test invocation was:
 
@@ -61,9 +97,9 @@ The figure commands use `tools/agent/pyxcybsim_book_figures.py <prepare|build|ve
 
 ## Editorial gates
 
-P10-R1 is an editorial candidate. Remaining work includes the genuine Agent capture, technical verification, replacement of its named figure slot, both clean builds and print-size review, then the author's fingerprint-bound decisions and overall acceptance. Publication or promotion requires separate authorization. P11-pre is PLANNED / AUTHOR DESIGN DECISION REGISTERED / NOT STARTED; Phase 11 and Phase 12 have not started. The roadmap adds packages A–E, an author-reviewed Castilian pilot, equivalence and ongoing maintenance for both language editions, bilingual Phase 11 and 12 acceptance and a ready-to-use P11-pre prompt. The four mandatory Phase 11 repairs retain their existing identities and scope. No Spanish manuscript or bilingual infrastructure was created.
+The remaining decisions concern the author's print-size approval of the three exact technical fingerprints, acceptance of P10-R1 and separate authorization for Phase 10 publication. P11-pre is PLANNED / AUTHOR DESIGN DECISION REGISTERED / NOT STARTED. Phase 11 and Phase 12 have not started. The roadmap adds packages A–E, an author-reviewed Castilian pilot, equivalence and ongoing maintenance for both language editions, bilingual Phase 11 and 12 acceptance and a ready-to-use P11-pre prompt. The four mandatory Phase 11 repairs retain their existing identities and scope.
 
-## Development PDF and visual QA
+## Earlier development checkpoint and visual QA (superseded)
 
 The local book commit is `473f6fec71521c62f845eb9445881390551db8e8` on `codex/book-phase10`, directly above the original candidate. The tracked development PDF is `pyxcybsim/build/book/pyxcybsim-book.pdf`, 466 pages, 7,400,422 bytes, SHA-256 `8852cede8ceebc36d2df7864812a3137a43ac522bc46fa17da950ad03c51b408`. Chapter 15 occupies printed pages 415–432 (physical 435–452). The parent occupied physical pages 435–442. The revised contents and release guard reflect ordinary numbered §§15.6 and 15.7 and the ten configuration subsections.
 
@@ -71,7 +107,7 @@ The canonical `tools/agent/audit_book_pdf.py` inventoried all 466 pages and rend
 
 Inspection of every rendered page and of both full-size image pages found the original workflow diagram, the unchanged numerical table, the two distinct screenshot placements, the marked third figure slot and the listings within the page area. The whole-window overview rotates the content within a portrait page (physical 438), and the profiles dialog fits the portrait text area (444). Fine interface text is small, especially secondary fields; the captions spell out the scientific question and the configuration choices. The author's print-size decision remains outstanding. The third slot is on physical page 449. The four unrelated Phase 11 repairs retain their existing priority.
 
-## File and branch inventory
+## Initial checkpoint file and branch inventory
 
 The book commit contains exactly the following paths.
 
@@ -103,4 +139,4 @@ pyxcybsim/figures/reports/p10-r1/agent_figure.py
 pyxcybsim/figures/reports/p10-r1/check_native_examples.py
 ```
 
-The software editorial commit changes exactly `doc/docsource_extension_external_layer.md` and `doc/validation/book_p10_r1.md` on `codex/book-phase10-records`. Its Git identity is available from the delivered commit reference and `git log -1 --format=%H -- doc/validation/book_p10_r1.md`. Both repositories retain their parent candidates in their local history. This revision is a local checkpoint pending the author's desktop signal for the remaining capture. Only the two technical figure fingerprints in the book record currently exist. No publication authorization, push or update to either main branch accompanied the checkpoint.
+The initial software editorial checkpoint `ee1aee3f9d53b0b475384bc1d422730075b69d79` changed `doc/docsource_extension_external_layer.md` and `doc/validation/book_p10_r1.md`. Both candidate branches retain this checkpoint and the earlier Phase 10 history.

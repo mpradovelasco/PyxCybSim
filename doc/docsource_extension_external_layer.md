@@ -23,7 +23,7 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current editorial handoff, 2026-12-04.** The author reviewed the first Phase 10 candidate and authorized P10-R1, the bounded revision of Chapter 15 and its visual guidance. The candidate remains local pending author review. After Phase 10 acceptance and publication, the authorized sequence is P11-pre (complete Spanish edition), Phase 11 (whole-book review of both editions), then Phase 12 (reproducible closure of both editions). All three future phases are planned and have not started. Each requires its own start authorization. See the [P10-R1 revision and evidence](validation/book_p10_r1.md).
+**Current editorial handoff, 2026-12-04.** The author reviewed the first Phase 10 candidate and authorized P10-R1, the bounded revision of Chapter 15 and its visual guidance. P10-R1 is IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING. The local English candidate `simulation_books@d86878453557fa38d80dcd582772f87b3cdf171a` contains all three verified figures and its 467-page Release PDF. Both clean builds passed. After Phase 10 acceptance and publication, the authorized sequence is P11-pre (complete Spanish edition), Phase 11 (whole-book review of both editions), then Phase 12 (reproducible closure of both editions). All three future phases are planned and have not started. Each requires its own start authorization. See the [P10-R1 revision and evidence](validation/book_p10_r1.md).
 
 **Previous handoff, 2026-12-03.** The first Phase 10 candidate was `simulation_books@71ea6b4fb030ea2a45213223c49f1b20d41cbcce`, against published PyxCybSim 1.3.0. See the [Phase 10 audit, validation and review record](validation/book_phase10_editorial.md).
 

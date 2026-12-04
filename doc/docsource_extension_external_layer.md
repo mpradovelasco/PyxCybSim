@@ -23,7 +23,9 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current editorial handoff, 2026-12-03.** Phase 10 is **IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING** against published PyxCybSim 1.3.0. The book candidate is `simulation_books@71ea6b4fb030ea2a45213223c49f1b20d41cbcce`. Phase 11 and Phase 12 have not started. The dated decisions below retain their original wording. See the [Phase 10 audit, validation and review record](validation/book_phase10_editorial.md).
+**Current editorial handoff, 2026-12-04.** The author reviewed the first Phase 10 candidate and authorized P10-R1, the bounded revision of Chapter 15 and its visual guidance. The candidate remains local pending author review. After Phase 10 acceptance and publication, the authorized sequence is P11-pre (complete Spanish edition), Phase 11 (whole-book review of both editions), then Phase 12 (reproducible closure of both editions). All three future phases are planned and have not started. Each requires its own start authorization. See the [P10-R1 revision and evidence](validation/book_p10_r1.md).
+
+**Previous handoff, 2026-12-03.** The first Phase 10 candidate was `simulation_books@71ea6b4fb030ea2a45213223c49f1b20d41cbcce`, against published PyxCybSim 1.3.0. See the [Phase 10 audit, validation and review record](validation/book_phase10_editorial.md).
 
 The opening inventory and external-layer targets below record the original
 planning baseline, before completed Phases 1–6. They are historical context,
@@ -2727,9 +2729,23 @@ future statements remain unambiguous, workflows reproducible, author accepted.
 Risk mitigation: record unavailable providers separately from product defects;
 never infer provider maturity from a successful smoke test.
 
+### P11-pre — Spanish Edition and Bilingual Editorial Consolidation
+
+**PLANNED / AUTHOR DESIGN DECISION REGISTERED / NOT STARTED.** Begin only after author acceptance and publication of the revised English Phase 10 manuscript and separate authorization. That published manuscript is the initial translation authority. Maintain complete English and Spanish editions in the same `simulation_books` repository. Design paths and build targets during P11-pre, preserving existing English paths and tooling wherever practical.
+
+| Work package | Deliverable and gate |
+|---|---|
+| A. Editorial architecture and terminology | Propose independently editable language sources, shared scientific resources, build conventions, a bilingual glossary and a lightweight equivalence record. Avoid paragraph-by-paragraph language switches. |
+| B. Representative pilot | Translate introductory prose, mathematical foundations, a computational example and Assistant guidance. Obtain the author's review of scientific Castilian Spanish, terminology and style before starting the complete translation. |
+| C. Complete manuscript | Translate headings, narrative, notation descriptions, tables and captions into natural scientific Spanish. Preserve equations, assumptions, derivations, quantities, units, executable code, declarative syntax, APIs, identifiers, paths and cross-references. |
+| D. Localization and builds | Localize reader-facing graphical labels, tables and LaTeX elements. Retain genuine UI labels needed for navigation. Share data, examples, mathematics, figure generators, original captures, bibliography and validation evidence where appropriate. Bind localized derivatives to their originals. Build each edition with independent pagination. |
+| E. Equivalence and acceptance | Map chapters, sections, labels, equations, figures and examples. Reconcile numerical and methodological evidence, render both PDFs and record deviations, language-specific pagination and explicit author acceptance. |
+
+After acceptance, either edition may originate a correction. Apply scientific and editorial changes to both maintained editions and record the corresponding revisions, checks and any temporary discrepancy through resolution. P10-R1 records this decision only.
+
 ### Phase 11: Whole-Book Editorial and Visual Review
 
-**Status: PLANNED — NOT STARTED.** Depends on accepted Phases 7–10.
+**Status: PLANNED — NOT STARTED.** Depends on accepted Phases 7–10, accepted P11-pre and separate authorization. Review every reader-facing page in both maintained editions. Verify the four repairs below in both PDFs, cross-language scientific and editorial correspondence, localized figures and independent layout. Record findings by language, resolve discrepancies and obtain the author's approval of both complete editions.
 Objective/rationale: a genuine whole-book review of all reader-facing material,
 broader than completed Phase 5's limited cross-chapter polish.
 
@@ -2770,6 +2786,8 @@ resolution; figure changes invalidate affected evidence/approvals as applicable.
 
 **Status: PLANNED — NOT STARTED.** Depends on accepted whole-book Phase 11,
 resolved prior gates and separate release-closure authorization.
+
+Closure covers both maintained editions. Freeze the shared scientific inputs and both sets of localized sources. Run the canonical clean development and Release targets for each edition, preserving guards. Check both rendered PDFs, figure approvals, equivalence and synchronization records. Record separate page counts, sizes and SHA-256 digests, tool versions, logs and explicit author acceptance of both reproducible releases.
 
 Objective/rationale: establish a reproducible final v1 artifact and acceptance
 record, distinct from readiness to start chapter work.
@@ -5226,10 +5244,20 @@ The complete-manuscript audit identified changes in nine chapter sources. The In
 
 The book candidate is `codex/book-phase10` at `71ea6b4fb030ea2a45213223c49f1b20d41cbcce`. The two clean book builds exited 0, 78 focused tests passed, and the two saved native studies returned four outcomes each. The Release PDF contains 456 pages and 6,863,813 bytes, SHA-256 `60e2863cdf671c36eada05a1a81604e3eff7b197b938e931f425afb5679c76c5`. Geometry was checked on every page and visual review covered 192 selected pages. The [complete closeout](validation/book_phase10_editorial.md) identifies source files, exact commands, logs, warnings, scientific limits and Git scope. Author review of this book candidate is pending. The four mandatory Phase 11 repairs and the whole-book review retain their original scope.
 
-### Ready-to-use Phase 11 prompt after author acceptance and authorization
+### Historical Phase 11 prompt (superseded by the P11-pre insertion)
 
 > Execute **Book Phase 11 — Whole-Book Editorial and Visual Review** only after locating the author's acceptance of the Phase 10 candidate and authorization to start Phase 11. Use `ROADMAP_EXECUTION_MODE = stop_after_each_phase` and `MAX_PHASES_PER_RUN = 1`. Read `AGENTS.md`, `.github/copilot-instructions.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `.github/prompts/action-execute-roadmap-phases.prompt.md`, `.github/prompts/latex-operational-local.prompt.md`, this roadmap's Phase 11 definition and mandatory repair table, `doc/pyxcybsim_book_figure_operations.md`, and `doc/validation/book_phase10_editorial.md`. Fetch and inspect both repositories, identify the accepted physical manuscript and PDF, and preserve the author's history and active worktrees.
 >
 > Review the complete compiled book page by page at publication size. Check terminology, coverage, repetition, citations, destinations, equations, tables, listings, captions, floats and transitions. Inventory every figure and assess technical correctness, editable source/provenance, print readability and editorial necessity. Resolve the generating source and overlaps of `fig:pkmetrics_workflow`; improve the text size of `f:cmpConnStability`, `f:pkmetricsArchitecture` and `fig:generate_cases_flow`. Verify identities on the accepted PDF. Edit the physical book's authoritative chapter/figure/layout sources, necessary derived book assets and evidence, and this roadmap. Preserve immutable acquisitions, accepted historical evidence, software and CybSim production contracts. Obtain any newly required fingerprint-bound figure approval through the figure operations procedure.
 >
 > Run both clean forms of the physical book builder (`powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean` and the same command with `-Release`). Use the applicable `tools/agent/pyxcybsim_book_figures.py verify` requests and `tools/agent/audit_book_pdf.py` for the final PDF. Record review coverage and findings, exact commands, exit codes, logs, PDF size/hash, before/after evidence for the four repairs, remaining gates and candidate Git state. Deliver for author review and stop. Leave the Preface, Phase 12 and publication/promotion for subsequent authorization.
+
+## Handoff after P10-R1 (2026-12-04)
+
+P10-R1 is the only revision authorized in this run. The author reviews the new figures and revised English PDF before accepting Phase 10 and separately authorizing its publication. The 3 h sampling comparison and first Phase 10 candidate remain part of the scientific and editorial history. The [revision record](validation/book_p10_r1.md) identifies current evidence and outstanding decisions.
+
+### Ready-to-use P11-pre prompt after Phase 10 publication
+
+> Execute **P11-pre — Spanish Edition and Bilingual Editorial Consolidation** only. Confirm the author's Phase 10 acceptance and publication, both repository identities and separate authorization to start P11-pre. Use `ROADMAP_EXECUTION_MODE = stop_after_each_phase` and `MAX_PHASES_PER_RUN = 1`. Read AGENTS.md, the project operational guide, the roadmap execution and LaTeX prompts, the book figure operations contract, the current roadmap and the P10-R1 record. Use the published English book as the initial scientific authority. Preserve the existing English edition in the same physical book repository.
+>
+> Complete packages A–E above in order. Agree on a maintainable two-language architecture, a terminology glossary and a synchronization record. Submit the representative Castilian Spanish pilot for author review and obtain a decision before translating the full manuscript. Preserve mathematical, numerical, executable and declarative contracts. Localize reader-facing language and figures while retaining genuine UI labels and immutable scientific evidence. Run the clean guarded builds for both editions, inspect the independently paginated PDFs and audit scientific and editorial equivalence. Deliver sources, both PDFs, hashes, checks and unresolved decisions for explicit author acceptance. Stop before Phase 11, Phase 12 or publication.

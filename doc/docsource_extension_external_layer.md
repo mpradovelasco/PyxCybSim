@@ -5358,3 +5358,18 @@ The binding record in the published book is pyxcybsim/editorial/aceptacion-p11-p
 5. Whole-book visual review after substantive edits. Include architecture tables, equations, escaped underscores, historical citation tokens, long identifiers, listing divisions, float-induced blanks, contents, bibliography, inherited underfull warnings, page geometry and rotation. Spanish physical page 22 presently serves a structural purpose.
 
 **Phase 12 — NOT STARTED.** Final acceptance of the first edition remains a separate future decision.
+
+## Phase 11.A–E · Local editorial checkpoint · 2026-12-04
+
+The author authorized Phase 11 on the published bilingual baseline. Both repositories use local `codex/book-phase11` branches. The starting book and roadmap commits are `4a8288c695ce0691d235a6e5c9893e7ab0962b20` and `e0c05c50bbcd2606d5a2e22c347e5d80a113cb45`. The maintained product reference is PyxCybSim 1.3.0 at `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`.
+
+The physical book candidate is `simulation_books@0ddfe4f700018291c31b14cbe45d6451421de155`. Both saved PDFs were built from the manuscript at `69e6cf9b583bac40dd8c96a4b59ee27ebf500b09`. Its working ledger, bilingual dispositions, chapter coverage, Spanish page guide and build report are in `pyxcybsim/editorial/phase11/`. The evidence archive SHA-256 is `4d327c287a01f77b125dfc12ff0503f5ecc86a2a9397b30f6bbf14f5aeda7f21`.
+
+| Candidate Release | Pages | Bytes | SHA-256 |
+|---|---:|---:|---|
+| English | 467 | 7,537,335 | `112dc0ff94bd2ad234a466cbdd06c1ebec9831ea12014123239cfe1d541590a0` |
+| Spanish | 499 | 7,714,864 | `d68c30f4b9d65db6df358bd3a383e2c243a7244763b9509a89381dee0f86201a` |
+
+Both clean Development and Release builds passed. The two manuscripts have 739 corresponding sections, 222 mathematical blocks, 419 paired listings and 262 numbered semantic destinations. All 966 PDF pages passed the mechanical checks for geometry, rotation and internal link targets. Eight screenshot verifications reproduced the approved images in their applicable environments. The release Python and real system R/PKNCA ran the corrected validation examples. The candidate archives evidence for 36 distinct printed blocks and reports scope independently for each remaining block.
+
+**Phase 11 — IN PROGRESS.** The chapter ledger records the work completed under 11.A–E. The sequential bilingual reading, remaining example and workflow verification, individual inspection of 934 pages, full correspondence sign-off and adversarial review remain open. The next work proceeds on the existing local candidate. Author review of a completed phase and publication await those checks. **Phase 12 — NOT STARTED.**

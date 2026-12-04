@@ -23,7 +23,9 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current E-R1 handoff, 2026-12-04.** The author favorably reviewed the complete candidate and authorized the focused E-R1 revision. The locally committed book candidate is 8db2b45b471539bfefea7ae793495880e50a8bf6. E-R1 passed technical review and awaits final bilingual author acceptance. The final handoff below records the PDF identities, open findings and publication gate.
+**Current publication, 2026-12-04.** P11-pre.A/B/C/D/E/E-R1 are PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED. The maintained bilingual baseline is simulation_books@4a8288c695ce0691d235a6e5c9893e7ab0962b20. Phase 11 is ready for author execution authorization and has not started. Phase 12 has not started. See the acceptance and admission record at the end of this roadmap.
+
+**Historical E-R1 handoff, 2026-12-04.** The author favorably reviewed the complete candidate and authorized the focused E-R1 revision. The locally committed book candidate is 8db2b45b471539bfefea7ae793495880e50a8bf6. E-R1 passed technical review and awaits final bilingual author acceptance. The final handoff below records the PDF identities, open findings and publication gate.
 
 **Earlier C/D/E handoff, 2026-12-04.** The complete bilingual edition awaits the author's review. A/B were approved, C/D are implemented and validated, and E has completed the technical equivalence audit. The 498-page Spanish review copy is in simulation_books at 45a1f4d8c59ea799e222214db8c7ab6bd26a8269. The section on P11-pre below gives both PDF identities and the remaining decisions.
 
@@ -5339,3 +5341,20 @@ E-R1 corrected 90 Spanish passages in 62 paired sections across nine sources. Co
 Retain the historical layout obligations alongside the numbered register. The English architecture-table height warning, historical vdis/acc labels, visible escaped underscores, listing divisions, a sparsely occupied final bibliography page and inherited underfull warnings are documented. Confirm or dismiss LTI appendix citation-token residue with source and visual evidence. Reassess inline identifiers, chapter transitions and the TOC in both languages after repairs. The Spanish index spacing and the absence of the architecture-table overflow have bounded evidence in the present edition. The book report records each obligation using the agreed status categories.
 
 The remaining decision is final author acceptance of the bilingual baseline with the disclosed scientific and reproducibility limitations. Publication and promotion require subsequent authorization. After acceptance, either language may originate a substantive improvement. Phase 11 must reconcile the corresponding passage, validate both editions and record the joint decision. Phase 12 also requires both editions. **Phase 11 — NOT STARTED. Phase 12 — NOT STARTED. STOP for author review.**
+
+
+## P11-pre final acceptance and publication · 2026-12-04
+
+The author approved P11-pre.A, B, C, D, E and E-R1 individually. The maintained bilingual baseline has been published by fast-forward at simulation_books@4a8288c695ce0691d235a6e5c9893e7ab0962b20, following review of book 8db2b45b471539bfefea7ae793495880e50a8bf6 and roadmap 6b28b208c3f6ab673cbc31825cb2f85947536263. The reviewed software remains v1.3.0 at ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe. The historical approvals through P10-R1 and the subsequent review evidence remain in Git.
+
+The binding record in the published book is pyxcybsim/editorial/aceptacion-p11-pre.md. It identifies the reviewed source tree, both PDF byte identities and both evidence archives. Default English and Spanish target builds each passed clean Development and Release checks on isolated full bilingual checkouts of the review commit. All rendered pages matched the author-approved English and Spanish PDFs. The structural checks retained 739 corresponding sections, 221 mathematical blocks, 419 listings and 261 semantic labels. Both languages may originate changes; scientific data and executable examples remain shared. Reconcile substantive changes in both editions, with independent localized prose, graphical derivatives and natural pagination.
+
+**Phase 11 — READY FOR AUTHOR EXECUTION AUTHORIZATION / NOT STARTED.** The detailed historical E-R1 handoff and all R01–R25 findings remain operative. The five coordinated work areas are:
+
+1. Scientific and mathematical reconciliation of R01–R03, R16 and R19–R23, plus findings established by the whole-book review.
+2. Technical correctness and reproducibility. Address R24 early, distinguish executable examples from contextual fragments, and validate the seven shared listings in their actual contexts against the supported product.
+3. Pedagogy and scientific language in both editions. Preserve distinct scientific-user and developer routes. R25-A is complete. R25-B now includes five verified printed-page observations (42, 50, 52, 77, 80), system-core realization and the right-hand side of differential equations.
+4. Graphical repairs and bilingual localization, including Figures 1.1, 3.1, 4.1 and 7.2, Figure 7.3 dictionary syntax, current metric-module names and authentic screenshot provenance.
+5. Whole-book visual review after substantive edits. Include architecture tables, equations, escaped underscores, historical citation tokens, long identifiers, listing divisions, float-induced blanks, contents, bibliography, inherited underfull warnings, page geometry and rotation. Spanish physical page 22 presently serves a structural purpose.
+
+**Phase 12 — NOT STARTED.** Final acceptance of the first edition remains a separate future decision.

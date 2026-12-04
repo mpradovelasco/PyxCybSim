@@ -5386,3 +5386,16 @@ Both clean Development and Release builds passed. The two manuscripts have 739 c
 Both manuscripts have had a consecutive reading of the notation and Chapter 1. Chapter 7 now explains the scope of local seeds and subject identifiers. The book's corrected sweep notebook ran from a fresh kernel. The system-R example in Chapter 11 passed with R 4.6.2 and PKNCA 0.12.1. Embedded R initialization timed out in rpy2 on Windows. The evidence identifies 72 executed printed blocks, 226 resolved named imports in 82 blocks, and 44 visually examined pages across both current PDFs. Each page carried over from a previous reading has an identical rendered image.
 
 All four clean builds, both PDF audits, the bilingual source check and the check of 262 numbered destinations passed. The next sequential reading starts at Chapter 2. A further 347 blocks require appropriate checks, 923 pages await visual inspection, and 69 English and 54 Spanish underfull warnings await disposition. Whole-book reconciliation, R05/R25-B, final adversarial review and submission to the author remain pending. Phase 12 remains a later milestone.
+
+## Phase 11.A–E · Third local checkpoint · 2026-12-04
+
+**Phase 11 remains in progress.** The book candidate is `simulation_books@ade8e31387e3476960c2db4c3f95ff20cef6ee6a`. Both PDFs were built from `90fb9d82114c4278b90cdbd8ec258b78f91e779a`. The Spanish author guide in `pyxcybsim/editorial/phase11/continuacion-v3.md` locates each change in both editions. The accompanying 77-entry archive has SHA-256 `dc6f09dc30d8ea8101dc1cc4e13ada99606e2d7ce7473587e3dd0cef14b25698`.
+
+| Candidate Release | Pages | Bytes | SHA-256 |
+|---|---:|---:|---|
+| English | 468 | 7,543,783 | `4f0fdee2ce07ffedc4feec5ed30edd826384634ff6a1c50a1b3b3f75f29048bb` |
+| Spanish | 499 | 7,718,857 | `ef8924806e013134352f43b6c101b0a4b55db39e866ca278e3e42052e9f52f75` |
+
+Consecutive reading now covers the notation and Chapters 1–3 in both editions. The released Python ran both Chapter 2 runner paths, and an external FMU driver was generated and imported. Independent analytic examples checked the Chapter 3 statements on algebraic constraints, unequal sampling intervals and unobserved rotation. Chapter 11 blocks 38, 40 and 41 ran with embedded R 4.6.2 through rpy2. The printed package check now preserves its string arguments in a single R cell. The spreadsheet used synthetic tables.
+
+All four clean builds passed. The audits cover 17 bilingual units, 419 paired blocks, 262 numbered destinations and 967 PDF pages. Execution evidence covers 77 blocks. Individual visual evidence covers 19 English and 24 Spanish pages in this candidate after comparison of rendered page hashes. The next reading starts at Chapter 4. There are 342 blocks and 924 visual page inspections outstanding, alongside 69 English and 54 Spanish underfull warnings. The current layout splits the example in §11.8. The whole-book reconciliation, R05/R25-B and final adversarial review remain open. Phase 12 has not started.

@@ -5373,3 +5373,16 @@ The physical book candidate is `simulation_books@0ddfe4f700018291c31b14cbe45d645
 Both clean Development and Release builds passed. The two manuscripts have 739 corresponding sections, 222 mathematical blocks, 419 paired listings and 262 numbered semantic destinations. All 966 PDF pages passed the mechanical checks for geometry, rotation and internal link targets. Eight screenshot verifications reproduced the approved images in their applicable environments. The release Python and real system R/PKNCA ran the corrected validation examples. The candidate archives evidence for 36 distinct printed blocks and reports scope independently for each remaining block.
 
 **Phase 11 — IN PROGRESS.** The chapter ledger records the work completed under 11.A–E. The sequential bilingual reading, remaining example and workflow verification, individual inspection of 934 pages, full correspondence sign-off and adversarial review remain open. The next work proceeds on the existing local candidate. Author review of a completed phase and publication await those checks. **Phase 12 — NOT STARTED.**
+
+## Phase 11.A–E · Second local checkpoint · 2026-12-04
+
+**Phase 11 remains in progress.** The candidate book is `simulation_books@2290ced33943e6fc5b37bd60f4ad0bbc4586bb37`. The English and Spanish PDFs were compiled from `49ff62e3c98b714ed2ef4051a74aa79e3642156e`. The page guide, test results and outstanding findings are in `pyxcybsim/editorial/phase11/continuacion-v2.md`. The accompanying archive `continuacion-v2.zip` has SHA-256 `b00d4df75b9c535561fd9b14cc9b3a5d6161c32a4f54f544aa08fe6ca3552321`.
+
+| Candidate Release | Pages | Bytes | SHA-256 |
+|---|---:|---:|---|
+| English | 468 | 7,542,815 | `3d7c302208758777fd4318ab998654057dd0ff1f9f985d3c5d075f6c1095b461` |
+| Spanish | 499 | 7,716,958 | `12b7ba4d563cf98ceefa06bbb218049aea64bd59747d69a6086bd933e71eacb7` |
+
+Both manuscripts have had a consecutive reading of the notation and Chapter 1. Chapter 7 now explains the scope of local seeds and subject identifiers. The book's corrected sweep notebook ran from a fresh kernel. The system-R example in Chapter 11 passed with R 4.6.2 and PKNCA 0.12.1. Embedded R initialization timed out in rpy2 on Windows. The evidence identifies 72 executed printed blocks, 226 resolved named imports in 82 blocks, and 44 visually examined pages across both current PDFs. Each page carried over from a previous reading has an identical rendered image.
+
+All four clean builds, both PDF audits, the bilingual source check and the check of 262 numbered destinations passed. The next sequential reading starts at Chapter 2. A further 347 blocks require appropriate checks, 923 pages await visual inspection, and 69 English and 54 Spanish underfull warnings await disposition. Whole-book reconciliation, R05/R25-B, final adversarial review and submission to the author remain pending. Phase 12 remains a later milestone.

@@ -23,7 +23,7 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current candidate handoff, 2026-12-04.** P11-pre.A and B are PASS / COMPLETE / AUTHOR APPROVED. The approved 22-page Spanish pilot belongs to book revision 47d37afce1104ab728e5e4122e186e306e1c899a. The author authorized C/D/E as one bounded campaign using auto_continue_until_blocked. See the P11-pre record below and the physical book’s editorial/edicion-completa.md. Phase 11 and Phase 12 require separate authorization.
+**Current candidate handoff, 2026-12-04.** The complete bilingual edition awaits the author's review. A/B were approved, C/D are implemented and validated, and E has completed the technical equivalence audit. The 498-page Spanish review copy is in simulation_books at 45a1f4d8c59ea799e222214db8c7ab6bd26a8269. The section on P11-pre below gives both PDF identities and the remaining decisions.
 
 **Previous handoff, 2026-12-03.** The first Phase 10 candidate was `simulation_books@71ea6b4fb030ea2a45213223c49f1b20d41cbcce`, against published PyxCybSim 1.3.0. See the [Phase 10 audit, validation and review record](validation/book_phase10_editorial.md).
 
@@ -2731,7 +2731,7 @@ never infer provider maturity from a successful smoke test.
 
 ### P11-pre — Spanish Edition and Bilingual Editorial Consolidation
 
-**A and B approved on 2026-12-04. C/D/E authorized and in progress.** The accepted English manuscript remains the initial scientific authority. The modeler’s route, terminology, independent Spanish layout and localized diagrams are explicit author requirements.
+**A/B author approved. C/D implemented and validated. E technically complete, author acceptance pending.** The accepted English manuscript remains the initial scientific authority. The modeler’s route, terminology, independent Spanish layout and localized diagrams are explicit author requirements.
 
 | Work package | Deliverable and gate |
 |---|---|
@@ -2768,6 +2768,16 @@ For each batch save its English and Spanish path, span, paired revision/blobs an
 **D — localization and complete builds.** Inventory every language-bearing figure and table. Establish the editable generator and data identity before generating a derivative, and record language strings, output hash, dimensions and print size. Preserve immutable acquisitions and apply current fingerprint-based decisions. Complete the Spanish master and its independent guarded Release target. Run clean development and Release for both editions, inspect captions, contents, bibliography, destinations, layout and outstanding graphics work. Compare both PDFs with their own recorded sizes and digests.
 
 **E — equivalence and bilingual acceptance.** Reconcile each paired chapter and appendix with the final shared resource revisions. Verify equation/figure/example correspondence, check changed scientific statements against producers and qualifications, resolve outstanding editorial decisions bilaterally, and render both exact review copies. Obtain separate author acceptance of those two hashes and the proposed two-way maintenance policy. Phase 11 subsequently requires both editions and the four historic figure repairs. Phase 12 requires both accepted editions and reproducible closure. Both require separate authorization.
+
+#### Complete candidate submitted for author review on 2026-12-04
+
+The local book candidate is simulation_books at 45a1f4d8c59ea799e222214db8c7ab6bd26a8269 on codex/p11-pre-ab. Its complete review report is pyxcybsim/editorial/informe-final.md. The published English reference is the 467-page PDF of 7,672,415 bytes with SHA-256 0fef116d785a15a03140469c1874e856f3fee88297d47eaee10b8aa2f18e997e. The complete Castilian candidate is pyxcybsim/build/es/pyxcybsim-libro-es.pdf, 498 pages, 7,719,713 bytes, SHA-256 0a48acac32a03ecf78e49840f9403019d936bef0809c937a8e9c502a3a16cf18. Its independent LaTeX master is pyxcybsim/main-es.tex.
+
+Clean Development and Release builds passed for both languages. The two English rebuilds match the published reference for page text, rendered images, boxes, rotation and annotation counts. The same comparisons agree across the complete Spanish builds. Both books retain 10 pt, two-sided 6 × 9 in composition. All five page boxes were checked on every page and every page has zero rotation. In Spanish, physical page 22 is the structural verso before the main matter. Page 484 is the scientific part title. The complete visual record identifies all 498 pages and includes enlarged figures and tables.
+
+The audit paired 17 source units and 739 sections, inspected 221 displayed mathematical blocks, matched 419 source listings in sequence and verified the numbering and destinations of 261 semantic labels. The figure register identifies 30 figures and three subfigures, including eight original screenshots. Five historic Workbench manifests remain environment-sensitive on recreation. Their source and publication bytes, decoded pixels and author decisions were verified. See the candidate's editorial/cobertura.md, figuras.tsv, reconciliacion.md and evidencia/verificacion.zip for scientific and visual findings, source identities and check outcomes.
+
+**Handoff after the author's decision.** Record the decision against the two exact PDF identities. If the author requests changes, identify the affected sources in the bilingual correspondence register, rebuild the affected edition and submit its new identity. After explicit bilingual acceptance and separate authorization for Phase 11, use R01–R18 as the starting register. Cover the dosing equation between boluses, positivity hypotheses, derivative versus transition map, compartmental diagonal sign and all subsequent findings. Audit both editions for the modeler and developer routes, the ready-to-use distributed products, Standard/Advanced modes and disclosure of environment-dependent operations. Retain all four historic figure repairs, check floats and portrait pages, and reconcile corrections in both languages. Phase 12 remains a separate reproducible release closure for both accepted editions.
 
 ### Phase 11: Whole-Book Editorial and Visual Review
 
@@ -5290,7 +5300,7 @@ The author approved P10-R1, the three figures and the revised English PDF and au
 >
 > Complete packages A–E above in order. Agree on a maintainable two-language architecture, a terminology glossary and a synchronization record. Submit the representative Castilian Spanish pilot for author review and obtain a decision before translating the full manuscript. Preserve mathematical, numerical, executable and declarative contracts. Localize reader-facing language and figures while retaining genuine UI labels and immutable scientific evidence. Run the clean guarded builds for both editions, inspect the independently paginated PDFs and audit scientific and editorial equivalence. Deliver sources, both PDFs, hashes, checks and unresolved decisions for explicit author acceptance. Stop before Phase 11, Phase 12 or publication.
 
-### Next prompt after explicit acceptance of A/B and authorization for C
+### Historical C-only prompt superseded by the joint C/D/E authorization
 
 > ROADMAP_EXECUTION_MODE = stop_after_each_phase
 >
@@ -5299,3 +5309,7 @@ The author approved P10-R1, the three figures and the revised English PDF and au
 > Execute only P11-pre.C in `doc/docsource_extension_external_layer.md`, using its C1–C7 batches and the author's expressly authorized batch scope. First verify the dated pilot decision, approved candidate commit/PDF, any agreed glossary revisions, and current physical repository identities. Without the author decision and C authorization, retain AUTHOR REVIEW PENDING. Read `AGENTS.md`, `.github/copilot-instructions.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `.github/prompts/action-execute-roadmap-phases.prompt.md`, the local LaTeX operations prompt and `doc/pyxcybsim_book_figure_operations.md`. In the isolated physical book, read `editorial/README.md`, `editorial/pilot-review.md`, `editorial/glossary.md`, `editorial/correspondence.tsv` and the English and Spanish passages for the chosen batch.
 >
 > Edit the Spanish chapter and front-matter inputs, the minimum development composition for the authorized chapters, paired records, glossary and this roadmap. Use the accepted English manuscript, shared scientific assets, declarations, immutable acquisitions and production software as reference. Track any proposed change to scientific meaning for bilateral review. Use the canonical PowerShell builder for each Spanish development composition. Recheck the preserved pilot with `build.ps1 -Clean -Target es-pilot` and `python editorial/check_pilot.py --pyx-root <primary-checkout> --english-aux <fresh-English-aux>` in the matching environment. Use the project's monitored wrapper for logs and `tools/agent/audit_book_pdf.py` for newly rendered pages. Record source identities, affected examples and labels, findings, term decisions, evidence class and unresolved issues per batch. Stop at the authorized boundary and submit the result for author review. D/E, Phases 11 and 12 and publication require separate decisions.
+
+### Current handoff for author review
+
+Review the complete candidate identified in the P11-pre submission above, its glossary and its reconciliation register. Record acceptance or return a list of changes with chapter, section or semantic label. The current campaign ends at this decision. Phase 11, Phase 12 and publication each require subsequent authorization.

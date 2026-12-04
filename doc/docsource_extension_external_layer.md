@@ -23,7 +23,7 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current editorial handoff, 2026-12-04.** Book Phase 10 and P10-R1 are **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED**. The approved English book is `simulation_books/main@51b62e31c23919b1c3fe2b1fb9395f53776694d9`. P11-pre is **READY / NOT STARTED**, awaiting separate author execution authorization. It precedes the whole-book bilingual review (Phase 11) and reproducible bilingual closure (Phase 12). Both later phases remain **NOT STARTED**. See the [acceptance and validation record](validation/book_p10_r1.md).
+**Current candidate handoff, 2026-12-04.** The author authorized P11-pre.A and B as one bounded campaign. **A — architecture proposed and validated. B — translation pilot complete. AUTHOR REVIEW PENDING.** The [Phase 10 and P10-R1 acceptance record](validation/book_p10_r1.md) identifies the published English book at `simulation_books/main@51b62e31c23919b1c3fe2b1fb9395f53776694d9`. The isolated book candidate is `47d37afce1104ab728e5e4122e186e306e1c899a`. Its `pyxcybsim/editorial/pilot-review.md` identifies the exact 22-page Spanish review PDF and evidence. C/D/E, Phase 11 and Phase 12 are **NOT STARTED**.
 
 **Previous handoff, 2026-12-03.** The first Phase 10 candidate was `simulation_books@71ea6b4fb030ea2a45213223c49f1b20d41cbcce`, against published PyxCybSim 1.3.0. See the [Phase 10 audit, validation and review record](validation/book_phase10_editorial.md).
 
@@ -2731,7 +2731,7 @@ never infer provider maturity from a successful smoke test.
 
 ### P11-pre — Spanish Edition and Bilingual Editorial Consolidation
 
-**READY / NOT STARTED.** The revised English Phase 10 manuscript has been accepted and published. Begin only on separate author execution authorization. The published manuscript is the initial translation authority. Maintain complete English and Spanish editions in the same `simulation_books` repository. Design paths and build targets during P11-pre, preserving existing English paths and tooling wherever practical.
+**A/B candidate complete. Author review pending.** The published English manuscript is the initial translation authority. The isolated candidate retains its original paths and uses a separate master and output directory for Spanish. The author decides on scientific Castilian, terminology, shared-resource ownership and the printed pilot before C can be authorized.
 
 | Work package | Deliverable and gate |
 |---|---|
@@ -2741,7 +2741,33 @@ never infer provider maturity from a successful smoke test.
 | D. Localization and builds | Localize reader-facing graphical labels, tables and LaTeX elements. Retain genuine UI labels needed for navigation. Share data, examples, mathematics, figure generators, original captures, bibliography and validation evidence where appropriate. Bind localized derivatives to their originals. Build each edition with independent pagination. |
 | E. Equivalence and acceptance | Map chapters, sections, labels, equations, figures and examples. Reconcile numerical and methodological evidence, render both PDFs and record deviations, language-specific pagination and explicit author acceptance. |
 
-After acceptance, either edition may originate a correction. Apply scientific and editorial changes to both maintained editions and record the corresponding revisions, checks and any temporary discrepancy through resolution. P10-R1 records this decision only.
+After acceptance, either edition may originate a correction. Apply scientific and editorial changes to both maintained editions and record the corresponding revisions, checks and any temporary discrepancy through resolution.
+
+#### A/B evidence and author gate
+
+The book candidate branches from the published English tree. The roadmap candidate branches from `PyxCybSim@5711351b8b6dcf2e3c3c426016024ac66d5f4332`. Both are local branches named `codex/p11-pre-ab`. In the book, `pyxcybsim/editorial/README.md`, `glossary.md`, `correspondence.tsv` and `pilot-review.md` specify the working conventions, paired source blobs, coverage and open issues. The review PDF is `pyxcybsim/build/es-pilot/pyxcybsim-piloto-es.pdf`, SHA-256 `80dc2c1882bb2634ce7d07cec8c16cd84157090025434c92f8c7478bd63f6a1e`.
+
+The canonical clean pilot build and the default English Release build in a disposable input tree both exited 0. Requesting Release for the incomplete Spanish pilot exited 1 at the explicit guard. All three P10-R1 screenshots verified as current and author approved. The two native PK listings reproduced the accepted structural and sampled results. Source checks covered 15 displayed equations, the notation table, references and UI literals. All 22 pilot pages were rendered, with 29 valid internal PDF link destinations. Commands, exits, log names, visual findings and the three wording questions are in the book's review record. The original Phase 11 repairs below remain open.
+
+#### Remaining campaign, conditional on author authorization
+
+Use the approved pilot as a style reference and the current paired Git blobs as the synchronization baseline. For C, translate one coherent chapter or pair at a time. Chapter numbers refer to the accepted book's table of contents, not its zero-based source filenames.
+
+| Batch | Material | Batch-specific verification |
+|---|---|---|
+| C1 | Complete front matter and notation, carry the reviewed Introduction forward, translate Ch. 2 (first project) | Compare every symbol and unit, follow saved declaration → run → export, check UI labels and replace pilot-only EN references where destinations exist. |
+| C2 | Chs. 3–4, mathematical foundations and architecture | Inventory definitions, propositions, equation labels, state dimensions and matrix orientation. Check shared diagram identities and read the complete derivations. |
+| C3 | Chs. 5–6, model construction and simulation engines | Compare model and experiment identifiers, numerical coordinates, integration steps, solver choices, ZOH and jump side. Replay authoritative listings when their inputs change. |
+| C4 | Chs. 7–9, parameter studies, dosing, datasets and study API | Track seed, cohort, arm, dose, time grids, output columns, units and export semantics from the same fixtures through examples. |
+| C5 | Ch. 10 and scientific Appendix A together | Pair each reported quantity with its assumptions, route, observable, denominator, units and horizon. Check analytical and sampled examples, regional visit accounting and terminal-mode qualifications. |
+| C6 | Chs. 11–13, R/PKNCA, Modelica/FMU and experiment DSL | Reuse the same exports, declarations and evidence. Identify static, fake-first and real external evidence for each example, preserving runtime boundaries. |
+| C7 | Chs. 14–15, Workbench and Assistant | Walk the printed control names against genuine captures, separate prepared and executed operations, verify example IDs and cross-chapter links. Complete only the missing Spanish material in reviewed pilot spans. |
+
+For each batch save its English and Spanish path, span, paired revision/blobs and status, glossary additions or exceptions, labels/figure/example IDs, validation commands and outputs, and open questions with an owner. Build the batch in an independently paginated Spanish development composition. Inspect every changed page, its neighbours and changed references. Carry unresolved discrepancies to the next review with an explicit status. C closes when every item in the published chapter/appendix/front-matter inventory has a translated counterpart and the author has the batch records.
+
+**D — localization and complete builds.** Inventory every language-bearing figure and table. Establish the editable generator and data identity before generating a derivative, and record language strings, output hash, dimensions and print size. Preserve immutable acquisitions and apply current fingerprint-based decisions. Complete the Spanish master and its independent guarded Release target. Run clean development and Release for both editions, inspect captions, contents, bibliography, destinations, layout and outstanding graphics work. Compare both PDFs with their own recorded sizes and digests.
+
+**E — equivalence and bilingual acceptance.** Reconcile each paired chapter and appendix with the final shared resource revisions. Verify equation/figure/example correspondence, check changed scientific statements against producers and qualifications, resolve outstanding editorial decisions bilaterally, and render both exact review copies. Obtain separate author acceptance of those two hashes and the proposed two-way maintenance policy. Phase 11 subsequently requires both editions and the four historic figure repairs. Phase 12 requires both accepted editions and reproducible closure. Both require separate authorization.
 
 ### Phase 11: Whole-Book Editorial and Visual Review
 
@@ -5256,8 +5282,18 @@ The book candidate is `codex/book-phase10` at `71ea6b4fb030ea2a45213223c49f1b20d
 
 The author approved P10-R1, the three figures and the revised English PDF and authorized publication. The 3 h sampling comparison and first Phase 10 candidate remain part of the scientific and editorial history. The [revision record](validation/book_p10_r1.md) identifies the published candidate and approval evidence.
 
-### Ready-to-use P11-pre prompt after Phase 10 publication
+### Historical P11-pre prompt after Phase 10 publication
 
 > Execute **P11-pre — Spanish Edition and Bilingual Editorial Consolidation** only. Confirm the author's Phase 10 acceptance and publication, both repository identities and separate authorization to start P11-pre. Use `ROADMAP_EXECUTION_MODE = stop_after_each_phase` and `MAX_PHASES_PER_RUN = 1`. Read AGENTS.md, the project operational guide, the roadmap execution and LaTeX prompts, the book figure operations contract, the current roadmap and the P10-R1 record. Use the published English book as the initial scientific authority. Preserve the existing English edition in the same physical book repository.
 >
 > Complete packages A–E above in order. Agree on a maintainable two-language architecture, a terminology glossary and a synchronization record. Submit the representative Castilian Spanish pilot for author review and obtain a decision before translating the full manuscript. Preserve mathematical, numerical, executable and declarative contracts. Localize reader-facing language and figures while retaining genuine UI labels and immutable scientific evidence. Run the clean guarded builds for both editions, inspect the independently paginated PDFs and audit scientific and editorial equivalence. Deliver sources, both PDFs, hashes, checks and unresolved decisions for explicit author acceptance. Stop before Phase 11, Phase 12 or publication.
+
+### Next prompt after explicit acceptance of A/B and authorization for C
+
+> ROADMAP_EXECUTION_MODE = stop_after_each_phase
+>
+> MAX_PHASES_PER_RUN = 1
+>
+> Execute only P11-pre.C in `doc/docsource_extension_external_layer.md`, using its C1–C7 batches and the author's expressly authorized batch scope. First verify the dated pilot decision, approved candidate commit/PDF, any agreed glossary revisions, and current physical repository identities. Without the author decision and C authorization, retain AUTHOR REVIEW PENDING. Read `AGENTS.md`, `.github/copilot-instructions.md`, `doc/guia_operativa_agentes_pyxcybsim.md`, `.github/prompts/action-execute-roadmap-phases.prompt.md`, the local LaTeX operations prompt and `doc/pyxcybsim_book_figure_operations.md`. In the isolated physical book, read `editorial/README.md`, `editorial/pilot-review.md`, `editorial/glossary.md`, `editorial/correspondence.tsv` and the English and Spanish passages for the chosen batch.
+>
+> Edit the Spanish chapter and front-matter inputs, the minimum development composition for the authorized chapters, paired records, glossary and this roadmap. Use the accepted English manuscript, shared scientific assets, declarations, immutable acquisitions and production software as reference. Track any proposed change to scientific meaning for bilateral review. Use the canonical PowerShell builder for each Spanish development composition. Recheck the preserved pilot with `build.ps1 -Clean -Target es-pilot` and `python editorial/check_pilot.py --pyx-root <primary-checkout> --english-aux <fresh-English-aux>` in the matching environment. Use the project's monitored wrapper for logs and `tools/agent/audit_book_pdf.py` for newly rendered pages. Record source identities, affected examples and labels, findings, term decisions, evidence class and unresolved issues per batch. Stop at the authorized boundary and submit the result for author review. D/E, Phases 11 and 12 and publication require separate decisions.

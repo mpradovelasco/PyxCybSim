@@ -23,7 +23,7 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current candidate handoff, 2026-12-04.** The author authorized P11-pre.A and B as one bounded campaign. **A — architecture proposed and validated. B — translation pilot complete. AUTHOR REVIEW PENDING.** The [Phase 10 and P10-R1 acceptance record](validation/book_p10_r1.md) identifies the published English book at `simulation_books/main@51b62e31c23919b1c3fe2b1fb9395f53776694d9`. The isolated book candidate is `47d37afce1104ab728e5e4122e186e306e1c899a`. Its `pyxcybsim/editorial/pilot-review.md` identifies the exact 22-page Spanish review PDF and evidence. C/D/E, Phase 11 and Phase 12 are **NOT STARTED**.
+**Current candidate handoff, 2026-12-04.** P11-pre.A and B are PASS / COMPLETE / AUTHOR APPROVED. The approved 22-page Spanish pilot belongs to book revision 47d37afce1104ab728e5e4122e186e306e1c899a. The author authorized C/D/E as one bounded campaign using auto_continue_until_blocked. See the P11-pre record below and the physical book’s editorial/edicion-completa.md. Phase 11 and Phase 12 require separate authorization.
 
 **Previous handoff, 2026-12-03.** The first Phase 10 candidate was `simulation_books@71ea6b4fb030ea2a45213223c49f1b20d41cbcce`, against published PyxCybSim 1.3.0. See the [Phase 10 audit, validation and review record](validation/book_phase10_editorial.md).
 
@@ -2731,7 +2731,7 @@ never infer provider maturity from a successful smoke test.
 
 ### P11-pre — Spanish Edition and Bilingual Editorial Consolidation
 
-**A/B candidate complete. Author review pending.** The published English manuscript is the initial translation authority. The isolated candidate retains its original paths and uses a separate master and output directory for Spanish. The author decides on scientific Castilian, terminology, shared-resource ownership and the printed pilot before C can be authorized.
+**A and B approved on 2026-12-04. C/D/E authorized and in progress.** The accepted English manuscript remains the initial scientific authority. The modeler’s route, terminology, independent Spanish layout and localized diagrams are explicit author requirements.
 
 | Work package | Deliverable and gate |
 |---|---|
@@ -2749,7 +2749,7 @@ The book candidate branches from the published English tree. The roadmap candida
 
 The canonical clean pilot build and the default English Release build in a disposable input tree both exited 0. Requesting Release for the incomplete Spanish pilot exited 1 at the explicit guard. All three P10-R1 screenshots verified as current and author approved. The two native PK listings reproduced the accepted structural and sampled results. Source checks covered 15 displayed equations, the notation table, references and UI literals. All 22 pilot pages were rendered, with 29 valid internal PDF link destinations. Commands, exits, log names, visual findings and the three wording questions are in the book's review record. The original Phase 11 repairs below remain open.
 
-#### Remaining campaign, conditional on author authorization
+#### C/D/E campaign authorized on 2026-12-04
 
 Use the approved pilot as a style reference and the current paired Git blobs as the synchronization baseline. For C, translate one coherent chapter or pair at a time. Chapter numbers refer to the accepted book's table of contents, not its zero-based source filenames.
 
@@ -2772,6 +2772,8 @@ For each batch save its English and Spanish path, span, paired revision/blobs an
 ### Phase 11: Whole-Book Editorial and Visual Review
 
 **Status: PLANNED — NOT STARTED.** Depends on accepted Phases 7–10, accepted P11-pre and separate authorization. Review every reader-facing page in both maintained editions. Verify the four repairs below in both PDFs, cross-language scientific and editorial correspondence, localized figures and independent layout. Record findings by language, resolve discrepancies and obtain the author's approval of both complete editions.
+The Phase 11 handoff also requires both language editions to resolve every bilingual reconciliation finding, including the three existing wording questions. Distinguish modeler and developer instructions from Standard and Advanced modes. Explain the ready-to-use products and their bundled runtime. Remove internal campaign nomenclature from reader-facing text. Inspect float-induced blank pages, retain portrait PDF pages with zero rotation, and reconcile scientific and editorial improvements in both languages before closure.
+
 Objective/rationale: a genuine whole-book review of all reader-facing material,
 broader than completed Phase 5's limited cross-chapter polish.
 

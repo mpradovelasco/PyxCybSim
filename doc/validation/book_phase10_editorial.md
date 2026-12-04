@@ -1,5 +1,7 @@
 # Book Phase 10 — editorial admission and consolidation
 
+The author accepted and authorized publication of Phase 10 with P10-R1 on 2026-12-04. The revised English book is published at `simulation_books/main@51b62e31c23919b1c3fe2b1fb9395f53776694d9`. This original candidate report records the evidence available before P10-R1. See the [final acceptance and publication record](book_p10_r1.md).
+
 ## Authority and scope
 
 On 2026-12-03 the author selected the stable PyxCybSim 1.3.0 release and authorized admission and editorial implementation of Phase 10 only. Local and fetched origin/main were `33638182cfb853437ec9e28ec2bd71a7abd26030` (software) and `cad0f20f7825455d9ce9c659abf77ec6ca3a34f7` (book). Both starting trees were clean. GitHub's release API returned ID 466509862, stable and published 2026-12-02 15:36:56 UTC with portable ZIP, installer, SOURCE and SHA256SUMS. The annotated tag object `6d2eccfd4623336b403bff5791c30c12b35fdcb2` peels to RC5 `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`.

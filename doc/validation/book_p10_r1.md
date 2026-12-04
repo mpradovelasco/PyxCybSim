@@ -1,8 +1,23 @@
 # P10-R1 — Assistant chapter and visual guidance
 
-## Current candidate for author review
+## Author acceptance and publication
 
-**P10-R1 — IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING.** The current local book commit is `d86878453557fa38d80dcd582772f87b3cdf171a` on `codex/book-phase10`. The English Release PDF is `pyxcybsim/build/book/pyxcybsim-book.pdf`, **467 pages**, **7,672,415 bytes**, SHA-256 `0fef116d785a15a03140469c1874e856f3fee88297d47eaee10b8aa2f18e997e`. Chapter 15 spans printed pages 415–433, PDF pages 435–453. The final candidate supersedes the earlier development checkpoint documented below.
+**Book Phase 10 — PASS / COMPLETE / AUTHOR APPROVED.**
+**P10-R1 — PASS / COMPLETE / AUTHOR APPROVED.**
+
+On 2026-12-04 the project author explicitly approved both phases, Chapter 15, Figures 15.2–15.4, the associated examples and the cross-chapter consolidation, and authorized publication. The reviewed commits were `simulation_books@d86878453557fa38d80dcd582772f87b3cdf171a` and `PyxCybSim@4e664f3ef29b1e040473f111cff67d831c2c7a61`.
+
+The physical book was published first at `simulation_books/main@51b62e31c23919b1c3fe2b1fb9395f53776694d9`. A fetch confirmed equality with the canonical local main. The book acceptance commit adds the three exact figure decisions and `pyxcybsim/figures/reports/p10-r1/ACCEPTANCE.md`. Its complete diff from the reviewed candidate consists of those four records. The native acquisitions, publication images, scientific checker, manuscripts, historical decisions and PDF retain their reviewed bytes. The local synthetic provider evidence for the native validator remains distinct from the separate authenticated trial.
+
+The three canonical figure verifications returned `PASS / CURRENT / AUTHOR_APPROVED` with exit 0. Logs are `p10_approved_assistant_workspace_133443.log`, `p10_approved_assistant_profile_r2_133443.log` and `p10_approved_agent_validation_133443.log` in the dated validation directory below. The decision files bind the fingerprints in the table below to the observed provenance and reviewed PDF. The guard checks reader-facing sources, and the approval records are outside the build inputs. The reviewed clean development and Release results apply to the byte-identical published manuscript and PDF. No fresh PDF was generated.
+
+The local archive `notes/agent-runs/2026-12-04/p10r1/retired-book-worktree-evidence.zip` preserves 652 ignored build files, including the native transcript, TeX and bibliography logs, auxiliary files and minted cache. Every archived member was checked against its SHA-256 inventory. The archive SHA-256 is `274593a77c9480805d57fd9a2b73cd60669bb6ce29a47167bec87bc143b3ee2f`. The external worktree had no unpublished untracked sources or evidence outside these build files. Original dated validation logs remain in the primary PyxCybSim checkout. Its editable installation resolves Core, GUI and models in that primary checkout.
+
+P11-pre is **READY / NOT STARTED**, awaiting separate author execution authorization. Phase 11 and Phase 12 remain **NOT STARTED**.
+
+## Reviewed candidate and its validation
+
+The reviewed book commit is `d86878453557fa38d80dcd582772f87b3cdf171a`. The English Release PDF is `pyxcybsim/build/book/pyxcybsim-book.pdf`, **467 pages**, **7,672,415 bytes**, SHA-256 `0fef116d785a15a03140469c1874e856f3fee88297d47eaee10b8aa2f18e997e`. Chapter 15 spans printed pages 415–433, PDF pages 435–453.
 
 | Figure for approval | Printed / PDF page | Effective dpi | Verified content fingerprint |
 |---|---|---:|---|
@@ -32,7 +47,7 @@ pyxcybsim/figures/manual-input/p10r1-assistant/agent-validation_raw.jpg
 pyxcybsim/figures/provenance/p10r1-assistant/agent-validation.json
 ```
 
-All acquisitions are complete. Author decisions on the exact figure versions and overall editorial acceptance remain pending. The candidates are local. P11-pre, Phase 11 and Phase 12 have not started.
+The separate author decisions for the complete acquisitions are recorded above.
 
 ## Starting state
 
@@ -97,7 +112,7 @@ The figure commands use `tools/agent/pyxcybsim_book_figures.py <prepare|build|ve
 
 ## Editorial gates
 
-The remaining decisions concern the author's print-size approval of the three exact technical fingerprints, acceptance of P10-R1 and separate authorization for Phase 10 publication. P11-pre is PLANNED / AUTHOR DESIGN DECISION REGISTERED / NOT STARTED. Phase 11 and Phase 12 have not started. The roadmap adds packages A–E, an author-reviewed Castilian pilot, equivalence and ongoing maintenance for both language editions, bilingual Phase 11 and 12 acceptance and a ready-to-use P11-pre prompt. The four mandatory Phase 11 repairs retain their existing identities and scope.
+The roadmap adds packages A–E, an author-reviewed Castilian pilot, equivalence and ongoing maintenance for both language editions, bilingual Phase 11 and 12 acceptance and a ready-to-use P11-pre prompt. The four mandatory Phase 11 repairs retain their existing identities and scope.
 
 ## Earlier development checkpoint and visual QA (superseded)
 

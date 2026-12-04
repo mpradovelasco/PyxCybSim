@@ -23,7 +23,7 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current editorial handoff, 2026-12-04.** The author reviewed the first Phase 10 candidate and authorized P10-R1, the bounded revision of Chapter 15 and its visual guidance. P10-R1 is IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING. The local English candidate `simulation_books@d86878453557fa38d80dcd582772f87b3cdf171a` contains all three verified figures and its 467-page Release PDF. Both clean builds passed. After Phase 10 acceptance and publication, the authorized sequence is P11-pre (complete Spanish edition), Phase 11 (whole-book review of both editions), then Phase 12 (reproducible closure of both editions). All three future phases are planned and have not started. Each requires its own start authorization. See the [P10-R1 revision and evidence](validation/book_p10_r1.md).
+**Current editorial handoff, 2026-12-04.** Book Phase 10 and P10-R1 are **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED**. The approved English book is `simulation_books/main@51b62e31c23919b1c3fe2b1fb9395f53776694d9`. P11-pre is **READY / NOT STARTED**, awaiting separate author execution authorization. It precedes the whole-book bilingual review (Phase 11) and reproducible bilingual closure (Phase 12). Both later phases remain **NOT STARTED**. See the [acceptance and validation record](validation/book_p10_r1.md).
 
 **Previous handoff, 2026-12-03.** The first Phase 10 candidate was `simulation_books@71ea6b4fb030ea2a45213223c49f1b20d41cbcce`, against published PyxCybSim 1.3.0. See the [Phase 10 audit, validation and review record](validation/book_phase10_editorial.md).
 
@@ -2684,7 +2684,7 @@ record them, do not approximate. Excludes LLM completion and runtime redesign.
 
 ### Phase 10: LLM-Assisted Workflows v1 Completion
 
-**Current status, 2026-12-03 — IMPLEMENTED AND VALIDATED / AUTHOR REVIEW PENDING.** The final closeout and conditional Phase 11 prompt appear at the end of this roadmap.
+**Current status, 2026-12-04 — PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** The author accepted the candidate including P10-R1. See the current editorial handoff and approval record.
 
 **Admission, 2026-12-03 — ADMITTED for editorial implementation against released 1.3.0.** The author's Phase 10 instruction selects the public release and authorizes one phase. The October gate statements below are historical. The [November L7 decision](validation/l7_rc13_code_readiness_decision.md), [1.3.0 handoff](operations/pyxcybsim_1_3_consolidation.md) and [public release record](validation/pyxcybsim_1_3_public_release.md) establish the software prerequisite. The September and October manuscript decisions stand. Scope now includes the Introduction, first practical Guide workflow, architecture, Workbench, final Assistant chapter and contradictory external/DSL passages identified in the [consolidation audit and closeout](validation/book_phase10_editorial.md). The physical manuscript belongs to simulation_books. Author acceptance of this candidate is a separate decision.
 
@@ -2731,7 +2731,7 @@ never infer provider maturity from a successful smoke test.
 
 ### P11-pre — Spanish Edition and Bilingual Editorial Consolidation
 
-**PLANNED / AUTHOR DESIGN DECISION REGISTERED / NOT STARTED.** Begin only after author acceptance and publication of the revised English Phase 10 manuscript and separate authorization. That published manuscript is the initial translation authority. Maintain complete English and Spanish editions in the same `simulation_books` repository. Design paths and build targets during P11-pre, preserving existing English paths and tooling wherever practical.
+**READY / NOT STARTED.** The revised English Phase 10 manuscript has been accepted and published. Begin only on separate author execution authorization. The published manuscript is the initial translation authority. Maintain complete English and Spanish editions in the same `simulation_books` repository. Design paths and build targets during P11-pre, preserving existing English paths and tooling wherever practical.
 
 | Work package | Deliverable and gate |
 |---|---|
@@ -5254,7 +5254,7 @@ The book candidate is `codex/book-phase10` at `71ea6b4fb030ea2a45213223c49f1b20d
 
 ## Handoff after P10-R1 (2026-12-04)
 
-P10-R1 is the only revision authorized in this run. The author reviews the new figures and revised English PDF before accepting Phase 10 and separately authorizing its publication. The 3 h sampling comparison and first Phase 10 candidate remain part of the scientific and editorial history. The [revision record](validation/book_p10_r1.md) identifies current evidence and outstanding decisions.
+The author approved P10-R1, the three figures and the revised English PDF and authorized publication. The 3 h sampling comparison and first Phase 10 candidate remain part of the scientific and editorial history. The [revision record](validation/book_p10_r1.md) identifies the published candidate and approval evidence.
 
 ### Ready-to-use P11-pre prompt after Phase 10 publication
 

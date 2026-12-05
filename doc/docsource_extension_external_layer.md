@@ -5399,3 +5399,16 @@ All four clean builds, both PDF audits, the bilingual source check and the check
 Consecutive reading now covers the notation and Chapters 1–3 in both editions. The released Python ran both Chapter 2 runner paths, and an external FMU driver was generated and imported. Independent analytic examples checked the Chapter 3 statements on algebraic constraints, unequal sampling intervals and unobserved rotation. Chapter 11 blocks 38, 40 and 41 ran with embedded R 4.6.2 through rpy2. The printed package check now preserves its string arguments in a single R cell. The spreadsheet used synthetic tables.
 
 All four clean builds passed. The audits cover 17 bilingual units, 419 paired blocks, 262 numbered destinations and 967 PDF pages. Execution evidence covers 77 blocks. Individual visual evidence covers 19 English and 24 Spanish pages in this candidate after comparison of rendered page hashes. The next reading starts at Chapter 4. There are 342 blocks and 924 visual page inspections outstanding, alongside 69 English and 54 Spanish underfull warnings. The current layout splits the example in §11.8. The whole-book reconciliation, R05/R25-B and final adversarial review remain open. Phase 12 has not started.
+
+### Phase 11 bilingual review, fourth local checkpoint, 5 December 2026
+
+The book candidate is `simulation_books@0854f9ea9418cc1462093335e38f48a7fb55bcfd`. The two Release PDFs were built from `987f135a3e74d172ad3aba3ab289311638d16cae`. Consecutive reading reached the end of §5.2 in both languages. The fourth guide in `pyxcybsim/editorial/phase11/continuacion-v4.md` records inclusive source ranges, physical PDF pages, test scope and remaining issues. The accompanying 91-entry archive has SHA-256 `7ea8599bb3038412e8064704b32a2115407549e86d803c085577476f4317028e`.
+
+| Candidate Release | Pages | Bytes | SHA-256 |
+|---|---:|---:|---|
+| English | 467 | 7,541,571 | `76a28552dfcb73e6008d0f017d2fd7ba17c03943cabe8b3d1efc13db98a01fdf` |
+| Spanish | 499 | 7,717,129 | `9faba17f7232bb585c79322d138e9e9e0a4b24ab7450f54def2ff857f14d7bbe` |
+
+The released Python verified all three model builders and reproduced the Chapter 9 grouping of 18 cases into 12 distinct compiled keys. The serial and joblib runs produced matching times and state trajectories for the same 96 case keys. FMPy executed the shipped Ryu2022 FMU. Other checks exercised synthetic external outcomes, notebook generation, the native sampling comparison and a simulated Assistant provider. The full notebook, direct OpenModelica and R were outside the runtime evidence of this checkpoint.
+
+Four clean builds and the two PDF audits passed. The numbered destinations match across both books. Of 419 shared listings, 128 have evidence appropriate to their class. Of 966 pages, 58 have individual visual evidence, including 24 carried forward by identical page-image hash. Table 4.1 now repeats its header at the page break in both editions. The title and package cell in §11.7.3 stay together, and the complete §11.8 listing fits on one page per language. The next consecutive reading begins with §5.3. The checkpoint leaves 291 listings, 908 page inspections, 71 EN and 56 ES underfull warnings, R05/R25-B, whole-book reconciliation and final adversarial review open. The author review and publication follow completion of Phase 11.

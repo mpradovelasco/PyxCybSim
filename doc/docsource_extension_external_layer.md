@@ -23,7 +23,9 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current publication, 2026-12-04.** P11-pre.A/B/C/D/E/E-R1 are PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED. The maintained bilingual baseline is simulation_books@4a8288c695ce0691d235a6e5c9893e7ab0962b20. Phase 11 is ready for author execution authorization and has not started. Phase 12 has not started. See the acceptance and admission record at the end of this roadmap.
+**Current publication, 2026-12-09.** Book Phase 11 is PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED in both languages. Phase 12 is ready for separate author authorization and has not started. See the [final acceptance and publication record](#2026-12-09--phase-11-final-acceptance-and-publication).
+
+**Historical publication, 2026-12-04.** P11-pre.A/B/C/D/E/E-R1 are PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED. The maintained bilingual baseline is simulation_books@4a8288c695ce0691d235a6e5c9893e7ab0962b20. Phase 11 is ready for author execution authorization and has not started. Phase 12 has not started. See the acceptance and admission record at the end of this roadmap.
 
 **Historical E-R1 handoff, 2026-12-04.** The author favorably reviewed the complete candidate and authorized the focused E-R1 revision. The locally committed book candidate is 8db2b45b471539bfefea7ae793495880e50a8bf6. E-R1 passed technical review and awaits final bilingual author acceptance. The final handoff below records the PDF identities, open findings and publication gate.
 
@@ -5757,3 +5759,20 @@ The corrected figures are 1.1, 1.2, 2.1, 3.1, 4.1, 6.5–6.7, 8.1, 9.1 and 12.1.
 The four clean builds finished with exit code 0. Both Release page renders match their development renders at 150 ppi. The editorial scope, before/after PDF pairs, point measurements, print selection and review records are indexed from pyxcybsim/editorial/phase11/informe-r1.md and guia-r1.md in the book worktree. Commands and native logs are stored under notes/P11/r1 and notes/agent-runs. The v45 evidence and source history remain available for the acceptance comparison.
 
 **Phase 11.A–E · COMPLETE / VALIDATED. P11-R1 · COMPLETE / VALIDATED. Phase 11 · FINAL CANDIDATE READY / AUTHOR ACCEPTANCE PENDING. Phase 12 · NOT STARTED.** The next authorized step is to record the author's verdict on the two identified proofs. Publishing, promoting the candidate and starting Phase 12 each require subsequent authorization.
+
+## 2026-12-09 · Phase 11 final acceptance and publication
+
+**11.A–E: PASS / COMPLETE / VALIDATED. P11-R1 and final bounded corrections: PASS / COMPLETE / VALIDATED. Phase 11: PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** The author accepted the reviewed bilingual candidate subject to the focused corrections and their verification, and authorized publication. The conditions have been met. Closure is based on the verified digital editions and the author's explicit decision. No physical print inspection is recorded and no separate editorial acceptance gate remains for Phase 11.
+
+The published book is [simulation_books@`c1a1d93c30c6e6b73d7502e3cc8ef7250daecfd0`](https://github.com/mpradovelasco/simulation_books/tree/c1a1d93c30c6e6b73d7502e3cc8ef7250daecfd0/pyxcybsim). The final source correction is `bd275ec5ae21b1112530df8ed5f929f96fa571af`. The two P11-R1 starting candidates were `2fbab43f611bb0725a41feb576f4a8a6b5770755` (book) and `416a734c98499f4ea58fe1af3af8576737b45f57` (editorial records). The verified starting main commits were `4a8288c695ce0691d235a6e5c9893e7ab0962b20` and `e0c05c50bbcd2606d5a2e22c347e5d80a113cb45`, respectively. The reference product remains PyxCybSim v1.3.0 at `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`.
+
+| Release path in the book | Pages | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| `build/book/pyxcybsim-book.pdf` | 421 | 7 390 552 | `9faab6021f319b9e980a8b6c084beaa29bebed114304c36cf9bc8f3db5cd96a6` |
+| `build/es/pyxcybsim-libro-es.pdf` | 443 | 7 530 454 | `c98243a0a446a19cea16bbd37071caa04e64b2b413015ddd1cba742b45c7cdd6` |
+
+The five-stage architecture of Figure 4.1 (`f:pkmetricsArchitecture`) retains its geometry, relationships and bilingual labels. The headings and supporting text now measure 8.53 and 7.84 pt compared with 9.69 and 8.30 pt in P11-R1. Spanish §4.2.4 uses «núcleo reducido del sistema» for *reduced core system*. The four canonical clean builds returned 0, as did synchronization, bilingual structure, compiled destinations, figure register, listing inventory and PDF audits. All 419 listings and the eight approved screenshots retain their established identities. The page-render comparison carried forward 861 pages of visual coverage and the focused review covered EN 75–77 and ES 68–70 and 80–82. Development and Release renders match throughout. The [acceptance record and its evidence index](https://github.com/mpradovelasco/simulation_books/blob/c1a1d93c30c6e6b73d7502e3cc8ef7250daecfd0/pyxcybsim/editorial/phase11/aceptacion-cierre.md) link the native build logs, four-page comparison, PDF identities and final reconciliation dispositions. Earlier qualifications, including optional and environment-dependent workflows, retain their recorded scope.
+
+The [product findings inventory](validation/book_phase11_software_findings.md) records the unresolved software issues and their classification, including R170, R197, R208, R236, R249, the ten v14 Qt failures and the v15 portable openpyxl limitation. The [evidence archive](validation/book_phase11_software_evidence.zip) contains 50 verified members, 1 087 105 bytes, SHA-256 `b417608db5b130672fd6087f704d291146f36b5c5e6f763d66971514dd11dc4f`. Its [per-entry manifest](validation/book_phase11_software_evidence.json) and the historical book records preserve the reproduction evidence.
+
+**Phase 12: READY FOR SEPARATE AUTHORIZATION / NOT STARTED.** The cross-campaign [product roadmap](pyxcybsim_next_product_stage_roadmap.md#post-book-01--software-roadmap-consolidation-and-technical-debt-reconciliation) registers POST-BOOK-01 as planned after Book Phase 12, subject to separate authorization and with execution pending. The book remains the documentation of PyxCybSim 1.3.0.

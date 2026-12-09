@@ -1,0 +1,207 @@
+{
+  "archive": "book_phase11_software_evidence.zip",
+  "bytes": 1087105,
+  "sha256": "b417608db5b130672fd6087f704d291146f36b5c5e6f763d66971514dd11dc4f",
+  "files": {
+    "libro/bloque-v34.tsv": {
+      "bytes": 25557,
+      "sha256": "42b8c4e942934206a34ea6aadf93fa2d0d2172930c42f6a18c7d50535d996fcc"
+    },
+    "libro/bloque-v36.tsv": {
+      "bytes": 13402,
+      "sha256": "d7996e1ca656faa7be49f6ddb98b1972f5e9afca4b59dd2718fbb3a773ce947e"
+    },
+    "libro/bloque-v37.tsv": {
+      "bytes": 39477,
+      "sha256": "7b7b3821f4499e84c0360b74bb55be10efa291774464c5753c8354a25038f9e1"
+    },
+    "libro/bloque-v38.tsv": {
+      "bytes": 14398,
+      "sha256": "1af88748ae706b08521a90826381f93ef9b94f2ee5d8e610c9a205ee9d6d0524"
+    },
+    "libro/bloque-v39.tsv": {
+      "bytes": 14174,
+      "sha256": "d9dd7d7ea73bcc5b8ae22ad0061064e77d9a413357900912b1cf9f2de4b12e8f"
+    },
+    "libro/bloque-v40.tsv": {
+      "bytes": 14510,
+      "sha256": "757401bbebcb552c9c9686ec1ac7768547566109c3e67815f966f1423f31dade"
+    },
+    "libro/bloque-v41.tsv": {
+      "bytes": 18066,
+      "sha256": "ecf5cb66dbcd8a8d87f422063a6e30129dcefdaef8a373ecafecd073134f9d69"
+    },
+    "libro/bloque-v42.tsv": {
+      "bytes": 21691,
+      "sha256": "dd0a8cf9888892f49fe0b1b0ae5d56123a2f1d81414a6b796a52145ac403f6c8"
+    },
+    "libro/check_dosing_datasets.py": {
+      "bytes": 6821,
+      "sha256": "eadbc7ef149b2506c312e381516a9da61773cff5ff5e22d533ebfe55a7f9a73f"
+    },
+    "libro/check_engine_examples.py": {
+      "bytes": 27386,
+      "sha256": "02a8a1425dcf2ddaeb973ba7b4e092a9d63796786a32ec2f0a167430151c3140"
+    },
+    "libro/check_metrics_examples.py": {
+      "bytes": 3488,
+      "sha256": "1cc1c366cb04d5fff59415e7812572c38125fe11788621329ea4cd56c5d08aa4"
+    },
+    "libro/continuacion-v14.md": {
+      "bytes": 13539,
+      "sha256": "fc51f690cc33bb75523a5ca73e0093b53f6744b98a6f3b7b21af8a1200cb8407"
+    },
+    "libro/continuacion-v15.md": {
+      "bytes": 12658,
+      "sha256": "aa16aa979e37745a3ff7b3299a4fc014d0c1b40b9415c90c11721d84c98b2ae2"
+    },
+    "libro/continuacion-v26.md": {
+      "bytes": 15681,
+      "sha256": "1f2d033a9f6309ca008f8814cba991c050c3eb0bc89cf4ac54c73372126937e5"
+    },
+    "libro/continuacion-v29.md": {
+      "bytes": 14419,
+      "sha256": "2b18fee481c9f673b0e2708b930a8b7a3ad7a4422ab97c61041008f2cbd1116d"
+    },
+    "libro/continuacion-v3.md": {
+      "bytes": 7971,
+      "sha256": "678302815d17cc191a70ae999c50b50a54862fd13f6e97ad7391ec75299291f1"
+    },
+    "libro/continuacion-v30.md": {
+      "bytes": 13578,
+      "sha256": "73b911ef305e283acd4030491063e9b3ada001b73af5d1f4e371b32ca129408f"
+    },
+    "libro/continuacion-v31.md": {
+      "bytes": 11767,
+      "sha256": "86fe2956aff640d36a598095a0dfb7446f1196a73f1de69579b77302a6283bcb"
+    },
+    "libro/continuacion-v32.md": {
+      "bytes": 11829,
+      "sha256": "b44f57e4b028b31a88f25a5d9537597fb419e2d76a70bed3f208e7d0ffa3b1eb"
+    },
+    "libro/continuacion-v33.md": {
+      "bytes": 10991,
+      "sha256": "8be2adec32ff8762325ab0fff328665d35cc05d5d96d617c3121d23bc898152a"
+    },
+    "libro/continuacion-v44.md": {
+      "bytes": 8081,
+      "sha256": "dba163fc6e48deadb64a41f0c2faa2bfff4c9f73583a9e6c9fced3e6d571f107"
+    },
+    "libro/continuacion-v45.md": {
+      "bytes": 8664,
+      "sha256": "9b5da797dcc0414a2eba445961b9bea37a74a0264e899b21293f6b8d8e038853"
+    },
+    "libro/continuacion-v5.md": {
+      "bytes": 9928,
+      "sha256": "06176049cf610fe1a9ec20f6efffc2e84c8480052dd0010bda055365bbb10432"
+    },
+    "libro/continuacion-v9.md": {
+      "bytes": 9816,
+      "sha256": "4c449f5e12acf4830b0906e2214d0148dd0d1b28d35e8876406f0678fe9fdef6"
+    },
+    "registros/2026-12-04/book11_v3_r_embedded_223521.log": {
+      "bytes": 13438,
+      "sha256": "dc4f4a79e7d504ed1f9f9b482d3eb6b72b48e5acf453de1357338f1d652bf0a7"
+    },
+    "registros/2026-12-04/book11_v3_r_magic_fixed_223647.log": {
+      "bytes": 2695,
+      "sha256": "fbda96c880d53c0cb3a7b77f737f7637f32258169393aa1c88f902c55ea2821a"
+    },
+    "registros/2026-12-05/book11_v5_case14_091545.log": {
+      "bytes": 3841,
+      "sha256": "10be1bcb7b8d625b896720ac33d1d29c62ce191592a44d372e76b5b0e343ec5a"
+    },
+    "registros/2026-12-05/book11_v5_om_demo_090137.log": {
+      "bytes": 7288,
+      "sha256": "6263d261ca245dd27304f28e604941a4146f2d718f22216bb67c7a0cd23407e6"
+    },
+    "registros/2026-12-06/book11_v9_nca_085513.log": {
+      "bytes": 5913,
+      "sha256": "aa2c4386c3ff35b6a927ad59dd68dc3ff96dbb911c571bfa2d56c3cdf9c2c76a"
+    },
+    "registros/2026-12-07/book11_v14_fusion_210358.log": {
+      "bytes": 14750,
+      "sha256": "2329becadace1541fdfac055f903ad3b3132c215c5bece3d780b5e3d67d00936"
+    },
+    "registros/2026-12-07/book11_v15_dosing_214029.log": {
+      "bytes": 4298,
+      "sha256": "32764cd8145619ca6c7f42a3d5694681aacb59c19e35c0f5525a6a078ba58d38"
+    },
+    "registros/2026-12-07/book11_v15_dosing_r_214157.log": {
+      "bytes": 4306,
+      "sha256": "d461d1447bbc34d5db76c745a40b3dde780fcf6a92f9a61039445f28a2af33df"
+    },
+    "registros/2026-12-08/book11_v26_balance_142151.log": {
+      "bytes": 984,
+      "sha256": "409953a2552788d8507af6bb6bb4efa58fb8acde53e19dc8cd7849f88e0d1c13"
+    },
+    "registros/2026-12-08/book11_v26_printednl_141716.log": {
+      "bytes": 2439,
+      "sha256": "92a881dc94879bc98ab433f1cc5102424600923e0cff195129be868bfebd7f18"
+    },
+    "registros/2026-12-08/book11_v26_printedsplit_141716.log": {
+      "bytes": 3158,
+      "sha256": "93f43b3637fc6e2db9c6106a62b609fd7080ef335a3d369cb6b273c0506d8c17"
+    },
+    "registros/2026-12-08/book11_v29_duration_160810.log": {
+      "bytes": 1576,
+      "sha256": "cdd3554dab274ae8b62a5a1339f36ee6a7ff993e5963a125d0c7954ca09d5979"
+    },
+    "registros/2026-12-08/book11_v30_adaptado_163316.log": {
+      "bytes": 3100,
+      "sha256": "b647c577a4168b7c17bea6885ff50c9d0a840a538b3996243efc011cf489d053"
+    },
+    "registros/2026-12-08/book11_v30_tutorial_163210.log": {
+      "bytes": 10232,
+      "sha256": "eb5e2f25299c6c6410659305a2ec2fdfc12e30b0edd8f65637919506165d0c9d"
+    },
+    "registros/2026-12-08/book11_v32_onset_180238.log": {
+      "bytes": 2764,
+      "sha256": "2393256be2337864efc620d5df53780ef0d296d9451539b68c2c1e075c3e3b9c"
+    },
+    "registros/2026-12-08/book11_v34_direct_191721.log": {
+      "bytes": 1896,
+      "sha256": "cc89b763dde2d9d66d5c4cbb7643364f7b8f1bf81af866f880923619065add04"
+    },
+    "registros/2026-12-08/book11_v36_oracle_194501.log": {
+      "bytes": 2045,
+      "sha256": "8069ac139d91996fb8c5806a93678e86c86ac74fd770b473124ce69d8d576446"
+    },
+    "registros/fallos-qt/pytest_sandbox_tests_gui_test_workbench_scientific_results.py_tests_gui_test_workbench_llm_context_preview.py__210358.log": {
+      "bytes": 40007,
+      "sha256": "b8d93d7904fe39ffef4067b7812496e596fdb14589b58270868fc7bd9e030476"
+    },
+    "reproducciones/v26/SimulationManager_Hybrid_executed.ipynb": {
+      "bytes": 416067,
+      "sha256": "fda129c4dc54d873a81808430ae1b30659d475d26946cbdd218e9ef178631c3e"
+    },
+    "reproducciones/v26/SimulationManager_NonLinModel_executed.ipynb": {
+      "bytes": 520197,
+      "sha256": "1cc67ce05f741b8aabe5dd271b8dad0375c72cfd270ded043a1856722fb49e16"
+    },
+    "reproducciones/v29-duration.py": {
+      "bytes": 840,
+      "sha256": "171cd7d5febe3f0f0002e3dd9ff8544f6c43e4d23952f6c503b9c58b554d1f07"
+    },
+    "reproducciones/v30/Sweep_Runners-ejecutado.ipynb": {
+      "bytes": 362310,
+      "sha256": "62be34a288964cc60cf76f6eb807d9a96981348e2a198ccb1ca796bc854db697"
+    },
+    "reproducciones/v30/v30-notebook.py": {
+      "bytes": 2240,
+      "sha256": "ed0d3723ce65cbfccbe640fbde39bd2badfeb48131e19b1f5957391f1598fed1"
+    },
+    "reproducciones/v31-onset.py": {
+      "bytes": 848,
+      "sha256": "9d3ffac75ea154f7d6acc38c213cc3b3339c9507b3de8bfe40f0167865d5539d"
+    },
+    "reproducciones/v32-nonlinear.py": {
+      "bytes": 1703,
+      "sha256": "baf649cfcb80782a13f8c9bef3e0821ae3e8199c5dd302ea8cf52c5dc7c6a141"
+    },
+    "reproducciones/v34/study.py": {
+      "bytes": 1807,
+      "sha256": "c3c430bed148415b8e2792fff90fe47951322803731dfcb03d809831a96a778e"
+    }
+  }
+}

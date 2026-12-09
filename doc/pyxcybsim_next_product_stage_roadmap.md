@@ -1,5 +1,18 @@
 # PyxCybSim: pre-Metrics transition and next product stage
 
+## POST-BOOK-01 — Software Roadmap Consolidation and Technical Debt Reconciliation
+
+**PLANNED / NOT STARTED / AFTER BOOK PHASE 12 / REQUIRES SEPARATE AUTHOR AUTHORIZATION.** This roadmap coordinates the campaign across product areas. The author authorized registration of the campaign. Its execution requires completion of Book Phase 12 and a separate authorization.
+
+1. Recover outstanding findings from the complete book campaign and previous software qualification records.
+2. Compare the findings against the current implementation and existing software roadmaps.
+3. Classify unresolved defects, known limitations, enhancements, regression gaps and distribution problems.
+4. Identify duplicates and verify which findings subsequent software changes already resolved.
+5. Prioritize scientific correctness, reproducibility, functional impact and user experience.
+6. Define bounded maintenance tasks with regression tests and explicit acceptance criteria.
+
+The initial corpus is the [Phase 11 software findings inventory](validation/book_phase11_software_findings.md), which retains the PyxCybSim 1.3.0 source identity, original findings and evidence. The [editorial roadmap](docsource_extension_external_layer.md) owns Book Phase 12. Software maintenance remains outside the scope of Book Phases 11 and 12. Previously closed software campaigns retain their dispositions until review produces evidence that warrants reconsidering them.
+
 ## Current LLM planning authority — 2026-10-05
 
 The separately authorized LLM V1 consolidation is recorded in

@@ -5740,3 +5740,20 @@ R219–R225 cover dose provenance, the index-to-subject mapping, functional inpu
 Both clean development and Release builds passed for both languages. English has 428 pages and SHA-256 `a522d82f83a2034b960c4fb46080714aa7947fbc49d826341ce2b9e79630223f`. Spanish has 452 pages and SHA-256 `f1dce5f773300b21c7ef778e4ba2b8cc4e257aab7b988892692236c4e8ac9b1f`. The 189-entry ZIP has SHA-256 `56e07629209bc708a05012481c24a0087933fb5953b9cbc5e6db7c3de35c5d11`. Individual review covered contents pages 9 and 10 in both languages and EN 227–230 and ES 239–243. Including identical pages, 170 pages per edition are credited. Pending counts are 258 EN and 282 ES.
 
 Only 06.33–41 changed against v32. Both masters and 06.32–41 were checked. Of 739 positions, 543 differ in both languages, five only in English and 26 only in Spanish. There are 377 complete pairs, seven fragments and 190 pending. The historical register check returns 1. Resume at 06.41–42 on EN 230–231 and ES 243. Read 06.42–50 including 42, 44, 45 and 49 against the distributed Hybrid_dataset notebook, the plotted samples and the actual export calls. R05, R25-B, R170, R197, R208, earlier Qt and portable openpyxl limitations, global reconciliation, figures, print and visual checks, adversarial review and final validation remain open. No author delivery, promotion, publication or Phase 12.
+
+## 2026-12-09 · P11-R1 · Final typography and Phase 11 candidate
+
+The author reviewed v45 and found the scientific, technical and editorial results satisfactory subject to the focused typography corrections. The digital checks of the revised pair are complete. The printed proof and final author acceptance remain pending.
+
+The local book candidate on codex/book-phase11 is 2fbab43f611bb0725a41feb576f4a8a6b5770755. The source commit for its Release pair is 57d4ded72502556cc9b80e023de31791e59171c8. The reviewed starting book and register were 6020ce821cf7ebdde6894772ceffa766786029f7 and 6c4cfd2aa342925ec7a8f259be81895782752825. The main branches remain at 4a8288c695ce0691d235a6e5c9893e7ab0962b20 for the book and e0c05c50bbcd2606d5a2e22c347e5d80a113cb45 for the product. PyxCybSim 1.3.0 at ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe remains the software reference.
+
+The corrected figures are 1.1, 1.2, 2.1, 3.1, 4.1, 6.5–6.7, 8.1, 9.1 and 12.1. Figure 6.2 serves as the size reference. The manuscript uses smaller literal paths and selected identifiers, a sans-serif style for interface labels and breaks at existing path separators. The 419 listing fingerprints, 739 bilingual positions, 262 compiled destinations, plotted data and eight approved captures were checked. R170, R197, R208, R236, R249, the Qt failures and portable openpyxl limitation retain their recorded product dispositions. The checks reuse existing scientific and runtime evidence.
+
+| Release | Pages | Bytes | SHA-256 |
+|---|---:|---:|---|
+| EN | 421 | 7390552 | 4492be5f3f40e2694d9b621c7074c7fd1ad5a4fc525d0d733d5af6703760386e |
+| ES | 443 | 7530443 | d0a811ca045bca3db6ab2907d82b866b96c181f618ae4031ec536badcb18b609 |
+
+The four clean builds finished with exit code 0. Both Release page renders match their development renders at 150 ppi. The editorial scope, before/after PDF pairs, point measurements, print selection and review records are indexed from pyxcybsim/editorial/phase11/informe-r1.md and guia-r1.md in the book worktree. Commands and native logs are stored under notes/P11/r1 and notes/agent-runs. The v45 evidence and source history remain available for the acceptance comparison.
+
+**Phase 11.A–E · COMPLETE / VALIDATED. P11-R1 · COMPLETE / VALIDATED. Phase 11 · FINAL CANDIDATE READY / AUTHOR ACCEPTANCE PENDING. Phase 12 · NOT STARTED.** The next authorized step is to record the author's verdict on the two identified proofs. Publishing, promoting the candidate and starting Phase 12 each require subsequent authorization.

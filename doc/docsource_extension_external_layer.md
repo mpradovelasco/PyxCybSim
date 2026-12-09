@@ -23,7 +23,7 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current publication, 2026-12-09.** Book Phase 11 is PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED in both languages. Phase 12 is ready for separate author authorization and has not started. See the [final acceptance and publication record](#2026-12-09--phase-11-final-acceptance-and-publication).
+**Current publication, 2026-12-09.** Book Phase 11 is PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED in both languages. See the [final acceptance and publication record](#2026-12-09--phase-11-final-acceptance-and-publication). The [local Phase 12 candidate](#2026-12-09--phase-12-technical-release-closure) has passed technical verification and awaits the author's final acceptance.
 
 **Historical publication, 2026-12-04.** P11-pre.A/B/C/D/E/E-R1 are PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED. The maintained bilingual baseline is simulation_books@4a8288c695ce0691d235a6e5c9893e7ab0962b20. Phase 11 is ready for author execution authorization and has not started. Phase 12 has not started. See the acceptance and admission record at the end of this roadmap.
 
@@ -2828,8 +2828,9 @@ resolution; figure changes invalidate affected evidence/approvals as applicable.
 
 ### Phase 12: Version 1 Release Closure
 
-**Status: PLANNED — NOT STARTED.** Depends on accepted whole-book Phase 11,
-resolved prior gates and separate release-closure authorization.
+**Status: REPRODUCIBLE RELEASE CLOSURE VALIDATED / FINAL AUTHOR ACCEPTANCE PENDING.**
+The author authorized Phase 12 following the published Phase 11 closure. See the
+[local verification record](#2026-12-09--phase-12-technical-release-closure).
 
 Closure covers both maintained editions. Freeze the shared scientific inputs and both sets of localized sources. Run the canonical clean development and Release targets for each edition, preserving guards. Check both rendered PDFs, figure approvals, equivalence and synchronization records. Record separate page counts, sizes and SHA-256 digests, tool versions, logs and explicit author acceptance of both reproducible releases.
 
@@ -2845,6 +2846,8 @@ confirm accepted final editorial review; run from physical
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Release
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Target es
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Clean -Target es -Release
 ```
 
 Perform final visual PDF QA after these builds. Retain command/exit/log/tool
@@ -2853,7 +2856,7 @@ roadmap and builder-generated outputs; reopen a source defect only as an
 explicit bounded correction with relevant revalidation. Source chapters,
 figure authorities and `build.ps1` are otherwise read-only closure inputs.
 
-Acceptance: both commands exit 0; no placeholders or unresolved references or
+Acceptance: all four commands exit 0; no placeholders or unresolved references or
 citations; all required figures readable/current; all used Phase 7 Workbench
 images technically current and author approved; final editorial acceptance and
 visual QA recorded. No silent weakening of `build.ps1`, bypassed guards or
@@ -5776,3 +5779,17 @@ The five-stage architecture of Figure 4.1 (`f:pkmetricsArchitecture`) retains it
 The [product findings inventory](validation/book_phase11_software_findings.md) records the unresolved software issues and their classification, including R170, R197, R208, R236, R249, the ten v14 Qt failures and the v15 portable openpyxl limitation. The [evidence archive](validation/book_phase11_software_evidence.zip) contains 50 verified members, 1 087 105 bytes, SHA-256 `b417608db5b130672fd6087f704d291146f36b5c5e6f763d66971514dd11dc4f`. Its [per-entry manifest](validation/book_phase11_software_evidence.json) and the historical book records preserve the reproduction evidence.
 
 **Phase 12: READY FOR SEPARATE AUTHORIZATION / NOT STARTED.** The cross-campaign [product roadmap](pyxcybsim_next_product_stage_roadmap.md#post-book-01--software-roadmap-consolidation-and-technical-debt-reconciliation) registers POST-BOOK-01 as planned after Book Phase 12, subject to separate authorization and with execution pending. The book remains the documentation of PyxCybSim 1.3.0.
+
+## 2026-12-09 · Phase 12 technical release closure
+
+**REPRODUCIBLE RELEASE CLOSURE VALIDATED / FINAL AUTHOR ACCEPTANCE PENDING.** The English and Castilian Spanish first editions are verified and ready for the author's final release decision. Execution used `stop_after_each_phase` with `MAX_PHASES_PER_RUN = 1`.
+
+The fetched publication heads were `simulation_books/main@c1a1d93c30c6e6b73d7502e3cc8ef7250daecfd0` and `PyxCybSim/main@0332e81d544090ddc48df28bf0e03dd47527fa25`. The book publication directly follows the frozen final manuscript correction `bd275ec5ae21b1112530df8ed5f929f96fa571af`. The software reference is PyxCybSim `v1.3.0` at `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`. The two approved artifacts retain the paths and SHA-256 digests in the Phase 11 acceptance table above.
+
+The four canonical clean builds exited 0 in a checkout of the frozen source with isolated outputs. The bilingual audits verified 739 corresponding positions, 419 shared listings and 262 semantic destinations. The figure register identifies 33 figures and subfigures, including eight screenshots with verified provenance and approval fingerprints. Figure 4.1 retained the measured 8.53 pt headings and 7.84 pt supporting text.
+
+All 864 rendered pages and extracted page texts matched the approved editions. PDF geometry is 6 × 9 in, 432 × 648 pt, with zero rotation, 10 pt base type and two-sided composition. The original visual coverage carries forward through matching PNG hashes at 150 dpi. All bytes match after normalizing the PDF creation and modification dates and the trailer file identifier. The four newly compiled PDFs have distinct raw SHA-256 digests. The approved PDFs retain their original bytes. The inherited underfull-box disposition remains in force. Phase 11 digital acceptance stands, and the Preface remains deferred.
+
+The local book commit `simulation_books@b83495b0359b34ddde89631579e4c36dcff7f634` adds only `pyxcybsim/editorial/phase12/README.md`, `manifiesto-release.json` and `validacion-cierre.zip`. The archive contains 73 verified entries, 1,404,378 bytes, SHA-256 `290b61a2afeffd1704d7a8bf13b9312dd8bc9c2cb06ef83b03d0863826bd5000`. It includes the isolated build commands and exit codes, native and monitored logs, checks, frozen Git inventory and page comparisons. The [software evidence archive](validation/book_phase11_software_evidence.zip) passed its published 50-entry manifest and its 24 referenced historical book files were located and verified. Existing scientific and runtime qualification and all software dispositions remain in force.
+
+**Stop for final author acceptance of both editions.** Record the author's explicit decision against the two approved PDF identities when received. Phase 12 records are local pending that decision and any separately authorized publication. [POST-BOOK-01](pyxcybsim_next_product_stage_roadmap.md#post-book-01--software-roadmap-consolidation-and-technical-debt-reconciliation) remains planned and unstarted. It requires completed Book Phase 12 and separate author authorization.

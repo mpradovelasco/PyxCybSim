@@ -23,7 +23,7 @@ This roadmap is intentionally editable during execution. Each phase should be up
 
 ## Current Context and Assumptions
 
-**Current publication, 2026-12-09.** Book Phase 11 is PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED in both languages. See the [final acceptance and publication record](#2026-12-09--phase-11-final-acceptance-and-publication). The [local Phase 12 candidate](#2026-12-09--phase-12-technical-release-closure) has passed technical verification and awaits the author's final acceptance.
+**Current publication, 2026-12-09.** Book Phase 11 is PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED in both languages. See the [final acceptance and publication record](#2026-12-09--phase-11-final-acceptance-and-publication). The English and Castilian Spanish first editions are complete, author approved and published. See the [final Version 1 acceptance and publication](#2026-12-09--version-1-final-author-acceptance-and-publication).
 
 **Historical publication, 2026-12-04.** P11-pre.A/B/C/D/E/E-R1 are PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED. The maintained bilingual baseline is simulation_books@4a8288c695ce0691d235a6e5c9893e7ab0962b20. Phase 11 is ready for author execution authorization and has not started. Phase 12 has not started. See the acceptance and admission record at the end of this roadmap.
 
@@ -2828,9 +2828,10 @@ resolution; figure changes invalidate affected evidence/approvals as applicable.
 
 ### Phase 12: Version 1 Release Closure
 
-**Status: REPRODUCIBLE RELEASE CLOSURE VALIDATED / FINAL AUTHOR ACCEPTANCE PENDING.**
-The author authorized Phase 12 following the published Phase 11 closure. See the
-[local verification record](#2026-12-09--phase-12-technical-release-closure).
+**Status: PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.**
+The editorial roadmap is complete and the bilingual maintenance baseline is established. See the
+[technical verification](#2026-12-09--phase-12-technical-release-closure) and
+[final acceptance and publication](#2026-12-09--version-1-final-author-acceptance-and-publication).
 
 Closure covers both maintained editions. Freeze the shared scientific inputs and both sets of localized sources. Run the canonical clean development and Release targets for each edition, preserving guards. Check both rendered PDFs, figure approvals, equivalence and synchronization records. Record separate page counts, sizes and SHA-256 digests, tool versions, logs and explicit author acceptance of both reproducible releases.
 
@@ -5782,7 +5783,7 @@ The [product findings inventory](validation/book_phase11_software_findings.md) r
 
 ## 2026-12-09 · Phase 12 technical release closure
 
-**REPRODUCIBLE RELEASE CLOSURE VALIDATED / FINAL AUTHOR ACCEPTANCE PENDING.** The English and Castilian Spanish first editions are verified and ready for the author's final release decision. Execution used `stop_after_each_phase` with `MAX_PHASES_PER_RUN = 1`.
+**Historical record submitted for final author acceptance. REPRODUCIBLE RELEASE CLOSURE VALIDATED / FINAL AUTHOR ACCEPTANCE PENDING.** The English and Castilian Spanish first editions are verified and ready for the author's final release decision. Execution used `stop_after_each_phase` with `MAX_PHASES_PER_RUN = 1`.
 
 The fetched publication heads were `simulation_books/main@c1a1d93c30c6e6b73d7502e3cc8ef7250daecfd0` and `PyxCybSim/main@0332e81d544090ddc48df28bf0e03dd47527fa25`. The book publication directly follows the frozen final manuscript correction `bd275ec5ae21b1112530df8ed5f929f96fa571af`. The software reference is PyxCybSim `v1.3.0` at `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`. The two approved artifacts retain the paths and SHA-256 digests in the Phase 11 acceptance table above.
 
@@ -5793,3 +5794,15 @@ All 864 rendered pages and extracted page texts matched the approved editions. P
 The local book commit `simulation_books@b83495b0359b34ddde89631579e4c36dcff7f634` adds only `pyxcybsim/editorial/phase12/README.md`, `manifiesto-release.json` and `validacion-cierre.zip`. The archive contains 73 verified entries, 1,404,378 bytes, SHA-256 `290b61a2afeffd1704d7a8bf13b9312dd8bc9c2cb06ef83b03d0863826bd5000`. It includes the isolated build commands and exit codes, native and monitored logs, checks, frozen Git inventory and page comparisons. The [software evidence archive](validation/book_phase11_software_evidence.zip) passed its published 50-entry manifest and its 24 referenced historical book files were located and verified. Existing scientific and runtime qualification and all software dispositions remain in force.
 
 **Stop for final author acceptance of both editions.** Record the author's explicit decision against the two approved PDF identities when received. Phase 12 records are local pending that decision and any separately authorized publication. [POST-BOOK-01](pyxcybsim_next_product_stage_roadmap.md#post-book-01--software-roadmap-consolidation-and-technical-debt-reconciliation) remains planned and unstarted. It requires completed Book Phase 12 and separate author authorization.
+
+## 2026-12-09 · Version 1 final author acceptance and publication
+
+**Book Phase 12 · PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.**
+
+**English and Castilian Spanish first editions · COMPLETE / AUTHOR APPROVED / PUBLISHED.**
+
+On 2026-12-09 the author accepted the reviewed reproducible release closure and both exact first-edition PDFs in the Phase 11 acceptance table. The decision covers the complete scientific, technical, editorial, graphical and bilingual validation and the maintenance policy. The reviewed candidates were `simulation_books@b83495b0359b34ddde89631579e4c36dcff7f634` and `PyxCybSim@82918c8855da4c25d0f6e3494ac82f73ec241072`. The [final decision](https://github.com/mpradovelasco/simulation_books/blob/1ca06821c06279d54e9c2f0ae6a8f438dffe11b3/pyxcybsim/editorial/phase12/README.md), [release manifest](https://github.com/mpradovelasco/simulation_books/blob/1ca06821c06279d54e9c2f0ae6a8f438dffe11b3/pyxcybsim/editorial/phase12/manifiesto-release.json) and [validation archive](https://github.com/mpradovelasco/simulation_books/blob/1ca06821c06279d54e9c2f0ae6a8f438dffe11b3/pyxcybsim/editorial/phase12/validacion-cierre.zip) were published first at `simulation_books/main@1ca06821c06279d54e9c2f0ae6a8f438dffe11b3`.
+
+The four clean builds and the text and raster comparisons for all 864 pages remain the technical evidence. The raw rebuild hashes differ. The bytes agree after normalizing only `/CreationDate`, `/ModDate` and the trailer `/ID`. The two approved artifacts retain their original bytes. The 30 Windows line-ending differences in the figure-register verification, the inherited underfull-box warnings, digital acceptance and the deferred Preface retain their documented dispositions. The manuscript correction `bd275ec5ae21b1112530df8ed5f929f96fa571af` and PyxCybSim software `v1.3.0` at `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe` retain their authority.
+
+The [bilingual maintenance baseline](https://github.com/mpradovelasco/simulation_books/blob/1ca06821c06279d54e9c2f0ae6a8f438dffe11b3/pyxcybsim/editorial/edicion-completa.md) allows either language to originate a substantive correction, with reconciliation in both editions. The published software findings and historical reproduction evidence remain available. **Editorial roadmap complete.** [POST-BOOK-01](pyxcybsim_next_product_stage_roadmap.md#post-book-01--software-roadmap-consolidation-and-technical-debt-reconciliation) is ready for separate author authorization and has not started.

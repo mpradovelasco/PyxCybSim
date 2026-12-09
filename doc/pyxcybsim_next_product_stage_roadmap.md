@@ -2,7 +2,7 @@
 
 ## POST-BOOK-01 — Software Roadmap Consolidation and Technical Debt Reconciliation
 
-**PLANNED / NOT STARTED / AFTER BOOK PHASE 12 / REQUIRES SEPARATE AUTHOR AUTHORIZATION.** This roadmap coordinates the campaign across product areas. The author authorized registration of the campaign. Its execution requires completion of Book Phase 12 and a separate authorization.
+**READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** The [book's bilingual Version 1 closure](docsource_extension_external_layer.md#2026-12-09--version-1-final-author-acceptance-and-publication) satisfies the editorial dependency. Execution of this campaign requires separate author authorization.
 
 1. Recover outstanding findings from the complete book campaign and previous software qualification records.
 2. Compare the findings against the current implementation and existing software roadmaps.

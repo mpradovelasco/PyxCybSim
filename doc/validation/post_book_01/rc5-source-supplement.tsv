@@ -1,0 +1,7 @@
+id	base_fuente	locator	identidad	campana	alcance
+RC5-SROOT	A-RC5	archive-manifest.json	sha256:4da7bc05570fa176675a468c3aeec56788c85c6a02139e5454c9884511988cd4	Consolidación RC5	Manifiesto original de 50.389 bytes. La copia física localizada en E:/Backups/PyxCybSim-preservacion-RC5-20261202 es una instancia del archivo identificado por el digest.
+RC5-SD	P-D	notes/agent-runs/2026-12-01/gate-d/	1c795300278f0a3d17ba6d43d33e163d08d13ada	Gate D	Directorio de evidencia seleccionado y acta D preservada en doc/validation, ambos indexados por RC5-SROOT. B1 sólo por referencia de acta en esta selección.
+RC5-SE	P-E	notes/agent-runs/2026-12-01/gate-e/	2a168b0fb32507cf9fb0b5577f0e19f314e4a8fc	Gate E	Trazabilidad de metadatos de producto y paquete preparado en esta puerta.
+RC5-SOM	P-F	notes/agent-runs/2026-12-01/f-om-01/	078002fbaf6c101228f40ce801ce7f516f33ab3c	F-OM-01	Identidad y regresiones del D1 RC5 con ejemplo OM de proyecto y controles de drivers.
+RC5-SF	P-F	notes/agent-runs/2026-12-02/gate-f-rc5/	ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe	Gate F RC5 offline	Recibos de invitados independientes para instalación, prueba sintética, FMU real y OpenModelica real.
+RC5-SLIVE	P-F	notes/agent-runs/2026-12-02/f-live-rc5/run-be6650a6/	885eaf5a536dea21cf904ab9f114e864c4d0a36a	F-LIVE-RC5	Recibos redactados de ejecución histórica D2 con modalidad Codex-managed y auditoría independiente.

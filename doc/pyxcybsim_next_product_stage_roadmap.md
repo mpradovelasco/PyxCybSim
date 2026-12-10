@@ -21,13 +21,19 @@ The recovery records contain 109 historical observations and dispositions, with 
 
 | Work package | Scope | Status |
 | --- | --- | --- |
-| PB01.A | Recover historical observations, decisions and evidence | Documentary validation passed. Partial coverage of original operational receipts. Author review pending. |
-| PB01.B | Classify findings using the recovered historical record | Not started. Separate author authorization required. |
+| PB01.A | Recover historical observations, decisions and evidence | Author approved. Documentary validation passed. Specific evidence gaps retained. |
+| PB01.B | Classify findings using the recovered historical record | Author authorized. RC5 supplementary recovery recorded. |
 | PB01.C | Reconcile findings against the selected current source, tests and media | Not started. Separate author authorization required. |
 | PB01.D | Assess impact, dependencies and priority after reconciliation | Not started. Separate author authorization required. |
 | PB01.E | Define bounded work and regression criteria | Not started. Separate author authorization required. |
 
-The review handoff starts from the inventory, evidence register and gap record. Each row leaves current implementation status unreconciled. The candidate stops at PB01.A for author review.
+The PB01.A review handoff used the inventory, evidence register and gap record. Each accepted row retains the unreconciled status of the current implementation.
+
+### PB01.A acceptance and PB01.B authorization, 2026-12-10
+
+The author accepted PB01.A at `f70e674dda3cc37782848ce028fa4d35d5b8823e`, including its documentary PASS, its ten areas complete for the identified source corpus, its six partial areas and the specific evidence gaps. The accepted 109 records are the historical checkpoint. Current implementation remains unreconciled. The author authorized PB01.B alone in `stop_after_each_phase` with `MAX_PHASES_PER_RUN = 1`.
+
+The [RC5 recovery supplement](validation/post_book_01/RC5-supplement.md) records the manifest match at the author's backup location, metadata checks on 230 members and selective SHA-256 checks on 29 receipts. [Supplementary sources](validation/post_book_01/rc5-source-supplement.tsv), [receipts](validation/post_book_01/rc5-evidence-supplement.tsv) and [gap dispositions](validation/post_book_01/rc5-gap-supplement.tsv) are append-only relative to the accepted PB01.A dossier. Some D receipts and the direct B1 receipts are still unlocated. The offline F receipts and the redacted F-LIVE receipt retain their recorded scopes. This supplement adds zero findings and changes zero historical dispositions.
 
 ## Current LLM planning authority — 2026-10-05
 

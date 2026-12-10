@@ -2,7 +2,7 @@
 
 ## POST-BOOK-01 — Software Roadmap Consolidation and Technical Debt Reconciliation
 
-**READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** The [book's bilingual Version 1 closure](docsource_extension_external_layer.md#2026-12-09--version-1-final-author-acceptance-and-publication) satisfies the editorial dependency. Execution of this campaign requires separate author authorization.
+**IN PROGRESS.** The [book's bilingual Version 1 closure](docsource_extension_external_layer.md#2026-12-09--version-1-final-author-acceptance-and-publication) satisfies the editorial dependency. The author authorized recovery and evidence preparation in PB01.A on 2026-12-10.
 
 1. Recover outstanding findings from the complete book campaign and previous software qualification records.
 2. Compare the findings against the current implementation and existing software roadmaps.
@@ -12,6 +12,22 @@
 6. Define bounded maintenance tasks with regression tests and explicit acceptance criteria.
 
 The initial corpus is the [Phase 11 software findings inventory](validation/book_phase11_software_findings.md), which retains the PyxCybSim 1.3.0 source identity, original findings and evidence. The [editorial roadmap](docsource_extension_external_layer.md) owns Book Phase 12. Software maintenance remains outside the scope of Book Phases 11 and 12. Previously closed software campaigns retain their dispositions until review produces evidence that warrants reconsidering them.
+
+### PB01.A — Recovery record, 2026-12-10
+
+The author authorized PB01.A in `stop_after_each_phase` mode with `MAX_PHASES_PER_RUN = 1`. The candidate uses PyxCybSim/main `ff2e6ba57e118aa88569413b5c2e9f0a0cc85673`, the annotated `v1.3.0` object `6d2eccfd4623336b403bff5791c30c12b35fdcb2` and its scientific reference `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe`. The physical and remote book baseline is `simulation_books/main@1ca06821c06279d54e9c2f0ae6a8f438dffe11b3`. The physical and remote external-model reference is `CybSim/workingMPV@9b579ecaf7c901230f01ef1292d2bc37c36c9628`.
+
+The recovery records contain 109 historical observations and dispositions, with 178 sources and 80 evidence records. The published software archive passed the 50-member integrity check and all 24 referenced historical book documents matched the published book. Coverage of the original operational receipts for RC5 and specific qualification gates is partial. The [recovery report](validation/post_book_01/PB01-A-recovery.md), [findings inventory](validation/post_book_01/findings-recovery.tsv), [source register](validation/post_book_01/source-register.tsv), [evidence register](validation/post_book_01/evidence-register.tsv), [coverage matrix](validation/post_book_01/coverage-matrix.tsv), [technical record](validation/post_book_01/phase11-details.md) and [evidence gaps](validation/post_book_01/recovery-gaps.md) preserve those distinctions.
+
+| Work package | Scope | Status |
+| --- | --- | --- |
+| PB01.A | Recover historical observations, decisions and evidence | Documentary validation passed. Partial coverage of original operational receipts. Author review pending. |
+| PB01.B | Classify findings using the recovered historical record | Not started. Separate author authorization required. |
+| PB01.C | Reconcile findings against the selected current source, tests and media | Not started. Separate author authorization required. |
+| PB01.D | Assess impact, dependencies and priority after reconciliation | Not started. Separate author authorization required. |
+| PB01.E | Define bounded work and regression criteria | Not started. Separate author authorization required. |
+
+The review handoff starts from the inventory, evidence register and gap record. Each row leaves current implementation status unreconciled. The candidate stops at PB01.A for author review.
 
 ## Current LLM planning authority — 2026-10-05
 

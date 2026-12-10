@@ -22,8 +22,8 @@ The recovery records contain 109 historical observations and dispositions, with 
 | Work package | Scope | Status |
 | --- | --- | --- |
 | PB01.A | Recover historical observations, decisions and evidence | Author approved. Documentary validation passed. Specific evidence gaps retained. |
-| PB01.B | Classify findings using the recovered historical record | Classification complete. Documentary validation passed. Author review pending. |
-| PB01.C | Reconcile findings against the selected current source, tests and media | Not started. Separate author authorization required. |
+| PB01.B | Classify findings using the recovered historical record | Classification complete. Documentary validation passed. Author approved. |
+| PB01.C | Reconcile findings against the selected current source, tests and media | Static reconciliation complete. Documentary validation passed. Empirical verification and author decision pending. |
 | PB01.D | Assess impact, dependencies and priority after reconciliation | Not started. Separate author authorization required. |
 | PB01.E | Define bounded work and regression criteria | Not started. Separate author authorization required. |
 
@@ -37,13 +37,17 @@ The [RC5 recovery supplement](validation/post_book_01/RC5-supplement.md) records
 
 ### PB01.B — Classification record, 2026-12-10
 
-**CLASSIFICATION COMPLETE / DOCUMENTARY VALIDATION PASS / AUTHOR REVIEW PENDING.** The candidate classifies all 109 accepted records, with 109 corresponding reconciliation questions, zero additional findings and zero changes to historical dispositions. Current implementation remains unreconciled for every record. The [classification report](validation/post_book_01/PB01-B-classification.md), [schema](validation/post_book_01/classification-schema.md), [master register](validation/post_book_01/findings-classification.tsv), [classification matrix](validation/post_book_01/classification-matrix.tsv) and [reconciliation questions](validation/post_book_01/reconciliation-questions.tsv) constitute the handoff. The documentary checker is [check_post_book_01_classification.py](../tools/agent/check_post_book_01_classification.py). The supplement is anchored at `fea4bb33e1ab176caa9fe47e05c2fc7b35155f22`. Its manifest and 29 selected receipts were checked by SHA-256, with metadata checked for all 230 manifested members.
+**CLASSIFICATION COMPLETE / DOCUMENTARY VALIDATION PASS / AUTHOR APPROVED.** The candidate classifies all 109 accepted records, with 109 corresponding reconciliation questions, zero additional findings and zero changes to historical dispositions. Current implementation remains unreconciled for every record. The [classification report](validation/post_book_01/PB01-B-classification.md), [schema](validation/post_book_01/classification-schema.md), [master register](validation/post_book_01/findings-classification.tsv), [classification matrix](validation/post_book_01/classification-matrix.tsv) and [reconciliation questions](validation/post_book_01/reconciliation-questions.tsv) constitute the handoff. The documentary checker is [check_post_book_01_classification.py](../tools/agent/check_post_book_01_classification.py). The supplement is anchored at `fea4bb33e1ab176caa9fe47e05c2fc7b35155f22`. Its manifest and 29 selected receipts were checked by SHA-256, with metadata checked for all 230 manifested members.
 
 The remaining evidence limits include the direct B1 receipts, three Gate D originals, D2 XLSX qualification, matched visible runs for the ten Qt nodes, the transient v41 manifest, the complete R170 state vector and granular historical .modelspec/Ryu evidence. Neither a shared defect mechanism for R208 nor a cause of the ten Qt failures has been established. Documentary and static work preserved production source, declarations, tests, tutorials, published artifacts and the primary environment.
 
+### PB01.B — Author acceptance and PB01.C authorization, 2026-12-10
+
+The author accepted PB01.B at b94663a607bedb9531d4eaba2635323f76cbc67c, including its documentary validation, the RC5 manifest verification, metadata for all 230 manifested members, SHA-256 for 29 receipts and the specific remaining gaps. The accepted A, supplement and B checkpoints retain their original records. No B corrective iteration or general RC5 recovery was authorized. The author authorized PB01.C only in stop_after_each_phase with MAX_PHASES_PER_RUN = 1, limited to static and documentary reconciliation.
+
 ### PB01.C — Proposed phase prompt
 
-**Entry gate.** PB01.C is **NOT STARTED**. The author must accept the classification commit and give separate authorization to execute the proposed prompt. PB01.D and PB01.E retain their own gates.
+**Authorized execution contract.** The author accepted the proposed prompt and authorized the static and documentary level only. The clarifications recorded below bind this execution. The empirical verification gate remains separate.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -94,14 +98,33 @@ version, schedule, or effort. Execute no production corrections, PB01.D or PB01.
 
 Validate the accepted B dossier before editing by using the existing documented
 roots and the canonical wrapper:
-conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label pb01c-admission --review-after 300 --hard-timeout 240 -- python tools/agent/check_post_book_01_classification.py --book-root <book-root> --cybsim-root <cybsim-root> --evidence-root <evidence-root> --rc5-root <located-rc5-root>
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label pb01c-admission --review-after 300 --hard-timeout 240 -- python -B tools/agent/check_post_book_01_classification.py --book-root <book-root> --cybsim-root <cybsim-root> --evidence-root <evidence-root> --rc5-root <located-rc5-root>
 Check all 109 C outcomes and reciprocal IDs, pinned current references, preservation
 of A/B identities, unresolved limitations and scope through a focused documentary
 check, tools/agent/check_notes_lifecycle.py under the wrapper and git diff --check.
-Record exact commands, exit codes, log paths and scope. Commit locally, record the
-PB01.C closeout and a proposed PB01.D prompt in the coordinator, and stop for author
-review. Preserve the published branches and campaign ancestry.
+Record exact commands, exit codes, log paths and scope. Commit locally and stop for
+author review. In State A propose PB01.D only if no essential author decision or
+verification remains. In State B retain PB01.C and propose one bounded verification
+and decision batch. Preserve published branches and campaign ancestry.
 ```
+
+#### Binding PB01.C clarifications
+
+- Perform level 1 only. Record source, historical revision, applicability conditions and existing proof by stable recovery ID. Verify current comparisons by Git object and distribution identity, with separate D1/D1R/D2, source, book, external-runtime, developer-environment and authenticated scopes. A matching source tree supports a conclusion only under its relevant conditions.
+- Account for the seven A defect records representing six book incidents, eight B primary defect classifications and seven B potential corrective implementations. Preserve every historical classification and keep current disposition, evidence, duplicate relationships and eligibility independent.
+- Trace R170 segment boundaries and prior LTI/split coverage, R197 duration and pulse support, separate R208 routes and observables, R236 expert compilation and R40/R202 exact tutorial identity. Reconcile R249 against M0.D, M1/M2 compatibility and current per-interface domains, including the strict rejection of a nonpositive final sample and the separate structural estimators.
+- Preserve the ten independent Qt nodes and three attachment heights 183 versus 195. Reconcile Monitor retention, provenance, stale/failure status, preview and full export separately. Resolve XLSX availability by identity and dependency declaration, with effective fallback and D2 execution scope separate.
+- Preserve latest unambiguous closures, deferrals and restrictions. Establish duplicates only by equivalent contract and applicability. Keep distinct regression requirements when an implementation cause or proposed qualification is shared. Confirmed cause, narrowed scope and closure are evidence-based dispositions.
+- Record a single level-2 proposal for material uncertainties, with fixture, reference, runtime, oracle and tolerance, canonical command, isolation, outputs, interpretation and dependencies per proposed check. Supplement it with any scientific-contract decision. Level 2 execution, provider authentication/traffic, external cost, installation changes and permission expansion are outside this authorization. Preserve source, tests, notebooks, artifacts and the primary environment.
+- Assess which open issues are essential, desirable or deferrable before prioritization. Assign no priority, effort, release or schedule. Select State A only with no essential empirical check or author decision remaining. In State B retain PB01.C as the current phase and submit the consolidated verification/decision proposal for review. Leave PB01.D and PB01.E unopened.
+
+### PB01.C — Static reconciliation record, 2026-12-10
+
+**STATIC RECONCILIATION COMPLETE / DOCUMENTARY VALIDATION PASS / EMPIRICAL VERIFICATION AND AUTHOR DECISION PENDING.** The selected comparison source is PyxCybSim/main `ff2e6ba57e118aa88569413b5c2e9f0a0cc85673`, with release `ea0acc0e3a0767cd5c02a802cf72f9ed21d0ebfe` pinned by the annotated `v1.3.0` tag. The reports preserve the book, CybSim, RC5 and product-artifact identities verified at admission. All 109 IDs and both accepted dossiers remain intact. Seven source defect records are confirmed under stated conditions, representing six incidents. Both R208 routes share an evidenced grouping mechanism and retain independent oracles. No definitive duplicates were found.
+
+The [reconciliation report](validation/post_book_01/PB01-C-reconciliation.md), [authorities](validation/post_book_01/reconciliation-authorities.tsv), [register](validation/post_book_01/findings-reconciliation.tsv), [matrix](validation/post_book_01/reconciliation-matrix.tsv), [relationships](validation/post_book_01/reconciliation-relationships.tsv), [verification and decision proposal](validation/post_book_01/reconciliation-verification-plan.md) and [verification register](validation/post_book_01/reconciliation-verification-plan.tsv) are the State B handoff. The documentary checker is [check_post_book_01_reconciliation.py](../tools/agent/check_post_book_01_reconciliation.py). The proposal is unexecuted and contains 15 checks for 37 linked IDs, including regression oracles which can be deferred.
+
+Decision `CDEC-01` is essential to define any change to the compatible legacy moment estimators affected by R249 before prioritizing that change. Decisions `CDEC-02` and `CDEC-03` and the paired Qt and exact-product checks have the readiness limits documented in the proposal. C stays current for author review and the single decision on any further empirical work. PB01.D remains not started and PB01.E remains not started. The candidate records documentary work only.
 
 ## Current LLM planning authority — 2026-10-05
 

@@ -22,7 +22,7 @@ The recovery records contain 109 historical observations and dispositions, with 
 | Work package | Scope | Status |
 | --- | --- | --- |
 | PB01.A | Recover historical observations, decisions and evidence | Author approved. Documentary validation passed. Specific evidence gaps retained. |
-| PB01.B | Classify findings using the recovered historical record | Author authorized. RC5 supplementary recovery recorded. |
+| PB01.B | Classify findings using the recovered historical record | Classification complete. Documentary validation passed. Author review pending. |
 | PB01.C | Reconcile findings against the selected current source, tests and media | Not started. Separate author authorization required. |
 | PB01.D | Assess impact, dependencies and priority after reconciliation | Not started. Separate author authorization required. |
 | PB01.E | Define bounded work and regression criteria | Not started. Separate author authorization required. |
@@ -34,6 +34,74 @@ The PB01.A review handoff used the inventory, evidence register and gap record. 
 The author accepted PB01.A at `f70e674dda3cc37782848ce028fa4d35d5b8823e`, including its documentary PASS, its ten areas complete for the identified source corpus, its six partial areas and the specific evidence gaps. The accepted 109 records are the historical checkpoint. Current implementation remains unreconciled. The author authorized PB01.B alone in `stop_after_each_phase` with `MAX_PHASES_PER_RUN = 1`.
 
 The [RC5 recovery supplement](validation/post_book_01/RC5-supplement.md) records the manifest match at the author's backup location, metadata checks on 230 members and selective SHA-256 checks on 29 receipts. [Supplementary sources](validation/post_book_01/rc5-source-supplement.tsv), [receipts](validation/post_book_01/rc5-evidence-supplement.tsv) and [gap dispositions](validation/post_book_01/rc5-gap-supplement.tsv) are append-only relative to the accepted PB01.A dossier. Some D receipts and the direct B1 receipts are still unlocated. The offline F receipts and the redacted F-LIVE receipt retain their recorded scopes. This supplement adds zero findings and changes zero historical dispositions.
+
+### PB01.B — Classification record, 2026-12-10
+
+**CLASSIFICATION COMPLETE / DOCUMENTARY VALIDATION PASS / AUTHOR REVIEW PENDING.** The candidate classifies all 109 accepted records, with 109 corresponding reconciliation questions, zero additional findings and zero changes to historical dispositions. Current implementation remains unreconciled for every record. The [classification report](validation/post_book_01/PB01-B-classification.md), [schema](validation/post_book_01/classification-schema.md), [master register](validation/post_book_01/findings-classification.tsv), [classification matrix](validation/post_book_01/classification-matrix.tsv) and [reconciliation questions](validation/post_book_01/reconciliation-questions.tsv) constitute the handoff. The documentary checker is [check_post_book_01_classification.py](../tools/agent/check_post_book_01_classification.py). The supplement is anchored at `fea4bb33e1ab176caa9fe47e05c2fc7b35155f22`. Its manifest and 29 selected receipts were checked by SHA-256, with metadata checked for all 230 manifested members.
+
+The remaining evidence limits include the direct B1 receipts, three Gate D originals, D2 XLSX qualification, matched visible runs for the ten Qt nodes, the transient v41 manifest, the complete R170 state vector and granular historical .modelspec/Ryu evidence. Neither a shared defect mechanism for R208 nor a cause of the ten Qt failures has been established. Documentary and static work preserved production source, declarations, tests, tutorials, published artifacts and the primary environment.
+
+### PB01.C — Proposed phase prompt
+
+**Entry gate.** PB01.C is **NOT STARTED**. The author must accept the classification commit and give separate authorization to execute the proposed prompt. PB01.D and PB01.E retain their own gates.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Roadmap: doc/pyxcybsim_next_product_stage_roadmap.md
+Phase: PB01.C — Reconcile recovered findings against selected current references.
+Phase prompt: POST-BOOK-01 / PB01.C — Proposed phase prompt, in that roadmap.
+
+Record the explicit author acceptance of PB01.B and authorization for PB01.C.
+Read AGENTS.md, .github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md, and
+.github/prompts/session-handoff-continue.prompt.md, and the local handoff notes/session-compress/pb01-b-classification.md. Use the layer-specific workflow
+prompts for the applicable static inspections, within the documentary scope here.
+
+Continue in the existing codex/post-book-01 worktree at the accepted PB01.B commit.
+Record its clean state, ancestry, and local/remote published references. Pin current
+comparison sources, tests, declarations, and media by commit or artifact digest.
+Explain any divergence from the historical references before interpreting results.
+Keep PB01.A, PB01.B, the book, CybSim, and original archives read-only.
+
+Read PB01-A-recovery.md, PB01-B-classification.md, classification-schema.md,
+findings-recovery.tsv, findings-classification.tsv, reconciliation-questions.tsv,
+the original source and evidence registers, and the RC5 supplements under
+doc/validation/post_book_01/. Use the 109 stable IDs. Compare relevant current code,
+declarations, tests, authoritative scope decisions and identified artifacts against
+each historical contract, fixture and proposed criterion. Start with the accepted
+evidence and static inspection. Record current applicability or uncertainty with
+current reference, existing proof, missing evidence and rationale per ID. Identify
+corrected, superseded, duplicate, retained limitation and unresolved cases with
+traceable relationships. Preserve the two R208 cases, the ten Qt nodes, and the
+separate D1/D2, fake-first, native, external and authenticated scopes.
+
+Use the science and input invariants as a group, then declarative/study/data
+contracts, Qt/Workbench, distribution, runtimes, assistance and operations.
+Consult binding scientific definitions where the estimators or domain differ.
+Resolve duplicate relationships only when the actual commitment, contract and
+conditions warrant it. Carry any unresolved scientific decision or unavailable
+test or media into the reconciliation record with the smallest proposed check.
+New runtime, GUI, notebook, artifact or provider qualification requires separate
+authorization. Keep source, production tests, tutorials, published artifacts
+and the primary om_env installation read-only.
+
+Editable scope: new PB01.C reconciliation records under doc/validation/post_book_01/,
+the POST-BOOK-01 section of the coordinating roadmap, any complementary documentary
+checker needed for C, and local execution and handoff records. Classify no new priority,
+version, schedule, or effort. Execute no production corrections, PB01.D or PB01.E.
+
+Validate the accepted B dossier before editing by using the existing documented
+roots and the canonical wrapper:
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label pb01c-admission --review-after 300 --hard-timeout 240 -- python tools/agent/check_post_book_01_classification.py --book-root <book-root> --cybsim-root <cybsim-root> --evidence-root <evidence-root> --rc5-root <located-rc5-root>
+Check all 109 C outcomes and reciprocal IDs, pinned current references, preservation
+of A/B identities, unresolved limitations and scope through a focused documentary
+check, tools/agent/check_notes_lifecycle.py under the wrapper and git diff --check.
+Record exact commands, exit codes, log paths and scope. Commit locally, record the
+PB01.C closeout and a proposed PB01.D prompt in the coordinator, and stop for author
+review. Preserve the published branches and campaign ancestry.
+```
 
 ## Current LLM planning authority — 2026-10-05
 

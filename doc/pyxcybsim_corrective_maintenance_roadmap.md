@@ -8,9 +8,9 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | --- | --- | --- |
 | [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
 | [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
-| [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** Revisión independiente pendiente. |
-| [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
-| [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | Bloqueada hasta cierre de PBM-04, aprobación explícita DG03 y autorización de implementación. |
+| [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
+| [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **PASS / COMPLETE / AUTHOR APPROVED. DG03 APPROVED, STRATEGY B.** |
+| [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
 | [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | Focal e independiente. |
 | [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | Focal e independiente de expert. Prueba del medio seleccionado en PBM-09 si se distribuye. |
 | [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | Mantenimiento temprano de la señal de regresión. |
@@ -124,25 +124,107 @@ El oráculo del depósito aplica decaimiento de primer orden a 90 mg iniciales y
 
 La publicación reutiliza los 28 pases focales y los 183 complementarios por identidad del código y las pruebas con los archivos validados. Los artefactos publicados de v1.3.0 siguen afectados por R170. R171 mantiene su evaluación separada de positividad y precisión dependiente de la escala. [Aviso de v1.3.0](operations/known_issues_1_3_0.md#r170--nonlinear-state-jump-between-report-times)
 
-**PBM-03-R1 · NOT REQUIRED AT THIS CHECKPOINT.** La revisión científica y técnica independiente queda pendiente sobre la implementación publicada. Un hallazgo material requerirá autorización separada para una corrección focal. PBM-04 requiere autorización expresa de diseño. [Traspaso para PBM-04](#pbm-04--prompt-para-una-autorización-posterior)
+El autor aceptó el **PASS** de la revisión científica y técnica independiente sobre la base publicada `d55afac2d6dabd1621b275852595c71fec01ce0a`. **PBM-03-R1 · NOT REQUIRED. I02 · COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.**
 
 ## PBM-04 · Contrato de cola de momentos legacy
 
-**I03 · F0006/R249, F0041 y F0101.** Fase de diseño de métricas, con lectura del estimador y los consumidores declarativos. El único entregable es la propuesta científica en este roadmap o un documento breve enlazado desde aquí. Código, test, declaraciones y métricas M0–M4 son contexto protegido. Conservar CDEC-01 y distinguir la integración del perfil suministrado, su exponencial subyacente y la predicción de cola. [Moments](../core/metrics/moments.py) · [Delegación declarativa](../core/scenarios/experiment_specs/metrics.py) · [CDEC-01](validation/post_book_01/contract-decisions.md#cdec-01--r249-y-los-dominios-de-integración)
+**I03 · F0006/R249, F0041 y F0101. Contrato científico y de API aprobado en DG03.** El dueño del estimador es `core/metrics/moments.py`. La **Estrategia B** aplica la misma política de admisibilidad a `moment` para todo orden soportado, `auc`, `aumc`, `CL_moments` y `Vss_moments` en fraccional y adaptativo, `MRT_moments` con extrapolación y `Rbar_moments` en `single_dose` con extrapolación. La ampliación de M1/M2 se circunscribe a la admisibilidad de la cola exponencial integrada. `VCLz_moments` conserva su contrato semi-NCA independiente de pendientes e interceptos con `CLz` suministrado. [CDEC-01](validation/post_book_01/contract-decisions.md#cdec-01--r249-y-los-dominios-de-integración) · [DG03](validation/post_book_01/planning-decisions.md#pb01-dg03--r249-política-terminal-y-migración)
 
-Especificar admisibilidad de la muestra terminal, estimando, selección de ventana y fit, frontera observada y origen de extrapolación, continuidad, diagnósticos y error, compatibilidad válida y tratamiento de resultados históricos. Comparar rechazo explícito cuando sea inadmisible, ventana completa hasta 15 h y extrapolación desde allí, y prefijo declarado hasta 14 h con extrapolación desde 14 h. Cotejar por antiderivadas las áreas bajo el perfil medido y el ajuste, y sus dominios disjuntos para órdenes 0–3. Para dosis 100, contrastar también CL y Vss. El documento explicará qué interpretación del cero requiere cada opción. Cualquier política de BLOQ, censura, imputación o sustitución del cero requiere su propia justificación científica y aprobación.
+### Estimando y frontera
 
-**Aceptación y puerta.** Entregar un contrato revisable con rutas demostradas, decisiones y oráculos reproducibles, separado de un eventual cambio del estimador. Basta el cotejo estático de llamadas, derivación de C2 y `git diff --check` para un contrato sustentado por esas referencias. Si el diseño necesita evidencia adicional, acotarla por estimando y solicitarla como tal. Someter a revisión DG03. PBM-05 queda bloqueada hasta que el autor apruebe explícitamente la política y el alcance.
+Sea $S(t)$ el interpolante LULD de las observaciones que entran a la integración y $b$ el fin de esa ventana. El perfil físico subyacente requiere un modelo o evidencia independiente. El ajuste log-lineal $\log c=\alpha-\lambda_z t$ aporta una tasa de decaimiento a partir de una ventana de ajuste. La extrapolación comienza en $b$ y su amplitud $A_b=S(b)=c_b$ es la observación final positiva. Así se conserva la continuidad y el anclaje legacy válido incluso si $e^{\alpha-\lambda_z b}$ difiere de $c_b$. El selector de puntos para el ajuste sólo decide qué datos estiman $\lambda_z$. El extremo observado y el origen de la cola se fijan en la misma frontera, con dominios disjuntos $[t_0,b]$ y $(b,\infty)$.
+
+Para cada orden entero soportado $m\ge0$, el momento finito es el primer sumando y el infinito admisible es la suma. $t_0$ es la primera observación efectivamente integrada, incluido el efecto del filtro explícito `iv_bolus` donde corresponda. Si $t_0>0$, el estimando infinito cubre $[t_0,\infty)$ y el inicio se declara truncado. Se integra desde esa muestra, sin reconstruir el intervalo precedente ni desplazar el origen del peso $t^m$. El estimando de un inicio truncado sólo acredita exposición en su propio horizonte. La interpretación como exposición postadministración completa o residencia sistémica requiere sus propias hipótesis. La sustitución $s=t-b$ da la integral cerrada de cola y su unidad es concentración multiplicada por tiempo elevado a $m+1$.
+
+$$
+M_m=\int_{t_0}^{b}t^m S(t)\,dt+T_m(b),\qquad
+T_m(b)=\int_b^\infty t^m A_b e^{-\lambda_z(t-b)}\,dt
+= A_b\sum_{j=0}^m {m\choose j}\,b^{m-j}\frac{j!}{\lambda_z^{j+1}}.
+$$
+
+Para $m=1$ la cola vale $A_b(b/\lambda_z+1/\lambda_z^2)$, conforme a E-02. El AUMC LULD integra $tS(t)$ sobre el interpolante de concentración. La cuadratura declarativa por trapecios aplica su regla histórica a $t_i c_i$. [M0, E-02](CybSimPKMetrics_M0_corrections.md#e-02--exponential-aumc-tail) · [M0, N-01](CybSimPKMetrics_M0_corrections.md#n-01--finite-interval-aumc-quadrature-is-a-method-choice)
+
+### Admisibilidad y políticas
+
+La inferencia exponencial supone que el sufijo representa una fase terminal continua del mismo observable y régimen. La validez física de ese supuesto requiere conocimiento del perfil y del régimen además de la pendiente ajustada.
+
+- **Rechazo explícito.** `tail=True`, incluido por omisión, requiere un sufijo contiguo de observaciones positivas finitas que incluya la última muestra integrada. Se rechaza cada ventana candidata que contenga una observación no positiva en cualquier posición. Conservar todas las observaciones de la ventana de integración aunque el ajuste adaptativo seleccione otro sufijo admisible que termine en $b$. Los ceros fuera de la ventana de ajuste, incluido el predosis, conservan su papel en LULD según cada API. Si la extrapolación resulta inadmisible, lanzar `ValueError`. La ventana finita se obtiene mediante `tail=False`.
+- **Criterios del ajuste.** Conservar las comprobaciones vigentes de datos finitos y tiempos estrictamente crecientes, así como las reglas científicamente admisibles de selección. Un candidato requiere el mínimo de puntos de su ruta (nunca menos de tres), variación temporal suficiente, declive ajustado con $\lambda_z$ positiva y finita y momentos requeridos finitos. Se conservan la preferencia adaptativa pospico y el recurso diagnosticado a otros candidatos admisibles. Los límites de fracción extrapolada pedidos explícitamente conservan su efecto. Los indicadores de calidad sólo condicionan la aceptación cuando el estimador tiene un criterio explícito.
+- **Ventana completa con continuación ajustada, alternativa diferida.** La comparación mantiene $S(t)$ hasta $b$ y empieza allí con $A_b$ predicha por el ajuste. En CV08 el límite derecho sería $e^{-3}$ con observación cero en 15 h. El modelo compuesto es disjunto y discontinuo. Su uso requeriría evidencia independiente para el régimen posterior y la amplitud en la frontera, además de las hipótesis de dosis, vía y observable para interpretar CL y Vss.
+- **Prefijo declarado con continuación, alternativa diferida.** Definir el prefijo requiere una decisión explícita de ventana, conservar la procedencia de las muestras y justificar el régimen terminal con evidencia ajena al valor aislado. En CV08 excluir `[14,15]` del observado recupera el exponencial sintético por construcción.
+
+El cero se conserva como observación y su valor numérico por sí solo deja indeterminados BLOQ, censura, imputación, extinción física y exclusión de la muestra. Requieren diseño científico y autorización propios las APIs de prefijo, la amplitud predicha, la certificación de cola físicamente nula, las políticas de BLOQ/censura/imputación, la reconstrucción previa a $t_0$, la armonización general del ajuste terminal o la sensibilidad y las métricas declarativas de horizonte infinito.
+
+### Referencias analíticas para CV08
+
+En horas, $t=0,\ldots,15$ y $c=e^{-t/5}$ hasta 14, con cero suministrado en 15. La fracción 0,75 ajusta las muestras 12–14 y da $\lambda_z=0,2\ \mathrm{h}^{-1}$. Para este fixture, $S(t)=e^{-t/5}$ hasta 14 y $S(t)=e^{-14/5}(15-t)$ en `[14,15]`. Con $E_m(x)=\int_x^\infty t^m e^{-t/5}\,dt$, la integración por partes da $E_0(x)=5e^{-x/5}$ y $E_m(x)=5[x^m e^{-x/5}+m E_{m-1}(x)]$. Sea $L_m=e^{-14/5}[15t^{m+1}/(m+1)-t^{m+2}/(m+2)]_{14}^{15}$. El observado completo es $O_m=E_m(0)-E_m(14)+L_m$. El legado sumaba $O_m+E_m(14)$, contando ambas contribuciones en `[14,15]`. Continuar desde 15 elimina $E_m(14)-E_m(15)$. Elegir el prefijo hasta 14 elimina $L_m$ y da $E_m(0)=m!5^{m+1}$. Estas referencias se obtienen sin llamar al estimador.
+
+| Orden | Observado $O_m$ | Observado $L_m$ en 14–15 h | Ajuste en 14–15 h | Legado solapado | Completa + cola desde 15 h | Prefijo + cola desde 14 h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 · AUC | 4,7263547182 | 0,0304050313 | 0,0551149713 | 5,0304050313 | 4,9752900600 | 5,0000000000 |
+| 1 · AUMC | 19,6588494994 | 0,4358054488 | 0,7982491126 | 25,4358054488 | 24,6375563362 | 25,0000000000 |
+| 2 | 138,8848130681 | 6,2482339347 | 11,5659005850 | 256,2482339347 | 244,6823333498 | 250,0000000000 |
+| 3 | 1244,8412955633 | 89,6066677814 | 167,6457892847 | 3839,6066677814 | 3671,9608784967 | 3750,0000000000 |
+
+Con dosis 100, $F=1$, `t_inf=0` e `iv_bolus=False`, $CL=100/M_0$, el centroide es $M_1/M_0$ y $Vss=100M_1/M_0^2$. Con dosis en mg y concentración en mg/L, las unidades de CL y Vss son L/h y L. La fila finita expresa las razones legacy de esa ventana.
+
+| Política o control | CL | Centroide, h | Vss |
+| --- | ---: | ---: | ---: |
+| Rechazo de infinito, política aprobada | `ValueError` | — | `ValueError` |
+| Ventana finita solicitada | 21,1579549066 | 4,1594105122 | 88,0046200561 |
+| Legado solapado | 19,8791149773 | 5,0564130106 | 100,5170156102 |
+| Completa + cola desde 15 h | 20,0993306508 | 4,9519839123 | 99,5315620304 |
+| Prefijo + cola desde 14 h | 20,0000000000 | 5,0000000000 | 100,0000000000 |
+
+En el control totalmente positivo, el observado es $E_m(0)-E_m(15)$ y la cola admisible es $E_m(15)$ con la muestra $e^{-3}$ como amplitud. El total coincide con $E_m(0)$ y con los números del prefijo por construcción de la exponencial. CV08 conserva esa distinción y registra ambas ramas legacy y los controles estrictos. [Recibo PB01-E2-0158](validation/post_book_01/empirical-evidence-register.tsv) · [CV08.json y sonda en el archivo C2](validation/post_book_01/PB01-C2-evidence.zip)
+
+### Rutas comprobadas en la base publicada
+
+| Entrada | Propagación comprobada |
+| --- | --- |
+| `moment`, `auc`, `aumc` | `moment` suma `_luld_segments` y `_exp_tail` con fracción fija. `auc` y `aumc` delegan los órdenes 0 y 1. |
+| `CL_moments`, `Vss_moments` | Por fracción llaman a `moment` y calculan el diagnóstico por separado. En adaptativa consumen AUC/AUMC de `_select_terminal_tail_adaptive` vía `_evaluate_terminal_tail_candidate`. Ambas variantes afectadas usan actualmente toda la ventana más la cola desde el último positivo. `Vss_moments` debe usar la misma frontera, ajuste y amplitud para AUC y AUMC. |
+| `MRT_moments`, `Rbar_moments` | `_profile_moment_pair` ya rechaza el cero final en infinito. La ampliación DG03 impide admitir un candidato que filtre una observación no positiva de su ventana de ajuste. `Rbar_moments` comparte la cola integrada en `single_dose`. |
+| `.experimentspec` | `_moment_metric_value` delega CL/Vss con `tail=False` y `_compute_moment_metric` rechaza `tail=true`. El consumidor dinámico de dosis explícita usa `_legacy_dynamic_moments` para CL/MRT/Vss con trapecios finitos. `kind = auc` y `kind = aumc` de dataset calculan trapecios propios. El alcance declarativo comprobado se limita a estas rutas finitas y al ajuste de pendientes de VCLz. |
+| `VCLz_moments` y métricas derivadas | `VCLz_moments` usa pendientes de perfiles emparejados y `CLz` provisto, con control CV08 `(10, 2, False)` en ambos perfiles. El declarativo no dinámico toma `clz_matrix`, con `Vss_ref` matricial o muestreado finito. El dinámico recibe escalares declarados. Un consumidor externo que derive `CLz` o `Vss_ref` de una ruta afectada, o `Frel`/`Fabs` de exposiciones afectadas, hereda el resultado por sus entradas. La identidad física de `CLz` con CL requiere su propia justificación. |
+
+Se cotejaron `cl_mom` y `vss_mom` del ejemplo archivado, `vclz_ev` con dependencias matriciales, `auc_cp` del tutorial V1.0 y el consumidor dinámico de dosis explícita de las pruebas. [CL y Vss archivados](../experiments/archive/experiment_specs_legacy/tests/two_comp_depot_v0_3_moment_metrics.experimentspec) · [VCLz archivado](../experiments/archive/experiment_specs_legacy/tests/two_comp_depot_v0_3_vclz_moments.experimentspec) · [AUC de dataset](../experiments/tutorial/specchap/01_lti_fixed_dose_datasets.experimentspec) · [Estimador](../core/metrics/moments.py) · [Despacho](../core/scenarios/experiment_specs/metrics.py) · [Pruebas declarativas](../tests/test_experiment_spec_metrics.py) · [Pruebas dinámicas](../tests/test_experiment_spec_nonlinear_hybrid.py)
+
+### Compatibilidad, diagnóstico y sensibilidad
+
+**Compatibilidad.** Se conservan firmas, valores por defecto, imports, unidades, formas y orden de retorno, comportamiento numérico admisible y ventanas finitas. Quedan vigentes el factor $F$ en CL/Vss, `iv_bolus`, `t_inf/2` y el significado observable del `MRTsys` legacy. M1/M2 conservan sus otros contratos, incluidos los supuestos de entrada y origen, las unidades, los estimandos, los ciclos observados y la comparación a fase fija. También se conservan las métricas estructurales, exactas y matriciales, M3 y los diferimientos M4. El autor acepta el cambio de semántica para llamadas con `tail=True` que recibían silenciosamente un resultado finito y para las ventanas terminales inadmisibles que M1/M2 podían aceptar al filtrar puntos. [M0.D](pyxcybsim_next_product_stage_roadmap.md#m0d--exact-proposed-api-and-return-contracts) · [Cierre M0–M4](pyxcybsim_next_product_stage_roadmap.md#m4-author-approval-and-publication-closeout--2026-10-04)
+
+**Estimación y diagnóstico comunes.** Compartir primitivas internas de admisibilidad, ajuste y cola donde proceda. Los valores, las fracciones extrapoladas y el diagnóstico de cada ajuste provienen de la misma decisión y el mismo cálculo. Si se calculan AUC y AUMC conjuntamente, usar el mismo perfil observado, ventana de ajuste, tasa, extremo observado, origen y amplitud de cola. `ValueError` identifica el criterio incumplido. Conservar las claves vigentes de `return_info` y sus significados. Añadir, donde proceda, el inicio efectivo y su condición de truncado, los límites observados, los extremos de ajuste, el origen de extrapolación y la amplitud con su procedencia. `tail_start_time` sigue indicando el inicio del ajuste.
+
+**Sensibilidad legacy.** Conservar su interpretación y retorno público. La base inadmisible lanza `ValueError`. Sólo las perturbaciones admisibles contribuyen a la sensibilidad. Si carece de una estimación significativa, devolver la base admisible con sensibilidad `NaN`. La eliminación deliberada de observaciones es propia de las perturbaciones de sensibilidad.
+
+**Compatibilidad numérica.** Evitar nuevos umbrales absolutos que dependan de la unidad. Contrastar perfiles físicos representativos en coordenadas compatibles y delimitar aparte las limitaciones preexistentes, como las comparaciones de acondicionamiento temporal y las tolerancias `eps` de cada ruta. Cualquier cambio de política sobre esas limitaciones requiere su propia justificación. Mantener el comportamiento de los límites explícitos de fracción extrapolada.
+
+**Resultados históricos.** Revisar selectivamente estudios con `tail=True` (incluido por omisión) en las rutas afectadas o con dependencias demostradas. Conservar datos, versión, método, ventana observada, puntos de ajuste, origen y amplitud de la cola, dosis y unidades. Priorizar solapamientos, retornos finitos tras un ajuste fallido y candidatos que omitieron puntos no positivos de su propia ventana. Recalcular desde entradas originales sólo bajo el estimando aprobado y comparar con la salida histórica identificada. Ante rechazo, registrar la inadmisibilidad de infinito y, si se solicita el cálculo finito, conservar su horizonte explícito. Cualquier corrección de un informe publicado se decide por estudio.
+
+### Cierre PBM-04 · 2026-12-11
+
+**PBM-04 · PASS / COMPLETE / AUTHOR APPROVED. DG03 · APPROVED, INCLUDING STRATEGY B. PBM-04-R1 · NOT REQUIRED.** El autor acepta la revisión científica y técnica independiente y autoriza la publicación documental sobre `d55afac2d6dabd1621b275852595c71fec01ce0a`. Los únicos archivos de publicación son este roadmap y el coordinador. Se reutilizan las 52 comparaciones analíticas de CV08 aprobadas y la evidencia C2 (`logs/pb01c2-v08-moments_002958.log` dentro del ZIP, exit 0). R249 sigue abierto como defecto de implementación. PBM-05 queda **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**. [Aviso de 1.3.0](operations/known_issues_1_3_0.md#r249--overlapping-domains-in-legacy-sampled-moments)
+
+La validación de publicación es documental. `git diff --check` y `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvieron 0 con salida de consola. El cotejo Git confirmó el alcance de dos documentos y la identidad de las referencias y fuentes protegidas. La validación ejecutable del estimador corresponde a PBM-05.
 
 ## PBM-05 · Corrección de momentos legacy
 
-**I04 · F0006/R249 y F0101.** Implementar el contrato aprobado en PBM-04 más DG03. Dueño `core/metrics/moments.py`. Alcance demostrado `moment`, `auc`, `aumc`, `CL_moments` y `Vss_moments`. Confirmar qué variantes fraccional/adaptativa y qué delegaciones realmente heredan la frontera. Editar `core/scenarios/experiment_specs/metrics.py` sólo si su ruta afectada necesita una adaptación contractual probada. Cobertura focal en `tests/test_moments_adaptive_tail.py`, `tests/test_moments_iv_bolus.py` y `tests/test_experiment_spec_metrics.py` según los puntos afectados. Conservar formas, unidades, estimandos, comportamiento finito, matriz estructural/exacta, rutas válidas y rechazo infinito estricto de `MRT_moments` y `Rbar_moments`. `VCLz_moments` con CLz suministrado es un control. Evaluar por separado el consumidor que calcule su CLz con una ruta afectada.
+**I04 · F0006/R249 y F0101. Estrategia B aprobada en DG03.** La corrección pendiente se concentra en `core/metrics/moments.py` y cubre todas las rutas de momento muestreado con cola integrada enumeradas en PBM-04. La edición alcanza el estimador, las regresiones necesarias en los archivos existentes y el cierre en este roadmap. El adaptador declarativo, las declaraciones, los artefactos publicados y las referencias aceptadas son controles de solo lectura. El inicio de la implementación requiere autorización expresa independiente.
 
-**Aceptación.** Caso exp(−t/5) horario con cero a 15 h, control positivo y comparadores de ventana finita. Frente a AUC 5,0304050313 y AUMC 25,4358054488 previos, el criterio será el dominio aprobado y su oráculo antiderivado, o el diagnóstico explícito de inadmisibilidad. Los valores 5/25 del exponencial y 4,9752900600/24,6375563362 de la ventana completa más cola desde 15 h corresponden a problemas diferentes. Cotejar órdenes 0–3, CL/Vss, unidades, selectores de cola, delegado elegible y casos válidos. Conservar regresión M1/M2 y los contratos M0–M4, y comunicar comparabilidad y eventual reanálisis conforme a DG03. La obligación de preservar resultados no incluye la contribución doble. La aceptación usa un oráculo independiente. [CV08, recibo PB01-E2-0158](validation/post_book_01/empirical-evidence-register.tsv)
+**Aceptación técnica de PBM-05.**
+
+1. Reproducir el solapamiento previo de CV08 y exigir `ValueError` con el cero final en todas las APIs de la Estrategia B, incluidos órdenes 0–3 y ambos selectores donde se admitan. Cotejar los controles finitos y positivos, CL y Vss con CV08 (`rtol=2e-11`, `atol=1e-13`, referencias sin redondear). Cubrir un extremo negativo, un sufijo insuficiente, falta de declive y datos no finitos. Las solicitudes fraccional y adaptativa sin candidato admisible deben fallar aunque se soliciten diagnósticos o sensibilidad.
+2. Con último valor positivo, cubrir un cero interior de un candidato fraccional y de uno adaptativo, incluido M1/M2. Comprobar el rechazo de ese candidato y, con selección adaptativa, la elección de un sufijo posterior contiguo admisible cuando exista. Verificar por oráculo que la integral observada conserva el tramo con el cero. Probar también una observación interior no positiva situada antes del ajuste elegido y un cero predosis válido. Conservar la selección y sus diagnósticos de recurso para candidatos admisibles.
+3. Cotejar perfil observado, ventana de ajuste, $\lambda_z$, $b$, origen, amplitud, contribuciones disjuntas y fracciones extrapoladas en los valores y diagnósticos, con una sola selección para AUC y AUMC. En `t=0,…,5`, `c=(24,16,12,8,4,3)`, la fracción 0,5 (o malla adaptativa `(0.5,)`) ajusta `3,4,5`, da $\lambda_z=\log(8/3)/(2\,\mathrm{h})$ y usa amplitud medida 3, distinta de la ordenada del ajuste. Verificar el significado de `tail_start_time`, los límites explícitos y la equivalencia física de perfiles representativos en unidades compatibles de tiempo y concentración.
+4. Probar sensibilidad con base admisible y perturbaciones válidas e inválidas, comprobar la exclusión de las inválidas del cálculo y exigir `NaN` cuando la sensibilidad sea indefinida. Verificar el `ValueError` de una base inadmisible con sensibilidad activada. Conservar la aridad y el orden de los retornos.
+5. Probar el horizonte finito explícito y un inicio $t_0>0$ con cola. Cotejar por oráculo la integral desde la primera muestra usada con los pesos en el reloj original y verificar inicio y truncamiento en el diagnóstico, también después del filtro explícito `iv_bolus` donde corresponda. Conservar la corrección de infusión, el escalado por $F$ y el significado del centroide. En tests cuyo ajuste era insuficiente, escoger explícitamente el horizonte que corresponde a la aserción científica y cubrir por separado el rechazo de infinito.
+6. Conservar los demás contratos M1/M2, incluidos MRT de 5 h para el control positivo y 4,1594105122 h para el cero en horizonte finito, Rbar positivo con `tau=2 h` ($1/(1-e^{-2/5})$), ciclos observados con razón 2 y comparación a fase fija. Verificar el delegado CL/Vss finito y su rechazo de `tail=true`, los trapecios del dataset y de dosis dinámica, `VCLz_moments` con `CLz` suministrado y los controles estructurales y matriciales. Registrar los nodos ejecutados, sus resultados y la compatibilidad según DG03. [CV08](validation/post_book_01/PB01-C2-evidence.zip)
 
 ```powershell
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py tests/test_metrics_mrt.py tests/test_metrics_accumulation.py
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py -- -k 'moments or m1 or m2'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py tests/test_moments_extended.py tests/test_metrics_mrt.py tests/test_metrics_accumulation.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py tests/test_experiment_spec_nonlinear_hybrid.py -- -k 'moments or moment_metric or dataset_profile_metric or m1 or m2 or matrix_lti_metric_adapter'
+git diff --check
 ```
 
 ## PBM-06 · Compilación de StudyPlan expert
@@ -189,7 +271,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El coordinador conserva el prompt usado en PBM-01. PBM-03 está publicado y pendiente de revisión independiente. El siguiente alcance disponible para autorización separada es el diseño PBM-04. Reabrir las correcciones aceptadas de I01 requeriría evidencia material nueva. [Coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) · [Cierre PBM-03](#cierre-pbm-03--2026-12-11)
+El coordinador conserva el prompt usado en PBM-01. I01 e I02 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-04 cierra con DG03 aprobado y Estrategia B. PBM-05 espera una autorización separada de implementación. [Coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) · [Cierre PBM-04](#cierre-pbm-04--2026-12-11)
 
 ### PBM-02 · Prompt ejecutado
 
@@ -240,9 +322,9 @@ Ejecutar la validación focal de la sección PBM-03 y git diff --check. Registra
 los resultados y el commit local. Detenerse para revisión del autor.
 ```
 
-### PBM-04 · Prompt para una autorización posterior
+### PBM-04 · Prompt ejecutado
 
-La admisión requiere autorización expresa del autor para el diseño científico.
+Autorizado únicamente para el diseño científico, con parada en DG03.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -261,4 +343,34 @@ en este roadmap o en un documento breve enlazado desde su sección PBM-04.
 Conservar código, pruebas, declaraciones y métricas M0–M4. Aplicar los cotejos
 estáticos y por antiderivadas definidos en PBM-04 y ejecutar git diff --check.
 Registrar el cierre y detenerse ante la puerta DG03 para revisión del autor.
+```
+
+### PBM-05 · Prompt para autorización separada
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecutar únicamente PBM-05 de doc/pyxcybsim_corrective_maintenance_roadmap.md
+tras autorización expresa de implementación. Aplicar el contrato aprobado
+de PBM-04 y DG03 con Estrategia B, incluida la ampliación acotada a M1/M2.
+Aplicar AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y
+.github/prompts/flow-metrics-lti.prompt.md. Verificar checkout, base aprobada
+y procedencia de imports de core y core.metrics.moments en om_env.
+
+Aplicar los criterios y comandos focales de PBM-05. Usar la misma política
+de admisibilidad, sufijo contiguo, frontera y anclaje en cada API de cola
+integrada. Mantener el inicio real, usar un solo ajuste para los momentos
+y sus diagnósticos y tratar la sensibilidad conforme al contrato. Editar
+core/metrics/moments.py, las regresiones necesarias de los tests identificados
+en PBM-05 y el cierre en este roadmap. Consultar en solo lectura el adaptador
+de métricas declarativas, sus declaraciones, CDEC-01, DG03, CV08 y los
+contratos M0–M4. Preservar las rutas finitas, estructurales, matriciales y de
+acumulación observada, las firmas y los diagnósticos aprobados, y el ajuste
+semi-NCA de VCLz_moments. Mantener las capacidades diferidas, publicación y
+aviso de problemas conocidos bajo sus autorizaciones propias.
+Registrar alcance, oráculos, nodos ejecutados, resultados y logs. Detenerse
+para revisión del autor.
 ```

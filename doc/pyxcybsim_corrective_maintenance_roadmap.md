@@ -30,6 +30,8 @@ El ámbito editable de cada fase se especifica abajo y admite su cierre breve en
 
 **Oráculo y aceptación.** Con `short_infusion`, la dosis de 60 mg desde 0 h da 600 mg/h hasta 0,1 h y cero después. Las entradas equivalentes 0,1 h, 6 min, 360 s y 1/240 d deben tener la misma duración, tasa, inicio, fin y soporte. Integrar el tramo constante como tasa × ancho físico, con 60 mg como referencia independiente. Añadir un inicio distinto de cero codificado en la unidad del evento y comprobar sus fronteras en la coordenada del modelo. CV05 registra 60, 3600, 216000 y 2,5 mg antes de la corrección. Reutilizar su presupuesto de referencia para el fixture compilado, `1e-12 h` en soporte y `1e-8 mg` en masa, o justificar un presupuesto separado si se añade una comparación de motor. El cambio pasa cuando los cuatro casos cumplen y los controles focales conservan significado y amplitud. [CV05, recibo PB01-E2-0155](validation/post_book_01/empirical-evidence-register.tsv)
 
+Verificar la precedencia con duraciones distintas en el evento, la opción por tag y la opción por defecto. Ejercitar las tres rutas y preservar su comportamiento válido. Incluir una coordenada de modelo distinta de horas, por ejemplo días, y verificar equivalencia física de tasa, soporte y masa. Antes de la regresión, confirmar que tanto el paquete `core` como el módulo afectado `core.scenarios.input_compiler` proceden del candidato con el intérprete de las pruebas. Resolver discrepancias mediante el procedimiento canónico de worktree y entorno.
+
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_canonical_units_followups.py tests/test_u_units_regression.py tests/test_input_compiler_and_state_jumps.py
 git diff --check

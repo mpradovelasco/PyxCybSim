@@ -2,7 +2,7 @@
 
 ## POST-BOOK-01 — Software Roadmap Consolidation and Technical Debt Reconciliation
 
-**READY FOR FINAL AUTHOR ACCEPTANCE.** The [book's bilingual Version 1 closure](docsource_extension_external_layer.md#2026-12-09--version-1-final-author-acceptance-and-publication) satisfies the editorial dependency. The author authorized recovery and evidence preparation in PB01.A on 2026-12-10.
+**COMPLETE / AUTHOR APPROVED.** The [book's bilingual Version 1 closure](docsource_extension_external_layer.md#2026-12-09--version-1-final-author-acceptance-and-publication) satisfies the editorial dependency. The author authorized recovery and evidence preparation in PB01.A on 2026-12-10.
 
 1. Recover outstanding findings from the complete book campaign and previous software qualification records.
 2. Compare the findings against the current implementation and existing software roadmaps.
@@ -25,7 +25,7 @@ The recovery records contain 109 historical observations and dispositions, with 
 | PB01.B | Classify findings using the recovered historical record | Classification complete. Documentary validation passed. Author approved. |
 | PB01.C | Reconcile findings against the selected current source, tests and media | PB01.C1 and PB01.C2 author approved. Reconciliation complete and documentary validation PASS. Specific qualification and evidence gaps retained. |
 | PB01.D | Assess impact, dependencies and priority after reconciliation | Prioritization complete. Strategic consolidation delivered. Documentary validation passed. Author approved. |
-| PB01.E | Define bounded work and regression criteria | Consolidated development roadmap complete. Documentary validation passed. Author review pending. |
+| PB01.E | Define bounded work and regression criteria | Consolidated development roadmap complete. Documentary validation passed. Author approved. |
 
 The PB01.A review handoff used the inventory, evidence register and gap record. Each accepted row retains the unreconciled status of the current implementation.
 
@@ -235,12 +235,16 @@ The subsequent author instruction authorized PB01.E alone in `stop_after_each_ph
 
 ### PB01.E — Consolidated development roadmap and technical notice
 
-**CONSOLIDATED DEVELOPMENT ROADMAP COMPLETE / DOCUMENTARY VALIDATION PASS / AUTHOR REVIEW PENDING.** POST-BOOK-01 is **READY FOR FINAL AUTHOR ACCEPTANCE**. Production software changes **NONE**. Publication and promotion await separate authorization.
+**CONSOLIDATED DEVELOPMENT ROADMAP COMPLETE / DOCUMENTARY VALIDATION PASS / AUTHOR APPROVED.** The author accepted PB01.E and the complete campaign at `3817dfed86085c7b3e2e8e57fe7967596faf689f` on `codex/post-book-01`. PB01.E-R1 is **NOT REQUIRED**. POST-BOOK-01 is **COMPLETE / AUTHOR APPROVED**. Production software changes **NONE**. This acceptance authorizes publication of the documentary campaign and notice by verified fast-forward to `main`.
+
+PB01.A recovery and PB01.B classification are complete. PB01.C reconciliation is complete with specific qualification and evidence gaps retained. PB01.D prioritization and strategic consolidation are complete. All five phases are **AUTHOR APPROVED**. The accepted baseline contains 109 original records, seven confirmed defect records at reconciliation, 25 assessed interventions, nine planned corrective phases, three separately recorded incidentals, and two new strategic objectives, EST-POP and OPT-DYN. These counts describe the campaign baseline. Future maintenance uses the accepted evidence and phase-specific checks.
+
+PBM-01 is **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED** from the published closeout. PBM-02–PBM-09 are **PLANNED / NOT STARTED**. PBM-02 retains distinct linear and hybrid R208 controls. PBM-03 and PBM-04 can be authorized independently. PBM-05 requires the scientific contract and explicit DG03 approval. PBM-08 may be authorized early for CLI regression maintenance. PBM-09 governs integration and preparation of the selected delivery.
 
 - **Corrective maintenance and delivery — NOT STARTED.** The [maintenance roadmap](pyxcybsim_corrective_maintenance_roadmap.md) owns I01–I07 and integrated acceptance for the selected delivery. R197 and R208 have distinct phase contracts under I01. R170 and preparation of the R249 contract can proceed independently when authorized. I04 requires I03 and explicit DG03 approval.
 - **Consolidation and qualification — PLANNED.** The [coordinated work and traceability](validation/post_book_01/PB01-E-development-roadmap.md#consolidación-y-calificación-condicional) retain scoped GUI, data, numerical and product/runtime investigations. OpenModelica migration is **PLANNED / NOT EXECUTED** and precedes OM-specific maintenance. Verified GUI isolation precedes instrumental GUI work.
 - **Strategic evolution.** [EST-POP and OPT-DYN](validation/post_book_01/PB01-E-development-roadmap.md#evolución-estratégica) are **STRATEGIC OBJECTIVES APPROVED / DESIGN AND IMPLEMENTATION NOT AUTHORIZED**. The existing LLM, Codex-managed/SIWC, Workbench/database, Metrics and external-execution owners retain their respective authorities. Workbench database integration requires real backend APIs. The declarative optimization extension requires an approved optimization package/API contract.
-- **Technical known-issues notice — PREPARED AND LINKED FROM README / AUTHOR REVIEW PENDING.** [Notice 1.3.0](operations/known_issues_1_3_0.md) · [README](../README.md)
+- **Technical known-issues notice — AUTHOR APPROVED FOR PUBLICATION / LINKED FROM README.** [Notice 1.3.0](operations/known_issues_1_3_0.md) · [README](../README.md)
 
 Book Version 1 retains its accepted editorial and repository publication. The author states that distribution to its intended audience has yet to take place and intends to correct the pertinent software first. Any later synchronization is a separately authorized editorial review under the [book roadmap](docsource_extension_external_layer.md#2026-12-09--version-1-final-author-acceptance-and-publication).
 
@@ -250,7 +254,7 @@ Use [.github/prompts/action-execute-roadmap-phases.prompt.md](../.github/prompts
 
 ### Proposed PBM-01 execution prompt
 
-Copy this prompt after author acceptance of PB01.E and authorization of PBM-01.
+Copy this prompt after publication of the accepted closeout and separate author authorization of PBM-01.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -261,8 +265,9 @@ Phase: PBM-01 — Duración física del bolo aproximado, I01 / R197 / PB01-F0002
 Phase prompt: Proposed PBM-01 execution prompt in that coordinator.
 Technical contract: PBM-01 in doc/pyxcybsim_corrective_maintenance_roadmap.md.
 
-Execute PBM-01 only, on the clean maintenance candidate admitted from the
-author-accepted PB01.E checkpoint. Record the branch, source and interpreter.
+Execute PBM-01 only on a clean maintenance branch descending from the published
+POST-BOOK-01 closeout. Prefer a dedicated codex/pbm-01 branch in an isolated
+worktree from that source. Record the branch, source and interpreter.
 Read AGENTS.md, .github/copilot-instructions.md,
 doc/guia_operativa_agentes_pyxcybsim.md,
 .github/prompts/action-execute-roadmap-phases.prompt.md,
@@ -288,15 +293,20 @@ infusion and behavior in a coherent time coordinate. Verify with a positive
 regression for a 60 mg rectangular input of 0.1 h, 6 min, 360 s and 1/240 d.
 Check amplitude 600 mg/h, duration 0.1 h, start and stop, support and integrated
 amount 60 mg with independent unit and rectangle calculations. Include a nonzero
-start and retain the established state-jump and rate-unit controls. A different
-mechanism or an unresolved duration contract affecting the patch needs review.
+start and retain the established state-jump and rate-unit controls. Exercise
+event-specific, tag-specific and default durations with distinct values to
+establish precedence and preserve valid behavior of each path. Include a
+supported non-hour model coordinate, such as days, and verify physical support,
+rate and dose after conversion. A different mechanism or an unresolved duration
+contract affecting the patch needs review.
 
 Run from the candidate root with the approved project interpreter and check
-that core resolves to the candidate. A mismatch requires the canonical
+that both core and core.scenarios.input_compiler resolve to the candidate in the
+interpreter used for regression. A mismatch requires the canonical
 worktree/environment procedure in AGENTS.md with authorization for any binding
 change before attributing evidence. Use the actual collected tests and exits.
 
-conda run --no-capture-output -n om_env python -c "import core, sys; print(sys.executable); print(core.__file__)"
+conda run --no-capture-output -n om_env python -c "import sys, core; import core.scenarios.input_compiler as input_compiler; print(sys.executable); print(core.__file__); print(input_compiler.__file__)"
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_canonical_units_followups.py tests/test_u_units_regression.py tests/test_input_compiler_and_state_jumps.py
 git diff --check
 
@@ -306,7 +316,9 @@ Runtime upgrades, installed-product qualification, promotion, publication,
 and every other maintenance phase require separate action. STOP for author review.
 ```
 
-## Current LLM planning authority — 2026-10-05
+## Historical LLM planning record — 2026-10-05
+
+The status statements below describe the October planning checkpoint. The latest accepted LLM status is in the L7/RC13 and C3 closeouts. For Codex-managed and SIWC use the scoped accepted product closeouts identified in PB01.E, including C2.3 and Gate F. [LLM, Codex-managed and SIWC authorities](validation/post_book_01/PB01-E-development-roadmap.md#dueños-vigentes)
 
 The separately authorized LLM V1 consolidation is recorded in
 [PyxCybSim LLM V1 — canonical software roadmap](pyxcybsim_llm_v1_roadmap.md).

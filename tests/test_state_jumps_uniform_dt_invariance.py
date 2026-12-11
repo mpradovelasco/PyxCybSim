@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pytest
+from scipy.integrate import solve_ivp
 
 pytestmark = [
     pytest.mark.sandbox,
@@ -12,9 +13,12 @@ pytestmark = [
 
 from core.models_py.linmodels import LinMatrices, LinModel, as_float_matrix
 from core.models_py.hybridmodels import HybridLinNLModel
+from core.models_py.nolinmodels import NonLinModel, NonLinSystem
 from core.scenarios.engines.simulation_manager import SimSpec, SimulationManager
+from core.scenarios.engines.simulation_manager_nl import SimSpecNL, SimulationManagerNL
 from core.scenarios.engines.simulation_manager_split import SplitSpec, SimulationManagerSplit
 from core.ownSetting.units import ureg
+from models.models_py.straubeNL import make_model as make_straube_nl
 
 
 def _mag(x):
@@ -226,3 +230,138 @@ def test_linear_uniform_jump_step_converts_quantity_to_canonical_time(dt):
     np.testing.assert_allclose(_mag(actual.A)[:8], _mag(baseline.A)[:8], rtol=0, atol=1e-11)
     np.testing.assert_allclose(_mag(actual.A)[8] - _mag(baseline.A)[8], jump.magnitude,
                                rtol=0, atol=1e-11)
+
+
+_CV04_MG_PER_NMOL = 0.149
+
+
+@pytest.fixture(scope="module")
+def cv04_reference():
+    # PB01-E2-0154: independent Straube equations in nmol and days.
+    def amount_rhs(_day, amount):
+        drug, receptor, complex_, peripheral, depot = amount
+        association = 1.01 * drug * receptor / 1.6
+        dissociation = 1.98 * complex_
+        exchange = 4.3 * (drug / 1.6 - peripheral / 4.41)
+        uptake = 0.31 * depot
+        binding = association - dissociation
+        return np.array([
+            -binding - 0.10 * drug + 0.42 * uptake - exchange,
+            -binding + 0.99 * 1.6 - 0.90 * receptor,
+            binding - 0.167 * complex_,
+            exchange,
+            -uptake,
+        ])
+
+    initial = np.array([0.0, 1.474, 0.0, 0.0, 90.0 / _CV04_MG_PER_NMOL])
+    jump = np.array([0.0, 0.0, 0.0, 0.0, 30.0 / _CV04_MG_PER_NMOL])
+    options = dict(method="DOP853", rtol=2e-13, atol=1e-14, dense_output=True)
+    left = solve_ivp(amount_rhs, (0.0, 5.0), initial, **options)
+    assert left.success, left.message
+    right = solve_ivp(amount_rhs, (5.0, 60.0), left.y[:, -1] + jump, **options)
+    assert right.success, right.message
+    return left.sol, right.sol
+
+
+@pytest.mark.parametrize(
+    "intervals,report_event,first_post_h,reference_mg",
+    [
+        pytest.param(2000, False, 120.24, 48.950336152733, id="historical-off-grid"),
+        pytest.param(2000, True, 120.24, 48.950336152733, id="event-on-grid"),
+        pytest.param(8000, False, 120.06, 49.064278090464, id="refined-off-grid"),
+    ],
+)
+def test_cv04_nl_propagates_from_physical_jump(
+    monkeypatch, cv04_reference, intervals, report_event, first_post_h, reference_mg,
+):
+    model = make_straube_nl()
+    assert model.state_names == ("MD", "MR", "MDR", "MDP", "Depot")
+    initial = np.array([0.0, 1.474, 0.0, 0.0, 0.0]) * ureg.nmol
+    initial[-1] = (90.0 * ureg.mg / model.params.MWD).to(ureg.nmol)
+    jump = np.zeros(5) * ureg.nmol
+    jump[-1] = (30.0 * ureg.mg / model.params.MWD).to(ureg.nmol)
+    days = np.linspace(0.0, 60.0, intervals + 1)
+    if report_event:
+        days = np.insert(days, np.searchsorted(days, 5.0), 5.0)
+    spec = SimSpecNL(
+        t=days * ureg.day,
+        A0=initial,
+        A_out_unit=ureg.nmol,
+        u=0.0,
+        state_jumps=[(120.0 * ureg.hour, jump)],
+        odeint_kwargs={"rtol": 1e-9, "atol": 1e-18},
+    )
+
+    segments = []
+    simulate = NonLinSystem.simulate
+
+    def trace_segment(system, **kwargs):
+        result = simulate(system, **kwargs)
+        segments.append((kwargs, result[1]))
+        return result
+
+    monkeypatch.setattr(NonLinSystem, "simulate", trace_segment)
+    result = SimulationManagerNL(model).run_one(spec, overrides={"Vc": 1.6 * ureg.L})
+
+    assert result.t.units == ureg.day
+    assert result.A.units == ureg.nmol
+    np.testing.assert_array_equal(result.t.magnitude, days)
+    actual = result.A.magnitude
+    assert actual.shape == (len(days), 5)
+
+    hours = result.t.to(ureg.hour).magnitude
+    pre = days < 5.0
+    first_post = np.searchsorted(days, 5.0, side="right")
+    assert hours[first_post] == pytest.approx(first_post_h, rel=0, abs=1e-12)
+    depot_mg = actual[:, -1] * _CV04_MG_PER_NMOL
+    analytical_mg = 90.0 * np.exp(-0.31 * days)
+    analytical_mg[~pre] += 30.0 * np.exp(-0.31 * (days[~pre] - 5.0))
+    left, right = cv04_reference
+    expected = np.empty_like(actual)
+    expected[pre] = left(days[pre]).T
+    expected[~pre] = right(days[~pre]).T
+    print(
+        f"CV04 at {first_post_h} h: depot {depot_mg[first_post]:.12f} mg, "
+        f"analytical {analytical_mg[first_post]:.12f} mg; "
+        f"max absolute error by state (nmol) {np.max(np.abs(actual - expected), axis=0)}"
+    )
+    assert depot_mg[first_post] == pytest.approx(reference_mg, rel=0, abs=1e-7)
+    np.testing.assert_allclose(depot_mg, analytical_mg, rtol=0, atol=1e-7)
+
+    # The per-state budgets are rounded up from the CV04 on-grid errors.
+    atol_nmol = (3e-7, 1.2e-8, 1e-8, 7.5e-7, 7e-7)
+    for i, (name, atol) in enumerate(zip(model.state_names, atol_nmol)):
+        np.testing.assert_allclose(actual[:, i], expected[:, i], rtol=0, atol=atol, err_msg=name)
+
+    (before, left_amount), (after, _) = segments
+    for options in (before, after):
+        assert options["t_unit"] == ureg.hour
+        assert options["A_out_unit"] == ureg.mol
+        assert options["odeint_kwargs"] == spec.odeint_kwargs
+    left_hours = _mag(before["t"].to(ureg.hour) if hasattr(before["t"], "to") else before["t"])
+    right_hours = _mag(after["t"].to(ureg.hour) if hasattr(after["t"], "to") else after["t"])
+    assert left_hours[-1] == right_hours[0] == 120.0
+    np.testing.assert_array_equal(left_hours, np.r_[hours[pre], 120.0])
+    np.testing.assert_array_equal(right_hours, np.r_[120.0, hours[first_post:]])
+    np.testing.assert_array_equal(after["A0"], left_amount[-1].magnitude + jump.to(ureg.mol).magnitude)
+    if report_event:
+        np.testing.assert_array_equal(actual[first_post - 1], (after["A0"] * ureg.mol).to(ureg.nmol).magnitude)
+
+
+def test_nl_integrates_between_jumps_without_reports_and_preserves_boundary_samples():
+    def build_decay(params):
+        return lambda amount, _time, _input: -amount, {"t_unit": params.t_unit}
+
+    model = NonLinModel(name="nl-decay", params=_Params(), builder=build_decay)
+    times = np.arange(4) * 0.1
+    spec = SimSpecNL(
+        t=times,
+        A0=np.array([2.0]),
+        state_jumps=[(0.0, [3.0]), (0.125, [5.0]), (0.175, [7.0]), (0.3, [11.0])],
+    )
+    result = SimulationManagerNL(model).run_one(spec)
+    expected = 5.0 * np.exp(-times)
+    expected[2:] += 5.0 * np.exp(-(times[2:] - 0.125)) + 7.0 * np.exp(-(times[2:] - 0.175))
+    expected[-1] += 11.0
+    np.testing.assert_array_equal(result.t, times)
+    np.testing.assert_allclose(result.A[:, 0], expected, rtol=1e-7, atol=0)

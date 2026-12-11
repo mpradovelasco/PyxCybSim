@@ -31,10 +31,9 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union, L
 import hashlib
 import copy
 
+from core.models_py._time_grid import _matching_time_indices, _segment_grid
 from core.models_py.nolinmodels import NonLinModel, NonLinSystem
 from core.models_py.linmodels import (
-    _is_qty,
-    _to_float_array_time,
     _resolve_A_units,
     _state_output_from_canonical,
     _state_to_float_array_in_unit,
@@ -327,12 +326,6 @@ class SimulationManagerNL:
         odeint_kwargs: Dict[str, Any],
     ):
         """Piecewise simulation with exact state jumps (post-jump convention)."""
-        from core.models_py.nolinmodels import _to_float_array_time, _is_qty
-        from core.models_py.linmodels import (
-            _resolve_A_units,
-            _state_to_float_array_in_unit,
-            _state_output_from_canonical,
-        )
         import numpy as np
 
         n_state = int(_state_to_float_array_in_unit(spec.A0, (sys.meta or {}).get("A_unit", None), name="A0").size)
@@ -361,8 +354,6 @@ class SimulationManagerNL:
                 odeint_kwargs=odeint_kwargs,
             )
 
-        idx_by_time = {float(t): i for i, t in enumerate(ts_f)}
-        n_state = int(_state_to_float_array_in_unit(spec.A0, canonical_A_unit, name="A0").size)
         A_store_f = np.empty((len(ts_f), n_state), dtype=float)
         A_store_f[:] = np.nan
 
@@ -370,57 +361,39 @@ class SimulationManagerNL:
         cur_t_f = t0_f
 
         def _run_segment(t_start_f: float, t_end_f: float, A0_seg_f: Any):
-            if abs(float(t_end_f) - float(t_start_f)) <= 1e-12:
-                return np.asarray(A0_seg_f, dtype=float).reshape(-1)
-
-            mask = (ts_f >= t_start_f - 1e-12) & (ts_f <= t_end_f + 1e-12)
-            t_seg = spec.t[mask]
-            ts_seg_f = ts_f[mask]
-
-            if abs(float(ts_seg_f[-1]) - float(t_end_f)) > 1e-12:
-                if _is_qty(spec.t):
-                    mag = np.append(
-                        np.asarray(t_seg.to(t_unit).magnitude, dtype=float),
-                        float(t_end_f),
-                    )
-                    t_seg = mag * t_unit
-                else:
-                    t_seg = np.append(np.asarray(t_seg, dtype=float), float(t_end_f))
-                ts_seg_f = np.append(ts_seg_f, float(t_end_f))
-
-            t_out_s, A_out_s = sys.simulate(
-                t=t_seg,
+            # The initial state is at the physical start, even for an off-grid jump.
+            ts_seg_f = _segment_grid(ts_f, t_start_f, t_end_f)
+            _, A_out_s = sys.simulate(
+                t=ts_seg_f,
                 A0=A0_seg_f,
                 u=spec.u,
                 t_unit=t_unit,
                 A_out_unit=canonical_A_unit,
                 odeint_kwargs=odeint_kwargs,
             )
-            t_out_f = _to_float_array_time(t_out_s, t_unit) if _is_qty(t_out_s) else np.asarray(t_out_s, dtype=float)
-
-            for i, tf_ in enumerate(t_out_f):
-                j = idx_by_time.get(float(tf_))
-                if j is not None:
+            for i, j in enumerate(_matching_time_indices(ts_f, ts_seg_f)):
+                if j >= 0:
                     A_store_f[j, :] = _state_to_float_array_in_unit(
                         A_out_s[i], canonical_A_unit, name="segment output"
                     )
             return _state_to_float_array_in_unit(A_out_s[-1], canonical_A_unit, name="segment output")
 
-        for tj_f, dv in sj:
-            if tj_f > cur_t_f + 1e-12:
+        jump_report_indices = _matching_time_indices(ts_f, np.array([tj_f for tj_f, _ in sj]))
+        for (tj_f, dv), j_out in zip(sj, jump_report_indices):
+            if tj_f > cur_t_f:
                 A_pre_f = _run_segment(cur_t_f, tj_f, A0_local_f)
             else:
                 A_pre_f = A0_local_f
 
             A0_local_f = np.asarray(A_pre_f, dtype=float).reshape(-1) + dv
 
-            j_out = idx_by_time.get(float(tj_f))
-            if j_out is not None:
+            if j_out >= 0:
                 A_store_f[j_out, :] = A0_local_f
 
             cur_t_f = tj_f
 
-        if tf_f > cur_t_f + 1e-12:
+        # A matched final node already holds the post-jump state.
+        if tf_f > cur_t_f and jump_report_indices[-1] != ts_f.size - 1:
             _run_segment(cur_t_f, tf_f, A0_local_f)
 
         if np.isnan(A_store_f).any():

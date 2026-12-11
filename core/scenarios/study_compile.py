@@ -176,6 +176,7 @@ def compile_level(level: Any) -> SweepPlan:
     """
     kind = level.kind
     payload = level.payload
+    node: SweepNode
 
     if kind == "cohort":
         assert isinstance(payload, StaticPayload)
@@ -220,7 +221,13 @@ def compile_level(level: Any) -> SweepPlan:
         )
 
     elif kind == "expert":
-        assert isinstance(payload, SweepNode)
+        if (
+            not isinstance(getattr(payload, "name", None), str)
+            or not callable(getattr(payload, "iter_items", None))
+        ):
+            raise TypeError(
+                "Expert level payload must provide a string name and a callable iter_items."
+            )
         node = payload
 
     else:

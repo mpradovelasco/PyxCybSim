@@ -10,8 +10,8 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
 | [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. DG03 APPROVED, STRATEGY B.** |
-| [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** Revisión independiente del código publicado pendiente. |
-| [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
+| [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-05-R1 · NOT REQUIRED.** |
+| [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **PASS / IMPLEMENTED / VALIDATED / PENDING AUTHOR REVIEW.** |
 | [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | Focal e independiente de expert. Prueba del medio seleccionado en PBM-09 si se distribuye. |
 | [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | Mantenimiento temprano de la señal de regresión. |
 | [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Integración del alcance seleccionado · I21 | Cierre técnico de los cambios que entran en la entrega. Con medios y promesas concretos si se autoriza su calificación. |
@@ -262,6 +262,21 @@ La captura de configuración Qt requirió escalación gestionada tras `WinError 
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_sweeps_runners_validation.py tests/test_sweeps.py
 ```
 
+### Cierre PBM-06 · 2026-12-11
+
+**PASS / IMPLEMENTED / VALIDATED / PENDING AUTHOR REVIEW.** El autor aceptó el **PASS** de la revisión independiente de PBM-05 sobre la base publicada `0e134fca146ef7431892c231e0f8fddf677e716c`. **PBM-05-R1 · NOT REQUIRED. I01–I04 · COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** Autorizó exclusivamente PBM-06 en `stop_after_each_phase` con `MAX_PHASES_PER_RUN = 1`. El candidato de revisión está en la rama local `codex/pbm-06` del checkout principal.
+
+En escenarios/ejecución, `compile_level` exige que el payload expert tenga un `name` de tipo `str` y un `iter_items` invocable. Si alguno de esos atributos falta o es incompatible, se produce `TypeError` durante la compilación. El nodo válido se reutiliza por identidad en el `SweepPlan`, que sigue expandiéndolo con el contexto y RNG existentes. Se conservan la API pública, el protocolo estructural, las reglas de overrides, los metadatos, el rechazo de claves de parámetros desconocidas y los contratos científicos de la base. [Compilador](../core/scenarios/study_compile.py) · [Regresiones](../tests/test_sweeps_runners_validation.py)
+
+El oráculo CV07 fija los pares `(1,3)`, `(1,4)`, `(1,5)`, `(2,3)`, `(2,4)`, `(2,5)`, con sus overrides, valores, etiquetas y caminos `g` por posición. Expert, `SweepPlan` directo y grid ordinario coinciden en los seis casos completos, incluidos seis `case_id` distintos y coincidentes entre rutas dentro del proceso. Los números de ID usan el hash de Python del proceso. También se ejecutaron el nodo estructural personalizado anidado, cuatro formas de payload inválido y los controles de overrides desconocidos, incluido el rechazo desde `run_study` con expert. [Recibo CV07 PB01-E2-0157](validation/post_book_01/empirical-evidence-register.tsv)
+
+- En la base publicada, `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_sweeps_runners_validation.py '--' -k cv07` devolvió 1. Se seleccionó CV07 y se deseleccionaron 11 nodos. Pasaron los controles directo y grid dentro de CV07 antes del `TypeError` esperado de `isinstance` al compilar expert. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_sweeps_runners_validation.py_204612.log`.
+- En el candidato, el comando focal de arriba devolvió 0. Se recopilaron y ejecutaron **15 nodos, todos aprobados**, con cero skips y cero deselecciones. `env_check.py` y el chequeo de imports devolvieron 0. `om_env` (Python 3.12.16) resolvió `core` y el compilador desde el checkout candidato. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_sweeps_runners_validation.py_tests_test_sweeps.py_204714.log`.
+- Los blobs de compilador `5efc29510127023df73361fa08daca86b9243c12` y pruebas `c054a7c355699bd9a9fd4294623c7c3692d03807` coinciden antes y después de la prueba focal. La captura de configuración Qt requirió escalación gestionada tras `WinError 5`. El guard confirmó igualdad de configuración. Pytest avisó sobre Dash, la caché y los retornos de tres tests preexistentes. Ruff figuró como opcional no disponible.
+- `git diff --check` y `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvieron 0.
+
+Evidencia focal nativa de compilación y barridos, con un manager simulado para el control del runner. Los notebooks, la suite global, R/PKNCA, Modelica/FMU y la calificación del medio quedan fuera de esta aceptación. El siguiente paso es la revisión del autor. La publicación y PBM-07 requieren autorizaciones propias. [Prompt PBM-07](#pbm-07--prompt-para-autorización-separada)
+
 ## PBM-07 · Tutorial distribuido de barridos
 
 **I06 · F0007/R40/R202, F0059.** Fuente editable `experiments/tutorial/Sweep_Runners.ipynb`. El ejemplo distribuido pasa `subject_id` como override y el modelo lo rechaza. Cambiar sólo las celdas que transportan identidad de sujeto, terapia y contexto de administración, usando metadata de caso y dejando en overrides los parámetros declarados por el modelo. Leer `SequenceNode`, la validación del runner y la adaptación `simulation_books:pyxcybsim/examples/Sweep_Runners.ipynb` como control. Preservar los runners, los originales documentados en S01 y los archivos del libro. [Tutorial](../experiments/tutorial/Sweep_Runners.ipynb) · [Notebook workflow](../.github/prompts/notebook-edit.prompt.md)
@@ -296,7 +311,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El coordinador conserva el prompt usado en PBM-01. I01 e I02 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. I04 queda pendiente de revisión independiente del código publicado. PBM-06 está **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**. [Cierre PBM-05](#cierre-pbm-05--2026-12-11) · [Prompt PBM-06](#pbm-06--prompt-para-autorización-separada)
+El coordinador conserva el prompt usado en PBM-01. I01–I04 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-06 está **IMPLEMENTED / VALIDATED / PENDING AUTHOR REVIEW**. PBM-07 requiere autorización separada. [Cierre PBM-06](#cierre-pbm-06--2026-12-11) · [Prompt PBM-07](#pbm-07--prompt-para-autorización-separada)
 
 ### PBM-02 · Prompt ejecutado
 
@@ -421,4 +436,33 @@ cierre en este roadmap. Consultar study_api.py, sweeps.py y runners.py, con
 la excepción acotada para el protocolo prevista en PBM-06. Preservar el
 orden, la identidad y los metadatos de casos y el rechazo de overrides
 inválidos. Registrar la evidencia y detenerse para revisión del autor.
+```
+
+### PBM-07 · Prompt para autorización separada
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecutar únicamente PBM-07 de doc/pyxcybsim_corrective_maintenance_roadmap.md
+cuando el autor autorice expresamente esa fase. Aplicar AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y
+.github/prompts/notebook-edit.prompt.md. Verificar checkout, base e imports
+desde om_env.
+
+Editar las celdas pertinentes de experiments/tutorial/Sweep_Runners.ipynb y
+el cierre de PBM-07 en este roadmap. Consultar SequenceNode en
+core/scenarios/sweeps.py, core/scenarios/runners.py, S01 (PB01-E2-0163) y la
+adaptación del libro indicada en PBM-07 como referencias de solo lectura.
+Conservar la estructura del cuaderno y llevar la identidad de sujeto, la
+terapia y el contexto de administración en metadatos. Usar en overrides
+sólo parámetros declarados por el modelo.
+
+Aplicar los comandos canónicos de inspección y ejecución de la sección
+PBM-07 sobre la fuente y la copia aislada indicadas. Verificar kernel, rutas,
+18 resultados agrupados, seis por terapia high/low/mid, y la asociación de
+identidades y metadatos. Registrar comandos, resultados y logs. Detenerse
+para revisión del autor. La calificación del medio, la publicación y las
+fases posteriores requieren autorización propia.
 ```

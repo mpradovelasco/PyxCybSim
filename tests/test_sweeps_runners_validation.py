@@ -17,9 +17,16 @@ from core.scenarios.runners import (
     UnknownOverrideKeysError,
     run_cases,
 )
-from core.scenarios.study_api import StudyPlan, cohort, subjects
+from core.scenarios.study_api import StudyPlan, cohort, expert, grid, run_study, subjects
 from core.scenarios.study_compile import compile_study_to_sweep_plan
-from core.scenarios.sweeps import Case, MonteCarloNode, MonteCarloSamplerError
+from core.scenarios.sweeps import (
+    Case,
+    GridNode,
+    MonteCarloNode,
+    MonteCarloSamplerError,
+    SweepPlan,
+    generate_cases,
+)
 
 
 @dataclass(frozen=True)
@@ -164,4 +171,81 @@ def test_study_api_propagates_allow_empty_draw():
     mc_node = plan.children[0].node
     assert isinstance(mc_node, MonteCarloNode)
     assert mc_node.allow_empty_draw is True
+
+
+def test_study_expert_matches_cv07_cartesian_product():
+    values = {"x": [1, 2], "y": [3, 4, 5]}
+    node = GridNode("g", values)
+    expected_pairs = [(1, 3), (1, 4), (1, 5), (2, 3), (2, 4), (2, 5)]
+
+    direct = list(generate_cases(SweepPlan(node)))
+    ordinary_plan = compile_study_to_sweep_plan(StudyPlan(levels=(grid("g", values),)))
+    assert list(generate_cases(ordinary_plan)) == direct
+    assert len(direct) == len(expected_pairs)
+
+    for index, (case, (x, y)) in enumerate(zip(direct, expected_pairs)):
+        overrides = {"x": x, "y": y}
+        label = f"x={x},y={y}"
+        assert case.overrides == overrides
+        assert case.meta == {
+            "level": "g",
+            "values": overrides,
+            "label": label,
+            "path": [("g", index, label)],
+            "case_id": case.meta["case_id"],
+        }
+
+    case_ids = [case.meta["case_id"] for case in direct]
+    assert all(isinstance(case_id, str) and case_id for case_id in case_ids)
+    assert len(set(case_ids)) == len(expected_pairs)
+
+    expert_plan = compile_study_to_sweep_plan(StudyPlan(levels=(expert(node),)))
+    assert expert_plan.node is node
+    assert list(generate_cases(expert_plan)) == direct
+
+
+def test_study_expert_accepts_custom_node_in_nested_study():
+    class CustomNode:
+        name = "custom"
+
+        def iter_items(self, ctx, *, rng):
+            yield {"CL": ctx["base_cl"]}, {"label": "draw"}
+
+    node = CustomNode()
+    root = cohort("root", meta={"base_cl": 2.5}, children=(expert(node, name="alias"),))
+    plan = compile_study_to_sweep_plan(StudyPlan(levels=(root,)))
+
+    assert plan.children[0].node is node
+    [case] = generate_cases(plan)
+    assert case.overrides == {"CL": 2.5}
+    assert case.meta["path"] == [("root", 0, None), ("custom", 0, "draw")]
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        pytest.param(SimpleNamespace(iter_items=lambda ctx, *, rng: ()), id="missing-name"),
+        pytest.param(SimpleNamespace(name=1, iter_items=lambda ctx, *, rng: ()), id="invalid-name"),
+        pytest.param(SimpleNamespace(name="broken"), id="missing-iter-items"),
+        pytest.param(SimpleNamespace(name="broken", iter_items=None), id="noncallable-iter-items"),
+    ],
+)
+def test_study_expert_rejects_invalid_payload_at_compilation(node):
+    study = StudyPlan(levels=(expert(node),))
+
+    with pytest.raises(TypeError, match="Expert level payload must provide"):
+        compile_study_to_sweep_plan(study)
+
+
+def test_study_expert_preserves_strict_override_validation(fake_linear_context):
+    _, model, mgr = fake_linear_context
+    node = GridNode("g", {"CL": [2.5], "CLL": [99.0]})
+    study = StudyPlan(levels=(expert(node),))
+
+    with pytest.raises(UnknownOverrideKeysError, match="Unknown override keys.*CLL"):
+        run_study(model, study, sim_spec=object(), runner_spec=RunnerSpec())
+
+    assert mgr.run_calls == []
+    assert mgr.run_one_calls == []
+    assert mgr.closed is True
 

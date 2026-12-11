@@ -1,12 +1,12 @@
 # PyxCybSim · Roadmap de mantenimiento correctivo
 
-**PLANIFICADO / EJECUCIÓN NO INICIADA.** El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento gobierna el alcance técnico y la aceptación de PBM-01–PBM-09. El punto de partida es la planificación de PB01.E sobre la priorización aceptada en `d1468d7226ec2df202f38cb78b85d8a5ac5b7754`. La evidencia de C2 es la referencia previa a la corrección. [Coordinador](pyxcybsim_next_product_stage_roadmap.md#post-book-01--software-roadmap-consolidation-and-technical-debt-reconciliation) · [Cierre PB01.E](validation/post_book_01/PB01-E-development-roadmap.md) · [Evidencia C2](validation/post_book_01/PB01-C2-dynamic-reconciliation.md)
+El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento gobierna el alcance técnico y la aceptación de PBM-01–PBM-09. El punto de partida es la planificación de PB01.E sobre la priorización aceptada en `d1468d7226ec2df202f38cb78b85d8a5ac5b7754`. La evidencia de C2 es la referencia previa a la corrección. [Coordinador](pyxcybsim_next_product_stage_roadmap.md#post-book-01--software-roadmap-consolidation-and-technical-debt-reconciliation) · [Cierre PB01.E](validation/post_book_01/PB01-E-development-roadmap.md) · [Evidencia C2](validation/post_book_01/PB01-C2-dynamic-reconciliation.md)
 
 ## Admisión y secuencia
 
 | Fase | Intervención | Alcance de la puerta de entrada |
 | --- | --- | --- |
-| [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | Primera implementación propuesta. Autorización explícita de PBM-01. |
+| [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | Implementación validada. Revisión del autor pendiente. |
 | [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | Siguiente frente de I01, con sus propios oráculos. Su fixture de perfusión puede aislarse del bolo de PBM-01. |
 | [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | Puede autorizarse independientemente. Comparte controles temporales con I01. |
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | Preparación desde el comienzo de la campaña, con autorización de diseño propia. |
@@ -24,7 +24,7 @@ El ámbito editable de cada fase se especifica abajo y admite su cierre breve en
 
 ## PBM-01 · Duración física del bolo aproximado
 
-**I01 · F0002/R197**, con controles de F0010. Dueño en escenarios/entradas. `compile_from_events` usa `DoseEvent.time_unit` para convertir la tasa a partir de cantidad y duración. Hoy los nudos de fin se construyen sumando la duración resuelta al inicio en la coordenada del modelo. La corrección debe calcular el fin en esa misma coordenada, conservando el significado de la duración usada para la tasa y el canal de administración. [Compilador](../core/scenarios/input_compiler.py) · [Evento](../core/scenarios/dose_events.py) · [Opciones](../core/scenarios/input_options.py)
+**I01 · F0002/R197**, con controles de F0010. Dueño en escenarios/entradas. `compile_from_events` usa `DoseEvent.time_unit` para convertir la tasa a partir de cantidad y duración. En la referencia previa a la corrección, los nudos de fin se construían sumando la duración resuelta al inicio en la coordenada del modelo. La corrección debe calcular el fin en esa misma coordenada, conservando el significado de la duración usada para la tasa y el canal de administración. [Compilador](../core/scenarios/input_compiler.py) · [Evento](../core/scenarios/dose_events.py) · [Opciones](../core/scenarios/input_options.py)
 
 **Edición.** `core/scenarios/input_compiler.py` y regresión en `tests/test_canonical_units_followups.py`. Consultar `InputOptions.resolved_bolus_dt` y la precedencia evento → tag → valor por defecto. Preservar el comportamiento previamente válido de esos caminos y diagnosticar cualquier ambigüedad adicional antes de ampliar el cambio. Conservar exactitud de salto, perfusión regular, casos en coordenada coherente y llamada sin unidades. Agrupador, motores, fuentes declarativas, exportes y firmas públicas quedan fuera del parche.
 
@@ -38,6 +38,18 @@ git diff --check
 ```
 
 El cálculo directo de canales compilados y las regresiones nativas focales cubren la aceptación de fase. El resultado pasa a revisión del autor antes de la próxima implementación.
+
+### Cierre PBM-01 · 2026-12-11
+
+**PASS / IMPLEMENTADA Y VALIDADA / REVISIÓN DEL AUTOR PENDIENTE.** Ejecución única en `codex/pbm-01`, desde `a4a32491d5d9f3ae27ff4dfacecda03eab7d62a9`, verificado en `origin/main`. Se usó el checkout existente para conservar su vínculo con `om_env`. El intérprete `C:\DesarrolloyDatos\Areas\Working\Python\om_env\python.exe` (3.12.16) resolvió `core/__init__.py` y `core/scenarios/input_compiler.py` desde ese checkout. La comprobación de imports y `conda run --no-capture-output -n om_env python tools/agent/env_check.py` devolvieron 0.
+
+En escenarios/entradas, `compile_from_events` convierte la duración a la coordenada del modelo al construir el nudo final. El cálculo de tasa sigue usando la duración resuelta en `DoseEvent.time_unit`, tanto para el valor del evento como para las opciones por tag y por defecto. Los controles verifican la precedencia, el canal de administración, las formas de los arrays, la llamada sin unidades, la perfusión regular y los saltos exactos.
+
+- **Reproducción.** `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_canonical_units_followups.py --maxfail 0` devolvió 1 en la fuente previa a la corrección (18 casos, 9 fallos de soporte previstos y 9 pases). A 600 mg/h, las cuatro entradas de CV05 terminaron a 0,1, 6, 360 y 1/240 h, con áreas de 60, 3600, 216000 y 2,5 mg. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_canonical_units_followups.py_145458.log`.
+- **Aceptación.** El comando focal de tres archivos indicado arriba devolvió 0. Recogió y ejecutó 35 casos, todos aprobados. Los cuatro bolos equivalentes compilaron 600 mg/h desde 0 h hasta 0,1 h y tasa cero a partir del nudo final. En el modelo en días, los nudos de 0,5 d y 121/240 d corresponden a 12 h y 12,1 h, con 14 400 mg/d en el tramo activo. La comprobación de tasa por ancho confirmó la referencia independiente de 60 mg con tolerancias absolutas de `1e-12 h` y `1e-8 mg`. Las rutas de precedencia produjeron duraciones de 0,1, 0,2 y 0,3 h con tasas de 600, 300 y 200 mg/h. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_canonical_units_followups.py_tests_test_u_units_regression.py_tests_test_input_compi_145548.log`.
+- **Entorno y alcance de evidencia.** El intento restringido de reproducción devolvió 2 (`WinError 5` en la captura previa de Qt). La escalación gestionada permitió ejecutar los tests y el guard confirmó igualdad de la configuración Qt. Pytest registró avisos del plugin Dash y de permisos de su caché. `env_check.py` marcó Ruff como opcional no disponible. La aceptación se limita a canales compilados y regresiones nativas focales. PBM-02/R208, los runtimes externos, la calificación del producto instalado y la publicación requieren su propia autorización.
+
+El commit local de revisión reúne el [compilador](../core/scenarios/input_compiler.py), la [regresión](../tests/test_canonical_units_followups.py) y este cierre. `git diff --check` devolvió 0. La siguiente ejecución requiere revisión del autor y autorización explícita.
 
 ## PBM-02 · Soporte causal de la perfusión agrupada
 
@@ -129,4 +141,24 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-La primera implementación propuesta es PBM-01. Su prompt y la invocación por fase se registran en el [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt). Ejecutor `.github/prompts/action-execute-roadmap-phases.prompt.md`, modo `ROADMAP_EXECUTION_MODE = stop_after_each_phase`, `MAX_PHASES_PER_RUN = 1`. La planificación deja todas las fases pendientes de autorización. Cualquier continuación automática requiere invocar el ejecutor con `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked` y un alcance futuro expresamente autorizado.
+El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) es la siguiente fase propuesta de I01. Su prompt queda pendiente de la revisión de PBM-01 y de una nueva autorización del autor.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecutar únicamente PBM-02 de doc/pyxcybsim_corrective_maintenance_roadmap.md
+tras la revisión de PBM-01 y la autorización explícita de PBM-02. Aplicar
+AGENTS.md, .github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md,
+.github/prompts/flow-sim-lti.prompt.md y .github/prompts/flow-sim-hybrid.prompt.md.
+Verificar rama limpia, fuente e imports del candidato con om_env.
+
+La sección PBM-02 fija el contrato R208, los dos oráculos de CV06 y el comando
+focal. Editar core/scenarios/grouping.py, tests/test_grouping_regression.py y el
+cierre de PBM-02 en este roadmap. Consultar en solo lectura el compilador, los
+runners, los motores LIN/SPLIT y NL, y el recibo PB01-E2-0156. Verificar soporte y
+canal del evento, trayectorias lineal e híbrida, fondo, síntesis y controles NL.
+Ejecutar la validación focal de la sección PBM-02 y git diff --check. Registrar
+los resultados lineal e híbrido y el commit local. Detenerse para revisión del autor.
+```

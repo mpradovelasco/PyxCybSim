@@ -219,10 +219,14 @@ def compile_from_events(
                     raise ValueError(f"input index out of range: cmt={e.cmt} -> {i}, m={m}")
                 vec = np.zeros((m,), dtype=float)
                 vec[i] = rate
+                # The stop knot uses the model's time coordinate.
+                t_end = t + _convert_scalar_to_unit(
+                    dt, source_unit=e.time_unit, target_unit=t_unit, name="bolus_dt"
+                )
                 add_delta(t, vec)
-                add_delta(t + dt, -vec)
+                add_delta(t_end, -vec)
                 knots_set.add(t)
-                knots_set.add(t + dt)
+                knots_set.add(t_end)
             continue
 
         # Infusion

@@ -23,7 +23,7 @@ The recovery records contain 109 historical observations and dispositions, with 
 | --- | --- | --- |
 | PB01.A | Recover historical observations, decisions and evidence | Author approved. Documentary validation passed. Specific evidence gaps retained. |
 | PB01.B | Classify findings using the recovered historical record | Classification complete. Documentary validation passed. Author approved. |
-| PB01.C | Reconcile findings against the selected current source, tests and media | Static reconciliation complete. Documentary validation passed. Empirical verification and author decision pending. |
+| PB01.C | Reconcile findings against the selected current source, tests and media | PB01.C1 author approved. PB01.C2 empirical verification accounted for and documentary validation PASS. PB01.C reconciliation complete, author review pending. |
 | PB01.D | Assess impact, dependencies and priority after reconciliation | Not started. Separate author authorization required. |
 | PB01.E | Define bounded work and regression criteria | Not started. Separate author authorization required. |
 
@@ -125,6 +125,26 @@ and decision batch. Preserve published branches and campaign ancestry.
 The [reconciliation report](validation/post_book_01/PB01-C-reconciliation.md), [authorities](validation/post_book_01/reconciliation-authorities.tsv), [register](validation/post_book_01/findings-reconciliation.tsv), [matrix](validation/post_book_01/reconciliation-matrix.tsv), [relationships](validation/post_book_01/reconciliation-relationships.tsv), [verification and decision proposal](validation/post_book_01/reconciliation-verification-plan.md) and [verification register](validation/post_book_01/reconciliation-verification-plan.tsv) are the State B handoff. The documentary checker is [check_post_book_01_reconciliation.py](../tools/agent/check_post_book_01_reconciliation.py). The proposal is unexecuted and contains 15 checks for 37 linked IDs, including regression oracles which can be deferred.
 
 Decision `CDEC-01` is essential to define any change to the compatible legacy moment estimators affected by R249 before prioritizing that change. Decisions `CDEC-02` and `CDEC-03` and the paired Qt and exact-product checks have the readiness limits documented in the proposal. C stays current for author review and the single decision on any further empirical work. PB01.D remains not started and PB01.E remains not started. The candidate records documentary work only.
+
+### PB01.C1 acceptance and PB01.C2 authorization
+
+The author accepted PB01.C1 at `600bbd576d91eafb96d99a88d814a07323edd0c7`, **COMPLETE / DOCUMENTARY VALIDATION PASS / AUTHOR APPROVED**, and authorized PB01.C2 as the remaining stage of PB01.C. The authorization covers exactly PB01-CV01–PB01-CV15, the bounded R40/R202 supplement and CDEC-01–03. It uses `ROADMAP_EXECUTION_MODE=stop_after_each_phase` and `MAX_PHASES_PER_RUN=1`. Production changes were outside the authorization. The earlier State B record is the accepted baseline.
+
+### PB01.C2 — Dynamic reconciliation record
+
+**EMPIRICAL VERIFICATION ACCOUNTED FOR / DOCUMENTARY VALIDATION PASS.** PB01.C is **RECONCILIATION COMPLETE / AUTHOR REVIEW PENDING**. PB01.A, PB01.B and PB01.C1 are **AUTHOR APPROVED**. PB01.D and PB01.E are **NOT STARTED**. Production software changes **NONE**.
+
+The final register preserves 109 original IDs and their complete static dispositions, 255 relationships and zero definitive duplicates. It traces fifteen disposition changes and preserves the fifteen authorized verification outcomes plus the isolated tutorial reproduction. Seven current source defect records remain confirmed, from six incidents. Eighteen findings retain their verified historical resolutions. Fourteen retain the qualification-gap disposition and three receive new bounded qualification. [Dynamic reconciliation](validation/post_book_01/PB01-C2-dynamic-reconciliation.md) · [Final register](validation/post_book_01/findings-reconciliation-final.tsv) · [Disposition deltas](validation/post_book_01/reconciliation-disposition-delta.tsv) · [Verification results](validation/post_book_01/empirical-verification-results.tsv) · [Evidence register](validation/post_book_01/empirical-evidence-register.tsv)
+
+CDEC-01 permits preparation for removing the overlapping legacy moment domains while preserving valid contracts and pending review of the final-sample policy. CDEC-02 delimits numerical positivity and accuracy by physical domain and tolerance. CDEC-03 retains the decision on comparability, horizon and annotations by format. The exact D2, external reader, current embedded R, active session cancellation and scope beyond the covered fixtures retain their qualifications or evidence gaps. [Contract decisions](validation/post_book_01/contract-decisions.md)
+
+### PB01.D — Proposed phase prompt for later authorization
+
+Proceed only after the author reviews PB01.C and explicitly authorizes PB01.D. Use this roadmap and the integrated register as the coordinating authority. Work in `stop_after_each_phase` mode with `MAX_PHASES_PER_RUN=1`.
+
+Assess scientific correctness, invariants, reproducibility, impact, dependencies and qualification scope per finding. Preserve every stable ID, accepted checkpoint, existing scoped maintenance decision and CDEC boundary. Consider separately the common R208 mechanism and its two required regression oracles. Treat the confirmed Qt fixture failures and the three scoped non-reproductions under their recorded conditions. Identify where unresolved scientific policies or missing evidence limit a recommendation. Treat the D2, reader, embedded R, cancellation and other-backend gaps within their documented boundaries.
+
+Deliver a traceable prioritization proposal and its rationale for author review. Keep production, tests and accepted scientific artifacts intact. Leave PB01.E unopened. Stop after the PB01.D proposal for separate review.
 
 ## Current LLM planning authority — 2026-10-05
 

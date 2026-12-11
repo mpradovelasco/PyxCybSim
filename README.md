@@ -14,6 +14,7 @@ alongside other compatible Modelica models and Functional Mock-up Units
 
 [Download v1.3.0](https://github.com/mpradovelasco/PyxCybSim/releases/tag/v1.3.0) ·
 [Release notes](doc/operations/release_notes_1_3_0.md) ·
+[Known issues in v1.3.0](doc/operations/known_issues_1_3_0.md) ·
 [Workbench user guide](gui/pyxcybsim_workbench/resources/help/start-here.md)
 
 ## Getting started

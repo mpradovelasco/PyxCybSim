@@ -1,0 +1,130 @@
+# PyxCybSim · Roadmap de mantenimiento correctivo
+
+**PLANIFICADO / EJECUCIÓN NO INICIADA.** El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento gobierna el alcance técnico y la aceptación de PBM-01–PBM-09. El punto de partida es la planificación de PB01.E sobre la priorización aceptada en `d1468d7226ec2df202f38cb78b85d8a5ac5b7754`. La evidencia de C2 es la referencia previa a la corrección. [Coordinador](pyxcybsim_next_product_stage_roadmap.md#post-book-01--software-roadmap-consolidation-and-technical-debt-reconciliation) · [Cierre PB01.E](validation/post_book_01/PB01-E-development-roadmap.md) · [Evidencia C2](validation/post_book_01/PB01-C2-dynamic-reconciliation.md)
+
+## Admisión y secuencia
+
+| Fase | Intervención | Alcance de la puerta de entrada |
+| --- | --- | --- |
+| [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | Primera implementación propuesta. Autorización explícita de PBM-01. |
+| [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | Siguiente frente de I01, con sus propios oráculos. Su fixture de perfusión puede aislarse del bolo de PBM-01. |
+| [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | Puede autorizarse independientemente. Comparte controles temporales con I01. |
+| [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | Preparación desde el comienzo de la campaña, con autorización de diseño propia. |
+| [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | Bloqueada hasta cierre de PBM-04, aprobación explícita DG03 y autorización de implementación. |
+| [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | Focal e independiente. |
+| [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | Focal e independiente de expert. Prueba del medio seleccionado en PBM-09 si se distribuye. |
+| [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | Mantenimiento temprano de la señal de regresión. |
+| [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Integración del alcance seleccionado · I21 | Cierre técnico de los cambios que entran en la entrega. Con medios y promesas concretos si se autoriza su calificación. |
+
+I01 tiene precedencia científica por la magnitud de los errores y la posibilidad de obtener un resultado sin diagnóstico. PBM-01 y PBM-02 separan las dos causas y conservan tres obligaciones observables. Los números identifican los contratos. El orden entre frentes independientes depende de la autorización y de su disponibilidad. La integración de una entrega de alcance parcial registra las correcciones incluidas y los problemas que aún le aplican. [Dependencias aceptadas de D](validation/post_book_01/intervention-dependencies.tsv)
+
+Aplicar `AGENTS.md`, las [instrucciones operativas](guia_operativa_agentes_pyxcybsim.md) y el [ejecutor de fases](../.github/prompts/action-execute-roadmap-phases.prompt.md) en cada admisión. Verificar checkout, commit, imports de la fuente candidata y entorno antes de usar resultados de validación. Resolver cualquier desacople mediante la configuración de worktree aprobada y el wrapper de editable canónico cuando corresponda. La decisión sobre un cambio de binding pertenece a la futura autorización de entorno. Ante una precondición ausente, conservar el resultado bloqueado y volver a la revisión del alcance propio.
+
+El ámbito editable de cada fase se especifica abajo y admite su cierre breve en este roadmap. Mantener de solo lectura los expedientes aceptados, archivos históricos, medio publicado, declaraciones y generados ajenos al cambio, libro y CybSim. Un cierre identifica diff, oráculo, selección efectiva de pruebas, comando, resultado, log y limitación pertinente. La aceptación focal usa las pruebas de la capa afectada. Las pruebas verifican casos positivos y rechazos vigentes. Verificar recopilación y selección de nodos. Tratar un skip o deselection como ausencia de ejecución. Los comandos del roadmap son futuros. La validación empírica por configuración y la promoción se activan sólo para el alcance aprobado.
+
+## PBM-01 · Duración física del bolo aproximado
+
+**I01 · F0002/R197**, con controles de F0010. Dueño en escenarios/entradas. `compile_from_events` usa `DoseEvent.time_unit` para convertir la tasa a partir de cantidad y duración. Hoy los nudos de fin se construyen sumando la duración resuelta al inicio en la coordenada del modelo. La corrección debe calcular el fin en esa misma coordenada, conservando el significado de la duración usada para la tasa y el canal de administración. [Compilador](../core/scenarios/input_compiler.py) · [Evento](../core/scenarios/dose_events.py) · [Opciones](../core/scenarios/input_options.py)
+
+**Edición.** `core/scenarios/input_compiler.py` y regresión en `tests/test_canonical_units_followups.py`. Consultar `InputOptions.resolved_bolus_dt` y la precedencia evento → tag → valor por defecto. Preservar el comportamiento previamente válido de esos caminos y diagnosticar cualquier ambigüedad adicional antes de ampliar el cambio. Conservar exactitud de salto, perfusión regular, casos en coordenada coherente y llamada sin unidades. Agrupador, motores, fuentes declarativas, exportes y firmas públicas quedan fuera del parche.
+
+**Oráculo y aceptación.** Con `short_infusion`, la dosis de 60 mg desde 0 h da 600 mg/h hasta 0,1 h y cero después. Las entradas equivalentes 0,1 h, 6 min, 360 s y 1/240 d deben tener la misma duración, tasa, inicio, fin y soporte. Integrar el tramo constante como tasa × ancho físico, con 60 mg como referencia independiente. Añadir un inicio distinto de cero codificado en la unidad del evento y comprobar sus fronteras en la coordenada del modelo. CV05 registra 60, 3600, 216000 y 2,5 mg antes de la corrección. Reutilizar su presupuesto de referencia para el fixture compilado, `1e-12 h` en soporte y `1e-8 mg` en masa, o justificar un presupuesto separado si se añade una comparación de motor. El cambio pasa cuando los cuatro casos cumplen y los controles focales conservan significado y amplitud. [CV05, recibo PB01-E2-0155](validation/post_book_01/empirical-evidence-register.tsv)
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_canonical_units_followups.py tests/test_u_units_regression.py tests/test_input_compiler_and_state_jumps.py
+git diff --check
+```
+
+El cálculo directo de canales compilados y las regresiones nativas focales cubren la aceptación de fase. El resultado pasa a revisión del autor antes de la próxima implementación.
+
+## PBM-02 · Soporte causal de la perfusión agrupada
+
+**I01 · F0003/R208 lineal y F0004/R208 híbrido**, con control F0010. Dueño en `_build_runner_group_spec_from_artifact` y la ruta automática de `run_cases`. Inspeccionar la contribución de evento desde su perfil compilado hasta su evaluación en la malla combinada. La evaluación LIN/SPLIT retiene hoy el primer valor de evento antes de su primer nudo. Respetar el dominio físico del canal de evento y la identidad de su columna en `B`. Mantener las reglas válidas de interpolación y retención de fondo y de trayectorias generales, y la mezcla vigente NL. [Agrupación](../core/scenarios/grouping.py) · [Runners](../core/scenarios/runners.py) · [Compilador](../core/scenarios/input_compiler.py)
+
+**Edición.** `core/scenarios/grouping.py` y `tests/test_grouping_regression.py` con controles de canal y de trayectoria en ambas rutas. `run_cases`, los motores LIN/SPLIT y NL y el compilador son contexto y consumidores de aceptación. Mantener interfaces, salto exacto, unidad física, fondo y síntesis. Si el mecanismo observado ya difiere del dossier, repetir los controles del caso y acotar el parche antes de ampliarlo.
+
+| Fixture CV06 | Oráculo de canal | Oráculo independiente de trayectoria |
+| --- | --- | --- |
+| Lineal, perfusión iniciada a 24 h | 150 mg/h de 24 a 26 h, 300 mg en total y cero contribución del evento fuera de ese soporte. Previo agrupado 3900 mg. | Propagación lineal por tramos y control directo equivalente. Central a 1 h de 210,7488821 mg con fondo, frente a 336,7587734 mg en el agrupado previo. |
+| Híbrido/split, perfusión iniciada a 120 h | 165 mg/h equivalentes de 120 a 121 h, 165 mg en total en el canal de evento. Previo agrupado 19965 mg. Conservar conversión a mol/h y canal de depósito. | Depósito sin aporte del evento antes de 120 h. A 0,333410512 h el control es 0 nmol frente a 368,419105 nmol agrupados. Cotejar propagación posinicio con oráculo de depósito y ruta directa. |
+
+Medir nudos y valores compilados y remuestreados, área por tramos, muestras antes, dentro y después del soporte, y asignación del canal. Comparar trayectorias antes y después del inicio y el fin con las tolerancias por estado del fixture o un presupuesto documentado. La prueba debe detectar un inicio prematuro incluso si el área total coincide. Preservar controles de perfusión a tiempo cero, fondo, síntesis y la combinación NL. Cerrar los dos resultados por separado con los controles de I01 y revisar en PBM-09 si comparten entrega. [CV06, recibo PB01-E2-0156](validation/post_book_01/empirical-evidence-register.tsv)
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_grouping_regression.py tests/test_canonical_units_followups.py tests/test_u_units_regression.py
+```
+
+## PBM-03 · Propagación NL desde el instante del salto
+
+**I02 · F0001/R170.** Dueño `SimulationManagerNL._simulate_with_state_jumps`. El salto modifica el estado en el instante físico de 120 h. El reporte siguiente a 120,24 h requiere propagar desde ese instante. Inspeccionar la llamada a `simulate_odeint_nl` y conservar las convenciones del resultado en el salto, los lados del evento y el tiempo de reporte. Edición acotada a `core/scenarios/engines/simulation_manager_nl.py` y a la cobertura en `tests/test_state_jumps_uniform_dt_invariance.py`. Modelos, motor base y split, tolerancias/defaults y compilador quedan de solo lectura. F0091 y F0092 son controles de regresión para LTI/linear/split y sus mallas decimales. [Motor NL](../core/scenarios/engines/simulation_manager_nl.py) · [Integrador](../core/models_py/nolinmodels.py)
+
+**Aceptación.** En CV04, con depósito inicial de 90 mg y salto de 30 mg, la referencia a 120,24 h es 48,950336152733 mg y la salida previa 49,102317650855 mg. Verificar fronteras de integración, vectores, tiempos, unidades, estado post-jump y reportes mediante decaimiento analítico y el control independiente DOP853 de cinco estados. Incluir evento exacto sobre malla y otra malla desalineada, por ejemplo 0,18 h con el primer reporte a 120,06 h. Exigir concordancia a la precisión justificada por el fixture y el integrador, con el orden del error del control en malla como referencia. El resultado debe ser válido con evento fuera de grilla. La caracterización R171/dominios de positividad y la selección del lado de resultados OM son independientes. [CV04, recibo PB01-E2-0154](validation/post_book_01/empirical-evidence-register.tsv)
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_state_jumps_uniform_dt_invariance.py tests/test_input_compiler_and_state_jumps.py tests/test_canonical_units_followups.py
+```
+
+## PBM-04 · Contrato de cola de momentos legacy
+
+**I03 · F0006/R249, F0041 y F0101.** Fase de diseño de métricas, con lectura del estimador y los consumidores declarativos. El único entregable es la propuesta científica en este roadmap o un documento breve enlazado desde aquí. Código, test, declaraciones y métricas M0–M4 son contexto protegido. Conservar CDEC-01 y distinguir la integración del perfil suministrado, su exponencial subyacente y la predicción de cola. [Moments](../core/metrics/moments.py) · [Delegación declarativa](../core/scenarios/experiment_specs/metrics.py) · [CDEC-01](validation/post_book_01/contract-decisions.md#cdec-01--r249-y-los-dominios-de-integración)
+
+Especificar admisibilidad de la muestra terminal, estimando, selección de ventana y fit, frontera observada y origen de extrapolación, continuidad, diagnósticos y error, compatibilidad válida y tratamiento de resultados históricos. Comparar rechazo explícito cuando sea inadmisible, ventana completa hasta 15 h y extrapolación desde allí, y prefijo declarado hasta 14 h con extrapolación desde 14 h. Cotejar por antiderivadas las áreas bajo el perfil medido y el ajuste, y sus dominios disjuntos para órdenes 0–3. Para dosis 100, contrastar también CL y Vss. El documento explicará qué interpretación del cero requiere cada opción. Cualquier política de BLOQ, censura, imputación o sustitución del cero requiere su propia justificación científica y aprobación.
+
+**Aceptación y puerta.** Entregar un contrato revisable con rutas demostradas, decisiones y oráculos reproducibles, separado de un eventual cambio del estimador. Basta el cotejo estático de llamadas, derivación de C2 y `git diff --check` para un contrato sustentado por esas referencias. Si el diseño necesita evidencia adicional, acotarla por estimando y solicitarla como tal. Someter a revisión DG03. PBM-05 queda bloqueada hasta que el autor apruebe explícitamente la política y el alcance.
+
+## PBM-05 · Corrección de momentos legacy
+
+**I04 · F0006/R249 y F0101.** Implementar el contrato aprobado en PBM-04 más DG03. Dueño `core/metrics/moments.py`. Alcance demostrado `moment`, `auc`, `aumc`, `CL_moments` y `Vss_moments`. Confirmar qué variantes fraccional/adaptativa y qué delegaciones realmente heredan la frontera. Editar `core/scenarios/experiment_specs/metrics.py` sólo si su ruta afectada necesita una adaptación contractual probada. Cobertura focal en `tests/test_moments_adaptive_tail.py`, `tests/test_moments_iv_bolus.py` y `tests/test_experiment_spec_metrics.py` según los puntos afectados. Conservar formas, unidades, estimandos, comportamiento finito, matriz estructural/exacta, rutas válidas y rechazo infinito estricto de `MRT_moments` y `Rbar_moments`. `VCLz_moments` con CLz suministrado es un control. Evaluar por separado el consumidor que calcule su CLz con una ruta afectada.
+
+**Aceptación.** Caso exp(−t/5) horario con cero a 15 h, control positivo y comparadores de ventana finita. Frente a AUC 5,0304050313 y AUMC 25,4358054488 previos, el criterio será el dominio aprobado y su oráculo antiderivado, o el diagnóstico explícito de inadmisibilidad. Los valores 5/25 del exponencial y 4,9752900600/24,6375563362 de la ventana completa más cola desde 15 h corresponden a problemas diferentes. Cotejar órdenes 0–3, CL/Vss, unidades, selectores de cola, delegado elegible y casos válidos. Conservar regresión M1/M2 y los contratos M0–M4, y comunicar comparabilidad y eventual reanálisis conforme a DG03. La obligación de preservar resultados no incluye la contribución doble. La aceptación usa un oráculo independiente. [CV08, recibo PB01-E2-0158](validation/post_book_01/empirical-evidence-register.tsv)
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py tests/test_metrics_mrt.py tests/test_metrics_accumulation.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py -- -k 'moments or m1 or m2'
+```
+
+## PBM-06 · Compilación de StudyPlan expert
+
+**I05 · F0005/R236 y F0059.** El constructor público `core.scenarios.study_api.expert` admite un nodo de barrido. `compile_level` comprueba `isinstance(payload, SweepNode)` con un `Protocol` no disponible para esa comprobación en runtime. Dueño `core/scenarios/study_compile.py`. Examinar `core/scenarios/sweeps.py` y `study_api.py` para elegir el menor cambio coherente si la definición del protocolo o frontera pública lo exige. Admitir un nodo válido y conservar el rechazo de entradas inválidas en el punto contractual. La decisión de validación depende de ese contrato y de cómo se expande `SweepPlan`. Edición de compilación y prueba positiva en `tests/test_sweeps_runners_validation.py`, con alcance adicional a la declaración del protocolo sólo si resulta imprescindible. `core/scenarios/runners.py` y el paradigma estricto de overrides se preservan.
+
+**Aceptación.** El mismo nodo produce, por expert, seis casos en orden con `x` en [1,2], `y` en [3,4,5], identidad, overrides y metadatos de CV07. Cotejar el producto cartesiano especificado, la expansión directa y el grid ordinario con las mismas entradas y la identidad por caso y ruta. La reproducción de `TypeError` sirve de punto de partida y el resultado que se acepta es compilación positiva. Mantener los controles de claves desconocidas. El tutorial I06 puede avanzar por su ruta vigente. [CV07, recibo PB01-E2-0157](validation/post_book_01/empirical-evidence-register.tsv)
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_sweeps_runners_validation.py tests/test_sweeps.py
+```
+
+## PBM-07 · Tutorial distribuido de barridos
+
+**I06 · F0007/R40/R202, F0059.** Fuente editable `experiments/tutorial/Sweep_Runners.ipynb`. El ejemplo distribuido pasa `subject_id` como override y el modelo lo rechaza. Cambiar sólo las celdas que transportan identidad de sujeto, terapia y contexto de administración, usando metadata de caso y dejando en overrides los parámetros declarados por el modelo. Leer `SequenceNode`, la validación del runner y la adaptación `simulation_books:pyxcybsim/examples/Sweep_Runners.ipynb` como control. Preservar los runners, los originales documentados en S01 y los archivos del libro. [Tutorial](../experiments/tutorial/Sweep_Runners.ipynb) · [Notebook workflow](../.github/prompts/notebook-edit.prompt.md)
+
+**Aceptación.** 18 resultados agrupados, seis por terapia high/low/mid, con identidad y metadatos correctamente asociados. Inspeccionar las celdas, cwd, imports y rutas de exporte, y ejecutar una copia con kernel verificado y salidas aisladas dentro del repositorio. Mantener estructura y flujo del notebook. Usar el procedimiento vigente para outputs si se guardan en la fuente. En una entrega posterior, hacer el mismo control con el cuaderno procedente del medio identificado por I21 y conservar fuente/instancia como ámbitos distintos. [S01, recibo PB01-E2-0163](validation/post_book_01/empirical-evidence-register.tsv)
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/Sweep_Runners.ipynb --cells --errors --large-outputs
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py notes/agent-runs/PBM-07/Sweep_Runners.ipynb --clear-first --no-inplace --kernel om_env
+```
+
+Aquí `notes/agent-runs/PBM-07/Sweep_Runners.ipynb` es la futura copia de ejecución preparada a partir de la fuente y con sus dependencias relativas resueltas.
+
+## PBM-08 · Regresiones del CLI ModelSpec
+
+**I07 · F0060 y control F0061.** Edición en `tests/test_modelspec_generate_cli.py`. Los dos dry runs seleccionados en CV13 dependían de la ruta retirada `core/models_py/model_specs`. Usar los archivos persistidos `models/models_py/two_comp_depot.modelspec` y `models/models_py/simple_tmdd_hybrid.modelspec` con `scripts/modelspec_generate.py`. Conservar los contratos de generación, diagnóstico, rechazo de sobreescritura y escritura temporal. CLI, declaraciones y modelos generados de producción son contexto protegido.
+
+**Aceptación.** Verificar que ambos dry runs se seleccionan y pasan sin escribir outputs, y que continúan vigentes el resto de aserciones del fichero y la consolidación. La expresión `--marker 'not slow'` se acota al fichero CLI, pues sus casos carecen de marca sandbox. Es mantenimiento de pruebas de un contrato vigente. [CV13](validation/post_book_01/empirical-verification-results.tsv)
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --marker 'not slow' --paths tests/test_modelspec_generate_cli.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_model_spec_consolidation_contract.py
+```
+
+## PBM-09 · Integración y preparación de entrega
+
+**Dueños.** Cada capa responde de los cambios previamente cerrados que entran en la entrega y de sus pruebas de alcance. I21 conserva las puertas de producto. El ámbito de esta admisión cubre integración, nota de cambios y verificación de los artefactos que se autoricen. Una regresión material se devuelve a su fase dueña. Los cambios de código correctivos, apertura de publicación y versión/fecha se deciden separadamente.
+
+1. Fijar selección y commit. Ejecutar por `run_tests.py` las pruebas de las fases incluidas y los controles cruzados que puedan fallar por su composición. Para I01, incluir tanto la reconciliación cantidad/soporte como trayectorias lineal/híbrida y el fondo; si se incluye I02, controlar el instante del salto y las mallas. Para I04, comprobar el oráculo aprobado además de M1/M2, finitud, estructura y dependientes afectados. Revisar selección, fallos y skips antes de la aceptación. Ampliar la regresión segura según el delta y el checklist de release.
+2. En caso de distribución autorizada, fijar fuente, medio, manifiesto, intérprete y entorno de instalación. Verificar entrega, smoke científico focal y tutorial afectado del producto real. Aplicar las puertas de la guía de releases al delta demostrado, conservar custodia, decisión de firma/migración y evidencias reutilizadas por identidad. Las extensiones de soporte necesitan su calificación explícita. [Guía Windows](operations/release_candidate_windows.md) · [Puerta F](validation/pyxcybsim_1_3_gate_f.md) · [I21 y alcance de producto](validation/post_book_01/PB01-E-development-roadmap.md#consolidación-y-calificación-condicional)
+3. Cerrar con el alcance probado, limitaciones vigentes y comparación de artefactos. Proponer actualización del aviso según las correcciones comprobadas. Presentar la decisión de publicación al autor. Una revisión editorial posterior cotejará los ejemplos relevantes del libro con la fuente que el autor seleccione.
+
+## Roadmap execution handoff
+
+La primera implementación propuesta es PBM-01. Su prompt y la invocación por fase se registran en el [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt). Ejecutor `.github/prompts/action-execute-roadmap-phases.prompt.md`, modo `ROADMAP_EXECUTION_MODE = stop_after_each_phase`, `MAX_PHASES_PER_RUN = 1`. La planificación deja todas las fases pendientes de autorización. Cualquier continuación automática requiere invocar el ejecutor con `ROADMAP_EXECUTION_MODE = auto_continue_until_blocked` y un alcance futuro expresamente autorizado.

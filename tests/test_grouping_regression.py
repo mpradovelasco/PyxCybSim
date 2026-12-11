@@ -17,12 +17,24 @@ compacta ii/addl o lista expandida.
     y se activa la vía exact_pwconst.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
+from scipy.linalg import expm
+
+from core.models_py.nolinmodels import NonLinModel
+from core.ownSetting.units import ureg
+from core.scenarios.engines import SimSpec, SimSpecNL, SplitSpec
+from core.scenarios.grouping import (
+    _build_runner_group_spec_from_artifact,
+    _make_runner_event_artifact_builder,
+)
+from core.scenarios.runners import _make_manager, make_pwconst_u
+from models.models_py.straubeNL import make_model_hybrid
+from models.models_py.two_comp_depot import make_model as make_two_comp_depot
 
 pytestmark = [
     pytest.mark.sandbox,
@@ -421,3 +433,214 @@ def test_make_regimen_group_spec_builder_split_infusion_augments_channels() -> N
 
     assert spec_g.u_change_times is not None
     assert spec_g.zoh_policy == "exact_pwconst"
+
+
+# CV06: check the channel in isolation and the automatic runner trajectory.
+
+
+@pytest.fixture
+def r208_linear():
+    model = make_two_comp_depot()
+    spec = SimSpec(t=np.arange(73.0), A0=[0.0, 0.0], u=0.0, method="zoh")
+    runner = RunnerSpec(backend="serial", variant="core")
+    bolus = DoseEvent(time=0.0, amt=300.0, cmt=1)
+    infusion = DoseEvent(time=24.0, amt=300.0, rate=150.0, tinf=2.0, cmt=1)
+    return model, spec, runner, _case(dose_events=[bolus, infusion]), _case(dose_events=[bolus])
+
+
+@pytest.fixture
+def r208_split():
+    model = make_model_hybrid()
+    p = model.params
+    # Keep the CV06 report spacing through the first post-infusion samples.
+    times_h = np.linspace(0.0, 1440.0, 4320)
+    times_h = times_h[times_h <= 124.0]
+    initial = np.zeros(5) * ureg.mol
+    initial[1] = (p.Rb() * p.Vc).to("mol")
+    synthesis = (p.ksyn * p.Vc).to("mol/h").magnitude
+    spec = SplitSpec(
+        t=times_h * ureg.hour,
+        A0=initial,
+        u=lambda t: np.array([0.0, synthesis]),
+        zoh_policy="exact_pwconst",
+        split_scheme="strang",
+        nl_method="heun",
+        nl_dt_max=1.0 * ureg.hour,
+        nl_clip_nonneg=True,
+    )
+    amount = (165.0 * ureg.mg / p.MWD).to("nmol").magnitude
+    infusion = DoseEvent(
+        time=120.0, amt=amount, rate=amount, tinf=1.0, cmt=5,
+        time_unit="hour", amt_unit="nmol", rate_unit="nmol/hour",
+    )
+    return model, spec, RunnerSpec(backend="serial"), _case(dose_events=[infusion])
+
+
+def _compiled_and_grouped_input(model, spec, runner, case, engine_kind):
+    kind, manager = _make_manager(model, runner)
+    try:
+        assert kind == engine_kind
+        build_artifact = _make_runner_event_artifact_builder(
+            engine_kind=kind, mgr=manager, cases=[case], sim_spec=spec,
+        )
+        artifact = build_artifact(case)
+        grouped = _build_runner_group_spec_from_artifact(
+            engine_kind=kind, artifact=artifact, base_spec=spec,
+        )
+        return artifact["ci_events"], grouped
+    finally:
+        manager.close()
+
+
+def _assert_r208_infusion(
+    compiled, grouped, report_times, *, column, interval, rate, amount_mg, mg_per_unit=1.0,
+):
+    start, stop = interval
+    np.testing.assert_array_equal(compiled.pw_times, interval)
+    np.testing.assert_allclose(compiled.pw_values, [[rate], [0.0]], rtol=1e-12, atol=0)
+    compiled_amount = np.diff(compiled.pw_times) @ compiled.pw_values[:-1, 0]
+    assert compiled_amount * mg_per_unit == pytest.approx(amount_mg, rel=0, abs=1e-8)
+
+    knots = np.asarray(grouped.u_change_times)
+    np.testing.assert_array_equal(knots, np.union1d(report_times, interval))
+    samples = np.union1d(knots, [np.nextafter(start, -np.inf), np.nextafter(stop, -np.inf)])
+    grouped_rates = [grouped.u(t)[column] for t in samples]
+    expected_rates = np.where((start <= samples) & (samples < stop), rate, 0.0)
+    widths = np.diff(knots)
+    midpoints = knots[:-1] + widths / 2
+    grouped_amount_mg = mg_per_unit * (widths @ [grouped.u(t)[column] for t in midpoints])
+    np.testing.assert_allclose(
+        grouped_rates, expected_rates, rtol=1e-12, atol=0,
+        err_msg=f"Grouped event channel integrated to {grouped_amount_mg:.12g} mg",
+    )
+    assert grouped_amount_mg == pytest.approx(amount_mg, rel=0, abs=1e-8)
+
+
+def test_r208_linear_event_channel(r208_linear) -> None:
+    model, spec, runner, case, _ = r208_linear
+    compiled, grouped = _compiled_and_grouped_input(model, spec, runner, case, "lin")
+    np.testing.assert_array_equal(grouped.B_override, [[1.0, 1.0], [0.0, 0.0]])
+    np.testing.assert_array_equal([grouped.u(t)[0] for t in spec.t], 0.0)
+    _assert_r208_infusion(
+        compiled, grouped, spec.t, column=1, interval=(24.0, 26.0), rate=150.0, amount_mg=300.0,
+    )
+
+
+def test_r208_linear_trajectory(r208_linear) -> None:
+    model, spec, runner, case, bolus_only = r208_linear
+    initial = np.array([300.0, 0.0])
+    direct_spec = replace(
+        spec, zoh_policy="exact_pwconst",
+        u=lambda t: 150.0 if 24.0 <= t < 26.0 else 0.0,
+        u_change_times=[24.0, 26.0], state_jumps=[(0.0, initial)],
+    )
+    direct, = run_cases(model, [_case()], direct_spec, runner, auto_group_by_events=False)
+    grouped, control = run_cases(model, [case, bolus_only], spec, runner)
+
+    # Independent constant-forcing solution of the nominal TwoCompDepot core.
+    K = np.array([[-0.37, 0.125], [0.25, -0.125]])
+
+    def propagate(amount, dt, central_rate):
+        transition = expm(K * dt)
+        forcing = (transition - np.eye(2)) @ [central_rate, 0.0]
+        return transition @ amount + np.linalg.solve(K, forcing)
+
+    expected = []
+    for t in spec.t:
+        before = propagate(initial, min(t, 24.0), 0.0)
+        during = propagate(before, np.clip(t - 24.0, 0.0, 2.0), 150.0)
+        expected.append(propagate(during, max(t - 26.0, 0.0), 0.0))
+
+    linear_tolerance = dict(rtol=1e-10, atol=1e-10)
+    np.testing.assert_array_equal(grouped.result.t, spec.t)
+    np.testing.assert_allclose(direct.result.A.to("mg").magnitude, expected, **linear_tolerance)
+    observed = grouped.result.A.to("mg").magnitude
+    assert observed[1, 0] == pytest.approx(210.74888207491563, rel=1e-10, abs=1e-10)
+    np.testing.assert_allclose(observed, expected, **linear_tolerance)
+    np.testing.assert_allclose(observed[:25], control.result.A.to("mg").magnitude[:25], **linear_tolerance)
+
+
+def test_r208_split_event_channel(r208_split) -> None:
+    model, spec, runner, case = r208_split
+    compiled, grouped = _compiled_and_grouped_input(model, spec, runner, case, "split")
+    expected_B = np.zeros((5, 3))
+    expected_B[4, [0, 2]] = 1.0  # Native depot and event columns.
+    expected_B[1, 1] = 1.0  # Receptor synthesis.
+    np.testing.assert_array_equal(grouped.B_override, expected_B)
+    for t in (0.0, 120.5, 122.0):
+        np.testing.assert_allclose(grouped.u(t)[:2], [0.0, 5.5275e-11], rtol=1e-12, atol=0)
+    mg_per_mol = 149_000_000.0
+    _assert_r208_infusion(
+        compiled, grouped, spec.t.to("h").magnitude,
+        column=2, interval=(120.0, 121.0), rate=165.0 / mg_per_mol, amount_mg=165.0,
+        mg_per_unit=mg_per_mol,
+    )
+
+
+def test_r208_split_trajectory(r208_split) -> None:
+    model, spec, runner, case = r208_split
+    empty = _case()
+    rate = 165.0 / 149_000_000.0
+    direct_spec = replace(
+        spec, u=lambda t: np.array([rate if 120.0 <= t < 121.0 else 0.0, 5.5275e-11]),
+        u_change_times=[120.0, 121.0],
+    )
+    direct, = run_cases(model, [empty], direct_spec, runner, auto_group_by_events=False)
+    grouped, control = run_cases(model, [case, empty], spec, runner)
+    times = grouped.result.t.to("h").magnitude
+    np.testing.assert_array_equal(times, spec.t.to("h").magnitude)
+
+    # The split correction has no depot component. Solve dD/dt = -ka D + u exactly.
+    ka = model.params.ka.to("1/h").magnitude
+    infusion_age = np.clip(times - 120.0, 0.0, 1.0)
+    washout_age = np.maximum(times - 121.0, 0.0)
+    expected_depot = -(rate * 1e9 / ka) * np.expm1(-ka * infusion_age) * np.exp(-ka * washout_age)
+    split_tolerance = dict(rtol=1e-10, atol=1e-8)  # Absolute floor in nmol.
+    direct_amount = direct.result.A.to("nmol").magnitude
+    np.testing.assert_allclose(direct_amount[:, 4], expected_depot, **split_tolerance)
+    observed = grouped.result.A.to("nmol").magnitude
+    assert observed[1, 4] == 0.0  # CV06 report at 0.333410512 h.
+    np.testing.assert_array_equal(observed[times <= 120.0, 4], 0.0)
+    np.testing.assert_allclose(observed[:, 4], expected_depot, **split_tolerance)
+    np.testing.assert_allclose(observed, direct_amount, equal_nan=False, **split_tolerance)
+    np.testing.assert_allclose(
+        observed[times <= 120.0], control.result.A.to("nmol").magnitude[times <= 120.0],
+        **split_tolerance,
+    )
+
+
+@pytest.mark.parametrize("engine_kind", ["lin", "split"])
+def test_runner_grouping_keeps_background_endpoint_values(engine_kind) -> None:
+    base_input = make_pwconst_u([0.5, 1.5, 2.0], [3.0, 5.0, 7.0])
+    spec = FakeSimSpec(t=np.array([0.5, 1.5, 2.0]), A0=np.zeros(2), u=base_input)
+    case = _case(dose_events=[DoseEvent(time=0.0, cmt=2, rate=4.0, tinf=1.0)])
+    policy = grouping_by_regimen_for_runner(
+        engine_kind=engine_kind, mgr=FakeMgr(FakeLinModel()), cases=[case], sim_spec=spec,
+    )
+    grouped = policy.group_spec_builder(policy.group_key(case), spec)
+
+    sample_times = [-0.25, 0.0, 0.75, 1.0, 1.49, 1.5, 3.0]
+    background = [3.0, 3.0, 3.0, 3.0, 3.0, 5.0, 7.0]
+    np.testing.assert_array_equal([base_input(t) for t in sample_times], background)
+    np.testing.assert_array_equal(
+        [grouped.u(t) for t in sample_times],
+        np.column_stack([background, [0.0, 4.0, 4.0, 0.0, 0.0, 0.0, 0.0]]),
+    )
+
+
+def test_runner_grouping_nl_preserves_additive_input() -> None:
+    def builder(params):
+        def rhs(a, t, u):
+            return np.array([-a[0] + u[0] + 2.0 * u[1]])
+
+        return rhs, {}
+
+    model = NonLinModel(name="grouped_nl", params={}, builder=builder, u_dim=2)
+    times = np.linspace(0.0, 10.0, 101)
+    spec = SimSpecNL(t=times, A0=np.zeros(1), u=lambda t: np.array([0.0, 1.0]))
+    case = _case(dose_events=[DoseEvent(time=5.0, cmt=2, rate=1.0, tinf=2.0)])
+    grouped, control = run_cases(model, [case, _case()], spec, RunnerSpec(backend="serial"))
+    baseline = 2.0 * (1.0 - np.exp(-times))
+    event = 2.0 * (1.0 - np.exp(-np.clip(times - 5.0, 0.0, 2.0))) * np.exp(-np.maximum(times - 7.0, 0.0))
+    np.testing.assert_allclose(np.asarray(control.result.A)[:, 0], baseline, rtol=1e-6, atol=1e-8)
+    np.testing.assert_allclose(np.asarray(grouped.result.A)[:, 0], baseline + event, rtol=1e-6, atol=1e-8)

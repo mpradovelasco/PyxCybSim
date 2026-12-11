@@ -948,16 +948,24 @@ def _build_runner_group_spec_from_artifact(
         else:
             base_vals = np.zeros((pw_times.size, m_base), dtype=float)
 
+        ev_vals = np.zeros((pw_times.size, m_events), dtype=float)
         if ci_ev.pw_times is not None and ci_ev.pw_values is not None:
-            ev_vals = np.vstack([
-                _u_pw_left(tk, times=ci_ev.pw_times, values=ci_ev.pw_values)
-                for tk in pw_times
-            ])
-        else:
-            ev_vals = np.zeros((pw_times.size, m_events), dtype=float)
+            # Dose inputs are zero outside the compiled event window.
+            event_times = ci_ev.pw_times
+            active = (pw_times >= event_times[0]) & (pw_times < event_times[-1])
+            rows = np.searchsorted(event_times, pw_times[active], side="right") - 1
+            ev_vals[active] = ci_ev.pw_values[rows]
 
         pw_values = np.hstack([base_vals, ev_vals])
-        u_total = _make_pwconst_u(pw_times, pw_values)
+        first_knot = float(pw_times[0])
+        before_first = np.concatenate((base_vals[0], np.zeros(m_events, dtype=float)))
+
+        def u_total(t: float) -> np.ndarray:
+            # The first merged knot can already contain an active dose.
+            if float(t) < first_knot:
+                return before_first
+            return _u_pw_left(t, times=pw_times, values=pw_values)
+
         u_change_times = list(map(float, pw_times))
     else:
         u_total = getattr(base_spec, 'u', 0.0)

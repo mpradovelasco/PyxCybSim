@@ -11,8 +11,8 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. DG03 APPROVED, STRATEGY B.** |
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-05-R1 · NOT REQUIRED.** |
-| [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** Revisión independiente del código publicado pendiente. |
-| [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** Prueba del medio seleccionado en PBM-09 si se distribuye. |
+| [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-06-R1 · NOT REQUIRED.** |
+| [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | **IMPLEMENTED / VALIDATED / PENDING AUTHOR REVIEW.** Prueba del medio seleccionado en PBM-09 si se distribuye. |
 | [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | Mantenimiento temprano de la señal de regresión. |
 | [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Integración del alcance seleccionado · I21 | Cierre técnico de los cambios que entran en la entrega. Con medios y promesas concretos si se autoriza su calificación. |
 
@@ -285,12 +285,39 @@ La publicación reutiliza los 15 pases por identidad de los blobs del compilador
 
 **Aceptación.** 18 resultados agrupados, seis por terapia high/low/mid, con identidad y metadatos correctamente asociados. Inspeccionar las celdas, cwd, imports y rutas de exporte, y ejecutar una copia con kernel verificado y salidas aisladas dentro del repositorio. Mantener estructura y flujo del notebook. Usar el procedimiento vigente para outputs si se guardan en la fuente. En una entrega posterior, hacer el mismo control con el cuaderno procedente del medio identificado por I21 y conservar fuente/instancia como ámbitos distintos. [S01, recibo PB01-E2-0163](validation/post_book_01/empirical-evidence-register.tsv)
 
+El autor autorizó además un refinamiento de la celda 6. El muestreador conjunto entrega `CL` en overrides y `DiseaseGrade` en metadatos mediante el retorno `(overrides_delta, meta_delta)` de `MonteCarloNode`. El control compara los diez pares en su orden original con la misma semilla y comprueba su destino en cada caso.
+
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/inspect_notebook.py experiments/tutorial/Sweep_Runners.ipynb --cells --errors --large-outputs
 conda run --no-capture-output -n om_env python tools/agent/run_notebook.py notes/agent-runs/PBM-07/Sweep_Runners.ipynb --clear-first --no-inplace --kernel om_env
 ```
 
-Aquí `notes/agent-runs/PBM-07/Sweep_Runners.ipynb` es la futura copia de ejecución preparada a partir de la fuente y con sus dependencias relativas resueltas.
+Aquí `notes/agent-runs/PBM-07/Sweep_Runners.ipynb` es la copia de entrada aislada preparada a partir de la fuente.
+
+### Cierre PBM-07 · 2026-12-11
+
+**PASS TÉCNICO / PENDIENTE DE REVISIÓN DEL AUTOR.** El autor autorizó únicamente PBM-07 en `stop_after_each_phase` con `MAX_PHASES_PER_RUN = 1`, tras aceptar la revisión independiente de PBM-06 como **PASS** y confirmar **PBM-06-R1 · NOT REQUIRED**. La base dada `5beb785237ddb16953601d952b81bd0b374f1ff9` coincidía con `HEAD` y `origin/main` local. El checkout inicial estaba limpio.
+
+El cambio ejecutable está en las celdas de construcción y consumo de casos del [tutorial distribuido](../experiments/tutorial/Sweep_Runners.ipynb). El ejemplo de terapia a partir de registros conserva las mismas pautas constante y exponencial. Las seis secuencias de sujeto conservan valor y etiqueta del camino y entregan `subject_id` en metadata. La terapia y la administración viajan por esa misma vía, y `k` es el único override de los casos ejecutados con el modelo de juguete. Se conservaron las 34 celdas, sus IDs y orden, los valores científicos, las condiciones iniciales, la malla, los métodos ZOH y la configuración del runner. Se cotejaron `SequenceNode`, la validación del runner, la adaptación del libro en `1ca06821c06279d54e9c2f0ae6a8f438dffe11b3` y el recibo S01 `PB01-E2-0163`. [Recibo S01](validation/post_book_01/empirical-evidence-register.tsv)
+
+- **Admisión e inspección.** `env_check.py` y el comando de `inspect_notebook.py` indicado arriba devolvieron 0. `conda run --no-capture-output -n om_env python tools/agent/check_notebook_portability.py experiments/tutorial/Sweep_Runners.ipynb` devolvió 0 con cero hallazgos. El kernelspec `om_env` apunta a `C:\DesarrolloyDatos\Areas\Working\Python\om_env\python.exe` (3.12.16). El propio kernel confirmó el cwd de trabajo aislado bajo `notes/agent-runs/` y los imports de `core`, `sweeps` y `runners` desde este checkout.
+- **Reproducción.** La copia de base coincide por SHA-256 con la fuente distribuida de S01. El mismo wrapper, con `Sweep_Runners_baseline.ipynb` y `--output notes/agent-runs/PBM-07/Sweep_Runners_baseline_executed.ipynb`, reprodujo `UnknownOverrideKeysError` por `subject_id` en la celda 20 (índice cero 19). Exit Windows `-1`, registrado por el wrapper como `4294967295`. Log `notes/agent-runs/2026-12-11/nbconvert_notes_agent-runs_PBM-07_Sweep_Runners_baseline.ipynb_210818.log`.
+- **Aceptación.** El comando de ejecución indicado arriba se lanzó con `--timeout 150 --command-timeout 240 --output notes/agent-runs/PBM-07/Sweep_Runners_executed.ipynb`. Exit 0, 22 celdas de código ejecutadas en orden y cero errores de celda. La copia de entrada coincide byte a byte con la fuente y la copia ejecutada conserva todas sus celdas y fuentes. Log `notes/agent-runs/2026-12-11/nbconvert_notes_agent-runs_PBM-07_Sweep_Runners.ipynb_210942.log`.
+- **Oráculo y procedencia.** La copia suplementaria `Sweep_Runners_evidence.ipynb` añadió una celda de verificación y se ejecutó con el mismo wrapper y límites, con `--output notes/agent-runs/PBM-07/Sweep_Runners_evidence_executed.ipynb`. Exit 0. Verificó 18 éxitos, seis por terapia `high`, `low` y `mid`, con la matriz completa de cohorte, sujeto y terapia. Cotejó caso, trabajo y fila por orden e identidad, incluidos `k=1.0/0.6`, firma, tasas `2/0.5/1` y corte en `t=2.5`. El máximo error absoluto frente a la solución analítica de `dA/dt = -kA + u(t)` fue `1.78e-15` en las 918 muestras. Conteos y seis medias terminales coinciden con S01. También se verificaron los controles constante y bolo y la igualdad de las trayectorias obtenidas con las dos formas de describir la pauta constante/exponencial. Log `notes/agent-runs/2026-12-11/nbconvert_notes_agent-runs_PBM-07_Sweep_Runners_evidence.ipynb_211118.log`.
+- **Artefactos y límites.** El tutorial produce tablas y gráficas dentro del cuaderno. El extracto de auditoría `notes/agent-runs/PBM-07/PBM-07_evidence.json` registra los resultados por caso y los hashes de las copias y fuentes. Ambas ejecuciones terminaron en 0. Los logs registran un aviso de escritura del historial IPython y un error de limpieza del rastreador de `loky`. La evidencia procede de la fuente de desarrollo en Python/Jupyter. La suite global, los runtimes externos y la calificación del medio quedan fuera de esta validación.
+
+#### Refinamiento pedagógico de `DiseaseGrade`
+
+**AUTHOR APPROVED / VALIDATED.** La celda 6 presenta los dos valores de cada extracción conjunta. `CL` conserva la transformación exponencial y `DiseaseGrade` conserva el valor de la segunda componente. Se preservaron distribución, covarianza, `rho=0.55`, semilla `7` y orden. La auditoría ejecutó la celda anterior con idéntica semilla y comparó por igualdad exacta los diez pares ordenados y sus caminos. Cada caso refinado contiene `CL` como único override y `DiseaseGrade` en metadatos. Cambió sólo la celda 6 respecto de la primera copia validada.
+
+```powershell
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py notes/agent-runs/PBM-07/refinement/Sweep_Runners.ipynb --clear-first --no-inplace --kernel om_env --timeout 150 --command-timeout 240 --output notes/agent-runs/PBM-07/refinement/Sweep_Runners_executed.ipynb
+conda run --no-capture-output -n om_env python tools/agent/run_notebook.py notes/agent-runs/PBM-07/refinement/Sweep_Runners_evidence.ipynb --clear-first --no-inplace --kernel om_env --timeout 150 --command-timeout 240 --output notes/agent-runs/PBM-07/refinement/Sweep_Runners_evidence_executed.ipynb
+```
+
+Los dos comandos devolvieron 0. La copia limpia conservó 34 celdas y ejecutó las 22 de código en orden con cero errores. La auditoría verificó los 18 casos agrupados y su asociación con sujeto, cohorte, terapia, `k` y pauta. Pasaron las 918 comparaciones analíticas con `rtol=atol=1e-12` y error absoluto máximo `1.78e-15`. Los conteos de seis casos por terapia y las seis medias terminales volvieron a coincidir con S01. Los logs `notes/agent-runs/2026-12-11/nbconvert_notes_agent-runs_PBM-07_refinement_Sweep_Runners.ipynb_212826.log` y `notes/agent-runs/2026-12-11/nbconvert_notes_agent-runs_PBM-07_refinement_Sweep_Runners_evidence.ipynb_212826.log` conservan las observaciones operativas de IPython y `loky`.
+
+La fuente y la copia de entrada aislada comparten SHA-256 `6b3ce62ac39956a47de5755b596d04cfc6ab38213bec3e2dabf84d5efcde02cd`. La copia ejecutada conserva los IDs, el orden y las fuentes de sus celdas. El recibo local `notes/agent-runs/PBM-07/refinement/PBM-07_evidence.json` tiene SHA-256 `10ba9f754ca481cb8a179ccae841584b833a84d1739dec6e4f18c18aec4bd8b1` y conserva los pares, resultados por caso y hashes de la evidencia. La inspección, el escaneo de portabilidad y `git diff --check` devolvieron 0. El [prompt de PBM-08](#pbm-08--prompt-para-autorización-separada) queda preparado para una autorización posterior.
 
 ## PBM-08 · Regresiones del CLI ModelSpec
 
@@ -313,7 +340,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El coordinador conserva el prompt usado en PBM-01. I01–I04 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-06 está **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED** e I05 queda pendiente de revisión independiente del código publicado. PBM-07 requiere autorización separada. [Cierre PBM-06](#cierre-pbm-06--2026-12-11) · [Prompt PBM-07](#pbm-07--prompt-para-autorización-separada)
+El coordinador conserva el prompt usado en PBM-01. I01–I05 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-07 queda a revisión del autor. PBM-08 requiere autorización separada. [Cierre PBM-07](#cierre-pbm-07--2026-12-11) · [Prompt PBM-08](#pbm-08--prompt-para-autorización-separada)
 
 ### PBM-02 · Prompt ejecutado
 
@@ -467,4 +494,30 @@ PBM-07 sobre la fuente y la copia aislada indicadas. Verificar kernel, rutas,
 identidades y metadatos. Registrar comandos, resultados y logs. Detenerse
 para revisión del autor. La calificación del medio, la publicación y las
 fases posteriores requieren autorización propia.
+```
+
+### PBM-08 · Prompt para autorización separada
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecutar únicamente PBM-08 de doc/pyxcybsim_corrective_maintenance_roadmap.md
+cuando el autor autorice expresamente esa fase. Aplicar AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md y
+.github/prompts/action-execute-roadmap-phases.prompt.md. Verificar checkout,
+base aprobada e imports desde om_env.
+
+Editar tests/test_modelspec_generate_cli.py y el cierre en este roadmap.
+Consultar CV13 y F0060/F0061, scripts/modelspec_generate.py, las dos fuentes
+.modelspec y el control de consolidación indicados en PBM-08 como referencias
+de solo lectura. Actualizar los dos dry runs obsoletos a las rutas vigentes.
+Preservar las aserciones y los contratos de generación, diagnóstico, rechazo
+de sobreescritura y escritura temporal. Mantener el CLI, las declaraciones y
+los módulos generados de producción fuera del cambio.
+
+Ejecutar los dos comandos focales especificados en PBM-08. Confirmar que
+ambos dry runs se seleccionan, pasan y no generan archivos. Registrar
+selección, resultados y logs. Detenerse para revisión del autor. La
+publicación, la calificación del medio y PBM-09 requieren autorización propia.
 ```

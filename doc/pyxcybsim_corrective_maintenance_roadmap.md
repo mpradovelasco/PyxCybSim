@@ -9,9 +9,9 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
 | [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
 | [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
-| [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **PASS / COMPLETE / AUTHOR APPROVED. DG03 APPROVED, STRATEGY B.** |
-| [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
-| [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | Focal e independiente. |
+| [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. DG03 APPROVED, STRATEGY B.** |
+| [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** Revisión independiente del código publicado pendiente. |
+| [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
 | [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | Focal e independiente de expert. Prueba del medio seleccionado en PBM-09 si se distribuye. |
 | [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | Mantenimiento temprano de la señal de regresión. |
 | [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Integración del alcance seleccionado · I21 | Cierre técnico de los cambios que entran en la entrega. Con medios y promesas concretos si se autoriza su calificación. |
@@ -208,6 +208,8 @@ Se cotejaron `cl_mom` y `vss_mom` del ejemplo archivado, `vclz_ev` con dependenc
 
 La validación de publicación es documental. `git diff --check` y `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvieron 0 con salida de consola. El cotejo Git confirmó el alcance de dos documentos y la identidad de las referencias y fuentes protegidas. La validación ejecutable del estimador corresponde a PBM-05.
 
+El autor aceptó la revisión independiente del contrato publicado en `92464a9bf676b68ae80ac4619ab568ebc3bb4ea3` y autorizó exclusivamente PBM-05. **PBM-04-R1 · NOT REQUIRED.**
+
 ## PBM-05 · Corrección de momentos legacy
 
 **I04 · F0006/R249 y F0101. Estrategia B aprobada en DG03.** La corrección pendiente se concentra en `core/metrics/moments.py` y cubre todas las rutas de momento muestreado con cola integrada enumeradas en PBM-04. La edición alcanza el estimador, las regresiones necesarias en los archivos existentes y el cierre en este roadmap. El adaptador declarativo, las declaraciones, los artefactos publicados y las referencias aceptadas son controles de solo lectura. El inicio de la implementación requiere autorización expresa independiente.
@@ -223,9 +225,32 @@ La validación de publicación es documental. `git diff --check` y `conda run --
 
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_adaptive_tail.py tests/test_moments_iv_bolus.py tests/test_moments_extended.py tests/test_metrics_mrt.py tests/test_metrics_accumulation.py
-conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py tests/test_experiment_spec_nonlinear_hybrid.py -- -k 'moments or moment_metric or dataset_profile_metric or m1 or m2 or matrix_lti_metric_adapter'
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_experiment_spec_metrics.py tests/test_experiment_spec_nonlinear_hybrid.py '--' -k 'moments or moment_metric or dataset_profile_metric or m1 or m2 or matrix_lti_metric_adapter'
 git diff --check
 ```
+
+### Cierre PBM-05 · 2026-12-11
+
+**PASS / COMPLETE / AUTHOR APPROVED. PBM-05-R1 · NOT REQUIRED AT THIS CHECKPOINT.** El autor aceptó el diff de seis archivos y los 452 pases focales, y autorizó su publicación por avance rápido desde `92464a9bf676b68ae80ac4619ab568ebc3bb4ea3`. La implementación y las regresiones aceptadas se identifican por `cea89db782f191d2ca66a5e1b3f81919447ac081`. Este cierre acompaña su publicación documental en `main`. **I03 · COMPLETE / AUTHOR APPROVED / PUBLISHED. I04 · IMPLEMENTED / VALIDATED / AUTHOR APPROVED / PENDING INDEPENDENT REVIEW OF PUBLISHED SOURCE.** Un hallazgo material en esa revisión requiere autorización separada para una corrección focal.
+
+La implementación se concentra en [momentos muestreados](../core/metrics/moments.py) y las regresiones de [colas](../tests/test_moments_adaptive_tail.py), [bolo IV](../tests/test_moments_iv_bolus.py), [MRT](../tests/test_metrics_mrt.py) y [delegación finita](../tests/test_experiment_spec_metrics.py). También se inspeccionaron las rutas de acumulación, volumen extendido y biodisponibilidad, el adaptador y sus declaraciones, los contratos M0–M4 y la evidencia aceptada CDEC-01/DG03/CV08.
+
+Las siete APIs comparten la evaluación de sufijos terminales contiguos. El perfil observado se integra desde la primera muestra usada hasta el último tiempo suministrado. El mismo ajuste aporta la tasa y los diagnósticos de AUC/AUMC, y la extrapolación se ancla a la concentración medida en ese último tiempo. Se conservan firmas, formas de retorno, unidades, el filtro explícito de bolo IV, los horizontes finitos, las correcciones de entrada y los contratos estructurales. La comprobación estática confirmó la identidad de las firmas y del ajuste semi-NCA independiente de `VCLz_moments` con la base. La sensibilidad legacy perturba el sufijo efectivamente ajustado y devuelve `NaN` cuando las perturbaciones admisibles son insuficientes para medir dispersión.
+
+`tail=True` produce `ValueError` ante un ajuste inadmisible. Esto incluye el antiguo retorno finito implícito por falta de puntos y las ventanas M1/M2 que antes omitían ceros interiores al ajustar. Las pruebas que estiman infinito usan ahora muestras o fracciones que permiten el ajuste. Los controles que ya especificaban horizonte finito conservan ese estimando. El inicio real, el truncamiento inicial y la procedencia del anclaje constan en los diagnósticos. La equivalencia de unidades se verificó en los perfiles representativos de aceptación. Se conservan las limitaciones preexistentes de acondicionamiento temporal en fraccional legacy y los pisos numéricos de la búsqueda adaptativa legacy y de la aceptación legacy con límites explícitos.
+
+**Reproducción y aceptación nativa.** El intérprete de `om_env` (Python 3.12.16) resolvió `core` y `core.metrics.moments` al checkout candidato. El chequeo de imports y `conda run --no-capture-output -n om_env python tools/agent/env_check.py` devolvieron 0. Los logs siguientes son relativos a `notes/agent-runs/2026-12-11/`.
+
+- **Base publicada.** `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_moments_adaptive_tail.py --maxfail 0 '--' -k cv08` devolvió 1, con diez fallos esperados, once pases y quince deselecciones. AUC 5,0304050313, AUMC 25,4358054488, CL 19,8791149773 y Vss 100,5170156102 confirmaron el solapamiento. Las rutas M1/M2 ya rechazaban el cero final. Log `pytest_sandbox_tests_test_moments_adaptive_tail.py_195151.log`.
+- **Métricas.** El primer comando focal de arriba devolvió 0 con **380 pases**, cero omisiones. Se ejecutaron los rechazos CV08 y por cero interior, los controles de conservación de ventana, ajuste único, sensibilidad, coordenadas físicas y `VCLz_moments`. CV08 conserva los oráculos independientes de órdenes 0–3, CL/Vss y los controles M1/M2. Log `pytest_sandbox_tests_test_moments_adaptive_tail.py_tests_test_moments_iv_bolus.py_tests_test_moments_extended._200157.log`.
+- **Declarativo.** El segundo comando focal devolvió 0 con **70 pases** y 183 deselecciones por el filtro. Se ejecutaron el rechazo de `tail=true` y la integración finita con cero final en CL/Vss, los trapecios de dataset y de dosis dinámica y los controles matriciales y VCLz. Log `pytest_sandbox_tests_test_experiment_spec_metrics.py_tests_test_experiment_spec_nonlinear_hybrid.py_200225.log`.
+- **Consumidor M3.** `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_metrics_bioavailability.py '--' -k established_sampled_exposures` devolvió 0 con **2 pases** y 111 deselecciones. Esta selección comprueba las exposiciones muestreadas suministradas a biodisponibilidad. Log `pytest_sandbox_tests_test_metrics_bioavailability.py_200403.log`.
+
+La captura de configuración Qt requirió escalación gestionada tras `WinError 5` en la ejecución restringida. El guard verificó igualdad de configuración. Pytest avisó sobre el plugin Dash y los permisos de caché. Ruff figuró como opcional no disponible. `git diff --check` y el chequeo canónico del ciclo de vida de notas devolvieron 0.
+
+**Identidad de publicación.** Los recibos originales se conservan. Como carecían de huellas de código y pruebas, se repitieron sólo las tres selecciones focales. Ejecutaron los mismos 452 nodos con exit 0 en los tres comandos y configuración Qt verificada. Las huellas de los cinco archivos ejecutables coinciden antes y después de la repetición y con los blobs del commit de implementación. Los logs de esta comprobación, en el mismo directorio, terminan en `_201427.log` para métricas (380 pases), `_201433.log` para declarativo (70) y `_201438.log` para M3 (2).
+
+**Aplicabilidad histórica.** El cotejo estático de `VdStudy` identifica los cuadernos Straube que suministran `CLz=cl_m` a `VCLz_moments`. La aplicabilidad de R249 a esos resultados depende del ajuste de CL que los alimentó. El cuaderno Bjornsson registra errores del estimador en su fila de resultado. La evidencia de los cuadernos es estática. R/PKNCA y Modelica/FMU están fuera de la validación focal. El aviso distingue la corrección en desarrollo del medio 1.3.0 afectado y conserva la información de compatibilidad para las futuras notas de versión. [CV08](validation/post_book_01/PB01-C2-evidence.zip) · [Aviso de 1.3.0](operations/known_issues_1_3_0.md#r249--overlapping-domains-in-legacy-sampled-moments)
 
 ## PBM-06 · Compilación de StudyPlan expert
 
@@ -271,7 +296,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El coordinador conserva el prompt usado en PBM-01. I01 e I02 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-04 cierra con DG03 aprobado y Estrategia B. PBM-05 espera una autorización separada de implementación. [Coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) · [Cierre PBM-04](#cierre-pbm-04--2026-12-11)
+El coordinador conserva el prompt usado en PBM-01. I01 e I02 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. I04 queda pendiente de revisión independiente del código publicado. PBM-06 está **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED**. [Cierre PBM-05](#cierre-pbm-05--2026-12-11) · [Prompt PBM-06](#pbm-06--prompt-para-autorización-separada)
 
 ### PBM-02 · Prompt ejecutado
 
@@ -347,6 +372,8 @@ Registrar el cierre y detenerse ante la puerta DG03 para revisión del autor.
 
 ### PBM-05 · Prompt para autorización separada
 
+Prompt ejecutado bajo la autorización exclusiva de PBM-05.
+
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
 MAX_PHASES_PER_RUN = 1
@@ -373,4 +400,25 @@ semi-NCA de VCLz_moments. Mantener las capacidades diferidas, publicación y
 aviso de problemas conocidos bajo sus autorizaciones propias.
 Registrar alcance, oráculos, nodos ejecutados, resultados y logs. Detenerse
 para revisión del autor.
+```
+
+### PBM-06 · Prompt para autorización separada
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecutar únicamente PBM-06 de doc/pyxcybsim_corrective_maintenance_roadmap.md
+cuando el autor autorice expresamente esa fase. Aplicar AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y
+.github/prompts/flow-study.prompt.md. Verificar checkout, base aprobada e
+imports desde el entorno canónico.
+
+Aplicar el alcance, el oráculo CV07 y la validación focal de PBM-06. Editar
+core/scenarios/study_compile.py, tests/test_sweeps_runners_validation.py y el
+cierre en este roadmap. Consultar study_api.py, sweeps.py y runners.py, con
+la excepción acotada para el protocolo prevista en PBM-06. Preservar el
+orden, la identidad y los metadatos de casos y el rechazo de overrides
+inválidos. Registrar la evidencia y detenerse para revisión del autor.
 ```

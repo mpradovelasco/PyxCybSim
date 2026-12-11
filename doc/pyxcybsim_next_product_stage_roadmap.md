@@ -23,8 +23,8 @@ The recovery records contain 109 historical observations and dispositions, with 
 | --- | --- | --- |
 | PB01.A | Recover historical observations, decisions and evidence | Author approved. Documentary validation passed. Specific evidence gaps retained. |
 | PB01.B | Classify findings using the recovered historical record | Classification complete. Documentary validation passed. Author approved. |
-| PB01.C | Reconcile findings against the selected current source, tests and media | PB01.C1 author approved. PB01.C2 empirical verification accounted for and documentary validation PASS. PB01.C reconciliation complete, author review pending. |
-| PB01.D | Assess impact, dependencies and priority after reconciliation | Not started. Separate author authorization required. |
+| PB01.C | Reconcile findings against the selected current source, tests and media | PB01.C1 and PB01.C2 author approved. Reconciliation complete and documentary validation PASS. Specific qualification and evidence gaps retained. |
+| PB01.D | Assess impact, dependencies and priority after reconciliation | Author authorized and completed. Prioritization and strategic consolidation delivered. Documentary validation passed. Author review pending. |
 | PB01.E | Define bounded work and regression criteria | Not started. Separate author authorization required. |
 
 The PB01.A review handoff used the inventory, evidence register and gap record. Each accepted row retains the unreconciled status of the current implementation.
@@ -145,6 +145,87 @@ Proceed only after the author reviews PB01.C and explicitly authorizes PB01.D. U
 Assess scientific correctness, invariants, reproducibility, impact, dependencies and qualification scope per finding. Preserve every stable ID, accepted checkpoint, existing scoped maintenance decision and CDEC boundary. Consider separately the common R208 mechanism and its two required regression oracles. Treat the confirmed Qt fixture failures and the three scoped non-reproductions under their recorded conditions. Identify where unresolved scientific policies or missing evidence limit a recommendation. Treat the D2, reader, embedded R, cancellation and other-backend gaps within their documented boundaries.
 
 Deliver a traceable prioritization proposal and its rationale for author review. Keep production, tests and accepted scientific artifacts intact. Leave PB01.E unopened. Stop after the PB01.D proposal for separate review.
+
+### PB01.C author acceptance and PB01.D authorization
+
+The author accepted PB01.C at `161ecadd877645e5c9dcb01863d5c63617c95554` on `codex/post-book-01`. Book Version 1 remains **COMPLETE / AUTHOR APPROVED / PUBLISHED**. PB01.A, PB01.B, PB01.C1 and PB01.C2 are **AUTHOR APPROVED**. PB01.C is **RECONCILIATION COMPLETE / AUTHOR APPROVED / SPECIFIC QUALIFICATION AND EVIDENCE GAPS RETAINED**. The acceptance covers the 109 reconciled records, CV01–CV15, the R40/R202 supplement, CDEC-01–03, the distinct disposition of current test failures and the separately recorded incidental evidence. It includes the documented QSettings incident, verified restoration and controlled repeat. Acceptance closes PB01.C with no C3 stage.
+
+The author authorized PB01.D only in `ROADMAP_EXECUTION_MODE = stop_after_each_phase` with `MAX_PHASES_PER_RUN = 1`. PB01.D uses the existing candidate worktree and the accepted integrated C register. Before editing, verify immutable ancestry and local/remote published references, RC5 identity and the admitted C2 documentary check. Read AGENTS.md, the project and prompt guides, the action planning, phase execution and handoff prompts, and applicable workflow prompts. The primary om_env binding, accepted A/B/C records and receipts, Python, tests, declarations, tutorials, notebooks, generated files, published artifacts, book and CybSim are protected. Authorized work covers documentary prioritization records, related documentary verification and this POST-BOOK-01 section. Empirical campaigns, implementation, publication and PB01.E remain outside the authorization.
+
+#### Binding PB01.D execution contract
+
+- Assess every original ID using current C2 disposition and independent scientific, functional and operational consequences, exposure/detectability, strength of evidence, uncertainty, prerequisites, compatibility risk and qualitative relative scope. Unknown prevalence remains UNKNOWN. Preserve the 109 dispositions, 255 relationships, zero duplicates, fifteen C1→C2 changes, CV01–CV15 and S01. Account for Qt isolation, FMI cleanup and Direct OM event side separately.
+- Consolidate by scientific correctness, functional/regression maintenance, qualification/operations, architectural contracts and strategic development. Distinguish correction, investigation, contract design, qualification and existing ownership. Preserve threshold/fixture identity for ten Qt nodes and seven test failures, CDEC-01–03, D-FIX-01, Metrics M0–M4 and D1–D7, product/runtime boundaries, Source integrity, and strategic commitments and deferrals under their latest authority.
+- Assess R197 and each R208 route with independent delivery/causality oracles, R170 independently of R171, R249 by affected routes after a contract decision, R236 with positive case identity and the distributed R40/R202 tutorial independently of the book. Separate safe fixture controls from potential product-wide workaround claims. Specify qualitative ordering and typed dependencies, detect hard cycles and keep scientific/product/publication choices for author review.
+- Use the existing dossier for the prioritized register, intervention candidates, incidentals, dependency model, methodology and decision record. Recommend reusable validation modalities without drafting executable implementation phases. Prepare interim known-issues recommendations only. Run documentary, notes-lifecycle and Git scope/diff checks, commit the authorized records locally, propose PB01.E and stop for author review. No push, merge, rebase or promotion.
+
+### PB01.D — Impact assessment and prioritization record
+
+**PRIORITIZATION COMPLETE / STRATEGIC CONSOLIDATION DELIVERED / DOCUMENTARY VALIDATION PASS / AUTHOR REVIEW PENDING.** The dossier assesses all 109 original IDs under the accepted dispositions. It accounts separately for three incidental observations. It proposes 25 planning candidates across five families, including four bounded corrections and one legacy-moments correction gated by scientific contract definition. The 38 typed planning relationships include 22 blocking links within their stated scopes and no hard cycle. Production software changes **NONE**.
+
+Recommend R197 and both R208 routes first under one input-infrastructure campaign with separate mechanisms and three oracles. Prepare R249's contract at the outset and address R170 through the NL engine with a shared temporal acceptance standard and independent execution. Maintain focal StudyPlan, distributed tutorial and stale ModelSpec regressions. Use six theme-node and one viewport-node failures as targeted investigations. Qualify deployment, runtime, FMU and accessibility claims by actual product/configuration. Preserve the separate strategic tracks for LLM, external binding and Workbench backend. [Prioritization report](validation/post_book_01/PB01-D-prioritization.md) · [Methodology](validation/post_book_01/prioritization-methodology.md) · [Individual assessments](validation/post_book_01/findings-prioritization.tsv) · [Candidate interventions](validation/post_book_01/candidate-interventions.tsv) · [Dependencies](validation/post_book_01/intervention-dependencies.tsv) · [Planning matrix](validation/post_book_01/prioritization-matrix.tsv) · [Incidental observations](validation/post_book_01/incidental-observations.tsv)
+
+CDEC-01 requires a scientific design gate before the legacy correction. CDEC-02 and CDEC-03 delimit scale-sensitive numerical accuracy and comparable data/temporal semantics. OM event-side handling needs a local producer-consumer contract if a chosen workflow depends on it. The published-product notice is a recommendation for review, with applicability and verified alternatives per fixture. PB01.E admission requires recorded author acceptance of D, selection and organization of the core and optional work, and explicit E authorization. R249's terminal contract and defined qualification resources may remain future gates. [Author decision register](validation/post_book_01/planning-decisions.md) · [Documentary verifier](../tools/agent/check_post_book_01_prioritization.py)
+
+### PB01.E — Proposed phase prompt for later authorization
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Roadmap: doc/pyxcybsim_next_product_stage_roadmap.md
+Phase: PB01.E — Consolidate the author-approved prioritization into an executable roadmap.
+Phase prompt: POST-BOOK-01 / PB01.E — Proposed phase prompt for later authorization.
+
+Admission requires explicit author acceptance of PB01.D at its recorded local commit,
+decisions on the selection and organization of DG01/DG02, and separate authorization
+for PB01.E. Record these and any constraints on product communication. Unresolved
+scientific, architecture and qualification decisions can remain gates where they
+do not prevent definition of a coherent roadmap. Never infer authorization from a
+recommended candidate, evidence grade, qualification or planning urgency.
+
+Read AGENTS.md, .github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+doc/guia_prompt_files_copilot_codex.md, .github/prompts/action-plan-roadmap.prompt.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md and
+.github/prompts/session-handoff-continue.prompt.md. Read the applicable flow-* prompts
+for the selected layers. Use the existing isolated candidate worktree, verify the
+accepted ancestry and published references, and admit the D dossier before editing.
+
+Use doc/validation/post_book_01/PB01-D-prioritization.md, findings-prioritization.tsv,
+candidate-interventions.tsv, intervention-dependencies.tsv, planning-decisions.md
+and the rest of the accepted A–D dossier. Preserve all stable IDs and distinguish
+active phases, prerequisites, protected controls and work retained in another roadmap.
+Read the exact authoritative source artifacts of each selected intervention before
+proposing an editable set. Pin declarations, generated responsibilities, tests,
+implementation and evidence to the corresponding owner.
+
+Translate only the author-approved selection into bounded phases. Each definition
+must specify architectural ownership, approved scope, source vs. generated roles,
+editable and protected paths, tasks, dependencies, phase gates, preserved contracts,
+scientific/operational oracles, focused canonical validation and exact acceptance
+and qualification criteria. Include independent channel/trajectory tests for the two
+R208 routes, event-time propagation for R170, and contract approval before the R249
+correction. Keep tests of supported routes, historical controls and qualifications
+identified by actual fixture, artifact, backend and configuration. Define release and
+publication gates, consent and diagnostics where selected, without publishing anything.
+
+Allowed edits: PB01.E planning records within doc/validation/post_book_01/, only the
+POST-BOOK-01 section of this coordinator, and complementary documentary validation
+and local handoff records if required. All A–D records and protected sources, tests,
+generated artifacts, tutorials, notebooks, product, book, CybSim and environment
+bindings remain read-only. This authorization would cover planning only. Do not start
+any implementation, real-runtime, GUI, provider, release, or product campaign.
+
+Admission from candidate root:
+conda run --no-capture-output -n om_env python tools/agent/run_monitored.py --label pb01e-admission --review-after 300 --hard-timeout 180 -- python -B tools/agent/check_post_book_01_prioritization.py --main-root 'C:/DesarrolloyDatos/Areas/ProyectosNoFinanciados/SciSimulationIDE/PyxCybSim'
+Use the pinned paths and validators for accepted authorities. At closeout validate
+traceability, candidate scope, hard gates, no-op on protected files, notes lifecycle
+and Git working/staged/committed diffs. Use tools/agent/check_notes_lifecycle.py under
+the monitored wrapper. Record exact invocations, exits and receipts. Write the first
+proposed ready-to-use maintenance prompt and execution handoff into the coordinator,
+with separate future authorization to execute it. Commit the documentary result
+locally under codex/post-book-01; do not promote or publish. STOP for author review.
+```
 
 ## Current LLM planning authority — 2026-10-05
 

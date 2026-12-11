@@ -7,7 +7,7 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | Fase | Intervención | Alcance de la puerta de entrada |
 | --- | --- | --- |
 | [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | **PASS / COMPLETE / AUTHOR APPROVED.** |
-| [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
+| [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **PASS / IMPLEMENTED LOCALLY / AUTHOR REVIEW PENDING.** |
 | [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | Puede autorizarse independientemente. Comparte controles temporales con I01. |
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | Preparación desde el comienzo de la campaña, con autorización de diseño propia. |
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | Bloqueada hasta cierre de PBM-04, aprobación explícita DG03 y autorización de implementación. |
@@ -55,7 +55,7 @@ El cierre documental reutiliza la evidencia focal por identidad de los archivos 
 
 ## PBM-02 · Soporte causal de la perfusión agrupada
 
-**I01 · F0003/R208 lineal y F0004/R208 híbrido**, con control F0010. Dueño en `_build_runner_group_spec_from_artifact` y la ruta automática de `run_cases`. Inspeccionar la contribución de evento desde su perfil compilado hasta su evaluación en la malla combinada. La evaluación LIN/SPLIT retiene hoy el primer valor de evento antes de su primer nudo. Respetar el dominio físico del canal de evento y la identidad de su columna en `B`. Mantener las reglas válidas de interpolación y retención de fondo y de trayectorias generales, y la mezcla vigente NL. [Agrupación](../core/scenarios/grouping.py) · [Runners](../core/scenarios/runners.py) · [Compilador](../core/scenarios/input_compiler.py)
+**I01 · F0003/R208 lineal y F0004/R208 híbrido**, con control F0010. Dueño en `_build_runner_group_spec_from_artifact` y la ruta automática de `run_cases`. Inspeccionar la contribución de evento desde su perfil compilado hasta su evaluación en la malla combinada. En la referencia previa a la corrección, la evaluación LIN/SPLIT retenía el primer valor de evento antes de su primer nudo. Respetar el dominio físico del canal de evento y la identidad de su columna en `B`. Mantener las reglas válidas de interpolación y retención de fondo y de trayectorias generales, y la mezcla vigente NL. [Agrupación](../core/scenarios/grouping.py) · [Runners](../core/scenarios/runners.py) · [Compilador](../core/scenarios/input_compiler.py)
 
 **Edición.** `core/scenarios/grouping.py` y `tests/test_grouping_regression.py` con controles de canal y de trayectoria en ambas rutas. `run_cases`, los motores LIN/SPLIT y NL y el compilador son contexto y consumidores de aceptación. Mantener interfaces, salto exacto, unidad física, fondo y síntesis. Si el mecanismo observado ya difiere del dossier, repetir los controles del caso y acotar el parche antes de ampliarlo.
 
@@ -69,6 +69,26 @@ Medir nudos y valores compilados y remuestreados, área por tramos, muestras ant
 ```powershell
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_grouping_regression.py tests/test_canonical_units_followups.py tests/test_u_units_regression.py
 ```
+
+### Cierre PBM-02 · 2026-12-11
+
+**PASS / IMPLEMENTED LOCALLY / AUTHOR REVIEW PENDING.** El autor aceptó la revisión independiente de PBM-01 como **PASS** y confirmó **PBM-01-R1 · NOT REQUIRED**. Se ejecutó únicamente PBM-02 desde la base publicada `18785b86b60d59a307b9c137fb967a693dfbed65`. El commit de implementación `2aa975c1f04d9a9c29e64eefd7bbca85c0e271b8` está en la rama local `codex/pbm-02`. El intérprete de `om_env` (Python 3.12.16) resolvió `core` y `core.scenarios.grouping` desde el checkout de la rama. La comprobación de imports y `env_check.py` devolvieron 0.
+
+El cambio se concentra en escenarios/entradas. Para la agrupación automática LIN/SPLIT, el remuestreo asigna cero al canal de evento fuera del intervalo compilado y mantiene la evaluación por tramos dentro de él. Si el primer nudo combinado ya contiene una dosis, una consulta anterior conserva el primer valor de fondo y toma cero para el evento. Se conservaron las columnas de `B`, las unidades, la malla combinada, ZOH, los saltos exactos, la retención de fondo y de trayectorias generales y la mezcla aditiva NL. Los únicos cambios ejecutables están en el [agrupador](../core/scenarios/grouping.py) y sus [regresiones](../tests/test_grouping_regression.py). Se cotejaron compilador, runners, motores LIN/SPLIT/NL, los modelos de los fixtures y el recibo CV06 `PB01-E2-0156`.
+
+| Ruta | Canal y cantidad administrada | Trayectoria verificada |
+| --- | --- | --- |
+| Lineal | Columna añadida hacia el compartimento central. `[24, 26) h` a 150 mg/h, 300 mg integrados y tasa cero fuera del intervalo. | El central a 1 h dio 210,7488821 mg con el bolo de fondo. Los dos estados concuerdan con la propagación matricial por tramos y con la perfusión directa. |
+| Híbrido/split | Columna añadida hacia el depósito. `[120, 121) h` a 1,10738255034 × 10⁻⁶ mol/h, 165 mg equivalentes y tasa cero fuera del intervalo. La síntesis conserva su propia columna y 5,5275 × 10⁻¹¹ mol/h. | El depósito dio 0 nmol antes del inicio, incluido el reporte a 0,333410512 h. Durante la perfusión y el lavado concuerda con la solución exacta de entrada constante y decaimiento de primer orden. Los cinco estados concuerdan con la ruta directa en el prefijo de la malla CV06 hasta 124 h. |
+
+Se comprobaron los nudos compilados y combinados, muestras a ambos lados de los límites, tasa e integral rectangular. El presupuesto de cantidad fue `1e-8 mg`. Las comparaciones de trayectoria usaron `rtol=1e-10` con `atol=1e-10 mg` en lineal y `atol=1e-8 nmol` en split. Los casos con perfusión a tiempo cero verificaron también la retención de ambos extremos de una entrada de fondo variable.
+
+- **Reproducción.** `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_grouping_regression.py --maxfail 0` devolvió 1 en la base con las nuevas regresiones. Se ejecutaron 13 casos, con seis fallos esperados y siete pases. Las rutas agrupadas dieron 3900 y 19965 mg, y las muestras previas al inicio dieron 336,7587734 mg en el central y 368,419105 nmol en el depósito. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_grouping_regression.py_164544.log`.
+- **Aceptación.** El comando focal de tres archivos indicado arriba devolvió 0 sobre el commit de implementación. Ejecutó 46 casos, con 46 pases, cero skips y cero deselecciones. Los cuatro nodos R208 (canal y trayectoria en cada ruta), los dos nodos de extremos y el control aditivo NL se ejecutaron. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_grouping_regression.py_tests_test_canonical_units_followups.py_tests_test_u_units_re_164858.log`.
+- **Control PBM-01.** Se conservaron el compilador y las regresiones de duración mixta, precedencia y llamada sin unidades. Además del comando focal, `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_input_compiler_and_state_jumps.py` devolvió 0 con dos pases. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_input_compiler_and_state_jumps.py_164722.log`. `git diff --check` devolvió 0.
+- **Entorno y alcance.** El intento restringido encontró `WinError 5` en la captura previa de Qt. La escalación gestionada permitió ejecutar los tests y el guard confirmó igualdad de la configuración Qt. Pytest avisó sobre el plugin Dash y los permisos de su caché. Ruff figuró como opcional no disponible. Evidencia nativa focal sobre la agrupación automática de `run_cases`. La validación externa y la calificación del producto instalado quedan fuera del alcance.
+
+Entrega local para revisión del autor. La publicación y el inicio de PBM-03 requieren autorización independiente.
 
 ## PBM-03 · Propagación NL desde el instante del salto
 
@@ -143,7 +163,9 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) es la siguiente fase propuesta de I01 y requiere autorización explícita.
+El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. El cierre de [PBM-02](#cierre-pbm-02--2026-12-11) queda para revisión del autor.
+
+### PBM-02 · Prompt ejecutado
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -163,4 +185,31 @@ runners, los motores LIN/SPLIT y NL, y el recibo PB01-E2-0156. Verificar soporte
 canal del evento, trayectorias lineal e híbrida, fondo, síntesis y controles NL.
 Ejecutar la validación focal de la sección PBM-02 y git diff --check. Registrar
 los resultados lineal e híbrido y el commit local. Detenerse para revisión del autor.
+```
+
+### PBM-03 · Prompt para una autorización posterior
+
+La admisión de PBM-03 requiere autorización expresa del autor.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecutar únicamente PBM-03 de doc/pyxcybsim_corrective_maintenance_roadmap.md
+tras autorización explícita del autor. Aplicar AGENTS.md,
+.github/copilot-instructions.md, doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y
+.github/prompts/flow-sim-nl.prompt.md. Verificar rama limpia, base autorizada
+e imports de core y del motor NL en om_env.
+
+La sección PBM-03 fija el contrato R170, los oráculos CV04 y el comando focal.
+Editar core/scenarios/engines/simulation_manager_nl.py,
+tests/test_state_jumps_uniform_dt_invariance.py y el cierre de PBM-03 en este
+roadmap. Inspeccionar en solo lectura el integrador NL, los motores LIN/SPLIT,
+el compilador, los modelos del fixture y el recibo PB01-E2-0154. Conservar
+la convención post-jump y las coordenadas físicas. R171, los runtimes
+externos y la calificación de la entrega quedan fuera de esta fase.
+
+Ejecutar la validación focal de la sección PBM-03 y git diff --check. Registrar
+los resultados y el commit local. Detenerse para revisión del autor.
 ```

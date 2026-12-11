@@ -8,7 +8,7 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | --- | --- | --- |
 | [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** |
 | [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **PASS / COMPLETE / AUTHOR APPROVED.** |
-| [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
+| [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **IMPLEMENTED / FOCAL VALIDATION PASS / PENDING AUTHOR REVIEW.** |
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | Preparación desde el comienzo de la campaña, con autorización de diseño propia. |
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | Bloqueada hasta cierre de PBM-04, aprobación explícita DG03 y autorización de implementación. |
 | [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | Focal e independiente. |
@@ -102,6 +102,28 @@ Para la publicación se reutilizó la evidencia focal de 46 + 2 pruebas aprobada
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_state_jumps_uniform_dt_invariance.py tests/test_input_compiler_and_state_jumps.py tests/test_canonical_units_followups.py
 ```
 
+### Cierre PBM-03 · 2026-12-11
+
+El autor aceptó el **PASS** de la revisión independiente de PBM-02 y **PBM-02-R1 · NOT REQUIRED**. I01 quedó **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-03 partió de la base publicada `3d70dc5ee512f1c102f437a3883419ef62bea0d9`, con autorización de una fase. El commit local de implementación es `b06815fc7a72bd6ad5f676f8e8ac4026260a21c3` en `codex/pbm-03`. La comprobación de imports y `env_check.py` devolvieron 0. `om_env` (Python 3.12.16) resolvió `core` y el motor NL desde el checkout del candidato.
+
+En escenarios/ejecución, el motor NL incluye ambos límites físicos en la malla interna de cada tramo. En CV04 integra en horas de 0 a 120 y de 120 a 1440. Al acabar el primer tramo suma el vector de salto al estado en moles y transmite ese estado a `odeint` como condición inicial del segundo tramo. La salida conserva el número de reportes, la forma de los arrays, las unidades y los tiempos solicitados. Un reporte en el evento contiene el estado post-jump. También se verificó un tramo entre dos saltos sin reportes y la convención post-jump en los límites inicial y final. Se conservaron las opciones de integración, el reloj de las entradas y la interfaz del manager. [Motor NL](../core/scenarios/engines/simulation_manager_nl.py) · [Regresión](../tests/test_state_jumps_uniform_dt_invariance.py)
+
+| Malla CV04 | Primer reporte después de 120 h | Depósito observado (mg) | Referencia analítica (mg) | Error máximo de los cinco estados (nmol) |
+| --- | ---: | ---: | ---: | ---: |
+| 0,72 h | 120,24 h | 48,950336161086 | 48,950336152733 | 4,89 × 10⁻⁷ |
+| 0,72 h con reporte en 120 h | 120,24 h | 48,950336161086 | 48,950336152733 | 4,89 × 10⁻⁷ |
+| 0,18 h | 120,06 h | 49,064278098409 | 49,064278090464 | 5,49 × 10⁻⁷ |
+
+El oráculo del depósito aplica decaimiento de primer orden a 90 mg iniciales y al aporte de 30 mg desde el día 5, con `ka = 0.31/d`. La comparación con el depósito usa `rtol=0` y `atol=1e-7 mg`. El control DOP853 reexpresa las cinco ecuaciones en nmol y días, con presupuestos absolutos por estado de `(3e-7, 1.2e-8, 1e-8, 7.5e-7, 7e-7) nmol` según el orden de error observado en la malla con reporte en el evento. Las tres ejecuciones del motor usaron las opciones CV04 `rtol=1e-9` y `atol=1e-18 mol`. Se verificaron los dos vectores de tiempos de integración y la suma del salto exclusivamente en `Depot`. [Referencia CV04, PB01-E2-0154](validation/post_book_01/empirical-evidence-register.tsv)
+
+- **Reproducción.** `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_state_jumps_uniform_dt_invariance.py --maxfail 0` devolvió 1 en la fuente base con las nuevas regresiones. Pasaron 5 casos y fallaron 3. Antes de la corrección, el depósito dio 49,102317651250 mg a 120,24 h y 49,102317650823 mg a 120,06 h cuando el evento quedaba fuera de malla. El tramo entre dos eventos sin reportes falló con `IndexError`. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_state_jumps_uniform_dt_invariance.py_180938.log`.
+- **Aceptación.** El comando focal indicado en esta fase devolvió 0 con 28 pases. Se ejecutaron los tres nodos CV04, el control de saltos consecutivos, los controles de paso LTI/split y las regresiones de compilación y unidades. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_state_jumps_uniform_dt_invariance.py_tests_test_input_compiler_and_state_jumps.py_te_181025.log`.
+- **Controles F0092 e I01.** `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_decimal_time_grid.py tests/test_grouping_regression.py tests/test_u_units_regression.py` devolvió 0 con 183 pases. Se ejecutaron las mallas decimales lineales y split, y los controles PBM-02 de canal, trayectoria y fondo. La validación focal y los controles sumaron 211 pases, cero skips y cero deselecciones. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_decimal_time_grid.py_tests_test_grouping_regression.py_tests_test_u_units_regression_181052.log`.
+- **Modalidad y límites.** Evidencia nativa focal. La captura de configuración Qt requirió escalación gestionada tras `WinError 5` en la ejecución restringida. El guard verificó igualdad de configuración y pytest registró avisos del plugin Dash y de permisos de caché. Ruff figuró como opcional no disponible. R171, resultados externos OpenModelica/FMU y calificación de la entrega requieren evidencia propia.
+- **Cierre documental.** `git diff --check` y `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvieron 0. El código y las pruebas del candidato coinciden con los archivos validados.
+
+**Puerta de salida.** Candidato local pendiente de revisión del autor. PBM-04 requiere autorización expresa para su trabajo de diseño. [Traspaso para PBM-04](#pbm-04--prompt-para-una-autorización-posterior)
+
 ## PBM-04 · Contrato de cola de momentos legacy
 
 **I03 · F0006/R249, F0041 y F0101.** Fase de diseño de métricas, con lectura del estimador y los consumidores declarativos. El único entregable es la propuesta científica en este roadmap o un documento breve enlazado desde aquí. Código, test, declaraciones y métricas M0–M4 son contexto protegido. Conservar CDEC-01 y distinguir la integración del perfil suministrado, su exponencial subyacente y la predicción de cola. [Moments](../core/metrics/moments.py) · [Delegación declarativa](../core/scenarios/experiment_specs/metrics.py) · [CDEC-01](validation/post_book_01/contract-decisions.md#cdec-01--r249-y-los-dominios-de-integración)
@@ -165,7 +187,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. El autor aprobó el cierre de [PBM-02](#cierre-pbm-02--2026-12-11). PBM-03, en el motor NL, requiere autorización separada. Su alcance es la propagación desde el instante del salto. Reabrir las correcciones aceptadas de I01 requeriría evidencia material nueva.
+El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. El candidato local de [PBM-03](#cierre-pbm-03--2026-12-11) queda pendiente de revisión del autor. Reabrir las correcciones aceptadas de I01 requeriría evidencia material nueva.
 
 ### PBM-02 · Prompt ejecutado
 
@@ -191,7 +213,7 @@ los resultados lineal e híbrido y el commit local. Detenerse para revisión del
 
 ### PBM-03 · Prompt para una autorización posterior
 
-La admisión de PBM-03 requiere autorización expresa del autor.
+Prompt ejecutado tras la autorización expresa registrada en el cierre de PBM-03.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase
@@ -214,4 +236,27 @@ externos y la calificación de la entrega quedan fuera de esta fase.
 
 Ejecutar la validación focal de la sección PBM-03 y git diff --check. Registrar
 los resultados y el commit local. Detenerse para revisión del autor.
+```
+
+### PBM-04 · Prompt para una autorización posterior
+
+La admisión requiere autorización expresa del autor para el diseño científico.
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecutar únicamente el diseño PBM-04 de
+doc/pyxcybsim_corrective_maintenance_roadmap.md tras autorización expresa.
+Aplicar AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md y
+.github/prompts/action-execute-roadmap-phases.prompt.md.
+
+Usar la sección PBM-04 como contrato de alcance y aceptación. Revisar en solo
+lectura core/metrics/moments.py, core/scenarios/experiment_specs/metrics.py,
+CDEC-01 y la evidencia C2 de R249. El entregable es la propuesta científica
+en este roadmap o en un documento breve enlazado desde su sección PBM-04.
+Conservar código, pruebas, declaraciones y métricas M0–M4. Aplicar los cotejos
+estáticos y por antiderivadas definidos en PBM-04 y ejecutar git diff --check.
+Registrar el cierre y detenerse ante la puerta DG03 para revisión del autor.
 ```

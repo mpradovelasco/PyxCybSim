@@ -6,9 +6,9 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 
 | Fase | Intervención | Alcance de la puerta de entrada |
 | --- | --- | --- |
-| [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | **PASS / COMPLETE / AUTHOR APPROVED.** |
-| [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **PASS / IMPLEMENTED LOCALLY / AUTHOR REVIEW PENDING.** |
-| [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | Puede autorizarse independientemente. Comparte controles temporales con I01. |
+| [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** |
+| [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **PASS / COMPLETE / AUTHOR APPROVED.** |
+| [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | Preparación desde el comienzo de la campaña, con autorización de diseño propia. |
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | Bloqueada hasta cierre de PBM-04, aprobación explícita DG03 y autorización de implementación. |
 | [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | Focal e independiente. |
@@ -41,7 +41,7 @@ El cálculo directo de canales compilados y las regresiones nativas focales cubr
 
 ### Cierre PBM-01 · 2026-12-11
 
-**PASS / COMPLETE / AUTHOR APPROVED.** El autor aceptó el candidato `e9cad8874faab5cac2a7e01be3d0f8f1d55095c6` de `codex/pbm-01`, con 35 pruebas ejecutadas y aprobadas, y autorizó su publicación por avance rápido a `main`. **PBM-01-R1 · NOT REQUIRED AT THIS CHECKPOINT.** La revisión científica y técnica independiente se realizará sobre la fuente publicada. Una corrección focal posterior requeriría su propia autorización.
+**PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** El autor aceptó el candidato `e9cad8874faab5cac2a7e01be3d0f8f1d55095c6` de `codex/pbm-01`, con 35 pruebas ejecutadas y aprobadas. La publicación por avance rápido a `main` quedó registrada en `18785b86b60d59a307b9c137fb967a693dfbed65`. El autor aceptó la revisión científica y técnica independiente de la fuente publicada como **PASS**. **PBM-01-R1 · NOT REQUIRED.**
 
 La implementación partió de `a4a32491d5d9f3ae27ff4dfacecda03eab7d62a9`, verificado en `origin/main`. Se usó el checkout existente para conservar su vínculo con `om_env`. El intérprete `C:\DesarrolloyDatos\Areas\Working\Python\om_env\python.exe` (3.12.16) resolvió `core/__init__.py` y `core/scenarios/input_compiler.py` desde ese checkout. La comprobación de imports y `conda run --no-capture-output -n om_env python tools/agent/env_check.py` devolvieron 0.
 
@@ -72,7 +72,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ### Cierre PBM-02 · 2026-12-11
 
-**PASS / IMPLEMENTED LOCALLY / AUTHOR REVIEW PENDING.** El autor aceptó la revisión independiente de PBM-01 como **PASS** y confirmó **PBM-01-R1 · NOT REQUIRED**. Se ejecutó únicamente PBM-02 desde la base publicada `18785b86b60d59a307b9c137fb967a693dfbed65`. El commit de implementación `2aa975c1f04d9a9c29e64eefd7bbca85c0e271b8` está en la rama local `codex/pbm-02`. El intérprete de `om_env` (Python 3.12.16) resolvió `core` y `core.scenarios.grouping` desde el checkout de la rama. La comprobación de imports y `env_check.py` devolvieron 0.
+**PASS / COMPLETE / AUTHOR APPROVED.** El autor aceptó el candidato `4fecb51c16920c331dede548a4ccd364378eb928` de `codex/pbm-02` y autorizó su publicación por avance rápido a `main`. La implementación `2aa975c1f04d9a9c29e64eefd7bbca85c0e271b8` desciende de la base publicada `18785b86b60d59a307b9c137fb967a693dfbed65`. El intérprete de `om_env` (Python 3.12.16) resolvió `core` y `core.scenarios.grouping` desde el checkout de la rama. La comprobación de imports y `env_check.py` devolvieron 0.
 
 El cambio se concentra en escenarios/entradas. Para la agrupación automática LIN/SPLIT, el remuestreo asigna cero al canal de evento fuera del intervalo compilado y mantiene la evaluación por tramos dentro de él. Si el primer nudo combinado ya contiene una dosis, una consulta anterior conserva el primer valor de fondo y toma cero para el evento. Se conservaron las columnas de `B`, las unidades, la malla combinada, ZOH, los saltos exactos, la retención de fondo y de trayectorias generales y la mezcla aditiva NL. Los únicos cambios ejecutables están en el [agrupador](../core/scenarios/grouping.py) y sus [regresiones](../tests/test_grouping_regression.py). Se cotejaron compilador, runners, motores LIN/SPLIT/NL, los modelos de los fixtures y el recibo CV06 `PB01-E2-0156`.
 
@@ -88,7 +88,9 @@ Se comprobaron los nudos compilados y combinados, muestras a ambos lados de los 
 - **Control PBM-01.** Se conservaron el compilador y las regresiones de duración mixta, precedencia y llamada sin unidades. Además del comando focal, `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_input_compiler_and_state_jumps.py` devolvió 0 con dos pases. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_input_compiler_and_state_jumps.py_164722.log`. `git diff --check` devolvió 0.
 - **Entorno y alcance.** El intento restringido encontró `WinError 5` en la captura previa de Qt. La escalación gestionada permitió ejecutar los tests y el guard confirmó igualdad de la configuración Qt. Pytest avisó sobre el plugin Dash y los permisos de su caché. Ruff figuró como opcional no disponible. Evidencia nativa focal sobre la agrupación automática de `run_cases`. La validación externa y la calificación del producto instalado quedan fuera del alcance.
 
-Entrega local para revisión del autor. La publicación y el inicio de PBM-03 requieren autorización independiente.
+Para la publicación se reutilizó la evidencia focal de 46 + 2 pruebas aprobadas, con ambos comandos en exit 0 y sin omisiones, tras verificar la identidad del código y las pruebas respecto a los archivos validados. Los artefactos publicados de v1.3.0 siguen afectados por R208. [Aviso de v1.3.0](operations/known_issues_1_3_0.md#r208--delayed-infusion-with-automatic-grouping)
+
+**PBM-02-R1 · NOT REQUIRED AT THIS CHECKPOINT.** La revisión científica y técnica independiente se realizará sobre la implementación publicada. Un hallazgo material requerirá autorización separada para una corrección focal. **I01 · IMPLEMENTED AND FOCALLY VALIDATED / PENDING INDEPENDENT REVIEW OF PBM-02.**
 
 ## PBM-03 · Propagación NL desde el instante del salto
 
@@ -163,7 +165,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. El cierre de [PBM-02](#cierre-pbm-02--2026-12-11) queda para revisión del autor.
+El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. El autor aprobó el cierre de [PBM-02](#cierre-pbm-02--2026-12-11). PBM-03, en el motor NL, requiere autorización separada. Su alcance es la propagación desde el instante del salto. Reabrir las correcciones aceptadas de I01 requeriría evidencia material nueva.
 
 ### PBM-02 · Prompt ejecutado
 

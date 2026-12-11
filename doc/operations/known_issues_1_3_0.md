@@ -27,7 +27,12 @@ In the demonstrated linear and hybrid/split routes, automatic grouping can apply
 
 The explicit direct-channel controls used the intended start and end and recovered the intended amounts in those fixtures. The linear example also showed a changed central amount at 1 h, and the hybrid example showed a pre-onset depot contribution.
 
-**Check affected studies.** Confirm the event channel and its mapping to the model. Check its value before onset, support through termination, amount and resulting trajectory against a correctly configured direct-channel run or an independent propagation reference. Verify background and synthesis separately. Direct-channel equivalence was checked in the listed fixtures. **Correction planned.** [CV06, F0003 and F0004](../validation/post_book_01/empirical-verification-results.tsv)
+**Check affected studies.** Confirm the event channel and its mapping to the model. Check its value before onset, support through termination, amount and resulting trajectory against a correctly configured direct-channel run or an independent propagation reference. Verify background and synthesis separately. Direct-channel equivalence was checked in the listed fixtures. [CV06, F0003 and F0004](../validation/post_book_01/empirical-verification-results.tsv)
+
+**Corrected in development source by PBM-02.** Automatic grouping applies the event channel only over its scheduled support. Background inputs and general trajectories retain their endpoint semantics. The already published v1.3.0 artifacts remain affected. [PBM-02 acceptance](../pyxcybsim_corrective_maintenance_roadmap.md#cierre-pbm-02--2026-12-11)
+
+- **Linear.** The central event channel delivered 300 mg over `[24, 26) h`. The trajectory agreed with the independent piecewise matrix solution and the direct-channel run.
+- **Hybrid/split.** The depot event channel delivered the molar equivalent of 165 mg over `[120, 121) h`. The depot contribution was zero before onset and the trajectory agreed with the closed-form depot solution and the direct-channel run. The separate synthesis channel retained its rate.
 
 ## Nonlinear trajectories and sampled moments
 

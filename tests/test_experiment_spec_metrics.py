@@ -1602,6 +1602,19 @@ def test_pure_vss_moments_requires_and_uses_systemic_profile_declaration() -> No
     assert table["route"].iloc[0] == "iv"
 
 
+@pytest.mark.parametrize("kind", ["cl_moments", "vss_moments"])
+def test_pure_moment_metrics_keep_terminal_zero_in_finite_window(kind: str) -> None:
+    profile = _moment_table().assign(VALUE=[0.0, 2.0, 0.0])
+    artifacts = _moment_artifacts(table=profile)
+    metric = _moment_metric_spec(kind, tail=False)
+    actual = build_experiment_metric_artifacts((metric,), artifacts)[metric.name].data
+    # The observed triangle has area 2 and a centroid of 1.
+    assert actual["value"].iloc[0] == pytest.approx(5.0)
+    requested_tail = _moment_metric_spec(kind, tail=True)
+    with pytest.raises(ExperimentSpecMetricError, match="terminal tail extrapolation is not supported"):
+        build_experiment_metric_artifacts((requested_tail,), artifacts)
+
+
 @pytest.mark.parametrize(
     ("metric", "artifacts", "expected"),
     [

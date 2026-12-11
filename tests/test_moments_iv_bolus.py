@@ -27,7 +27,8 @@ def mono_iv_bolus():
     k = 0.5
     C0 = 100.0
     dose = 200.0
-    t = np.array([0.0, 1.0, 2.0, 4.0, 8.0, 12.0])
+    # The default 0.75 fraction still supplies three points after the IV filter.
+    t = np.array([0., 1., 2., 3., 4., 5., 6., 8., 10., 12., 16., 20., 24.])
     c = C0 * np.exp(-k * t)
     return t, c, dose, k, C0
 
@@ -80,13 +81,11 @@ def test_cl_moments_iv_bolus_true_noop_when_no_t0(mono_iv_bolus):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.sandbox
-def test_cl_moments_pint_units_with_iv_bolus():
+def test_cl_moments_pint_units_with_iv_bolus(mono_iv_bolus):
     """iv_bolus=True preserves dimensionality of pint CL output."""
-    t_arr = np.array([0.0, 1.0, 2.0, 4.0, 8.0, 12.0])
-    t = t_arr * ureg.hour
-    c = 100.0 * np.exp(-0.5 * t_arr) * ureg.mg / ureg.L
-    dose = 200.0 * ureg.mg
-    cl = CL_moments(t, c, dose, tail=True, iv_bolus=True)
+    t, c, dose, *_ = mono_iv_bolus
+    cl = CL_moments(t * ureg.hour, c * ureg.mg / ureg.L, dose * ureg.mg,
+                    tail=True, iv_bolus=True)
     assert cl.dimensionality == (ureg.L / ureg.hour).dimensionality
 
 
@@ -103,6 +102,7 @@ def test_cl_moments_sensitivity_with_iv_bolus_returns_finite():
     cl, sens = CL_moments(
         t, c, dose,
         tail=True,
+        tail_fraction=0.5,
         iv_bolus=True,
         sensitivity_analysis=True,
         sensitivity_k=1,
@@ -121,9 +121,11 @@ def test_cl_moments_ev_profile_t0_zero_not_filtered_by_default():
     t = np.array([0.0, 0.5, 1.0, 2.0, 4.0, 8.0])
     c = np.array([0.0, 3.0, 7.0, 6.0, 3.0, 0.5])  # rise-then-fall EV profile
     dose = 100.0
-    cl_default = float(CL_moments(t, c, dose, tail=True, iv_bolus=False))
-    cl_no_arg = float(CL_moments(t, c, dose, tail=True))
-    assert cl_default == pytest.approx(cl_no_arg)
+    cl, info = CL_moments(t, c, dose, tail=True, tail_fraction=0.5, return_info=True)
+    explicit = CL_moments(t, c, dose, tail=True, tail_fraction=0.5, iv_bolus=False)
+    assert cl == pytest.approx(explicit)
+    assert info["integration_start"] == 0.0
+    assert info["tail_indices"] == [3, 4, 5]
 
 
 # ---------------------------------------------------------------------------
@@ -175,8 +177,9 @@ def test_vss_moments_iv_bolus_true_returns_finite_positive(mono_iv_bolus):
 
 
 @pytest.mark.sandbox
-def test_vss_moments_iv_bolus_auc_aumc_consistent(mono_iv_bolus):
-    """Vss_moments with iv_bolus=True: AUC and AUMC use the same filtered profile.
+@pytest.mark.parametrize("tail_method", ["fraction", "adaptive"])
+def test_vss_moments_iv_bolus_auc_aumc_consistent(mono_iv_bolus, tail_method):
+    """AUC and AUMC start at t1 and weight time in the original coordinate.
 
     For a monoexponential starting from t1 after excluding t=0:
         MRTsys = AUMC(t1..inf) / AUC(t1..inf) = t1 + 1/k
@@ -185,8 +188,17 @@ def test_vss_moments_iv_bolus_auc_aumc_consistent(mono_iv_bolus):
     t, c, dose, k, C0 = mono_iv_bolus
     t1 = float(t[1])              # first sample after t=0 exclusion
     MRT_expected = t1 + 1.0 / k  # = 1.0 + 2.0 = 3.0 h
-    _, _, _, MRTsys, _ = Vss_moments(t, c, dose, tail=True, iv_bolus=True)
-    assert abs(float(MRTsys) - MRT_expected) / MRT_expected < 0.05
+    expected_auc = C0 * np.exp(-k * t1) / k
+    _, area, first_moment, centroid, _, info = Vss_moments(
+        t, c, dose, tail=True, iv_bolus=True, tail_method=tail_method, return_info=True,
+    )
+    assert area == pytest.approx(expected_auc, rel=2e-11)
+    assert first_moment == pytest.approx(expected_auc * MRT_expected, rel=2e-11)
+    assert centroid == pytest.approx(MRT_expected, rel=2e-11)
+    assert info["integration_start"] == t1
+    assert info["integration_end"] == t[-1]
+    assert info["integration_horizon"] == (t1, np.inf)
+    assert info["truncated_start"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -202,6 +214,7 @@ def test_vss_moments_sensitivity_with_iv_bolus_returns_finite():
     result = Vss_moments(
         t, c, dose,
         tail=True,
+        tail_fraction=0.5,
         iv_bolus=True,
         sensitivity_analysis=True,
         sensitivity_k=1,

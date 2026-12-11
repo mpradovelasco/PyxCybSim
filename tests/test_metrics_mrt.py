@@ -401,11 +401,12 @@ def test_sampled_units_defaults_conversions_and_diagnostics():
         mm.MRT_moments(t*ureg.mg, c)
 
 
-def test_legacy_fallback_tuple_and_origin_filter_are_unchanged():
+def test_short_tail_is_rejected_and_finite_tuple_and_origin_filter_are_preserved():
     t, c = np.arange(4.), np.exp(-.5*np.arange(4.))
     finite = mm.Vss_moments(t, c, 10, tail=False, t_inf=.2)
-    # Legacy fraction suffix has only one point: its silent zero-tail survives.
-    close(mm.Vss_moments(t, c, 10, t_inf=.2), finite)
+    # The default fraction selects one point and cannot support an infinite result.
+    with pytest.raises(ValueError, match="fewer_than_min_tail_points"):
+        mm.Vss_moments(t, c, 10, t_inf=.2)
     close(finite[3], 2-3/(np.exp(1.5)-1)-.1)
     with pytest.raises(ValueError, match="terminal tail"):
         mm.MRT_moments(t, c)

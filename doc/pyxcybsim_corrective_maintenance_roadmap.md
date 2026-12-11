@@ -11,8 +11,8 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. DG03 APPROVED, STRATEGY B.** |
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-05-R1 · NOT REQUIRED.** |
-| [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **PASS / IMPLEMENTED / VALIDATED / PENDING AUTHOR REVIEW.** |
-| [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | Focal e independiente de expert. Prueba del medio seleccionado en PBM-09 si se distribuye. |
+| [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** Revisión independiente del código publicado pendiente. |
+| [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** Prueba del medio seleccionado en PBM-09 si se distribuye. |
 | [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | Mantenimiento temprano de la señal de regresión. |
 | [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Integración del alcance seleccionado · I21 | Cierre técnico de los cambios que entran en la entrega. Con medios y promesas concretos si se autoriza su calificación. |
 
@@ -252,6 +252,8 @@ La captura de configuración Qt requirió escalación gestionada tras `WinError 
 
 **Aplicabilidad histórica.** El cotejo estático de `VdStudy` identifica los cuadernos Straube que suministran `CLz=cl_m` a `VCLz_moments`. La aplicabilidad de R249 a esos resultados depende del ajuste de CL que los alimentó. El cuaderno Bjornsson registra errores del estimador en su fila de resultado. La evidencia de los cuadernos es estática. R/PKNCA y Modelica/FMU están fuera de la validación focal. El aviso distingue la corrección en desarrollo del medio 1.3.0 afectado y conserva la información de compatibilidad para las futuras notas de versión. [CV08](validation/post_book_01/PB01-C2-evidence.zip) · [Aviso de 1.3.0](operations/known_issues_1_3_0.md#r249--overlapping-domains-in-legacy-sampled-moments)
 
+El autor aceptó el **PASS** de la revisión independiente de PBM-05 sobre la base publicada `0e134fca146ef7431892c231e0f8fddf677e716c`. **PBM-05-R1 · NOT REQUIRED. I01–I04 · COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.**
+
 ## PBM-06 · Compilación de StudyPlan expert
 
 **I05 · F0005/R236 y F0059.** El constructor público `core.scenarios.study_api.expert` admite un nodo de barrido. `compile_level` comprueba `isinstance(payload, SweepNode)` con un `Protocol` no disponible para esa comprobación en runtime. Dueño `core/scenarios/study_compile.py`. Examinar `core/scenarios/sweeps.py` y `study_api.py` para elegir el menor cambio coherente si la definición del protocolo o frontera pública lo exige. Admitir un nodo válido y conservar el rechazo de entradas inválidas en el punto contractual. La decisión de validación depende de ese contrato y de cómo se expande `SweepPlan`. Edición de compilación y prueba positiva en `tests/test_sweeps_runners_validation.py`, con alcance adicional a la declaración del protocolo sólo si resulta imprescindible. `core/scenarios/runners.py` y el paradigma estricto de overrides se preservan.
@@ -264,7 +266,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ### Cierre PBM-06 · 2026-12-11
 
-**PASS / IMPLEMENTED / VALIDATED / PENDING AUTHOR REVIEW.** El autor aceptó el **PASS** de la revisión independiente de PBM-05 sobre la base publicada `0e134fca146ef7431892c231e0f8fddf677e716c`. **PBM-05-R1 · NOT REQUIRED. I01–I04 · COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** Autorizó exclusivamente PBM-06 en `stop_after_each_phase` con `MAX_PHASES_PER_RUN = 1`. El candidato de revisión está en la rama local `codex/pbm-06` del checkout principal.
+**PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED. PBM-06-R1 · NOT REQUIRED AT THIS CHECKPOINT.** El autor aceptó el candidato `ade19ccb33c5ce8d9dbdd24b77500902b88ad495` de `codex/pbm-06` y sus 15 pases focales, y autorizó su publicación por avance rápido desde `0e134fca146ef7431892c231e0f8fddf677e716c`. La implementación se ejecutó en `stop_after_each_phase` con `MAX_PHASES_PER_RUN = 1`. **I05 · IMPLEMENTED / VALIDATED / AUTHOR APPROVED / PENDING INDEPENDENT REVIEW OF PUBLISHED SOURCE.** Un hallazgo material en esa revisión requiere autorización separada para una corrección focal.
 
 En escenarios/ejecución, `compile_level` exige que el payload expert tenga un `name` de tipo `str` y un `iter_items` invocable. Si alguno de esos atributos falta o es incompatible, se produce `TypeError` durante la compilación. El nodo válido se reutiliza por identidad en el `SweepPlan`, que sigue expandiéndolo con el contexto y RNG existentes. Se conservan la API pública, el protocolo estructural, las reglas de overrides, los metadatos, el rechazo de claves de parámetros desconocidas y los contratos científicos de la base. [Compilador](../core/scenarios/study_compile.py) · [Regresiones](../tests/test_sweeps_runners_validation.py)
 
@@ -275,7 +277,7 @@ El oráculo CV07 fija los pares `(1,3)`, `(1,4)`, `(1,5)`, `(2,3)`, `(2,4)`, `(2
 - Los blobs de compilador `5efc29510127023df73361fa08daca86b9243c12` y pruebas `c054a7c355699bd9a9fd4294623c7c3692d03807` coinciden antes y después de la prueba focal. La captura de configuración Qt requirió escalación gestionada tras `WinError 5`. El guard confirmó igualdad de configuración. Pytest avisó sobre Dash, la caché y los retornos de tres tests preexistentes. Ruff figuró como opcional no disponible.
 - `git diff --check` y `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvieron 0.
 
-Evidencia focal nativa de compilación y barridos, con un manager simulado para el control del runner. Los notebooks, la suite global, R/PKNCA, Modelica/FMU y la calificación del medio quedan fuera de esta aceptación. El siguiente paso es la revisión del autor. La publicación y PBM-07 requieren autorizaciones propias. [Prompt PBM-07](#pbm-07--prompt-para-autorización-separada)
+La publicación reutiliza los 15 pases por identidad de los blobs del compilador y de ambos archivos de pruebas con el candidato validado. La evidencia es focal y nativa para compilación y barridos, con un manager simulado para el control del runner. Los notebooks, la suite global, R/PKNCA, Modelica/FMU y la calificación del medio quedan fuera de esta aceptación. R236 está corregido en el código fuente de desarrollo y los artefactos publicados de v1.3.0 siguen afectados. **PBM-07 · READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** [Aviso de v1.3.0](operations/known_issues_1_3_0.md#study-construction-and-tutorial) · [Prompt PBM-07](#pbm-07--prompt-para-autorización-separada)
 
 ## PBM-07 · Tutorial distribuido de barridos
 
@@ -311,7 +313,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El coordinador conserva el prompt usado en PBM-01. I01–I04 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-06 está **IMPLEMENTED / VALIDATED / PENDING AUTHOR REVIEW**. PBM-07 requiere autorización separada. [Cierre PBM-06](#cierre-pbm-06--2026-12-11) · [Prompt PBM-07](#pbm-07--prompt-para-autorización-separada)
+El coordinador conserva el prompt usado en PBM-01. I01–I04 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-06 está **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED** e I05 queda pendiente de revisión independiente del código publicado. PBM-07 requiere autorización separada. [Cierre PBM-06](#cierre-pbm-06--2026-12-11) · [Prompt PBM-07](#pbm-07--prompt-para-autorización-separada)
 
 ### PBM-02 · Prompt ejecutado
 

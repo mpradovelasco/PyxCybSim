@@ -6,8 +6,8 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 
 | Fase | Intervención | Alcance de la puerta de entrada |
 | --- | --- | --- |
-| [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | Implementación validada. Revisión del autor pendiente. |
-| [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | Siguiente frente de I01, con sus propios oráculos. Su fixture de perfusión puede aislarse del bolo de PBM-01. |
+| [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | **PASS / COMPLETE / AUTHOR APPROVED.** |
+| [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
 | [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | Puede autorizarse independientemente. Comparte controles temporales con I01. |
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | Preparación desde el comienzo de la campaña, con autorización de diseño propia. |
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | Bloqueada hasta cierre de PBM-04, aprobación explícita DG03 y autorización de implementación. |
@@ -37,19 +37,21 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 git diff --check
 ```
 
-El cálculo directo de canales compilados y las regresiones nativas focales cubren la aceptación de fase. El resultado pasa a revisión del autor antes de la próxima implementación.
+El cálculo directo de canales compilados y las regresiones nativas focales cubren la aceptación de fase.
 
 ### Cierre PBM-01 · 2026-12-11
 
-**PASS / IMPLEMENTADA Y VALIDADA / REVISIÓN DEL AUTOR PENDIENTE.** Ejecución única en `codex/pbm-01`, desde `a4a32491d5d9f3ae27ff4dfacecda03eab7d62a9`, verificado en `origin/main`. Se usó el checkout existente para conservar su vínculo con `om_env`. El intérprete `C:\DesarrolloyDatos\Areas\Working\Python\om_env\python.exe` (3.12.16) resolvió `core/__init__.py` y `core/scenarios/input_compiler.py` desde ese checkout. La comprobación de imports y `conda run --no-capture-output -n om_env python tools/agent/env_check.py` devolvieron 0.
+**PASS / COMPLETE / AUTHOR APPROVED.** El autor aceptó el candidato `e9cad8874faab5cac2a7e01be3d0f8f1d55095c6` de `codex/pbm-01`, con 35 pruebas ejecutadas y aprobadas, y autorizó su publicación por avance rápido a `main`. **PBM-01-R1 · NOT REQUIRED AT THIS CHECKPOINT.** La revisión científica y técnica independiente se realizará sobre la fuente publicada. Una corrección focal posterior requeriría su propia autorización.
+
+La implementación partió de `a4a32491d5d9f3ae27ff4dfacecda03eab7d62a9`, verificado en `origin/main`. Se usó el checkout existente para conservar su vínculo con `om_env`. El intérprete `C:\DesarrolloyDatos\Areas\Working\Python\om_env\python.exe` (3.12.16) resolvió `core/__init__.py` y `core/scenarios/input_compiler.py` desde ese checkout. La comprobación de imports y `conda run --no-capture-output -n om_env python tools/agent/env_check.py` devolvieron 0.
 
 En escenarios/entradas, `compile_from_events` convierte la duración a la coordenada del modelo al construir el nudo final. El cálculo de tasa sigue usando la duración resuelta en `DoseEvent.time_unit`, tanto para el valor del evento como para las opciones por tag y por defecto. Los controles verifican la precedencia, el canal de administración, las formas de los arrays, la llamada sin unidades, la perfusión regular y los saltos exactos.
 
 - **Reproducción.** `conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_canonical_units_followups.py --maxfail 0` devolvió 1 en la fuente previa a la corrección (18 casos, 9 fallos de soporte previstos y 9 pases). A 600 mg/h, las cuatro entradas de CV05 terminaron a 0,1, 6, 360 y 1/240 h, con áreas de 60, 3600, 216000 y 2,5 mg. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_canonical_units_followups.py_145458.log`.
 - **Aceptación.** El comando focal de tres archivos indicado arriba devolvió 0. Recogió y ejecutó 35 casos, todos aprobados. Los cuatro bolos equivalentes compilaron 600 mg/h desde 0 h hasta 0,1 h y tasa cero a partir del nudo final. En el modelo en días, los nudos de 0,5 d y 121/240 d corresponden a 12 h y 12,1 h, con 14 400 mg/d en el tramo activo. La comprobación de tasa por ancho confirmó la referencia independiente de 60 mg con tolerancias absolutas de `1e-12 h` y `1e-8 mg`. Las rutas de precedencia produjeron duraciones de 0,1, 0,2 y 0,3 h con tasas de 600, 300 y 200 mg/h. Log `notes/agent-runs/2026-12-11/pytest_sandbox_tests_test_canonical_units_followups.py_tests_test_u_units_regression.py_tests_test_input_compi_145548.log`.
-- **Entorno y alcance de evidencia.** El intento restringido de reproducción devolvió 2 (`WinError 5` en la captura previa de Qt). La escalación gestionada permitió ejecutar los tests y el guard confirmó igualdad de la configuración Qt. Pytest registró avisos del plugin Dash y de permisos de su caché. `env_check.py` marcó Ruff como opcional no disponible. La aceptación se limita a canales compilados y regresiones nativas focales. PBM-02/R208, los runtimes externos, la calificación del producto instalado y la publicación requieren su propia autorización.
+- **Entorno y alcance de evidencia.** El intento restringido de reproducción devolvió 2 (`WinError 5` en la captura previa de Qt). La escalación gestionada permitió ejecutar los tests y el guard confirmó igualdad de la configuración Qt. Pytest registró avisos del plugin Dash y de permisos de su caché. `env_check.py` marcó Ruff como opcional no disponible. La aceptación se limita a canales compilados y regresiones nativas focales. PBM-02/R208, los runtimes externos y la calificación del producto instalado requieren su propia autorización.
 
-El commit local de revisión reúne el [compilador](../core/scenarios/input_compiler.py), la [regresión](../tests/test_canonical_units_followups.py) y este cierre. `git diff --check` devolvió 0. La siguiente ejecución requiere revisión del autor y autorización explícita.
+El cierre documental reutiliza la evidencia focal por identidad de los archivos validados, incluidos el [compilador](../core/scenarios/input_compiler.py) y la [regresión](../tests/test_canonical_units_followups.py). R197 sigue afectando a los artefactos ya publicados de v1.3.0. [Aviso de v1.3.0](operations/known_issues_1_3_0.md#r197--approximate-bolus-with-mixed-time-units)
 
 ## PBM-02 · Soporte causal de la perfusión agrupada
 
@@ -141,7 +143,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) es la siguiente fase propuesta de I01. Su prompt queda pendiente de la revisión de PBM-01 y de una nueva autorización del autor.
+El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) es la siguiente fase propuesta de I01 y requiere autorización explícita.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

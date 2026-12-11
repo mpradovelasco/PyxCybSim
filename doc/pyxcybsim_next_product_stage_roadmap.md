@@ -239,9 +239,9 @@ The subsequent author instruction authorized PB01.E alone in `stop_after_each_ph
 
 PB01.A recovery and PB01.B classification are complete. PB01.C reconciliation is complete with specific qualification and evidence gaps retained. PB01.D prioritization and strategic consolidation are complete. All five phases are **AUTHOR APPROVED**. The accepted baseline contains 109 original records, seven confirmed defect records at reconciliation, 25 assessed interventions, nine planned corrective phases, three separately recorded incidentals, and two new strategic objectives, EST-POP and OPT-DYN. These counts describe the campaign baseline. Future maintenance uses the accepted evidence and phase-specific checks.
 
-PBM-01 is **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED** from the published closeout. PBM-02–PBM-09 are **PLANNED / NOT STARTED**. PBM-02 retains distinct linear and hybrid R208 controls. PBM-03 and PBM-04 can be authorized independently. PBM-05 requires the scientific contract and explicit DG03 approval. PBM-08 may be authorized early for CLI regression maintenance. PBM-09 governs integration and preparation of the selected delivery.
+PBM-01 (R197) is **PASS / COMPLETE / AUTHOR APPROVED** at `e9cad8874faab5cac2a7e01be3d0f8f1d55095c6`, with 35 tests collected and passed. The author authorized fast-forward publication to `main`. PBM-01-R1 is **NOT REQUIRED AT THIS CHECKPOINT**. PBM-02 is **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED** and retains distinct linear and hybrid R208 controls. PBM-03–PBM-09 are **PLANNED / NOT STARTED**. PBM-03 and PBM-04 can be authorized independently. PBM-05 requires the scientific contract and explicit DG03 approval. PBM-08 may be authorized early for CLI regression maintenance. PBM-09 governs integration and preparation of the selected delivery.
 
-- **Corrective maintenance and delivery — NOT STARTED.** The [maintenance roadmap](pyxcybsim_corrective_maintenance_roadmap.md) owns I01–I07 and integrated acceptance for the selected delivery. R197 and R208 have distinct phase contracts under I01. R170 and preparation of the R249 contract can proceed independently when authorized. I04 requires I03 and explicit DG03 approval.
+- **Corrective maintenance underway. Delivery remains planned.** The [maintenance roadmap](pyxcybsim_corrective_maintenance_roadmap.md) owns I01–I07 and integrated acceptance for the selected delivery. R197 and R208 have distinct phase contracts under I01. R170 and preparation of the R249 contract can proceed independently when authorized. I04 requires I03 and explicit DG03 approval.
 - **Consolidation and qualification — PLANNED.** The [coordinated work and traceability](validation/post_book_01/PB01-E-development-roadmap.md#consolidación-y-calificación-condicional) retain scoped GUI, data, numerical and product/runtime investigations. OpenModelica migration is **PLANNED / NOT EXECUTED** and precedes OM-specific maintenance. Verified GUI isolation precedes instrumental GUI work.
 - **Strategic evolution.** [EST-POP and OPT-DYN](validation/post_book_01/PB01-E-development-roadmap.md#evolución-estratégica) are **STRATEGIC OBJECTIVES APPROVED / DESIGN AND IMPLEMENTATION NOT AUTHORIZED**. The existing LLM, Codex-managed/SIWC, Workbench/database, Metrics and external-execution owners retain their respective authorities. Workbench database integration requires real backend APIs. The declarative optimization extension requires an approved optimization package/API contract.
 - **Technical known-issues notice — AUTHOR APPROVED FOR PUBLICATION / LINKED FROM README.** [Notice 1.3.0](operations/known_issues_1_3_0.md) · [README](../README.md)
@@ -250,11 +250,11 @@ Book Version 1 retains its accepted editorial and repository publication. The au
 
 ### Roadmap execution handoff — corrective maintenance
 
-Use [.github/prompts/action-execute-roadmap-phases.prompt.md](../.github/prompts/action-execute-roadmap-phases.prompt.md) and the [PBM-01 technical contract](pyxcybsim_corrective_maintenance_roadmap.md#pbm-01--duración-física-del-bolo-aproximado). The default is `stop_after_each_phase`, one phase per run. PB01.E authorizes planning and the committed documentation. The planned phases each require execution authorization. Automatic continuation requires an explicit future `auto_continue_until_blocked` invocation of the executor, with the authorized phases identified.
+Use [.github/prompts/action-execute-roadmap-phases.prompt.md](../.github/prompts/action-execute-roadmap-phases.prompt.md) and the [PBM-02 execution prompt](pyxcybsim_corrective_maintenance_roadmap.md#roadmap-execution-handoff) after separate authorization. The default is `stop_after_each_phase`, one phase per run. Automatic continuation requires an explicit future `auto_continue_until_blocked` invocation of the executor, with the authorized phases identified.
 
 ### Proposed PBM-01 execution prompt
 
-Copy this prompt after publication of the accepted closeout and separate author authorization of PBM-01.
+Historical execution prompt for the accepted PBM-01 phase.
 
 ```text
 ROADMAP_EXECUTION_MODE = stop_after_each_phase

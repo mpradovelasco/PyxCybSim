@@ -12,7 +12,9 @@ When a bolus is approximated as a short infusion (`short_infusion`), expressing 
 
 In an hour-based model, a 60 mg test dose starting at time zero with a duration of 6 min produced 600 mg/h for **6 h**, for a compiled total of **3,600 mg**. Expressing the same duration as **0.1 h**, with the event time fields in hours, gave 600 mg/h for 0.1 h and the intended 60 mg. Other equivalent duration representations produced both excess and insufficient amounts in this fixture.
 
-**Check affected studies.** For this route, express the event times and duration coherently in the model's time coordinate. Recheck the compiled start, end and rate, and integrate the administered input over its support. Apply the unit conversion to the time fields that share that coordinate. The verified control uses hours in an hour-based model. **Correction planned.** [CV05 and F0002](../validation/post_book_01/empirical-verification-results.tsv)
+**Check affected studies.** For this route, express the event times and duration coherently in the model's time coordinate. Recheck the compiled start, end and rate, and integrate the administered input over its support. Apply the unit conversion to the time fields that share that coordinate. The verified control uses hours in an hour-based model. [CV05 and F0002](../validation/post_book_01/empirical-verification-results.tsv)
+
+**Corrected in development source by PBM-01.** The compiler converts the bolus duration to model time when placing the end of the pulse. The focused source validation passed all 35 tests. The published v1.3.0 artifacts remain affected. [PBM-01 acceptance](../pyxcybsim_corrective_maintenance_roadmap.md#cierre-pbm-01--2026-12-11)
 
 ### R208 · Delayed infusion with automatic grouping
 

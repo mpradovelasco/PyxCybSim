@@ -42,7 +42,9 @@ When a physical state jump occurs between reports, the nonlinear route can start
 
 For a 30 mg jump at 120 h with the next report at 120.24 h, the depot amount was 49.102317650855 mg there. The analytical reference was 48.950336152733 mg. Including the physical event in the report grid brought the error at the corresponding control point to about 8 × 10⁻⁹ mg.
 
-**Check affected studies.** Compare physical event times with the reporting grid and verify the first subsequent state against propagation from the event. Including the event in a suitable report grid was a verified control for this profile. Preserve the study horizon and check its first post-event point after changing the grid. **Correction planned for nonlinear propagation.** [CV04 and F0001](../validation/post_book_01/empirical-verification-results.tsv)
+**Check affected studies.** Compare physical event times with the reporting grid and verify the first subsequent state against propagation from the event. Including the event in a suitable report grid was a verified control for this profile. Preserve the study horizon and check its first post-event point after changing the grid. [CV04 and F0001](../validation/post_book_01/empirical-verification-results.tsv)
+
+**Corrected in development source by PBM-03.** The nonlinear engine resumes integration from the physical event time with the post-jump state and returns results on the requested reporting grid. **The already published v1.3.0 artifacts remain affected.** Positivity and scale-sensitive numerical accuracy remain separate concerns under R171. [PBM-03 closeout](../pyxcybsim_corrective_maintenance_roadmap.md#cierre-pbm-03--2026-12-11)
 
 ### R249 · Overlapping domains in legacy sampled moments
 

@@ -6,10 +6,10 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 
 | Fase | Intervención | Alcance de la puerta de entrada |
 | --- | --- | --- |
-| [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** |
-| [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **PASS / COMPLETE / AUTHOR APPROVED.** |
-| [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **IMPLEMENTED / FOCAL VALIDATION PASS / PENDING AUTHOR REVIEW.** |
-| [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | Preparación desde el comienzo de la campaña, con autorización de diseño propia. |
+| [PBM-01](#pbm-01--duración-física-del-bolo-aproximado) | I01 · R197 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
+| [PBM-02](#pbm-02--soporte-causal-de-la-perfusión-agrupada) | I01 · R208 lineal e híbrido | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** |
+| [PBM-03](#pbm-03--propagación-nl-desde-el-instante-del-salto) | I02 · R170 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** Revisión independiente pendiente. |
+| [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** |
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | Bloqueada hasta cierre de PBM-04, aprobación explícita DG03 y autorización de implementación. |
 | [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | Focal e independiente. |
 | [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | Focal e independiente de expert. Prueba del medio seleccionado en PBM-09 si se distribuye. |
@@ -90,7 +90,7 @@ Se comprobaron los nudos compilados y combinados, muestras a ambos lados de los 
 
 Para la publicación se reutilizó la evidencia focal de 46 + 2 pruebas aprobadas, con ambos comandos en exit 0 y sin omisiones, tras verificar la identidad del código y las pruebas respecto a los archivos validados. Los artefactos publicados de v1.3.0 siguen afectados por R208. [Aviso de v1.3.0](operations/known_issues_1_3_0.md#r208--delayed-infusion-with-automatic-grouping)
 
-**PBM-02-R1 · NOT REQUIRED AT THIS CHECKPOINT.** La revisión científica y técnica independiente se realizará sobre la implementación publicada. Un hallazgo material requerirá autorización separada para una corrección focal. **I01 · IMPLEMENTED AND FOCALLY VALIDATED / PENDING INDEPENDENT REVIEW OF PBM-02.**
+El autor aceptó el **PASS** de la revisión científica y técnica independiente de PBM-02 sobre la base publicada `3d70dc5ee512f1c102f437a3883419ef62bea0d9`. **PBM-02-R1 · NOT REQUIRED. I01 · COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.**
 
 ## PBM-03 · Propagación NL desde el instante del salto
 
@@ -104,7 +104,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ### Cierre PBM-03 · 2026-12-11
 
-El autor aceptó el **PASS** de la revisión independiente de PBM-02 y **PBM-02-R1 · NOT REQUIRED**. I01 quedó **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-03 partió de la base publicada `3d70dc5ee512f1c102f437a3883419ef62bea0d9`, con autorización de una fase. El commit local de implementación es `b06815fc7a72bd6ad5f676f8e8ac4026260a21c3` en `codex/pbm-03`. La comprobación de imports y `env_check.py` devolvieron 0. `om_env` (Python 3.12.16) resolvió `core` y el motor NL desde el checkout del candidato.
+**PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** El autor aceptó el candidato `6fe319b18aedcdb2e95e83f1b4fab7d7243ba7e3` de `codex/pbm-03` y autorizó su publicación por avance rápido a `main`. La implementación `b06815fc7a72bd6ad5f676f8e8ac4026260a21c3` desciende de la base publicada `3d70dc5ee512f1c102f437a3883419ef62bea0d9`. La comprobación de imports y `env_check.py` devolvieron 0 durante la validación del candidato. `om_env` (Python 3.12.16) resolvió `core` y el motor NL desde ese checkout.
 
 En escenarios/ejecución, el motor NL incluye ambos límites físicos en la malla interna de cada tramo. En CV04 integra en horas de 0 a 120 y de 120 a 1440. Al acabar el primer tramo suma el vector de salto al estado en moles y transmite ese estado a `odeint` como condición inicial del segundo tramo. La salida conserva el número de reportes, la forma de los arrays, las unidades y los tiempos solicitados. Un reporte en el evento contiene el estado post-jump. También se verificó un tramo entre dos saltos sin reportes y la convención post-jump en los límites inicial y final. Se conservaron las opciones de integración, el reloj de las entradas y la interfaz del manager. [Motor NL](../core/scenarios/engines/simulation_manager_nl.py) · [Regresión](../tests/test_state_jumps_uniform_dt_invariance.py)
 
@@ -122,7 +122,9 @@ El oráculo del depósito aplica decaimiento de primer orden a 90 mg iniciales y
 - **Modalidad y límites.** Evidencia nativa focal. La captura de configuración Qt requirió escalación gestionada tras `WinError 5` en la ejecución restringida. El guard verificó igualdad de configuración y pytest registró avisos del plugin Dash y de permisos de caché. Ruff figuró como opcional no disponible. R171, resultados externos OpenModelica/FMU y calificación de la entrega requieren evidencia propia.
 - **Cierre documental.** `git diff --check` y `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvieron 0. El código y las pruebas del candidato coinciden con los archivos validados.
 
-**Puerta de salida.** Candidato local pendiente de revisión del autor. PBM-04 requiere autorización expresa para su trabajo de diseño. [Traspaso para PBM-04](#pbm-04--prompt-para-una-autorización-posterior)
+La publicación reutiliza los 28 pases focales y los 183 complementarios por identidad del código y las pruebas con los archivos validados. Los artefactos publicados de v1.3.0 siguen afectados por R170. R171 mantiene su evaluación separada de positividad y precisión dependiente de la escala. [Aviso de v1.3.0](operations/known_issues_1_3_0.md#r170--nonlinear-state-jump-between-report-times)
+
+**PBM-03-R1 · NOT REQUIRED AT THIS CHECKPOINT.** La revisión científica y técnica independiente queda pendiente sobre la implementación publicada. Un hallazgo material requerirá autorización separada para una corrección focal. PBM-04 requiere autorización expresa de diseño. [Traspaso para PBM-04](#pbm-04--prompt-para-una-autorización-posterior)
 
 ## PBM-04 · Contrato de cola de momentos legacy
 
@@ -187,7 +189,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El [coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) conserva el prompt usado en PBM-01. El candidato local de [PBM-03](#cierre-pbm-03--2026-12-11) queda pendiente de revisión del autor. Reabrir las correcciones aceptadas de I01 requeriría evidencia material nueva.
+El coordinador conserva el prompt usado en PBM-01. PBM-03 está publicado y pendiente de revisión independiente. El siguiente alcance disponible para autorización separada es el diseño PBM-04. Reabrir las correcciones aceptadas de I01 requeriría evidencia material nueva. [Coordinador](pyxcybsim_next_product_stage_roadmap.md#proposed-pbm-01-execution-prompt) · [Cierre PBM-03](#cierre-pbm-03--2026-12-11)
 
 ### PBM-02 · Prompt ejecutado
 

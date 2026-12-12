@@ -12,9 +12,9 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. DG03 APPROVED, STRATEGY B.** |
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-05-R1 · NOT REQUIRED.** |
 | [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-06-R1 · NOT REQUIRED.** |
-| [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-07-R1 · NOT REQUIRED.** Prueba del medio seleccionado en PBM-09 si se distribuye. |
-| [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | **PASS / COMPLETE / AUTHOR APPROVED. PBM-08-R1 · NOT REQUIRED AT THIS CHECKPOINT.** Revisión independiente de la fuente publicada pendiente. |
-| [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Cierre del Bloque A · I01–I07 e I21 | **SCOPE APPROVED / EXECUTION NOT AUTHORIZED.** Objetivo de entrega estable PyxCybSim 1.3.1. |
+| [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-07-R1 · NOT REQUIRED.** Tutorial del medio calificado en PBM-09. |
+| [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-08-R1 · NOT REQUIRED.** |
+| [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Cierre del Bloque A · I01–I07 e I21 | **PASS / COMPLETE / PUBLISHED.** Entrega estable v1.3.1. [Acta](validation/pyxcybsim_1_3_1_public_release.md) |
 
 I01 tiene precedencia científica por la magnitud de los errores y la posibilidad de obtener un resultado sin diagnóstico. PBM-01 y PBM-02 separan las dos causas y conservan tres obligaciones observables. Los números identifican los contratos. El orden entre frentes independientes depende de la autorización y de su disponibilidad. La integración de una entrega de alcance parcial registra las correcciones incluidas y los problemas que aún le aplican. [Dependencias aceptadas de D](validation/post_book_01/intervention-dependencies.tsv)
 
@@ -336,7 +336,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ### Cierre PBM-08 · 2026-12-12
 
-**PASS / COMPLETE / AUTHOR APPROVED. PBM-08-R1 · NOT REQUIRED AT THIS CHECKPOINT. I07 · IMPLEMENTED / VALIDATED / AUTHOR APPROVED / PENDING INDEPENDENT REVIEW OF PUBLISHED SOURCE.** El autor aceptó los 14 pases focales, aprobó la implementación y autorizó su publicación por avance rápido desde `0eb1df6acaf1c0b42ecaa274d3cc73c9208cc881`. El cambio y el cierre de validación quedaron en `56ab85569bd1604a594676197fcebf2160bdbb5b` de `codex/pbm-08`. La implementación se ejecutó en `stop_after_each_phase` con `MAX_PHASES_PER_RUN = 1`. `om_env` resolvió `core` y `core.models_py.specs.generation` desde el checkout validado.
+**PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.** El autor aceptó los 14 pases focales, aprobó la implementación y autorizó su publicación por avance rápido desde `0eb1df6acaf1c0b42ecaa274d3cc73c9208cc881`. El cambio y el cierre de validación quedaron en `56ab85569bd1604a594676197fcebf2160bdbb5b` de `codex/pbm-08`. La implementación se ejecutó en `stop_after_each_phase` con `MAX_PHASES_PER_RUN = 1`. `om_env` resolvió `core` y `core.models_py.specs.generation` desde el checkout validado.
 
 La regresión del [CLI](../tests/test_modelspec_generate_cli.py) usa `two_comp_depot.modelspec` y `simple_tmdd_hybrid.modelspec` de `models/models_py/`. Cada dry run recibe como destino un subdirectorio temporal que aún no existe. Las aserciones verifican el éxito, el tipo y el nombre del modelo, la ausencia del módulo esperado y que el temporal quede vacío. Se conservaron las aserciones de escritura temporal, rechazo de sobreescritura y diagnósticos. El CLI, el parser, el validador, el generador, las declaraciones y los módulos generados de producción conservan la base publicada.
 
@@ -344,11 +344,20 @@ La regresión del [CLI](../tests/test_modelspec_generate_cli.py) usa `two_comp_d
 - **Consolidación.** El segundo comando focal devolvió 0. Recogió y ejecutó cuatro casos, todos aprobados. Log `notes/agent-runs/2026-12-12/pytest_sandbox_tests_test_model_spec_consolidation_contract.py_112050.log`.
 - **Entorno y alcance.** El intento restringido del CLI se detuvo antes de pytest con `WinError 5` al capturar la configuración nativa de Qt. La escalación gestionada permitió ejecutar los dos comandos y el guard confirmó que esa configuración permaneció intacta. Pytest registró avisos del plugin Dash y de permisos de caché. Los dos comandos focales concluyeron sin skips ni deselecciones. La evidencia cubre el checkout de desarrollo. La integración, los runtimes externos y la calificación del medio requieren sus propias puertas.
 
-La evidencia se reutilizó por identidad del diff validado y de los blobs de pruebas `8a0dd95d3f6e16d92752816f2734329650c87dc6` (CLI) y `8c853e065811e9efe7f5bfc8d0761410f867b7a0` (consolidación). Ambas pruebas de dry run figuran como ejecutadas y aprobadas en el log. La inspección posterior de sus temporales volvió a confirmar cero entradas. `git diff --check` y `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvieron 0. Este cierre acompaña la publicación de PBM-08 en `main`. La revisión independiente de I07 queda pendiente. La aprobación de alcance de PBM-09 se registra abajo y su ejecución requiere autorización propia.
+La evidencia se reutilizó por identidad del diff validado y de los blobs de pruebas `8a0dd95d3f6e16d92752816f2734329650c87dc6` (CLI) y `8c853e065811e9efe7f5bfc8d0761410f867b7a0` (consolidación). Ambas pruebas de dry run figuran como ejecutadas y aprobadas en el log. La inspección posterior de sus temporales volvió a confirmar cero entradas. `git diff --check` y `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvieron 0. Este cierre acompaña la publicación de PBM-08 en `main`.
+
+Al autorizar PBM-09, el autor aceptó el PASS de la revisión independiente de
+PBM-08 sobre la base publicada `02f801428784eab738bcc9295c84dc3e09ccbbbc`.
+**PBM-08-R1 · NOT REQUIRED. I01–I07 · COMPLETE / AUTHOR APPROVED / PUBLISHED /
+INDEPENDENT REVIEW PASS.**
 
 ## PBM-09 · Integración y preparación de entrega
 
-**ALCANCE APROBADO / EJECUCIÓN PENDIENTE DE AUTORIZACIÓN.** PyxCybSim `1.3.1` es la entrega correctiva estable prevista para cerrar el Bloque A. PBM-09.a–PBM-09.e son etapas internas de una sola fase. La futura autorización de PBM-09 incluirá la publicación estable condicionada a la integración, construcción, calificación y verificación de integridad. Cada capa conserva la responsabilidad sobre sus contratos y regresiones. I21 gobierna la calificación y custodia del medio.
+**PASS / COMPLETE / PUBLISHED.** El autor autorizó PBM-09.a–PBM-09.e como etapas
+internas de una sola fase y la publicación estable condicionada a las puertas
+vigentes. PyxCybSim `1.3.1` cerró el Bloque A sobre la fuente calificada
+`c38d5bc725879068e73e218f5bad952be1a312ee`. I21 gobierna la calificación y
+custodia del medio. [Acta](validation/pyxcybsim_1_3_1_public_release.md)
 
 ### PBM-09.a · Aceptación correctiva integrada
 
@@ -360,7 +369,7 @@ Fijar la base publicada y la revisión que integra PBM-01–PBM-08. Aplicar los 
 
 ### PBM-09.b · Versión y construcción del candidato
 
-Usar `[project].version` y `tool.my-project.version-date` de `pyproject.toml` para `1.3.1` y la fecha real aprobada. Verificar coherencia de paquete, aplicación, instalador, manifiestos y distribución. Construir un candidato nuevo desde la fuente confirmada con los procedimientos Windows existentes. El conjunto conserva D1 ZIP portable, D2 instalador, SOURCE con materiales de cumplimiento y `SHA256SUMS`. Reutilizar dependencias y materiales calificados cuando coincidan su identidad y aplicabilidad. D1 y D2 deben corresponder al nuevo candidato `1.3.1`. Mantener las políticas de licencias, redistribución, firma y runtimes opcionales vigentes, con las decisiones que requieran cambio reservadas al autor. [Guía de candidatos Windows](operations/release_candidate_windows.md#construir-el-candidato)
+Usar `[project].version` y `tool.my-project.version-date` de `pyproject.toml` para `1.3.1` y la fecha normativa aprobada. Registrar por separado el instante de publicación. Verificar coherencia de paquete, aplicación, instalador, manifiestos y distribución. Construir un candidato nuevo desde la fuente confirmada con los procedimientos Windows existentes. El conjunto conserva D1 ZIP portable, D2 instalador, SOURCE con materiales de cumplimiento y `SHA256SUMS`. Reutilizar dependencias y materiales calificados cuando coincidan su identidad y aplicabilidad. D1 y D2 deben corresponder al nuevo candidato `1.3.1`. Mantener las políticas de licencias, redistribución, firma y runtimes opcionales vigentes, con las decisiones que requieran cambio reservadas al autor. [Guía de candidatos Windows](operations/release_candidate_windows.md#construir-el-candidato)
 
 ### PBM-09.c · Calificación del producto
 
@@ -380,9 +389,70 @@ Tras verificar la release estable, registrar el Bloque A como completo y cerrar 
 
 Preparar un traspaso accionable al Bloque B, Robustez y Consolidación. Mantener I08–I21 e I25 donde correspondan, sus dependencias y puertas en el [programa consolidado POST-BOOK-01](validation/post_book_01/PB01-E-development-roadmap.md#consolidación-y-calificación-condicional). Recomendar I25 como primera intervención para acreditar el guard y el `conftest` canónico antes de toda instrumentación de I08/I09/I16. En el carril OM, la migración a la versión estable adecuada más reciente y su aceptación preceden a la remediación específica. EST-POP, OPT-DYN y las demás líneas estratégicas conservan sus autoridades y autorizaciones de diseño e implementación. El traspaso termina en planificación. La ejecución del Bloque B, el libro y la sincronización editorial requieren autorizaciones propias. [Dependencias aceptadas](validation/post_book_01/intervention-dependencies.tsv) · [Evolución estratégica](validation/post_book_01/PB01-E-development-roadmap.md#evolución-estratégica)
 
+### Cierre PBM-09 · 2026-12-12
+
+**Bloque A completo.** Los wrappers focales de `tools/agent/run_tests.py`
+devolvieron 0 en las 11 selecciones, con 785 pases acumulados y ningún fallo ni
+skip. El constructor Windows y el de SOURCE devolvieron 0 para el candidato
+calificado. La calificación offline de usuario estándar cerró los 34 controles
+de D1/D2, incluida la transición por desinstalación e instalación limpia desde
+el D2 genuino de 1.3.0. El tutorial del D1 produjo 18 resultados agrupados.
+GitHub publicó v1.3.1 el 2026-12-12 a las 15:07:34 UTC. Los cuatro activos se
+descargaron y cotejaron en el borrador y después en la release pública.
+El tag anotado `cb8ac974b0ff886585f9bb55e3804a329f29fc65` identifica la fuente
+calificada. El cierre documental queda en `main` y el acta registra
+el entorno, el aviso, los manifiestos y la custodia.
+[Acta y comandos](validation/pyxcybsim_1_3_1_public_release.md) · [Release estable](https://github.com/mpradovelasco/PyxCybSim/releases/tag/v1.3.1)
+
 ## Roadmap execution handoff
 
-El coordinador conserva el prompt usado en PBM-01. I01–I06 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-08 está aceptado y queda pendiente la revisión independiente de I07. PBM-09 tiene alcance aprobado y requiere autorización de ejecución. [Cierre PBM-08](#cierre-pbm-08--2026-12-12) · [Prompt ejecutado de PBM-08](#pbm-08--prompt-para-autorización-separada) · [Prompt PBM-09](#pbm-09--prompt-para-autorización-separada)
+La primera intervención recomendada del Bloque B es **I25**, previa a la
+instrumentación de I08/I09/I16. Verifica que el fixture canónico aísla las
+preferencias de Workbench por proceso y que el wrapper detecta cualquier cambio
+en las preferencias compartidas. Requiere autorización propia.
+[Programa POST-BOOK-01](validation/post_book_01/PB01-E-development-roadmap.md#consolidación-y-calificación-condicional) · [Dependencias](validation/post_book_01/intervention-dependencies.tsv)
+
+### I25 · Prompt para autorización separada
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecutar únicamente I25 (PB01-I25), control previo de aislamiento de GUI,
+desde el main publicado tras PBM-09. El coordinador es
+doc/pyxcybsim_next_product_stage_roadmap.md. La autoridad de alcance es
+doc/validation/post_book_01/PB01-E-development-roadmap.md, «Consolidación y
+calificación condicional», junto con PB01-I25 en candidate-interventions.tsv
+y PB01-IDEP13–15 en intervention-dependencies.tsv del mismo expediente.
+
+Leer AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md,
+.github/prompts/action-execute-roadmap-phases.prompt.md y, al reanudar,
+.github/prompts/session-handoff-continue.prompt.md. Comprobar checkout,
+intérprete e imports con el wrapper canónico en om_env.
+
+Inspeccionar, como referencias de solo lectura, tests/gui/conftest.py,
+tools/agent/_qt_settings.py, tools/agent/run_tests.py,
+tests/gui/test_workbench_settings_isolation.py y los controles CV01 y CV15
+de doc/validation/post_book_01/PB01-C2-dynamic-reconciliation.md.
+Acreditar antes de arrancar una copia instrumental que carga el conftest
+canónico, guarda QSettings en un INI privado por proceso y verifica el
+estado compartido antes y después de que termine el proceso. Usar fixtures
+sintéticos y conservar las aserciones originales.
+
+Validar con
+conda run --no-capture-output -n om_env python tools/agent/env_check.py
+conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/gui/test_workbench_settings_isolation.py
+Registrar el origen de importación, selección, códigos, logs, pares
+before/after y QT_SETTINGS_GUARD. Exigir salida 0, controles pertinentes
+ejecutados y QT_SETTINGS_GUARD=UNCHANGED.
+
+Editar únicamente el cierre en este roadmap y el estado de I25 en el
+coordinador. Si falta un prerrequisito efectivo, bloquear la instrumentación
+y documentar el fallo para autorización aparte. Detenerse tras I25.
+I08/I09/I16, cambios de arnés o producción, OpenModelica, libro y evolución
+estratégica requieren sus autorizaciones respectivas.
+```
 
 ### PBM-02 · Prompt ejecutado
 

@@ -12,14 +12,14 @@ Modelica model library that PyxCybSim can use through its external integration,
 alongside other compatible Modelica models and Functional Mock-up Units
 (FMUs).
 
-[Download v1.3.0](https://github.com/mpradovelasco/PyxCybSim/releases/tag/v1.3.0) ·
-[Release notes](doc/operations/release_notes_1_3_0.md) ·
+[Download v1.3.1](https://github.com/mpradovelasco/PyxCybSim/releases/tag/v1.3.1) ·
+[Release notes](doc/operations/release_notes_1_3_1.md) ·
 [Known issues in v1.3.0](doc/operations/known_issues_1_3_0.md) ·
 [Workbench user guide](gui/pyxcybsim_workbench/resources/help/start-here.md)
 
 ## Getting started
 
-Choose a **Windows x64** distribution from the stable v1.3.0 release. Both
+Choose a **Windows x64** distribution from the stable v1.3.1 release. Both
 include Python and run independently of Conda and the source checkout.
 
 | Distribution | How to start |
@@ -29,8 +29,8 @@ include Python and run independently of Conda and the source checkout.
 
 Compare the SHA-256 hash of your download with `SHA256SUMS.txt` on the release
 page. The accompanying `SOURCE` ZIP contains third-party sources, licenses, and
-rebuild instructions. For verification commands, migration from 1.2.0 RC13,
-and launch options, see the [release notes](doc/operations/release_notes_1_3_0.md#installation-and-migration-from-120)
+rebuild instructions. For verification commands, migration from v1.3.0,
+and launch options, see the [release notes](doc/operations/release_notes_1_3_1.md#windows-x64-downloads-and-migration)
 and [launch guide](gui/pyxcybsim_workbench/resources/help/launch.md).
 
 ## For scientific users and modelers
@@ -117,7 +117,7 @@ dependency. See the [archive record](doc/archive/README.md) for its provenance.
 - **Codex Agent.** D1 and D2 run independently of Codex. To enable the
   integration, supply the compatible Codex runtime separately using
   **Codex › Optional Codex runtime…**. Available operations depend on project
-  context and permissions. [Version and setup details](doc/operations/release_notes_1_3_0.md#ai-assistance-and-scientific-execution)
+  context and permissions. [Optional Codex setup](doc/operations/release_notes_1_3_0.md#ai-assistance-and-scientific-execution)
 
 ## Building and packaging
 

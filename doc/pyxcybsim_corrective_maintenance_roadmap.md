@@ -12,8 +12,8 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | [PBM-04](#pbm-04--contrato-de-cola-de-momentos-legacy) | I03 · R249, definición científica | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. DG03 APPROVED, STRATEGY B.** |
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-05-R1 · NOT REQUIRED.** |
 | [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-06-R1 · NOT REQUIRED.** |
-| [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED.** Revisión independiente de la fuente publicada pendiente. Prueba del medio seleccionado en PBM-09 si se distribuye. |
-| [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | **READY FOR SEPARATE AUTHOR AUTHORIZATION / NOT STARTED.** Mantenimiento temprano de la señal de regresión. |
+| [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-07-R1 · NOT REQUIRED.** Prueba del medio seleccionado en PBM-09 si se distribuye. |
+| [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | **IMPLEMENTED / VALIDATED / PENDING AUTHOR REVIEW.** |
 | [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Integración del alcance seleccionado · I21 | Cierre técnico de los cambios que entran en la entrega. Con medios y promesas concretos si se autoriza su calificación. |
 
 I01 tiene precedencia científica por la magnitud de los errores y la posibilidad de obtener un resultado sin diagnóstico. PBM-01 y PBM-02 separan las dos causas y conservan tres obligaciones observables. Los números identifican los contratos. El orden entre frentes independientes depende de la autorización y de su disponibilidad. La integración de una entrega de alcance parcial registra las correcciones incluidas y los problemas que aún le aplican. [Dependencias aceptadas de D](validation/post_book_01/intervention-dependencies.tsv)
@@ -332,6 +332,18 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --marker
 conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope sandbox --paths tests/test_model_spec_consolidation_contract.py
 ```
 
+### Cierre PBM-08 · 2026-12-12
+
+**PASS TÉCNICO / PENDIENTE DE REVISIÓN DEL AUTOR.** El autor aceptó la revisión independiente de PBM-07 como **PASS**, confirmó **PBM-07-R1 · NOT REQUIRED** y autorizó sólo PBM-08 en `stop_after_each_phase` con `MAX_PHASES_PER_RUN = 1`. El checkout inicial estaba limpio y `HEAD` coincidía con `origin/main` local en `0eb1df6acaf1c0b42ecaa274d3cc73c9208cc881`. `om_env` resolvió `core` y `core.models_py.specs.generation` desde ese checkout.
+
+La regresión del [CLI](../tests/test_modelspec_generate_cli.py) usa `two_comp_depot.modelspec` y `simple_tmdd_hybrid.modelspec` de `models/models_py/`. Cada dry run recibe como destino un subdirectorio temporal que aún no existe. Las aserciones verifican el éxito, el tipo y el nombre del modelo, la ausencia del módulo esperado y que el temporal quede vacío. Se conservaron las aserciones de escritura temporal, rechazo de sobreescritura y diagnósticos. El CLI, el parser, el validador, el generador, las declaraciones y los módulos generados de producción conservan la base publicada.
+
+- **CLI.** El primer comando focal devolvió 0. Recogió y ejecutó 10 casos, todos aprobados, incluidos `test_modelspec_generate_linear_dry_run_does_not_write` y `test_modelspec_generate_nonlinear_dry_run_does_not_write`. Los dos temporales de dry run contenían cero archivos y directorios. Log `notes/agent-runs/2026-12-12/pytest_sandbox_tests_test_modelspec_generate_cli.py_112015.log`.
+- **Consolidación.** El segundo comando focal devolvió 0. Recogió y ejecutó cuatro casos, todos aprobados. Log `notes/agent-runs/2026-12-12/pytest_sandbox_tests_test_model_spec_consolidation_contract.py_112050.log`.
+- **Entorno y alcance.** El intento restringido del CLI se detuvo antes de pytest con `WinError 5` al capturar la configuración nativa de Qt. La escalación gestionada permitió ejecutar los dos comandos y el guard confirmó que esa configuración permaneció intacta. Pytest registró avisos del plugin Dash y de permisos de caché. Los dos comandos focales concluyeron sin skips ni deselecciones. La evidencia cubre el checkout de desarrollo. La integración, los runtimes externos y la calificación del medio requieren sus propias puertas.
+
+El diff local queda para revisión del autor. La publicación y PBM-09 requieren autorización separada. El alcance de la entrega debe quedar fijado antes de preparar el prompt ejecutable de PBM-09.
+
 ## PBM-09 · Integración y preparación de entrega
 
 **Dueños.** Cada capa responde de los cambios previamente cerrados que entran en la entrega y de sus pruebas de alcance. I21 conserva las puertas de producto. El ámbito de esta admisión cubre integración, nota de cambios y verificación de los artefactos que se autoricen. Una regresión material se devuelve a su fase dueña. Los cambios de código correctivos, apertura de publicación y versión/fecha se deciden separadamente.
@@ -342,7 +354,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ## Roadmap execution handoff
 
-El coordinador conserva el prompt usado en PBM-01. I01–I05 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. I06 queda pendiente de revisión independiente de la fuente publicada. PBM-08 requiere autorización separada. [Cierre PBM-07](#cierre-pbm-07--2026-12-11) · [Prompt PBM-08](#pbm-08--prompt-para-autorización-separada)
+El coordinador conserva el prompt usado en PBM-01. I01–I06 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-08 queda a revisión del autor. [Cierre PBM-08](#cierre-pbm-08--2026-12-12) · [Prompt ejecutado de PBM-08](#pbm-08--prompt-para-autorización-separada)
 
 ### PBM-02 · Prompt ejecutado
 

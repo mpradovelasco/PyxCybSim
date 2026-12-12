@@ -15,8 +15,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "modelspec_generate.py"
-LINEAR_SPEC = ROOT / "core" / "models_py" / "model_specs" / "two_comp_depot.modelspec"
-NONLINEAR_SPEC = ROOT / "core" / "models_py" / "model_specs" / "simple_tmdd_hybrid.modelspec"
+LINEAR_SPEC = ROOT / "models" / "models_py" / "two_comp_depot.modelspec"
+NONLINEAR_SPEC = ROOT / "models" / "models_py" / "simple_tmdd_hybrid.modelspec"
 
 
 def _run_cli(*args: object) -> subprocess.CompletedProcess[str]:
@@ -33,10 +33,11 @@ def test_modelspec_generate_linear_dry_run_does_not_write(tmp_path: Path) -> Non
     assert SCRIPT.is_file()
     assert LINEAR_SPEC.is_file()
 
+    output_dir = tmp_path / "generated"
     proc = _run_cli(
         LINEAR_SPEC,
         "--output-dir",
-        tmp_path,
+        output_dir,
         "--dry-run",
         "true",
     )
@@ -45,17 +46,19 @@ def test_modelspec_generate_linear_dry_run_does_not_write(tmp_path: Path) -> Non
     assert "OK: dry run completed; model module was not written" in proc.stdout
     assert "type: linear" in proc.stdout
     assert "model: TwoCompDepot" in proc.stdout
-    assert not (tmp_path / "two_comp_depot.py").exists()
+    assert not (output_dir / "two_comp_depot.py").exists()
+    assert not list(tmp_path.iterdir())
 
 
 def test_modelspec_generate_nonlinear_dry_run_does_not_write(tmp_path: Path) -> None:
     assert SCRIPT.is_file()
     assert NONLINEAR_SPEC.is_file()
 
+    output_dir = tmp_path / "generated"
     proc = _run_cli(
         NONLINEAR_SPEC,
         "--output-dir",
-        tmp_path,
+        output_dir,
         "--dry-run",
         "true",
     )
@@ -64,7 +67,8 @@ def test_modelspec_generate_nonlinear_dry_run_does_not_write(tmp_path: Path) -> 
     assert "OK: dry run completed; model module was not written" in proc.stdout
     assert "type: nonlinear" in proc.stdout
     assert "model: SimpleTMDDHybrid" in proc.stdout
-    assert not (tmp_path / "simple_tmdd_hybrid.py").exists()
+    assert not (output_dir / "simple_tmdd_hybrid.py").exists()
+    assert not list(tmp_path.iterdir())
 
 
 def test_modelspec_generate_linear_write_to_output_dir(tmp_path: Path) -> None:

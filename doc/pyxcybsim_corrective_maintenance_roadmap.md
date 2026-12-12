@@ -13,8 +13,8 @@ El coordinador POST-BOOK-01 registra la autorización aplicable. Este documento 
 | [PBM-05](#pbm-05--corrección-de-momentos-legacy) | I04 · R249, corrección | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-05-R1 · NOT REQUIRED.** |
 | [PBM-06](#pbm-06--compilación-de-studyplan-expert) | I05 · R236 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-06-R1 · NOT REQUIRED.** |
 | [PBM-07](#pbm-07--tutorial-distribuido-de-barridos) | I06 · R40/R202 | **PASS / COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS. PBM-07-R1 · NOT REQUIRED.** Prueba del medio seleccionado en PBM-09 si se distribuye. |
-| [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | **IMPLEMENTED / VALIDATED / PENDING AUTHOR REVIEW.** |
-| [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Integración del alcance seleccionado · I21 | Cierre técnico de los cambios que entran en la entrega. Con medios y promesas concretos si se autoriza su calificación. |
+| [PBM-08](#pbm-08--regresiones-del-cli-modelspec) | I07 · CLI ModelSpec | **PASS / COMPLETE / AUTHOR APPROVED. PBM-08-R1 · NOT REQUIRED AT THIS CHECKPOINT.** Revisión independiente de la fuente publicada pendiente. |
+| [PBM-09](#pbm-09--integración-y-preparación-de-entrega) | Cierre del Bloque A · I01–I07 e I21 | **SCOPE APPROVED / EXECUTION NOT AUTHORIZED.** Objetivo de entrega estable PyxCybSim 1.3.1. |
 
 I01 tiene precedencia científica por la magnitud de los errores y la posibilidad de obtener un resultado sin diagnóstico. PBM-01 y PBM-02 separan las dos causas y conservan tres obligaciones observables. Los números identifican los contratos. El orden entre frentes independientes depende de la autorización y de su disponibilidad. La integración de una entrega de alcance parcial registra las correcciones incluidas y los problemas que aún le aplican. [Dependencias aceptadas de D](validation/post_book_01/intervention-dependencies.tsv)
 
@@ -319,6 +319,8 @@ Los dos comandos devolvieron 0. La copia limpia conservó 34 celdas y ejecutó l
 
 La fuente y la copia de entrada aislada comparten SHA-256 `6b3ce62ac39956a47de5755b596d04cfc6ab38213bec3e2dabf84d5efcde02cd`. La copia ejecutada conserva los IDs, el orden y las fuentes de sus celdas. El recibo local `notes/agent-runs/PBM-07/refinement/PBM-07_evidence.json` tiene SHA-256 `10ba9f754ca481cb8a179ccae841584b833a84d1739dec6e4f18c18aec4bd8b1` y conserva los pares, resultados por caso y hashes de la evidencia. La inspección, el escaneo de portabilidad y `git diff --check` devolvieron 0. El [prompt de PBM-08](#pbm-08--prompt-para-autorización-separada) queda preparado para una autorización posterior.
 
+El autor aceptó la revisión científica y técnica independiente de la base publicada `0eb1df6acaf1c0b42ecaa274d3cc73c9208cc881` como **PASS**. **PBM-07-R1 · NOT REQUIRED. I01–I06 · COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS.**
+
 La publicación reutiliza esa evidencia por identidad del cuaderno. `git cat-file --filters` reprodujo el SHA-256 validado con los finales de línea del checkout de Windows. Los cuadernos ejecutados, recibos y logs se conservan como evidencia operativa local bajo `notes/agent-runs/`. `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvió 0. La corrección corresponde a la fuente de desarrollo y la calificación de un medio instalado queda pendiente de la selección de entrega. Los artefactos publicados de v1.3.0 siguen afectados. [Aviso R40/R202](operations/known_issues_1_3_0.md#study-construction-and-tutorial)
 
 ## PBM-08 · Regresiones del CLI ModelSpec
@@ -334,7 +336,7 @@ conda run --no-capture-output -n om_env python tools/agent/run_tests.py --scope 
 
 ### Cierre PBM-08 · 2026-12-12
 
-**PASS TÉCNICO / PENDIENTE DE REVISIÓN DEL AUTOR.** El autor aceptó la revisión independiente de PBM-07 como **PASS**, confirmó **PBM-07-R1 · NOT REQUIRED** y autorizó sólo PBM-08 en `stop_after_each_phase` con `MAX_PHASES_PER_RUN = 1`. El checkout inicial estaba limpio y `HEAD` coincidía con `origin/main` local en `0eb1df6acaf1c0b42ecaa274d3cc73c9208cc881`. `om_env` resolvió `core` y `core.models_py.specs.generation` desde ese checkout.
+**PASS / COMPLETE / AUTHOR APPROVED. PBM-08-R1 · NOT REQUIRED AT THIS CHECKPOINT. I07 · IMPLEMENTED / VALIDATED / AUTHOR APPROVED / PENDING INDEPENDENT REVIEW OF PUBLISHED SOURCE.** El autor aceptó los 14 pases focales, aprobó la implementación y autorizó su publicación por avance rápido desde `0eb1df6acaf1c0b42ecaa274d3cc73c9208cc881`. El cambio y el cierre de validación quedaron en `56ab85569bd1604a594676197fcebf2160bdbb5b` de `codex/pbm-08`. La implementación se ejecutó en `stop_after_each_phase` con `MAX_PHASES_PER_RUN = 1`. `om_env` resolvió `core` y `core.models_py.specs.generation` desde el checkout validado.
 
 La regresión del [CLI](../tests/test_modelspec_generate_cli.py) usa `two_comp_depot.modelspec` y `simple_tmdd_hybrid.modelspec` de `models/models_py/`. Cada dry run recibe como destino un subdirectorio temporal que aún no existe. Las aserciones verifican el éxito, el tipo y el nombre del modelo, la ausencia del módulo esperado y que el temporal quede vacío. Se conservaron las aserciones de escritura temporal, rechazo de sobreescritura y diagnósticos. El CLI, el parser, el validador, el generador, las declaraciones y los módulos generados de producción conservan la base publicada.
 
@@ -342,19 +344,45 @@ La regresión del [CLI](../tests/test_modelspec_generate_cli.py) usa `two_comp_d
 - **Consolidación.** El segundo comando focal devolvió 0. Recogió y ejecutó cuatro casos, todos aprobados. Log `notes/agent-runs/2026-12-12/pytest_sandbox_tests_test_model_spec_consolidation_contract.py_112050.log`.
 - **Entorno y alcance.** El intento restringido del CLI se detuvo antes de pytest con `WinError 5` al capturar la configuración nativa de Qt. La escalación gestionada permitió ejecutar los dos comandos y el guard confirmó que esa configuración permaneció intacta. Pytest registró avisos del plugin Dash y de permisos de caché. Los dos comandos focales concluyeron sin skips ni deselecciones. La evidencia cubre el checkout de desarrollo. La integración, los runtimes externos y la calificación del medio requieren sus propias puertas.
 
-El diff local queda para revisión del autor. La publicación y PBM-09 requieren autorización separada. El alcance de la entrega debe quedar fijado antes de preparar el prompt ejecutable de PBM-09.
+La evidencia se reutilizó por identidad del diff validado y de los blobs de pruebas `8a0dd95d3f6e16d92752816f2734329650c87dc6` (CLI) y `8c853e065811e9efe7f5bfc8d0761410f867b7a0` (consolidación). Ambas pruebas de dry run figuran como ejecutadas y aprobadas en el log. La inspección posterior de sus temporales volvió a confirmar cero entradas. `git diff --check` y `conda run --no-capture-output -n om_env python tools/agent/check_notes_lifecycle.py` devolvieron 0. Este cierre acompaña la publicación de PBM-08 en `main`. La revisión independiente de I07 queda pendiente. La aprobación de alcance de PBM-09 se registra abajo y su ejecución requiere autorización propia.
 
 ## PBM-09 · Integración y preparación de entrega
 
-**Dueños.** Cada capa responde de los cambios previamente cerrados que entran en la entrega y de sus pruebas de alcance. I21 conserva las puertas de producto. El ámbito de esta admisión cubre integración, nota de cambios y verificación de los artefactos que se autoricen. Una regresión material se devuelve a su fase dueña. Los cambios de código correctivos, apertura de publicación y versión/fecha se deciden separadamente.
+**ALCANCE APROBADO / EJECUCIÓN PENDIENTE DE AUTORIZACIÓN.** PyxCybSim `1.3.1` es la entrega correctiva estable prevista para cerrar el Bloque A. PBM-09.a–PBM-09.e son etapas internas de una sola fase. La futura autorización de PBM-09 incluirá la publicación estable condicionada a la integración, construcción, calificación y verificación de integridad. Cada capa conserva la responsabilidad sobre sus contratos y regresiones. I21 gobierna la calificación y custodia del medio.
 
-1. Fijar selección y commit. Ejecutar por `run_tests.py` las pruebas de las fases incluidas y los controles cruzados que puedan fallar por su composición. Para I01, incluir tanto la reconciliación cantidad/soporte como trayectorias lineal/híbrida y el fondo; si se incluye I02, controlar el instante del salto y las mallas. Para I04, comprobar el oráculo aprobado además de M1/M2, finitud, estructura y dependientes afectados. Revisar selección, fallos y skips antes de la aceptación. Ampliar la regresión segura según el delta y el checklist de release.
-2. En caso de distribución autorizada, fijar fuente, medio, manifiesto, intérprete y entorno de instalación. Verificar entrega, smoke científico focal y tutorial afectado del producto real. Aplicar las puertas de la guía de releases al delta demostrado, conservar custodia, decisión de firma/migración y evidencias reutilizadas por identidad. Las extensiones de soporte necesitan su calificación explícita. [Guía Windows](operations/release_candidate_windows.md) · [Puerta F](validation/pyxcybsim_1_3_gate_f.md) · [I21 y alcance de producto](validation/post_book_01/PB01-E-development-roadmap.md#consolidación-y-calificación-condicional)
-3. Cerrar con el alcance probado, limitaciones vigentes y comparación de artefactos. Proponer actualización del aviso según las correcciones comprobadas. Presentar la decisión de publicación al autor. Una revisión editorial posterior cotejará los ejemplos relevantes del libro con la fuente que el autor seleccione.
+### PBM-09.a · Aceptación correctiva integrada
+
+Fijar la base publicada y la revisión que integra PBM-01–PBM-08. Aplicar los comandos focales de esas fases con los wrappers canónicos y añadir controles cruzados según el delta efectivo y los requisitos de release. Registrar el entorno, los imports, la selección efectiva, los logs, los fallos, skips, deselecciones y límites de la evidencia. Una regresión material vuelve a su alcance correctivo antes de la entrega.
+
+- **R197 y R208.** Comparar cantidad, tasa y soporte en la coordenada del modelo. En ambas rutas R208 contrastar canal y trayectoria lineal e híbrida con los oráculos aceptados y verificar fondo y síntesis por separado.
+- **R170 y R249/DG03.** Comprobar propagación desde el salto físico con mallas alineada y desalineada. Para la cola integrada, comprobar dominios disjuntos, admisibilidad, M1/M2, finitud, dependientes y preservación de los estimandos de ventana finita.
+- **R236, tutorial y ModelSpec.** Verificar orden, identidad, overrides y metadatos de los casos expert, incluida la protección del runner. Ejecutar el tutorial corregido desde una copia aislada con sus controles aceptados. Ejecutar ambos comandos focales de PBM-08, con selección efectiva de los dry runs lineal e híbrido y ausencia de escrituras.
+
+### PBM-09.b · Versión y construcción del candidato
+
+Usar `[project].version` y `tool.my-project.version-date` de `pyproject.toml` para `1.3.1` y la fecha real aprobada. Verificar coherencia de paquete, aplicación, instalador, manifiestos y distribución. Construir un candidato nuevo desde la fuente confirmada con los procedimientos Windows existentes. El conjunto conserva D1 ZIP portable, D2 instalador, SOURCE con materiales de cumplimiento y `SHA256SUMS`. Reutilizar dependencias y materiales calificados cuando coincidan su identidad y aplicabilidad. D1 y D2 deben corresponder al nuevo candidato `1.3.1`. Mantener las políticas de licencias, redistribución, firma y runtimes opcionales vigentes, con las decisiones que requieran cambio reservadas al autor. [Guía de candidatos Windows](operations/release_candidate_windows.md#construir-el-candidato)
+
+### PBM-09.c · Calificación del producto
+
+Aplicar la [Puerta F](validation/pyxcybsim_1_3_gate_f.md) y las comprobaciones Windows pertinentes al candidato y al delta. Identificar fuentes, payloads, manifiestos, versiones, intérprete y origen de ejecución instalado. Calificar los D1/D2 nuevos con extracción o instalación, arranque y el escenario de migración o actualización aplicable. Ejecutar pruebas de humo instaladas representativas de los mecanismos científicos y funcionales corregidos. Ejecutar `Sweep_Runners.ipynb` procedente del medio real seleccionado y verificar 18 resultados agrupados exitosos, seis por terapia, e identidad y metadatos de los casos.
+
+Registrar por separado evidencia de fuente de desarrollo, fake-first, runtime real y producto instalado. Reutilizar evidencia anterior por identidad y aplicabilidad demostradas. Conservar las limitaciones vigentes y acotar cada afirmación al medio, plataforma y configuración probados. La migración de OpenModelica, la remediación de runtimes opcionales y las demás intervenciones del Bloque B quedan fuera de esta entrega. [I21 y alcance de calificación](validation/post_book_01/PB01-E-development-roadmap.md#consolidación-y-calificación-condicional)
+
+### PBM-09.d · Publicación estable
+
+Tras superar la integración, la construcción y la calificación, preparar el tag anotado `v1.3.1` sobre el commit exacto calificado. Preparar notas y activos con sus tamaños y SHA-256. Verificar el borrador y sus descargas antes de habilitar la release estable en GitHub. Después, verificar tag, fuente, disponibilidad pública, nombres, tamaños y digests de los activos descargados. Conservar las referencias, objetos de tag y activos históricos de `v1.3.0`. [Procedimiento de publicación y verificación](validation/pyxcybsim_1_3_public_release.md#validación-y-evidencia)
+
+Una vez verificada la publicación, enlazar `v1.3.1` desde el [aviso de 1.3.0](operations/known_issues_1_3_0.md), el README y la documentación de release vigente. Conservar para cada problema su aplicabilidad histórica a `v1.3.0` y la guía de reevaluación selectiva de estudios. Documentar el cambio de compatibilidad semántica DG03 en las notas y el aviso. Las llamadas inadmisibles con `tail=True` lanzan `ValueError`, incluidas las que usan ese valor por defecto y antes podían devolver silenciosamente un resultado finito. `tail=False` conserva el estimando de ventana finita. Las actualizaciones documentales posteriores a la publicación se registran en la base de desarrollo sin mover el tag calificado.
+
+### PBM-09.e · Consolidación y traspaso al Bloque B
+
+Tras verificar la release estable, registrar el Bloque A como completo y cerrar PBM-01–PBM-09 e I01–I07 según las evidencias y revisiones aceptadas. Registrar la revisión de I07 y su resultado antes de declararlo cerrado con revisión independiente. Identificar la release estable y la base de desarrollo publicada. Conservar candidato, manifiestos, recibos de calificación y material de recuperación con la custodia vigente. Dejar `main` y el entorno de desarrollo primario coherentes, verificando versión efectiva del paquete, intérprete y origen de importación.
+
+Preparar un traspaso accionable al Bloque B, Robustez y Consolidación. Mantener I08–I21 e I25 donde correspondan, sus dependencias y puertas en el [programa consolidado POST-BOOK-01](validation/post_book_01/PB01-E-development-roadmap.md#consolidación-y-calificación-condicional). Recomendar I25 como primera intervención para acreditar el guard y el `conftest` canónico antes de toda instrumentación de I08/I09/I16. En el carril OM, la migración a la versión estable adecuada más reciente y su aceptación preceden a la remediación específica. EST-POP, OPT-DYN y las demás líneas estratégicas conservan sus autoridades y autorizaciones de diseño e implementación. El traspaso termina en planificación. La ejecución del Bloque B, el libro y la sincronización editorial requieren autorizaciones propias. [Dependencias aceptadas](validation/post_book_01/intervention-dependencies.tsv) · [Evolución estratégica](validation/post_book_01/PB01-E-development-roadmap.md#evolución-estratégica)
 
 ## Roadmap execution handoff
 
-El coordinador conserva el prompt usado en PBM-01. I01–I06 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-08 queda a revisión del autor. [Cierre PBM-08](#cierre-pbm-08--2026-12-12) · [Prompt ejecutado de PBM-08](#pbm-08--prompt-para-autorización-separada)
+El coordinador conserva el prompt usado en PBM-01. I01–I06 están **COMPLETE / AUTHOR APPROVED / PUBLISHED / INDEPENDENT REVIEW PASS**. PBM-08 está aceptado y queda pendiente la revisión independiente de I07. PBM-09 tiene alcance aprobado y requiere autorización de ejecución. [Cierre PBM-08](#cierre-pbm-08--2026-12-12) · [Prompt ejecutado de PBM-08](#pbm-08--prompt-para-autorización-separada) · [Prompt PBM-09](#pbm-09--prompt-para-autorización-separada)
 
 ### PBM-02 · Prompt ejecutado
 
@@ -536,4 +564,59 @@ Ejecutar los dos comandos focales especificados en PBM-08. Confirmar que
 ambos dry runs se seleccionan, pasan y no generan archivos. Registrar
 selección, resultados y logs. Detenerse para revisión del autor. La
 publicación, la calificación del medio y PBM-09 requieren autorización propia.
+```
+
+### PBM-09 · Prompt para autorización separada
+
+```text
+ROADMAP_EXECUTION_MODE = stop_after_each_phase
+MAX_PHASES_PER_RUN = 1
+
+Ejecutar únicamente PBM-09 de doc/pyxcybsim_corrective_maintenance_roadmap.md
+cuando el autor autorice expresamente su ejecución, incluida la publicación
+estable condicionada de PyxCybSim 1.3.1. PBM-09.a–PBM-09.e son pasos de
+esa única fase. Aplicar AGENTS.md, .github/copilot-instructions.md,
+doc/guia_operativa_agentes_pyxcybsim.md y
+.github/prompts/action-execute-roadmap-phases.prompt.md. Leer el coordinador
+POST-BOOK-01, la guía Windows de candidatos, Puerta F, el acta de publicación
+de 1.3.0 y el programa consolidado PB01.E enlazados en la fase. Verificar
+base publicada, alcance, entorno, imports y custodia antes de intervenir.
+
+a. Validar juntos PBM-01–PBM-08 con los comandos canónicos focales de sus
+   secciones, los oráculos de R197, ambas rutas R208, R170 y R249/DG03, y
+   los controles de R236, tutorial y ModelSpec. Ampliar según el delta.
+   Registrar selección, resultados, logs, limitaciones, skips y fallos.
+   Devolver una regresión material a su alcance correctivo.
+b. Aplicar versión 1.3.1 y fecha real aprobada mediante pyproject.toml
+   y sus derivados canónicos. Construir un candidato nuevo con el flujo
+   Windows vigente. Verificar identidad y consistencia del paquete, aplicación,
+   D1, D2, SOURCE, cumplimiento y SHA256SUMS. Justificar por identidad toda
+   reutilización y aplicar las políticas vigentes de redistribución y firma.
+c. Calificar los medios D1 y D2 del candidato. Verificar correspondencia
+   fuente–payload, manifiestos, intérprete, origen, instalación o extracción,
+   arranque y actualización aplicable. Ejecutar el tutorial del medio real
+   con 18 resultados agrupados exitosos y los smokes correctivos instalados.
+   Separar evidencia de desarrollo, fake-first, runtime real y producto.
+d. Con las puertas satisfechas, crear el tag anotado v1.3.1 sobre la fuente
+   calificada y verificar borrador, notas, activos y sumas antes de publicar.
+   Verificar tag, publicación estable y descargas públicas resultantes.
+   Preservar el tag y la release v1.3.0. Tras verificar 1.3.1, actualizar
+   doc/operations/known_issues_1_3_0.md, README y documentación de release.
+   Mantener aplicabilidad histórica y reevaluación selectiva. Documentar
+   el ValueError de las llamadas inadmisibles con tail=True, incluido el
+   valor por defecto, según DG03.
+e. Cerrar Bloque A con los estados sustentados de PBM-01–PBM-09 e I01–I07,
+   release, base publicada, custodia, versión e imports del entorno primario.
+   Preparar el traspaso de Bloque B bajo PB01.E, con primera intervención,
+   dependencias, puertas y referencias. Preservar I08–I21 e I25 según alcance,
+   la migración estable previa a remediación OM y las autoridades estratégicas.
+
+El alcance editable comprende la versión y sus derivados por sus generadores,
+los materiales de release, el aviso, el README y los cierres de ambos roadmaps
+según estas etapas. Conservar contratos científicos, registros históricos,
+medios publicados y tags previos. Usar los logs y recibos existentes. Detenerse
+si falta una puerta de release o decisión del autor. Excluir cambios de código
+correctivo fuera de su fase dueña, promesas nuevas de soporte, migración OM,
+remediación opcional, ejecución de Bloque B y trabajo editorial. Detenerse
+después de verificar la release y registrar el cierre y el traspaso.
 ```
